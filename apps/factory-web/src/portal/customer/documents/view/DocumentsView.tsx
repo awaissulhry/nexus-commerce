@@ -113,14 +113,14 @@ export function DocumentsView({ model, actions }: { model: DocumentsViewModel; a
 }
 
 /** A typed or old address the person's role does not open (design noPermission): who to ask, and the way Home. */
-export function DocumentsClosedView({ model }: { model: { admins: readonly string[]; homeHref: string } }) {
+export function DocumentsClosedView({ model }: { model: { admins: readonly string[]; homeHref: string; us?: boolean } }) {
   const { t } = useDocumentWords()
   return (
     <div className="fw-pdoc">
       <EmptyState
         icon={<Lock size={24} aria-hidden />}
         title={t('noAccess.title')}
-        description={model.admins.length > 0 ? t('noAccess.ask', { names: model.admins.join(', ') }) : t('noAccess.askAdmin')}
+        description={model.us ? t('noAccess.askUs') : model.admins.length > 0 ? t('noAccess.ask', { names: model.admins.join(', ') }) : t('noAccess.askAdmin')}
         action={
           <Button asChild>
             <a href={model.homeHref}>{t('noAccess.home')}</a>

@@ -242,7 +242,7 @@ describe('sending identities (PLT-230)', () => {
     expect((await sales.post('/email/identities', body)).status).toBe(403)
     const refused = await owner.post('/email/identities', body)
     expect(refused.status).toBe(403)
-    expect(refused.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(refused.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
 
     await stepUp(h, owner, ownerSecret)
     const created = await owner.post('/email/identities', body)
@@ -269,7 +269,7 @@ describe('sending identities (PLT-230)', () => {
 
     // The same address twice is refused; a person without email.manage cannot change one.
     await stepUp(h, owner, ownerSecret)
-    expect((await owner.post('/email/identities', body)).body.error.issues).toEqual([{ path: 'body/localPart', message: 'This company already sends from this address.' }])
+    expect((await owner.post('/email/identities', body)).body.error.issues).toMatchObject([{ path: 'body/localPart', message: 'This company already sends from this address.' }])
     const listed = await sales.get('/email/identities')
     expect(listed.status).toBe(200)
     expect(listed.body.identities.map((identity: Json) => identity.kind).sort()).toEqual(['CONVERSATION', 'NOTIFICATION'])
@@ -344,7 +344,7 @@ describe('sending from a record thread (COL-024)', () => {
       await h.db.admin.query(`UPDATE "EmailIdentity" SET "dkimStatus" = 'PENDING' WHERE id = ANY($1::uuid[])`, [ready])
       const unverified = await send(sales, quote, { to: ['buyer@example.com'], subject: 'X', body: 'Text' })
       expect(unverified.status).toBe(409)
-      expect(unverified.body.error.issues).toEqual([{ path: 'refusal/NO_SENDER', message: expect.stringContaining('not verified') }])
+      expect(unverified.body.error.issues).toMatchObject([{ path: 'refusal/NO_SENDER', message: expect.stringContaining('not verified') }])
       await h.db.admin.query(`UPDATE "EmailIdentity" SET "dkimStatus" = 'SUCCESS', "isDefault" = false WHERE id = ANY($1::uuid[])`, [ready])
       const none = await send(sales, quote, { to: ['buyer@example.com'], subject: 'X', body: 'Text' })
       expect(none.status).toBe(400)
@@ -397,7 +397,7 @@ describe('sending from a record thread (COL-024)', () => {
     const bigger = await file(quote, partyOne, undefined, 5 * 1024 * 1024)
     const refused = await send(sales, quote, { to: ['buyer@example.com'], subject: 'Campionario', body: 'Tutto.', attachments: [big, bigger] })
     expect(refused.status).toBe(400)
-    expect(refused.body.error.issues).toEqual([{ path: 'body/attachments', message: expect.stringMatching(/hold 11 MB together; a mail carries at most 10 MB/) }])
+    expect(refused.body.error.issues).toMatchObject([{ path: 'body/attachments', message: expect.stringMatching(/hold 11 MB together; a mail carries at most 10 MB/) }])
     expect(await admin(`SELECT id FROM "Message" WHERE $1 = ANY("attachmentFileIds")`, [big])).toEqual([])
   })
 
@@ -463,7 +463,7 @@ describe('SES notifications (PLT-149)', () => {
 
     const refused = await send(sales, quote, { to: ['ok@example.com'], bcc: ['GONE@example.com'], body: 'Di nuovo.' })
     expect(refused.status).toBe(400)
-    expect(refused.body.error.issues).toEqual([{ path: 'body/bcc/0', message: 'This address bounced or complained before; no mail goes to it.' }])
+    expect(refused.body.error.issues).toMatchObject([{ path: 'body/bcc/0', message: 'This address bounced or complained before; no mail goes to it.' }])
   })
 
   it('a transient bounce suppresses nothing; a complaint suppresses; a mail queued before its address was suppressed fails unsent', async () => {
@@ -618,10 +618,10 @@ describe('B-SA-061: what a mail is about', () => {
     const before = await admin(`SELECT id FROM "Thread" WHERE "recordId" = $1`, [quoteNew])
     const onQuote = await send(sales, quoteNew, { to: ['ok@example.com'], subject: 'X', body: 'Made-up: about line 2.', about: { kind: 'SalesOrderLine', id: newId() } })
     expect(onQuote.status).toBe(400)
-    expect(onQuote.body.error.issues).toEqual([{ path: 'body/about', message: ABOUT_WORDS.NOT_PART.en }])
+    expect(onQuote.body.error.issues).toMatchObject([{ path: 'body/about', message: ABOUT_WORDS.NOT_PART.en }])
     const workOrder = await send(sales, quoteNew, { to: ['ok@example.com'], subject: 'X', body: 'Made-up: about the work order.', about: { kind: 'WorkOrder', id: newId() } })
     expect(workOrder.status).toBe(400)
-    expect(workOrder.body.error.issues).toEqual([{ path: 'body/about', message: ABOUT_WORDS.NOT_PART.en }])
+    expect(workOrder.body.error.issues).toMatchObject([{ path: 'body/about', message: ABOUT_WORDS.NOT_PART.en }])
     expect(await admin(`SELECT id FROM "Thread" WHERE "recordId" = $1`, [quoteNew])).toEqual(before)
     expect(await admin(`SELECT id FROM "Message" WHERE "bodyText" LIKE 'Made-up: about %'`)).toEqual([])
   })
@@ -717,7 +717,7 @@ describe('a file with prices and who reads it', () => {
       for (const who of [{ to: ['Buyer@example.com'] }, { to: ['made-up.other@example.com'], cc: ['buyer@example.com'] }]) {
         const refused = await send(owner, quote, { ...who, subject: 'Made-up list', body: 'Made-up.', attachments: [priced] })
         expect(refused.status, JSON.stringify(refused.body)).toBe(409)
-        expect(refused.body.error.issues).toEqual([{ path: 'refusal/NO_PRICES', message: 'buyer@example.com' }])
+        expect(refused.body.error.issues).toMatchObject([{ path: 'refusal/NO_PRICES', message: 'buyer@example.com' }])
       }
       expect((await send(owner, quote, { to: ['buyer@example.com'], subject: 'Made-up words', body: 'Made-up.' })).status).toBe(201)
     })

@@ -148,7 +148,7 @@ describe('B-TH-051: hand the customer a task on its request', { timeout: SLOW_TE
   it('asking on A’s request under B’s name is "not a record of this partner" (naming no one)', async () => {
     const refused = await ask(beta, requests.open)
     expect(refused.status).toBe(400)
-    expect(refused.body.error.issues).toEqual([{ path: 'body/recordId', message: 'Not a record of this partner.' }])
+    expect(refused.body.error.issues).toEqual([{ path: 'body/recordId', message: 'Not a record of this partner.', words: { en: 'Not a record of this partner.', it: 'Non è di questa azienda.' } }])
     // B's own open request takes its task.
     expect((await ask(beta, requests.betaOpen, 'UPLOAD_DOCUMENT')).status).toBe(200)
   })
@@ -156,13 +156,13 @@ describe('B-TH-051: hand the customer a task on its request', { timeout: SLOW_TE
   it('a prospect’s request, a closed request and a kind a request never needs are refused in words', async () => {
     const prospect = await ask(world.partyId, requests.prospect)
     expect(prospect.status).toBe(409)
-    expect(prospect.body.error.issues).toEqual([{ path: 'refusal/REQUEST_PROSPECT', message: REQUEST_TASK_WORDS.REQUEST_PROSPECT.en }])
+    expect(prospect.body.error.issues).toMatchObject([{ path: 'refusal/REQUEST_PROSPECT', message: REQUEST_TASK_WORDS.REQUEST_PROSPECT.en }])
     const closed = await ask(world.partyId, requests.declined)
     expect(closed.status).toBe(409)
-    expect(closed.body.error.issues).toEqual([{ path: 'refusal/REQUEST_CLOSED', message: REQUEST_TASK_WORDS.REQUEST_CLOSED.en }])
+    expect(closed.body.error.issues).toMatchObject([{ path: 'refusal/REQUEST_CLOSED', message: REQUEST_TASK_WORDS.REQUEST_CLOSED.en }])
     const kind = await ask(world.partyId, requests.open, 'REPORT_PROGRESS')
     expect(kind.status).toBe(400)
-    expect(kind.body.error.issues).toEqual([{ path: 'body/kind', message: REQUEST_TASK_WORDS.REQUEST_KIND.en }])
+    expect(kind.body.error.issues).toMatchObject([{ path: 'body/kind', message: REQUEST_TASK_WORDS.REQUEST_KIND.en }])
     expect((await admin('SELECT count(*)::int AS n FROM "PartnerTask" WHERE "recordId" = ANY($1::uuid[])', [[requests.prospect, requests.declined]]))[0]!.n).toBe(0)
   })
 })

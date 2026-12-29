@@ -128,7 +128,7 @@ describe('a warranty case for a consumer: the legal guarantee against the factor
     // REFUSED: the reader may not open one; told at each status change without a contact; no problem.
     expect((await post(browsers.reader, '/sales/service/cases', body)).status).toBe(403)
     expect((await done(await post(browsers.desk, '/sales/service/cases', { ...body, contactId: null, notifyCustomer: true }), 400)).error.issues).toContainEqual({ path: 'body/notifyCustomer', message: "The customer is told at each status change by e-mail to the case's contact: name a contact with an e-mail first." })
-    expect((await done(await post(browsers.desk, '/sales/service/cases', { ...body, problem: '  ' }), 400)).error.issues).toEqual([{ path: 'body/problem', message: "Say what is wrong, in the customer's words." }])
+    expect((await done(await post(browsers.desk, '/sales/service/cases', { ...body, problem: '  ' }), 400)).error.issues).toMatchObject([{ path: 'body/problem', message: "Say what is wrong, in the customer's words." }])
     const opened = await done(await post(browsers.desk, '/sales/service/cases', body), 201)
     consumerCase = opened.case
     expect(consumerCase.number).toMatch(/^SVC-\d{4}-0001$/)
@@ -190,7 +190,7 @@ describe('a warranty case for a consumer: the legal guarantee against the factor
   it('decides the cover: quality may not, a refusal in words, then covered under the legal guarantee with why', async () => {
     const body = { version: consumerCase.version, cover: 'LEGAL_GUARANTEE', decision: 'COVERED', note: 'A zip that comes off within a month is a defect of conformity.' }
     expect((await post(browsers.quality, `/sales/service/cases/${consumerCase.id}/cover`, body)).status).toBe(403)
-    expect((await done(await post(browsers.desk, `/sales/service/cases/${consumerCase.id}/cover`, { ...body, decision: 'NOT_COVERED' }), 400)).error.issues).toEqual([{ path: 'body/cover', message: 'Not covered: the cover is none (out of cover).' }])
+    expect((await done(await post(browsers.desk, `/sales/service/cases/${consumerCase.id}/cover`, { ...body, decision: 'NOT_COVERED' }), 400)).error.issues).toMatchObject([{ path: 'body/cover', message: 'Not covered: the cover is none (out of cover).' }])
     const decided = await done(await post(browsers.desk, `/sales/service/cases/${consumerCase.id}/cover`, body))
     consumerCase = decided.case
     expect(decided.warnings).toEqual([])
@@ -220,7 +220,7 @@ describe('a warranty case for a consumer: the legal guarantee against the factor
     }
     // Reopened: the resolution goes.
     expect(consumerCase).toMatchObject({ status: 'OPEN', resolution: null })
-    expect((await done(await post(browsers.desk, `/sales/service/cases/${consumerCase.id}/status`, { version: consumerCase.version, to: 'CLOSED' }), 400)).error.issues).toEqual([{ path: 'body/reason', message: 'Closed without a resolution: say why, in words.' }])
+    expect((await done(await post(browsers.desk, `/sales/service/cases/${consumerCase.id}/status`, { version: consumerCase.version, to: 'CLOSED' }), 400)).error.issues).toMatchObject([{ path: 'body/reason', message: 'Closed without a resolution: say why, in words.' }])
     const closed = await done(await post(browsers.desk, `/sales/service/cases/${consumerCase.id}/status`, { version: consumerCase.version, to: 'CLOSED', reason: 'The rider took the garment to the shop instead.' }))
     consumerCase = closed.case
     expect(closed.warnings.map((warning: Json) => warning.message)).toEqual([`Closed with ${repaired.repair.number} still open: they go on on their own.`])
@@ -266,7 +266,7 @@ describe("a business customer's case: a batch, a return for a remake or a credit
     expect(piece).toBeDefined()
     const reason = await one<{ code: string }>(`SELECT code FROM "ReasonCode" WHERE "tenantId" = $1 AND list = 'RETURN' AND active ORDER BY code LIMIT 1`, [T])
     // REFUSED: no lines and no garment of ours that left on a shipment.
-    expect((await done(await post(browsers.desk, `/sales/service/cases/${businessCase.id}/return`, { version: businessCase.version, purpose: 'RETURN', reasonCode: reason.code }), 400)).error.issues).toEqual([{ path: 'body/lines', message: 'The case names no garment of ours: name the lines that come back.' }])
+    expect((await done(await post(browsers.desk, `/sales/service/cases/${businessCase.id}/return`, { version: businessCase.version, purpose: 'RETURN', reasonCode: reason.code }), 400)).error.issues).toMatchObject([{ path: 'body/lines', message: 'The case names no garment of ours: name the lines that come back.' }])
     const lineOf = (entry: Json) => [{ salesOrderLineId: entry.salesOrderLineId, size: entry.size, quantity: 1, reasonCode: reason.code }]
     expect((await done(await post(browsers.desk, `/sales/service/cases/${businessCase.id}/return`, { version: businessCase.version, purpose: 'REMAKE', lines: lineOf(piece) }), 400)).error.issues.map((issue: Json) => issue.path)).toContain('body/fit')
     const remade = await done(await post(browsers.desk, `/sales/service/cases/${businessCase.id}/return`, { version: businessCase.version, purpose: 'REMAKE', lines: lineOf(piece), fit: 'The sleeves are 2 cm too short for the rider.' }), 201)

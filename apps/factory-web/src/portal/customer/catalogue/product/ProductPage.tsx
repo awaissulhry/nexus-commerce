@@ -11,6 +11,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame } from '../../../shell/frame'
+import { closedHere } from '../../../shell/model'
 import { saveBytes, useOffline } from '../../orders/hooks'
 import { NotInAccess } from '../../neworder/view/parts'
 import { useOrderingWords } from '../../neworder/words'
@@ -170,7 +171,7 @@ function ProductContainer({ styleId }: { styleId: string }) {
       : { title: tp('list.title') },
   )
 
-  if (!allowed) return <NotInAccess admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} homeHref={frame.prefix} />
+  if (!allowed) return <NotInAccess {...closedHere(frame)} />
   return (
     <ProductPageView
       model={{

@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { answerProblem, declineText, planAnswer, type AnswerOutcome, type AnswerPlan, type ConfirmInput, type DeclineReason } from '@nexus/factory-domain/purchasing/confirm/answer'
+import { answerWhyNot, declineText, planAnswer, type AnswerOutcome, type AnswerPlan, type ConfirmInput, type DeclineReason } from '@nexus/factory-domain/purchasing/confirm/answer'
 import { doneMessage } from '@nexus/factory-domain/purchasing/confirm/notes'
 import { idempotencyKeyFrom, type CommandTools } from '../../../core/command'
 import { linkCommand, useLink, type LinkUse } from '../../../platform/links/use'
@@ -108,8 +108,8 @@ async function writeDecline(tools: CommandTools, facts: Facts, reasonText: strin
 }
 
 const assertAnswerable = (status: string): void => {
-  const problem = answerProblem(status)
-  if (problem) throw new InvalidStateError(problem)
+  const problem = answerWhyNot(status)
+  if (problem) throw new InvalidStateError(problem.en, problem.it)
 }
 
 async function endState(request: FastifyRequest, outcome: AnswerOutcome, summary: string | null, confirmationFile: Awaited<ReturnType<typeof confirmationFileOf>> = null) {

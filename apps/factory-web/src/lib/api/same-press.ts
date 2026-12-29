@@ -42,6 +42,8 @@ interface Lost {
   readonly press: string
   readonly record: string | null
   readonly key: string
+  /** The id the page gave for it: pressed once more while the page still waits, it gives the same one. */
+  readonly given: string
   /** When it was pressed first. */
   readonly since: number
   /** When its answer was lost, the last time. */
@@ -53,6 +55,8 @@ export interface Press {
   readonly key: string
   /** No answer came, or a server in trouble gave one: nobody knows. */
   readonly lost: () => void
+  /** The program asked what was done (./ask-done.ts), and still nobody knows. The page hears of the loss only now. */
+  readonly stillLost: () => void
   readonly answered: (status: number) => void
 }
 
@@ -65,7 +69,7 @@ const recordOf = (method: string, path: string): string | null => {
 /** `"version":3` in what is said, `?version=3` in the question. */
 const VERSION = /"\w*version\w*":|[?&]\w*version\w*=/i
 /** Somebody else may sit here now. */
-const WHO = /\/(?:sign-?in|sign-?out|invitations?\/accept|password\/(?:set|reset))(?:\/|$)/
+export const SIGNS = /\/(?:sign-?in|sign-?out|invitations?\/accept|password\/(?:set|reset))(?:\/|$)/
 /** "Sign in first", "not you", "not there", "too many": said before the act looked whether it had been done. */
 const WAITS: ReadonlySet<number> = new Set([401, 403, 404, 408, 425, 429])
 /** Sent by a page and not by a person: nobody pressed, so there is nothing to say. */
@@ -97,7 +101,7 @@ export class SamePress {
   constructor(private readonly now: () => number = Date.now) {}
 
   readonly of = ({ method, path, whole, given, asks }: Pressed): Press | null => {
-    if (WHO.test(path)) {
+    if (SIGNS.test(path)) {
       this.open = []
       this.who += 1
     }
@@ -106,7 +110,7 @@ export class SamePress {
     this.open = this.open.filter((one) => pressed - one.at < REMEMBERS_MS)
     const sets = (method === 'PUT' || method === 'PATCH') && !VERSION.test(whole)
     // Several like it may be open (three rows alike): each try takes one; its own id first.
-    const mine = this.open.find((one) => one.press === whole && one.key === given) ?? this.open.find((one) => one.press === whole && !sets && this.mayBe(given, one, pressed))
+    const mine = this.open.find((one) => one.press === whole && (one.key === given || one.given === given)) ?? this.open.find((one) => one.press === whole && !sets && this.mayBe(given, one, pressed))
     if (mine) this.open = this.open.filter((one) => one !== mine)
     const key = mine?.key ?? given
     const record = recordOf(method, path)
@@ -116,8 +120,14 @@ export class SamePress {
     }
     return {
       key,
-      lost: () => keep({ press: whole, record, key, since: mine?.since ?? pressed, at: this.now() }),
+      lost: () => keep({ press: whole, record, key, given, since: mine?.since ?? pressed, at: this.now() }),
+      // Its breath begins now: a page that takes a new id after every error takes it now. Not lost once more: who pressed meanwhile has taken it.
+      stillLost: () => {
+        this.open = this.open.map((one) => (one.key === key && one.press === whole ? { ...one, at: this.now() } : one))
+      },
       answered: (status) => {
+        // Asked a second later what was done, it was lost only for that second.
+        this.open = this.open.filter((one) => one.key !== key || one.press !== whole)
         if (WAITS.has(status)) return void (mine && keep(mine))
         if (status >= 400) return
         if (record !== null) this.open = this.open.filter((one) => one.record !== record)

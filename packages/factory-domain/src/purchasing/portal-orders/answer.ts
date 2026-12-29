@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { ValidationError, type Issue } from '../../core/errors'
+import { inWords, saidOf, ValidationError, type BothWords, type Issue } from '../../core/errors'
 import { isUuid } from '../../core/ids'
 import { fitsDecimal, QUANTITY } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
@@ -143,21 +143,21 @@ const clean = (value: string | null | undefined): string | null => {
 
 function quantityOf(value: string, path: string, issues: Issue[]): Decimal | null {
   if (!fitsDecimal(value, QUANTITY.precision, QUANTITY.scale)) {
-    issues.push({ path, message: 'Give the quantity as a number with at most four decimals.' })
+    issues.push({ path, ...inWords('Give the quantity as a number with at most four decimals.', 'Scrivete la quantità come numero, con al massimo quattro decimali.') })
     return null
   }
   const quantity = new Decimal(value)
   if (quantity.lte(0)) {
-    issues.push({ path, message: 'Give a quantity above 0.' })
+    issues.push({ path, ...inWords('Give a quantity above 0.', 'Scrivete una quantità sopra lo zero.') })
     return null
   }
   return quantity
 }
 
 function dateOf(value: string, today: BusinessDate, path: string, issues: Issue[]): BusinessDate | null {
-  if (!isBusinessDate(value)) issues.push({ path, message: 'Give the date as YYYY-MM-DD.' })
-  else if (value < today) issues.push({ path, message: 'Give a date from today on.' })
-  else if (value > addDays(today, MAX_DAYS_AHEAD)) issues.push({ path, message: 'Give a date within two years.' })
+  if (!isBusinessDate(value)) issues.push({ path, ...inWords('Give the date as YYYY-MM-DD.', 'Scegliete un giorno del calendario.') })
+  else if (value < today) issues.push({ path, ...inWords('Give a date from today on.', 'Scegliete un giorno da oggi in poi.') })
+  else if (value > addDays(today, MAX_DAYS_AHEAD)) issues.push({ path, ...inWords('Give a date within two years.', 'Scegliete un giorno entro due anni.') })
   else return value
   return null
 }
@@ -176,7 +176,7 @@ const askedView = (asked: PortalAskedLine): AnsweredLine['asked'] => ({ quantity
 /** A W1 answer of one line, checked by W1's own rules (one line at a time: its issues keep this answer's paths). */
 function linkLine(asked: PortalAskedLine, entry: PortalLineAnswerInput, today: BusinessDate, path: string, issues: Issue[]): PortalAnsweredLine | null {
   for (const field of ['substituteItemId', 'substituteNote'] as const) {
-    if (clean(entry[field]) !== null) issues.push({ path: `${path}/${field}`, message: `Not part of an answer ${entry.answer}.` })
+    if (clean(entry[field]) !== null) issues.push({ path: `${path}/${field}`, ...inWords(`Not part of an answer ${entry.answer}.`, 'Questo non serve per la risposta che avete scelto.') })
   }
   try {
     const plan = planAnswer([asked], { mode: 'BY_LINE', lines: [{ lineId: entry.lineId, answer: entry.answer as AnsweredLine['kind'], quantity: entry.quantity, date: entry.date, deliveries: entry.deliveries, reason: entry.reason }] }, today)
@@ -184,27 +184,27 @@ function linkLine(asked: PortalAskedLine, entry: PortalLineAnswerInput, today: B
     return { ...line, deliveries: line.deliveries.map((part) => ({ ...part })), changes: [...line.changes], substitute: null, needsBuyer: line.kind !== 'AS_ASKED' }
   } catch (error) {
     if (!(error instanceof ValidationError)) throw error
-    for (const issue of error.issues ?? []) issues.push({ path: issue.path.replace(/^body\/lines\/0/, path).replace(/^body$/, path), message: issue.message })
+    for (const issue of error.issues ?? []) issues.push({ path: issue.path.replace(/^body\/lines\/0/, path).replace(/^body$/, path), ...saidOf(issue) })
     return null
   }
 }
 
-function reasonOf(value: string | null | undefined, path: string, issues: Issue[], required: string | null): string | null {
+function reasonOf(value: string | null | undefined, path: string, issues: Issue[], required: BothWords | null): string | null {
   const reason = clean(value)
-  if (reason === null && required !== null) issues.push({ path, message: required })
-  else if (reason !== null && reason.length > MAX_TEXT.reason) issues.push({ path, message: `At most ${MAX_TEXT.reason} characters.` })
+  if (reason === null && required !== null) issues.push({ path, ...inWords(required.en, required.it) })
+  else if (reason !== null && reason.length > MAX_TEXT.reason) issues.push({ path, ...inWords(`At most ${MAX_TEXT.reason} characters.`, `Al massimo ${MAX_TEXT.reason} caratteri.`) })
   return reason
 }
 
 /** SUBSTITUTE: our article from the choices and/or the supplier's own in words; optionally another quantity and date. */
 function substituteLine(asked: PortalAskedLine, entry: PortalLineAnswerInput, choices: ReadonlySet<string>, today: BusinessDate, path: string, issues: Issue[]): PortalAnsweredLine | null {
   const before = issues.length
-  if (entry.deliveries !== undefined && entry.deliveries !== null && entry.deliveries.length > 0) issues.push({ path: `${path}/deliveries`, message: 'A substitute is one delivery: give its quantity and date.' })
+  if (entry.deliveries !== undefined && entry.deliveries !== null && entry.deliveries.length > 0) issues.push({ path: `${path}/deliveries`, ...inWords('A substitute is one delivery: give its quantity and date.', 'Un sostituto è una sola consegna: scrivete la sua quantità e la sua data.') })
   const itemId = clean(entry.substituteItemId)
   const words = clean(entry.substituteNote)
-  if (itemId === null && words === null) issues.push({ path: `${path}/substituteItemId`, message: 'Choose the article you offer instead, or describe your own.' })
-  if (itemId !== null && (!isUuid(itemId) || !choices.has(itemId))) issues.push({ path: `${path}/substituteItemId`, message: 'Choose one of the articles offered for this line.' })
-  if (words !== null && words.length > MAX_SUBSTITUTE_NOTE) issues.push({ path: `${path}/substituteNote`, message: `At most ${MAX_SUBSTITUTE_NOTE} characters.` })
+  if (itemId === null && words === null) issues.push({ path: `${path}/substituteItemId`, ...inWords('Choose the article you offer instead, or describe your own.', 'Scegliete l’articolo che offrite al suo posto, oppure descrivete il vostro.') })
+  if (itemId !== null && (!isUuid(itemId) || !choices.has(itemId))) issues.push({ path: `${path}/substituteItemId`, ...inWords('Choose one of the articles offered for this line.', 'Scegliete uno degli articoli offerti per questa riga.') })
+  if (words !== null && words.length > MAX_SUBSTITUTE_NOTE) issues.push({ path: `${path}/substituteNote`, ...inWords(`At most ${MAX_SUBSTITUTE_NOTE} characters.`, `Al massimo ${MAX_SUBSTITUTE_NOTE} caratteri.`) })
   const givenQuantity = clean(entry.quantity)
   const givenDate = clean(entry.date)
   const quantity = givenQuantity === null ? new Decimal(asked.quantity) : quantityOf(givenQuantity, `${path}/quantity`, issues)
@@ -230,10 +230,10 @@ function substituteLine(asked: PortalAskedLine, entry: PortalLineAnswerInput, ch
 function changeLine(asked: PortalAskedLine, entry: PortalLineAnswerInput, path: string, issues: Issue[]): PortalAnsweredLine | null {
   const before = issues.length
   for (const field of ['quantity', 'date', 'substituteItemId', 'substituteNote'] as const) {
-    if (clean(entry[field]) !== null) issues.push({ path: `${path}/${field}`, message: 'Not part of an answer CHANGE: say the change in words (another date or quantity is an answer OTHER).' })
+    if (clean(entry[field]) !== null) issues.push({ path: `${path}/${field}`, ...inWords('Not part of an answer CHANGE: say the change in words (another date or quantity is an answer OTHER).', 'Scrivete la modifica con parole vostre: un’altra data o quantità è un’altra risposta.') })
   }
-  if (entry.deliveries !== undefined && entry.deliveries !== null && entry.deliveries.length > 0) issues.push({ path: `${path}/deliveries`, message: 'Not part of an answer CHANGE.' })
-  const reason = reasonOf(entry.reason, `${path}/reason`, issues, 'Say what you would change (a few words for the buyer).')
+  if (entry.deliveries !== undefined && entry.deliveries !== null && entry.deliveries.length > 0) issues.push({ path: `${path}/deliveries`, ...inWords('Not part of an answer CHANGE.', 'Questo non serve per una modifica.') })
+  const reason = reasonOf(entry.reason, `${path}/reason`, issues, { en: 'Say what you would change (a few words for the buyer).', it: 'Scrivete che cosa cambiereste, in poche parole.' })
   if (issues.length > before) return null
   const view = askedView(asked)
   return { lineId: asked.id, seq: asked.seq, kind: 'CHANGE', asked: view, deliveries: [{ quantity: view.quantity, date: asked.needDate }], quantity: view.quantity, date: asked.needDate, reason, changes: [], substitute: null, needsBuyer: true }
@@ -287,16 +287,16 @@ export function portalLineText(line: PortalAnsweredLine, substituteLabel: string
 export function planPortalAnswer(asked: readonly PortalAskedLine[], input: PortalAnswerInput, choices: ReadonlySet<string>, today: BusinessDate): PortalAnswerPlan {
   const issues: Issue[] = []
   const supplierRef = clean(input.supplierRef)
-  if (supplierRef !== null && supplierRef.length > MAX_TEXT.code) issues.push({ path: 'body/supplierRef', message: `At most ${MAX_TEXT.code} characters.` })
+  if (supplierRef !== null && supplierRef.length > MAX_TEXT.code) issues.push({ path: 'body/supplierRef', ...inWords(`At most ${MAX_TEXT.code} characters.`, `Al massimo ${MAX_TEXT.code} caratteri.`) })
   const note = clean(input.note)
-  if (note !== null && note.length > MAX_TEXT.note) issues.push({ path: 'body/note', message: `At most ${MAX_TEXT.note} characters.` })
-  if (asked.length === 0) issues.push({ path: 'body', message: 'The order has no line to answer.' })
+  if (note !== null && note.length > MAX_TEXT.note) issues.push({ path: 'body/note', ...inWords(`At most ${MAX_TEXT.note} characters.`, `Al massimo ${MAX_TEXT.note} caratteri.`) })
+  if (asked.length === 0) issues.push({ path: 'body', ...inWords('The order has no line to answer.', 'L’ordine non ha righe a cui rispondere.') })
   const open = asked.filter((line) => !line.confirmed)
   const locked = asked.length - open.length
 
   let answered: PortalAnsweredLine[] = []
   if (input.mode === 'ALL_AS_ASKED') {
-    if (input.lines && input.lines.length > 0) issues.push({ path: 'body/lines', message: '"Confirm all as asked" takes no lines: answer line by line instead.' })
+    if (input.lines && input.lines.length > 0) issues.push({ path: 'body/lines', ...inWords('"Confirm all as asked" takes no lines: answer line by line instead.', '«Conferma tutto come richiesto» vale per tutte le righe: per cambiarne una rispondete riga per riga.') })
     answered = open.flatMap((line) => {
       const view = askedView(line)
       return [{ lineId: line.id, seq: line.seq, kind: 'AS_ASKED' as const, asked: view, deliveries: [{ quantity: view.quantity, date: line.needDate }], quantity: view.quantity, date: line.needDate, reason: null, changes: [], substitute: null, needsBuyer: false }]
@@ -307,9 +307,9 @@ export function planPortalAnswer(asked: readonly PortalAskedLine[], input: Porta
     ;(input.lines ?? []).forEach((entry, index) => {
       const path = `body/lines/${index}`
       const line = byId.get(entry?.lineId)
-      if (!line) return void issues.push({ path: `${path}/lineId`, message: 'Not a line of this order.' })
-      if (line.confirmed) return void issues.push({ path: `${path}/lineId`, message: `Line ${line.seq} is confirmed already: it is not answered again.` })
-      if (seen.has(line.id)) return void issues.push({ path: `${path}/lineId`, message: `Line ${line.seq} is answered twice.` })
+      if (!line) return void issues.push({ path: `${path}/lineId`, ...inWords('Not a line of this order.', 'Non è una riga di questo ordine.') })
+      if (line.confirmed) return void issues.push({ path: `${path}/lineId`, ...inWords(`Line ${line.seq} is confirmed already: it is not answered again.`, `La riga ${line.seq} è già confermata: non serve un’altra risposta.`) })
+      if (seen.has(line.id)) return void issues.push({ path: `${path}/lineId`, ...inWords(`Line ${line.seq} is answered twice.`, `La riga ${line.seq} ha due risposte.`) })
       seen.add(line.id)
       const answer =
         entry.answer === 'SUBSTITUTE'
@@ -318,14 +318,14 @@ export function planPortalAnswer(asked: readonly PortalAskedLine[], input: Porta
             ? changeLine(line, entry, path, issues)
             : LINK_KINDS.has(entry.answer)
               ? linkLine(line, entry, today, path, issues)
-              : (issues.push({ path: `${path}/answer`, message: `Expected one of ${PORTAL_LINE_ANSWERS.join(', ')}.` }), null)
+              : (issues.push({ path: `${path}/answer`, ...inWords(`Expected one of ${PORTAL_LINE_ANSWERS.join(', ')}.`, 'Scegliete una delle risposte.') }), null)
       if (answer) answered.push(answer)
     })
-    for (const line of open) if (!seen.has(line.id)) issues.push({ path: 'body/lines', message: `Answer line ${line.seq} too.` })
+    for (const line of open) if (!seen.has(line.id)) issues.push({ path: 'body/lines', ...inWords(`Answer line ${line.seq} too.`, `Rispondete anche alla riga ${line.seq}.`) })
   } else {
-    issues.push({ path: 'body/mode', message: `Expected one of ${PORTAL_ANSWER_MODES.join(', ')}.` })
+    issues.push({ path: 'body/mode', ...inWords(`Expected one of ${PORTAL_ANSWER_MODES.join(', ')}.`, 'Scegliete come rispondere: tutto come richiesto, o riga per riga.') })
   }
-  if (issues.length > 0) throw new ValidationError('The answer is not complete.', issues)
+  if (issues.length > 0) throw new ValidationError('The answer is not complete.', issues, 'La risposta non è completa.')
 
   answered = [...answered].sort((a, b) => a.seq - b.seq)
   const counts = portalCountsOf(answered)
@@ -368,11 +368,11 @@ export interface PortalDeclineInput {
 /** The decline's words as the order keeps them (declineReason): the reason, then the supplier's note. */
 export function portalDeclineText(input: PortalDeclineInput): string {
   const issues: Issue[] = []
-  if (!(PORTAL_DECLINE_REASONS as readonly string[]).includes(input.reason)) issues.push({ path: 'body/reason', message: `Expected one of ${PORTAL_DECLINE_REASONS.join(', ')}.` })
+  if (!(PORTAL_DECLINE_REASONS as readonly string[]).includes(input.reason)) issues.push({ path: 'body/reason', ...inWords(`Expected one of ${PORTAL_DECLINE_REASONS.join(', ')}.`, 'Scegliete uno dei motivi.') })
   const note = clean(input.note)
-  if (input.reason === 'OTHER' && note === null) issues.push({ path: 'body/note', message: 'Say why you decline the order.' })
-  if (note !== null && note.length > MAX_TEXT.note) issues.push({ path: 'body/note', message: `At most ${MAX_TEXT.note} characters.` })
-  if (issues.length > 0) throw new ValidationError('The answer is not complete.', issues)
+  if (input.reason === 'OTHER' && note === null) issues.push({ path: 'body/note', ...inWords('Say why you decline the order.', 'Scrivete perché rifiutate l’ordine.') })
+  if (note !== null && note.length > MAX_TEXT.note) issues.push({ path: 'body/note', ...inWords(`At most ${MAX_TEXT.note} characters.`, `Al massimo ${MAX_TEXT.note} caratteri.`) })
+  if (issues.length > 0) throw new ValidationError('The answer is not complete.', issues, 'La risposta non è completa.')
   const words = PORTAL_DECLINE_WORDS[input.reason]
   return note === null ? `${words}.` : `${words}: ${note}`
 }

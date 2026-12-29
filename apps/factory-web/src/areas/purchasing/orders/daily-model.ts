@@ -56,7 +56,7 @@ export function confirmByHeld(order: Pick<PurchaseOrder, 'status'>, can: DailyCa
 // ---- lines that end ------------------------------------------------------------------------------------------------------
 
 const received = (line: PoLine) => decimalValue(line.receivedBaseQuantity) ?? 0
-const ordered = (line: PoLine) => decimalValue(line.baseQuantity) ?? 0
+const ordered = (line: PoLine) => decimalValue(line.expectedBaseQuantity ?? line.baseQuantity) ?? 0
 export const isEnded = (line: Pick<PoLine, 'ended'>): boolean => !!line.ended
 
 /** The ids of the lines a draft of revision 2+ added itself (removed, never cancelled), from the revisions read. */

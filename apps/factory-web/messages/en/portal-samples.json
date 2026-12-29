@@ -37,6 +37,7 @@
     "title": "This page is not part of your access",
     "body": "Ask your admin if you need to see the samples and tech packs.",
     "bodyAsk": "Ask {admins} if you need to see the samples and tech packs.",
+    "askUs": "Your company does not have this page. If you need it, write to us in the chat.",
     "home": "Go to Home"
   },
   "waiting": {

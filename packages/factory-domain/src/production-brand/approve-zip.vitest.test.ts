@@ -47,9 +47,9 @@ describe('B-PR-46b Approve N: kinds, limits, problems, codes', () => {
 
   it('checks the typed name and each request once before any answer (400)', () => {
     expect(approveManyProblems({ typedName: 'Bea Buyer', items: [{ requestId: ONE }, { requestId: TWO }] })).toEqual([])
-    expect(approveManyProblems({ typedName: ' B ', items: [{ requestId: ONE }] })).toEqual([{ path: 'body/typedName', message: 'Type your full name to sign the approvals.' }])
-    expect(approveManyProblems({ typedName: 'x'.repeat(201), items: [{ requestId: ONE }] })).toEqual([{ path: 'body/typedName', message: 'At most 200 characters.' }])
-    expect(approveManyProblems({ typedName: 'Bea Buyer', items: [{ requestId: ONE }, { requestId: ONE }] })).toEqual([{ path: 'body/items/1/requestId', message: 'This request is named twice.' }])
+    expect(approveManyProblems({ typedName: ' B ', items: [{ requestId: ONE }] })).toMatchObject([{ path: 'body/typedName', message: 'Type your full name to sign the approvals.' }])
+    expect(approveManyProblems({ typedName: 'x'.repeat(201), items: [{ requestId: ONE }] })).toMatchObject([{ path: 'body/typedName', message: 'At most 200 characters.' }])
+    expect(approveManyProblems({ typedName: 'Bea Buyer', items: [{ requestId: ONE }, { requestId: ONE }] })).toMatchObject([{ path: 'body/items/1/requestId', message: 'This request is named twice.' }])
   })
 
   it("names a row's refusal by the answer path's error: someone else answers it, it takes no answer now, it changed since", () => {

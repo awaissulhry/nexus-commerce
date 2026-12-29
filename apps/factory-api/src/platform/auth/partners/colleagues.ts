@@ -138,7 +138,7 @@ async function reachColleague(app: FastifyInstance, session: PortalSession, kind
   if (userId === session.userId) throw new ForbiddenError(PARTNER_WORDS.ownAccess)
   const p = portalOf(app)
   const person = await p.auth.inTenant(session.tenantId, session.userId, (client) => personOf(client, session.partyId, userId, p.auth.clock.now()))
-  if (!person || person.kind !== kind) throw new NotFoundError('Colleague not found.')
+  if (!person || person.kind !== kind) throw new NotFoundError('Colleague not found.', 'Questa persona non si trova.')
   return person
 }
 
@@ -223,7 +223,7 @@ function customerAdmin(session: PortalSession): PartnerKind {
 /** The colleague reached for an act (own party, own kind, never the admin), at the version the admin read (else 409). */
 async function colleagueAt(app: FastifyInstance, session: PortalSession, userId: string, version: number): Promise<PartnerPerson> {
   const person = await reachColleague(app, session, customerAdmin(session), userId)
-  if (person.version !== version) throw new ConflictError(`This colleague changed since you read it (now version ${person.version}). Read it again.`)
+  if (person.version !== version) throw new ConflictError(`This colleague changed since you read it (now version ${person.version}). Read it again.`, 'I dati di questa persona sono cambiati nel frattempo: rileggeteli.')
   return person
 }
 
@@ -234,7 +234,7 @@ export async function resendColleagueInvitation(app: FastifyInstance, request: F
   customerAdmin(session)
   requirePortalStepUp(app, request)
   const person = await colleagueAt(app, session, userId, body.version)
-  if (person.status !== 'INVITED' || person.kind === null) throw new InvalidStateError('Only an invited colleague is sent the invitation again.')
+  if (person.status !== 'INVITED' || person.kind === null) throw new InvalidStateError('Only an invited colleague is sent the invitation again.', 'L’invito si manda di nuovo solo a una persona invitata che non è ancora entrata.')
   const latest = await p.auth.inTenant(session.tenantId, session.userId, (client) =>
     client.invitation.findFirst({ where: { userId, audience: 'PARTNER' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { partnerRoleKeys: true, accessUntil: true } }),
   )

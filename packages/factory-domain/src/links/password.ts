@@ -1,3 +1,4 @@
+import type { BothWords } from '../core/errors'
 
 /**
  * The password of a link (COL-051, MES-274; design links.document and links.file "Password": "optional password sent
@@ -62,9 +63,9 @@ export function passwordStep(state: PasswordState, right: boolean, now: Date): P
 }
 
 /** The words of a wrong or held password. */
-export function passwordWords(step: Exclude<PasswordStep, { kind: 'right' }>, now: Date): string {
-  if (step.kind === 'wrong' && step.triesLeft > 0) return `That password does not match. ${step.triesLeft} ${step.triesLeft === 1 ? 'try' : 'tries'} left.`
+export function passwordSaid(step: Exclude<PasswordStep, { kind: 'right' }>, now: Date): BothWords {
+  if (step.kind === 'wrong' && step.triesLeft > 0) return { en: `That password does not match. ${step.triesLeft} ${step.triesLeft === 1 ? 'try' : 'tries'} left.`, it: `La password non è giusta. ${step.triesLeft === 1 ? 'Resta 1 tentativo' : `Restano ${step.triesLeft} tentativi`}.` }
   const until = step.kind === 'held' ? step.until : step.next.heldUntil!
   const minutes = Math.max(1, Math.ceil((until.getTime() - now.getTime()) / 60_000))
-  return `Too many wrong passwords. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}, or ask the sender.`
+  return { en: `Too many wrong passwords. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}, or ask the sender.`, it: `Troppe password sbagliate. Riprovate tra ${minutes} ${minutes === 1 ? 'minuto' : 'minuti'}, oppure chiedete a chi vi ha mandato il link.` }
 }

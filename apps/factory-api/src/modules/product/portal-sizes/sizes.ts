@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { KIND_ZONES, PROTECTOR_POCKETS } from '@nexus/factory-domain/product/protectors/rules'
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { systemCallerOf } from '../../../platform/files/files'
@@ -21,6 +21,7 @@ import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-ord
 import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s4-f4
 import { measurementOf } from '../styles/orders' // owr-s4-f4: the office's ONE rule of a rider's sheet (FILE · TYPED · MISSING)
 import { OPEN_ORDER } from '../styles/order-reach' // owr-s4-f4: the office's open orders (Where it is used, Riders' sheets)
+import { portalDay } from '../../../platform/portal/clock'
 
 /**
  * owb-pd4s s.3 (S4 products; design order-workflow-2026-11-25 § 5q "Customer": "the size table of the range, its own measurement
@@ -191,7 +192,7 @@ export async function portalSizesFor(db: FactoryClient, input: PortalSizesInput)
 export async function catalogueSizes(app: FastifyInstance, request: FastifyRequest, styleId: string): Promise<CatalogueSizesView> {
   const reader = portalReader(app, request)
   if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
-  const day = businessDate(appClock(app).now())
+  const day = await portalDay(request, appClock(app).now())
   const readsOrders = can(reader.actor, PORTAL_SALES_ORDERS_VIEW, { companyId: reader.session.company.id, partyId: reader.session.partyId }) // owr-s4-f4
   const read = await reader.inTenant((db) => portalSizesFor(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day, styleId, locale: reader.session.person.locale, readsOrders }))
   // Not in the customer's catalogue: the same answer as a style that does not exist.

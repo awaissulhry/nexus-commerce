@@ -744,7 +744,7 @@ export interface TermsDraft {
   /** B-W2a-49: the library's terms ('' = none: the typed text is printed). */
   paymentTermsId: string
   depositPct: string
-  depositKind: 'ACCONTO' | 'CAPARRA'
+  depositKind: 'ACCONTO' | 'CAPARRA' | 'CAPARRA_PENITENZIALE'
   changeNote: string
 }
 

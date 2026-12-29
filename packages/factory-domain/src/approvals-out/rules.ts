@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import { inBoth, type CheckResult } from '../core/overrides'
 import { inQuoteMarks } from '../core/quotes'
 import { PURPOSE_RULES } from '../links/purposes'
@@ -41,15 +41,15 @@ export const dueAtFor = (kind: ApprovalKind, asked: Date | null | undefined, now
 export function askProblems(draft: AskDraft, now: Date): Issue[] {
   const rule = KIND_RULES[draft.kind]
   const issues: Issue[] = []
-  if (!rule.recordTypes.includes(draft.recordType)) issues.push({ path: 'body/recordType', message: `A ${rule.name.en.toLowerCase()} is asked on ${rule.recordTypes.join(', ')}, not on a ${draft.recordType}.` })
+  if (!rule.recordTypes.includes(draft.recordType)) issues.push({ path: 'body/recordType', ...inWords(`A ${rule.name.en.toLowerCase()} is asked on ${rule.recordTypes.join(', ')}, not on a ${draft.recordType}.`, 'Questo tipo di approvazione non si chiede qui.') })
   const question = clean(draft.question)
-  if (question === '') issues.push({ path: 'body/question', message: 'Say what you ask them to approve, in words.' })
-  else if (question.length > APPROVAL_LIMITS.question) issues.push({ path: 'body/question', message: `At most ${APPROVAL_LIMITS.question} characters.` })
+  if (question === '') issues.push({ path: 'body/question', ...inWords('Say what you ask them to approve, in words.', 'Scrivi con parole tue che cosa devono approvare.') })
+  else if (question.length > APPROVAL_LIMITS.question) issues.push({ path: 'body/question', ...inWords(`At most ${APPROVAL_LIMITS.question} characters.`, `Al massimo ${APPROVAL_LIMITS.question} caratteri.`) })
   const ahead = draft.dueAt.getTime() - now.getTime()
-  if (!Number.isFinite(ahead) || ahead < APPROVAL_LIMITS.minDueMs) issues.push({ path: 'body/dueAt', message: 'The answer is due at least an hour from now.' })
-  else if (ahead > rule.dueDays.max * DAY_MS) issues.push({ path: 'body/dueAt', message: `The answer is due within ${rule.dueDays.max} days.` })
-  if (draft.fileCount > APPROVAL_LIMITS.files) issues.push({ path: 'body/fileIds', message: `At most ${APPROVAL_LIMITS.files} files.` })
-  if (rule.needsFiles && draft.fileCount === 0) issues.push({ path: 'body/fileIds', message: `A ${rule.name.en.toLowerCase()} is approved on its photos or file: add at least one.` })
+  if (!Number.isFinite(ahead) || ahead < APPROVAL_LIMITS.minDueMs) issues.push({ path: 'body/dueAt', ...inWords('The answer is due at least an hour from now.', 'La risposta serve tra almeno un’ora.') })
+  else if (ahead > rule.dueDays.max * DAY_MS) issues.push({ path: 'body/dueAt', ...inWords(`The answer is due within ${rule.dueDays.max} days.`, `La risposta serve entro ${rule.dueDays.max} giorni.`) })
+  if (draft.fileCount > APPROVAL_LIMITS.files) issues.push({ path: 'body/fileIds', ...inWords(`At most ${APPROVAL_LIMITS.files} files.`, `Al massimo ${APPROVAL_LIMITS.files} file.`) })
+  if (rule.needsFiles && draft.fileCount === 0) issues.push({ path: 'body/fileIds', ...inWords(`A ${rule.name.en.toLowerCase()} is approved on its photos or file: add at least one.`, 'Si approva guardando le foto o il file: aggiungine almeno uno.') })
   return issues
 }
 
@@ -75,15 +75,15 @@ export interface AnswerDraft {
  */
 export function markupDraftProblems(markup: MarkupDraft, target: 'picture' | 'pdf' | null): Issue[] {
   const issues: Issue[] = []
-  if (target === null) issues.push({ path: 'body/markup/fileId', message: 'Only a picture or a PDF of this request can be marked.' })
-  if (markup.shapes.length === 0) issues.push({ path: 'body/markup/shapes', message: 'Draw at least one arrow or circle.' })
-  if (markup.shapes.length > MARKUP_MAX_SHAPES) issues.push({ path: 'body/markup/shapes', message: `At most ${MARKUP_MAX_SHAPES} marks.` })
+  if (target === null) issues.push({ path: 'body/markup/fileId', ...inWords('Only a picture or a PDF of this request can be marked.', 'Si può segnare solo un’immagine o un PDF di questa richiesta.') })
+  if (markup.shapes.length === 0) issues.push({ path: 'body/markup/shapes', ...inWords('Draw at least one arrow or circle.', 'Disegnate almeno una freccia o un cerchio.') })
+  if (markup.shapes.length > MARKUP_MAX_SHAPES) issues.push({ path: 'body/markup/shapes', ...inWords(`At most ${MARKUP_MAX_SHAPES} marks.`, `Al massimo ${MARKUP_MAX_SHAPES} segni.`) })
   const bad = markup.shapes.findIndex((shape) => !isMarkupShape(shape))
-  if (bad >= 0) issues.push({ path: `body/markup/shapes/${bad}`, message: 'A mark is an arrow (from, to) or a circle (center, radius), in 0..1 of the picture.' })
-  if (JSON.stringify(markup.shapes).length > MARKUP_MAX_BYTES) issues.push({ path: 'body/markup/shapes', message: 'The marks are too large to keep.' })
-  if (clean(markup.note).length > MARKUP_NOTE_MAX) issues.push({ path: 'body/markup/note', message: `A note of at most ${MARKUP_NOTE_MAX} characters.` })
-  if (target === 'pdf' && (markup.page === null || !Number.isInteger(markup.page) || markup.page < 1)) issues.push({ path: 'body/markup/page', message: 'A PDF is marked on one page: its number.' })
-  if (target === 'picture' && markup.page !== null) issues.push({ path: 'body/markup/page', message: 'A picture has no pages.' })
+  if (bad >= 0) issues.push({ path: `body/markup/shapes/${bad}`, ...inWords('A mark is an arrow (from, to) or a circle (center, radius), in 0..1 of the picture.', 'Un segno è una freccia o un cerchio dentro l’immagine.') })
+  if (JSON.stringify(markup.shapes).length > MARKUP_MAX_BYTES) issues.push({ path: 'body/markup/shapes', ...inWords('The marks are too large to keep.', 'I segni sono troppi per salvarli.') })
+  if (clean(markup.note).length > MARKUP_NOTE_MAX) issues.push({ path: 'body/markup/note', ...inWords(`A note of at most ${MARKUP_NOTE_MAX} characters.`, `Una nota con al massimo ${MARKUP_NOTE_MAX} caratteri.`) })
+  if (target === 'pdf' && (markup.page === null || !Number.isInteger(markup.page) || markup.page < 1)) issues.push({ path: 'body/markup/page', ...inWords('A PDF is marked on one page: its number.', 'Un PDF si segna su una pagina sola: serve il suo numero.') })
+  if (target === 'picture' && markup.page !== null) issues.push({ path: 'body/markup/page', ...inWords('A picture has no pages.', 'Un’immagine non ha pagine.') })
   return issues
 }
 
@@ -92,13 +92,13 @@ export const markupShapesOf = (markup: MarkupDraft): MarkupShape[] => markup.sha
 export function answerProblems(draft: AnswerDraft): Issue[] {
   const rule = KIND_RULES[draft.kind]
   const issues: Issue[] = []
-  if (draft.decision === 'APPROVED_WITH_CHANGES' && !rule.withChanges) issues.push({ path: 'body/decision', message: `A ${rule.name.en.toLowerCase()} is approved as it stands or refused.` })
+  if (draft.decision === 'APPROVED_WITH_CHANGES' && !rule.withChanges) issues.push({ path: 'body/decision', ...inWords(`A ${rule.name.en.toLowerCase()} is approved as it stands or refused.`, 'Qui si approva così com’è, oppure si rifiuta.') })
   const words = clean(draft.answer)
-  if (draft.decision !== 'APPROVED' && words === '') issues.push({ path: 'body/answer', message: draft.decision === 'REFUSED' ? 'Say why you refuse.' : 'Say what you want changed.' })
-  if (words.length > APPROVAL_LIMITS.answer) issues.push({ path: 'body/answer', message: `At most ${APPROVAL_LIMITS.answer} characters.` })
+  if (draft.decision !== 'APPROVED' && words === '') issues.push({ path: 'body/answer', ...inWords(draft.decision === 'REFUSED' ? 'Say why you refuse.' : 'Say what you want changed.', draft.decision === 'REFUSED' ? 'Scrivete perché rifiutate.' : 'Scrivete che cosa volete cambiare.') })
+  if (words.length > APPROVAL_LIMITS.answer) issues.push({ path: 'body/answer', ...inWords(`At most ${APPROVAL_LIMITS.answer} characters.`, `Al massimo ${APPROVAL_LIMITS.answer} caratteri.`) })
   const name = clean(draft.typedName)
-  if (name.length < APPROVAL_LIMITS.typedNameMin) issues.push({ path: 'body/typedName', message: 'Type your full name to sign the answer.' })
-  else if (name.length > APPROVAL_LIMITS.typedName) issues.push({ path: 'body/typedName', message: `At most ${APPROVAL_LIMITS.typedName} characters.` })
+  if (name.length < APPROVAL_LIMITS.typedNameMin) issues.push({ path: 'body/typedName', ...inWords('Type your full name to sign the answer.', 'Scrivete il vostro nome e cognome per firmare la risposta.') })
+  else if (name.length > APPROVAL_LIMITS.typedName) issues.push({ path: 'body/typedName', ...inWords(`At most ${APPROVAL_LIMITS.typedName} characters.`, `Al massimo ${APPROVAL_LIMITS.typedName} caratteri.`) })
   return issues
 }
 
@@ -174,7 +174,7 @@ export function withdrawProblem(status: ApprovalStatus): string | null {
   return status === 'WITHDRAWN' ? 'This request was withdrawn already.' : `This request is ${status.toLowerCase().replaceAll('_', ' ')}; only an open request is withdrawn.`
 }
 
-export const reasonProblems = (reason: string | null | undefined): Issue[] => (clean(reason).length > APPROVAL_LIMITS.reason ? [{ path: 'body/reason', message: `At most ${APPROVAL_LIMITS.reason} characters.` }] : [])
+export const reasonProblems = (reason: string | null | undefined): Issue[] => (clean(reason).length > APPROVAL_LIMITS.reason ? [{ path: 'body/reason', ...inWords(`At most ${APPROVAL_LIMITS.reason} characters.`, `Al massimo ${APPROVAL_LIMITS.reason} caratteri.`) }] : [])
 
 
 const STATE_WORDS: Readonly<Record<ApprovalStatus, Words>> = Object.freeze({
@@ -314,8 +314,8 @@ export function decideForChecks(kind: ApprovalKind): CheckResult[] {
 
 function reasonIssue(reason: string | null | undefined, path = 'body/reason'): Issue | null {
   const words = clean(reason)
-  if (words === '') return { path, message: 'Say why, in words the customer reads.' }
-  if (words.length > OVERRIDE_LIMITS.reason) return { path, message: `At most ${OVERRIDE_LIMITS.reason} characters.` }
+  if (words === '') return { path, ...inWords('Say why, in words the customer reads.', 'Scrivi perché, con parole per il cliente.') }
+  if (words.length > OVERRIDE_LIMITS.reason) return { path, ...inWords(`At most ${OVERRIDE_LIMITS.reason} characters.`, `Al massimo ${OVERRIDE_LIMITS.reason} caratteri.`) }
   return null
 }
 
@@ -437,18 +437,18 @@ export function decideForRefusal(request: { readonly kind: ApprovalKind; readonl
   if (!mayDecideForParty(request.kind)) return { code: 'OWN_WORD', message: ownWordWords(request.kind) }
   if (request.status !== 'OPEN') {
     return isAnswered(request.status)
-      ? { code: 'ANSWERED', message: 'This request is answered already: put the answer back instead.' }
-      : { code: 'NOT_OPEN', message: `This request is ${request.status.toLowerCase()}: only an open request is decided.` }
+      ? { code: 'ANSWERED', ...inWords('This request is answered already: put the answer back instead.', 'Questa richiesta ha già una risposta: rimettila indietro.') }
+      : { code: 'NOT_OPEN', ...inWords(`This request is ${request.status.toLowerCase()}: only an open request is decided.`, 'Questa richiesta non è più aperta: si decide solo una richiesta aperta.') }
   }
-  if (request.askedById !== null && request.askedById === deciderId) return { code: 'OWN_ASK', message: 'You asked for this approval: someone else decides it for the customer.' }
+  if (request.askedById !== null && request.askedById === deciderId) return { code: 'OWN_ASK', ...inWords('You asked for this approval: someone else decides it for the customer.', 'L’hai chiesta tu: per il cliente decide un’altra persona.') }
   return null
 }
 
 /** Why the party's answer may not be put back now (null: it may, as far as the request goes; the record says the rest). */
 export function reverseRefusal(request: { readonly kind: ApprovalKind; readonly status: ApprovalStatus; readonly reversedAt: Date | null }): OverrideRefusal | null {
   if (!mayReverse(request.kind)) return { code: 'OWN_WORD', message: ownWordWords(request.kind) }
-  if (request.reversedAt !== null) return { code: 'REVERSED', message: 'This answer was put back already.' }
-  if (!isAnswered(request.status)) return { code: 'NOT_ANSWERED', message: 'This request has no answer to put back.' }
+  if (request.reversedAt !== null) return { code: 'REVERSED', ...inWords('This answer was put back already.', 'Questa risposta è già tornata indietro.') }
+  if (!isAnswered(request.status)) return { code: 'NOT_ANSWERED', ...inWords('This request has no answer to put back.', 'Questa richiesta non ha una risposta da rimettere indietro.') }
   return null
 }
 

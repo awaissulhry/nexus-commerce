@@ -1,5 +1,5 @@
 import { daysFrom } from '../calendars/dates'
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import { businessDate, type BusinessDate } from '../core/time'
 import type { Words } from '../portal/tasks/kinds'
 import type { SalesOrderStatus } from '../sales/orders/orders'
@@ -165,16 +165,17 @@ export interface StageSetAsk {
   readonly note?: string | null | undefined
 }
 
+const said = (refusal: StageSetRefusal) => inWords(STAGE_SET_REFUSAL_WORDS[refusal].en, STAGE_SET_REFUSAL_WORDS[refusal].it)
+
 /** What the ask itself breaks, whatever the order (paths under `at`): a hand stage, a known reason, the note's rules. */
 export function stageSetAskProblems(input: StageSetAsk, at = 'body'): Issue[] {
   const issues: Issue[] = []
-  const words = (refusal: StageSetRefusal) => STAGE_SET_REFUSAL_WORDS[refusal].en
   // B-SC-001: any of the five stages; Preparing and Ready are no longer refused.
-  if (!isHandStage(input.stage)) issues.push({ path: `${at}/stage`, message: words('UNKNOWN_STAGE') })
-  if (!(STAGE_SET_REASON_CODES as readonly string[]).includes(input.reasonCode)) issues.push({ path: `${at}/reasonCode`, message: words('UNKNOWN_REASON') })
+  if (!isHandStage(input.stage)) issues.push({ path: `${at}/stage`, ...said('UNKNOWN_STAGE') })
+  if (!(STAGE_SET_REASON_CODES as readonly string[]).includes(input.reasonCode)) issues.push({ path: `${at}/reasonCode`, ...said('UNKNOWN_REASON') })
   const note = input.note?.trim() ?? ''
-  if (note === '' && input.reasonCode === 'OTHER') issues.push({ path: `${at}/note`, message: words('NOTE_NEEDED') })
-  else if (note !== '' && (note.length > STAGE_SET_NOTE_MAX || !ONE_LINE.test(note))) issues.push({ path: `${at}/note`, message: words('NOTE_TOO_LONG') })
+  if (note === '' && input.reasonCode === 'OTHER') issues.push({ path: `${at}/note`, ...said('NOTE_NEEDED') })
+  else if (note !== '' && (note.length > STAGE_SET_NOTE_MAX || !ONE_LINE.test(note))) issues.push({ path: `${at}/note`, ...said('NOTE_TOO_LONG') })
   return issues
 }
 
@@ -188,24 +189,23 @@ const noteOf = (note: string | null | undefined): string | null => note?.trim() 
  * stage stands (Clear goes back to it). A stage that is no stage at all is the ask's problem (stageSetAskProblems), not the order's.
  */
 export function stageSetStateProblems(input: StageSetState & { readonly stage: string; readonly reasonCode?: string; readonly note?: string | null | undefined }, at = 'body'): Issue[] {
-  const words = (refusal: StageSetRefusal) => STAGE_SET_REFUSAL_WORDS[refusal].en
   const path = `${at}/stage`
   if (!(STAGE_SET_STATUSES as readonly string[]).includes(input.status)) {
     const why: StageSetRefusal =
       input.status === 'PENDING_APPROVAL' || input.status === 'CONFIRMED' ? 'NOT_STARTED' : input.status === 'READY' ? 'ALREADY_READY' : 'PRODUCTION_OVER'
-    return [{ path, message: words(why) }]
+    return [{ path, ...said(why) }]
   }
-  if (input.floor === null) return [{ path, message: words('NOTHING_LEFT') }]
+  if (input.floor === null) return [{ path, ...said('NOTHING_LEFT') }]
   const issues: Issue[] = []
-  if (input.paused) issues.push({ path, message: words('PAUSED') })
+  if (input.paused) issues.push({ path, ...said('PAUSED') })
   if (!isHandStage(input.stage)) return issues
   const shown = input.shown ?? input.floor
   if (input.stage === shown) {
     // A Change of the office's words at the standing hand stage is taken (the customer is told nothing); unchanged, refused.
     const change = input.hand !== null && input.stage === input.hand
-    if (!change) issues.push({ path, message: sameStageWords(shown).en })
-    else if ((input.reasonCode ?? null) === (input.handReason ?? null) && noteOf(input.note) === noteOf(input.handNote)) issues.push({ path, message: words('NOTHING_TO_CHANGE') })
-  } else if (input.hand !== null && input.stage === input.floor) issues.push({ path, message: floorStageWords(input.floor).en })
+    if (!change) issues.push({ path, ...inWords(sameStageWords(shown).en, sameStageWords(shown).it) })
+    else if ((input.reasonCode ?? null) === (input.handReason ?? null) && noteOf(input.note) === noteOf(input.handNote)) issues.push({ path, ...said('NOTHING_TO_CHANGE') })
+  } else if (input.hand !== null && input.stage === input.floor) issues.push({ path, ...inWords(floorStageWords(input.floor).en, floorStageWords(input.floor).it) })
   return issues
 }
 

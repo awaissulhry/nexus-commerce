@@ -128,7 +128,7 @@
     "about_one": "circa {count} pelle",
     "about_other": "circa {count} pelli",
     "waitsTest": "Nessuno può usarlo prima che la prova sia buona.",
-    "missing": "mancano {quantity} {uom}",
+    "missing": "in meno: {quantity} {uom}",
     "notGood": "Non buono…",
     "isBad": "non buono",
     "badCount": "{quantity} non buoni",

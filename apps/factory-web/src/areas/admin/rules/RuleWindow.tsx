@@ -39,7 +39,14 @@ const PAGES: Readonly<Record<RulePage, LazyExoticComponent<Shown>>> = {
  * asks for the code, warns and refuses as on its page. It waits until the address names the tab and the site the card needs (the pages
  * read them there), and no `rule`: that word is the pages' own. Something typed and not saved is said once before the window closes.
  */
-export function RuleWindow({ row, siteId, currency, onClose }: { row: RuleRow; siteId: string | null; currency: string | null; onClose: () => void }) {
+export function RuleWindow({ row, siteId, currency, leaving = false, onClose }: {
+  row: RuleRow
+  siteId: string | null
+  currency: string | null
+  /** Another rule was asked for over this window (the search): it closes, and says first what is not saved. */
+  leaving?: boolean
+  onClose: () => void
+}) {
   const session = useOfficeSession()
   const params = useSearchParams()
   const { page: name, card, tab } = cardOf(row.id)
@@ -57,6 +64,13 @@ export function RuleWindow({ row, siteId, currency, onClose }: { row: RuleRow; s
     if (!warned && unsaved()) setWarned(true)
     else onClose()
   }
+  const leave = useRef(onClose)
+  leave.current = onClose
+  useEffect(() => {
+    if (!leaving) return
+    if (unsaved()) setWarned(true)
+    else leave.current()
+  }, [leaving])
   // Saved or taken back: nothing is left to warn of.
   useEffect(() => {
     if (!warned || !body.current) return

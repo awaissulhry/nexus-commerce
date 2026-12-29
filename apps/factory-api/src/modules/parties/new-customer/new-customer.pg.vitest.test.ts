@@ -82,7 +82,7 @@ describe('one press', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const before = await parties()
     const early = await sales.post('/parties/new-customer', brand('Seed Moto'))
     expect(early.status).toBe(403)
-    expect(early.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(early.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     expect(await parties()).toBe(before)
 
     await stepUp(h, sales, secret)

@@ -26,6 +26,7 @@ import { readLinesOf } from '../product/bom/store'
 import { withoutCustomerSuppliedOf } from '../product/bom-lines/store'
 // B-W2b-GB29 (G226): the accepted cutting loss for planning.
 import { planningLossOf, withPlanningLoss } from './leather/planning-loss'
+import { cameHidesOf, expectedOf } from '../inventory/receipts/store'
 
 /**
  * What a planning run reads (B-W1-29), in one client: the run's command transaction for a run, a read-only client for
@@ -384,6 +385,7 @@ export async function readPurchases(db: Reader, siteId: string, itemIds: readonl
       quantity: true,
       baseQuantity: true,
       confirmedQuantity: true,
+      uom: true,
       needDate: true,
       confirmedDate: true,
       purchaseOrderId: true,
@@ -396,6 +398,13 @@ export async function readPurchases(db: Reader, siteId: string, itemIds: readonl
       ? []
       : await db.goodsReceiptLine.groupBy({ by: ['purchaseOrderLineId'], where: { purchaseOrderLineId: { in: lines.map((line) => line.id) }, receipt: { status: 'POSTED' } }, _sum: { baseQuantity: true } })
   const receivedOf = new Map(received.map((row) => [row.purchaseOrderLineId, row._sum.baseQuantity?.toString() ?? '0']))
+  const hides = await cameHidesOf(db, lines)
+  /** What it still brings: as the receipts say it (leather an order counts brings nothing more after its last hide). */
+  const openOf = (line: (typeof lines)[number]): string => {
+    const came = new Dec(receivedOf.get(line.id) ?? '0')
+    if (line.uom === 'HIDE') return Dec.max(0, expectedOf({ ...line, cameHides: hides.get(line.id) ?? null }, came).minus(came)).toFixed(4)
+    return openQuantityOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity === null ? null : line.confirmedQuantity.toString(), received: came.toString() })
+  }
   return lines.map((line) => ({
     purchaseOrderId: line.purchaseOrderId,
     purchaseOrderNumber: line.purchaseOrder.number,
@@ -405,12 +414,7 @@ export async function readPurchases(db: Reader, siteId: string, itemIds: readonl
     itemId: line.itemId,
     itemColourId: line.itemColourId,
     confirmed: line.confirmedDate !== null || line.confirmedQuantity !== null,
-    openQuantity: openQuantityOf({
-      quantity: line.quantity.toString(),
-      baseQuantity: line.baseQuantity.toString(),
-      confirmedQuantity: line.confirmedQuantity === null ? null : line.confirmedQuantity.toString(),
-      received: receivedOf.get(line.id) ?? '0',
-    }),
+    openQuantity: openOf(line),
     dueDate: dayOf(line.confirmedDate ?? line.needDate),
   }))
 }

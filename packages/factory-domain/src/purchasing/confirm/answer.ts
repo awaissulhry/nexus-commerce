@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { ValidationError, type Issue } from '../../core/errors'
+import { inWords, ValidationError, type BothWords, type Issue } from '../../core/errors'
 import { fitsDecimal, QUANTITY } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { addDays } from '../../planning/buy'
@@ -139,37 +139,40 @@ const clean = (value: string | null | undefined): string | null => {
 }
 
 /** Why the order cannot be answered now, or null (only a SENT order waits for its supplier's answer). */
-export function answerProblem(status: PurchaseOrderStatus | string): string | null {
+export function answerWhyNot(status: PurchaseOrderStatus | string): BothWords | null {
   switch (status) {
     case 'SENT':
       return null
     case 'CONFIRMED':
-      return 'This order is confirmed already: there is nothing more to answer.'
+      return { en: 'This order is confirmed already: there is nothing more to answer.', it: 'Questo ordine è già confermato: non serve altro.' }
     case 'CHANGES_PROPOSED':
-      return 'Your changes are with the buyer: you will hear back by e-mail.'
+      return { en: 'Your changes are with the buyer: you will hear back by e-mail.', it: 'Le vostre modifiche sono al nostro ufficio acquisti: vi rispondiamo per e-mail.' }
     case 'DECLINED':
-      return 'You declined this order: the buyer changes it or cancels it.'
+      return { en: 'You declined this order: the buyer changes it or cancels it.', it: 'Avete rifiutato questo ordine: noi lo cambiamo o lo annulliamo.' }
     case 'PARTLY_RECEIVED':
     case 'RECEIVED':
-      return 'Goods of this order were received already: it needs no confirmation any more.'
+      return { en: 'Goods of this order were received already: it needs no confirmation any more.', it: 'Di questo ordine è già arrivata merce: la conferma non serve più.' }
     case 'DRAFT':
     // B-W2b-305: a changed order waiting for its yes before it is sent again.
     case 'PENDING_APPROVAL':
-      return 'The buyer is changing this order: the changed order comes with a new link.'
+      return { en: 'The buyer is changing this order: the changed order comes with a new link.', it: 'Stiamo cambiando questo ordine: ve lo mandiamo con un nuovo link.' }
     default:
-      return `This order is ${STATUS_WORDS[status as PurchaseOrderStatus] ?? String(status).toLowerCase()}: it needs no answer.`
+      return { en: `This order is ${STATUS_WORDS[status as PurchaseOrderStatus] ?? String(status).toLowerCase()}: it needs no answer.`, it: 'Questo ordine non aspetta più una risposta.' }
   }
 }
+
+/** The same in English, for the record. */
+export const answerProblem = (status: PurchaseOrderStatus | string): string | null => answerWhyNot(status)?.en ?? null
 
 /** A quantity the supplier gives: above 0, at most four places (Decimal(18,4)). */
 function quantityOf(value: unknown, path: string, issues: Issue[]): Decimal | null {
   if (typeof value !== 'string' || !fitsDecimal(value.trim(), QUANTITY.precision, QUANTITY.scale)) {
-    issues.push({ path, message: 'Give the quantity as a number with at most four decimals.' })
+    issues.push({ path, ...inWords('Give the quantity as a number with at most four decimals.', 'Scrivete la quantità come numero, con al massimo quattro decimali.') })
     return null
   }
   const quantity = new Decimal(value.trim())
   if (quantity.lte(0)) {
-    issues.push({ path, message: 'Give a quantity above 0 (or answer that you cannot deliver the line).' })
+    issues.push({ path, ...inWords('Give a quantity above 0 (or answer that you cannot deliver the line).', 'Scrivete una quantità sopra lo zero, oppure rispondete che non potete consegnare la riga.') })
     return null
   }
   return quantity
@@ -178,15 +181,15 @@ function quantityOf(value: unknown, path: string, issues: Issue[]): Decimal | nu
 /** A date the supplier gives: from its today, at most two years ahead. */
 function dateOf(value: unknown, today: BusinessDate, path: string, issues: Issue[]): BusinessDate | null {
   if (!isBusinessDate(value)) {
-    issues.push({ path, message: 'Give the date as YYYY-MM-DD.' })
+    issues.push({ path, ...inWords('Give the date as YYYY-MM-DD.', 'Scegliete un giorno del calendario.') })
     return null
   }
   if (value < today) {
-    issues.push({ path, message: 'Give a date from today on.' })
+    issues.push({ path, ...inWords('Give a date from today on.', 'Scegliete un giorno da oggi in poi.') })
     return null
   }
   if (value > addDays(today, MAX_DAYS_AHEAD)) {
-    issues.push({ path, message: 'Give a date within two years.' })
+    issues.push({ path, ...inWords('Give a date within two years.', 'Scegliete un giorno entro due anni.') })
     return null
   }
   return value
@@ -194,8 +197,8 @@ function dateOf(value: unknown, today: BusinessDate, path: string, issues: Issue
 
 function reasonOf(value: string | null | undefined, path: string, issues: Issue[]): string | null {
   const reason = clean(value)
-  if (reason === null) issues.push({ path, message: 'Say why (a few words for the buyer).' })
-  else if (reason.length > MAX_TEXT.reason) issues.push({ path, message: `At most ${MAX_TEXT.reason} characters.` })
+  if (reason === null) issues.push({ path, ...inWords('Say why (a few words for the buyer).', 'Scrivete perché, in poche parole.') })
+  else if (reason.length > MAX_TEXT.reason) issues.push({ path, ...inWords(`At most ${MAX_TEXT.reason} characters.`, `Al massimo ${MAX_TEXT.reason} caratteri.`) })
   return reason
 }
 
@@ -218,7 +221,7 @@ function answerLine(asked: AskedLine, input: LineAnswerInput, today: BusinessDat
   const extra = (fields: readonly ('quantity' | 'date' | 'deliveries' | 'reason')[]): void => {
     for (const field of fields) {
       const value = input[field]
-      if (value !== undefined && value !== null && !(typeof value === 'string' && value.trim() === '')) issues.push({ path: `${path}/${field}`, message: `Not part of an answer ${input.answer}.` })
+      if (value !== undefined && value !== null && !(typeof value === 'string' && value.trim() === '')) issues.push({ path: `${path}/${field}`, ...inWords(`Not part of an answer ${input.answer}.`, 'Questo non serve per la risposta che avete scelto.') })
     }
   }
   let deliveries: Delivery[] = []
@@ -233,14 +236,14 @@ function answerLine(asked: AskedLine, input: LineAnswerInput, today: BusinessDat
       const givenQuantity = clean(input.quantity)
       const givenDate = clean(input.date)
       if (givenQuantity === null && givenDate === null) {
-        issues.push({ path, message: 'Give the other quantity, the other date, or both.' })
+        issues.push({ path, ...inWords('Give the other quantity, the other date, or both.', 'Scrivete l’altra quantità, l’altra data, o tutte e due.') })
         break
       }
       const quantity = givenQuantity === null ? new Decimal(asked.quantity) : quantityOf(givenQuantity, `${path}/quantity`, issues)
       const date = givenDate === null ? asked.needDate : dateOf(givenDate, today, `${path}/date`, issues)
       reason = reasonOf(input.reason, `${path}/reason`, issues)
       if (quantity && date) {
-        if (quantity.eq(new Decimal(asked.quantity)) && date === asked.needDate) issues.push({ path, message: 'That is the quantity and date asked: answer "as asked".' })
+        if (quantity.eq(new Decimal(asked.quantity)) && date === asked.needDate) issues.push({ path, ...inWords('That is the quantity and date asked: answer "as asked".', 'Quantità e data sono quelle richieste: rispondete «come richiesto».') })
         deliveries = [{ quantity: q4(quantity), date }]
       }
       break
@@ -249,11 +252,11 @@ function answerLine(asked: AskedLine, input: LineAnswerInput, today: BusinessDat
       extra(['quantity', 'date'])
       const parts = input.deliveries ?? []
       if (parts.length !== SPLIT_DELIVERIES) {
-        issues.push({ path: `${path}/deliveries`, message: `A split is ${SPLIT_DELIVERIES} deliveries, each with its quantity and date.` })
+        issues.push({ path: `${path}/deliveries`, ...inWords(`A split is ${SPLIT_DELIVERIES} deliveries, each with its quantity and date.`, `In più consegne vuol dire ${SPLIT_DELIVERIES} consegne, ognuna con la sua quantità e la sua data.`) })
       } else {
         const checked = parts.map((part, index) => ({ quantity: quantityOf(part?.quantity, `${path}/deliveries/${index}/quantity`, issues), date: dateOf(part?.date, today, `${path}/deliveries/${index}/date`, issues) }))
         if (checked.every((part) => part.quantity && part.date)) {
-          if (checked[0]!.date === checked[1]!.date) issues.push({ path: `${path}/deliveries/1/date`, message: 'The two deliveries are on two different days.' })
+          if (checked[0]!.date === checked[1]!.date) issues.push({ path: `${path}/deliveries/1/date`, ...inWords('The two deliveries are on two different days.', 'Le due consegne sono in due giorni diversi.') })
           deliveries = checked.map((part) => ({ quantity: q4(part.quantity!), date: part.date! })).sort((a, b) => (a.date! < b.date! ? -1 : a.date! > b.date! ? 1 : 0))
         }
       }
@@ -265,7 +268,7 @@ function answerLine(asked: AskedLine, input: LineAnswerInput, today: BusinessDat
       reason = reasonOf(input.reason, `${path}/reason`, issues)
       break
     default:
-      issues.push({ path: `${path}/answer`, message: `Expected one of ${LINE_ANSWERS.join(', ')}.` })
+      issues.push({ path: `${path}/answer`, ...inWords(`Expected one of ${LINE_ANSWERS.join(', ')}.`, 'Scegliete una delle risposte.') })
   }
   if (issues.length > before) return null
   const total = deliveries.reduce((sum, part) => sum.plus(part.quantity), new Decimal(0))
@@ -328,14 +331,14 @@ const plain = (value: string): string => new Decimal(value).toDecimalPlaces(QUAN
 export function planAnswer(lines: readonly AskedLine[], input: ConfirmInput, today: BusinessDate): AnswerPlan {
   const issues: Issue[] = []
   const supplierRef = clean(input.supplierRef)
-  if (supplierRef !== null && supplierRef.length > MAX_TEXT.code) issues.push({ path: 'body/supplierRef', message: `At most ${MAX_TEXT.code} characters.` })
+  if (supplierRef !== null && supplierRef.length > MAX_TEXT.code) issues.push({ path: 'body/supplierRef', ...inWords(`At most ${MAX_TEXT.code} characters.`, `Al massimo ${MAX_TEXT.code} caratteri.`) })
   const note = clean(input.note)
-  if (note !== null && note.length > MAX_TEXT.note) issues.push({ path: 'body/note', message: `At most ${MAX_TEXT.note} characters.` })
-  if (lines.length === 0) issues.push({ path: 'body', message: 'The order has no line to answer.' })
+  if (note !== null && note.length > MAX_TEXT.note) issues.push({ path: 'body/note', ...inWords(`At most ${MAX_TEXT.note} characters.`, `Al massimo ${MAX_TEXT.note} caratteri.`) })
+  if (lines.length === 0) issues.push({ path: 'body', ...inWords('The order has no line to answer.', 'L’ordine non ha righe a cui rispondere.') })
 
   let answered: AnsweredLine[] = []
   if (input.mode === 'ALL_AS_ASKED') {
-    if (input.lines && input.lines.length > 0) issues.push({ path: 'body/lines', message: '"Confirm all as asked" takes no lines: answer line by line instead.' })
+    if (input.lines && input.lines.length > 0) issues.push({ path: 'body/lines', ...inWords('"Confirm all as asked" takes no lines: answer line by line instead.', '«Conferma tutto come richiesto» vale per tutte le righe: per cambiarne una rispondete riga per riga.') })
     answered = lines.map((line) => answerLine(line, { lineId: line.id, answer: 'AS_ASKED' }, today, 'body', issues)!)
   } else if (input.mode === 'BY_LINE') {
     const given = input.lines ?? []
@@ -344,19 +347,19 @@ export function planAnswer(lines: readonly AskedLine[], input: ConfirmInput, tod
     given.forEach((entry, index) => {
       const path = `body/lines/${index}`
       const asked = byId.get(entry?.lineId)
-      if (!asked) issues.push({ path: `${path}/lineId`, message: 'Not a line of this order.' })
-      else if (seen.has(asked.id)) issues.push({ path: `${path}/lineId`, message: `Line ${asked.seq} is answered twice.` })
+      if (!asked) issues.push({ path: `${path}/lineId`, ...inWords('Not a line of this order.', 'Non è una riga di questo ordine.') })
+      else if (seen.has(asked.id)) issues.push({ path: `${path}/lineId`, ...inWords(`Line ${asked.seq} is answered twice.`, `La riga ${asked.seq} ha due risposte.`) })
       else {
         seen.add(asked.id)
         const line = answerLine(asked, entry, today, path, issues)
         if (line) answered.push(line)
       }
     })
-    for (const line of lines) if (!seen.has(line.id)) issues.push({ path: 'body/lines', message: `Answer line ${line.seq} too.` })
+    for (const line of lines) if (!seen.has(line.id)) issues.push({ path: 'body/lines', ...inWords(`Answer line ${line.seq} too.`, `Rispondete anche alla riga ${line.seq}.`) })
   } else {
-    issues.push({ path: 'body/mode', message: `Expected one of ${ANSWER_MODES.join(', ')}.` })
+    issues.push({ path: 'body/mode', ...inWords(`Expected one of ${ANSWER_MODES.join(', ')}.`, 'Scegliete come rispondere: tutto come richiesto, o riga per riga.') })
   }
-  if (issues.length > 0) throw new ValidationError('The answer is not complete.', issues)
+  if (issues.length > 0) throw new ValidationError('The answer is not complete.', issues, 'La risposta non è completa.')
 
   answered = [...answered].sort((a, b) => a.seq - b.seq)
   const counts = countsOf(answered)
@@ -383,11 +386,11 @@ export interface DeclineInput {
 /** The decline's words as the order keeps them (declineReason): the reason, then the supplier's note. */
 export function declineText(input: DeclineInput): string {
   const issues: Issue[] = []
-  if (!(DECLINE_REASONS as readonly string[]).includes(input.reason)) issues.push({ path: 'body/reason', message: `Expected one of ${DECLINE_REASONS.join(', ')}.` })
+  if (!(DECLINE_REASONS as readonly string[]).includes(input.reason)) issues.push({ path: 'body/reason', ...inWords(`Expected one of ${DECLINE_REASONS.join(', ')}.`, 'Scegliete uno dei motivi.') })
   const note = clean(input.note)
-  if (input.reason === 'OTHER' && note === null) issues.push({ path: 'body/note', message: 'Say why you decline the order.' })
-  if (note !== null && note.length > MAX_TEXT.note) issues.push({ path: 'body/note', message: `At most ${MAX_TEXT.note} characters.` })
-  if (issues.length > 0) throw new ValidationError('The answer is not complete.', issues)
+  if (input.reason === 'OTHER' && note === null) issues.push({ path: 'body/note', ...inWords('Say why you decline the order.', 'Scrivete perché rifiutate l’ordine.') })
+  if (note !== null && note.length > MAX_TEXT.note) issues.push({ path: 'body/note', ...inWords(`At most ${MAX_TEXT.note} characters.`, `Al massimo ${MAX_TEXT.note} caratteri.`) })
+  if (issues.length > 0) throw new ValidationError('The answer is not complete.', issues, 'La risposta non è completa.')
   const words = DECLINE_WORDS[input.reason]
   return note === null ? `${words}.` : `${words}: ${note}`
 }

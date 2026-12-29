@@ -93,7 +93,7 @@ describe('suspend and reactivate', () => {
     await stepUp(h, owner, ownerSecret)
     const stale = await owner.post(`/auth/users/${member.id}/suspend`, { version: 7 })
     expect(stale.status).toBe(409)
-    expect(stale.body.error.issues).toEqual([{ path: 'version', message: 'The current version is 1.' }])
+    expect(stale.body.error.issues).toMatchObject([{ path: 'version', message: 'The current version is 1.' }])
     expect((await change(member.email, 'reactivate')).status).toBe(409)
     await stepUp(h, owner, ownerSecret)
     expect((await owner.post(`/auth/users/${ownerId}/suspend`, { version: 1 })).status).toBe(403)
@@ -104,7 +104,7 @@ describe('suspend and reactivate', () => {
     h.clock.advance(5 * 60_000)
     const refused = await owner.post(`/auth/users/${member.id}/suspend`, { version: 1 })
     expect(refused.status).toBe(403)
-    expect(refused.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(refused.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
   })
 })
 

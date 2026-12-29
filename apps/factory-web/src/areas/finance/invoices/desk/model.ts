@@ -5,7 +5,7 @@ import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import { checkOf, DEPOSIT_FIRST, type FinanceAbilities, type Phrase } from '../../_shared/model'
 import type { Reminder } from '../../receivables/api'
-import type { Asked, DraftRow, Found, Goods, GoodsRow, LateRow, Look, MailState, NotSentRow, PaperFrame, Press, PressProblem, RefusedRow, SaidRow, Work } from './api'
+import type { Asked, DraftRow, Found, FreeRow, Goods, GoodsRow, LateRow, Look, MailState, NotSentRow, PaperFrame, Press, PressProblem, RefusedRow, SaidRow, Work } from './api'
 import type { DepositWait } from '../../../_shared/invoice-waits/api'
 import type { OrderVat } from '../../../_shared/vat-check/api'
 
@@ -50,6 +50,7 @@ export type Row =
   | { readonly kind: 'unsent'; readonly key: string; readonly row: Press }
   | { readonly kind: 'goods'; readonly key: string; readonly row: GoodsRow }
   | { readonly kind: 'deposit'; readonly key: string; readonly row: DepositWait }
+  | { readonly kind: 'free'; readonly key: string; readonly row: FreeRow }
   | { readonly kind: 'vat'; readonly key: string; readonly row: OrderVat }
   | { readonly kind: 'refused'; readonly key: string; readonly row: RefusedRow }
   | { readonly kind: 'notSent'; readonly key: string; readonly row: NotSentRow }
@@ -77,6 +78,7 @@ export function groupsOf(work: Work | null, presses: readonly Press[]): Group[] 
     ...(work?.refused ? [{ kind: 'refused' as const, count: work.refused.count, rows: work.refused.rows.map((row) => ({ kind: 'refused' as const, key: `refused|${row.id}`, row })) }] : []),
     ...(work?.notSent ? [{ kind: 'notSent' as const, count: work.notSent.count, rows: work.notSent.rows.map((row) => ({ kind: 'notSent' as const, key: `notSent|${row.id}`, row })) }] : []),
     ...(work?.said ? [{ kind: 'said' as const, count: work.said.count, rows: work.said.rows.map((row) => ({ kind: 'said' as const, key: `said|${row.id}`, row })) }] : []),
+    ...(work?.free ? [{ kind: 'free' as const, count: work.free.count, rows: work.free.rows.map((row) => ({ kind: 'free' as const, key: `free|${row.depositRequestId}`, row })) }] : []),
     ...(work?.late ? [{ kind: 'late' as const, count: work.late.count, rows: work.late.rows.map((row) => ({ kind: 'late' as const, key: `late|${row.id}`, row })) }] : []),
     ...(work?.drafts ? [{ kind: 'draft' as const, count: work.drafts.count, rows: work.drafts.rows.map((row) => ({ kind: 'draft' as const, key: `draft|${row.id}`, row })) }] : []),
   ]
@@ -85,6 +87,12 @@ export function groupsOf(work: Work | null, presses: readonly Press[]): Group[] 
 /** What waits for a person: a press that is on its way waits for nobody. */
 export const waitingCount = (groups: readonly Group[]): number => groups.filter((group) => group.kind !== 'press').reduce((sum, group) => sum + group.count, 0)
 export const rowOf = (groups: readonly Group[], key: string | null): Row | null => (key ? (groups.flatMap((group) => group.rows).find((row) => row.key === key) ?? null) : null)
+
+/** Why the money on a deposit cannot be freed, in this page's words (the server's codes: factory-domain payments/deposit-free); null: another refusal. */
+export const freeStopOf = (error: unknown): Phrase | null => {
+  const stop = isApiError(error) ? error.issues.map(issuePath).find((path) => path.startsWith('free/')) : undefined
+  return stop ? { key: `free.stop.${stop.slice('free/'.length)}` } : null
+}
 
 /** The tab the page shows: the one asked for; else what waits, and who has not paid when nothing waits. */
 export const tabShown = (address: DeskAddress, work: Work | null, groups: readonly Group[]): DeskTab => address.tab ?? (work !== null && groups.length === 0 ? 'unpaid' : 'todo')

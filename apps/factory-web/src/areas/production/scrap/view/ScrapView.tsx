@@ -12,6 +12,7 @@ import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { useIntoSight } from '../../../../lib/into-sight/use-into-sight'
 import type { LiveState } from '../../_shared/hooks'
 import type { Replacement } from '../../cutting/api'
 import type { OverLimitAnswer, ScrapRow, ScrapTiles } from '../api'
@@ -159,6 +160,8 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
   const [help, setHelp] = useState(!!model.helpOpen)
+  // A bar of the chart says which rows are listed: they stand below it, so they come into sight (the tiles: lib/into-sight/rows-in-sight).
+  const [list, showList] = useIntoSight<HTMLDivElement>()
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   const filtered = model.rows.items // N33: the API filters and searches
   const shown = filtered?.slice(0, model.shown) ?? null
@@ -236,9 +239,11 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
         />
       </section>
 
-      {model.chartOpen && <ParetoCard model={model} actions={actions} rows={model.chart ?? filtered ?? []} />}
+      {model.chartOpen && <ParetoCard model={model} actions={actions} rows={model.chart ?? filtered ?? []} onPicked={showList} />}
 
-      <ScrapList model={model} actions={actions} filtered={filtered} shown={shown} selected={selected} onSelected={setSelected} picked={picked} reach={reach} ownKeys={ownKeys} onHelp={() => setHelp(true)} />
+      <div className="fw-scrap-rows" ref={list}>
+        <ScrapList model={model} actions={actions} filtered={filtered} shown={shown} selected={selected} onSelected={setSelected} picked={picked} reach={reach} ownKeys={ownKeys} onHelp={() => setHelp(true)} />
+      </div>
 
       {open && <ScrapItemDialog model={model} row={open} ids={(filtered ?? []).map((row) => row.id)} actions={actions} />}
       {model.replace && <ReplaceDialog model={model} actions={actions} />}
@@ -266,7 +271,7 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
   )
 }
 
-function ParetoCard({ model, actions, rows }: { model: ScrapModel; actions?: ScrapActions; rows: readonly ScrapRow[] }) {
+function ParetoCard({ model, actions, rows, onPicked }: { model: ScrapModel; actions?: ScrapActions; rows: readonly ScrapRow[]; onPicked: () => void }) {
   const t = useT(SCRAP_NAMESPACE)
   const locale = useLocale()
   const bars = pareto(rows, model.address.by, locale)
@@ -297,7 +302,10 @@ function ParetoCard({ model, actions, rows }: { model: ScrapModel; actions?: Scr
           <ul className="fw-scrap-bars" aria-label={t('pareto.filter')}>
             {bars.map((bar) => (
               <li key={bar.key || 'other'}>
-                <Button size="sm" variant={model.address.group === bar.key ? 'primary' : 'quiet'} aria-pressed={model.address.group === bar.key} heldReason={bar.key === '' ? t('pareto.otherHeld') : null} onClick={() => actions?.onAddress?.({ group: model.address.group === bar.key ? null : bar.key })}>
+                <Button size="sm" variant={model.address.group === bar.key ? 'primary' : 'quiet'} aria-pressed={model.address.group === bar.key} heldReason={bar.key === '' ? t('pareto.otherHeld') : null} onClick={() => {
+                  actions?.onAddress?.({ group: model.address.group === bar.key ? null : bar.key })
+                  if (model.address.group !== bar.key) onPicked()
+                }}>
                   <span className="fw-scrap-bar-label">{label(bar.key, bar.label)}</span>
                   <span className="fw-scrap-num">{t('pareto.barValue', { pieces: bar.pieces, cumulative: bar.cumulative })}</span>
                 </Button>

@@ -628,8 +628,8 @@ function plainBodyOf(sent: SentAcceptBody, targets: readonly WantedTarget[], mad
   const { map, newProducts: _newProducts, ...body } = sent
   if (map === undefined) return body
   const issues = targets.flatMap((target, place): Issue[] => [
-    ...(made[place]!.styleId === null ? [{ path: `${target.at}/styleId`, message: OTHER_PRODUCT_WORDS.NO_PRODUCT.en }] : []),
-    ...(made[place]!.colourwayId === null ? [{ path: `${target.at}/colourwayId`, message: OTHER_PRODUCT_WORDS.NO_COLOUR.en }] : []),
+    ...(made[place]!.styleId === null ? [{ path: `${target.at}/styleId`, ...inWords(OTHER_PRODUCT_WORDS.NO_PRODUCT.en, OTHER_PRODUCT_WORDS.NO_PRODUCT.it) }] : []),
+    ...(made[place]!.colourwayId === null ? [{ path: `${target.at}/colourwayId`, ...inWords(OTHER_PRODUCT_WORDS.NO_COLOUR.en, OTHER_PRODUCT_WORDS.NO_COLOUR.it) }] : []),
   ])
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   let place = 0
@@ -1287,7 +1287,7 @@ async function confirmHold(db: Reader, row: RequestRow, body: AcceptBody): Promi
   const counted = new Set(acceptFactsOf(lines, people).filter((line) => countOfRow(line) !== null).map((line) => line.seq))
   const open = body.as === 'ORDER' ? { ...draft, items: draft.items.filter((item) => item.kind !== 'SHIP_TO' && !(item.kind === 'PIECES' && item.seq !== null && counted.has(item.seq))) } : draft
   const words = confirmHeldWords(open, lines.length)
-  if (words) throw new DomainError('conflict', words.en, [{ path: 'refusal/CONFIRM_HELD', message: words.en }, ...open.items.filter((item) => item.state === 'MISSING').map((item) => ({ path: item.seq === null ? `stillOpen/${item.kind}` : `stillOpen/lines/${item.seq}/${item.kind}`, message: words.en }))])
+  if (words) throw new DomainError('conflict', words.en, [{ path: 'refusal/CONFIRM_HELD', ...inWords(words.en, words.it) }, ...open.items.filter((item) => item.state === 'MISSING').map((item) => ({ path: item.seq === null ? `stillOpen/${item.kind}` : `stillOpen/lines/${item.seq}/${item.kind}`, ...inWords(words.en, words.it) }))], words)
 }
 
 /** What the history says of an order confirmed before its price: the person saw it said, a price holder has a card for it. */
@@ -1394,7 +1394,7 @@ export async function confirmRequest(caller: CommandCaller, requestId: string, t
     const { tx, now } = tools
     let current = await lockRequest(tx, requestId, sent.version)
     if (current.status !== 'DRAFT' && current.status !== 'SENT') throw new InvalidStateError(decisionProblem(current.status as RequestStatus) ?? 'This request is no longer open.')
-    if (current.discardAt !== null) throw new InvalidStateError(DISCARD_WORDS.BY_CUSTOMER.en)
+    if (current.discardAt !== null) throw new InvalidStateError(DISCARD_WORDS.BY_CUSTOMER.en, DISCARD_WORDS.BY_CUSTOMER.it)
     await dropEmptyRowsInCommand(tools, current, context.actorId, filledByMap(sent)) // s2-grid (N3): a row with no value never becomes an order line; one the map fills has its value
     // s2-lines-tabs (D3, D7): the new products and colours first, in this command: a check below that refuses leaves none of them.
     // The customer's own draft designs next: a colour or sizes they still lack, asked in the ONE 409 below (other-products/own-design.ts).

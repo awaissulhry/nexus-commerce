@@ -6,7 +6,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-d
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { compositionOf } from '@nexus/factory-domain/compliance/labels/rules'
 import { can, holds, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { StyleComplianceView } from '@nexus/factory-domain/product/compliance/contracts'
 import { STYLE_COMPLIANCE_READERS, STYLE_COMPLIANCE_VIEW } from '@nexus/factory-domain/product/compliance/permissions'
 import {
@@ -34,6 +34,7 @@ import type { PpeCategory, ProductType } from '@nexus/factory-domain/product/sty
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSpec, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
+import { ownDay } from '../../../core/today'
 import { officeOf } from '../../compliance/certificates/certificates'
 import { gateRequestFor } from '../../compliance/certificates/gate'
 import { ownLabelOf } from '../../compliance/labels/own-label'
@@ -62,7 +63,6 @@ export function useStyleComplianceClock(next: Clock | undefined): void {
   clock = next ?? serverClock
 }
 export const complianceClock = (): Clock => clock
-export const todayOf = (): BusinessDate => businessDate(clock.now())
 
 /** command() on the tab's clock. */
 export function complianceCommand<Result, State extends string = string, Facts = undefined>(
@@ -330,9 +330,9 @@ export interface ComplianceQuery {
 export async function styleCompliance(caller: CommandCaller, styleId: string, query: ComplianceQuery, customerCopy?: { readonly partyId: string | null }): Promise<StyleComplianceView> {
   const context = officeOf(caller)
   assertTabReader(context) // owb-b-f1d
-  const date = query.date ?? todayOf()
   return caller.withClient(async (client) => {
     const style = await readVisibleStyle(client, context, styleId, STYLE_COMPLIANCE_READERS)
+    const date = query.date ?? (await ownDay(client, style.companyId, clock.now()))
     const classification = classificationOf(styleFactsOf(style))
 
     const revisions = await client.styleRevision.findMany({ where: { styleId }, select: REVISION_SELECT, orderBy: { revision: 'asc' } })

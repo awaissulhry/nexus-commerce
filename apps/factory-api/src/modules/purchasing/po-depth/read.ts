@@ -10,6 +10,7 @@ import { asAddress, orderTakesRate, readDepthFacts } from './store'
 // B-W2b-389 (CY1:02): the rates beside the rate at order.
 import { rateWords as dayRateWords } from '@nexus/factory-domain/money/currency/rates'
 import { ratesBeside } from './beside'
+import { readOrderLines } from '../../inventory/receipts/store'
 
 /**
  * GET /purchasing/orders/:purchaseOrderId/depth (purchasing.view; B-W2b-296): what the record's W2b tabs read — the
@@ -23,7 +24,8 @@ export async function depthOf(db: Reader, orderId: string) {
   const depth = await readDepthFacts(db, order, lines)
   const items = lines.length === 0 ? [] : await db.item.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.itemId))] } }, select: { id: true, code: true } })
   const codes = new Map(items.map((item) => [item.id, item.code]))
-  const tolerances = await receiptTolerancesOf(db, { companyId: order.companyId, partyId: order.partyId }, lines)
+  // The tolerance as the receipt reads it: none of area where the order counts hides.
+  const tolerances = await receiptTolerancesOf(db, { companyId: order.companyId, partyId: order.partyId }, (await readOrderLines(db, order.id)).lines)
   const changes =
     lines.length === 0
       ? []

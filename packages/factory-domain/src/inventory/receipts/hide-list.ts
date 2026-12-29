@@ -3,7 +3,7 @@ import { cell, type CellValue } from '../../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
 import { Dec, ZERO, type Decimal } from '../../tax/decimal'
 import { QUANTITY_SCALE } from '../ledger/moves'
-import { lineDifference, MAX_THICKNESS_MM, RECEIPT_LIMITS, type LineDifference } from './rules'
+import { expectedOfHides, lineDifference, MAX_THICKNESS_MM, RECEIPT_LIMITS, type LineDifference } from './rules'
 import { withUnit } from '../../product/units/words'
 
 /**
@@ -123,8 +123,8 @@ export interface HideListOrderLine {
   readonly received: string
   readonly tolerancePct: string | null
   readonly baseUom: Uom
-  /** A line that counts hides: how many are still to come, and what one usually measures in the base unit. */
-  readonly counts?: { readonly toCome: string; readonly each: string } | null
+  /** A line that counts hides: how many were asked, what one usually measures in the base unit, how many came. */
+  readonly counts?: { readonly asked: string; readonly each: string; readonly came: number } | null
 }
 
 /** A row of the list as the check reads it (its number in the sheet and its values). */
@@ -208,7 +208,7 @@ export function hideListTotals(rows: readonly { readonly line: HideListOrderLine
     .map((entry) => {
       // Counted hides are what was asked, whatever they measure (rules.ts expectedBaseOf).
       const counts = entry.line.counts ?? null
-      const expected = counts === null ? entry.line.expected : Dec.max(ZERO, new Dec(entry.line.received).plus(entry.base).plus(new Dec(counts.toCome).minus(entry.hides).times(counts.each))).toFixed(QUANTITY_SCALE)
+      const expected = counts === null ? entry.line.expected : expectedOfHides({ asked: counts.asked, each: counts.each, area: new Dec(entry.line.received).plus(entry.base), hides: counts.came + entry.hides }).toFixed(QUANTITY_SCALE)
       const difference = lineDifference({ expected, receivedBefore: entry.line.received, receiving: entry.base, tolerancePct: entry.line.tolerancePct })
       return { line: entry.line, hides: entry.hides, baseArea: entry.base.toFixed(QUANTITY_SCALE), lots: entry.lots.size, difference, needsReason: difference.kind === 'OVER' && !entry.reason }
     })

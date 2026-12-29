@@ -267,7 +267,7 @@ async function planRow(writer: DraftWriter, facts: WriteFacts, plans: ReadonlyMa
   const ownValues: { column: { id: string; name: string; kind: string }; fields: ValueFields }[] = []
   for (const [at2, value] of (asked.ownValues ?? []).entries()) {
     const column = facts.columns.get(value.columnId)
-    if (!column || !facts.columnsOn.has(column.id)) return refusal(asked.key, lineId, 'COLUMN_NOT_FOUND', [{ path: `${at}/ownValues/${at2}/columnId`, message: OWN_COLUMN_WORDS.NOT_USED.en }])
+    if (!column || !facts.columnsOn.has(column.id)) return refusal(asked.key, lineId, 'COLUMN_NOT_FOUND', [{ path: `${at}/ownValues/${at2}/columnId`, ...inWords(OWN_COLUMN_WORDS.NOT_USED.en, OWN_COLUMN_WORDS.NOT_USED.it) }])
     const parsed = ownValueFields(column.kind as OwnColumnKind, column.choices, value.value)
     if (!parsed.ok) issues.push({ path: `${at}/ownValues/${at2}/value`, message: parsed.words[writer.locale] })
     else ownValues.push({ column: { id: column.id, name: column.name, kind: column.kind }, fields: parsed.fields })

@@ -5,6 +5,7 @@ import { Lock } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { usePortalFrame, usePortalLive } from '../../shell/frame'
+import { closedHere } from '../../shell/model'
 import { WithMessages } from '../../../record-panels/i18n'
 import { NS } from './model'
 import { useOrderWords } from './words'
@@ -51,14 +52,14 @@ export function saveText(name: string, text: string, type = 'text/csv;charset=ut
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function NotInAccess({ admins, homeHref }: { admins: readonly string[]; homeHref: string }) {
+export function NotInAccess({ admins, homeHref, us = false }: { admins: readonly string[]; homeHref: string; /** the reader is the admin: only we can open it */ us?: boolean }) {
   const { t } = useOrderWords()
   return (
     <div className="fw-pso-record">
       <EmptyState
         icon={<Lock size={24} aria-hidden />}
         title={t('noAccess.title')}
-        description={admins.length > 0 ? t('noAccess.ask', { names: admins.join(', ') }) : t('noAccess.askAdmin')}
+        description={us ? t('noAccess.askUs') : admins.length > 0 ? t('noAccess.ask', { names: admins.join(', ') }) : t('noAccess.askAdmin')}
         action={
           <Button asChild>
             <a href={homeHref}>{t('noAccess.home')}</a>
@@ -74,7 +75,7 @@ export function NotInAccessHere() {
   const frame = usePortalFrame()
   return (
     <WithMessages namespaces={[NS]}>
-      <NotInAccess admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} homeHref={frame.prefix} />
+      <NotInAccess {...closedHere(frame)} />
     </WithMessages>
   )
 }

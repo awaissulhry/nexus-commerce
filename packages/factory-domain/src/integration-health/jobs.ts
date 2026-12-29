@@ -283,8 +283,8 @@ export function illnessOf(input: {
   return null
 }
 
-/** What a job looks after, in the words of who owns the factory: one notice for each, never one for each of eighty jobs. */
-export const JOB_TOPICS = ['MAIL', 'MONEY', 'GOODS', 'WORK', 'CUSTOMERS', 'UPKEEP'] as const
+/** What a job looks after, in the words of who owns the factory: one notice for each, never one for each of eighty jobs. BACKUP and UPDATE are the server's own scripts (./backup, ./server-update). */
+export const JOB_TOPICS = ['MAIL', 'MONEY', 'GOODS', 'WORK', 'CUSTOMERS', 'UPKEEP', 'BACKUP', 'UPDATE'] as const
 export type JobTopic = (typeof JOB_TOPICS)[number]
 
 const TOPIC_OF_JOB: Readonly<Record<string, JobTopic>> = Object.freeze({

@@ -165,4 +165,25 @@ describe('the whole payment taken back in one press', () => {
     expect(await openOf(invoiceId)).toBe(before)
     expect(await admin(`SELECT id FROM "BankMatch" WHERE "bankLineId" = $1 AND "acceptedAt" IS NOT NULL AND "reversedAt" IS NULL`, [line.id])).toEqual([])
   })
+
+  it('money of a bank line that was freed from a deposit goes back the bank’s own way too; the deposit stays as it is', async () => {
+    // An order whose goods are invoiced and paid by other money, and a deposit without an invoice of its own that the bank line pays.
+    const invoiceId = receivables.money.sampleInvoiceId
+    const orderId = A.SO2
+    const requestId = newId()
+    const forced = (sql: string) => h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
+    const [was] = await admin<Json>(`SELECT "salesOrderId", "grossTotal" FROM "Invoice" WHERE id = $1`, [invoiceId])
+    await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 30, 'EUR', 12500, $6, 'NONE', 'DEPOSIT_NONE')`, [requestId, A.tenant, A.company, A.P1, orderId, TODAY])
+    const chosen = await ok('finance', 'POST', `/payments/bank/lines/${bank.lineIds.unplaced}/match`, { partyId: A.P1, items: [{ depositRequestId: requestId, amount: 12_500 }] }, 201)
+    const lines = await admin<Json>(`SELECT id, quantity FROM "SalesOrderLine" WHERE "orderId" = $1`, [orderId])
+    await forced(`UPDATE "Invoice" SET "salesOrderId" = '${orderId}' WHERE id = '${invoiceId}'; ${lines.map((line) => `UPDATE "SalesOrderLine" SET "closedShortQuantity" = quantity WHERE id = '${line.id}'`).join('; ')}`)
+    const left = await openOf(invoiceId)
+    if (left > 0) await ok('finance', 'POST', '/payments', money({ amount: left, notTheSame: true, allocations: [{ invoiceId, amount: left }] }), 201)
+    await ok('finance', 'POST', `/payments/deposit-requests/${requestId}/free`, {})
+    const answer = await ok('finance', 'POST', `/payments/${chosen.paymentId}/take-back`, { reason: 'Not their money' })
+    expect(answer).toMatchObject({ payment: { status: 'VOIDED', allocated: 0 }, takenBack: { bankLine: true } })
+    expect(await admin(`SELECT id FROM "BankMatch" WHERE "bankLineId" = $1 AND "acceptedAt" IS NOT NULL AND "reversedAt" IS NULL`, [bank.lineIds.unplaced])).toEqual([])
+    expect(await admin(`SELECT status::text AS status FROM "DepositRequest" WHERE id = $1`, [requestId])).toEqual([{ status: 'WAIVED' }])
+    await forced(`UPDATE "Invoice" SET "salesOrderId" = ${was!.salesOrderId ? `'${was!.salesOrderId}'` : 'NULL'} WHERE id = '${invoiceId}'`)
+  })
 })

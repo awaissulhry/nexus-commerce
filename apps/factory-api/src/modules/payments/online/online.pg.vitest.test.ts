@@ -25,7 +25,7 @@ import { LINK_HEADER } from '../../../platform/links/authenticator'
 import { instructionsFor } from '../../sales/deposits/deposits'
 import { systemContext } from '../../../platform/outbox/system'
 import { SECRET_PURPOSES, storeSecret } from '../../../platform/secrets/store'
-import { afterIntentFinished, receiptsAgain, syncPayTask } from './follow-up'
+import { afterIntentFinished, receiptNotDue, receiptsAgain, syncPayTask } from './follow-up'
 import { createPaymentsRuntime, usePayments, type PaymentsRuntime } from './runtime'
 import { applyIntentEvent } from './webhook'
 
@@ -287,7 +287,7 @@ describe('paying an invoice by link, on the FAKE provider (FIN-123)', { timeout:
       const mails = h.ses.mails.length
       const named = await office.post(`/payments/invoices/${A.FT1}/link`, { contactId: accounts!.id }, { headers: { 'idempotency-key': key() } })
       expect(named.status, JSON.stringify(named.body)).toBe(409)
-      expect(named.body.error.issues).toEqual([{ path: 'refusal/NO_PRICES', message: accounts!.name }])
+      expect(named.body.error.issues).toMatchObject([{ path: 'refusal/NO_PRICES', message: accounts!.name }])
       expect(h.ses.mails).toHaveLength(mails)
       const byItself = await office.post(`/payments/invoices/${A.FT1}/link`, {}, { headers: { 'idempotency-key': key() } })
       expect(byItself.status === 201 ? byItself.body.link.to : byItself.body.error.message).not.toBe(accounts!.email)
@@ -395,6 +395,16 @@ describe('paying an invoice by link, on the FAKE provider (FIN-123)', { timeout:
     await paymentIs('VOIDED')
     expect(await receiptsAgain(system(), A.P1, newId())).toBe(0)
     await paymentIs('RECEIVED')
+    // Given back meanwhile (due, or paid): none either.
+    const refund = newId()
+    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "Refund" (id, "tenantId", "companyId", "partyId", "paymentId", amount, currency, status) SELECT '${refund}', "tenantId", "companyId", "partyId", id, 100, currency, 'DUE' FROM "Payment" WHERE id = '${paid!.paymentId}'; COMMIT;`)
+    expect(await receiptsAgain(system(), A.P1, newId())).toBe(0)
+    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "Refund" WHERE id = '${refund}'; COMMIT;`)
+    // Taken back for good: nobody is asked any more to tell them. (Put back here for what follows.)
+    await receiptNotDue(system(), paid!.paymentId, newId())
+    expect(await told()).toEqual([{ status: 'DONE', recordId: A.P1 }])
+    await receiptNotDue(system(), paid!.paymentId, newId())
+    await admin(`UPDATE "Task" SET status = 'OPEN', "closedAt" = NULL WHERE title LIKE 'Di’ a %' AND "recordType" = 'Party'`)
     // Now who paid may see prices: the receipt goes by itself, and the task is done.
     expect(await receiptsAgain(system(), A.P1, newId())).toBe(1)
     expect(await told()).toEqual([{ status: 'DONE', recordId: A.P1 }])

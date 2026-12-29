@@ -309,7 +309,7 @@ describe('the re-promise workflow (PLN-175)', { timeout: 300_000 }, () => {
       expect(waiting).toMatchObject({ state: 'WAITING', mailReady: false, may: { accept: true, tell: false } })
       const noMail = await refused('sales', 'POST', `/planning/promises/re-promises/${proposalId}/accept`, { tell: true }, 409)
       expect(noMail.message).toBe('No e-mail can go out from this company yet (it has no sending address): accept without telling the customer here, and tell them another way.')
-      expect(noMail.issues).toEqual([{ path: 'refusal/NO_MAIL', message: noMail.message }])
+      expect(noMail.issues).toMatchObject([{ path: 'refusal/NO_MAIL', message: noMail.message }])
       expect((await ok('sales', 'GET', `/planning/promises/re-promises/${proposalId}`))).toMatchObject({ state: 'WAITING', task: { status: 'OPEN' } })
     } finally {
       if (disabled.length > 0) await admin(`UPDATE "EmailIdentity" SET status = 'ACTIVE' WHERE id = ANY($1::uuid[])`, [disabled.map((row) => row.id)])

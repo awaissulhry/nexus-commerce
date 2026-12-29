@@ -570,7 +570,7 @@ describe('a consumer (Codice del Consumo art. 49)', () => {
 describe('refusals', () => {
   it('a blocked customer, a supplier', async () => {
     expect((await refused('boss', 'POST', '/sales/quotes', { companyId: companyA, partyId: BLOCKED }, 409)).message).toBe('Cliente Fittizio T-BLK is blocked: no quote goes to it until it is active again.')
-    expect((await refused('boss', 'POST', '/sales/quotes', { companyId: companyA, partyId: P2 }, 400)).issues).toEqual([{ path: 'body/partyId', message: 'Give the party the customer (or brand) role first.' }])
+    expect((await refused('boss', 'POST', '/sales/quotes', { companyId: companyA, partyId: P2 }, 400)).issues).toMatchObject([{ path: 'body/partyId', message: 'Give the party the customer (or brand) role first.' }])
     expect(await admin('SELECT id FROM "Quote" WHERE "partyId" = ANY($1::uuid[])', [[BLOCKED, P2]])).toEqual([])
   })
 
@@ -601,7 +601,7 @@ describe('refusals', () => {
       const error = await refused('boss', 'POST', `${quoteUrl(quote.id)}/lines`, { version: quote.version, styleId: jacket, colourwayId: RED, sizes: RED_GRID, unitPrice: '450', listUnitPrice: '500', discountPct: '5' }, 409)
       expect(error.issues).toEqual([{ path: 'override/SIZE_NOT_OFFERED', message: 'Size 54 is not offered in colourway RED (no active SKU): going on makes the SKU.', words: { en: 'Size 54 is not made in the colour RED yet: going on makes this possible.', it: 'La taglia 54 non è ancora nel colore RED: andando avanti diventa possibile.' } }])
       const after = await refused('stylist', 'POST', `${quoteUrl(quote.id)}/lines`, { version: quote.version, styleId: jacket, colourwayId: RED, sizes: RED_GRID, unitPrice: '450', listUnitPrice: '500', discountPct: '5', override: { reason: 'Made up.', codes: ['SIZE_NOT_OFFERED'] } }, 400)
-      expect(after.issues).toEqual([{ path: 'body/discountPct', message: 'Send a unit price or a discount off the list price, not both.' }])
+      expect(after.issues).toMatchObject([{ path: 'body/discountPct', message: 'Send a unit price or a discount off the list price, not both.' }])
       expect((await admin<{ status: string }>(`SELECT status::text AS status FROM "Variant" WHERE id = $1`, [seedId('product:variant:JKT-01:RED:54')]))[0]!.status).toBe('ARCHIVED')
     } finally {
       await admin(`UPDATE "Variant" SET status = 'ACTIVE' WHERE id = $1`, [seedId('product:variant:JKT-01:RED:54')])

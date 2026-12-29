@@ -57,7 +57,7 @@ async function heldRows(reader: PortalReader, returnId: string): Promise<CaseRma
   assertMayRequest(reader)
   const seen = await heldReturn(reader, returnId)
   const held = rowHeld(seen.status as ReturnStatus)
-  if (held) throw new InvalidStateError(held.en)
+  if (held) throw new InvalidStateError(held.en, held.it)
   return seen
 }
 
@@ -66,7 +66,7 @@ async function lockRequest(tools: Pick<CommandTools, 'tx'>, seen: CaseRma, versi
   const [locked] = await tools.tx.$queryRaw<{ version: number; status: ReturnStatus }[]>`SELECT "version", "status"::text AS "status" FROM "ReturnAuthorisation" WHERE "id" = ${seen.id}::uuid FOR UPDATE`
   if (!locked) throw new NotFoundError('Return not found.', 'Il reso non si trova.')
   const held = rowHeld(locked.status)
-  if (held) throw new InvalidStateError(held.en)
+  if (held) throw new InvalidStateError(held.en, held.it)
   if (locked.version !== version) throw new StaleVersionError(RETURN_RECORD, seen.id, locked.version, version)
 }
 
@@ -127,7 +127,7 @@ export async function portalChangeRow(app: FastifyInstance, request: FastifyRequ
     if (current.kind === 'SOLD') await lockSold(tools.tx, tenantOf(tools), [{ invoiceLineId: current.invoiceLineId, salesOrderLineId: current.salesOrderLineId, size: current.size }])
     await lockRequest(tools, seen, body.version)
     // "Put it back first" is no answer to the customer on a row the factory took out.
-    if ((await factoryTookOut(tools.tx, seen.partyId, [await lineOf(tools, seen, current.id)])).has(current.id)) throw new InvalidStateError(FACTORY_TOOK_OUT_WORDS.en)
+    if ((await factoryTookOut(tools.tx, seen.partyId, [await lineOf(tools, seen, current.id)])).has(current.id)) throw new InvalidStateError(FACTORY_TOOK_OUT_WORDS.en, FACTORY_TOOK_OUT_WORDS.it)
     await changeRowInCommand(tools, seen, current, body, { via: 'PORTAL', byPartner: true })
     await touchReturn(tools, seen)
     announce(tools, seen, 'CHANGED', [current.id])
@@ -164,7 +164,7 @@ export async function portalPutBackRow(app: FastifyInstance, request: FastifyReq
     await lockRequest(tools, seen, body.version)
     const locked = await lineOf(tools, seen, current.id)
     const heldBack = locked.removedAt === null ? null : putBackHeld(!(await factoryTookOut(tools.tx, seen.partyId, [locked])).has(locked.id))
-    if (heldBack) throw new InvalidStateError(heldBack.en)
+    if (heldBack) throw new InvalidStateError(heldBack.en, heldBack.it)
     await putBackInCommand(tools, seen, locked, { actorId: reader.session.userId, byPartner: true, via: 'PORTAL' })
     await touchReturn(tools, seen)
     announce(tools, seen, 'PUT_BACK', [current.id])

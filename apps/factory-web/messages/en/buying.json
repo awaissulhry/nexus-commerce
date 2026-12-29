@@ -709,7 +709,7 @@
       "proposed": "{supplier} proposed changes: you accept or refuse them.",
       "seeAnswer": "See their answer",
       "readOnly": "Read-only: your role sees the order and changes nothing.",
-      "frozen": "The order was sent: its lines no longer change here.",
+      "frozen": "The order is no draft any more: its lines no longer change here.",
       "dockLabel": "The purchase order’s thread",
       "previewPdf": "Preview PDF",
       "previewPdfHint": "A sample marked as such, as the order stands now, in a new tab. It prints prices; the confirm link shows none."

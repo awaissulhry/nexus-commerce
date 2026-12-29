@@ -10,6 +10,7 @@ import { FATAL_OPEN_TIMER_KIND, fatalDueAtOf, KIND_WORDS, reminderHoursOf, type 
 import { events as timerEvents } from '@nexus/factory-domain/timers/events'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
+import { readerWords } from '../../../platform/notifications/reader-words'
 import { placeForUsers } from '../../production/calls/place-words'
 import { placeLocalesOf } from '../../production/calls/store'
 import { isSaidMistake } from './hurt-calls'
@@ -80,6 +81,7 @@ export const INCIDENT_RULES: readonly FanOutRule[] = Object.freeze([
       const incident = await context.tx.incident.findUnique({ where: { id: payload.incidentId }, select: { companyId: true, siteId: true, status: true, reportedById: true } })
       if (!incident || incident.status !== 'OPEN') return []
       const users = await holdersAt(context, SAFETY_INCIDENTS_MANAGE, incident, incident.reportedById)
+      const inWords = await readerWords(context.tx, incident.companyId, users)
       return users.map((userId) => ({
         userId,
         category: 'ALERT' as const,
@@ -87,7 +89,7 @@ export const INCIDENT_RULES: readonly FanOutRule[] = Object.freeze([
         companyId: incident.companyId,
         anchor: `incident:${payload.incidentId}`,
         messageKey: 'notifications.safety.incidentReported' as const,
-        params: { title: KIND_WORDS[payload.kind].en, kind: payload.kind },
+        params: { title: inWords(userId, KIND_WORDS[payload.kind]), kind: payload.kind },
         actorId: incident.reportedById,
       }))
     },

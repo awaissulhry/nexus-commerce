@@ -216,7 +216,7 @@ describe("B-PR-22a the customer's Urgent list (PUT /portal/production/urgent-ord
   it("PW-11: A's id in B's list is \"Order not found.\" at its place, never named; A's rows never move", async () => {
     const aBefore = await states([A.so2, A.alpha])
     const error = await refused('beta', 'PUT', '/portal/production/urgent-order', { orderIds: [B.b3, B.b2, A.alpha] }, 409)
-    expect(error.issues).toEqual([{ path: 'body/orderIds/2', message: 'Order not found.' }])
+    expect(error.issues).toEqual([{ path: 'body/orderIds/2', message: 'Order not found.', words: { en: 'Order not found.', it: 'L’ordine non si trova.' } }])
     expect(JSON.stringify(error)).not.toContain(A.alpha)
     expect(await states([A.so2, A.alpha])).toEqual(aBefore)
   })

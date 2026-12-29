@@ -96,6 +96,7 @@ import { useFloorChatTab } from './chat/store'
 import { forgetLabels } from '../lib/garment-labels-pdf'
 import { sayTakenBack } from '../lib/router-guard/navigation'
 import { pageTurns } from '../lib/router-guard/turn'
+import { useRightsNow } from './rights-now'
 import { listenForTouches, SessionHeartbeat, watchSignedOut } from './session-heartbeat'
 import { PinGate, withPinGate } from './own-phone/pin-gate'
 import { PinAskHost } from './own-phone/PinAskHost'
@@ -890,16 +891,20 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   lapseNow.current = idleOut
   const minutesNow = useRef<(minutes: number) => void>(() => undefined)
   minutesNow.current = (minutes: number) => setMinutesSaid(sessionKey === null ? null : { key: sessionKey, minutes })
+  // The office chose this person's job, or another one, while they stand here: the screen follows.
+  // Only what is known of them changes: a window that stands open (Help) stays under the finger.
+  const newsOfMe = useCallback((next: FloorMe) => setLoad((current) => (current.status === 'ready' && current.me?.worker.id === next.worker.id ? { ...current, me: next } : current)), [])
+  const rightsHeard = useRightsNow({ me, api, online, take: newsOfMe, ended: () => void endedNow.current() })
   const heartbeat = useMemo(
     () =>
       new SessionHeartbeat({
-        ping: (timeoutMs) => pingSession(api, timeoutMs),
+        ping: (timeoutMs) => pingSession(api, timeoutMs, rightsHeard),
         online: () => navigator.onLine,
         ended: () => void endedNow.current(),
         lapsed: () => lapseNow.current(),
         minutes: (minutes) => minutesNow.current(minutes),
       }),
-    [api],
+    [api, rightsHeard],
   )
   useEffect(() => {
     if (idleMinutes === null) return

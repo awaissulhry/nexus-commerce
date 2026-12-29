@@ -28,14 +28,23 @@ import ts from 'typescript'
 
 /** The folders (or files) where every refusal has both languages. */
 export const DONE = [
+  'apps/factory-api/src/modules/payments/online/',
+  'apps/factory-api/src/modules/product/projects/',
   'apps/factory-api/src/modules/production/baskets/',
+  'apps/factory-api/src/modules/production/brand-portal/',
   'apps/factory-api/src/modules/production/calls/',
   'apps/factory-api/src/modules/production/scans/',
   'apps/factory-api/src/modules/production/terminal/',
+  'apps/factory-api/src/modules/purchasing/confirm/',
+  'apps/factory-api/src/modules/purchasing/portal-jobs/',
+  'apps/factory-api/src/modules/purchasing/portal-orders/',
+  'apps/factory-api/src/modules/purchasing/portal-profile/',
+  'apps/factory-api/src/modules/purchasing/ship-notices/',
   'apps/factory-api/src/modules/safety/incidents/',
   'apps/factory-api/src/modules/sales/change-requests/',
   'apps/factory-api/src/modules/sales/customer-file-asks/',
   'apps/factory-api/src/modules/sales/line-asks/',
+  'apps/factory-api/src/modules/sales/measure-link/',
   'apps/factory-api/src/modules/sales/portal-documents/',
   'apps/factory-api/src/modules/sales/portal-ordering/',
   'apps/factory-api/src/modules/sales/portal-orders/',
@@ -46,10 +55,31 @@ export const DONE = [
   'apps/factory-api/src/modules/shipping/labels/',
   'apps/factory-api/src/modules/shipping/packing-phone/',
   'apps/factory-api/src/modules/shipping/packing/',
+  'apps/factory-api/src/modules/shipping/tracking-link/',
+  'apps/factory-api/src/platform/approvals-out/',
   'apps/factory-api/src/platform/auth/floor/',
+  'apps/factory-api/src/platform/auth/partners/',
+  'apps/factory-api/src/platform/auth/portal/',
+  'apps/factory-api/src/platform/branding/',
+  'apps/factory-api/src/platform/links/',
+  'apps/factory-api/src/platform/portal/',
+  'apps/factory-api/src/platform/threads/chat/',
+  'apps/factory-api/src/platform/threads/designer/',
+  'apps/factory-api/src/platform/threads/partner/',
+  'packages/factory-domain/src/approvals-out/',
   'packages/factory-domain/src/auth/floor/',
+  'packages/factory-domain/src/auth/partners/',
+  'packages/factory-domain/src/branding/',
+  'packages/factory-domain/src/links/',
+  'packages/factory-domain/src/portal/',
+  'packages/factory-domain/src/production-brand/',
   'packages/factory-domain/src/production/baskets/',
   'packages/factory-domain/src/production/calls/',
+  'packages/factory-domain/src/purchasing/confirm/',
+  'packages/factory-domain/src/purchasing/portal-jobs/',
+  'packages/factory-domain/src/purchasing/portal-orders/',
+  'packages/factory-domain/src/purchasing/portal-profile/',
+  'packages/factory-domain/src/purchasing/ship-notices/',
   'packages/factory-domain/src/safety/incidents/',
   'packages/factory-domain/src/sales/change-requests/',
   'packages/factory-domain/src/sales/line-asks/',
@@ -59,6 +89,7 @@ export const DONE = [
   'packages/factory-domain/src/shipping/cartons/',
   'packages/factory-domain/src/shipping/labels/',
   'packages/factory-domain/src/shipping/packing/',
+  'packages/factory-domain/src/threads/',
 ]
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
@@ -66,7 +97,7 @@ const TREES = ['apps/factory-api/src', 'packages/factory-domain/src']
 /** Errors that take the Italian as their second word. */
 const PLAIN = new Set(['ConflictError', 'ForbiddenError', 'NotFoundError', 'InvalidStateError', 'UnauthenticatedError'])
 /** Errors for a programmer, or of another server: no person reads them. */
-const FOR_US = new Set(['Error', 'RangeError', 'TypeError', 'ProviderError', 'ApiError'])
+const FOR_US = new Set(['Error', 'RangeError', 'TypeError', 'ProviderError', 'ApiError', 'NoSenderError', 'MailNotGoneError', 'BrandEventWallError'])
 const HELPER = /^(refuse|refused|refusal|fail|deny|reject|conflict|invalid|stop|block)$/
 
 const literal = (node) => ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)

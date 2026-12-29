@@ -6,6 +6,10 @@ import { TWO_FACTOR_ACTION } from '@nexus/factory-domain/ops/two-factor'
 import { systemRoleChanges } from '../../auth/roles/system-roles'
 import { addTenant, addUser, Browser, codeAt, enrolTotp, startHarness, stepUp, START, type Harness, type TestTenant, type TestUser } from '../../auth/sessions/testing/harness'
 import { useOwnServer } from '../../local/own-server'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { BACKUP_NOTE, UPDATE_NOTE, useNotesFolder } from '../../local/server-notes'
 
 /**
  * Security & health on the local stack (B-W2a-36; PLT-045, PLT-214), through the real app, sign-in and authenticator:
@@ -94,6 +98,31 @@ describe('the page (SCR-166)', () => {
       )
     } finally {
       useOwnServer(undefined)
+    }
+  })
+
+  it('an own server’s last copy, by its script’s note: when, how big, how many went out; no note says nothing', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'backup-note-'))
+    try {
+      useOwnServer(true)
+      useNotesFolder(folder)
+      expect((await owner.get('/admin/security')).body.backups.last).toBeNull()
+      await mkdir(join(folder, 'backup'))
+      const at = `${new Date(Date.now() - 3_600_000).toISOString().slice(0, 19)}Z`
+      await writeFile(join(folder, BACKUP_NOTE), JSON.stringify({ version: 1, setUpAt: at, finishedAt: at, bytes: 7_000_000, copies: 0, copiesDone: 0, copiedAt: null, checkedAt: null, damaged: false }))
+      const { body } = await owner.get('/admin/security')
+      expect(body.backups.last).toEqual({ state: 'here_only', finishedAt: at.replace('Z', '.000Z'), bytes: 7_000_000, copies: 0, copiesDone: 0, copiedAt: null })
+      expect(body.status.find((line: { part: string }) => line.part === 'backups')).toMatchObject({ state: 'warning', at: at.replace('Z', '.000Z') })
+      expect([body.update, body.status[0].part]).toEqual([null, 'api'])
+      await mkdir(join(folder, 'auto'))
+      await writeFile(join(folder, UPDATE_NOTE), JSON.stringify({ version: 1, lookedAt: at, on: true, build: 'sha-0123456789', runsSince: at, trouble: { code: 'BACK', build: 'sha-fedcba9876', since: at, free: null, need: null } }))
+      const next = (await owner.get('/admin/security')).body
+      expect(next.update).toEqual({ state: 'BACK', build: '0123456789', runsSince: at.replace('Z', '.000Z'), wanted: 'fedcba9876', free: null, need: null })
+      expect(next.status[0]).toMatchObject({ part: 'version', state: 'warning' })
+    } finally {
+      useOwnServer(undefined)
+      useNotesFolder(undefined)
+      await rm(folder, { recursive: true })
     }
   })
 
@@ -221,7 +250,7 @@ describe('two-factor per role (PLT-045)', () => {
     expect(stranded.body.error.message).toMatch(/Nobody could manage people and roles/)
     const own = await helperBrowser.post('/admin/security/two-factor', { changes: [{ roleId: helperRole.id, version: helperRole.version, requireMfa: true }] })
     expect(own.status).toBe(409)
-    expect(own.body.error.issues).toEqual([{ path: 'body/changes/0', message: expect.stringMatching(/You hold this role/) }])
+    expect(own.body.error.issues).toMatchObject([{ path: 'body/changes/0', message: expect.stringMatching(/You hold this role/) }])
     // Once the only administrator has two-factor, the same change is made.
     const bossBrowser = await signedIn('beta', bossUser)
     await enrolTotp(h, bossBrowser)
@@ -288,7 +317,7 @@ describe('restore drills (PLT-214)', () => {
 
     const production = await owner.post('/admin/security/drills', { drilledOn, environment: 'the production server', backupAt, restored: line })
     expect(production.status).toBe(400)
-    expect(production.body.error.issues).toEqual([{ path: 'body/environment', message: expect.stringMatching(/never over it/) }])
+    expect(production.body.error.issues).toMatchObject([{ path: 'body/environment', message: expect.stringMatching(/never over it/) }])
     const bad = await owner.post('/admin/security/drills', { drilledOn, environment: 'staging', backupAt, restored: 'orders=1' })
     expect(bad.body.error.issues[0]).toMatchObject({ path: 'body/restored' })
     // The evidence of another drill is refused.

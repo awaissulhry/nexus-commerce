@@ -590,9 +590,9 @@ export function receiptLines(order: Pick<PurchaseOrder, 'lines'>, depth: OrderDe
       seq: line.seq,
       item: `${line.item.code} · ${line.item.name}`,
       baseUom: line.baseUom,
-      expected: line.baseQuantity,
+      expected: line.expectedBaseQuantity ?? line.baseQuantity,
       received: line.receivedBaseQuantity,
-      difference: received.greaterThan(0) ? lineDifference({ expected: line.baseQuantity, receivedBefore: line.receivedBaseQuantity, receiving: '0', tolerancePct: tolerance.overPct, underPct: tolerance.underPct }) : null,
+      difference: received.greaterThan(0) ? lineDifference({ expected: line.expectedBaseQuantity ?? line.baseQuantity, receivedBefore: line.receivedBaseQuantity, receiving: '0', tolerancePct: tolerance.overPct, underPct: tolerance.underPct }) : null,
       tolerance: { over: plain(tolerance.overPct), under: plain(tolerance.underPct), source: tolerance.source },
       ended: !!line.ended,
     }

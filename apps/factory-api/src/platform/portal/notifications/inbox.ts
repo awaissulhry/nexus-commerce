@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { recordsInGroup } from '@nexus/factory-domain/notifications/rules'
 import { portalRecordPath } from '@nexus/factory-domain/portal/home/links'
@@ -41,7 +41,7 @@ function parseCursor(cursor: string | undefined): { at: Date; id: string } | nul
   } catch {
     // fall through
   }
-  throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Ricaricate la pagina.') }], 'La lista è cambiata nel frattempo: ricaricate la pagina.')
 }
 
 async function partyCode(request: FastifyRequest, session: PortalSession): Promise<string> {
@@ -110,7 +110,7 @@ export async function counts(request: FastifyRequest, now: Date) {
 
 export async function markRead(app: FastifyInstance, request: FastifyRequest, body: { readonly ids?: readonly string[] | undefined; readonly all?: boolean | undefined; readonly read: boolean }, idempotencyKey?: string) {
   const session = portalSessionOf(request)
-  if (!body.ids && body.all !== true) throw new ValidationError('Name the notifications.', [{ path: 'body/ids', message: 'Send ids, or all: true.' }])
+  if (!body.ids && body.all !== true) throw new ValidationError('Name the notifications.', [{ path: 'body/ids', ...inWords('Send ids, or all: true.', 'Scegliete gli avvisi, oppure tutti.') }], 'Dite quali avvisi.')
   // Which rows are the person's: read in their own party scope, filtered to them.
   const own = await request.withClient((client) =>
     client.notification.findMany({ where: { userId: session.userId, ...(body.ids ? { id: { in: [...new Set(body.ids)] } } : { readAt: null }) }, take: body.ids ? READ_MAX : UNREAD_MAX, select: { id: true } }),

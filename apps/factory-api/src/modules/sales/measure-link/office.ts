@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -66,6 +66,7 @@ async function identityFor(tools: Pick<CommandTools, 'tx'>, companyId: string, s
 }
 
 export const NO_NOTICE = 'This company has no public privacy notice in force (Admin › Privacy & notices): a rider reads it before any measurement or photo, so no measurement link goes out before it is published.'
+const NO_NOTICE_IT = 'Questa società non ha un’informativa privacy pubblica (Sistema › Privacy e informative): chi va in moto la legge prima di ogni misura o foto. Pubblicala, poi il link per le misure può partire.'
 
 export interface MadeMeasureLink {
   readonly linkId: string
@@ -102,7 +103,7 @@ export interface MakeMeasureLink {
  */
 export async function makeMeasureLinkInCommand(tools: CommandTools, input: MakeMeasureLink): Promise<MadeMeasureLink> {
   await assertNoPayByLink(tools.tx, { recordType: PROFILE_RECORD, recordId: input.profile.id })
-  if (!(await measureNotice(tools.tx, input.companyId))) throw new LinkRefusedError('NO_NOTICE', NO_NOTICE)
+  if (!(await measureNotice(tools.tx, input.companyId))) throw new LinkRefusedError('NO_NOTICE', NO_NOTICE, [], NO_NOTICE_IT)
   if (input.send && input.to && (await suppressedAmong(tools.tx, [input.to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.', [], 'Le e-mail a questo indirizzo non arrivano: prima correggilo.')
   // B-TH-004 (WALL-G05, the brand wall): a rider's measurement link goes only to its customer's addresses unless the person ticks
   // "Send outside this customer" (recorded below).
@@ -183,28 +184,28 @@ export interface MeasureLinkBody {
   readonly expiresInDays?: number | undefined
 }
 
-const notFound = () => new NotFoundError('Measurement profile not found.')
+const notFound = () => new NotFoundError('Measurement profile not found.', 'Il profilo delle misure non si trova.')
 
 /** The profile, company and order a body names (an order line: its profile, the order's company and number). */
 async function targetOf(db: Reader, body: MeasureLinkBody) {
   if ((body.profileId === undefined) === (body.salesOrderLineId === undefined)) {
-    throw new ValidationError('Name the measurement profile or the made-to-measure order line.', [{ path: 'body/profileId', message: 'Exactly one of profileId and salesOrderLineId.' }])
+    throw new ValidationError('Name the measurement profile or the made-to-measure order line.', [{ path: 'body/profileId', ...inWords('Exactly one of profileId and salesOrderLineId.', 'Uno solo dei due: il profilo o la riga dell’ordine.') }], 'Scegli il profilo delle misure, o la riga su misura dell’ordine.')
   }
   if (body.salesOrderLineId !== undefined) {
     const line = await db.salesOrderLine.findUnique({ where: { id: body.salesOrderLineId }, select: { id: true, measurementProfileId: true, order: { select: { companyId: true, partyId: true, customerRef: true, customerSeq: true } } } })
-    if (!line) throw new NotFoundError('Order line not found.')
-    if (!line.measurementProfileId) throw new InvalidStateError('This order line is not made to measure: it has no measurement profile.')
+    if (!line) throw new NotFoundError('Order line not found.', 'La riga dell’ordine non si trova.')
+    if (!line.measurementProfileId) throw new InvalidStateError('This order line is not made to measure: it has no measurement profile.', 'Questa riga dell’ordine non è su misura: non ha un profilo delle misure.')
     const profile = await db.measurementProfile.findUnique({ where: { id: line.measurementProfileId }, select: PROFILE_COLUMNS })
     if (!profile) throw notFound()
     return { profile, companyId: line.order.companyId, orderNumber: customerOrderRefOf(line.order), salesOrderLineId: line.id }
   }
-  if (!body.companyId) throw new ValidationError('Name the company that asks for the measurements.', [{ path: 'body/companyId', message: 'Required with a measurement profile.' }])
+  if (!body.companyId) throw new ValidationError('Name the company that asks for the measurements.', [{ path: 'body/companyId', ...inWords('Required with a measurement profile.', 'Con un profilo delle misure serve.') }], 'Scegli la società che chiede le misure.')
   const [profile, company] = await Promise.all([
     db.measurementProfile.findUnique({ where: { id: body.profileId! }, select: PROFILE_COLUMNS }),
     db.company.findUnique({ where: { id: body.companyId }, select: { id: true } }),
   ])
   if (!profile) throw notFound()
-  if (!company) throw new ValidationError('Not a company of yours.', [{ path: 'body/companyId', message: 'Not a company of yours.' }])
+  if (!company) throw new ValidationError('Not a company of yours.', [{ path: 'body/companyId', ...inWords('Not a company of yours.', 'Non è una delle tue società.') }])
   return { profile, companyId: company.id, orderNumber: null, salesOrderLineId: null }
 }
 
@@ -224,10 +225,10 @@ export async function sendMeasureLink(request: FastifyRequest, body: MeasureLink
     return { ...target, latest, party, company, contact, user, template }
   })
   if (!can(actorOf(context), SALES_MEASUREMENTS_MANAGE, { companyId: facts.companyId, partyId: facts.latest.partyId })) throw notFound()
-  if (body.contactId && !facts.contact?.email) throw new ValidationError('Not a contact of this customer with an e-mail.', [{ path: 'body/contactId', message: 'Not a contact of this customer with an e-mail.' }])
+  if (body.contactId && !facts.contact?.email) throw new ValidationError('Not a contact of this customer with an e-mail.', [{ path: 'body/contactId', ...inWords('Not a contact of this customer with an e-mail.', 'Questo cliente non ha un contatto con questa e-mail.') }])
   const typed = body.email === undefined ? null : emailOrThrow(body.email, 'body/email')
   const to = typed ?? facts.contact?.email?.trim().toLowerCase() ?? null
-  if (body.send && !to) throw new ValidationError('Give the address the link goes to, or take the link to pass it on yourself.', [{ path: 'body/email', message: 'An address to send the link to.' }])
+  if (body.send && !to) throw new ValidationError('Give the address the link goes to, or take the link to pass it on yourself.', [{ path: 'body/email', ...inWords('An address to send the link to.', 'Un indirizzo a cui mandare il link.') }], 'Scrivi l’indirizzo a cui mandare il link, oppure prendi il link e mandalo tu.')
   const locale: MeasureMailLocale = body.language ?? localeOf(facts.contact?.language ?? facts.party?.language)
   const photos = body.photos ?? DEFAULT_PHOTO_RULE
   const linkId = newId()
@@ -349,7 +350,7 @@ export async function openMeasurementPhoto(files: FilesRuntime, request: Fastify
   const owner = chain.revisions.find((revision) => photosOf(revision).some((photo) => photo.fileId === fileId))
   const view = owner ? photosOf(owner).find((photo) => photo.fileId === fileId)!.view : null
   const row = owner ? await request.withClient((client) => client.storedFile.findUnique({ where: { id: fileId }, select: { id: true, status: true, storeAccountId: true, contentType: true, originalName: true } })) : null
-  if (!owner || !view || !row || row.status !== 'AVAILABLE') throw new NotFoundError('Photo not found (deleted, or not one of these measurements).')
+  if (!owner || !view || !row || row.status !== 'AVAILABLE') throw new NotFoundError('Photo not found (deleted, or not one of these measurements).', 'La foto non si trova: è stata eliminata, o non è di queste misure.')
   await command(request, { name: 'measureLink.openPhoto', input: { profileId, fileId } }, async (tools) => {
     tools.audit({ recordType: 'StoredFile', recordId: fileId, after: { profileId: owner.id, revision: owner.revision, view, by: context.actorId } })
     return null
@@ -359,7 +360,7 @@ export async function openMeasurementPhoto(files: FilesRuntime, request: Fastify
   const made = await makeStrippedCopy(files, system, fileId)
   // B-W2b-F56: the photo's bytes are missing from the store: 404 in words, never "being prepared".
   if (made.outcome === 'missing') throw new MissingFileError()
-  if (!made.key) throw new ConflictError('This photo is being prepared to be shown; try again in a minute.')
+  if (!made.key) throw new ConflictError('This photo is being prepared to be shown; try again in a minute.', 'Questa foto si sta preparando: riprovate tra un minuto.')
   const download = await storeCall(() =>
     files.storage.presignDownload(system, row.storeAccountId, { key: made.key!, contentType: row.contentType, disposition: attachmentDisposition(row.originalName), expiresInSeconds: DOWNLOAD_URL_SECONDS, now: files.clock.now() }),
   )
@@ -372,9 +373,9 @@ export async function setPhotosDeleteAfter(request: FastifyRequest, profileId: s
   const profile = await request.withClient((client) => client.measurementProfile.findUnique({ where: { id: profileId }, select: PROFILE_COLUMNS }))
   if (!profile) throw notFound()
   mayRead(request, SALES_MEASUREMENTS_MANAGE, profile.partyId)
-  if (photosOf(profile).length === 0) throw new InvalidStateError('This version has no photos to delete.')
+  if (photosOf(profile).length === 0) throw new InvalidStateError('This version has no photos to delete.', 'Questa versione non ha foto da eliminare.')
   const day = new Date(body.deleteAfter)
-  if (day.getTime() < profile.createdAt.getTime()) throw new ValidationError('A day after the measurements were sent.', [{ path: 'body/deleteAfter', message: 'A day after the measurements were sent.' }])
+  if (day.getTime() < profile.createdAt.getTime()) throw new ValidationError('A day after the measurements were sent.', [{ path: 'body/deleteAfter', ...inWords('A day after the measurements were sent.', 'Un giorno dopo quello in cui le misure sono arrivate.') }])
   const { result } = await commandOn(request.server, caller, { name: 'measureLink.photosDeleteAfter', idempotencyKey: idempotencyKeyFrom(request), input: { profileId, ...body } }, async (tools) => {
     await tools.tx.measurementProfile.update({ where: { id: profileId }, data: { photosDeleteAfter: day }, select: { id: true } })
     tools.audit({ recordType: PROFILE_RECORD, recordId: profileId, before: { photosDeleteAfter: profile.photosDeleteAfter ? toUtcIso(profile.photosDeleteAfter) : null }, after: { photosDeleteAfter: toUtcIso(day) }, reason: body.reason })

@@ -136,10 +136,16 @@ describe('the answer line (Z5) and the tab count (Z4)', () => {
 
   it('"No registered office: can\'t invoice yet" only when no address can be invoiced; two registered offices say the oldest is used', () => {
     expect(peopleAnswer(facts({ ...MODA, addresses: [address(1, { kinds: ['SHIP_TO'], isDefaultBillTo: false })] }, null)).chips.map((chip) => chip.id)).toContain('noRegistered')
-    expect(peopleAnswer(facts({ ...MODA, addresses: [address(1, { kinds: ['BILL_TO'], isDefaultBillTo: true })] }, null)).chips.map((chip) => chip.id)).not.toContain('noRegistered')
+    expect(peopleAnswer(facts({ ...MODA, addresses: [address(1, { kinds: ['BILL_TO'], isDefaultBillTo: true })] }, null)).chips.map((chip) => chip.id)).toContain('noRegistered')
     const two = [address(2, { kinds: ['REGISTERED'], city: 'Milano' }), address(1, { kinds: ['REGISTERED'], city: 'Firenze' })]
     expect(peopleAnswer(facts({ ...MODA, addresses: two }, null)).chips.map((chip) => chip.id)).toContain('registered')
     expect(invoiceAddressOf(two)?.city).toBe('Firenze')
+    // One address and no registered office: a person may say with one press that this is it; of several, the one invoices go to. From outside Italy nobody asks.
+    const one = [address(1, { kinds: ['BILL_TO'], isDefaultBillTo: true })]
+    expect(addressRows(one, null)[0]).toMatchObject({ einvoice: false, askRegistered: true })
+    expect(addressRows(one, null, true)[0]).toMatchObject({ einvoice: true, askRegistered: false })
+    expect(addressRows([address(3, { kinds: ['SHIP_TO'], isDefaultBillTo: false }), ...one], null).map((row) => row.askRegistered)).toEqual([false, true])
+    expect(addressRows(two, null).some((row) => row.askRegistered)).toBe(false)
     expect(addressRows(two, null).find((row) => row.otherRegistered)?.address.city).toBe('Milano')
   })
 

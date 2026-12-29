@@ -11,6 +11,7 @@ import { countedOf, countHeld, countKey, differenceOf, thingName, type Differenc
 import type { Say } from '../say'
 import type { CountActions, CountState } from '../use-count'
 import { PlaceField } from './PlaceField'
+import { Doubt } from '../../../../../lib/doubt/Doubt'
 
 const SHOWN = 8
 
@@ -80,6 +81,7 @@ export function CountWindow({ state, say, prefix, differences, actions }: { read
                         </td>
                         <td className="fw-bn-num" data-label={t('count.you')}>
                           <Input size="sm" autoFocus inputMode="decimal" className="fw-sn-number" aria-label={t('count.howMany', { thing: byPlace ? line.name : line.place })} value={line.counted} onChange={(event) => actions.onDraft({ ...draft, found: draft.found.map((entry) => (entry.key === line.key ? { ...entry, counted: event.target.value } : entry)) })} />
+                          <Doubt text={line.counted} />
                         </td>
                         <td className="fw-bn-end">
                           <Button size="sm" variant="quiet" onClick={() => actions.onDraft({ ...draft, found: draft.found.filter((entry) => entry.key !== line.key) })}>
@@ -148,6 +150,7 @@ function CountLine({ line, byPlace, inside, value, say, onValue }: { readonly li
         ) : (
           <Input size="sm" inputMode="decimal" className="fw-sn-number" aria-label={t('count.howMany', { thing: name })} value={value} onChange={(event) => onValue(event.target.value)} onFocus={(event) => event.target.select()} />
         )}
+        {line.hide ? null : <Doubt text={value} />}
       </td>
       <td className="fw-bn-end">
         <DifferenceTag difference={difference} uom={line.item.baseUom} say={say} />

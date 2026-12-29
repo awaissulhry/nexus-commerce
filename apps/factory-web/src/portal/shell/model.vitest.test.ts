@@ -5,6 +5,7 @@ import { COMPOSER_REASONS } from '@nexus/factory-domain/threads/partner/rules'
 import { portalTaskSchema, portalTasksSchema, type EmailSettings, type PortalTask } from './api'
 import {
   accessAdminsOf,
+  closedHere,
   addressNamesParty,
   allNonEssentialOff,
   emailChanges,
@@ -581,5 +582,29 @@ describe('My access names who changes the reader\'s access, and speaks to an adm
     expect(say('it', accessAdminsOf(null, 'u-buyer'))).toBe('La vostra organizzazione non ha un amministratore nel portale: chiedete a noi di cambiare il vostro accesso.')
     // An office preview reads the organisation's admins (it is none of them).
     expect(accessAdminsOf({ kind: null, admins: [BIANCA] }, 'u-office')).toEqual({ admins: ['Bianca Brand'], adminOn: null })
+  })
+})
+
+// An admin who came to a page their company has not got read "Ask your admin (Bianca Brand)", and was Bianca Brand.
+describe('a closed page names who can open it', () => {
+  const BIANCA = { id: 'u-bianca', displayName: 'Bianca Brand' }
+  const UGO = { id: 'u-ugo', displayName: 'Ugo Test' }
+  const at = (id: string, admins: { id: string; displayName: string }[] | null) => closedHere({ prefix: '/p/ALPHA', access: admins ? { admins } : null, me: { user: { id } } })
+
+  it('an admin is sent to us, never to themself or to another admin: every admin has the same pages', () => {
+    expect(at('u-bianca', [BIANCA])).toEqual({ homeHref: '/p/ALPHA', admins: [], us: true })
+    expect(at('u-bianca', [BIANCA, UGO])).toEqual({ homeHref: '/p/ALPHA', admins: [], us: true })
+  })
+
+  it('everybody else reads their admins by name; nothing is said of nobody', () => {
+    expect(at('u-buyer', [BIANCA, UGO])).toEqual({ homeHref: '/p/ALPHA', admins: ['Bianca Brand', 'Ugo Test'], us: false })
+    expect(at('u-buyer', null)).toEqual({ homeHref: '/p/ALPHA', admins: [], us: false })
+  })
+
+  it('each closed page has the sentence for an admin, in both languages', () => {
+    for (const namespace of ['portal-ordering', 'portal-orders', 'portal-returns', 'portal-documents', 'portal-supplier-orders', 'portal-samples'] as const) {
+      expect(createTranslator('en', catalogueFor('en', namespace, 'outside'))('noAccess.askUs')).toBe('Your company does not have this page. If you need it, write to us in the chat.')
+      expect(createTranslator('it', catalogueFor('it', namespace, 'outside'))('noAccess.askUs')).toBe('La vostra azienda non ha questa pagina. Se vi serve, scriveteci nella chat.')
+    }
   })
 })

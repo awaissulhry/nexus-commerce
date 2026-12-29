@@ -101,13 +101,13 @@ export async function portalCancelReturn(app: FastifyInstance, request: FastifyR
   assertMayRequest(reader)
   const seen = await heldReturn(reader, returnId)
   const held = cancelHeld(seen.status as ReturnStatus)
-  if (held) throw new InvalidStateError(held.en)
+  if (held) throw new InvalidStateError(held.en, held.it)
   const reason = (body.reason ?? '').trim()
   await asPerson(app, request, reader, { name: 'portalReturns.cancel', idempotencyKey, input: { returnId, ...body, sessionId: reader.session.id } }, async (tools) => {
     const [locked] = await tools.tx.$queryRaw<{ version: number; status: ReturnStatus }[]>`SELECT "version", "status"::text AS "status" FROM "ReturnAuthorisation" WHERE "id" = ${seen.id}::uuid FOR UPDATE`
     if (!locked) throw new NotFoundError('Return not found.', 'Il reso non si trova.')
     const again = cancelHeld(locked.status)
-    if (again) throw new InvalidStateError(again.en)
+    if (again) throw new InvalidStateError(again.en, again.it)
     if (locked.version !== body.version) throw new StaleVersionError(RETURN_RECORD, seen.id, locked.version, body.version)
     const statusReason = `Cancelled by the customer${reason ? `: ${reason.slice(0, 400)}` : '.'}`
     await tools.tx.returnAuthorisation.update({ where: { id: seen.id }, data: { status: 'CANCELLED', closedAt: tools.now, statusReason, updatedAt: tools.now, version: { increment: 1 } }, select: { id: true } })

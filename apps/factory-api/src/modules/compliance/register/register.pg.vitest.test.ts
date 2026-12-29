@@ -247,7 +247,7 @@ describe('the PPE register (QHS-118; Reg. (EU) 2016/425 art. 8(4))', () => {
 
   it('asks a recall that may present a risk for the authority notice, with its date and reference, before it closes', async () => {
     const bare = await refused('quality', 'POST', '/compliance/register', { companyId: A.companyA, kind: 'RECALL', styleId: jkt03, description: 'Recall.' }, 400)
-    expect(bare.issues).toEqual([{ path: 'body/batchNumbers', message: expect.stringContaining('A recall names what it calls back') }])
+    expect(bare.issues).toMatchObject([{ path: 'body/batchNumbers', message: expect.stringContaining('A recall names what it calls back') }])
 
     const serials = (await admin<{ serial: string }>('SELECT serial FROM "GarmentSerial" WHERE "workOrderId" = $1 ORDER BY serial', [seedA.quality.serialWorkOrderId])).map((row) => row.serial)
     let entry = (
@@ -269,7 +269,7 @@ describe('the PPE register (QHS-118; Reg. (EU) 2016/425 art. 8(4))', () => {
     await expect(admin(`UPDATE "PpeRegisterEntry" SET status = 'CLOSED', "closedAt" = now(), "closedById" = $2, "closeReason" = 'x' WHERE id = $1`, [entry.id, quality])).rejects.toThrow(/may present a risk: it closes once the authorities were told/)
 
     const early = await refused('quality', 'POST', url(entry.id, '/authority-notified'), { version: entry.version, notifiedAt: '2026-11-01T09:00:00.000Z', reference: 'MSA-TEST-1', note: 'Sent the notice.' }, 400)
-    expect(early.issues).toEqual([{ path: 'body/notifiedAt', message: expect.stringContaining('before the entry was reported') }])
+    expect(early.issues).toMatchObject([{ path: 'body/notifiedAt', message: expect.stringContaining('before the entry was reported') }])
     expect((await refused('quality', 'POST', url(entry.id, '/authority-notified'), { version: entry.version, notifiedAt: '2027-01-01T09:00:00.000Z', reference: 'MSA-TEST-1', note: 'x' }, 400)).issues[0].message).toBe('This date is in the future.')
     expect((await refused('quality', 'POST', url(entry.id, '/authority-notified'), { version: entry.version, reference: ' ', note: 'x' }, 400)).code).toBe('validation_failed')
 

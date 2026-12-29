@@ -234,7 +234,7 @@ describe('chase the supplier', () => {
   it('REFUSED: a line not to chase, and an order that waits for no goods', async () => {
     const current = (await as('GET', orderUrl(X.id))).order
     const wrong = await as('POST', `${orderUrl(X.id)}/chase`, { version: current.version, lineIds: [Y.lines[0].id] }, 400)
-    expect(wrong.error.issues).toEqual([{ path: 'body/lineIds/0', message: 'Not a line to chase.' }])
+    expect(wrong.error.issues).toMatchObject([{ path: 'body/lineIds/0', message: 'Not a line to chase.' }])
     const fresh = await draft([{ itemId: lining, colourId: liningGRY, quantity: '5', uom: 'M', days: 12 }])
     expect((await as('GET', `${orderUrl(fresh.id)}/chase`)).chase).toMatchObject({ allowed: false, why: 'The order does not wait for goods from its supplier: there is nothing to chase.' })
     await as('POST', `${orderUrl(fresh.id)}/chase`, { version: fresh.version }, 409)

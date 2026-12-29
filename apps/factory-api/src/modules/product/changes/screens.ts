@@ -5,6 +5,7 @@ import type { ApproverOptionsView, ReleasedList, ReleasedQuery } from '@nexus/fa
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { groupToday } from '../../../core/today'
 import { RELEASED, releasedBar, releasedStyles } from './bar' // N33
 import { officeOf, personMay, readOrderFor } from './store'
 
@@ -29,24 +30,25 @@ export async function listReleased(caller: CommandCaller, query: ReleasedQuery):
   const context = officeOf(caller)
   const limit = query.limit ?? RELEASED_LIMIT
   const q = query.q
-  const where: Prisma.StyleRevisionWhereInput = {
-    AND: [
-      RELEASED,
-      { style: releasedStyles(actorOf(context)) }, // B-PR-10: and by brand (another customer's private-label style is not listed)
-      releasedBar(actorOf(context), query.f), // N33
-      query.styleId ? { styleId: query.styleId } : {},
-      q
-        ? {
-            OR: [
-              { style: { code: { contains: q, mode: 'insensitive' } } },
-              { style: { name: { contains: q, mode: 'insensitive' } } },
-              { changeOrdersTo: { some: { status: 'RELEASED', number: { contains: q, mode: 'insensitive' } } } },
-            ],
-          }
-        : {},
-    ],
-  }
   return caller.withClient(async (db) => {
+    const today = await groupToday(db, serverClock.now())
+    const where: Prisma.StyleRevisionWhereInput = {
+      AND: [
+        RELEASED,
+        { style: releasedStyles(actorOf(context)) }, // B-PR-10: and by brand (another customer's private-label style is not listed)
+        releasedBar(actorOf(context), query.f, today), // N33
+        query.styleId ? { styleId: query.styleId } : {},
+        q
+          ? {
+              OR: [
+                { style: { code: { contains: q, mode: 'insensitive' } } },
+                { style: { name: { contains: q, mode: 'insensitive' } } },
+                { changeOrdersTo: { some: { status: 'RELEASED', number: { contains: q, mode: 'insensitive' } } } },
+              ],
+            }
+          : {},
+      ],
+    }
     const found = await db.styleRevision.findMany({
       where,
       orderBy: [{ releasedAt: 'desc' }, { id: 'desc' }],

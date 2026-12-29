@@ -26,7 +26,7 @@ describe('owr-a-gh-notice-language — the notice in the floor language', () => 
   it('the page asks the notice in the floor language, and again when it changes', () => {
     const page = readFileSync(new URL('./Notice.tsx', import.meta.url), 'utf8')
     expect(page).toContain('const answer = await fetchNotice(api, language ?? floorLocale)')
-    expect(page).toMatch(/useEffect\(\(\) => \{\s*void open\(\)[\s\S]*?\}, \[floorLocale\]\)/)
+    expect(page).toMatch(/useEffect\(\(\) => \{\s*void open\(\)[\s\S]*?\}, \[floorLocale, noJob\]\)/)
     expect(page).not.toMatch(/fetchNotice\(api, language \?\? locale\)/)
   })
 

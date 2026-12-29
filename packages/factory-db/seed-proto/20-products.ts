@@ -454,7 +454,6 @@ export async function run(ctx: ProtoContext): Promise<void> {
               stepIds.set(fromQty, step.id)
               continue
             }
-            if (!keyed) throw new Error(`20-products: SEED-C1 has no ${year} step from ${fromQty}.`)
           }
           const key = keyed ? `step:${who}:${year}:${fromQty}` : `step:${who}:${fromQty}`
           await ctx.put(db, 'AgreedPriceStep', key, (id) => db.agreedPriceStep.create({ data: { id, partyId, year, fromQty, seq, createdAt: ctx.ago({ days: 20 }), updatedAt: ctx.ago({ days: 20 }), createdById: olivia }, select: { id: true } }))

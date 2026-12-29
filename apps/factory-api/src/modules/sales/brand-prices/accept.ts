@@ -1,4 +1,4 @@
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { acceptanceInForce, PRICE_ACCEPT_WORDS, REACCEPTED_WORDS, type PriceAcceptRefusal } from '@nexus/factory-domain/sales/brand-prices/accept'
@@ -25,7 +25,7 @@ import { acceptancesOf, announceBrandPrices, auditBrandPrice, brandPriceRowsOf, 
  * (orders.manage + price, unchanged). Answers the price check.
  */
 
-const refused = (code: PriceAcceptRefusal): DomainError => new DomainError('conflict', PRICE_ACCEPT_WORDS[code].en, [{ path: `priceAccept/${code}`, message: PRICE_ACCEPT_WORDS[code].en }])
+const refused = (code: PriceAcceptRefusal): DomainError => new DomainError('conflict', PRICE_ACCEPT_WORDS[code].en, [{ path: `priceAccept/${code}`, ...inWords(PRICE_ACCEPT_WORDS[code].en, PRICE_ACCEPT_WORDS[code].it) }], PRICE_ACCEPT_WORDS[code])
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string => (tools.context.audience === 'office' ? tools.context.actorId : SYSTEM_ACTOR_ID)
 const isFinal = (status: string): boolean => status === 'CLOSED' || status === 'CANCELLED'
 

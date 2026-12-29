@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { LOCKOUT } from '@nexus/factory-domain/auth/lockout/lockout'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { ASKED_AGAIN_HEADER } from '../../../core/only-tell-hook'
 import { addRole, addTenant, addUser, Browser, startHarness, START, type Harness, type TestTenant } from '../sessions/testing/harness'
 
 /**
@@ -40,7 +41,7 @@ describe('a new password from the signed-in person (PLT-070)', () => {
 
     const wrong = await here.post('/auth/office/password', { currentPassword: 'not-the-current-one', password: 'amber-forest-violin-27' })
     expect(wrong.status).toBe(400)
-    expect(wrong.body.error.issues).toEqual([{ path: 'currentPassword', message: 'Wrong password.' }])
+    expect(wrong.body.error.issues).toMatchObject([{ path: 'currentPassword', message: 'Wrong password.' }])
     expect((await audit('auth.passwordCheckFailed')).filter((row) => row.recordId === user.id)).toHaveLength(1)
 
     const weak = await here.post('/auth/office/password', { currentPassword: user.password, password: 'short' })
@@ -59,6 +60,22 @@ describe('a new password from the signed-in person (PLT-070)', () => {
     expect(rows[0]!.after).toMatchObject({ sessionsEnded: 1 })
     // No password, hash or token in the audit row.
     expect(JSON.stringify(rows[0])).not.toMatch(/amber|scrypt/)
+  })
+
+  it('a request that only asks what was done tries no password (core/prove.ts): the same answer to each', async () => {
+    h.clock.set(START)
+    const user = await addUser(h, tenant, { email: 'only-asks@example.com' })
+    const browser = new Browser(h.app)
+    await browser.signIn('gamma', user.email, user.password)
+    const key = newId()
+    await h.db.admin.query(
+      `INSERT INTO "IdempotencyReceipt" (id, "tenantId", scope, key, "requestHash", response, "actorId", "requestId", "expiresAt") VALUES (gen_random_uuid(), $1, 'test.any', $2, $3, '{"result":null}', $4, 'test', now() + interval '40 days')`,
+      [tenant.id, key, 'a'.repeat(64), user.id],
+    )
+    for (const currentPassword of ['not-the-current-one', user.password]) {
+      const answer = await browser.post('/auth/office/password', { currentPassword, password: 'short' }, { headers: { 'idempotency-key': key, [ASKED_AGAIN_HEADER]: '1' } })
+      expect([answer.status, answer.body.error.code]).toEqual([425, 'not_ready'])
+    }
   })
 
   it('refuses without the CSRF header and without a session', async () => {

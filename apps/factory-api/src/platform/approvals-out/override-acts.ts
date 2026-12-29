@@ -52,7 +52,7 @@ export function refuse(refusal: { readonly code: string; readonly message: strin
   throw new DomainError(kind, refusal.message, [{ path: `refusal/${refusal.code}`, message: refusal.message }])
 }
 
-export const fail = (issues: readonly Issue[], what: string): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : what, [...issues])
+export const fail = (issues: readonly Issue[], what: string, it: string): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : what, [...issues], issues.length === 1 ? undefined : it)
 
 /** The answer's evidence of an office decision (the office request's address hash and user agent; none on a second person's yes). */
 export interface OverrideEvidence {
@@ -89,7 +89,7 @@ export async function decideForPartyInCommand(
   const refusal = decideForRefusal({ kind, status, askedById: await askerOf(tx, current.id) }, input.deciderId)
   if (refusal) refuse(refusal, refusal.code === 'OWN_ASK' ? 'forbidden' : 'conflict')
   const problems = decideForPartyProblems({ kind, status, askedById: null }, { decision: order.decision, answer: order.answer, typedName: order.typedName, reason: order.reason }, input.deciderId)
-  if (problems.length > 0) throw fail(problems, 'The decision is not complete.')
+  if (problems.length > 0) throw fail(problems, 'The decision is not complete.', 'La decisione non è completa.')
   // The customer pressed an answer some seconds ago and may still take it back: the own word goes first.
   if (await waitingHoldOf(tx, current.id)) refuse({ code: 'HELD', message: HOLD_REFUSALS.ANSWERING.en })
   adapterFor(current)
@@ -123,7 +123,7 @@ export async function decideForPartyInCommand(
       updatedAt: now,
     },
   })
-  if (count !== 1) throw new InvalidStateError('This request changed meanwhile: read it again.')
+  if (count !== 1) throw new InvalidStateError('This request changed meanwhile: read it again.', 'Questa richiesta è cambiata nel frattempo: va riletta.')
   const revoked = await revokeLinksInCommand(tools, current, input.deciderId)
   // The customer's task is no longer theirs to do (an office "cancel"; the portal reads the decision on the request). A
   // concession's own answer (onAnswered) never comes here: nobody decides a concession for the customer.
@@ -204,7 +204,7 @@ export async function reverseInCommand(
   const refusal = reverseRefusal({ kind, status, reversedAt: current.reversedAt })
   if (refusal) refuse(refusal)
   const problems = reverseProblems({ kind, status, reversedAt: current.reversedAt }, input.reason)
-  if (problems.length > 0) throw fail(problems, 'Say why the answer is put back.')
+  if (problems.length > 0) throw fail(problems, 'Say why the answer is put back.', 'Di’ perché la risposta torna indietro.')
   const adapter = adapterFor(current)
   const check = await reverseCheckOf(tx, adapter, current)
   if (!check.ok) refuse({ code: check.code, message: check.words.en })
@@ -217,7 +217,7 @@ export async function reverseInCommand(
     where: { id: current.id, reversedAt: null, version: current.version },
     data: { reversedAt: now, reversedById: input.reverserId, reverseReason: reason, version: current.version + 1, updatedAt: now },
   })
-  if (count !== 1) throw new InvalidStateError('This request changed meanwhile: read it again.')
+  if (count !== 1) throw new InvalidStateError('This request changed meanwhile: read it again.', 'Questa richiesta è cambiata nel frattempo: va riletta.')
   const done = adapter.reverse ? await adapter.reverse(tools, refOf(current), { effects: check.effects, actorId: input.reverserId, ask: input.ask }) : null
 
   // OUR message on the record's thread, in the party's language (never who of us): why, and what it did. The one about an order's design can be undone: then nobody

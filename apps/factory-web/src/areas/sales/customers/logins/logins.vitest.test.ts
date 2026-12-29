@@ -6,7 +6,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { ANNA, APEX, BRANDS, DARIO, designScreen, FIONA, MOTO, PAOLO, TINA, TODAY, VERA, VITO } from './fixtures'
-import { actsAtOnce, changesNothing, comeBack, daysUntil, draftFor, draftProblems, filterCounts, invites, linkToGive, needsCode, ownAdmin, quickEnds, rolesFor, rowActs, shownBrands } from './model'
+import { asksOrders, actsAtOnce, changesNothing, comeBack, daysUntil, draftFor, draftProblems, filterCounts, invites, linkToGive, needsCode, ownAdmin, quickEnds, rolesFor, rowActs, shownBrands } from './model'
 import { formatTime } from '../../../../lib/i18n/format'
 
 // The windows draw in the page's body: here in place, so their words can be read.
@@ -187,5 +187,23 @@ describe('what is drawn', () => {
     expect(draw('close-door')).toContain('Links for one paper (an invoice, a parcel) still work.')
     expect(draw('take-away')).toContain('Only for a while? Then press Pause instead.')
     expect(draw('stop-link')).toContain('From the authenticator app.')
+  })
+})
+
+describe('a supplier’s first login may get our orders too', () => {
+  const tannery = { ...BRANDS[3]!, people: [], nobodyGetsOrders: true }
+  const open = { kind: 'invite' as const, brand: tannery, person: null }
+
+  it('it is proposed for who answers orders while nobody of theirs gets them; the person can take the tick away', () => {
+    expect(draftFor(open, TODAY)).toMatchObject({ roleKey: 'supplier-admin', getsOrders: true })
+    expect(asksOrders(open, 'supplier-orders')).toBe(true)
+    expect(asksOrders(open, 'supplier-invoices')).toBe(false)
+    expect(asksOrders(open, 'supplier-quality')).toBe(false)
+  })
+
+  it('nothing is asked when somebody gets them already, for a customer, or in another window', () => {
+    expect(asksOrders({ ...open, brand: BRANDS[3]! }, 'supplier-admin')).toBe(false)
+    expect(draftFor({ ...open, brand: BRANDS[3]! }, TODAY)).not.toHaveProperty('getsOrders')
+    expect(asksOrders({ kind: 'invite', brand: APEX, person: null }, 'customer-admin')).toBe(false)
   })
 })

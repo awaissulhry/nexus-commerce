@@ -71,7 +71,7 @@ async function uploaded(name: string, extra: Json): Promise<Json> {
 }
 const refusedWith = (answer: { status: number; body: Json }, words: string) => {
   expect(answer.status, JSON.stringify(answer.body)).toBe(400)
-  expect(answer.body.error.issues).toEqual([{ path: 'body/partyId', message: words }])
+  expect(answer.body.error.issues).toMatchObject([{ path: 'body/partyId', message: words }])
 }
 const countFiles = async (): Promise<number> => (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "StoredFile" WHERE "tenantId" = $1', [T]))[0]!.n
 

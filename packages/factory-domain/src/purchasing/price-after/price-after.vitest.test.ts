@@ -41,14 +41,29 @@ describe('the lines of an invoice that came first', () => {
 })
 
 describe('goods no invoice comes for', () => {
-  const line = { unitPrice: '0', quantity: '10', baseQuantity: '10', noInvoice: null, worthPerBase: null } as const
+  const line = { uom: 'PCS', unitPrice: '0', quantity: '10', baseQuantity: '10', noInvoice: null, worthPerBase: null } as const
   it('a present is worth 0 and waits for nothing; "as agreed" waits; a price is the worth, in the currency of the material alone', () => {
     expect([priceIsSaid(line), priceIsSaid({ ...line, noInvoice: 'GIFT' }), priceIsSaid({ ...line, unitPrice: '2' })]).toEqual([false, true, true])
-    expect(worthPerBaseOf({ ...line, noInvoice: 'GIFT', worthPerBase: '0' }, 'EUR', 'EUR')).toBe('0')
-    expect(worthPerBaseOf(line, 'EUR', 'EUR')).toBeNull()
-    expect(Number(worthPerBaseOf({ ...line, unitPrice: '3', quantity: '5' }, 'EUR', 'EUR'))).toBe(1.5)
-    expect(worthPerBaseOf({ ...line, unitPrice: '3' }, 'USD', 'EUR')).toBeNull()
-    expect(worthPerBaseOf({ ...line, noInvoice: 'REPLACEMENT', worthPerBase: '4.2' }, 'USD', 'EUR')).toBe('4.2')
+    expect(worthPerBaseOf({ ...line, noInvoice: 'GIFT', worthPerBase: '0' }, 'EUR', 'EUR', null)).toBe('0')
+    expect(worthPerBaseOf(line, 'EUR', 'EUR', null)).toBeNull()
+    expect(Number(worthPerBaseOf({ ...line, unitPrice: '3', quantity: '5' }, 'EUR', 'EUR', null))).toBe(1.5)
+    expect(worthPerBaseOf({ ...line, unitPrice: '3' }, 'USD', 'EUR', null)).toBeNull()
+    expect(worthPerBaseOf({ ...line, noInvoice: 'REPLACEMENT', worthPerBase: '4.2' }, 'USD', 'EUR', null)).toBe('4.2')
+  })
+})
+
+describe('leather that is paid by the hide', () => {
+  // Twenty hides at 160, thought to be 1,000 square feet.
+  const line = { uom: 'HIDE', unitPrice: '160', quantity: '20', baseQuantity: '1000', noInvoice: null, worthPerBase: null } as const
+  const worth = (hideCount: number | null, baseQuantity: string) => Number(worthPerBaseOf(line, 'EUR', 'EUR', { hideCount, baseQuantity }))
+  it('is worth what is paid for the hides that came, delivery by delivery, whatever they measure', () => {
+    expect([worth(12, '500') * 500, Math.round(worth(8, '430') * 430 * 100) / 100]).toEqual([1920, 1280])
+    expect(worth(20, '930')).toBe(3.44086)
+    // Nobody counted them, or nothing came yet: as they were ordered.
+    expect([worth(null, '930'), Number(worthPerBaseOf(line, 'EUR', 'EUR', null))]).toEqual([3.2, 3.2])
+    expect(Number(worthPerBaseOf({ ...line, uom: 'FT2', quantity: '1000', unitPrice: '3.2' }, 'EUR', 'EUR', { hideCount: 20, baseQuantity: '930' }))).toBe(3.2)
+    // New goods for bad ones keep the worth of the bad ones.
+    expect(worthPerBaseOf({ ...line, noInvoice: 'REPLACEMENT', worthPerBase: '4.2' }, 'EUR', 'EUR', { hideCount: 20, baseQuantity: '930' })).toBe('4.2')
   })
 })
 

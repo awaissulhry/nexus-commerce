@@ -15,7 +15,9 @@ export interface Answer {
 }
 
 /** The server did not say this: the web (./proxy.ts, always 502) or a gateway did not reach it. A 503 in our own words is the server's: it is busy. */
-const unreached = ({ status, text }: Answer): boolean => status === 502 || status === 504 || (status === 503 && !text.trimStart().startsWith('{'))
+const unreached = (answer: Answer): boolean => answer.status === 502 || answer.status === 504 || (answer.status === 503 && !isBusy(answer))
+/** "The factory is busy": the server's own words, and nothing was written. */
+export const isBusy = ({ status, text }: Answer): boolean => status === 503 && text.trimStart().startsWith('{')
 
 const networkGone = (): boolean => typeof navigator !== 'undefined' && navigator.onLine === false
 

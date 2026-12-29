@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import { payByLinkProblem } from './pay'
 
 /**
@@ -31,17 +31,17 @@ export interface CandidateFile {
  */
 export function fileSetProblems(fileIds: readonly string[], found: ReadonlyMap<string, CandidateFile>, companyId: string): Issue[] {
   const issues: Issue[] = []
-  if (fileIds.length === 0) issues.push({ path: 'fileIds', message: 'Choose at least one file.' })
-  if (fileIds.length > LINK_FILES_MAX) issues.push({ path: 'fileIds', message: `A link shares at most ${LINK_FILES_MAX} files.` })
+  if (fileIds.length === 0) issues.push({ path: 'fileIds', ...inWords('Choose at least one file.', 'Scegli almeno un file.') })
+  if (fileIds.length > LINK_FILES_MAX) issues.push({ path: 'fileIds', ...inWords(`A link shares at most ${LINK_FILES_MAX} files.`, `In un link stanno al massimo ${LINK_FILES_MAX} file.`) })
   const seen = new Set<string>()
   fileIds.forEach((fileId, index) => {
     const path = `fileIds/${index}`
-    if (seen.has(fileId)) return issues.push({ path, message: 'This file is in the list twice.' })
+    if (seen.has(fileId)) return issues.push({ path, ...inWords('This file is in the list twice.', 'Questo file c’è due volte.') })
     seen.add(fileId)
     const file = found.get(fileId)
-    if (!file) return issues.push({ path, message: 'File not found.' })
-    if (file.status !== 'AVAILABLE') return issues.push({ path, message: `"${file.originalName}" is ${file.status.toLowerCase()}: only an available file can be shared.` })
-    if (file.companyId !== null && file.companyId !== companyId) return issues.push({ path, message: `"${file.originalName}" belongs to another company.` })
+    if (!file) return issues.push({ path, ...inWords('File not found.', 'Il file non si trova.') })
+    if (file.status !== 'AVAILABLE') return issues.push({ path, ...inWords(`"${file.originalName}" is ${file.status.toLowerCase()}: only an available file can be shared.`, `«${file.originalName}» non è pronto: si manda solo un file pronto.`) })
+    if (file.companyId !== null && file.companyId !== companyId) return issues.push({ path, ...inWords(`"${file.originalName}" belongs to another company.`, `«${file.originalName}» è di un’altra società.`) })
     const pay = payByLinkProblem({ recordType: file.recordType, payrollCarriesPay: file.payrollCarriesPay, fileName: file.originalName })
     if (pay) return issues.push({ path, message: pay })
     return undefined

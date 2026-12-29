@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { Permission } from '../../core/permissions'
 import { FACTORY_PERMISSIONS } from '../permissions/catalogue'
 import { PARTNER_ROLE_TEMPLATES, partnerTemplateOf } from '../roles/templates'
@@ -73,19 +73,19 @@ export function choiceProblems(choice: AccessChoice, limits: PortalLimits, now: 
   const issues: Issue[] = []
   const template = partnerTemplateOf(choice.roleKey)
   if (!template || template.kind !== choice.kind) {
-    issues.push({ path: 'roleKey', message: `Choose one of the roles of the ${KIND_WORDS[choice.kind]} portal: ${mainTemplatesOf(choice.kind).map((entry) => entry.name).join(', ')}.` })
+    issues.push({ path: 'roleKey', ...inWords(`Choose one of the roles of the ${KIND_WORDS[choice.kind]} portal: ${mainTemplatesOf(choice.kind).map((entry) => entry.name).join(', ')}.`, 'Serve uno dei ruoli di questo portale.') })
   } else if (limits.allowedRoleKeys.length > 0 && !limits.allowedRoleKeys.includes(choice.roleKey)) {
-    issues.push({ path: 'roleKey', message: `This organisation's portal offers only: ${offeredTemplates(choice.kind, limits.allowedRoleKeys).map((entry) => entry.name).join(', ') || 'no role of this kind'}.` })
+    issues.push({ path: 'roleKey', ...inWords(`This organisation's portal offers only: ${offeredTemplates(choice.kind, limits.allowedRoleKeys).map((entry) => entry.name).join(', ') || 'no role of this kind'}.`, 'Il portale di questa azienda non offre questo ruolo.') })
   }
-  if (new Set(choice.capabilities).size !== choice.capabilities.length) issues.push({ path: 'capabilities', message: 'A capability is listed twice.' })
+  if (new Set(choice.capabilities).size !== choice.capabilities.length) issues.push({ path: 'capabilities', ...inWords('A capability is listed twice.', 'Lo stesso permesso c’è due volte.') })
   choice.capabilities.forEach((capability, index) => {
-    if (!(CAPABILITIES as readonly string[]).includes(capability)) issues.push({ path: `capabilities/${index}`, message: `Expected one of ${CAPABILITIES.join(', ')}.` })
-    else if (template && !template.capabilities.allowed.includes(capability)) issues.push({ path: `capabilities/${index}`, message: `A ${template.name} cannot ${CAPABILITY_WORDS[capability]}.` })
+    if (!(CAPABILITIES as readonly string[]).includes(capability)) issues.push({ path: `capabilities/${index}`, ...inWords(`Expected one of ${CAPABILITIES.join(', ')}.`, 'Questo permesso non esiste.') })
+    else if (template && !template.capabilities.allowed.includes(capability)) issues.push({ path: `capabilities/${index}`, ...inWords(`A ${template.name} cannot ${CAPABILITY_WORDS[capability]}.`, 'Questo ruolo non può avere questo permesso.') })
   })
   if (choice.accessUntil === null) {
-    if (choice.kind === 'GUEST') issues.push({ path: 'accessUntil', message: "An adviser's access always ends: give the date." })
+    if (choice.kind === 'GUEST') issues.push({ path: 'accessUntil', ...inWords("An adviser's access always ends: give the date.", 'L’accesso di un consulente finisce sempre: serve il giorno.') })
   } else if (choice.accessUntil.getTime() <= now.getTime()) {
-    issues.push({ path: 'accessUntil', message: 'The end of access must be in the future.' })
+    issues.push({ path: 'accessUntil', ...inWords('The end of access must be in the future.', 'Scegli una fine dell’accesso che deve ancora venire.') })
   }
   return issues
 }
@@ -93,9 +93,9 @@ export function choiceProblems(choice: AccessChoice, limits: PortalLimits, now: 
 /** The roles' allowed list of a party's portal settings: main templates only, each once (any kind the party may have). */
 export function allowedRoleKeysProblems(keys: readonly string[]): Issue[] {
   const issues: Issue[] = []
-  if (new Set(keys).size !== keys.length) issues.push({ path: 'allowedRoleKeys', message: 'A role is listed twice.' })
+  if (new Set(keys).size !== keys.length) issues.push({ path: 'allowedRoleKeys', ...inWords('A role is listed twice.', 'Lo stesso ruolo c’è due volte.') })
   keys.forEach((key, index) => {
-    if (!partnerTemplateOf(key)?.kind) issues.push({ path: `allowedRoleKeys/${index}`, message: `${key} is not a portal role.` })
+    if (!partnerTemplateOf(key)?.kind) issues.push({ path: `allowedRoleKeys/${index}`, ...inWords(`${key} is not a portal role.`, `${key} non è un ruolo del portale.`) })
   })
   return issues
 }

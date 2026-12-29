@@ -55,7 +55,7 @@ const FAILED_OCT = drill(3, {
 })
 
 const status = (drill: DrillStatus, over: Partial<Record<SecurityFacts['status'][number]['part'], Partial<SecurityFacts['status'][number]>>> = {}): SecurityFacts['status'] =>
-  (['api', 'database', 'jobs', 'scheduled', 'files', 'backups', 'drill'] as const).map((part) => ({
+  (['version', 'api', 'database', 'jobs', 'scheduled', 'files', 'backups', 'drill'] as const).filter((part) => part !== 'version' || over.version).map((part) => ({
     part,
     state: part === 'scheduled' || part === 'backups' ? 'unknown' : part === 'drill' ? (drill.state === 'ok' ? 'ok' : drill.state === 'due_soon' ? 'warning' : drill.state === 'none' ? 'needs' : 'failing') : 'ok',
     count: part === 'jobs' ? 2 : part === 'files' ? 0 : null,
@@ -82,7 +82,8 @@ function facts(drillStatus: DrillStatus, drills: Drill[], over: Partial<Security
       sessions: { idleHours: 8, absoluteDays: 7, stepUpMinutes: 5 },
       twoFactor: { officeRoles: 12, asking: 5, holdersWithout: 2 },
     },
-    backups: { drill: drillStatus, drills, canRecord: true },
+    update: null,
+    backups: { drill: drillStatus, drills, canRecord: true, last: null },
     protection: [
       { fact: 'inTransit', state: 'on', count: null },
       { fact: 'atRest', state: 'provider', count: null },
@@ -236,6 +237,10 @@ function SecurityDesign({ model: c }: { model: Case }) {
   return inShell('/admin/security', createElement(SecurityView, { model: c.model, stepUp: c.stepUp ?? STEP_UP_CLOSED, attention: createElement(AttentionSection, { attention: c.attention ?? ok({ ...ATTENTION, items: [] }), prefix: PREFIX }) }), c.permissions ?? OWNER)
 }
 
+const RUNS: NonNullable<SecurityFacts['update']> = { state: 'ok', build: '0123456789', runsSince: '2026-11-12T20:14:00.000Z', wanted: null, free: null, need: null }
+const ownFacts = (last: NonNullable<SecurityFacts['backups']['last']>, state: 'ok' | 'failing'): SecurityFacts =>
+  facts(DUE_SOON, [PASSED_AUG], { server: 'own', status: status(DUE_SOON, { files: { mode: 'FAKE' }, backups: { state, at: last.finishedAt }, version: { state: state === 'ok' ? 'ok' : 'warning' } }), update: state === 'ok' ? RUNS : { ...RUNS, state: 'DISK', wanted: 'fedcba9876', free: 8, need: 9 }, backups: { drill: DUE_SOON, drills: [PASSED_AUG], canRecord: true, last } })
+
 export const designScreen = defineDesignScreen<Case>({
   screen: 'SCR-166',
   title: 'Security & health',
@@ -254,7 +259,18 @@ export const designScreen = defineDesignScreen<Case>({
       id: 'own-server',
       label: 'An own server: no provider',
       model: { model: model({ facts: ok(facts(DUE_SOON, [PASSED_AUG], { server: 'own', status: status(DUE_SOON, { files: { mode: 'FAKE' } }) })) }) },
-      note: 'gh-b-6 (B15): backups are the copies made on this server\'s machine, which the page cannot see (never "kept by the provider"); files are kept on its disk (not test mode); at rest it is the machine\'s disk encryption.',
+      note: 'gh-b-6 (B15): backups are the copies made on this server\'s machine, by the note of its script: here an older one that leaves none (never "kept by the provider"); files are kept on its disk (not test mode); at rest it is the machine\'s disk encryption.',
+    },
+    {
+      id: 'own-server-copied',
+      label: 'An own server: last night’s copy, here and in another place',
+      model: { model: model({ facts: ok(ownFacts({ state: 'ok', finishedAt: '2026-11-13T22:06:00.000Z', bytes: 3_420_000_000, copies: 1, copiesDone: 1, copiedAt: '2026-11-13T22:06:00.000Z' }, 'ok')) }) },
+    },
+    {
+      id: 'own-server-late',
+      label: 'An own server: no copy for days, none ever left the machine, and its disk is too full for the new version',
+      model: { model: model({ facts: ok(ownFacts({ state: 'late', finishedAt: '2026-11-10T22:06:00.000Z', bytes: 310_000_000, copies: 2, copiesDone: 1, copiedAt: null }, 'failing')) }) },
+      note: 'The Owner has a notice of it (bell and Today) until a copy is made again.',
     },
     {
       id: 'jobs-failing',
@@ -267,7 +283,7 @@ export const designScreen = defineDesignScreen<Case>({
     {
       id: 'read-only',
       label: 'Read-only: sees, records nothing, changes nothing',
-      model: { model: model({ facts: ok(facts(DUE_SOON, [PASSED_AUG], { backups: { drill: DUE_SOON, drills: [PASSED_AUG], canRecord: false } })), twoFactor: ok({ ...TWO_FACTOR, canChange: false }) }), permissions: READER },
+      model: { model: model({ facts: ok(facts(DUE_SOON, [PASSED_AUG], { backups: { drill: DUE_SOON, drills: [PASSED_AUG], canRecord: false, last: null } })), twoFactor: ok({ ...TWO_FACTOR, canChange: false }) }), permissions: READER },
       note: 'No Record a restore drill; every role box held with its reason.',
     },
     { id: 'tf-selected', label: 'Two roles ticked: Ask two-factor of 2 roles', model: { model: model({ selected: [ROLES[4]!.id, ROLES[5]!.id] }) }, note: 'Owner is held: you hold it.' },
