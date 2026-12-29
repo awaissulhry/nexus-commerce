@@ -1,7 +1,8 @@
 /**
  * The switches "take the sales tax out of what a sale leaves for ads" (services/advertising/tax-switch.service.ts).
  *
- *   GET  /advertising/automation/tax-out              both: on or off, since when, by whom, the last press, which markets keep the number of today
+ *   GET  /advertising/automation/tax-out              both: on or off, since when, by whom, the last press, which markets keep the number of today;
+ *                                                     `rates`: a currency of these markets whose exchange rate is missing or old (ads-core/cost-money.ts)
  *   GET  /advertising/automation/tax-out/:shop/look   ?to=on|off  what changes at the first look, which right the person misses for the press, and who has it
  *   POST /advertising/automation/tax-out/:shop        { on: true, seen } or { on: false, seen, understood: true }. 409 with the new look when `seen` is not
  *                                                     what stands now, or when "off" was not ticked
@@ -10,11 +11,12 @@
  * switches only what they saw. "Off" lets ads cost more: it also needs settings.security.manage, as every raise of a limit.
  */
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
-import { ADS_TAX_SHOPS, taxNeedsSays, type AdsTaxLookAnswer, type AdsTaxShop } from '@nexus/shared/ads-tax-switch'
+import { ADS_TAX_SHOPS, taxNeedsSays, type AdsTaxLookAnswer, type AdsTaxShop, type AdsTaxSwitches } from '@nexus/shared/ads-tax-switch'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { z } from 'zod'
 import { financialFilterHookWith, type MoneyKeys } from '../lib/auth/field-filter.js'
 import { hasPermission } from '../lib/auth/rbac.js'
+import { ratesSay } from '../services/ads-core/cost-money.js'
 import { lookBefore, pressTaxSwitch, readTaxSwitch, whoHolds } from '../services/advertising/tax-switch.service.js'
 
 const SHOP = z.object({ shop: z.string().transform((s) => s.toUpperCase()).pipe(z.enum(ADS_TAX_SHOPS)) })
@@ -39,7 +41,9 @@ const advertisingTaxSwitchRoutes: FastifyPluginAsync = async (app) => {
   app.addHook('preSerialization', financialFilterHookWith(TAX_SWITCH_MONEY))
   app.get('/advertising/automation/tax-out', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store')
-    return { shops: await Promise.all(ADS_TAX_SHOPS.map((shop) => readTaxSwitch(shop))) }
+    const shops = await Promise.all(ADS_TAX_SHOPS.map((shop) => readTaxSwitch(shop))), markets = shops.flatMap((s) => s.markets.map((m) => ({ shop: s.shop, market: m.market })))
+    const rates = await ratesSay(markets, new Date().toISOString().slice(0, 10))
+    return { shops, ...(rates.length ? { rates } : {}) } satisfies AdsTaxSwitches
   })
   app.get('/advertising/automation/tax-out/:shop/look', async (request, reply) => {
     const shop = SHOP.safeParse(request.params), to = TO.safeParse(request.query)

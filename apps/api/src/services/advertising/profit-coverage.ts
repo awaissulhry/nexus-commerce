@@ -103,9 +103,9 @@ export const DEFAULT_COGS_MAX_PRICE_SHARE = Number(process.env.NEXUS_DEFAULT_COG
  * Returns null when there is no price to scale against — an estimate with no anchor is a guess
  * about a guess, and this file exists to stop those being presented as measurements.
  *
- * `rate`: how much of the price's money one euro is (cost-money.ts). The €50 are euro. null: not known, so there is no estimate either.
+ * `rate`: how much of the price's money one euro is (cost-money.ts). The €50 are euro.
  */
-export function estimateCogsCents(unitPriceCents: number | null | undefined, rate: number | null = 1): number | null {
-  if (unitPriceCents == null || !Number.isFinite(unitPriceCents) || unitPriceCents <= 0 || rate === null) return null
+export function estimateCogsCents(unitPriceCents: number | null | undefined, rate = 1): number | null {
+  if (unitPriceCents == null || !Number.isFinite(unitPriceCents) || unitPriceCents <= 0) return null
   return Math.min(Math.round(DEFAULT_COGS_CENTS * rate), Math.round(unitPriceCents * DEFAULT_COGS_MAX_PRICE_SHARE))
 }

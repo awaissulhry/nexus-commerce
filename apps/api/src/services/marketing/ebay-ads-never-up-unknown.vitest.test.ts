@@ -4,7 +4,7 @@
  *
  *   cost 0     the product costs 0. Until 29 December 2026 that counted as a limit of 88 %. Now it is "not known": a rule lowers the rate as
  *              before, and never raises it, before the first rebuild after the release and after it
- *   no rate    a listing in a money without any rate: the same
+ *   no rate    a listing in a money without any rate: the same, and the limit of before stays
  *   no cost    a cost nobody ever typed: a rule leaves the rate alone, as ever
  *   other      a listing in pounds whose limit is higher now: up by at most a quarter in one look, down as always
  *   person     a person still sets what they want
@@ -57,7 +57,7 @@ const row = (item: Item) => db().ebayListingEconomics.findFirst({ where: { itemI
 beforeAll(async () => {
   database = await formulaDatabase()
   for (const [code, currency] of [['IT', 'EUR'], ['UK', 'GBP'], ['CZ', 'CZK']]) await db().marketplace.create({ data: { channel: 'EBAY', code, name: code, region: 'EU', currency, language: 'en' } })
-  await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'GBP', rate: '0.85', asOf: new Date('2026-01-01T00:00:00Z') } })
+  await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'GBP', rate: '0.85', asOf: new Date(Date.now() - 2 * 86_400_000) } })
   await db().marketingAutomationState.create({ data: { channel: 'EBAY', globalMode: 'AUTO' } })
   const account = await db().channelConnection.create({ data: { channelType: 'EBAY', isActive: true, isPrimary: true, accountLabel: 'Test', externalAccountId: 'TEST' } })
   for (const id of Object.values(SITE)) await db().ebayCampaign.create({ data: { id, channelConnectionId: account.id, marketplace: id, externalCampaignId: `E-${id}`, name: id, fundingStrategy: 'STANDARD', fundingModel: 'COST_PER_SALE', status: 'RUNNING', startDate: new Date() } })
@@ -71,7 +71,7 @@ beforeEach(async () => {
 describe.each(['free', 'koruna'] as const)('🔴 a limit that nobody knows any more (%s): a rule on Auto', (item) => {
   it.each(['toLimit', 'up'])('never raises the rate (%s): not in the hours before the first rebuild, and not after it', async (rule) => {
     await given(item, 10, rule); expect(await look(item)).toBe(10)
-    await rebuildEbayListingEconomics(); expect(await row(item)).toMatchObject({ breakEvenAdRatePct: null })
+    await rebuildEbayListingEconomics(); const kept = (await row(item)).breakEvenAdRatePct; expect(kept === null ? null : Number(kept)).toBe(item === 'free' ? null : 87.16)
     expect([await look(item), await look(item)]).toEqual([10, 10]); expect(api.bulkUpdateAdsBidApi).not.toHaveBeenCalled()
   })
   it('lowers it as before the release', async () => {

@@ -38,8 +38,8 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * automation layer must skip these listings entirely.
  *
  * Money: every amount of a row stands in the money of the listing (`currency`). The cost of a product and the fixed part of the fee
- * are kept in euro and changed with the rate of today (cost-money.ts). A listing in a money without any rate has a cost that nobody
- * can take off its price ⇒ dataStatus='MISSING_RATE', "manual only" as well. Never 1:1.
+ * are kept in euro and changed with the rate of today (cost-money.ts). A listing in a money without any rate ⇒ dataStatus='MISSING_RATE':
+ * every guard keeps the limit it always had (the cost taken off as it is), no rule raises its rate, and a page says "not known".
  */
 
 import prisma from '../../db.js'
@@ -118,17 +118,20 @@ const pctOf = (fraction: number) => round2(fraction * 100)
 
 type Stored = { toString(): string } | null
 /** What a stored row says of its limit; the last four are what the nightly run counted it from. */
-export interface StoredLimit { breakEvenAdRatePct: Stored; breakEvenTodayPct?: Stored; breakEvenWithoutTaxPct?: Stored; marketplace?: string; priceCents?: number | null; cogsCents?: number | null; ebayFeesCents?: number | null; shippingCostCents?: number | null }
+export interface StoredLimit { breakEvenAdRatePct: Stored; breakEvenTodayPct?: Stored; breakEvenWithoutTaxPct?: Stored; marketplace?: string; priceCents?: number | null; cogsCents?: number | null; ebayFeesCents?: number | null; shippingCostCents?: number | null; dataStatus?: string | null }
 /** The columns of a page that shows both numbers. */
-export const LIMIT_COLUMNS = { marketplace: true, breakEvenAdRatePct: true, breakEvenTodayPct: true, breakEvenWithoutTaxPct: true, priceCents: true, cogsCents: true, ebayFeesCents: true, shippingCostCents: true } as const
+export const LIMIT_COLUMNS = { marketplace: true, breakEvenAdRatePct: true, breakEvenTodayPct: true, breakEvenWithoutTaxPct: true, priceCents: true, cogsCents: true, ebayFeesCents: true, shippingCostCents: true, dataStatus: true } as const
 /**
  * The limit in force, in percent, and both numbers beside it; `tax` is not there while the tax of the market is not known.
  *
  * `view`: the tax rates, for a page. A row that no run has written since the two columns came holds only the limit of today: the page
  * counts the other one from the row itself, by the same formula, so nothing says "the tax is not known" that is known. null: an engine,
  * which takes the limit in force and the one of today, and both stand in the row.
+ *
+ * A cost without an exchange rate (`MISSING_RATE`): the row keeps the limit of before for the engines, and a page does not show it.
  */
 export function storedLimit(row: StoredLimit | null | undefined, view: TaxView | null): { pct: number | null; todayPct: number | null; tax: AdsTaxPair | undefined } {
+  if (view && row?.dataStatus === 'MISSING_RATE') return { pct: null, todayPct: null, tax: undefined }
   const n = (v: Stored | undefined) => (v == null ? null : Number(v.toString())), pct = n(row?.breakEvenAdRatePct), withTax = n(row?.breakEvenTodayPct) ?? pct, unwritten = row != null && row.breakEvenTodayPct == null
   const counted = unwritten && view && row.marketplace && row.priceCents && row.cogsCents != null ? listingLimit({ marketplace: row.marketplace, grossCents: row.priceCents, costsCents: row.cogsCents + (row.ebayFeesCents ?? 0) + (row.shippingCostCents ?? 0) }, view)?.withoutTax ?? null : null
   // Never over the number that stands in the row, whatever its rounding.
@@ -181,25 +184,26 @@ export async function moneyToday(): Promise<MoneyToday> {
   const [money, place] = await Promise.all([openCostMoney(), businessPlace()])
   return { money, day: dayOf(new Date(), place.timeZone) }
 }
-export const RULE_COLUMNS = { ...LIMIT_COLUMNS, currency: true, dataStatus: true } as const
+export const RULE_COLUMNS = { ...LIMIT_COLUMNS, currency: true } as const
 /** What a rule that works alone goes by. `held`: it may lower a rate and never raise it. */
 export interface RuleLimit { be: number | null; withTax: number | null; before: number | null; held: boolean }
 /**
  * The limit of a listing for a rule, which can set a rate with nobody looking.
  *
- *   held     nobody knows what a sale leaves: the product costs 0, or its cost cannot be put into the money of the listing. It counts as
- *            before, as if the product cost nothing, so a rule that lowers a rate or takes an ad out goes on; the highest rate is the one of
- *            now. The same for a listing in other money until the first rebuild has counted its cost in that money.
+ *   held     nobody knows what a sale leaves: the product costs 0, or its cost cannot be put into the money of the listing. The limit of
+ *            before counts (as if the product cost nothing; as if its cost were in the money of the listing), so a rule that lowers a rate or
+ *            takes an ad out goes on; the highest rate is the one of now. The same for a listing in other money until the first rebuild has
+ *            counted its cost in that money.
  *   before   for the steps up (`stepForTax`): the limit under the tax rate of before, or with the cost taken off as if it were the money of
  *            the listing, as Nexus counted until its costs were put into other money. The lower one.
  *
  * A listing whose cost was never typed has no limit at all (`be` null), and a rule leaves its rate alone, as ever.
  */
-export function limitForRules(row: StoredLimit & { currency?: string | null; dataStatus?: string | null }, tax: TaxView, { money, day }: MoneyToday): RuleLimit {
+export function limitForRules(row: StoredLimit & { currency?: string | null }, tax: TaxView, { money, day }: MoneyToday): RuleLimit {
   const l = storedLimit(row, null), currency = money.moneyOf('EBAY', row.marketplace ?? '', row.currency), other = currency !== null && currency !== money.master
   if (row.cogsCents === 0 || row.dataStatus === 'MISSING_RATE') {
     const price = row.priceCents ?? null, top = l.pct ?? computeEconomics({ priceCents: price, cogsCents: 0, ebayFeesCents: row.ebayFeesCents ?? (price === null ? null : Math.round(price * FVF_PCT)), shippingCostCents: 0 }).breakEvenAdRatePct
-    return { be: top, withTax: top, before: null, held: true }
+    return { be: top, withTax: l.todayPct ?? top, before: null, held: true }
   }
   const rate = other ? money.rate(currency, day) : null, cost = row.cogsCents
   const asOne = other && rate && cost && row.priceCents ? computeEconomics({ priceCents: row.priceCents, cogsCents: Math.round(cost / rate), ebayFeesCents: estimateEbayFeesCents(row.priceCents), shippingCostCents: 0 }).breakEvenAdRatePct : null
@@ -290,9 +294,9 @@ async function writeLimits(tax: TaxView): Promise<EconomicsRebuildReport> {
     // feed it here and both the fee estimate and the break-even tighten.
     const shippingChargedCents = 0
     const base = priceCents != null ? adFeeBaseCents(priceCents, shippingChargedCents) : null
-    const fees = base != null && rate !== null ? estimateEbayFeesCents(base, rate) : null
+    const fees = base != null ? estimateEbayFeesCents(base, rate ?? 1) : null
     const counted = computeEconomics({ priceCents, cogsCents, ebayFeesCents: fees, shippingCostCents: 0, shippingChargedCents }, true)
-    const eco: EconomicsResult = counted.dataStatus === 'MISSING_COGS' && costCents !== null ? { ...counted, dataStatus: 'MISSING_RATE' } : counted
+    const eco: EconomicsResult = counted.dataStatus === 'ESTIMATED' && rate === null ? { ...counted, dataStatus: 'MISSING_RATE' } : counted
     const known = base != null && cogsCents != null && eco.contributionMarginCents != null
     const taxCents = known ? taxInside(base, tax.rate(l.marketplace)) : null
     const limit = known ? listingLimit({ marketplace: l.marketplace, grossCents: base, costsCents: cogsCents! + (fees ?? 0) }, tax) : null

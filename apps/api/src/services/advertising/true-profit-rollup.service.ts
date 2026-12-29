@@ -14,7 +14,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * — the UI renders a "this row is 75% complete" badge from it.
  *
  * Every amount of a row stands in the money of its market. The cost of a product is kept in euro, so it is changed into that money
- * with the rate of the day of the sale (ads-core/cost-money.ts); a money without a rate leaves the cost not known. Rows from before
+ * with the rate of the day of the sale (ads-core/cost-money.ts); without a rate it comes off as it is. Rows from before
  * 28 December 2026 hold the euro amount as it was: `putCostsInMarketMoney` repairs them, once, at the start of a run.
  *
  * For AD.1 we focus on the cheap-to-compute fields (revenue, COGS,
@@ -47,7 +47,7 @@ interface CoverageFlags {
   hasReferralFee: boolean
   hasFbaFee: boolean
   hasAdSpend: boolean
-  /** The market has other money than the costs, and `cogsCents` stands in the money of the market. Not there in a euro market. */
+  /** The market has other money than the costs, and `cogsCents` stands in the money of the market. Not there in a euro market, nor while there is no rate. */
   costInMarketMoney?: boolean
 }
 
@@ -269,7 +269,7 @@ export async function runTrueProfitRollupOnce(
       const sales = await aggregateSalesForDay(day, money)
       for (const sale of sales) {
         const costCents = await lookupCostPrice(sale.productId), rate = money.rate(sale.currency, dateStr(day))
-        // A cost that is there, in a money without a rate, is not known here: neither 1:1 nor the estimate below.
+        // Without a rate the cost comes off as it is: ads keep the limit they had, and the repair changes the row when the rate comes.
         const realCogsPerUnitCents = inSaleMoney(costCents, rate)
         /**
          * ACR.4 — fall back to the operator's interim estimate, anchored to what this product
@@ -280,7 +280,7 @@ export async function runTrueProfitRollupOnce(
         const unitPriceCents = sale.unitsSold > 0
           ? Math.round(sale.grossRevenueCents / sale.unitsSold)
           : null
-        const estimated = costCents == null ? estimateCogsCents(unitPriceCents, rate) : null
+        const estimated = costCents == null ? estimateCogsCents(unitPriceCents, rate ?? 1) : null
         const cogsPerUnitCents = realCogsPerUnitCents ?? estimated
         const referralPct = await lookupReferralFeePct(sale.productId, sale.marketplace)
         const cogsCents =
@@ -310,7 +310,7 @@ export async function runTrueProfitRollupOnce(
             // joins.
             hasFbaFee: false,
             hasAdSpend: false,
-            ...(sale.currency === money.master ? {} : { costInMarketMoney: true }),
+            ...(rate === null || sale.currency === money.master ? {} : { costInMarketMoney: true }),
           },
         })
         summary.rowsUpserted += 1
@@ -348,15 +348,14 @@ const MOST_ROWS = 20_000
 /**
  * The rows of before in markets with other money than the costs: their cost stands in euro. It is changed with the rate of the day of
  * the sale, and what was left is counted again from the row itself, so the fees and the ads cost that came later stay. A row is done
- * once (`coverage.costInMarketMoney`). In a money without any rate the cost is not known: 0, and no profit; it does not come back when
- * a rate comes later.
+ * once (`coverage.costInMarketMoney`). In a money without any rate they stay as they are, and the run after the first rate changes them.
  *
  * Left as they are: rows of a market whose money nobody can say from its name, above all `EBAY-GLOBAL`, which every order of eBay carries,
  * whatever its money. Neither the limits of eBay (ads-core/ebay-margin.ts) nor the bids of a market read them; a page that adds all
  * markets together does, and there their cost stays in euro until those days are out of its window. New rows of eBay are right.
  */
 export async function putCostsInMarketMoney(money: CostMoney): Promise<number> {
-  const markets = (await prisma.productProfitDaily.groupBy({ by: ['marketplace'] })).map((m) => ({ market: m.marketplace, currency: money.moneyAt(m.marketplace) })).filter((m) => m.currency !== null && m.currency !== money.master)
+  const today = dateStr(new Date()), markets = (await prisma.productProfitDaily.groupBy({ by: ['marketplace'] })).map((m) => ({ market: m.marketplace, currency: money.moneyAt(m.marketplace) })).filter((m) => m.currency !== money.master && money.rate(m.currency, today) !== null)
   let seen = 0, done = 0
   for (const { market, currency } of markets) {
     while (seen < MOST_ROWS) {
@@ -365,7 +364,7 @@ export async function putCostsInMarketMoney(money: CostMoney): Promise<number> {
         // Another run was first.
         if ((r.coverage as Record<string, unknown> | null)?.costInMarketMoney === true) return null
         const rate = money.rate(currency, dateStr(r.date)), units = Math.max(1, r.unitsSold)
-        const cogsCents = (costIsEstimated(r.coverage) ? (estimateCogsCents(Math.round(r.grossRevenueCents / units), rate) ?? 0) * units : inSaleMoney(r.cogsCents, rate)) ?? 0
+        const cogsCents = (costIsEstimated(r.coverage) ? (estimateCogsCents(Math.round(r.grossRevenueCents / units), rate ?? 1) ?? 0) * units : inSaleMoney(r.cogsCents, rate)) ?? 0
         const row = { ...r, cogsCents }
         const left = r.grossRevenueCents - cogsCents - r.referralFeesCents - r.fbaFulfillmentFeesCents - r.fbaStorageFeesCents - r.advertisingSpendCents - r.returnsRefundsCents - r.otherFeesCents
         const trueProfitCents = profitOrUnknown(row, left)

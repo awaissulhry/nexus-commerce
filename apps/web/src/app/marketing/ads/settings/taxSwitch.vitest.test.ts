@@ -7,7 +7,7 @@ import { serverWords } from '../_shared/serverWords'
 
 vi.mock('next/navigation', async (original) => ({ ...(await original<typeof import('next/navigation')>()), usePathname: () => '/w/business_a/marketing/ads/settings', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: () => undefined, replace: () => undefined }), useParams: () => ({}) }))
 vi.mock('@/design-system/components', async (original) => ({ ...(await original<typeof import('@/design-system/components')>()), Modal: (p: { title?: unknown; subtitle?: unknown; children?: unknown; footer?: unknown }) => createElement('section', null, p.title as never, p.subtitle as never, p.children as never, p.footer as never) }))
-const { SwitchRow, TaxLook } = await import('./TaxSwitch'), { doneTitle } = await import('./taxWords')
+const { RatesNote, SwitchRow, TaxLook } = await import('./TaxSwitch'), { doneTitle } = await import('./taxWords')
 
 const nothing = () => undefined
 const line = (id: string, withTax: number, withoutTax: number) => ({ id, name: `Lamp ${id}`, code: `L-${id}`, market: 'IT', limitTax: { withTax, withoutTax, held: null } })
@@ -22,6 +22,11 @@ const off: AdsTaxLook = {
 const draw = (look: AdsTaxLook, o: Partial<AdsTaxLookAnswer> = {}) => renderToStaticMarkup(createElement(TaxLook, { answer: { look, needs: null, who: [], ...o }, onAgain: nothing, onClose: nothing, onDone: nothing, onUnsure: nothing }))
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 const button = (html: string) => html.match(/<button[^>]*>(?:(?!<\/button>)[^])*Yes, (?:take|put)[^<]*<\/button>/)![0]
+
+it('🔴 an exchange rate that is missing: the page names the currency, and says nothing while all is well', () => {
+  const draws = (rates?: string[]) => text(renderToStaticMarkup(createElement(RatesNote, { rates })))
+  expect(draws(['Nexus has no exchange rate for SEK (Amazon Sweden).'])).toMatch(/An exchange rate is missing or too old.*no exchange rate for SEK \(Amazon Sweden\)/); expect(draws(['a', 'b'])).toContain('Exchange rates are missing or too old'); expect([draws(), draws([])]).toEqual(['', ''])
+})
 
 describe('the window before the tax goes out', () => {
   it('names the numbers: how many go down, and for each market how many go down, up, or stay, and why one keeps its number', () => {

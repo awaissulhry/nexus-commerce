@@ -365,7 +365,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
     }).catch(() => {})
     await rebuildEbayListingEconomics()
     const eco = await prisma.ebayListingEconomics.findUnique({ where: { marketplace_itemId: workspaceKey({ marketplace, itemId }) } })
-    return { ok: true, matchStatus: productId ? 'MANUAL' : 'UNMATCHED', economicsStatus: eco?.dataStatus ?? null, breakEvenAdRatePct: eco?.breakEvenAdRatePct != null ? Number(eco.breakEvenAdRatePct.toString()) : null }
+    return { ok: true, matchStatus: productId ? 'MANUAL' : 'UNMATCHED', economicsStatus: eco?.dataStatus ?? null, breakEvenAdRatePct: eco?.breakEvenAdRatePct != null && eco.dataStatus !== 'MISSING_RATE' ? Number(eco.breakEvenAdRatePct.toString()) : null }
   })
 
   // Sets Product.costPrice (the canonical cost field) on the listing's
