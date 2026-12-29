@@ -112,6 +112,11 @@ describe.each(BOTH)('%s: its own bid is as low as the stop\'s, and a person sets
     await normal(id, 2); await HAND.begin(); world.sent = []; meanwhile(id === 'g' ? 'adGroup.findUnique' : 'adTarget.findUnique', 1, HAND.end)
     const r = await set(id, 45); await drain(); expect(r.ok ? atAmazon(id) : r.error).toEqual(r.ok ? 45 : expect.stringContaining('ended a moment ago')); expect((await row(id) as unknown[])[1]).toBeNull()
   })
+  it.each([2, 35])('🔴 the stop begins in the same moment, after the bid was read (a normal bid of %i cents): it waits, and it is the one that comes back', async (own) => {
+    await normal(id, own); world.sent = []; meanwhile(id === 'g' ? 'adGroup.findUnique' : 'adTarget.findUnique', 1, HAND.begin)
+    expect(await set(id, 45)).toMatchObject({ ok: true, outboundQueueId: null, keptForAfterStop: { bidCents: 45, nowCents: 2 } }); await drain(); expect(sentFor(id)).not.toContain(45); expect(await row(id)).toEqual([2, 45])
+    await HAND.end(); expect(atAmazon(id)).toBe(45); expect(await row(id)).toEqual([45, null])
+  })
   it('🔴 a pause and a bid, and the stop ends in the same moment: nothing is changed, and the person hears it', async () => {
     await normal(id, 2); await HAND.begin(); world.sent = []; meanwhile(id === 'g' ? 'adGroup.findUnique' : 'adTarget.findUnique', 1, HAND.end)
     const r = await inside(() => (id === 'g' ? updateAdGroupWithSync({ adGroupId: 'g', patch: { defaultBidCents: 45, status: 'PAUSED' }, ...KIM }) : updateAdTargetWithSync({ adTargetId: id, patch: { bidCents: 45, status: 'PAUSED' }, ...KIM }))); await drain()

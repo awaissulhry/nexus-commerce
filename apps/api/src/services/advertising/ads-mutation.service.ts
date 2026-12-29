@@ -295,6 +295,10 @@ async function goesToMemory(args: { person: boolean; reversal?: boolean; force?:
   return !campaignId || !(await brainOwnedCampaignIds([campaignId])).has(campaignId)
 }
 
+/** The other half of `goesToMemory`: no stop was on when it was read, so it goes now. It is written only while none has begun; else it is looked at once more. */
+const goesNow = (args: { person: boolean; reversal?: boolean; force?: boolean; asNormalBid?: boolean; stop?: boolean }, bidCents: number, want: number | null | undefined, stops: ReadonlyArray<StopMark | null | undefined>): boolean =>
+  want != null && want > bidCents && !args.reversal && !args.force && !args.stop && (args.person || args.asNormalBid === true) && !stops.some((m) => m?.bidsSuppressedAt != null)
+
 /**
  * The memory saved with this bid: the caller's, and — for a bid a stop gave back whose memory still waits for Amazon — the
  * new bid itself. Whatever sets that bid now (the hour's change, a rule, a person) is what a give-back asked again must put
@@ -2172,9 +2176,9 @@ export async function updateAdGroupWithSync(args: {
   if (newName) data.name = newName
   // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync). A stop's own bid, and one that is kept
   // for the end of a stop that had left this row as it was, only while the stop is there.
-  const atStop = args.lowBid === 'stop' || (kept != null && !isHeldLow({ ...existing, bidCents: existing.defaultBidCents }))
+  const atStop = args.lowBid === 'stop' || (kept != null && !isHeldLow({ ...existing, bidCents: existing.defaultBidCents })), noStop = goesNow({ ...args, person }, existing.defaultBidCents, args.patch.defaultBidCents, [existing, existing.campaign])
   const local: LocalWrite = async (tx) => {
-    if (args.expected || atStop) return (await tx.adGroup.updateMany({ where: { id: args.adGroupId, ...(args.expected ? casWhere(args.expected, existing) : {}), ...(atStop ? STILL_STOPPED : {}) }, data })).count > 0
+    if (args.expected || atStop || noStop) return (await tx.adGroup.updateMany({ where: { id: args.adGroupId, ...(args.expected ? casWhere(args.expected, existing) : {}), ...(atStop ? STILL_STOPPED : noStop ? { NOT: STILL_STOPPED } : {}) }, data })).count > 0
     await tx.adGroup.update({ where: { id: args.adGroupId }, data })
     return true
   }
@@ -2200,11 +2204,12 @@ export async function updateAdGroupWithSync(args: {
     lowBid: args.lowBid,
   }, local)
   if (notQueued(queued)) return queued.refused
+  if (queued == null && noStop && (await prisma.adGroup.count({ where: { id: args.adGroupId, ...STILL_STOPPED } })) > 0) return updateAdGroupWithSync(args) // it waits now
   if (queued == null && !args.expected) return STOP_IS_OVER
   if (queued == null) {
     const now = await prisma.adGroup.findUnique({ where: { id: args.adGroupId } })
     const moved = now && movedField(args.expected, now)
-    if (!moved && args.lowBid === 'stop') return STOP_IS_OVER
+    if (!moved && atStop) return STOP_IS_OVER
     const field = moved ?? Object.keys(args.expected!)[0]!
     return changedSinceOutcome(field, (now as Record<string, unknown> | null)?.[field], args.expected![field])
   }
@@ -2660,9 +2665,9 @@ export async function updateAdTargetWithSync(args: {
   if (keeping) Object.assign(data, keeping)
   if (releasing) Object.assign(data, NO_HOLD)
   // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync). `atStop` as in updateAdGroupWithSync.
-  const atStop = args.lowBid === 'stop' || (kept != null && !isHeldLow(existing))
+  const atStop = args.lowBid === 'stop' || (kept != null && !isHeldLow(existing)), noStop = goesNow({ ...args, person }, existing.bidCents, args.patch.bidCents, [existing.adGroup, campaignOfTarget])
   const write: LocalWrite = async (tx) => {
-    if (args.expected || atStop) return (await tx.adTarget.updateMany({ where: { id: args.adTargetId, ...(args.expected ? casWhere(args.expected, existing) : {}), ...(atStop ? { adGroup: STILL_STOPPED } : {}) }, data })).count > 0
+    if (args.expected || atStop || noStop) return (await tx.adTarget.updateMany({ where: { id: args.adTargetId, ...(args.expected ? casWhere(args.expected, existing) : {}), ...(atStop ? { adGroup: STILL_STOPPED } : noStop ? { NOT: { adGroup: STILL_STOPPED } } : {}) }, data })).count > 0
     await tx.adTarget.update({ where: { id: args.adTargetId }, data })
     return true
   }
@@ -2691,11 +2696,12 @@ export async function updateAdTargetWithSync(args: {
     sbSd: sbSdWrite != null && isSbSdCampaign(existing.adGroup?.campaign),
   }, local)
   if (notQueued(queued)) return queued.refused
+  if (queued == null && noStop && (await prisma.adTarget.count({ where: { id: args.adTargetId, adGroup: STILL_STOPPED } })) > 0) return updateAdTargetWithSync(args) // it waits now
   if (queued == null && !args.expected) return STOP_IS_OVER
   if (queued == null) {
     const now = await prisma.adTarget.findUnique({ where: { id: args.adTargetId } })
     const moved = now && movedField(args.expected, now)
-    if (!moved && args.lowBid === 'stop') return STOP_IS_OVER
+    if (!moved && atStop) return STOP_IS_OVER
     const field = moved ?? Object.keys(args.expected!)[0]!
     return changedSinceOutcome(field, (now as Record<string, unknown> | null)?.[field], args.expected![field])
   }
