@@ -72,6 +72,9 @@ describe('the confirm', () => {
     })
     expect(stopConfirmWords(brain({ scope: { ...brain().scope, campaigns: [ref('c1')], counts: { portfolios: 0, campaigns: 1, adGroups: 0 } } }), 'all').line)
       .toBe('It stops changing bids on its 1 campaign in every market at once. Bids stay where they are.')
+    // What it had put low comes back, and the window says how many bids that is.
+    expect(stopConfirmWords(brain({ low: 12 }), 'IT').line).toBe('It stops changing bids on its 3 campaigns in IT at once. 12 bids are low now, for example because a product is sold out or it is a quiet hour. They come back when the reason is over. All other bids stay where they are.')
+    expect(stopConfirmWords(brain({ low: 1 }), 'IT').line).toContain('1 bid is low now, for example because a product is sold out or it is a quiet hour. It comes back when the reason is over.')
     // The true total, not the list's length (the list stops at 100).
     expect(stopConfirmWords(brain({ scope: { ...brain().scope, counts: { portfolios: 0, campaigns: 120, adGroups: 0 } } }), 'DE').line).toContain('its 120 campaigns in DE')
   })
@@ -108,6 +111,7 @@ describe('the answers, in words', () => {
   const now = Date.parse('2026-01-10T08:00:00.000Z')
   it('Stop: done at once, waiting, or refused with the server\'s reason', () => {
     expect(stopNotice({ ok: true, body: { approvalId: 'a1', status: 'executed' } })).toEqual({ tone: 'success', title: 'Brain stopped', body: 'Bids stay where they are.' })
+    expect(stopNotice({ ok: true, body: { approvalId: 'a1', status: 'executed' } }, 2).body).toMatch(/^2 bids are low now.*They come back when the reason is over/)
     expect(stopNotice({ ok: true, body: { approvalId: 'a1', status: 'pending', approve: { ok: false, error: 'it did not run' } } })).toEqual({ tone: 'warning', title: 'Waiting for approval', body: 'it did not run' })
     expect(stopNotice({ ok: false, words: 'Needs the ads automation permission.' })).toEqual({ tone: 'danger', title: 'Not stopped', body: 'Needs the ads automation permission.' })
   })

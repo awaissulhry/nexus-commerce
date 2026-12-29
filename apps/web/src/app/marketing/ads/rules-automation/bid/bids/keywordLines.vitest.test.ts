@@ -20,6 +20,9 @@ describe('the bid of a row', () => {
   })
   it('the stop is over and the old bid is on its way back: said, with the bid the shop still has', () => {
     expect(bidSaid(row({ bidNow: 2, bidNormal: 41, heldLow: true, goingBack: true }), NOW)).toEqual({ bid: '€0.41', state: 'low', line: 'coming back', why: 'The stop is over. The old bid, €0.41, is coming back now; at the shop it is still €0.02.' })
+    // Only a bid that somebody brings back "comes back".
+    expect(bidSaid(row({ bidNow: 2, bidNormal: 41, heldLow: true, goingBack: false, bidWaits: false, lowWhy: 'left' }), NOW)).toEqual({ bid: '€0.41', state: 'low', line: 'still low: €0.02', why: '€0.41 did not come back, and nobody brings it back. Open the keyword to send it again.' })
+    expect(bidSaid(row({ bidNow: 2, bidNormal: 41, heldLow: true, goingBack: false, bidWaits: false, lowWhy: 'brain_stopped' }), NOW)).toMatchObject({ line: 'low now: €0.02', why: 'The Brain has it low for now, and you stopped the Brain. €0.41 comes back when the reason is over, for example when the product is in stock again.' })
   })
   it('an hour that has it higher is not a stop', () => {
     expect(bidSaid(row({ bidNow: 86, bidNormal: 72 }), NOW)).toMatchObject({ bid: '€0.72', state: 'hour', line: 'this hour: €0.86' })

@@ -68,7 +68,7 @@ export function useBidRuleTasks(shared: SharedTasks, { market, byId, after }: { 
     const s = stop
     if (!s || s.busy) return
     setStop({ ...s, busy: true })
-    if (s.action === 'stop' || !s.stop) { const out = await askBrainKill(stopBody(market)); await changed(); setStop(null); setBrainNotice(stopNotice(out)); return }
+    if (s.action === 'stop' || !s.stop) { const out = await askBrainKill(stopBody(market)); await changed(); setStop(null); setBrainNotice(stopNotice(out, byId.get('brain')?.low)); return }
     const out = await askBrainKill(startBody(s.stop))
     if (out.ok && !out.body.approve?.ok && out.body.needsCode) { setStop({ ...s, busy: false, phase: 'code', approvalId: out.body.approvalId }); return }
     if (out.ok && !out.body.approve?.ok) await decideBrainRequest(out.body.approvalId, 'reject')

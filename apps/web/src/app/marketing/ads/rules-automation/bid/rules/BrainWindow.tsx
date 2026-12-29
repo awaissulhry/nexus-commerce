@@ -16,6 +16,7 @@ import type { BrainTab } from '../address'
 import { dayWords } from '../_shared/format'
 import { whenSaid } from '../_shared/plain'
 import { BRAIN_ID, BRAIN_STEP_MEANS, brainStepOf, reasonSaid, holdsOf, MODE_WORD, plural, worksOn, type BidRuleRow, type BrainStep, type RuleHistory as HistoryAnswer } from './bidRulesModel'
+import { lowSaid } from './brainStop'
 import { checksOf } from '../../_rules/checks'
 import type { BrainDiffDay } from '../../_rules/ruleApi'
 import { RuleHistory } from '../../_rules/RuleParts'
@@ -40,7 +41,7 @@ export function BrainWindow({ row, tab, onTab, nav, market, lists, held, tasks, 
       <div className="ads-col ads-gap">
         {news}
         {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={tasks.clearBrainNotice}>{notice.body}</Banner>}
-        {stopped && <Banner tone="danger" title={`The Brain is stopped ${row.stop!.market ? `in ${marketName(row.stop!.market)}` : 'in every market'}`}>Since {whenSaid(row.stop!.at, { inside: true })}. All bids stay as they are. You can start it again at any time.</Banner>}
+        {stopped && <Banner tone="danger" title={`The Brain is stopped ${row.stop!.market ? `in ${marketName(row.stop!.market)}` : 'in every market'}`}>Since {whenSaid(row.stop!.at, { inside: true })}. {lowSaid(row.low)} You can start it again at any time.</Banner>}
         {!stopped && holdsOf(row.mode).length > 0 && <Banner tone="info" title={holdsOf(row.mode)[0]!.label}>{holdsOf(row.mode).map((h) => <span key={h.label} className="ads-b-block">{reasonSaid(h)}</span>)}</Banner>}
         {tab === 'camps' && (diff.error && !diff.data ? <NotRead what="The campaigns of the Brain" onRetry={() => void diff.again()} /> : !diff.data ? wait : items.length ? <>
           <SummaryTable label="Campaigns of the Brain" density="roomy" stackOnPhone columns={['Campaign', 'The Brain', 'What that means']} widths={['46%', '22%', '32%']} align={[undefined, undefined, 'left']} rows={items.map((c) => {

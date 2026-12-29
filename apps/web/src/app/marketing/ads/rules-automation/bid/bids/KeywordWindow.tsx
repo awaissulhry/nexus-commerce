@@ -24,7 +24,7 @@ import { NEEDS_MONEY, fromTo } from '../../../_shared/whole'
 import { SHOP_WORD } from '../../_rules/RuleParts'
 import { changeHeld } from './adjustModel'
 import { readCampaignLock, readWhatIf } from './bidsApi'
-import { autoHeld, isLowNow, matchWord, normalBid, plainWhy, planHref, waitsNow } from './bidsModel'
+import { autoHeld, isLeftLow, isLowNow, matchWord, normalBid, plainWhy, planHref, waitsNow } from './bidsModel'
 import { isEbayRow } from './ebayKeywords'
 import { draftOf, goalChanges, goalHeld, goalText, parseGoal, type GoalDraft } from './goalModel'
 import { historyLines, NIGHT_FLOOR_MAX_CENTS, pastWords, whoHref, type FeedRow, type HistoryLine } from './historyModel'
@@ -124,7 +124,8 @@ function Facts({ row: r, market, tasks, version }: KeywordWindowProps & { row: K
   )
 }
 
-function Why({ row: r, version, ask, ruleOf, onAsks }: KeywordWindowProps & { row: KeywordRow }) {
+function Why({ row: r, version, ask, ruleOf, onAsks, tasks }: KeywordWindowProps & { row: KeywordRow }) {
+  const usesBids = usePermission('ads.bids.edit')
   const ebay = isEbayRow(r), c = r.currency, bid = normalBid(r), kind = r.owner.kind, sets = setterName(r), brainHere = kind === 'BRAIN' || typeof r.brainAim === 'number'
   const read = useRead<{ decisions?: unknown }>(!ebay && brainHere ? `automation/brain/bid-brain/why?targetId=${encodeURIComponent(r.targetId)}&v=${version}` : null, { keep: false }), d = read.data ? decisionFor<BrainDecision>(read.data, r.targetId) : null
   const days = useRead<{ days: Array<{ day: string; bidCents?: number; clicks: number }> }>(ebay ? null : `bids/${encodeURIComponent(r.targetId)}/days?days=14`, { keep: false })
@@ -136,7 +137,9 @@ function Why({ row: r, version, ask, ruleOf, onAsks }: KeywordWindowProps & { ro
     <div className="ads-col ads-gap">
       {r.delivery === 'failed' && <Banner tone="warning" title="The last change was refused">The shop or a limit of yours did not take it. The bid did not change. Its history says which one it was.</Banner>}
       {isLowNow(r) && r.goingBack && <Banner tone="info" title={bid === null ? 'The old bid is coming back now' : `The old bid of ${moneyText(bid, c)} is coming back now`}>The stop is over. {bid !== null && `At the shop it is still ${moneyText(r.bidNow, c)}. `}A bid you set now goes instead of the old one.</Banner>}
-      {isLowNow(r) && !r.goingBack && <Banner tone="info" title={bid === null ? 'Held low now. The normal bid comes back.' : `Held low now at ${moneyText(r.bidNow, c)}. ${moneyText(bid, c)} comes back.`} action={r.nightFloor ? <Button size="sm" asChild><AdsLink href={planHref(r.campaign.id, r.market)}>Open the plan</AdsLink></Button> : undefined}>{r.nightFloor ? 'The hourly plan has it low for this hour.' : 'A stop holds it low: stock, budget or your own stop.'} {waitsNow(r) ? 'A bid you set now is saved. It waits, and comes when the stop ends.' : 'The Brain runs this campaign: a bid you set now goes at once.'}</Banner>}
+      {isLeftLow(r) && <Banner tone="warning" title={bid === null ? 'The old bid did not come back' : `Still low at ${moneyText(r.bidNow, c)}. ${moneyText(bid, c)} did not come back.`} action={bid === null ? undefined : <Button size="sm" heldReason={changeHeld([r], usesBids)} onClick={() => tasks.ask({ kind: 'change', rows: [r], how: 'set', to: bid, go: true })}>Send {moneyText(bid, c)} now</Button>}>Its way back did not arrive, and nobody asks for it again. Set it now, or choose another bid.</Banner>}
+      {isLowNow(r) && !r.goingBack && !isLeftLow(r) && r.lowWhy && <Banner tone="info" title={bid === null ? 'Low now. The normal bid comes back.' : `Low now at ${moneyText(r.bidNow, c)}. ${moneyText(bid, c)} comes back.`}>The Brain has it low for now{r.lowWhy === 'brain_stopped' ? ', and you stopped the Brain. It still gives this bid back' : '. It gives this bid back'} when the reason is over, for example when the product is in stock again. A bid you set now goes at once.</Banner>}
+      {isLowNow(r) && !r.goingBack && !r.lowWhy && <Banner tone="info" title={bid === null ? 'Held low now. The normal bid comes back.' : `Held low now at ${moneyText(r.bidNow, c)}. ${moneyText(bid, c)} comes back.`} action={r.nightFloor ? <Button size="sm" asChild><AdsLink href={planHref(r.campaign.id, r.market)}>Open the plan</AdsLink></Button> : undefined}>{r.nightFloor ? 'The hourly plan has it low for this hour.' : 'A stop holds it low: stock, budget or your own stop.'} {waitsNow(r) ? 'A bid you set now is saved. It waits, and comes when the stop ends.' : 'The Brain runs this campaign: a bid you set now goes at once.'}</Banner>}
       {ask && <Banner tone="warning" title={`A question waits: ${fromTo(ask.now, ask.next).replace(/^changed$/, 'a new bid')}`} action={<Button size="sm" onClick={() => onAsks(ask.group)}>Look…</Button>}>{ask.why}. {ask.age}.</Banner>}
       {kind === 'BRAIN' && (read.error ? <NotRead what="Why the Brain chose this bid" onRetry={() => void read.again()}>The bid stands as it is.</NotRead> : !read.data ? <Lines /> : !d ? <p className="ads-sub">The Brain has not decided this keyword yet. It looks again every 15 minutes.</p> : <>
         <Big a="Before" from={moneyText(d.currentCents, c)} b={live ? `Since ${whenSaid(d.decidedAt, { inside: true })}` : 'It would be'} to={moneyText(d.decidedCents, c)}><b>{live ? `The Brain ${up > 0 ? 'put it up' : up < 0 ? 'put it down' : 'left it as it is'}.` : `${wouldWords(d, c)}: it only watches.`}</b> {typeof r.d7.acosPct === 'number' ? `ACoS ${r.d7.acosPct}% in 7 days` : `${r.d7.clicks} clicks${r.d7.acosPct === null ? ' and no sale' : ''} in 7 days`}{typeof d.aimPct === 'number' ? `, your goal is ${d.aimPct}%.` : '.'}{tag && ` What decided: ${tag.toLowerCase()}.`}</Big>

@@ -6,7 +6,8 @@
  * Stop: POST /api/advertising/automation/brain/kill `{ op: 'kill', lever: 'bids', market }` — the brain's kill switch on its
  * `bids` lever for EVERY product of the market in view (All markets: no market, so every market). That is the narrowest
  * stop of the brain's bid writes there: one lever (its keyword bids), every product, one market. The door runs it at once on
- * the person's click (recorded, undoable); nothing is sent to Amazon by the stop itself — bids stay where they are — and the
+ * the person's click (recorded, undoable); nothing is sent to Amazon by the stop itself — bids stay where they are, and what the
+ * brain had put low comes back when the reason is over — and the
  * brain's other levers, a person's own bids and every other engine are as before.
  *
  * Start again: the same door with `op: 'end'` for the stop the row names (`row.stop`: its market, or every market), asked
@@ -86,12 +87,19 @@ export interface StopConfirmWords {
   tone: 'danger' | 'primary'
 }
 
+/** What a stop does with the bids: they stay, but one that the Brain had put low comes back when the reason is over (the server gives it back, bid-brain/live-writer.ts endOfFloor). */
+export function lowSaid(low: number | undefined): string {
+  if (!low) return 'Bids stay where they are.'
+  const it = low === 1
+  return `${plural(low, 'bid')} ${it ? 'is' : 'are'} low now, for example because a product is sold out or it is a quiet hour. ${it ? 'It comes' : 'They come'} back when the reason is over. All other bids stay where they are.`
+}
+
 /** The confirm before a stop: its campaigns (the ones it runs on Auto here) and the market in view. */
 export function stopConfirmWords(row: BidRuleRow, market: string): StopConfirmWords {
   const n = worksOn(row, 'campaigns').total
   return {
     title: 'Stop the brain?',
-    line: `It stops changing bids on its ${plural(n, 'campaign')} ${whereWords(market)} at once. Bids stay where they are.`,
+    line: `It stops changing bids on its ${plural(n, 'campaign')} ${whereWords(market)} at once. ${lowSaid(row.low)}`,
     cancel: 'Keep running',
     confirm: 'Stop now',
     busy: 'Stopping…',
@@ -160,9 +168,9 @@ export interface StopNotice {
 }
 
 /** A stop's answer in words: done at once, waiting (it could not run now: the request waits in Approvals), or refused. */
-export function stopNotice(out: { ok: true; body: KillAnswer } | { ok: false; words: string }): StopNotice {
+export function stopNotice(out: { ok: true; body: KillAnswer } | { ok: false; words: string }, low?: number): StopNotice {
   if (!out.ok) return { tone: 'danger', title: 'Not stopped', body: out.words }
-  if (out.body.status === 'executed') return { tone: 'success', title: 'Brain stopped', body: 'Bids stay where they are.' }
+  if (out.body.status === 'executed') return { tone: 'success', title: 'Brain stopped', body: lowSaid(low) }
   return { tone: 'warning', title: 'Waiting for approval', body: out.body.approve?.error ?? 'It did not run now: the request waits in Approvals.' }
 }
 

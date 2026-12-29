@@ -49,6 +49,8 @@ export interface BidRow {
   heldLow?: boolean
   /** The stop is over and the old bid is on its way back. */
   goingBack?: boolean
+  /** Low, and no stop says so: `left`: nobody brings the old bid back; `brain`, `brain_stopped`: the Brain does, when the reason is over. */
+  lowWhy?: 'left' | 'brain' | 'brain_stopped' | null
   /** A bid you set now waits for the end of the stop. */
   bidWaits?: boolean
   nightFloor: boolean
@@ -393,6 +395,8 @@ export function normalBid(row: Pick<BidRow, 'bidNow' | 'bidNormal'>): number | n
 /** A stop holds the bid low now: a change of it is sent when the bids come back. */
 export const isLowNow = (row: Pick<BidRow, 'bidNormal' | 'heldLow'>): boolean => row.heldLow ?? typeof row.bidNormal === 'number'
 /** Would a bid that a person sets now wait? Not when the stop is over, and not where the Brain holds it low itself. */
+/** The old bid did not come back, and nobody brings it: the person can send that very number again. */
+export const isLeftLow = (row: Pick<BidRow, 'bidNormal' | 'heldLow' | 'lowWhy'>): boolean => isLowNow(row) && row.lowWhy === 'left'
 export const waitsNow = (row: Pick<BidRow, 'bidNormal' | 'heldLow' | 'goingBack' | 'bidWaits'>): boolean => row.bidWaits ?? (isLowNow(row) && !row.goingBack)
 
 /**
