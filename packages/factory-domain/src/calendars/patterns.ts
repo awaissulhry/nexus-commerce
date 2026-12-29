@@ -18,6 +18,9 @@ export type SegmentKind = (typeof SEGMENT_KINDS)[number]
 
 export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const
 export const WEEKDAY_NAMES: Readonly<Record<number, string>> = Object.freeze({ 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 7: 'Sunday' })
+const WEEKDAY_NAMES_IT: Readonly<Record<number, string>> = Object.freeze({ 1: 'lunedì', 2: 'martedì', 3: 'mercoledì', 4: 'giovedì', 5: 'venerdì', 6: 'sabato', 7: 'domenica' })
+/** The name of a weekday in the reader's language. */
+const dayName = (weekday: number, locale: 'en' | 'it' = 'en'): string | undefined => (locale === 'it' ? WEEKDAY_NAMES_IT : WEEKDAY_NAMES)[weekday]
 
 /** Limits of one pattern. */
 export const PATTERN_LIMITS = Object.freeze({ segments: 200, perWeekday: 24, label: 60, code: 20, name: 200, description: 300 })
@@ -163,7 +166,7 @@ export function describePattern(segments: readonly Segment[]): string {
 }
 
 const at = (index: number) => `segments/${index}`
-const when = (segment: Segment) => `${WEEKDAY_NAMES[segment.weekday] ?? `day ${segment.weekday}`} ${clockText(segment.startMinute)}-${clockText(segment.endMinute)}`
+const when = (segment: Segment, locale: 'en' | 'it' = 'en') => `${dayName(segment.weekday, locale) ?? (locale === 'it' ? `giorno ${segment.weekday}` : `day ${segment.weekday}`)} ${clockText(segment.startMinute)}-${clockText(segment.endMinute)}`
 const overlaps = (a: { startMinute: number; endMinute: number }, b: { startMinute: number; endMinute: number }) => a.startMinute < b.endMinute && b.startMinute < a.endMinute
 
 /**
@@ -199,7 +202,7 @@ export function segmentProblems(segments: readonly Segment[]): Issue[] {
   if (shifts.length === 0 && issues.length === 0) issues.push({ path: 'segments', message: 'A shift pattern has at least one shift.' })
   for (const weekday of WEEKDAYS) {
     const day = sane.filter(({ segment }) => segment.weekday === weekday)
-    if (day.length > PATTERN_LIMITS.perWeekday) issues.push({ path: 'segments', message: `${WEEKDAY_NAMES[weekday]} has more than ${PATTERN_LIMITS.perWeekday} shifts and breaks.` })
+    if (day.length > PATTERN_LIMITS.perWeekday) issues.push({ path: 'segments', message: `${dayName(weekday)} has more than ${PATTERN_LIMITS.perWeekday} shifts and breaks.` })
   }
   for (const [n, a] of shifts.entries()) {
     for (const b of shifts.slice(n + 1)) {
@@ -219,7 +222,7 @@ export function segmentProblems(segments: readonly Segment[]): Issue[] {
   }
   for (const [n, pause] of breaks.entries()) {
     const holder = shifts.find(({ segment }) => segment.weekday === pause.segment.weekday && segment.startMinute <= pause.segment.startMinute && segment.endMinute >= pause.segment.endMinute)
-    if (!holder) issues.push({ path: at(pause.index), message: `The break ${when(pause.segment)} is not inside a shift of ${WEEKDAY_NAMES[pause.segment.weekday]}.` })
+    if (!holder) issues.push({ path: at(pause.index), message: `The break ${when(pause.segment)} is not inside a shift of ${dayName(pause.segment.weekday)}.` })
     for (const other of breaks.slice(n + 1)) {
       if (other.segment.weekday === pause.segment.weekday && overlaps(pause.segment, other.segment)) {
         issues.push({ path: at(other.index), message: `The break ${when(other.segment)} overlaps the break ${when(pause.segment)}.` })

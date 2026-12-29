@@ -202,50 +202,50 @@ export function conditionProblems(condition: RuleCondition, fields: readonly App
   if (condition.rows.length > APPROVAL_LIMITS.conditionRows) problems.push({ path: 'condition/rows', message: `At most ${APPROVAL_LIMITS.conditionRows} conditions.` })
   condition.rows.forEach((row, index) => {
     const at = (part: string) => `condition/rows/${index}/${part}`
-    const place = `Condition ${index + 1}`
+    const place = (locale: 'en' | 'it') => (locale === 'it' ? `Condizione ${index + 1}` : `Condition ${index + 1}`)
     const field = fields.find((entry) => entry.id === row.field)
     if (!field) {
-      problems.push({ path: at('field'), message: `${place}: pick one of the facts this kind of request has.` })
+      problems.push({ path: at('field'), message: `${place('en')}: pick one of the facts this kind of request has.` })
       return
     }
     if (heldFields.has(field.id)) {
-      problems.push({ path: at('field'), message: `${place}: ${field.label.en} is a money figure your roles do not show; someone who sees it writes this condition.` })
+      problems.push({ path: at('field'), message: `${place('en')}: ${field.label.en} is a money figure your roles do not show; someone who sees it writes this condition.` })
       return
     }
     const allowed = OPERATORS_BY_KIND[field.kind]
     if (!allowed.includes(row.operator)) {
-      problems.push({ path: at('operator'), message: `${place}: ${field.label.en} compares only as ${allowed.join(', ')}.` })
+      problems.push({ path: at('operator'), message: `${place('en')}: ${field.label.en} compares only as ${allowed.join(', ')}.` })
       return
     }
     const value = row.value
     if (row.operator === 'isTrue' || row.operator === 'isFalse') {
-      if (value !== null) problems.push({ path: at('value'), message: `${place}: yes or no takes no value.` })
+      if (value !== null) problems.push({ path: at('value'), message: `${place('en')}: yes or no takes no value.` })
       return
     }
     if (row.operator === 'in' || row.operator === 'notIn') {
       if (!Array.isArray(value) || value.length === 0 || value.length > APPROVAL_LIMITS.rowValues || !value.every(textOk)) {
-        problems.push({ path: at('value'), message: `${place}: pick 1 to ${APPROVAL_LIMITS.rowValues} options.` })
+        problems.push({ path: at('value'), message: `${place('en')}: pick 1 to ${APPROVAL_LIMITS.rowValues} options.` })
         return
       }
-      if (field.options && !value.every((entry) => field.options!.some((option) => option.value === entry))) problems.push({ path: at('value'), message: `${place}: pick only options of ${field.label.en}.` })
+      if (field.options && !value.every((entry) => field.options!.some((option) => option.value === entry))) problems.push({ path: at('value'), message: `${place('en')}: pick only options of ${field.label.en}.` })
       return
     }
     if (!textOk(value)) {
-      problems.push({ path: at('value'), message: `${place}: enter a value (one line, at most ${APPROVAL_LIMITS.rowValue} characters).` })
+      problems.push({ path: at('value'), message: `${place('en')}: enter a value (one line, at most ${APPROVAL_LIMITS.rowValue} characters).` })
       return
     }
     if (field.kind === 'number') {
       const number = ruleNumber(value)
       if (number === undefined) {
-        problems.push({ path: at('value'), message: `${place}: ${field.label.en} needs a number.` })
+        problems.push({ path: at('value'), message: `${place('en')}: ${field.label.en} needs a number.` })
         return
       }
       const n = Number(number)
       if ((field.min !== undefined && n < field.min) || (field.max !== undefined && n > field.max)) {
-        problems.push({ path: at('value'), message: `${place}: ${field.label.en} is between ${field.min ?? '…'} and ${field.max ?? '…'}.` })
+        problems.push({ path: at('value'), message: `${place('en')}: ${field.label.en} is between ${field.min ?? '…'} and ${field.max ?? '…'}.` })
       }
     }
-    if (field.kind === 'choice' && field.options && !field.options.some((option) => option.value === value)) problems.push({ path: at('value'), message: `${place}: pick one of the options of ${field.label.en}.` })
+    if (field.kind === 'choice' && field.options && !field.options.some((option) => option.value === value)) problems.push({ path: at('value'), message: `${place('en')}: pick one of the options of ${field.label.en}.` })
   })
   return problems
 }
