@@ -193,8 +193,8 @@ export function englishOnly(file, text) {
     const name = node.expression.text
     const args = [...(node.arguments ?? [])]
     if (name === 'NotFoundError' && args[0]) {
-      const said = ts.isConditionalExpression(args[0]) ? [args[0].whenTrue, args[0].whenFalse] : [args[0]]
-      if (said.every(inList)) return
+      const oneOf = (one) => (ts.isConditionalExpression(one) ? [...oneOf(one.whenTrue), ...oneOf(one.whenFalse)] : [one])
+      if (oneOf(args[0]).every(inList)) return
     }
     const place = args.findIndex((arg) => sentence(arg) || (ts.isConditionalExpression(arg) && (sentence(arg.whenTrue) || sentence(arg.whenFalse))))
     if (place < 0) return
