@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ExternalLink, MoreHorizontal, Network, Truck } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Menu } from '@nexus/ui/components'
-import { Button, Kbd, NumberStepper, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Kbd, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { LoadBar, PlanningBoard, type PlanningMove, type PlanningPlace } from '@nexus/ui/patterns/planning-board/index'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../lib/number-field/NumberField'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { PageRefused } from '../../../../list-frame/ListRefused' // gh-b-34 (VS9)
 import { BOARD_KIT_NAMESPACE, useBoardWords } from '../../../_shared/planning-board/words'
