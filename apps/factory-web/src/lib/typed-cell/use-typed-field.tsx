@@ -133,8 +133,8 @@ export function useTypedField<E extends Box = HTMLInputElement>({ what: name, sa
   const sent = useRef<string | null>(null)
   const refuse = useCallback(
     (typed: string) => {
-      // They type again already: those words are the field's now.
-      if (hand.typed()) return
+      // They type again already: those words are the field's now. And what the server says by now arrived: only its answer was lost.
+      if (hand.typed() || now.current.plain(typed) === now.current.says) return
       hand.refused()
       now.current = { ...now.current, text: typed }
       setText(typed)
@@ -149,8 +149,12 @@ export function useTypedField<E extends Box = HTMLInputElement>({ what: name, sa
   }, [failed, refuse])
   // It arrived: a failure that comes later is of something else. Somebody else's that comes meanwhile says nothing of it.
   useEffect(() => {
-    if (sent.current !== null && now.current.plain(sent.current) === says) sent.current = null
-  }, [says])
+    if (sent.current === null || now.current.plain(sent.current) !== says) return
+    sent.current = null
+    // Refused, because only its answer was lost: it is written, so the field follows the server again. Nothing moves under the hand.
+    const { text: typed } = now.current
+    if (hand.typed() && !hand.waits() && (hand.inside() ? typed.trim() : now.current.plain(typed)) === says) letGo()
+  }, [says, hand, letGo])
 
   const end = useCallback(
     (how: 'enter' | 'leave'): boolean => {

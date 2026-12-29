@@ -161,7 +161,7 @@ export type RecordDialog =
   | { kind: 'found'; found: FoundModel }
 
 /** A typed cell's save: saving, saved, or refused with its words. */
-/** `sent`: the number whose answer was lost. Nobody knows whether it was written, until the line is read again. */
+/** `sent`: the number that did not go, or whose answer was lost: nobody knows whether it was written, until the line is read again. */
 export type CellSave = { state: 'saving' } | { state: 'saved' } | { state: 'failed'; words: Phrase; sent?: string | null }
 
 export interface CountRecordModel {

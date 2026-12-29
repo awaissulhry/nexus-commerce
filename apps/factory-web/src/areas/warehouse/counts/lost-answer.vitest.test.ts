@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { CountLine } from './api'
 import { LINES } from './demo/fixtures'
-import { goneOn, settledCells } from './model'
+import { goneOn, readFailed, settledCells } from './model'
 import type { CellSave } from './view-model'
 
 /** The answer of a count was lost, and the count shows that all went well: the page must not go on saying "no connection, try again". Made-up data. */
@@ -28,6 +28,15 @@ describe('a count whose answer was lost', () => {
       [{}, [line({ counted: '51.8' })]],
     ] as const)
       expect(settledCells(cells, lines)).toBe(cells)
+  })
+
+  it('read again and no answer: the lines stay, with what is typed in them; only a list that never stood there says that it could not be read', () => {
+    const there = { items: [line({})], more: false, problem: null }
+    expect(readFailed(there, 'problem.offline')).toBe(there)
+    expect(readFailed({ items: null, more: false, problem: null as string | null }, 'problem.offline')).toEqual({ items: null, more: false, problem: 'problem.offline' })
+    const page = readFileSync(new URL('./record/CountRecord.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("setRecord((held) => (held.status === 'ready' ? held : { status: 'error', problem: readProblem(error) }))")
+    expect(page.match(/readFailed\(now, readProblem\(error\)\)/g)).toHaveLength(2)
   })
 
   it('a step was taken when the count stands elsewhere than where it was pressed', () => {
