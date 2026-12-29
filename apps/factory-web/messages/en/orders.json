@@ -3833,7 +3833,8 @@
         "FREIGHT": "Freight",
         "BY_HAND": "Set by hand",
         "points": "{points} pts"
-      }
+      },
+      "fromProduct": "The cost comes from the product, until the real one is there."
     },
     "stop": {
       "title": "Stop the page sent to {to}?",

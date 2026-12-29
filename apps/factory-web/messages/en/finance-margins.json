@@ -71,7 +71,8 @@
   "row": {
     "noRef": "No customer's order number",
     "change": "{amount} since the quote",
-    "provisional": "Provisional"
+    "provisional": "Provisional",
+    "fromProduct": "At the product’s cost of today"
   },
   "stage": {
     "final": "Final cost",
