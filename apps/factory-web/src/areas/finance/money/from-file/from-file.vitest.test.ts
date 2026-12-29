@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import type { FileRow } from './api'
-import { answered, cameNow, comesIn, countOf, hereAlready, joined, newOnes, notices, PART, partsOfFiles, staysOut, WHY_STAYS, whyWords } from './model'
+import { answered, asksOurs, cameNow, comesIn, countOf, hereAlready, joined, newOnes, notices, oursSaid, PART, partsOfFiles, staysOut, WHY_STAYS, whyWords } from './model'
 import { FilesWindow, type FilesState } from './view/FilesWindow'
 
 // A window draws itself over the page only in a browser: here its name, its body and its button stand in the page.
@@ -15,9 +15,9 @@ vi.mock('../../../../lib/window-shell/view/WindowShell', () => ({
 const nothing = () => undefined
 const invoice = (number: string, over: Partial<FileRow['invoices'][number]> = {}): FileRow['invoices'][number] => ({ id: null, number, day: '2026-12-03', kind: 'INVOICE', amount: 122_000, currency: 'EUR', dueDate: null, ...over })
 const row = (key: string, over: Partial<FileRow> = {}): FileRow => ({ key, name: `${key}.xml`, zip: null, state: 'READY', why: null, who: null, sender: { name: 'Conceria Demo S.r.l.', taxNumber: 'IT00000000001' }, known: null, invoices: [invoice(key)], ...over })
-const state = (over: Partial<FilesState> = {}): FilesState => ({ phase: 'seen', noLink: false, rows: [], removed: [], reading: null, day: '2026-12-29', lock: null, who: [], problem: null, ...over })
+const state = (over: Partial<FilesState> = {}): FilesState => ({ phase: 'seen', noLink: false, rows: [], removed: [], notOurs: [], reading: null, day: '2026-12-29', lock: null, who: [], problem: null, ...over })
 const draw = (model: FilesState, locale: 'en' | 'it' = 'it'): string =>
-  renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['finance-money', 'finance']) }, createElement(FilesWindow, { model, today: '2026-12-29', onFiles: nothing, onMore: nothing, onOut: nothing, onDay: nothing, onReason: nothing, onTake: nothing, onClose: nothing }) as ReactElement)).replace(/<!-- -->/g, '').replace(/&#x27;/g, "'")
+  renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['finance-money', 'finance']) }, createElement(FilesWindow, { model, today: '2026-12-29', onFiles: nothing, onMore: nothing, onOut: nothing, onOurs: nothing, onDay: nothing, onReason: nothing, onTake: nothing, onClose: nothing }) as ReactElement)).replace(/<!-- -->/g, '').replace(/&#x27;/g, "'")
 
 describe('suppliers’ invoices from their files: what the window knows', () => {
   it('sends the files in parts: never too many or too much at once, a large one alone, in their order', () => {
@@ -76,6 +76,25 @@ describe('suppliers’ invoices from their files: the window', () => {
       }),
     )
     for (const text of ['Entrano · 3', 'Conceria Demo S.r.l.', 'fattura A-1 del', '1220,00', 'fornitore nuovo', 'Demo Moda: diventa anche fornitore', 'I 2 fornitori nuovi vengono aggiunti con lo stesso clic.', 'Resta fuori · 1', 'scansione.pdf', 'È un PDF. Qui serve il suo file .xml o .p7m.', 'dicembre.zip', '1 fattura è già qui', 'Arrivate il', 'Prendi 3 fatture | goes']) expect(html, text).toContain(text)
+  })
+
+  it('asks once for a sender who may be a supplier of ours without a tax number: yes stands there already, no makes a new one', () => {
+    const sender = { name: 'TESSUTI DEMO S.R.L.', taxNumber: 'IT00000000004' }
+    const maybe = { id: 'ours', code: 'TESSUTI-DEMO', name: 'Tessuti Demo', by: 'ORDER' as const, order: 'PO-2026-00007' }
+    const rows = [row('A-1'), row('T-1', { state: 'NEW', sender, maybe }), row('T-2', { state: 'NEW', sender, maybe })]
+    expect(rows.map((one) => asksOurs(rows, one))).toEqual([false, true, false])
+    expect([oursSaid(rows, []), newOnes(rows)]).toEqual([[{ key: 'T-1', partyId: 'ours' }], []])
+    expect([oursSaid(rows, ['IT00000000004']), newOnes(rows, ['IT00000000004'])]).toEqual([[{ key: 'T-1', partyId: null }], ['TESSUTI DEMO S.R.L.']])
+    // The first file taken out of the press: the question stands on the next one.
+    expect(oursSaid([rows[0]!, rows[2]!], [])).toEqual([{ key: 'T-2', partyId: 'ours' }])
+
+    const yes = draw(state({ rows }))
+    for (const text of ['È il nostro “Tessuti Demo”?', 'Nel file c’è il nostro ordine PO-2026-00007.', 'Sì, è lui', 'No, è un altro', 'La partita IVA IT00000000004 viene scritta lì.']) expect(yes).toContain(text)
+    expect(yes.split('È il nostro “Tessuti Demo”?</b>')).toHaveLength(2)
+    expect(yes).not.toContain('fornitore nuovo')
+    const no = draw(state({ rows, notOurs: ['IT00000000004'] }))
+    expect(no).toContain('Viene aggiunto un fornitore nuovo.')
+    expect(draw(state({ rows: [row('N-1', { state: 'NEW', sender, maybe: { ...maybe, by: 'NAME', order: null } })] }), 'en')).toContain('The name is the same, and here it has no tax number yet.')
   })
 
   it('without the right to see costs no sum stands there, and nothing says that one is missing', () => {

@@ -35,10 +35,16 @@ export const openOf = (row: FileRow): FileRow['invoices'] => row.invoices.filter
 export const countOf = (rows: readonly FileRow[]): number => comesIn(rows).reduce((sum, row) => sum + openOf(row).length, 0)
 export const hereAlready = (rows: readonly FileRow[]): number => rows.reduce((sum, row) => sum + (row.state === 'HERE' ? row.invoices.length : row.state === 'READY' ? row.invoices.length - openOf(row).length : 0), 0)
 export const notices = (rows: readonly FileRow[]): number => rows.filter((row) => row.state === 'NOTICE').length
-/** Their names, each once: they become suppliers with the same press. */
-export function newOnes(rows: readonly FileRow[]): string[] {
+/** One sender, whatever file: their tax number, as the server tells them apart. */
+export const senderOf = (row: Pick<FileRow, 'sender' | 'key'>): string => row.sender?.taxNumber ?? row.sender?.name ?? row.key
+/** "Is it ours?" stands once for a sender, on their first file; `no`: the senders it was answered no for (yes until then). */
+export const asksOurs = (rows: readonly FileRow[], row: FileRow): boolean => row.state === 'NEW' && !!row.maybe && rows.find((one) => one.state === 'NEW' && senderOf(one) === senderOf(row)) === row
+export const isOurs = (row: FileRow, no: readonly string[]): boolean => row.state === 'NEW' && !!row.maybe && !no.includes(senderOf(row))
+export const oursSaid = (rows: readonly FileRow[], no: readonly string[]): { key: string; partyId: string | null }[] => rows.filter((row) => asksOurs(rows, row)).map((row) => ({ key: row.key, partyId: isOurs(row, no) ? row.maybe!.id : null }))
+/** Their names, each once: they become suppliers with the same press. Who is ours already is none of them. */
+export function newOnes(rows: readonly FileRow[], no: readonly string[] = []): string[] {
   const names = new Map<string, string>()
-  for (const row of rows) if (row.state === 'NEW') names.set(row.sender?.taxNumber ?? row.sender?.name ?? row.key, row.sender?.name ?? '')
+  for (const row of rows) if (row.state === 'NEW' && !isOurs(row, no)) names.set(senderOf(row), row.sender?.name ?? '')
   return [...names.values()]
 }
 

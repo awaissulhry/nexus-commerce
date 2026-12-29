@@ -125,6 +125,7 @@
     "doneNew_other": "There are {count} new suppliers.",
     "undone": "Undone: the invoices are gone.",
     "undoneNew": "Undone: the invoices are gone. The new suppliers stay.",
+    "undoneOurs": "The tax number stays written on the supplier.",
     "partBack": "Undone, but these stay, because somebody went on with them: {numbers}.",
     "noBack": "It cannot be undone any more: somebody went on with them.",
     "problem": {
@@ -150,6 +151,7 @@
       "SAME_TWICE": "The same number is in it twice: ask the supplier for a right file.",
       "OTHER_SUM": "This number is here already, but with another sum. A file can be changed: ask the supplier which one is right.",
       "OTHER_ACCOUNT": "This invoice is here already, but with another bank account. Call the supplier before you pay.",
+      "MAYBE_OURS": "{who} may be a supplier of ours already: bring the file again, and answer the question.",
       "NOT_YOURS": "A colleague looks after this supplier: give it to them.",
       "TWO_SUPPLIERS": "{who} is twice among the suppliers: keep one, then try again.",
       "KNOWN_CLOSED": "{who} is blocked or closed by us: open them first.",
@@ -353,6 +355,17 @@
     "added": "{name} is a supplier now, and invoice {number} is in.",
     "addedWaits": "{name} is a supplier now. Something else still keeps the invoice: look under “All supplier invoices”."
   },
+  "ours": {
+    "ask": "Is it our “{name}”?",
+    "ORDER": "The file names our order {order}.",
+    "NAME": "The name is the same, and here it has no tax number yet.",
+    "yes": "Yes, it is them",
+    "no": "No, somebody else",
+    "then": "The tax number {number} is written there.",
+    "thenNew": "A new supplier is added.",
+    "added": "{name} has its tax number now, and invoice {number} is in.",
+    "addedWaits": "{name} has its tax number now. Something else still keeps the invoice: look under “All supplier invoices”."
+  },
   "paid": {
     "hide": "Hide",
     "of": "of {whole}, less its credit notes",
@@ -376,6 +389,7 @@
     "emptyNext": "The next one is on {day}.",
     "emptyNone": "No invoice of a supplier is open.",
     "no": {
+      "NEW_MAYBE_OURS": "may be a supplier of ours already. Look at the line again, and answer",
       "NEW_NOT_WAITING": "somebody added them already",
       "NEW_CONFLICT": "it changed meanwhile: look again",
       "NEW_KNOWN_CLOSED": "they are blocked or closed in our records: open them first",

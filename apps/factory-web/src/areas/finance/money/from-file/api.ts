@@ -1,8 +1,12 @@
 import { z } from 'zod'
+import { OURS_BY } from '@nexus/factory-domain/payables/from-file/ours'
 import { FILE_STATES } from '@nexus/factory-domain/payables/from-file/rules'
 import type { ApiClient } from '../../../../lib/api/client'
 
 /** Suppliers' e-invoices from their files (`/payables/invoice-files`): looked at, taken with one press, brought back with one. */
+
+/** A supplier of ours without a tax number who may be the sender, and why we think so: the page asks. */
+export const maybeSchema = z.object({ id: z.string(), code: z.string(), name: z.string(), by: z.enum(OURS_BY), order: z.string().nullable() }).nullable().optional()
 
 const rowSchema = z.object({
   key: z.string(),
@@ -13,6 +17,7 @@ const rowSchema = z.object({
   who: z.string().nullable(),
   sender: z.object({ name: z.string().nullable(), taxNumber: z.string().nullable() }).nullable(),
   known: z.object({ id: z.string(), name: z.string() }).nullable(),
+  maybe: maybeSchema,
   invoices: z.array(
     z.object({
       id: z.string().nullable(),
@@ -42,10 +47,12 @@ export interface TakeAsk {
   readonly receivedOn: string
   readonly without: readonly string[]
   readonly lockReason: string
+  /** "Is it ours?", by the file it was asked on: who it is, or null: somebody else. */
+  readonly ours: readonly { readonly key: string; readonly partyId: string | null }[]
 }
 export const takeFiles = (api: ApiClient, companyId: string, files: readonly FileSent[], ask: TakeAsk, key: string): Promise<FilesAnswer> =>
   api.post('/payables/invoice-files', {
-    body: { companyId, files, receivedOn: ask.receivedOn, ...(ask.without.length > 0 ? { without: ask.without } : {}), ...(ask.lockReason ? { periodLockOverride: { reason: ask.lockReason } } : {}) },
+    body: { companyId, files, receivedOn: ask.receivedOn, ...(ask.without.length > 0 ? { without: ask.without } : {}), ...(ask.ours.length > 0 ? { ours: ask.ours } : {}), ...(ask.lockReason ? { periodLockOverride: { reason: ask.lockReason } } : {}) },
     schema: answerSchema,
     idempotencyKey: key,
   })

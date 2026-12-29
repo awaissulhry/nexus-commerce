@@ -32,6 +32,19 @@
   border-bottom: 1px solid var(--nds-border);
 }
 
+/* "Is it ours?" stands under its file, over the whole line. */
+.fw-iff-ours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-12);
+  grid-column: 1 / -1;
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+  overflow-wrap: anywhere;
+}
+
 .fw-iff-who {
   display: flex;
   flex-wrap: wrap;

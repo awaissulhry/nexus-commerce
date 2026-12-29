@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { SAYS_OTHER } from '@nexus/factory-domain/payables/from-file/same'
 import { TO_PAY_PARTS, TO_PAY_STATES } from '@nexus/factory-domain/payables/to-pay/rules'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
+import { maybeSchema } from '../from-file/api'
 
 /** What we must pay (`GET /payables/to-pay`), several said paid with one press, a wrong "paid" taken back. Amounts are absent without the cost right. */
 
@@ -99,6 +100,7 @@ const newSuppliersSchema = z.object({
       fileName: z.string(),
       sender: z.object({ name: z.string().nullable(), taxNumber: z.string().nullable() }).nullable(),
       known: z.object({ id: z.string(), name: z.string() }).nullable(),
+      maybe: maybeSchema,
       invoices: z.array(z.object({ number: z.string(), day: z.string(), kind: z.enum(['INVOICE', 'CREDIT_NOTE']), amount: z.number().int().optional(), currency: z.string(), dueDate: z.string().nullable() })),
     }),
   ),
@@ -110,9 +112,9 @@ export type NewSuppliers = z.infer<typeof newSuppliersSchema>
 export type NewSupplierRow = NewSuppliers['rows'][number]
 export const getNewSuppliers = (api: ApiClient, companyId: string): Promise<NewSuppliers> => api.get('/payables/new-suppliers', { query: { companyId }, schema: newSuppliersSchema })
 /** The sender becomes a supplier and the invoice comes in; `waits`: something else still keeps it. */
-export const addNewSupplier = (api: ApiClient, row: Pick<NewSupplierRow, 'itemId' | 'version'>, idempotencyKey: string) =>
+export const addNewSupplier = (api: ApiClient, row: Pick<NewSupplierRow, 'itemId' | 'version'>, /** "Is it ours?": who it is, or null: somebody else; left out: not asked. */ ours: string | null | undefined, idempotencyKey: string) =>
   api.post(`/payables/new-suppliers/${encodeURIComponent(row.itemId)}/add`, {
-    body: { version: row.version },
+    body: { version: row.version, ...(ours === undefined ? {} : { ours }) },
     schema: z.object({ supplier: z.object({ id: z.string(), name: z.string(), created: z.boolean() }), invoices: z.array(z.object({ id: z.string(), number: z.string() })), waits: z.string().nullable() }),
     idempotencyKey,
   })
