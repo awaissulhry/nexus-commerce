@@ -102,7 +102,7 @@ import { UnitProfileView } from './view/UnitProfileView'
 import { useUnitWindow } from './use-unit-window'
 import { useNewRole } from './use-new-role'
 import { NewRoleWindow } from './view/NewRoleWindow'
-import { plantDayOf, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { plantDayOf } from '../../../lib/i18n/clock'
 import { useLastOnly } from '../../../lib/last-only/last-only'
 
 /**
