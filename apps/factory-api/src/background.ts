@@ -1,3 +1,4 @@
+import './core/light-schemas'
 import { fileURLToPath } from 'node:url'
 import { openFactoryDatabase, type FactoryDatabase } from '@nexus/factory-db'
 import { setTokenProofKey } from '@nexus/factory-domain/auth/token-proof'

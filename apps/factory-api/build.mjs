@@ -14,7 +14,7 @@
 // The @nexus/* factory packages export TypeScript source and are bundled; every other package stays external and is
 // loaded from node_modules at run time. Type checking is `npm run typecheck`, not this build. `npm run build` runs
 // prisma generate first (the bundle includes factory-db's generated client).
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
@@ -45,10 +45,12 @@ const externalPackages = {
 }
 
 rmSync(new URL('./dist', import.meta.url), { recursive: true, force: true })
+/** Must run before the first schema is made (its own words say why). */
+const FIRST = 'src/core/light-schemas.ts'
 const result = await build({
   absWorkingDir: workspace,
   // GOLIVE step 2: the first business of a new server (`node dist/platform/admin/first-company/cli.js`).
-  entryPoints: ['src/index.ts', 'src/background.ts', 'src/platform/admin/first-company/cli.ts', ...routes, ...indexers, ...reports, ...calendarSources],
+  entryPoints: ['src/index.ts', 'src/background.ts', FIRST, 'src/platform/admin/first-company/cli.ts', ...routes, ...indexers, ...reports, ...calendarSources],
   outbase: 'src',
   outdir: 'dist',
   bundle: true,
@@ -73,5 +75,24 @@ if (doubled.length > 0) {
   console.error(`build: ${doubled.length} module(s) copied into more than one output (two instances at run time):`)
   for (const [input, outputs] of doubled) console.error(`  ${input}: ${outputs.join(', ')}`)
   process.exit(1)
+}
+
+// esbuild puts the shared chunks in an order of its own, whatever the source imports first. The first import of a program is evaluated first, so it is
+// written here; and what it loads may hold nothing else, or that would run before it.
+const loadedFirst = new Set()
+const follow = (output) => {
+  const { inputs, imports } = result.metafile.outputs[output]
+  for (const input of Object.keys(inputs)) loadedFirst.add(input)
+  for (const { path, external } of imports) if (!external) follow(path)
+}
+follow('dist/core/light-schemas.js')
+if ([...loadedFirst].join() !== FIRST) {
+  console.error(`build: ${FIRST} must stand alone, and these files are loaded with it: ${[...loadedFirst].join(', ')}`)
+  process.exit(1)
+}
+for (const program of ['index', 'background']) {
+  const file = new URL(`./dist/${program}.js`, import.meta.url)
+  // On the first line, so that the source map stays right.
+  writeFileSync(file, `import './core/light-schemas.js'; ${readFileSync(file, 'utf8')}`)
 }
 console.log(`build: dist/index.js + dist/background.js + dist/platform/admin/first-company/cli.js + ${routes.length} routes file(s) + ${indexers.length} search indexer(s) + ${reports.length} report(s) + ${calendarSources.length} calendar source(s); ${outputsOf.size} modules, each in exactly one output`)

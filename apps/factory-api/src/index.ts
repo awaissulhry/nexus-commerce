@@ -1,3 +1,4 @@
+import './core/light-schemas'
 import { fileURLToPath } from 'node:url'
 import { Redis } from 'ioredis'
 import { openFactoryDatabase, type FactoryDatabase } from '@nexus/factory-db'
