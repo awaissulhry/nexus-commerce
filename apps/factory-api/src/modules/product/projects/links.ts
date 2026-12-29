@@ -170,7 +170,7 @@ export async function linkMany(caller: CommandCaller, projectId: string, body: {
       } catch (error) {
         // A record the person may not open is skipped as missing (named by its id only: never what it is).
         if (error instanceof NotFoundError) {
-          skipped.push({ recordId, code: 'MISSING', words: { it: 'Record non trovato.', en: 'Record not found.' } })
+          skipped.push({ recordId, code: 'MISSING', words: { it: 'Non si trova.', en: 'Record not found.' } })
           continue
         }
         throw error
