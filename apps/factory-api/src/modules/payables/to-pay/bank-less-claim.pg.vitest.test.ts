@@ -99,9 +99,20 @@ async function newClaim(): Promise<string> {
   await free('SupplierClaimLine', `INSERT INTO "SupplierClaimLine" SELECT (jsonb_populate_record(NULL::"SupplierClaimLine", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'claimId', $2::text, 'discrepancyId', NULL))).* FROM "SupplierClaimLine" l WHERE l."claimId" = $1`, [sourcing.claimId, id])
   return id
 }
+/** The supplier's credit note. */
+async function newCredit(gross: number, over: Json = {}): Promise<string> {
+  const id = newId()
+  const number = `T-NC-${++counter}`
+  const net = Math.round(gross / 1.22)
+  await free('SupplierInvoice', `INSERT INTO "SupplierInvoice" SELECT (jsonb_populate_record(NULL::"SupplierInvoice", to_jsonb(i) || jsonb_build_object('id', $2::text, 'number', $3::text, 'sdiIdentifier', $3::text, 'kind', 'CREDIT_NOTE', 'status', 'APPROVED', 'matchStatus', 'MATCHED', 'approvedAt', now(), 'approvedById', $4::text, 'withholdingAmount', NULL, 'issueDate', '2026-10-12', 'receivedOn', '2026-10-12', 'netTotal', $5::int, 'grossTotal', $6::int, 'vatTotal', $6::int - $5::int) || $7::jsonb)).* FROM "SupplierInvoice" i WHERE i.id = $1`, [accounting.supplierInvoiceId, id, number, newId(), net, gross, JSON.stringify(over)])
+  return id
+}
 
-/** Every claim of the last case is out of the way of the next. */
-beforeEach(() => free('SupplierClaim', `UPDATE "SupplierClaim" SET status = 'CLOSED', "closedAt" = now(), "closeNote" = 'Made up' WHERE number LIKE 'T-CLM-%' AND status <> 'CLOSED'`, []))
+/** The claims and the open credit notes of the last case are out of the way of the next. */
+beforeEach(async () => {
+  await free('SupplierInvoice', `UPDATE "SupplierInvoice" SET status = 'VOIDED', "voidedAt" = now(), "voidReason" = 'Made up' WHERE number LIKE 'T-NC-%' AND status <> 'PAID'`, [])
+  await free('SupplierClaim', `UPDATE "SupplierClaim" SET status = 'CLOSED', "closedAt" = now(), "closeNote" = 'Made up' WHERE number LIKE 'T-CLM-%' AND status <> 'CLOSED'`, [])
+})
 
 /** The bank's file of yesterday with one movement that names the invoice; answers its line's id and words. */
 async function moved(invoiceId: string, cents: number): Promise<{ id: string; words: string }> {
@@ -206,6 +217,30 @@ describe('the bank paid an invoice less a claim', () => {
       await free('SupplierClaim', `UPDATE "SupplierClaim" SET status = 'CLOSED', "closedAt" = now(), "closeNote" = 'Made up' WHERE id = $1`, [claim])
     }
   }, 120_000)
+
+  it('a credit note is named to the invoice while its payment is written: it waits, and what went out stays what the bank moved', async () => {
+    const [invoice, other] = [await newInvoice(), await newInvoice()]
+    const [first, second] = [await newCredit(1_000, { creditOfId: invoice.id }), await newCredit(500, { creditOfId: other.id })]
+    await moved(invoice.id, invoice.amount - 1_000)
+    const { matchId, fits } = (await row(invoice.id)).bankSays
+    expect(fits).toBe(true)
+    const waiting = async (count: number) => {
+      for (let look = 0; look < 300 && (await admin<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))[0]!.n < count; look += 1) await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    const named = async () => call('franco', 'POST', `/payables/invoices/${second}/names`, { version: (await invoiceOf(second)).version, creditOfId: invoice.id })
+    // The line of the bank is held: the payment stands there with its sums counted, and the credit note comes now.
+    await admin('BEGIN')
+    await admin('SELECT id FROM "BankMatch" WHERE id = $1 FOR UPDATE', [matchId])
+    const paid = press(invoice.id, matchId)
+    await waiting(1)
+    const naming = named()
+    await waiting(2)
+    await admin('COMMIT')
+    const answers = [await paid, await naming]
+    expect(answers.map((answer) => answer.statusCode), answers[1]!.body).toEqual([200, 200])
+    expect((await list()).paid.find((entry: Json) => entry.id === invoice.id)).toMatchObject({ wentOut: invoice.amount - 1_000 })
+    expect([(await invoiceOf(first)).status, (await invoiceOf(second)).status]).toEqual(['PAID', 'APPROVED'])
+  })
 
   it('who sees no amount reads that a claim is behind it, and no sum', async () => {
     const [invoice, claim] = [await newInvoice(), await newClaim()]

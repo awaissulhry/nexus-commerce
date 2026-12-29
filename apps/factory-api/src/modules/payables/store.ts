@@ -207,10 +207,11 @@ export const holdCreditNotes = (tx: CommandTx, invoiceIds: readonly string[]) =>
 
 /**
  * An invoice of a supplier (or a credit note) as the record of a press. Every press takes the rows in one order: the invoices by their id, then the
- * credit notes. So a press on a credit note holds its invoice first (and the one that kept back the claim it is for, or `claimId` said now), and a press
- * on one invoice of a bank's transfer holds all of them first.
+ * credit notes. So a press on a credit note holds its invoice first (and the one that kept back the claim it is for), and a press on one invoice of a bank's
+ * transfer holds all of them first. `now`: the claim or the invoice the press says the credit note is for, held as if it stood there already: that invoice
+ * may be being paid, and the note comes off that payment or waits until it is through, never between the two.
  */
-export const invoiceRecord = (id: string, expectedVersion: number, claimId?: string | undefined) => ({
+export const invoiceRecord = (id: string, expectedVersion: number, now: { readonly claimId?: string | undefined; readonly creditOfId?: string | null | undefined } = {}) => ({
   type: 'SupplierInvoice' as const,
   id,
   expectedVersion,
@@ -218,8 +219,9 @@ export const invoiceRecord = (id: string, expectedVersion: number, claimId?: str
     const row = await tx.supplierInvoice.findUnique({ where: { id }, select: { kind: true, creditOfId: true, claimId: true } })
     if (!row) return
     if (row.kind === 'CREDIT_NOTE') {
-      const claims = [row.claimId, claimId].flatMap((claim) => (claim ? [claim] : []))
-      return holdInvoices(tx, [...(row.creditOfId ? [row.creditOfId] : []), ...[...(await keptOf(tx, claims)).values()].map((kept) => kept.invoiceId)])
+      const claims = [row.claimId, now.claimId].flatMap((claim) => (claim ? [claim] : []))
+      const invoices = [row.creditOfId, now.creditOfId].flatMap((invoice) => (invoice && isUuid(invoice) ? [invoice] : []))
+      return holdInvoices(tx, [...invoices, ...[...(await keptOf(tx, claims)).values()].map((kept) => kept.invoiceId)])
     }
     const matches = await tx.bankMatch.findMany({ where: { reversedAt: null, OR: [{ supplierInvoiceId: id }, { moreSupplierInvoiceIds: { has: id } }] }, select: { supplierInvoiceId: true, moreSupplierInvoiceIds: true } })
     return holdInvoices(tx, [id, ...matches.flatMap((match) => [...(match.supplierInvoiceId ? [match.supplierInvoiceId] : []), ...match.moreSupplierInvoiceIds])])

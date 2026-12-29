@@ -109,7 +109,7 @@ async function payWithLine(tools: CommandTools, context: OfficeContext, invoiceI
   if (!says?.accepted || says.fits === null) return answer('AMOUNT')
   await bump(tools, invoice)
   const paid = paidWithLine(invoice, says)
-  await paidInCommand(tools, invoice, { ...paid, whole: says.whole, periodLockOverride: override }, says.lineId)
+  await paidInCommand(tools, invoice, { ...paid, whole: says.whole, bankMoved: says.together.length === 0 ? says.amount : null, periodLockOverride: override }, says.lineId)
   return { number: invoice.number, paidOn: paid.paidOn, did: 'PAID' }
 }
 

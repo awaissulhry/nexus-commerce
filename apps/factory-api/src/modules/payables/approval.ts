@@ -120,6 +120,8 @@ interface PayFacts {
   readonly lessClaims?: readonly string[] | undefined
   /** A credit note only: the supplier sent its money back, so it comes off no payment of ours. */
   readonly moneyBack?: boolean | undefined
+  /** The bank moved so much for this invoice alone: what goes out for it is that, to the cent. */
+  readonly bankMoved?: number | null | undefined
   readonly periodLockOverride?: PeriodLockOverride | undefined
 }
 
@@ -139,6 +141,11 @@ export async function paidInCommand(tools: CommandTools, invoice: InvoiceRow, in
   // The claims first: a credit note of theirs that names no claim is still open now, and stops it (settled just below, nobody would see it).
   const claims = await takeClaimsOff(tools, invoice, input.lessClaims ?? [], goesOut)
   const creditNotes = await takeCreditsOff(tools, invoice, { paidOn: input.paidOn, paymentRef: input.paymentRef, whole: input.whole, left: bankLineId !== undefined })
+  if (typeof input.bankMoved === 'number') {
+    const off = creditNotes.length === 0 ? [] : await tools.tx.supplierInvoice.findMany({ where: { id: { in: creditNotes } }, select: { grossTotal: true, withholdingAmount: true } })
+    const out = payableOf(invoice) - off.reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0) - claims.reduce((sum, claim) => sum + claim.amount, 0)
+    if (out !== input.bankMoved) throw new RefusedError([{ code: 'BANK_LINE_CHANGED', message: `What is taken off invoice ${invoice.number} changed meanwhile: look again.` }])
+  }
   await tools.tx.supplierInvoice.update({ where: { id: invoice.id }, data: { status: 'PAID', paidOn: new Date(`${input.paidOn}T00:00:00.000Z`), paymentRef: input.paymentRef }, select: { id: true } })
   // A credit note settled alone (the money came back) comes off no payment any more.
   if (invoice.kind === 'CREDIT_NOTE') await refreshDraftLines(tools, creditedOf(invoice))
@@ -197,10 +204,11 @@ export async function payFromBank(caller: CommandCaller, invoiceId: string, inpu
     const says = await read()
     // Another amount: right only when it is exactly less the claims this person says it is less.
     const lessClaims = [...new Set(input.lessClaims ?? [])].sort()
+    await lockClaims(tools, lessClaims)
     const left = says.fits === null && says.together.length === 0 && lessClaims.length > 0 ? await leftOffBy(tools, invoice, says.amount) : []
     if (says.fits === null ? left.length === 0 || left.join() !== lessClaims.join() : lessClaims.length > 0) throw new RefusedError([{ code: 'BANK_AMOUNT', message: `The bank paid another amount than invoice ${invoice.number} asks: look at the two in Bank.` }])
     const line = await acceptMoneyOut(tools, context, says.matchId)
-    await paidInCommand(tools, invoice, { ...paidWithLine(invoice, says), whole: says.whole, lessClaims, periodLockOverride: input.periodLockOverride }, says.lineId)
+    await paidInCommand(tools, invoice, { ...paidWithLine(invoice, says), whole: says.whole, lessClaims, bankMoved: says.together.length === 0 ? says.amount : null, periodLockOverride: input.periodLockOverride }, says.lineId)
     // One transfer for several: the others are paid with it, those that can be.
     await payWithLines(tools, context, others, line, input.periodLockOverride)
     return { invoice: await detailInCommand(tools, invoiceId) }
