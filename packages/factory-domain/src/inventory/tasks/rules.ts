@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { Permission } from '../../core/permissions'
 import { Dec, type Decimal } from '../../tax/decimal'
 
@@ -78,12 +79,12 @@ const takenBy = (task: TaskState, actor: TaskActor): boolean => (actor.kind === 
 
 /** Why a step may not be taken now, or null. Taking a task one holds already is not a refusal (the answer is the task). */
 export function stepRefusal(task: TaskState, step: TaskStep, actor: TaskActor): TaskRefusal | null {
-  if (task.status === 'DONE') return { code: 'DONE', message: 'This task is done already.' }
-  if (task.status === 'CANCELLED') return { code: 'CANCELLED', message: 'This task was cancelled in the office.' }
-  if (step === 'TAKE' && task.status === 'TAKEN' && !takenBy(task, actor)) return { code: 'TAKEN_BY_OTHER', message: 'Someone else took this task: it is in their hands.' }
+  if (task.status === 'DONE') return { code: 'DONE', ...inWords('This task is done already.', 'Questo compito è già fatto.') }
+  if (task.status === 'CANCELLED') return { code: 'CANCELLED', ...inWords('This task was cancelled in the office.', 'L’ufficio ha annullato questo compito.') }
+  if (step === 'TAKE' && task.status === 'TAKEN' && !takenBy(task, actor)) return { code: 'TAKEN_BY_OTHER', ...inWords('Someone else took this task: it is in their hands.', 'Un’altra persona ha preso questo compito: ora è suo.') }
   if (step === 'GIVE_BACK') {
-    if (task.status !== 'TAKEN') return { code: 'NOT_TAKEN', message: 'Nobody has this task: there is nothing to give back.' }
-    if (!takenBy(task, actor)) return { code: 'NOT_YOURS', message: 'Only who took a task gives it back.' }
+    if (task.status !== 'TAKEN') return { code: 'NOT_TAKEN', ...inWords('Nobody has this task: there is nothing to give back.', 'Nessuno ha preso questo compito: non c’è niente da rendere.') }
+    if (!takenBy(task, actor)) return { code: 'NOT_YOURS', ...inWords('Only who took a task gives it back.', 'Un compito lo rende solo chi l’ha preso.') }
   }
   return null
 }
@@ -126,9 +127,9 @@ export function inboxOrder(workerId: string): (a: InboxRow, b: InboxRow) => numb
  * null when the task names no place to read).
  */
 export function doneByTapRefusal(kind: TaskKind, left: Decimal | string | null, what: { readonly label: string; readonly at: string | null }): TaskRefusal | null {
-  if (kind === 'QUARANTINE') return { code: 'SCAN_THE_PLACE', message: "Scan the label of the quarantine place: the scan confirms the move." }
+  if (kind === 'QUARANTINE') return { code: 'SCAN_THE_PLACE', ...inWords("Scan the label of the quarantine place: the scan confirms the move.", 'Scansiona l’etichetta del posto di quarantena: la scansione conferma lo spostamento.') }
   if (TASK_ACTS[kind].doneBy !== 'SCAN' || left === null) return null
-  if (new Dec(left).gt(0)) return { code: 'STILL_THERE', message: `${what.label} still lies${what.at ? ` at ${what.at}` : ''}: scan it, then scan the place you put it in.` }
+  if (new Dec(left).gt(0)) return { code: 'STILL_THERE', ...inWords(`${what.label} still lies${what.at ? ` at ${what.at}` : ''}: scan it, then scan the place you put it in.`, `${what.label} è ancora${what.at ? ` in ${what.at}` : ' al suo posto'}: scansionalo, poi scansiona il posto dove lo hai messo.`) }
   return null
 }
 
@@ -144,11 +145,11 @@ export function taskShapeProblems(task: {
   readonly quantity?: string | null | undefined
 }): { readonly path: string; readonly message: string }[] {
   const problems: { path: string; message: string }[] = []
-  if (task.assignedRoleId && task.assignedWorkerId) problems.push({ path: 'assignedWorkerId', message: 'A task is for a role or for one person, not both.' })
-  if (task.fromLocationId && task.toLocationId && task.fromLocationId === task.toLocationId) problems.push({ path: 'toLocationId', message: 'A task moves goods between two different places.' })
-  if (task.hideId && !task.lotId) problems.push({ path: 'lotId', message: 'Name the lot of the hide.' })
-  if (task.lotId && !task.itemId) problems.push({ path: 'itemId', message: 'Name the item of the lot.' })
-  if (task.quantity !== undefined && task.quantity !== null && !new Dec(task.quantity).gt(0)) problems.push({ path: 'quantity', message: 'How much is above 0.' })
+  if (task.assignedRoleId && task.assignedWorkerId) problems.push({ path: 'assignedWorkerId', ...inWords('A task is for a role or for one person, not both.', 'Un compito va a un ruolo o a una sola persona, non a tutti e due.') })
+  if (task.fromLocationId && task.toLocationId && task.fromLocationId === task.toLocationId) problems.push({ path: 'toLocationId', ...inWords('A task moves goods between two different places.', 'Un compito sposta la merce fra due posti diversi.') })
+  if (task.hideId && !task.lotId) problems.push({ path: 'lotId', ...inWords('Name the lot of the hide.', 'Indica il lotto della pelle.') })
+  if (task.lotId && !task.itemId) problems.push({ path: 'itemId', ...inWords('Name the item of the lot.', 'Indica l’articolo del lotto.') })
+  if (task.quantity !== undefined && task.quantity !== null && !new Dec(task.quantity).gt(0)) problems.push({ path: 'quantity', ...inWords('How much is above 0.', 'La quantità deve essere più di 0.') })
   return problems
 }
 

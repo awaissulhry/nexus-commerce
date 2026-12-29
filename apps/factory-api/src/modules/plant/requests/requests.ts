@@ -122,7 +122,7 @@ export async function report(caller: CommandCaller, body: ReportBody, idempotenc
     const row = await client.machine.findFirst({ where: { assetNumber: normalAssetNumber(body.assetNumber!) }, select: { id: true } })
     return row ? readMachine(client, context, row.id) : null
   })
-  if (!found || !may(context, PLANT_REPORT, found)) throw new NotFoundError(context.audience === 'floor' ? 'No machine with this tag at this site.' : 'Machine not found.')
+  if (!found || !may(context, PLANT_REPORT, found)) throw new NotFoundError(context.audience === 'floor' ? 'No machine with this tag at this site.' : 'Machine not found.', context.audience === 'floor' ? 'In questo stabilimento non c’è una macchina con questa targhetta.' : 'Macchina non trovata.')
   if (body.machineId && body.assetNumber && normalAssetNumber(body.assetNumber) !== found.assetNumber) throw bodyIssue('assetNumber', 'The tag scanned is of another machine than the one named.')
   const deviceStationId = context.audience === 'floor' ? ((await caller.withClient((client) => client.device.findUnique({ where: { id: context.deviceId }, select: { stationId: true } })))?.stationId ?? null) : null
   const description = body.description?.trim() || null

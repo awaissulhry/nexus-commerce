@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -35,7 +35,7 @@ const fourEyesOf = (row: Row): FourEyesRow | null => (row ? { releaseFourEyes: (
 async function assertCompany(caller: CommandCaller, companyId: string): Promise<void> {
   const context = officeOf(caller)
   const row = isUuid(companyId) ? await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true } })) : null
-  if (!row || !(can(actorOf(context), QUALITY_INSPECTIONS_VIEW, { companyId }) || can(actorOf(context), QUALITY_SETTINGS_MANAGE, { companyId }))) throw new NotFoundError('Company not found.')
+  if (!row || !(can(actorOf(context), QUALITY_INSPECTIONS_VIEW, { companyId }) || can(actorOf(context), QUALITY_SETTINGS_MANAGE, { companyId }))) throw new NotFoundError('Company not found.', 'Azienda non trovata.')
 }
 
 async function ruleView(db: Reader, tenantId: string, companyId: string | null) {
@@ -78,14 +78,14 @@ export async function saveReleaseRule(caller: CommandCaller, body: SaveRuleBody,
   const context = officeOf(caller)
   const companyId = body.companyId ?? null
   if (!mayWrite(actorOf(context), QUALITY_SETTINGS_MANAGE, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'The tenant-wide four-eyes rule is changed only by a role over every company.' : undefined)
+    throw companyId === null ? new ForbiddenError('The tenant-wide four-eyes rule is changed only by a role over every company.', 'La regola delle due persone valida per tutto il gruppo la cambia solo chi ha un ruolo su tutte le aziende.') : new ForbiddenError()
   }
   if (companyId !== null) await assertCompany(caller, companyId)
   const partyIds = [...body.secondPersonPartyIds]
-  if (new Set(partyIds).size !== partyIds.length) throw new ValidationError('List each customer once.', [{ path: 'body/secondPersonPartyIds', message: 'Each customer once.' }])
+  if (new Set(partyIds).size !== partyIds.length) throw new ValidationError('List each customer once.', [{ path: 'body/secondPersonPartyIds', ...inWords('Each customer once.', 'Ogni cliente una sola volta.') }], 'Metti ogni cliente una sola volta.')
   const found = partyIds.length ? await caller.withClient((db) => db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, roles: true } })) : []
   const unknown = partyIds.filter((id) => !found.some((party) => party.id === id && (party.roles.includes('CUSTOMER') || party.roles.includes('BRAND'))))
-  if (unknown.length > 0) throw new ValidationError('Only customers are listed.', unknown.map((id) => ({ path: 'body/secondPersonPartyIds', message: `${id} is not a customer.` })))
+  if (unknown.length > 0) throw new ValidationError('Only customers are listed.', unknown.map((id) => ({ path: 'body/secondPersonPartyIds', ...inWords(`${id} is not a customer.`, `${id} non è un cliente.`) })), 'Nell’elenco vanno solo clienti.')
   const after: FourEyesRow = { releaseFourEyes: body.releaseFourEyes, secondPersonPartyIds: partyIds }
   const before = await caller.withClient(async (db) => {
     const rows = await fourEyesRows(db, context.tenantId, companyId)
@@ -94,7 +94,7 @@ export async function saveReleaseRule(caller: CommandCaller, body: SaveRuleBody,
   const loosens = isFourEyesLoosening(before, after)
   if (loosens) {
     const problem = reasonProblem(body.reason)
-    if (problem) throw new ValidationError('Loosening who releases garments needs the reason.', [{ ...problem, path: 'body/reason' }])
+    if (problem) throw new ValidationError('Loosening who releases garments needs the reason.', [{ ...problem, path: 'body/reason' }], 'Se la regola su chi rilascia i capi diventa più larga, scrivi il motivo.')
     await options.stepUp()
   }
   const id = companyId ?? context.tenantId
@@ -106,7 +106,7 @@ export async function saveReleaseRule(caller: CommandCaller, body: SaveRuleBody,
     const rows = await fourEyesRows(tx, context.tenantId, companyId)
     const current = fourEyesOf(companyId === null ? rows.tenant : rows.company) ?? { releaseFourEyes: null, secondPersonPartyIds: [] }
     if (isFourEyesLoosening(current, after) && !loosens) {
-      throw new ValidationError('The rule in force changed: reload it, then loosen it with the reason and a fresh code.', [{ path: 'body/version', message: 'Reload the rule.' }])
+      throw new ValidationError('The rule in force changed: reload it, then loosen it with the reason and a fresh code.', [{ path: 'body/version', ...inWords('Reload the rule.', 'Ricarica la regola.') }], 'La regola in vigore è cambiata: ricaricala, poi allargala con il motivo e un codice nuovo.')
     }
     if (locked) {
       await tx.qualitySettings.update({ where: { id }, data: { releaseFourEyes: body.releaseFourEyes, secondPersonPartyIds: partyIds, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
@@ -116,7 +116,7 @@ export async function saveReleaseRule(caller: CommandCaller, body: SaveRuleBody,
       await tx.qualitySettings
         .create({ data: { id, companyId, crViEvidenceRule: crVi.rule, releaseFourEyes: body.releaseFourEyes, secondPersonPartyIds: partyIds, createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
         .catch((error: unknown) => {
-          if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These quality settings were just saved by someone else: reload them.')
+          if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These quality settings were just saved by someone else: reload them.', 'Un’altra persona ha appena salvato queste impostazioni della qualità: ricaricale.')
           throw error
         })
     }

@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import { badgeCodeHash, normalizeBadgeCode } from '@nexus/factory-domain/auth/floor/badge'
 import { isPinLocked, pinLockUntil } from '@nexus/factory-domain/auth/floor/pin'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -97,7 +97,7 @@ export async function proveLead(request: FastifyRequest, context: { readonly ten
 export async function verifyOverride(request: FastifyRequest, input: { readonly lead: LeadInput; readonly reasonCode: OverrideReasonCode; readonly note?: string | undefined }): Promise<VerifiedOverride> {
   const context = floorOf(request)
   if ((input.lead.badgeCode === undefined) === (input.lead.workerId === undefined)) {
-    throw new ValidationError('The team leader scans their badge or picks their name, then enters their PIN.', [{ path: 'body/lead', message: 'Send a badge code or a worker id, not both.' }])
+    throw new ValidationError('The team leader scans their badge or picks their name, then enters their PIN.', [{ path: 'body/lead', ...inWords('Send a badge code or a worker id, not both.', 'Il badge o il nome, non tutti e due.') }], 'Il caposquadra scansiona il suo badge o sceglie il suo nome, poi mette il suo PIN.')
   }
   const lead = await proveLead(request, context, input.lead, PRODUCTION_SCAN_OVERRIDE)
   if (!lead) return refuse(overridePinWrong())

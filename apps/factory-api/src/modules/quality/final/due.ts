@@ -1,8 +1,8 @@
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
-import { dueProblem, inspectionOverdue } from '@nexus/factory-domain/quality/final/rules'
+import { dueProblem, inspectionOverdue, inspectionIs } from '@nexus/factory-domain/quality/final/rules'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { officeOf, reachesInspectionWork } from './access'
@@ -37,8 +37,8 @@ export interface DueBody {
 
 export async function setInspectionsDue(caller: CommandCaller, body: DueBody, idempotencyKey: string | undefined) {
   const context = officeOf(caller)
-  if (body.inspections.length === 0 || body.inspections.length > DUE_LIMIT) throw new ValidationError(`Name 1 to ${DUE_LIMIT} inspections.`, [{ path: 'body/inspections', message: `1 to ${DUE_LIMIT}.` }])
-  if (new Set(body.inspections.map((entry) => entry.id)).size !== body.inspections.length) throw new ValidationError('Name each inspection once.', [{ path: 'body/inspections', message: 'Name each inspection once.' }])
+  if (body.inspections.length === 0 || body.inspections.length > DUE_LIMIT) throw new ValidationError(`Name 1 to ${DUE_LIMIT} inspections.`, [{ path: 'body/inspections', ...inWords(`1 to ${DUE_LIMIT}.`, `Da 1 a ${DUE_LIMIT}.`) }], `Indica da 1 a ${DUE_LIMIT} ispezioni.`)
+  if (new Set(body.inspections.map((entry) => entry.id)).size !== body.inspections.length) throw new ValidationError('Name each inspection once.', [{ path: 'body/inspections', ...inWords('Name each inspection once.', 'Indica ogni ispezione una sola volta.') }])
   const dueAt = body.dueAt === null ? null : new Date(body.dueAt)
   const { result } = await command(caller, { name: 'quality.inspection.due', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
@@ -51,12 +51,12 @@ export async function setInspectionsDue(caller: CommandCaller, body: DueBody, id
       await tx.$queryRaw`SELECT "id" FROM "Inspection" WHERE "id" = ${entry.id}::uuid FOR UPDATE`
       const row = await readInspection(tx, entry.id)
       // B-PR-06: the brand wall too (another customer's inspection is not found, as an unknown one).
-      if (!row || !can(actorOf(context), QUALITY_INSPECTIONS_VIEW, { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, QUALITY_INSPECTIONS_VIEW, row))) throw new NotFoundError('Inspection not found.')
-      if (!can(actorOf(context), QUALITY_INSPECTIONS_RECORD, { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, QUALITY_INSPECTIONS_RECORD, row))) throw new ForbiddenError("Setting by when an inspection is due needs the right to record inspections over its company and site.")
+      if (!row || !can(actorOf(context), QUALITY_INSPECTIONS_VIEW, { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, QUALITY_INSPECTIONS_VIEW, row))) throw new NotFoundError('Inspection not found.', 'Collaudo non trovato.')
+      if (!can(actorOf(context), QUALITY_INSPECTIONS_RECORD, { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, QUALITY_INSPECTIONS_RECORD, row))) throw new ForbiddenError("Setting by when an inspection is due needs the right to record inspections over its company and site.", 'Per dire entro quando va fatta un’ispezione serve il diritto di fare ispezioni per la sua azienda e il suo stabilimento.')
       if (row.version !== entry.version) throw new StaleVersionError('Inspection', row.id, row.version, entry.version)
       const label = row.number ?? row.id.slice(0, 8)
       if (row.status !== 'OPEN') {
-        problems.push({ path: `inspections/${index}`, message: `${label} is ${row.status.toLowerCase()}: only an open inspection has a due time.` })
+        problems.push({ path: `inspections/${index}`, ...inWords(`${label} is ${row.status.toLowerCase()}: only an open inspection has a due time.`, `${label} è ${inspectionIs(row.status)}: solo un’ispezione aperta ha una scadenza.`) })
         continue
       }
       if ((row.dueAt?.getTime() ?? null) === (dueAt?.getTime() ?? null)) {

@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { stockActionWords, type DispositionFollowUp, type DispositionMove, type DispositionOutcome } from '@nexus/factory-domain/quality/defects/rules'
 import { ZERO } from '@nexus/factory-domain/tax/decimal'
@@ -83,32 +83,32 @@ export async function postDispositionInCommand(tools: CommandTools, input: Dispo
   const base = input.path ?? 'body'
   const at = (index: number, field?: string) => `${base}/lines/${index}${field ? `/${field}` : ''}`
   const code = await dispositionCodeOf(tx, input.dispositionCodeId)
-  if (!code) throw new NotFoundError('Disposition code not found.')
-  if (!code.active) throw new ConflictError(`Disposition ${code.code} is inactive: pick an active one.`)
+  if (!code) throw new NotFoundError('Disposition code not found.', 'Codice esito non trovato.')
+  if (!code.active) throw new ConflictError(`Disposition ${code.code} is inactive: pick an active one.`, `L’esito ${code.code} non è attivo: scegline uno attivo.`)
   const move = code.stockMoveReason as DispositionMove | null
   const action = { outcome: code.outcome as DispositionOutcome, stockMoveReason: move, followUp: code.followUp as DispositionFollowUp | null, reinspection: code.reinspection }
   const answer = (moves: PostedMove[], scrappedHides: string[]): DispositionStockResult => ({ code, move, moves, scrappedHides, followUp: action.followUp, reinspection: code.reinspection, words: stockActionWords(action) })
 
   if (move === null) {
-    if (input.lines.length > 0) throw new ValidationError(`${code.code} moves no stock: send no lines.`, [{ path: `${base}/lines`, message: stockActionWords(action) }])
+    if (input.lines.length > 0) throw new ValidationError(`${code.code} moves no stock: send no lines.`, [{ path: `${base}/lines`, message: stockActionWords(action) }], `${code.code} non sposta niente in magazzino: non mandare righe.`)
     return answer([], [])
   }
-  if (input.lines.length === 0) throw new ValidationError(`${code.code} moves stock: name what it moves.`, [{ path: `${base}/lines`, message: stockActionWords(action) }])
-  if (!input.note.trim()) throw new ValidationError('Say why, in words.', [{ path: `${base}/note`, message: 'The moves keep the reason.' }])
+  if (input.lines.length === 0) throw new ValidationError(`${code.code} moves stock: name what it moves.`, [{ path: `${base}/lines`, message: stockActionWords(action) }], `${code.code} sposta la merce: indica che cosa.`)
+  if (!input.note.trim()) throw new ValidationError('Say why, in words.', [{ path: `${base}/note`, ...inWords('The moves keep the reason.', 'Il motivo resta scritto sui movimenti.') }], 'Scrivi perché.')
 
   const site = await tx.site.findUnique({ where: { id: input.siteId }, select: { id: true, companyId: true } })
-  if (!site) throw new NotFoundError('Site not found.')
+  if (!site) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
   let toLocationId: string | null = null
   let workOrderId: string | null = null
   if (move === 'TRANSFER') {
     const to = input.toLocationId && isUuid(input.toLocationId) ? await tx.location.findUnique({ where: { id: input.toLocationId }, select: { id: true, siteId: true, kind: true, code: true, status: true } }) : null
-    if (!to || to.siteId !== site.id) throw new ValidationError('Name the place the goods go to.', [{ path: `${base}/toLocationId`, message: 'A place of the site.' }])
-    if (code.outcome === 'QUARANTINE' && to.kind !== 'QUARANTINE') throw new ValidationError(`${to.code} is not a quarantine place.`, [{ path: `${base}/toLocationId`, message: 'A QUARANTINE place of the site.' }])
+    if (!to || to.siteId !== site.id) throw new ValidationError('Name the place the goods go to.', [{ path: `${base}/toLocationId`, ...inWords('A place of the site.', 'Un posto dello stabilimento.') }], 'Indica il posto dove va la merce.')
+    if (code.outcome === 'QUARANTINE' && to.kind !== 'QUARANTINE') throw new ValidationError(`${to.code} is not a quarantine place.`, [{ path: `${base}/toLocationId`, ...inWords('A QUARANTINE place of the site.', 'Un posto di quarantena dello stabilimento.') }], `${to.code} non è un posto di quarantena.`)
     toLocationId = to.id
   }
   if (move === 'ISSUE') {
     const order = input.workOrderId && isUuid(input.workOrderId) ? await tx.workOrder.findUnique({ where: { id: input.workOrderId }, select: { id: true, siteId: true } }) : null
-    if (!order || order.siteId !== site.id) throw new ValidationError('Name the work order the goods are issued to.', [{ path: `${base}/workOrderId`, message: 'A work order of the site.' }])
+    if (!order || order.siteId !== site.id) throw new ValidationError('Name the work order the goods are issued to.', [{ path: `${base}/workOrderId`, ...inWords('A work order of the site.', 'Un ordine di lavoro dello stabilimento.') }], 'Indica l’ordine di lavoro a cui va la merce.')
     workOrderId = order.id
   }
 
@@ -122,16 +122,16 @@ export async function postDispositionInCommand(tools: CommandTools, input: Dispo
     if (line.hideId) {
       const hide = hides.get(line.hideId)
       if (!hide || hide.siteId !== site.id) {
-        problems.push({ path: at(index, 'hideId'), message: 'Not a hide of this site.' })
+        problems.push({ path: at(index, 'hideId'), ...inWords('Not a hide of this site.', 'Non è una pelle di questo stabilimento.') })
         continue
       }
       const held = (await readSiteStock(tx, site.id, { itemIds: [hide.itemId], hideId: hide.id })).filter((balance) => !line.fromLocationId || balance.locationId === line.fromLocationId)
       if (held.length === 0) {
-        problems.push({ path: at(index, 'hideId'), message: `Hide ${hide.code} is not in stock${line.fromLocationId ? ' at that place' : ''}.` })
+        problems.push({ path: at(index, 'hideId'), ...inWords(`Hide ${hide.code} is not in stock${line.fromLocationId ? ' at that place' : ''}.`, `La pelle ${hide.code} non è in magazzino${line.fromLocationId ? ' in quel posto' : ''}.`) })
         continue
       }
       if (line.quantity && held.length > 1) {
-        problems.push({ path: at(index, 'fromLocationId'), message: `Hide ${hide.code} lies at ${held.length} places: name the one.` })
+        problems.push({ path: at(index, 'fromLocationId'), ...inWords(`Hide ${hide.code} lies at ${held.length} places: name the one.`, `La pelle ${hide.code} risulta in ${held.length} posti: indica quale.`) })
         continue
       }
       for (const balance of held) {
@@ -140,14 +140,14 @@ export async function postDispositionInCommand(tools: CommandTools, input: Dispo
         lineOf.push(index)
       }
     } else {
-      if (!line.itemId && !line.lotId) problems.push({ path: at(index, 'itemId'), message: 'Name the material, its lot, or a hide.' })
-      else if (!line.fromLocationId) problems.push({ path: at(index, 'fromLocationId'), message: 'Name the place it leaves.' })
-      else if (!line.quantity) problems.push({ path: at(index, 'quantity'), message: 'Name how much.' })
-      else if (line.fromLocationId === toLocationId) problems.push({ path: at(index, 'fromLocationId'), message: 'It lies there already.' })
+      if (!line.itemId && !line.lotId) problems.push({ path: at(index, 'itemId'), ...inWords('Name the material, its lot, or a hide.', 'Indica il materiale, il suo lotto o una pelle.') })
+      else if (!line.fromLocationId) problems.push({ path: at(index, 'fromLocationId'), ...inWords('Name the place it leaves.', 'Indica il posto da cui esce.') })
+      else if (!line.quantity) problems.push({ path: at(index, 'quantity'), ...inWords('Name how much.', 'Indica quanto.') })
+      else if (line.fromLocationId === toLocationId) problems.push({ path: at(index, 'fromLocationId'), ...inWords('It lies there already.', 'È già lì.') })
       else {
         const itemId = line.itemId ?? (await tx.lot.findUnique({ where: { id: line.lotId! }, select: { itemId: true } }))?.itemId
         if (!itemId) {
-          problems.push({ path: at(index, 'lotId'), message: 'Not a lot of this site.' })
+          problems.push({ path: at(index, 'lotId'), ...inWords('Not a lot of this site.', 'Non è un lotto di questo stabilimento.') })
           continue
         }
         drafts.push({
@@ -165,14 +165,14 @@ export async function postDispositionInCommand(tools: CommandTools, input: Dispo
       }
     }
   }
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some lines cannot move.', problems)
-  if (drafts.length === 0) throw new ValidationError('Nothing to move: the goods lie there already.', [{ path: `${base}/lines`, message: 'Nothing to move.' }])
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some lines cannot move.', problems, problems.length === 1 ? undefined : 'Alcune righe non si possono spostare.')
+  if (drafts.length === 0) throw new ValidationError('Nothing to move: the goods lie there already.', [{ path: `${base}/lines`, ...inWords('Nothing to move.', 'Niente da spostare.') }], 'Niente da spostare: la merce è già lì.')
 
   const keyed = await completeKeys(tx, drafts)
   // No decision about bad goods puts a finished garment among the good ones: only the place tells them apart (as a return's second quality).
   if (toLocationId && (await finishedPlaces(tx, site.id)).some((place) => place.id === toLocationId)) {
     const garments = new Set((await tx.item.findMany({ where: { id: { in: [...new Set(keyed.map((draft) => draft.itemId))] }, kind: 'FINISHED' }, select: { id: true } })).map((item) => item.id))
-    if (keyed.some((draft) => garments.has(draft.itemId))) throw new ValidationError('This place holds the good garments.', [{ path: `${base}/toLocationId`, message: 'This place holds the good garments: these go to another place, only the place tells them apart.' }])
+    if (keyed.some((draft) => garments.has(draft.itemId))) throw new ValidationError('This place holds the good garments.', [{ path: `${base}/toLocationId`, ...inWords('This place holds the good garments: these go to another place, only the place tells them apart.', 'In questo posto stanno i capi buoni. Questi vanno in un altro posto: solo il posto li distingue.') }], 'In questo posto stanno i capi buoni.')
   }
   if (move === 'ISSUE') {
     // A hold blocks an issue (the database too): close or release it first, in words.

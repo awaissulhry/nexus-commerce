@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { COUNT_RULES, differs, recountSuggested, type CountRules, type LineFacts } from '../counts/rules'
 import { quantityText } from '../ledger/moves'
@@ -128,7 +129,7 @@ const samePerson = (a: Person, b: Person): boolean => (a.userId !== null && a.us
 export function recountByAnotherProblem(input: { readonly switchOn: boolean; readonly seq: number; readonly scanner: Person; readonly counters: readonly Person[] }): { readonly code: 'OWN_RECOUNT'; readonly message: string } | null {
   if (!input.switchOn) return null
   if (!input.counters.some((counter) => samePerson(counter, input.scanner))) return null
-  return { code: 'OWN_RECOUNT', message: `You counted line ${input.seq}: its recount is another person's (separation of duties).` }
+  return { code: 'OWN_RECOUNT', ...inWords(`You counted line ${input.seq}: its recount is another person's (separation of duties).`, `Hai contato tu la riga ${input.seq}: la riconta un’altra persona.`) }
 }
 
 /** The quantity a scan adds, in words when it cannot (a unit's own size above 0, at most a hide's measured area). */

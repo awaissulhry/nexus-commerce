@@ -66,7 +66,7 @@ export function officeContextOf(caller: CommandCaller): RequestContext {
 
 export function assertMayManage(context: RequestContext, companyId: string | null): void {
   if (!mayWrite(actorOf(context), PRODUCTION_DEPARTMENTS_MANAGE, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'A department of the whole factory is kept only by a role over every company.' : 'Keeping the departments needs the right to keep them (the production manager).')
+    throw new ForbiddenError(companyId === null ? 'A department of the whole factory is kept only by a role over every company.' : 'Keeping the departments needs the right to keep them (the production manager).', companyId === null ? 'Un reparto di tutta la fabbrica lo cambia solo chi ha un ruolo su tutte le aziende.' : 'Per cambiare i reparti serve il diritto di gestirli (il responsabile di produzione).')
   }
 }
 

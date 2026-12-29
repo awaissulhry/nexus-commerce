@@ -1,5 +1,5 @@
 import type { PlantLockBy, PlantSignSafeBy, Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { lockSettingsRefusal, loosens, type LockBy, type LockSettings, type SignSafeBy } from '@nexus/factory-domain/plant/requests/lock'
@@ -127,7 +127,7 @@ export async function listRouting(caller: CommandCaller, query: { readonly siteI
 /** GET /plant/settings/routing/preview: where a request would go now, in words. */
 export async function previewRouting(caller: CommandCaller, query: { readonly siteId: string; readonly machineId?: string | undefined; readonly machineClassId?: string | undefined; readonly symptomId?: string | undefined }) {
   const site = await siteOf(caller, query.siteId, PLANT_VIEW)
-  if (!query.machineId && !query.machineClassId) throw new ValidationError('Name a machine or a class of machine.', [{ path: 'query/machineClassId', message: 'Name a machine or a class of machine.' }])
+  if (!query.machineId && !query.machineClassId) throw new ValidationError('Name a machine or a class of machine.', [{ path: 'query/machineClassId', ...inWords('Name a machine or a class of machine.', 'Indica una macchina o un tipo di macchina.') }])
   return caller.withClient(async (client) => {
     let classId = query.machineClassId ?? null
     if (query.machineId) {
@@ -215,7 +215,7 @@ export async function addRule(caller: CommandCaller, body: RuleBody & { readonly
     const { tx, now } = tools
     await lockRules(tx, site.id)
     const count = await tx.requestRoutingRule.count({ where: { siteId: site.id } })
-    if (count >= ROUTING_LIMITS.rules) throw new ConflictError(`A site has at most ${ROUTING_LIMITS.rules} routing rules.`)
+    if (count >= ROUTING_LIMITS.rules) throw new ConflictError(`A site has at most ${ROUTING_LIMITS.rules} routing rules.`, `Uno stabilimento ha al massimo ${ROUTING_LIMITS.rules} regole di smistamento.`)
     await checkNamed(tx, site, body, new Set(['machineClassId', 'teamId', 'technicianId', 'escalateToId', 'escalateAgainToId']))
     const last = await tx.requestRoutingRule.aggregate({ where: { siteId: site.id }, _max: { seq: true } })
     const id = newId()
@@ -380,7 +380,7 @@ export async function setLockSettings(caller: CommandCaller, body: LockBody, ste
   const { result, replayed } = await command(caller, { name: 'plant.setLockSettings', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const row = await tx.plantSettings.findUnique({ where: { id: site.id }, select: { version: true, lockBy: true, signSafeBy: true, hazardReportOnLock: true } })
-    if ((row?.version ?? null) !== body.version) throw new ConflictError(`The lock settings of this site changed since you read them (version ${row?.version ?? 'none'}, not ${body.version ?? 'none'}): read them again.`)
+    if ((row?.version ?? null) !== body.version) throw new ConflictError(`The lock settings of this site changed since you read them (version ${row?.version ?? 'none'}, not ${body.version ?? 'none'}): read them again.`, `Le impostazioni di blocco di questo stabilimento sono cambiate da quando le hai lette (versione ${row?.version ?? 'nessuna'}, non ${body.version ?? 'nessuna'}): rileggile.`)
     const data = { lockBy: next.lockBy as PlantLockBy, signSafeBy: next.signSafeBy as PlantSignSafeBy, hazardReportOnLock: next.hazardReportOnLock }
     const unchanged = row !== null && row.lockBy === data.lockBy && row.signSafeBy === data.signSafeBy && row.hazardReportOnLock === data.hazardReportOnLock
     if (!unchanged) {

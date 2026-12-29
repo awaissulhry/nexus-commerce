@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { MODE_RULES } from '@nexus/factory-domain/auth/floor/modes'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { boardNoteOf } from '@nexus/factory-domain/production/boards/board'
 import { heatMap } from '@nexus/factory-domain/production/boards/heatmap'
@@ -75,7 +75,7 @@ export async function hourlyBoard(caller: CommandCaller, query: HourlyQuery) {
     lines = [line]
     siteId = line.siteId
   } else {
-    if (!query.siteId) throw new ValidationError(context.audience === 'floor' ? 'This tablet shows no line: name the line.' : 'Name the site or the line.', [{ path: 'querystring/siteId', message: 'Name the site or the line.' }])
+    if (!query.siteId) throw new ValidationError(context.audience === 'floor' ? 'This tablet shows no line: name the line.' : 'Name the site or the line.', [{ path: 'querystring/siteId', ...inWords('Name the site or the line.', 'Indica lo stabilimento o la linea.') }], context.audience === 'floor' ? 'Questo tablet non mostra nessuna linea: indica la linea.' : 'Indica lo stabilimento o la linea.')
     siteId = query.siteId
     const site = await caller.withClient((db) => siteRow(db, query.siteId!))
     if (!site) throw new NotFoundError('Site not found.')
@@ -193,7 +193,7 @@ async function boardOf(db: Reader, line: LineRow, now: Date) {
 export async function tvBoard(caller: CommandCaller, query: { readonly lineId?: string | undefined }) {
   const context = contextOf(caller)
   const lineId = query.lineId ?? (await floorLineId(caller, context))
-  if (!lineId) throw new ValidationError(context.audience === 'floor' ? 'This tablet shows no line: name the line.' : 'Name the line.', [{ path: 'querystring/lineId', message: 'Name the line.' }])
+  if (!lineId) throw new ValidationError(context.audience === 'floor' ? 'This tablet shows no line: name the line.' : 'Name the line.', [{ path: 'querystring/lineId', ...inWords('Name the line.', 'Indica la linea.') }], context.audience === 'floor' ? 'Questo tablet non mostra nessuna linea: indica la linea.' : 'Indica la linea.')
   const line = await knownLine(caller, context, lineId, PRODUCTION_BOARDS_VIEW)
   return readerOf(caller, context).withClient((db) => boardOf(db, line, nowOf()))
 }

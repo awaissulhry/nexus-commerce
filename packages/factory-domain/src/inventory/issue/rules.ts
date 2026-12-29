@@ -1,3 +1,5 @@
+import { workOrderIs } from '../../production/work-orders/status-words'
+import { inWords, type BothWords } from '../../core/errors'
 import { NOT_COUNTED_WORDS, NOT_COUNTED_WORDS_IT, usabilityOf, type LotQuality, type UnusableReason } from '../../planning/usable'
 import type { WorkOrderStatus } from '../../production/work-orders/machine'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
@@ -70,9 +72,10 @@ export type RefusalCode = (typeof REFUSALS)[number]
 export interface Refusal {
   readonly code: RefusalCode
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
-const refuse = (code: RefusalCode, message: string): { readonly ok: false; readonly refusal: Refusal } => ({ ok: false, refusal: { code, message } })
+const refuse = (code: RefusalCode, en: string, it: string): { readonly ok: false; readonly refusal: Refusal } => ({ ok: false, refusal: { code, ...inWords(en, it) } })
 const dec = (value: DecimalInput): Decimal => new Dec(value)
 const text = quantityText
 
@@ -148,17 +151,18 @@ export function issueDecision(facts: IssueFacts): IssueDecision {
     // owr-ov-f: F26 a late issue to a COMPLETED one; F23 one a quality hold put ON_HOLD. Every other state stays a stop.
     const code =
       workOrder.status === 'COMPLETED' && passable.lateIssue ? LATE_ISSUE : workOrder.status === 'ON_HOLD' && workOrder.heldByQuality && passable.qualityHold ? QUALITY_HOLD : null
-    if (!code) return refuse('WORK_ORDER_NOT_OPEN', words)
-    const state = workOrder.status === 'COMPLETED' ? 'già finito' : 'fermo per la Qualità'
-    warnings.push({ code, ...inBoth(words, `L’ordine di lavoro ${workOrder.number} è ${state}; il materiale si preleva solo per un ordine rilasciato o in lavorazione.`), overridable: true })
+    const state = workOrder.status === 'COMPLETED' ? 'già finito' : workOrder.heldByQuality && workOrder.status === 'ON_HOLD' ? 'fermo per la Qualità' : workOrderIs(workOrder.status)
+    const wordsIt = `L’ordine di lavoro ${workOrder.number} è ${state}; il materiale si preleva solo per un ordine rilasciato o in lavorazione.`
+    if (!code) return refuse('WORK_ORDER_NOT_OPEN', words, wordsIt)
+    warnings.push({ code, ...inBoth(words, wordsIt), overridable: true })
   }
   // owr-ov-f (F27): material the work order does not plan (or another colour of it) is issued with a reason, all of it beyond
   // the plan: how much is said.
   const offPlan = !facts.line
   if (!facts.line) {
     const refusal = facts.materialPlanned
-      ? refuse('OTHER_COLOUR', `Work order ${workOrder.number} needs this material in another colour; this stock is ${label}.`)
-      : refuse('NOT_IN_WORK_ORDER', `Work order ${workOrder.number} does not use ${label}.`)
+      ? refuse('OTHER_COLOUR', `Work order ${workOrder.number} needs this material in another colour; this stock is ${label}.`, `L’ordine di lavoro ${workOrder.number} vuole questo materiale in un altro colore; questo è ${label}.`)
+      : refuse('NOT_IN_WORK_ORDER', `Work order ${workOrder.number} does not use ${label}.`, `L’ordine di lavoro ${workOrder.number} non usa ${label}.`)
     if (!passable.offPlan) return refusal
     const it = facts.materialPlanned ? `L’ordine di lavoro ${workOrder.number} vuole questo materiale in un altro colore; questo è ${label}.` : `L’ordine di lavoro ${workOrder.number} non usa ${label}.`
     warnings.push({ code: refusal.refusal.code, ...inBoth(refusal.refusal.message, it), overridable: true })
@@ -170,15 +174,16 @@ export function issueDecision(facts: IssueFacts): IssueDecision {
       const words = unusableWords(facts.lot.code, usability.reason, lotLawOf(facts.lot, ppe))
       // owr-ov-f (F22): a plain quarantine or block is used under concession; REJECTED, chromium VI and a PPE part never.
       const code = passable.lotConcession ? lotConcessionCode(facts.lot, ppe) : null
-      if (!code) return refuse(usability.reason, words)
-      warnings.push({ code, ...inBoth(words, unusableWordsIt(facts.lot.code, usability.reason, lotLawOf(facts.lot, ppe))), overridable: true })
+      const wordsIt = unusableWordsIt(facts.lot.code, usability.reason, lotLawOf(facts.lot, ppe))
+      if (!code) return refuse(usability.reason, words, wordsIt)
+      warnings.push({ code, ...inBoth(words, wordsIt), overridable: true })
     }
   }
   if (facts.hide && (facts.hide.state === 'CONSUMED' || facts.hide.state === 'SCRAPPED' || facts.hide.state === 'RETURNED')) {
-    return refuse('HIDE_USED_UP', `Hide ${facts.hide.code} is ${facts.hide.state === 'CONSUMED' ? 'used up' : facts.hide.state === 'RETURNED' ? 'sent back to its supplier' : 'scrapped'}; it is not issued.`)
+    return refuse('HIDE_USED_UP', `Hide ${facts.hide.code} is ${facts.hide.state === 'CONSUMED' ? 'used up' : facts.hide.state === 'RETURNED' ? 'sent back to its supplier' : 'scrapped'}; it is not issued.`, `La pelle ${facts.hide.code} è ${facts.hide.state === 'CONSUMED' ? 'finita' : facts.hide.state === 'RETURNED' ? 'stata resa al fornitore' : 'stata scartata'}: non si preleva.`)
   }
   const onHand = dec(facts.onHand)
-  if (onHand.lte(0)) return refuse('NOTHING_ON_HAND', `None of ${facts.hide ? `hide ${facts.hide.code}` : label} is in stock at this site.`)
+  if (onHand.lte(0)) return refuse('NOTHING_ON_HAND', `None of ${facts.hide ? `hide ${facts.hide.code}` : label} is in stock at this site.`, `${facts.hide ? `La pelle ${facts.hide.code}` : label} non è in magazzino in questo stabilimento.`)
 
   const line = facts.line ?? { planned: '0', issued: '0' }
   const toIssue = stillToIssue(line)
@@ -191,13 +196,13 @@ export function issueDecision(facts: IssueFacts): IssueDecision {
   } else {
     const asked = facts.requested === null ? null : dec(facts.requested)
     if (offPlan && asked === null) {
-      return refuse('OVER_ISSUE', `Work order ${workOrder.number} does not plan ${label}: say how much of it is issued.`)
+      return refuse('OVER_ISSUE', `Work order ${workOrder.number} does not plan ${label}: say how much of it is issued.`, `L’ordine di lavoro ${workOrder.number} non prevede ${label}: scrivi quanto ne prelevi.`)
     }
     quantity = asked ?? Dec.min(toIssue, onHand)
     if (quantity.lte(0)) {
-      return refuse('OVER_ISSUE', `Work order ${workOrder.number} has all it needs of ${label}. More is an over-issue: the office issues it with a reason and its quantity.`)
+      return refuse('OVER_ISSUE', `Work order ${workOrder.number} has all it needs of ${label}. More is an over-issue: the office issues it with a reason and its quantity.`, `L’ordine di lavoro ${workOrder.number} ha già tutto ciò che gli serve di ${label}. Di più è un prelievo in più: lo fa l’ufficio, con un motivo e la quantità.`)
     }
-    if (quantity.gt(onHand)) return refuse('MORE_THAN_ON_HAND', `Only ${withUnit(text(onHand), baseUom, 'en')} of ${label} is in stock at this site; the issue asks ${text(quantity)}.`)
+    if (quantity.gt(onHand)) return refuse('MORE_THAN_ON_HAND', `Only ${withUnit(text(onHand), baseUom, 'en')} of ${label} is in stock at this site; the issue asks ${text(quantity)}.`, `In questo stabilimento ci sono solo ${withUnit(text(onHand), baseUom, 'it')} di ${label}; ne vuoi prelevare ${text(quantity)}.`)
     over = quantity.gt(toIssue)
   }
   // Off the plan (F27), the override's reason stands for the over-issue's.
@@ -205,11 +210,11 @@ export function issueDecision(facts: IssueFacts): IssueDecision {
     const needs = toIssue.lte(0)
       ? `has all it needs of ${label} (planned ${withUnit(text(line.planned), baseUom, 'en')}, issued ${text(line.issued)})`
       : `still needs ${withUnit(text(toIssue), baseUom, 'en')} of ${label}; the issue is ${text(quantity)}`
-    // owr-ov-ffloor (F28): the floor's team leader issues more with a reason (the override's reason is the over-issue's).
-    if (!passable.overIssue) return refuse('OVER_ISSUE', `Work order ${workOrder.number} ${needs}. More is an over-issue: the office issues it with a reason.`)
     const needsIt = toIssue.lte(0)
       ? `ha già tutto ciò che gli serve di ${label} (previsto ${withUnit(text(line.planned), baseUom, 'it')}, prelevato ${text(line.issued)})`
       : `ha ancora bisogno di ${withUnit(text(toIssue), baseUom, 'it')} di ${label}; ne prelevi ${text(quantity)}`
+    // owr-ov-ffloor (F28): the floor's team leader issues more with a reason (the override's reason is the over-issue's).
+    if (!passable.overIssue) return refuse('OVER_ISSUE', `Work order ${workOrder.number} ${needs}. More is an over-issue: the office issues it with a reason.`, `L’ordine di lavoro ${workOrder.number} ${needsIt}. Di più è un prelievo in più: lo fa l’ufficio, con un motivo.`)
     warnings.push({ code: OVER_ISSUE, ...inBoth(`Work order ${workOrder.number} ${needs}. More is an over-issue, issued with a reason.`, `L’ordine di lavoro ${workOrder.number} ${needsIt}. Di più è un prelievo in eccesso, con un motivo.`), overridable: true })
   }
   return { ok: true, baseQuantity: text(quantity), overIssue: over || offPlan, toIssue: text(toIssue), warnings }
@@ -241,15 +246,16 @@ export function returnDecision(facts: ReturnFacts): ReturnDecision {
   const cut = dec(facts.cut)
   const back = dec(facts.baseQuantity)
   const what = facts.hide ? `hide ${facts.hide.code}` : facts.label
+  const whatIt = facts.hide ? `pelle ${facts.hide.code}` : facts.label
   if (facts.hide && (facts.hide.state === 'CONSUMED' || facts.hide.state === 'SCRAPPED')) {
-    return refuse('HIDE_USED_UP', `Hide ${facts.hide.code} is ${facts.hide.state === 'CONSUMED' ? 'used up' : 'scrapped'}; nothing of it comes back.`)
+    return refuse('HIDE_USED_UP', `Hide ${facts.hide.code} is ${facts.hide.state === 'CONSUMED' ? 'used up' : 'scrapped'}; nothing of it comes back.`, `La pelle ${facts.hide.code} è ${facts.hide.state === 'CONSUMED' ? 'finita' : 'stata scartata'}: non ne torna niente.`)
   }
-  if (at.lte(0)) return refuse('NOTHING_AT_WORK_ORDER', `Work order ${facts.workOrder.number} holds none of ${what}: nothing of it was issued, or it all came back.`)
+  if (at.lte(0)) return refuse('NOTHING_AT_WORK_ORDER', `Work order ${facts.workOrder.number} holds none of ${what}: nothing of it was issued, or it all came back.`, `L’ordine di lavoro ${facts.workOrder.number} non ha niente di ${whatIt}: non è stato prelevato, o è già tornato tutto.`)
   const free = at.minus(cut)
   if (back.gt(free)) {
     return cut.gt(0)
-      ? refuse('MORE_THAN_AT_WORK_ORDER', `Work order ${facts.workOrder.number} holds ${withUnit(text(at), facts.baseUom, 'en')} of ${what} and ${text(cut)} of it was cut; at most ${text(Dec.max(ZERO, free))} comes back.`)
-      : refuse('MORE_THAN_AT_WORK_ORDER', `Work order ${facts.workOrder.number} holds ${withUnit(text(at), facts.baseUom, 'en')} of ${what}; the return is ${text(back)}.`)
+      ? refuse('MORE_THAN_AT_WORK_ORDER', `Work order ${facts.workOrder.number} holds ${withUnit(text(at), facts.baseUom, 'en')} of ${what} and ${text(cut)} of it was cut; at most ${text(Dec.max(ZERO, free))} comes back.`, `L’ordine di lavoro ${facts.workOrder.number} ha ${withUnit(text(at), facts.baseUom, 'it')} di ${whatIt} e ne sono già stati tagliati ${text(cut)}: ne possono tornare al massimo ${text(Dec.max(ZERO, free))}.`)
+      : refuse('MORE_THAN_AT_WORK_ORDER', `Work order ${facts.workOrder.number} holds ${withUnit(text(at), facts.baseUom, 'en')} of ${what}; the return is ${text(back)}.`, `L’ordine di lavoro ${facts.workOrder.number} ha ${withUnit(text(at), facts.baseUom, 'it')} di ${whatIt}; il reso è di ${text(back)}.`)
   }
   const whole = back.equals(at) && cut.isZero()
   return { ok: true, hideState: facts.hide ? hideStateAfterReturn(facts.hide.state, whole) : null, reason: returnReasonOf(facts.hide !== null, whole) }
@@ -299,9 +305,9 @@ export function reversalRefusal(
 ): Refusal | null {
   // B-W2b-100: a REMNANT (a part of a hide that came back with its own tag) is RETURN's twin here.
   if (moves.length === 0 || moves.some((move) => move.reversalOfId !== null || !PICKED_REASONS.includes(move.reason) || move.workOrderId === null)) {
-    return { code: 'NOT_IN_WORK_ORDER', message: 'Only an issue to a work order or a return from it is reversed here (never a reversal).' }
+    return { code: 'NOT_IN_WORK_ORDER', ...inWords('Only an issue to a work order or a return from it is reversed here (never a reversal).', 'Qui si storna solo un prelievo per un ordine di lavoro o un suo reso (mai uno storno).') }
   }
-  if (facts.reversed) return { code: 'REVERSED_ALREADY', message: 'This was reversed already; a move has at most one reversal.' }
+  if (facts.reversed) return { code: 'REVERSED_ALREADY', ...inWords('This was reversed already; a move has at most one reversal.', 'È già stato stornato: un movimento si storna una volta sola.') }
   const hide = facts.hide
   if (hide && moves[0]!.reason === 'ISSUE') {
     const giving = moves.reduce((sum, move) => sum.plus(dec(move.baseQuantity)), ZERO)
@@ -309,7 +315,7 @@ export function reversalRefusal(
     if (dec(hide.cut).gt(0) && stays.lt(dec(hide.cut))) {
       return {
         code: 'ALREADY_CUT',
-        message: `${withUnit(text(hide.cut), hide.baseUom, 'en')} of hide ${hide.code} was already cut for work order ${facts.workOrderNumber}; the issue is not taken back. Return the remnant instead.`,
+        ...inWords(`${withUnit(text(hide.cut), hide.baseUom, 'en')} of hide ${hide.code} was already cut for work order ${facts.workOrderNumber}; the issue is not taken back. Return the remnant instead.`, `${withUnit(text(hide.cut), hide.baseUom, 'it')} della pelle ${hide.code} sono già stati tagliati per l’ordine di lavoro ${facts.workOrderNumber}: il prelievo non si annulla. Rendi invece il ritaglio.`),
       }
     }
   }
@@ -317,7 +323,7 @@ export function reversalRefusal(
   if (short && moves[0]!.reason === 'ISSUE') {
     return {
       code: 'MORE_THAN_AT_WORK_ORDER',
-      message: `Work order ${facts.workOrderNumber} holds ${withUnit(text(dec(short.atWorkOrder)), short.baseUom, 'en')} of ${short.label}; this gave it ${text(dec(short.giving))}, and a part came back already. Return what is left of it instead.`,
+      ...inWords(`Work order ${facts.workOrderNumber} holds ${withUnit(text(dec(short.atWorkOrder)), short.baseUom, 'en')} of ${short.label}; this gave it ${text(dec(short.giving))}, and a part came back already. Return what is left of it instead.`, `L’ordine di lavoro ${facts.workOrderNumber} ha ${withUnit(text(dec(short.atWorkOrder)), short.baseUom, 'it')} di ${short.label}; con questo ne aveva avuti ${text(dec(short.giving))}, e una parte è già tornata. Rendi invece quello che resta.`),
     }
   }
   return null
@@ -328,9 +334,9 @@ export function reversalRefusal(
  * id of the poster's newest move at the site (a device's, or an office user's own).
  */
 export function undoRefusal(moves: readonly PickedMove[], latest: string | null): Refusal | null {
-  if (moves.length === 0 || moves[0]!.reason !== 'ISSUE') return { code: 'NOT_IN_WORK_ORDER', message: 'Only an issue is undone.' }
+  if (moves.length === 0 || moves[0]!.reason !== 'ISSUE') return { code: 'NOT_IN_WORK_ORDER', ...inWords('Only an issue is undone.', 'Si annulla solo un prelievo.') }
   if (latest === null || !moves.some((move) => move.id === latest)) {
-    return { code: 'NOT_LAST_ACTION', message: 'Only the last issue is undone, before the next action; ask the office to reverse an older one.' }
+    return { code: 'NOT_LAST_ACTION', ...inWords('Only the last issue is undone, before the next action; ask the office to reverse an older one.', 'Si annulla solo l’ultimo prelievo, prima dell’azione dopo; per uno più vecchio chiedi all’ufficio di stornarlo.') }
   }
   return null
 }
