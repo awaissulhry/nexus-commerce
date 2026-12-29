@@ -52,11 +52,12 @@ export const isStrip = ({ width, lines, head }: Strip): boolean => (lines >= (he
 /** After the columns took their words' room: a table that still has a strip, a cut field or a column under its least becomes cards. */
 export const stillCrowded = (columns: readonly number[], least: readonly number[], crowded: boolean): boolean => crowded || columns.some((width, at) => width + NEARLY < (least[at] ?? 0))
 
-/** A date, a code, a sum with its unit: read as one thing ("2026-11-20", "WO-0143", "1.234,50 €", "12 pz"), so it never goes onto a second line. */
+/** A date, a code, a sum with its unit: read as one thing ("2026-11-20", "WO-0143", "STAB-N", "1.234,50 €", "12 pz"), so it never goes onto a second line. */
 const ONE_THING = /^[^\s]{0,24}$/
 const SUM = /^[A-Z]{0,3}[€$£]?\s?[+−–-]?\d[\d.,:'\s\u00a0\u202f]{0,14}\s?(?:[\p{L}€$£%°²³]{1,4})?$/u
 export function isOneThing(text: string): boolean {
   const said = text.trim()
+  if (/^[A-Z0-9]{1,8}(?:[-/][A-Z0-9]{1,8}){1,2}$/.test(said)) return true
   if (!/\d/.test(said)) return false
   return (ONE_THING.test(said) && /[^\p{L}\p{N}]/u.test(said)) || (said.length <= 20 && SUM.test(said))
 }

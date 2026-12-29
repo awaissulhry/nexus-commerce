@@ -19,8 +19,10 @@ const SHARE = '--fits-name'
 /** The design system draws cards itself here, where the page asked for them. */
 const PHONE = '(max-width: 760px)'
 const TYPED = 'input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="file"], [type="range"], [type="color"]), textarea'
-/** As `max-width` of a field while it is measured (./small-tables.css): about 24 signs. */
-const WIDE_FIELD = 180
+const FIELDS = `${TYPED}, select`
+const PILLS = '.nds-pill, .nds-tag'
+/** As `max-width` of a field while it is measured (./small-tables.css): about 30 signs. */
+const WIDE_FIELD = 225
 
 const widthOf = (box: Element): number => box.getBoundingClientRect().width
 const headsOf = (table: HTMLTableElement): HTMLTableCellElement[] => [...(table.tHead?.rows[0]?.cells ?? [])]
@@ -40,6 +42,15 @@ const cellsOf = (table: HTMLTableElement): HTMLTableCellElement[] => rowsOf(tabl
 const isReady = (table: HTMLTableElement): boolean => process.env.NODE_ENV === 'production' || Object.keys(table).some((key) => key.startsWith('__react'))
 const isShown = (table: HTMLTableElement): boolean => table.isConnected && table.getClientRects().length > 0
 
+let pen: CanvasRenderingContext2D | null | undefined
+/** How wide a text is in these letters, without writing it on the page. */
+function widthOfText(text: string, { fontFamily, fontSize }: CSSStyleDeclaration, weight: string): number {
+  pen ??= document.createElement('canvas').getContext('2d')
+  if (!pen) return 0
+  pen.font = `${weight} ${fontSize} ${fontFamily}`
+  return pen.measureText(text).width
+}
+
 /** The page draws it by its words and lets it be moved sideways in its place: all of it can be reached, and the page keeps its way. */
 function isRolling(table: HTMLTableElement): boolean {
   const place = table.parentElement
@@ -47,8 +58,15 @@ function isRolling(table: HTMLTableElement): boolean {
 }
 
 /** A field that does not show what is in it. A long text in a wide field is read by moving in it, as in every form. */
-const isCutField = (field: HTMLElement): boolean => field.clientWidth > 0 && (field.clientWidth < 24 || (field.tagName === 'INPUT' && field.clientWidth < WIDE_FIELD && field.scrollWidth > field.clientWidth + 1))
-const hasCutField = (table: HTMLTableElement): boolean => [...table.querySelectorAll<HTMLElement>(TYPED)].some((field) => field.closest(TABLES) === table && isCutField(field))
+function isCutField(field: HTMLElement): boolean {
+  const room = field.clientWidth
+  if (room === 0 || room >= WIDE_FIELD) return false
+  if (room < 24) return true
+  if (!(field instanceof HTMLSelectElement)) return field.tagName === 'INPUT' && field.scrollWidth > room + 1
+  const style = getComputedStyle(field)
+  return widthOfText(field.selectedOptions[0]?.text ?? '', style, style.fontWeight) > room - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight) + 1
+}
+const hasCutField = (table: HTMLTableElement): boolean => [...table.querySelectorAll<HTMLElement>(FIELDS)].some((field) => field.closest(TABLES) === table && isCutField(field))
 
 /** Words that stand in a strip, or a field that is cut. */
 function isCrowded(table: HTMLTableElement): boolean {
@@ -73,7 +91,9 @@ function markWhole(table: HTMLTableElement): void {
   while (texts.nextNode()) {
     const at = texts.currentNode.parentElement
     if (!at || at.childElementCount > 0 || at.closest(TABLES) !== table) continue
-    const whole = isOneThing(at.textContent ?? '')
+    const text = at.textContent ?? ''
+    // A short word in a pill ("In uso") is one thing too.
+    const whole = isOneThing(text) || (text.trim().length <= 16 && at.closest(PILLS) !== null)
     if (whole !== at.hasAttribute(WHOLE)) at.toggleAttribute(WHOLE, whole)
   }
 }
@@ -124,20 +144,18 @@ function hasBrokenWord(table: HTMLTableElement, room: number): boolean {
   return false
 }
 
-let pen: CanvasRenderingContext2D | null | undefined
 /** How wide the longest word of the columns' names is, as a card writes it. */
 function longestName(table: HTMLTableElement): number {
   const cell = table.tBodies[0]?.rows[0]?.cells[0]
-  pen ??= document.createElement('canvas').getContext('2d')
-  if (!cell || !pen) return 0
-  const { fontFamily, fontSize } = getComputedStyle(cell, '::before')
-  pen.font = `600 ${fontSize} ${fontFamily}`
-  return Math.max(0, ...headsOf(table).flatMap((head) => (head.textContent ?? '').split(/\s+/)).map((word) => pen!.measureText(word).width))
+  if (!cell) return 0
+  const style = getComputedStyle(cell, '::before')
+  return Math.max(0, ...headsOf(table).flatMap((head) => (head.textContent ?? '').split(/\s+/)).map((word) => widthOfText(word, style, '600')))
 }
 
 function draw(table: HTMLTableElement, shape: Shape): void {
   if (table.hasAttribute(NAMES)) table.removeAttribute(NAMES)
   if (table.style.getPropertyValue(SHARE)) table.style.removeProperty(SHARE)
+  for (const head of headsOf(table)) if (head.style.minWidth) head.style.minWidth = ''
   for (const cell of cellsOf(table)) if (cell.hasAttribute(WRAP)) cell.removeAttribute(WRAP)
   if (shape === 'plain') table.removeAttribute(SHAPE)
   else table.setAttribute(SHAPE, shape)
@@ -210,7 +228,12 @@ function fit(tables: readonly HTMLTableElement[]): void {
     else if (table.getAttribute(PAPER) !== paper) table.setAttribute(PAPER, paper)
   }
   const shapes = free.map((_, at) => shapeOf({ ...plain[at]!, ...least[at]! }))
-  free.forEach((table, at) => draw(table, shapes[at]!))
+  const zooms = free.map((table) => (table.offsetWidth > 0 ? widthOf(table) / table.offsetWidth : 1))
+  free.forEach((table, at) => {
+    draw(table, shapes[at]!)
+    // What was measured counts: a field as wide as its cell asks for no room of its own.
+    if (shapes[at] === 'words' && !plain[at]!.rolls) headsOf(table).forEach((head, column) => (head.style.minWidth = `${Math.ceil(((least[at]!.least[column] ?? 0) / zooms[at]!) * 10) / 10}px`))
+  })
   const crowded = free.filter((table, at) => shapes[at] === 'words' && !plain[at]!.rolls && stillCrowded(headsOf(table).map(widthOf), least[at]!.least, isCrowded(table)))
   // Tables of one kind look the same.
   const asCards = new Set([...crowded, ...free.filter((_, at) => shapes[at] === 'cards')].map((table) => kinds.get(table)))

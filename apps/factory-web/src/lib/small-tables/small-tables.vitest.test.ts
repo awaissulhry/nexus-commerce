@@ -50,10 +50,10 @@ describe('words in a strip', () => {
 })
 
 describe('one thing stays on one line', () => {
-  it.each(['2026-11-20', '28/12/2026', 'WO-0143', 'SEED-SO-0104', '1.234,50 €', '€ 1.234,50', '12 pz', '−4,5 %', '39-42', '08:30', 'EUR 12,00', '1\u202f234,50\u00a0€'])('%s', (text) => {
+  it.each(['2026-11-20', '28/12/2026', 'WO-0143', 'SEED-SO-0104', 'STAB-N', '1.234,50 €', '€ 1.234,50', '12 pz', '−4,5 %', '39-42', '08:30', 'EUR 12,00', '1\u202f234,50\u00a0€'])('%s', (text) => {
     expect(isOneThing(text)).toBe(true)
   })
-  it.each(['Rilavorazioni', 'Giacca Aero 52', 'a.very.long.address.of.somebody1@seed-a.example', '3 lavori in corso oggi', '', '12 fatti · 0 in attesa', 'Op 20 Cucitura fianchi'])('%s may go on', (text) => {
+  it.each(['Rilavorazioni', 'Giacca Aero 52', 'taglio-corpo', 'DOC-LANGUAGE, USER-INFO', 'a.very.long.address.of.somebody1@seed-a.example', '3 lavori in corso oggi', '', '12 fatti · 0 in attesa', 'Op 20 Cucitura fianchi'])('%s may go on', (text) => {
     expect(isOneThing(text)).toBe(false)
   })
 })

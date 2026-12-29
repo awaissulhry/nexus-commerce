@@ -31,14 +31,14 @@
     width: auto !important;
     min-width: 0 !important;
   }
-  .nds-summary-table[data-fits='measured'] td input {
+  .nds-summary-table[data-fits='measured'] td :is(input, select) {
     field-sizing: content;
     width: auto !important;
-    max-width: 24ch;
+    max-width: 30ch;
   }
   /* A browser that cannot size a field by its words: room for a number; what is longer is seen when the shape stands. */
   @supports not (field-sizing: content) {
-    .nds-summary-table[data-fits='measured'] td input {
+    .nds-summary-table[data-fits='measured'] td :is(input, select) {
       width: 11ch !important;
     }
   }
