@@ -701,8 +701,8 @@ export async function approveCount(
     // B-W2b-299 (SCM-229, SCM-293): a yes asked in Approvals is given there; the counter rule follows the warehouse rules' switch.
     await refuseWhileInApprovals(tools, row)
     const own = await ownVarianceInCommand(tools, row, lines, context.actorId)
-    if (own.length > 0) throw new CountRefusedError(`You cannot approve count ${row.number}.`, own)
-    const written = await updateCount(tools, row, { status: 'APPROVED', approvedAt: tools.now, approvedById: context.actorId, approvalNote: body.note ?? null })
+    if (own.refusals.length > 0) throw new CountRefusedError(`You cannot approve count ${row.number}.`, own.refusals)
+    const written = await updateCount(tools, row, { status: 'APPROVED', approvedAt: tools.now, approvedById: context.actorId, approvalNote: body.note ?? null }, { alone: own.alone })
     changed(tools, written, 'APPROVED', row.status, lines.length)
     return { countId, moves: body.write ? (await applyInCommand(tools, written, context.actorId, body.periodLockOverride, 'inventory.counts.apply')).moves : [] }
   }, body.write === true)

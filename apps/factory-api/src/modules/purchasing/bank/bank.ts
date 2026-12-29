@@ -1,6 +1,6 @@
 import { said, inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId, isUuid } from '@nexus/factory-domain/core/ids'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import {
   BANK_REFUSALS,
@@ -29,6 +29,7 @@ import { assertMayWrite, mayWrite } from '../../parties/store'
 import { officeContextOf, type Reader } from '../store'
 import { peopleNames, readSupplier, type SupplierRow } from '../suppliers-depth/store'
 import { accountView, activateInCommand, calledBackEvent, factsOf, lockAccount, lockParty, namedIn, onFileOf, proposedEvent, readAccount, readAccounts, refuseInCommand, retiredEvent, type AccountRow } from './store'
+import { isAloneForParty } from '../../../platform/approvals/alone'
 
 /**
  * A supplier's bank details in the office (B-W2b-315; SCM-007; design purchasing.suppliers › Bank details "Change IBAN →
@@ -109,7 +110,13 @@ export async function getBank(caller: CommandCaller, partyId: string) {
     const names = await peopleNames(client, namedIn(accounts))
     const tasks = await tasksOf(client, accounts.map((row) => row.id))
     const files = accounts.length === 0 ? [] : await client.storedFile.findMany({ where: { recordType: 'SupplierBankAccount', recordId: { in: accounts.map((row) => row.id) }, status: { not: 'DELETED' } }, select: { id: true, recordId: true, originalName: true, status: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
-    return { accounts, onFile, names, tasks, files }
+    // Their own change, and nobody else could do that step: they do it (platform/approvals/alone, door BANK_ACCOUNTS).
+    const mine = accounts.some((row) => isOpen(row.status as BankAccountStatus) && askersOfAccount(factsOf(row)).includes(context.actorId))
+    const alone = {
+      callBack: mine && (await isAloneForParty(client, { companyId: supplier.companyId, personId: context.actorId, permission: PURCHASING_BANK_CALL_BACK, door: 'BANK_ACCOUNTS' })),
+      verify: mine && (await isAloneForParty(client, { companyId: supplier.companyId, personId: context.actorId, permission: PURCHASING_BANK_VERIFY, door: 'BANK_ACCOUNTS' })),
+    }
+    return { accounts, onFile, names, tasks, files, alone }
   })
   const onFileById = new Map(read.onFile.map((row) => [row.id, row]))
   const mays = {
@@ -126,8 +133,8 @@ export async function getBank(caller: CommandCaller, partyId: string) {
     const task = read.tasks.get(row.id) ?? null
     const waitingYes = task?.status === 'PENDING'
     const candidates = status === 'PROPOSED' && row.callBackAt === null ? callBackCandidates(read.onFile, row.proposedAt) : null
-    const callBackHeld = status !== 'PROPOSED' || row.callBackAt !== null ? BANK_REFUSALS.calledBack : !mays.callBack ? said('You need the right to record the call-back of a bank change.', 'Per segnare la telefonata di conferma di un cambio di banca ti serve quel permesso.') : own ? BANK_REFUSALS.ownCallBack : null
-    const verifyHeld = !isOpen(status) ? BANK_REFUSALS.notOpen : row.callBackAt === null ? BANK_REFUSALS.notCalledBack : !mays.verify ? said('You need the right to check a called-back bank change.', 'Per controllare un cambio di banca già confermato al telefono ti serve quel permesso.') : own ? BANK_REFUSALS.ownCheck : waitingYes ? BANK_REFUSALS.waitingYes : null
+    const callBackHeld = status !== 'PROPOSED' || row.callBackAt !== null ? BANK_REFUSALS.calledBack : !mays.callBack ? said('You need the right to record the call-back of a bank change.', 'Per segnare la telefonata di conferma di un cambio di banca ti serve quel permesso.') : own && !read.alone.callBack ? BANK_REFUSALS.ownCallBack : null
+    const verifyHeld = !isOpen(status) ? BANK_REFUSALS.notOpen : row.callBackAt === null ? BANK_REFUSALS.notCalledBack : !mays.verify ? said('You need the right to check a called-back bank change.', 'Per controllare un cambio di banca già confermato al telefono ti serve quel permesso.') : own && !read.alone.verify ? BANK_REFUSALS.ownCheck : waitingYes ? BANK_REFUSALS.waitingYes : null
     const view = accountView(row, read.names, onFileById)
     return {
       ...view,
@@ -242,6 +249,10 @@ export async function proposeBank(caller: CommandCaller, partyId: string, body: 
   return { ...(await getBank(caller, partyId)), accountId: result.accountId }
 }
 
+/** Their own change, and they are alone for this right (platform/approvals/alone, door BANK_ACCOUNTS): then they do this step too. */
+const ownAndAlone = async (db: CommandTools['tx'], companyId: string | null, account: AccountRow, byId: string, permission: Permission): Promise<boolean> =>
+  askersOfAccount(factsOf(account)).includes(byId) && (await isAloneForParty(db, { companyId, personId: byId, permission, door: 'BANK_ACCOUNTS' }))
+
 /** POST …/bank/:accountId/call-back (purchasing.bank.callBack). */
 export async function callBack(caller: CommandCaller, partyId: string, accountId: string, body: CallBackBody, idempotencyKey?: string) {
   notFound(accountId)
@@ -253,14 +264,16 @@ export async function callBack(caller: CommandCaller, partyId: string, accountId
   await command(caller, { name: 'purchasing.bank.callBack', idempotencyKey, input: { partyId, accountId, ...body }, record: { type: 'SupplierBankAccount', id: accountId, expectedVersion: body.version } }, async (tools) => {
     const account = await accountIn(tools, supplier.id, accountId)
     const onFile = (await onFileOf(tools.tx, supplier.id)).find((row) => row.id === (body.contactId ?? body.addressId) && row.kind === (body.contactId ? 'CONTACT' : 'ADDRESS')) ?? null
-    const problems = callBackProblems({ account: factsOf(account), byId: context.actorId, candidate: onFile, phone: body.phone })
+    // Alone, they call back themselves (door BANK_ACCOUNTS): the number that stood before the change is asked of everybody.
+    const alone = await ownAndAlone(tools.tx, supplier.companyId, account, context.actorId, PURCHASING_BANK_CALL_BACK)
+    const problems = callBackProblems({ account: factsOf(account), byId: context.actorId, candidate: onFile, phone: body.phone, alone })
     if (problems.length > 0) throw refusalOf(problems)
     await tools.tx.supplierBankAccount.update({
       where: { id: account.id },
       data: { callBackAt: tools.now, callBackById: context.actorId, callBackContactId: body.contactId ?? null, callBackAddressId: body.addressId ?? null, callBackPhone: body.phone.trim(), updatedAt: tools.now },
       select: { id: true },
     })
-    tools.audit({ action: 'purchasing.bank.callBack', recordType: 'SupplierBankAccount', recordId: account.id, companyId: supplier.companyId, after: { kind: onFile!.kind, onFileId: onFile!.id, phone: body.phone.trim() } })
+    tools.audit({ action: 'purchasing.bank.callBack', recordType: 'SupplierBankAccount', recordId: account.id, companyId: supplier.companyId, after: { kind: onFile!.kind, onFileId: onFile!.id, phone: body.phone.trim(), ...(alone ? { alone: true } : {}) } })
     tools.emit(eventFor(calledBackEvent, { subject: account.id, companyId: supplier.companyId, payload: { accountId: account.id, partyId: supplier.id, approvalTaskId: null } }))
     return { accountId: account.id }
   })
@@ -281,7 +294,8 @@ export async function verify(caller: CommandCaller, partyId: string, accountId: 
   stepUp()
   const { result } = await command(caller, { name: 'purchasing.bank.verify', idempotencyKey, input: { partyId, accountId, ...body }, record: { type: 'SupplierBankAccount', id: accountId, expectedVersion: body.version } }, async (tools) => {
     const account = await accountIn(tools, supplier.id, accountId)
-    const problems = checkProblems(factsOf(account), context.actorId)
+    const alone = await ownAndAlone(tools.tx, supplier.companyId, account, context.actorId, PURCHASING_BANK_VERIFY)
+    const problems = checkProblems(factsOf(account), context.actorId, alone)
     if (problems.length > 0) throw refusalOf(problems)
     const pending = await tools.tx.approvalTask.findFirst({ where: { kind: KIND, recordType: 'SupplierBankAccount', recordId: account.id, status: 'PENDING' }, select: { id: true } })
     if (pending) throw new DomainError('conflict', BANK_REFUSALS.waitingYes, [{ path: 'refusal/WAITING_FOR_YES', message: BANK_REFUSALS.waitingYes }])
@@ -290,7 +304,7 @@ export async function verify(caller: CommandCaller, partyId: string, accountId: 
       tools.audit({ action: 'purchasing.bank.askApproval', recordType: 'SupplierBankAccount', recordId: account.id, companyId: supplier.companyId, after: { approvalTaskId: asked.taskId } })
       return { approval: { taskId: asked.taskId, approverRoleId: asked.approverRoleId, approverUserId: asked.approverUserId, dueAt: asked.dueAt } }
     }
-    await activateInCommand(tools, account, supplier.companyId, context.actorId, null)
+    await activateInCommand(tools, account, supplier.companyId, context.actorId, null, alone)
     return { approval: null }
   })
   return { ...(await getBank(caller, partyId)), approval: result.approval }

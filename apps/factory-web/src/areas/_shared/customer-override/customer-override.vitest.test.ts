@@ -40,6 +40,7 @@ import {
   OWN_WORD_KINDS,
   pickRequest,
   readOutcomeOf,
+  readyReason,
   reasonHeld,
   refusalCodeOf,
   reverseWhatKey,
@@ -249,9 +250,37 @@ describe('F-PR-09 — the decision we take for the customer', () => {
     for (const kind of APPROVAL_KINDS) expect(decisionsFor(kind).includes('APPROVED_WITH_CHANGES')).toBe(KIND_RULES[kind].withChanges)
   })
 
+  it('their own ask, while nobody else could write the answer down: with how the customer answered, who and when; until it is switched on, the window says so', () => {
+    const own: OverrideRequest = { ...OPEN, may: { ...OPEN.may, decideForParty: false } }
+    expect(overrideHeld(own, 'decide', CAN)).toEqual({ key: 'held.notYours' })
+    expect(overrideHeld({ ...own, alone: 'SWITCH' }, 'decide', CAN)).toBeNull()
+    expect(overrideHeld({ ...own, alone: 'MAY', may: { ...own.may, decideForParty: true } }, 'decide', CAN)).toBeNull()
+
+    const today = '2026-11-20'
+    const alone = { says: 'MAY' as const, today }
+    const draft = { ...emptyDecideDraft('Carlo Prova', today), decision: 'APPROVED' as const, reason: 'You told us by phone.' }
+    const told = { from: 'Made-up Buyer', on: today, how: 'PHONE' as const }
+    expect(decideDraftHeld('SAMPLE', { ...draft, heard: told }, { says: 'SWITCH', today })).toEqual({ key: 'decide.held.switchFirst' })
+    expect(decideDraftHeld('SAMPLE', draft, alone)).toEqual({ key: 'decide.held.heardHow' })
+    expect(decideDraftHeld('SAMPLE', { ...draft, heard: { ...told, from: ' ' } }, alone)).toEqual({ key: 'decide.held.heardFrom' })
+    expect(decideDraftHeld('SAMPLE', { ...draft, heard: { ...told, on: '' } }, alone)).toEqual({ key: 'decide.held.heardOn' })
+    expect(decideDraftHeld('SAMPLE', { ...draft, heard: { ...told, on: '2026-11-21' } }, alone)).toEqual({ key: 'decide.held.heardLater' })
+    expect(decideDraftHeld('SAMPLE', { ...draft, heard: told }, alone)).toBeNull()
+    // Nobody else is asked for it, and it goes with nobody else's answer.
+    expect(decideDraftHeld('SAMPLE', draft)).toBeNull()
+    expect(decideBodyOf(OPEN, { ...draft, heard: told }).heard).toBeUndefined()
+    expect(decideBodyOf(OPEN, { ...draft, heard: { ...told, from: ' Made-up Buyer ' } }, null, null, true).heard).toEqual(told)
+    // How they answered writes the reason, never over the person's own words.
+    expect(readyReason('', ['a', 'b'], 'b')).toBe('b')
+    expect(readyReason('a', ['a', 'b'], 'b')).toBe('b')
+    expect(readyReason('My own words', ['a', 'b'], 'b')).toBe('My own words')
+    const heard = factsOf({ ...ANSWERED, decidedForParty: { byName: 'Carlo Prova', reason: 'You told us by phone.', heard: told } })
+    expect(heard).toEqual([expect.objectContaining({ kind: 'decidedFor', heard: told })])
+  })
+
   it('Send is held until the decision, the words of a change or a refusal, why (the customer reads it) and the typed name say enough', () => {
     const draft = emptyDecideDraft('Carlo Prova')
-    expect(draft).toEqual({ decision: null, answer: '', reason: '', typedName: 'Carlo Prova' })
+    expect(draft).toEqual({ decision: null, answer: '', reason: '', typedName: 'Carlo Prova', heard: { from: '', on: '', how: null } })
     expect(decideDraftHeld('SAMPLE', draft)).toEqual({ key: 'decide.held.pick' })
     expect(decideDraftHeld('REPROMISE', { ...draft, decision: 'APPROVED_WITH_CHANGES' })).toEqual({ key: 'decide.held.pick' })
     expect(decideDraftHeld('SAMPLE', { ...draft, decision: 'REFUSED' })).toEqual({ key: 'decide.held.why' })

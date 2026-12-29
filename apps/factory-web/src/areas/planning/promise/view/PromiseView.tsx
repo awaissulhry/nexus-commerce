@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { Calculator, MoreHorizontal, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
 import { Button, Select, Skeleton } from '@nexus/ui/primitives'
@@ -30,15 +30,15 @@ export type { PromiseActions, PromiseModel } from '../view-model'
  * The Re-promise modal (the planner's proposal, or sales' word on one that waits) and the Promise calculator. No page
  * max-width; no money; no person in a list.
  */
-export function PromiseView({ model, actions }: { model: PromiseModel; actions?: PromiseActions }) {
+export function PromiseView({ model, actions, alone }: { model: PromiseModel; actions?: PromiseActions; /** Their own that nobody else could decide: what they may do about it (lib/alone). */ alone?: ReactNode }) {
   return (
     <WithMessages namespaces={[NAMESPACE, 'lists']}>
-      <PromiseScreen model={model} actions={actions} />
+      <PromiseScreen model={model} actions={actions} alone={alone} />
     </WithMessages>
   )
 }
 
-function PromiseScreen({ model, actions }: { model: PromiseModel; actions?: PromiseActions }) {
+function PromiseScreen({ model, actions, alone }: { model: PromiseModel; actions?: PromiseActions; alone?: ReactNode }) {
   const t = useT(NAMESPACE)
   const locale = useLocale()
   const words: Words = useMemo(() => ({ t, locale }), [t, locale])
@@ -170,7 +170,7 @@ function PromiseScreen({ model, actions }: { model: PromiseModel; actions?: Prom
         <AtpSection model={model} actions={actions} words={words} />
       </section>
 
-      {model.repromise && <RepromiseModal model={model} actions={actions} words={words} />}
+      {model.repromise && <RepromiseModal model={model} actions={actions} words={words} alone={alone} />}
       {model.calculator && <CalculatorModal model={model} actions={actions} words={words} />}
       {model.dialog?.kind === 'keys' && (
         <Modal open onClose={() => actions?.onCloseDialog?.()} title={t('page.keys')} size="sm">

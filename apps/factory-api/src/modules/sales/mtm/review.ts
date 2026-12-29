@@ -13,7 +13,7 @@ import { sendingIdentity, suppressedAmong } from '../../../platform/email-out/ou
 import { processEmail } from '../../../platform/email-out/service'
 import { systemCallerOf } from '../../../platform/files/files'
 import { deliverLinkMail } from '../../../platform/links/mail'
-import { mailTargetOf } from './profiles'
+import { confirmsOwnAlone, mailTargetOf } from './profiles'
 import { ordersAfterReview } from './orders'
 import { assertMayProfile, latestOf, namesOf, officeOf, PROFILE_RECORD, profileNotFound, profileOf, revisionViewOf, type Reader } from './store'
 import { groupToday, zoneToSay } from '../../../core/today'
@@ -116,11 +116,13 @@ export async function reviewProfile(request: FastifyRequest, profileId: string, 
     await tools.tx.$queryRaw`SELECT 1 FROM "MeasurementProfile" WHERE id = ${row.id}::uuid FOR UPDATE`
     const current = (await profileOf(tools.tx, row.id))!
     const latest = (await latestOf(tools.tx, current))!
+    const alone = body.decision === 'CONFIRM' && (await confirmsOwnAlone(tools.tx, current, context.actorId))
     const refusal = reviewRefusal(
       { status: current.reviewStatus as ReviewStatus, revision: current.revision, latestRevision: latest.revision, measuredByUserId: current.measuredByUserId, takenAt: current.takenAt, submittedAt: current.submittedAt, reviewedAt: current.reviewedAt },
       body.decision,
       context.actorId,
       tools.now,
+      alone,
     )
     if (refusal) throw new ConflictError(refusal)
     const status = body.decision === 'CONFIRM' ? 'CONFIRMED' : 'NEED_MORE'
@@ -139,7 +141,7 @@ export async function reviewProfile(request: FastifyRequest, profileId: string, 
       recordType: PROFILE_RECORD,
       recordId: current.id,
       before: { reviewStatus: current.reviewStatus, reviewedAt: current.reviewedAt?.toISOString() ?? null, reviewNote: current.reviewNote },
-      after: { reviewStatus: status, reviewNote: note, revision: current.revision, mailed: outboundId !== null, ordersGoneOn: gone.map((order) => order.id) },
+      after: { reviewStatus: status, reviewNote: note, ...(alone ? { alone: true } : {}), revision: current.revision, mailed: outboundId !== null, ordersGoneOn: gone.map((order) => order.id) },
     })
     tools.emit({ type: 'measurement_profile.reviewed', subject: current.id, payload: { profileId: current.id, partyId: current.partyId, revision: current.revision, status, mailed: outboundId !== null, ordersGoneOn: gone.length } })
     return { outboundId, gone }

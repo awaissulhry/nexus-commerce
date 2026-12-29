@@ -398,7 +398,7 @@ export const MINUTES: OperationMinutesView = {
     ],
     pieceRates: { count: 3, rows: null },
   },
-  may: { propose: true, decide: true },
+  may: { propose: true, decide: true, decideOwn: false },
 }
 
 export const APPROVER_OPTIONS = { people: [{ id: OTHER, name: 'Bianca Demo' }, { id: THIRD, name: 'Carla Demo' }, { id: uid('3333', 4), name: 'Dario Demo' }], authorId: ME }

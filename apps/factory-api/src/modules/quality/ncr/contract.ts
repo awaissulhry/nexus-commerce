@@ -195,6 +195,8 @@ export const recordView = output({
   ncr: ncrView,
   containment: z.array(actionView),
   decisions: z.array(decisionView),
+  /** The reader's own decision waits, and nobody else could approve it (platform/approvals/alone): MAY, SWITCH or PROTECTS, a second person is needed all the same. */
+  alone: z.enum(['MAY', 'SWITCH', 'PROTECTS']).nullable(),
   links: z.array(linkView),
   holds: z.array(holdRow),
   register: output({ id: id(), reference: z.string(), status: z.string() }).nullable(),

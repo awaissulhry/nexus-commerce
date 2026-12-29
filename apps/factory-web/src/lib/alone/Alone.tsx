@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
+import { ALONE_LIST, doorsAfter, doorsUpTo } from '@nexus/factory-domain/approvals/alone'
 import { WithMessages } from '../../record-panels/i18n'
 import { newIdempotencyKey } from '../api/client'
 import { isApiError } from '../api/errors'
@@ -46,7 +47,7 @@ export function Alone({ says, companyId, onSwitched }: { readonly says: AloneSay
     setProblem(null)
     key.current ??= newIdempotencyKey()
     try {
-      await setAlone(api, companyId, { on: true, ...(me.size > 0 ? { workerIds: [...me] } : {}) }, key.current)
+      await setAlone(api, companyId, { on: true, list: ALONE_LIST, ...(me.size > 0 ? { workerIds: [...me] } : {}) }, key.current)
       key.current = null
       setCode({ open: false, busy: false, problem: null })
       onSwitched()
@@ -80,7 +81,7 @@ export function Alone({ says, companyId, onSwitched }: { readonly says: AloneSay
   return (
     <WithMessages namespaces={['alone']}>
       <AloneView
-        model={{ says, on: state?.on != null, company: state?.company ?? '', workers: (state?.workers ?? []).map((worker) => ({ ...worker, me: me.has(worker.id) })), busy, problem, code }}
+        model={{ says, on: state?.on != null, opens: state ? (state.on ? doorsAfter(state.list ?? 1) : doorsUpTo(ALONE_LIST)) : [], company: state?.company ?? '', workers: (state?.workers ?? []).map((worker) => ({ ...worker, me: me.has(worker.id) })), busy, problem, code }}
         actions={{ onSwitch: () => void press(), onMe: mark, onCode: (typed) => void submit(typed), onCodeClose: () => setCode({ open: false, busy: false, problem: null }) }}
       />
     </WithMessages>

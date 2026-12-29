@@ -2,7 +2,7 @@ import { InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors
 import type { CommandTools } from '../../../core/command'
 import { askApproval, withdrawPending } from '../../../platform/approvals/engine'
 import type { CountRow, LineRow } from '../counts/store'
-import { ownVarianceRefusals, varianceRequestOf, waitingWords } from './reads'
+import { ownVarianceNow, varianceRequestOf, waitingWords } from './reads'
 import { tenantOf } from './store'
 
 /**
@@ -47,5 +47,5 @@ export async function withdrawVarianceInCommand(tools: CommandTools, count: Coun
 
 /** The counts' own approve: who counted, recounted or scanned a line that differs never approves it, while the switch is on. */
 export async function ownVarianceInCommand(tools: CommandTools, count: CountRow, lines: readonly LineRow[], approverId: string) {
-  return ownVarianceRefusals(tools.tx, tenantOf(tools.context), count, lines, approverId, count.approvalRequired)
+  return ownVarianceNow(tools.tx, tenantOf(tools.context), count, lines, approverId, count.approvalRequired)
 }

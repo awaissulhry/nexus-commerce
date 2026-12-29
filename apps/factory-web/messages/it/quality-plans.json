@@ -735,7 +735,8 @@
     "do": "Approva la versione {number}",
     "retiresNote": "La versione {number}, oggi in vigore, viene ritirata nello stesso passo.",
     "firstNote": "Ancora nessuna versione in vigore: questa lo diventa.",
-    "code": "Approvare è una firma elettronica: chiede un codice nuovo dall'app di autenticazione."
+    "code": "Approvare è una firma elettronica: chiede un codice nuovo dall'app di autenticazione.",
+    "ruleAlone": "L’hai scritta tu, e qui nessun altro poteva approvarla: questo sì è tuo."
   },
   "retire": {
     "title": "Ritira la versione {number}",

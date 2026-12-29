@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { Banner, SummaryTable } from '@nexus/ui/components'
 import { Pill, Tag } from '@nexus/ui/primitives'
@@ -46,15 +47,15 @@ const OUTCOME_TONE = { PASS: 'success', FAIL: 'danger', NOT_APPLICABLE: 'neutral
  * bandHTML): ‹ Inspections · what was checked ("First piece", "Cutting", …) · where, in plain words · ONE pill · at most 2 flags
  * (owr-b-22b: amended, holds the run) · no main · ⋯ the shell's Print and the Keyboard line.
  */
-export function InlineRecordView({ model, actions, stepUp }: { model: InlineRecordModel; actions?: InlineRecordActions; stepUp?: StepUpState }) {
+export function InlineRecordView({ model, actions, stepUp, alone }: { model: InlineRecordModel; actions?: InlineRecordActions; stepUp?: StepUpState; /** Their own correction that nobody else could sign: what they may do about it (lib/alone). */ alone?: ReactNode }) {
   return (
     <DepthMessages>
-      <Record model={model} actions={actions} stepUp={stepUp} />
+      <Record model={model} actions={actions} stepUp={stepUp} alone={alone} />
     </DepthMessages>
   )
 }
 
-function Record({ model, actions, stepUp }: { model: InlineRecordModel; actions?: InlineRecordActions; stepUp?: StepUpState }) {
+function Record({ model, actions, stepUp, alone }: { model: InlineRecordModel; actions?: InlineRecordActions; stepUp?: StepUpState; alone?: ReactNode }) {
   const td = useDepthT()
   const t = useT('quality')
   const locale = useLocale()
@@ -198,7 +199,7 @@ function Record({ model, actions, stepUp }: { model: InlineRecordModel; actions?
             )}
           </Section>
           {check.status === 'DECIDED' ? (
-            <AmendmentsSection state={model.amendments} can={model.depth} actions={actions} />
+            <AmendmentsSection state={model.amendments} can={model.depth} actions={actions} alone={alone} />
           ) : (
             <Section id="amendments" title={td('amend.heading')}>
               <p className="fw-q-hint">{td('amend.notSigned')}</p>

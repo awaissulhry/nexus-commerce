@@ -2,7 +2,7 @@ import { HOLD_REFUSALS } from '@nexus/factory-domain/approvals-out/hold'
 import { waitingHoldOf } from './hold'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { KIND_RULES, type ApprovalKind, type ApprovalStatus, type Words } from '@nexus/factory-domain/approvals-out/kinds'
-import { decideForChecks, decideForPartyProblems, decideForRefusal, reversalLines, reverseProblems, reverseRefusal } from '@nexus/factory-domain/approvals-out/rules' // owr-ov-a39a48: + decideForChecks
+import { decideForChecks, decideForPartyProblems, decideForRefusal, reversalLines, reverseProblems, reverseRefusal, type Heard } from '@nexus/factory-domain/approvals-out/rules' // owr-ov-a39a48: + decideForChecks
 import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { UNDO_NOTICE_WAIT_MS } from '@nexus/factory-domain/portal/notifications/undo-wait'
@@ -19,6 +19,9 @@ import { adapterOf } from './records'
 import { settleInCommand, theirLocaleOf, theirRecordWords } from './settle'
 import { officeHeldOf } from './page'
 import { localeOf, lockRequest, RECORD, refOf, REQUEST_GONE, revokeLinksInCommand, sourceKeyOf, type PartnerRow } from './store'
+import { PRODUCTION_BRAND_OVERRIDE } from '@nexus/factory-domain/production-brand/permissions'
+import { isAloneFor } from '../approvals/alone'
+import { fourEyesOf } from './design-back'
 
 /**
  * B-PR-30a / B-PR-30b (production plan §3 "Full control: decide for a brand or undo, always with a reason it reads", "No silent
@@ -67,6 +70,13 @@ async function askerOf(tx: Client, requestId: string): Promise<string | null> {
   return (await tx.approvalRequest.findUnique({ where: { id: requestId }, select: { createdById: true } }))?.createdById ?? null
 }
 
+/**
+ * They asked the customer themselves, and nobody else in the company could write the answer down (platform/approvals/alone, door CUSTOMERS_YES).
+ * Never for a customer who wants two people for what the office does in its name.
+ */
+export const writesDownAlone = async (client: Client, row: Pick<PartnerRow, 'companyId' | 'partyId'> & { readonly createdById: string | null }, personId: string): Promise<boolean> =>
+  row.createdById === personId && !(await fourEyesOf(client, row.partyId)) && (await isAloneFor(client, { companyId: row.companyId, personId, permission: PRODUCTION_BRAND_OVERRIDE, door: 'CUSTOMERS_YES' }))
+
 /** The request's adapter, or 404 (a kind nobody registered is never acted on: fail closed). */
 export function adapterFor(row: Pick<PartnerRow, 'kind' | 'recordType'>): RecordAdapter {
   const adapter = adapterOf(row.kind as ApprovalKind, row.recordType)
@@ -79,14 +89,17 @@ export function adapterFor(row: Pick<PartnerRow, 'kind' | 'recordType'>): Record
 /** Decides the request for its party, in the command (the route's at once, or the second person's yes). */
 export async function decideForPartyInCommand(
   tools: CommandTools,
-  input: { readonly requestId: string; readonly version?: number | undefined; readonly deciderId: string; readonly order: DecideForOrder; readonly evidence: OverrideEvidence | null; readonly grantedById: string | null },
+  input: { readonly requestId: string; readonly version?: number | undefined; readonly deciderId: string; readonly order: DecideForOrder; readonly evidence: OverrideEvidence | null; readonly grantedById: string | null; /** Who at the customer gave the answer, when and how. */ readonly heard?: Heard | null },
 ): Promise<{ readonly settled: boolean }> {
   const { tx, now } = tools
   const current = await lockRequest(tx, input.requestId, input.version)
   const kind = current.kind as ApprovalKind
   const status = current.status as ApprovalStatus
   const { order } = input
-  const refusal = decideForRefusal({ kind, status, askedById: await askerOf(tx, current.id) }, input.deciderId)
+  const askedById = await askerOf(tx, current.id)
+  // Never on a second person's yes: that is somebody else's word already.
+  const alone = input.grantedById === null && input.heard != null && (await writesDownAlone(tx, { ...current, createdById: askedById }, input.deciderId))
+  const refusal = decideForRefusal({ kind, status, askedById }, input.deciderId, alone)
   if (refusal) refuse(refusal, refusal.code === 'OWN_ASK' ? 'forbidden' : 'conflict')
   const problems = decideForPartyProblems({ kind, status, askedById: null }, { decision: order.decision, answer: order.answer, typedName: order.typedName, reason: order.reason }, input.deciderId)
   if (problems.length > 0) throw fail(problems, 'The decision is not complete.', 'La decisione non è completa.')
@@ -111,6 +124,7 @@ export async function decideForPartyInCommand(
       typedName,
       markupFileId: null,
       evidenceFileId: order.evidenceFileId ?? null, // owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF, when one was picked
+      ...(input.heard ? { heardFrom: input.heard.from.trim(), heardOn: new Date(`${input.heard.on}T00:00:00.000Z`), heardHow: input.heard.how } : {}),
       answeredAt: now,
       answeredByUserId: null,
       answeredViaLinkId: null,
@@ -135,7 +149,7 @@ export async function decideForPartyInCommand(
     companyId: current.companyId,
     reason,
     before: { status: 'OPEN' },
-    after: { status: order.decision, decidedForPartyById: input.deciderId, grantedById: input.grantedById, typedName, answered: answer !== null, /* owr-buildc-ns9f */ evidenceFileId: order.evidenceFileId ?? null, linksRevoked: revoked.length },
+    after: { status: order.decision, decidedForPartyById: input.deciderId, grantedById: input.grantedById, typedName, answered: answer !== null, /* owr-buildc-ns9f */ evidenceFileId: order.evidenceFileId ?? null, linksRevoked: revoked.length, ...(input.heard ? { heardFrom: input.heard.from.trim(), heardOn: input.heard.on, heardHow: input.heard.how } : {}), ...(alone ? { alone: true } : {}) },
   })
   tools.emit({ type: 'approval_request.decided_for_party', subject: current.id, companyId: current.companyId, payload: { requestId: current.id, kind, recordType: current.recordType, recordId: current.recordId, partyId: current.partyId, decision: order.decision } })
   const settled = await settleInCommand(tools, current.id)

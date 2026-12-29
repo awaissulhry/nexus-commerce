@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Check, Lock, LockOpen, UserRound, X } from 'lucide-react'
 import { Banner, KeyValue, SummaryTable, type TimelineStep } from '@nexus/ui/components'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
@@ -31,7 +31,7 @@ function titleOf(t: Words, record: ItemRecord | null, open: OpenItem | null, day
  * and next item; after a decision the next one opens. "Open this person's day" opens the Daily sheet where the record names
  * someone. Every step held with its reason. Names come only from this one record, where the API served them.
  */
-export function ItemDetail({ model, actions, open, ids }: { model: LabourModel; actions?: LabourActions; open: OpenItem | null; ids: readonly string[] }) {
+export function ItemDetail({ model, actions, open, ids, alone }: { model: LabourModel; actions?: LabourActions; open: OpenItem | null; ids: readonly string[]; /** Their own that nobody else could decide: what they may do about it (lib/alone). */ alone?: ReactNode }) {
   const t = useLabourT()
   const locale = useLocale()
   const detail = model.detail!
@@ -109,6 +109,7 @@ export function ItemDetail({ model, actions, open, ids }: { model: LabourModel; 
       }
     >
       {model.notice?.tone === 'danger' && <Banner tone="danger" title={say(t, model.notice.words)} />}
+      {alone}
       {record && <ItemDetailBody model={model} record={record} />}
     </DetailModal>
   )
@@ -334,7 +335,7 @@ function BlockBody({ model, block }: { model: LabourModel; block: BlockRecord | 
           ...(block.note ? [{ label: t('detail.note'), value: block.note }] : []),
         ]}
       />
-      {block.own && <p className="fw-labour-hint">{t('held.ownBlock')}</p>}
+      {block.own && !block.canDecide && <p className="fw-labour-hint">{t('held.ownBlock')}</p>}
     </div>
   )
 }

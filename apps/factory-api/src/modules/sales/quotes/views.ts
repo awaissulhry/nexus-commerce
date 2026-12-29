@@ -49,6 +49,9 @@ import {
   type VersionRow,
 } from './store'
 import { companyDay } from '../../../core/zones'
+import { aloneSays } from '../../../platform/approvals/alone'
+import { QUOTES_APPROVE } from '@nexus/factory-domain/sales/quotes/permissions'
+import type { OfficeContext } from '../../../core/context'
 
 /**
  * The quote record as the office reads it (A2 SCR-034): the header, the current version with its totals, VAT breakdown,
@@ -285,7 +288,8 @@ export async function readFacts(db: Reader, quote: QuoteRow, now: Date, options:
  * grain. B-CQ-031: one part follows the reader — `fromPortalOrder` names the portal order only for a reader with orders.view
  * over it (`actor`; a replay goes back to the one who asked).
  */
-export async function quoteDetail(db: Reader, quote: QuoteRow, now: Date, actor?: Actor) {
+/** `context`: the reader, for what they may say to their own ask; left out, nothing is said about it. */
+export async function quoteDetail(db: Reader, quote: QuoteRow, now: Date, actor?: Actor, context?: OfficeContext) {
   const me = actor?.userId ?? null
   const facts = await readFacts(db, quote, now, { certificates: true, me })
   const { version, lines, priced, issues, party } = facts
@@ -294,6 +298,10 @@ export async function quoteDetail(db: Reader, quote: QuoteRow, now: Date, actor?
   const pricedBySeq = new Map(priced.lines.map((line) => [line.seq, line]))
   // B-TH-078: "Made from INQ-…" and the order made from it (or why it waits).
   const sources = (await quoteSourcesOf(db, [quote], actor /* B-CQ-031 */)).get(quote.id)!
+  const canAskApproval = version.status === 'DRAFT' && priced.approvalNeeded && submitBlockers(issues).length === 0
+  // Their own ask, or one they are about to make: whether they decide it themselves, for they are alone.
+  const ownAsk = canAskApproval || approvals.some((approval) => approval.status === 'PENDING' && approval.createdById === context?.actorId)
+  const alone = context && ownAsk ? await aloneSays(db, context, { companyId: quote.companyId, permission: QUOTES_APPROVE, door: 'QUOTES' }) : null
   return {
     id: quote.id,
     number: quote.number,
@@ -404,9 +412,10 @@ export async function quoteDetail(db: Reader, quote: QuoteRow, now: Date, actor?
       discountLimitPct: priced.discountLimitPct,
       rules: priced.rules.map((rule) => ({ ...rule, lines: [...rule.lines] })),
       requests: await Promise.all(approvals.map(async (row) => ({ ...approvalViewOf(row), yourCost: row.status === 'PENDING' && me !== null && (await costHeldFor(db, row, quote, now)).includes(me) }))),
+      alone,
     },
     issues,
-    canAskApproval: version.status === 'DRAFT' && priced.approvalNeeded && submitBlockers(issues).length === 0,
+    canAskApproval,
     sendBlockers: sendBlockers(issues, version.status, priced.approvalNeeded),
     // B-TH-078
     madeFrom: sources.madeFrom,

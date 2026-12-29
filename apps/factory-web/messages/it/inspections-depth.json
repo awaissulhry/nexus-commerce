@@ -607,7 +607,8 @@
     "whoMay": "Controfirma un altro ispettore o il responsabile qualità con un codice nuovo; chi l'ha chiesta mai.",
     "rule": {
       "mine": "Hai chiesto tu questa rettifica: controfirma un altro ispettore o il responsabile qualità.",
-      "other": "L'ha chiesta {name}: tu sei un'altra persona."
+      "other": "L'ha chiesta {name}: tu sei un'altra persona.",
+      "alone": "L’hai chiesta tu, e qui nessun altro poteva firmarla: questo sì è tuo."
     },
     "sign": "Controfirma…",
     "refuse": "Rifiuta…",

@@ -229,6 +229,7 @@ describe('held steps', () => {
 
   it('never lets a person decide their own', () => {
     expect(approveHeld(blockRecord({ own: true, canDecide: false }), state)).toBe('held.ownBlock')
+    expect(approveHeld(blockRecord({ own: true, canDecide: true }), state)).toBeNull()
     expect(approveHeld({ kind: 'DISPUTE', dispute: { status: 'OPEN', own: true, canAnswer: false } } as never, state)).toBe('held.ownDispute')
   })
 

@@ -165,9 +165,10 @@ function hardChecksHeld(checklist: LotDetail['checklist']): { key: string; param
 }
 
 /** Why a decision is held (a message key, its params), or null when it may be taken. `me`: the viewer's user id. */
-export function decisionHeld(decision: LotDecision, detail: Pick<LotDetail, 'lot' | 'checklist'>, can: QualityCan, me: string | null): { key: string; params?: Record<string, string | number> } | null {
+export function decisionHeld(decision: LotDecision, detail: Pick<LotDetail, 'lot' | 'checklist' | 'alone'>, can: QualityCan, me: string | null): { key: string; params?: Record<string, string | number> } | null {
   const { lot, checklist } = detail
-  const receiver = me !== null && lot.receivedById === me
+  // Alone, they release what they took in themselves (lib/alone).
+  const receiver = me !== null && lot.receivedById === me && detail.alone !== 'MAY'
   switch (decision) {
     case 'release':
       if (!can.lotsRelease) return { key: 'held.release' }

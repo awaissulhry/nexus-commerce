@@ -68,10 +68,10 @@ export interface LotRecordActions {
  * needs); every banner in the ONE notice of the body column. Fetches nothing: LotRecord.tsx reads and writes; what is asked first comes in as
  * `asks` (what nobody wrote about the lot's leather yet), the thread as `thread` (the office's OfficeRecordThread docked, or a design case's).
  */
-export function LotRecordView({ model, actions, thread, asks }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode; asks?: ReactNode }) {
+export function LotRecordView({ model, actions, thread, asks, alone }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode; asks?: ReactNode; /** They took it in and nobody else may release it: what they may do about it (lib/alone). */ alone?: ReactNode }) {
   return (
     <LabMessages>
-      <Record model={model} actions={actions} thread={thread} asks={asks} />
+      <Record model={model} actions={actions} thread={thread} asks={asks} alone={alone} />
     </LabMessages>
   )
 }
@@ -125,7 +125,7 @@ function LotState({ model, onRetry }: { model: LotRecordModel; onRetry?: () => v
   )
 }
 
-function Record({ model, actions, thread, asks }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode; asks?: ReactNode }) {
+function Record({ model, actions, thread, asks, alone }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode; asks?: ReactNode; /** They took it in and nobody else may release it: what they may do about it (lib/alone). */ alone?: ReactNode }) {
   const t = useT('lab')
   const detail = model.detail.value
   const dialog = model.dialog ?? null
@@ -163,7 +163,7 @@ function Record({ model, actions, thread, asks }: { model: LotRecordModel; actio
   const docHeld = documentHeld(lot, model.can)
   const primary = primaryDecision(lot)
   const decisions = decisionsFor(lot)
-  const receiver = model.me !== null && lot.receivedById === model.me
+  const receiver = model.me !== null && lot.receivedById === model.me && detail.alone !== 'MAY'
   // A result may still be recorded (the Results tab's own button shows on the same rule).
   const takesResult = lot.crVi.required && lot.qualityStatus !== 'REJECTED' && lot.crVi.status !== 'FAIL'
   // B-TH-267: ONE primary by state — Record result while the Cr VI result is awaited, else the next decision.
@@ -276,7 +276,7 @@ function Record({ model, actions, thread, asks }: { model: LotRecordModel; actio
           )}
           <NoticeBanner notice={model.notice} namespace="lab" onDismiss={actions?.onDismissNotice} />
           {receiver && lot.qualityStatus === 'QUARANTINE' && !detail.onlyReleaser && <Banner tone="info" title={t('record.youReceived')} />}
-          {detail.onlyReleaser && (
+          {detail.onlyReleaser && !detail.alone && (
             <Banner
               tone="warning"
               title={t('record.onlyYou')}
@@ -288,10 +288,11 @@ function Record({ model, actions, thread, asks }: { model: LotRecordModel; actio
                 ) : undefined
               }
             >
-              {t('record.onlyYouBody')}
+              {t(detail.protects ? 'record.onlyYouProtects' : 'record.onlyYouBody')}
             </Banner>
           )}
         </RecordNotices>
+        {alone}
         {asks}
 
         {model.tab === 'release' ? (

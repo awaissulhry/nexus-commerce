@@ -130,6 +130,7 @@ export function quote(overrides: QuoteOverrides = {}): QuoteDetail {
         { reason: 'DISCOUNT_LIMIT', known: true, broken: false, message: '', lines: [] },
       ],
       requests: [],
+      alone: null,
     },
     issues: [
       { code: 'COST_ESTIMATE', severity: 'INFO', path: 'lines/0', message: '', lineId: LINES[0]!.id, size: null },
@@ -201,6 +202,7 @@ export function belowFloor(overrides: QuoteOverrides = {}): QuoteDetail {
         { reason: 'DISCOUNT_LIMIT', known: true, broken: false, message: '', lines: [] },
       ],
       requests: [],
+      alone: null,
     },
     issues: [{ code: 'APPROVAL_NEEDED', severity: 'INFO', path: 'approval', message: '', lineId: null, size: null }],
     canAskApproval: true,

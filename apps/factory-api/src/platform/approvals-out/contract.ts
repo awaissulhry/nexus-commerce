@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { HOLD_MANY } from '@nexus/factory-domain/approvals-out/hold'
 import { ANSWER_CHANNELS, APPROVAL_DECISIONS, APPROVAL_KINDS, APPROVAL_STATUSES } from '@nexus/factory-domain/approvals-out/kinds'
-import { APPROVAL_LIMITS, OVERRIDE_LIMITS } from '@nexus/factory-domain/approvals-out/rules'
+import { APPROVAL_LIMITS, HEARD_HOW, OVERRIDE_LIMITS } from '@nexus/factory-domain/approvals-out/rules'
 import { REVERSE_EFFECTS } from '@nexus/factory-domain/production-brand/override'
 import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
@@ -64,6 +64,8 @@ const officeRequestView = output({
     /** owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF the answer was recorded from (office only); null: none kept. `locked`: it
      *  shows prices and the reader sees none (B-CP-014): no name, it does not open. */
     evidence: output({ fileId: id(), name: z.string(), locked: z.boolean() }).nullable(),
+    /** Who at the customer gave it, on which day, and how (the office only); null: not written down. */
+    heard: output({ from: z.string(), on: z.string(), how: z.enum(HEARD_HOW) }).nullable(),
   }).nullable(),
   reversed: output({ at: instant(), byName: z.string().nullable(), reason: z.string().nullable() }).nullable(),
   override: output({ taskId: id(), act: z.enum(['DECIDE_FOR', 'REVERSE']) }).nullable(),
@@ -77,6 +79,11 @@ const officeRequestView = output({
   products: z.array(output({ line: z.number().int(), name: z.string() })).nullable(),
   files: z.array(fileView),
   links: z.array(output({ id: id(), email: z.string().nullable(), expiresAt: instant(), used: z.boolean(), revoked: z.boolean(), lastUsedAt: instant().nullable() })),
+  /**
+   * The reader asked the customer, and nobody else could write its answer down (platform/approvals/alone): MAY, they do, with who gave it, when
+   * and how; SWITCH, they are the Owner and may switch that on; null: neither.
+   */
+  alone: z.enum(['MAY', 'SWITCH']).nullable(),
   /** B-PR-30a/30b: Decide for the customer, Reverse — for the reader (production.brand.override; never the person who asked). */
   may: output({ withdraw: z.boolean(), /** Its answer stands (or it is over) and the customer still opens its files: they can be taken back. */ takeFilesBack: z.boolean(), decideForParty: z.boolean(), reverse: z.boolean(), /** The design of an order: their answer that was taken back can count again. */ undoReverse: z.boolean() }),
   version: z.number().int(),
@@ -156,6 +163,8 @@ export const decideForPartyContract = defineContract({
     override: overrideField().optional(),
     /** owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF the answer is recorded from — a file added to this request, office only. Optional. */
     evidenceFileId: id().nullish(),
+    /** Who at the customer gave the answer, when and how: asked of who asked the customer and writes the answer down alone (may.alone). */
+    heard: input({ from: z.string().max(APPROVAL_LIMITS.typedName + 50), on: z.iso.date(), how: z.enum(HEARD_HOW) }).optional(),
   }),
   response: { 200: output({ request: officeRequestView, override: overrideOutcome }) },
 })

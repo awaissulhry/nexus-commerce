@@ -161,10 +161,10 @@ const dayText = (at: Date): string => at.toISOString().slice(0, 16).replace('T',
  * a CONFIRMED review never changes, never back to WAITING, nobody confirms measures they took themselves (Owner answer Q3),
  * never before the rider was measured or the revision was sent; and here: only the rider's newest revision is reviewed.
  */
-export function reviewRefusal(facts: ReviewFacts, decision: ReviewDecision, actorId: string, now: Date): string | null {
+export function reviewRefusal(facts: ReviewFacts, decision: ReviewDecision, actorId: string, now: Date, /** Nobody else could confirm them (approvals/alone, door MEASURES). */ alone = false): string | null {
   if (facts.status === 'CONFIRMED') return `Version ${facts.revision} is confirmed: its review does not change (a change is a new version).`
   if (facts.revision !== facts.latestRevision) return `Version ${facts.revision} is not the newest (version ${facts.latestRevision} is): review the newest.`
-  if (decision === 'CONFIRM' && facts.measuredByUserId !== null && facts.measuredByUserId === actorId) return 'You measured this version: someone else confirms it (nobody confirms their own measures).'
+  if (!alone && decision === 'CONFIRM' && facts.measuredByUserId !== null && facts.measuredByUserId === actorId) return 'You measured this version: someone else confirms it (nobody confirms their own measures).'
   if (now.getTime() < facts.takenAt.getTime()) return `This version was measured at ${dayText(facts.takenAt)} UTC: it is reviewed after that.`
   if (facts.submittedAt !== null && now.getTime() < facts.submittedAt.getTime()) return `This version is sent at ${dayText(facts.submittedAt)} UTC: it is reviewed once it has been sent.`
   if (facts.reviewedAt !== null && now.getTime() < facts.reviewedAt.getTime()) return 'This version is reviewed again no earlier than its last review.'

@@ -61,6 +61,11 @@ export const amendmentsView = output({
   waiting: z.number().int(),
   words: output({ locked: z.string(), waiting: z.string() }),
   may: output({ request: z.boolean(), sign: z.boolean() }),
+  /**
+   * The reader's own correction waits, and nobody else could sign it (platform/approvals/alone): MAY, they do; SWITCH, the Owner may switch that on;
+   * PROTECTS, a second person is needed all the same. Null: somebody else can, or nothing of theirs waits.
+   */
+  alone: z.enum(['MAY', 'SWITCH', 'PROTECTS']).nullable(),
 })
 
 const inspectionParams = input({ inspectionId: id() })

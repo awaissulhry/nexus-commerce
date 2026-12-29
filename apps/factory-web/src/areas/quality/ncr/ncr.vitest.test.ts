@@ -292,7 +292,9 @@ describe('ncr: words from the facts, never the API English', () => {
   it('four eyes: the decider never approves; another person may', () => {
     const owner = ncrCan(templateOf('owner')!.permissions)
     const waiting = RECORD.decisions[1]!
-    expect(say(decisionHeld(waiting, RECORD, owner, waiting.decidedById!).approve)).toBe('You decided this: another person approves it (four eyes).')
+    // The server says who may: never who decided it, but one who is alone in a company that switched that on.
+    expect(say(decisionHeld({ ...waiting, mayApprove: false }, RECORD, owner, waiting.decidedById!).approve)).toBe('You decided this: another person approves it (four eyes).')
+    expect(decisionHeld({ ...waiting, mayApprove: true }, RECORD, owner, waiting.decidedById!).approve).toBeNull()
     expect(decisionHeld(waiting, RECORD, owner, 'someone-else').approve).toBeNull()
     expect(say(decisionHeld(waiting, RECORD, owner, 'someone-else').carryOut)).toBe("This decision waits for another person's approval first.")
     expect(say(decisionHeld(waiting, RECORD, ncrCan(templateOf('sales')!.permissions), 'x').approve)).toContain('Your role does not approve NCR decisions')

@@ -213,6 +213,8 @@ export const receiptSchema = z.object({
   ddtPhotos: z.array(z.object({ id: z.string(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number(), status: z.string(), createdAt: z.string() })).default([]),
   /** B-W2a-31 (SCM-118): its discrepancies — every one, not closed yet, not reported yet. */
   discrepancies: z.object({ count: z.number(), open: z.number(), unsent: z.number() }).default({ count: 0, open: 0, unsent: 0 }),
+  /** Lots the reader took in that wait for a release while nobody else may give it. `alone`: MAY, they do; SWITCH, the Owner may switch that on (lib/alone); null: a second person does. */
+  ownLots: z.object({ alone: z.enum(['MAY', 'SWITCH']).nullable(), lots: z.array(z.object({ id: z.string(), code: z.string(), protects: z.boolean() })) }).nullish(),
   reversal: z.object({ possible: z.boolean(), location: z.string().nullable(), blockers: z.array(blockerSchema) }).nullable(),
   value,
 })

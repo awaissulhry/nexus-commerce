@@ -2,7 +2,7 @@ import { APPROVAL_DECISIONS, isAnswered, KIND_RULES, type ApprovalDecision, type
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-a39a48 (BLOCKS A48)
-import type { DecideForAnswer, DecideForBody, DesignMade, OverrideRequest, ReverseAnswer } from './api'
+import type { DecideForAnswer, DecideForBody, DesignMade, Heard, OverrideRequest, ReverseAnswer } from './api'
 import { approvalsOpenHref } from '../../../lib/approvals/open-kind' // FR-6 (R2 #11)
 
 /**
@@ -94,7 +94,7 @@ function moneyHeldOf(request: Pick<OverrideRequest, 'moneyHeld'>): Phrase | null
 }
 
 /** Why the act is held, in our words (null: it may go): the right first, then the request's own state, then the reader's scope. */
-export function overrideHeld(request: Pick<OverrideRequest, 'kind' | 'status' | 'reversed' | 'override' | 'may' | 'moneyHeld'>, act: OverrideAct, context: HeldContext): Phrase | null {
+export function overrideHeld(request: Pick<OverrideRequest, 'kind' | 'status' | 'reversed' | 'override' | 'may' | 'moneyHeld' | 'alone'>, act: OverrideAct, context: HeldContext): Phrase | null {
   if (!context.can) return { key: 'held.noRight' }
   // owr-ov-a39a48 (BLOCKS A48): a concession or a signature is never decided for them; no own-word answer is reversed.
   if (isNeverDecided(request.kind)) return { key: 'held.ownWord', params: { kind: KIND_RULES[request.kind].name[context.locale] } }
@@ -104,8 +104,9 @@ export function overrideHeld(request: Pick<OverrideRequest, 'kind' | 'status' | 
     if (request.status !== 'OPEN') return { key: isAnswered(request.status) ? 'held.answered' : 'held.notOpen' }
     const money = moneyHeldOf(request)
     if (money) return money
-    // Never the person who asked the customer (Owner answer 11-10 Q3), or a right that does not reach this customer.
-    if (!request.may.decideForParty) return { key: 'held.notYours' }
+    // Never the person who asked the customer (Owner answer 11-10 Q3), or a right that does not reach this customer. The Owner who is alone
+    // opens the window all the same: there they switch on that they may.
+    if (!request.may.decideForParty && request.alone !== 'SWITCH') return { key: 'held.notYours' }
   } else {
     if (request.reversed !== null) return { key: 'held.reversed' }
     if (!isAnswered(request.status)) return { key: 'held.notAnswered' }
@@ -129,7 +130,7 @@ export function pickRequest<R extends Pick<OverrideRequest, 'status' | 'reversed
 // ---- what the part says about the request ---------------------------------------------------------------------------------------
 
 export type OverrideFact =
-  | { readonly kind: 'decidedFor'; readonly name: string | null; /** Null: not for this person to read. */ readonly reason: string | null; /* owr-buildc-ns9f: the customer's mail or PDF kept with it */ readonly evidence: { readonly fileId: string; readonly name: string; readonly locked: boolean } | null }
+  | { readonly kind: 'decidedFor'; readonly name: string | null; /** Null: not for this person to read. */ readonly reason: string | null; /** Who at the customer said it, when and how. */ readonly heard: Heard | null; /* owr-buildc-ns9f: the customer's mail or PDF kept with it */ readonly evidence: { readonly fileId: string; readonly name: string; readonly locked: boolean } | null }
   | { readonly kind: 'reversed'; readonly name: string | null; readonly at: string; readonly reason: string | null }
   | { readonly kind: 'pending'; readonly act: 'DECIDE_FOR' | 'REVERSE'; readonly taskId: string }
 
@@ -138,7 +139,7 @@ export function factsOf(request: Pick<OverrideRequest, 'decidedForParty' | 'reve
   const facts: OverrideFact[] = []
   if (request.decidedForParty) {
     const evidence = request.decidedForParty.evidence ?? null // owr-buildc-ns9f
-    facts.push({ kind: 'decidedFor', name: request.decidedForParty.byName, reason: request.decidedForParty.reason, evidence: evidence ? { fileId: evidence.fileId, name: evidence.name, locked: evidence.locked === true } : null })
+    facts.push({ kind: 'decidedFor', name: request.decidedForParty.byName, reason: request.decidedForParty.reason, heard: request.decidedForParty.heard ?? null, evidence: evidence ? { fileId: evidence.fileId, name: evidence.name, locked: evidence.locked === true } : null })
   }
   if (request.reversed) facts.push({ kind: 'reversed', name: request.reversed.byName, at: request.reversed.at, reason: request.reversed.reason })
   if (request.override) facts.push({ kind: 'pending', act: request.override.act, taskId: request.override.taskId })
@@ -170,21 +171,30 @@ export interface DecideDraft {
   readonly reason: string
   /** The office person's typed name (prefilled with their own). */
   readonly typedName: string
+  /** Who at the customer gave the answer, on which day, and how: only where they asked it themselves and are alone. */
+  readonly heard: { readonly from: string; readonly on: string; readonly how: Heard['how'] | null }
 }
 
-export type DecideField = 'decision' | 'answer' | 'reason' | 'typedName'
+export type DecideField = 'decision' | 'answer' | 'reason' | 'typedName' | 'heard.from' | 'heard.on' | 'heard.how'
 
-export const emptyDecideDraft = (typedName: string): DecideDraft => ({ decision: null, answer: '', reason: '', typedName })
+export const emptyDecideDraft = (typedName: string, today = ''): DecideDraft => ({ decision: null, answer: '', reason: '', typedName, heard: { from: '', on: today, how: null } })
 
 /** The decisions the kind allows (approve with changes only where it may). */
 export const decisionsFor = (kind: ApprovalKind): ApprovalDecision[] => APPROVAL_DECISIONS.filter((decision) => decision !== 'APPROVED_WITH_CHANGES' || KIND_RULES[kind].withChanges)
 
 /** Why "Decide for <customer>" is held in the dialog (null: it may be sent) — the API's own checks, said first. */
-export function decideDraftHeld(kind: ApprovalKind, draft: DecideDraft): Phrase | null {
+export function decideDraftHeld(kind: ApprovalKind, draft: DecideDraft, alone: { readonly says: 'MAY' | 'SWITCH'; readonly today: string } | null = null): Phrase | null {
+  if (alone?.says === 'SWITCH') return { key: 'decide.held.switchFirst' }
   if (!draft.decision || !decisionsFor(kind).includes(draft.decision)) return { key: 'decide.held.pick' }
   const answer = draft.answer.trim()
   if (draft.decision !== 'APPROVED' && answer === '') return { key: draft.decision === 'REFUSED' ? 'decide.held.why' : 'decide.held.changes' }
   if (answer.length > OVERRIDE_LIMITS.answer) return { key: 'decide.held.answerLong', params: { max: OVERRIDE_LIMITS.answer } }
+  if (alone) {
+    if (draft.heard.how === null) return { key: 'decide.held.heardHow' }
+    if (draft.heard.from.trim().length < OVERRIDE_LIMITS.typedNameMin) return { key: 'decide.held.heardFrom' }
+    if (draft.heard.on === '') return { key: 'decide.held.heardOn' }
+    if (draft.heard.on > alone.today) return { key: 'decide.held.heardLater' }
+  }
   const reason = reasonHeld(draft.reason)
   if (reason) return reason
   const name = draft.typedName.trim()
@@ -205,7 +215,7 @@ export function reasonHeld(reason: string): Phrase | null {
  * The body of POST …/decide-for-party from the draft (a plain approval sends no words). owr-ov-a39a48 (BLOCKS A48): sent again from
  * the override kit's window with `override` (OWN_WORD and the reason kept in the history).
  */
-export function decideBodyOf(request: Pick<OverrideRequest, 'version'>, draft: DecideDraft & { readonly decision: ApprovalDecision }, override: OverrideInput | null = null, evidenceFileId: string | null = null): DecideForBody {
+export function decideBodyOf(request: Pick<OverrideRequest, 'version'>, draft: Omit<DecideDraft, 'heard'> & Partial<Pick<DecideDraft, 'heard'>> & { readonly decision: ApprovalDecision }, override: OverrideInput | null = null, evidenceFileId: string | null = null, /** Their own ask, written down alone: with who gave the answer. */ alone = false): DecideForBody {
   const answer = draft.answer.trim()
   return {
     version: request.version,
@@ -215,6 +225,7 @@ export function decideBodyOf(request: Pick<OverrideRequest, 'version'>, draft: D
     reason: draft.reason.trim(),
     ...(override ? { override } : {}),
     ...(evidenceFileId ? { evidenceFileId } : {}), // owr-buildc-ns9f
+    ...(alone && draft.heard && draft.heard.how !== null ? { heard: { from: draft.heard.from.trim(), on: draft.heard.on, how: draft.heard.how } } : {}),
   }
 }
 
@@ -255,7 +266,7 @@ export interface OverrideProblem {
   readonly reload: boolean
 }
 
-const FIELD_OF_PATH: Readonly<Record<string, DecideField>> = { 'body/decision': 'decision', 'body/answer': 'answer', 'body/reason': 'reason', 'body/typedName': 'typedName' }
+const FIELD_OF_PATH: Readonly<Record<string, DecideField>> = { 'body/decision': 'decision', 'body/answer': 'answer', 'body/reason': 'reason', 'body/typedName': 'typedName', 'body/heard': 'heard.how', 'body/heard/from': 'heard.from', 'body/heard/on': 'heard.on' }
 
 /** A refused act in our words: its code first, then the kind of the answer (another customer's id reads as gone, neutral). */
 export function overrideProblem(error: unknown): OverrideProblem {
@@ -326,3 +337,6 @@ export const outcomeOfReverse = (answer: Pick<ReverseAnswer, 'override' | 'effec
 
 /** The outcome's title key: done, or asked of a second person. */
 export const outcomeKey = (outcome: Pick<OverrideOutcome, 'act' | 'secondPerson'>): string => (outcome.secondPerson ? 'done.secondPerson' : outcome.act === 'decide' ? 'done.decided' : 'done.reversed')
+
+/** The ready words of the reason, by how they answered; the person's own words are never written over. */
+export const readyReason = (now: string, ready: readonly string[], next: string): string => (now.trim() === '' || ready.includes(now) ? next : now)

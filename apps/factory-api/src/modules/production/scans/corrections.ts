@@ -26,6 +26,7 @@ import { recordGuardsInCommand } from './hooks/guards'
 import { requestView, scanEvent, scanView } from './scans'
 import { workOrderWhere } from '../work-orders/scope' // B-PR-04a
 import { lockBundleScans, readBundleScans, readHeader, readOperations, readScan, readStations, scanWorkOrderLock, workerNames, workerUsers, type OperationRow, type Reader, type ScanRow } from './store'
+import { aloneAtSite } from '../../../platform/approvals/alone'
 
 /**
  * The decisions on the floor's correction requests (B-W1-42; MES-096; design floor.operation "correction": W1 approval in
@@ -142,6 +143,12 @@ const isInvolved = (involved: ReadonlySet<string> | undefined, ids: readonly str
 const decidesOwn = (request: CorrectionRequest, decider: Decider): Promise<boolean> => decider.read(async (db) => isInvolved((await involvedIn(db, [request])).get(request.id), decider.ids))
 
 /**
+ * Who is alone in a company that switched that on decides their own (platform/approvals/alone, door CORRECTIONS): nobody else holds the office's
+ * right, and nobody a team leader's. The database asks the same when the decision is written.
+ */
+const decidesAlone = (db: Reader, siteId: string, personId: string): Promise<boolean> => aloneAtSite(db, { siteId, personId, door: 'CORRECTIONS' }, [PRODUCTION_SCAN_CORRECT, 'floor.lead'])
+
+/**
  * A count corrected while the basket's final check stands: the check, and its release, speaks of the garments as they were counted. A new
  * count up to the quality step, or after it more scrap or rework or fewer good garments, waits until the release is taken back (or the
  * basket sent back).
@@ -206,7 +213,9 @@ interface Approved {
  */
 async function approveRequest<Answer>(caller: CommandCaller, named: CorrectionRequest, input: { readonly note?: string | undefined; readonly version?: number | undefined; readonly override?: OverrideInput | undefined }, decider: Decider, options: DecisionOptions, answer: (approved: Approved) => Answer): Promise<Answer> {
   const note = input.note?.trim() || null
-  const own = await decidesOwn(named, decider)
+  const mine = await decidesOwn(named, decider)
+  const alone = mine && (await decider.read((db) => decidesAlone(db, named.siteId, decider.actorId)))
+  const own = mine && !alone
   if (options.stepUp && named.status === 'PENDING') {
     const early = await caller.withClient(async (db) => {
       const bundle = await readBundle(db, named.bundleId)
@@ -267,8 +276,8 @@ async function approveRequest<Answer>(caller: CommandCaller, named: CorrectionRe
     await decideCorrectionRequest(tools, request, after)
     const row = (await readScan(tx, id))!
     const operation = operations.find((entry) => entry.id === request.workOrderOperationId)!
-    tools.audit({ action: 'production.approveScanCorrection', recordType: 'OperationScan', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, before: { scanId: target!.id, goodQuantity: target!.goodQuantity, scrapQuantity: target!.scrapQuantity, reworkQuantity: target!.reworkQuantity }, after: { correctsId: target!.id, requestId: request.id, goodQuantity: row.goodQuantity, scrapQuantity: row.scrapQuantity, reworkQuantity: row.reworkQuantity, decidedOn: decider.on }, reason: request.reason })
-    tools.audit({ action: 'production.approveScanCorrection', recordType: 'WorkOrder', recordId: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { scanId: id, correctsId: target!.id, requestId: request.id, decidedOn: decider.on }, reason: request.reason })
+    tools.audit({ action: 'production.approveScanCorrection', recordType: 'OperationScan', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, before: { scanId: target!.id, goodQuantity: target!.goodQuantity, scrapQuantity: target!.scrapQuantity, reworkQuantity: target!.reworkQuantity }, after: { correctsId: target!.id, requestId: request.id, goodQuantity: row.goodQuantity, scrapQuantity: row.scrapQuantity, reworkQuantity: row.reworkQuantity, ...(alone ? { alone: true } : {}), decidedOn: decider.on }, reason: request.reason })
+    tools.audit({ action: 'production.approveScanCorrection', recordType: 'WorkOrder', recordId: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { scanId: id, correctsId: target!.id, requestId: request.id, ...(alone ? { alone: true } : {}), decidedOn: decider.on }, reason: request.reason })
     // owr-s5-ov-c3 (C38): WARN findings — the correction counts, the team leaders are told (as a report: guards' flagged record).
     if (guards && guards.flagged.length > 0) recordGuardsInCommand(tools, { cap: guards.cap, flagged: guards.flagged, overridden: [], override: null, traced: [], garments: 0 }, { scan: row, workOrder, bundleId: request.bundleId, operation })
     tools.emit(scanEvent(workOrder, row, operation.seq, decider.on))
@@ -280,7 +289,9 @@ async function approveRequest<Answer>(caller: CommandCaller, named: CorrectionRe
 
 async function refuseRequest<Answer>(caller: CommandCaller, named: CorrectionRequest, input: { readonly note: string; readonly version?: number | undefined }, decider: Decider, options: DecisionOptions, answer: (request: CorrectionRequest) => Answer): Promise<Answer> {
   const { note } = input
-  const own = await decidesOwn(named, decider)
+  const mine = await decidesOwn(named, decider)
+  const alone = mine && (await decider.read((db) => decidesAlone(db, named.siteId, decider.actorId)))
+  const own = mine && !alone
   if (options.stepUp && named.status === 'PENDING') {
     if (own) refuse(selfApprovalRefusal())
     options.stepUp()
@@ -294,7 +305,7 @@ async function refuseRequest<Answer>(caller: CommandCaller, named: CorrectionReq
     const workOrder = (await readHeader(tools.tx, request.workOrderId))!
     const after: CorrectionRequest = { ...request, status: 'REFUSED', decidedById: decider.actorId, decidedAt: toUtcIso(tools.now), decisionNote: note, version: request.version + 1 }
     await decideCorrectionRequest(tools, request, after)
-    tools.audit({ action: 'production.refuseScanCorrection', recordType: 'WorkOrder', recordId: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { requestId: request.id, scanId: request.scanId, decidedOn: decider.on }, reason: note })
+    tools.audit({ action: 'production.refuseScanCorrection', recordType: 'WorkOrder', recordId: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { requestId: request.id, scanId: request.scanId, ...(alone ? { alone: true } : {}), decidedOn: decider.on }, reason: note })
     tools.emit({ type: 'production.scan_correction_decided', subject: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, payload: { workOrderId: workOrder.id, number: workOrder.number, requestId: request.id, scanId: request.scanId, decision: 'REFUSED', correctionScanId: null } })
     return answer(after)
   })
@@ -377,9 +388,12 @@ export async function correctionOf(caller: CommandCaller, requestId: string) {
     const names = await workerNames(db, who.lookup([request.askedById, scan?.workerId]))
     const stations = await readStations(db, [request.stationId, scan?.stationId ?? null])
     const station = (id: string | null) => (id && stations.get(id) ? { id, code: stations.get(id)!.code, name: stations.get(id)!.name } : null)
+    // About the reader alone: they took the scan or asked, so another person decides it (or they, while they are alone).
+    const reader = officeOf(caller).actorId
     return {
       request: {
         ...row!,
+        own: isInvolved((await involvedIn(db, [request])).get(request.id), [reader]),
         askedBy: who.person(request.askedById, names),
         askedByHidden: who.hidden(request.askedById),
         askedAt: station(request.stationId),
@@ -411,6 +425,9 @@ async function floorRows(db: Reader, requests: readonly CorrectionRequest[], ids
   }
   const lines = new Map((await db.line.findMany({ where: { id: { in: unique(requests.map(lineIdOf)) } }, select: { id: true, code: true } })).map((row) => [row.id, row]))
   const involved = await involvedIn(db, requests)
+  // Alone, their own waits for nobody else.
+  const sites = new Map<string, boolean>()
+  for (const siteId of unique(requests.filter((request) => isInvolved(involved.get(request.id), ids)).map((request) => request.siteId))) sites.set(siteId, ids[0] !== undefined && (await decidesAlone(db, siteId, ids[0])))
   return requests.map((request) => {
     const scan = scans.get(request.scanId)
     const place = placeOf(request)
@@ -428,7 +445,7 @@ async function floorRows(db: Reader, requests: readonly CorrectionRequest[], ids
       line: line ? { id: line.id, code: line.code } : null,
       recorded: { good: scan?.goodQuantity ?? 0, scrap: scan?.scrapQuantity ?? 0, rework: scan?.reworkQuantity ?? 0, at: toUtcIso(scan?.serverTime ?? new Date(request.serverTime)) },
       asked: { good: request.goodQuantity, scrap: request.scrapQuantity, rework: request.reworkQuantity },
-      own: isInvolved(involved.get(request.id), ids),
+      own: isInvolved(involved.get(request.id), ids) && sites.get(request.siteId) !== true,
     }
   })
 }

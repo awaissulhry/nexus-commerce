@@ -636,6 +636,8 @@
     "notCalled": "Not yet",
     "waitingYes": "A second approval waits in Today › Approvals (due {date}).",
     "nextCall": "Next: someone other than who proposed it calls the supplier on a number we had before the change.",
+    "nextCallYou": "Next: you call the supplier on a number we had before the change.",
+    "nextCheckYou": "Next: you check it once more; payments use it only then.",
     "nextCheck": "Next: a second person checks it; payments use it only then.",
     "pill": {
       "WAITING_CALL_BACK": "Waiting call-back check",

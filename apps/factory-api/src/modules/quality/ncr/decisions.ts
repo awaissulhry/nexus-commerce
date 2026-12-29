@@ -15,7 +15,7 @@ import { createClaimInCommand, resolveClaim } from '../../purchasing/claims/clai
 import { lotCostOf } from '../../purchasing/claims/store'
 import { postDispositionInCommand, type DispositionStockLine } from '../defects/stock'
 import { answerOf, assertOpen, contextOf, lockNcrRow, may, refuse, visibleNcr } from './ncr'
-import { CODE_COLUMNS, DECISION_COLUMNS, readDecisions, type CodeRow, type DecisionRow, type NcrRow } from './store'
+import { approvesAlone, CODE_COLUMNS, DECISION_COLUMNS, readDecisions, type CodeRow, type DecisionRow, type NcrRow } from './store'
 import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
@@ -199,13 +199,15 @@ export async function approveDecision(caller: CommandCaller, ncrId: string, deci
     const { tx, now } = tools
     const ncr = await lockNcrRow(tools, ncrId)
     const decision = await decisionAt(tools, ncrId, decisionId, body.version)
-    const problem = approveProblem({ stage: ncr.stage as NcrStage, approvalRequired: decision.approvalRequired, approved: decision.approvedAt !== null, done: decision.doneAt !== null, decidedById: decision.decidedById, approverId: context.actorId })
+    const editors = await editorsOf(tools, decisionId)
+    const alone = (decision.decidedById === context.actorId || editors.includes(context.actorId)) && (await approvesAlone(tx, ncr, context.actorId))
+    const problem = approveProblem({ stage: ncr.stage as NcrStage, approvalRequired: decision.approvalRequired, approved: decision.approvedAt !== null, done: decision.doneAt !== null, decidedById: decision.decidedById, approverId: context.actorId, alone })
     if (problem) throw new ConflictError(problem, !decision.approvalRequired ? 'Questa decisione non ha bisogno di un’approvazione.' : decision.approvedAt !== null ? 'Questa decisione è già approvata.' : decision.decidedById === context.actorId ? 'Hai deciso tu: la approva un’altra persona.' : 'Le decisioni si approvano finché la NC è aperta o contenuta.')
-    const edited = decisionEditorRefusal({ seq: decision.seq, editorIds: await editorsOf(tools, decisionId), approverId: context.actorId })
+    const edited = alone ? null : decisionEditorRefusal({ seq: decision.seq, editorIds: editors, approverId: context.actorId })
     if (edited) throw new DecisionRefusedError(edited)
     const code = await codeOf(tools, decision.dispositionCodeId)
     const after = await tx.ncrDispositionLine.update({ where: { id: decisionId }, data: { approvedAt: now, approvedById: context.actorId, version: { increment: 1 }, updatedAt: now }, select: DECISION_COLUMNS })
-    tools.audit({ action: 'quality.approveNcrDecision', recordType: 'NcrDispositionLine', recordId: decisionId, ...scopeOf(ncr), before: { approvedAt: null }, after: { approvedAt: now, approvedById: context.actorId }, ...(body.note?.trim() ? { reason: body.note.trim() } : {}) })
+    tools.audit({ action: 'quality.approveNcrDecision', recordType: 'NcrDispositionLine', recordId: decisionId, ...scopeOf(ncr), before: { approvedAt: null }, after: { approvedAt: now, approvedById: context.actorId, ...(alone ? { alone: true } : {}) }, ...(body.note?.trim() ? { reason: body.note.trim() } : {}) })
     emit(tools, ncr, after, code, 'APPROVED')
     return answerOf(tools, ncrId)
   })

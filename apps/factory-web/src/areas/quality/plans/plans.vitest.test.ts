@@ -166,7 +166,11 @@ describe('who may do what, said from facts', () => {
   const can = plansCan(ALL.owner)
   it('approve: the author and an editor are held, a second person may; a draft with problems is held', () => {
     expect(approveHeld(RECORD, 'someone-else', can, false)).toBeNull()
-    expect(approveHeld(RECORD, MARTA.id, can, false)?.key).toBe('approve.author')
+    // Who wrote it: the server says no, and yes only while nobody else could.
+    const own = { ...RECORD, may: { ...RECORD.may, approve: false, approveHeld: 'You wrote version 2' } }
+    const alone = { ...RECORD, may: { ...RECORD.may, approve: true, approveHeld: null } }
+    expect(approveHeld(own, MARTA.id, can, false)?.key).toBe('approve.author')
+    expect(approveHeld(alone, MARTA.id, can, false)).toBeNull()
     expect(approveHeld({ ...RECORD, may: { ...RECORD.may, approve: false, approveHeld: 'You changed version 2' } }, 'someone-else', can, false)?.key).toBe('approve.editor')
     expect(approveHeld(RECORD, 'someone-else', plansCan(['quality.plans.view']), false)?.key).toBe('approve.noRight')
     expect(approveHeld({ ...RECORD, current: { ...RECORD.current, problems: [{ path: 'checks', message: 'x' }] } }, 'someone-else', can, false)?.key).toBe('approve.notReady')
@@ -175,7 +179,10 @@ describe('who may do what, said from facts', () => {
 
   it('the band: approve for a second person, submit for the author, start a version when none is drafted', () => {
     expect(bandPrimary(RECORD, 'someone-else', can)).toBe('approve')
-    expect(bandPrimary({ ...RECORD, current: { ...RECORD.current, submitted: null } }, MARTA.id, can)).toBe('submit')
+    const unsent = (may: Partial<typeof RECORD.may>) => ({ ...RECORD, current: { ...RECORD.current, submitted: null }, may: { ...RECORD.may, ...may } })
+    expect(bandPrimary(unsent({ approve: false, approveHeld: 'You wrote version 2' }), MARTA.id, can)).toBe('submit')
+    // Alone they ask nobody: one press less.
+    expect(bandPrimary(unsent({ approve: true, approveHeld: null }), MARTA.id, can)).toBe('approve')
     expect(bandPrimary(RECORD_APPROVED, MARTA.id, can)).toBe('newVersion')
     expect(bandPrimary(RECORD_APPROVED, MARTA.id, plansCan(['quality.plans.view']))).toBeNull()
   })

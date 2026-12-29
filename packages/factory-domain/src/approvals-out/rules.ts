@@ -325,10 +325,29 @@ export interface DecideForDraft extends Omit<AnswerDraft, 'kind' | 'markup'> {
   readonly reason: string | null | undefined
 }
 
+/** How the customer gave an answer that the office writes down. */
+export const HEARD_HOW = ['PHONE', 'MAIL', 'IN_PERSON'] as const
+export type HeardHow = (typeof HEARD_HOW)[number]
+/** Who at the customer gave the answer, on which day, and how. */
+export interface Heard {
+  readonly from: string
+  readonly on: string
+  readonly how: HeardHow
+}
+/** What is wrong with it, where. `needed`: who asked writes the answer down alone; then it is never left out. */
+export function heardProblems(heard: Heard | null | undefined, needed: boolean, today: string): Issue[] {
+  if (!heard) return needed ? [{ path: 'body/heard', ...inWords('You asked for this yourself: write who at the customer answered, when and how.', 'L’hai chiesto tu: scrivi chi ha risposto dal cliente, quando e come.') }] : []
+  const issues: Issue[] = []
+  const from = heard.from.trim()
+  if (from.length < APPROVAL_LIMITS.typedNameMin || from.length > APPROVAL_LIMITS.typedName) issues.push({ path: 'body/heard/from', ...inWords('Write the name of who answered.', 'Scrivi il nome di chi ha risposto.') })
+  if (heard.on > today) issues.push({ path: 'body/heard/on', ...inWords('This day has not come yet.', 'Questo giorno non è ancora arrivato.') })
+  return issues
+}
+
 /** The problems of deciding a request for its party (the request as read, the office person deciding), in words. */
-export function decideForPartyProblems(request: { readonly kind: ApprovalKind; readonly status: ApprovalStatus; readonly askedById: string | null }, draft: DecideForDraft, deciderId: string): Issue[] {
+export function decideForPartyProblems(request: { readonly kind: ApprovalKind; readonly status: ApprovalStatus; readonly askedById: string | null }, draft: DecideForDraft, deciderId: string, alone = false): Issue[] {
   // B-PR-30a: the request's own refusal first (its code: decideForRefusal), then the words of the decision.
-  const refused = decideForRefusal(request, deciderId)
+  const refused = decideForRefusal(request, deciderId, alone)
   if (refused) return [{ path: 'body', message: refused.message }]
   const issues = answerProblems({ kind: request.kind, decision: draft.decision, answer: draft.answer, typedName: draft.typedName })
   const reason = reasonIssue(draft.reason)
@@ -433,14 +452,15 @@ export interface OverrideRefusal {
 }
 
 /** Why this office person may not decide the request for its party now (null: they may). */
-export function decideForRefusal(request: { readonly kind: ApprovalKind; readonly status: ApprovalStatus; readonly askedById: string | null }, deciderId: string): OverrideRefusal | null {
+/** `alone`: who asked writes the answer down themselves, because nobody else in the company could (approvals/alone, door CUSTOMERS_YES); then with who gave it, when and how. */
+export function decideForRefusal(request: { readonly kind: ApprovalKind; readonly status: ApprovalStatus; readonly askedById: string | null }, deciderId: string, alone = false): OverrideRefusal | null {
   if (!mayDecideForParty(request.kind)) return { code: 'OWN_WORD', message: ownWordWords(request.kind) }
   if (request.status !== 'OPEN') {
     return isAnswered(request.status)
       ? { code: 'ANSWERED', ...inWords('This request is answered already: put the answer back instead.', 'Questa richiesta ha già una risposta: rimettila indietro.') }
       : { code: 'NOT_OPEN', ...inWords(`This request is ${request.status.toLowerCase()}: only an open request is decided.`, 'Questa richiesta non è più aperta: si decide solo una richiesta aperta.') }
   }
-  if (request.askedById !== null && request.askedById === deciderId) return { code: 'OWN_ASK', ...inWords('You asked for this approval: someone else decides it for the customer.', 'L’hai chiesta tu: per il cliente decide un’altra persona.') }
+  if (request.askedById !== null && request.askedById === deciderId && !alone) return { code: 'OWN_ASK', ...inWords('You asked for this approval: someone else decides it for the customer.', 'L’hai chiesta tu: per il cliente decide un’altra persona.') }
   return null
 }
 

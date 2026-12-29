@@ -108,6 +108,8 @@ export const countRecordView = countView.extend({
     /** Why the caller cannot approve, or null. */
     held: z.enum(['NOT_SUBMITTED', 'NO_RIGHT', 'OWN_VARIANCE']).nullable(),
     heldReason: z.string().nullable(),
+    /** They counted it, and nobody else could approve it: MAY, the yes is theirs; SWITCH, the Owner may switch that on. */
+    alone: z.enum(['MAY', 'SWITCH']).nullable(),
     /** B-W2b-299 (SCM-229): the yes asked in Approvals (kind COUNT_VARIANCE), when an approval rule asked one. */
     request: output({ taskId: id(), status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'STALE']) }).nullable(),
   }),

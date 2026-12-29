@@ -735,7 +735,8 @@
     "do": "Approve version {number}",
     "retiresNote": "Version {number}, in force now, is retired in the same step.",
     "firstNote": "No version is in force yet: this one becomes it.",
-    "code": "Approving is an e-signature: it asks a fresh code from your authenticator app."
+    "code": "Approving is an e-signature: it asks a fresh code from your authenticator app.",
+    "ruleAlone": "You wrote it, and nobody else here could approve it: this yes is yours."
   },
   "retire": {
     "title": "Retire version {number}",

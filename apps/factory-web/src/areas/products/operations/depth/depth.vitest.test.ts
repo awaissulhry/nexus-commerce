@@ -72,7 +72,7 @@ describe('Propose SMV change', () => {
     expect(proposeHeld({ ...next, replace: true }, waiting, false)).toBeNull()
     expect(proposeBodyOf({ ...next, replace: true }, waiting)).toMatchObject({ basicMinutes: '6', delayPct: '1', replaces: VERSIONS[0]!.id, effectiveFrom: '2026-11-12', source: 'TIME_STUDY' })
     expect(proposeBodyOf(next, view)).not.toHaveProperty('replaces')
-    expect(proposeHeld(next, { ...view, may: { propose: false, decide: false } }, false)).toBe('propose.held.noRight')
+    expect(proposeHeld(next, { ...view, may: { propose: false, decide: false, decideOwn: false } }, false)).toBe('propose.held.noRight')
     expect(proposeHeld(next, { ...view, operation: { ...view.operation, status: 'ARCHIVED' } }, false)).toBe('propose.held.archived')
     expect(proposeHeld(next, view, true)).toBe('held.busy')
   })
@@ -91,7 +91,9 @@ describe('the Minutes tab', () => {
     const pending = VERSIONS[0]!
     expect(decideHeld(pending, view, READER_ID)).toBeNull()
     expect(decideHeld(pending, view, pending.proposedBy.id)).toBe('decide.held.own')
-    expect(decideHeld(pending, { may: { propose: true, decide: false } }, READER_ID)).toBe('decide.held.noRight')
+    // Alone in a company that switched it on, their own is theirs to decide.
+    expect(decideHeld(pending, { may: { ...view.may, decideOwn: true } }, pending.proposedBy.id)).toBeNull()
+    expect(decideHeld(pending, { may: { propose: true, decide: false, decideOwn: false } }, READER_ID)).toBe('decide.held.noRight')
     expect(decideHeld(VERSIONS[2]!, view, READER_ID)).toBe('decide.held.notWaiting')
     expect(waitingSelectHeld(WAITING[0]!, READER_ID)).toBeNull()
     expect(waitingSelectHeld(WAITING[1]!, READER_ID)).toBe('decide.held.own')

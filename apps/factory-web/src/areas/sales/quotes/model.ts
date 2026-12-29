@@ -609,7 +609,7 @@ export function firstBlock(issues: readonly QuoteIssue[]): NextStepView['held'] 
 export function decideHeld(quote: Pick<QuoteDetail, 'approval'>, me: string, can: Pick<QuoteAbilities, 'approve'>, grains: Grains): string | null {
   const request = pendingRequest(quote)
   if (!request) return 'decide.held.NOT_WAITING'
-  if (request.createdById === me) return 'decide.held.OWN_REQUEST'
+  if (request.createdById === me && quote.approval.alone !== 'MAY') return 'decide.held.OWN_REQUEST'
   if (!can.approve) return 'decide.held.NO_RIGHT'
   if (request.reasons.includes('MARGIN_FLOOR') && !grains.margin) return 'decide.held.NEEDS_MARGIN'
   if (request.yourCost) return 'decide.held.OWN_COST'

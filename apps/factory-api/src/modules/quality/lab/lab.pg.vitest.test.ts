@@ -17,6 +17,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addRole, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE } from '../../../platform/approvals/testing/alone'
 // ---- B-W2b-F53: this file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar)
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 
@@ -290,6 +291,22 @@ describe('a leather lot from quarantine to usable stock (PLAN §4.7 09b-cr6)', (
 // ---- four eyes, failures, holds, documents ------------------------------------------------------------------------------------------
 
 describe('who releases, and what is never released', () => {
+  it('who received a lot releases it while they are alone in a company that switched that on, and the history says so', async () => {
+    const { lotId } = await leatherLot()
+    await passed(lotId)
+    const [lot] = await admin<{ companyId: string }>('SELECT "companyId" FROM "Lot" WHERE id = $1', [lotId])
+    const world = await companyOfOne(admin, { tenantId: A.tenant, companyId: lot!.companyId, personId: receiverId })
+    try {
+      await world.switched(true)
+      const released = await release(lotId, 'receiver')
+      expect(released.statusCode, released.body).toBe(200)
+      expect(await world.lastSaidBy()).toBe(receiverId)
+      expect(await admin(`SELECT after->>'alone' AS alone FROM "AuditLog" WHERE "recordId" = $1 AND action = 'quality.lots.release'`, [lotId])).toEqual([{ alone: 'true' }])
+    } finally {
+      await world.back()
+    }
+  })
+
   it('the person who received the lot never releases it, even with the quality role (design W3 (A))', async () => {
     const { lotId } = await leatherLot()
     await passed(lotId)
@@ -298,6 +315,16 @@ describe('who releases, and what is never released', () => {
     expect(own.json().error.issues).toMatchObject([{ path: 'checks/RELEASER', message: 'You received this lot: another person with the quality role releases it (four eyes).', words: { it: expect.stringContaining('lotto') } }])
     const view = await ok('receiver', 'GET', `/quality/lots/${lotId}/release-check`)
     expect(view.checklist.open.map((check: Json) => check.code)).toEqual(['RELEASER'])
+    // One person alone (platform/approvals/alone): the page's flag both ways; never for a part that protects its rider.
+    const [lot] = await admin<{ companyId: string; itemId: string }>('SELECT "companyId", "itemId" FROM "Lot" WHERE id = $1', [lotId])
+    const world = () => companyOfOne(admin, { tenantId: A.tenant, companyId: lot!.companyId, personId: receiverId })
+    const free = async () => !(await ok('receiver', 'GET', `/quality/lots/${lotId}/release-check`)).checklist.open.some((check: Json) => check.code === 'RELEASER')
+    const [before] = await admin<{ part: boolean }>('SELECT "isPpeComponent" AS part FROM "Item" WHERE id = $1', [lot!.itemId])
+    await admin('UPDATE "Item" SET "isPpeComponent" = true WHERE id = $1', [lot!.itemId])
+    expect(await howItOpens(await world(), free)).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
+    await admin('UPDATE "Item" SET "isPpeComponent" = false WHERE id = $1', [lot!.itemId])
+    expect(await howItOpens(await world(), free)).toEqual(OPENS_ONLY_ALONE)
+    await admin('UPDATE "Item" SET "isPpeComponent" = $2 WHERE id = $1', [lot!.itemId, before!.part])
     expect((await release(lotId, 'inspector')).statusCode).toBe(200)
   })
 

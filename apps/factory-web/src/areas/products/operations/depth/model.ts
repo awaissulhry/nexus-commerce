@@ -198,7 +198,7 @@ export function typedSmvHeld(view: Pick<OperationMinutesView, 'governed' | 'curr
 /** Why a person may not approve or reject this version (a message key), or null. */
 export function decideHeld(version: Pick<TimeVersionView, 'status' | 'proposedBy'>, view: Pick<OperationMinutesView, 'may'>, userId: string | null): string | null {
   if (version.status !== 'PROPOSED') return 'decide.held.notWaiting'
-  if (userId !== null && version.proposedBy.id === userId) return 'decide.held.own'
+  if (userId !== null && version.proposedBy.id === userId && !view.may.decideOwn) return 'decide.held.own'
   if (!view.may.decide) return 'decide.held.noRight'
   return null
 }

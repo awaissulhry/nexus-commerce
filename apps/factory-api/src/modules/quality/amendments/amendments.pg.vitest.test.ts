@@ -15,6 +15,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, keptStyle, saidToProtect } from '../../../platform/approvals/testing/alone'
 
 /**
  * Locked results with amendments (B-W2b-123; QHS-145) on the local stack: a throwaway PostgreSQL 17 database from the
@@ -167,6 +168,16 @@ describe('the second signature (QHS-145)', () => {
     // Past the window of the codes typed when they enrolled.
     h.clock.advance(6 * 60_000)
     expect((await as(qa1, 'POST', `/quality/amendments/${zoneRequest}/sign`, {}, 409)).error.issues[0].path).toBe('refusal/SAME_PERSON')
+    // One person alone (platform/approvals/alone): the page's flag and the database, both ways; never for what protects its rider.
+    const signable = async () => (await as(qa1, 'GET', '/quality/amendments?state=WAITING', undefined, 200)).amendments.find((entry: Json) => entry.id === zoneRequest).maySign
+    const world = () => companyOfOne(admin, { tenantId: T, companyId: companyA, personId: qa1.id })
+    const style = (await admin<{ id: string }>(`SELECT o."styleId" AS id FROM "Inspection" i JOIN "WorkOrder" o ON o.id = i."workOrderId" WHERE i.id = $1`, [quality.passedInspectionId]))[0]!.id
+    const kept = await keptStyle(admin, style)
+    await saidToProtect(admin, style, true)
+    expect(await howItOpens(await world(), signable)).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
+    await saidToProtect(admin, style, false)
+    expect(await howItOpens(await world(), signable)).toEqual(OPENS_ONLY_ALONE)
+    await kept.back()
     expect((await as(qa2, 'POST', `/quality/amendments/${zoneRequest}/sign`, {}, 403)).error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     await stepUp(h, qa2.browser, qa2.secret)
     const signed = await as(qa2, 'POST', `/quality/amendments/${zoneRequest}/sign`, {}, 201)

@@ -33,6 +33,7 @@ import { workOrderWhere } from '../../production/work-orders/scope'
 import { incomingLotWhere } from '../incoming/lot-wall'
 import { seesEveryCustomer } from '../wall'
 import type { PlanRow, VersionView } from './contract'
+import { isAloneForParty } from '../../../platform/approvals/alone'
 
 /**
  * The inspection plans' rows, views and checks (B-W2b-92): what ./plans.ts reads and ./commands.ts writes through. A plan
@@ -397,12 +398,20 @@ export async function versionFacts(db: Db, rows: readonly VersionDbRow[], submit
   return { checks, usage, names, profiles, submitted }
 }
 
+/** They wrote or changed the draft, and are alone for the right to approve it (platform/approvals/alone, door VERSIONS). */
+export const approvesOwnAlone = async (db: Db, context: OfficeContext, plan: Pick<PlanDbRow, 'companyId'>, draft: VersionDbRow | null, editors: readonly string[]): Promise<boolean> =>
+  draft !== null && (draft.authorId === context.actorId || editors.includes(context.actorId)) && (await isAloneForParty(db, { companyId: plan.companyId, personId: context.actorId, permission: QUALITY_PLANS_APPROVE, door: 'VERSIONS' }))
+
 /** Why this person may not approve the draft now, in words; null when they may (content problems are told apart). */
-export function approveHeld(context: OfficeContext, plan: Pick<PlanDbRow, 'companyId'>, draft: VersionDbRow | null, editors: readonly string[]): string | null {
+export function approveHeld(context: OfficeContext, plan: Pick<PlanDbRow, 'companyId'>, draft: VersionDbRow | null, editors: readonly string[], alone = false): string | null {
   if (!draft) return 'There is no draft to approve.'
   if (!mayApprove(context, plan.companyId)) return 'Approving a plan version needs the right to approve inspection plans for this company.'
-  return approverRefusal({ number: draft.number, status: draft.status as VersionStatus, authorId: draft.authorId, editorIds: editors, approverId: context.actorId })?.message ?? null
+  return approverRefusal({ number: draft.number, status: draft.status as VersionStatus, authorId: draft.authorId, editorIds: editors, approverId: context.actorId, alone })?.message ?? null
 }
+
+/** The same, with the one way through for who is alone. */
+export const heldFrom = async (db: Db, context: OfficeContext, plan: Pick<PlanDbRow, 'companyId'>, draft: VersionDbRow | null, editors: readonly string[]): Promise<string | null> =>
+  approveHeld(context, plan, draft, editors, await approvesOwnAlone(db, context, plan, draft, editors))
 
 export function planRowOf(plan: PlanDbRow, versions: readonly VersionDbRow[], extra: { labels: ReadonlyMap<string, string>; names: Names; usage: ReadonlyMap<string, Usage>; submittedDrafts: ReadonlySet<string> }): PlanRow {
   const mine = versions.filter((row) => row.planId === plan.id).sort((a, b) => b.number - a.number)

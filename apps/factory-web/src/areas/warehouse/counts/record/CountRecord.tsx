@@ -56,6 +56,7 @@ import { takeActBack } from '../../stock-now/now/api'
 import { blockedPlaces, type BlockedPlace } from '../depth/api'
 import { placesOfCount } from '../depth/model'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { Alone } from '../../../../lib/alone/Alone'
 
 /**
  * The count record container (`/w/<company>/warehouse/counts/<id>?tab=lines|differences|approval`, SCR-132 record; B-TH-264 an old
@@ -608,6 +609,9 @@ function CountRecordContainer({ countId }: { countId: string }) {
     <CountRecordView
       model={model}
       thread={thread}
+      alone={
+        record.status === 'ready' && record.value.approval.alone ? <Alone says={record.value.approval.alone} companyId={record.value.companyId} onSwitched={() => void load()} /> : null
+      }
       actions={{
         onRetry: () => void load(),
         onReload: () => reread(),

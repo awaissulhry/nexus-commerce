@@ -90,6 +90,7 @@ import { NcrRecordView } from './view/NcrRecordView'
 // ---- B-TH-266: the docked thread on the NCR (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { Alone } from '../../../../lib/alone/Alone'
 
 /**
  * `/w/<company>/quality/ncr/<id>` (SCR-145; `?tab=problem|containment|disposition|cost|linked` — the old activity lands on Problem &
@@ -782,5 +783,5 @@ export function NcrRecord({ ncrId }: { ncrId: string }) {
   const ref = record ? { type: 'Nonconformance', id: record.ncr.id, companyId: record.ncr.companyId, siteId: record.ncr.siteId } : null
   const title = record ? `${record.ncr.number} · ${record.ncr.title}` : ''
   const thread = record && ref && can.threadsRead ? <OfficeRecordThread docked record={ref} title={title} recordLabel={record.ncr.number} party={null} /> : null
-  return <NcrRecordView model={model} actions={actions} thread={thread} />
+  return <NcrRecordView model={model} actions={actions} thread={thread} alone={record?.alone ? <Alone says={record.alone} companyId={record.ncr.companyId} onSwitched={() => void load()} /> : undefined} />
 }

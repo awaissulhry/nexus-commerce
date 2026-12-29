@@ -17,6 +17,7 @@ import { stockContextOf, type StockContext, assertWholeWarehouse, assertWholeAny
 import type { Reader } from '../issue/store'
 import { leftInBase, lengthUom } from '../rolls/facts'
 import { asSystem, scansOf, separationFor, tenantOf, type ScanRow } from './store'
+import { isAloneFor } from '../../../platform/approvals/alone'
 
 /**
  * Counting by scanning every unit (B-W2b-299; SCM-228; design floor.count "What to count", "Scan every unit", "Differences";
@@ -304,11 +305,14 @@ export async function scanUnit(caller: CommandCaller, countId: string, body: Sca
     const scans = await scansOf(tx, count.id)
     if (unit.tagged && alreadyScanned(scanFacts(scans), unit.code, pass!)) refuse('ALREADY_COUNTED', `${unit.code} is counted already in this ${pass === 'RECOUNT' ? 'recount' : 'count'}.`, `${unit.code} è già contato in questo ${pass === 'RECOUNT' ? 'riconteggio' : 'conteggio'}.`)
     const me = context.audience === 'floor' ? { userId: null, workerId: context.actorId } : { userId: context.actorId, workerId: null }
+    let alone = false
     if (pass === 'RECOUNT') {
       const separation = await separationFor(tx, tenantId, count.companyId)
       const counters = [{ userId: line.countedById, workerId: null }, ...scans.filter((scan) => scan.lineId === line!.id && scan.pass === 'COUNT').map((scan) => ({ userId: scan.scannedById, workerId: scan.scannedByWorkerId }))]
       const own = recountByAnotherProblem({ switchOn: separation.COUNTER_NOT_APPROVER.on, seq: line.seq, scanner: me, counters })
-      if (own) throw new CountScanRefusedError(own)
+      // Alone, nobody else could recount it: they do (platform/approvals/alone, door COUNTS), and the history says so.
+      alone = own !== null && (await isAloneFor(tx, { companyId: count.companyId, personId: context.actorId, permission: INVENTORY_COUNTS_SCAN, door: 'COUNTS' }))
+      if (own && !alone) throw new CountScanRefusedError(own)
     }
     const typed = body.quantity !== undefined ? new Dec(body.quantity) : null
     const holds = typed ?? unit.holds ?? (unit.kind === 'HIDE' ? await hideHolds(tx, line, unit) : null)
@@ -332,7 +336,7 @@ export async function scanUnit(caller: CommandCaller, countId: string, body: Sca
         createdById: context.audience === 'office' ? context.actorId : null,
       },
     })
-    tools.audit({ action: 'inventory.counts.scan', recordType: 'StockCountScan', recordId: scanId, siteId: count.siteId, after: { countId: count.id, lineId: line.id, pass, code: unit.code, kind: unit.kind, quantity: holds!.toFixed(4) } })
+    tools.audit({ action: 'inventory.counts.scan', recordType: 'StockCountScan', recordId: scanId, siteId: count.siteId, after: { countId: count.id, lineId: line.id, pass, code: unit.code, kind: unit.kind, quantity: holds!.toFixed(4), ...(alone ? { alone: true } : {}) } })
     const after = scanFacts([...scans, { id: scanId, lineId: line.id, pass: pass!, code: unit.code, quantity: holds!, scannedById: me.userId, scannedByWorkerId: me.workerId, scannedAt: now } as unknown as ScanRow])
     const lineScans = scanCount(after, line.id, pass!)
     tools.emit({ type: 'inventory.count_scanned', subject: count.id, companyId: count.companyId, siteId: count.siteId, payload: { countId: count.id, number: count.number, lineId: line.id, locationId: place.id, pass: pass!, scans: lineScans, added } })

@@ -526,6 +526,7 @@ function Container({ inspectionId }: { inspectionId: string }) {
         depth: { can: depthRights, final: depthFinal.state, amendments: amendments.state, chartFrom, chartSize },
       }}
       stepUp={stepUp}
+      amendAlone={amendments.state.read?.value?.alone ? <Alone says={amendments.state.read.value.alone} companyId={amendments.state.read.value.record.companyId} onSwitched={() => void amendments.load()} /> : undefined}
       alone={(read.value.alone ?? final.value?.alone) ? <Alone says={read.value.alone ?? final.value?.alone} companyId={read.value.inspection.companyId} onSwitched={() => void load()} /> : undefined}
       actions={{
         onDialog: openDialog,

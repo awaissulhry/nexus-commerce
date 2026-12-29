@@ -22,6 +22,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { NO_COSTING_INPUTS, useCostingInputs } from '../../costing/inputs'
 import { useQuoteRules } from './rules'
+import { companyOfOne } from '../../../platform/approvals/testing/alone'
 
 /**
  * Quotes, part 1 (B-W1-21; SAL-143, SAL-172, SAL-184, SAL-203, SAL-268, GAP-001, FIN-023) on the local stack, with the
@@ -963,5 +964,49 @@ describe('an offer of a new product, before anybody made a SKU of it', () => {
     expect(pathsOf(await refused('stylist', 'POST', `${quoteUrl(quote.id)}/lines`, body, 409))).toEqual(['override/STYLE_ARCHIVED'])
     await addLine('stylist', { ...body, override: { reason: 'Made-up: sold again', codes: ['STYLE_ARCHIVED'] } })
     expect((await admin<{ size: string }>('SELECT size FROM "Variant" WHERE "styleId" = $1 ORDER BY size', [away.id])).map((row) => row.size)).toEqual(['50', '52', '54'])
+  })
+})
+
+describe('one person alone (platform/approvals/alone, door QUOTES)', () => {
+  it('decides the offer they asked a yes for only while they are alone, in a company that said yes to a list with offers in it', async () => {
+    quote = (await ok('boss', 'POST', '/sales/quotes', { companyId: companyA, partyId: P1 }, 201)).quote
+    await addLine('boss', { styleId: jacket, colourwayId: BLK, sizes: BLK_GRID, unitPrice: '340' })
+    await act('boss', '/approval', { note: 'A first order.' })
+    const url = `${quoteUrl(quote.id)}/approval`
+    const notTheirs = async () => {
+      expect((await refused('boss', 'POST', `${url}/approve`, { version: quote.version }, 403)).message).toBe('You asked for this approval: another approver decides.')
+      expect((await refused('boss', 'POST', `${url}/reject`, { version: quote.version, reason: 'Too low.' }, 403)).message).toBe('You asked for this approval: another approver decides.')
+      expect((await get('boss', quote.id)).approval.alone).toBeNull()
+    }
+    const straightIn = () =>
+      admin(`UPDATE "QuoteApproval" SET status = 'APPROVED', "decidedAt" = now(), "decidedById" = $2, version = version + 1 WHERE id = $1`, [quote.approval.requests[0].id, PEOPLE.boss!.actorId])
+    const world = await companyOfOne(admin, { tenantId: tenant, companyId: companyA, personId: PEOPLE.boss!.actorId })
+    try {
+      await notTheirs()
+      await expect(straightIn()).rejects.toThrow(/is decided by another person than the one who asked/)
+      // Switched on before offers were in the list: it stays shut until the Owner said yes to that list too.
+      await world.switched(true, 1)
+      await notTheirs()
+      await expect(straightIn()).rejects.toThrow(/is decided by another person than the one who asked/)
+      await world.switched(true)
+      await world.othersBack()
+      await notTheirs()
+      await world.othersGone()
+      expect((await get('boss', quote.id)).approval.alone).toBe('MAY')
+      // The wall of the margin stands: who sees none decides none, alone or not.
+      expect((await refused('blindApprover', 'POST', `${url}/approve`, { version: quote.version }, 403)).message).toMatch(/needs a role that sees margins/)
+      await act('boss', '/approval/approve', { note: 'I know this customer.' })
+      expect(quote).toMatchObject({ status: 'APPROVED', approval: { requests: [{ status: 'APPROVED', decidedById: PEOPLE.boss!.actorId, createdById: PEOPLE.boss!.actorId }] } })
+      expect(await world.lastSaidBy()).toBe(PEOPLE.boss!.actorId)
+      expect((await admin(`SELECT after->>'alone' AS alone FROM "AuditLog" WHERE "recordId" = $1 AND action = 'quotes.approve'`, [quote.id]))).toEqual([{ alone: 'true' }])
+      // Asked anew and refused by the same person: the same.
+      await act('boss', '/reopen', { reason: 'One size more.' })
+      await act('boss', '/approval')
+      await act('boss', '/approval/reject', { reason: 'Too low after all.' })
+      expect(quote.status).toBe('DRAFT')
+      expect(await world.lastSaidBy()).toBe(PEOPLE.boss!.actorId)
+    } finally {
+      await world.back()
+    }
   })
 })

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { CheckCheck, MoreHorizontal, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
@@ -109,15 +109,15 @@ export interface LabourActions {
  * scan: every change is a new row. No list, filter, group or total names a person (Owner answers W1, F2): a name comes
  * only inside one record, from an API that serves it only where the site's legal gate is on.
  */
-export function LabourView({ model, actions }: { model: LabourModel; actions?: LabourActions }) {
+export function LabourView({ model, actions, alone }: { model: LabourModel; actions?: LabourActions; /** Their own that nobody else could decide: what they may do about it (lib/alone). */ alone?: ReactNode }) {
   return (
     <WithMessages namespaces={LABOUR_NAMESPACES}>
-      <Page model={model} actions={actions} />
+      <Page model={model} actions={actions} alone={alone} />
     </WithMessages>
   )
 }
 
-function Page({ model, actions }: { model: LabourModel; actions?: LabourActions }) {
+function Page({ model, actions, alone }: { model: LabourModel; actions?: LabourActions; alone?: ReactNode }) {
   const t = useLabourT()
   const locale = useLocale()
   const lists = useT('lists')
@@ -167,7 +167,7 @@ function Page({ model, actions }: { model: LabourModel; actions?: LabourActions 
         <Card padded>
           <EmptyState icon={<ShieldOff size={24} aria-hidden />} title={t(`${words}.title`)} description={t(`${words}.body`)} action={model.can.correct ? <Link className="fw-labour-link" href={`${model.prefix}/home/today`}>{t('page.correctOnly.today')}</Link> : undefined} />
         </Card>
-        {one && model.detail && <ItemDetail model={model} actions={actions} open={openOf(model.detail.key)} ids={[]} />}
+        {one && model.detail && <ItemDetail model={model} actions={actions} alone={alone} open={openOf(model.detail.key)} ids={[]} />}
         {one && <LabourDialogs model={model} actions={actions} />}
       </div>
     )
@@ -253,7 +253,7 @@ function Page({ model, actions }: { model: LabourModel; actions?: LabourActions 
       <DaysList model={model} actions={actions} />
       <EditsTimeline model={model} actions={actions} />
 
-      {model.detail && <ItemDetail model={model} actions={actions} open={open} ids={(filtered ?? []).map(itemKey)} />}
+      {model.detail && <ItemDetail model={model} actions={actions} alone={alone} open={open} ids={(filtered ?? []).map(itemKey)} />}
       <LabourDialogs model={model} actions={actions} />
     </div>
   )

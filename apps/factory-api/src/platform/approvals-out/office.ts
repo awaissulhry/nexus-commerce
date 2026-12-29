@@ -5,7 +5,7 @@ import { KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // gh-s1-walk2-order (E16)
 import { ORDER_REQUEST_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // owr-s1-r5-1
 import { PARTNERS_APPROVALS_ASK, PARTNERS_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
-import { answeredLate, approvalLinkExpiresAt, askProblems, decideForRefusal, dueAtFor, reasonProblems, replacesWaitingCheck, reverseRefusal, withdrawProblem } from '@nexus/factory-domain/approvals-out/rules'
+import { answeredLate, approvalLinkExpiresAt, askProblems, decideForRefusal, dueAtFor, reasonProblems, replacesWaitingCheck, reverseRefusal, withdrawProblem, type HeardHow } from '@nexus/factory-domain/approvals-out/rules'
 import { parsePreview } from '@nexus/factory-domain/approvals/rules'
 import { OVERRIDE_TASK_KIND, overrideOrderOf } from '@nexus/factory-domain/production-brand/override'
 import { PRODUCTION_BRAND_OVERRIDE } from '@nexus/factory-domain/production-brand/permissions'
@@ -47,10 +47,11 @@ import { carriedRequestsOf, carriedWhere } from '../../modules/sales/orders/desi
 import type { ApprovalRecord, RecordAdapter } from './adapter'
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { sameWords } from './adapter'
-import { lastWordsOf, undoRefusalOf, type AboutProducts } from './design-back'
+import { fourEyesOf, lastWordsOf, undoRefusalOf, type AboutProducts } from './design-back'
 import { askedAboutBefore } from './picture-before'
 import { adapterFor, adapterOf } from './records'
 import { localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, REQUEST_GONE, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
+import { aloneSays } from '../approvals/alone'
 
 /**
  * The office's side of approval requests (B-W2b-184; COL-064; design links.approve conn "Office: sales.orders › Changes,
@@ -178,6 +179,7 @@ function forDesigner(view: OfficeView, words: boolean, passed = false): OfficeVi
 export interface OfficeViewer {
   readonly actor: Actor
   readonly actorId: string
+  readonly context: OfficeContext
 }
 
 /** B-PR-30a/30b: the override of this request that waits for a second person (a BRAND_OVERRIDE task), if any. */
@@ -249,8 +251,12 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
   const pending = reads.pending
   const overrides = viewer !== null && can(viewer.actor, PRODUCTION_BRAND_OVERRIDE, { companyId: row.companyId, partyId: row.partyId }) && pending === null
   const reversedReason = row.reversedAt ? row.reverseReason : null
+  // Their own ask, that a colleague writes down: alone, they do it themselves (platform/approvals/alone, door CUSTOMERS_YES).
+  const own = overrides && row.createdById === viewer!.actorId && decideForRefusal({ kind, status, askedById: null }, viewer!.actorId) === null && !(await fourEyesOf(client, row.partyId))
+  const alone = own ? await aloneSays(client, viewer!.context, { companyId: row.companyId, permission: PRODUCTION_BRAND_OVERRIDE, door: 'CUSTOMERS_YES' }) : null
+  const askedById = alone === 'MAY' ? null : row.createdById
   /** They could answer it in the customer's name but for its money: then the page says who does. */
-  const answersIt = overrides && (decideForRefusal({ kind, status, askedById: row.createdById }, viewer!.actorId) === null || reverseRefusal({ kind, status, reversedAt: row.reversedAt }) === null)
+  const answersIt = overrides && (decideForRefusal({ kind, status, askedById }, viewer!.actorId) === null || reverseRefusal({ kind, status, reversedAt: row.reversedAt }) === null)
   // owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF a decided-for answer was recorded from — its name (the office's read only).
   // B-CP-014 (the money wall): a priced one opens only for someone who sees prices; anyone else reads it LOCKED, without its name.
   const evidenceFile = reads.evidence
@@ -285,7 +291,7 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
             late: answeredLate({ dueAt: row.dueAt, answeredAt: row.answeredAt }),
           },
     withdrawn: row.withdrawnAt ? { at: toUtcIso(row.withdrawnAt), byName: row.withdrawnById ? (names.get(row.withdrawnById) ?? null) : null, reason: ours(row.withdrawReason, row.withdrawnById) } : null,
-    decidedForParty: row.decidedForPartyReason !== null ? { byName: row.decidedForPartyById ? (names.get(row.decidedForPartyById) ?? null) : null, reason: ours(row.decidedForPartyReason, row.decidedForPartyById), evidence } : null,
+    decidedForParty: row.decidedForPartyReason !== null ? { byName: row.decidedForPartyById ? (names.get(row.decidedForPartyById) ?? null) : null, reason: ours(row.decidedForPartyReason, row.decidedForPartyById), evidence, heard: row.heardFrom !== null && row.heardOn !== null ? { from: row.heardFrom, on: row.heardOn.toISOString().slice(0, 10), how: row.heardHow as HeardHow } : null } : null,
     reversed: row.reversedAt && reversedReason !== null ? { at: toUtcIso(row.reversedAt), byName: row.reversedById ? (names.get(row.reversedById) ?? null) : null, reason: ours(reversedReason, row.reversedById) } : null,
     override: pending,
     moneyHeld: held ? { answers: answersIt ? (await whoAnswersMoney(client, viewer!.actor.tenantId!, row, new Date())).map((person) => person.name) : null } : null,
@@ -295,10 +301,11 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
     products: about && (kind === 'ARTWORK' || kind === 'PROOF') ? (about.productsOf(row.id)?.map((product) => ({ ...product })) ?? null) : null,
     files: reads.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })),
     links: links.map((link) => ({ id: link.id, email: link.email, expiresAt: toUtcIso(link.expiresAt), used: link.uses >= link.maxUses, revoked: link.revokedAt !== null, lastUsedAt: link.lastUsedAt ? toUtcIso(link.lastUsedAt) : null })),
+    alone,
     may: {
       withdraw: status === 'OPEN',
       takeFilesBack: status !== 'OPEN' && reads.files.some((file) => file.visibility.includes('PARTNER')),
-      decideForParty: overrides && !held && decideForRefusal({ kind, status, askedById: row.createdById }, viewer!.actorId) === null,
+      decideForParty: overrides && !held && decideForRefusal({ kind, status, askedById }, viewer!.actorId) === null,
       reverse: overrides && !held && reverseRefusal({ kind, status, reversedAt: row.reversedAt }) === null,
       undoReverse: overrides && reads.undoable,
     },
@@ -313,7 +320,7 @@ export async function officeRequest(request: FastifyRequest, requestId: string) 
   const adapter = row ? adapterOf(row.kind as ApprovalKind, row.recordType) : undefined
   if (!row || !adapter) throw new NotFoundError(REQUEST_GONE)
   needs(actor, adapter, { companyId: row.companyId, partyId: row.partyId }, 'view', REQUEST_GONE)
-  return { request: await request.withClient((client) => officeView(client, row, { actor, actorId: context.actorId })) }
+  return { request: await request.withClient((client) => officeView(client, row, { actor, actorId: context.actorId, context })) }
 }
 
 /**
@@ -325,7 +332,7 @@ export async function viewAfterOverride(request: FastifyRequest, requestId: stri
   const { context, actor } = officeOf(request)
   const row = await request.withClient((client) => readOfficeRow(client, requestId))
   if (!row) throw new NotFoundError(REQUEST_GONE)
-  return { request: await request.withClient((client) => officeView(client, row, { actor, actorId: context.actorId })) }
+  return { request: await request.withClient((client) => officeView(client, row, { actor, actorId: context.actorId, context })) }
 }
 
 /**
@@ -359,7 +366,7 @@ export async function recordRequests(request: FastifyRequest, recordType: string
     // owr-s1-r5-2: an order's list carries the artwork asked on its Draft / Sent order (its band and agreement read "approved" from it).
     ownRequestsWhere(client, recordType, recordId).then((own) => client.approvalRequest.findMany({ where: { OR: own, ...(designOnly ? { kind: { in: [...DESIGN_KINDS] } } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100, select: OFFICE_COLUMNS })),
   )
-  const viewer = { actor, actorId: context.actorId }
+  const viewer = { actor, actorId: context.actorId, context }
   // gh-s1-reads (E14): one connection, one batch of reads for the whole list (was one connection and ≈ 7 queries per row).
   const views = await request.withClient(async (client) => {
     const read = await officeReads(client, rows)
@@ -646,7 +653,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
     },
   )
   const row = (await request.withClient((client) => readOfficeRow(client, result.requestId)))!
-  const read = await request.withClient((client) => officeView(client, row, { actor, actorId: context.actorId }))
+  const read = await request.withClient((client) => officeView(client, row, { actor, actorId: context.actorId, context }))
   const view = path === 'on' ? forDesigner(read, true) : read // owb-b8
   if (replayed) return { request: view, url: null, delivery: null }
   if (path === 'on') return { request: view, url: null, delivery: null } // the designer's wall: no link is theirs to pass on

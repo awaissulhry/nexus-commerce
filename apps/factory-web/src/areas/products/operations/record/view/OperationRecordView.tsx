@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Lock, RefreshCw } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, type MenuItemDef } from '@nexus/ui/components'
@@ -72,25 +72,25 @@ export interface OperationRecordActions {
  * it, said in words), Minutes (the SMV, and where routings differ from it) and Where used (every routing step made from
  * it; draft steps that differ update to the library value in one action; released routings are frozen). No money.
  */
-export function OperationRecordView({ model, actions }: { model: OperationRecordViewModel; actions?: OperationRecordActions }) {
+export function OperationRecordView({ model, actions, alone }: { model: OperationRecordViewModel; actions?: OperationRecordActions; /** Their own that nobody else could decide: what they may do about it (lib/alone). */ alone?: ReactNode }) {
   return (
     <LibraryMessages>
       {/* B-W2b-235: the W2b words (the Machine & settings tab). */}
       <WithMessages namespaces={['products-operations-depth']}>
-        <Record model={model} actions={actions} />
+        <Record model={model} actions={actions} alone={alone} />
       </WithMessages>
     </LibraryMessages>
   )
 }
 
-function Record({ model, actions }: { model: OperationRecordViewModel; actions?: OperationRecordActions }) {
+function Record({ model, actions, alone }: { model: OperationRecordViewModel; actions?: OperationRecordActions; alone?: ReactNode }) {
   const t = useT('library')
   const back = { href: `${model.prefix}/products/operations`, label: t('operation.back') }
-  if (model.operation.status === 'ready') return <Ready operation={model.operation.value} model={model} actions={actions} />
+  if (model.operation.status === 'ready') return <Ready operation={model.operation.value} model={model} actions={actions} alone={alone} />
   return <RecordWaiting look={LIBRARY_WAITING} recordType="Operation" back={back} state={model.operation.status} problem={model.operation.status === 'error' ? model.operation.problem : null} onRetry={() => actions?.onRetry?.()} />
 }
 
-function Ready({ operation, model, actions }: { operation: OperationView; model: OperationRecordViewModel; actions?: OperationRecordActions }) {
+function Ready({ operation, model, actions, alone }: { operation: OperationView; model: OperationRecordViewModel; actions?: OperationRecordActions; alone?: ReactNode }) {
   const t = useT('library')
   // B-W2b-235: the Machine & settings tab's label.
   const td = useT('products-operations-depth')
@@ -183,7 +183,7 @@ function Ready({ operation, model, actions }: { operation: OperationView; model:
         </Banner>
       )}
       {model.tab === 'minutes' ? (
-        <MinutesTab key={operation.id} operation={operation} model={model} actions={actions} />
+        <MinutesTab key={operation.id} operation={operation} model={model} actions={actions} alone={alone} />
       ) : model.tab === 'machine' && model.settings ? (
         // B-W2b-235: Operation › Machine & settings (design operation.machine).
         <MachineSettingsTab model={model.settings} actions={actions?.settings} />
@@ -273,7 +273,7 @@ function DefinitionTab({ operation, model, actions }: { operation: OperationView
   )
 }
 
-function MinutesTab({ operation, model, actions }: { operation: OperationView; model: OperationRecordViewModel; actions?: OperationRecordActions }) {
+function MinutesTab({ operation, model, actions, alone }: { operation: OperationView; model: OperationRecordViewModel; actions?: OperationRecordActions; alone?: ReactNode }) {
   const t = useT('library')
   const locale = useLocale()
   const read = { minutes: editText(operation.standardMinutes, locale) }
@@ -332,7 +332,7 @@ function MinutesTab({ operation, model, actions }: { operation: OperationView; m
     </Card>
   )
   // B-W2b-235: the W2b Minutes (allowances, versions, Propose SMV change, what it reaches); W1's parts are its slots.
-  if (model.minutes) return <MinutesSection model={model.minutes} actions={actions?.minutes} typed={typedEditor} routings={routings} />
+  if (model.minutes) return <MinutesSection model={model.minutes} actions={actions?.minutes} typed={typedEditor} routings={routings} alone={alone} />
   return (
     <div className="fw-lib-pair">
       <Card header={t('operation.minutes.title')} description={t('operation.minutes.intro')}>

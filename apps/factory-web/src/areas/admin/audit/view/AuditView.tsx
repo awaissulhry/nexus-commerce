@@ -116,7 +116,8 @@ function useWords() {
   }
   const who = (entry: AuditEntry) => say(whoOf(entry))
   const record = (entry: AuditEntry) => {
-    const label = recordLabel(entry)
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(entry.recordName ?? '') ? formatDate(`${entry.recordName}T12:00:00Z`, { locale }) : null
+    const label = day ?? entry.recordName ?? recordLabel(entry)
     return `${type(entry.recordType)} ${label ?? (entry.recordId ? shortId(entry.recordId) : '')}`.trim()
   }
   return { t, say, did, knows, type, field, value, who, record }

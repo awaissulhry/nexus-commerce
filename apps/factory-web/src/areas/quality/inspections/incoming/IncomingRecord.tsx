@@ -14,6 +14,7 @@ import { depthCan } from '../depth/model'
 import { DepthMessages } from '../depth/parts'
 import { useAmendments } from '../depth/use-amendments'
 import { INCOMING_TABS, IncomingRecordView } from './view/IncomingRecordView'
+import { Alone } from '../../../../lib/alone/Alone'
 
 const EVENTS = ['incoming_inspection.', 'inspection_amendment.', 'inventory.hide_'] as const
 
@@ -78,6 +79,7 @@ function Container({ inspectionId }: { inspectionId: string }) {
   return (
     <>
       <IncomingRecordView
+        alone={amendments.state.read?.value?.alone ? <Alone says={amendments.state.read.value.alone} companyId={amendments.state.read.value.record.companyId} onSwitched={() => void amendments.load()} /> : undefined}
         model={{ prefix, tab, read: value, can, depth, amendments: amendments.state, notice }}
         stepUp={stepUp}
         actions={{

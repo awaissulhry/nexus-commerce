@@ -23,7 +23,7 @@ describe('owr-buildc-ns9f: the customer’s mail or PDF with the yes we record',
 
   it('what was done names the kept mail (none from an older API, or when none was kept)', () => {
     const decided = (evidence: unknown) => factsOf({ decidedForParty: { byName: 'Made-up Person', reason: 'Made-up: by mail.', ...(evidence === undefined ? {} : { evidence }) } as never, reversed: null, override: null })
-    expect(decided(MAIL)).toEqual([{ kind: 'decidedFor', name: 'Made-up Person', reason: 'Made-up: by mail.', evidence: { ...MAIL, locked: false } }])
+    expect(decided(MAIL)).toEqual([{ kind: 'decidedFor', name: 'Made-up Person', reason: 'Made-up: by mail.', heard: null, evidence: { ...MAIL, locked: false } }])
     expect(decided(null)[0]).toMatchObject({ evidence: null })
     expect(decided(undefined)[0]).toMatchObject({ evidence: null })
     // The money wall (B-CP-014): a priced mail for a reader who sees no prices comes locked, without its name.
@@ -46,7 +46,7 @@ describe('owr-buildc-ns9f: the customer’s mail or PDF with the yes we record',
     expect(part).toContain('let evidenceFileId = current.evidence?.fileId ?? null')
     expect(part).toContain('if (current.evidence && evidenceFileId === null) {')
     expect(part).toContain("said({ key: 'evidence.held', params: { name: current.evidence.file.name } })")
-    expect(part).toContain('decideBodyOf(request, { ...current.draft, decision }, override, evidenceFileId)')
+    expect(part).toContain("decideBodyOf(request, { ...current.draft, decision }, override, evidenceFileId, request.alone === 'MAY')")
     // optional: the field has no `required`; the prices tick only for a price reader, fixed once the file is added
     expect(part).toContain("<Field label={t('decide.evidence')} hint={t('decide.evidenceHint', { customer })}>")
     expect(part).toContain("{dialog.evidence && seesPrices ? <Checkbox label={t('decide.evidencePriced')}")

@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { CheckCircle2, CircleDashed, XCircle } from 'lucide-react'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { Button, Pill, Spinner, Tag } from '@nexus/ui/primitives'
@@ -15,7 +16,7 @@ import type { QuoteRecordActions, QuoteRecordViewModel } from '../record-model'
  * and every request with who asked, who decided and why. The requester asks or withdraws; an approver approves or
  * rejects here or from Home › Approvals; the person who asked never decides (held, with the reason, before the click).
  */
-export function ApprovalTab({ quote, model, actions }: { quote: QuoteDetail; model: QuoteRecordViewModel; actions?: QuoteRecordActions }) {
+export function ApprovalTab({ quote, model, actions, alone }: { quote: QuoteDetail; model: QuoteRecordViewModel; actions?: QuoteRecordActions; /** Beside the reader's own ask (lib/alone). */ alone?: ReactNode }) {
   const t = useT('sales')
   const locale = useLocale()
   const rules = quote.approval.rules
@@ -49,6 +50,7 @@ export function ApprovalTab({ quote, model, actions }: { quote: QuoteDetail; mod
           ))}
         </ul>
         <p className="fw-quo-hint">{t('approval.who')}</p>
+        {alone}
         <div className="fw-quo-actions">
           {quote.current.status === 'DRAFT' && quote.approval.needed && (
             <Button size="sm" variant="primary" heldReason={!model.can.manage ? t('held.noManage') : !quote.canAskApproval ? t('held.cannotAsk') : null} onClick={() => actions?.onDialog?.('ask')}>

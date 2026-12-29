@@ -352,11 +352,11 @@ export function decisionProblems(input: { readonly quantity: string; readonly le
 }
 
 /** Why the person may not approve a decision now (null: they may). Four eyes: never the one who decided it. */
-export function approveProblem(input: { readonly stage: NcrStage; readonly approvalRequired: boolean; readonly approved: boolean; readonly done: boolean; readonly decidedById: string | null; readonly approverId: string }): string | null {
+export function approveProblem(input: { readonly stage: NcrStage; readonly approvalRequired: boolean; readonly approved: boolean; readonly done: boolean; readonly decidedById: string | null; readonly approverId: string; /** They decided it, and nobody else could approve it (approvals/alone, door NONCONFORMITIES). */ readonly alone?: boolean }): string | null {
   if (!input.approvalRequired) return 'This decision needs no approval.'
   if (input.approved) return 'This decision is approved already.'
   if (!problemEditable(input.stage)) return `The NCR is ${stageWords(input.stage)}: decisions are approved while it is open or contained.`
-  if (input.decidedById !== null && input.decidedById === input.approverId) return 'You decided this: another person approves it (four eyes).'
+  if (!input.alone && input.decidedById !== null && input.decidedById === input.approverId) return 'You decided this: another person approves it (four eyes).'
   return null
 }
 

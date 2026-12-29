@@ -18,6 +18,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { seedHappenedDay } from '@nexus/factory-db/testing' // owr-b-89: the floor days happened (as written)
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, tried } from '../../../platform/approvals/testing/alone'
 
 /**
  * Off-standard and indirect time (B-W2b-29; MES-155 codes with pay rules, MES-156 time with no bundle, MES-157 the lead's
@@ -380,6 +381,11 @@ describe("the lead's approval in the office (MES-157)", () => {
     const mine = (await ok('operatorUser', 'GET', `/production/offstandard/blocks/${waiting.id}`)).block
     expect(mine).toMatchObject({ own: true, canDecide: false })
     expect(refusalOf(await no('operatorUser', 'POST', `/production/offstandard/blocks/${waiting.id}/approve`, { version: waiting.version }, 409))).toBe('refusal/OWN_TIME')
+    // One person alone (platform/approvals/alone): the page's flag and the database, both ways.
+    const world = await companyOfOne(admin, { tenantId: T, companyId: companyA, personId: actors.operatorUser })
+    expect(await howItOpens(world, async () => (await ok('operatorUser', 'GET', `/production/offstandard/blocks/${waiting.id}`)).block.canDecide)).toEqual(OPENS_ONLY_ALONE)
+    const worker = await companyOfOne(admin, { tenantId: T, companyId: companyA, personId: operator })
+    expect(await howItOpens(worker, () => tried(admin, /someone else than the worker approves it/, `UPDATE "OffStandardEntry" SET status = 'APPROVED', "approvedAt" = now(), "approvedById" = $2, version = version + 1 WHERE id = $1`, [waiting.id, operator]))).toEqual(OPENS_ONLY_ALONE)
   })
 
   it('approves with the version read, once; the decision is on record and on the live inbox', async () => {

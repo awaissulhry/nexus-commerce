@@ -1,4 +1,7 @@
 import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
+import { QUOTES_APPROVE } from '@nexus/factory-domain/sales/quotes/permissions'
+import type { CommandTx } from '../../../core/command'
+import { isAloneFor } from '../../../platform/approvals/alone'
 
 /**
  * Nobody approves their own quote request (B-W2b-377; follow-up XF5:01; Owner answer Q3 of W2b-5 = A, the Owner included):
@@ -12,9 +15,14 @@ import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 export const OWN_QUOTE_APPROVAL_WORDS = 'You asked for this approval: another approver decides.'
 const ISSUE: Issue = { path: 'refusal/OWN_REQUEST', message: OWN_QUOTE_APPROVAL_WORDS }
 
-/** 403 in words when the person deciding asked for it (a request asked by nobody — written by the system — passes). */
-export function assertNotOwnQuoteApproval(pending: { readonly createdById: string | null }, actorId: string): void {
-  if (pending.createdById !== null && pending.createdById === actorId) throw new DomainError('forbidden', OWN_QUOTE_APPROVAL_WORDS, [ISSUE])
+/**
+ * 403 in words when the person deciding asked for it (a request asked by nobody — written by the system — passes). True: they asked it and decide
+ * it, for they are alone in a company that switched that on (platform/approvals/alone, door QUOTES); the history says so.
+ */
+export async function assertNotOwnQuoteApproval(db: CommandTx, pending: { readonly createdById: string | null }, actorId: string, companyId: string): Promise<boolean> {
+  if (pending.createdById === null || pending.createdById !== actorId) return false
+  if (await isAloneFor(db, { companyId, personId: actorId, permission: QUOTES_APPROVE, door: 'QUOTES' })) return true
+  throw new DomainError('forbidden', OWN_QUOTE_APPROVAL_WORDS, [ISSUE])
 }
 
 /** The database's refusal of a quote decided by its asker, as a 409 in words; null for anything else. */

@@ -3,7 +3,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { QUALITY_CAPA_VIEW } from '@nexus/factory-domain/quality/capa/permissions'
-import { QUALITY_NCR_VIEW } from '@nexus/factory-domain/quality/ncr/permissions'
+import { QUALITY_NCR_APPROVE, QUALITY_NCR_VIEW } from '@nexus/factory-domain/quality/ncr/permissions'
 import type { CapaStatus } from '@nexus/factory-domain/quality/capa/rules'
 import type { ConcessionStatus } from '@nexus/factory-domain/quality/ncr/concession'
 import { protects } from '@nexus/factory-domain/product/styles/rules'
@@ -23,6 +23,7 @@ import {
 import type { CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { CAPA_COLUMNS } from '../capa/store'
+import { isAloneFor } from '../../../platform/approvals/alone'
 
 /**
  * The NCR module's reads (B-W2a-47): the rows (every read names its columns), the facts the stage checks read (its
@@ -329,7 +330,20 @@ async function followUpLabels(db: Reader, decisions: readonly DecisionRow[]) {
   return labels
 }
 
-export async function decisionViews(db: Reader, decisions: readonly DecisionRow[], viewer: { readonly userId: string; readonly mayApprove: boolean }) {
+/** It is about what protects its rider, or nobody knows what it is about. */
+export async function ncrProtects(db: Reader, ncrId: string): Promise<boolean> {
+  const [row] = await db.$queryRaw<{ protects: boolean }[]>`SELECT "factory_checked_protects"("tenantId", 'Nonconformance', "id") AS "protects" FROM "Nonconformance" WHERE "id" = ${ncrId}::uuid`
+  return row?.protects !== false
+}
+
+/**
+ * Nobody else could approve it (platform/approvals/alone, door NONCONFORMITIES), and it is not about what protects its rider: then a second person
+ * decides, also for who is alone.
+ */
+export const approvesAlone = async (db: Reader, ncr: Pick<NcrRow, 'id' | 'companyId'>, personId: string): Promise<boolean> =>
+  !(await ncrProtects(db, ncr.id)) && (await isAloneFor(db, { companyId: ncr.companyId, personId, permission: QUALITY_NCR_APPROVE, door: 'NONCONFORMITIES' }))
+
+export async function decisionViews(db: Reader, decisions: readonly DecisionRow[], viewer: { readonly userId: string; readonly mayApprove: boolean; /** Nobody else could approve what they decided (./decisions approvesAlone). */ readonly alone: boolean }) {
   const codes = await db.dispositionCode.findMany({ where: { id: { in: [...new Set(decisions.map((decision) => decision.dispositionCodeId))] } }, select: CODE_COLUMNS })
   const codeOf = new Map(codes.map((code) => [code.id, code]))
   const moveIds = decisions.flatMap((decision) => (decision.stockMoveId ? [decision.stockMoveId] : []))
@@ -369,7 +383,7 @@ export async function decisionViews(db: Reader, decisions: readonly DecisionRow[
       approvedById: decision.approvedById,
       state: decisionState({ approvalRequired: decision.approvalRequired, approved, done }),
       /** The caller may approve it: needs approval, not approved, and they did not decide it. */
-      mayApprove: viewer.mayApprove && decision.approvalRequired && !approved && decision.decidedById !== viewer.userId,
+      mayApprove: viewer.mayApprove && decision.approvalRequired && !approved && (viewer.alone || decision.decidedById !== viewer.userId),
       doneAt: decision.doneAt?.toISOString() ?? null,
       stockMove: move ? { id: move.id, reason: move.reason, quantity: move.quantity.toString(), uom: move.uom, from: move.fromLocation?.code ?? null, to: move.toLocation?.code ?? null } : decision.stockMoveId ? { id: decision.stockMoveId, reason: null, quantity: null, uom: null, from: null, to: null } : null,
       followUp,

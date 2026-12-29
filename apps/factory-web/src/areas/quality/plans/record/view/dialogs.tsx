@@ -8,7 +8,7 @@ import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Comparison, PlanRecord, Profile, VersionView } from '../../api'
 import { PLAN_LIMITS } from '../../constants'
-import { approveHeld, reasonProblem, reviewLines, type ReviewLine } from '../../model'
+import { approveHeld, approvesOwn, reasonProblem, reviewLines, type ReviewLine } from '../../model'
 import { useSay } from '../../view/parts'
 import type { PlanRecordModel } from './PlanRecordView'
 
@@ -87,7 +87,8 @@ export function ApproveDialog({ model, record, actions }: { model: PlanRecordMod
   if (!draft) return null
   const held = approveHeld(record, model.me, model.can, model.live === 'offline')
   const author = draft.author
-  const isAuthor = author?.id === model.me
+  const alone = approvesOwn(record, model.me, model.can)
+  const isAuthor = author?.id === model.me && !alone
   const editor = held?.key === 'approve.editor'
   const busy = model.busy === 'approve'
   const steps: SignOffStep[] = [
@@ -108,7 +109,7 @@ export function ApproveDialog({ model, record, actions }: { model: PlanRecordMod
       whoMay: t('approve.whoMay'),
       heldReason: held && !isAuthor && !editor ? say(held) : null,
       rules: [
-        { id: 'author', kind: 'authorNotApprover', state: isAuthor ? 'broken' : 'met', text: isAuthor ? t('approve.ruleAuthorBroken', { number: draft.number }) : t('approve.ruleAuthorMet', { name: author?.name ?? '—' }) },
+        { id: 'author', kind: 'authorNotApprover', state: isAuthor ? 'broken' : 'met', text: isAuthor ? t('approve.ruleAuthorBroken', { number: draft.number }) : alone ? t('approve.ruleAlone') : t('approve.ruleAuthorMet', { name: author?.name ?? '—' }) },
         { id: 'editor', kind: 'fourEyes', state: editor ? 'broken' : 'met', text: editor ? t('approve.ruleEditorBroken', { number: draft.number }) : t('approve.ruleEditorMet') },
       ],
       action: { label: t('approve.do', { number: draft.number }), onClick: () => actions?.onApprove?.(), busy, busyLabel: t('common.working') },

@@ -14,6 +14,7 @@ import { actorOf, type RequestContext } from '../../../core/context'
 import { ownDay } from '../../../core/today'
 import { contextOf, mayWrite } from '../materials/store'
 import { STYLE_SCOPE as BRAND_STYLE_SCOPE } from '../styles/store'
+import { isAloneForParty } from '../../../platform/approvals/alone'
 
 /**
  * The rows of SMV governance (factory-db `OperationTimeVersion`, and the minutes columns of `Operation` and
@@ -124,6 +125,11 @@ export const smvOperations = (actor: Actor, companyId?: string | undefined): Pri
 })
 
 export const mayPropose = (context: RequestContext, companyId: string | null): boolean => context.audience === 'office' && mayWrite(actorOf(context), PRODUCT_SMV_PROPOSE, companyId)
+/** The one that waits is the reader's own, and nobody else could decide it (platform/approvals/alone, door VERSIONS). */
+async function decidesOwnMinutes(client: FactoryClient | CommandTx, context: RequestContext, companyId: string | null, versions: VersionRecord[]): Promise<boolean> {
+  if (context.audience !== 'office' || pendingOf(versions)?.proposedById !== context.actorId || !mayDecide(context, companyId)) return false
+  return isAloneForParty(client, { companyId, personId: context.actorId, permission: PRODUCT_SMV_APPROVE, door: 'VERSIONS' })
+}
 export const mayDecide = (context: RequestContext, companyId: string | null): boolean => context.audience === 'office' && mayWrite(actorOf(context), PRODUCT_SMV_APPROVE, companyId)
 
 /** The office person acting (the proposer, the decider). */
@@ -271,7 +277,7 @@ export async function operationMinutesViewOf(client: FactoryClient | CommandTx, 
     pendingId: pendingOf(versions)?.id ?? null,
     versions: await versionViews(client, versions, today),
     impact: await impactOf(client, context, row.id, versions),
-    may: { propose: mayPropose(context, row.companyId), decide: mayDecide(context, row.companyId) },
+    may: { propose: mayPropose(context, row.companyId), decide: mayDecide(context, row.companyId), decideOwn: await decidesOwnMinutes(client, context, row.companyId, versions) },
   }
 }
 

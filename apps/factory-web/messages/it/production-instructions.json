@@ -643,7 +643,8 @@
     "ruleBroken": "La versione {number} è una tua bozza: la approva un’altra persona.",
     "do": "Approva la v{number}",
     "supersedes": "La v{number} in vigore viene sostituita nello stesso momento.",
-    "first": "La prima versione che arriva in reparto."
+    "first": "La prima versione che arriva in reparto.",
+    "ruleAlone": "L’hai scritta tu, e qui nessun altro poteva approvarla: questo sì è tuo."
   },
   "newVersion": {
     "title": "Inizia la versione {number}",

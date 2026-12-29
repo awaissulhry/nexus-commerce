@@ -49,6 +49,8 @@ export interface ScrapCan {
   readonly ask: boolean
   /** production.scrap.approve: approve or refuse a lower quantity (never one's own). */
   readonly approve: boolean
+  /** Nobody else could decide what the reader asked (lib/alone): then they decide it. */
+  readonly approveOwn?: boolean
   /** money.cost: the value column and the value in the detail. */
   readonly cost: boolean
   /** workorders.view: the work order a row names opens. */
@@ -296,7 +298,7 @@ export function reductionOf(row: ScrapRow, open: readonly Replacement[]): Replac
 export function decideHeld(reduction: Replacement | null, can: ScrapCan, me: string, busy: boolean): Phrase | null {
   if (!can.approve) return phrase('held.permission', { right: rightRef('production.scrap.approve') })
   if (!reduction) return phrase('held.noReduction')
-  if (reduction.createdBy?.id === me) return phrase('held.ownAsk')
+  if (reduction.createdBy?.id === me && !can.approveOwn) return phrase('held.ownAsk')
   if (busy) return phrase('held.busy')
   return null
 }

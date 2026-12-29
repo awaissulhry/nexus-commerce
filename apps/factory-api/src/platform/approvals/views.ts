@@ -18,7 +18,7 @@ import {
 import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 // FR-6 (fix round 21 Dec, R4 D): each value with its words — never JSON, an id, a bare code or money without its grain.
-import { mayBeAlone } from '@nexus/factory-domain/approvals/alone'
+import { ALONE_KINDS, mayBeAlone } from '@nexus/factory-domain/approvals/alone'
 import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
 import { changeWords, currencyOfFacts, factWords, fileIdsOf, type ValueContext } from '@nexus/factory-domain/approvals/value-words'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
@@ -52,7 +52,7 @@ export interface ViewContext {
   readonly roles: readonly HeldApproverRole[]
   readonly now: Date
   /** The companies in which the reader may say yes to their own ask (./alone.ts); absent: none. */
-  readonly aloneIn?: ReadonlySet<string>
+  readonly aloneIn?: ReadonlyMap<string, number>
 }
 
 type RuleRef = { id: string; name: string; kind: string; condition: unknown; approverRoleId: string | null; approverUserId: string | null; signatureMeaning: string | null }
@@ -247,7 +247,8 @@ export async function taskDetailOf(db: Reader, task: TaskRow, view: ViewContext,
   const check = decideCheck(view.context, task, askers, view.roles, view.aloneIn)
   const approve = check.allowed ? row.approve : check.code === 'OWN_REQUEST' ? { allowed: false, why: ownRequestWords(deciders.map((entry) => entry.name)) } : row.approve
   // Addressed to one other person: only they decide it, and the switch changes nothing.
-  const alone = task.status === 'PENDING' && isOwnRequest(askers, me) && mayBeAlone(task.kind) && (task.approverUserId === null || task.approverUserId === me) ? await aloneSays(db, view.context, { companyId: task.companyId, permission: APPROVALS_DECIDE }) : null
+  const alone = task.status === 'PENDING' && isOwnRequest(askers, me) && mayBeAlone(task.kind) && (task.approverUserId === null || task.approverUserId === me) && !(await kindOf(task.kind)?.neverAlone?.(db, task.recordId, me))
+    ? await aloneSays(db, view.context, { companyId: task.companyId, permission: APPROVALS_DECIDE, door: ALONE_KINDS[task.kind as keyof typeof ALONE_KINDS] }) : null
   const changed = state?.state === 'CHANGED' ? state.changed.filter((entry) => !heldGrain(entry.grain, grains)) : []
   // FR-6: the values in words; a re-checked fact is said as the fact it is (its definition), a change as its kind's table says.
   const changes = preview.changes.filter((change) => !heldGrain(change.grain, grains))

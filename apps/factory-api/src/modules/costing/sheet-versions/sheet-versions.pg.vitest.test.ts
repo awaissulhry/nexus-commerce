@@ -372,6 +372,12 @@ describe('one person alone (platform/approvals/alone)', () => {
       // A yes without a request is the costs' own switch ("one person may keep a cost"), never this one.
       await world.switched(true)
       expect(await tried(admin, /approved by someone other than the person who made it/, `UPDATE "CostSheet" SET state = 'APPROVED', "approvedAt" = now(), "approvedById" = $2, "approvalTaskId" = NULL, version = version + 1 WHERE id = $1`, [mine.id, PEOPLE.owner])).toBe(false)
+      // Somebody else holds the right to approve cost sheets, though they decide no requests: then they are not alone for this yes.
+      const [role, held] = [newId(), newId()]
+      await admin(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, "updatedAt") VALUES ($1, $2, 'custom.approves_costs', 'Made-up: approves cost sheets', ARRAY['costing.sheets.approve'], now())`, [role, tenant])
+      await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "validFrom", "updatedAt") VALUES ($1, $2, $3, $4, true, now() - interval '1 day', now())`, [held, tenant, PEOPLE.checker, role])
+      expect((await yes()).statusCode).toBe(403)
+      await admin(`UPDATE "RoleAssignment" SET "endedAt" = now() WHERE id = $1`, [held])
       const said = await yes()
       expect(said.statusCode, said.body).toBe(200)
       expect(await sheetOf(mine.id)).toMatchObject({ state: 'APPROVED', approvedById: PEOPLE.owner, approvalTaskId: task.id })

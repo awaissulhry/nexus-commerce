@@ -2,16 +2,17 @@ import type { Prisma } from '@nexus/factory-db'
 import type { ApprovalField, PreviewChange } from '@nexus/factory-domain/approvals/rules'
 import { InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { fromMinorUnits, isMinorUnits } from '@nexus/factory-domain/core/money'
-import { INVENTORY_COUNTS_VIEW } from '@nexus/factory-domain/inventory/counts/permissions'
+import { INVENTORY_COUNTS_APPROVE, INVENTORY_COUNTS_VIEW } from '@nexus/factory-domain/inventory/counts/permissions'
 import { differenceOf, differencePercent, differs, type LineFacts } from '@nexus/factory-domain/inventory/counts/rules'
 import { COUNT_ITEM_KINDS } from '@nexus/factory-domain/inventory/counts/rules'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { lockCount, readCount, readLines, updateCount, type CountRow, type LineRow } from '../../../modules/inventory/counts/store'
-import { ownVarianceRefusals, VARIANCE_RECORD } from '../../../modules/inventory/counts-depth/reads'
+import { ownVarianceNow, VARIANCE_RECORD } from '../../../modules/inventory/counts-depth/reads'
 import { tenantOf } from '../../../modules/inventory/counts-depth/store'
 import { blockForCount } from '../../../modules/inventory/locations-depth/blocks'
+import { theirsAlone } from '../alone'
 import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from './kind'
 
 /**
@@ -121,9 +122,9 @@ async function approveOnYes(tools: CommandTools, task: TaskRef): Promise<void> {
   if (row.status !== 'SUBMITTED') throw new CountVarianceRefusal(HELD_NOT_SUBMITTED(row.number, row.status), 'NOT_SUBMITTED')
   const lines = await readLines(tools.tx, row.id)
   const approver = task.decidedById!
-  const own = await ownVarianceRefusals(tools.tx, tenantOf(tools.context), row, lines, approver, true)
-  if (own.length > 0) throw new CountVarianceRefusal(own[0]!.message, own[0]!.code)
-  const written = await updateCount(tools, row, { status: 'APPROVED', approvedAt: tools.now, approvedById: approver, approvalNote: 'Approved in Approvals.' }, { action: 'inventory.counts.approve', reason: `The yes of request ${task.id}.` })
+  const own = await ownVarianceNow(tools.tx, tenantOf(tools.context), row, lines, approver, true)
+  if (own.refusals.length > 0) throw new CountVarianceRefusal(own.refusals[0]!.message, own.refusals[0]!.code)
+  const written = await updateCount(tools, row, { status: 'APPROVED', approvedAt: tools.now, approvedById: approver, approvalNote: 'Approved in Approvals.' }, { action: 'inventory.counts.approve', reason: `The yes of request ${task.id}.`, alone: own.alone })
   changed(tools, written, 'APPROVED', row.status, lines.length)
 }
 
@@ -177,6 +178,11 @@ export const COUNT_VARIANCE_KIND: ApprovalKindDefinition = Object.freeze({
     const where: Prisma.StockCountWhereInput = { status: { in: ['SUBMITTED', 'APPROVED', 'APPLIED', 'SIGNED_OFF'] }, ...(companyId ? { companyId } : {}) }
     const rows = await client.stockCount.findMany({ where, orderBy: [{ id: 'desc' }], take: limit, select: { id: true } })
     return rows.map((row) => row.id)
+  },
+  // The yes approves the count: who says it to their own is alone for that right too.
+  async neverAlone(client: Reader, recordId: string, personId: string) {
+    const count = await client.stockCount.findUnique({ where: { id: recordId }, select: { companyId: true } })
+    return !count || !(await theirsAlone(client, { companyId: count.companyId, personId, permission: INVENTORY_COUNTS_APPROVE }))
   },
   onApproved: approveOnYes,
   onRejected: sendBackOnNo,

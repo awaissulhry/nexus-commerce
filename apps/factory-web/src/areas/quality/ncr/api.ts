@@ -208,6 +208,8 @@ export const recordSchema = z.object({
   ncr: ncrSchema,
   containment: z.array(actionSchema),
   decisions: z.array(decisionSchema),
+  /** Their own decision waits, and nobody else could approve it: what they may do about it (lib/alone). */
+  alone: z.enum(['MAY', 'SWITCH', 'PROTECTS']).nullish(),
   links: z.array(linkSchema),
   holds: z.array(holdSchema),
   register: z.object({ id: z.string(), reference: z.string(), status: z.string() }).nullable(),

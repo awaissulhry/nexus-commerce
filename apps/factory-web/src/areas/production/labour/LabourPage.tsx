@@ -82,6 +82,7 @@ import { RefusedScanWindow } from './refused/RefusedScanWindow'
 import { LabourView, type LabourDialog, type LabourModel, type RejectTarget } from './view/LabourView'
 import { pageDayOf, pageTimeZone } from '../../../lib/i18n/clock'
 import { STANDS_MS } from '../../home/approvals/read-first'
+import { AloneBeside } from '../../../lib/alone/AloneBeside'
 
 const PAGE = 200
 const EDITS_PAGE = 100
@@ -663,10 +664,19 @@ function Container() {
     payrollHref: OFFICE_PAGES.has('/people/payroll') ? `${prefix}/people/payroll` : null,
   }
 
+  // Their own lost time, or a correction they asked for, is another person's to decide; or theirs while they are alone.
+  const opened = detail?.loaded.status === 'ready' ? detail.loaded.value : null
+  const ownWaits =
+    opened?.kind === 'OFF_STANDARD' && opened.block?.own && opened.block.status === 'PENDING' && can.approveBlocks
+      ? ('production.offstandard.approve' as const)
+      : opened?.kind === 'CORRECTION' && opened.request?.status === 'PENDING' && opened.request.own && can.correct
+        ? ('production.scan.correct' as const)
+        : null
   return (
     <>
       <LabourView
         model={model}
+        alone={ownWaits && <AloneBeside right={ownWaits} of={session.company?.id} version={detail?.key} onSwitched={() => void (detail && readDetail(detail.key, true))} />}
         actions={{
           onAddress: (next) => {
             setNotice(null)

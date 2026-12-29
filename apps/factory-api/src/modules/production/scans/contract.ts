@@ -336,6 +336,8 @@ export const correctionContract = defineContract({
   response: {
     200: output({
       request: listed.extend({
+        /** The reader took the scan or asked for this: another person decides it, or they do while they are alone (platform/approvals/alone). */
+        own: z.boolean(),
         /** Behind the site's PERFORMANCE gate; `askedByHidden`: a person asked, the gate keeps back who. */
         askedBy: person.nullable(),
         askedByHidden: z.boolean(),

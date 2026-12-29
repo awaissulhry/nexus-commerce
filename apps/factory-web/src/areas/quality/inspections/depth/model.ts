@@ -395,9 +395,9 @@ export function amendHeld(amendments: Pick<Amendments, 'record' | 'may' | 'field
 }
 
 /** Why the second signature of a waiting correction is held for the person looking (a key), or null. */
-export function answerHeld(correction: Pick<Correction, 'state' | 'mine'>, may: Pick<Amendments['may'], 'sign'>): string | null {
+export function answerHeld(correction: Pick<Correction, 'state' | 'mine'>, may: Pick<Amendments['may'], 'sign'>, /** Nobody else could sign it: their own is theirs too (lib/alone). */ alone = false): string | null {
   if (correction.state !== 'WAITING') return 'amend.held.answered'
-  if (correction.mine) return 'amend.held.mine'
+  if (correction.mine && !alone) return 'amend.held.mine'
   if (!may.sign) return 'amend.held.noSign'
   return null
 }

@@ -53,6 +53,7 @@ import {
 } from '../model'
 import { InstructionRecordView, type RecordModel } from './view/InstructionRecordView'
 import type { RecordDialog } from './view/dialogs'
+import { AloneBeside } from '../../../../lib/alone/AloneBeside'
 
 const todayIso = () => pageDayOf(new Date())
 
@@ -478,9 +479,12 @@ function Container({ instructionId }: { instructionId: string }) {
     savedAt,
   }
 
+  // A draft they wrote: another person approves it, or they do while they are alone.
+  const ownDraft = can.approve ? (current?.versions.find((version) => version.status === 'DRAFT' && version.author.id === session.user.id) ?? null) : null
   return (
     <InstructionRecordView
       model={model}
+      alone={<AloneBeside right="production.instructions.approve" of={ownDraft && current ? current.instruction.companyId : null} version={ownDraft?.id} onSwitched={() => void reloadAll()} />}
       actions={{
         onDraft: (next) => setDraft(next),
         onOpenStep: setOpenStep,
