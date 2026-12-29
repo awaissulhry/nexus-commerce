@@ -16,6 +16,7 @@ import { installClientAddress } from './client-address'
 import { idempotencyKeyFrom, senderOf, wasDoneSince, type CommandCaller } from './command'
 import { isTestAuthenticator, noSessions, withContextClient, type Authenticator } from './context'
 import { installErrorHandling } from './errors'
+import { installSaidIn } from './said-in'
 import { requestIdFor } from './ids'
 import { loggerOptions, type LoggerSettings } from './logger'
 import { installGrainFilter } from '../platform/auth/roles/grain-filter'
@@ -177,6 +178,7 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
   installClientAddress(app, trustedProxies(config.trustedProxies))
 
   installErrorHandling(app)
+  installSaidIn(app)
   const limiter = await registerSecurity(app, {
     webOrigin: config.webOrigin,
     rateLimit: {
