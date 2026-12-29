@@ -332,8 +332,10 @@ describe('the way back, and the tax office later', () => {
 
     it('says another bank account: that too is told, and which one counts', async () => {
       const real = xmlOf('IB/1', { dueDate: addDays(TODAY, 30) })
-      expect(real).toContain('IT47X9999999999000000000001')
-      const [row] = (await take('owner', [file('iban.xml', real.replaceAll('IT47X9999999999000000000001', 'DE89370400440532013000'))])).rows
+      const paid = /<IBAN>(.+?)<\/IBAN>/.exec(real)?.[1] ?? ''
+      expect(paid).not.toBe('')
+      // The registry's own example of a German account.
+      const [row] = (await take('owner', [file('iban.xml', real.replaceAll(paid, 'DE89 3704 0044 0532 0130 00'.replaceAll(' ', '')))])).rows
       expect(row.state).toBe('IN')
       deliver(real, 'IBAN')
       await pickup()
