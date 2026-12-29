@@ -87,12 +87,17 @@
   overflow-y: auto;
 }
 
-.fw-sn-hides > li,
+.fw-sn-hides > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
 .fw-sn-hides > li > :nth-child(2),
 .fw-sn-hides > li > :nth-child(3) {
   width: 120px;
 }
-
 
 .fw-sn-no {
   min-width: 24px;
