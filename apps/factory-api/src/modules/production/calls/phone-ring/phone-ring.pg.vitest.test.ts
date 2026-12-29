@@ -876,6 +876,29 @@ describe('the own phone of who called: nobody comes, and it lies there with a da
     await admin(`UPDATE "FloorSettings" SET "emergencyNumber" = NULL WHERE id = $1`, [A.siteA1])
   })
 
+  it('somebody was there for forty minutes and goes: every phone rings at once and quickly from then on, and who called still has their call', async () => {
+    const id = await called()
+    await here('red', id)
+    await later(id, 40 * 60)
+    rangSince()
+    toCaller()
+    await ok('red', 'POST', `/production/calls/${id}/not-coming`, {})
+    await work()
+    expect(rangSince()).toMatchObject({ line: ['Someone is hurt'] })
+    await later(id, 11)
+    await tick(0)
+    expect(rangSince()).toMatchObject({ line: ['Someone is hurt'] })
+    const mine = async () => (await ok('caller', 'GET', '/production/calls/for-me')).own.map((call: Json) => call.id)
+    expect(await mine()).toEqual([id])
+    // The next press is of this call, not a second one beside it.
+    expect((await send('caller', SAFETY_CODE)).id).toBe(id)
+    await work()
+    // Nobody gives a sign of life for half an hour after that: then it is an old one, as before.
+    await later(id, 31 * 60)
+    await replica(`UPDATE "HelpCallComer" SET "endedAt" = "endedAt" - interval '31 minutes' WHERE "callId" = $1`, [id])
+    expect(await mine()).toEqual([])
+  })
+
   it('no ring: signed out by hand, the alarm turned off, any other kind of call, a call without a sign of life for half an hour; and never in the other business', async () => {
     const out = await called()
     await signOut('SIGNED_OUT', 'caller')
@@ -945,6 +968,22 @@ describe('the own phone of who called: nobody comes, and it lies there with a da
     expect(titles()).toEqual([])
     await tick(30)
     expect(titles()).toEqual([TITLE])
+  })
+
+  it('right before it goes out its moment is gone (somebody arrived): it does not ring, and when they leave again the next ring waits for no answer of it', async () => {
+    const id = await called()
+    await later(id, 125)
+    // The clock is asked twice, as it looks and right before it goes out: the second answer is from before the moment, as if the moment were gone.
+    let looked = 0
+    const gone = { now: () => (looked++ === 0 ? new Date() : new Date(Date.now() - 60 * 60_000)) }
+    const caller = callerFor(h.database, systemContext(A.tenant, `before-${run}`))
+    expect(await tendCaller(caller, id, { runtime: push, clock: gone })).toBe('nothing')
+    expect(toCaller()).toEqual([])
+    await here('red', id)
+    await ok('red', 'POST', `/production/calls/${id}/not-coming`, {})
+    toCaller()
+    expect(await tendCaller(caller, id, { runtime: push })).toBe('rang')
+    expect(toCaller().map((one) => one.message.title)).toEqual(['Nobody has answered yet'])
   })
 
   it('somebody arrives while it is on its way to the phone: the word that they are there goes right after it', async () => {

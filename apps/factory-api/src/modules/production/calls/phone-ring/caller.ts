@@ -77,9 +77,12 @@ export async function tendCaller(caller: CommandCaller, callId: string, settings
   return done.includes('rang') ? 'rang' : done.includes('calmed') ? 'calmed' : 'nothing'
 }
 
+/** Until then a push service may take to answer a try of this moment. */
+const answerBy = (now: Date): Date => new Date(now.getTime() + CALLER_ANSWER_MS)
+
 /** This try is ours: written down before it goes out, as "not taken", and with the time its answer may take. Null: another one was faster. */
 async function claim(caller: CommandCaller, call: RingCall, target: RingTarget, line: Line | null, now: Date): Promise<string | null> {
-  const until = new Date(now.getTime() + CALLER_ANSWER_MS)
+  const until = answerBy(now)
   return caller.withClient(async (db: Reader) => {
     if (line !== null) return (await db.callRing.updateMany({ where: { id: line.id, updatedAt: line.updatedAt, lastSentAt: line.lastSentAt }, data: { outcome: 'FAILED', updatedAt: until } })).count === 1 ? line.id : null
     const id = newId()
@@ -100,7 +103,11 @@ async function ring(caller: CommandCaller, call: RingCall, target: RingTarget, l
     // Somebody may have arrived, or it was closed, since it was looked at.
     const before = await readHurt(caller, call.id)
     const moment = before && callerMomentOf(before.call, before.call.comers, before.left)
-    if (!moment || moment.at.getTime() > clock.now().getTime()) return 'nothing'
+    if (!moment || moment.at.getTime() > clock.now().getTime()) {
+      // Nothing went out, so nothing is awaited: with the claim's time left on it, the line would hold back the ring of the next moment.
+      await caller.withClient((db) => db.callRing.updateMany({ where: { id, updatedAt: answerBy(now) }, data: { updatedAt: now } }))
+      return 'nothing'
+    }
     const words = await caller.withClient(async (db: Reader) =>
       callerWordsOf(moment.says, await siteNumberOf(db, call.siteId), readerLocaleOf(target.locale, (await placeLocalesOf(db, [call.station.companyId]))(call.station.companyId))),
     )
