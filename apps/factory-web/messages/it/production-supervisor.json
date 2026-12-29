@@ -67,7 +67,7 @@
     "invalid": "Questa persona non può essere il supervisore qui: non è cambiato nulla.",
     "notFound": "Nessuno di questi ordini è tra quelli che puoi cambiare.",
     "forbidden": "Non puoi impostare il supervisore di questi ordini.",
-    "offline": "Nessuna connessione: non è stato inviato nulla. Riprova.",
+    "offline": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
     "people": "Impossibile leggere chi può supervisionare."
   },
   "held": {

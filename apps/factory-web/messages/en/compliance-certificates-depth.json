@@ -74,7 +74,7 @@
     "conflict": "Someone changed it meanwhile: it was read again, try once more.",
     "invalid": "Not saved: check the values.",
     "notFound": "Not found any more.",
-    "failed": "Not saved: the server did not answer. Try again."
+    "failed": "Nexus Factory did not answer. Check the connection and try again."
   },
   "body": {
     "title": "Notified body",

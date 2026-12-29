@@ -481,7 +481,7 @@
     "forbidden": "Il tuo ruolo non lo consente (indicatori: gestione).",
     "stepUp": "Questo passo chiede un nuovo codice dell’autenticatore.",
     "gone": "Questa versione non c’è più: qualcuno l’ha eliminata nel frattempo.",
-    "offline": "Il server non è raggiungibile: non è cambiato nulla.",
+    "offline": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
     "invalid": "Il server ha rifiutato ciò che è stato inviato.",
     "failed": "Non ha funzionato. Non è cambiato nulla; riprova."
   },

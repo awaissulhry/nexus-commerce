@@ -481,7 +481,7 @@
     "forbidden": "Your role does not allow this (KPI library: manage).",
     "stepUp": "This step asks for a fresh authenticator code.",
     "gone": "This version is gone: someone deleted it meanwhile.",
-    "offline": "The server cannot be reached: nothing was changed.",
+    "offline": "Nexus Factory did not answer. Check the connection and try again.",
     "invalid": "The server refused what was sent as it is.",
     "failed": "It did not work. Nothing was changed; try again."
   },

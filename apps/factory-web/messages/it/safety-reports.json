@@ -509,7 +509,7 @@
     "forbidden": "Il vostro accesso permette di seguire le pratiche, non di inviarle: chiedete al vostro amministratore.",
     "forbiddenOffice": "Serve il permesso di registrare segnalazioni di sicurezza prodotto e di aprire casi di assistenza: lo concede un amministratore.",
     "invalid": "La segnalazione l'ha rifiutato così com'è: controlla i campi.",
-    "network": "Nessuna connessione: non è stato inviato nulla. Riprova quando sei di nuovo online.",
+    "network": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
     "notFound": "Questa segnalazione non esiste più.",
     "off": "Qui non si possono ancora inviare segnalazioni: il fabbricante non ha pubblicato l'informativa privacy per queste segnalazioni.",
     "offPortal": "Dal portale non si possono ancora inviare segnalazioni di sicurezza: la nostra informativa privacy per queste segnalazioni non è pubblicata.",

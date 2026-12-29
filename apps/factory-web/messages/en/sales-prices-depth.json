@@ -142,7 +142,7 @@
       "not_found": "It is no longer there.",
       "step_up": "This change asks for a fresh authenticator code.",
       "rate_limited": "Too many requests: try again in a moment.",
-      "unavailable": "The server is not answering: nothing was saved."
+      "unavailable": "Nexus Factory did not answer. Check the connection and try again."
     }
   },
   "step": {

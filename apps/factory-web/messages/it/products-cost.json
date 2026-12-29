@@ -218,7 +218,7 @@
     "conflict": "Qualcuno l'ha cambiato nel frattempo: è stato riletto, controlla e riprova.",
     "invalid": "Qualcosa di scritto non è accettato: controlla i campi.",
     "signedOut": "Sei uscito: accedi di nuovo.",
-    "offline": "Il server della fabbrica non risponde: non è cambiato nulla.",
+    "offline": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
     "unavailable": "Qualcosa è andato storto sul server: non è cambiato nulla.",
     "noColourway": "Niente da calcolare: questo prodotto non ha ancora una variante. Aggiungila in Panoramica e varianti.",
     "rateLimited": "Troppe richieste: attendi un momento, poi riprova."

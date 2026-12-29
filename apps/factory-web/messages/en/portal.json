@@ -229,7 +229,7 @@
       "conflict": "Writing here was closed meanwhile: your message was not sent. Your text is still here.",
       "forbidden": "Your access does not let you write here. Your text is still here.",
       "invalid": "The message could not be sent as it is. Check it and send it again.",
-      "unavailable": "No connection: your message was not sent. Your text is still here; send it again.",
+      "unavailable": "No answer came. Your text is still here: send it again.",
       "other": "Your message was not sent. Your text is still here; send it again.",
       "more": "The earlier messages could not be read."
     },

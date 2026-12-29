@@ -281,7 +281,7 @@
     "otherLock": "Un'altra segnalazione dice che questa macchina non è sicura. Rispondi anche a quella.",
     "mayNot": "Il tuo ruolo non può farlo.",
     "checked": "Scrivi che cosa hai controllato.",
-    "offline": "Nessuna connessione. Non è stato inviato niente.",
+    "offline": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
     "photo": "Non riesco ad aprire la foto."
   }
 }

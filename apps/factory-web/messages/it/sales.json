@@ -190,7 +190,7 @@
       "account": "Qui c’è un conto bancario che non è il nostro. Toglilo. È nostro? Importa prima un estratto conto di quella banca (Amministrazione, Banca).",
       "noMail": "Nessuna email può ancora partire. Scarica il PDF e dallo a mano o con WhatsApp, oppure collega la tua casella in Collegamenti.",
       "rate_limited": "Troppe modifiche insieme. Attendi un momento e riprova.",
-      "unavailable": "Il server non risponde: non salvato. Riprova.",
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "internal": "Non salvato: qualcosa non ha funzionato sul server.",
       "moved": "Qualcuno ha modificato l'offerta nel frattempo: è stata riletta. Controlla e ripeti la modifica.",
       "state": "L'offerta è in uno stato che ora non lo permette: è stata riletta.",

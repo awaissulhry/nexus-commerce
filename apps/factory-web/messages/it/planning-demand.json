@@ -377,7 +377,7 @@
       "invalid": "Questa modifica non si può salvare così com’è.",
       "forbidden": "Non puoi cambiare la strategia in questa sede.",
       "gone": "Questo articolo non c’è più.",
-      "offline": "Nessuna connessione: non è stato salvato niente. Riprova.",
+      "offline": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "failed": "Non salvato: qualcosa non ha funzionato da parte nostra. Riprova."
     },
     "error": {

@@ -238,7 +238,7 @@
     },
     "refused": {
       "failed": "Non è stato possibile inviarla. Riprovate tra poco.",
-      "network": "Nessuna connessione: non è stato inviato nulla. Riprovate quando siete di nuovo online."
+      "network": "Il server non ha risposto. Controllate la connessione e riprovate."
     },
     "scan": {
       "intro": "Puntate la fotocamera sul codice dell'etichetta: il numero di serie si compila da solo.",
@@ -252,7 +252,7 @@
   },
   "lines-grid": {
     "save": {
-      "failed": "Non salvato: la connessione non ha risposto. Riprovate.",
+      "failed": "Nessuna risposta: forse non è salvato. Riprovate.",
       "refusedRows_one": "{count} riga non salvata: puntate la sua cella per sapere perché",
       "refusedRows_other": "{count} righe non salvate: puntate le loro celle per sapere perché",
       "again": "Riprovate",

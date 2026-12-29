@@ -903,7 +903,7 @@
       "forbidden": "Your role does not allow this.",
       "not_found": "It no longer exists.",
       "rate_limited": "Too many requests: wait a moment.",
-      "unavailable": "The factory is not answering: nothing was changed.",
+      "unavailable": "Nexus Factory did not answer. Check the connection and try again.",
       "internal": "Something went wrong on our side: nothing was changed.",
       "noService": "Labels need the carrier's service: set it in Change delivery (or a default service in Carriers & shipping).",
       "address": "The carrier refuses the address as it stands: check the ship-to on the order."

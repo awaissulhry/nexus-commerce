@@ -38,7 +38,7 @@
       "forbidden": "Il tuo ruolo non consente questa modifica.",
       "not_found": "Non c’è più: la pagina è stata riletta.",
       "rate_limited": "Troppe modifiche insieme: attendi un momento e ripeti.",
-      "unavailable": "Il server della fabbrica non ha risposto: nulla è stato salvato, riprova.",
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "internal": "Qualcosa è andato storto: nulla è stato salvato, riprova."
     }
   },

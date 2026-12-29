@@ -84,7 +84,7 @@
     "read": "The papers could not be read. Try again.",
     "forbidden": "Your role does not see these papers.",
     "failed": "It did not work. Nothing was changed. Try again.",
-    "offline": "No connection. Nothing was sent.",
+    "offline": "Nexus Factory did not answer. Check the connection and try again.",
     "mayNot": "Your role may not do this.",
     "nobody": "Nobody may add this paper: the Owner gives somebody the role first.",
     "NO_CERTIFICATE": "The certificate comes first: add it, then make this paper.",
