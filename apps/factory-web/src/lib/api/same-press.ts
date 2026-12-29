@@ -6,13 +6,16 @@
  *
  * Never by itself: only when the person presses again. And only the person knows whether they mean the same or a second one just like it, so:
  *   the page's own will wins     an id made when a window was opened anew means a new act (`mayBe`)
+ *   a state is only set           a switch, a list: set twice it is the same, so it is simply set again. The old answer could say "on" when somebody
+ *                                turned it off since. Not when it names the version it was made for: then a second try would be refused
  *   the page says so             once, when the answer is good: "that press and this one count as one" (onSamePress, lib/undo/place.tsx)
  *
  * It is forgotten
  *   as soon as the server answers the act, also with a no. A no said before it looked (WAITS) is not that answer
  *   when another act on the same record went through since: what it undid may be meant anew. Also after an act that has nothing to do with it (the
  *   invoice's mail between two tries of its credit note): then the second try is a second act, as it always was
- *   after five minutes, when somebody signs in or out, and with the page: loaded anew, it remembers nothing
+ *   after five minutes, and with the page: loaded anew, it remembers nothing
+ *   when somebody signs in or out, also when the same person comes back: the page does not know who it is
  */
 export const REMEMBERS_MS = 5 * 60_000
 /** An id that was made for this very request, or in the breath after the lost answer. */
@@ -59,6 +62,8 @@ const recordOf = (method: string, path: string): string | null => {
   const address = path.split('?')[0]!
   return ID.exec(address)?.[0] ?? (method === 'POST' ? null : address)
 }
+/** `"version":3` in what is said, `?version=3` in the question. */
+const VERSION = /["?&]\w*version\w*["=]/i
 /** Somebody else may sit here now. */
 const WHO = /\/(?:sign-?in|sign-?out|invitations?\/accept|password\/(?:set|reset))(?:\/|$)/
 /** "Sign in first", "not you", "not there", "too many": said before the act looked whether it had been done. */
@@ -99,8 +104,9 @@ export class SamePress {
     if (given === undefined) return null
     const pressed = this.now()
     this.open = this.open.filter((one) => pressed - one.at < REMEMBERS_MS)
+    const sets = (method === 'PUT' || method === 'PATCH') && !VERSION.test(whole)
     // Several like it may be open (three rows alike): each try takes one; its own id first.
-    const mine = this.open.find((one) => one.press === whole && one.key === given) ?? this.open.find((one) => one.press === whole && this.mayBe(given, one, pressed))
+    const mine = this.open.find((one) => one.press === whole && one.key === given) ?? this.open.find((one) => one.press === whole && !sets && this.mayBe(given, one, pressed))
     if (mine) this.open = this.open.filter((one) => one !== mine)
     const key = mine?.key ?? given
     const record = recordOf(method, path)

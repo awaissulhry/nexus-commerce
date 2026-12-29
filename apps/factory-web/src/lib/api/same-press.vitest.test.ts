@@ -128,7 +128,7 @@ describe('the same press after a lost answer', () => {
     const quiet = office(['lost', 'ok', 'lost', 'ok', 'lost', 'ok', 'lost', 'ok'])
     for (const path of ['/notifications/read', `/calls/${ONE}/seen`]) for (let i = 0; i < 2; i++) await press(quiet.api, path)
     for (let i = 0; i < 2; i++) await quiet.api.post('/search', { body: {}, reread: true, idempotencyKey: newIdempotencyKey() }).catch(() => undefined)
-    for (let i = 0; i < 2; i++) await send(quiet.api, 'PUT', '/draft', { words: 'made-up' })
+    for (let i = 0; i < 2; i++) await send(quiet.api, 'PUT', '/draft', { words: 'made-up', version: 1 })
     const own = office(['lost', 'ok'])
     const kept = newIdempotencyKey()
     await press(own.api, '/notes', {}, kept)
@@ -193,12 +193,33 @@ describe('the same press after a lost answer', () => {
     expect(other.ids.at(-1)).toBe(other.ids[0])
   })
 
-  it('an order that was changed there and back: an address with no id is a record too, when something is put there', async () => {
+  it('a list that was changed there and back: an address with no id is a record too, when something is put there or taken away', async () => {
     for (const method of ['PUT', 'DELETE'] as const) {
       const { api, done } = office(['lost', 'ok', 'ok'])
-      for (const order of [['a', 'b'], ['b', 'a'], ['a', 'b']]) await send(api, method, '/rules/order', { order })
+      for (const order of [['a', 'b'], ['b', 'a'], ['a', 'b']]) await send(api, method, '/rules/order', { order, version: 3 })
       expect(done.size, method).toBe(3)
     }
+  })
+
+  it('a switch is simply set again: somebody may have turned it back since. What names its version is the same act, or its second try would be refused', async () => {
+    for (const [method, path, body, acts] of [
+      ['PUT', '/settings/portal', { on: true }, 2],
+      ['PUT', '/settings/portal', { on: true, version: 3 }, 1],
+      ['PUT', '/settings/portal', { on: true, settingsVersion: 3 }, 1],
+      ['PUT', '/settings/portal?version=3', { on: true }, 1],
+      ['PUT', '/notes/n-1', { words: 'the version of today' }, 2],
+      ['DELETE', `/pins/${ONE}`, {}, 1],
+      ['POST', `/orders/${ONE}/confirm`, {}, 1],
+    ] as const) {
+      const { api, done } = office(['lost', 'ok'])
+      for (let i = 0; i < 2; i++) await send(api, method, path, body)
+      expect(done.size, `${method} ${path} ${JSON.stringify(body)}`).toBe(acts)
+    }
+    // Its own id is its own id.
+    const own = office(['lost', 'ok'])
+    const id = newIdempotencyKey()
+    for (let i = 0; i < 2; i++) await send(own.api, 'PUT', '/settings/portal', { on: true }, id)
+    expect(own.done.size).toBe(1)
   })
 
   it('after five minutes, or when somebody signs in or out, nothing is remembered; also not what was on its way then', async () => {
