@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { said, type BothWords, inWords, type Issue } from '../../core/errors'
+import { type BothWords, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode, UNIT_PRICE } from '../../core/money'
 import { LOCALES, type Locale } from '../../email/rules'
 import { defineMachine } from '../../state/machine'
