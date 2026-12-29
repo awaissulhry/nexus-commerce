@@ -211,7 +211,7 @@ look() {
   is_on || { say "it is off. To start it: bash $self on"; return 0; }
   # First of all: after a cut the settings can name the new build already, and then nothing seems to wait.
   if was_cut; then trouble CUT "$(running)"; say "$(date -u '+%Y-%m-%d %H:%M UTC'): $(cut_words)"; return 1; fi
-  if trouble_is CUT; then over; fi
+  if trouble_is CUT; then if all_run; then over; else trouble HELP "$(running)"; fi; fi
   if trouble_is HELP && all_run; then over; fi
   read_live
   from=$?
@@ -230,7 +230,11 @@ look() {
   tag="sha-${commit:0:10}"
   old=$(running)
   if [ "$tag" = "$old" ]; then trouble_is HELP || over; return 0; fi
-  if grep -qx "$tag" "$place/failed" 2>/dev/null; then return 0; fi
+  if grep -qx "$tag" "$place/failed" 2>/dev/null; then
+    # Help came and everything runs again: that this build was given up is still to be said.
+    [ -s "$place/trouble" ] || trouble STOPPED "$tag"
+    return 0
+  fi
   if [ "$when" = quiet ]; then hour=$((10#$(date -u +%H))); [ "$hour" -ge 20 ] || [ "$hour" -lt 3 ] || return 0; fi
   # The nightly backup reads the data now ("activating" is systemd's word for a unit of this kind that works).
   case "$(systemctl show -p ActiveState --value factory-backup.service 2>/dev/null)" in active|activating|reloading) return 0 ;; esac

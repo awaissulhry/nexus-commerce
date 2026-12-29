@@ -112,23 +112,27 @@ snap files --stdin-filename factory-files.tar --stdin-from-command -- \
   docker run --rm --network none -v "$files_volume:/files:ro" --entrypoint tar postgres:17-alpine -C /files -cf - .
 snap secrets "$secrets_file" "$db_secrets_file" "$settings"
 
-keep=(--group-by host,tags --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune)
-restic -r "$repo" forget "${tags_filter[@]}" "${keep[@]}" </dev/null
 failed=0
-# Sundays: read back a tenth of the stored data, so a damaged repository shows up; after a damage each night, until a check is good
-# again. The other places are still served: theirs may be the copy that comes back.
+# Sundays: read back a tenth of the stored data, so a damaged repository shows up: the next tenth each week, so in ten weeks all of it was
+# read (a random tenth can miss a damaged piece for half a year). After a damage each night ALL of it, until that is good again: a tenth
+# that is well says nothing about the rest. The other places are still served: theirs may be the copy that comes back.
 checked=$(noted checkedAt)
 damaged=false
 if was_damaged; then damaged=true; fi
 if [ "$(date +%u)" = 7 ] || [ "$damaged" = true ]; then
   answer=0
-  restic -r "$repo" check --read-data-subset=10% </dev/null || answer=$?
+  if [ "$damaged" = true ]; then part=--read-data; else part="--read-data-subset=$(($(date +%s) / 604800 % 10 + 1))/10"; fi
+  restic -r "$repo" check "$part" </dev/null || answer=$?
   case "$answer" in
     0) damaged=false; checked=$(stamp) ;;
     1) damaged=true; checked=$(stamp); failed=1; say "THE COPIES ARE DAMAGED (above): $repo" ;;
     *) failed=1; say "the check could not be made (restic says $answer, above)" ;; # another run held the lock, for example: no damage
   esac
 fi
+
+# Old copies are thinned only while the repository is well: a damaged one may still need them.
+keep=(--group-by host,tags --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune)
+if [ "$damaged" = false ]; then restic -r "$repo" forget "${tags_filter[@]}" "${keep[@]}" </dev/null; fi
 
 wanted=0
 out=0

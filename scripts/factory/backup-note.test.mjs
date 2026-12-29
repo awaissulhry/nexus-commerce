@@ -21,7 +21,7 @@ writeFileSync(at('server', 'compose.yml'), 'name: factory-server\n')
 writeFileSync(at('repo', 'data'), 'x'.repeat(100_000))
 for (const secret of ['password', 'app.env', 'db.env']) writeFileSync(at(secret), 'made-up=1\n', { mode: 0o600 })
 const program = (name, text) => (writeFileSync(at('bin', name), `#!/bin/bash\n${text}\n`), chmodSync(at('bin', name), 0o755))
-program('restic', `case "$*" in version) cat "${at('version')}" ;; *" check "*) [ ! -e "${at('broken')}" ] || exit "$(cat "${at('broken')}")" ;; *"copy --from-repo"*) [ ! -e "${at('no-copy')}" ];; esac`)
+program('restic', `case "$*" in version) cat "${at('version')}" ;; *" check "*) echo "$*" >>"${at('checks')}"; [ ! -e "${at('broken')}" ] || exit "$(cat "${at('broken')}")" ;; *"copy --from-repo"*) [ ! -e "${at('no-copy')}" ];; esac`)
 writeFileSync(at('version'), 'restic 0.18.1 compiled with go1.25 on linux/amd64\n')
 // What day it is, for `date +%u` alone.
 program('date', `if [ "$1" = +%u ]; then cat "${at('day')}"; else exec /bin/date "$@"; fi`)
@@ -85,12 +85,15 @@ test('damage found on a Sunday is kept in the note, the other places are still s
   assert.deepEqual([locked.status, locked.note.damaged, locked.note.checkedAt], [1, false, null])
   writeFileSync(at('broken'), '1\n')
   const sunday = night({ copies: '/disk/one' })
+  rmSync(at('checks'))
   assert.deepEqual([sunday.status, sunday.note.damaged, sunday.note.copiesDone], [1, true, 1])
   assert.match(sunday.note.checkedAt, TIME)
   writeFileSync(at('day'), '1\n')
   assert.equal(night({ copies: '/disk/one' }).note.damaged, true)
   rmSync(at('broken'))
   const well = night({ copies: '/disk/one' })
+  // After a damage all of the data is read, both nights: a tenth that is well proves nothing.
+  assert.deepEqual(readFileSync(at('checks'), 'utf8').trim().split('\n').map((line) => line.split(' check ')[1]), ['--read-data', '--read-data'])
   assert.deepEqual([well.status, well.note.damaged], [0, false])
   assert.equal(night({ copies: '/disk/one' }).note.checkedAt, well.note.checkedAt)
 })
@@ -100,4 +103,17 @@ test('a restic that is too old is said before anything is done', () => {
   const { status, said } = night()
   assert.equal(status, 2)
   assert.match(said, /restic is too old \(0\.16\)/)
+})
+
+test('each Sunday reads the next tenth: in ten weeks all of it', () => {
+  writeFileSync(at('version'), 'restic 0.18.1 compiled with go1.25 on linux/amd64\n')
+  writeFileSync(at('day'), '7\n')
+  rmSync(at('checks'), { force: true })
+  program('date', `case "$1" in +%u) cat "${at('day')}" ;; +%s) cat "${at('now')}" ;; *) exec /bin/date "$@" ;; esac`)
+  for (let week = 0; week < 10; week++) {
+    writeFileSync(at('now'), String(1_800_000_000 + week * 604_800))
+    assert.equal(night().status, 0)
+  }
+  const parts = readFileSync(at('checks'), 'utf8').trim().split('\n').map((line) => /subset=(\d+)\/10$/.exec(line)?.[1])
+  assert.deepEqual([...parts].sort((a, b) => a - b), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
 })

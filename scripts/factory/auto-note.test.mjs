@@ -112,6 +112,13 @@ test('a build that is open but not whole: help is asked for until every program 
   assert.equal(look('well').trouble, null)
 })
 
+test('a build that was given up is still said when help came', () => {
+  start()
+  writeFileSync(at('auto', 'failed'), `sha-${NEW.slice(0, 10)}\n`)
+  writeFileSync(at('auto', 'trouble'), `HELP sha-${OLD.slice(0, 10)} 2026-11-13T00:00:00Z null null\n`)
+  assert.equal(wrong(look('well'))[0], 'STOPPED')
+})
+
 test('no answer from GitHub: said after a day, over with the first answer', () => {
   start()
   writeFileSync(at('no-github'), '')
@@ -128,7 +135,11 @@ test('an update that was cut, until its lock is gone', () => {
   mkdirSync(at('.update.lock'))
   old(at('.update.lock'), 1)
   assert.equal(wrong(look('well'))[0], 'CUT')
+  // The lock is gone, but a program stands still: not over.
   rmSync(at('.update.lock'), { recursive: true })
+  writeFileSync(at('sick'), '')
+  assert.equal(wrong(look('well'))[0], 'HELP')
+  rmSync(at('sick'))
   assert.equal(look('well').trouble, null)
 })
 

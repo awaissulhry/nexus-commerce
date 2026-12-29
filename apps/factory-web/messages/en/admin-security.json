@@ -103,7 +103,7 @@
         "DISK": "{build} runs. {wanted} did not go in: the server's disk is too full ({free} GB free, it needs {need} GB).",
         "BACK": "{wanted} did not open. {build} is back, with its data.",
         "HELP": "Not every part runs after the update. Somebody who knows the server must look.",
-        "CUT": "An update was cut in the middle. Somebody who knows the server must look.",
+        "CUT": "An update was cut in the middle, or waits for an answer at the server. Somebody who knows the server must look.",
         "SILENT": "{build} runs. For a day the server has not learnt whether a new one waits."
       }
     },

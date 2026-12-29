@@ -164,13 +164,13 @@ its roles, the stored files, and the secrets files with the settings file. Then 
    `/bin/bash backup.sh SETTINGS`, the log in `backup.log`, a `PATH` that finds docker and restic).
 
 A night keeps 14 daily, 8 weekly and 12 monthly snapshots of each kind. On Sundays it also reads back a tenth of the stored
-data (`restic check`). If a copy fails (for example, the disk is not plugged in), the others still run, and the run ends with
+data (`restic check`), each week the next one. If a copy fails (for example, the disk is not plugged in), the others still run, and the run ends with
 exit code 1. Read `backup.log`, or on Linux
 `journalctl -u factory-backup`.
 
 The run leaves a small note for the app (`backup/last.json` among its files: when, how big, how many copies went out). Admin ›
 Security & health shows it, and the Owner is told by the bell and on Today when no copy was made for 36 hours, none went out of
-this machine for 36 hours though one is set up, or the check found damage (it then runs each night until it is good again). A machine whose `backup.sh` is older leaves no note: the page says that it knows of
+this machine for 36 hours though one is set up, or the check found damage (it then reads all of them each night until they are good again). A machine whose `backup.sh` is older leaves no note: the page says that it knows of
 none. Take the new `backup.sh`; the next night's run leaves the first one.
 
 ### Restore test
