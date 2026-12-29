@@ -159,7 +159,7 @@ describe('owr-gh-s2-s4v-planning — boards, print sheets and words', () => {
   })
 
   it('Leather: a protector for every size says so in words, never "* × 8"', () => {
-    expect(source('./leather/view/ProtectorsSection.tsx')).toContain("size.size === '*' ? t('protectors.everySize', { pieces: size.pieces }) : `${size.size} × ${size.pieces}`")
+    expect(source('./leather/view/ProtectorsSection.tsx')).toContain("size.size === '*' ? t('protectors.everySize', { pieces: size.pieces }) : `${sized(size.size)} × ${size.pieces}`")
     expect(at(words('en', 'planning-leather'), 'protectors.everySize')).toBe('all sizes × {pieces}')
     expect(at(words('it', 'planning-leather'), 'protectors.everySize')).toBe('tutte le taglie × {pieces}')
   })
