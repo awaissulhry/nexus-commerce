@@ -177,6 +177,10 @@ stop_programs() {
   stopped=$ids
   # shellcheck disable=SC2086 # container ids, one word each
   [ -z "$ids" ] || docker stop $ids >/dev/null
+  # Docker lets the helper of an update that was cut run on: it would write into the data that comes back.
+  for name in migrate app-login; do
+    id=$(service "$name"); [ -z "$id" ] || docker stop "$id" >/dev/null 2>&1 || true
+  done
 }
 
 # Waits until the API and the web say "healthy". The migrations run first, so a long first minute is right.
