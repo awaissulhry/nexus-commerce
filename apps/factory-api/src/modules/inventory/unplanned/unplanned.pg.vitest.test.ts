@@ -164,8 +164,17 @@ describe('the floor takes goods without a PO in: a holding place, no stock, a bu
     expect(colourless.json().error.issues).toEqual([expect.objectContaining({ path: 'body/lines/0/itemColourId' })])
   })
 
-  it('the database refuses to post goods without a PO before an order names them', async () => {
-    await expect(admin(`UPDATE "GoodsReceipt" SET status = 'POSTED', "postedAt" = now() WHERE id = $1`, [receiptId])).rejects.toThrow(/posted once a purchase order names them/)
+  it('the database lets no floor session post goods without a PO, and nobody without their moves', async () => {
+    const post = `UPDATE "GoodsReceipt" SET status = 'POSTED', "postedAt" = now() WHERE id = $1`
+    await admin('BEGIN')
+    try {
+      await admin(`SELECT set_config('factory.tenant_id', $1, true), set_config('factory.site_id', $2, true)`, [A.tenant, A.siteA1])
+      await admin('SET LOCAL ROLE factory_floor_runtime')
+      await expect(admin(post, [receiptId])).rejects.toThrow(/posted once a purchase order names them/)
+    } finally {
+      await admin('ROLLBACK')
+    }
+    await expect(admin(post, [receiptId])).rejects.toThrow(/inventory: /)
   })
 
   it('the office reads them with the supplier\'s open orders that fit, and the buyer names one: posted into the holding place, the task done', async () => {

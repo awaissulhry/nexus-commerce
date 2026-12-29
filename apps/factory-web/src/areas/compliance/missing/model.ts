@@ -17,6 +17,8 @@ export interface SignedDialog {
 }
 
 export interface MissingModel {
+  /** The window of a new certificate could not be filled in, so it did not open. */
+  readonly certificateUnread?: boolean
   readonly all: Missing | null
   readonly problem: string | null
   readonly prefix: string
@@ -38,6 +40,7 @@ export type MissingAction =
   | { readonly type: 'register' }
   | { readonly type: 'close' }
   | { readonly type: 'retry' }
+  | { readonly type: 'certificateAgain' }
 export type OnMissing = (action: MissingAction) => void
 
 export const keyOf = (product: Pick<Product, 'style'>, paper: Pick<Paper, 'paper'>): string => `${product.style.id}|${paper.paper}`

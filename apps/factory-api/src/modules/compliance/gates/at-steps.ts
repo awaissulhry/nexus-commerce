@@ -64,7 +64,7 @@ const actorOf = (caller: Pick<CommandCaller, 'factoryContext'>): string | null =
 /** The CERT-COVERAGE line of a target that blocks the place: W1's certificate refusal recorded as that requirement's. */
 function certificatePending(answer: GateAnswer, targetKey: string, words: string, createdById: string | null): PendingRefusal | null {
   const line = answer.decision.lines.find((entry) => entry.target.key === targetKey && entry.blocks && isCertificateCoverage(entry.requirement))
-  return line ? pendingOf(answer, { line, words }, createdById, words) : null
+  return line ? pendingOf(answer, { line, words, italian: words }, createdById, words) : null
 }
 
 // ---- work-order release (office, inside the release's transaction) -----------------------------------------------------

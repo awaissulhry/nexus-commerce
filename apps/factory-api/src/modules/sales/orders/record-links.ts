@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
+import { stopInBoth } from '@nexus/factory-domain/compliance/gates/in-italian'
 import { COMPLIANCE_GATES, GATE_WORDS, type ComplianceGate } from '@nexus/factory-domain/compliance/requirements/rules'
 import { businessDate as businessDateSchema, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
@@ -137,6 +138,8 @@ export const recordLinksContract = defineContract({
           styleCode: z.string().nullable(),
           /** The gate's own sentence (who can fix it, how). */
           reason: z.string(),
+          /** The same for both readers. */
+          said: output({ en: z.string(), it: z.string() }),
         }),
       ),
       asOf: instant(),
@@ -349,7 +352,7 @@ export async function orderLinks(caller: CommandCaller, orderId: string) {
       subjects.length > 0
         ? await db.gateEvent.findMany({
             where: { outcome: 'REFUSED', companyId: order.companyId, createdAt: { gte: new Date(now.getTime() - GATE_DAYS * DAY_MS) }, OR: subjects },
-            select: { id: true, companyId: true, gate: true, subjectType: true, subjectId: true, requirementId: true, styleId: true, reason: true, explanation: true /* B-SC-005 */, createdAt: true },
+            select: { id: true, companyId: true, gate: true, subjectType: true, subjectId: true, requirementId: true, styleId: true, marketCode: true, reason: true, explanation: true /* B-SC-005 */, createdAt: true },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take: 200,
           })
@@ -361,6 +364,8 @@ export async function orderLinks(caller: CommandCaller, orderId: string) {
     const opens = can(actor, CERTIFICATES_VIEW, { companyId: order.companyId })
     // B-SC-005: the phrase keys older sentences quote, read once.
     const phraseWords = await phraseWordsOf(db, [...new Set(refusals.flatMap((row) => quotedPhraseKeyOf(row.reason, row.explanation) ?? []))])
+    const requirementIds = [...new Set(refusals.map((row) => row.requirementId))]
+    const requirements = new Map((requirementIds.length > 0 ? await db.complianceRequirement.findMany({ where: { id: { in: requirementIds } }, select: { id: true, code: true, legalReference: true } }) : []).map((row) => [row.id, row]))
     const seen = new Set<string>()
     const gates = []
     for (const row of refusals) {
@@ -379,6 +384,14 @@ export async function orderLinks(caller: CommandCaller, orderId: string) {
         styleCode: row.styleId ? (styles.get(row.styleId) ?? null) : null,
         // B-SC-005: in plain words — a quoted phrase key says the phrase's words (or goes).
         reason: plainReasonOf(row.reason, row.explanation, phraseWords),
+        said: stopInBoth(plainReasonOf(row.reason, row.explanation, phraseWords), {
+          gate,
+          subjectType: row.subjectType,
+          subjectNumber: numbers.get(row.subjectId) ?? null,
+          marketCode: row.marketCode,
+          requirement: requirements.get(row.requirementId) ?? null,
+          facts: row.explanation && typeof row.explanation === 'object' && !Array.isArray(row.explanation) ? (row.explanation as Record<string, unknown>) : {},
+        }),
       })
     }
     return { order: { id: head.id, number: head.number }, complaints, returns, /* B-OS-004 */ truncated, rePromises, gates, asOf: toUtcIso(now) }

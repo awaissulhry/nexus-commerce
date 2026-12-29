@@ -71,7 +71,7 @@ export function DeliveriesPage() {
 
   const came = useCameWindow({ api, onChanged: again })
   const back = useTakeBack({ api, prefix, onChanged: again })
-  const loose = useLooseWindow({ api, companyId: session.company?.id ?? null, onChanged: again })
+  const loose = useLooseWindow({ api, companyId: session.company?.id ?? null, onChanged: again, onOrder: came.open })
   const customer = useCustomerWindow({ api, onChanged: again })
   const person = useAskPerson({ api })
   const chase = useChase({ api, onSent: (to) => setNotice({ tone: 'success', key: 'deliveries.asked', params: { address: to } }) })

@@ -184,7 +184,8 @@
       "location": "Location",
       "hide": "Hide",
       "count": "Count",
-      "warehouseReportsPrintView": "Warehouse reports print view"
+      "warehouseReportsPrintView": "Warehouse reports print view",
+      "hideTags": "Labels of the hides"
     }
   },
   "portal": {

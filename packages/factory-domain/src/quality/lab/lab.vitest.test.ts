@@ -143,6 +143,14 @@ describe('the release checklist (QHS-030; design W3: the quality role, not the r
     expect(releaseChecklist(facts({}, { ...passed, crViMgKg: null })).checks[2]!.words).toBe("Chromium VI PASS: not detected, below the limit of 3 mg/kg (the supplier's report covering the article and the period).")
   })
 
+  it('leather nobody described yet is never released, each missing thing named once; every other lot reads as before', () => {
+    const passed = { crViStatus: 'PASS' as const, crViMgKg: '1.200', crViEvidence: 'LOT_REPORT' as const }
+    const list = releaseChecklist(facts({ leatherMissing: ['tannage', 'thicknessMinMm', 'thicknessMaxMm'] }, passed))
+    expect(list.open).toEqual([expect.objectContaining({ code: 'MATERIAL', words: 'Nobody wrote yet what this leather is: its tannage, its thickness.' })])
+    expect(releaseOverrides(list).hard).toHaveLength(1)
+    expect(releaseChecklist(facts({ leatherMissing: [] }, passed)).checks.some((check) => check.code === 'MATERIAL')).toBe(false)
+  })
+
   it('the receiver never releases (four eyes); a FAIL and a reversed receipt are never released', () => {
     const passed = { crViStatus: 'PASS' as const, crViMgKg: '1.200', crViEvidence: 'LOT_REPORT' as const }
     expect(releaseChecklist(facts({ releaserId: 'receiver' }, passed)).open.map((check) => check.code)).toEqual(['RELEASER'])

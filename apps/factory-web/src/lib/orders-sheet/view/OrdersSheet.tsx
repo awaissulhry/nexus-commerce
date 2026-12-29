@@ -49,6 +49,7 @@ import {
   cellValueOf,
   commitOf,
   groupsOf,
+  hasTwoButtons,
   heldWhyOf,
   isPhoneRoom,
   isUnreadRow,
@@ -364,6 +365,8 @@ function Sheet(props: OrdersSheetProps) {
   // (its middle and the pinned Order), so the ticks, the buttons and a scroll bar are never counted in. A width that a person pulled stays theirs.
   const pulled = useRef<Partial<Record<RoomColumnId, number>>>({})
   const resizing = useRef(false)
+  const two = useRef(false)
+  two.current = orders.some((order) => hasTwoButtons(order, kind))
   const fit = useCallback(() => {
     const api = apiRef.current
     // Never under a hand that still holds a column's edge.
@@ -375,7 +378,7 @@ function Sheet(props: OrdersSheetProps) {
     pulled.current = Object.fromEntries(shown.filter((column) => column.getColId() in pulled.current).map((column) => [column.getColId(), column.getActualWidth()]))
     const news = shown.findIndex((column) => column.getColId() === 'news')
     const others = shown.slice(0, Math.max(0, news)).filter((column) => column.getColId().startsWith('extra:')).reduce((sum, column) => sum + column.getActualWidth(), 0)
-    const widths = widthsForRoom(middle.right - middle.left + (identity?.getActualWidth() ?? 0), columns, kind, pulled.current, others)
+    const widths = widthsForRoom(middle.right - middle.left + (identity?.getActualWidth() ?? 0), columns, kind, pulled.current, others, two.current)
     const state = Object.entries(widths).flatMap(([colId, width]) => (api.getColumn(colId) && api.getColumn(colId)!.getActualWidth() !== width ? [{ colId, width }] : []))
     if (state.length > 0) api.applyColumnState({ state })
   }, [columns, kind])

@@ -42,6 +42,8 @@ export const feedContract = defineContract({
           marketCode: z.string().nullable(),
           requirement: output({ id: id(), code: z.string(), name: z.string(), legalReference: z.string(), locked: z.boolean(), overrideRoleKeys: z.array(z.string()), overrideMaxDays: z.number().int() }),
           reason: z.string(),
+          /** A refusal's sentence for both readers, out of its facts; null: a person wrote the reason (an override). */
+          said: output({ en: z.string(), it: z.string() }).nullable(),
           explanation: z.record(z.string(), z.unknown()),
           /** A refusal: still BLOCKED, CLEARED (the subject passed since), OVERRIDDEN (an override in force); an override row: OVERRIDE. */
           state: z.enum(['BLOCKED', 'CLEARED', 'OVERRIDDEN', 'OVERRIDE']),

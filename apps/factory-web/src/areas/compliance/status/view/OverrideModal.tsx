@@ -6,7 +6,7 @@ import { Button, Spinner } from '@nexus/ui/primitives'
 import { DateField, Modal, StepUpModal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { latestUntil, marketName, OVERRIDE_REASON_MAX, overrideProblems, overrideSendHeld, dayHere, untilOf } from '../model'
+import { latestUntil, marketName, OVERRIDE_REASON_MAX, overrideProblems, overrideSendHeld, reasonOf, dayHere, untilOf } from '../model'
 import type { StatusActions, StatusModel } from './types'
 import { sized } from '../../../../lib/size'
 
@@ -80,7 +80,7 @@ export function OverrideModal({ model, actions }: { model: StatusModel; actions?
                 id: event.id,
                 state: 'fail',
                 label: `${event.requirement.name} (${event.requirement.code})`,
-                reason: event.reason,
+                reason: reasonOf(event, locale),
                 ...(event.requirement.legalReference ? { law: { law: event.requirement.legalReference, plain: t('override.lawPlain') } } : {}),
               },
             ]}

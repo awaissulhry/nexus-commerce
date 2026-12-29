@@ -8,6 +8,7 @@ import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { DetailModal, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { Unread } from '../../../_shared/Unread'
 import type { AbsenceCode, DayCorrections, DayRecord } from '../api'
 import { ANOMALY_LAW, anomalyWords, dayLong, eventWords, FIGURES, hoursWords, openAnomalies, plainReason, plannedText, stripOf, timeOf } from '../model'
 import type { DayActions, DayState } from '../use-day'
@@ -129,6 +130,7 @@ export function DayDetail({ state, actions, prefix, ids, now, codes, canPeople, 
             )}
             {value.manual && <p className="fw-pp-hint">{t('day.manualNote')}</p>}
             {open.length === 0 && value.holds.length > 0 && !closed && value.status !== 'APPROVED' && <p className="fw-pp-hint">{t(`hold.day.${value.holds[0]!.code}`)}</p>}
+            {state.correctionsUnread && <Unread title={t('day.correctionsUnread')} onRetry={actions?.onRetry} />}
             {state.corrections && <Corrections record={state.corrections} t={t} />}
           </div>
         )}

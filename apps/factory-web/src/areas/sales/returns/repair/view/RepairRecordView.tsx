@@ -10,6 +10,7 @@ import { FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { newestOf } from '@nexus/factory-domain/sales/repairs-depth/rules'
 import { Section, StepUpDialog } from '../../../../quality/_shared/parts'
 // ---- B-TH-259: the repair on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
+import { Unread } from '../../../../_shared/Unread'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { POINT_RESULTS, REPAIR_KINDS, type PointResult, type RepairAction, type RepairKind } from '../../api'
@@ -302,7 +303,9 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
       <div className="fw-q-stack">
         <Section title={t('intake.photos')} sub={t('intake.photosSub')}>
           <div className="fw-q-stack">
-            {model.photos.length === 0 ? (
+            {model.photosUnread ? (
+              <Unread title={t('intake.photosUnread')} onRetry={actions?.onPhotosRetry} />
+            ) : model.photos.length === 0 ? (
               <p className="fw-q-hint">{can.filesRead ? t('intake.noPhotos') : t('held.right.filesRead')}</p>
             ) : (
               <div className="fw-rr-photos">

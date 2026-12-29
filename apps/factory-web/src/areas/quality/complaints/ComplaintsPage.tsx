@@ -205,6 +205,20 @@ function ComplaintsContainer() {
       .catch(() => setStyles(null))
   }, [api, can.stylesView, styles])
 
+  const loadTriagePhotos = useCallback(
+    async (id: string, read: number) => {
+      const photos = await listPhotos(api, id).catch(() => null)
+      if (read !== triageRead.current) return
+      if (!photos) return setTriage((current) => (current && current.id === id ? { ...current, photosUnread: true } : current))
+      setTriage((current) => (current && current.id === id ? { ...current, photosUnread: false, photos: photos.map((photo) => ({ id: photo.id, name: photo.originalName, src: null })) } : current))
+      for (const photo of photos) {
+        photoAddress(api, photo.id)
+          .then((src) => setTriage((current) => (current && current.id === id ? { ...current, photos: current.photos.map((entry) => (entry.id === photo.id ? { ...entry, src } : entry)) } : current)))
+          .catch(() => undefined)
+      }
+    },
+    [api],
+  )
   const loadTriage = useCallback(
     async (id: string) => {
       const read = ++triageRead.current
@@ -229,23 +243,14 @@ function ComplaintsContainer() {
         const complaint = await getComplaint(api, id)
         if (read !== triageRead.current) return
         setTriage((current) => (current && current.id === id ? { ...current, loaded: { status: 'ready', value: complaint }, draft: triageDraftOf(complaint, me, null) } : current))
-        if (can.filesRead) {
-          const photos = await listPhotos(api, id).catch(() => [])
-          if (read !== triageRead.current) return
-          setTriage((current) => (current && current.id === id ? { ...current, photos: photos.map((photo) => ({ id: photo.id, name: photo.originalName, src: null })) } : current))
-          for (const photo of photos) {
-            photoAddress(api, photo.id)
-              .then((src) => setTriage((current) => (current && current.id === id ? { ...current, photos: current.photos.map((entry) => (entry.id === photo.id ? { ...entry, src } : entry)) } : current)))
-              .catch(() => undefined)
-          }
-        }
+        if (can.filesRead) await loadTriagePhotos(id, read)
       } catch (error) {
         if (read !== triageRead.current) return
         const status = isApiError(error) && error.kind === 'not_found' ? 'notFound' : isApiError(error) && error.kind === 'forbidden' ? 'forbidden' : 'error'
         setTriage((current) => (current && current.id === id ? { ...current, loaded: status === 'error' ? { status, problem: problemKey(error) } : { status } } : current))
       }
     },
-    [api, can.filesRead, me, offline, today],
+    [api, can.filesRead, loadTriagePhotos, me, offline, today],
   )
 
   useEffect(() => {
@@ -487,6 +492,7 @@ function ComplaintsContainer() {
           go({ open: null })
         },
         onTriageRetry: () => address.open && void loadTriage(address.open),
+        onPhotosRetry: () => address.open && void loadTriagePhotos(address.open, triageRead.current),
         onTriageDraft: (patch) => {
           triageKey.current = null
           setTriage((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : current))

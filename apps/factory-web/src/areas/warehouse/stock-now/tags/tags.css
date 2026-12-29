@@ -1,0 +1,73 @@
+/* The labels of the hides on ordinary paper: a page of dashed frames to cut out. */
+.fw-ht {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+}
+
+.fw-ht-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--nds-space-12);
+}
+
+.fw-ht :is(h1, p) {
+  margin: 0;
+}
+
+.fw-ht h1 {
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-lg);
+}
+
+.fw-ht p,
+.fw-ht small {
+  color: var(--nds-text-2);
+}
+
+.fw-ht-tags {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: var(--nds-space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-ht-tags > li {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10);
+  border: 1px dashed var(--nds-border-strong);
+  border-radius: var(--nds-radius-md);
+  break-inside: avoid;
+}
+
+.fw-ht-tags > li > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fw-ht-tags b {
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-lg);
+}
+
+@media print {
+  .fw-ht-print,
+  .fw-ht-tags button,
+  body:has(.fw-ht) .nds-toasts {
+    display: none;
+  }
+
+  .fw-ht-tags {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

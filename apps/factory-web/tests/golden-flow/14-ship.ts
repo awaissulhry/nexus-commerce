@@ -4,7 +4,7 @@ import { STYLE } from './02-style'
 import { SIZES } from './05-quote'
 import { defineStage } from './_harness/stages'
 import { answerOf, dialog, press } from './_harness/ui'
-import { words } from './_harness/words'
+import { startsWith, words } from './_harness/words'
 
 const SHIP = words('shipments')
 const PACK = words('pack-window')
@@ -122,7 +122,11 @@ export default defineStage({
       const link = await flow.linkSentTo(CUSTOMER.orders.email, mails)
       const customer = await flow.visitor('customer', link.url)
       const visitor = customer.page
-      await expect(visitor.getByText(`Documents of shipment ${shipment.number}`).first()).toBeVisible({ timeout: 60_000 })
+      // The delivery is named by its delivery note and by the customer's own number of the order; no number of ours stands anywhere.
+      const heading = visitor.getByRole('heading', { name: startsWith(words('document-link')('title', { named: '' })) }).first()
+      await expect(heading).toBeVisible({ timeout: 60_000 })
+      await expect(heading).toContainText('RFQ-GOLDEN-1')
+      for (const ours of [shipment.number, order.number]) await expect(visitor.locator('body')).not.toContainText(ours)
       await press(visitor.getByRole('button', { name: /^EU Declaration of Conformity · / }).first())
       await expect(visitor.getByRole('heading', { name: 'EU Declaration of Conformity' }).first()).toBeVisible()
       const [download] = await Promise.all([visitor.waitForEvent('download'), press(visitor.getByRole('button', { name: 'Download' }).first())])

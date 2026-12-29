@@ -258,11 +258,11 @@
   },
   "waiting": {
     "title": "Goods without a PO: waiting in {place} since {since}",
-    "body": "Nothing of it is in stock or used until a purchase order names it.",
+    "body": "Nothing of it is in stock or used until somebody says whose it is.",
     "buyer": "The buyer {name} has the task, due {due}.",
     "buyerNobody": "The buyer’s task waits for someone to take it.",
     "noTask": "No buyer was asked yet.",
-    "noOrderYet": "{supplier} has no open order to this site for these goods yet: make it and send it first.",
+    "noOrderYet": "There is no order of {supplier} for it.",
     "toOrders": "Purchase orders",
     "askBuyer": "Ask a buyer",
     "sendBack": "Send back…",
@@ -322,7 +322,20 @@
       "order": "That order cannot take these goods (another supplier, another site, or not sent).",
       "period": "The month is closed for stock moves: ask finance.",
       "changed": "The goods changed meanwhile: they were named, sent back or changed by someone else. Read them again."
-    }
+    },
+    "keep": "It is ours: put it in stock",
+    "kept": "In stock without an order.",
+    "keepDialog": {
+      "title": "It is ours",
+      "sub": "{number} from {supplier}",
+      "body": "It goes into stock now, without an order. Each thing goes to its usual place.",
+      "hides": "How many hides of {thing}?",
+      "press": "Put it in stock",
+      "held": "Say how many hides there are.",
+      "problem": "It could not be put in stock. Read the page again and try once more."
+    },
+    "keepDone": "In stock.",
+    "keepUndone": "It waits aside again, as {number}."
   },
   "problem": {
     "write": "It did not go: try again.",

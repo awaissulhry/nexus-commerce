@@ -55,7 +55,7 @@ const SESSIONS: Record<string, () => SessionContext> = {
   alphaOnly: () => office(WORK, [P1]),
   betaOnly: () => office(WORK, [second.partyId]),
   // Every customer, every page and every figure.
-  everything: () => office([...WORK, ...PAGES, 'money.price', 'money.cost']),
+  everything: () => office([...WORK, ...PAGES, 'email.triage', 'money.price', 'money.cost']),
   onlyPages: () => office([...WORK, ...PAGES]),
   onlyFigures: () => office([...WORK, 'money.price', 'money.cost']),
   // Session 6 (N22): reads files, never quotes (the designer's and production's rights here).
@@ -258,9 +258,26 @@ describe('a file that stands on a record of several customers, or on one nobody 
     const [alphas, betas, strangers] = [await mail(P1), await mail(second.partyId), await mail(null)]
     const seen = async (session: string) => Promise.all([alphas, betas, strangers].map(async (id) => (await doors(session, files.get(id)!, 'InboundEmail', id)).join()))
     const files = new Map(await Promise.all([alphas, betas, strangers].map(async (id) => [id, await plantedFile('Made-up attachment.pdf', 'InboundEmail', id)] as const)))
-    expect(await seen('alphaOnly')).toEqual([OPEN, SHUT, OPEN].map(String))
-    expect(await seen('betaOnly')).toEqual([SHUT, OPEN, OPEN].map(String))
-    expect(await seen('everyBrand')).toEqual([OPEN, OPEN, OPEN].map(String))
+    Object.assign(SESSIONS, { alphaMail: () => office([...WORK, 'email.triage'], [P1]), betaMail: () => office([...WORK, 'email.triage'], [second.partyId]) })
+    expect(await seen('alphaMail')).toEqual([OPEN, SHUT, OPEN].map(String))
+    expect(await seen('betaMail')).toEqual([SHUT, OPEN, OPEN].map(String))
+    expect(await seen('everything')).toEqual([OPEN, OPEN, OPEN].map(String))
+  })
+
+  it('the files of a mail are for who reads the mail, or the request that was made from it', async () => {
+    const [account] = await admin<{ id: string }>(`SELECT id::text FROM "IntegrationAccount" WHERE "tenantId" = $1 ORDER BY id LIMIT 1`, [T])
+    const id = newId()
+    await admin(
+      `INSERT INTO "InboundEmail" (id, "tenantId", "companyId", "accountId", "receiptId", "sesMessageId", "s3Bucket", "s3Key", "receivedAt", "fetchedAt", "spfVerdict", "dkimVerdict", "dmarcVerdict", "spamVerdict", "virusVerdict", status)
+       VALUES ($1, $2, $3, $4, gen_random_uuid(), $5, 'made-up', $5, now(), now(), 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'TRIAGE')`,
+      [id, T, companyA, account!.id, `made-up-${id}`],
+    )
+    const file = await plantedFile('Made-up offer.pdf', 'InboundEmail', id)
+    Object.assign(SESSIONS, { sorts: () => office([...WORK, 'email.triage']), requests: () => office([...WORK, 'sales.inquiries.view']) })
+    const answers = async () => Object.fromEntries(await Promise.all(['everyBrand', 'sorts', 'requests'].map(async (session) => [session, (await doors(session, file, 'InboundEmail', id)).join()])))
+    expect(await answers()).toEqual({ everyBrand: String(SHUT), sorts: String(OPEN), requests: String(SHUT) })
+    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "Inquiry" (id, "tenantId", "companyId", number, source, "sourceEmailId", request, "receivedAt") SELECT gen_random_uuid(), '${T}', '${companyA}', 'T-INQ-0001', 'MAIL', '${id}', 'Made-up', now(); COMMIT`)
+    expect(await answers()).toEqual({ everyBrand: String(SHUT), sorts: String(OPEN), requests: String(OPEN) })
   })
 
   it('a list a person asked for themselves is theirs, and nobody else’s who works for some customers', async () => {
@@ -294,6 +311,18 @@ describe('the files of a record that is money ask what its page asks', () => {
       expect((await call('onlyPages', 'DELETE', `/files/${file}?version=1`)).status, recordType).toBe(404)
     }
   }, 120_000)
+
+  it('it stays at its own record; a drawing of the same order goes', async () => {
+    const target = { recordType: 'SalesOrder', recordId: SO1 }
+    for (const [recordType, kind] of [['RibaBatch', 'DOCUMENT'], ['PurchaseOrder', 'FISCAL_ARCHIVE']] as const) {
+      const file = await plantedFile('Made-up paper.pdf', recordType, newId(), kind)
+      const refused = await call('everything', 'POST', `/files/${file}/use-on`, target)
+      expect([refused.status, refused.body.error?.issues?.[0]?.path], recordType).toEqual([409, 'refusal/MONEY_PAPER'])
+      expect((await call('everything', 'GET', `/files/${file}/use-on/targets?q=SEED-SO`)).body.targets, recordType).toEqual([])
+    }
+    const drawing = await uploaded('Made-up drawing of an order.pdf', { recordType: 'PurchaseOrder', recordId: newId() })
+    expect((await call('everything', 'POST', `/files/${drawing.id}/use-on`, target)).status).toBe(201)
+  })
 
   it('a drawing somebody added to an order to a supplier, and what a person put there themselves, stay open', async () => {
     const recordId = newId()

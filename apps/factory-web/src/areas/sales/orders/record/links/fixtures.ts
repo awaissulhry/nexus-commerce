@@ -44,6 +44,7 @@ export const LINKS_FULL: OrderLinks = {
       subject: { type: 'WorkOrder', id: id('6507', 1), number: 'WO-2026-0140' },
       styleCode: 'AX-100',
       reason: 'No valid EU type-examination certificate covers AX-100 in size 54: the compliance office adds it or overrides with a reason.',
+      said: { en: 'No valid EU type-examination certificate covers AX-100 in size 54: the compliance office adds it or overrides with a reason.', it: 'Nessun certificato di esame UE del tipo valido copre AX-100 nella taglia 54: lo aggiunge l’ufficio Conformità, oppure dà una deroga con un motivo.' },
     },
   ],
   asOf: '2026-11-17T08:00:00.000Z',

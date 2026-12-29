@@ -1,3 +1,4 @@
+import { isMoneyPaper } from '@nexus/factory-domain/files/priced'
 import { isApiError, issuePath } from '../../api/errors'
 import type { ThreadFile } from './model'
 
@@ -60,8 +61,8 @@ export function targetLabel(target: Pick<UseOnTarget, 'number' | 'title'>): stri
   return target.number && target.number !== target.title ? `${target.number} · ${target.title}` : (target.number ?? target.title)
 }
 
-/** The files a carry may take: available ones the reader opens (a locked sheet or a held file never). */
-export const carriable = <T extends Pick<ThreadFile, 'status'> & { readonly locked?: string | undefined }>(files: readonly T[]): T[] => files.filter((file) => file.status === 'AVAILABLE' && !file.locked)
+/** The files a carry may take: available ones the reader opens (a locked sheet or a held file never), and none that is money by its record: it stays there. */
+export const carriable = <T extends Pick<ThreadFile, 'status' | 'recordType' | 'kind'> & { readonly locked?: string | undefined }>(files: readonly T[]): T[] => files.filter((file) => file.status === 'AVAILABLE' && !file.locked && !isMoneyPaper(file))
 
 /** The query is long enough to search (the API's own rule: three characters, spaces aside). */
 export const queryReady = (query: string): boolean => query.replace(/\s/g, '').length >= 3
@@ -75,6 +76,7 @@ export function useOnRefusal(error: unknown): string {
   if (!isApiError(error)) return 'useOn.refused.network'
   const paths = error.issues.map(issuePath)
   if (paths.includes('refusal/OTHER_PARTY')) return 'useOn.refused.otherParty'
+  if (paths.includes('refusal/MONEY_PAPER')) return 'useOn.refused.money'
   if (paths.includes('body/recordId')) return 'useOn.refused.sameRecord'
   if (paths.includes('body/recordType')) return 'useOn.refused.owned'
   if (error.kind === 'not_found') return 'useOn.refused.notFound'

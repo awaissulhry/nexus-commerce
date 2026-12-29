@@ -145,8 +145,8 @@ export function handOverRefusal(error: unknown, locale: string = 'en'): Words {
   if (code === 'ON_HOLD' || code === 'QUALITY_HOLD') return words('handOver.why.held')
   if (!isApiError(error)) return words('handOver.why.failed')
   // A rule of the country the goods go to: no answer passes it, so the server's own sentence says what is missing.
-  const rule = error.issues.find((issue) => issuePath(issue).startsWith('gate/'))?.message
-  if (rule) return words('handOver.why.rule', { what: rule })
+  const rule = error.issues.find((issue) => issuePath(issue).startsWith('gate/'))
+  if (rule) return words('handOver.why.rule', { what: rule.words ? inOwn(rule.words, locale) : (rule.message ?? '') })
   // Held for credit: whether a yes is asked, or who said no and why; on the shipment it is asked again.
   const no = saidNoOf(error)
   if (no) return words('handOver.why.asks', { what: inOwn(no, locale) })

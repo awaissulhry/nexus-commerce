@@ -25,3 +25,26 @@
   align-content: start;
   gap: var(--nds-space-8);
 }
+
+/* The same form standing alone in a card: nothing above it to part it from. */
+.fw-mq-alone {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.fw-mq-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  align-items: start;
+  gap: var(--nds-space-12) var(--nds-space-16);
+}
+
+.fw-mq-grid > * {
+  min-width: 0;
+}
+
+.fw-mq-hint {
+  margin: 0;
+  color: var(--nds-text-2);
+}

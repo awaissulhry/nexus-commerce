@@ -8,6 +8,7 @@ import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_RECEIVE, INVENTORY_REVERSE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { PRODUCT_MATERIALS_COST } from '@nexus/factory-domain/product/materials/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -19,6 +20,7 @@ import { byId, ids, type Reader } from '../receipts/store'
 import { receivingOrderWhere } from '../../purchasing/receiving'
 import type { CAME_STATES } from './contract'
 import { dayToSay, groupToday } from '../../../core/today'
+import { withoutPrice } from './price'
 
 /**
  * The tab "Deliveries" (inventory.stock.view): what comes, what is late and who waits for it, and what came. Everything is read from what is
@@ -202,6 +204,7 @@ async function cameLately(client: Reader, actor: Actor, query: { readonly compan
     ...(await client.user.findMany({ where: { id: { in: ids(authors) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName] as const),
     ...(workers.size === 0 ? [] : (await client.worker.findMany({ where: { id: { in: [...workers] } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName] as const)),
   ])
+  const asks = await withoutPrice(client, receipts.filter((row) => can(actor, PRODUCT_MATERIALS_COST, { companyId: row.companyId })).map((row) => row.id))
   return receipts.map((row, index) => {
     const own = lines.filter((line) => line.receiptId === row.id)
     const ownLots = lots.filter((lot) => own.some((line) => line.id === lot.receiptLineId))
@@ -233,6 +236,7 @@ async function cameLately(client: Reader, actor: Actor, query: { readonly compan
       notGood: held.size,
       badDelivery: claim && can(actor, PURCHASING_VIEW, { companyId: row.companyId, siteId: row.siteId, partyId: row.supplierId }) ? { id: claim.id, number: claim.number, status: claim.status } : null,
       mayTakeBack: row.status === 'POSTED' && can(actor, INVENTORY_REVERSE, { companyId: row.companyId, siteId: row.siteId, partyId: row.supplierId }),
+      asksWorth: asks.has(row.id),
     }
   })
 }

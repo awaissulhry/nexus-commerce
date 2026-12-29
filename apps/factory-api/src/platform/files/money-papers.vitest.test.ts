@@ -8,7 +8,7 @@ import { MODULE_READ_FILES } from './owned'
 /**
  * RULE: every file the API makes says who may see its money. Each call of putGeneratedFile / storeGeneratedFile keeps a file on a record type that is
  *   on MONEY_PAPERS (files/priced: its page's right and figures), or
- *   marked `priced` in the call (our prices: the price grain), or
+ *   marked `priced` in the call, or handing on its source's mark (our prices: the price grain), or
  *   read only through its own module (owned.ts MODULE_READ_FILES: that module asks), or
  *   on NO_MONEY below, with why there is no figure in it.
  * A new kind of paper is put in one of the four by whoever writes it.
@@ -96,7 +96,7 @@ function keptFiles(): Kept[] {
       if (spread) said += bracketed(text, spread.index + spread[0].length - 1)
       const value = /\brecordType(?:: ([\w.']+))?/.exec(said)?.[1]
       const type = value === undefined ? null : value.startsWith("'") ? value.replaceAll("'", '') : /^[A-Z_]+$/.test(value) ? named(file, value) : null
-      out.push({ file, type, priced: /\bpriced\b/.test(said), said: value ?? said.replace(/\s+/g, ' ').slice(0, 90) })
+      out.push({ file, type, priced: /\bpriced(?::\s*(?!false\b)|\s*[,}])/.test(said.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')), said: value ?? said.replace(/\s+/g, ' ').slice(0, 90) })
     }
   }
   return out

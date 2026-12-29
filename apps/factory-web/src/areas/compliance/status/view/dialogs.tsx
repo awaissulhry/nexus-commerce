@@ -9,7 +9,7 @@ import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ActionLine } from '../api'
-import { actionsCsvRows, fixHeld, fixHref, marketName } from '../model'
+import { actionsCsvRows, fixHeld, fixHref, inOwn, marketName } from '../model'
 import { cellOfLine, Failed, gapsHint, lineHead } from './Panels'
 import type { StatusActions, StatusModel } from './types'
 import { KeyText } from '../../../../lib/keys/keys'
@@ -38,7 +38,7 @@ export function AllActionsDialog({ model, actions }: { model: StatusModel; actio
           <button type="button" className="fw-cs-linkbutton" onClick={() => now.actions?.onCell?.({ styleId: data.styleId, market: data.marketCode })}>
             {lineHead(t, data, cell, marketName(data.marketCode, value?.markets ?? [], latest.current.locale))}
           </button>
-          <span className="fw-cs-muted fw-cs-wrap">{cell?.first?.code === data.requirementCode ? `${data.requirementCode} · ${cell.first.message}` : data.requirementCode}</span>
+          <span className="fw-cs-muted fw-cs-wrap">{`${data.requirementCode} · ${inOwn(data.said.message, latest.current.locale)}`}</span>
         </span>
       )
     }
@@ -83,7 +83,7 @@ export function AllActionsDialog({ model, actions }: { model: StatusModel; actio
         <>
           <Button
             heldReason={value && value.lines.length > 0 ? null : t('all.exportHeld')}
-            onClick={() => (value ? actions?.onExport?.('actions', [t('csv.severity'), t('csv.style'), t('csv.market'), t('csv.requirement'), t('csv.who'), t('csv.words')], actionsCsvRows(value.lines)) : undefined)}
+            onClick={() => (value ? actions?.onExport?.('actions', [t('csv.severity'), t('csv.style'), t('csv.market'), t('csv.requirement'), t('csv.who'), t('csv.words')], actionsCsvRows(value.lines, (line) => [`${line.styleCode} · ${marketName(line.marketCode, board?.markets ?? [], locale)}: ${inOwn(line.said.message, locale)}`, line.said.fix ? inOwn(line.said.fix, locale) : null].filter(Boolean).join(' '))) : undefined)}
           >
             <Download size={13} aria-hidden /> {t('all.export')}
           </Button>
