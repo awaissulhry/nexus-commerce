@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { MORE_BUTTON_PX, NO_EDGE, hasMoreRight, moreRight, oneViewStep, sameEdge, type Edge } from './model'
 import { useScrollHintWords } from './words'
 import './scroll-hint.css'
+import { scrollWay } from '../less-motion/scroll-way'
 
 const px = (from: Element | null, name: string): number => (from ? Number.parseFloat(getComputedStyle(from).getPropertyValue(name)) || 0 : 0)
 /** The width that a grid keeps still at its right end: its pinned columns, and the bar beside them. */
@@ -97,8 +98,7 @@ export function ScrollHint({ children, scroller, label, className }: { readonly 
   const onMore = (): void => {
     const box = target()
     if (!box) return
-    const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    box.scrollBy({ left: oneViewStep(box.clientWidth, heldLeft(box) + heldRight(box)), behavior: still ? 'auto' : 'smooth' })
+    box.scrollBy({ left: oneViewStep(box.clientWidth, heldLeft(box) + heldRight(box)), behavior: scrollWay() })
   }
 
   return (

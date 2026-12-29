@@ -17,6 +17,7 @@ import { attach, OrderTop, type ForCustomer, type OrderLetterModel } from './Ord
 import { FootLine } from './FootLine'
 import { StillOpen } from './StillOpen'
 import '../order-draft.css'
+import { scrollWay } from '../../less-motion/scroll-way'
 
 /**
  * THE NEW ORDER WINDOW (Session 2 PR 2, design 1 and 6; it was owb-po3's mail with a side panel): ONE window on the base's WindowShell,
@@ -176,7 +177,7 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
     if (rowId && gridDoor) return window.requestAnimationFrame(() => gridDoor.goTo(rowId, field ?? null))
     if (id === 'address' || id === 'lines') {
       const own = document.getElementById(id === 'address' ? 'od-deliver' : 'od-products')
-      own?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      own?.scrollIntoView({ block: 'center', behavior: scrollWay() })
       return void window.requestAnimationFrame(() => own?.focus({ preventScroll: true }))
     }
     if (narrow && !document.getElementById('od-date')) document.querySelector<HTMLElement>('.fw-odw-topdoor')?.click()
@@ -185,7 +186,7 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
   const goToTop = (id: string) => {
     const place = document.getElementById(id === 'subject' ? 'od-subject' : 'od-date')
     const target = place instanceof HTMLInputElement ? place : place?.querySelector<HTMLElement>('.nds-datefield button, .nds-datefield input')
-    place?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    place?.scrollIntoView({ block: 'center', behavior: scrollWay() })
     window.requestAnimationFrame(() => target?.focus({ preventScroll: true }))
   }
   const stillOpen = <StillOpen entries={model.side.stillOpen} openCount={model.side.openCount} subjectNeeded={!model.header.subject.trim() && !model.header.note.trim() && !model.subjectFrom} onGo={goTo} />

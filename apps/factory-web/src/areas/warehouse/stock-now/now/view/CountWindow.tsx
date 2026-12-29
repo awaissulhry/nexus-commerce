@@ -2,7 +2,8 @@
 
 import Link from 'next/link'
 import { Check, ListChecks, Plus } from 'lucide-react'
-import { Banner, Field, SuggestField } from '@nexus/ui/components'
+import { Banner, Field } from '@nexus/ui/components'
+import { SuggestField } from '../../../../../lib/suggest-field/SuggestField'
 import { Button, Checkbox, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import type { CountRow, NowRow } from '../api'

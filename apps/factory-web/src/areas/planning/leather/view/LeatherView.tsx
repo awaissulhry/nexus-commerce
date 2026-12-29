@@ -15,6 +15,7 @@ import { ProtectorsSection } from './ProtectorsSection'
 import { ShadeDrawer } from './ShadeDrawer'
 import { YieldSection } from './YieldSection'
 import '../leather.css'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
 
 export type { LeatherActions, LeatherModel } from '../view-model'
 
@@ -56,7 +57,7 @@ function LeatherScreen({ model, actions }: { model: LeatherModel; actions?: Leat
   const tile = model.controls.tile
   useEffect(() => {
     if (!tile) return
-    sectionRefs[sectionOfTile(tile)].current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+    sectionRefs[sectionOfTile(tile)].current?.scrollIntoView?.({ block: 'start', behavior: scrollWay() })
     // The section's ref is stable; only a new tile scrolls.
   }, [tile])
 

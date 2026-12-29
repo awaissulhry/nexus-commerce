@@ -4,6 +4,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { gridGeometry, NexusGrid, type ColDef, type ColGroupDef, type GridApi, type NexusGridProps } from '@nexus/ui/grid'
 import { fitBeside, LEAST_ROOM, pageIsRight } from './fit'
 import { measureColumns } from './measure'
+import { buttonsKeepTheirKeys } from '../grid-keys/own-keys'
+import { plainCellsPress } from '../../list-frame/w2b/cell-keys'
+import { oneStop } from '../one-stop/one-stop'
 import { letRowsStand } from './rows-stand'
 import './grid-fit.css'
 
@@ -34,11 +37,13 @@ const DRAWN_MS = 120
  * A list of the factory: the design system's grid, whose columns stand in the card (Owner 2026-12-24). Where the widths of the page do not
  * all fit, the columns share the room (./fit). A list that fits is not touched, and from the moment a person drags a column the widths are theirs.
  */
-export function FitGrid<T>(props: NexusGridProps<T>) {
-  const { columnDefs } = props
+export function FitGrid<T>({ cellsPress = false, ...props }: NexusGridProps<T> & { /** Enter on a cell that does not edit presses its button, as in the shared list (a table that draws no list frame around itself). */ cellsPress?: boolean }) {
+  const { columnDefs, defaultColDef } = props
+  const everyColumn = useMemo(() => (defaultColDef?.suppressKeyboardEvent ? defaultColDef : { ...defaultColDef, suppressKeyboardEvent: buttonsKeepTheirKeys }), [defaultColDef])
   const given = useRef(props)
   given.current = props
   const api = useRef<GridApi<T> | null>(null)
+  const cells = useRef(cellsPress)
   const [tight, setTight] = useState(() => surelyTight((columnDefs ?? []) as Def<T>[], !!props.rowSelection))
   const [bornTight] = useState(tight)
   const byHand = useRef(false)
@@ -180,6 +185,10 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
       onGridReady: (event) => {
         api.current = event.api
         given.current.onGridReady?.(event)
+        const wrap = document.querySelector<HTMLElement>(`[grid-id="${event.api.getGridId()}"]`)
+        const editing = () => !event.api.isDestroyed() && event.api.getEditingCells().length > 0
+        oneStop(wrap, editing)
+        if (wrap && cells.current) plainCellsPress<T>(wrap, () => ({ api: () => event.api, edits: () => false }))
         soon()
       },
       onFirstDataRendered: (event) => {
@@ -212,5 +221,5 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
   )
 
   // No sliding: the columns stand in their new places at once, not a moment later under the eye.
-  return <NexusGrid<T> suppressColumnVirtualisation suppressColumnMoveAnimation {...props} className={['fw-fit', bornTight ? 'wait' : '', props.className ?? ''].filter(Boolean).join(' ')} columnDefs={defs} {...watch} />
+  return <NexusGrid<T> suppressColumnVirtualisation suppressColumnMoveAnimation {...props} className={['fw-fit', bornTight ? 'wait' : '', props.className ?? ''].filter(Boolean).join(' ')} columnDefs={defs} defaultColDef={everyColumn} {...watch} />
 }

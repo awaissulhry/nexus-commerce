@@ -32,6 +32,7 @@ import { WayCard, YesCard } from './SideCards'
 import { DropPlace, WorkCard } from './WorkCard'
 import { LinkOnce } from '../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
 import './design-desk.css'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
 
 const NO_DRAFT: CardDraft = { file: null, words: '', busy: false, problem: null }
 
@@ -167,7 +168,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
     )
   const read = model.read.value
   const prints = model.mayPrint === true
-  const go = (section: DeskSection) => document.getElementById(deskAnchorOf(section))?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  const go = (section: DeskSection) => document.getElementById(deskAnchorOf(section))?.scrollIntoView({ block: 'start', behavior: scrollWay() })
   const picture = (id: string, number: string, source: 'order' | 'portalOrder' = 'order', size: 'board' | 'line' = 'board') => <RecordPicture source={source} recordId={id} number={number} size={size} read={model.pictures} />
   /** The basket a worker asks about: the design of its OWN line (an order's one picture can be another suit); a press opens it big. */
   const basketPicture = (row: DeskRead['floor'][number]) => {

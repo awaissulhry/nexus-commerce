@@ -340,6 +340,15 @@ describe('owr-b-12 B-1 — the office top bar and head as the design draws them'
     expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
 
+  it('the grey words of the search are the bar\'s own grey, readable on its dark ground in light and dark', () => {
+    expect(css).toMatch(/\.fw-topbar \.nds-field > input::placeholder \{\s*color: var\(--nds-topbar-field-placeholder\);/)
+    const tokens = readFileSync(new URL('../../../../../packages/ui/src/styles/tokens.css', import.meta.url), 'utf8')
+    const value = (name: string): string => { const found = new RegExp(`${name}: ([^;]+);`).exec(tokens)?.[1] ?? ''; const inner = /^var\((--[\w-]+)\)$/.exec(found)?.[1]; return inner ? value(inner) : found }
+    const light = (hex: string): number => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, at) => sum + c * [0.2126, 0.7152, 0.0722][at]!, 0)
+    const [words, ground] = [light(value('--nds-topbar-field-placeholder')), light(value('--nds-topbar-field-bg'))]
+    expect((words + 0.05) / (ground + 0.05)).toBeGreaterThanOrEqual(4.5)
+  })
+
   it('the company chip\'s icon is the design\'s factory (lucide Factory), not a building', () => {
     const switcher = readFileSync(new URL('../switcher/view/CompanySwitcherView.tsx', import.meta.url), 'utf8')
     expect(switcher).toContain('<Factory size={15} aria-hidden />')

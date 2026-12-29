@@ -26,8 +26,9 @@ import { useLocale, useT } from '../../i18n/provider'
 import { formatNumber } from '../../i18n/format'
 import { shortWhenOf } from '../../change-log/model' // owr-s2-15: "last change 26/11 07:40" (the day and the time)
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
-import type { ListKey } from '../../../list-frame/model'
+import { onOwnControl, type ListKey } from '../../../list-frame/model'
 import { letRowsStand } from '../../grid-fit/rows-stand'
+import { useOneStop } from '../../one-stop/one-stop'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import { ORDER_LIFE_NS } from '../../order-cells/words'
 import { departmentToneClass, fixedDepartments, type Department } from '../../department/model'
@@ -148,6 +149,7 @@ function Sheet(props: OrdersSheetProps) {
   const dayEditorOf = useCallback(() => ({ component: DayCellEditor, params: { label: t('part.col.wanted') }, popup: true, popupPosition: 'under' as const }), [t])
   const apiRef = useRef<GridApi<SheetRow> | null>(null)
   const { ref, value: phone } = useRoomWidth(isPhoneRoom, false)
+  useOneStop(ref, () => !!apiRef.current && !apiRef.current.isDestroyed() && apiRef.current.getEditingCells().length > 0)
 
   const [shut, setShut] = useState<ReadonlySet<string>>(() => new Set())
   const [selected, setSelected] = useState<readonly string[]>([])
@@ -232,7 +234,7 @@ function Sheet(props: OrdersSheetProps) {
     const key = (event.event as KeyboardEvent | undefined)?.key
     const row = event.data
     const id = event.column?.getColId()
-    if (key !== 'Enter' || !row) return
+    if (key !== 'Enter' || !row || onOwnControl(event.event?.target as Element | null | undefined)) return
     if (row.kind === 'N' && (id === 'identity' || id === 'customer') && propsRef.current.kind === 'office') onNewOrderAt('customer')
     else if (row.kind === 'P' && row.order && (id === 'identity' || id === 'where')) propsRef.current.onOpen(`open:${row.order.key}`)
   }, [onNewOrderAt])

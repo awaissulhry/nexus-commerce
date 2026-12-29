@@ -31,6 +31,7 @@ import {
   type Step,
 } from './model'
 import { OnboardView } from './view/OnboardView'
+import { scrollWay } from '../../lib/less-motion/scroll-way'
 
 const today = () => businessDate(new Date())
 
@@ -63,7 +64,7 @@ function focusSoon(id: string) {
     if (!element) return
     const target = element.matches('input, textarea, select, button, [tabindex]') ? element : (element.querySelector<HTMLElement>('input, textarea, select, button') ?? element)
     target.focus()
-    target.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+    target.scrollIntoView?.({ block: 'center', behavior: scrollWay() })
   })
 }
 
