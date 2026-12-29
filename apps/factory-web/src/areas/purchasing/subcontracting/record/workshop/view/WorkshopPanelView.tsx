@@ -239,7 +239,7 @@ function KitCard({ answer, model, actions }: PartProps) {
   return (
     <Card padded>
       <div className="fw-by-stack">
-        <div className="fw-by-band">
+        <div className="fw-ws-head">
           <h3 className="fw-by-h3">
             <PackageCheck size={15} aria-hidden /> {t('kit.title')}
           </h3>
@@ -303,7 +303,7 @@ function ProgressCard({ answer, model, actions }: PartProps) {
   return (
     <Card padded>
       <div className="fw-by-stack">
-        <div className="fw-by-band">
+        <div className="fw-ws-head">
           <h3 className="fw-by-h3">{t('progress.title')}</h3>
           <Button size="sm" heldReason={model.busy ? t('held.busy') : held(sayWords, actHeld(answer, 'progress'))} onClick={() => actions?.onDialog?.(progressDraft())}>
             {t('progress.record')}
@@ -355,7 +355,7 @@ function ReturnsCard({ answer, model, actions }: PartProps) {
   return (
     <Card padded>
       <div className="fw-by-stack">
-        <div className="fw-by-band">
+        <div className="fw-ws-head">
           <h3 className="fw-by-h3">
             <Truck size={15} aria-hidden /> {t('returns.title')}
           </h3>

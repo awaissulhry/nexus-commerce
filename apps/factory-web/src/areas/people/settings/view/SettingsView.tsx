@@ -369,7 +369,7 @@ function LimitsCard({ model, actions }: { model: SettingsModel; actions?: Settin
                           )}
                         </Field>
                         {entry.own && manage && (
-                          <Button size="sm" variant="quiet" disabled={busy} onClick={() => actions?.onLimitArchive?.(kind)}>
+                          <Button className="fw-own-width" size="sm" variant="quiet" disabled={busy} onClick={() => actions?.onLimitArchive?.(kind)}>
                             {t(model.limits.scopeName ? 'limits.useCompany' : 'limits.useLaw')}
                           </Button>
                         )}
