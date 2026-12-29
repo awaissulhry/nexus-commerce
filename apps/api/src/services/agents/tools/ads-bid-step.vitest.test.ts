@@ -63,6 +63,7 @@ import { resolveRequest } from '../../agent-fleet/approval-target.js'
 import { __claudeStrategyTest } from '../../advertising/ads-strategy/claude.js'
 import { updateAdTargetWithSync } from '../../advertising/ads-mutation.service.js'
 import { personBidTargetIds } from '../../advertising/bid-grid.service.js'
+import { NORMAL_NOW } from '../../advertising/bulksheet/look.js'
 import { NO_LIMITS } from '../../advertising/ads-strategy/bids.js'
 import type { McpPrincipal } from '../../mcp/mcp-auth.js'
 import { runToolForClaude } from '../../mcp/mcp-tool-call.js'
@@ -179,6 +180,32 @@ afterAll(async () => {
   vi.unstubAllEnvs()
   await database?.close()
 }, 30_000)
+
+describe('a bid that is saved and not sent: the answer says so', () => {
+  /** A stop holds the campaign, and it could not get these keywords down. (A keyword that stands low is refused at the question.) */
+  const stopped = () => inside(() => db().campaign.update({ where: { id: 'c-it' }, data: { bidsSuppressedAt: new Date(), bidsSuppressedBy: 'automation:budget-manager-cron', bidsSuppressedFloorCents: 2 } }))
+  const over = () => inside(async () => {
+    await db().campaign.update({ where: { id: 'c-it' }, data: { bidsSuppressedAt: null, bidsSuppressedBy: null, bidsSuppressedFloorCents: null } })
+    await db().adTarget.updateMany({ where: { id: { in: ['t-it', 't-aa', 't-bb'] } }, data: { suppressedFromBidCents: null, baseBidFromCents: null } })
+  })
+  const said = async (tool: string, args: object) => {
+    const asked = await call(tool, { ...args, why: 'test' }); expect(asked).toMatchObject({ status: 'waiting_for_approval' })
+    return ((await approve(asked.approvalId)) as unknown as { result: { note: string } }).result.note
+  }
+
+  it('🔴 in the middle of a stop it goes out when the stop ends: one bid, and two', async () => {
+    await stopped()
+    try {
+      expect(await said('set-target-bid', { targetId: 't-it', proposedBidCents: 50 })).toBe('It waits: Amazon gets it when the stop ends.')
+      expect(await bidOf('t-it')).toBe(45)
+      expect(await said('bulk-ad-bid-change', { bids: [{ targetId: 't-aa', bidCents: 55 }, { targetId: 't-bb', bidCents: 65 }] })).toBe('2 of 2 bids wait: Amazon gets them when the stop ends.')
+    } finally { await over() }
+  })
+  it('🔴 the number of an hour with bids of its own: nothing is sent, and it is the normal bid now', async () => {
+    await inside(() => db().adTarget.update({ where: { id: 't-it' }, data: { bidCents: 54, baseBidFromCents: 45 } }))
+    try { expect(await said('set-target-bid', { targetId: 't-it', proposedBidCents: 54 })).toBe(`${NORMAL_NOW}.`) } finally { await over() }
+  })
+})
 
 describe('W4-4 — the kit: what a person\'s approval sends, what a run by rule writes', () => {
   const strategy = (pct: number) => ({ ...NO_LIMITS, maxChangePct: { value: pct, source: { level: 'market', scopeId: '*', label: 'Test market (IT)', version: 1, strategyId: 's1' } as never } })
