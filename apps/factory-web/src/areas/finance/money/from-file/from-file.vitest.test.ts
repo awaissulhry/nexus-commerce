@@ -96,4 +96,10 @@ describe('suppliers’ invoices from their files: the window', () => {
     expect(draw(state({ rows: [row('A-1')], lock: { reason: '' } }), 'en')).not.toContain('| goes')
     expect(draw(state({ rows: [row('A-1')], lock: { reason: 'The accountant asked' } }), 'en')).toContain('Take 1 invoice | goes')
   })
+
+  it('its area takes every file: one of another kind never keeps the others out', () => {
+    const page = draw(state({ phase: 'pick' }))
+    expect(page).toContain('type="file"')
+    expect(page).not.toMatch(/accept="/)
+  })
 })

@@ -9,7 +9,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { dayInstant, money } from '../../../_shared/model'
 import type { FileRow } from '../api'
-import { comesIn, countOf, hereAlready, LARGEST, newOnes, notices, openOf, staysOut, TAKES, whyWords } from '../model'
+import { comesIn, countOf, hereAlready, newOnes, notices, openOf, staysOut, whyWords } from '../model'
 import '../../../_shared/finance.css'
 import '../from-file.css'
 
@@ -71,7 +71,8 @@ export function FilesWindow({ model, today, onFiles, onMore, onOut, onDay, onRea
       <div className="fw-iff">
         {model.problem && <Banner tone="danger" title={t(`file.problem.${model.problem}`)} />}
         {model.noLink && phase === 'pick' && <Banner tone="info" title={t('file.noLink')}>{t('file.noLinkHow')}</Banner>}
-        {phase === 'pick' && <FileDropzone accept={TAKES} multiple maxBytes={LARGEST} onFiles={onFiles} hint={t('file.hint')} />}
+        {/* No kind and no size here: the area would turn away all of them for one. Each file is said for what it is, and the others go on. */}
+        {phase === 'pick' && <FileDropzone multiple onFiles={onFiles} hint={t('file.hint')} />}
         {phase === 'reading' && (
           <p className="fw-fin-hint" role="status">
             <Spinner size={14} /> {model.reading && model.reading.of > 1 ? t('file.readingOf', { done: model.reading.done, of: model.reading.of }) : t('file.reading')}
