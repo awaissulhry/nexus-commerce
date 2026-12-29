@@ -18,6 +18,8 @@ export function useHeadRoom(frame: RefObject<HTMLElement | null>, scrolls: strin
     const look = () => {
       const room = headRoom({ sticks: getComputedStyle(top).position === 'sticky', height: top.getBoundingClientRect().height })
       box.style.scrollPaddingTop = room > 0 ? `${room}px` : ''
+      // What stands in the head itself is never covered by it (shell/base.css): the browser would bring the page up to show it.
+      box.style.setProperty('--fw-head-room', `${room}px`)
     }
     const watch = new ResizeObserver(look)
     watch.observe(top)
@@ -26,6 +28,7 @@ export function useHeadRoom(frame: RefObject<HTMLElement | null>, scrolls: strin
     return () => {
       watch.disconnect()
       box.style.scrollPaddingTop = ''
+      box.style.removeProperty('--fw-head-room')
     }
     // Another page may bring another head.
   }, [frame, scrolls, head, page])
