@@ -224,6 +224,7 @@ export function BasketHome({ waiting = null }: { /** What waits for this person'
         badgeRefused: scanner.refused,
         scanHeld: me.notice.blocksScans ? t(noticeHeldKey(me.notice)) : null,
         recordsNothing: recordsNothing(me),
+        checkAsksPin: me.workNames === 'STATION',
         scanField: me.device.mode !== 'PHONE',
         boxes: packing.boxes,
         boxesReadAt: packing.readAt,

@@ -63,6 +63,8 @@ export interface BasketHomeViewModel {
   readonly pickFirst?: boolean
   readonly state: 'loading' | 'ready' | 'offline' | 'unavailable'
   readonly lists: HomeLists | null
+  /** The site writes the station, never a person: each check asks "I made none of these", and with it the PIN. */
+  readonly checkAsksPin?: boolean
   /** Fix round 21 Dec (FR-5, R3 #12): the baskets whose own act is still kept on this phone — their card carries "Saved here". */
   readonly savedHere?: ReadonlySet<string> | null
   readonly locale: string
@@ -216,7 +218,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
         {/* For who checks: the baskets to check as ONE list, a checked one whose release waits among them; the rest of the department under it. */}
         {lists?.toCheck ? (
           <HomeSection id="fw-bk-check" words={fw('check.toCheck')} count={lists.toCheck.rows.length} tone={department?.tone ?? null}>
-            <CheckPinLine />
+            {model.checkAsksPin ? null : <CheckPinLine />}
             <BasketCards label={tb('check.toCheck')} rows={lists.toCheck.rows} model={model} changed={changed} rtl={rtl} onAction={onAction} />
           </HomeSection>
         ) : null}

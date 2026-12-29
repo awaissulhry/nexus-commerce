@@ -562,8 +562,8 @@
     "cancel": "Cancel"
   },
   "check": {
-    "pinHolds_one": "Quality: {name}, {count} minute left. The next check asks no PIN.",
-    "pinHolds_other": "Quality: {name}, {count} minutes left. The next check asks no PIN.",
+    "pinHolds_one": "Quality: {name}, {count} minute left. A check with nothing wrong asks no PIN.",
+    "pinHolds_other": "Quality: {name}, {count} minutes left. A check with nothing wrong asks no PIN.",
     "size": "Size",
     "sizeWords": "size {size}",
     "back": "Back",
