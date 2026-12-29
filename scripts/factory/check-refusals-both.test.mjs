@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { englishOnly, notThere, plainOnly, toldApart, withItalian, withPlainItalian } from './check-refusals-both.mjs'
+import { englishOnly, listOf, notThere, plainOnly, toldApart, withItalian, withPlainItalian } from './check-refusals-both.mjs'
 
 const FILE = 'apps/factory-api/src/modules/made-up/act.ts'
 const kinds = (text) => englishOnly(FILE, text).map((one) => one.kind)
@@ -27,12 +27,24 @@ test('leaves alone what has both, a word for a programmer, and an issue without 
 
 test('a hidden thing is answered as one that is not there', () => {
   const apart = (...texts) => toldApart(texts.flatMap((text, index) => notThere(`apps/factory-api/src/modules/made-up/folder/act${index}.ts`, text))).length
-  const one = "throw new NotFoundError('Order not found.', 'L’ordine non si trova.')"
-  assert.equal(apart(one, one, "const issue = { path: 'x', ...inWords('Order not found.', 'L’ordine non si trova.') }"), 0)
-  assert.equal(apart(one, "throw new NotFoundError('Order not found.')"), 1)
-  assert.equal(apart(one, "throw new NotFoundError('Order not found.', 'Questo ordine non c’è.')"), 1)
-  assert.equal(apart(one, "const issue = { path: 'x', message: 'Order not found.' }"), 1)
-  assert.equal(apart(one, "throw new NotFoundError('Line not found.')", "throw new DomainError('not_found', 'Order not found.', undefined, { en: 'Order not found.', it: 'L’ordine non si trova.' })"), 0)
+  const one = "throw new NotFoundError('Made-up order not found.', 'L’ordine non si trova.')"
+  assert.equal(apart(one, one, "const issue = { path: 'x', ...inWords('Made-up order not found.', 'L’ordine non si trova.') }"), 0)
+  assert.equal(apart(one, "throw new NotFoundError('Made-up order not found.')"), 1)
+  assert.equal(apart(one, "throw new NotFoundError('Made-up order not found.', 'Questo ordine non c’è.')"), 1)
+  assert.equal(apart(one, "const issue = { path: 'x', message: 'Made-up order not found.' }"), 1)
+  assert.equal(apart(one, "throw new NotFoundError('Made-up line not found.')", "throw new DomainError('not_found', 'Made-up order not found.', undefined, { en: 'Made-up order not found.', it: 'L’ordine non si trova.' })"), 0)
+})
+
+test('the usual ones stand in one list: nothing is asked where they are thrown, and a sentence outside it is asked everywhere', () => {
+  assert.deepEqual([...listOf("/** x */\nconst NOT_FOUND = Object.freeze({\n  'Order not found.': 'L’ordine non si trova.',\n})")], ['Order not found.'])
+  assert.deepEqual(kinds("throw new NotFoundError('Order not found.')"), [])
+  assert.deepEqual(kinds('throw new NotFoundError(`${what} not found.`)'), [])
+  assert.deepEqual(kinds("throw new NotFoundError(serial ? 'Serial not found.' : 'Batch not found.')"), [])
+  assert.deepEqual(kinds("throw new NotFoundError('Made-up order not found.')"), ['error'])
+  assert.equal(notThere(FILE, "throw new NotFoundError('Order not found.', 'Altro.')").length, 0)
+  const places = ['sales', 'production'].flatMap((area, index) => notThere(`apps/factory-api/src/modules/${area}/made-up/act.ts`, `throw new NotFoundError('Made-up order not found.'${index ? ", 'Non c’è.'" : ''})`))
+  assert.equal(toldApart(places).length, 0)
+  assert.equal(toldApart(places, true).length, 1)
 })
 
 test('the plain sentence of a function or a constant', () => {

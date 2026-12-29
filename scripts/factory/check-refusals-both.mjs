@@ -17,7 +17,9 @@
  *
  * And everywhere: ONE Italian for one "not found" (THE SAME ANSWER FOR WHAT IS HIDDEN). Something that another customer owns is answered with the words of
  * something that does not exist; two Italians for one English sentence, or one with and one without, would tell them apart. So in one folder an English
- * sentence that says that a thing is not there has the same Italian at each of its places, or none has it.
+ * sentence that says that a thing is not there has the same Italian at each of its places, or none has it. The usual ones ("Order not found.") stand in one list,
+ * packages/factory-domain/src/core/not-found.ts: the answer takes the Italian there, whatever the place gives, so nothing is written where they are thrown. A
+ * NotFoundError with a sentence of its own, outside the list, is asked over the whole API: a door of one folder often calls another.
  *
  * Italian: short and simple, as a good colleague says it, with what to do next. The portal says "voi", the office and the floor "tu".
  *
@@ -92,6 +94,10 @@ export function englishOnly(file, text) {
   const error = (node) => {
     const name = node.expression.text
     const args = [...(node.arguments ?? [])]
+    if (name === 'NotFoundError' && args[0]) {
+      const said = ts.isConditionalExpression(args[0]) ? [args[0].whenTrue, args[0].whenFalse] : [args[0]]
+      if (said.every(inList)) return
+    }
     const place = args.findIndex((arg) => sentence(arg) || (ts.isConditionalExpression(arg) && (sentence(arg.whenTrue) || sentence(arg.whenFalse))))
     if (place < 0) return
     const said = args[place]
@@ -133,6 +139,20 @@ export function englishOnly(file, text) {
   return found
 }
 
+/** The English sentences of the list of one file (core/not-found.ts): their Italian stands there. */
+export function listOf(text) {
+  const found = new Set()
+  const visit = (node) => {
+    if (ts.isPropertyAssignment(node) && ts.isStringLiteral(node.name) && ts.isStringLiteral(node.initializer)) found.add(node.name.text)
+    ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile('not-found.ts', text, ts.ScriptTarget.Latest, true))
+  return found
+}
+const LIST = listOf(readFileSync(join(ROOT, 'packages/factory-domain/src/core/not-found.ts'), 'utf8'))
+/** The sentence stands in the list ("Not found." alone is said by the code of the answer), or is the one of every `what` (`${what} not found.`: each name is looked up when it is said). */
+const inList = (node) => (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? LIST.has(node.text) || node.text === 'Not found.' : /^`\$\{\w+\} not found\.`$/.test(node.getText()))
+
 const HIDES = /\bnot found\b|\bno such\b|\bis gone\b|\b(cannot|do not|you can) see\b|\bunknown\b|\bdoes not exist\b|\bis not (here|there|known)\b|\bnot open\b|^.Not (an?|one|the) /i
 /** Every sentence of a file that says that a thing is not there: the English one, and its Italian beside it (null: none). */
 export function notThere(file, text) {
@@ -142,9 +162,10 @@ export function notThere(file, text) {
   const words = (node) => node.getText().slice(1, -1)
   const visit = (node) => {
     if (!literal(node)) return ts.forEachChild(node, visit)
+    if (inList(node)) return
     if (!HIDES.test(node.getText()) || !/[.!?][`'"]$/.test(node.getText())) return
     const place = node.parent
-    const add = (it) => found.push({ file, line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, en: words(node), it })
+    const add = (it) => found.push({ file, line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, en: words(node), it, thrown: ts.isNewExpression(place) && place.expression.getText() === 'NotFoundError' })
     if (ts.isPropertyAssignment(place)) {
       const field = place.name.getText()
       const beside = (name) => place.parent.properties.find((one) => ts.isPropertyAssignment(one) && one.name.getText() === name)?.initializer
@@ -164,12 +185,12 @@ export function notThere(file, text) {
   visit(source)
   return found
 }
-/** The sentences of one folder that say in two ways that a thing is not there. */
-export function toldApart(places) {
+/** The sentences of one folder (or of all: `everywhere`) that say in two ways that a thing is not there. */
+export function toldApart(places, everywhere = false) {
   const byWords = new Map()
   for (const one of places) {
     const parts = one.file.split('/')
-    const key = `${parts.slice(0, one.file.startsWith('apps/') ? 6 : 5).join('/')}\n${one.en}`
+    const key = `${everywhere ? '' : parts.slice(0, one.file.startsWith('apps/') ? 6 : 5).join('/')}\n${one.en}`
     byWords.set(key, [...(byWords.get(key) ?? []), one])
   }
   return [...byWords.values()].filter((all) => new Set(all.map((one) => one.it)).size > 1)
@@ -309,9 +330,12 @@ function run([mode, pattern, sheet]) {
   }
   const faults = files.filter((file) => DONE.some((folder) => file.startsWith(folder))).flatMap((file) => englishOnly(file, read(file)))
   for (const one of faults) console.error(`${one.file}:${one.line} — refuses in English only: ${one.en.slice(0, 160)}`)
-  const apart = toldApart(files.flatMap((file) => notThere(file, read(file))))
+  const hidden = files.flatMap((file) => notThere(file, read(file)))
+  const inFolder = toldApart(hidden)
+  const seen = new Set(inFolder.map((all) => all[0].en))
+  const apart = [...inFolder, ...toldApart(hidden.filter((one) => one.thrown), true).filter((all) => !seen.has(all[0].en))]
   for (const all of apart) console.error(`"${all[0].en}" has more than one answer in Italian, so it tells a hidden thing from one that is not there:\n${all.map((one) => `    ${one.file}:${one.line} — ${one.it ?? '(none)'}`).join('\n')}`)
-  if (apart.length > 0) console.error(`check-refusals-both: ${apart.length} sentence(s) of a hidden thing with two answers: give every place the same Italian`)
+  if (apart.length > 0) console.error(`check-refusals-both: ${apart.length} sentence(s) of a hidden thing with two answers: give every place the same Italian, or put it into core/not-found.ts`)
   if (faults.length > 0) console.error(`check-refusals-both: ${faults.length} refusal(s) without Italian in a folder that has both (how: the head of this script)`)
   if (faults.length + apart.length === 0) console.log(`check-refusals-both: ok (${DONE.length} folder(s) refuse in both languages)`)
   return faults.length + apart.length > 0 ? 1 : 0
