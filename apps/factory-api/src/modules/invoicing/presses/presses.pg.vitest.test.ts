@@ -113,7 +113,8 @@ const lastTry = async (id: string) => {
 }
 const code = async () => stepUp(h, finance, secret)
 async function ask(items: Json[], over: Json = {}, browser = finance): Promise<Json[]> {
-  return (await as('POST', '/invoicing/presses/invoices', { items, ...over }, 201, browser)).results
+  // To the customer only, unless a test says otherwise: left out, the company's link decides.
+  return (await as('POST', '/invoicing/presses/invoices', { items, taxOffice: false, ...over }, 201, browser)).results
 }
 /** The delivery notes whose goods wait for an invoice, no draft on them. */
 const goods = async (): Promise<string[]> => (await as('GET', '/invoicing/shipped-not-invoiced')).customers.flatMap((customer: Json) => customer.ddts.filter((row: Json) => row.drafts.length === 0).map((row: Json) => row.ddtId))
@@ -522,22 +523,77 @@ describe('an invoice that is not at the tax office', () => {
     expect(row).toMatchObject({ number: expect.stringContaining('FT-'), why: 'NOT_ASKED', problem: null, issueDate: today, daysLeft: 12, gross: expect.any(Number) })
     // The one that went to the tax office with its press waits for nobody.
     expect(await waits(S.issued)).toBeUndefined()
-    // The connection is switched off between the press and its moment.
+    // To the customer only, on purpose, while the link is paused: it is not the bookkeeper's, it waits here for whoever sends it.
     const other = await draft()
     await code()
-    const [asked] = await ask([{ invoiceId: other.id, version: other.version }], { mail: false, taxOffice: true })
     await link('PAUSED')
     try {
+      const [asked] = await ask([{ invoiceId: other.id, version: other.version }], { mail: false })
       expect(await go(asked!.press.id)).toBe('done')
-      expect(await press(asked!.press.id)).toMatchObject({ status: 'DONE', outcome: { taxOffice: { state: 'NOT_SENT' } } })
-      expect(await waits(other.id)).toMatchObject({ why: 'NO_LINK', problem: expect.any(String) })
+      expect(await waits(other.id)).toMatchObject({ why: 'NOT_ASKED', problem: null })
+      // A send that failed after the number was taken says so.
+      await admin(`SET session_replication_role = 'replica'`)
+      await admin(`UPDATE "MoneyPress" SET outcome = outcome || '{"taxOffice":{"state":"NOT_SENT","problem":"PAUSED"}}'::jsonb WHERE id = $1`, [asked!.press.id])
+      await admin(`SET session_replication_role = 'origin'`)
     } finally {
       await link('ACTIVE')
     }
-    expect(await waits(other.id)).toMatchObject({ why: 'NOT_SENT', problem: expect.any(String) })
+    expect(await waits(other.id)).toMatchObject({ why: 'NOT_SENT', problem: 'PAUSED' })
     await code()
     await as('POST', `/invoicing/invoices/${other.id}/sdi/send`, {})
     expect(await waits(other.id)).toBeUndefined()
+  })
+
+  it('several with one press: each goes to the tax office as its own company is linked; a paused link, or two, is no "not linked"', async () => {
+    const ready = async () => {
+      const row = await draft()
+      return { invoiceId: row.id as string, version: row.version as number }
+    }
+    const [one, two, three] = [await ready(), await ready(), await ready()]
+    const leftOut = { mail: false, taxOffice: undefined }
+    const numbers = async () => (await counts()).next
+    const before = await numbers()
+    const customerOnly = (id: string) => admin(`SELECT after FROM "AuditLog" WHERE action = 'invoices.customerOnly' AND "recordId" = $1`, [id])
+    await code()
+    const refused = async (rows: Json[], code: string) => {
+      expect(rows.map((row) => [row.press, row.problems[0].code])).toEqual(rows.map(() => [null, code]))
+      expect(await numbers()).toBe(before)
+      for (const row of [one, two]) expect((await invoice(row.invoiceId))!.status).toBe('DRAFT')
+    }
+    await link('PAUSED')
+    const second = newId()
+    try {
+      expect((await as('POST', '/invoicing/presses/check', { invoiceId: one.invoiceId })).taxOffice).toBe('paused')
+      expect((await as('GET', `/invoicing/settings/topics?companyId=${A.companyA}`)).topics.taxOffice).toMatchObject({ linked: false, stopped: 'paused' })
+      await refused(await ask([one, two], leftOut), 'LINK_PAUSED')
+      await refused(await ask([one, two], { mail: false, taxOffice: true }), 'LINK_PAUSED')
+      await link('ACTIVE')
+      await admin(`INSERT INTO "IntegrationAccount" SELECT (jsonb_populate_record(NULL::"IntegrationAccount", to_jsonb(t) || $2::jsonb)).* FROM "IntegrationAccount" t WHERE "tenantId" = $1 AND provider = 'SDI' AND "companyId" = $3 LIMIT 1`, [A.tenant, JSON.stringify({ id: second, code: 'sdi-second' }), A.companyA])
+      await refused(await ask([one, two], leftOut), 'LINK_SEVERAL')
+      await admin(`DELETE FROM "IntegrationAccount" WHERE id = $1`, [second])
+      // Paused in the seconds between the press and its moment: refused, and no number is taken.
+      const [late] = await ask([three], leftOut)
+      await link('PAUSED')
+      expect(await go(late!.press.id)).toBe('refused')
+      expect(await press(late!.press.id)).toMatchObject({ status: 'REFUSED', problem: [expect.objectContaining({ code: 'LINK_PAUSED' })] })
+      expect(await numbers()).toBe(before)
+      // "To the customer only" is a person's word, and it is written down.
+      const [only] = await ask([{ ...three, version: (await as('GET', `/invoicing/invoices/${three.invoiceId}`)).invoice.version }], { mail: false, taxOffice: false })
+      expect(only!.problems).toEqual([])
+      expect(await customerOnly(three.invoiceId)).toEqual([{ after: { taxOffice: false, link: 'paused' } }])
+      await as('POST', `/invoicing/presses/${only!.press.id}/undo`)
+    } finally {
+      await admin(`DELETE FROM "IntegrationAccount" WHERE id = $1`, [second])
+      await link('ACTIVE')
+    }
+    const fresh = { ...three, version: (await as('GET', `/invoicing/invoices/${three.invoiceId}`)).invoice.version }
+    const all = await ask([one, two, fresh], leftOut)
+    for (const row of all) {
+      expect(await go(row.press.id)).toBe('done')
+      expect(await press(row.press.id)).toMatchObject({ status: 'DONE', outcome: { taxOffice: { state: 'SENT' } } })
+    }
+    expect(await customerOnly(one.invoiceId)).toEqual([])
+    expect((await as('GET', '/invoicing/presses')).presses.filter((row: Json) => [one, two, three].some((mine) => mine.invoiceId === row.recordId))).toEqual([])
   })
 
   it('the invoice of a deposit that nobody sent goes with the invoice that takes it off, and before it', async () => {

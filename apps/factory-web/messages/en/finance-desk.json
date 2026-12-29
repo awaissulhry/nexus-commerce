@@ -251,8 +251,7 @@
   },
   "notice": {
     "some_one": "1 could not go",
-    "some_other": "{count} could not go",
-    "unasked": "We could not ask if this company is linked to the tax office. Nothing was sent. Try again."
+    "some_other": "{count} could not go"
   },
   "numbers": {
     "cameIn": "came in this month",
@@ -352,6 +351,10 @@
     "unpaid": "Not paid"
   },
   "tax": {
+    "customerOnly": "Send these to the customer only",
+    "customerOnlyTick": "To the customer only. The tax office does not get it now",
+    "several": "The company has more than one link to the tax office. Leave one, or send this to the customer only.",
+    "paused": "The link to the tax office is paused. Switch it on, or send this to the customer only.",
     "accountant": "Your accountant gives it to the tax office. They find the e-invoice file on the invoice.",
     "deposits": "The deposit’s invoice {numbers} goes there first: nobody sent it yet.",
     "depositsRefused": "The tax office refused the invoice of the deposit {numbers}. Repair that one first: until then this invoice stays here.",
@@ -391,6 +394,8 @@
     "over": "it was due {day}"
   },
   "why": {
+    "LINK_SEVERAL": "Not sent: the company has more than one link to the tax office. Leave one, or send it to the customer only.",
+    "LINK_PAUSED": "Not sent: the link to the tax office is paused. Switch it on, or send it to the customer only.",
     "ALREADY": "Somebody did it already.",
     "CHANGED": "It changed after you pressed. Look at it again.",
     "DATABASE_RULE": "A rule of the factory stops it. Look at it again.",

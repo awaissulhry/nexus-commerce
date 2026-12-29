@@ -134,6 +134,7 @@
   "POST /inventory/deliveries · body .lines[].hides[] is needed and does not come · areas/warehouse/stock-now/deliveries/api.ts",
   "POST /inventory/locations/:locationId/block · body .reason is \"\": not one of its words · areas/warehouse/locations/depth/api.ts",
   "POST /inventory/locations/:locationId/block · body .reason is needed and may not come · areas/warehouse/locations/depth/api.ts",
+  "POST /invoicing/presses/invoices · body .items[].key is a word it does not know · areas/finance/invoices/desk/api.ts",
   "POST /invoicing/tax-codes/:taxCodeId/versions · body .code is a word it does not know · areas/finance/settings/tax/api.ts",
   "POST /invoicing/tax-codes/:taxCodeId/versions · body .country is a word it does not know · areas/finance/settings/tax/api.ts",
   "POST /link/claim · body .fit is a word it does not know · links/claim/api.ts",

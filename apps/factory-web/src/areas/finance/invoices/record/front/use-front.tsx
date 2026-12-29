@@ -5,7 +5,6 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client'
-import { isApiError } from '../../../../../lib/api/errors'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { useOfficeSession } from '../../../../../lib/session/context'
 import { useCameIn } from '../../../money/came-in/use-came-in'
@@ -19,10 +18,11 @@ import { getInvoicePaper } from '../../../../admin/documents/looks/api'
 import { allocatePayment, createCreditNote, getPayment, normalInvoiceNow, reverseAllocation, updateDraft, type Checks, type CreditAsk, type CreditReason, type Invoice, type Related, type Sdi } from '../../../_shared/api'
 import { isStepUpCancelled, type useStepUp } from '../../../_shared/hooks'
 import { knownName, money, writeProblem, type FinanceAbilities, type Phrase } from '../../../_shared/model'
-import { readPriceCheck, type PriceCheck } from '../../../../sales/orders/price-check/api'
+import type { PriceCheck } from '../../../../sales/orders/price-check/api'
+import { pricesSaid } from './prices-said'
 import { getMoneyTopics } from '../../../settings/topics/api'
 import { askInvoices, getMailState, getPaperFrame, listPresses, lookBefore, mailInvoice, paperLink, undoPresses, type Look, type MailState, type PaperFrame, type Press } from '../../desk/api'
-import { answerOf, beforeOf, pressProblemOf, saidOf, warningsOf, type Before } from '../../desk/model'
+import { answerOf, beforeOf, pressProblemOf, saidOf, saidOfTaxOffice, warningsOf, type Before } from '../../desk/model'
 import { getLanguage, putLanguage, type InvoiceLanguage } from './api'
 import { cameInOf, checkRows, happenedOf, pressOn, theirPricesOf, type CameIn, type TaxOffice } from './model'
 import { FrontView, type FrontModel, type FrontWindow } from './view/FrontView'
@@ -36,6 +36,7 @@ export function useInvoiceFront({
   invoice,
   checks,
   related,
+  relatedUnread,
   sdi,
   can,
   prefix,
@@ -55,6 +56,8 @@ export function useInvoiceFront({
   readonly invoice: Invoice | null
   readonly checks: Checks | null
   readonly related: Related | null
+  /** The orders and the rest beside it could not be read. */
+  readonly relatedUnread: boolean
   readonly sdi: Sdi | null
   readonly can: FinanceAbilities
   readonly prefix: string
@@ -90,7 +93,7 @@ export function useInvoiceFront({
   const [tax, setTax] = useState<TaxOffice | undefined>(undefined)
   const [language, setLanguage] = useState<InvoiceLanguage | null>(null)
   const [link, setLink] = useState<string | null>(null)
-  const [prices, setPrices] = useState<PriceCheck | null>(null)
+  const [prices, setPrices] = useState<readonly PriceCheck[]>([])
   /** It could not be asked: that is not "the customer agrees", and the page says so. */
   const [pricesUnread, setPricesUnread] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
@@ -136,22 +139,28 @@ export function useInvoiceFront({
   useEffect(() => {
     if (!companyId || draft) return
     getMoneyTopics(api, companyId)
-      .then(({ topics, inItaly }) => setTax(!inItaly ? null : topics.taxOffice?.accountant ? 'accountant' : topics.taxOffice?.practice ? 'practice' : topics.taxOffice?.linked ? 'linked' : 'none'))
+      .then(({ topics, inItaly }) => setTax(!inItaly ? null : topics.taxOffice?.accountant ? 'accountant' : topics.taxOffice?.stopped ? topics.taxOffice.stopped : topics.taxOffice?.practice ? 'practice' : topics.taxOffice?.linked ? 'linked' : 'none'))
       .catch(() => undefined)
   }, [api, companyId, draft])
 
-  // What the customer says it costs, where they said it (a person who sees prices and the order).
-  const orderId = draft && can.price && can.viewOrders ? (related?.orders[0]?.id ?? null) : null
+  // What the customer says it costs, where they said it (a person who sees prices and the orders): EVERY order of a collective invoice. Orders or
+  // prices that could not be read are said: nobody agreed.
+  const asksPrices = draft && can.price && can.viewOrders
+  const orderIds = asksPrices ? (related?.orders ?? []).map((order) => order.id).join(',') : ''
   useEffect(() => {
-    setPrices(null)
+    setPrices([])
     setPricesUnread(false)
-    if (!orderId) return
+    if (orderIds === '') return
     let gone = false
-    readPriceCheck(api, orderId).then((check) => !gone && setPrices(check)).catch((error: unknown) => !gone && setPricesUnread(!(isApiError(error) && error.kind === 'forbidden')))
+    void pricesSaid(api, orderIds.split(',')).then((said) => {
+      if (gone) return
+      if (said === 'UNREAD') setPricesUnread(true)
+      else setPrices(said)
+    })
     return () => {
       gone = true
     }
-  }, [api, orderId])
+  }, [api, orderIds])
 
   const act = async (name: string, run: () => Promise<void>) => {
     if (busy) return
@@ -180,8 +189,8 @@ export function useInvoiceFront({
     return answer.takenBack === 0 ? ('said' as const) : undefined
   }
   /** The one press for a draft of this customer: this invoice, or the credit note just made for it. */
-  const send = async (goods: { invoiceId: string; version: number }, ticks: { mail: boolean; taxOffice: boolean; contactId: string | null; message: string }, override?: OverrideInput): Promise<boolean> => {
-    const asked = await stepUp.guard('stepUp.sentence.issue', () => askInvoices(api, { items: [{ ...goods, ...(ticks.mail && ticks.contactId ? { contactId: ticks.contactId } : {}) }], mail: ticks.mail, taxOffice: ticks.taxOffice, ...(ticks.message ? { message: ticks.message } : {}), ...(override ? { override } : {}) }, newIdempotencyKey()))
+  const send = async (goods: { invoiceId: string; version: number }, ticks: { mail: boolean; taxOffice?: boolean; contactId: string | null; message: string }, override?: OverrideInput): Promise<boolean> => {
+    const asked = await stepUp.guard('stepUp.sentence.issue', () => askInvoices(api, { items: [{ ...goods, ...(ticks.mail && ticks.contactId ? { contactId: ticks.contactId } : {}) }], mail: ticks.mail, ...(ticks.taxOffice === undefined ? {} : { taxOffice: ticks.taxOffice }), ...(ticks.message ? { message: ticks.message } : {}), ...(override ? { override } : {}) }, newIdempotencyKey()))
     const { going, refused } = answerOf(asked)
     setAnyway(null)
     if (going.length > 0) {
@@ -202,7 +211,7 @@ export function useInvoiceFront({
     }
     return false
   }
-  const ticksOf = (seen: Look, now: Before) => ({ mail: now.mail && seen.mail.contacts.length > 0, taxOffice: now.taxOffice, contactId: now.contactId, message: now.message })
+  const ticksOf = (seen: Look, now: Before) => ({ mail: now.mail && seen.mail.contacts.length > 0, ...saidOfTaxOffice(now), contactId: now.contactId, message: now.message })
   const press = () =>
     void act('go', async () => {
       if (!invoice || !look || !before) return
@@ -250,8 +259,8 @@ export function useInvoiceFront({
         paperHidden: paper === 'hidden',
         checks: draft ? checkRows(invoice, checks) : [],
         checksRead: checks !== null,
-        pricesUnread,
-        theirPrices: theirPricesOf(invoice, prices, (amount) => money(amount, invoice.currency, locale)),
+        pricesUnread: pricesUnread || (asksPrices && relatedUnread),
+        theirPrices: prices.flatMap((check) => theirPricesOf(invoice, check, (amount) => money(amount, invoice.currency, locale))),
         look,
         before,
         taxOffice: tax,

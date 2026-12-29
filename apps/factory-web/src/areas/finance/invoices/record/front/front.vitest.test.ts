@@ -1,12 +1,15 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import type { ApiClient } from '../../../../../lib/api/client'
+import { ApiError } from '../../../../../lib/api/errors'
 import { LOCALES } from '../../../../../lib/i18n/locales'
 import { messagesFor } from '../../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../../lib/i18n/provider'
 import { CHECKS_FAIL, CHECKS_READY, invoice, RELATED_PAID, sdi, TODAY } from '../../../_demo/fixtures'
 import { PRESS } from '../../desk/demo/fixtures'
 import { designScreen } from './demo/fixtures'
+import { pricesSaid } from './prices-said'
 import type { PriceCheck } from '../../../../sales/orders/price-check/api'
 import { cameInOf, checkRows, happenedOf, pressOn, theirPricesOf } from './model'
 
@@ -34,6 +37,15 @@ describe('before it goes', () => {
     expect(theirPricesOf(invoice('DRAFT'), check, (amount) => String(amount))).toEqual([{ lineId: line!.salesOrderLineId, label: 'Gloves', theirs: '8500', ours: '9000' }])
     expect(theirPricesOf(invoice('DRAFT'), { ...check, accepted: { at: 'x', ourNet: 1, brandNet: 2 } } as unknown as PriceCheck, String)).toEqual([])
     expect(theirPricesOf(invoice('DRAFT'), null, String)).toEqual([])
+  })
+  it('every order of a collective invoice is asked; one that gives no answer is not a customer who agrees', async () => {
+    const api = (answer: (url: string) => Promise<unknown>) => ({ get: vi.fn(answer) }) as unknown as ApiClient & { get: ReturnType<typeof vi.fn> }
+    const all = api((url) => Promise.resolve({ of: url }))
+    expect(await pricesSaid(all, ['o-1', 'o-2', 'o-3'])).toHaveLength(3)
+    for (const id of ['o-1', 'o-2', 'o-3']) expect(all.get.mock.calls.filter(([url]) => String(url).includes(id))).toHaveLength(1)
+    expect(await pricesSaid(api((url) => (url.includes('o-2') ? Promise.reject(new Error('away')) : Promise.resolve({}))), ['o-1', 'o-2', 'o-3'])).toBe('UNREAD')
+    const notMine = new ApiError('forbidden', 403, 'forbidden', '')
+    expect(await pricesSaid(api((url) => (url.includes('o-2') ? Promise.reject(notMine) : Promise.resolve({}))), ['o-1', 'o-2'])).toHaveLength(1)
   })
   it('a price question that got no answer is said, never taken for a customer who agrees', () => {
     expect(drawn('draft-price-unread')).toContain('We could not ask what the customer says it costs')
