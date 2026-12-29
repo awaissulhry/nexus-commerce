@@ -18,7 +18,7 @@ import { useListsHere, WordListsLater } from '../lib/i18n/lists'
 import { sayNewVersion } from '#word-lists'
 import { messagesFor } from '../lib/i18n/messages'
 import { I18nProvider, useT } from '../lib/i18n/provider'
-import { endCrew, fetchFloorState, leaveCrew, pingSession, setStaySignedIn, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
+import { endCrew, fetchFloorState, leaveCrew, payOwedSignOut, pingSession, setStaySignedIn, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
 import { FloorFrameView, type FrameAction, type FrameModel } from './frame/view/FloorFrameView'
 import { FloorState } from './frame/view/FloorState'
 import { floorLocale, floorLocalesOf, IDLE_WARN_MS, idleWarnAfterMs, mayBeAtWarehouse, modeOf, ownPersonOf, signedOutLocale } from './model'
@@ -278,6 +278,7 @@ const DISPLAY = '/floor/display'
 const QUEUE_TIMER_MS = 20_000
 const UNAVAILABLE_RETRY_MS = 15_000
 const PRESS_AGAIN_MS = 5_000
+const SIGN_OUT_AGAIN_MS = 10_000
 
 const NO_IDS: readonly string[] = []
 /** Is this the page of that address? By the page that is drawn: in the moment of a move the address is still the old one. */
@@ -485,6 +486,16 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
     window.addEventListener('beforeinstallprompt', keep)
     return () => window.removeEventListener('beforeinstallprompt', keep)
   }, [reload])
+
+  // A sign-out that the server did not hear is said again as soon as it can be, so that nobody waits for it (owed-sign-out.ts).
+  const nobody = load.status === 'ready' && load.me === null
+  useEffect(() => {
+    if (!online || !nobody) return
+    const say = () => void payOwedSignOut(api)
+    say()
+    const timer = window.setInterval(say, SIGN_OUT_AGAIN_MS)
+    return () => window.clearInterval(timer)
+  }, [api, online, nobody])
 
   // The queue: read what the tablet kept, then send when the network or the screen comes back, and on a timer.
   useEffect(() => {
