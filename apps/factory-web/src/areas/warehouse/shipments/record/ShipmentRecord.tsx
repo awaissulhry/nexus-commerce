@@ -115,6 +115,7 @@ import { SentPieces } from '../../send-pieces/SentPieces'
 import { useLeaving } from '../../leaving/use-leaving'
 import { PackWindow } from '../../pack-window/PackWindow'
 import { DEPTH_NS } from '../queue/shared/depth'
+import { CREDIT_NS } from '../holds/view/CreditYes'
 import { DOOR_NS } from '../queue/shared/door-words' // F-OS-203
 // ---- B-TH-264: the docked thread on the shipment (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
@@ -141,7 +142,7 @@ import { undoAsked, undoDoneKey, undoGoKey, type UndoKind } from './doors' // ow
  */
 export function ShipmentRecord({ shipmentId }: { shipmentId: string }) {
   return (
-    <WithMessages namespaces={['shipments', 'lists', 'records', DEPTH_NS, DOOR_NS /* F-OS-203: the dialogs it shares with the order's Shipments tab */, 'ship-ways' /* owb-ss3 */, 'order-life' /* owb-ss3: the At our warehouse chip */, LEAVING_NS, PAPERS_NS, PAGE_NS, PACK_NS]}>
+    <WithMessages namespaces={['shipments', 'lists', 'records', DEPTH_NS, DOOR_NS /* F-OS-203: the dialogs it shares with the order's Shipments tab */, 'ship-ways' /* owb-ss3 */, 'order-life' /* owb-ss3: the At our warehouse chip */, LEAVING_NS, PAPERS_NS, PAGE_NS, PACK_NS, CREDIT_NS]}>
       <RecordContainer shipmentId={shipmentId} />
     </WithMessages>
   )

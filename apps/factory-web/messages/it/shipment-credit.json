@@ -1,0 +1,49 @@
+{
+  "lead": "Bloccata: il cliente è oltre il fido.",
+  "nobody": "Nessuno ha ancora chiesto il sì.",
+  "asked": "{name} ha chiesto il sì, {when}.",
+  "askedYou": "Hai chiesto il sì, {when}.",
+  "askedSome": "Il sì è stato chiesto, {when}.",
+  "who": "Può dire di sì: {people}.",
+  "own": "Questa merce è tua, quindi il sì lo dice un’altra persona: {people}.",
+  "noOther": "Nessuno può ancora dire di sì. La merce parte quando il cliente paga, quando il fido viene alzato, o quando un amministratore indica chi decide.",
+  "yes": "Sì, lasciala partire",
+  "ask": "Chiedi il sì",
+  "again": "Chiedi di nuovo…",
+  "reading": "Lettura di chi può dire di sì…",
+  "title": "Merce ferma per il fido",
+  "bySystem": "Oltre il fido",
+  "words": "Il cliente è oltre il fido. La merce parte con un sì, con un pagamento o con un fido più alto.",
+  "goesWith": "Si sblocca con un sì al fido",
+  "ended": {
+    "credit": "Il fido la lascia partire",
+    "yes": "{name} ha detto di sì"
+  },
+  "done": {
+    "yes": "{number} può partire.",
+    "yesStill": "Il tuo sì c’è, ma {number} è bloccata anche per un altro motivo.",
+    "undone": "Annullato: {number} è di nuovo bloccata.",
+    "ASKED": "Il sì per {number} è stato chiesto.",
+    "WAITS": "Il sì per {number} era già stato chiesto.",
+    "FREE": "{number} può partire: il fido è di nuovo a posto."
+  },
+  "refusal": {
+    "NOT_OPEN": "La merce è già partita.",
+    "NOT_IN_FORCE": "Questo blocco non c’è già più.",
+    "NOT_FOR_A_YES": "Questa merce l’ha bloccata una persona: sblocca quel blocco.",
+    "NOT_YOUR_YES": "Non puoi dire di sì a questa merce. Ecco chi può.",
+    "NO_YES_TO_TAKE_BACK": "Non è più il tuo sì a lasciar partire la merce. Bloccala per tenerla qui.",
+    "NOBODY": "Nessun altro può ancora dire di sì: un amministratore indica chi decide nelle regole di approvazione.",
+    "failed": "Non è andata. Niente è cambiato. Riprova."
+  },
+  "code": {
+    "title": "Un altro codice",
+    "sentence": "Questo sì richiede un codice nuovo dalla tua app di autenticazione.",
+    "confirm": "Conferma il sì",
+    "problem": {
+      "wrong": "Il codice non è giusto, o è già stato usato.",
+      "locked": "Troppi tentativi. Aspetta qualche minuto.",
+      "unavailable": "Il codice non è stato controllato. Riprova."
+    }
+  }
+}

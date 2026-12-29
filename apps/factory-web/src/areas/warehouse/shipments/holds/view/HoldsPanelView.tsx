@@ -5,12 +5,13 @@ import { Banner, Field } from '@nexus/ui/components'
 import { Button, Pill, RadioCard } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
-import { useLocale } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { DEPTH_NAMESPACES } from '../../queue/shared/depth'
 import { DepthDialog, PartRead, useDepthWords } from '../../queue/shared/DepthDialog'
+import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Hold, Holds } from '../api'
-import { HOLD_WORDS_MAX, inForce, placeHeld, placeProblem, reasonChoices, releasedByWords, releaseHeld, releaseProblem, type HoldsPanelActions, type HoldsPanelModel } from '../model'
+import { CREDIT_NS, CreditYesPart } from './CreditYes'
+import { creditEndOf, HOLD_WORDS_MAX, inForce, placeHeld, placeProblem, reasonChoices, releasedByWords, releaseHeld, releaseProblem, type HoldsPanelActions, type HoldsPanelModel } from '../model'
 import '../../shipments.css'
 import '../../queue/shared/depth.css'
 
@@ -24,7 +25,7 @@ import '../../queue/shared/depth.css'
  */
 export function HoldsPanelView({ model, actions }: { model: HoldsPanelModel; actions?: HoldsPanelActions }) {
   return (
-    <WithMessages namespaces={DEPTH_NAMESPACES}>
+    <WithMessages namespaces={[...DEPTH_NAMESPACES, CREDIT_NS]}>
       <HoldsPanel model={model} actions={actions} />
     </WithMessages>
   )
@@ -102,17 +103,23 @@ function HoldsDialogs({ model, actions }: { model: HoldsPanelModel; actions?: Ho
 
 function HoldRow({ hold, model, actions }: { hold: Hold; model: HoldsPanelModel; actions?: HoldsPanelActions }) {
   const { t, say } = useDepthWords()
+  const c = useT(CREDIT_NS)
   const locale = useLocale()
   const blocked = releaseHeld(hold, model.can, model.busy)
+  // The app's own hold for credit says why, and how it ended, in the reader's language.
+  const credit = hold.reason === 'CREDIT' && hold.bySystem
+  const end = creditEndOf(hold)
   return (
     <li className="fw-shd-hold">
       <span className="fw-shd-hold-head">
         <Pill tone={hold.inForce ? 'danger' : 'neutral'}>{t(`holdReason.${hold.reason}`)}</Pill>
         <span className="fw-sh-cell-sub">{hold.bySystem ? t('holds.bySystem') : t('holds.byPerson', { name: hold.placedBy ?? t('holds.someone') })}</span>
       </span>
-      {hold.words && <span className="fw-shd-hold-words">{hold.words}</span>}
+      {(hold.words || credit) && <span className="fw-shd-hold-words">{credit ? c('words') : hold.words}</span>}
       <span className="fw-sh-cell-sub">{t('holds.since', { when: formatDateTime(hold.placedAt, { locale }) })}</span>
-      {hold.inForce ? (
+      {hold.yes ? (
+        <CreditYesPart yes={hold.yes} state={model.credit ?? { busy: model.busy, waits: false, problem: null, mayAsk: false }} actions={actions?.credit} />
+      ) : hold.inForce ? (
         <span className="fw-shd-hold-foot">
           <span className="fw-sh-cell-sub">{say(releasedByWords(hold))}</span>
           <Button size="sm" variant="quiet" heldReason={say(blocked)} onClick={() => actions?.onDialog?.({ kind: 'release', holdId: hold.id, text: '' })} aria-label={t('holds.releaseOf', { reason: t(`holdReason.${hold.reason}`) })}>
@@ -122,7 +129,7 @@ function HoldRow({ hold, model, actions }: { hold: Hold; model: HoldsPanelModel;
       ) : (
         <span className="fw-sh-cell-sub">
           {t('holds.releasedLine', { when: hold.releasedAt ? formatDateTime(hold.releasedAt, { locale }) : '—', who: hold.releasedBySystem ? t('holds.theSystem') : (hold.releasedBy ?? t('holds.someone')) })}
-          {hold.releaseWords ? ` · ${hold.releaseWords}` : ''}
+          {hold.releaseWords ? ` · ${end === null ? hold.releaseWords : end === 'credit' ? c('ended.credit') : c('ended.yes', { name: end.yes })}` : ''}
         </span>
       )}
     </li>

@@ -1,3 +1,4 @@
+import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -5,6 +6,7 @@ import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/per
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import {
   HOLD_LIMITS,
+  goesWithAYes,
   HOLD_REASON_WORDS,
   holdRefusalPath,
   placeProblems,
@@ -24,6 +26,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { readShipment } from '../store'
+import { letGo, standingYesFor, takeYesBack } from './let-go'
 import { factsOf, holdView, lockShipmentRow, namesOf, placeHoldInCommand, readHolds, releaseHoldInCommand, type HoldRow, type LockedShipment } from './store'
 // B-OP-041 (order page N6, lines-derived): the orders a shipment carries.
 import { orderRefsOfShipments } from '../shipments/orders-of'
@@ -33,7 +36,8 @@ import { orderRefsOfShipments } from '../shipments/orders-of'
  * record's ready check "W2b: no hold (credit, deposit or balance, quality, customer request)"; rules factory-domain
  * shipping/holds). Office only. shipping.view reads a shipment's holds (the words and who, inside this one record) and the
  * holds list (reasons and since when: no person in a list); shipping.holds.manage places them; releasing needs the
- * permission of the hold's kind (a money hold or the system's: shipping.holds.release). Rule 1: the dispatch desk works the
+ * permission of the hold's kind (a money hold or the system's: shipping.holds.release). The system's hold for credit is not
+ * released: it goes with a yes to the credit (./let-go.ts), and the read says who says it. Rule 1: the dispatch desk works the
  * queue every day; a hold is no longer a note on the shipment.
  */
 
@@ -54,11 +58,17 @@ async function seenShipment(caller: CommandCaller, shipmentId: string) {
 
 /** A shipment's holds as its record reads them. */
 async function holdsView(caller: CommandCaller, context: OfficeContext, shipment: { id: string; number: string; status: string; companyId: string; siteId: string; partyId: string }) {
+  const credit = await caller.withClient(async (client) => (await readHolds(client, [shipment.id])).some((row) => row.releasedAt === null && goesWithAYes({ reason: row.reason, bySystem: row.placedById === null })))
+  const yes = credit ? (await standingYesFor(caller, context, shipment)).view : null
   return caller.withClient(async (client) => {
     const rows = await readHolds(client, [shipment.id])
     const names = await namesOf(client, rows.flatMap((row) => [row.placedById, row.releasedById]))
     const allowed = may(context, shipment)
-    const views = rows.map((row) => ({ ...holdView(row, names), mayRelease: row.releasedAt === null && allowed(releasePermissionFor(row.reason as ShipmentHoldReason, row.placedById === null)) }))
+    const views = rows.map((row) => {
+      const live = row.releasedAt === null
+      const waits = live && goesWithAYes({ reason: row.reason, bySystem: row.placedById === null })
+      return { ...holdView(row, names), mayRelease: live && !waits && allowed(releasePermissionFor(row.reason as ShipmentHoldReason, row.placedById === null)), yes: waits ? yes : null }
+    })
     const inForce = views.filter((view) => view.inForce)
     return {
       shipmentId: shipment.id,
@@ -136,6 +146,18 @@ export async function releaseHold(caller: CommandCaller, shipmentId: string, hol
     return { shipment }
   })
   return { holds: await holdsView(caller, context, result.shipment) }
+}
+
+/** POST …/holds/:holdId/let-go: "Yes, let it go" to goods the app holds for the customer's credit (./let-go.ts). */
+export async function sayLetGo(request: FastifyRequest, shipmentId: string, holdId: string, body: { readonly note?: string | null | undefined }, stepUp: () => Date, idempotencyKey?: string): Promise<{ holds: ShipmentHoldsView }> {
+  const { context, shipment } = await letGo(request, shipmentId, holdId, body, stepUp, idempotencyKey)
+  return { holds: await holdsView(request, context, shipment) }
+}
+
+/** POST …/holds/:holdId/let-go/undo: the yes taken back by who said it (./let-go.ts). */
+export async function undoLetGo(request: FastifyRequest, shipmentId: string, holdId: string, idempotencyKey?: string): Promise<{ holds: ShipmentHoldsView }> {
+  const { context, shipment } = await takeYesBack(request, shipmentId, holdId, idempotencyKey)
+  return { holds: await holdsView(request, context, shipment) }
 }
 
 export interface PlaceManyBody extends PlaceBody {
@@ -230,7 +252,7 @@ export async function listHolds(caller: CommandCaller, query: HoldsQuery) {
       bySystem: row.placedById === null,
       placedAt: toUtcIso(row.placedAt),
       releasedAt: row.releasedAt ? toUtcIso(row.releasedAt) : null,
-      mayRelease: row.releasedAt === null && can(actor, releasePermissionFor(row.reason as ShipmentHoldReason, row.placedById === null), { companyId: row.shipment.companyId, siteId: row.shipment.siteId, partyId: row.shipment.partyId }),
+      mayRelease: row.releasedAt === null && !goesWithAYes({ reason: row.reason, bySystem: row.placedById === null }) && can(actor, releasePermissionFor(row.reason as ShipmentHoldReason, row.placedById === null), { companyId: row.shipment.companyId, siteId: row.shipment.siteId, partyId: row.shipment.partyId }),
       shipment: {
         id: row.shipment.id,
         number: row.shipment.number,

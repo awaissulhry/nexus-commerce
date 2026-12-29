@@ -50,7 +50,7 @@
     "failed": "Couldn't read the chemical register.",
     "count_one": "1 product",
     "count_other": "{count} products",
-    "search": "Search product, supplier, place or H code",
+    "search": "Name, place or H code",
     "filterStatus": "In use or archived",
     "status": {
       "ACTIVE": "In use",

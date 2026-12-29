@@ -12,7 +12,7 @@
     "province": "Province",
     "tax": "VAT or tax number",
     "taxIt": "VAT number (Partita IVA)",
-    "taxLater": "You can add it later",
+    "taxLater": "Later is fine",
     "taxItHint": "Without the VAT number no paper can be printed. Tax regime and SDI code before the first invoice.",
     "invoice": "First invoice number",
     "invoiceHint": "Did you send some this year? Type the next one.",

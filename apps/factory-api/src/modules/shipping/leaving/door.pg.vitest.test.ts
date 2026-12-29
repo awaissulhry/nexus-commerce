@@ -17,7 +17,7 @@ import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { createMarket } from '../../compliance/markets/markets'
 import { createRequirement } from '../../compliance/requirements/requirements'
-import { syncSystemHolds } from '../holds/system'
+import { syncSystemHolds, systemHoldsHandler } from '../holds/system'
 import { packagesWorld, type Json, type World } from '../packages/testing/world'
 
 /**
@@ -878,6 +878,157 @@ describe('out of our own warehouse', () => {
       expect(on.status, on.text).toBe(200)
     } finally {
       await back()
+    }
+  })
+})
+
+describe('goods that the app holds for the customer’s credit', () => {
+  /** A planned shipment, held by the app; who may say yes to it, and who planned it. */
+  const FINANCE: Permission[] = ['shipping.view', 'shipping.manage', 'shipping.holds.manage', 'shipping.holds.release', 'approvals.view', 'approvals.decide', 'sales.credit.view', 'money.price' as Permission]
+  let finance: ReturnType<World['sit']>
+  let financeId: string
+  let credit: Awaited<ReturnType<typeof overLimit>>
+  const system = () => callerFor(w.h.database, systemContext(w.tenantId, `credit-yes-${newId()}`))
+  const plan = async (): Promise<{ id: string; hold: string }> => {
+    const cellId = await w.release(w.lines.alpha2.BLK, '50', 2)
+    const made = await post('/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cellId, quantity: 2 }] })
+    expect(made.status, made.text).toBe(201)
+    const id = made.body.shipment.id as string
+    expect((await w.office('warehouse', 'PUT', `/shipping/shipments/${id}/ddt-required`, { required: false, reason: 'an immediate invoice travels' })).status).toBe(200)
+    expect(await syncSystemHolds(system(), [id])).toEqual({ placed: 1, lifted: 0 })
+    const [hold] = await w.admin<Json>(`SELECT id::text AS id FROM "ShipmentHold" WHERE "shipmentId" = $1 AND "releasedAt" IS NULL`, [id])
+    return { id, hold: hold!.id }
+  }
+  const holdsFor = async (as: ReturnType<World['sit']>, id: string): Promise<Json> => (await as('GET', `/shipping/shipments/${id}/holds`)).body.holds
+  const warehouse: ReturnType<World['sit']> = (method, url, body) => w.office('warehouse', method, url, body)
+  const letGo = (as: ReturnType<World['sit']>, at: { id: string; hold: string }, note?: string) => as('POST', `/shipping/shipments/${at.id}/holds/${at.hold}/let-go`, note ? { note } : {})
+  const requests = (id: string) => w.admin<Json>(`SELECT t.status::text, t."requestedById"::text AS asked, t."createdById"::text AS written, t."decidedById"::text AS decided, t.comment FROM "ApprovalTask" t JOIN "CreditCheck" c ON c.id = t."recordId" WHERE c."recordId" = $1 ORDER BY t."requestedAt", t.id`, [id])
+
+  beforeAll(async () => {
+    credit = await overLimit()
+    await w.force(`UPDATE "SalesOrderLineSize" SET quantity = 200 WHERE "lineId" = ANY ($1::uuid[])`, [Object.values(w.lines.alpha2)])
+    financeId = newId()
+    await w.admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, audience) VALUES ($1, $2, 'seed-yes@example.com', 'Seed Fiona', 'ACTIVE', 'OFFICE')`, [financeId, w.tenantId])
+    await w.admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom") SELECT $1, $2, $3, r."approverRoleId", true, '{}'::uuid[], now() - interval '30 days' FROM "ApprovalRule" r WHERE r.active AND r.kind = 'CREDIT_OVERRIDE' LIMIT 1`, [newId(), w.tenantId, financeId])
+    finance = w.sit(financeId, FINANCE)
+  }, 60_000)
+  afterAll(() => credit?.end())
+
+  it('one press of the person who may say yes lets a planned shipment go: it is packed and leaves, and nobody is asked again', async () => {
+    const at = await plan()
+    const [{ planner }] = (await w.admin<Json>(`SELECT "createdById"::text AS planner FROM "Shipment" WHERE id = $1`, [at.id])) as [Json]
+    // Nobody asked: the page names who may, and only they have the press.
+    expect((await holdsFor(warehouse, at.id)).holds[0]).toMatchObject({ inForce: true, bySystem: true, mayRelease: false, yes: { asked: null, no: null, may: false, own: true, people: [expect.any(String)] } })
+    const seen = (await holdsFor(finance, at.id)).holds[0]
+    expect(seen).toMatchObject({ mayRelease: false, yes: { asked: null, no: null, may: true, own: false } })
+    expect(seen.yes.people).toContain('Seed Fiona')
+    // Held it is not packed, and nobody releases it by hand beside the yes.
+    expect((await finish(at.id, { boxes: [{ grossWeightKg: '3' }], print: false })).status).toBe(409)
+    const released = await finance('POST', `/shipping/shipments/${at.id}/holds/${at.hold}/release`, { words: 'They pay on Friday.' })
+    expect([released.status, asks(released)]).toEqual([409, ['refusal/NEEDS_A_YES']])
+    expect((await letGo(warehouse, at)).status).toBe(403)
+    const yes = await letGo(finance, at)
+    expect(yes.status, yes.text).toBe(200)
+    expect(yes.body.holds).toMatchObject({ held: false, holds: [{ id: at.hold, inForce: false, releasedBySystem: true, releaseWords: 'Seed Fiona said yes.', yes: null }] })
+    // Two people stand behind it: the app asked in the name of who planned the goods.
+    expect(await requests(at.id)).toEqual([{ status: 'APPROVED', asked: planner, written: null, decided: financeId, comment: null }])
+    expect((await letGo(finance, at)).status).toBe(200)
+    expect(await requests(at.id)).toHaveLength(1)
+    expect(await syncSystemHolds(system(), [at.id])).toEqual({ placed: 0, lifted: 0 })
+    const gone = await finish(at.id, { boxes: [{ grossWeightKg: '3' }], transport: { kind: 'OUR_DRIVER' }, leaves: true, print: false })
+    expect(gone.status, gone.text).toBe(200)
+    expect(gone.body).toMatchObject({ left: true, waits: null })
+    expect(await requests(at.id)).toHaveLength(1)
+  })
+
+  it('the yes is taken back by who said it, while the goods are here: held again, and a new yes is a new press', async () => {
+    const at = await plan()
+    expect((await letGo(finance, at)).body.holds.held).toBe(false)
+    const undo = (as: ReturnType<World['sit']>) => as('POST', `/shipping/shipments/${at.id}/holds/${at.hold}/let-go/undo`)
+    const other = w.sit(newId(), FINANCE)
+    expect(asks(await undo(other))).toEqual(['refusal/NO_YES_TO_TAKE_BACK'])
+    const back = await undo(finance)
+    expect(back.status, back.text).toBe(200)
+    expect(back.body.holds).toMatchObject({ held: true })
+    expect(back.body.holds.holds[0]).toMatchObject({ inForce: true, bySystem: true, yes: { asked: null, no: null, may: true } })
+    expect(asks(await undo(finance))).toEqual(['refusal/NO_YES_TO_TAKE_BACK'])
+    expect((await finish(at.id, { boxes: [{ grossWeightKg: '3' }], print: false })).status).toBe(409)
+    const again = back.body.holds.holds[0].id as string
+    expect((await letGo(finance, { id: at.id, hold: again })).body.holds.held).toBe(false)
+    expect((await requests(at.id)).map((row) => row.status)).toEqual(['APPROVED', 'APPROVED'])
+    // Gone, there is nothing to take back.
+    expect((await finish(at.id, { boxes: [{ grossWeightKg: '3' }], transport: { kind: 'OUR_DRIVER' }, leaves: true, print: false })).body.left).toBe(true)
+    expect(asks(await w.sit(financeId, FINANCE)('POST', `/shipping/shipments/${at.id}/holds/${again}/let-go/undo`))).toEqual(['refusal/NOT_OPEN'])
+  })
+
+  it('who plans the goods asks with one press and no word; the yes answers that request, with a word when there is one', async () => {
+    const at = await plan()
+    expect((await post(`/shipping/shipments/${at.id}/ask-credit`)).body).toEqual({ answer: 'ASKED' })
+    expect((await post(`/shipping/shipments/${at.id}/ask-credit`)).body).toEqual({ answer: 'WAITS' })
+    expect((await holdsFor(finance, at.id)).holds[0].yes).toMatchObject({ asked: { at: expect.any(String) }, may: true, own: false })
+    expect((await holdsFor(warehouse, at.id)).holds[0].yes).toMatchObject({ asked: { at: expect.any(String) }, may: false, own: true })
+    expect((await letGo(finance, at, 'They pay on Friday.')).body.holds.held).toBe(false)
+    expect(await requests(at.id)).toEqual([expect.objectContaining({ status: 'APPROVED', decided: financeId, comment: 'They pay on Friday.' })])
+  })
+
+  it('a yes from Home › Approvals takes the hold with it as well', async () => {
+    const at = await plan()
+    await post(`/shipping/shipments/${at.id}/ask-credit`)
+    const [task] = await w.admin<Json>(`SELECT t.id::text AS id, t.version FROM "ApprovalTask" t JOIN "CreditCheck" c ON c.id = t."recordId" WHERE c."recordId" = $1`, [at.id])
+    const yes = await finance('POST', `/approvals/tasks/${task!.id}/approve`, { version: task!.version, comment: null })
+    expect(yes.status, yes.text).toBe(200)
+    await systemHoldsHandler().handle((await w.lastEvent('credit_check.recorded')) as never, { caller: system() } as never)
+    expect(await holdsFor(warehouse, at.id)).toMatchObject({ held: false, holds: [{ releaseWords: 'Seed Fiona said yes.' }] })
+  })
+
+  it('a no stands with who said it; who said no may say yes with one press; asked again it needs a word', async () => {
+    const at = await plan()
+    await post(`/shipping/shipments/${at.id}/ask-credit`)
+    const [task] = await w.admin<Json>(`SELECT t.id::text AS id, t.version FROM "ApprovalTask" t JOIN "CreditCheck" c ON c.id = t."recordId" WHERE c."recordId" = $1`, [at.id])
+    await w.force(`UPDATE "ApprovalTask" SET status = 'REJECTED', "decidedAt" = now(), "decidedById" = $2, "rejectReasonCode" = 'OVER_BUDGET', "rejectReason" = 'Made-up: 9,000 is late.' WHERE id = $1`, [task!.id, financeId])
+    expect((await post(`/shipping/shipments/${at.id}/ask-credit`)).status).toBe(400)
+    const theirs = (await holdsFor(warehouse, at.id)).holds[0].yes
+    expect(theirs).toMatchObject({ asked: null, may: false, no: { en: 'Held for credit. Seed Fiona said no. Ask them why.' } })
+    expect(JSON.stringify(theirs)).not.toContain('9,000')
+    expect((await holdsFor(finance, at.id)).holds[0].yes).toMatchObject({ asked: null, may: true, no: { en: expect.stringContaining('9,000 is late') } })
+    expect((await letGo(finance, at)).body.holds.held).toBe(false)
+    expect((await requests(at.id)).map((row) => row.status)).toEqual(['REJECTED', 'APPROVED'])
+  })
+
+  it('nobody says yes to goods they planned alone: the page says so, and nothing is asked', async () => {
+    const at = await plan()
+    await w.force(`UPDATE "Shipment" SET "createdById" = $2 WHERE id = $1`, [at.id, financeId])
+    expect((await holdsFor(finance, at.id)).holds[0].yes).toMatchObject({ may: false, own: true })
+    const no = await letGo(finance, at)
+    expect([no.status, no.body.error.issues[0].path]).toEqual([403, 'refusal/NOT_YOUR_YES'])
+    expect(await requests(at.id)).toEqual([])
+    // A hold that a person placed is released, never let go by the credit's yes.
+    const placed = await finance('POST', `/shipping/shipments/${at.id}/holds`, { reason: 'QUALITY', words: 'Look at the zip.' })
+    expect(asks(await letGo(finance, { id: at.id, hold: placed.body.holdId }))).toEqual(['refusal/NOT_FOR_A_YES'])
+  })
+
+  it('a payment lets planned goods go at once, and the yes that was asked is asked no more; taken back, they are held again', async () => {
+    const at = await plan()
+    await post(`/shipping/shipments/${at.id}/ask-credit`)
+    const [check] = await w.admin<Json>(`SELECT "exposureAmount" AS used FROM "CreditCheck" WHERE "recordId" = $1`, [at.id])
+    // One cent over the limit; the customer pays a deposit of the order.
+    await credit.limit(check!.used - 1)
+    const [payment, deposit] = [newId(), newId()]
+    const pays = (type: string) => systemHoldsHandler().handle({ eventId: newId(), type, payload: { paymentId: payment, allocationId: newId(), target: 'DEPOSIT_REQUEST', targetId: deposit, partyId: w.alpha } } as never, { caller: system() } as never)
+    try {
+      await pays('payment.allocated')
+      expect((await holdsFor(warehouse, at.id)).held).toBe(true)
+      await w.force(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule", status, "paidAt") VALUES ($1, $2, $3, $4, $5, (enum_range(NULL::"DepositKind"))[1], 'EUR', 100, now()::date, (enum_range(NULL::"DepositFiscalDocument"))[1], 'Made-up.', 'PAID', now())`, [deposit, w.tenantId, w.companyId, w.alpha, w.orders.alpha2])
+      await pays('payment.allocated')
+      expect(await holdsFor(warehouse, at.id)).toMatchObject({ held: false, holds: [{ releasedBySystem: true, releaseWords: expect.stringContaining('credit allows') }] })
+      expect((await requests(at.id)).map((row) => row.status)).toEqual(['WITHDRAWN'])
+      expect(await credit.checks(at.id)).toEqual(['HOLD WITHDRAWN', expect.stringMatching(/^(PASS|WARN) null$/)])
+      await w.force(`UPDATE "DepositRequest" SET status = 'OPEN', "paidAt" = NULL WHERE id = $1`, [deposit])
+      await pays('payment.allocation_reversed')
+      expect((await holdsFor(warehouse, at.id)).held).toBe(true)
+    } finally {
+      await w.force(`DELETE FROM "DepositRequest" WHERE id = $1`, [deposit])
+      await credit.limit(1)
     }
   })
 })

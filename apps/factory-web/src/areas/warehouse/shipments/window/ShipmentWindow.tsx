@@ -26,6 +26,8 @@ import { undoDelivered } from '../api'
 import { undoGoKey } from '../record/doors'
 import { arrangeTransport, readTransport, setExpectedArrival, typeStatus, typeTrackingNumber, type Transport } from '../booking/api'
 import { placeHold, readHolds, releaseHold, type Holds } from '../holds/api'
+import { useCreditYes } from '../holds/use-credit-yes'
+import { CREDIT_NS } from '../holds/view/CreditYes'
 import { readProblem, writeProblem } from '../model'
 import { mergeShipment, readMoveTargets, type MoveTargets } from '../queue/move/api'
 import { splitByHand } from '../queue/split/api'
@@ -42,7 +44,7 @@ import { PackWindow } from '../../pack-window/PackWindow'
 import { ShipmentWindowView, type ShipmentWindowModel } from './view/ShipmentWindowView'
 
 /** The catalogues the window speaks: its own, and the Warehouse's (states, refusal words). */
-export const SHIPMENT_WINDOW_NS = ['shipment-window', 'shipments', LEAVING_NS] as const
+export const SHIPMENT_WINDOW_NS = ['shipment-window', 'shipments', LEAVING_NS, CREDIT_NS] as const
 
 export interface ShipmentWindowProps {
   readonly open: boolean
@@ -187,6 +189,16 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   }, [load])
 
   const door = useDoor({ busy, reload: () => load() })
+  // "Yes, let it go" / "Ask for a yes" on the app's own hold for credit.
+  const credit = useCreditYes(
+    reads ? { id: reads.shipment.id, number: reads.shipment.number, customer: reads.shipment.party.legalName } : null,
+    holdOf(reads?.holds ?? null),
+    rights.send,
+    () => {
+      onChanged?.()
+      void load()
+    },
+  )
 
   /**
    * One act: busy, then everything is read again and the host is told; a refusal stays in the window in the Warehouse's words. A
@@ -393,7 +405,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     subtitle,
     head: shipment ? headOf(shipment.status, atOurWarehouse) : { tone: 'slate', icon: 'draft' },
     chip: life ? { life } : { words: shipment ? s(`status.${shipment.status}`) : '' },
-    hold: hold ? { by: hold.by, why: hold.why, mayLift: hold.mayLift } : null,
+    hold: hold ? { by: hold.by, why: hold.why, mayLift: hold.mayLift, yes: hold.yes ? { of: hold.yes, state: credit.state } : null } : null,
     owing,
     asked,
     shipmentId,
@@ -463,6 +475,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
             const other = await getShipment(api, draftId)
             await mergeShipment(api, draftId, { version: other.version, intoShipmentId: row.id, intoVersion: row.version, words: null }, key())
           }, t('done.merged')),
+        credit: credit.actions,
         onHold: (why) => void run((row) => placeHold(api, row.id, { reason: 'OTHER', words: why }, key()), t('done.held')),
         onLift: (why) => void run((row) => (hold ? releaseHold(api, row.id, hold.id, why, key()) : Promise.resolve(null)), t('done.lifted')),
         onCancel: (why) =>
@@ -502,6 +515,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       }}
     />
     {door.window}
+    {credit.windows}
     <DoItAnywayWindow
       open={leaving !== null}
       onClose={() => setLeaving(null)}

@@ -50,7 +50,7 @@
     "failed": "Impossibile leggere il registro delle sostanze.",
     "count_one": "1 prodotto",
     "count_other": "{count} prodotti",
-    "search": "Cerca prodotto, fornitore, luogo o codice H",
+    "search": "Nome, luogo o codice H",
     "filterStatus": "In uso o archiviati",
     "status": {
       "ACTIVE": "In uso",

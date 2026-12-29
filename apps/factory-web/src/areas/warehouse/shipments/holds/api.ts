@@ -11,6 +11,16 @@ import type { ApiClient } from '../../../../lib/api/client'
 
 const reason = z.enum(SHIPMENT_HOLD_REASONS)
 
+const creditYesSchema = z.object({
+  asked: z.object({ by: z.string().nullable(), at: z.string() }).nullable(),
+  no: z.object({ en: z.string(), it: z.string() }).nullable(),
+  may: z.boolean(),
+  own: z.boolean(),
+  people: z.array(z.string()),
+})
+/** Who asked for the yes to goods held for credit, or who said no; whether the reader may say it now, and who may. */
+export type CreditYes = z.infer<typeof creditYesSchema>
+
 const holdSchema = z.object({
   id: z.string(),
   reason,
@@ -25,8 +35,10 @@ const holdSchema = z.object({
   releaseWords: z.string().nullable(),
   version: z.number(),
   mayRelease: z.boolean(),
+  /** The app's own hold for the customer's credit, in force: it goes with a yes. */
+  yes: creditYesSchema.nullable().default(null),
 })
-export type Hold = z.infer<typeof holdSchema>
+export type Hold = z.output<typeof holdSchema>
 
 export const holdsSchema = z.object({
   shipmentId: z.string(),
@@ -38,7 +50,7 @@ export const holdsSchema = z.object({
   mayPlace: z.boolean(),
   reasonChoices: z.array(z.object({ reason, wordsRequired: z.boolean(), releasedBy: z.string() })),
 })
-export type Holds = z.infer<typeof holdsSchema>
+export type Holds = z.output<typeof holdsSchema>
 export type HoldReason = Holds['reasons'][number]
 
 const base = (shipmentId: string) => `/shipping/shipments/${encodeURIComponent(shipmentId)}/holds`
@@ -51,6 +63,15 @@ export function placeHold(api: ApiClient, shipmentId: string, body: { reason: Ho
 
 export function releaseHold(api: ApiClient, shipmentId: string, holdId: string, wordsWhy: string, idempotencyKey: string): Promise<Holds> {
   return api.post(`${base(shipmentId)}/${encodeURIComponent(holdId)}/release`, { body: { words: wordsWhy }, schema: z.object({ holds: holdsSchema }), idempotencyKey }).then((answer) => answer.holds)
+}
+
+/** "Yes, let it go": the yes to the credit where the hold stands (a fresh code when the rule asks for one). */
+export function letGo(api: ApiClient, shipmentId: string, holdId: string, idempotencyKey: string): Promise<Holds> {
+  return api.post(`${base(shipmentId)}/${encodeURIComponent(holdId)}/let-go`, { body: {}, schema: z.object({ holds: holdsSchema }), idempotencyKey }).then((answer) => answer.holds)
+}
+/** Undo of it, by who said it, while the goods are here. */
+export function takeYesBack(api: ApiClient, shipmentId: string, holdId: string, idempotencyKey: string): Promise<Holds> {
+  return api.post(`${base(shipmentId)}/${encodeURIComponent(holdId)}/let-go/undo`, { body: {}, schema: z.object({ holds: holdsSchema }), idempotencyKey }).then((answer) => answer.holds)
 }
 
 const placedSchema = z.object({

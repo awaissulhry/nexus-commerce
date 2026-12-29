@@ -15,6 +15,8 @@ import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPict
 import { PartReading, Section } from '../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import type { MoveTargets } from '../../queue/move/api'
+import type { CreditYes } from '../../holds/api'
+import { CREDIT_NS, CreditYesPart, type CreditYesActions, type CreditYesState } from '../../holds/view/CreditYes'
 import type { CollectionModel } from '../../collection/model'
 import { CollectionPart, type CollectionActions } from '../../collection/view/CollectionPart'
 import { cancelReasonOf, CARRIER_CHIPS, splitOk, type CarrierChip, type FootAct, type FootMore, type MoreOrder, type ParcelBox, type ShipmentLife } from '../model'
@@ -50,7 +52,7 @@ export interface ShipmentWindowModel {
    * its own words (Draft · Packed · Returned · Cancelled) on a line chip in the head tile's tone.
    */
   readonly chip: { readonly life: ShipmentLife } | { readonly words: string }
-  readonly hold: { readonly by: string | null; readonly why: string | null; readonly mayLift: boolean } | null
+  readonly hold: { readonly by: string | null; readonly why: string | null; readonly mayLift: boolean; /** The app's own for the credit: who asked, who says yes, and the press. */ readonly yes?: { readonly of: CreditYes; readonly state: CreditYesState } | null } | null
   /** The orders with a payment that is due (after a 409 of warnings): "for SO-…". */
   readonly owing: readonly string[] | null
   /** All that leaving asks about it; what is no payment stands under it. */
@@ -113,6 +115,8 @@ export interface ShipmentWindowActions {
   readonly onUnpack?: () => void
   /** owr-b-69 (BLOCKS D47): Undo delivered… / Undo returned… — the API asks why ("Do it anyway…"). */
   readonly onUndo?: () => void
+  /** "Yes, let it go" and "Ask for a yes" on goods held for credit. */
+  readonly credit?: CreditYesActions
   readonly onAct?: () => void
   /** owr-s2-collect: the collection's writes (a typed part, the signed DDT) and its Open. */
   readonly collect?: CollectionActions
@@ -127,6 +131,7 @@ const WHY_MAX = 200
 export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: ShipmentWindowModel; actions?: ShipmentWindowActions }): ReactElement {
   const t = useT('shipment-window')
   const s = useT('shipments')
+  const c = useT(CREDIT_NS)
   const [why, setWhy] = useState('')
   const [liftWhy, setLiftWhy] = useState('')
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
@@ -193,7 +198,11 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
           <>
             {/* owr-s3-10 (owr-b-13 13.2; prototype ship.js:182 `.note.warn`): the window's notes are the design's note — its icon, the bold
                 first sentence, the rest in one paragraph. */}
-            {model.hold ? (
+            {model.hold?.yes ? (
+              <Note tone="warn" icon={<Pause aria-hidden />} lead={c('lead')}>
+                <CreditYesPart yes={model.hold.yes.of} state={{ ...model.hold.yes.state, busy: model.busy || model.hold.yes.state.busy }} actions={actions.credit} />
+              </Note>
+            ) : model.hold ? (
               <Note tone="warn" icon={<Pause aria-hidden />} lead={t('hold.on')}>
                 {[model.hold.by, model.hold.why].filter(Boolean).join(': ')}
                 {model.hold.mayLift && model.may.open ? (

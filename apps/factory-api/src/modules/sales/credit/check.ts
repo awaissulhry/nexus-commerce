@@ -1,5 +1,5 @@
 import { chooseRules } from '@nexus/factory-domain/approvals/rules'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import {
@@ -20,6 +20,7 @@ import {
   type CreditStep,
 } from '@nexus/factory-domain/sales/credit/credit'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import type { RequestContext } from '../../../core/context'
 import { askApproval, withdrawPending } from '../../../platform/approvals/engine'
 import { readCredit, type Reader } from './reading'
 import { seesPrices } from './access'
@@ -50,6 +51,10 @@ import { seesPrices } from './access'
  *   creditWaitInCommand               the same for a step that waits alone while the rest of its command stands: the HOLD
  *                                     and its request are written in that command
  *   askCreditAgainInCommand           "Ask again" after a no: a new HOLD with what it sees now, and its request with a word
+ *   askCreditForInCommand             the app asks in somebody's name, when who may say yes stands before goods nobody asked for (./yes.ts)
+ *   holdCreditAgainInCommand          a yes taken back by who said it: a new HOLD, with nothing asked
+ *   creditAllowsInCommand             the credit lets the goods go by itself again (a payment, a higher limit): the check says so, and the yes
+ *                                     that was asked is needed no more
  */
 
 export interface CreditPlan {
@@ -62,7 +67,7 @@ export interface CreditPlan {
   readonly result: CreditResult
   readonly words: string
   /** The rule that would decide a yes (null: none matched, or every matching one names the person asking). */
-  readonly approver: { readonly ruleId: string; readonly roleId: string | null; readonly userId: string | null } | null
+  readonly approver: { readonly ruleId: string; readonly roleId: string | null; readonly userId: string | null; /** The yes needs a fresh code. */ readonly signed: boolean } | null
 }
 
 export interface PlanInput {
@@ -81,7 +86,7 @@ export interface PlanInput {
 async function overrideRules(db: Reader, companyId: string) {
   return db.approvalRule.findMany({
     where: { kind: 'CREDIT_OVERRIDE', active: true, OR: [{ companyId: null }, { companyId }] },
-    select: { id: true, companyId: true, sequence: true, createdAt: true, active: true, effectiveFrom: true, condition: true, approverRoleId: true, approverUserId: true },
+    select: { id: true, companyId: true, sequence: true, createdAt: true, active: true, effectiveFrom: true, condition: true, approverRoleId: true, approverUserId: true, requireStepUp: true },
   })
 }
 
@@ -99,7 +104,7 @@ export async function planCredit(db: Reader, input: PlanInput): Promise<CreditPl
   if (findings.length > 0 && HOLDING_STEPS.includes(input.step)) {
     const choice = chooseRules(await overrideRules(db, input.companyId), { companyId: input.companyId, facts: creditFacts(reading, input.step, customerCode), askers: input.askers }, CREDIT_OVERRIDE_FIELDS, input.now)
     rulesHold = choice.matched.length > 0
-    approver = choice.deciding ? { ruleId: choice.deciding.id, roleId: choice.deciding.approverRoleId, userId: choice.deciding.approverUserId } : null
+    approver = choice.deciding ? { ruleId: choice.deciding.id, roleId: choice.deciding.approverRoleId, userId: choice.deciding.approverUserId, signed: choice.deciding.requireStepUp } : null
   }
   const result = creditResult(reading, input.step, rulesHold)
   return { step: input.step, partyId: input.partyId, companyId: input.companyId, customerCode, reading, findings, result, words: checkWords(findings, result), approver }
@@ -264,12 +269,12 @@ export type CreditNo = { readonly en: string; readonly it: string }
  * The no that stands on a held record: the newest yes asked about it was refused (null: none was, or it was asked again since). A check made again
  * with nobody to ask leaves the no as it is. Its reason may name an amount: only with the price right.
  */
-async function noOn(tools: CommandTools, input: GateInput, partyId: string): Promise<CreditNo | null> {
-  const checks = await tools.tx.creditCheck.findMany({ where: { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId, result: 'HOLD' }, select: { id: true } })
-  const last = await tools.tx.approvalTask.findFirst({ where: { kind: 'CREDIT_OVERRIDE', recordType: 'CreditCheck', recordId: { in: checks.map((check) => check.id) } }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { status: true, decidedById: true, rejectReason: true } })
+export async function noOn(db: Reader, reader: RequestContext, input: Pick<GateInput, 'step' | 'recordType' | 'recordId'>, partyId: string): Promise<CreditNo | null> {
+  const checks = await db.creditCheck.findMany({ where: { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId, result: 'HOLD' }, select: { id: true } })
+  const last = await db.approvalTask.findFirst({ where: { kind: 'CREDIT_OVERRIDE', recordType: 'CreditCheck', recordId: { in: checks.map((check) => check.id) } }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { status: true, decidedById: true, rejectReason: true } })
   if (last?.status !== 'REJECTED') return null
-  const by = last.decidedById ? ((await tools.tx.user.findUnique({ where: { id: last.decidedById }, select: { displayName: true } }))?.displayName ?? null) : null
-  const mayReadWhy = tools.context.audience === 'office' && seesPrices(tools.context)
+  const by = last.decidedById ? ((await db.user.findUnique({ where: { id: last.decidedById }, select: { displayName: true } }))?.displayName ?? null) : null
+  const mayReadWhy = reader.audience === 'office' && seesPrices(reader)
   return refusedWords({ by, why: mayReadWhy ? last.rejectReason : null })
 }
 
@@ -332,7 +337,7 @@ export async function creditGateInCommand(tools: CommandTools, input: GateInput)
       continue
     }
     // Goods somebody said no to: said again with who and why, and asked again only by a press of its own (askCreditAgainInCommand).
-    const refused = input.step === 'SHIPMENT' && last?.held ? await noOn(tools, input, partyId) : null
+    const refused = input.step === 'SHIPMENT' && last?.held ? await noOn(tools.tx, tools.context, input, partyId) : null
     if (refused) {
       no = refused
       continue
@@ -360,7 +365,7 @@ export async function creditWaitInCommand(tools: CommandTools, input: GateInput)
     const last = await newestCheck(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
     if (last?.overridesCheckId) continue
     let asked = last?.held === true && last.pendingTaskId !== null
-    const no = !asked && last?.held ? await noOn(tools, input, partyId) : null
+    const no = !asked && last?.held ? await noOn(tools.tx, tools.context, input, partyId) : null
     if (!asked && !no) {
       const checkId = await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId })
       asked = (await askOverride(tools, checkId, actor, plan)).asked
@@ -374,10 +379,10 @@ export async function creditWaitInCommand(tools: CommandTools, input: GateInput)
 export type AskedAgain = 'ASKED' | 'WAITS' | 'FREE'
 
 /**
- * "Ask again", a press of its own with a word to who decides: a new HOLD with what the check sees now and its request, asked by the person who
- * presses. 409 when no rule names anybody else who may say yes: the no stands as it is.
+ * "Ask again", a press of its own with a word to who decides (the first time, about goods that are only planned, without one): a new HOLD with what
+ * the check sees now and its request, asked by the person who presses. 409 when no rule names anybody else who may say yes: the no stands as it is.
  */
-export async function askCreditAgainInCommand(tools: CommandTools, input: GateInput, note: string): Promise<AskedAgain> {
+export async function askCreditAgainInCommand(tools: CommandTools, input: GateInput, note: string | null): Promise<AskedAgain> {
   const actor = actorOf(tools)
   let answer: AskedAgain = 'FREE'
   for (const partyId of [...new Set(input.partyIds)].sort()) {
@@ -389,6 +394,7 @@ export async function askCreditAgainInCommand(tools: CommandTools, input: GateIn
       if (answer === 'FREE') answer = 'WAITS'
       continue
     }
+    if (note === null && last?.held && (await noOn(tools.tx, tools.context, input, partyId))) throw new ValidationError('Say in a word why it is asked again.', [{ path: 'body/note', message: 'Say in a word why it is asked again.' }])
     const checkId = await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId })
     const { asked } = await askOverride(tools, checkId, actor, plan, note)
     if (!asked) {
@@ -398,6 +404,42 @@ export async function askCreditAgainInCommand(tools: CommandTools, input: GateIn
     answer = 'ASKED'
   }
   return answer
+}
+
+/**
+ * The app asks for a yes in somebody's name, inside its own command: who may say yes stands before goods that wait and nobody asked for (or whose
+ * last yes was answered with no, or was asked about goods that changed since). null: nothing holds them any more, or nobody else may say it.
+ */
+export async function askCreditForInCommand(tools: CommandTools, input: GateInput, requesterId: string, note: string): Promise<string | null> {
+  const partyId = input.partyIds[0]!
+  const plan = await planCredit(tools.tx, { step: input.step, partyId, companyId: input.companyId, now: tools.now, askers: [requesterId] })
+  if (plan?.result !== 'HOLD') return null
+  const last = await newestCheck(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
+  if (last?.overridesCheckId) return null
+  if (last?.pendingTaskId) await withdrawPending(tools, { kind: 'CREDIT_OVERRIDE', recordId: last.id, byId: null, words: 'Asked again: the goods changed since.' })
+  const checkId = await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId })
+  const outcome = await askOverride(tools, checkId, requesterId, plan, note)
+  return outcome.asked ? outcome.taskId : null
+}
+
+/** A yes is taken back: the credit is checked anew, so that the yes is not the last word any more. false: it lets the goods go by itself now. */
+export async function holdCreditAgainInCommand(tools: CommandTools, input: GateInput): Promise<boolean> {
+  const plan = await planCredit(tools.tx, { step: input.step, partyId: input.partyIds[0]!, companyId: input.companyId, now: tools.now, askers: [] })
+  if (plan?.result !== 'HOLD') return false
+  await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId })
+  return true
+}
+
+/** The credit lets the goods go by itself again: said by a check of its own, so that an old no is past, and the yes that was asked is needed no more. */
+export async function creditAllowsInCommand(tools: CommandTools, input: GateInput): Promise<void> {
+  for (const partyId of [...new Set(input.partyIds)].sort()) {
+    const last = await newestCheck(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
+    if (!last?.held) continue
+    const plan = await planCredit(tools.tx, { step: input.step, partyId, companyId: input.companyId, now: tools.now, askers: [] })
+    if (plan?.result === 'HOLD') continue
+    if (plan) await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId })
+    if (last.pendingTaskId) await withdrawPending(tools, { kind: 'CREDIT_OVERRIDE', recordId: last.id, byId: null, words: 'Checked again: within what the company lets through.' })
+  }
 }
 
 /** Inside a command that ends the record (a shipment cancelled): the yes that was asked for it is asked no more. Answers how many were withdrawn. */

@@ -20,8 +20,9 @@ import { inForce } from './holds'
  *
  * so a shipment drafted before the credit hold came can no longer be packed or leave (W1 only stopped it leaving). The system
  * lifts only its own holds (placedById null) when their cause is gone; a person's hold stays until a person releases it.
- * A person who releases the system's hold while its cause still stands lets the shipment go: the system does not place
- * that reason again until a new cause comes (a cause newer than that release).
+ * A yes to the credit of this shipment lets it go: the credit check lets it through from then on, so the system lifts the hold.
+ * A person who released the system's hold by hand (before a yes took the place of that) let the shipment go too: the system
+ * does not place that reason again until a new cause comes (a cause newer than that release).
  */
 
 export interface SystemHoldFacts {
@@ -68,6 +69,10 @@ export const LIFT_WORDS: Readonly<Record<ShipmentHoldReason, string>> = Object.f
   CUSTOMER_REQUEST: "The customer's request is over.",
   OTHER: "A customer's account hold no longer holds a shipment: only new orders wait, running orders ship.",
 })
+
+/** Why the hold for credit went, when somebody said yes; `whoSaidYes` reads the name back, for a screen to say it in its reader's words. */
+export const yesWords = (name: string): string => `${name} said yes.`
+export const whoSaidYes = (words: string | null): string | null => /^(.+) said yes\.$/.exec(words ?? '')?.[1] ?? null
 
 export interface SystemHoldPlan {
   readonly place: readonly WantedHold[]

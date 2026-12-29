@@ -1,0 +1,49 @@
+{
+  "lead": "On hold: the customer is over the credit limit.",
+  "nobody": "Nobody was asked yet.",
+  "asked": "{name} asked for a yes, {when}.",
+  "askedYou": "You asked for a yes, {when}.",
+  "askedSome": "A yes was asked, {when}.",
+  "who": "{people} can say yes.",
+  "own": "These are your own goods, so somebody else says yes: {people}.",
+  "noOther": "Nobody can say yes to them yet. They go when the customer pays, when the limit is raised, or when an administrator names somebody for it.",
+  "yes": "Yes, let it go",
+  "ask": "Ask for a yes",
+  "again": "Ask again…",
+  "reading": "Reading who can say yes…",
+  "title": "Goods held for credit",
+  "bySystem": "Over the credit limit",
+  "words": "The customer is over the credit limit. The goods go with a yes, with a payment or with a higher limit.",
+  "goesWith": "It goes with a yes to the credit",
+  "ended": {
+    "credit": "The credit lets them go",
+    "yes": "{name} said yes"
+  },
+  "done": {
+    "yes": "{number} may go.",
+    "yesStill": "Your yes is in, but {number} is on hold for another reason too.",
+    "undone": "Taken back: {number} is on hold again.",
+    "ASKED": "The yes for {number} is asked.",
+    "WAITS": "The yes for {number} was asked already.",
+    "FREE": "{number} may go: the credit is fine again."
+  },
+  "refusal": {
+    "NOT_OPEN": "The goods have left already.",
+    "NOT_IN_FORCE": "This hold is gone already.",
+    "NOT_FOR_A_YES": "A person put these goods on hold: release that hold.",
+    "NOT_YOUR_YES": "You cannot say yes to these goods. Here is who can.",
+    "NO_YES_TO_TAKE_BACK": "Your yes is not what lets these goods go any more. Put them on hold to keep them here.",
+    "NOBODY": "Nobody else may say yes yet: an administrator names somebody in the approval rules.",
+    "failed": "That did not work. Nothing was changed. Try again."
+  },
+  "code": {
+    "title": "One more code",
+    "sentence": "This yes needs a fresh code from your authenticator app.",
+    "confirm": "Say yes",
+    "problem": {
+      "wrong": "That code is not right, or it was used already.",
+      "locked": "Too many tries. Wait a few minutes.",
+      "unavailable": "The code could not be checked. Try again."
+    }
+  }
+}

@@ -30,6 +30,17 @@ const holdSchema = output({
   version: z.number().int(),
   /** The reader may release it (its kind's permission: a money hold or the system's needs shipping.holds.release). */
   mayRelease: z.boolean(),
+  /**
+   * In force, and the app's own for the customer's credit: it goes with a yes. Who asked and since when, or who said no and why; whether the reader
+   * may say it now, or is the one who asks (`own`); who may, by name. null: any other hold.
+   */
+  yes: output({
+    asked: output({ by: z.string().nullable(), at: instant() }).nullable(),
+    no: output({ en: z.string(), it: z.string() }).nullable(),
+    may: z.boolean(),
+    own: z.boolean(),
+    people: z.array(z.string()),
+  }).nullable(),
 })
 
 export const holdsSchema = output({
@@ -58,6 +69,18 @@ export const placeHoldContract = defineContract({
 export const releaseHoldContract = defineContract({
   params: input({ shipmentId: id(), holdId: id() }),
   body: input({ words }),
+  response: { 200: output({ holds: holdsSchema }) },
+})
+
+export const letGoContract = defineContract({
+  params: input({ shipmentId: id(), holdId: id() }),
+  body: input({ note: words.nullish() }),
+  response: { 200: output({ holds: holdsSchema }) },
+})
+
+export const undoLetGoContract = defineContract({
+  params: input({ shipmentId: id(), holdId: id() }),
+  body: input({}).nullish(),
   response: { 200: output({ holds: holdsSchema }) },
 })
 
