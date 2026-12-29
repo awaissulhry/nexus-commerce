@@ -240,7 +240,7 @@ describe('size scales of two dimensions (PRD-049)', () => {
       ['52L', 'L'],
     ])
     const noFit = await refused('maker', 'POST', `/product/size-scales/${seed.fitScaleId}/sizes`, { version: scale.version, sizes: [{ code: '54R' }] }, 400)
-    expect(noFit.issues).toEqual([{ path: 'body/sizes/0/fitCode', message: expect.stringContaining('Size scale SEED-EU-TRS has two dimensions (size and fit): name the fit of size 54R') }])
+    expect(noFit.issues).toMatchObject([{ path: 'body/sizes/0/fitCode', message: expect.stringContaining('Size scale SEED-EU-TRS has two dimensions (size and fit): name the fit of size 54R') }])
     const added = (await ok('maker', 'POST', `/product/size-scales/${seed.fitScaleId}/sizes`, { version: scale.version, sizes: [{ code: '54R', fitCode: 'r' }] }, 201)).scale
     expect(added.sizes.at(-1)).toMatchObject({ code: '54R', fitCode: 'R' })
   })

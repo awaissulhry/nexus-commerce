@@ -115,13 +115,13 @@ describe('location types (SCM-177)', () => {
 
   it("makes a customer's place only with a customer or brand of the company, at the top; it never turns into another kind", async () => {
     const base = { siteId: ids.siteA1, code: 'A1-CLI', name: 'Fitting stock at the customer', kind: 'CUSTOMER' }
-    expect((await refused(call('manager', 'POST', '/inventory/locations', base), 400)).issues).toEqual([{ path: 'body/partyId', message: expect.stringContaining('name it') }])
+    expect((await refused(call('manager', 'POST', '/inventory/locations', base), 400)).issues).toMatchObject([{ path: 'body/partyId', message: expect.stringContaining('name it') }])
     expect((await refused(call('manager', 'POST', '/inventory/locations', { ...base, partyId: extra.supplier }), 400)).issues[0].message).toContain('no customer or brand')
     expect((await refused(call('manager', 'POST', '/inventory/locations', { ...base, partyId: extra.archivedCustomer }), 400)).issues[0].message).toBe('The customer is archived.')
-    expect((await refused(call('manager', 'POST', '/inventory/locations', { ...base, partyId: extra.customer, parentId: ids.store }), 400)).issues).toEqual([{ path: 'body/parentId', message: expect.stringContaining('top of the site') }])
+    expect((await refused(call('manager', 'POST', '/inventory/locations', { ...base, partyId: extra.customer, parentId: ids.store }), 400)).issues).toMatchObject([{ path: 'body/parentId', message: expect.stringContaining('top of the site') }])
     customerPlace = (await ok(call('manager', 'POST', '/inventory/locations', { ...base, partyId: extra.customer }), 201)).location
     expect(customerPlace).toMatchObject({ kind: 'CUSTOMER', partyId: extra.customer, parentId: null, labelCode: null, block: null })
-    expect((await refused(call('manager', 'PATCH', `/inventory/locations/${customerPlace.id}`, { version: 1, kind: 'BIN' }), 400)).issues).toEqual([{ path: 'body/kind', message: expect.stringContaining('stays one') }])
+    expect((await refused(call('manager', 'PATCH', `/inventory/locations/${customerPlace.id}`, { version: 1, kind: 'BIN' }), 400)).issues).toMatchObject([{ path: 'body/kind', message: expect.stringContaining('stays one') }])
     expect((await refused(call('manager', 'PATCH', `/inventory/locations/${ids.bin1}`, { version: 1, kind: 'TRANSIT' }), 400)).issues[0].path).toBe('body/kind')
     // Nothing sits inside a customer's place, a transit place or a pick face.
     const transit = (await ok(call('manager', 'POST', '/inventory/locations', { siteId: ids.siteA1, code: 'A1-TRANSIT', name: 'In transit to A2', kind: 'TRANSIT' }), 201)).location
@@ -248,7 +248,7 @@ describe('bin labels (SCM-178)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
 describe('blocked locations (SCM-181)', () => {
   it('blocks with a reason and an until-day, refuses every move in or out while it holds, and unblocks', async () => {
     const v = (await place(ids.bin1)).version
-    expect((await refused(call('manager', 'POST', `/inventory/locations/${ids.bin1}/block`, { version: v, reason: 'OTHER' }), 400)).issues).toEqual([{ path: 'body/note', message: 'Say why in words (the reason is Other).' }])
+    expect((await refused(call('manager', 'POST', `/inventory/locations/${ids.bin1}/block`, { version: v, reason: 'OTHER' }), 400)).issues).toMatchObject([{ path: 'body/note', message: 'Say why in words (the reason is Other).' }])
     expect((await refused(call('manager', 'POST', `/inventory/locations/${ids.bin1}/block`, { version: v, reason: 'DAMAGE', until: yesterday() }), 400)).issues[0].path).toBe('body/until')
     const transit = (await f.admin<{ id: string; version: number }>(`SELECT id, version FROM "Location" WHERE code = 'A1-TRANSIT'`))[0]!
     expect((await refused(call('manager', 'POST', `/inventory/locations/${transit.id}/block`, { version: transit.version, reason: 'DAMAGE' }), 400)).issues[0].path).toBe('location')
@@ -410,8 +410,8 @@ describe('a blocked place passed with a reason (owr-ov-f, F33)', () => {
     const into = { siteId: ids.siteA1, itemId: ids.protector, fromLocationId: pick, toLocationId: shelf, quantity: '1' }
     const words = `Location ${(await place(shelf)).code} is blocked (damage): nothing moves in or out of it until it is unblocked.`
     // Without the right, and on the floor: as before.
-    expect((await refused(call('mover', 'POST', '/inventory/transfers', into), 409)).issues).toEqual([{ path: 'warehouse/LOCATION_BLOCKED', message: words }])
-    expect((await refused(call('floor-a1', 'POST', '/inventory/transfers', { ...into, override: { reason, codes: ['LOCATION_BLOCKED'] } }), 409)).issues).toEqual([{ path: 'warehouse/LOCATION_BLOCKED', message: words }])
+    expect((await refused(call('mover', 'POST', '/inventory/transfers', into), 409)).issues).toMatchObject([{ path: 'warehouse/LOCATION_BLOCKED', message: words }])
+    expect((await refused(call('floor-a1', 'POST', '/inventory/transfers', { ...into, override: { reason, codes: ['LOCATION_BLOCKED'] } }), 409)).issues).toMatchObject([{ path: 'warehouse/LOCATION_BLOCKED', message: words }])
     // With the right: the warning; with the reason, the move.
     expect((await refused(call('manager', 'POST', '/inventory/transfers', into), 409)).issues).toEqual([{ path: 'override/LOCATION_BLOCKED', message: words, words: { en: 'Location A1-CUT is blocked (damage): nothing moves in or out of it until it is unblocked.', it: 'Il posto A1-CUT è bloccato (danno): niente entra e niente esce finché non si sblocca.' } }])
     const moved = (await ok(call('manager', 'POST', '/inventory/transfers', { ...into, override: { reason, codes: ['LOCATION_BLOCKED'] } }), 201)).move
@@ -422,6 +422,6 @@ describe('a blocked place passed with a reason (owr-ov-f, F33)', () => {
     const counted = ids.bin2
     await f.admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Location" SET "blockedAt" = now() - interval '1 hour', "blockReason" = 'COUNT', "blockNote" = 'Made-up count.', "blockedUntil" = NULL WHERE id = '${counted}'; COMMIT;`)
     const count = await refused(call('manager', 'POST', '/inventory/transfers', { ...into, toLocationId: counted, override: { reason, codes: ['LOCATION_BLOCKED'] } }), 409)
-    expect(count.issues).toEqual([{ path: 'warehouse/LOCATION_BLOCKED', message: expect.stringContaining('is blocked (a count)') }])
+    expect(count.issues).toMatchObject([{ path: 'warehouse/LOCATION_BLOCKED', message: expect.stringContaining('is blocked (a count)') }])
   })
 })

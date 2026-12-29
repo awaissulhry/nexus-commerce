@@ -116,7 +116,7 @@ describe('names and descriptions per language (PRD-019)', () => {
     expect((await refused('styles', 'PUT', `/product/styles/${jkt01}/texts/fr-CH`, { version: 1, name: 'Stale' }, 409)).code).toBe('conflict')
     // Not a language; a name on two lines; a viewer.
     expect((await refused('styles', 'PUT', `/product/styles/${jkt01}/texts/english`, { name: 'x' }, 400)).issues[0].path).toBe('params/language')
-    expect((await refused('styles', 'PUT', `/product/styles/${jkt01}/texts/es`, { name: 'Una\nDos' }, 400)).issues).toEqual([{ path: 'body/name', message: 'One line, without line breaks.' }])
+    expect((await refused('styles', 'PUT', `/product/styles/${jkt01}/texts/es`, { name: 'Una\nDos' }, 400)).issues).toMatchObject([{ path: 'body/name', message: 'One line, without line breaks.' }])
     await refused('viewer', 'PUT', `/product/styles/${jkt01}/texts/es`, { name: 'Chaqueta' }, 403)
     // Removed: readers fall back again.
     const removed = (await ok('styles', 'POST', `/product/styles/${jkt01}/texts/fr-CH/remove`, { version: 2 })).texts

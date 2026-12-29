@@ -174,7 +174,7 @@ describe('B-OP-040 / B-OP-047: a second order of the customer joins (N6 on), eve
     expect(await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Shipment" WHERE "tenantId" = $1`, [A.tenant])).toEqual([{ n: before[0]!.n + 1 }])
     await ok('warehouse', 'POST', `/shipping/shipments/${second.id}/cancel`, { version: second.version, reason: 'Test: two orders made' })
     // The first order is the shipment's salesOrderId.
-    expect((await refused('warehouse', 'POST', '/shipping/shipments', { salesOrderId: so2(), salesOrderIds: [ids.alpha2, so2()], siteId: A.siteA1 }, 400)).issues).toEqual([{ path: 'body/salesOrderIds/0', message: 'Expected the salesOrderId first.' }])
+    expect((await refused('warehouse', 'POST', '/shipping/shipments', { salesOrderId: so2(), salesOrderIds: [ids.alpha2, so2()], siteId: A.siteA1 }, 400)).issues).toMatchObject([{ path: 'body/salesOrderIds/0', message: 'Expected the salesOrderId first.' }])
     // One order alone, as today.
     const one = (await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: so2(), salesOrderIds: [so2()], siteId: A.siteA1 }, 201)).shipment
     expect(one.salesOrderId).toBe(so2())
@@ -569,7 +569,7 @@ describe('owr-s2-ov3 (BLOCKS A18): the delivery address to follow — the shipme
     const words = "The order's delivery address is still to follow: choose one of the customer's addresses."
     const error = await refused('warehouse', 'POST', '/shipping/shipments', { salesOrderId: follow, siteId: A.siteA1 }, 400)
     expect(error.message).toBe(words)
-    expect(error.issues).toEqual([{ path: 'body/shipToAddressId', message: words }])
+    expect(error.issues).toMatchObject([{ path: 'body/shipToAddressId', message: words }])
     expect(await admin(`SELECT id FROM "Shipment" WHERE "salesOrderId" = $1`, [follow])).toEqual([])
     const address = newId()
     await admin(

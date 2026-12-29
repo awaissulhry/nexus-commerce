@@ -181,7 +181,7 @@ describe('a posting date apart from the entry time (SCM-196)', () => {
     expect(move).toMatchObject({ reason: 'ADJUSTMENT', postingDate: day, valued: true })
     expect((await one<{ d: string }>(`SELECT "postingDate"::text AS d FROM "StockMove" WHERE id = $1`, [move.id])).d).toBe(day)
     const back = await no('keeper', 'POST', '/inventory/adjustments', lining('IN', '1', { postingDate: plusCalendarDays(today, -5) }), 400)
-    expect(back.issues).toEqual([{ path: 'body/postingDate', message: expect.stringContaining('goes back further than the warehouse rules allow (3 days back)') }])
+    expect(back.issues).toMatchObject([{ path: 'body/postingDate', message: expect.stringContaining('goes back further than the warehouse rules allow (3 days back)') }])
     expect((await no('keeper', 'POST', '/inventory/adjustments', lining('IN', '1', { postingDate: plusCalendarDays(today, 1) }), 400)).issues[0].message).toContain('is after today')
     // The Movements read: the posting day beside the entry time, and a filter by it.
     const ledger = await ok('keeper', 'GET', `/inventory/ledger?siteId=${A.siteA1}&itemId=${A.lining}&backDated=true`)

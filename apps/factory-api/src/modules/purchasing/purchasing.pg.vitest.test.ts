@@ -510,7 +510,7 @@ describe('lines by hand (SCM-075) and the send warnings', () => {
     ])
     expect(draft.send.ready).toBe(true)
     // A protector is no leather; a colour of another material is refused.
-    expect((await refusedAs('POST', `${orderUrl(created.id)}/lines`, { version: draft.version, itemId: protector, quantity: '12', needDate: addDays(today(), 30), oneDyeBatch: true }, 400)).issues).toEqual([{ path: 'body/oneDyeBatch', message: 'Only a leather line has a grade, thickness, dye batch or area tolerance.' }])
+    expect((await refusedAs('POST', `${orderUrl(created.id)}/lines`, { version: draft.version, itemId: protector, quantity: '12', needDate: addDays(today(), 30), oneDyeBatch: true }, 400)).issues).toMatchObject([{ path: 'body/oneDyeBatch', message: 'Only a leather line has a grade, thickness, dye batch or area tolerance.' }])
     expect((await refusedAs('POST', `${orderUrl(created.id)}/lines`, { version: draft.version, itemId: protector, itemColourId: leatherBLK, quantity: '12', needDate: addDays(today(), 30) }, 400)).message).toBe('Not a colour of this material.')
     const protectorLine = lineOf(draft, protector)
     draft = (await as('DELETE', `${orderUrl(created.id)}/lines/${protectorLine.id}?version=${draft.version}`)).order

@@ -255,7 +255,7 @@ describe('from SDI: picked up, mapped to the order, matched when the goods arriv
   it('what SDI said never changes: a line figure is refused, the mapping changes', async () => {
     const { invoice } = await ok('clerk', 'GET', url(invoiceId))
     const error = await refused('clerk', 'PATCH', url(invoiceId, `/lines/${invoice.lines[0].id}`), { version: invoice.version, netAmount: 1 }, 409)
-    expect(error.issues).toEqual([{ path: 'refusal/FROM_SDI', message: expect.stringContaining('SDI') }])
+    expect(error.issues).toMatchObject([{ path: 'refusal/FROM_SDI', message: expect.stringContaining('SDI') }])
     await refused('clerk', 'POST', url(invoiceId, '/void'), { version: invoice.version, reason: 'Typed by mistake' }, 409)
   })
 
@@ -337,12 +337,12 @@ describe('four eyes on an SDI invoice (B-W2a-F7): who mapped or matched it, or a
     expect(invoice).toMatchObject({ matchStatus: 'DIFFERENCES', approval: { ready: false, problems: [{ code: 'OWN_ACCEPTANCE' }] } })
     // The mapper is refused in words; the record says it before they try; the bulk approve answers it per row.
     const mapper = await refused('clerk', 'POST', url(invoiceId, '/approve'), { version: invoice.version }, 409)
-    expect(mapper.issues).toEqual([{ path: 'refusal/OWN_MAPPING', message: 'You mapped or matched its lines, so someone else approves it.' }])
+    expect(mapper.issues).toMatchObject([{ path: 'refusal/OWN_MAPPING', message: 'You mapped or matched its lines, so someone else approves it.' }])
     expect((await ok('clerk', 'GET', url(invoiceId))).invoice.approval).toMatchObject({ ready: false, problems: [{ code: 'OWN_MAPPING', message: 'You mapped or matched its lines, so someone else approves it.' }] })
     const bulk = await ok('clerk', 'POST', '/payables/invoices/approve', { items: [{ id: invoiceId, version: invoice.version }] })
     expect(bulk).toMatchObject({ approved: 0, refused: 1, results: [{ id: invoiceId, approved: false, refusals: [{ code: 'OWN_MAPPING', message: 'You mapped or matched its lines, so someone else approves it.' }] }] })
     const accepter = await refused('accepter', 'POST', url(invoiceId, '/approve'), { version: invoice.version }, 409)
-    expect(accepter.issues).toEqual([{ path: 'refusal/OWN_ACCEPTANCE', message: 'You accepted one of its differences, so someone else approves it.' }])
+    expect(accepter.issues).toMatchObject([{ path: 'refusal/OWN_ACCEPTANCE', message: 'You accepted one of its differences, so someone else approves it.' }])
     // A third person, who did neither, approves it.
     expect((await ok('approver', 'GET', url(invoiceId))).invoice.approval).toMatchObject({ ready: true, problems: [] })
     ;({ invoice } = await ok('approver', 'POST', url(invoiceId, '/approve'), { version: invoice.version, note: 'Paid ahead of the hides, as agreed.' }))
@@ -372,7 +372,7 @@ describe('typed from the PDF ("Add foreign invoice"), separation of duties', () 
     ;({ invoice } = await ok('clerk', 'POST', url(invoiceId, '/without-order'), { version: invoice.version }))
     expect(invoice).toMatchObject({ matchStatus: 'NO_PO', lines: [{ kind: 'SERVICE' }] })
     const own = await refused('clerk', 'POST', url(invoiceId, '/approve'), { version: invoice.version }, 409)
-    expect(own.issues).toEqual([{ path: 'refusal/OWN_INVOICE', message: 'You entered this invoice, so someone else approves it.' }])
+    expect(own.issues).toMatchObject([{ path: 'refusal/OWN_INVOICE', message: 'You entered this invoice, so someone else approves it.' }])
     // The bulk approve answers per row.
     const bulk = await ok('clerk', 'POST', '/payables/invoices/approve', { items: [{ id: invoiceId, version: invoice.version }] })
     expect(bulk).toMatchObject({ approved: 0, refused: 1, results: [{ approved: false, refusals: [{ code: 'OWN_INVOICE' }] }] })

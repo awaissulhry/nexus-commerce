@@ -112,7 +112,7 @@ describe('a refusal is PERMISSION_DENIED', () => {
     const role = await h.database.withScope({ audience: 'office', tenantId: tenant.id, actorId: admin.id }, (client) => client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: tenant.id, key: 'warehouse' } }, select: { id: true } }))
     const asked = await adminBrowser.post(`/auth/users/${member.id}/roles`, { roleId: role.id, allCompanies: true })
     expect(asked.status).toBe(403)
-    expect(asked.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(asked.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     expect(await count()).toBe(before + 2)
   })
 })

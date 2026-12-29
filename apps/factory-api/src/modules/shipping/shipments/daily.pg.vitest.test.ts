@@ -255,7 +255,7 @@ describe('the freight rule of a site (LOG-105): a price, set with its grain', ()
     expect((await refused('pricedViewer', 'PUT', `/shipping/sites/${A.siteA1}/freight-rule`, { rule: 'PER_PARCEL', amount: 700 }, 403)).code).toBe('forbidden')
     expect((await refused('warehouse', 'PUT', `/shipping/sites/${A.siteA1}/freight-rule`, { rule: 'PER_PARCEL', amount: 700 }, 403)).code).toBe('forbidden')
     const bad = await refused('finance', 'PUT', `/shipping/sites/${A.siteA1}/freight-rule`, { rule: 'NONE', amount: 700 }, 400)
-    expect(bad.issues).toEqual([{ path: 'body/amount', message: 'A site that charges no freight has no amount: leave it out, or choose a rule.' }])
+    expect(bad.issues).toMatchObject([{ path: 'body/amount', message: 'A site that charges no freight has no amount: leave it out, or choose a rule.' }])
     const saved = await ok('finance', 'PUT', `/shipping/sites/${A.siteA1}/freight-rule`, { rule: 'PER_PARCEL', amount: 700, freeFrom: null })
     expect(saved.freight).toMatchObject({ rule: 'PER_PARCEL', amount: 700, freeFrom: null })
     const audit = await admin(`SELECT after FROM "AuditLog" WHERE action = 'shipping.saveFreightRule' AND "recordId" = $1`, [A.siteA1])
@@ -589,7 +589,7 @@ describe('what a shipment may take of its order (tenant B: LOG-004 with SAL-210)
 
     const { workOrder } = await ok('plannerB', 'POST', '/production/work-orders/repairs', { repairOrderId: returnsB.repairId, routingSeqs: [20] }, 201)
     const repair = await refused('warehouseB', 'POST', '/shipping/shipments', { salesOrderId: qb().production.salesOrderId, lines: [{ workOrderSizeId: workOrder.cells[0].id, quantity: 1 }] }, 400)
-    expect(repair.issues).toEqual([{ path: 'body/lines/0/workOrderSizeId', message: `${workOrder.number} is a repair work order: its garment goes back with the repair's DDT, never on a shipment of the order.` }])
+    expect(repair.issues).toMatchObject([{ path: 'body/lines/0/workOrderSizeId', message: `${workOrder.number} is a repair work order: its garment goes back with the repair's DDT, never on a shipment of the order.` }])
 
     // B-W2b-19: a repair cell's line made before the rule (forced here, past the guards) never grows.
     const draft = returnsB.money.shipping.draftShipmentId

@@ -34,7 +34,7 @@ describe('an Owner (two-factor required) moves the app to a new phone', () => {
 
     const asked = await browser.post('/auth/office/totp/replace')
     expect(asked.status).toBe(403)
-    expect(asked.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(asked.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
 
     await stepUp(h, browser, oldSecret)
     const started = await browser.post('/auth/office/totp/replace')

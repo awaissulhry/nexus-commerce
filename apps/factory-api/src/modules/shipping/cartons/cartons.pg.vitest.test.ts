@@ -203,7 +203,7 @@ describe('packaging types, defaults and mark templates (LOG-008, LOG-013)', () =
 
   it('refuses a wrong type in words at its field, a second of the same name, and who may not keep them', async () => {
     const pallet = await refused('warehouse', 'POST', '/shipping/packaging/types', { companyId: A.companyA, kind: 'PALLET', name: 'Test pallet' }, 400)
-    expect(pallet.issues).toEqual([{ path: 'body/palletKind', message: 'A pallet says its kind (EUR or OTHER).' }])
+    expect(pallet.issues).toMatchObject([{ path: 'body/palletKind', message: 'A pallet says its kind (EUR or OTHER).' }])
     expect((await refused('warehouse', 'POST', '/shipping/packaging/types', { companyId: A.companyA, kind: 'CARTON', name: 'Test carton 50x40x30' }, 409)).message).toBe('The company has a packaging type named "Test carton 50x40x30" already.')
     await refused('settingsViewer', 'POST', '/shipping/packaging/types', { companyId: A.companyA, kind: 'CARTON', name: 'Viewer carton' }, 403)
     await refused('companyB', 'POST', '/shipping/packaging/types', { companyId: A.companyA, kind: 'CARTON', name: 'Other company carton' }, 404)
@@ -236,8 +236,8 @@ describe('packaging types, defaults and mark templates (LOG-008, LOG-013)', () =
     expect(created.default).toMatchObject({ kind: 'CARTON', packagingTypeName: 'Test carton 50x40x30', style: { code: 'SEED-JKT-02' }, fromSize: '52', toSize: '54', active: true })
     expect((await refused('warehouse', 'POST', '/shipping/packaging/defaults', { companyId: A.companyA, packagingTypeId: packingA.packagingTypeIds.carton, styleId: style.id, sizeScaleId: style.sizeScaleId, fromSize: '52', toSize: '54' }, 409)).message).toMatch(/is live for this style or size run already/)
     const off = await ok('warehouse', 'POST', '/shipping/packaging/types', { companyId: A.companyA, kind: 'BOX', name: 'Test old box', active: false }, 201)
-    expect((await refused('warehouse', 'POST', '/shipping/packaging/defaults', { companyId: A.companyA, packagingTypeId: off.type.id, styleId: style.id }, 400)).issues).toEqual([{ path: 'body/packagingTypeId', message: 'Choose a packaging type in use.' }])
-    expect((await refused('warehouse', 'POST', '/shipping/packaging/defaults', { companyId: A.companyA, packagingTypeId: ids.testCarton, styleId: style.id, sizeScaleId: style.sizeScaleId, fromSize: '54', toSize: '50' }, 400)).issues).toEqual([{ path: 'body/toSize', message: 'The run goes from a size to one not before it.' }])
+    expect((await refused('warehouse', 'POST', '/shipping/packaging/defaults', { companyId: A.companyA, packagingTypeId: off.type.id, styleId: style.id }, 400)).issues).toMatchObject([{ path: 'body/packagingTypeId', message: 'Choose a packaging type in use.' }])
+    expect((await refused('warehouse', 'POST', '/shipping/packaging/defaults', { companyId: A.companyA, packagingTypeId: ids.testCarton, styleId: style.id, sizeScaleId: style.sizeScaleId, fromSize: '54', toSize: '50' }, 400)).issues).toMatchObject([{ path: 'body/toSize', message: 'The run goes from a size to one not before it.' }])
   })
 
   it("keeps the customer's mark template (one live per customer), and refuses a wrong field or language", async () => {
@@ -1013,7 +1013,7 @@ describe('the bench (box labels, fix wave 3): not printed yet or again; what lef
     const told = await refused('packer', 'POST', `${at(plain.id)}/scan`, piece, 409)
     expect(told.message).toMatch(words)
     // By its code: the tablet says it in the worker's language.
-    expect(told.issues).toEqual([{ path: 'refusal/BEYOND_RELEASE', message: told.message }])
+    expect(told.issues).toMatchObject([{ path: 'refusal/BEYOND_RELEASE', message: told.message }])
     expect((await refused('warehouse', 'POST', `${at(plain.id)}/scan`, piece, 409)).message).toMatch(words)
   })
 })

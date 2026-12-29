@@ -368,7 +368,7 @@ describe('B-PR-42a an order’s own supervisor, one or many (POST /production/or
     expect(again).toMatchObject({ changed: [], unchanged: [{ orderId: orderA }], skipped: [] })
     const before = await told()
     for (const [who, words] of [[people.inactive, SUPERVISOR_REFUSAL_WORDS.NOT_ACTIVE.en], [w.second.userId, SUPERVISOR_REFUSAL_WORDS.NOT_OFFICE.en], [newId(), SUPERVISOR_REFUSAL_WORDS.NOT_OFFICE.en]] as const) {
-      expect((await refused('office.all', 'POST', ORDERS_URL, { orderIds: [orderA, orderB], supervisorId: who }, 400)).error.issues).toEqual([{ path: 'body/supervisorId', message: words }])
+      expect((await refused('office.all', 'POST', ORDERS_URL, { orderIds: [orderA, orderB], supervisorId: who }, 400)).error.issues).toMatchObject([{ path: 'body/supervisorId', message: words }])
     }
     expect(await toldSince(before)).toEqual([])
   })

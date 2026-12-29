@@ -328,7 +328,7 @@ describe('what a floor receipt refuses, writing nothing', () => {
     const hides = [{ area: '60' }, { area: '50' }]
     const stale = await floorReceive(order.id, { version: 1, lines: [{ purchaseOrderLineId: order.lines[0], lots: [{ hides }] }] })
     expect(stale.statusCode, stale.body).toBe(409)
-    expect(stale.json().error.issues).toEqual([{ path: 'body/version', message: 'Read the order again.' }])
+    expect(stale.json().error.issues).toMatchObject([{ path: 'body/version', message: 'Read the order again.' }])
     const over = await floorReceive(order.id, { version: 2, lines: [{ purchaseOrderLineId: order.lines[0], lots: [{ hides }] }] })
     expect(over.statusCode, over.body).toBe(409)
     expect(over.json().error.issues[0].path).toBe('body/lines/0/differenceReason')

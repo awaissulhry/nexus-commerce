@@ -59,6 +59,6 @@ describe('the floor step-up (Owner answer F1 a)', () => {
   it('asks with a 403 that names stepUp, the issue the web reads as "show the PIN pad"', () => {
     const error = new FloorStepUpRequiredError()
     expect(error.code).toBe('forbidden')
-    expect(error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
   })
 })

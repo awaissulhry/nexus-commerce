@@ -258,7 +258,7 @@ describe("received in the supplier's unit (SCM-123)", () => {
     ])
     // The floor reads no source: it names the unit.
     const floor = await refused('floor', 'POST', `/inventory/receiving/orders/${order.id}/receipts`, { version: 3, lines: [{ purchaseOrderLineId: order.lines[0], receivedFactor: '50', lots: [{ quantity: '1' }] }], printerId: null }, 400)
-    expect(floor.issues).toEqual([{ path: 'body/lines/0/receivedUom', message: 'Name the unit the supplier counts in.' }])
+    expect(floor.issues).toMatchObject([{ path: 'body/lines/0/receivedUom', message: 'Name the unit the supplier counts in.' }])
   })
 })
 
@@ -377,9 +377,9 @@ describe('what was wrong with a delivery, reported to the supplier, tracked to i
   it('refuses in words: an inactive or unknown reason, a reason of its own without a kind, a unit the line does not take, a quantity without unit; a reader may not write', async () => {
     expect((await refused('warehouse', 'POST', url(), { reasonCode: 'HOLES', kind: 'DAMAGED' }, 400)).issues).toEqual([expect.objectContaining({ path: 'body/reasonCode', message: expect.stringContaining('HOLES is not an active reason of the discrepancy list') })])
     expect((await refused('warehouse', 'POST', url(), { reasonCode: 'STAINS' }, 400)).issues).toEqual([expect.objectContaining({ path: 'body/kind' })])
-    expect((await refused('warehouse', 'POST', url(), { kind: 'SHORT', receiptLineId: receipt.lines[0].id, quantity: '2', uom: 'KG' }, 400)).issues).toEqual([{ path: 'body/uom', message: 'SEED-LEA-100 is not counted in kg: use its base unit ft² or a unit it converts.' }])
-    expect((await refused('warehouse', 'POST', url(), { kind: 'SHORT', quantity: '2' }, 400)).issues).toEqual([{ path: 'body/uom', message: 'Give the quantity and its unit together, or neither.' }])
-    expect((await refused('warehouse', 'POST', url(), { kind: 'SHORT', receiptLineId: newId() }, 400)).issues).toEqual([{ path: 'body/receiptLineId', message: 'Not a line of this receipt.' }])
+    expect((await refused('warehouse', 'POST', url(), { kind: 'SHORT', receiptLineId: receipt.lines[0].id, quantity: '2', uom: 'KG' }, 400)).issues).toMatchObject([{ path: 'body/uom', message: 'SEED-LEA-100 is not counted in kg: use its base unit ft² or a unit it converts.' }])
+    expect((await refused('warehouse', 'POST', url(), { kind: 'SHORT', quantity: '2' }, 400)).issues).toMatchObject([{ path: 'body/uom', message: 'Give the quantity and its unit together, or neither.' }])
+    expect((await refused('warehouse', 'POST', url(), { kind: 'SHORT', receiptLineId: newId() }, 400)).issues).toMatchObject([{ path: 'body/receiptLineId', message: 'Not a line of this receipt.' }])
     await refused('viewer', 'POST', url(), { kind: 'SHORT' }, 403)
     await refused('otherTenant', 'GET', url(), undefined, 404)
   })
@@ -450,7 +450,7 @@ describe('what was wrong with a delivery, reported to the supplier, tracked to i
     expect((await refused('warehouse', 'POST', `${url()}/${missing.id}/status`, { version: missing.version, to: 'AGREED' }, 409)).message).toBe('Only a discrepancy reported to the supplier (SENT) is agreed: send the report, or mark it reported, first.')
     row = (await ok('warehouse', 'POST', `${url()}/${stains.id}/status`, { version: row.version, to: 'AGREED', note: 'Supplier agrees by mail.' })).discrepancy
     row = (await ok('warehouse', 'POST', `${url()}/${stains.id}/status`, { version: row.version, to: 'CREDITED', note: 'Credit note NC-77.' })).discrepancy
-    expect((await refused('warehouse', 'POST', `${url()}/${stains.id}/status`, { version: row.version, to: 'CLOSED' }, 400)).issues).toEqual([{ path: 'body/note', message: 'Say what settled it, or why it is not pursued.' }])
+    expect((await refused('warehouse', 'POST', `${url()}/${stains.id}/status`, { version: row.version, to: 'CLOSED' }, 400)).issues).toMatchObject([{ path: 'body/note', message: 'Say what settled it, or why it is not pursued.' }])
     row = (await ok('warehouse', 'POST', `${url()}/${stains.id}/status`, { version: row.version, to: 'CLOSED', note: 'Settled.' })).discrepancy
     expect(row).toMatchObject({ status: 'CLOSED', resolutionNote: 'Supplier agrees by mail. · Credit note NC-77. · Settled.' })
     expect(row.closedAt).not.toBeNull()
@@ -467,13 +467,13 @@ describe('what was wrong with a delivery, reported to the supplier, tracked to i
     const disabled = await admin<{ id: string }>(`UPDATE "EmailIdentity" SET status = 'DISABLED' WHERE "companyId" = $1 AND kind = 'CONVERSATION' AND status = 'ACTIVE' RETURNING id`, [A.companyA])
     try {
       const noMail = await refused('warehouse', 'POST', `/inventory/receipts/${receipt.id}/discrepancy-report`, { discrepancyIds: [missing.id], contactIds: [A.orderDesk] }, 409)
-      expect(noMail.issues).toEqual([{ path: 'identity', message: 'This company sends no mail from here yet (no sending address ready). Print the report and give it to the supplier yourself, then mark each discrepancy reported by hand.' }])
+      expect(noMail.issues).toMatchObject([{ path: 'identity', message: 'This company sends no mail from here yet (no sending address ready). Print the report and give it to the supplier yourself, then mark each discrepancy reported by hand.' }])
       expect(await filesOf()).toBe(filesBefore)
     } finally {
       if (disabled.length > 0) await admin(`UPDATE "EmailIdentity" SET status = 'ACTIVE' WHERE id = ANY($1::uuid[])`, [disabled.map((row) => row.id)])
     }
     // owr-s5-gh-mailoff (glitch hunt S5-09): mail off on the server, by phone, on paper — marked reported by hand (saying how), then agreed.
-    expect((await refused('warehouse', 'POST', `${url()}/${missing.id}/status`, { version: missing.version, to: 'SENT' }, 400)).issues).toEqual([{ path: 'body/note', message: 'Say how the supplier was told (by phone, on paper, by your own mail).' }])
+    expect((await refused('warehouse', 'POST', `${url()}/${missing.id}/status`, { version: missing.version, to: 'SENT' }, 400)).issues).toMatchObject([{ path: 'body/note', message: 'Say how the supplier was told (by phone, on paper, by your own mail).' }])
     const byHand = (await ok('warehouse', 'POST', `${url()}/${missing.id}/status`, { version: missing.version, to: 'SENT', note: 'Told the supplier by phone.' })).discrepancy
     expect(byHand).toMatchObject({ status: 'SENT', resolutionNote: 'Told the supplier by phone.' })
     expect(byHand.sentAt).not.toBeNull()

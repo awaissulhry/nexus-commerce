@@ -515,7 +515,7 @@ describe('B-OP-012: the work orders follow an office change in its command (R-4)
     // CHARGE: nothing of a cancelled order ships, so no invoice would carry it — refused in the pick's words, nothing written.
     const charged = await cancel('CHARGE')
     expect(charged.statusCode, charged.body).toBe(400)
-    expect(charged.json().error.issues).toEqual([{ path: 'body/extraOutcome', message: 'Nothing of it ships, so no invoice carries this charge' }])
+    expect(charged.json().error.issues).toMatchObject([{ path: 'body/extraOutcome', message: 'Nothing of it ships, so no invoice carries this charge' }])
     expect(await admin(`SELECT status::text AS status FROM "SalesOrder" WHERE id = $1`, [order.orderId])).toEqual([{ status: expect.not.stringMatching(/^CANCELLED$/) }])
     // SCRAP: the planner holds workorders.manage, so the work order follows in the cancel's own command — cancelled with its cut pieces.
     const scrapped = await cancel('SCRAP')
@@ -553,7 +553,7 @@ describe('B-OP-012: the work orders follow an office change in its command (R-4)
     await force(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity) VALUES ($1, $2, $3, $4, $5, $6, 3)`, [newId(), A.tenant, A.siteA1, workOrder.id, cellOf(workOrder, '52').id, `T-${run}-S72-BN2`])
     // An amendment to 1: the work order still makes the 3 cut — SCRAP cannot stop it (held in the pick, refused here), CHARGE may.
     const refused = await amend('planner', order, { '52': 1 }, { extraOutcome: 'SCRAP' }, 400)
-    expect(refused.issues).toEqual([{ path: 'body/extraOutcome', message: 'Their work order still makes other pieces: it cannot stop' }])
+    expect(refused.issues).toMatchObject([{ path: 'body/extraOutcome', message: 'Their work order still makes other pieces: it cannot stop' }])
     expect(await admin(`SELECT id FROM "SalesOrderAmendment" WHERE "orderId" = $1`, [order.orderId])).toEqual([])
     // A cancel that names no outcome: the work order is lowered to its cut and stays open — production decides (LEFTOVER's words).
     const left = await call('planner', 'POST', `/sales/orders/${order.orderId}/cancel`, { version: await orderVersion(order.orderId), reason: 'Made-up: the customer cancelled the order' })

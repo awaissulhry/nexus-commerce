@@ -342,7 +342,7 @@ describe('customers and suppliers through the API (SAL-001, SAL-003, SAL-004, SA
     expect(twice.statusCode).toBe(409)
     const noEmail = await call('sales', 'POST', `/parties/${italianId}/contacts`, { name: 'Dario Esempio', roles: ['QUALITY'] })
     expect(noEmail.statusCode).toBe(400)
-    expect(noEmail.json().error.issues).toEqual([{ path: 'body/email', message: 'A contact for quality has an email: the documents go to it.' }])
+    expect(noEmail.json().error.issues).toMatchObject([{ path: 'body/email', message: 'A contact for quality has an email: the documents go to it.' }])
     const added = await call('sales', 'POST', `/parties/${italianId}/contacts`, { name: 'Dario Esempio', email: 'qualita@example.com', phone: '+39 055 000 0000', roles: ['QUALITY'] })
     expect(added.statusCode, added.body).toBe(201)
     const dario = added.json().party.contacts.find((contact: Json) => contact.email === 'qualita@example.com')

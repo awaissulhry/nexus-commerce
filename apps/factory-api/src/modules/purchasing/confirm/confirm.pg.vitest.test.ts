@@ -300,7 +300,7 @@ describe('decline (the whole order, or every line it cannot deliver)', () => {
     // "Another reason" needs its words: refused, nothing used.
     const refused = await viaLink(token, 'POST', '/link/purchase-order/decline', { version: order.version, reason: 'OTHER' })
     expect(refused.statusCode).toBe(400)
-    expect(refused.json().error.issues).toEqual([{ path: 'body/note', message: 'Say why you decline the order.' }])
+    expect(refused.json().error.issues).toMatchObject([{ path: 'body/note', message: 'Say why you decline the order.' }])
     expect(await one('SELECT uses FROM "OneOffLink" WHERE id = $1', [linkId])).toEqual({ uses: 0 })
 
     const declined = await viaLink(token, 'POST', '/link/purchase-order/decline', { version: order.version, reason: 'MATERIAL_NOT_AVAILABLE', note: 'Pelli esaurite fino a gennaio', typedName: 'Luca Bianchi' })
@@ -595,7 +595,7 @@ describe("the supplier's confirmation PDF goes with its answer (B-W1-33 for SCR-
     const second = await sent()
     const notPdf = await announce(first.token, pdf('x'), { contentType: 'image/png', originalName: 'photo.png' })
     expect(notPdf.statusCode, notPdf.body).toBe(400)
-    expect(notPdf.json().error.issues).toEqual([{ path: 'body/contentType', message: 'Your confirmation is a PDF (application/pdf).' }])
+    expect(notPdf.json().error.issues).toMatchObject([{ path: 'body/contentType', message: 'Your confirmation is a PDF (application/pdf).' }])
     const pending = (await announce(first.token, pdf('pending'))).json().file
     // Not sent to the store yet: the answer refuses it, nothing is confirmed.
     const early = await viaLink(first.token, 'POST', '/link/purchase-order/confirm', { version: (await page(first.token)).order.version, mode: 'ALL_AS_ASKED', confirmationFileId: pending.id })

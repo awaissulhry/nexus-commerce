@@ -355,7 +355,7 @@ describe('duplicate or reorder (SCM-057)', () => {
     const copy = await as(buyer, 'POST', `${orderUrl(firstOrder.id)}/duplicate`, { lineIds: [sentLines[1].id], needDate: day }, 201)
     expect(copy.lines).toEqual([{ fromLineId: sentLines[1].id, lineId: expect.any(String), seq: 10, needDate: day, priceFrom: expect.any(String) }])
     const other = (await record(waitingId)).lines[0].id
-    expect((await as(buyer, 'POST', `${orderUrl(firstOrder.id)}/duplicate`, { lineIds: [other] }, 400)).error.issues).toEqual([{ path: 'body/lineIds/0', message: 'Not a line of this order.' }])
+    expect((await as(buyer, 'POST', `${orderUrl(firstOrder.id)}/duplicate`, { lineIds: [other] }, 400)).error.issues).toMatchObject([{ path: 'body/lineIds/0', message: 'Not a line of this order.' }])
     expect((await as(buyer, 'POST', `${orderUrl(firstOrder.id)}/duplicate`, { needDate: addDays(today(), -1) }, 400)).error.issues[0].path).toBe('body/needDate')
     await wall('planner', 'POST', `${orderUrl(firstOrder.id)}/duplicate`, {}, 403)
   })

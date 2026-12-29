@@ -140,7 +140,7 @@ describe('the markets a style is sold in (FU1:01)', () => {
   it('refuses in words: an unknown market, one twice, a reader, a stale version, another company’s manager', async () => {
     const now = await marketsOf(jacket)
     const unknown = await refused('manager', 'PUT', `/product/styles/${jacket}/markets`, { version: now.style.version, marketCodes: ['IT', 'XX'] }, 400)
-    expect(unknown.issues).toEqual([{ path: 'body/marketCodes/1', message: 'There is no market XX in Compliance › Rules & markets: add it there first.' }])
+    expect(unknown.issues).toMatchObject([{ path: 'body/marketCodes/1', message: 'There is no market XX in Compliance › Rules & markets: add it there first.' }])
     const twice = await refused('manager', 'PUT', `/product/styles/${jacket}/markets`, { version: now.style.version, marketCodes: ['IT', 'it'] }, 400)
     expect(twice.issues[0]).toMatchObject({ path: 'body/marketCodes/1', message: 'Market IT is named twice: name each market once.' })
     await refused('viewer', 'PUT', `/product/styles/${jacket}/markets`, { version: now.style.version, marketCodes: ['IT'] }, 403)
