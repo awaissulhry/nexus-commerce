@@ -1,12 +1,13 @@
 'use client'
 
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Link from 'next/link'
 import { asksAgain } from '@nexus/factory-domain/product/styles/protection'
 import { Check, ChevronRight, Download, FileText, Image as ImageIcon, Layers, Pencil, Route as RouteIcon, Ruler, Shirt, ShoppingBag, Tag, TriangleAlert } from 'lucide-react'
 import { Disclosure, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { EditModeBar, FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { formatDateTime, formatMoney } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
@@ -91,7 +92,6 @@ export function identityPatch(style: StyleView, draft: Identity): StylePatch {
   }
   return { ...patch, ...customsPatch(style, draft.customs) }
 }
-const sameIdentity = (a: Identity, b: Identity) => JSON.stringify(a) === JSON.stringify(b)
 
 /**
  * Another type or another name. Other goods that become riding clothing, or get the name of something that protects: their "no" is no answer any
@@ -666,17 +666,31 @@ function IdentityForm({ style, model, actions, onDone }: { style: StyleView; mod
   const locale = useLocale()
   const hydrated = useHydrated()
   const base = useMemo(() => identityOf(style, locale), [style, locale])
-  const seeded = model.identityDraft ? { ...base, ...applyDesignDraft(style, base, model.identityDraft) } : base
-  const [draft, setDraft] = useState<Identity>(seeded)
+  const [seed] = useState(() => (model.identityDraft ? { ...base, ...applyDesignDraft(style, base, model.identityDraft) } : undefined))
   const [saving, setSaving] = useState(false)
-  // A new read of the style starts the form again — unless the person has unsaved changes in it (they stay; after a
-  // save they equal the new read anyway).
-  const lastBase = useRef(base)
-  useEffect(() => {
-    // A draft that says the same as the new read (customs typed with spaces, now stored as digits) shows the stored form.
-    setDraft((current) => (sameIdentity(current, lastBase.current) || Object.keys(identityPatch(style, current)).length === 0 ? base : current))
-    lastBase.current = base
-  }, [base])
+  // Read again under what is typed: the fields one changed stay, every other follows. Kept whole, the form sent the old words of the others back too.
+  const form = useTypedForm<Identity>({
+    read: base,
+    seed,
+    of: style.id,
+    named: (field, says) => {
+      if (field === 'productType') return [t('identity.type'), t(`productType.${says.productType}`)]
+      if (field === 'brandPartyId') return [t('identity.brand'), style.brand?.name ?? t('identity.ownCollection')]
+      if (field === 'mtmAllowed') return [t('identity.mtm'), says.mtmAllowed]
+      if (field === 'ppe') return [t('identity.ppe'), says.ppe.ppeCategory && t(`ppe.category.${says.ppe.ppeCategory}`)]
+      if (field === 'customs') return [t('customs.title'), [says.customs.hsCode, says.customs.originCountry, says.customs.netMassKg && `${says.customs.netMassKg} kg`].filter(Boolean)]
+      return [t(`identity.${field}`), says[field]]
+    },
+    onSave: async (typed) => {
+      setSaving(true)
+      const done = (await actions?.onSaveIdentity?.(identityPatch(style, typed))) ?? false
+      setSaving(false)
+      if (done) onDone()
+      return done
+    },
+  })
+  const draft = form.draft ?? base
+  const setDraft = form.setDraft
   const codeFrozen = style.matrix.generated
   const patch = identityPatch(style, draft)
   const count = Object.keys(patch).filter((key) => key !== 'ppeStandard' && key !== 'ppeClass').length
@@ -694,12 +708,9 @@ function IdentityForm({ style, model, actions, onDone }: { style: StyleView; mod
   const setCustoms = (field: CustomsField, value: string) => setDraft((current) => ({ ...current, customs: { ...current.customs, [field]: value } }))
   const customsError = (field: CustomsField) => (customsProblems[field] ? t(customsProblems[field]!) : refusedCustoms(model.refused ?? [], field) ? t('customs.refused') : undefined)
   const set = <K extends keyof Identity>(field: K, value: Identity[K]) => setDraft((current) => ({ ...current, [field]: value }))
-  const save = async () => {
+  const save = () => {
     if (held || count === 0) return
-    setSaving(true)
-    const done = (await actions?.onSaveIdentity?.(patch)) ?? false
-    setSaving(false)
-    if (done) onDone()
+    form.save()
   }
   const brandName = style.brand ? style.brand.name : t('identity.ownCollection')
   /** Which field opened the question again: said beside it. */
@@ -779,7 +790,7 @@ function IdentityForm({ style, model, actions, onDone }: { style: StyleView; mod
         <Textarea value={draft.description} rows={3} maxLength={4000} onChange={(event) => setDraft((current) => kindChosen(style, current, { description: event.target.value }))} />
       </Field>
       {count > 0 ? (
-        <EditModeBar count={count} message={t('identity.unsaved', { count })} onDiscard={() => setDraft(base)} onApply={() => void save()} applyLabel={t('identity.save')} applyHeldReason={held} busy={saving} saveShortcut />
+        <EditModeBar count={count} message={t('identity.unsaved', { count })} onDiscard={form.discard} onApply={save} applyLabel={t('identity.save')} applyHeldReason={held} busy={saving} saveShortcut />
       ) : (
         <span>
           <Button size="sm" onClick={onDone}>

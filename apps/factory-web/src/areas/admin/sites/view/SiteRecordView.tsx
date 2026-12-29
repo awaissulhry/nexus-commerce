@@ -6,6 +6,7 @@ import { Building2, Factory, Plus, Trash2, Warehouse } from 'lucide-react'
 import { Banner, Card, Field, KeyValue, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Input, Pill, Select, Skeleton, Toggle } from '@nexus/ui/primitives'
 import { EditModeBar, Modal } from '../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../lib/typed-cell/use-typed-form'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { companyPrefix } from '../../../../lib/session/session'
 import { countryName } from '../../../../lib/countries'
@@ -307,8 +308,13 @@ function CalendarsTab({ model, structure, actions }: { model: SiteRecordModel; s
   // By what the form holds, not by the answer: saving the emergency number beside it keeps the times somebody is still typing.
   const held = settings ? JSON.stringify(floorDraft(settings)) : null
   const read = useMemo(() => (held === null ? null : (JSON.parse(held) as FloorDraft)), [held])
-  const [draft, setDraft] = useState<FloorDraft | null>(model.floorDraft ?? read)
-  useEffect(() => setDraft(model.floorDraft ?? read), [read, model.floorDraft])
+  const { draft, setDraft, save, discard } = useTypedForm<FloorDraft>({
+    read,
+    seed: model.floorDraft,
+    of: structure.site.id,
+    named: (field, says) => [t({ idleMinutes: 'site.floor.idle', shiftEnds: 'site.floor.shiftEnds', badgeOnlySignIn: 'site.badge.switch', crewMaxMembers: 'site.badge.crew' }[field]), says[field]],
+    onSave: (typed) => actions?.onSaveFloor?.(typed),
+  })
   const editable = model.can.manageDevices && structure.site.status === 'ACTIVE'
   const problems = draft ? floorProblems(draft) : {}
   const dirty = !!draft && !!read && !sameFloor(draft, read)
@@ -418,8 +424,8 @@ function CalendarsTab({ model, structure, actions }: { model: SiteRecordModel; s
           busy={model.busy}
           saveShortcut
           applyHeldReason={Object.keys(problems).length > 0 ? t('form.fixFirst', { count: Object.keys(problems).length }) : null}
-          onDiscard={() => setDraft(read)}
-          onApply={() => void actions?.onSaveFloor?.(draft)}
+          onDiscard={discard}
+          onApply={save}
         />
       )}
     </div>

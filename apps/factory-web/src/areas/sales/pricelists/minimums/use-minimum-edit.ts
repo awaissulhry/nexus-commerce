@@ -32,7 +32,7 @@ function refusalOf(error: unknown): { key: string; reload: boolean } {
  * with the minimum's version and its own Idempotency-Key, one after the other; the answer takes the row's place; a moved
  * minimum (409) reads the list again and says so. The cell shows saving, then nothing, or "not saved".
  */
-export function useMinimumEdit(input: MinimumEditInput): { edit: MinimumEditState; onCell: (row: Minimum, field: MinimumField, text: string) => void; onDismiss: () => void } {
+export function useMinimumEdit(input: MinimumEditInput): { edit: MinimumEditState; onCell: (row: Minimum, field: MinimumField, text: string) => Promise<boolean>; onDismiss: () => void } {
   const latest = useRef(input)
   latest.current = input
   const [cells, setCells] = useState<MinimumEditState['cells']>({})
@@ -40,11 +40,15 @@ export function useMinimumEdit(input: MinimumEditInput): { edit: MinimumEditStat
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const versions = useRef(new Map<string, number>())
 
-  const onCell = (row: Minimum, field: MinimumField, text: string) => {
+  /** True: saved, or nothing to save. False: it did not go, and the notice says why. */
+  const onCell = async (row: Minimum, field: MinimumField, text: string): Promise<boolean> => {
     const patch = minimumPatch(row, field, text, latest.current.currency)
     const problem = patchProblem(patch)
-    if (problem) return setNotice({ tone: 'warning', words: problem })
-    if (patch === null) return
+    if (problem) {
+      setNotice({ tone: 'warning', words: problem })
+      return false
+    }
+    if (patch === null) return true
     const cell = `${row.id}:${field}`
     const next = queue.current.then(async () => {
       setCells((state) => ({ ...state, [cell]: 'saving' }))
@@ -56,6 +60,7 @@ export function useMinimumEdit(input: MinimumEditInput): { edit: MinimumEditStat
         latest.current.onSaved(saved)
         setCells((state) => Object.fromEntries(Object.entries(state).filter(([id]) => id !== cell)))
         setNotice({ tone: 'success', words: { key: 'minimums.saved' } })
+        return true
       } catch (error) {
         const refused = refusalOf(error)
         setCells((state) => ({ ...state, [cell]: 'failed' }))
@@ -64,9 +69,11 @@ export function useMinimumEdit(input: MinimumEditInput): { edit: MinimumEditStat
           versions.current.delete(row.id)
           latest.current.onReload()
         }
+        return false
       }
     })
     queue.current = next.catch(() => undefined)
+    return next
   }
 
   return { edit: { cells, notice }, onCell, onDismiss: () => setNotice(null) }

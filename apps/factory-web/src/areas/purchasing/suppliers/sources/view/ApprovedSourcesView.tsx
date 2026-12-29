@@ -40,7 +40,8 @@ import {
 } from '../model'
 import { ActLine } from '../../../../../lib/undo/ActLine'
 import { KeyText } from '../../../../../lib/keys/keys'
-import { notTaken } from '../../../../../lib/typed-cell/not-taken'
+import type { HalfTyped } from '../../../../../lib/typed-cell/field'
+import { TypedInput } from '../../../../../lib/typed-cell/TypedInput'
 import { useDoubt } from '../../../../../lib/use-doubt'
 import '../sources.css'
 
@@ -80,8 +81,10 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
   const all = model.read.status === 'ready' ? model.read.rows : []
   const reach = bulkReach(all, model.selected)
   const picked = all.filter((row) => model.selected.includes(row.id))
-  const live = useRef({ actions, cells: model.cells, can: model.can, locale })
-  live.current = { actions, cells: model.cells, can: model.can, locale }
+  // Every mark of a save draws the cells anew: what is half typed in the next one stays.
+  const [halves] = useState(() => new Map<string, HalfTyped>())
+  const live = useRef({ actions, cells: model.cells, can: model.can, locale, halves })
+  live.current = { actions, cells: model.cells, can: model.can, locale, halves }
   const ownKeys: ListKey[] = [{ keys: ['n'], does: t('keys.add') }]
 
   // n: Add a source; ? the keys — never while typing, in a dialog or a menu.
@@ -379,7 +382,7 @@ const newDraftOf = (model: ApprovedSourcesModel): AddDraft => ({
 })
 
 type Words = ReturnType<typeof useWords>
-type Live = { current: { actions?: ApprovedSourcesActions; cells: Readonly<Record<string, CellMark>>; can: ApprovedSourcesModel['can']; locale: string } }
+type Live = { current: { actions?: ApprovedSourcesActions; cells: Readonly<Record<string, CellMark>>; can: ApprovedSourcesModel['can']; locale: string; halves: Map<string, HalfTyped> } }
 
 /**
  * The cell editor (a composed stand-in for the DS grid's own editors + CellSaveMark, whose words are English only): an
@@ -443,24 +446,17 @@ function CellEditor({
   }
   return (
     <span className={`fw-sources-edit${align === 'right' ? ' right' : ''}`}>
-      <Input
-        key={`${row.id}-${field}-${row.version}-${value}${notTaken(mark)}`}
+      <TypedInput
+        of={cellKey(row.id, field)}
+        inGrid
+        kept={live.current.halves}
         size="sm"
         fieldClassName="fw-sources-edit-field"
         inputMode={align === 'right' ? 'decimal' : undefined}
-        aria-label={label}
-        defaultValue={value}
-        onKeyDown={(event) => {
-          event.stopPropagation()
-          if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
-          if (event.key === 'Escape') {
-            ;(event.target as HTMLInputElement).value = value
-            ;(event.target as HTMLInputElement).blur()
-          }
-        }}
-        onBlur={(event) => {
-          if (event.target.value.trim() !== value.trim()) live.current.actions?.onCell?.(row, field, event.target.value)
-        }}
+        what={label}
+        says={value}
+        failed={mark?.state === 'refused'}
+        onWrite={(text) => live.current.actions?.onCell?.(row, field, text)}
       />
       {markNode}
     </span>

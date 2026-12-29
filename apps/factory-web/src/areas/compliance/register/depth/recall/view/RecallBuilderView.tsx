@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useRef, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Lock, Megaphone, Siren, X } from 'lucide-react'
 import { Banner, EmptyState, Field, KeyValue, ProgressBar, SummaryTable } from '@nexus/ui/components'
@@ -8,6 +8,7 @@ import { Builder } from '@nexus/ui/patterns'
 import { TraceTree, type TraceNode } from '@nexus/ui/patterns/trace-tree/index'
 import { Button, Checkbox, Input, SegmentedControl, Select, Skeleton } from '@nexus/ui/primitives'
 import { Textarea, useDsWords } from '../../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../../lib/typed-cell/use-typed-form'
 import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useScopedT, useT } from '../../../../../../lib/i18n/provider'
 import { useStateOf } from '../../../../../../lib/use-state-of'
@@ -189,15 +190,17 @@ function ScopeStep({ model, recall, actions, held }: { model: RecallPageModel; r
   const d = useT(NS)
   const s = useScopedT(NS)
   const ds = useDsWords()
-  const [form, setForm] = useState<ScopeForm>(() => scopeFormOf(recall))
-  const [batches, setBatches] = useState(recall.scope.batchNumbers.join(', '))
-  const [serials, setSerials] = useState(recall.serials.join(', '))
-  useEffect(() => {
-    setForm(scopeFormOf(recall))
-    setBatches(recall.scope.batchNumbers.join(', '))
-    setSerials(recall.serials.join(', '))
-  }, [recall])
-  const typed: ScopeForm = { wholeStyle: form.wholeStyle, batchNumbers: splitCodes(batches), serials: splitCodes(serials) }
+  const read = { wholeStyle: scopeFormOf(recall).wholeStyle, batches: recall.scope.batchNumbers.join(', '), serials: recall.serials.join(', ') }
+  // A recall is read again with every hold and every row of its progress: the numbers half typed stay.
+  const form = useTypedForm<typeof read>({
+    read,
+    of: recall.id,
+    same: (field, one, other) => (field === 'wholeStyle' ? one.wholeStyle === other.wholeStyle : splitCodes(one[field]).join() === splitCodes(other[field]).join()),
+    named: (field, says) => (field === 'wholeStyle' ? [d('scope.wholeStyle', { style: recall.style.code }), says.wholeStyle] : [d(`scope.${field}`), says[field]]),
+    onSave: (now) => actions?.onScope?.(scopeBody({ wholeStyle: now.wholeStyle, batchNumbers: splitCodes(now.batches), serials: splitCodes(now.serials) }, recall)),
+  })
+  const { wholeStyle, batches, serials } = form.draft ?? read
+  const typed: ScopeForm = { wholeStyle, batchNumbers: splitCodes(batches), serials: splitCodes(serials) }
   const body = scopeBody(typed, recall)
   const changed = Object.keys(body).length > 0 && (recall.status !== 'DRAFT' || JSON.stringify(body) !== JSON.stringify({ wholeStyle: recall.scope.wholeStyle, batchNumbers: recall.scope.batchNumbers, serials: recall.serials }))
   const problems = scopeProblems(typed, recall)
@@ -267,18 +270,18 @@ function ScopeStep({ model, recall, actions, held }: { model: RecallPageModel; r
         empty={<p className="fw-q-hint">{d('scope.nothingTraced')}</p>}
       />
       <div className="fw-rgd-form">
-        <Checkbox checked={form.wholeStyle} disabled={recall.status === 'ACTIVE' && recall.scope.wholeStyle} onChange={(event) => setForm((current) => ({ ...current, wholeStyle: event.target.checked }))} label={d('scope.wholeStyle', { style: recall.style.code })} />
+        <Checkbox checked={wholeStyle} disabled={recall.status === 'ACTIVE' && recall.scope.wholeStyle} onChange={(event) => form.setDraft((now) => ({ ...now, wholeStyle: event.target.checked }))} label={d('scope.wholeStyle', { style: recall.style.code })} />
         <div className="fw-q-form-two">
           <Field label={d('scope.batches')} hint={recall.status === 'ACTIVE' ? d('scope.widenHint') : d('scope.codesHint')}>
-            <Input value={batches} onChange={(event) => setBatches(event.target.value)} />
+            <Input value={batches} onChange={(event) => form.setDraft((now) => ({ ...now, batches: event.target.value }))} />
           </Field>
           <Field label={d('scope.serials')} hint={recall.status === 'ACTIVE' ? d('scope.widenHint') : d('scope.codesHint')}>
-            <Input value={serials} onChange={(event) => setSerials(event.target.value)} />
+            <Input value={serials} onChange={(event) => form.setDraft((now) => ({ ...now, serials: event.target.value }))} />
           </Field>
         </div>
         <p className="fw-q-hint">{d('scope.alsoNamed', { workOrders: recall.workOrders.length, shipments: recall.shipments.length })}</p>
         <div>
-          <Button size="sm" heldReason={saveHeld} onClick={() => actions?.onScope?.(body)}>
+          <Button size="sm" heldReason={saveHeld} onClick={form.save}>
             {recall.status === 'ACTIVE' ? d('scope.widen') : d('scope.save')}
           </Button>
         </div>
@@ -350,10 +353,24 @@ function ReturnsStep({ recall, actions, held, busy }: { recall: RecallDetail; ac
 function ProgressTable({ recall, actions, held, busy }: { recall: RecallDetail; actions?: RecallPageActions; held: Held; busy: boolean }) {
   const d = useT(NS)
   const s = useScopedT(NS)
-  const [forms, setForms] = useState<Record<string, ProgressForm>>(() => Object.fromEntries(recall.progressRows.map((row) => [row.id, progressFormOf(row)])))
-  useEffect(() => setForms(Object.fromEntries(recall.progressRows.map((row) => [row.id, progressFormOf(row)]))), [recall.progressRows])
+  const read = Object.fromEntries(recall.progressRows.flatMap((row) => Object.entries(progressFormOf(row)).map(([field, count]) => [`${row.id}|${field}`, count])))
+  /** Whose Save is pressed: each customer's row is saved alone, the counts typed in the others wait. */
+  const pressed = useRef<{ readonly row: ProgressRow; readonly counts: { unitsReturned: number; unitsRepaired: number; unitsDestroyed: number } } | null>(null)
+  const table = useTypedForm<Record<string, string>>({
+    read,
+    of: recall.id,
+    named: (key, says) => {
+      const [id, field] = key.split('|')
+      return [`${recall.progressRows.find((row) => row.id === id)?.party.name ?? ''} ${d(`progress.${field}`)}`, says[key]]
+    },
+    onSave: () => {
+      if (pressed.current) actions?.onProgress?.(pressed.current.row, pressed.current.counts)
+    },
+  })
+  const typed = table.draft ?? read
   const rows = recall.progressRows.map((row) => {
-    const form = forms[row.id] ?? progressFormOf(row)
+    const start = progressFormOf(row)
+    const form: ProgressForm = { returned: typed[`${row.id}|returned`] ?? start.returned, repaired: typed[`${row.id}|repaired`] ?? start.repaired, destroyed: typed[`${row.id}|destroyed`] ?? start.destroyed }
     const result = progressCounts(form, row.unitsSent)
     const changed = form.returned !== String(row.unitsReturned) || form.repaired !== String(row.unitsRepaired) || form.destroyed !== String(row.unitsDestroyed)
     const rowHeld = held('progress') ?? ('problem' in result ? s(result.problem) : !changed ? d('progress.nothingChanged') : busy ? d('dialog.saving') : null)
@@ -365,7 +382,7 @@ function ProgressTable({ recall, actions, held, busy }: { recall: RecallDetail; 
         className="fw-rgd-num"
         value={form[field]}
         aria-label={`${label} · ${row.party.name}${row.shipment ? ` · ${row.shipment.number}` : ''}`}
-        onChange={(event) => setForms((current) => ({ ...current, [row.id]: { ...form, [field]: event.target.value } }))}
+        onChange={(event) => table.setDraft((now) => ({ ...now, [`${row.id}|${field}`]: event.target.value }))}
         disabled={recall.status !== 'ACTIVE'}
       />
     )
@@ -381,7 +398,11 @@ function ProgressTable({ recall, actions, held, busy }: { recall: RecallDetail; 
         input('repaired', d('progress.repaired')),
         input('destroyed', d('progress.destroyed')),
         'stillOut' in result ? result.stillOut : row.unitsStillOut,
-        <Button key="b" size="sm" heldReason={rowHeld} onClick={() => 'counts' in result && actions?.onProgress?.(row, result.counts)}>
+        <Button key="b" size="sm" heldReason={rowHeld} onClick={() => {
+            if (!('counts' in result)) return
+            pressed.current = { row, counts: result.counts }
+            table.saveOnly((key) => key.startsWith(`${row.id}|`))
+          }}>
           {d('progress.save')}
         </Button>,
       ] as ReactNode[],
@@ -400,14 +421,37 @@ function ProgressTable({ recall, actions, held, busy }: { recall: RecallDetail; 
   )
 }
 
+const NOTICE_WORDS: Readonly<Record<keyof PublicWords, string>> = { title: 'public.title', problem: 'public.wrong', action: 'public.action', contact: 'public.contact' }
+/** The public notice one field beside the other ("it|title"), and back. */
+const flatNotice = (words: Readonly<Record<string, PublicWords>>): Record<string, string> => Object.fromEntries(Object.entries(words).flatMap(([code, notice]) => Object.entries(notice).map(([field, text]) => [`${code}|${field}`, text])))
+function noticeOf(flat: Readonly<Record<string, string>>): Record<string, PublicWords> {
+  const words: Record<string, PublicWords> = {}
+  for (const [key, text] of Object.entries(flat)) {
+    const [code = '', field = ''] = key.split('|')
+    words[code] = { ...(words[code] ?? blankWords()), [field]: text }
+  }
+  return words
+}
+
 function PublicStep({ model, recall, actions, held }: { model: RecallPageModel; recall: RecallDetail; actions?: RecallPageActions; held: Held }) {
   const d = useT(NS)
   const s = useScopedT(NS)
   const locale = useLocale()
   const published = !!recall.notice.publishedAt
-  const [words, setWords] = useState<Record<string, PublicWords>>(() => ({ ...(recall.publicNotice ?? {}) }))
+  const read = useMemo(() => flatNotice(recall.publicNotice ?? {}), [recall.publicNotice])
+  // Field by field: these are words the public reads. A telephone number somebody else corrected is never written back with an old one unseen.
+  const form = useTypedForm<Record<string, string>>({
+    read,
+    of: recall.id,
+    named: (key, says) => {
+      const [code = '', field = 'title'] = key.split('|')
+      return [`${d(NOTICE_WORDS[field as keyof PublicWords])} (${code.toUpperCase()})`, says[key]]
+    },
+    onSave: (typed) => actions?.onPublicWords?.(noticeOf(typed)),
+  })
+  const words = useMemo(() => noticeOf(form.draft ?? read), [form.draft, read])
+  const setWords = (next: (words: Record<string, PublicWords>) => Record<string, PublicWords>) => form.setDraft((now) => flatNotice(next(noticeOf(now))))
   const [newLanguage, setNewLanguage] = useState('')
-  useEffect(() => setWords({ ...(recall.publicNotice ?? {}) }), [recall.publicNotice])
   const languages = Object.keys(words)
   const [language, setLanguage] = useState<string | null>(() => pickLanguage(languages, readerChain(locale)))
   const shown = language && languages.includes(language) ? language : pickLanguage(languages, readerChain(locale))
@@ -479,7 +523,7 @@ function PublicStep({ model, recall, actions, held }: { model: RecallPageModel; 
         <p className="fw-q-hint">{d('public.none')}</p>
       )}
       <div className="fw-q-cell-row">
-        <Button size="sm" heldReason={editHeld ?? (model.busy ? d('dialog.saving') : null)} onClick={() => actions?.onPublicWords?.(words)}>
+        <Button size="sm" heldReason={editHeld ?? (model.busy ? d('dialog.saving') : null)} onClick={form.save}>
           {published ? d('public.addLanguages') : d('public.save')}
         </Button>
         {!published && (

@@ -7,6 +7,7 @@ import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/
 import { CalendarGrid, type CalendarDay, type CalendarRange } from '@nexus/ui/components/CalendarGrid/index'
 import { Button, Input, SegmentedControl, Skeleton, Toggle } from '@nexus/ui/primitives'
 import { DateField, Modal } from '../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { useCalendarWords } from '../../../../_shared/calendar-grid/words'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -301,9 +302,17 @@ function WeekCard({ model, actions, dayName, held, busy }: { model: CompanyCalen
   const t = useT('admin-calendars')
   const tp = useT('planning-settings')
   const read = model.calendar?.workingWeekdays ?? []
-  const [draft, setDraft] = useState<number[]>(normalWeek(model.weekDraft ?? read))
-  const readKey = read.join(',')
-  useEffect(() => setDraft(normalWeek(model.weekDraft ?? read)), [readKey, model.weekDraft])
+  const week = { days: normalWeek(read) }
+  const seed = useMemo(() => (model.weekDraft ? { days: normalWeek(model.weekDraft) } : undefined), [model.weekDraft])
+  const form = useTypedForm<typeof week>({
+    read: week,
+    seed,
+    of: model.calendar?.id ?? '',
+    named: (_, says) => [t('acal.week.days'), weekWords(says.days, dayName) || t('acal.week.none')],
+    onSave: (typed) => actions?.onSaveWeek?.(typed.days),
+  })
+  const draft = form.draft?.days ?? week.days
+  const setDraft = (next: (days: number[]) => number[]) => form.setDraft((now) => ({ days: next(now.days) }))
   const changed = weekChanged(read, draft)
   const pattern = model.calendar?.shiftPattern ?? null
   return (
@@ -332,8 +341,8 @@ function WeekCard({ model, actions, dayName, held, busy }: { model: CompanyCalen
           busy={busy}
           held={weekHeld(draft) ? t(weekHeld(draft)!) : null}
           saveLabel={tp('ps.save.save')}
-          onDiscard={() => setDraft(normalWeek(read))}
-          onSave={() => void actions?.onSaveWeek?.(draft)}
+          onDiscard={form.discard}
+          onSave={form.save}
         />
       )}
     </Card>

@@ -7,6 +7,7 @@ import { QrCode } from '@nexus/ui/components/QrCode/index'
 import { Button, Input, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
 import { useStateOf } from '../../../../lib/use-state-of'
 import { Countdown, Modal } from '../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../lib/typed-cell/use-typed-form'
 import { useT } from '../../../../lib/i18n/provider'
 import { DEVICE_KINDS, FLOOR_DEVICE_MODES, PRINTER_KINDS, PRINTER_STATUSES, type Device, type DeviceKind, type FloorDeviceMode, type Printer, type PrinterKind, type PrinterStatus } from '../../shared/api'
 import { AT_WAREHOUSE, enrolProblems, nextPrinter, printerDraft, printerProblems, TECHNICAL_FIELDS, showsLine, suggestDeviceName, type EnrolDraft, type EnrolModel, type PersonChoice, type PrinterDialog, type PrinterDraft, type SiteChoice } from '../model'
@@ -287,12 +288,24 @@ export function PrinterModal({
 }) {
   const t = useT('admin')
   const printer = dialog?.kind === 'edit' ? (printers.find((item) => item.id === dialog.printerId) ?? null) : null
-  const [draft, setDraft] = useState<PrinterDraft>(() => printerDraft(printer, (dialog?.kind === 'new' ? dialog.siteId : null) ?? sites[0]?.id ?? ''))
+  const site = (dialog?.kind === 'new' ? dialog.siteId : null) ?? sites[0]?.id ?? ''
+  const [fresh, setFresh] = useState(site)
+  const form = useTypedForm<PrinterDraft>({
+    read: printerDraft(printer, fresh),
+    of: dialog ? `${dialog.kind}:${printer?.id ?? ''}` : '',
+    named: (field, says) => [
+      t({ siteId: 'devices.field.site', code: 'org.field.code', name: 'devices.field.name', kind: 'printers.form.prints', relayTarget: 'printers.form.target', dpi: 'printers.form.dpiLabel', labelWidthMm: 'printers.form.width', labelHeightMm: 'printers.form.height', status: 'org.col.status' }[field]),
+      says[field],
+    ],
+    onSave: (now) => onSave?.({ ...now, code: now.code.trim().toUpperCase() }, printer),
+  })
+  const draft = form.draft ?? printerDraft(printer, fresh)
+  const setDraft = form.setDraft
   // What was typed for a new printer; not typed: the app's own code and name stand there.
   const [typed, setTyped] = useState<{ readonly code?: string; readonly name?: string }>({})
   const [tried, setTried] = useState(false)
   useEffect(() => {
-    setDraft(printerDraft(printer, (dialog?.kind === 'new' ? dialog.siteId : null) ?? sites[0]?.id ?? ''))
+    setFresh(site)
     setTyped({})
     setTried(false)
   }, [dialog])
@@ -306,7 +319,9 @@ export function PrinterModal({
   const shown = (field: string) => (tried && problems[field] ? t(problems[field]!) : undefined)
   const submit = () => {
     setTried(true)
-    if (ready && !busy) void onSave?.({ ...now, code: now.code.trim().toUpperCase() }, printer)
+    if (!ready || busy) return
+    if (creating) void onSave?.({ ...now, code: now.code.trim().toUpperCase() }, printer)
+    else form.save()
   }
   return (
     <Modal

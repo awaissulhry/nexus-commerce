@@ -19,6 +19,11 @@ export type CountRow = 'good' | 'bad' | 'repair'
 /** Every garment is good until someone says otherwise. */
 export const allGood = (garments: number): CountDraft => ({ good: garments, bad: 0, repair: 0, badReason: null, repairReason: null })
 
+/** The basket holds another number now: what somebody counted as bad or to repair stays, with why, and the good ones follow. Only when it no longer fits it starts anew. */
+export function nowHolds(draft: CountDraft, garments: number): CountDraft {
+  return draft.bad + draft.repair > garments ? allGood(garments) : { ...draft, good: garments - draft.bad - draft.repair }
+}
+
 /** One more or one less bad (or repair) of a basket whose number is known: the good ones follow, so the sum is always the basket's. */
 export function balanced(draft: CountDraft, row: 'bad' | 'repair', by: 1 | -1, garments: number): CountDraft {
   const other = row === 'bad' ? draft.repair : draft.bad

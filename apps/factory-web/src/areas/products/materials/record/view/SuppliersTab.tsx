@@ -6,6 +6,7 @@ import { Card, Field, KeyValue } from '@nexus/ui/components'
 import { Input, Select } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { editText, moneyText } from '../../../styles/model'
 import { ReadField, SaveBar } from '../../../library/parts'
 import type { MaterialView } from '../../api'
@@ -45,8 +46,16 @@ function NoCostCard() {
 function CostCard({ material, model, actions }: { material: MaterialView; model: MaterialRecordViewModel; actions?: MaterialRecordActions }) {
   const t = useT('library')
   const locale = useLocale()
-  const [text, setText] = useState(editText(material.standardCost, locale))
-  const [reason, setReason] = useState('')
+  const read = { cost: editText(material.standardCost, locale), reason: '' }
+  // Money: somebody else's new cost never throws away what is typed, and is never written over unseen.
+  const form = useTypedForm<typeof read>({
+    read,
+    of: material.id,
+    same: (field, one, other) => (field === 'cost' ? costInput(one.cost) === costInput(other.cost) && (costInput(one.cost) !== undefined || one.cost === other.cost) : one[field] === other[field]),
+    named: (_, says) => [t('material.cost.title'), says.cost],
+    onSave: (typed) => actions?.onSetCost?.(costInput(typed.cost) ?? null, typed.reason.trim()),
+  })
+  const { cost: text, reason } = form.draft ?? read
   const next = costInput(text)
   const changed = next !== undefined && next !== (material.standardCost ?? null)
   const editable = model.can.materialsCost && material.status === 'ACTIVE'
@@ -68,20 +77,17 @@ function CostCard({ material, model, actions }: { material: MaterialView; model:
           <>
             <div className="fw-lib-form-grid">
               <Field label={t('material.costPer', { unit: unit(material.baseUom) })} hint={t('material.cost.clearHint', { currency: material.currency })} error={next === undefined ? t('materials.cost.badNumber') : undefined}>
-                <Input inputMode="decimal" value={text} onChange={(event) => setText(event.target.value)} />
+                <Input inputMode="decimal" value={text} onChange={(event) => form.setDraft((now) => ({ ...now, cost: event.target.value }))} />
               </Field>
               <Field label={t('materials.cost.reason')} hint={t('materials.cost.reasonHint')}>
-                <Textarea value={reason} rows={2} maxLength={500} onChange={(event) => setReason(event.target.value)} />
+                <Textarea value={reason} rows={2} maxLength={500} onChange={(event) => form.setDraft((now) => ({ ...now, reason: event.target.value }))} />
               </Field>
             </div>
             {changed && (
               <SaveBar
                 count={1}
-                onDiscard={() => {
-                  setText(editText(material.standardCost, locale))
-                  setReason('')
-                }}
-                onSave={() => void actions?.onSetCost?.(next ?? null, reason.trim())}
+                onDiscard={form.discard}
+                onSave={form.save}
                 held={held}
                 busy={model.busy}
                 saveLabel={t('material.cost.apply')}
@@ -98,8 +104,16 @@ function CostCard({ material, model, actions }: { material: MaterialView; model:
 
 function SupplierCard({ material, model, actions }: { material: MaterialView; model: MaterialRecordViewModel; actions?: MaterialRecordActions }) {
   const t = useT('library')
-  const [supplier, setSupplier] = useState(material.defaultSupplier)
-  const [code, setCode] = useState(material.supplierArticleCode ?? '')
+  const read = { supplier: material.defaultSupplier, code: material.supplierArticleCode ?? '' }
+  const form = useTypedForm<typeof read>({
+    read,
+    of: material.id,
+    same: (field, one, other) => (field === 'supplier' ? (one.supplier?.id ?? null) === (other.supplier?.id ?? null) : one.code.trim() === other.code.trim()),
+    named: (field, says) => (field === 'supplier' ? [t('material.defaultSupplier'), says.supplier?.name] : [t('material.supplierArticleCode'), says.code]),
+    onSave: (typed) => actions?.onSave?.(patchOf(typed)),
+  })
+  const { supplier, code } = form.draft ?? read
+  const setSupplier = (next: typeof supplier) => form.setDraft((now) => ({ ...now, supplier: next }))
   const [search, setSearch] = useState('')
   const typed = useRef(false)
   useEffect(() => {
@@ -108,10 +122,13 @@ function SupplierCard({ material, model, actions }: { material: MaterialView; mo
     return () => clearTimeout(timer)
   }, [search, actions])
   const editable = model.can.materialsManage && material.status === 'ACTIVE' && material.sourcing !== 'MAKE'
-  const patch: Record<string, unknown> = {}
-  if ((supplier?.id ?? null) !== (material.defaultSupplier?.id ?? null)) patch.defaultSupplierId = supplier?.id ?? null
-  if ((code.trim() || null) !== material.supplierArticleCode) patch.supplierArticleCode = code.trim() || null
-  const count = Object.keys(patch).length
+  const patchOf = (typed: typeof read) => {
+    const patch: Record<string, unknown> = {}
+    if ((typed.supplier?.id ?? null) !== (material.defaultSupplier?.id ?? null)) patch.defaultSupplierId = typed.supplier?.id ?? null
+    if ((typed.code.trim() || null) !== material.supplierArticleCode) patch.supplierArticleCode = typed.code.trim() || null
+    return patch
+  }
+  const count = Object.keys(patchOf({ supplier, code })).length
 
   if (material.sourcing === 'MAKE')
     return (
@@ -152,7 +169,7 @@ function SupplierCard({ material, model, actions }: { material: MaterialView; mo
               </Select>
             </Field>
             <Field label={t('material.supplierArticleCode')}>
-              <Input value={code} maxLength={64} onChange={(event) => setCode(event.target.value)} />
+              <Input value={code} maxLength={64} onChange={(event) => form.setDraft((now) => ({ ...now, code: event.target.value }))} />
             </Field>
           </div>
           <NoSupplier typed={search} found={model.suppliers} onMake={actions?.onSupplierMake} onMade={(row) => setSupplier({ id: row.id, code: row.code, name: row.tradeName ?? row.legalName })} />
@@ -164,11 +181,8 @@ function SupplierCard({ material, model, actions }: { material: MaterialView; mo
           {count > 0 && (
             <SaveBar
               count={count}
-              onDiscard={() => {
-                setSupplier(material.defaultSupplier)
-                setCode(material.supplierArticleCode ?? '')
-              }}
-              onSave={() => void actions?.onSave?.(patch)}
+              onDiscard={form.discard}
+              onSave={form.save}
               held={null}
               busy={model.busy}
               saveLabel={t('material.save')}

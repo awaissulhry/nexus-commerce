@@ -23,6 +23,7 @@ import {
   type ComplaintRow,
   type SafetyAlert,
   type StyleOption,
+  type Complaint,
 } from './api'
 import {
   COMPLAINT_BAR,
@@ -40,9 +41,11 @@ import {
   recordHref,
   refusalKey,
   todayHere,
+  triageAfter,
   triageDraftOf,
   triageProblems,
   type ComplaintsAddress,
+  type TriageDraft,
 } from './model'
 import type { ComplaintsRows, Notice, TriageModel } from './view-model'
 import { useLogComplaint } from './use-log-complaint' // F-OS-303
@@ -219,8 +222,9 @@ function ComplaintsContainer() {
     },
     [api],
   )
+  /** `kept`: read again after a save that was not taken, with what one typed over what the complaint said then. */
   const loadTriage = useCallback(
-    async (id: string) => {
+    async (id: string, kept: { readonly over: Complaint; readonly draft: TriageDraft } | null = null) => {
       const read = ++triageRead.current
       triageKey.current = null
       setTriage((current) => ({
@@ -242,7 +246,7 @@ function ComplaintsContainer() {
       try {
         const complaint = await getComplaint(api, id)
         if (read !== triageRead.current) return
-        setTriage((current) => (current && current.id === id ? { ...current, loaded: { status: 'ready', value: complaint }, draft: triageDraftOf(complaint, me, null) } : current))
+        setTriage((current) => (current && current.id === id ? { ...current, loaded: { status: 'ready', value: complaint }, ...triageAfter(complaint, me, kept) } : current))
         if (can.filesRead) await loadTriagePhotos(id, read)
       } catch (error) {
         if (read !== triageRead.current) return
@@ -253,16 +257,22 @@ function ComplaintsContainer() {
     [api, can.filesRead, loadTriagePhotos, me, offline, today],
   )
 
+  // Read when another complaint is opened, and only then: these are made anew when the line comes back, at midnight and when the people arrive, and a read
+  // of the same one would take away what is typed in it.
+  const openWith = useRef<(id: string) => void>(() => undefined)
+  openWith.current = (id) => {
+    ensurePeople()
+    ensureStyles()
+    void loadTriage(id)
+  }
   useEffect(() => {
     if (!address.open || !can.view) {
       triageRead.current += 1
       setTriage(null)
       return
     }
-    ensurePeople()
-    ensureStyles()
-    void loadTriage(address.open)
-  }, [address.open, can.view, ensurePeople, ensureStyles, loadTriage])
+    openWith.current(address.open)
+  }, [address.open, can.view])
 
   // The people and the styles reach the open triage when they are read; the owner defaults to me when I may be one.
   const triageModel: TriageModel | null = triage
@@ -272,6 +282,7 @@ function ComplaintsContainer() {
         people: people?.value ?? null,
         peopleProblem: people?.problem ?? null,
         styles: styles ?? null,
+        today,
         offline,
       }
     : null
@@ -353,8 +364,7 @@ function ComplaintsContainer() {
       } catch (error) {
         triageKey.current = null
         if (isStale(error)) {
-          await loadTriage(complaint.id)
-          setTriage((current) => (current ? { ...current, problem: 'refusal.conflict', draft } : current))
+          await loadTriage(complaint.id, { over: complaint, draft })
           return
         }
         setTriage((current) => (current ? { ...current, busy: false, confirmSafety: false, problem: refusalKey(error) } : current))

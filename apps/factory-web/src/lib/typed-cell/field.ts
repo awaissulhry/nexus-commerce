@@ -11,6 +11,9 @@ import { begunCells, OWN_SAVE_MS } from './model'
 export type FieldEnd = 'shows' | 'same' | 'write' | 'told' | 'waits'
 
 /** Words that are typed and not written; a field that is drawn anew goes on with them. */
+/** The page's own mark beside a field says that the last write did not go. */
+export const notTaken = (mark: { readonly state: string } | null | undefined): boolean => mark?.state === 'failed' || mark?.state === 'refused' || mark?.state === 'unknown'
+
 export interface HalfTyped {
   readonly text: string
   /** What the field said when the typing began. */
@@ -21,6 +24,8 @@ export interface HalfTyped {
   readonly waits: boolean
   /** What the person wrote last themselves: it may still be on its way back. */
   readonly wrote?: string | undefined
+  /** It was refused, and nothing was typed since. */
+  readonly asked?: boolean
 }
 
 export interface FieldHand {
@@ -29,6 +34,8 @@ export interface FieldHand {
   began(): string
   inside(): boolean
   waits(): boolean
+  /** It was refused, and nothing was typed since: going through the field asks nobody again, Enter does. */
+  asked(): boolean
   typed(): boolean
   wrote(): string | undefined
   /** The cursor came into the field; `says`: what the server says, in the field's words. */
@@ -55,6 +62,7 @@ export function fieldHand(says: string, half?: HalfTyped, clock: () => number = 
   let inside = half?.inside ?? false
   let typed = half !== undefined
   let waits = half?.waits ?? false
+  let asked = half?.asked ?? false
   const begin = (from: string) => {
     began = from
     cells.began(CELL, from)
@@ -80,6 +88,7 @@ export function fieldHand(says: string, half?: HalfTyped, clock: () => number = 
     began: () => began,
     inside: () => inside,
     waits: () => waits,
+    asked: () => asked,
     typed: () => typed,
     wrote: () => wrote,
     enters: (from) => {
@@ -90,7 +99,7 @@ export function fieldHand(says: string, half?: HalfTyped, clock: () => number = 
       if (!inside && !typed) begin(from)
       if (!typed) showed = own && (stayed || onTheWay(from)) ? own.words : began
       typed = true
-      waits = false
+      waits = asked = false
     },
     ends: (how, words, now) => {
       if (how === 'leave') inside = stayed = false
@@ -99,7 +108,7 @@ export function fieldHand(says: string, half?: HalfTyped, clock: () => number = 
       const { changed } = cells.ended(CELL, now)
       // Nothing is meant by it: it says what it said, or what the server says already.
       if (((words === now && !doubt) || words === showed) && !onTheWay(now)) {
-        typed = waits = false
+        typed = waits = asked = false
         begin(now)
         return 'same'
       }
@@ -107,9 +116,14 @@ export function fieldHand(says: string, half?: HalfTyped, clock: () => number = 
         begin(now)
         showed = now
         waits = true
+        asked = false
         return 'told'
       }
-      typed = waits = doubt = false
+      if (asked && how === 'leave') {
+        begin(now)
+        return 'waits'
+      }
+      typed = waits = doubt = asked = false
       cells.knows(CELL, words)
       wrote = words
       own = { words, on: [...(own && own.on.length > 0 && own.until > clock() ? [...own.on, own.words] : []), now], until: clock() + OWN_SAVE_MS }
@@ -120,7 +134,7 @@ export function fieldHand(says: string, half?: HalfTyped, clock: () => number = 
     refused: () => {
       doubt = true
       showed = undefined
-      typed = true
+      typed = asked = true
     },
     leaves: () => {
       inside = stayed = false
@@ -128,11 +142,11 @@ export function fieldHand(says: string, half?: HalfTyped, clock: () => number = 
     hears: (from) => {
       if (own?.words !== from || own.until <= clock()) return
       own = { ...own, on: [] }
-      doubt = false
+      doubt = asked = false
       begin(from)
     },
     letsGo: (from) => {
-      typed = waits = doubt = false
+      typed = waits = doubt = asked = false
       begin(from)
     },
   }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useRef, useEffect, useState } from 'react'
 import { Banner, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { Button, RadioCard, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal, ReviewChangesModal, Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -219,7 +219,13 @@ export function SwitchOperationDialog({ dialog, model, actions, data, words }: {
   useEffect(() => {
     if (partyId === null && offered.length === 1) setPartyId(offered[0]!.id)
   }, [offered.length])
-  useEffect(() => setPieces(read?.workOrder.garments ?? card?.workOrder.garments ?? 1), [read?.workOrder.garments])
+  // Read again: the number follows only while nobody typed another one.
+  const all = useRef(card?.workOrder.garments ?? 1)
+  useEffect(() => {
+    const now = read?.workOrder.garments ?? card?.workOrder.garments ?? 1
+    setPieces((typed) => (typed === all.current ? now : typed))
+    all.current = now
+  }, [read?.workOrder.garments])
   const picked = read?.workshops.find((workshop) => workshop.id === partyId) ?? null
   const mayOutsource = (model.may?.outsource ?? false) && (read?.mayOutsource ?? true)
   const garments = read?.workOrder.garments ?? card?.workOrder.garments ?? 1

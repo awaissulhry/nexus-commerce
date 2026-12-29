@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { DEFAULT_ATTENDANCE_SETTINGS, type AttendanceSettings } from '@nexus/factory-domain/people/attendance/rules'
 import { takesBodyBasis } from '@nexus/factory-domain/people/privacy/purposes'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { useFollow } from '../../../lib/typed-cell/use-follow'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { useLive } from '../../_shared/buying/hooks'
@@ -89,12 +90,14 @@ export function PeopleSettingsPage() {
   const limitEntries = limitsRead.status === 'ready' ? limitsRead.value.limits : []
   const limitsDirty = limitsChanged(limitEntries, limitDrafts).length > 0
   const siteScope = useMemo(() => ({ companyId, siteId: limitsSite }), [companyId, limitsSite])
-  const readLimits = useCallback(async () => {
+  const { follow: followLimits } = useFollow<Record<string, LimitDraft>>()
+  /** `keep`: read again after a save that was not taken; the limits typed stay, the rest follows. */
+  const readLimits = useCallback(async (keep = false) => {
     if (!can.limits) return
     try {
       const value = await getLimits(api, siteScope)
       setLimitsRead({ status: 'ready', value })
-      setLimitDrafts(Object.fromEntries(value.limits.map((entry) => [entry.kind, limitDraftOf(entry)])))
+      setLimitDrafts(followLimits(Object.fromEntries(value.limits.map((entry) => [entry.kind, limitDraftOf(entry)])), keep))
     } catch (error) {
       setLimitsRead(failed(error))
     }
@@ -218,7 +221,7 @@ export function PeopleSettingsPage() {
       return true
     } catch (error) {
       setLimitsProblem(settingsProblem(error))
-      await readLimits().catch(() => undefined)
+      await readLimits(true).catch(() => undefined)
       return false
     } finally {
       setLimitsBusy(false)

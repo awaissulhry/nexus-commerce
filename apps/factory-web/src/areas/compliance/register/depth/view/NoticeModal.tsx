@@ -1,14 +1,16 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ExternalLink, X } from 'lucide-react'
 import { Banner, Disclosure, Field, KeyValue } from '@nexus/ui/components'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, Input, RadioCard, SegmentedControl, Select, Skeleton } from '@nexus/ui/primitives'
 import { DateField, FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useScopedT, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
+import { useStateOf } from '../../../../../lib/use-state-of'
 import { AUTHORITY_CHANNELS, NOTICE_DECISIONS, type AuthorityChannel, type AuthorityNotice, type NoticeDecision } from '../api'
 import { blankNotice, noticeDraftProblems, noticeEdit, noticeHeld, noticePdfAddress, pickLanguage, readerChain, sentProblems, wordsProblem, type NoticeDraftForm } from '../model'
 import type { DepthActions, DepthModel } from './types'
@@ -139,30 +141,30 @@ function NoticeRecord({ model, actions, notice, onClose }: { model: DepthModel; 
   const locale = useLocale()
   const draft = notice.status === 'DRAFT'
   const saved = Object.keys(notice.words)
-  const [authorityName, setAuthorityName] = useState(notice.authorityName)
-  const [channel, setChannel] = useState<AuthorityChannel>(notice.channel)
-  const [decision, setDecision] = useState<NoticeDecision>(notice.decision)
-  const [words, setWords] = useState<Record<string, string>>({ ...notice.words })
+  const read = useMemo(() => ({ authorityName: notice.authorityName, channel: notice.channel as AuthorityChannel, decision: notice.decision as NoticeDecision, words: { ...notice.words } as Record<string, string> }), [notice])
+  const form = useTypedForm<typeof read>({
+    read,
+    of: notice.id,
+    named: (field, says) => {
+      if (field === 'authorityName') return [d('notice.authority'), says.authorityName]
+      if (field === 'channel') return [d('notice.channel'), d(`channel.${says.channel}`)]
+      return field === 'decision' ? [d('notice.decision'), d(`decision.${says.decision}`)] : [d('notice.language'), Object.keys(says.words).map((code) => code.toUpperCase())]
+    },
+    onSave: (typed) => actions?.onSaveNotice?.({ ...typed, authorityName: typed.authorityName.trim() }),
+  })
+  const { authorityName, channel, decision, words } = form.draft ?? read
+  const set = (patch: Partial<typeof read>) => form.setDraft((now) => ({ ...now, ...patch }))
+  const setWords = (next: (words: Record<string, string>) => Record<string, string>) => form.setDraft((now) => ({ ...now, words: next(now.words) }))
   const [newLanguage, setNewLanguage] = useState('')
-  const [day, setDay] = useState('')
-  const [reference, setReference] = useState('')
-  const [copy, setCopy] = useState<File | null>(null)
-  const [cancelReason, setCancelReason] = useState('')
+  // Sent, answered or cancelled: another step, whose own fields start empty. The same step read again keeps what is typed.
+  const [day, setDay] = useStateOf([notice.id, notice.status], '')
+  const [reference, setReference] = useStateOf([notice.id, notice.status], '')
+  const [copy, setCopy] = useStateOf<File | null>([notice.id, notice.status], null)
+  const [cancelReason, setCancelReason] = useStateOf([notice.id, notice.status], '')
   // The languages shown: a draft's as typed (a language added here is saved with the words), a sent notice's as sent.
   const languages = draft ? Object.keys(words) : saved
   const asked = model.noticeModal?.language ?? null
   const language = asked && languages.includes(asked) ? asked : pickLanguage(languages, readerChain(locale))
-  // A new version of the notice (saved, sent, read again) resets what is typed.
-  useEffect(() => {
-    setAuthorityName(notice.authorityName)
-    setChannel(notice.channel)
-    setDecision(notice.decision)
-    setWords({ ...notice.words })
-    setDay('')
-    setReference('')
-    setCopy(null)
-    setCancelReason('')
-  }, [notice])
 
   const edit = noticeEdit(notice, { authorityName, channel, decision, words })
   const changed = Object.keys(edit).length > 0
@@ -212,7 +214,7 @@ function NoticeRecord({ model, actions, notice, onClose }: { model: DepthModel; 
       onClose={onClose}
       extra={
         draft ? (
-          <Button heldReason={saveHeld} onClick={() => actions?.onSaveNotice?.({ authorityName: authorityName.trim(), channel, decision, words })}>
+          <Button heldReason={saveHeld} onClick={form.save}>
             {d('notice.saveDraft')}
           </Button>
         ) : undefined
@@ -229,10 +231,10 @@ function NoticeRecord({ model, actions, notice, onClose }: { model: DepthModel; 
               <Banner tone="info" title={d('notice.nothingSent')} />
               <div className="fw-q-form-two">
                 <Field label={d('notice.authority')} required>
-                  <Input value={authorityName} onChange={(event) => setAuthorityName(event.target.value)} maxLength={300} />
+                  <Input value={authorityName} onChange={(event) => set({ authorityName: event.target.value })} maxLength={300} />
                 </Field>
                 <Field label={d('notice.channel')} required>
-                  <Select value={channel} onChange={(event) => setChannel(event.target.value as AuthorityChannel)}>
+                  <Select value={channel} onChange={(event) => set({ channel: event.target.value as AuthorityChannel })}>
                     {AUTHORITY_CHANNELS.map((item) => (
                       <option key={item} value={item}>
                         {d(`channel.${item}`)}
@@ -241,7 +243,7 @@ function NoticeRecord({ model, actions, notice, onClose }: { model: DepthModel; 
                   </Select>
                 </Field>
               </div>
-              <DecisionChoice value={decision} risk={model.entry.risk} onChange={setDecision} />
+              <DecisionChoice value={decision} risk={model.entry.risk} onChange={(next) => set({ decision: next })} />
             </>
           ) : (
             <KeyValue items={facts} labelCase="sentence" columns={2} />

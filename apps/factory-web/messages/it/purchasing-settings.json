@@ -338,7 +338,7 @@
       "internal": "Qualcosa è andato storto nella lettura. Riprova."
     },
     "write": {
-      "moved": "Qualcuno l’ha cambiata nel frattempo: è stata riletta e nulla è stato sovrascritto. Rifai la modifica.",
+      "moved": "Qualcuno l’ha cambiata nel frattempo, quindi nulla è stato salvato. Riguarda la pagina, poi riprova.",
       "sameScope": "Esiste già una regola attiva per lo stesso fornitore e materiale: cambia quella, oppure archiviala prima.",
       "state": "Nel frattempo ha cambiato stato: è stata riletta.",
       "invalid": "Il server ha rifiutato quanto scritto: guarda i campi.",
