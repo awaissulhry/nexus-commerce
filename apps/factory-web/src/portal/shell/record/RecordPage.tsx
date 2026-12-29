@@ -21,7 +21,7 @@ import { parentHref, quoteWaitsOf, summaryTone } from './model'
  * not theirs answers like one that does not exist (the thread's or the summary's 404). A step that builds the record's page sets
  * its line in RECORD_PAGES (nav/portal-nav.ts) and the address opens that page instead.
  */
-export function RecordPage({ type, id }: { type: string; id: string }) {
+export function RecordPage({ type, id, answersHere = false }: { type: string; id: string; /** They came from news of a record with no page here. */ answersHere?: boolean }) {
   const t = useT('portal')
   const locale = useLocale()
   const frame = usePortalFrame()
@@ -82,7 +82,7 @@ export function RecordPage({ type, id }: { type: string; id: string }) {
 
   return (
     <RecordView
-      model={{ missing, subtitle: account ? null : read?.waits ? quoteWaitsOf(read.waits, locale, t) : (record?.subtitle ?? null), homeHref: frame.prefix, account, summary: summaryModel }}
+      model={{ missing, subtitle: account ? (answersHere ? t('record.answerHere') : null) : read?.waits ? quoteWaitsOf(read.waits, locale, t) : (record?.subtitle ?? null), homeHref: frame.prefix, account, summary: summaryModel }}
       onRetrySummary={() => {
         setSummary((current) => ({ ...current, state: 'loading' }))
         void loadSummary()
