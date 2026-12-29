@@ -77,7 +77,7 @@ import { companyLanguageOf } from '../../product/style-texts/texts'
 import { languageOfParty } from '../../../platform/portal/product-name'
 import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { materialOf } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
-import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: an older line's leather from its material choice; owr-b-83 (F16, S7): its name
+import { choiceLeatherOf, requestLineLeathersOf, withoutLeather } from './choice-leather' // owr-b-78: an older line's leather from its material choice; owr-b-83 (F16, S7): its name
 import { draftStillOpen, peopleSizesOf, shipToInUseOf } from './people'
 import { sendProblems } from './requests'
 import { allocateNumber } from '../../../platform/numbering/allocate'
@@ -846,7 +846,10 @@ const sizesToFollowPassed = (body: AcceptBody): boolean => overrideOutcome([{ co
  */
 async function acceptPlanIn(db: Reader, current: RequestRow, body: AcceptBody, asking: boolean, now: Date) {
   const read = await readLines(db, [current.id])
-  const facts = acceptFactsOf(read, await readPeople(db, [current.id]), body.madeColours)
+  const all = acceptFactsOf(read, await readPeople(db, [current.id]), body.madeColours)
+  // An offer names the leather once: as the option of its line, not in the line's words too (a line made into another product keeps the words).
+  const named = body.as === 'QUOTE' ? await requestLineLeathersOf(db, read) : new Map<string, unknown>()
+  const facts = all.map((line) => (named.has(line.id) && (body.map ?? []).every((entry) => entry.lineId !== line.id || entry.into.every((into) => into.styleId === line.styleId)) ? { ...line, choices: withoutLeather(line.choices ?? null) } : line))
   const sizesToFollow = asking || sizesToFollowPassed(body) // owr-s2-ov2b
   const hand = handPricesOf(read, facts, body, body.as === 'ORDER' && sizesToFollow) // our typed prices: an order takes them, and so does an offer
   const mtm = body.as === 'ORDER' ? mtmAsOrderCheck(facts) : null
@@ -1051,8 +1054,9 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
         lines: plan.lines.map((line, place) => {
           const agreedNow = agreed.get(String(place))
           const own = line.unitPrice ?? (agreedNow ? basis.of(agreedNow.unitPrice) : undefined)
+          const leather = leathers[place]
           const shown = priceText(basis.of((line.kind === 'CATALOGUE' ? priceOrNull(byId.get(line.requestLineId)!.unitPriceShown) : null) ?? '0'))
-          return { seq: place + 1, kind: 'SIZE_GRID' as const, styleId: line.styleId, colourwayId: line.colourwayId, description: line.description, note: line.note, ...(own === undefined ? { unitPrice: shown, listUnitPrice: shown } : { unitPrice: priceText(own), listUnitPrice: null }), sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: null })) }
+          return { seq: place + 1, kind: 'SIZE_GRID' as const, styleId: line.styleId, colourwayId: line.colourwayId, description: line.description, note: line.note, ...(own === undefined ? { unitPrice: shown, listUnitPrice: shown } : { unitPrice: priceText(own), listUnitPrice: null }), ...(leather ? { leather: { valueId: leather, inPrice: own !== undefined } } : {}), sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: null })) }
         }),
       },
       { customerRef: current.customerRef, internalNote: quoteNote },

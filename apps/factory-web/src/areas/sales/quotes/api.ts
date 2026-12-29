@@ -343,6 +343,8 @@ export const versionSchema = z.object({
     })
     .nullable(),
   deposit: depositSchema.nullable(),
+  /** The answer was written down by somebody of the office; null: it came through their link, or there is none. */
+  writtenDown: z.object({ way: z.enum(ANSWER_WAYS), name: z.string(), on: z.string(), by: z.string().nullable(), at: instant }).nullable().optional(),
 })
 export type QuoteVersionRow = z.infer<typeof versionSchema>
 const versionsSchema = z.object({ people: z.array(z.object({ id: z.string(), name: z.string() })).default([]), versions: z.array(versionSchema) })
@@ -618,6 +620,7 @@ const theirAnswerSchema = z.object({
   noWithdrawal: z.boolean(),
   mayYes: z.boolean(),
   name: z.string().nullable(),
+  confirms: z.boolean(),
 })
 export type TheirAnswerAsk = z.infer<typeof theirAnswerSchema>
 /** What the window "The customer answered…" asks: the version they hold, the ways and the days that count, whom to name. */

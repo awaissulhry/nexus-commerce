@@ -358,6 +358,8 @@ export async function applyQuoteLinePicks(
   kept?: readonly { readonly valueId: string; readonly amount: string | null; readonly pct: string | null }[],
   /** owr-s4-ov4a (A41): the act may ask "Use anyway" (the save's own override); absent: refused as before (a copy leaves them out). */
   anyway?: { readonly override: OverrideInput | null | undefined },
+  /** The line's price is ours or agreed and holds its options already: it is not priced again, whatever the list says. */
+  keepPrice = false,
 ) {
   const { tx, now } = tools
   invalidPicks(picks)
@@ -374,14 +376,14 @@ export async function applyQuoteLinePicks(
   const { restart, frozen } = await quoteSurcharges(tx, version, line, ctx, check.check.chosen)
   if (!frozen.ok) throw new DomainError('conflict', frozen.message.en, [{ path: at, ...inWords(frozen.message.en, frozen.message.it) }], { en: frozen.message.en, it: frozen.message.it })
   const before = await quoteOptions(tx, line.id)
-  const surcharges = kept && restart.kind === 'HELD' ? orderSurcharges(kept, frozen.rows) : frozen.rows
+  const surcharges = kept && (keepPrice || restart.kind === 'HELD') ? orderSurcharges(kept, frozen.rows) : frozen.rows
   const rows = rowsToWrite(check.check.chosen, picks, surcharges)
   const actorId = actorIdOf(tools)
   await tx.quoteLineOption.deleteMany({ where: { lineId: line.id } })
   if (rows.length > 0) await tx.quoteLineOption.createMany({ data: rows.map((row) => ({ id: newId(), lineId: line.id, partyId: version.partyId, ...row, createdById: actorId })) })
   // The price again, through the waterfall (B-W2b-330), with the options as written.
   let repriced: { held: RepriceHeld | null } = { held: restart.kind === 'HELD' ? restart.held : null }
-  if (restart.kind !== 'HELD') {
+  if (restart.kind !== 'HELD' && !keepPrice) {
     const fresh = await priceContextOf(tx, current, version, [line], now)
     const written = await quoteOptions(tx, line.id)
     const names = await valueNameMap(tx, written.map((row) => row.valueId))

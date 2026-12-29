@@ -259,6 +259,8 @@ describe('owr-b-78: a catalogue line\'s leather follows its material choice, to 
     }
     const business = await offered('Made-up jackets in cowhide, an offer first')
     expect(business).toEqual({ unit: AGREED, list: business.shown, shown: business.shown })
+    // The leather is on the offer's line as its option, once: the order that comes of it is cut in it.
+    expect(await admin(`SELECT o."valueId"::text AS leather, o."surchargeAmount"::text AS adds, l.note FROM "QuoteLine" l JOIN "QuoteVersion" v ON v.id = l."versionId" JOIN "PortalOrderRequest" r ON r."quoteId" = v."quoteId" LEFT JOIN "QuoteLineOption" o ON o."lineId" = l.id WHERE r."partyId" = $1 ORDER BY r."createdAt" DESC LIMIT 1`, [P1])).toEqual([{ leather: seeded.leather.cow, adds: null, note: null }])
     await admin(`UPDATE "PartyTaxIdentity" SET "taxMode" = 'IT_B2C' WHERE "partyId" = $1`, [P1])
     try {
       expect((await offered('Made-up jacket for a private rider')).unit).toBeCloseTo(AGREED * 1.22, 2)

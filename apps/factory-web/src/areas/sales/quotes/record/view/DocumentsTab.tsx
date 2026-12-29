@@ -121,10 +121,17 @@ export function DocumentsTab({ quote, model, actions, proofs, depositActions }: 
               dense
               labelCase="sentence"
               items={[
-                { label: t('docs.evidence.signer'), value: accepted.acceptance.signerName },
-                { label: t('docs.evidence.at'), value: formatDateTime(accepted.acceptance.acceptedAt, { locale }) },
-                { label: t('docs.evidence.channel'), value: t(`docs.evidence.channelOf.${accepted.acceptance.channel}`) },
-                { label: t('docs.evidence.email'), value: t(`docs.evidence.emailCheck.${accepted.acceptance.emailCheck ?? 'NOT_ASKED'}`) },
+                ...(accepted.writtenDown
+                  ? [
+                      { label: t('docs.evidence.saidBy'), value: t('theirAnswer.saidLine', { name: accepted.writtenDown.name, how: t(`theirAnswer.said.${accepted.writtenDown.way}`), on: formatDate(accepted.writtenDown.on, { locale }) }) },
+                      { label: t('docs.evidence.writtenBy'), value: `${accepted.writtenDown.by ?? '—'}, ${formatDateTime(accepted.writtenDown.at, { locale })}` },
+                    ]
+                  : [
+                      { label: t('docs.evidence.signer'), value: accepted.acceptance.signerName },
+                      { label: t('docs.evidence.at'), value: formatDateTime(accepted.acceptance.acceptedAt, { locale }) },
+                      { label: t('docs.evidence.channel'), value: t(`docs.evidence.channelOf.${accepted.acceptance.channel}`) },
+                      { label: t('docs.evidence.email'), value: t(`docs.evidence.emailCheck.${accepted.acceptance.emailCheck ?? 'NOT_ASKED'}`) },
+                    ]),
                 {
                   label: t('docs.evidence.document'),
                   value: (

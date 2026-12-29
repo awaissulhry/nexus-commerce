@@ -117,8 +117,8 @@ export function useTheirAnswer(api: ApiClient, quoteOf: () => QuoteDetail | null
         tone="blue"
         title={t('theirAnswer.title', { customer })}
         subtitle={t('theirAnswer.of', { number: quote.number, revision: ask?.revision ?? quote.currentRevision })}
-        act={{ words: t(form?.answer === 'DECLINED' ? 'theirAnswer.goNo' : 'theirAnswer.goYes'), onAct: () => void send(), held: held && ask && form ? t(held) : held, busy }}
-        above={form?.answer ? <p className="fw-stop-lead">{t(form.answer === 'ACCEPTED' ? 'theirAnswer.afterYes' : 'theirAnswer.afterNo')}</p> : undefined}
+        act={{ words: t(form?.answer ? (form.answer === 'DECLINED' ? 'theirAnswer.goNo' : 'theirAnswer.goYes') : 'theirAnswer.go'), onAct: () => void send(), held: held && ask && form ? t(held) : held, busy }}
+        above={form?.answer ? <p className="fw-stop-lead">{form.answer === 'DECLINED' ? t('theirAnswer.afterNo') : `${t(ask?.confirms ? 'theirAnswer.afterYes' : 'theirAnswer.afterYesTell')} ${t('theirAnswer.stays')}`}</p> : undefined}
       >
         {!ask || !form ? (
           problem ? null : <Skeleton height={160} />

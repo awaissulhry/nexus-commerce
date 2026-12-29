@@ -7,6 +7,7 @@ import { depositViewOf, DEPOSIT_COLUMNS } from '../deposits/deposits'
 import { acceptLinksOf } from './accept-links'
 import { dayOf } from './frozen'
 import { officeQuote } from './store'
+import { writtenDownOn } from './their-answer'
 import type { DocumentCheck } from './contract' // B-OC-015
 
 /**
@@ -41,7 +42,8 @@ export async function listVersions(caller: CommandCaller, quoteId: string) {
     const sentAsc = versions.filter((version) => version.sentAt !== null).sort((a, b) => a.revision - b.revision)
     const versionOfLinkAt = (createdAt: string) => sentAsc.filter((version) => version.sentAt!.getTime() <= Date.parse(createdAt)).at(-1)?.id ?? null
     // Who made and who sent each version, by name (the Versions tab says "Made by …", "Sent by …").
-    const peopleIds = [...new Set(versions.flatMap((version) => [version.createdById, version.sentById]).filter((id): id is string => id !== null))]
+    const written = await writtenDownOn(client, quote.id)
+    const peopleIds = [...new Set([...versions.flatMap((version) => [version.createdById, version.sentById]), ...written.map((row) => row.byId)].filter((id): id is string => id !== null))]
     const people = peopleIds.length > 0 ? await client.user.findMany({ where: { id: { in: peopleIds } }, select: { id: true, displayName: true }, orderBy: { id: 'asc' } }) : []
     return {
       people: people.map((user) => ({ id: user.id, name: user.displayName })),
@@ -50,6 +52,7 @@ export async function listVersions(caller: CommandCaller, quoteId: string) {
         const acceptance = acceptances.find((row) => row.versionId === version.id) ?? null
         const trail = acceptance ? (evidence.find((row) => row.requestId === acceptance.requestId && row.linkId === acceptance.linkId) ?? null) : null
         const deposit = deposits.find((row) => row.quoteVersionId === version.id) ?? null
+        const said = written.find((row) => row.versionId === version.id) ?? null
         return {
           id: version.id,
           revision: version.revision,
@@ -91,6 +94,7 @@ export async function listVersions(caller: CommandCaller, quoteId: string) {
                 evidence: trail ? { action: trail.action, useNumber: trail.useNumber, ipHash: trail.ipHash, userAgent: trail.userAgent, at: toUtcIso(trail.at) } : null,
               }
             : null,
+          writtenDown: said ? { way: said.way, name: said.name, on: said.on, by: people.find((user) => user.id === said.byId)?.displayName ?? null, at: toUtcIso(said.at) } : null,
           deposit: deposit ? (() => { const view = depositViewOf(deposit); return { ...view, amount: asMoney('price', view.amount) } })() : null,
         }
       }),

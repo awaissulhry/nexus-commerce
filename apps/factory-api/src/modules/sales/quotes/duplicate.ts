@@ -20,7 +20,7 @@ import { forCaller, type QuoteDetail } from './views'
 // B-W2b-303 (SAL-277): the season a copy keeps.
 import { seasonOfCopySource } from '../seasons/store'
 // B-W2b-374 (XF3:01): the line options travel with the copy.
-import { carryOptionsToCopies, type LineCopy } from './copy-options'
+import { carryOptionsToCopies, type LineCopy, writeLeather } from './copy-options'
 import { companyDay } from '../../../core/zones'
 import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
@@ -73,6 +73,8 @@ interface SourceLine {
   readonly sizes: readonly SizeRow[]
   /** B-W2b-374 (XF3:01): the source line, whose options the copy takes (Source.optionsFrom says of which kind). */
   readonly lineId?: string | undefined
+  /** A request's line: its leather, as an option of the offer's line (`inPrice`: its price holds it already). */
+  readonly leather?: { readonly valueId: string; readonly inPrice: boolean } | undefined
 }
 
 /** What a copy is made from (B-W2b-190: also a portal order request the office accepts as a quote; B-W2b-295: an inquiry). */
@@ -199,6 +201,7 @@ export async function duplicateInto(tools: CommandTools, source: Source, body: D
   const warnings: Words[] = []
   // B-W2b-374: the lines copied and the lines they came from (their options travel once every line is written).
   const copies: LineCopy[] = []
+  const leathers: { readonly lineId: string; readonly seq: number; readonly leather: NonNullable<SourceLine['leather']> }[] = []
   if (source.basis !== priceBasisOf(taxMode)) warnings.push(basisWarning(source.basis, priceBasisOf(taxMode)))
   let seq = 0
   for (const line of [...source.lines].sort((a, b) => a.seq - b.seq)) {
@@ -258,9 +261,14 @@ export async function duplicateInto(tools: CommandTools, source: Source, body: D
     })
     await tx.quoteLineSize.createMany({ data: sizes.map((size) => ({ id: newId(), lineId, partyId: party.row.id, size: size.size, quantity: size.quantity, unitPrice: size.unitPrice, createdById: actorId })) })
     if (source.optionsFrom && line.lineId) copies.push({ from: { kind: source.optionsFrom, lineId: line.lineId }, toLineId: lineId, seq: line.seq })
+    if (line.leather) leathers.push({ lineId, seq: line.seq, leather: line.leather })
   }
   // B-W2b-374 (XF3:01): the options of the source lines, checked and priced again on the copy (what no longer passes is said).
   const carried = await carryOptionsToCopies(tools, id, copies)
+  for (const entry of leathers) {
+    const left = await writeLeather(tools, id, entry.lineId, entry.seq, entry.leather)
+    if (left) warnings.push(left)
+  }
   dropped.push(...carried.leftOut.map((entry) => ({ seq: entry.seq, size: null, reason: entry.reason })))
   if (seq === 0 && !source.emptyAllowed) throw new ValidationError('Nothing could be copied: every line was left out.', dropped.map((entry) => ({ path: 'body', message: `Line ${entry.seq}${entry.size ? ` size ${sizeShown(entry.size)}` : ''}: ${entry.reason}` })))
   await refreshVersion(tools, quote, await readCurrentVersion(tx, quote), 'all')

@@ -68,13 +68,13 @@ async function sourcePicks(db: Reader, copies: readonly LineCopy[]): Promise<Map
 }
 
 /** A choice written on a line of the new quote, or why it was left out (English; the quote and the line are written). */
-async function applyOrSay(tools: CommandTools, quoteId: string, lineId: string, picks: readonly LinePick[], at: string, kept?: SourceChoice['kept']): Promise<{ readonly written: number } | { readonly problem: string }> {
+async function applyOrSay(tools: CommandTools, quoteId: string, lineId: string, picks: readonly LinePick[], at: string, kept?: SourceChoice['kept'], keepPrice = false): Promise<{ readonly written: number } | { readonly problem: string }> {
   const current = (await readQuote(tools.tx, quoteId))!
   const version = await readCurrentVersion(tools.tx, current)
   const line = (await readLineRecords(tools.tx, version.id)).find((entry) => entry.id === lineId)
   if (!line) return { problem: 'the line is not on the quote' }
   try {
-    const { rows } = await applyQuoteLinePicks(tools, current, version, line, picks, at, kept)
+    const { rows } = await applyQuoteLinePicks(tools, current, version, line, picks, at, kept, undefined, keepPrice)
     return { written: rows.length }
   } catch (error) {
     // Every refusal of applyQuoteLinePicks comes before its first write: the transaction goes on.
@@ -100,6 +100,16 @@ export async function carryOptionsToCopies(tools: CommandTools, quoteId: string,
     else leftOut.push({ seq: copy.seq, reason: `Its options were not copied (${outcome.problem}): choose them again in the line's Options.` })
   }
   return { options, leftOut }
+}
+
+/**
+ * The leather of a request's line, as the option it is on the offer's line made from it: the offer and its order name it, and the floor cuts it. A price
+ * of ours or an agreed one holds it already (`inPrice`); a list price takes what the leather costs more. Null: written; else why not, in words.
+ */
+export async function writeLeather(tools: CommandTools, quoteId: string, lineId: string, seq: number, leather: { readonly valueId: string; readonly inPrice: boolean }): Promise<{ readonly it: string; readonly en: string } | null> {
+  const pick: LinePick = { valueId: leather.valueId, text: null, colourId: null, itemId: null, itemColourId: null }
+  const outcome = await applyOrSay(tools, quoteId, lineId, [pick], `lines/${seq}/options`, leather.inPrice ? [{ valueId: leather.valueId, amount: null, pct: null }] : undefined, leather.inPrice)
+  return 'written' in outcome ? null : { it: `Riga ${seq}: la pelle non è entrata nelle opzioni. Sceglila in Opzioni della riga.`, en: `Line ${seq}: its leather did not go into its options (${outcome.problem}). Choose it in the line's Options.` }
 }
 
 /** The options of a pasted new line written (paste.ts, inside its command), or why they were left out (words). */

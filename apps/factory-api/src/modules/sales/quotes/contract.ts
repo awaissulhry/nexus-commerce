@@ -468,6 +468,8 @@ export const readTheirAnswerContract = defineContract({
       mayYes: z.boolean(),
       /** The person the offer went to. */
       name: z.string().nullable(),
+      /** A mail to them confirms the yes; false: none can leave. */
+      confirms: z.boolean(),
     }),
   },
 })
@@ -735,6 +737,8 @@ export const versionsContract = defineContract({
             evidence: output({ action: z.string(), useNumber: z.number().int().nullable(), ipHash: z.string().nullable(), userAgent: z.string().nullable(), at: instant() }).nullable(),
           }).nullable(),
           deposit: depositView.nullable(),
+          /** The answer to it was written down by somebody of the office (they called, wrote, signed); null: it came through their link, or there is none. */
+          writtenDown: output({ way: z.enum(ANSWER_WAYS), name: z.string(), on: z.string(), by: z.string().nullable(), at: instant() }).nullable(),
         }),
       ),
     }),

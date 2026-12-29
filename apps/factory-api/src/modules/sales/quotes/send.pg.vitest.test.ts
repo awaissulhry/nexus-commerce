@@ -617,7 +617,7 @@ describe("the customer's answer, written down by the office", () => {
   it('a yes on the phone does what the yes of the link does: the proof, the deposit, the order, the mail that confirms it', async () => {
     const { quote, token } = await sentQuote({ customerRef: 'RFQ-PHONE' })
     const asked = await as(owner, 'GET', answerUrl(quote))
-    expect(asked).toMatchObject({ versionId: quote.current.id, revision: 1, sentOn: today(), today: today(), person: false, yesWays: ['PHONE', 'IN_PERSON', 'MAIL', 'SIGNED'], noWithdrawal: false, mayYes: true, name: expect.any(String) })
+    expect(asked).toMatchObject({ versionId: quote.current.id, revision: 1, sentOn: today(), today: today(), person: false, yesWays: ['PHONE', 'IN_PERSON', 'MAIL', 'SIGNED'], noWithdrawal: false, mayYes: true, name: expect.any(String), confirms: true })
     const press = key('phone')
     const done = await as(owner, 'POST', answerUrl(quote), yes(quote), 200, { 'idempotency-key': press })
     expect(done.quote).toMatchObject({ status: 'ACCEPTED', order: { state: 'MADE' } })
@@ -632,6 +632,8 @@ describe("the customer's answer, written down by the office", () => {
     expect((await eventsOf(quote.id)).find((event) => event.type === 'quote.accepted')!.payload).toMatchObject({ channel: 'OFFICE', versionId: quote.current.id, depositAsked: true })
     expect((await admin('SELECT status::text AS status FROM "DepositRequest" WHERE "quoteVersionId" = $1', [quote.current.id]))).toEqual([{ status: 'OPEN' }])
     expect((await admin('SELECT id FROM "SalesOrder" WHERE "quoteVersionId" = $1', [quote.current.id]))).toHaveLength(1)
+    // The office reads who said it, how and when, and who wrote it down.
+    expect((await as(owner, 'GET', `${quoteUrl(quote.id)}/versions`)).versions[0]).toMatchObject({ acceptance: { channel: 'OFFICE', evidence: null }, writtenDown: { way: 'PHONE', name: 'Made-up Buyer', on: today(), by: expect.any(String) } })
     // The customer reads that we wrote their yes down, by mail and on their link.
     expect((await admin(`SELECT count(*)::int AS n FROM "EmailOutbound" WHERE "recordId" = $1 AND subject LIKE 'Conferma%'`, [quote.id]))[0]!.n).toBe(1)
     expect((await link(token, 'GET', '/link/quote')).body).toMatchObject({ state: 'ACCEPTED', acceptance: { signerName: 'Made-up Buyer' } })

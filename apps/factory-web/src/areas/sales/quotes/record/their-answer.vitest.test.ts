@@ -37,8 +37,8 @@ describe('the customer’s answer to a sent offer, written down', () => {
   })
 
   it('says before the press that a yes and a no stay, in both languages', () => {
-    expect([it_.theirAnswer.afterYes, it_.theirAnswer.afterNo]).toEqual([expect.stringContaining('non si toglie più'), expect.stringContaining('non si toglie più')])
-    expect([en.theirAnswer.afterYes, en.theirAnswer.afterNo]).toEqual([expect.stringContaining('cannot be taken back'), expect.stringContaining('cannot be taken back')])
+    expect([it_.theirAnswer.stays, it_.theirAnswer.afterNo]).toEqual([expect.stringContaining('non si toglie più'), expect.stringContaining('non si toglie più')])
+    expect([en.theirAnswer.stays, en.theirAnswer.afterNo]).toEqual([expect.stringContaining('cannot be taken back'), expect.stringContaining('cannot be taken back')])
     expect(readFileSync(new URL('./TheirAnswer.tsx', import.meta.url), 'utf8')).toContain('above={form?.answer ?')
   })
 })

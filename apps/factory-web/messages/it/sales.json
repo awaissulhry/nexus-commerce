@@ -633,11 +633,13 @@
       "title": "Prove dell'accettazione",
       "none": "Non ancora accettata",
       "signer": "Nome come digitato",
+      "saidBy": "Detto da",
+      "writtenBy": "Registrato da",
       "at": "Ora del server",
       "channel": "Canale",
       "channelOf": {
         "LINK": "Link monouso",
-        "OFFICE": "Ufficio (copia firmata)"
+        "OFFICE": "Ufficio"
       },
       "email": "Verifica email",
       "emailCheck": {
@@ -769,7 +771,17 @@
     "keeps": "Ha accettato che un capo su misura non si può restituire",
     "why": "Perché no",
     "whyHint": "Se l’ha detto. Aiuta a capire quali offerte si perdono.",
-    "afterYes": "Dal sì nasce l’ordine, con le righe e i prezzi di questa offerta, e il cliente riceve la conferma. Il sì non si toglie più: per fermarsi si annulla l’ordine.",
+    "afterYes": "Dal sì nasce l’ordine, con le righe e i prezzi di questa offerta. Il cliente riceve la conferma per e-mail.",
+    "afterYesTell": "Dal sì nasce l’ordine, con le righe e i prezzi di questa offerta. Al cliente non può partire nessuna e-mail: avvisalo tu.",
+    "stays": "Il sì non si toglie più: per fermarsi si annulla l’ordine.",
+    "go": "Registra la risposta",
+    "saidLine": "{name} · {how} · {on}",
+    "said": {
+      "PHONE": "al telefono",
+      "IN_PERSON": "di persona",
+      "MAIL": "per e-mail",
+      "SIGNED": "ha firmato la copia"
+    },
     "afterNo": "L’offerta si chiude. Il no non si toglie più: per riaprire la trattativa si crea una nuova versione.",
     "goYes": "Registra il sì",
     "goNo": "Registra il no",
@@ -783,7 +795,7 @@
     }
   },
   "notice": {
-    "theirYes": "Sì registrato: l’ordine {number} è fatto. Il cliente riceve la conferma.",
+    "theirYes": "Sì registrato: l’ordine {number} è fatto.",
     "theirYesWaits": "Sì registrato. L’ordine aspetta ancora: qui sotto c’è il perché.",
     "theirNo": "No registrato: l’offerta è chiusa.",
     "asked": "Approvazione richiesta. Le righe sono bloccate finché un approvatore non decide.",

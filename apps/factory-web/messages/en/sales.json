@@ -633,11 +633,13 @@
       "title": "Acceptance evidence",
       "none": "Not accepted yet",
       "signer": "Name as typed",
+      "saidBy": "Said by",
+      "writtenBy": "Written down by",
       "at": "Server time",
       "channel": "Channel",
       "channelOf": {
         "LINK": "One-off link",
-        "OFFICE": "Office (signed copy)"
+        "OFFICE": "Office"
       },
       "email": "Email check",
       "emailCheck": {
@@ -769,7 +771,17 @@
     "keeps": "They accepted that a made-to-measure garment cannot come back",
     "why": "Why not",
     "whyHint": "If they said it. It helps to see which quotes are lost.",
-    "afterYes": "Their yes makes the order, with the lines and prices of this quote, and the customer gets the confirmation. A yes cannot be taken back: to stop, cancel the order.",
+    "afterYes": "Their yes makes the order, with the lines and prices of this quote. The customer gets the confirmation by e-mail.",
+    "afterYesTell": "Their yes makes the order, with the lines and prices of this quote. No e-mail can go to the customer: tell them yourself.",
+    "stays": "A yes cannot be taken back: to stop, cancel the order.",
+    "go": "Write down the answer",
+    "saidLine": "{name} · {how} · {on}",
+    "said": {
+      "PHONE": "by phone",
+      "IN_PERSON": "in person",
+      "MAIL": "by e-mail",
+      "SIGNED": "signed the copy"
+    },
     "afterNo": "The quote closes. A no cannot be taken back: a new version opens the talk again.",
     "goYes": "Write down their yes",
     "goNo": "Write down their no",
@@ -783,7 +795,7 @@
     }
   },
   "notice": {
-    "theirYes": "Their yes is written down: order {number} is made. The customer gets the confirmation.",
+    "theirYes": "Their yes is written down: order {number} is made.",
     "theirYesWaits": "Their yes is written down. The order still waits: the reason stands below.",
     "theirNo": "Their no is written down: the quote is closed.",
     "asked": "Approval asked. The lines are frozen until an approver decides.",
