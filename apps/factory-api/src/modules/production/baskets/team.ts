@@ -109,7 +109,7 @@ export async function orderHeadsOf(db: Reader, salesOrderIds: readonly string[])
 /** GET /production/baskets/team. */
 export async function teamHome(caller: CommandCaller) {
   const context = floorOf(caller)
-  if (!holds(actorOf(context), FLOOR_LEAD)) throw new ForbiddenError("The team's home is the team leader's.")
+  if (!holds(actorOf(context), FLOOR_LEAD)) throw new ForbiddenError("The team's home is the team leader's.", 'La pagina della squadra è del capo squadra.')
   const now = serverClock.now()
   // owr-s5-19 step 8: the department this phone stands in (its pick; a tablet: its station's), read in the floor's own scope as the
   // worker's home reads it.

@@ -72,7 +72,7 @@ async function activate(arrival: Arrival, member: CrewMemberRow): Promise<Starte
     where: { id: session.id, endedAt: null },
     data: { tokenHash: floorHash(token), lastSeenAt: now, idleExpiresAt, ...(pinVerified ? { pinVerifiedAt: now } : {}) },
   })
-  if (moved.count !== 1) throw new ConflictError('This sign-in ended meanwhile. Sign in again.')
+  if (moved.count !== 1) throw new ConflictError('This sign-in ended meanwhile. Sign in again.', 'Il tuo accesso nel frattempo è finito. Accedi di nuovo.')
   await tx.crewMember.updateMany({ where: { crewSessionId: crew.id, active: true, NOT: { id: member.id } }, data: { active: false, version: { increment: 1 } } })
   if (!member.active) await tx.crewMember.updateMany({ where: { id: member.id, leftAt: null }, data: { active: true, version: { increment: 1 } } })
   const before = await tx.device.findUnique({ where: { id: device.id }, select: { inUseSince: true } })
@@ -96,7 +96,7 @@ async function refuseIfInAnotherCrew(tx: CommandTx, workerId: string, crewId: st
   if (!elsewhere) return
   await settleCrew(tx, elsewhere.crew.deviceId, now)
   const still = await tx.crewMember.count({ where: { workerId, leftAt: null, crewSessionId: { not: crewId }, crew: { endedAt: null } } })
-  if (still > 0) throw new ConflictError('You are signed in on the crew of another tablet: sign out there first.')
+  if (still > 0) throw new ConflictError('You are signed in on the crew of another tablet: sign out there first.', 'Sei nella squadra di un altro tablet: prima esci da lì.')
 }
 
 /** The arrival on a tablet with an open crew (see the file's comment). */
@@ -106,11 +106,11 @@ export async function arriveOnCrew(arrival: Arrival): Promise<Started> {
   const size = await siteCrewSize(tx, device.siteId)
   const plan = crewPlanFor(inCrew, worker.id, size)
   if (plan.kind === 'activate') return activate(arrival, inCrew.find((member) => member.id === plan.memberId)!)
-  if (arrival.join === 'never') throw new ConflictError('This person is not signed in on this crew: add them with their badge first.')
+  if (arrival.join === 'never') throw new ConflictError('This person is not signed in on this crew: add them with their badge first.', 'Questa persona non è in questa squadra: prima aggiungila con il suo badge.')
   if (arrival.join === 'when-nobody-active') {
     const current = await tx.device.findUnique({ where: { id: device.id }, select: { currentSession: { select: { endedAt: true, idleExpiresAt: true, endsAt: true } } } })
     if (current?.currentSession && sessionState(current.currentSession, now) === 'live') {
-      throw new ConflictError('Another operator is signed in on this device: use "switch operator", or ask them to sign out.')
+      throw new ConflictError('Another operator is signed in on this device: use "switch operator", or ask them to sign out.', 'Su questo dispositivo è entrata un’altra persona: usa «Cambia persona», o chiedile di uscire.')
     }
   }
   const passFull = plan.kind === 'full' ? arrival.passFull : undefined
@@ -144,7 +144,7 @@ export async function arriveOnCrew(arrival: Arrival): Promise<Started> {
  * command with the device row locked. Station tablets only (the database says the same).
  */
 export async function openCrew(tx: CommandTx, now: Date, audit: (entry: AuditEntry) => void, device: FloorDevice, starter: { readonly sessionId: string; readonly workerId: string }): Promise<OpenCrew> {
-  if (!MODE_RULES[device.mode].crew) throw new ConflictError('Crews sign in on a station tablet only.')
+  if (!MODE_RULES[device.mode].crew) throw new ConflictError('Crews sign in on a station tablet only.', 'Una squadra accede solo dal tablet di una postazione.')
   const crewId = newId()
   // B-W2b-67: the person signed in here may still be on another tablet's crew: words, not the database's refusal (a 500).
   await refuseIfInAnotherCrew(tx, starter.workerId, crewId, now)

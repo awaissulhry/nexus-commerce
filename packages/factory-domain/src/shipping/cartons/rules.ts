@@ -1,3 +1,4 @@
+import { inWords, type BothWords } from '../../core/errors'
 import type { ShipmentStatus } from '../shipments'
 import { sizeShown } from '../../product/sizes/shown'
 
@@ -65,6 +66,7 @@ export type CartonRefusalCode = (typeof CARTON_REFUSALS)[number]
 export interface CartonRefusal {
   readonly code: CartonRefusalCode
   readonly message: string
+  readonly words?: BothWords
 }
 
 /** The issue path of a refusal (floor-sync reads `refusal/<CODE>` as the module's own refusal: B-W2b-F31). */
@@ -144,52 +146,54 @@ export type ScannedPiece =
 /** Garments of a line not scanned into a carton. */
 const unscanned = (line: CartonLine): number => line.quantity - line.scanned
 
-const describe = (line: Pick<CartonLine, 'styleCode' | 'colourwayCode' | 'size'>): string => `${line.styleCode} ${line.colourwayCode} size ${sizeShown(line.size)}`
+type Described = Pick<CartonLine, 'styleCode' | 'colourwayCode' | 'size'>
+const describe = (line: Described): string => `${line.styleCode} ${line.colourwayCode} size ${sizeShown(line.size)}`
+const describeInItalian = (line: Described): string => `${line.styleCode} ${line.colourwayCode} taglia ${sizeShown(line.size)}`
 
-const refuse = (code: CartonRefusalCode, message: string): { readonly ok: false; readonly refusal: CartonRefusal } => ({ ok: false, refusal: { code, message } })
+const refuse = (code: CartonRefusalCode, en: string, it: string): { readonly ok: false; readonly refusal: CartonRefusal } => ({ ok: false, refusal: { code, ...inWords(en, it) } })
 
 /** The words of a refusal that names nothing but the carton or the shipment. */
-export function cartonRefusal(code: 'CARD_NEEDED' | 'ON_HOLD' | 'NOT_DRAFT' | 'CARTON_CLOSED' | 'CARTON_LABELLED' | 'TOO_MANY_CARTONS' | 'EMPTY_CARTON' | 'PACKAGING_NEEDED' | 'PACKAGING_NOT_PARCEL' | 'PACKAGING_OFF', facts: { readonly seq?: number; readonly status?: string; readonly reason?: string; readonly max?: number } = {}): CartonRefusal {
+export function cartonRefusal(code: 'CARD_NEEDED' | 'ON_HOLD' | 'NOT_DRAFT' | 'CARTON_CLOSED' | 'CARTON_LABELLED' | 'TOO_MANY_CARTONS' | 'EMPTY_CARTON' | 'PACKAGING_NEEDED' | 'PACKAGING_NOT_PARCEL' | 'PACKAGING_OFF', facts: { readonly seq?: number; readonly status?: string; readonly reason?: string; readonly reasonIt?: string; readonly max?: number } = {}): CartonRefusal {
   switch (code) {
     case 'ON_HOLD':
-      return { code, message: `This shipment is on hold (${facts.reason ?? 'a hold'}): nothing goes into its cartons, and it is not packed, until the hold is released.` }
+      return { code, ...inWords(`This shipment is on hold (${facts.reason ?? 'a hold'}): nothing goes into its cartons, and it is not packed, until the hold is released.`, `Questa spedizione è ferma (${facts.reasonIt ?? 'c’è un fermo'}): niente entra nelle scatole e non si imballa finché il fermo resta.`) }
     case 'NOT_DRAFT':
-      return { code, message: `The shipment is ${facts.status ?? 'not a draft'}: its cartons change only while it is a DRAFT (unpack it first).` }
+      return { code, ...inWords(`The shipment is ${facts.status ?? 'not a draft'}: its cartons change only while it is a DRAFT (unpack it first).`, 'Questa spedizione non è più da imballare: per cambiare le scatole prima disimballala.') }
     case 'CARTON_CLOSED':
-      return { code, message: `Carton ${facts.seq ?? ''} is closed: scan into an open carton, or take a garment out of it to open it again.` }
+      return { code, ...inWords(`Carton ${facts.seq ?? ''} is closed: scan into an open carton, or take a garment out of it to open it again.`, `La scatola ${facts.seq ?? ''} è chiusa: scansiona in una scatola aperta, o togli un capo per riaprirla.`) }
     case 'CARTON_LABELLED':
-      return { code, message: `Carton ${facts.seq ?? ''} has a carrier label: its contents stay until the label is voided.` }
+      return { code, ...inWords(`Carton ${facts.seq ?? ''} has a carrier label: its contents stay until the label is voided.`, `La scatola ${facts.seq ?? ''} ha un’etichetta del corriere: il contenuto resta così finché l’etichetta non è annullata.`) }
     case 'TOO_MANY_CARTONS':
-      return { code, message: `A shipment has at most ${facts.max ?? 99} cartons.` }
+      return { code, ...inWords(`A shipment has at most ${facts.max ?? 99} cartons.`, `Una spedizione ha al massimo ${facts.max ?? 99} scatole.`) }
     case 'EMPTY_CARTON':
-      return { code, message: `Carton ${facts.seq ?? ''} is empty: scan its garments first.` }
+      return { code, ...inWords(`Carton ${facts.seq ?? ''} is empty: scan its garments first.`, `La scatola ${facts.seq ?? ''} è vuota: prima scansiona i suoi capi.`) }
     case 'CARD_NEEDED':
-      return { code, message: 'This barcode names the product, not this garment: scan the card of its basket, or the label with its own number.' }
+      return { code, ...inWords('This barcode names the product, not this garment: scan the card of its basket, or the label with its own number.', 'Questo codice a barre dice il prodotto, non questo capo: scansiona il cartellino del suo cesto, o l’etichetta con il suo numero.') }
     case 'PACKAGING_NEEDED':
-      return { code, message: 'Choose what the carton is packed in: no default packaging fits these garments.' }
+      return { code, ...inWords('Choose what the carton is packed in: no default packaging fits these garments.', 'Scegli l’imballo della scatola: nessun imballo predefinito va bene per questi capi.') }
     case 'PACKAGING_NOT_PARCEL':
-      return { code, message: 'A carton is packed in a carton, a box or a pallet of the shipment’s company, not in a polybag or a hanger.' }
+      return { code, ...inWords('A carton is packed in a carton, a box or a pallet of the shipment’s company, not in a polybag or a hanger.', 'Una scatola usa una scatola, una cassa o un pallet della società della spedizione, non una busta o una gruccia.') }
     case 'PACKAGING_OFF':
-      return { code, message: 'That packaging is switched off: choose one in use.' }
+      return { code, ...inWords('That packaging is switched off: choose one in use.', 'Quell’imballo è spento: scegline uno in uso.') }
   }
 }
 
 /** Why the shipment refuses a garment of this cell before any line is chosen (a serial's state, a sample). */
 function serialRefusal(piece: Extract<ScannedPiece, { kind: 'SERIAL' }>, cartonSeqOf: (parcelId: string) => number | null): CartonRefusal | null {
-  if (piece.shipmentLineId !== null && !piece.onThisShipment) return { code: 'OTHER_SHIPMENT', message: `Serial ${piece.serial} is packed in another shipment.` }
-  if (piece.shipmentLineId !== null && piece.parcelId !== null) return { code: 'ALREADY_PACKED', message: `Serial ${piece.serial} is in carton ${cartonSeqOf(piece.parcelId) ?? ''} already.` }
-  if (!piece.forOrder) return { code: 'NOT_FOR_ORDER', message: `Serial ${piece.serial} is a sample made for no order line: samples do not ship on an order's shipment.` }
-  if (piece.status !== 'RELEASED') return { code: 'NOT_RELEASED', message: `Serial ${piece.serial} is ${piece.status}: only garments quality released are packed (QHS-073).` }
+  if (piece.shipmentLineId !== null && !piece.onThisShipment) return { code: 'OTHER_SHIPMENT', ...inWords(`Serial ${piece.serial} is packed in another shipment.`, `La matricola ${piece.serial} è imballata in un’altra spedizione.`) }
+  if (piece.shipmentLineId !== null && piece.parcelId !== null) return { code: 'ALREADY_PACKED', ...inWords(`Serial ${piece.serial} is in carton ${cartonSeqOf(piece.parcelId) ?? ''} already.`, `La matricola ${piece.serial} è già nella scatola ${cartonSeqOf(piece.parcelId) ?? ''}.`) }
+  if (!piece.forOrder) return { code: 'NOT_FOR_ORDER', ...inWords(`Serial ${piece.serial} is a sample made for no order line: samples do not ship on an order's shipment.`, `La matricola ${piece.serial} è un campione senza riga d’ordine: un campione non parte con la spedizione di un ordine.`) }
+  if (piece.status !== 'RELEASED') return { code: 'NOT_RELEASED', ...inWords(`Serial ${piece.serial} is ${piece.status}: only garments quality released are packed (QHS-073).`, `La matricola ${piece.serial} non è rilasciata: si imballano solo i capi rilasciati dalla qualità.`) }
   return null
 }
 
 /** The refusal of a garment of a style, colour and size this shipment does not carry (the most precise words). */
 function notOnShipment(lines: readonly CartonLine[], garment: { readonly styleId: string; readonly styleCode: string; readonly colourwayId: string; readonly colourwayCode: string; readonly size: string }): CartonRefusal {
-  if (!lines.some((line) => line.styleId === garment.styleId)) return { code: 'WRONG_STYLE', message: `Style ${garment.styleCode} is not on this shipment.` }
+  if (!lines.some((line) => line.styleId === garment.styleId)) return { code: 'WRONG_STYLE', ...inWords(`Style ${garment.styleCode} is not on this shipment.`, `L’articolo ${garment.styleCode} non è in questa spedizione.`) }
   if (!lines.some((line) => line.styleId === garment.styleId && line.colourwayId === garment.colourwayId)) {
-    return { code: 'WRONG_COLOUR', message: `${garment.styleCode} in ${garment.colourwayCode} is not on this shipment.` }
+    return { code: 'WRONG_COLOUR', ...inWords(`${garment.styleCode} in ${garment.colourwayCode} is not on this shipment.`, `${garment.styleCode} in ${garment.colourwayCode} non è in questa spedizione.`) }
   }
-  return { code: 'WRONG_SIZE', message: `${describe(garment)} is not on this shipment.` }
+  return { code: 'WRONG_SIZE', ...inWords(`${describe(garment)} is not on this shipment.`, `${describeInItalian(garment)} non è in questa spedizione.`) }
 }
 
 /** The cells of the shipment a scanned piece can be, or the refusal. */
@@ -207,22 +211,22 @@ export function cellsOfPiece(piece: ScannedPiece, lines: readonly CartonLine[], 
     case 'SKU': {
       const matching = lines.filter((line) => line.styleId === piece.styleId && line.colourwayId === piece.colourwayId && line.size === piece.size)
       if (matching.length === 0) return { ok: false, refusal: notOnShipment(lines, piece) }
-      if (matching.some((line) => line.serialTracked)) return refuse('SERIAL_NEEDED', `${piece.styleCode} is traced by serial: scan the garment's serial label.`)
+      if (matching.some((line) => line.serialTracked)) return refuse('SERIAL_NEEDED', `${piece.styleCode} is traced by serial: scan the garment's serial label.`, `${piece.styleCode} si segue per matricola: scansiona l’etichetta con la matricola del capo.`)
       return { ok: true, cellIds: [...new Set(matching.map((line) => line.cellId))] }
     }
     case 'BATCH': {
       const ofBatch = lines.filter((line) => line.workOrderId === piece.workOrderId)
-      if (ofBatch.length === 0) return refuse('WRONG_BATCH', `Batch ${piece.code} is not on this shipment.`)
-      if (ofBatch.some((line) => line.serialTracked)) return refuse('SERIAL_NEEDED', `${ofBatch[0]!.styleCode} is traced by serial: scan the garment's serial label.`)
+      if (ofBatch.length === 0) return refuse('WRONG_BATCH', `Batch ${piece.code} is not on this shipment.`, `Il lotto ${piece.code} non è in questa spedizione.`)
+      if (ofBatch.some((line) => line.serialTracked)) return refuse('SERIAL_NEEDED', `${ofBatch[0]!.styleCode} is traced by serial: scan the garment's serial label.`, `${ofBatch[0]!.styleCode} si segue per matricola: scansiona l’etichetta con la matricola del capo.`)
       if (piece.cellId !== null) {
-        if (!ofBatch.some((line) => line.cellId === piece.cellId)) return refuse('WRONG_SIZE', `That colour and size is not of batch ${piece.code} on this shipment.`)
+        if (!ofBatch.some((line) => line.cellId === piece.cellId)) return refuse('WRONG_SIZE', `That colour and size is not of batch ${piece.code} on this shipment.`, `Questo colore e questa taglia non sono del lotto ${piece.code} in questa spedizione.`)
         return { ok: true, cellIds: [piece.cellId] }
       }
       const cells = [...new Set(ofBatch.map((line) => line.cellId))]
       const open = cells.filter((cellId) => ofBatch.filter((line) => line.cellId === cellId).reduce((left, line) => left + unscanned(line), 0) > 0)
       if (open.length > 1) {
         const choices = open.map((cellId) => ofBatch.find((line) => line.cellId === cellId)!).map((line) => `${line.colourwayCode} ${sizeShown(line.size)}`)
-        return refuse('SIZE_NEEDED', `Batch ${piece.code} has ${choices.join(', ')} left on this shipment: choose the colour and size.`)
+        return refuse('SIZE_NEEDED', `Batch ${piece.code} has ${choices.join(', ')} left on this shipment: choose the colour and size.`, `Del lotto ${piece.code} restano ${choices.join(', ')} in questa spedizione: scegli colore e taglia.`)
       }
       return { ok: true, cellIds: open.length === 1 ? open : cells }
     }
@@ -293,7 +297,7 @@ export function takeInto(
   if (take) return { ok: true, take }
   const cell = lines.filter((line) => cellIds.includes(line.cellId))
   const total = cell.reduce((sum, line) => sum + line.quantity, 0)
-  return refuse('EXTRA_PIECE', `All ${total} of ${describe(cell[0]!)} on this shipment are in cartons already: this one is an extra piece.`)
+  return refuse('EXTRA_PIECE', `All ${total} of ${describe(cell[0]!)} on this shipment are in cartons already: this one is an extra piece.`, `Tutti i ${total} capi di ${describeInItalian(cell[0]!)} di questa spedizione sono già nelle scatole: questo è in più.`)
 }
 
 /** What one scan of a basket's card puts into the carton, or why nothing goes in. */
@@ -312,11 +316,11 @@ export interface BasketFacts {
 
 /** All garments of the basket that are free, but never more than the shipment still needs of them. */
 export function basketTake(basket: BasketFacts): { readonly ok: true; readonly quantity: number } | { readonly ok: false; readonly refusal: CartonRefusal } {
-  if (basket.here > 0) return refuse('BASKET_IN_CARTON', `Basket ${basket.code} is in this carton already.`)
-  if (basket.released === 0) return refuse('NOT_RELEASED', `Basket ${basket.code} is not released: only garments quality released are packed (QHS-073).`)
+  if (basket.here > 0) return refuse('BASKET_IN_CARTON', `Basket ${basket.code} is in this carton already.`, `Il cesto ${basket.code} è già in questa scatola.`)
+  if (basket.released === 0) return refuse('NOT_RELEASED', `Basket ${basket.code} is not released: only garments quality released are packed (QHS-073).`, `Il cesto ${basket.code} non è rilasciato: si imballano solo i capi rilasciati dalla qualità.`)
   const free = Math.min(basket.quantity, basket.released) - basket.elsewhere
-  if (free <= 0) return refuse('BASKET_ELSEWHERE', `Basket ${basket.code} lies in another carton already.`)
-  if (basket.wanted <= 0) return refuse('EXTRA_PIECE', `Every garment like the one in basket ${basket.code} is in a carton of this shipment already: this one is an extra piece.`)
+  if (free <= 0) return refuse('BASKET_ELSEWHERE', `Basket ${basket.code} lies in another carton already.`, `Il cesto ${basket.code} è già in un’altra scatola.`)
+  if (basket.wanted <= 0) return refuse('EXTRA_PIECE', `Every garment like the one in basket ${basket.code} is in a carton of this shipment already: this one is an extra piece.`, `Tutti i capi come quelli del cesto ${basket.code} sono già nelle scatole di questa spedizione: questo è in più.`)
   return { ok: true, quantity: Math.min(free, basket.wanted) }
 }
 
@@ -337,7 +341,7 @@ export function takeOutOf(
   label: string,
 ): { readonly ok: true; readonly out: TakeOut } | { readonly ok: false; readonly refusal: CartonRefusal } {
   const inCarton = lines.find((line) => cellIds.includes(line.cellId) && line.parcelId === cartonId && line.scanned > 0 && (scan.serialLineId === null || line.id === scan.serialLineId))
-  if (!inCarton || (scan.serialLineId !== null && scan.serialParcelId !== cartonId)) return refuse('NOT_IN_CARTON', `${label} is not in this carton.`)
+  if (!inCarton || (scan.serialLineId !== null && scan.serialParcelId !== cartonId)) return refuse('NOT_IN_CARTON', `${label} is not in this carton.`, `${label} non è in questa scatola.`)
   const loose = lines.find((line) => line.cellId === inCarton.cellId && line.parcelId === null)
   return { ok: true, out: { lineId: inCarton.id, intoLineId: loose?.id ?? null, whole: loose === undefined && inCarton.quantity === 1 } }
 }

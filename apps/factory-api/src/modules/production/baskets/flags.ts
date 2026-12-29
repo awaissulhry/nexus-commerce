@@ -51,7 +51,7 @@ export async function leaderBaskets(caller: CommandCaller, context: FloorContext
   const found = new Map(rows.map((row) => [row.id, row]))
   return wanted.map((id) => {
     const row = found.get(id)
-    if (!row || row.siteId !== context.siteId || !can(actorOf(context), FLOOR_LEAD, { companyId: row.workOrder.companyId, siteId: row.siteId })) throw new NotFoundError('Basket not found.')
+    if (!row || row.siteId !== context.siteId || !can(actorOf(context), FLOOR_LEAD, { companyId: row.workOrder.companyId, siteId: row.siteId })) throw new NotFoundError('Basket not found.', 'Cesto non trovato.')
     return { id: row.id, code: row.code, siteId: row.siteId, workOrderId: row.workOrderId, companyId: row.workOrder.companyId, partyId: row.workOrder.partyId }
   })
 }

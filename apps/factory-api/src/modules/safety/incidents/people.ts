@@ -36,16 +36,16 @@ export interface PersonFields {
 }
 
 async function placeOf(caller: CommandCaller, incidentId: string) {
-  if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.')
+  if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   const row = await caller.withClient((db) => db.incident.findUnique({ where: { id: incidentId }, select: { companyId: true, siteId: true } }))
-  if (!row) throw new NotFoundError('Incident not found.')
+  if (!row) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   return row
 }
 
 async function lockedOpen(tx: CommandTx, incidentId: string) {
   await tx.$queryRaw`SELECT id FROM "Incident" WHERE id = ${incidentId}::uuid FOR UPDATE`
   const row = await tx.incident.findUnique({ where: { id: incidentId }, select: { id: true, number: true, companyId: true, siteId: true, kind: true, status: true, severity: true, occurredAt: true } })
-  if (!row) throw new NotFoundError('Incident not found.')
+  if (!row) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   if (row.status !== 'OPEN') refuse(refusalOf('NOT_OPEN'))
   return row
 }
@@ -116,13 +116,13 @@ export async function addPerson(caller: CommandCaller, incidentId: string, body:
 /** PATCH /safety/incidents/:id/people/:personId: the whole person as it should be now (at the version read). */
 export async function editPerson(caller: CommandCaller, incidentId: string, personId: string, body: PersonFields & { readonly version: number }, idempotencyKey?: string) {
   await guard(caller, incidentId)
-  if (!isUuid(personId)) throw new NotFoundError('Person not found.')
+  if (!isUuid(personId)) throw new NotFoundError('Person not found.', 'Persona non trovata.')
   const problems = personProblems(body, 'person')
   if (problems.length > 0) throw problemsError(problems.map((problem) => ({ ...problem, path: problem.path.replace(/^person\//, '') })), 'The person is not valid.')
   const { result, replayed } = await command(caller, { name: 'safety.editIncidentPerson', idempotencyKey, input: { incidentId, personId, ...body } }, async (tools) => {
     const incident = await lockedOpen(tools.tx, incidentId)
     const before = await tools.tx.incidentPerson.findFirst({ where: { id: personId, incidentId }, select: { version: true, involvement: true, employeeId: true, outsideName: true, colleague: true, bodyParts: true, bodySide: true, nature: true, firstAidGiven: true, sentToHospital: true, _count: { select: { inailFilings: true } } } })
-    if (!before) throw new NotFoundError('Person not found.')
+    if (!before) throw new NotFoundError('Person not found.', 'Persona non trovata.')
     assertVersion('person', before.version, body.version)
     await checkPerson(tools.tx, incident, body, personId)
     const data = rowData(body, before.colleague)
@@ -143,11 +143,11 @@ export async function editPerson(caller: CommandCaller, incidentId: string, pers
 /** POST /safety/incidents/:id/people/:personId/remove. */
 export async function removePerson(caller: CommandCaller, incidentId: string, personId: string, body: { readonly version: number }, idempotencyKey?: string) {
   await guard(caller, incidentId)
-  if (!isUuid(personId)) throw new NotFoundError('Person not found.')
+  if (!isUuid(personId)) throw new NotFoundError('Person not found.', 'Persona non trovata.')
   const { result, replayed } = await command(caller, { name: 'safety.removeIncidentPerson', idempotencyKey, input: { incidentId, personId, ...body } }, async (tools) => {
     const incident = await lockedOpen(tools.tx, incidentId)
     const before = await tools.tx.incidentPerson.findFirst({ where: { id: personId, incidentId }, select: { version: true, involvement: true, _count: { select: { inailFilings: true } } } })
-    if (!before) throw new NotFoundError('Person not found.')
+    if (!before) throw new NotFoundError('Person not found.', 'Persona non trovata.')
     assertVersion('person', before.version, body.version)
     if (before._count.inailFilings > 0) refuse(refusalOf('PERSON_HAS_FILING'))
     await tools.tx.incidentPerson.delete({ where: { id: personId }, select: { id: true } })

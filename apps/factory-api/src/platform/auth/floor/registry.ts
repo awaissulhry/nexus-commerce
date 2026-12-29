@@ -5,7 +5,7 @@ import { CREW, crewSizeProblems } from '@nexus/factory-domain/auth/floor/crew'
 import { deviceModeProblems, MODE_RULES, type DeviceMode } from '@nexus/factory-domain/auth/floor/modes'
 import { defaultTiming, normalizeShiftEnds, timingProblems } from '@nexus/factory-domain/auth/floor/session'
 import { deviceStatus } from '@nexus/factory-domain/auth/floor/status'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { emergencyText } from '@nexus/factory-domain/safety/incidents/emergency'
@@ -56,19 +56,19 @@ const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknow
 
 /** The office person may do `permission` on a record of this company and site; a 403 otherwise. */
 export function assertReaches(context: OfficeContext, permission: Permission, record: { readonly companyId: string; readonly siteId: string }): void {
-  if (!can(actorOf(context), permission, record)) throw new ForbiddenError('This site is outside your access.')
+  if (!can(actorOf(context), permission, record)) throw new ForbiddenError('This site is outside your access.', 'Non hai accesso a questo stabilimento.')
 }
 
 /** The active site of the tenant, or a 400 at `path`. */
 export async function activeSite(client: FactoryClient, siteId: string, path = 'siteId') {
   const site = await client.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true, status: true, timezone: true } })
-  if (!site || site.status !== 'ACTIVE') throw new ValidationError('No active site of the tenant has this id.', [{ path, message: 'Expected an active site.' }])
+  if (!site || site.status !== 'ACTIVE') throw new ValidationError('No active site of the tenant has this id.', [{ path, ...inWords('Expected an active site.', 'Serve uno stabilimento attivo.') }], 'Nessuno stabilimento attivo ha questo id.')
   return site
 }
 
 async function checkStation(client: FactoryClient | CommandTx, siteId: string, stationId: string): Promise<{ lineId: string | null }> {
   const station = await client.station.findFirst({ where: { id: stationId, siteId, status: 'ACTIVE' }, select: { id: true, lineId: true } })
-  if (!station) throw new ValidationError('The station must be an active station of the device\'s site.', [{ path: 'stationId', message: 'Expected a station of the site.' }])
+  if (!station) throw new ValidationError('The station must be an active station of the device\'s site.', [{ path: 'stationId', ...inWords('Expected a station of the site.', 'Serve una postazione dello stabilimento.') }], 'La postazione deve essere attiva e dello stesso stabilimento del dispositivo.')
   return { lineId: station.lineId }
 }
 
@@ -88,14 +88,14 @@ interface ModeChoice {
 async function checkMode(client: FactoryClient, siteId: string, choice: ModeChoice): Promise<void> {
   const stationLineId = choice.stationId ? (await client.station.findFirst({ where: { id: choice.stationId, siteId }, select: { lineId: true } }))?.lineId ?? null : null
   const issues = deviceModeProblems({ ...choice, stationLineId })
-  if (issues.length > 0) throw new ValidationError("The device's mode does not fit its line, station or person.", issues)
+  if (issues.length > 0) throw new ValidationError("The device's mode does not fit its line, station or person.", issues, 'L’uso del dispositivo non va d’accordo con la sua linea, postazione o persona.')
   if (choice.lineId) {
     const line = await client.line.findFirst({ where: { id: choice.lineId, siteId, status: 'ACTIVE' }, select: { id: true } })
-    if (!line) throw new ValidationError('The line must be an active line of the device\'s site.', [{ path: 'lineId', message: 'Expected a line of the site.' }])
+    if (!line) throw new ValidationError('The line must be an active line of the device\'s site.', [{ path: 'lineId', ...inWords('Expected a line of the site.', 'Serve una linea dello stabilimento.') }], 'La linea deve essere attiva e dello stesso stabilimento del dispositivo.')
   }
   if (choice.personalWorkerId) {
     const worker = await client.worker.findFirst({ where: { id: choice.personalWorkerId, siteId, status: 'ACTIVE' }, select: { id: true } })
-    if (!worker) throw new ValidationError('The phone\'s person must be an active worker of the device\'s site.', [{ path: 'personalWorkerId', message: 'Expected a worker of the site.' }])
+    if (!worker) throw new ValidationError('The phone\'s person must be an active worker of the device\'s site.', [{ path: 'personalWorkerId', ...inWords('Expected a worker of the site.', 'Serve una persona dello stabilimento.') }], 'La persona del telefono deve essere attiva e dello stesso stabilimento del dispositivo.')
   }
 }
 
@@ -182,7 +182,7 @@ async function kioskChecks(client: FactoryClient | CommandTx, deviceIds: readonl
 
 async function deviceRow(client: FactoryClient | CommandTx, deviceId: string): Promise<DeviceRow> {
   const row = await client.device.findUnique({ where: { id: deviceId }, select: DEVICE_VIEW_SELECT })
-  if (!row) throw new NotFoundError('Device not found.')
+  if (!row) throw new NotFoundError('Device not found.', 'Dispositivo non trovato.')
   return row
 }
 
@@ -266,12 +266,12 @@ export async function createDevice(auth: OfficeAuth, request: FastifyRequest, bo
 export async function renewEnrolment(auth: OfficeAuth, request: FastifyRequest, deviceId: string) {
   const context = officeContextOf(request)
   const before = await reachableDevice(request, deviceId, DEVICES_MANAGE)
-  if (before.status !== 'PENDING') throw new InvalidStateError('Only a device waiting for its enrolment gets a new code; revoke it and enrol a new one.')
+  if (before.status !== 'PENDING') throw new InvalidStateError('Only a device waiting for its enrolment gets a new code; revoke it and enrol a new one.', 'Solo un dispositivo in attesa di registrazione riceve un nuovo codice: disattivalo e registrane uno nuovo.')
   const code = mintEnrolment(context, before.siteId)
   const spec = { name: 'devices.renewEnrolment' as const, idempotencyKey: idempotencyKeyFrom(request), input: null, record: { type: 'Device' as const, id: deviceId } }
   const { result, replayed } = await auth.command(context, spec, async ({ tx, now, audit }) => {
     const row = await deviceRow(tx, deviceId)
-    if (row.status !== 'PENDING') throw new InvalidStateError('This device is no longer waiting for its enrolment.')
+    if (row.status !== 'PENDING') throw new InvalidStateError('This device is no longer waiting for its enrolment.', 'Questo dispositivo non aspetta più la registrazione.')
     const enrolment = await storeEnrolment(tx, context, row, code, now)
     audit({ recordType: 'Device', recordId: deviceId, companyId: row.companyId, siteId: row.siteId, after: { enrolmentId: enrolment.enrolmentId, enrolmentExpiresAt: toUtcIso(enrolment.expiresAt) } })
     return { expiresAt: toUtcIso(enrolment.expiresAt) }
@@ -283,7 +283,7 @@ export async function renewEnrolment(auth: OfficeAuth, request: FastifyRequest, 
 export async function editDevice(auth: OfficeAuth, request: FastifyRequest, deviceId: string, body: EditDeviceBody) {
   const context = officeContextOf(request)
   const before = await reachableDevice(request, deviceId, DEVICES_MANAGE)
-  if (before.status === 'REVOKED') throw new InvalidStateError('A revoked device is kept as it was.')
+  if (before.status === 'REVOKED') throw new InvalidStateError('A revoked device is kept as it was.', 'Un dispositivo disattivato resta com’era.')
   if (body.stationId) await request.withClient((client) => checkStation(client, before.siteId, body.stationId!))
   // B-W2b-52: a new mode, line or person, checked with the station it will have.
   // Leaving a mode drops what only it has: the line of a line tablet or board, the person of a phone.
@@ -304,7 +304,7 @@ export async function editDevice(auth: OfficeAuth, request: FastifyRequest, devi
       const live = await tx.device.findUnique({ where: { id: deviceId }, select: { currentSession: { select: { endedAt: true, idleExpiresAt: true, endsAt: true } } } })
       const openCrews = await tx.crewSession.count({ where: { deviceId, endedAt: null } })
       if ((live?.currentSession && isLiveSession(live.currentSession, now)) || openCrews > 0) {
-        throw new ConflictError('Someone is signed in on this device: change its mode or person once nobody is (or revoke it).')
+        throw new ConflictError('Someone is signed in on this device: change its mode or person once nobody is (or revoke it).', 'Qualcuno è entrato su questo dispositivo: cambia il suo uso o la sua persona quando non c’è nessuno (o disattivalo).')
       }
     }
     const data = {
@@ -376,7 +376,7 @@ export async function revokeDevice(auth: OfficeAuth, request: FastifyRequest, de
 export async function putEmergency(auth: OfficeAuth, request: FastifyRequest, siteId: string, body: PutEmergencyBody) {
   const context = officeContextOf(request)
   const number = body.number === null ? null : emergencyText(body.number)
-  if (body.number !== null && number === null) throw new ValidationError('A phone cannot dial this number.', [{ path: 'number', message: 'Digits only, 2 to 20 of them, with spaces if you like.' }])
+  if (body.number !== null && number === null) throw new ValidationError('A phone cannot dial this number.', [{ path: 'number', ...inWords('Digits only, 2 to 20 of them, with spaces if you like.', 'Solo cifre, da 2 a 20, anche con spazi.') }], 'Un telefono non può chiamare questo numero.')
   const { site, existing, before } = await request.withClient(async (client) => {
     const found = await activeSite(client, siteId)
     return { site: found, existing: await client.floorSettings.findUnique({ where: { id: found.id }, select: { id: true } }), before: (await emergencyOf(client, [found.id])).get(found.id)! }
@@ -393,7 +393,7 @@ export async function putEmergency(auth: OfficeAuth, request: FastifyRequest, si
       return null
     })
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError('The floor settings of this site changed meanwhile. Reload them.')
+    if (isUniqueViolation(error)) throw new ConflictError('The floor settings of this site changed meanwhile. Reload them.', 'Le impostazioni di reparto di questo stabilimento nel frattempo sono cambiate. Ricaricale.')
     throw error
   }
   return request.withClient(async (client) => (await emergencyOf(client, [site.id])).get(site.id)!)
@@ -425,7 +425,7 @@ export async function getSettings(request: FastifyRequest, siteId: string) {
 export async function putSettings(auth: OfficeAuth, request: FastifyRequest, siteId: string, body: PutSettingsBody) {
   const context = officeContextOf(request)
   const issues = [...timingProblems(body), ...(body.crewMaxMembers === undefined ? [] : crewSizeProblems(body.crewMaxMembers))]
-  if (issues.length > 0) throw new ValidationError('The floor session times are not valid.', issues)
+  if (issues.length > 0) throw new ValidationError('The floor session times are not valid.', issues, 'Gli orari degli accessi di reparto non sono validi.')
   const shiftEnds = normalizeShiftEnds(body.shiftEnds)
   const { site, existing } = await request.withClient(async (client) => {
     const found = await activeSite(client, siteId)
@@ -451,7 +451,7 @@ export async function putSettings(auth: OfficeAuth, request: FastifyRequest, sit
       },
     )
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError('The floor session times of this site changed meanwhile. Reload them.')
+    if (isUniqueViolation(error)) throw new ConflictError('The floor session times of this site changed meanwhile. Reload them.', 'Gli orari degli accessi di questo stabilimento nel frattempo sono cambiati. Ricaricali.')
     throw error
   }
   return getSettings(request, siteId)

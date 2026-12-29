@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { FloorLook } from './literacy'
 
 /**
@@ -70,19 +70,19 @@ export interface ModeFacts {
 export function deviceModeProblems(facts: ModeFacts): Issue[] {
   const issues: Issue[] = []
   const rule = MODE_RULES[facts.mode]
-  if (facts.lineId !== null && !rule.showsLine) issues.push({ path: 'lineId', message: 'Only a line tablet or a line board shows a line of its own.' })
+  if (facts.lineId !== null && !rule.showsLine) issues.push({ path: 'lineId', ...inWords('Only a line tablet or a line board shows a line of its own.', 'Solo il tablet di una linea o un tabellone di linea mostra una sua linea.') })
   if (rule.showsLine && facts.lineId === null && facts.stationLineId === null) {
-    issues.push({ path: 'lineId', message: 'A line tablet or a line board shows one line: pick the line, or a station on a line.' })
+    issues.push({ path: 'lineId', ...inWords('A line tablet or a line board shows one line: pick the line, or a station on a line.', 'Il tablet di una linea o un tabellone di linea mostra una linea: scegli la linea, o una postazione della linea.') })
   }
   if (facts.atWarehouse && (facts.mode !== 'STATION' || facts.stationId !== null)) {
-    issues.push({ path: 'atWarehouse', message: 'Only a tablet without a station stands at the warehouse.' })
+    issues.push({ path: 'atWarehouse', ...inWords('Only a tablet without a station stands at the warehouse.', 'In magazzino sta solo un tablet senza postazione.') })
   }
   if (facts.mode === 'PHONE') {
-    if (facts.personalWorkerId === null) issues.push({ path: 'personalWorkerId', message: 'A personal phone is for one person: pick the worker.' })
-    if (facts.stationId !== null) issues.push({ path: 'stationId', message: 'A personal phone moves with its person: it sits at no station.' })
-    if (facts.kind === 'PC') issues.push({ path: 'kind', message: 'A personal phone is a handheld or a tablet, not a PC.' })
+    if (facts.personalWorkerId === null) issues.push({ path: 'personalWorkerId', ...inWords('A personal phone is for one person: pick the worker.', 'Un telefono personale è di una sola persona: scegli la persona.') })
+    if (facts.stationId !== null) issues.push({ path: 'stationId', ...inWords('A personal phone moves with its person: it sits at no station.', 'Un telefono personale si sposta con la sua persona: non sta in una postazione.') })
+    if (facts.kind === 'PC') issues.push({ path: 'kind', ...inWords('A personal phone is a handheld or a tablet, not a PC.', 'Un telefono personale è un palmare o un tablet, non un PC.') })
   } else if (facts.personalWorkerId !== null) {
-    issues.push({ path: 'personalWorkerId', message: 'Only a personal phone names its person.' })
+    issues.push({ path: 'personalWorkerId', ...inWords('Only a personal phone names its person.', 'Solo un telefono personale indica la sua persona.') })
   }
   return issues
 }
@@ -101,9 +101,9 @@ export interface SignInRefusal {
 }
 
 export function signInRefusal(device: { readonly mode: DeviceMode; readonly personalWorkerId: string | null }, workerId: string | null): SignInRefusal | null {
-  if (device.mode === 'DISPLAY') return { code: 'DISPLAY_NO_SIGN_IN', message: 'This device is a line board: nobody signs in on it.' }
+  if (device.mode === 'DISPLAY') return { code: 'DISPLAY_NO_SIGN_IN', ...inWords('This device is a line board: nobody signs in on it.', 'Questo dispositivo è un tabellone di linea: nessuno vi accede.') }
   if (device.mode === 'PHONE' && workerId !== null && workerId !== device.personalWorkerId) {
-    return { code: 'PHONE_OTHER_PERSON', message: 'This phone is set up for one person only. Sign in on a station tablet.' }
+    return { code: 'PHONE_OTHER_PERSON', ...inWords('This phone is set up for one person only. Sign in on a station tablet.', 'Questo telefono è di una sola persona. Accedi dal tablet di una postazione.') }
   }
   return null
 }

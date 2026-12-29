@@ -1,6 +1,6 @@
 import { ConflictError, DomainError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { holdReasonWords } from '@nexus/factory-domain/shipping/cartons/refusals'
+import { holdReasonInItalian, holdReasonWords } from '@nexus/factory-domain/shipping/cartons/refusals'
 import { cartonRefusal, refusalPath, type CartonRefusal, type ScannedPiece } from '@nexus/factory-domain/shipping/cartons/rules'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
@@ -21,7 +21,7 @@ import { skusMeant } from '@nexus/factory-domain/product/sizes/read'
 
 /** Refuses with the words and the code (`refusal/<CODE>`: the screens word it, floor-sync keeps it as the module's own). */
 export function refused(refusal: CartonRefusal): never {
-  throw new DomainError('conflict', refusal.message, [{ path: refusalPath(refusal.code), message: refusal.message }])
+  throw new DomainError('conflict', refusal.message, [{ path: refusalPath(refusal.code), message: refusal.message, ...(refusal.words && { words: refusal.words }) }])
 }
 
 /** The shipment the caller may see (`see`) and work on (`permission`): the office's within its grants, a floor device's at its own site. */
@@ -35,7 +35,7 @@ export async function benchShipment(caller: CommandCaller, shipmentId: string, s
 /** Inside the command: nothing goes into a held shipment's cartons (the database refuses it too). */
 export async function refuseIfHeld(tx: CommandTx, shipmentId: string): Promise<void> {
   const hold = await holdInForce(tx, shipmentId)
-  if (hold) refused(cartonRefusal('ON_HOLD', { reason: holdReasonWords(hold.reason) }))
+  if (hold) refused(cartonRefusal('ON_HOLD', { reason: holdReasonWords(hold.reason), reasonIt: holdReasonInItalian(hold.reason) }))
 }
 
 /** Who did it: the office user or the floor worker. */
@@ -133,7 +133,7 @@ async function pieceOf(tx: CommandTx, code: string, cellId: string | null, lines
 export async function changeContents(tools: CommandTools, shipment: ShipmentHeader, line: { readonly id: string; readonly parcelId: string; readonly size: string }, by: number): Promise<void> {
   const row = await tools.tx.parcelLine.findFirst({ where: { shipmentLineId: line.id, parcelId: line.parcelId }, select: { id: true, quantity: true } })
   if (!row) {
-    if (by < 0) throw new ConflictError('This line has no garment in that carton.')
+    if (by < 0) throw new ConflictError('This line has no garment in that carton.', 'Questa riga non ha capi in quella scatola.')
     await tools.tx.parcelLine.create({
       data: { id: newId(), siteId: shipment.siteId, partyId: shipment.partyId, shipmentId: shipment.id, parcelId: line.parcelId, shipmentLineId: line.id, size: line.size, quantity: by, createdById: actorIdOf(tools) },
       select: { id: true },

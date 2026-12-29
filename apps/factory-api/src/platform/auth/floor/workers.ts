@@ -5,7 +5,7 @@ import { signsOnFloor } from '@nexus/factory-domain/auth/floor/first-pin'
 import { hashPin, isPinLocked, randomPin, type PinContext } from '@nexus/factory-domain/auth/floor/pin'
 import { badgeStatus, workerStatus } from '@nexus/factory-domain/auth/floor/status'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { PEOPLE_EMPLOYEES_MANAGE } from '@nexus/factory-domain/people/employees/permissions'
 import { namesFromDisplayName } from '@nexus/factory-domain/people/employees/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -46,7 +46,7 @@ const WORKERS_ROLES: Permission = 'workers.roles'
 const WORKERS_CREDENTIALS: Permission = 'workers.credentials'
 
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
-const duplicateCode = () => new ConflictError('Another worker of the tenant has this employee number.')
+const duplicateCode = () => new ConflictError('Another worker of the tenant has this employee number.', 'Un’altra persona ha già questa matricola.')
 
 const WORKER_VIEW_SELECT = {
   id: true,
@@ -88,7 +88,7 @@ function workerViewOf(row: WorkerRow, now: Date): WorkerView {
 
 async function workerRow(client: FactoryClient | CommandTx, workerId: string): Promise<WorkerRow> {
   const row = await client.worker.findUnique({ where: { id: workerId }, select: WORKER_VIEW_SELECT })
-  if (!row) throw new NotFoundError('Worker not found.')
+  if (!row) throw new NotFoundError('Worker not found.', 'Persona non trovata.')
   return row
 }
 
@@ -101,7 +101,7 @@ async function reachableWorker(request: FastifyRequest, workerId: string, permis
 
 function notSelf(context: OfficeContext, worker: { readonly userId: string | null }): void {
   if (worker.userId !== null && worker.userId === context.actorId) {
-    throw new ForbiddenError('This worker is you: ask another administrator to manage your floor roles, badge or PIN.')
+    throw new ForbiddenError('This worker is you: ask another administrator to manage your floor roles, badge or PIN.', 'Questa persona sei tu: chiedi a un altro amministratore di gestire i tuoi ruoli di reparto, il badge o il PIN.')
   }
 }
 
@@ -111,19 +111,19 @@ export async function floorRoles(tx: CommandTx, roleIds: readonly string[]) {
   const roles = await tx.role.findMany({ where: { id: { in: unique } }, select: { id: true, key: true, system: true, audience: true, permissions: true } })
   const problems = unique.flatMap((roleId, index) => {
     const role = roles.find((entry) => entry.id === roleId)
-    if (!role) return [{ path: `roleIds/${index}`, message: 'No role of the tenant has this id.' }]
-    if (role.audience !== 'FLOOR') return [{ path: `roleIds/${index}`, message: 'An office role is given to people (Office → Users), not to floor workers.' }]
-    if (role.system && templateOf(role.key)?.audience !== 'floor') return [{ path: `roleIds/${index}`, message: 'This floor role was retired; it gives nothing.' }]
+    if (!role) return [{ path: `roleIds/${index}`, ...inWords('No role of the tenant has this id.', 'Nessun ruolo ha questo id.') }]
+    if (role.audience !== 'FLOOR') return [{ path: `roleIds/${index}`, ...inWords('An office role is given to people (Office → Users), not to floor workers.', 'Un ruolo d’ufficio si dà agli utenti (Ufficio → Utenti), non a chi lavora in reparto.') }]
+    if (role.system && templateOf(role.key)?.audience !== 'floor') return [{ path: `roleIds/${index}`, ...inWords('This floor role was retired; it gives nothing.', 'Questo ruolo di reparto è stato ritirato: non dà più nulla.') }]
     return []
   })
-  if (problems.length > 0) throw new ValidationError('The floor roles are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The floor roles are not valid.', problems, 'I ruoli di reparto non sono validi.')
   return roles
 }
 
 async function checkUser(client: FactoryClient | CommandTx, context: OfficeContext, userId: string): Promise<void> {
-  if (userId === context.actorId) throw new ForbiddenError('You cannot link a floor worker to yourself: ask another administrator.')
+  if (userId === context.actorId) throw new ForbiddenError('You cannot link a floor worker to yourself: ask another administrator.', 'Non puoi collegare una persona di reparto a te: chiedi a un altro amministratore.')
   const user = await client.user.findUnique({ where: { id: userId }, select: { status: true } })
-  if (!user || user.status === 'DEACTIVATED') throw new ValidationError('No current user of the tenant has this id.', [{ path: 'userId', message: 'Expected a user of the tenant.' }])
+  if (!user || user.status === 'DEACTIVATED') throw new ValidationError('No current user of the tenant has this id.', [{ path: 'userId', ...inWords('Expected a user of the tenant.', 'Serve un utente dell’azienda.') }], 'Nessun utente attivo ha questo id.')
 }
 
 /** B-W2b-26: the account a linked worker names agrees with its employee record's (when the record names one). */
@@ -131,7 +131,7 @@ async function checkEmployeeAccount(tx: CommandTx, workerId: string, userId: str
   const worker = await tx.worker.findUnique({ where: { id: workerId }, select: { employee: { select: { userId: true } } } })
   const recordAccount = worker?.employee?.userId ?? null
   if (recordAccount !== null && recordAccount !== userId) {
-    throw new ConflictError("This worker's employee record names another office account: one person has one account (change it on the employee record in People first).")
+    throw new ConflictError("This worker's employee record names another office account: one person has one account (change it on the employee record in People first).", 'La scheda di questa persona indica un altro account d’ufficio: una persona ha un solo account (prima cambialo nella sua scheda, in Persone).')
   }
 }
 
@@ -337,7 +337,7 @@ export async function issueBadgeInCommand(
   told: ToldPin | null,
 ) {
   const signs = signsOnFloor(await floorRolesOf(tx, worker.id))
-  if (signs && !told) throw new ConflictError('The floor role of this worker changed a moment ago: press again.')
+  if (signs && !told) throw new ConflictError('The floor role of this worker changed a moment ago: press again.', 'Il ruolo di reparto di questa persona è cambiato poco fa: premi di nuovo.')
   const older = await tx.badge.findMany({ where: { workerId: worker.id, status: 'ACTIVE' }, select: { id: true } })
   const olderIds = older.map((badge) => badge.id)
   const ended = await endSessions(tx, { workerId: worker.id }, 'BADGE_REVOKED', now)
@@ -355,7 +355,7 @@ export async function issueBadge(auth: OfficeAuth, request: FastifyRequest, work
   const context = officeContextOf(request)
   const before = await reachableWorker(request, workerId, WORKERS_CREDENTIALS)
   notSelf(context, before)
-  if (before.status !== 'ACTIVE') throw new InvalidStateError('An inactive worker gets no badge; reactivate them first.')
+  if (before.status !== 'ACTIVE') throw new InvalidStateError('An inactive worker gets no badge; reactivate them first.', 'Una persona non attiva non riceve un badge: prima riattivala.')
   requireStepUp(auth, request)
   // Minted before the command: only its hash and hint enter it, never its result or its audit row.
   const code = newBadgeCode()
@@ -375,7 +375,7 @@ export async function revokeBadge(auth: OfficeAuth, request: FastifyRequest, bad
   const badge = await request.withClient((client) =>
     client.badge.findUnique({ where: { id: badgeId }, select: { id: true, workerId: true, status: true, worker: { select: { companyId: true, siteId: true, userId: true } } } }),
   )
-  if (!badge) throw new NotFoundError('Badge not found.')
+  if (!badge) throw new NotFoundError('Badge not found.', 'Badge non trovato.')
   assertReaches(context, WORKERS_CREDENTIALS, badge.worker)
   notSelf(context, badge.worker)
   requireStepUp(auth, request)
