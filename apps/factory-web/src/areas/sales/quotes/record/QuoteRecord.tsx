@@ -232,12 +232,13 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
 
   // The customer (contacts, addresses, tax identity) for Terms & delivery.
   const partyId = value?.partyId ?? null
-  useEffect(() => {
+  const readParty = useCallback(() => {
     if (!partyId) return
     getParty(api, partyId)
       .then((answer) => setParty({ value: answer, problem: null }))
       .catch((error: unknown) => setParty({ value: null, problem: readProblem(error) }))
   }, [api, partyId])
+  useEffect(readParty, [readParty])
 
   // Each style of the lines (and of new blocks), once.
   const styleIds = useMemo(() => [...new Set([...(value?.lines.map((line) => line.styleId) ?? []), ...Object.keys(pending)])], [value?.lines, pending])
@@ -469,6 +470,28 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
       .then((bytes) => setSend((model) => (model ? { ...model, preview: { ...model.preview, src: bytes } } : model)))
       .catch((error: unknown) => setSend((model) => (model ? { ...model, preview: { ...model.preview, problem: t(isApiError(error) && error.kind === 'conflict' ? 'docs.problem.needs' : readProblem(error)) } } : model)))
   }
+  // An address or an e-mail the customer does not have yet is added over the quote, and what waited for it is read again; a window that was
+  // open to send stays as it was typed.
+  const mayWriteParty = session.permissions.includes('parties.manage')
+  const missing = useMissingData({
+    api,
+    quote: value,
+    onPlace: (patch) => enqueue(() => runWrite((current) => updateQuote(api, current, patch), { key: 'terms.saved', tone: 'success' })) as Promise<boolean>,
+    onPlaced: () => {
+      readParty()
+      void loadQuote()
+      if (sendOpen.current) reopenSend()
+    },
+    onProblem: () => setNotice({ key: 'missing.failed', tone: 'danger' }),
+  })
+  const waysOn = (): SendWays => {
+    const draft = can.manage && value?.current.status === 'DRAFT' && mayWriteParty
+    return {
+      add: (at) => (draft && nothingToChoose(at, party.value) ? () => missing.open(at) : null),
+      companyHref: value && session.permissions.includes('companies.view') ? `${prefix}/admin/companies/${encodeURIComponent(value.companyId)}?tab=legal` : null,
+      customerHref: value && session.permissions.includes('parties.view') ? `${prefix}/sales/customers/${encodeURIComponent(value.partyId)}?tab=terms` : null,
+    }
+  }
   const readSendChecks = async () => {
     const current = quoteRef.current
     if (!current) return
@@ -486,7 +509,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
               how: { kind: 'acceptLink', until: check.linkExpiresAt },
               noMail: !check.mailReady, // gh-s1-mail-links (glitch hunt T1): said before the button
               fields: { ...model.fields, subject: model.fields.subject || check.subject || '', message: model.fields.message },
-              checks: { status: 'ready', items: sendItems(check, t, tabHref, { units, t: fixT, prefix, mayOpen: session.permissions.includes(MTM_PERMISSIONS.view) }, grains /* F-CP-146 */) },
+              checks: { status: 'ready', items: sendItems(check, t, tabHref, { units, t: fixT, prefix, mayOpen: session.permissions.includes(MTM_PERMISSIONS.view) }, grains /* F-CP-146 */, waysOn()) },
             }
           : model,
       )
@@ -498,12 +521,16 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   const noPrices = useNoPrices(send ? value?.partyId : null, value?.companyId)
   const seesNone = noPricesFor(noPrices, { contactId: value?.contactId, emails: send?.fields.cc.split(/[;,\s]+/) })
   const mayRename = can.manage && value?.current.status === 'DRAFT'
-  const sendTo = (contactId: string) => {
+  const sendOpen = useRef(false)
+  sendOpen.current = send !== null
+  const reopenSend = () => {
     const typed = send?.fields
+    openSend()
+    if (typed) setSend((model) => (model ? { ...model, fields: typed } : model))
+  }
+  const sendTo = (contactId: string) => {
     void (enqueue(() => runWrite((current) => updateQuote(api, current, { contactId }), { key: 'terms.saved', tone: 'success' })) as Promise<boolean>).then((saved) => {
-      if (!saved) return
-      openSend()
-      if (typed) setSend((model) => (model ? { ...model, fields: typed } : model))
+      if (saved) reopenSend()
     })
   }
   // B-TH-257 (O-SAL-QUO-REC.band-F03): the accepted quote's order, made now from its accepted version (orders.manage). owr-s2-ov3
@@ -663,6 +690,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
         onComposerAdd,
         onComposerClear: () => setComposer((current) => ({ ...current, chosen: null, picked: [] })),
         onTermsSave: (patch) => enqueue(() => runWrite((current) => updateQuote(api, current, patch), { key: 'terms.saved', tone: 'success' })) as Promise<boolean>,
+        ...(mayWriteParty ? { onMissing: missing.open } : {}),
         onTermsDirty: setTermsDirty, // gh-s1-quote (D2): stable (a state setter)
         onDialog: setDialog,
         onCostWindow: (open) => {
@@ -747,6 +775,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
         <>
           {noOrder.window}
           {newProduct.window}
+          {missing.window}
           <DoItAnywayWindow open={sendAnyway !== null} onClose={() => setSendAnyway(null)} warnings={sendAnyway ?? []} act={{ words: t('send.anyway'), run: (override) => doSend(override), busy: send?.sending === true }} />
           <DoItAnywayWindow open={lineAnyway !== null} onClose={() => setLineAnyway(null)} warnings={lineAnyway?.warnings ?? []} act={{ words: t('lines.anyway'), run: (override) => void lineAnyway?.run(override) }} />
           <DoItAnywayWindow open={makeAnyway !== null} onClose={() => setMakeAnyway(null)} warnings={makeAnyway ?? []} act={{ words: t('record.makeOrder'), run: (override) => makeOrder(override), busy }} instead={{ code: 'PO_NUMBER_REQUIRED', label: t('record.theirNumber'), max: 100, run: (number, override) => makeOrder(override, number) }} />

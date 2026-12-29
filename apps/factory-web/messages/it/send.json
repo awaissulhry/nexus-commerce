@@ -28,6 +28,8 @@
   },
   "recipientCan": "Cosa può fare il destinatario",
   "checks": {
+    "first_one": "Prima di inviare manca una cosa",
+    "first_other": "Prima di inviare mancano {count} cose",
     "title": "Verifiche prima dell'invio",
     "loading": "Verifica in corso…",
     "state": {
@@ -74,7 +76,7 @@
       "settled": "Fatto"
     },
     "linkNote": "Il link è solo nella mail del destinatario: qui nessuno ne vede l'indirizzo.",
-      "noMailTitle": "Segnato come inviato — nessuna e-mail è partita",
+    "noMailTitle": "Segnato come inviato — nessuna e-mail è partita",
     "newLink": "Invia un nuovo link"
   },
   "outside": {

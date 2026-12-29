@@ -21,7 +21,8 @@
     "DISCOUNT_LIMIT": "discount over the limit",
     "AMOUNT_LIMIT": "amount over the limit",
     "SPECIAL_ITEM": "a line without a price",
-    "COST_UNKNOWN": "the cost is not written yet"
+    "COST_UNKNOWN": "the cost is not written yet",
+    "OWN_COST": "the cost was written by hand by the person who sends the quote"
   },
   "ruleName": {
     "MARGIN_FLOOR": "Margin against the floor",
@@ -50,7 +51,7 @@
     "VALIDITY_PAST": "The validity date has passed: set a new one.",
     "NO_BILL_TO": "Choose the invoice address.",
     "NO_SHIP_TO": "Choose the delivery address.",
-    "NO_CONTACT_EMAIL": "The contact has no email: the quote and its link go by email.",
+    "NO_CONTACT_EMAIL": "The e-mail of the person who receives the quote is missing: the link to answer is made for them.",
     "NO_PROMISE_DATE": "A consumer must see the delivery date: set it (Codice del Consumo art. 49).",
     "ACCOUNT_ON_HOLD": "The customer's account is on hold: the quote may go on, new orders wait until the hold is released."
   },
@@ -70,7 +71,7 @@
     "VALIDITY_PAST": "The validity date has passed: set a new one.",
     "NO_BILL_TO": "Choose the invoice address.",
     "NO_SHIP_TO": "Choose the delivery address.",
-    "NO_CONTACT_EMAIL": "The contact has no email: the quote and its link go by email.",
+    "NO_CONTACT_EMAIL": "The e-mail of the person who receives the quote is missing: the link to answer is made for them.",
     "READS_NO_PRICES": "This contact’s login shows no prices: the quote has prices. Choose another contact.",
     "NO_PROMISE_DATE": "A consumer must see the delivery date: set it (Codice del Consumo art. 49).",
     "ACCOUNT_ON_HOLD": "The customer's account is on hold: new orders wait until it is released; running orders ship.",
@@ -403,7 +404,8 @@
     "anyway": "Add it to the product and go on",
     "costWrite": "Write what it costs…",
     "costByHand": "by hand",
-    "costByHandChange": "by hand · change…"
+    "costByHandChange": "by hand · change…",
+    "costRoughChange": "rough standard · change…"
   },
   "summary": {
     "label": "The deal at a glance",
@@ -584,7 +586,8 @@
       "unknown": "not known yet (a cost is missing)",
       "marginNumbers": "Margin {pct}, floor {floor}.",
       "discountLimit": "Limit {limit}.",
-      "lines": "On lines {lines}."
+      "lines": "On lines {lines}.",
+      "ownCost": "the cost was written by hand by the person who sends the quote: another person looks first"
     },
     "who": "Who decides: an approver (Finance or the Owner); a margin request goes to an approver who sees margins. The person who asked never decides.",
     "requests": {
@@ -734,7 +737,8 @@
       "title_one": "What {products} costs is not written yet",
       "title_other": "What these products cost is not written yet: {products}",
       "write": "So the margin is not known. Write one number, an estimate is enough: when the margin is enough, the quote goes out without an approval.",
-      "other": "So the margin is not known. Who sets the costs can write it in this quote; then no approval is needed when the margin is enough."
+      "other": "So the margin is not known. Who sets the costs can write it in this quote; then no approval is needed when the margin is enough.",
+      "writeSeen": "So the margin is not known. Write a figure, an estimate is enough: who approves then sees the margin. You write the cost yourself, so another person looks before it goes."
     }
   },
   "notice": {
@@ -994,7 +998,7 @@
     "titleOf": "What does {product} cost to make?",
     "body": "For this quote only: the product stays as it is. An estimate is enough.",
     "field": "Cost of one piece",
-    "hint": "Leather, other materials and work together.",
+    "hint": "Leather, other materials and work together, with the options chosen.",
     "placeholder": "for example 280",
     "margin": "At {price} a piece the margin is {pct}.",
     "over": "The company asks for at least {floor}: it is enough.",
@@ -1005,6 +1009,14 @@
     "held": {
       "number": "Write a number above 0, for example 280 or 279.50.",
       "none": "Write what one piece costs."
-    }
+    },
+    "overSeen": "The company asks for at least {floor}: that is enough. You write the cost yourself, so another person looks before it goes."
+  },
+  "missing": {
+    "address": "New address…",
+    "person": "New contact…",
+    "email": "Add the e-mail…",
+    "saveFirst": "Save or discard what you changed here first.",
+    "failed": "The customer’s record does not open now: try again."
   }
 }

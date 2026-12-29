@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
-import { Input, RadioCard, Select, Toggle } from '@nexus/ui/primitives'
+import { Plus } from 'lucide-react'
+import { Button, Input, RadioCard, Select, Toggle } from '@nexus/ui/primitives'
 import { DateField, EditModeBar } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
@@ -11,6 +12,7 @@ import type { PartyAddress, QuoteDetail } from '../../api'
 import { addressChoices, isEditable, money, percent, rebaseTerms, termsDraftOf, termsPatch, termsProblems, type TermsDraft } from '../../model'
 import type { QuoteRecordActions, QuoteRecordViewModel } from '../record-model'
 import type { QuoteDepthSlots } from '../lines-depth/slots'
+import { withoutEmail, type MissingAt } from '../missing/model'
 
 const addressLine = (address: PartyAddress) => [address.name, address.line1, `${address.postalCode} ${address.city}${address.province ? ` (${address.province})` : ''}`, address.country].filter(Boolean).join(', ')
 
@@ -53,6 +55,13 @@ export function TermsTab({ quote, model, actions, depth }: { quote: QuoteDetail;
   const libraryItems = model.library?.items ?? []
   const libraryChoices = current.paymentTermsId && !libraryItems.some((row) => row.id === current.paymentTermsId) ? [{ id: current.paymentTermsId, code: '', name: current.paymentTerms ?? '—' }, ...libraryItems] : libraryItems
   const chosenTerms = libraryItems.find((row) => row.id === draft.paymentTermsId) ?? null
+  // Typed terms are saved first: what is added goes on the quote as it stands, and is never laid over them.
+  const addMissing = (at: MissingAt, words: string) =>
+    actions?.onMissing ? (
+      <Button size="sm" variant="quiet" heldReason={count > 0 ? t('missing.saveFirst') : undefined} onClick={() => actions.onMissing?.(at)}>
+        <Plus size={14} aria-hidden /> {words}
+      </Button>
+    ) : null
   const save = () => {
     if (count === 0 || problemCount > 0 || saving) return
     setSaving(true)
@@ -73,43 +82,52 @@ export function TermsTab({ quote, model, actions, depth }: { quote: QuoteDetail;
         <h2 className="fw-quo-h2">{t('terms.party.title')}</h2>
         {editable ? (
           <div className="fw-quo-fields">
-            <Field label={t('terms.contact')} hint={t('terms.contactHint')}>
-              <Select value={draft.contactId} onChange={(event) => set('contactId', event.target.value)}>
-                <option value="">{t('terms.noContact')}</option>
-                {contacts.map((contact) => (
-                  <option key={contact.id} value={contact.id}>
-                    {contact.name}
-                    {contact.email ? ` · ${contact.email}` : ` · ${t('terms.noEmail')}`}
-                  </option>
-                ))}
-                {quote.contactId && !contacts.some((contact) => contact.id === quote.contactId) && <option value={quote.contactId}>{quote.contact?.name ?? quote.contactId}</option>}
-              </Select>
-            </Field>
+            <div className="fw-quo-add">
+              <Field label={t('terms.contact')} hint={t('terms.contactHint')}>
+                <Select value={draft.contactId} onChange={(event) => set('contactId', event.target.value)}>
+                  <option value="">{t('terms.noContact')}</option>
+                  {contacts.map((contact) => (
+                    <option key={contact.id} value={contact.id}>
+                      {contact.name}
+                      {contact.email ? ` · ${contact.email}` : ` · ${t('terms.noEmail')}`}
+                    </option>
+                  ))}
+                  {quote.contactId && !contacts.some((contact) => contact.id === quote.contactId) && <option value={quote.contactId}>{quote.contact?.name ?? quote.contactId}</option>}
+                </Select>
+              </Field>
+              {addMissing('contact', t(withoutEmail(contacts, quote.contactId) ? 'missing.email' : 'missing.person'))}
+            </div>
             <Field label={t('terms.customerRef')} hint={t('terms.customerRefHint')}>
               <Input value={draft.customerRef} onChange={(event) => set('customerRef', event.target.value)} maxLength={100} />
             </Field>
-            <Field label={t('terms.billTo')}>
-              <Select value={draft.billToAddressId} onChange={(event) => set('billToAddressId', event.target.value)}>
-                <option value="">{t('terms.noAddress')}</option>
-                {addressChoices(party, 'bill').map((address) => (
-                  <option key={address.id} value={address.id}>
-                    {addressLine(address)}
-                    {address.isDefaultBillTo ? ` · ${t('terms.default')}` : ''}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t('terms.shipTo')}>
-              <Select value={draft.shipToAddressId} onChange={(event) => set('shipToAddressId', event.target.value)}>
-                <option value="">{t('terms.noAddress')}</option>
-                {addressChoices(party, 'ship').map((address) => (
-                  <option key={address.id} value={address.id}>
-                    {addressLine(address)}
-                    {address.isDefaultShipTo ? ` · ${t('terms.default')}` : ''}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            <div className="fw-quo-add">
+              <Field label={t('terms.billTo')}>
+                <Select value={draft.billToAddressId} onChange={(event) => set('billToAddressId', event.target.value)}>
+                  <option value="">{t('terms.noAddress')}</option>
+                  {addressChoices(party, 'bill').map((address) => (
+                    <option key={address.id} value={address.id}>
+                      {addressLine(address)}
+                      {address.isDefaultBillTo ? ` · ${t('terms.default')}` : ''}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              {addMissing('bill', t('missing.address'))}
+            </div>
+            <div className="fw-quo-add">
+              <Field label={t('terms.shipTo')}>
+                <Select value={draft.shipToAddressId} onChange={(event) => set('shipToAddressId', event.target.value)}>
+                  <option value="">{t('terms.noAddress')}</option>
+                  {addressChoices(party, 'ship').map((address) => (
+                    <option key={address.id} value={address.id}>
+                      {addressLine(address)}
+                      {address.isDefaultShipTo ? ` · ${t('terms.default')}` : ''}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              {addMissing('ship', t('missing.address'))}
+            </div>
           </div>
         ) : (
           <KeyValue

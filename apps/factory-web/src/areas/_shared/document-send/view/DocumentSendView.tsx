@@ -88,6 +88,8 @@ function DocumentSend({ open, model, actions, extra, parts }: { open: boolean; m
     if (!held) actions?.onSend?.()
   }
   const place = { locale, timeZone: model.timeZone }
+  // What stops it stands above everything else: under the fold it left a grey button and no reason.
+  const stops = model.checks.status === 'ready' ? model.checks.items.filter((item) => item.state === 'blocks') : []
 
   return (
     <Modal
@@ -129,6 +131,14 @@ function DocumentSend({ open, model, actions, extra, parts }: { open: boolean; m
             <Result model={model} actions={actions} />
           ) : (
             <>
+              {stops.length > 0 && (
+                <section className="fw-send-section fw-send-stops" aria-labelledby="fw-send-stops">
+                  <h3 id="fw-send-stops" className="fw-send-h">
+                    {t('checks.first', { count: stops.length })}
+                  </h3>
+                  <Checks items={stops} />
+                </section>
+              )}
               <section className="fw-send-section" aria-label={t('to.label')}>
                 <KeyValue
                   dense
@@ -197,22 +207,7 @@ function DocumentSend({ open, model, actions, extra, parts }: { open: boolean; m
                 ) : model.checks.status === 'error' ? (
                   <Banner tone="danger" title={model.checks.problem} action={<Button size="sm" onClick={() => actions?.onRetryChecks?.()}>{t('retry')}</Button>} />
                 ) : (
-                  <ul className="fw-send-checks">
-                    {orderedChecks(model.checks.items).map((item) => (
-                      <li key={item.id} className={`fw-send-check is-${item.state}`}>
-                        {CHECK_ICON[item.state]}
-                        <span className="fw-send-check-text">
-                          <span className="fw-docsend-sr">{t(`checks.state.${item.state}`)}: </span>
-                          {item.label}
-                        </span>
-                        {item.fix && item.state !== 'passes' && (
-                          <a className="fw-send-fix" href={item.fix.href}>
-                            {item.fix.label}
-                          </a>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+                  <Checks items={orderedChecks(model.checks.items).filter((item) => item.state !== 'blocks')} />
                 )}
               </section>
 
@@ -259,6 +254,40 @@ function DocumentSend({ open, model, actions, extra, parts }: { open: boolean; m
         </div>
       </div>
     </Modal>
+  )
+}
+
+/** One line per check, each with the way to fix it: a link to its place, or a press that opens a window here. */
+function Checks({ items }: { items: readonly SendCheckItem[] }) {
+  const t = useT('send')
+  return (
+    <ul className="fw-send-checks">
+      {items.map((item) => (
+        <li key={item.id} className={`fw-send-check is-${item.state}`}>
+          {CHECK_ICON[item.state]}
+          <span className="fw-send-check-text">
+            <span className="fw-docsend-sr">{t(`checks.state.${item.state}`)}: </span>
+            {item.label}
+          </span>
+          {item.fix && item.state !== 'passes' && <Fix fix={item.fix} />}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Fix({ fix }: { fix: NonNullable<SendCheckItem['fix']> }) {
+  if ('onFix' in fix) {
+    return (
+      <Button size="sm" onClick={fix.onFix}>
+        {fix.label}
+      </Button>
+    )
+  }
+  return (
+    <a className="fw-send-fix" href={fix.href}>
+      {fix.label}
+    </a>
   )
 }
 

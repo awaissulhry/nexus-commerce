@@ -21,7 +21,8 @@
     "DISCOUNT_LIMIT": "sconto oltre il limite",
     "AMOUNT_LIMIT": "importo oltre il limite",
     "SPECIAL_ITEM": "una riga senza prezzo",
-    "COST_UNKNOWN": "il costo non è ancora scritto"
+    "COST_UNKNOWN": "il costo non è ancora scritto",
+    "OWN_COST": "il costo è scritto a mano da chi manda l’offerta"
   },
   "ruleName": {
     "MARGIN_FLOOR": "Margine rispetto alla soglia",
@@ -50,7 +51,7 @@
     "VALIDITY_PAST": "La data di validità è passata: impostane una nuova.",
     "NO_BILL_TO": "Scegli l'indirizzo di fatturazione.",
     "NO_SHIP_TO": "Scegli l'indirizzo di consegna.",
-    "NO_CONTACT_EMAIL": "Il contatto non ha un'email: l'offerta e il suo link partono per email.",
+    "NO_CONTACT_EMAIL": "Manca l’e-mail di chi riceve l’offerta: il link per rispondere è fatto per quella persona.",
     "NO_PROMISE_DATE": "Un consumatore deve vedere la data di consegna: impostala (Codice del Consumo art. 49).",
     "ACCOUNT_ON_HOLD": "Il conto del cliente è bloccato: l'offerta può proseguire, i nuovi ordini attendono lo sblocco."
   },
@@ -70,7 +71,7 @@
     "VALIDITY_PAST": "La data di validità è passata: impostane una nuova.",
     "NO_BILL_TO": "Scegli l'indirizzo di fatturazione.",
     "NO_SHIP_TO": "Scegli l'indirizzo di consegna.",
-    "NO_CONTACT_EMAIL": "Il contatto non ha un'email: l'offerta e il suo link partono per email.",
+    "NO_CONTACT_EMAIL": "Manca l’e-mail di chi riceve l’offerta: il link per rispondere è fatto per quella persona.",
     "READS_NO_PRICES": "L’accesso di questo contatto non mostra i prezzi: l’offerta ha i prezzi. Scegli un altro contatto.",
     "NO_PROMISE_DATE": "Un consumatore deve vedere la data di consegna: impostala (Codice del Consumo art. 49).",
     "ACCOUNT_ON_HOLD": "Il conto del cliente è bloccato: i nuovi ordini attendono lo sblocco; gli ordini in corso si spediscono.",
@@ -403,7 +404,8 @@
     "anyway": "Aggiungilo al prodotto e continua",
     "costWrite": "Scrivi quanto costa…",
     "costByHand": "a mano",
-    "costByHandChange": "a mano · cambia…"
+    "costByHandChange": "a mano · cambia…",
+    "costRoughChange": "standard indicativo · cambia…"
   },
   "summary": {
     "label": "L'affare in sintesi",
@@ -584,7 +586,8 @@
       "unknown": "non ancora noto (manca un costo)",
       "marginNumbers": "Margine {pct}, soglia {floor}.",
       "discountLimit": "Limite {limit}.",
-      "lines": "Sulle righe {lines}."
+      "lines": "Sulle righe {lines}.",
+      "ownCost": "il costo è scritto a mano da chi manda l’offerta: prima la guarda un’altra persona"
     },
     "who": "Chi decide: un approvatore (Amministrazione o Titolare); una richiesta sul margine va a un approvatore che vede i margini. Chi ha chiesto non decide mai.",
     "requests": {
@@ -734,7 +737,8 @@
       "title_one": "Non è ancora scritto quanto costa {products}",
       "title_other": "Non è ancora scritto quanto costano: {products}",
       "write": "Così il margine non è noto. Scrivi una cifra, basta una stima: se il margine è sufficiente, l’offerta parte senza approvazione.",
-      "other": "Così il margine non è noto. Chi fissa i costi può scriverlo in questa offerta: se il margine è sufficiente, non serve approvazione."
+      "other": "Così il margine non è noto. Chi fissa i costi può scriverlo in questa offerta: se il margine è sufficiente, non serve approvazione.",
+      "writeSeen": "Così il margine non è noto. Scrivi una cifra, basta una stima: chi approva vede il margine. Il costo lo scrivi tu, quindi prima dell’invio la guarda un’altra persona."
     }
   },
   "notice": {
@@ -994,7 +998,7 @@
     "titleOf": "Quanto costa fare {product}?",
     "body": "Vale solo per questa offerta: il prodotto resta com’è. Basta una stima.",
     "field": "Costo di un pezzo",
-    "hint": "Pelle, altri materiali e lavoro insieme.",
+    "hint": "Pelle, altri materiali e lavoro insieme, con le opzioni scelte.",
     "placeholder": "per esempio 280",
     "margin": "A {price} al pezzo il margine è {pct}.",
     "over": "L’azienda chiede almeno il {floor}: basta.",
@@ -1005,6 +1009,14 @@
     "held": {
       "number": "Scrivi una cifra sopra 0, per esempio 280 o 279,50.",
       "none": "Scrivi quanto costa un pezzo."
-    }
+    },
+    "overSeen": "L’azienda chiede almeno il {floor}: basta. Il costo lo scrivi tu, quindi prima dell’invio la guarda un’altra persona."
+  },
+  "missing": {
+    "address": "Nuovo indirizzo…",
+    "person": "Nuovo contatto…",
+    "email": "Aggiungi l’e-mail…",
+    "saveFirst": "Prima salva o annulla ciò che hai cambiato qui.",
+    "failed": "La scheda del cliente non si apre ora: riprova."
   }
 }

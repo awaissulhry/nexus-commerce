@@ -1,3 +1,4 @@
+import type { MissingAt } from './missing/model'
 import type { ReactNode } from 'react'
 import type { PdfInput } from '@nexus/ui/components/PdfViewer/index'
 import type { DocumentSendModel } from '../../../_shared/document-send/model'
@@ -118,6 +119,8 @@ export interface QuoteRecordActions extends DuplicateActions {
   onComposerAdd?: () => void
   onComposerClear?: () => void
   onTermsSave?: (patch: Record<string, unknown>) => Promise<boolean>
+  /** What the customer does not have yet is added over the quote (an address, a person's e-mail); absent: no right to write their record. */
+  onMissing?: (at: MissingAt) => void
   /** gh-s1-quote (D2): Terms holds typed, unsaved changes (or none now) — the page counts them as unsaved work. Must be stable. */
   onTermsDirty?: (dirty: boolean) => void
   onDialog?: (dialog: QuoteDialog | null) => void
