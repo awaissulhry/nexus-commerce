@@ -736,3 +736,46 @@ it('the worker’s first look at a move without a price leaves it without a valu
   await worker(pressed.order.id)
   expect((await valuesOf({ lot: goods.lots[0]! })).map((entry) => entry.value)).toEqual([2_800])
 })
+
+describe('the first delivery of a new factory', () => {
+  /** Buys, sends orders and sees costs; may not pass a supplier's standing. */
+  const buyer = ['purchasing.view', 'purchasing.manage', 'purchasing.send', 'money.cost'] as Permission[]
+  const party = async (status: string, standing: string | null) => admin(`UPDATE "Party" SET status = $2::"PartyStatus", "supplierStatus" = $3::"SupplierStatus" WHERE id = $1`, [supplier, status, standing])
+
+  beforeAll(async () => {
+    SESSIONS.buyer = () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: buyer, ...all }] })
+    await admin(`UPDATE "Site" SET address = NULL WHERE id = $1`, [site])
+  })
+
+  it('its supplier was written down at the door and nobody approved it, its plant has no address: the price is written all the same', async () => {
+    await party('PROSPECT', null)
+    const goods = await came([{ itemId: lining, colourId: grey, quantity: '6', uom: 'M', lot: true }])
+    const seen = await windowOf(`receiptId=${goods.receipt}`, 200, 'buyer')
+    // No warning either: nobody holds this supplier back.
+    expect(seen.standing).toBeNull()
+    const body = { receiptId: goods.receipt, version: seen.receipt.version, lines: [{ id: seen.lines[0].id, unitPrice: '3' }] }
+    const pressed = await call('POST', '/purchasing/price-after', body, 201, 'buyer')
+    expect(await worker(pressed.order.id)).toBe('SENT')
+    expect(await orderOf(pressed.order.id)).toMatchObject({ status: 'RECEIVED', net: 1_800 })
+    expect((await valuesOf({ lot: goods.lots[0]! })).map((entry) => entry.value)).toEqual([1_800])
+    // The supplier is what it was: approving them is somebody's own press.
+    expect(await admin(`SELECT status::text AS status FROM "Party" WHERE id = $1`, [supplier])).toEqual([{ status: 'PROSPECT' }])
+  })
+
+  it('an order for goods that still come asks both, in the language of the reader; a supplier that somebody blocked is passed only by who may', async () => {
+    const asked = await call('POST', '/purchasing/orders', { companyId: company, siteId: site, partyId: supplier }, 201)
+    const line = await call('POST', `/purchasing/orders/${asked.order.id}/lines`, { version: asked.order.version, itemId: lining, itemColourId: grey, quantity: '5', uom: 'M', unitPrice: '2', needDate: addDays(businessDate(h.clock.now()), 9) }, 201)
+    const refused = (await call('POST', `/purchasing/orders/${asked.order.id}/go`, { version: line.order.version, how: 'PHONE' }, 409)).error
+    expect(refused.issues.map((issue: Json) => issue.path)).toEqual(expect.arrayContaining(['partyId', 'siteId']))
+    expect(refused.issues.find((issue: Json) => issue.path === 'siteId').words.it).toContain('Società e stabilimenti')
+
+    await party('BLOCKED', null)
+    const goods = await came([{ itemId: lining, colourId: grey, quantity: '2', uom: 'M', lot: true }])
+    const seen = await windowOf(`receiptId=${goods.receipt}`)
+    const body = { receiptId: goods.receipt, version: seen.receipt.version, lines: [{ id: seen.lines[0].id, unitPrice: '3' }] }
+    const stopped = (await call('POST', '/purchasing/price-after', body, 409, 'buyer')).error
+    expect(stopped.issues.map((issue: Json) => issue.path)).not.toContain('siteId')
+    expect((await call('POST', '/purchasing/price-after', body, 201)).order.status).toBe('DRAFT')
+    await party('ACTIVE', null)
+  })
+})

@@ -458,9 +458,9 @@
     "problem": {
       "lost": "It did not go: no connection. Try again.",
       "forbidden": "You may not write this price. Ask a colleague who sends orders.",
+      "why": "{why}",
       "noApprover": "A rule wants a second person to say yes, and it names only you. Ask somebody else to write it.",
-      "letterhead": "Your company’s own data is not complete: open Settings › Company.",
-      "supplier": "This supplier cannot get an order: open the supplier first.",
+      "letterhead": "Your company’s own data is not complete: write it under Admin › Companies & sites.",
       "changed": "Somebody changed it just now. Close this and open it again.",
       "other": "It did not go. Try again.",
       "claim": "That claim waits for no goods like these any more. Close this and open it again."

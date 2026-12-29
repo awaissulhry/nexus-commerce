@@ -64,7 +64,7 @@ export function PriceAfterWindow({ model, onType, onUnpaid, onPress, onRetry, on
             onPress()
           }}
         >
-          {model.problem ? <Banner tone="danger" title={t(`price.problem.${model.problem}`)} /> : null}
+          {model.problem ? <Banner tone="danger" title={t(model.problem.key, model.problem.params)} /> : null}
           {facts.standing ? <Banner tone="warning" title={t('price.standing', { supplier: facts.supplier.name })} /> : null}
           {facts.lines.length === 0 ? <Banner tone="info" title={t('price.nothing')} /> : null}
           <div className="fw-bn-box">

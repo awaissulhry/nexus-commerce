@@ -34,7 +34,16 @@ describe('a price typed for goods that are here', () => {
   })
   it('says in small words why it did not go', () => {
     const refused = (kind: 'conflict' | 'forbidden', path?: string) => new ApiError(kind, 409, kind, 'words of the server', null, path ? [{ path, message: 'x' }] : [])
-    expect([priceRefusal(new Error('net')), priceRefusal(refused('conflict')), priceRefusal(refused('conflict', 'refusal/NO_APPROVER')), priceRefusal(refused('forbidden'))]).toEqual(['lost', 'changed', 'noApprover', 'forbidden'])
+    const keyOf = (error: unknown) => priceRefusal(error, 'it').key.replace('price.problem.', '')
+    expect([new Error('net'), refused('conflict'), refused('conflict', 'refusal/NO_APPROVER'), refused('conflict', 'companyId'), refused('forbidden')].map(keyOf)).toEqual(['lost', 'changed', 'noApprover', 'letterhead', 'forbidden'])
+  })
+  it('never says that somebody changed it when the server names a reason: the reason, in the language of the reader', () => {
+    const words = { en: 'Seed Hides is blocked.', it: 'Seed Hides è bloccato.' }
+    const refused = new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'partyId', message: words.en, words }, { path: 'lines/10', message: 'Only in English.' }])
+    expect(priceRefusal(refused, 'it')).toEqual({ key: 'price.problem.why', params: { why: 'Seed Hides è bloccato. Only in English.' } })
+    expect(priceRefusal(refused, 'en')).toEqual({ key: 'price.problem.why', params: { why: 'Seed Hides is blocked. Only in English.' } })
+    const html = render(createElement(PriceAfterWindow, { model: { of: { receiptId: 'gr-7' }, facts: priceFacts(), failed: false, typed: {}, unpaid: {}, busy: false, problem: priceRefusal(refused, 'en') }, onType: nothing, onUnpaid: nothing, onPress: nothing, onRetry: nothing, onClose: nothing }))
+    expect(html).toContain('Seed Hides is blocked.')
   })
 })
 
