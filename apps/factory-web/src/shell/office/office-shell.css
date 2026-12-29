@@ -554,7 +554,7 @@
   }
 
   .fw-topbar .fw-switcher-name {
-    max-width: 16ch;
+    max-width: min(16ch, 17vw);
   }
 
   .fw-topbar-utility {
