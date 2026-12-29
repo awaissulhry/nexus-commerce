@@ -144,7 +144,7 @@ function StartDialog({ view, model, held, actions, onClose }: DialogProps) {
             <Select value={copyId} onChange={(event) => setCopy(event.target.value)}>
               {view.archived.map((spec) => (
                 <option key={spec.id} value={spec.id}>
-                  {t('spec.start.archivedSpec', { base: spec.baseSize, date: spec.createdAt.slice(0, 10) })}
+                  {t('spec.start.archivedSpec', { base: sized(spec.baseSize), date: spec.createdAt.slice(0, 10) })}
                 </option>
               ))}
             </Select>
@@ -214,7 +214,7 @@ function AddDialog({ view, model, held, actions, onClose }: DialogProps) {
   return (
     <Modal open onClose={onClose} size="lg" title={t('spec.addDialog.title')} footer={<Footer onClose={onClose} label={t('spec.addDialog.go', { count })} held={addHeld} onGo={go} />}>
       <div className="fw-spc-dialog" onKeyDown={onCmdEnter(go)}>
-        <p className="fw-spc-sub">{t('spec.addDialog.intro', { base: spec.baseSize })}</p>
+        <p className="fw-spc-sub">{t('spec.addDialog.intro', { base: sized(spec.baseSize) })}</p>
         <Refused model={model} />
         {model.library === null ? (
           <p className="fw-spc-sub" role="status">
@@ -233,8 +233,8 @@ function AddDialog({ view, model, held, actions, onClose }: DialogProps) {
                   <Input
                     size="sm"
                     inputMode="decimal"
-                    aria-label={t('spec.addDialog.value', { code: point.code, base: spec.baseSize })}
-                    placeholder={t('spec.addDialog.valuePlaceholder', { base: spec.baseSize, unit: unitShort(point.uom, locale) })}
+                    aria-label={t('spec.addDialog.value', { code: point.code, base: sized(spec.baseSize) })}
+                    placeholder={t('spec.addDialog.valuePlaceholder', { base: sized(spec.baseSize), unit: unitShort(point.uom, locale) })}
                     value={line.value}
                     onChange={(event) => set(point.id, { value: event.target.value, picked: true })}
                   />
@@ -268,7 +268,7 @@ function GradeDialog({ view, model, held, actions, onClose }: DialogProps) {
   return (
     <Modal open onClose={onClose} size="lg" title={t('spec.grade.title')} footer={<Footer onClose={onClose} label={t('spec.grade.go', { count: lines?.written.length ?? 0 })} held={applyHeld ? t(applyHeld) : null} onGo={go} />}>
       <div className="fw-spc-dialog" onKeyDown={onCmdEnter(go)}>
-        <p className="fw-spc-sub">{t('spec.grade.intro', { base: view.spec?.baseSize ?? '—' })}</p>
+        <p className="fw-spc-sub">{t('spec.grade.intro', { base: sized(view.spec?.baseSize) ?? '—' })}</p>
         <Refused model={model} />
         <Field label={t('spec.field.rule')} hint={t('spec.grade.ruleHint')}>
           <Select value={ruleId} onChange={(event) => actions?.onGrade?.(event.target.value, keep)}>
@@ -305,7 +305,7 @@ function GradeDialog({ view, model, held, actions, onClose }: DialogProps) {
               ...(lines!.notReached.length > 0 ? [t('spec.grade.notReached', { count: lines!.notReached.length, cells: lines!.notReached.slice(0, 6).map((cell) => `${cell.code} ${sized(cell.size)}`).join(', ') })] : []),
               ...(lines!.outOfRange.length > 0 ? [t('spec.grade.outOfRange', { count: lines!.outOfRange.length, cells: lines!.outOfRange.slice(0, 6).map((cell) => `${cell.code} ${sized(cell.size)}`).join(', ') })] : []),
               ...(value!.notInRule.length > 0 ? [t('spec.grade.notInRule', { codes: value!.notInRule.map((point) => point.code).join(', ') })] : []),
-              ...(value!.noBase.length > 0 ? [t('spec.grade.noBase', { codes: value!.noBase.map((point) => point.code).join(', '), base: value!.baseSize })] : []),
+              ...(value!.noBase.length > 0 ? [t('spec.grade.noBase', { codes: value!.noBase.map((point) => point.code).join(', '), base: sized(value!.baseSize) })] : []),
             ]}
             ack={ack}
             onAckChange={setAck}

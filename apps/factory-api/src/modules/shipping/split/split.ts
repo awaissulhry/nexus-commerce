@@ -88,7 +88,7 @@ async function readLines(db: Reader, shipmentId: string): Promise<LineFacts[]> {
     size: line.size,
     packed: packedBy.get(line.id) ?? 0,
     serials: serialsBy.get(line.id) ?? 0,
-    label: `${sizeShown(line.workOrderSize.workOrder.style.code)} ${sizeShown(line.workOrderSize.colourway.code)} ${sizeShown(line.size)} (${line.workOrderSize.workOrder.number})`,
+    label: `${line.workOrderSize.workOrder.style.code} ${line.workOrderSize.colourway.code} ${sizeShown(line.size)} (${line.workOrderSize.workOrder.number})`,
   }))
 }
 

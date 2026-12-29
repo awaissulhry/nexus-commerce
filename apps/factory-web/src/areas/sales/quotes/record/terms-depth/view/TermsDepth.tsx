@@ -235,7 +235,7 @@ export function DeliveryPart({ model, actions }: { model: TermsDepthModel; actio
                 <span key="l">
                   <strong>{line.seq}</strong> · {line.label}
                 </span>,
-                line.deliveries.length === 0 ? <span key="d" className="fw-quo-hint">{t('table.atPromise')}</span> : sized(deliveriesInOrder(line).map((delivery) => `${day(delivery.deliveryDate)} · ${line.kind === 'SIZE_GRID' ? sizesText(delivery.sizes ?? {}) : delivery.quantity}`).join(' — ')),
+                line.deliveries.length === 0 ? <span key="d" className="fw-quo-hint">{t('table.atPromise')}</span> : deliveriesInOrder(line).map((delivery) => `${day(delivery.deliveryDate)} · ${line.kind === 'SIZE_GRID' ? sized(sizesText(delivery.sizes ?? {})) : delivery.quantity}`).join(' — '),
                 line.deliveries.length === 0 ? '—' : Object.keys(line.atPromiseDate).length === 0 ? t('terms.restNone') : sizesText(line.atPromiseDate),
                 <Link key="e" className="fw-quo-hint" href={`${model.lineBase}${encodeURIComponent(line.lineId)}`}>
                   {t('terms.openLine')}

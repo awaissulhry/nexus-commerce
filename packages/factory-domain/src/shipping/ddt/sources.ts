@@ -275,7 +275,7 @@ export function garmentDescription(
   const words = WORDS[language]
   const roman = garment.ppe ? (PPE_ROMAN[garment.ppe.category] ?? null) : null
   const ppe = roman ? [words.ppe(roman), ...(filled(garment.ppe?.standard) ? [garment.ppe!.standard!.trim()] : []), ...(filled(garment.ppe?.class) ? [`${words.class} ${garment.ppe!.class!.trim()}`] : [])].join(', ') : null
-  const head = [filled(garment.styleName) ? garment.styleName.trim() : words.garment, ...(filled(garment.colourway) ? [garment.colourway.trim()] : []), ...(filled(garment.size) ? [`${sizeShown(words.size)} ${garment.size.trim()}`] : [])].join(', ')
+  const head = [filled(garment.styleName) ? garment.styleName.trim() : words.garment, ...(filled(garment.colourway) ? [garment.colourway.trim()] : []), ...(filled(garment.size) ? [`${words.size} ${sizeShown(garment.size.trim(), language)}`] : [])].join(', ')
   return [
     `${head}${ppe ? ` (${ppe})` : ''}`,
     ...(filled(garment.batchNumber) ? [`${words.batch} ${garment.batchNumber.trim()}`] : []),

@@ -166,7 +166,7 @@ export function NewWorkOrderDialog({ model, can, actions }: { model: NewWorkOrde
                       <span>{t('new.line', { seq: line.seq, colourway: line.colourwayCode, style: line.styleCode })}</span>
                       <span className="fw-pr-cell-sub">
                         {/* B-W2b-368: a made-to-measure unit is one piece of its base size, on its own work order. */}
-                        {reason ?? (line.madeToMeasure ? t('new.mtmUnit', { size: line.sizes[0]?.size ?? '—' }) : sized([...sizesOfLine(line).filter((size) => size.open > 0).map((size) => t('new.sizeOpen', { size: size.size, open: size.open })), ...(toFollow ? [toFollow] : [])].join(' · ')))}
+                        {reason ?? (line.madeToMeasure ? t('new.mtmUnit', { size: line.sizes[0]?.size ?? '—' }) : [...sizesOfLine(line).filter((size) => size.open > 0).map((size) => t('new.sizeOpen', { size: size.size, open: size.open })), ...(toFollow ? [toFollow] : [])].join(' · '))}
                       </span>
                     </span>
                   }

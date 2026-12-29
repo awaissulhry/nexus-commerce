@@ -39,8 +39,25 @@ it('without the list at hand: the code the list would keep; what is no pair stay
 })
 
 it('a scan and a search find a size by both words', () => {
-  expect(skusMeant('SOCK-BLK-39-42')).toEqual(['SOCK-BLK-39-42', 'SOCK-BLK-39_42'])
-  expect(skusMeant('TEE-RED-S/M')).toEqual(['TEE-RED-S/M', 'TEE-RED-S_M'])
-  expect(skusMeant('JKT-100-BLK-52')).toEqual(['JKT-100-BLK-52'])
+  expect(skusMeant('SOCK-BLK-39-42')).toEqual(['SOCK-BLK-39_42'])
+  expect(skusMeant('TEE-RED-S/M')).toEqual(['TEE-RED-S_M'])
+  expect(skusMeant('PNT-BLK-W32 L34')).toEqual(['PNT-BLK-W32_L34'])
+  expect(skusMeant('CAP-BLK-55-56 cm')).toEqual(['CAP-BLK-55_56CM'])
+  expect(skusMeant('JKT-100-BLK-52')).toEqual([])
   expect([sizeSought('39-42'), sizeSought('52'), sizeSought('6-8 anni').includes('6_8Y'), sizeSought('SOCK-BLK-39-42').includes('SOCK-BLK-39_42')]).toEqual([['39-42', '39_42'], ['52'], true, true])
+})
+
+describe('words that are not plainly one size are nobody\'s guess', () => {
+  const RANGE = ['S', 'M', 'L', 'XL', '39', '42', '44', '48', '39_42', 'S_M', '5_2', '48L', '52_54', 'W32_L34']
+  it.each(['XL+', 'M?', '44 *', '> 44', '39, 42', '39 + 42', '39; 42', 'S, M', 'S + M', '48, L', 'XL +', '39 42', 'S M', '39-42-44', 'M (L)', '5, 2', '~44', 'XL!'])('%s', (words) => {
+    expect([sizeRead(words, RANGE), sizeKept(words)]).toEqual([null, words])
+  })
+  it('a blank is a pair only where neither end is a size of the list', () => {
+    expect([sizeRead('39 42', ['39_42', '43_46']), sizeRead('39 42', ['39_42', '39']), sizeKept('39 42'), sizeKept('5 2')]).toEqual(['39_42', null, '39 42', '5 2'])
+  })
+  it('one size stays one, however it is written', () => {
+    expect(['39-42', '39 – 42', '39/42', '39_42', 's/m', 'w32 l34', 'W32/L34'].map((words) => sizeRead(words, RANGE))).toEqual(['39_42', '39_42', '39_42', '39_42', 'S_M', 'W32_L34', 'W32_L34'])
+    expect(['39-42', 'S/M', 'W32 L34', '6-8 anni', '55-56 cm', 'US 8', '38,5-40'].map(sizeKept)).toEqual(['39_42', 'S_M', 'W32_L34', '6_8Y', '55_56CM', 'US_8', '38.5_40'])
+    expect([sizeRead('38,5', ['38', '38.5', '38_5']), sizeRead('xl', RANGE)]).toEqual(['38.5', 'XL'])
+  })
 })

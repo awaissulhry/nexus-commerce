@@ -117,7 +117,7 @@ export async function shipmentTargets(db: Reader, shipmentId: string, on: { /** 
     seen.add(key)
     styles.set(styleId, [
       ...(styles.get(styleId) ?? []),
-      { key: line.id, label: `${sizeShown(line.workOrderSize.colourway.code)} ${sizeShown(line.size)}`, colourwayId: line.workOrderSize.colourwayId, colourwayCode: line.workOrderSize.colourway.code, size: line.size, madeToMeasure, measurementProfileId, destination, market, sellsThere: false },
+      { key: line.id, label: `${line.workOrderSize.colourway.code} ${sizeShown(line.size)}`, colourwayId: line.workOrderSize.colourwayId, colourwayCode: line.workOrderSize.colourway.code, size: line.size, madeToMeasure, measurementProfileId, destination, market, sellsThere: false },
     ])
   }
   return { number: shipment.number, companyId: shipment.companyId, siteId: shipment.siteId, styles }

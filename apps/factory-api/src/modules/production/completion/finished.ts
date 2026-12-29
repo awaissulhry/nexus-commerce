@@ -89,7 +89,7 @@ export async function reportFinished(caller: CommandCaller, workOrderId: string,
       const cell = cellOf.get(line.cellId)!
       const sku = facts.skus.get(skuKey(cell.colourwayId, cell.size))
       if (!sku) {
-        throw new ValidationError(`${cell.colourwayCode} ${cell.size} has no SKU: generate the style's SKU matrix (Product › Styles) first.`, [
+        throw new ValidationError(`${cell.colourwayCode} ${sizeShown(cell.size)} has no SKU: generate the style's SKU matrix (Product › Styles) first.`, [
           { path: `body/cells/${index}/cellId`, message: `Style ${facts.style.code} has no SKU for ${cell.colourwayCode} ${sizeShown(cell.size)}.` },
         ])
       }

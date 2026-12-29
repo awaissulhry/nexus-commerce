@@ -333,7 +333,7 @@ export function inspectionReport(input: ReportInput): QualityDocument {
           ],
           rows: input.measurements.map((entry) => [
             entry.pointCode,
-            entry.size || '-',
+            sizeShown(entry.size, input.language) || '-',
             String(entry.unit),
             `${decimalWords(entry.nominal)} ± ${decimalWords(entry.tolerance)} ${entry.uom.toLowerCase()}`,
             `${decimalWords(entry.measured)}${marks(entry.amended)}`,

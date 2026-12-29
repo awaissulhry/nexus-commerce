@@ -223,7 +223,7 @@ function Ready({ rule, open, nav, can, actions }: { rule: RuleView; open: OpenRu
             </Field>
           </div>
         </div>
-        {dropped > 0 && <Banner tone="warning" title={t('rules.dropped', { count: dropped, base: fields.baseSize })} />}
+        {dropped > 0 && <Banner tone="warning" title={t('rules.dropped', { count: dropped, base: sized(fields.baseSize) })} />}
         <h3 className="fw-szd-h3">{t('rules.grid.title')}</h3>
         <p className="fw-szd-sub">{t(fields.format === 'ABSOLUTE' ? 'rules.grid.introAbsolute' : 'rules.grid.introRelative')}</p>
         {rows.length === 0 ? (
@@ -294,7 +294,7 @@ function Ready({ rule, open, nav, can, actions }: { rule: RuleView; open: OpenRu
         {rows.length > 0 && (
           <section className="fw-szd-stack" aria-label={t('rules.grades.title')}>
             <h3 className="fw-szd-h3">{t('rules.grades.title')}</h3>
-            <p className="fw-szd-sub">{t('rules.grades.intro', { base: fields.baseSize })}</p>
+            <p className="fw-szd-sub">{t('rules.grades.intro', { base: sized(fields.baseSize) })}</p>
             <SummaryTable
               label={t('rules.grades.title')}
               stackOnPhone

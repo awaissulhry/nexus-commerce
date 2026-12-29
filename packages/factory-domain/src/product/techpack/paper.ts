@@ -522,8 +522,8 @@ function coverOf(view: TechPackView, meta: PaperMeta, w: Words, language: TechPa
     { label: w.f.season, value: orDash(style.season, w) },
     { label: w.f.productType, value: typeWordOf(style, w) },
     { label: w.f.brand, value: refText(style.brand, w) },
-    { label: w.f.sizes, value: style.sizes.map((size) => size.label).join(', ') || w.no },
-    { label: w.f.baseSize, value: orDash(style.baseSize, w) },
+    { label: w.f.sizes, value: style.sizes.map((size) => sizeShown(size.label, language)).join(', ') || w.no },
+    { label: w.f.baseSize, value: orDash(sizeShown(style.baseSize, language), w) },
     { label: w.f.revision, value: `${revision.revision} · ${w.status[revision.status] ?? revision.status}` },
     { label: w.f.released, value: revision.releasedAt ? formatDateTime(new Date(revision.releasedAt), meta.timeZone, language) : w.no },
     { label: w.f.effective, value: revision.effectiveFrom ? formatDate(revision.effectiveFrom, language) : w.no },
@@ -588,7 +588,7 @@ function bomOf(view: TechPackView, w: Words, language: TechPackLanguage): PaperB
     blocks.push(
       table(
         w.bySize,
-        [col(w.c.line, 280), ...sizes.map((size) => col(size.label, share, 'right'))],
+        [col(w.c.line, 280), ...sizes.map((size) => col(sizeShown(size.label, language), share, 'right'))],
         sized.map((line) => [`${line.seq} ${line.material.code} (${unitShort(line.uom, language)})`, ...sizes.map((size) => line.bySize.find((entry) => entry.size === size.code)?.qty ?? w.no)]),
         w.none,
       ),
@@ -633,15 +633,15 @@ function colourwaysOf(view: TechPackView, w: Words): PaperBlock[] {
   return blocks
 }
 
-function sizeSpecOf(view: TechPackView, w: Words): PaperBlock[] {
+function sizeSpecOf(view: TechPackView, w: Words, language: TechPackLanguage): PaperBlock[] {
   const spec = view.sizeSpec
   if (!spec) return [{ kind: 'notes', title: null, notes: [w.noSpec] }, ...missingNotes(w, [w.gaps.spec])]
   const share = Math.floor(640 / Math.max(1, spec.sizes.length))
   return [
-    { kind: 'notes', title: null, notes: [w.specWords(spec.points.length, spec.sizes.length, spec.baseSize, spec.missing, w.specStatus[spec.status] ?? spec.status)] },
+    { kind: 'notes', title: null, notes: [w.specWords(spec.points.length, spec.sizes.length, sizeShown(spec.baseSize, language), spec.missing, w.specStatus[spec.status] ?? spec.status)] },
     table(
       null,
-      [col(w.c.point, 140), col(w.f.name, 160), col(w.c.unitShort, 60), ...spec.sizes.map((size) => col(size, share, 'right'))],
+      [col(w.c.point, 140), col(w.f.name, 160), col(w.c.unitShort, 60), ...spec.sizes.map((size) => col(sizeShown(size, language), share, 'right'))],
       spec.points.map((point) => [point.code, point.name, point.unit, ...point.values.map((value) => (value ? value.words.replace(/\s*(cm|mm)$/i, '') : w.no))]),
       w.noSpec,
     ),
@@ -868,7 +868,7 @@ export function techPackPaper(source: TechPackView, meta: PaperMeta): TechPackPa
   if (shown('ARTWORK')) add('ARTWORK', artworkOf(view, w))
   if (shown('BOM')) add('BOM', bomOf(view, w, language))
   if (shown('COLOURWAYS')) add('COLOURWAYS', colourwaysOf(view, w))
-  if (shown('SIZE_SPEC')) add('SIZE_SPEC', sizeSpecOf(view, w))
+  if (shown('SIZE_SPEC')) add('SIZE_SPEC', sizeSpecOf(view, w, language))
   if (shown('CONSTRUCTION')) add('CONSTRUCTION', constructionOf(view, w))
   if (shown('PROTECTION')) add('PROTECTION', protectionOf(view, w, language))
   if (shown('LABELS')) add('LABELS', labelsOf(view, w, language))

@@ -431,7 +431,7 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
     const changes = reviewRowsOf(lines.rows, before, (input) => typedWordsOf(input, g)).map((entry): ReviewLine => {
       const row = lines.rows.find((candidate) => entry.id === candidate.id || entry.id.startsWith(`${candidate.id}:`) || (candidate.lineId !== null && entry.id === `${candidate.lineId}:${entry.cell}`))!
       const price = entry.cell === null && row.typed['price:factory'] ? typedIn(row, 'price:factory') : null
-      return { key: entry.id, what: lineWords(row, entry.name)!, field: entry.cell === null ? t('review.field.added') : columnWords(entry.cell), before: entry.before, after: entry.cell === null ? [entry.after, price].filter(Boolean).join(' · ') : typedIn(row, entry.cell) }
+      return { key: entry.id, what: lineWords(row, entry.name)!, field: entry.cell === null ? t('review.field.added') : columnWords(entry.cell), before: entry.before, after: entry.cell === null ? [entry.after, price].filter(Boolean).join(' · ') : entry.cell === 'size' ? sized(typedIn(row, entry.cell)) : typedIn(row, entry.cell) }
     })
     // What the tick keeps has a line of its own: it changes the customer's agreed prices, not only this order.
     const kept = keptPricesOf(lines.rows, lines.cells).flatMap(({ lineId, price }): ReviewLine[] => {

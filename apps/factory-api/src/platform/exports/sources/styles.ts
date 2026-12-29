@@ -9,6 +9,7 @@ import { readTerm } from '@nexus/factory-domain/views/filters/spec'
 import { releasableStyles } from '../../../modules/product/release/summary'
 import { listStyles } from '../../../modules/product/styles/styles'
 import { barTermWith, defineExportSource } from '../source'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Products (SCR-040, `/products/styles`): the export of the list as the screen shows it. The address is the list's own (apps/factory-web
@@ -73,9 +74,9 @@ export const styles = defineExportSource<Query, Row>({
     sizes: {
       value: (row, words) => {
         if (row.sizes.length === 0) return row.mtmAllowed ? words('mtm') : null
-        if (row.sizes.length === 1) return isOneSize(row.sizes[0]!) ? words('oneSize') : row.sizes[0]!
-        const range = `${row.sizes[0]}–${row.sizes[row.sizes.length - 1]}`
-        return row.baseSize ? with_(words('sizesBase'), { range, base: row.baseSize }) : range
+        if (row.sizes.length === 1) return isOneSize(row.sizes[0]!) ? words('oneSize') : sizeShown(row.sizes[0]!)
+        const range = `${sizeShown(row.sizes[0]!)}–${sizeShown(row.sizes[row.sizes.length - 1]!)}`
+        return row.baseSize ? with_(words('sizesBase'), { range, base: sizeShown(row.baseSize) }) : range
       },
     },
     protection: { value: (row, words) => (!row.protectionSaid ? words('protection.notSaid') : row.ppeCategory === 'NOT_PPE' ? null : row.ppeClass ? with_(words('protection.ce'), { class: row.ppeClass }) : words('protection.noClass')) },

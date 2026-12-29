@@ -126,10 +126,13 @@ export function messagesFor(locale: Locale | FloorLocale, namespaces: readonly s
 
 const PLACEHOLDER = /\{(\w+)\}/g
 
-/** A size in a sentence as the shop writes it ("39-42", never the code 39_42), whatever the sentence calls it: no page has to think of it. */
+/** The names a sentence has for a size. Only they are said as the shop writes a size: a lot, an order's number or an article may look like a pair too (24_118). */
+const A_SIZE = /^(?:size|sizes|baseSize)$/
+
+/** A size in a sentence as the shop writes it: "39-42", never the code 39_42. */
 const withSizes = (locale: Locale | FloorLocale, params: Params | undefined): Params | undefined => {
   if (!params || !Object.values(params).some((value) => typeof value === 'string' && value.includes('_'))) return params
-  return Object.fromEntries(Object.entries(params).map(([name, value]) => [name, typeof value === 'string' && rightOf(value) === null ? sizeShown(value, locale) : value]))
+  return Object.fromEntries(Object.entries(params).map(([name, value]) => [name, typeof value === 'string' && A_SIZE.test(name) ? sizeShown(value, locale) : value]))
 }
 
 /** `{name}` → its value. A placeholder with no value is left as it is, so a missing parameter shows. */

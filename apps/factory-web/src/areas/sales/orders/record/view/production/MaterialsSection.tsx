@@ -272,7 +272,7 @@ function FlowMaterialsRows({ order }: { order: Order }) {
           </span>
           <span className="fw-pt-flowmat-said">
             <b>{row.name}</b>
-            <small>{row.missing.length > 0 ? f('owr.mat.missingWhat', { what: row.missing.map((what) => f(`owr.mat.what.${what}`)).join(' · ') }) : sized([row.material, row.sizes].filter(Boolean).join(' · '))}</small>
+            <small>{row.missing.length > 0 ? f('owr.mat.missingWhat', { what: row.missing.map((what) => f(`owr.mat.what.${what}`)).join(' · ') }) : [row.material, sized(row.sizes)].filter(Boolean).join(' · ')}</small>
           </span>
           {row.material ? <span className="fw-lt-szb">{row.material}</span> : <Tag tone="warning">{f('owr.lines.notDecided')}</Tag>}
         </li>

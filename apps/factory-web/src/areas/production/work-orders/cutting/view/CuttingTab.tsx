@@ -223,7 +223,7 @@ function CutLogList({ log, model, actions }: { log: CutLog; model: WorkOrderReco
     return [
       { colId: 'when', headerName: t('cutting.col.when'), field: 'serverTime', minWidth: 160, flex: 1.1, cellRenderer: WhenCell },
       { colId: 'hide', headerName: t('cutting.col.hide'), field: 'hideCode', minWidth: 160, flex: 1.1, cellRenderer: HideCell },
-      { colId: 'cells', headerName: t('cutting.col.cells'), minWidth: 120, flex: 1, valueGetter: (params) => (params.data ? sized([...new Set(params.data.cells.map((cell) => `${cell.colourwayCode} ${cell.size}`))].join(', ')) : '') },
+      { colId: 'cells', headerName: t('cutting.col.cells'), minWidth: 120, flex: 1, valueGetter: (params) => (params.data ? [...new Set(params.data.cells.map((cell) => `${cell.colourwayCode} ${sized(cell.size)}`))].join(', ') : '') },
       { colId: 'pieces', headerName: t('cutting.col.pieces'), minWidth: 90, flex: 0.6, type: 'rightAligned', valueGetter: (params) => (params.data ? params.data.pieces.reduce((sum, piece) => sum + piece.pieces, 0) : 0) },
       { colId: 'area', headerName: t('cutting.col.area'), field: 'baseAreaUsed', minWidth: 100, flex: 0.7, type: 'rightAligned', valueFormatter: (params) => (params.data ? quantityText(params.data.baseAreaUsed, locale) : '') },
       { colId: 'remnant', headerName: t('cutting.col.remnant'), field: 'baseRemnantArea', minWidth: 100, flex: 0.7, type: 'rightAligned', valueFormatter: (params) => (params.data ? quantityText(params.data.baseRemnantArea, locale) : '') },

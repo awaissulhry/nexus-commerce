@@ -5,7 +5,6 @@ import { INTL_LOCALE, type Locale } from '../i18n/locales'
 import type { Translate } from '../i18n/messages'
 import type { Box, BoxAct, BoxDoor, Boxes, BoxProduct } from './api'
 import { pageTimeZone } from '../i18n/clock'
-import { sized } from '../size'
 
 /** The rules of the box page and the box lists without a screen. Words: `messages/<locale>/box-receipt.json`. */
 
@@ -39,7 +38,7 @@ export const productName = (product: Pick<BoxProduct, 'styleCode' | 'styleName' 
 /** The contents as lines, one for each order and product: "PO-78. JKT-02 Racing jacket, Black: S 5, M 5". */
 export function contentLines(box: Pick<Box, 'contents'>, t: Translate, locale: Locale): string[] {
   return box.contents.flatMap((order) =>
-    order.products.map((product) => `${order.order}. ${productName(product)}: ${sized(product.sizes.map((cell) => (cell.size === null ? t('pieces', { count: cell.quantity }) : `${sizeOnPaper(cell.size, locale)} ${cell.quantity}`)).join(', '))}`),
+    order.products.map((product) => `${order.order}. ${productName(product)}: ${product.sizes.map((cell) => (cell.size === null ? t('pieces', { count: cell.quantity }) : `${sizeOnPaper(cell.size, locale)} ${cell.quantity}`)).join(', ')}`),
   )
 }
 

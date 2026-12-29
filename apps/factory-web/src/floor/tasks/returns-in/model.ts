@@ -147,6 +147,6 @@ export const placeConfirmed = (place: { code: string } | null, code: string): bo
 
 /** The garment a line names, short: style code, colourway, size; else its description. */
 export function garmentOf(line: DockLine): string {
-  const parts = [line.style?.code, line.colourway?.code, line.size].filter((part): part is string => Boolean(part))
-  return parts.length > 0 ? sized(parts.join(' · ')) : (line.description ?? '')
+  const parts = [line.style?.code, line.colourway?.code, sized(line.size)].filter((part): part is string => Boolean(part))
+  return parts.length > 0 ? parts.join(' · ') : (line.description ?? '')
 }

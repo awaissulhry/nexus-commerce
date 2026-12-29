@@ -205,7 +205,7 @@ export async function shippedCells(tx: Reader, shipmentId: string): Promise<Ship
       styleId: workOrder.styleId,
       colourwayId: line.workOrderSize.colourwayId,
       size: line.size,
-      label: `${workOrder.number} ${sizeShown(line.workOrderSize.colourway.code)} ${sizeShown(line.size)}`,
+      label: `${workOrder.number} ${line.workOrderSize.colourway.code} ${sizeShown(line.size)}`,
       garments: line.quantity,
       lines: [{ lineId: line.id, garments: line.quantity }],
       repair: workOrder.kind === 'REPAIR',

@@ -1,6 +1,5 @@
 import ExcelJS from 'exceljs'
 import { cellText, csvText, instantText, type ExportCell, type ExportFormat, type ExportLocale } from '@nexus/factory-domain/views/exports'
-import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The file of an export (B-W2a-23; PLT-179): the same cells as CSV (factory-domain views/exports csvText: BOM, the
@@ -111,8 +110,6 @@ async function xlsxOf(sheet: ExportSheet): Promise<Uint8Array> {
   return new Uint8Array(await workbook.xlsx.writeBuffer())
 }
 
-/** A size in a list that somebody takes away reads as on the page ("39-42"). A SKU, a file's name and every other code stay as they are. */
-export async function writeExport(given: ExportSheet): Promise<Uint8Array> {
-  const sheet: ExportSheet = { ...given, rows: given.rows.map((row) => row.map((cell) => (typeof cell === 'string' ? sizeShown(cell, given.locale) : cell))) }
+export async function writeExport(sheet: ExportSheet): Promise<Uint8Array> {
   return sheet.format === 'CSV' ? csvOf(sheet) : xlsxOf(sheet)
 }

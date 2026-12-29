@@ -287,7 +287,7 @@ export function LabelsView({ model, onAction, onFrame, camera }: LabelsViewProps
                   {t('sizes.overLabelled', { count: picked.overLabelled, size: cell })}
                 </TaskLine>
               ) : null}
-              {picked && picked.labelled > 0 ? <p className="fw-floor-muted">{sized([t(order.tracking === 'SERIAL' ? 'sizes.labelledSerial' : 'sizes.labelled', { count: picked.labelled, size: cell }), picked.reprinted > 0 ? t('sizes.again', { count: picked.reprinted }) : null].filter(Boolean).join(' · '))}</p> : null}
+              {picked && picked.labelled > 0 ? <p className="fw-floor-muted">{[t(order.tracking === 'SERIAL' ? 'sizes.labelledSerial' : 'sizes.labelled', { count: picked.labelled, size: cell }), picked.reprinted > 0 ? t('sizes.again', { count: picked.reprinted }) : null].filter(Boolean).join(' · ')}</p> : null}
               {step.reconcile ? <ReconcilePanel model={step.reconcile} onLog={() => send({ type: 'spoil' })} /> : null}
               {needsPick ? null : <PrinterLine choice={step.printer} t={t} send={send} />}
               {!model.online ? <HeldLine text={t('held.offline')} /> : null}

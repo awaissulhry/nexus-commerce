@@ -42,6 +42,7 @@ import { snippetOf } from '@nexus/factory-domain/sales/orders/written-message' /
 import { portalSeenReader, rowNewsFor } from '../orders/seen' // s3-page (N15)
 import { leatherChoicesOf, linesInWork, toTellOf, type ToTell } from './to-tell'
 import { orderWaitsOf, portalWaitsReader, waitCountsView, waitsOfKind } from '../orders/waits' // s3-page (N14); next round B3: waitsOfKind
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The portal orders sheet's rows as ONE order (owb- order workflow, S1 po1.1; design § 5b, § 5zi C, § 5zj A; the S1 build's FIXED
@@ -373,7 +374,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           model: lineModelOf({ styleId: tenant.styles.has(line.styleId) ? line.styleId : null, styleBrandPartyId: tenant.styles.get(line.styleId)?.brandPartyId ?? null, styleWords: styleWords(line.styleId), description: line.description, garmentType: null }, partyId),
           product: productOf(line.styleId),
           material: tenant.leathers.get(line.id) ?? null, // owr-b-83 (F16, S5): the line's leather; none: not decided yet
-          sizes: sizesText(line.sizes) ?? line.baseSize,
+          sizes: sizeShown(sizesText(line.sizes) ?? line.baseSize),
           toTell: toTellOf({ id: line.id, styleId: line.styleId, material: tenant.leathers.get(line.id) ?? null, sizes: sizesText(line.sizes) ?? line.baseSize }, tenant.told),
           pieces: line.quantity,
           ownValues: valuesOf(columns, line.id),
@@ -398,7 +399,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           model: lineModelOf({ styleId: line.styleId && tenant.styles.has(line.styleId) ? line.styleId : null, styleBrandPartyId: line.styleId ? (tenant.styles.get(line.styleId)?.brandPartyId ?? null) : null, styleWords: styleWords(line.styleId), description: line.description, garmentType: line.garmentType }, partyId),
           product: productOf(line.styleId),
           material,
-          sizes,
+          sizes: sizeShown(sizes),
           // A line of people says its sizes with its people.
           // Answered with our offer: nothing is told on its lines any more.
           toTell: requestStatus.get(item.id) === 'ACCEPTED' ? [] : toTellOf({ id: line.id, styleId: line.styleId, words: line.description, garmentType: line.garmentType, material, sizes: line.byPerson ? '' : sizes }, tenant.told),

@@ -32,5 +32,5 @@ export function unitInWords(uom: string, quantity: string, language: DocumentLan
 export function sizeInWords(line: Pick<DocumentLine, 'size' | 'madeToMeasure'>, language: DocumentLanguage): string | null {
   if (line.madeToMeasure === true || line.size?.trim() === TO_MEASURE_SIZE) return WORDS[language].madeToMeasure
   const size = line.size?.trim()
-  return size ? `${WORDS[language].size} ${sizeShown(size)}` : null
+  return size ? `${WORDS[language].size} ${sizeShown(size, language)}` : null
 }

@@ -161,7 +161,7 @@ function OrderLines({ model, actions }: { model: ReorderModel; actions?: Reorder
       )
     }
     const SizesCell = ({ data }: ICellRendererParams<PastLine>) =>
-      data ? <span className="fw-pno-cell-sub">{sized(data.sizes.map((row) => t('reorder.sizeRun', { size: row.size, quantity: row.quantity })).join(' · ')) || '—'}</span> : null
+      data ? <span className="fw-pno-cell-sub">{data.sizes.map((row) => t('reorder.sizeRun', { size: row.size, quantity: row.quantity })).join(' · ') || '—'}</span> : null
     const DiffCell = ({ data }: ICellRendererParams<PastLine>) =>
       data ? (
         <ul className="fw-pno-notes">

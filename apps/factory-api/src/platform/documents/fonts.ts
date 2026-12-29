@@ -3,7 +3,6 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Letters } from '@nexus/factory-domain/documents/look/design'
-import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The fonts every factory PDF prints with: Inter, regular and bold, the design system's text font (the screens print
@@ -109,8 +108,7 @@ export function useFonts(pdf: PDFKit.PDFDocument, letters: Letters = 'INTER'): v
 export function printableText(text: string, letters: Letters = 'INTER'): string {
   const { covers } = fonts(letters)
   let out = ''
-  // The one door of every page that is printed: a size is read as the shop writes it ("39-42"), also where a table handed over its code.
-  for (const char of sizeShown(text)) {
+  for (const char of text) {
     const code = char.codePointAt(0)!
     if (char === '\n') out += ' '
     else if (code === SOFT_HYPHEN) continue

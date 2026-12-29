@@ -81,7 +81,13 @@ export async function oursOf(db: Reader, actor: Actor, ask: OursAsk): Promise<Ou
   if (forms[0] === '') return refusedOurs('WHICH')
   const label = ask.label.trim()
   const serial = (await db.garmentSerial.findMany({ where: { serial: { in: forms } }, select: SERIAL }))[0] ?? null
-  const cell = serial?.workOrderSize ?? (await db.variant.findFirst({ where: { OR: [{ sku: { in: forms.flatMap(skusMeant) } }, { gtin: { in: forms } }] }, select: { styleId: true, colourwayId: true, size: true } }))
+  // The SKU exactly as it is typed comes first, always; only when nothing has it, the same with its size written as the shop writes it ("…-39-42").
+  const select = { styleId: true, colourwayId: true, size: true } as const
+  const meant = forms.flatMap(skusMeant)
+  const cell =
+    serial?.workOrderSize ??
+    (await db.variant.findFirst({ where: { OR: [{ sku: { in: forms } }, { gtin: { in: forms } }] }, select })) ??
+    (meant.length > 0 ? await db.variant.findFirst({ where: { sku: { in: meant } }, select }) : null)
   if (!cell || !(await reachesStyleBrand(db, actor, SALES_RETURNS_DECIDE, cell.styleId))) return refusedOurs('UNKNOWN', label)
   const style = await db.style.findUnique({ where: { id: cell.styleId }, select: { id: true, code: true, name: true, ppeCategory: true, protectionSaid: true, companyId: true } })
   const colourway = await db.colourway.findUnique({ where: { id: cell.colourwayId }, select: { id: true, code: true, name: true } })

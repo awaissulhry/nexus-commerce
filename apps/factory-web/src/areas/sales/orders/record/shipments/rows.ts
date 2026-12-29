@@ -376,7 +376,7 @@ export function parcelWordsOf(row: Pick<ShipmentRow, 'parcels'>, lines: Order['l
   const out: Record<string, string> = {}
   for (const parcel of row.parcels ?? []) {
     const groups = parcelGroupsOf(parcel.contents ?? [], lines)
-    if (groups.length > 0) out[parcel.id] = groups.map((group) => sized([`${group.style} ${group.colour}`, ...group.sizes].join(' · '))).join(' — ')
+    if (groups.length > 0) out[parcel.id] = groups.map((group) => [`${group.style} ${group.colour}`, ...group.sizes.map((size) => sized(size))].join(' · ')).join(' — ')
   }
   return out
 }

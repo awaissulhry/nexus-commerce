@@ -17,7 +17,6 @@ import { areaPlain, convertArea, isAreaUom, otherUnitOf, type AnywayHeld, type A
 import { AnywayDialog, type AnywayAction, type AnywayModel } from './AnywayDialog'
 import { kindsWords, lotWords, mmWords, rangeWords, thicknessWords, warningWords } from './check-words'
 import { HidePhoto } from './HidePhoto'
-import { sized } from '../../../../lib/size'
 import '../cutting.css'
 
 /**
@@ -318,9 +317,9 @@ export function CutView({ model, onAction, onFrame, camera }: CutViewProps) {
                         <span className="fw-floor-code">{row.number}</span> · {row.style.name}
                       </span>
                     }
-                    meta={sized([row.colourways.join(', '), row.sizesLeft.length > 0 ? t('workOrder.sizesLeft', { sizes: row.sizesLeft.join(', ') }) : t('workOrder.allCut'), row.dueDate ? t('workOrder.due', { date: formatDate(`${row.dueDate}T12:00:00Z`, place) }) : null]
+                    meta={[row.colourways.join(', '), row.sizesLeft.length > 0 ? t('workOrder.sizesLeft', { sizes: row.sizesLeft.join(', ') }) : t('workOrder.allCut'), row.dueDate ? t('workOrder.due', { date: formatDate(`${row.dueDate}T12:00:00Z`, place) }) : null]
                       .filter(Boolean)
-                      .join(' · '))}
+                      .join(' · ')}
                     count={row.toCut}
                     countLabel={t('workOrder.toCut')}
                     onPress={() => send({ type: 'pickWorkOrder', id: row.id })}

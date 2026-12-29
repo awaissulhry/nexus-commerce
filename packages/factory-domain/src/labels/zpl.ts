@@ -1,5 +1,4 @@
 import type { Issue } from '../core/errors'
-import { sizeShown } from '../product/sizes/shown'
 
 /**
  * ZPL II for label printers (plan A1 §3.9: pure builders in factory-domain/labels, after Commerce's
@@ -86,9 +85,8 @@ export function zplText(value: string): string {
 /** The text cut to what fits `widthDots` at font height `heightDots` (font 0 averages 0.55 of its height per character). */
 export function fitText(value: string, widthDots: number, heightDots: number): string {
   const max = Math.max(1, Math.floor((widthDots * 20) / (heightDots * 11)))
-  // Every line of words comes by here, no bar and no QR: a size is printed as the shop writes it, what is scanned stays the code.
-  const chars = [...sizeShown(value)]
-  return chars.length <= max ? chars.join('') : `${chars.slice(0, Math.max(1, max - 3)).join('')}...`
+  const chars = [...value]
+  return chars.length <= max ? value : `${chars.slice(0, Math.max(1, max - 3)).join('')}...`
 }
 
 const text = (x: number, y: number, height: number, value: string): string => `^FO${x},${y}^A0N,${height},${height}^FH^FD${zplText(value)}^FS`

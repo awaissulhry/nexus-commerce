@@ -76,7 +76,7 @@ export interface CutCell {
 /** "52", or "NERO 52" when the work order cuts this leather for more than one colourway. */
 export function cellLabelOf(cell: Pick<CutCell, 'colourwayCode' | 'size'>, cells: readonly Pick<CutCell, 'colourwayCode'>[]): string {
   const colours = new Set(cells.map((entry) => entry.colourwayCode))
-  return colours.size > 1 ? `${cell.colourwayCode} ${sized(cell.size)}` : cell.size
+  return colours.size > 1 ? `${cell.colourwayCode} ${sized(cell.size)}` : sized(cell.size)
 }
 
 /** The draft's lines in the cells' order: "52 × 2 · 54 × 1", and the cut's body lines. */

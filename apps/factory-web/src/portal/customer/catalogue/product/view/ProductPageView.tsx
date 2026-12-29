@@ -375,7 +375,7 @@ function SizesTab({ page }: { page: PortalProductPage }) {
             t('overview.sizes.none')
           ) : (
             <>
-              <b>{sizes.kind === 'range' ? t('overview.sizes.answerRange', { first: sizes.first, last: sizes.last }) : t('overview.sizes.answerOne', { size: sizes.size })}</b>
+              <b>{sizes.kind === 'range' ? t('overview.sizes.answerRange', { first: sized(sizes.first), last: sized(sizes.last) }) : t('overview.sizes.answerOne', { size: sizes.size })}</b>
               {sizes.base ? ` ${t('overview.sizes.base', { size: sizes.base })}` : ''}
             </>
           )

@@ -218,7 +218,7 @@ function Sources({ label }: { label: Rendered }) {
               {t(`field.name.${block.field}`)} <Tag tone={block.placeholder ? 'neutral' : 'info'}>{t(`source.${block.source.kind}`)}</Tag>
             </dt>
             <dd>
-              <span>{block.placeholder ? t('preview.atPrint') : (sized(block.value) ?? '—')}</span>
+              <span>{block.placeholder ? t('preview.atPrint') : ((block.field === 'size' ? sized(block.value) : block.value) ?? '—')}</span>
               <span className="fw-q-hint" lang="en">
                 {block.source.words}
               </span>

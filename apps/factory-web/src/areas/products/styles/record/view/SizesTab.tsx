@@ -78,8 +78,8 @@ function SizesAnswer({ style, model, riders }: { style: StyleView; model: StyleR
         </span>
       ) : (
         <span>
-          <b>{t('sizes.answerLine.sizes', { count: style.sizes.length, from: style.sizes[0]!, to: style.sizes[style.sizes.length - 1]! })}</b>{' '}
-          {sized([style.baseSize ? t('sizes.answerLine.base', { base: style.baseSize }) : t('sizes.answerLine.noBase'), pointWords].filter(Boolean).join(' · '))}
+          <b>{t('sizes.answerLine.sizes', { count: style.sizes.length, from: sized(style.sizes[0]!), to: sized(style.sizes[style.sizes.length - 1]!) })}</b>{' '}
+          {[style.baseSize ? t('sizes.answerLine.base', { base: sized(style.baseSize) }) : t('sizes.answerLine.noBase'), pointWords].filter(Boolean).join(' · ')}
         </span>
       )}
     </AnswerLine>
@@ -124,7 +124,7 @@ function SizesSection({ style, model, actions }: { style: StyleView; model: Styl
   // owr-s4-f11 (walk W10): a one-size product answers "One size." (sizesAnswerOf), its chips say "One size" (OverviewTab's sizeWord).
   const oneSize = style.sizes.length === 1 && isOneSize(style.sizes[0]!)
   const sizeWord = (code: string) => (isOneSize(code) ? tp('list.oneSize') : sized(code))
-  const answer = style.sizes.length > 0 && !oneSize ? t('sizes.answerShort', { from: style.sizes[0]!, to: style.sizes[style.sizes.length - 1]!, base: style.baseSize ?? '—' }) : t(sizesAnswerOf(style).key, sizesAnswerOf(style).params)
+  const answer = style.sizes.length > 0 && !oneSize ? t('sizes.answerShort', { from: sized(style.sizes[0]!), to: sized(style.sizes[style.sizes.length - 1]!), base: sized(style.baseSize) ?? '—' }) : t(sizesAnswerOf(style).key, sizesAnswerOf(style).params)
   // owb-pd-lm3 (look match A5, prototype prodSizesTab "Sizes"): How it is sized · Sizes · Base size as chips side by side; the scale the
   // sizes come from stays a choice while the product has no SKUs. A change of the range says first what it does to the SKUs, then Apply.
   return (

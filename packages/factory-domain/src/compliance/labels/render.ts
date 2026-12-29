@@ -404,7 +404,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
         }
         add(
           size
-            ? { value: size.code, lines: wrap(size.label ?? size.code), graphic: null, placeholder: false, source: { kind: 'SIZE_SCALE', words: `From size scale ${size.scaleCode}: size ${sizeShown(size.code)}.`, recordType: 'SizeScale', recordId: size.scaleId }, height: 0 }
+            ? { value: size.code, lines: wrap(size.label ?? sizeShown(size.code)), graphic: null, placeholder: false, source: { kind: 'SIZE_SCALE', words: `From size scale ${size.scaleCode}: size ${sizeShown(size.code)}.`, recordType: 'SizeScale', recordId: size.scaleId }, height: 0 }
             : { value: null, lines: wrap('--'), graphic: null, placeholder: true, source: { kind: 'SAMPLE', words: 'The size of the garment fills it at print.', recordType: null, recordId: null }, height: 0 },
         )
         break

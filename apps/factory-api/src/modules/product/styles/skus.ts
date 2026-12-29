@@ -26,6 +26,7 @@ import {
   styleViewOf,
   VARIANT_COLUMNS,
 } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The colour x size SKU matrix (feature PRD-005; factory-domain product/styles/matrix and sku): generating the SKUs,
@@ -222,7 +223,7 @@ export async function updateSku(caller: CommandCaller, styleId: string, skuId: s
         const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { sizes: true } })
         const colourways = await tx.colourway.findMany({ where: { styleId }, select: { id: true, code: true, status: true } })
         if (!isOffered(offerOf(style.sizes, colourways), current)) {
-          throw new InvalidStateError(`SKU ${current.sku} is not offered: its colourway is archived or size ${current.size} is not in the range. Change the style first.`)
+          throw new InvalidStateError(`SKU ${current.sku} is not offered: its colourway is archived or size ${sizeShown(current.size)} is not in the range. Change the style first.`)
         }
       }
     }

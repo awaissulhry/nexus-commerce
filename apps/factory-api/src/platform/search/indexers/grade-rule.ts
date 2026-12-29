@@ -27,7 +27,7 @@ export default defineIndexer({
       partyId: null,
       number: row.code,
       title: row.name,
-      subtitle: `${sizeShown(row.sizeScale.code)} · base ${sizeShown(row.baseSize)}`,
+      subtitle: `${row.sizeScale.code} · base ${sizeShown(row.baseSize)}`,
       status: row.status,
       words: [row.sizeScale.code],
     }))

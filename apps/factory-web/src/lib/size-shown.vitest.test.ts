@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { createTranslator } from './i18n/messages'
 import { sized } from './size'
 
 /**
@@ -24,5 +25,13 @@ describe('a size is drawn as the shop writes it', () => {
   it('no page draws the code of a size', () => {
     const found = files(SRC).flatMap((file) => rawSizes(readFileSync(file, 'utf8')).map((words) => `${relative(SRC, file)}: ${words.trim()}`))
     expect(found).toEqual([])
+  })
+})
+
+describe('a sentence says a size only where its word is a size', () => {
+  const t = createTranslator('en', { size: 'Size {size}', sizes: 'Sizes {sizes}', lot: 'Lot {lot} of {number}', cell: '{colour} · {article}' })
+  it('the size as the shop writes it; a lot, an order and an article as they are', () => {
+    expect([t('size', { size: '39_42' }), t('sizes', { sizes: '39_42, S_M' })]).toEqual(['Size 39-42', 'Sizes 39-42, S/M'])
+    expect([t('lot', { lot: '24_118', number: '100_22' }), t('cell', { colour: 'FR_12', article: 'IT_300' })]).toEqual(['Lot 24_118 of 100_22', 'FR_12 · IT_300'])
   })
 })

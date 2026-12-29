@@ -32,6 +32,7 @@ import {
   type TimesField,
   type VariantsDraft,
 } from '../model'
+import { sized } from '../../../../../../lib/size'
 
 /**
  * The Routing tab's depth pop-ups (B-W2b-235): a step's Times (where its run comes from — the library's approved version,
@@ -253,7 +254,7 @@ function VariantsDialog({ steps, depth, model, actions, held }: { steps: DepthRo
   }
   const toggle = (list: keyof VariantsDraft, value: string) => setDraft((current) => ({ ...current, [list]: current[list].includes(value) ? current[list].filter((entry) => entry !== value) : [...current[list], value] }))
   const parts = variantParts(body, depth, options)
-  const words = everyCell(body) ? t('variants.every') : [parts.sizes.length ? t('variants.sizes', { list: parts.sizes.join(', ') }) : null, parts.colourways.length ? t('variants.colourways', { list: parts.colourways.join(', ') }) : null, parts.options.length ? t('variants.options', { list: parts.options.join(', ') }) : null].filter(Boolean).join(' · ')
+  const words = everyCell(body) ? t('variants.every') : [parts.sizes.length ? t('variants.sizes', { list: sized(parts.sizes.join(', ')) }) : null, parts.colourways.length ? t('variants.colourways', { list: parts.colourways.join(', ') }) : null, parts.options.length ? t('variants.options', { list: parts.options.join(', ') }) : null].filter(Boolean).join(' · ')
   const readOnly = held !== null
   const title = several ? t('variants.titleMany', { count: steps.length }) : t('variants.title', { step: label(steps[0]!) })
 

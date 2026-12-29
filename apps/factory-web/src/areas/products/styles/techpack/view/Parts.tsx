@@ -197,7 +197,7 @@ function Cover({ copy, model }: { copy: TechPackView; model: TechPackTabModel })
   const src = front ? pictureSrc(front) : null
   const madeFor = madeForWords(copy)
   // owr-s4-15b (look round 3 C4; design prod.js:243 "One size"): a one-size scale's code is said "One size" (factory-domain sheet/paper isOneSize).
-  const sizes = isMadeToMeasure(style) ? t('techpack.face.cover.mtm') : style.sizes.length === 0 ? t('techpack.face.cover.notChosen') : style.sizes.length === 1 ? (isOneSize(style.sizes[0]!) ? tp('list.oneSize') : style.sizes[0]!) : t('techpack.face.cover.sizesRange', { from: style.sizes[0]!, to: style.sizes[style.sizes.length - 1]! })
+  const sizes = isMadeToMeasure(style) ? t('techpack.face.cover.mtm') : style.sizes.length === 0 ? t('techpack.face.cover.notChosen') : style.sizes.length === 1 ? (isOneSize(style.sizes[0]!) ? tp('list.oneSize') : sized(style.sizes[0]!)) : t('techpack.face.cover.sizesRange', { from: sized(style.sizes[0]!), to: sized(style.sizes[style.sizes.length - 1]!) })
   const leathers = leathersOf(copy)
   // owr-s4-15b (look round 3 TP-5 b / C4; design techpack.js:79 `p.leathers.join(' or ') || (prot ? 'Not chosen yet' : 'Fabric')`): the ONE
   // main material of the copy (the sheet's, the Overview's, the gate's); none: "Not chosen yet", never a guess.

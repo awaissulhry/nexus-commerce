@@ -59,7 +59,7 @@ export const complaints = defineExportSource<Query, Row>({
     order: { value: (row) => (row.order || row.shipment ? [row.order?.number, row.shipment?.number ?? row.return?.number].filter(Boolean).join(' · ') : (row.return?.number ?? null)) },
     garment: {
       value: (row, words) => {
-        const style = row.style ? `${row.style.code}${row.size ? ` · ${sizeShown(row.size)}` : ''}` : row.size
+        const style = row.style ? `${row.style.code}${row.size ? ` · ${sizeShown(row.size)}` : ''}` : sizeShown(row.size)
         const garment = row.serial ? fill(words('garment.serial'), { serial: row.serial }) : row.batchNumber ? fill(words('garment.batch'), { batch: row.batchNumber }) : null
         return [style, garment].filter(Boolean).join(' · ') || null
       },

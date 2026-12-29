@@ -767,7 +767,7 @@ export async function changeLine(caller: CommandCaller, shipmentId: string, line
     const line = await lineOf(tools.tx, current.id, lineId)
     const problems = lineQuantityProblems({ id: line.id, workOrderSizeId: line.workOrderSizeId, parcelId: line.parcelId, quantity: line.quantity, serials: line.serials.length, serialTracked: false }, body.quantity)
     if (problems.length > 0) throw new ConflictError(problems.join(' '))
-    const label = `${line.workOrderSize.workOrder.number} ${sizeShown(line.workOrderSize.colourway.code)} ${sizeShown(line.workOrderSize.size)}`
+    const label = `${line.workOrderSize.workOrder.number} ${line.workOrderSize.colourway.code} ${sizeShown(line.workOrderSize.size)}`
     // B-W2b-19: a repair cell's line (made before the rule) never grows; it can only come off.
     if (body.quantity > line.quantity && line.workOrderSize.workOrder.kind === 'REPAIR') throw new InvalidStateError(repairCellWords(line.workOrderSize.workOrder.number))
     let cap: ReleaseCap | null = null

@@ -1,6 +1,7 @@
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { builtInWords, fillWords, missingPlaceholders, TEMPLATE_ID } from './template'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The DoC generator's rules (B-W2b-257; PRD-292, PRD-293; Reg. (EU) 2016/425 art. 15, Annex IX), pure. The API reads the
@@ -283,7 +284,7 @@ export function composeDeclaration(facts: DeclarationFacts, language: string, bo
   if (facts.revision) {
     const revisionSource = source('STYLE_REVISION', 'StyleRevision', facts.revision.id)
     const colourways = facts.colourways.length > 0 ? facts.colourways.map((colourway) => (colourway.name && colourway.name !== colourway.code ? `${colourway.code} ${colourway.name}` : colourway.code)).join(', ') : '—'
-    const sizes = facts.revision.sizes.length > 0 ? facts.revision.sizes.join(', ') : '—'
+    const sizes = facts.revision.sizes.length > 0 ? sizeShown(facts.revision.sizes.join(', ')) : '—'
     put('4', 'doc.point4', { product, code: style.code, revision: String(facts.revision.revision), colourways, sizes }, revisionSource, [
       { field: 'revision', value: String(facts.revision.revision), source: revisionSource },
       { field: 'colourways', value: colourways, source: styleSource },

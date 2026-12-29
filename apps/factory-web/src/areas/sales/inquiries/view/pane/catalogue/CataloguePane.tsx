@@ -18,7 +18,6 @@ import { priceText, waitingOf, type Phrase } from '../../../model'
 import { isPageKey, NextUp, NoticeLine, useWords } from '../../../parts'
 import type { PaneNav } from '../RequestPane'
 import { RefuseWindow } from './RefuseWindow'
-import { sized } from '../../../../../../lib/size'
 
 /**
  * B-TH-233 (threads plan TH-3; B-TH-040, O-SAL-INQ-LIST.pane-actions-F13): a catalogue order beside the Incoming list, read like the
@@ -404,7 +403,7 @@ function LineMap({ model, actions, record, dialog }: { model: CatalogueModel; ac
             </div>
             <p className="fw-inq-text">{customWords(line, locale)}</p>
             <p className="fw-inq-hint">
-              {sized([line.byPerson ? (line.peopleInSheet || line.people.length === 0 ? t('catalogueMap.peopleInSheet') : t('catalogueMap.people', { count: line.people.length })) : null, own ? t('catalogueMap.ownSizes', { sizes: own.map((row) => `${row.size}:${row.quantity}`).join(' ') }) : t('catalogueMap.noSizes'), line.note ? t('catalogueMap.note', { note: line.note }) : null].filter(Boolean).join(' · '))}
+              {[line.byPerson ? (line.peopleInSheet || line.people.length === 0 ? t('catalogueMap.peopleInSheet') : t('catalogueMap.people', { count: line.people.length })) : null, own ? t('catalogueMap.ownSizes', { sizes: own.map((row) => `${row.size}:${row.quantity}`).join(' ') }) : t('catalogueMap.noSizes'), line.note ? t('catalogueMap.note', { note: line.note }) : null].filter(Boolean).join(' · ')}
             </p>
             {into.map((one, place) => {
               const read = one.styleId ? details[one.styleId] : undefined

@@ -5,6 +5,7 @@ import { formatDate } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
 import type { EightDCompany, EightDReport, EightDSection, EightDTable } from '../../quality/capa/report'
 import type { ReviewStatus } from './rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The made-to-measure worksheet and order form (B-W2b-358; SAL-303; design sales.mtm new tab "MTM worksheet and order form (PDF)":
@@ -154,7 +155,7 @@ export function worksheetReport(input: WorksheetInput): EightDReport {
     { label: w.takenBy, value: input.takenBy },
     ...(input.measuredBy ? [{ label: w.measuredBy, value: input.measuredBy }] : []),
     ...(input.measuredPlace ? [{ label: w.place, value: input.measuredPlace }] : []),
-    { label: w.baseSize, value: input.baseSize ?? '-' },
+    { label: w.baseSize, value: sizeShown(input.baseSize, input.language) ?? '-' },
     { label: w.review, value: w.reviewed(w.status[input.review.status], input.review.by, input.review.on ? day(input.review.on) : null) },
     { label: w.version, value: String(input.version) },
     { label: w.printed, value: day(input.date) },
@@ -179,7 +180,7 @@ export function worksheetReport(input: WorksheetInput): EightDReport {
             { label: w.baseSize, width: 0.12, align: 'left' },
             { label: w.state, width: 0.2, align: 'left' },
           ],
-          rows: input.units.map((unit) => [unit.document, unit.style, unit.colourway, unit.baseSize ?? '-', unit.status]),
+          rows: input.units.map((unit) => [unit.document, unit.style, unit.colourway, sizeShown(unit.baseSize, input.language) ?? '-', unit.status]),
         }
   const fit = paragraphs(input.fitNotes)
   const review = input.review.note ? [w.reviewNote(input.review.note.replace(/\s+/g, ' ').trim())] : []

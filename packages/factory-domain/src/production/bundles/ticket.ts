@@ -1,5 +1,6 @@
 import { composeLabel, labelText, type LabelInput, type LabelLanguage } from '../../labels/model'
 import { dotsOf, fitText, LABEL_LAYOUT, labelZpl, zplText, type LabelStock } from '../../labels/zpl'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * A bundle's ticket (B-W1-41; MES-066, MES-073, MES-184; A2 SCR-095 "Tickets"): what travels with the bundle for the
@@ -56,7 +57,7 @@ export function ticketLabel(ticket: BundleTicket): LabelInput {
     fields: {
       workOrder: ticket.workOrder.batchNumber ? `${ticket.workOrder.number} · ${ticket.workOrder.batchNumber}` : ticket.workOrder.number,
       style: ticket.style.code,
-      size: ticket.size,
+      size: sizeShown(ticket.size, ticket.language),
       colour: [ticket.colourway.code, ticket.colourway.name].filter((part) => part !== '').join(' '),
       pieces: ticket.part ? `${ticket.quantity} · ${ticket.part}` : String(ticket.quantity),
       operation: ticket.operations.length > 0 ? ticket.operations.map((operation) => operation.seq).join(' · ') : null,
