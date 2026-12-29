@@ -147,6 +147,10 @@ describe('the red button and the place, pressed on the page', () => {
     expect(shouts({ status: 'SEEN' }), 'seen, and nobody comes').toEqual([true, true])
     expect(shouts({ status: 'ON_THE_WAY', comers: [comer(null)] }), 'somebody comes').toEqual([false, false])
     expect(shouts({ status: 'ON_THE_WAY', comers: [comer(new Date().toISOString())] }), 'somebody is there').toEqual([false, false])
+    // Two minutes after somebody said it nobody is there: the same red line on both pages, and the number that one press rings stands before it on the help page.
+    const late = { ...comer(null), at: new Date(Date.now() - 125_000).toISOString() }
+    for (const html of pages({ status: 'ON_THE_WAY', comers: [late] })) expect(html).toMatch(/Nobody has come yet\. Shout for help now, and call 112\.[^]*Seed Office is coming|Nobody has come yet\. Shout for help now, and call 112\.[^]*is coming, since 2 min/)
+    for (const html of pages({ status: 'ON_THE_WAY', comers: [late, comer(new Date().toISOString())] })) expect(html).not.toContain('Nobody has come yet.')
     // The only one who came took it back: it is seen, and nobody comes (factory-domain calls/ring hurtStatus).
     expect(shouts({ status: 'SEEN', comers: [] }), 'taken back').toEqual([true, true])
     expect(shouts({ status: 'SOLVED', open: false }), 'over').toEqual([false, false])

@@ -97,6 +97,14 @@ export const ringDue = (call: HurtCall, comers: readonly Comer[], now: Date): bo
   now.getTime() - signOf(call, comers) <= SHIFT_MS &&
   now.getTime() - latest(call.sentAt, call.createdAt, call.rungAt, ...comers.map((comer) => comer.comingAt)) >= (isOldCall(call, comers, now) ? RING_LATER_MS : RING_EVERY_MS)
 
+/**
+ * From this moment on whoever waits beside the person must read that nobody has come: two minutes after the first of those who come said so. Null:
+ * nobody said it, or somebody is there. The first one counts, not the last: with each new "I am coming" the wait would begin anew. (The ring counts from
+ * the last one: a helper who has only just said it needs no new ring.) `at`: any clock, in milliseconds.
+ */
+export const nobodyCameFrom = (comers: readonly { readonly at: number; readonly here: boolean }[]): number | null =>
+  comers.length === 0 || comers.some((comer) => comer.here) ? null : Math.min(...comers.map((comer) => comer.at)) + RING_EVERY_MS
+
 /** What whatever rings for it must know of an open call for a person hurt. */
 export interface HurtNow {
   /** When it called last: the press, a press after it, or the moment a press kept with no network reached the office. Never a ring of the clock. */

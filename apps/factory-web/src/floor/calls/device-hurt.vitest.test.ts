@@ -7,14 +7,16 @@ import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { heldFor, HOLDS } from '../frame/same-place'
 import { WindowHelp } from '../frame/view/WindowHelp'
-import { makesCall, type DeviceHurt, type DeviceHurtState } from './use-device-hurt'
+import { agedState, makesCall, type DeviceHurt, type DeviceHurtState } from './use-device-hurt'
 import { DeviceHurtCard, saysOf } from './view/DeviceHurtCard'
+import { DeviceHurtSaid } from './view/DeviceHurtSaid'
 
 /** The red button where nobody is signed in, and what it says after the press: never more than is true, and no name of anybody. */
 const draw = (hurt: Partial<DeviceHurt>, locale: 'en' | 'it' | 'ur' = 'en', below = false) =>
   renderToString(
     createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['floor', 'floor-calls', 'floor-help', 'floor-tasks']) }, createElement(FloorWordsProvider, { locale, children: createElement(DeviceHurtCard, { below, number: '1122', hurt: { state: null, unsent: null, failed: false, telling: null, rests: false, press: () => undefined, another: () => undefined, place: async () => true, mistake: async () => true, ...hurt } }) })),
   ).replace(/<!-- -->/g, '')
+const IDLE: DeviceHurt = { state: null, unsent: null, failed: false, press: () => undefined, another: () => undefined, place: async () => true, mistake: async () => true, telling: null, rests: false }
 const state = (extra: Partial<DeviceHurtState>): DeviceHurtState => ({ emergency: '1122', calls: [], departments: [], closed: null, ...extra })
 const call = (extra: object = {}): DeviceHurtState['calls'][number] => ({ id: 'c', status: 'SENT', minutes: 0, heard: true, comers: [], place: null, asksPlace: false, changesPlace: false, mistake: false, ...extra })
 
@@ -51,6 +53,33 @@ describe('a person is hurt and nobody is signed in', () => {
     const html = draw({ state: state({ calls: [call({ comers: [{ minutes: 3, here: false }, { minutes: 5, here: true }] })] }) })
     expect(html).toContain('Somebody is coming, since 3 min. Not there yet.')
     expect(html).toContain('Somebody is there.')
+  })
+
+  it('somebody said that they come, and two minutes later nobody is there: what to do now, before who said it, in the three languages; not when one is there', () => {
+    const came = (comers: { minutes: number; here: boolean }[], locale: 'en' | 'it' | 'ur' = 'en') => draw({ state: state({ calls: [call({ status: 'ON_THE_WAY', minutes: 6, comers })] }) }, locale)
+    expect(came([{ minutes: 1, here: false }])).not.toContain('Shout')
+    expect(came([{ minutes: 2, here: false }])).toMatch(/Call 1122 too\.[^]*Nobody has come yet\. Shout for help now, and call 1122\.[^]*Somebody is coming, since 2 min\. Not there yet\./)
+    expect(came([{ minutes: 5, here: false }, { minutes: 0, here: false }])).toContain('Nobody has come yet.')
+    expect(came([{ minutes: 5, here: false }, { minutes: 3, here: true }])).not.toContain('Shout')
+    expect(came([{ minutes: 2, here: false }], 'it')).toContain('Non è ancora arrivato nessuno.')
+    expect(came([{ minutes: 2, here: false }], 'ur')).toContain('ابھی تک کوئی نہیں پہنچا۔')
+  })
+
+  it('with no network the minutes go on: nobody waits for ever for who said that they come', () => {
+    const read = state({ calls: [call({ status: 'ON_THE_WAY', minutes: 1, comers: [{ minutes: 0, here: false }] })] })
+    expect(agedState(read, 59_000)).toBe(read)
+    const later = agedState(read, 125_000)
+    expect(later.calls[0]).toMatchObject({ minutes: 3, comers: [{ minutes: 2, here: false }] })
+    expect(draw({ state: later })).toContain('Nobody has come yet.')
+    // What it says changed: the card comes back to the top of its window, where the red line is.
+    expect(saysOf(later.calls)).not.toBe(saysOf(agedState(read, 65_000).calls))
+    expect(saysOf(agedState(read, 65_000).calls)).toBe(saysOf(read.calls))
+  })
+
+  it('over the keys of a PIN: the few words turn red when nobody came', () => {
+    const bar = (comers: { minutes: number; here: boolean }[]) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor-calls']) }, createElement(DeviceHurtSaid, { hurt: { ...IDLE, state: state({ calls: [call({ comers })] }) } })))
+    expect(bar([{ minutes: 1, here: false }])).toMatch(/data-tone="success"[^]*Help is called/)
+    expect(bar([{ minutes: 2, here: false }])).toMatch(/data-tone="danger"[^]*Nobody has come yet/)
   })
 
   it('closed by somebody: who, as a role, and the red button again; in the three languages', () => {

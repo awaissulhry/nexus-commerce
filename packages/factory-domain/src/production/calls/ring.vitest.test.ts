@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calledAgainSince, hereSince, hurtNow, hurtStatus, isOldCall, lifeOf, pressRings, ringDue, ringsBeside, type Comer, type HurtCall } from './ring'
+import { calledAgainSince, type Comer, hereSince, type HurtCall, hurtNow, hurtStatus, isOldCall, lifeOf, nobodyCameFrom, pressRings, ringDue, ringsBeside } from './ring'
 import { nobodyComes } from './rules'
 
 const at = (minutes: number, seconds = 0) => new Date(Date.UTC(2026, 0, 5, 8, minutes, seconds))
@@ -99,6 +99,23 @@ describe('how it stands', () => {
     expect([nobody(seen, [comes(1)]), nobody(seen, [comes(1, 2)])]).toEqual([false, false])
     expect(nobody({ status: 'ON_THE_WAY', seenAt: at(1) })).toBe(true)
     expect([nobody({ status: 'SOLVED' }), nobody({ status: 'CANCELLED' }, [comes(1)])]).toEqual([false, false])
+  })
+})
+
+describe('who waits beside the person does not wait for ever for who said that they come', () => {
+  const MIN = 60_000
+  const comer = (minute: number, here = false) => ({ at: minute * MIN, here })
+  it('two minutes after the first of them said so; a second and a third "I am coming" never begin the wait anew', () => {
+    expect(nobodyCameFrom([comer(3)])).toBe(5 * MIN)
+    expect(nobodyCameFrom([comer(3), comer(4.9), comer(6.5)])).toBe(5 * MIN)
+    expect(nobodyCameFrom([comer(6.5), comer(3)])).toBe(5 * MIN)
+  })
+  it('nobody said it (another sentence is right then), or one of them is there: never', () => {
+    expect(nobodyCameFrom([])).toBeNull()
+    expect(nobodyCameFrom([comer(3), comer(4, true)])).toBeNull()
+  })
+  it('the first one takes it back: it counts from who still comes', () => {
+    expect(nobodyCameFrom([comer(4.9)])).toBe(6.9 * MIN)
   })
 })
 

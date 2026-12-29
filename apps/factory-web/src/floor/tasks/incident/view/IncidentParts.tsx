@@ -194,7 +194,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
       )
     case 'open': {
       // What to do now stands first, above the question and its keys, which fill the screen of a phone. Then where the hurt person is, before who has the call.
-      const call = { status: help.status, heard: help.heard ?? null, hurt: true }
+      const call = { status: help.status, heard: help.heard ?? null, hurt: true, comers: help.comers ?? [] }
       const ask = help.place ? <WhereAreYou hurt departments={model.departments ?? []} last={model.stoodAt ?? null} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null
       const nobody = ask !== null && heardLineOf(call)?.tone === 'danger'
       return (
