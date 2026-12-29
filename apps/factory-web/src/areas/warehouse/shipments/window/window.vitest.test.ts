@@ -365,7 +365,7 @@ describe('owr-s3-17: how it travels, the holds, the leg to our warehouse — a f
   })
 
   it('how it travels failed: "No carrier yet" is not said (the carrier is not known)', () => {
-    expect(container).toContain('noCarrier: reads?.travelFailed ? null : noCarrierOf(phase, carrier, rights),')
+    expect(container).toContain('noCarrier: reads?.travelFailed || held ? null : noCarrierOf(phase, carrier, rights),')
     // read, with no carrier: it is said as before
     expect(noCarrierOf('draft', { chip: null, other: null }, SEND)).toBe('before')
   })

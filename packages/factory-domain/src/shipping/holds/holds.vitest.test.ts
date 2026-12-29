@@ -39,6 +39,9 @@ describe('placing and releasing a hold (LOG-017)', () => {
     expect(releaseRefusal('SH-1', hold({ reason: 'CREDIT' }), desk)?.code).toBe('MAY_NOT_RELEASE')
     expect(releaseRefusal('SH-1', hold({ reason: 'QUALITY', placedById: null }), desk)?.message).toMatch(/system's hold/)
     expect(releaseRefusal('SH-1', hold({ releasedAt: at('2026-11-11T08:00:00Z') }), () => true)?.code).toBe('NOT_IN_FORCE')
+    // The system's own for credit goes with a yes to the credit, whoever may release the others.
+    expect(releaseRefusal('SH-1', hold({ reason: 'CREDIT', placedById: null }), () => true)?.code).toBe('NEEDS_A_YES')
+    expect(releaseRefusal('SH-1', hold({ reason: 'CREDIT' }), () => true)).toBeNull()
   })
 
   it('lists the reasons in force in their order, and gives the warehouse and finance their permissions', () => {

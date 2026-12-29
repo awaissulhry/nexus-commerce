@@ -45,10 +45,12 @@ export const CREDIT_YES = {
   /** Who may say yes, before anybody asked. */
   may: { asked: null, no: null, may: true, own: false, people: ['Fiona Finanza', 'Otto Demo'] },
   /** Who planned the goods, before they asked. */
-  toAsk: { asked: null, no: null, may: false, own: true, people: ['Fiona Finanza', 'Otto Demo'] },
-  asked: { asked: { by: 'Marta Demo', at: '2026-11-14T10:42:00.000Z' }, no: null, may: false, own: false, people: ['Fiona Finanza', 'Otto Demo'] },
-  mayAsked: { asked: { by: 'Marta Demo', at: '2026-11-14T10:42:00.000Z' }, no: null, may: true, own: false, people: ['Fiona Finanza'] },
+  toAsk: { asked: null, no: null, may: false, own: false, people: ['Fiona Finanza', 'Otto Demo'] },
+  asked: { asked: { by: 'Marta Demo', at: '2026-11-14T10:42:00.000Z', note: null }, no: null, may: false, own: false, people: ['Fiona Finanza', 'Otto Demo'] },
+  mayAsked: { asked: { by: 'Marta Demo', at: '2026-11-14T10:42:00.000Z', note: 'They pay on Friday.' }, no: null, may: true, own: false, people: ['Fiona Finanza'] },
   no: { asked: null, no: NO, may: false, own: false, people: ['Fiona Finanza'] },
+  /** Who could say it, but planned the goods alone. */
+  own: { asked: null, no: null, may: false, own: true, people: ['Otto Demo'] },
   nobody: { asked: null, no: null, may: false, own: true, people: [] },
 } satisfies Record<string, CreditYes>
 export const CREDIT_STATE: CreditYesState = { busy: false, waits: false, problem: null, mayAsk: true }

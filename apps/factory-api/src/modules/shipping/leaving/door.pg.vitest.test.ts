@@ -918,7 +918,7 @@ describe('goods that the app holds for the customer’s credit', () => {
     const at = await plan()
     const [{ planner }] = (await w.admin<Json>(`SELECT "createdById"::text AS planner FROM "Shipment" WHERE id = $1`, [at.id])) as [Json]
     // Nobody asked: the page names who may, and only they have the press.
-    expect((await holdsFor(warehouse, at.id)).holds[0]).toMatchObject({ inForce: true, bySystem: true, mayRelease: false, yes: { asked: null, no: null, may: false, own: true, people: [expect.any(String)] } })
+    expect((await holdsFor(warehouse, at.id)).holds[0]).toMatchObject({ inForce: true, bySystem: true, mayRelease: false, yes: { asked: null, no: null, may: false, own: false, people: [expect.any(String)] } })
     const seen = (await holdsFor(finance, at.id)).holds[0]
     expect(seen).toMatchObject({ mayRelease: false, yes: { asked: null, no: null, may: true, own: false } })
     expect(seen.yes.people).toContain('Seed Fiona')
@@ -966,7 +966,7 @@ describe('goods that the app holds for the customer’s credit', () => {
     expect((await post(`/shipping/shipments/${at.id}/ask-credit`)).body).toEqual({ answer: 'ASKED' })
     expect((await post(`/shipping/shipments/${at.id}/ask-credit`)).body).toEqual({ answer: 'WAITS' })
     expect((await holdsFor(finance, at.id)).holds[0].yes).toMatchObject({ asked: { at: expect.any(String) }, may: true, own: false })
-    expect((await holdsFor(warehouse, at.id)).holds[0].yes).toMatchObject({ asked: { at: expect.any(String) }, may: false, own: true })
+    expect((await holdsFor(warehouse, at.id)).holds[0].yes).toMatchObject({ asked: { at: expect.any(String) }, may: false, own: false })
     expect((await letGo(finance, at, 'They pay on Friday.')).body.holds.held).toBe(false)
     expect(await requests(at.id)).toEqual([expect.objectContaining({ status: 'APPROVED', decided: financeId, comment: 'They pay on Friday.' })])
   })
@@ -991,6 +991,10 @@ describe('goods that the app holds for the customer’s credit', () => {
     expect(theirs).toMatchObject({ asked: null, may: false, no: { en: 'Held for credit. Seed Fiona said no. Ask them why.' } })
     expect(JSON.stringify(theirs)).not.toContain('9,000')
     expect((await holdsFor(finance, at.id)).holds[0].yes).toMatchObject({ asked: null, may: true, no: { en: expect.stringContaining('9,000 is late') } })
+    // Asked again with a word: who decides reads it where the hold stands, and nobody else there.
+    expect((await post(`/shipping/shipments/${at.id}/ask-credit`, { note: 'They pay on Friday.' })).body).toEqual({ answer: 'ASKED' })
+    expect((await holdsFor(finance, at.id)).holds[0].yes).toMatchObject({ asked: { note: 'They pay on Friday.' }, no: null, may: true })
+    expect((await holdsFor(warehouse, at.id)).holds[0].yes).toMatchObject({ asked: { note: null }, no: null, may: false })
     expect((await letGo(finance, at)).body.holds.held).toBe(false)
     expect((await requests(at.id)).map((row) => row.status)).toEqual(['REJECTED', 'APPROVED'])
   })

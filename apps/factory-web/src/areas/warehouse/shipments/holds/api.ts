@@ -12,7 +12,7 @@ import type { ApiClient } from '../../../../lib/api/client'
 const reason = z.enum(SHIPMENT_HOLD_REASONS)
 
 const creditYesSchema = z.object({
-  asked: z.object({ by: z.string().nullable(), at: z.string() }).nullable(),
+  asked: z.object({ by: z.string().nullable(), at: z.string(), note: z.string().nullable() }).nullable(),
   no: z.object({ en: z.string(), it: z.string() }).nullable(),
   may: z.boolean(),
   own: z.boolean(),

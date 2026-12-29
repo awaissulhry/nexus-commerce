@@ -31,11 +31,11 @@ const holdSchema = output({
   /** The reader may release it (its kind's permission: a money hold or the system's needs shipping.holds.release). */
   mayRelease: z.boolean(),
   /**
-   * In force, and the app's own for the customer's credit: it goes with a yes. Who asked and since when, or who said no and why; whether the reader
-   * may say it now, or is the one who asks (`own`); who may, by name. null: any other hold.
+   * In force, and the app's own for the customer's credit: it goes with a yes. Who asked, since when and with which word (for who may say yes), or who said no and why; whether the reader
+   * may say it now, or could but asked for it or planned the goods alone (`own`); who may, by name. null: any other hold.
    */
   yes: output({
-    asked: output({ by: z.string().nullable(), at: instant() }).nullable(),
+    asked: output({ by: z.string().nullable(), at: instant(), note: z.string().nullable() }).nullable(),
     no: output({ en: z.string(), it: z.string() }).nullable(),
     may: z.boolean(),
     own: z.boolean(),

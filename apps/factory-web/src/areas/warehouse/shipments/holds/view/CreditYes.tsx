@@ -28,16 +28,16 @@ export interface CreditYesActions {
   readonly onAsk?: () => void
 }
 
-/** Who asked, or who said no and why; then who says yes. The words of every place where such a hold stands. */
+/** Who asked and their word, or who said no and why; then who says yes. The words of every place where such a hold stands. */
 export function useCreditLines(yes: CreditYes | null): string[] {
   const t = useT(CREDIT_NS)
   const locale = useLocale()
   if (!yes) return []
   const people = new Intl.ListFormat(locale, { type: 'disjunction' }).format(yes.people)
   const when = yes.asked ? formatDateTime(yes.asked.at, { locale }) : ''
-  const first = yes.no ? inOwn(yes.no, locale) : !yes.asked ? t('nobody') : yes.own ? t('askedYou', { when }) : yes.asked.by ? t('asked', { name: yes.asked.by, when }) : t('askedSome', { when })
+  const first = yes.no ? inOwn(yes.no, locale) : !yes.asked ? t('nobody') : yes.asked.by ? t('asked', { name: yes.asked.by, when }) : t('askedSome', { when })
   const who = yes.may ? null : yes.people.length === 0 ? t('noOther') : t(yes.own ? 'own' : 'who', { people })
-  return [first, ...(who ? [who] : [])]
+  return [first, ...(yes.asked?.note ? [`“${yes.asked.note}”`] : []), ...(who ? [who] : [])]
 }
 
 /** "Yes, let it go" for who may say it; "Ask for a yes" for who sends the goods, until it is asked. */

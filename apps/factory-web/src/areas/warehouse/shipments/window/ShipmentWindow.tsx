@@ -26,6 +26,8 @@ import { undoDelivered } from '../api'
 import { undoGoKey } from '../record/doors'
 import { arrangeTransport, readTransport, setExpectedArrival, typeStatus, typeTrackingNumber, type Transport } from '../booking/api'
 import { placeHold, readHolds, releaseHold, type Holds } from '../holds/api'
+import { useLive } from '../hooks'
+import { touchesShipment } from '../queue/shared/depth'
 import { useCreditYes } from '../holds/use-credit-yes'
 import { CREDIT_NS } from '../holds/view/CreditYes'
 import { readProblem, writeProblem } from '../model'
@@ -187,6 +189,14 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   useEffect(() => {
     void load()
   }, [load])
+
+  // Held, or let go, by somebody else (or by a payment) while the window is open: it says so by itself.
+  useLive(
+    (change) => {
+      if ((change.type === 'shipment.hold_placed' || change.type === 'shipment.hold_released') && touchesShipment(change, shipmentId)) void load()
+    },
+    () => void load(),
+  )
 
   const door = useDoor({ busy, reload: () => load() })
   // "Yes, let it go" / "Ask for a yes" on the app's own hold for credit.
@@ -409,8 +419,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     owing,
     asked,
     shipmentId,
-    // owr-s3-17: "No carrier yet" is said only when how it travels was READ
-    noCarrier: reads?.travelFailed ? null : noCarrierOf(phase, carrier, rights),
+    // owr-s3-17: "No carrier yet" is said only when how it travels was READ; its "You can ship" never beside a hold
+    noCarrier: reads?.travelFailed || held ? null : noCarrierOf(phase, carrier, rights),
     problem,
     place,
     carrier,
