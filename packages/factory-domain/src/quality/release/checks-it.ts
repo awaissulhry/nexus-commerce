@@ -1,3 +1,4 @@
+import { bothOf } from '../../core/errors'
 import { lotHolds, quantityWhy, type QuantityWhy, type ReleaseCheck, type ReleaseCheckCode, type ReleaseFacts } from './rules'
 
 /**
@@ -60,4 +61,4 @@ const sentences: Readonly<Record<ReleaseCheckCode, (facts: ReleaseFacts) => stri
 export const checkInItalian = (check: Pick<ReleaseCheck, 'code' | 'state'>, facts: ReleaseFacts): string | null => (check.state === 'OPEN' ? sentences[check.code](facts) : null)
 
 /** The checks with their Italian sentence beside the English one, where they are open. */
-export const withItalian = (checks: readonly ReleaseCheck[], facts: ReleaseFacts): ReleaseCheck[] => checks.map((check) => { const it = checkInItalian(check, facts); return it === null ? check : { ...check, messageIt: it } })
+export const withItalian = (checks: readonly ReleaseCheck[], facts: ReleaseFacts): ReleaseCheck[] => checks.map((check) => { const it = checkInItalian(check, facts); const fixIt = check.fix === null ? undefined : bothOf(check.fix)?.it; return { ...check, ...(it === null ? {} : { messageIt: it }), ...(fixIt ? { fixIt } : {}) } })

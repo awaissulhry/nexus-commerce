@@ -1,3 +1,5 @@
+import { readersOwnFix } from '../../../lib/api/readers-own'
+import { pageLanguage } from '../../../lib/api/shape-sentence'
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { DEFECT_CLASSES, INSPECTION_RESULTS, INSPECTION_STATUSES } from '@nexus/factory-domain/quality/final/rules'
@@ -208,7 +210,7 @@ export function reverseRelease(api: ApiClient, releaseId: string, body: ReverseB
 
 // ---- the work order's final state (cells, the gate per cell for the viewer) -------------------------------------------------------
 
-const checkSchema = z.object({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), message: z.string(), fix: z.string().nullable() })
+const checkSchema = z.object({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), message: z.string(), messageIt: z.string().optional(), fix: z.string().nullable(), fixIt: z.string().optional() }).transform(readersOwnFix)
 export type GateCheck = z.infer<typeof checkSchema>
 
 export const finalStateSchema = z.object({
@@ -233,7 +235,7 @@ export const finalStateSchema = z.object({
     }),
   ),
   maker: z.object({ made: z.boolean(), words: z.string() }),
-  documents: z.array(z.object({ code: z.string(), message: z.string() })),
+  documents: z.array(z.object({ code: z.string(), message: z.string(), messageIt: z.string().optional() }).transform(({ messageIt, ...entry }) => ({ ...entry, message: (pageLanguage() === 'it' && messageIt) || entry.message }))),
   rule: z.object({ rule: z.enum(FOUR_EYES_RULES), source: z.enum(['COMPANY', 'TENANT', 'DEFAULT']), words: z.string(), customerListed: z.boolean() }),
 })
 export type FinalState = z.infer<typeof finalStateSchema>
