@@ -56,10 +56,14 @@ export function useOnePress<Body, Value>(options: {
     sent.open = unanswered(answer.problem) || ended
     setWaits(sent.open)
     if (!sent.open) return presses.refused(sent.key, open.current, now.current.failed(answer.problem) ?? '')
-    presses.keep(kept, () => void go())
+    // Another page of this press heard the yes: this one asks no more, and reads what is there now.
+    if (!presses.keep(kept, () => void go())) {
+      press.current = null
+      setWaits(false)
+    }
     if (ended) return void now.current.failed(answer.problem)
     // Said once.
-    if (!again) now.current.noAnswer()
+    if (!again && press.current) now.current.noAnswer()
   }, [])
   const say = useCallback(
     (body: Body) => {

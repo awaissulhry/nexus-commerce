@@ -140,8 +140,14 @@ export function PalletPage() {
       setWaits(sent.open)
       // Said once: it is held, and it goes by itself, whatever page is open then.
       if (sent.open) {
-        if (person !== null) presses.keep(kept, () => void again.current())
+        const mine = person === null || presses.keep(kept, () => void again.current())
         if (answer.problem.kind === 'signedOut') return void sessionEnded()
+        if (!mine) {
+          // As in ../delivery: another page of this press heard the yes.
+          press.current = null
+          setWaits(false)
+          return void read()
+        }
         return waits ? undefined : void feedback('warning')
       }
       return presses.refused(sent.key, stands.current, failed(answer.problem) ?? '')

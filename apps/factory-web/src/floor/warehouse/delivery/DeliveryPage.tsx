@@ -116,7 +116,9 @@ export function DeliveryPage() {
     const was = kept.typed as Typed
     setCame(was.came)
     extra.current = was.extra
-    setPhotosGone(was.photos > 0)
+    const shots = presses.photosOf(kept.key)
+    setPhotos(shots)
+    setPhotosGone(was.photos > shots.length)
     setTouched(true)
     if (kept.refused !== undefined) {
       presses.refused(kept.key, true, kept.refused)
@@ -199,7 +201,7 @@ export function DeliveryPage() {
     if (!press.current?.open) press.current = { body, key: press.current && JSON.stringify(press.current.body) === JSON.stringify(body) ? press.current.key : newIdempotencyKey(), open: true }
     const sent = press.current
     const kept = { key: sent.key, person: person ?? '', what, id: orderId, path: `/floor/delivery?${customer ? 'customer' : 'order'}=${encodeURIComponent(orderId)}`, name: page.order.number, body: sent.body, typed: { came: numbers, extra: extra.current, photos: photos.length } satisfies Typed, at: new Date().toISOString() } as const
-    if (person !== null) presses.keep({ ...kept, onItsWay: true }, () => void again.current())
+    if (person !== null) presses.keep({ ...kept, onItsWay: true }, () => void again.current(), photos)
     const answer = await (customer ? takeCustomerGoods : takeIn)(api, orderId, sent.body, sent.key)
     going.current = false
     setBusy(null)
@@ -209,8 +211,14 @@ export function DeliveryPage() {
       setWaits(sent.open)
       // Said once: it is held, and it goes by itself, whatever page is open then.
       if (sent.open) {
-        if (person !== null) presses.keep(kept, () => void again.current())
+        const mine = person === null || presses.keep(kept, () => void again.current(), photos)
         if (answer.problem.kind === 'signedOut') return void sessionEnded()
+        if (!mine) {
+          // Another page of this press heard the yes: this one asks no more, and reads what is there now.
+          press.current = null
+          setWaits(false)
+          return void read(true)
+        }
         return waits ? undefined : void feedback('warning')
       }
       // More than was ordered: nothing went in, and nothing of what was typed is lost.
@@ -225,14 +233,18 @@ export function DeliveryPage() {
       return
     }
     press.current = null
-    // Its page was left and opened again while it hung: both send it, and the first one that hears of it tells the office what is missing.
+    // Its page was left and opened again while it hung: both send it, and the first one that hears of it tells the office what is missing and sends the photos.
     const first = presses.done(sent.key, open.current) || person === null
     setWaits(false)
     undoKey.current = null
     feedback('success')
     setDone(answer.value)
     setNow(Date.now())
-    if (photos.length > 0) void sendPhotos(answer.value.receiptId, answer.value.number, photos)
+    if (photos.length > 0 && first) void sendPhotos(answer.value.receiptId, answer.value.number, photos)
+    else if (photos.length > 0) {
+      sentPhotos.current = photos
+      setPhotos([])
+    }
     const over = extra.current
     extra.current = []
     const trouble = first ? await troubleOf(answer.value, over) : null

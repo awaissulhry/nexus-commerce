@@ -55,6 +55,10 @@ const isPress = (value: unknown): value is WaitingPress => {
 export class WaitingPresses {
   private snapshot: PressesSnapshot
   private readonly hands = new Map<string, () => void>()
+  /** The photos of a press, while the app stays open: a device keeps none. Whichever page hears of it first sends them. */
+  private readonly shots = new Map<string, readonly Blob[]>()
+  /** The presses the office said yes to: a request of before that dies later puts none of them back. */
+  private readonly answered = new Set<string>()
   private readonly listeners = new Set<() => void>()
   private leave: ReturnType<typeof setTimeout> | null = null
 
@@ -68,22 +72,30 @@ export class WaitingPresses {
   }
   getSnapshot = (): PressesSnapshot => this.snapshot
 
-  /** It is pressed (`onItsWay`), or nobody answered: it is kept. Again and again the same one: once in the book. */
-  keep = (press: WaitingPress, again: () => void): void => {
+  /** It is pressed (`onItsWay`), or nobody answered: it is kept. Again and again the same one: once in the book. False: the office has it, another page heard so. */
+  keep = (press: WaitingPress, again: () => void, photos: readonly Blob[] = []): boolean => {
+    if (this.answered.has(press.key)) return false
     this.hands.set(press.key, again)
+    this.shots.set(press.key, photos)
     const known = this.snapshot.waiting.find((one) => one.key === press.key && one.refused === undefined)
     // One that waits stays one that waits while it goes again.
-    if (known && !known.needsPage && (press.onItsWay || !known.onItsWay)) return
+    if (known && !known.needsPage && (press.onItsWay || !known.onItsWay)) return true
     this.put([...this.snapshot.waiting.filter((one) => one.key !== press.key), press])
+    return true
   }
 
   /** The press of this person that waits here, for its page. */
   of = (person: string, what: WaitingWhat, id: string): WaitingPress | null => this.snapshot.waiting.find((one) => one.person === person && one.what === what && one.id === id) ?? null
 
+  /** The photos that were taken with this press, for its page. */
+  photosOf = (key: string): readonly Blob[] => this.shots.get(key) ?? []
+
   /** It was answered: yes. `seen`: its page is open and says so itself. False: it was answered before (its page was left and opened again, and both sent it). */
   done = (key: string, seen: boolean): boolean => {
     const press = this.snapshot.waiting.find((one) => one.key === key)
     this.hands.delete(key)
+    this.shots.delete(key)
+    this.answered.add(key)
     if (!press) return false
     this.put(this.snapshot.waiting.filter((one) => one.key !== key), seen ? null : { key, person: press.person, what: press.what, name: press.name })
     if (seen) return true
@@ -95,6 +107,7 @@ export class WaitingPresses {
   /** It was answered: no. Where its page is open the page says it; else it stays in the book with the office's words, until its page was opened. */
   refused = (key: string, seen: boolean, words: string): void => {
     this.hands.delete(key)
+    if (seen) this.shots.delete(key)
     const rest = this.snapshot.waiting.filter((one) => one.key !== key)
     const press = this.snapshot.waiting.find((one) => one.key === key)
     if (press) this.put(seen ? rest : [...rest, { ...press, refused: words }])
