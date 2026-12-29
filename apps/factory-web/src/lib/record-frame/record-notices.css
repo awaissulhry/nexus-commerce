@@ -17,11 +17,17 @@
   display: none;
 }
 
+/* Nothing but what stands at the foot of the page (lib/undo/done-at-foot.ts): no box and no gap here; but not `none`, or it would not be drawn there. */
+.fw-rcf-notices:has(> .fw-rcf-notices-list > *):not(:has(> .fw-rcf-notices-list > :not([data-done], [data-done-only]))) {
+  display: contents;
+}
+
 .fw-rcf-notices-list {
   display: contents;
 }
 
-.fw-rcf-notices:not(.is-open) .fw-rcf-notices-list > :not(:first-child) {
+/* The first that stands HERE shows; what stands at the foot of the page is none of them. */
+.fw-rcf-notices:not(.is-open) .fw-rcf-notices-list > :not([data-done], [data-done-only]) ~ :not([data-done], [data-done-only]) {
   display: none;
 }
 

@@ -32,7 +32,7 @@ export function ActLine({ tone, title, said, onSaid, action, onDismiss, children
   }, [foot, title, said])
   if (foot) return null
   return (
-    <div ref={line}>
+    <div ref={line} data-stays="">
       <Banner tone={tone} title={title} action={action} {...(onDismiss ? { onDismiss } : {})}>
         {children}
       </Banner>
