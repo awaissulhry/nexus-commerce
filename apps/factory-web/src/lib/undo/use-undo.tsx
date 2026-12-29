@@ -36,8 +36,8 @@ export interface UndoAsk {
   readonly message: ReactNode
   /** A button for what comes next ("Print"), beside Undo. */
   readonly act?: ReactNode
-  /** The server's take-back. Send `key` as the Idempotency-Key. Nothing answered = undone; an error is read here. */
-  readonly undo: (key: string) => Promise<UndoEnd | void>
+  /** The server's take-back. Send `key` as the Idempotency-Key. Nothing answered = undone; an error is read here. `say`: how far it is, where it is many acts. */
+  readonly undo: (key: string, say: (words: ReactNode) => void) => Promise<UndoEnd | void>
   /** How long the button stands (10). */
   readonly seconds?: number
   /** What is said when it is undone ("Undone."). */
@@ -76,9 +76,9 @@ export function useUndo(): UndoTools {
       let ended = false
       let endBar: (() => void) | null = null
 
-      const onUndo = async (): Promise<'lost' | 'kept' | 'end'> => {
+      const onUndo = async (far: (words: ReactNode) => void): Promise<'lost' | 'kept' | 'end'> => {
         try {
-          const end = (await ask.undo(key)) ?? 'undone'
+          const end = (await ask.undo(key, far)) ?? 'undone'
           if (end === 'lost' || end === 'kept') return end
           if (end === 'undone') toast(<InTopWindow tone="success" text="said">{ask.undone ?? t('undone')}</InTopWindow>, 'success')
         } catch (error) {

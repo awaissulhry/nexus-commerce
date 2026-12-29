@@ -61,6 +61,8 @@
     "clear": "Togli la scelta",
     "picked_one": "{count} riga scelta",
     "picked_other": "{count} righe scelte",
+    "going": "Riga {at} di {all} …",
+    "back": "Torno indietro: riga {at} di {all} …",
     "none": "Nessuna riga scelta ha un altro prezzo del cliente."
   },
   "done": {
