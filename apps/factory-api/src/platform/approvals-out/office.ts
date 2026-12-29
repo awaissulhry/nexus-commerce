@@ -45,6 +45,7 @@ import { carriedRequestsOf, carriedWhere } from '../../modules/sales/orders/desi
 import type { ApprovalRecord, RecordAdapter } from './adapter'
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { sameWords } from './adapter'
+import { lastWordsOf, undoRefusalOf, type AboutProducts } from './design-back'
 import { askedAboutBefore } from './picture-before'
 import { adapterFor, adapterOf } from './records'
 import { localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, REQUEST_GONE, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
@@ -212,6 +213,8 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
   const tasks = await client.approvalTask.findMany({ where: { kind: OVERRIDE_TASK_KIND, recordType: RECORD, recordId: { in: ids }, status: 'PENDING' }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, recordId: true, preview: true } })
   const files = await client.storedFile.findMany({ where: { recordType: RECORD, recordId: { in: ids }, status: 'AVAILABLE', supersededAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, visibility: true, originalName: true, contentType: true, sizeBytes: true, kind: true } })
   const before = await askedAboutBefore(client, rows)
+  const undoable = new Set<string>()
+  for (const row of rows) if (row.reversedAt !== null && (await undoRefusalOf(client, row)) === null) undoable.add(row.id)
   // owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF each decided-for answer was recorded from, read once for the list.
   const evidenceIds = [...new Set(rows.flatMap((row) => (row.evidenceFileId ? [row.evidenceFileId] : [])))]
   const evidences = evidenceIds.length > 0 ? await client.storedFile.findMany({ where: { id: { in: evidenceIds } }, select: { id: true, originalName: true, priced: true } }) : []
@@ -227,12 +230,13 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
       pending: task ? { taskId: task.id, act: order?.act ?? ('DECIDE_FOR' as const) } : null,
       files: files.filter((file) => file.recordId === row.id),
       pictureBefore: before.has(row.id),
+      undoable: undoable.has(row.id),
       evidence: row.evidenceFileId ? (evidences.find((file) => file.id === row.evidenceFileId) ?? null) : null, // owr-buildc-ns9f
     }
   }
 }
 
-async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer | null = null, read?: Awaited<ReturnType<typeof officeReads>>) {
+async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer | null = null, read?: Awaited<ReturnType<typeof officeReads>>, about: AboutProducts | null = null) {
   const kind = row.kind as ApprovalKind
   // gh-s1-reads (E14): one request reads its own; a list hands every view what it read once for all (officeReads).
   const reads = (read ?? (await officeReads(client, [row])))(row)
@@ -279,6 +283,7 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
     askedBy: row.createdById ? (names.get(row.createdById) ?? null) : null,
     createdAt: toUtcIso(row.createdAt),
     pictureBefore: reads.pictureBefore,
+    products: about && (kind === 'ARTWORK' || kind === 'PROOF') ? (about.productsOf(row.id)?.map((product) => ({ ...product })) ?? null) : null,
     files: reads.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })),
     links: links.map((link) => ({ id: link.id, email: link.email, expiresAt: toUtcIso(link.expiresAt), used: link.uses >= link.maxUses, revoked: link.revokedAt !== null, lastUsedAt: link.lastUsedAt ? toUtcIso(link.lastUsedAt) : null })),
     may: {
@@ -286,6 +291,7 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
       takeFilesBack: status !== 'OPEN' && reads.files.some((file) => file.visibility.includes('PARTNER')),
       decideForParty: overrides && decideForRefusal({ kind, status, askedById: row.createdById }, viewer!.actorId) === null,
       reverse: overrides && reverseRefusal({ kind, status, reversedAt: row.reversedAt }) === null,
+      undoReverse: overrides && reads.undoable,
     },
     version: row.version,
   }
@@ -348,11 +354,13 @@ export async function recordRequests(request: FastifyRequest, recordType: string
   // gh-s1-reads (E14): one connection, one batch of reads for the whole list (was one connection and ≈ 7 queries per row).
   const views = await request.withClient(async (client) => {
     const read = await officeReads(client, rows)
+    // Each product keeps its own answer: which of them each question is the last word about.
+    const about = recordType === 'SalesOrder' ? await lastWordsOf(client, recordId, rows) : null
     const passed = designOnly && !words ? await passedChanges(client, context.actorId, rows.map((row) => row.id)) : new Set<string>()
     const out = []
     for (const row of rows) {
       if (!seesDesignAnswer(row.status, { words, passed: passed.has(row.id) })) continue // the designer's wall: a change the customer asks is the office's to pass on
-      const view = await officeView(client, row, viewer, read)
+      const view = await officeView(client, row, viewer, read, about)
       out.push(designOnly ? forDesigner(view, words, passed.has(row.id)) : view)
     }
     return out

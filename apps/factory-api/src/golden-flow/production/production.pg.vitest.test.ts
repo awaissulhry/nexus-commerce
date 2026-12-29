@@ -802,7 +802,7 @@ describe('B-PR-36 golden flow production: two customers', { timeout: LONG }, () 
     expect((await one<{ passedAt: Date | null }>('SELECT "passedAt" FROM "OrderGate" WHERE id = $1', [sizeGate.id])).passedAt).not.toBeNull()
     // A reads why, never who of us.
     const page = await ok(buyerA, 'GET', `/portal/approvals/${G.sizeSetRequest}`)
-    expect(page.request).toMatchObject({ status: 'APPROVED', decidedForYou: `Decided by us for you: ${DECIDE_REASON}`, reversed: null })
+    expect(page.request).toMatchObject({ status: 'APPROVED', decidedForYou: `Decided by us for you: “${DECIDE_REASON}”`, reversed: null })
     expect(JSON.stringify(page)).not.toMatch(/bruno|Bruno Backup/i)
 
     // Put back once, with a reason A reads: the round under review again, the gate waits again; a second time refused.
@@ -815,7 +815,7 @@ describe('B-PR-36 golden flow production: two customers', { timeout: LONG }, () 
     expect(await one('SELECT "passedAt", "passedById" FROM "OrderGate" WHERE id = $1', [sizeGate.id])).toEqual({ passedAt: null, passedById: null })
     expect(pathOf(await stepped(backup, 'POST', reverseUrl, { version: await requestVersion(G.sizeSetRequest), reason: PUT_BACK }, 409))).toBe('refusal/REVERSED')
     const back = await ok(buyerA, 'GET', `/portal/approvals/${G.sizeSetRequest}`)
-    expect(back.request.reversed).toMatchObject({ words: `Put back by us: ${PUT_BACK}` })
+    expect(back.request.reversed).toMatchObject({ words: `Put back by us: “${PUT_BACK}”` })
     // A is asked again: a new request on the round.
     const again = await askApproval('SAMPLE', 'SampleRound', sizeSet.id)
     expect(again.status).toBe('OPEN')

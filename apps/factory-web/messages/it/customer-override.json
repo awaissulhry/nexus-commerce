@@ -120,6 +120,35 @@
     "reason": "Perché la revochiamo",
     "reasonHint": "{customer} lo legge: «Revocato da noi: …» (al massimo {max} caratteri)."
   },
+  "takeBack": {
+    "act": "Riprendi il sì…",
+    "undo": "Annulla",
+    "title": "Riprendi il loro sì alla grafica",
+    "go": "Riprendi il sì",
+    "answer": "{name} ha detto di sì il {when}.",
+    "answerOurs": "{name} ha scritto il loro sì il {when}.",
+    "reading": "Lettura di quello che è stampato e tagliato…",
+    "unread": "Non si è potuto leggere che cosa è stampato o tagliato.",
+    "nothing": "Finora non è stato stampato né tagliato niente.",
+    "made": "Già fatto con questa grafica",
+    "printed": "Stampato il {when}: {papers}",
+    "cut": "In taglio dal {day}: riga {line} · {name}",
+    "stays": "Questo resta com’è. In reparto non si ferma nessuno.",
+    "why": "Perché? {customer} lo legge.",
+    "ready": "Parole pronte",
+    "reasons": {
+      "wrong": "Non era il disegno giusto.",
+      "change": "Ci avete chiesto una modifica.",
+      "phone": "Ce lo avete detto al telefono."
+    },
+    "next": "D’ora in poi la stampa chiede prima, e al cliente si può chiedere di nuovo. Uno sbaglio? Lo puoi annullare.",
+    "nextTwo": "Per questo cliente decidono due persone: prima dice di sì un collega, in Home › Approvazioni. Poi non si annulla più: si chiede di nuovo.",
+    "done": "Il loro sì non vale più. Nei primi 10 secondi a {customer} non parte nessun avviso.",
+    "meanwhilePrinted": "Intanto è stato stampato: {papers}.",
+    "meanwhileCut": "Intanto è stato tagliato: {products}.",
+    "undone": "Il loro sì vale di nuovo.",
+    "undoneAnswer": "La loro risposta vale di nuovo."
+  },
   "status": {
     "OPEN": "in attesa",
     "APPROVED": "approvato",
@@ -150,7 +179,11 @@
     "stepUp": "Serve un codice nuovo dall’app di autenticazione.",
     "rateLimited": "Troppi tentativi. Attendi un minuto.",
     "unavailable": "Il servizio della fabbrica non ha risposto. Riprova tra poco.",
-    "failed": "Non è stato possibile farlo. Riprova."
+    "failed": "Non è stato possibile farlo. Riprova.",
+    "NOT_REVERSED": "Il loro sì vale: non c’è niente da annullare.",
+    "NO_UNDO": "Qui non si torna indietro: si chiede di nuovo al cliente.",
+    "TWO_PEOPLE": "Per questo cliente decidono due persone: il sì resta ripreso, e si chiede di nuovo.",
+    "ASKED_SINCE": "Da allora la grafica è stata chiesta di nuovo al cliente: vale la sua nuova risposta."
   },
   "field": {
     "decision": "Scegli una decisione che questo tipo consente.",

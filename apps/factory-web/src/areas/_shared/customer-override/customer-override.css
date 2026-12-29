@@ -25,6 +25,20 @@
   gap: var(--nds-space-4) var(--nds-space-6);
 }
 
+/* The page's own words about an answer, then the act: beside them, or under them when they are long. */
+.fw-cov-beside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-8);
+  min-width: 0;
+}
+
+.fw-cov-beside > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* The buttons carry the customer's name: a long one goes on in a second line, never past the edge of a phone. */
 .fw-cov-part .nds-btn.sm {
   max-width: 100%;
@@ -69,5 +83,46 @@
 
 .fw-cov-url {
   font-family: var(--nds-font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* The ready words of a taking back: one press each, long ones on two lines. */
+.fw-cov-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+}
+
+.fw-cov-reasons > .nds-fchip {
+  height: auto;
+  min-height: 32px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
+
+.fw-cov-made {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  margin: 0 0 var(--nds-space-6);
+  padding: 0;
+  list-style: none;
+}
+
+.fw-cov-made > li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+
+.fw-cov-made > li > svg {
+  flex: none;
+  align-self: center;
+}
+
+.fw-cov-made > li > span {
+  min-width: 0;
   overflow-wrap: anywhere;
 }

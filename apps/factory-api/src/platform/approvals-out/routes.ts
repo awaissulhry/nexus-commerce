@@ -20,8 +20,10 @@ import {
   portalPageContract,
   recordRequestsContract,
   reverseContract, // B-PR-30b
+  reverseOutlookContract,
   setMailContract,
   takeFilesBackContract,
+  undoReverseContract,
   withdrawContract,
 } from './contract'
 import { askColleague } from './ask-colleague'
@@ -31,6 +33,7 @@ import { designToOffice } from './design-to-office'
 import { askApproval, officeRequest, recordRequests, takeFilesBack, withdrawApproval } from './office'
 // B-PR-30a/30b: decide for the customer, and put its answer back.
 import { decideForParty, reverseAnswer } from './override'
+import { reverseOutlook, undoReverse } from './reverse-undo'
 
 /**
  * Approval requests to partners (B-W2b-184): the office asks and withdraws (./office.ts), the partner answers by link or in
@@ -61,6 +64,8 @@ export default defineRoutes('approvals-out', manifest, async (app) => {
 
   // B-PR-30b: put the customer's answer back, once (a reason it reads; refused in words when the effect cannot be undone).
   app.post('/approvals-out/:requestId/reverse', { schema: reverseContract }, async (request) => reverseAnswer(request, request.params.requestId, request.body, idempotencyKeyFrom(request)))
+  app.get('/approvals-out/:requestId/reverse', { schema: reverseOutlookContract }, async (request) => reverseOutlook(request, request.params.requestId))
+  app.post('/approvals-out/:requestId/reverse/undo', { schema: undoReverseContract }, async (request) => undoReverse(request, request.params.requestId, request.body, idempotencyKeyFrom(request)))
 
   app.get('/link/approval', { schema: linkPageContract }, async (request) => linkApproval(app, request, request.query.language))
 

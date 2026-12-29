@@ -17,8 +17,10 @@ export interface CustomerOverrideProps {
   readonly customer: string
   /** The page's version of what the request is about: the part reads the request again when it changes. */
   readonly version?: number | string | null
-  /** `block`: a card's part (what was done, the buttons); `row`: a table cell (the buttons, one short line). */
-  readonly layout?: 'block' | 'row'
+  /** `block`: a card's part (what was done, the buttons); `row`: a table cell (the buttons, one short line); `beside`: beside the page's own words about the answer (the button alone). */
+  readonly layout?: 'block' | 'row' | 'beside'
+  /** Of an order with several designs: the products this answer is about, for the window. */
+  readonly about?: string | null
 }
 
 export interface CustomerOverrideScope {
