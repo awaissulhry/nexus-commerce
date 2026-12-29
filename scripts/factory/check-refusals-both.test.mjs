@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { englishOnly, plainOnly, withItalian, withPlainItalian } from './check-refusals-both.mjs'
+import { englishOnly, notThere, plainOnly, toldApart, withItalian, withPlainItalian } from './check-refusals-both.mjs'
 
 const FILE = 'apps/factory-api/src/modules/made-up/act.ts'
 const kinds = (text) => englishOnly(FILE, text).map((one) => one.kind)
@@ -23,6 +23,16 @@ test('leaves alone what has both, a word for a programmer, and an issue without 
   assert.deepEqual(kinds("const issue = { path: 'x', message: 'Required.' }"), [])
   assert.deepEqual(kinds("throw invalid('option effect', problems)"), [])
   assert.deepEqual(kinds("const issue = { path: 'x', message: refusal.message }"), [])
+})
+
+test('a hidden thing is answered as one that is not there', () => {
+  const apart = (...texts) => toldApart(texts.flatMap((text, index) => notThere(`apps/factory-api/src/modules/made-up/folder/act${index}.ts`, text))).length
+  const one = "throw new NotFoundError('Order not found.', 'L’ordine non si trova.')"
+  assert.equal(apart(one, one, "const issue = { path: 'x', ...inWords('Order not found.', 'L’ordine non si trova.') }"), 0)
+  assert.equal(apart(one, "throw new NotFoundError('Order not found.')"), 1)
+  assert.equal(apart(one, "throw new NotFoundError('Order not found.', 'Questo ordine non c’è.')"), 1)
+  assert.equal(apart(one, "const issue = { path: 'x', message: 'Order not found.' }"), 1)
+  assert.equal(apart(one, "throw new NotFoundError('Line not found.')", "throw new DomainError('not_found', 'Order not found.', undefined, { en: 'Order not found.', it: 'L’ordine non si trova.' })"), 0)
 })
 
 test('the plain sentence of a function or a constant', () => {

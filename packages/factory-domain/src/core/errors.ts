@@ -67,6 +67,13 @@ export function bothOf(en: string): BothWords | undefined {
   return it === undefined ? undefined : { en, it }
 }
 
+/** Several sentences as one, a sentence after the other; known in Italian when one of them is. */
+export function saidInOne(sentences: readonly string[]): string {
+  const pairs = sentences.map((sentence) => bothOf(sentence))
+  const en = sentences.join(' ')
+  return sentences.length > 1 && pairs.some(Boolean) ? said(en, pairs.map((pair, index) => pair?.it ?? sentences[index]).join(' ')) : en
+}
+
 /** The words of an issue in both languages: `{ path, ...inWords(en, it) }`. */
 export const inWords = (en: string, it: string): { readonly message: string; readonly words: BothWords } => ({ message: said(en, it), words: { en, it } })
 /** What a refusal of a module says (`{ code, message, … }`), with its second language if it was written with `inWords`. */

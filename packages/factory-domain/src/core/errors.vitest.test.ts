@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bothOf, ConflictError, inWords, issuesInBoth, said, saidAlways, saidOf, saidTogether, saidWith, wordsOfRefusal } from './errors'
+import { bothOf, ConflictError, inWords, issuesInBoth, said, saidAlways, saidInOne, saidOf, saidTogether, saidWith, wordsOfRefusal } from './errors'
 
 /** A refusal written with `inWords` keeps its Italian on its way out; one without it stays as it was. */
 describe('what a refusal says', () => {
@@ -46,6 +46,10 @@ describe('a sentence that is known in both languages', () => {
   it('a sentence for a code never takes the words that somebody gave to it', () => {
     said('Not found.', 'La foto non si trova.')
     expect(bothOf('Not found.')).toBeUndefined()
+  })
+  it('several as one', () => {
+    expect(bothOf(saidInOne([problem(7), 'It is old.', problem(8)]))).toEqual({ en: 'Line 7 is closed. It is old. Line 8 is closed.', it: 'La riga 7 è chiusa. It is old. La riga 8 è chiusa.' })
+    expect([saidInOne([]), saidInOne(['It is old.']), bothOf(saidInOne(['It is old.', 'So is this.']))]).toEqual(['', 'It is old.', undefined])
   })
   it('its own words win over the ones that are known', () => {
     said('Choose a day.', 'Scegli un giorno.')

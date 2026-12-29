@@ -15,6 +15,10 @@
  * every `refuse(…, '…')` and every `{ path | code | fix | column, message: '…' }` that is written out in the file. Not seen: a sentence that comes out of a
  * function or a constant.
  *
+ * And everywhere: ONE Italian for one "not found" (THE SAME ANSWER FOR WHAT IS HIDDEN). Something that another customer owns is answered with the words of
+ * something that does not exist; two Italians for one English sentence, or one with and one without, would tell them apart. So in one folder an English
+ * sentence that says that a thing is not there has the same Italian at each of its places, or none has it.
+ *
  * Italian: short and simple, as a good colleague says it, with what to do next. The portal says "voi", the office and the floor "tu".
  *
  * Run:  node scripts/factory/check-refusals-both.mjs                       the guard; exit 1 on any fault
@@ -74,8 +78,8 @@ const FOR_US = new Set(['Error', 'RangeError', 'TypeError', 'ProviderError', 'Ap
 const HELPER = /^(refuse|refused|refusal|fail|deny|reject|conflict|invalid|stop|block)$/
 
 const literal = (node) => ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)
-/** Words a person reads: two of them at least, with a beginning (`'option effect'` is a piece that a helper puts into its own sentence). */
-const sentence = (node) => node !== undefined && literal(node) && / /.test(node.getText()) && /[A-Za-z]{2,}[ '’]/.test(node.getText()) && !/^[`'"][a-z]/.test(node.getText())
+/** Words a person reads: two of them at least, with a beginning (`'option effect'` and `'BOM line'` are pieces that a helper puts into its own sentence). */
+const sentence = (node) => node !== undefined && literal(node) && / /.test(node.getText()) && /[A-Za-z]{2,}[ '’]/.test(node.getText()) && !/^[`'"]([a-z]|[A-Z]+ [a-z]+[`'"]$)/.test(node.getText())
 const both = (text) => /\bwords\b|\binWords\(|\binBoth\(|\bit:|\? undefined :/.test(text)
 
 /** The refusals of a file that have no Italian: `kind` says how the Italian goes in; `en` is the English as it is written. */
@@ -127,6 +131,48 @@ export function englishOnly(file, text) {
   }
   visit(source)
   return found
+}
+
+const HIDES = /\bnot found\b|\bno such\b|\bis gone\b|\b(cannot|do not|you can) see\b|\bunknown\b|\bdoes not exist\b|\bis not (here|there|known)\b|\bnot open\b|^.Not (an?|one|the) /i
+/** Every sentence of a file that says that a thing is not there: the English one, and its Italian beside it (null: none). */
+export function notThere(file, text) {
+  if (!HIDES.test(text) && !/Not (an?|one|the) /.test(text)) return []
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+  const found = []
+  const words = (node) => node.getText().slice(1, -1)
+  const visit = (node) => {
+    if (!literal(node)) return ts.forEachChild(node, visit)
+    if (!HIDES.test(node.getText()) || !/[.!?][`'"]$/.test(node.getText())) return
+    const place = node.parent
+    const add = (it) => found.push({ file, line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, en: words(node), it })
+    if (ts.isPropertyAssignment(place)) {
+      const field = place.name.getText()
+      const beside = (name) => place.parent.properties.find((one) => ts.isPropertyAssignment(one) && one.name.getText() === name)?.initializer
+      if (field === 'it' || field === 'messageIt') return
+      const it = beside(field === 'message' ? 'messageIt' : 'it')
+      if (it) return literal(it) ? add(words(it)) : undefined
+      return field === 'message' ? add(null) : undefined
+    }
+    if (!ts.isCallExpression(place) && !ts.isNewExpression(place)) return
+    const after = place.arguments.slice(place.arguments.indexOf(node) + 1)
+    const it = after.find((one) => sentence(one)) ?? after.filter(ts.isObjectLiteralExpression).flatMap((one) => one.properties).find((one) => ts.isPropertyAssignment(one) && one.name.getText() === 'it')?.initializer
+    if (it) return literal(it) ? add(words(it)) : undefined
+    // An issue beside it that says the same sentence speaks for both.
+    if (after.some((one) => one.getText().includes(node.getText()) || /\bwords\b|\bit\b|IT\b/.test(one.getText()))) return
+    if (/Error$/.test(place.expression.getText()) || HELPER.test(place.expression.getText())) add(null)
+  }
+  visit(source)
+  return found
+}
+/** The sentences of one folder that say in two ways that a thing is not there. */
+export function toldApart(places) {
+  const byWords = new Map()
+  for (const one of places) {
+    const parts = one.file.split('/')
+    const key = `${parts.slice(0, one.file.startsWith('apps/') ? 6 : 5).join('/')}\n${one.en}`
+    byWords.set(key, [...(byWords.get(key) ?? []), one])
+  }
+  return [...byWords.values()].filter((all) => new Set(all.map((one) => one.it)).size > 1)
 }
 
 /** The plain sentences of a file: what a function returns, a constant, an argument, a field that is no issue. `name`: the function it stands in. */
@@ -263,9 +309,12 @@ function run([mode, pattern, sheet]) {
   }
   const faults = files.filter((file) => DONE.some((folder) => file.startsWith(folder))).flatMap((file) => englishOnly(file, read(file)))
   for (const one of faults) console.error(`${one.file}:${one.line} — refuses in English only: ${one.en.slice(0, 160)}`)
+  const apart = toldApart(files.flatMap((file) => notThere(file, read(file))))
+  for (const all of apart) console.error(`"${all[0].en}" has more than one answer in Italian, so it tells a hidden thing from one that is not there:\n${all.map((one) => `    ${one.file}:${one.line} — ${one.it ?? '(none)'}`).join('\n')}`)
+  if (apart.length > 0) console.error(`check-refusals-both: ${apart.length} sentence(s) of a hidden thing with two answers: give every place the same Italian`)
   if (faults.length > 0) console.error(`check-refusals-both: ${faults.length} refusal(s) without Italian in a folder that has both (how: the head of this script)`)
-  else console.log(`check-refusals-both: ok (${DONE.length} folder(s) refuse in both languages)`)
-  return faults.length > 0 ? 1 : 0
+  if (faults.length + apart.length === 0) console.log(`check-refusals-both: ok (${DONE.length} folder(s) refuse in both languages)`)
+  return faults.length + apart.length > 0 ? 1 : 0
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(run(process.argv.slice(2)))
