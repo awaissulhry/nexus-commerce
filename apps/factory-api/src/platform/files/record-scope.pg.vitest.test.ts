@@ -16,7 +16,9 @@ import { seedSecondBrand, type SecondBrand } from '../../../../../packages/facto
 import { buildApp } from '../../core/app'
 import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
+import { EVERY_CUSTOMER_RECORDS } from '../audit/history-scope'
 import { startHarness, type Harness } from '../auth/sessions/testing/harness'
+import { readsThroughModule } from './owned'
 
 /**
  * B-PR-44 (the production lane's finding in B-TH-029's area; Decision 17: "a customer limit covers customer records"; Owner rule
@@ -213,5 +215,54 @@ describe('session 6 (N22): a quote’s files ask quotes.view; what an order took
     }
     const own = await plantedFile('Made-up quote paper.pdf', 'Quote', taken!.quoteId)
     expect((await call('noQuotes', 'GET', `/files/${own}`)).status).toBe(404)
+  })
+})
+
+describe('a file that stands on a record of several customers, or on one nobody has placed', () => {
+  const doors = async (session: string, file: string, recordType: string, recordId: string) => {
+    const by = await Promise.all(['', '/download', '/versions', '/history'].map(async (end) => (await call(session, 'GET', `/files/${file}${end}`)).status))
+    return [...by, (await call(session, 'GET', `/files?recordType=${recordType}&recordId=${recordId}`)).body.files.length]
+  }
+  const OPEN = [200, 200, 200, 200, 1]
+  const SHUT = [404, 404, 404, 404, 0]
+
+  it('opens for who works for every customer of the company, for nobody who works for some', async () => {
+    const kinds = [...EVERY_CUSTOMER_RECORDS].filter((type) => !readsThroughModule(type))
+    expect(kinds).toEqual(expect.arrayContaining(['BankStatement', 'RibaBatch', 'PaymentProposal', 'InvoiceRun', 'AccountingExport', 'ReportRun', 'ImportJob', 'ExportJob', 'TransferOrder', 'DispatchManifest']))
+    for (const recordType of [...kinds, 'SomethingNew']) {
+      const recordId = newId()
+      const file = await plantedFile(`Made-up list ${recordType}.pdf`, recordType, recordId)
+      expect(await doors('alphaOnly', file, recordType, recordId), recordType).toEqual(SHUT)
+      expect(await doors('everyBrand', file, recordType, recordId), recordType).toEqual(OPEN)
+    }
+  }, 120_000)
+
+  it('a collection of one customer alone and a mail of one customer are that customer’s; a stranger’s mail is nobody’s', async () => {
+    const [account] = await admin<{ id: string }>(`SELECT id::text FROM "IntegrationAccount" WHERE "tenantId" = $1 ORDER BY id LIMIT 1`, [T])
+    const mail = async (partyId: string | null) => {
+      const id = newId()
+      await admin(
+        `INSERT INTO "InboundEmail" (id, "tenantId", "companyId", "accountId", "receiptId", "sesMessageId", "s3Bucket", "s3Key", "receivedAt", "fetchedAt", "spfVerdict", "dkimVerdict", "dmarcVerdict", "spamVerdict", "virusVerdict", status, "senderPartyId")
+         VALUES ($1, $2, $3, $4, gen_random_uuid(), $5, 'made-up', $5, now(), now(), 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'TRIAGE', $6)`,
+        [id, T, companyA, account!.id, `made-up-${id}`, partyId],
+      )
+      return id
+    }
+    const [alphas, betas, strangers] = [await mail(P1), await mail(second.partyId), await mail(null)]
+    const seen = async (session: string) => Promise.all([alphas, betas, strangers].map(async (id) => (await doors(session, files.get(id)!, 'InboundEmail', id)).join()))
+    const files = new Map(await Promise.all([alphas, betas, strangers].map(async (id) => [id, await plantedFile('Made-up attachment.pdf', 'InboundEmail', id)] as const)))
+    expect(await seen('alphaOnly')).toEqual([OPEN, SHUT, OPEN].map(String))
+    expect(await seen('betaOnly')).toEqual([SHUT, OPEN, OPEN].map(String))
+    expect(await seen('everyBrand')).toEqual([OPEN, OPEN, OPEN].map(String))
+  })
+
+  it('a list a person asked for themselves is theirs, and nobody else’s who works for some customers', async () => {
+    const [user, recordId] = [{ id: newId() }, newId()]
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, 'Made-up person', 'ACTIVE')`, [user.id, T, `asked-${user.id}@example.test`])
+    await admin(`INSERT INTO "ExportJob" (id, "tenantId", "companyId", "requestedById", "listKey", format, query) VALUES ($1, $2, $3, $4, 'orders', 'CSV', '{}')`, [recordId, T, companyA, user.id])
+    const file = await plantedFile('Made-up export.csv', 'ExportJob', recordId)
+    SESSIONS['asked'] = () => ({ ...office(WORK, [P1]), actorId: user.id }) as SessionContext
+    expect(await doors('asked', file, 'ExportJob', recordId)).toEqual(OPEN)
+    expect(await doors('alphaOnly', file, 'ExportJob', recordId)).toEqual(SHUT)
   })
 })
