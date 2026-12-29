@@ -157,3 +157,17 @@
   margin: var(--nds-space-6) 0 0;
   font-size: var(--nds-font-size-sm);
 }
+
+/* On a phone the days stand under the quick choices: side by side the last days and the arrow to the next month were out of the screen. */
+@media (max-width: 760px) {
+  .fw-wr-scope .nds-dp-pop {
+    flex-direction: column;
+    max-width: calc(100vw - 2 * var(--nds-space-16));
+  }
+  .fw-wr-scope .nds-dp-presets {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--nds-border-subtle);
+  }
+}
