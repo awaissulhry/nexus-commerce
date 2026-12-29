@@ -23,7 +23,8 @@ export interface LooseLine {
   /** Null: its usual place. */
   readonly placeId: string | null
 }
-export type LooseSupplier = { readonly id: string | null; readonly name: string }
+/** `openOrders`: orders of theirs that still wait for goods here: then these goods may well be the ones of an order. */
+export type LooseSupplier = { readonly id: string | null; readonly name: string; readonly openOrders?: readonly { readonly id: string; readonly number: string }[] }
 export interface LooseDraft {
   readonly siteId: string
   readonly choices: LooseChoices | null
@@ -59,6 +60,9 @@ export function amountOf(line: LooseLine): { readonly quantity: string | null; r
 
 /** The place a line goes to when nobody chooses one. */
 export const usualPlace = (line: LooseLine, choices: LooseChoices): string | null => (line.item ? line.item.placeId : (choices.usual.find((entry) => entry.kind === line.kind)?.placeId ?? null))
+
+/** What is chosen beforehand once we know who brought it: "it is ours" only when no order of theirs waits here. */
+export const keepFor = (supplier: LooseSupplier | null, mayKeep: boolean): boolean => mayKeep && (supplier?.openOrders ?? []).length === 0
 
 /** Why the press waits, or null. */
 export function looseHeld({ supplier, lines }: LooseDraft): Phrase | null {
@@ -106,6 +110,9 @@ export const LOOSE_LIMITS = { lines: UNPLANNED_LIMITS.lines } as const
 export function looseRefusal(paths: readonly string[], name: string): Phrase {
   const state = paths.map((path) => /newSupplier\/(BLOCKED|ARCHIVED|NO_SUPPLIER)$/.exec(path)?.[1]).find(Boolean)
   if (state) return { key: `loose.refused.${state}`, params: { name } }
+  const thing = paths.map((path) => /newItem\/(OTHER|ARCHIVED)$/.exec(path)?.[1]).find(Boolean)
+  if (thing) return { key: `loose.refused.thing${thing}` }
+  if (paths.includes('body/lines')) return { key: 'loose.refused.tooMany' }
   if (paths.some((path) => path.endsWith('/locationId'))) return { key: 'loose.refused.place' }
   if (paths.some((path) => path.endsWith('/hideCount'))) return { key: 'loose.refused.hides' }
   return { key: 'loose.problem' }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LooseChoices, LooseItem } from './api'
-import { amountOf, isNewName, lineOf, looseBody, looseHeld, looseRefusal, newLine, usualPlace, withKind, type LooseDraft } from './loose-model'
+import { amountOf, isNewName, lineOf, looseBody, looseHeld, looseRefusal, keepFor, newLine, usualPlace, withKind, type LooseDraft } from './loose-model'
 import { stockWordsFor } from '../words'
 
 const place = (id: string, name: string) => ({ id, code: id.toUpperCase(), name })
@@ -75,8 +75,13 @@ describe('goods without an order', () => {
     expect([isNewName(' seed  LINING', choices.items), isNewName('Seed lining 2', choices.items), isNewName(' ', [])]).toEqual([false, true, false])
   })
 
+  it('is ours beforehand only when no order of theirs waits here', () => {
+    const order = [{ id: 'po-1', number: 'SEED-PO-1' }]
+    expect([keepFor({ id: null, name: 'New' }, true), keepFor({ id: 's', name: 'Known', openOrders: [] }, true), keepFor({ id: 's', name: 'Known', openOrders: order }, true), keepFor({ id: null, name: 'New' }, false)]).toEqual([true, true, false, false])
+  })
+
   it('has its own words for every refusal it knows', () => {
-    for (const [path, key] of [['body/newSupplier/BLOCKED', 'loose.refused.BLOCKED'], ['body/newSupplier/ARCHIVED', 'loose.refused.ARCHIVED'], ['body/newSupplier/NO_SUPPLIER', 'loose.refused.NO_SUPPLIER'], ['body/lines/0/locationId', 'loose.refused.place'], ['body/lines/0/hideCount', 'loose.refused.hides'], ['body/x', 'loose.problem']] as const) {
+    for (const [path, key] of [['body/newSupplier/BLOCKED', 'loose.refused.BLOCKED'], ['body/newSupplier/ARCHIVED', 'loose.refused.ARCHIVED'], ['body/newSupplier/NO_SUPPLIER', 'loose.refused.NO_SUPPLIER'], ['body/lines/0/locationId', 'loose.refused.place'], ['body/lines/0/hideCount', 'loose.refused.hides'], ['body/lines/1/newItem/OTHER', 'loose.refused.thingOTHER'], ['body/lines/1/newItem/ARCHIVED', 'loose.refused.thingARCHIVED'], ['body/lines', 'loose.refused.tooMany'], ['body/x', 'loose.problem']] as const) {
       const said = looseRefusal([path], 'Seed tannery')
       expect(said.key).toBe(key)
       for (const locale of ['en', 'it'] as const) expect(stockWordsFor(locale)(said.key, said.params)).not.toMatch(/loose\.|\{name\}/)

@@ -353,7 +353,10 @@
       "ARCHIVED": "{name} is in the archive. Bring them back on their page, or put another name.",
       "NO_SUPPLIER": "{name} is in your lists, but not as a supplier. Add that on their page, then try again.",
       "place": "This place is not in use any more. Choose another one.",
-      "hides": "Say how many hides came, at most 300 in one line."
+      "hides": "Say how many hides came, at most 500 in one line.",
+      "thingOTHER": "One of the new materials has the name of one you have already, but as something else or in another unit. Take it off and pick yours from the list, or give it another name.",
+      "thingARCHIVED": "One of the new materials has the name of one in the archive. Bring that one back on its page, or give the new one another name.",
+      "tooMany": "This is too much for one delivery: at most 500 hides and things together. Take it in as two."
     },
     "kinds": {
       "LEATHER": "Leather, hides",
@@ -368,7 +371,10 @@
       "MEMBRANE": "Membrane",
       "PACKAGING": "Boxes, bags"
     },
-    "onPaper": "Print them on paper"
+    "onPaper": "Print them on paper",
+    "theirOrders_one": "An order of {name} still waits here. Did these goods come for it?",
+    "theirOrders_other": "{count} orders of {name} still wait here. Did these goods come for one of them?",
+    "ofOrder": "Yes, for order {number}"
   },
   "customer": {
     "hint": "It belongs to {customer} and is kept for this order. Change only what is different.",

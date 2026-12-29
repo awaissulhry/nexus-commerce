@@ -39,6 +39,8 @@ export interface LooseActions {
   readonly onNewItem: (name: string) => void
   readonly onLine: (key: string, next: Partial<LooseLine> | null) => void
   readonly onDraft: (next: Partial<Pick<LooseDraft, 'paper' | 'note' | 'keep'>>) => void
+  /** Open the window of an order instead: these goods are its goods. */
+  readonly onOrder: (purchaseOrderId: string) => void
   readonly onPhotos: (photos: readonly File[]) => void
   readonly onPress: () => void
   readonly onClose: () => void
@@ -81,6 +83,7 @@ export function LooseWindow({ state, actions }: { readonly state: LooseState; re
         ) : null}
         {choices === null && !state.problem ? <Skeleton height={48} /> : null}
         <Who state={state} actions={actions} />
+        <TheirOrders state={state} onOrder={actions.onOrder} />
         {state.lines.length > 0 ? (
           <ul className="fw-sn-loose">
             {state.lines.map((line) => (
@@ -142,7 +145,7 @@ function Who({ state, actions }: { readonly state: LooseState; readonly actions:
   }
   const known = choices?.suppliers ?? []
   const offer = Boolean(choices?.may.newSupplier) && isNewName(supplierQ, known)
-  const items: SuggestItem[] = known.map((entry) => ({ id: entry.id, name: entry.name, desc: entry.code, onSelect: () => actions.onSupplier({ id: entry.id, name: entry.name }) }))
+  const items: SuggestItem[] = known.map((entry) => ({ id: entry.id, name: entry.name, desc: entry.code, onSelect: () => actions.onSupplier(entry) }))
   if (offer) items.push({ id: NEW, name: <NewName name={supplierQ} />, desc: t('loose.newSupplierDesc'), onSelect: () => actions.onSupplier({ id: null, name: plain(supplierQ) }) })
   return (
     <Field label={t('loose.who')}>
@@ -156,7 +159,7 @@ function Who({ state, actions }: { readonly state: LooseState; readonly actions:
         placeholder={t('loose.whoType')}
         onEnter={(typed) => {
           const same = known.find((entry) => sameName(entry.name, typed))
-          if (same) actions.onSupplier({ id: same.id, name: same.name })
+          if (same) actions.onSupplier(same)
           else if (state.answered && offer) actions.onSupplier({ id: null, name: plain(typed) })
         }}
       />
@@ -190,6 +193,24 @@ function What({ state, actions }: { readonly state: LooseState; readonly actions
         }}
       />
     </Field>
+  )
+}
+
+/** An order of theirs still waits here: said before anything is typed, with its own window one press away. */
+function TheirOrders({ state, onOrder }: { readonly state: LooseState; readonly onOrder: (purchaseOrderId: string) => void }) {
+  const t = useStockWords()
+  const orders = state.supplier?.openOrders ?? []
+  if (orders.length === 0) return null
+  return (
+    <Banner tone="info" title={t('loose.theirOrders', { count: orders.length, name: state.supplier!.name })}>
+      <span className="fw-sn-photos">
+        {orders.map((order) => (
+          <Button key={order.id} size="sm" heldReason={state.busy ? t('busy') : null} onClick={() => onOrder(order.id)}>
+            {t('loose.ofOrder', { number: order.number })}
+          </Button>
+        ))}
+      </span>
+    </Banner>
   )
 }
 

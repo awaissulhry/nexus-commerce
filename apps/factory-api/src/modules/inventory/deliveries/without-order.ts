@@ -5,12 +5,14 @@ import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { DOOR_KINDS } from '@nexus/factory-domain/inventory/deliveries/own'
 import { INVENTORY_RECEIVE, INVENTORY_REVERSE } from '@nexus/factory-domain/inventory/permissions'
 import { INVENTORY_UNPLANNED_DECIDE } from '@nexus/factory-domain/inventory/unplanned/permissions'
+import { isAreaUnit } from '@nexus/factory-domain/inventory/receipts/rules'
 import { UNPLANNED_LIMITS } from '@nexus/factory-domain/inventory/unplanned/rules'
 import { convertibleUnits } from '@nexus/factory-domain/product/units/units'
 import type { Prisma } from '@nexus/factory-db'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { officeContextOf } from '../ledger/access'
+import { receivingOrderWhere } from '../../purchasing/receiving'
 import { isUniqueViolation } from '../../parties/store'
 import type { Reader } from '../receipts/store'
 import { askBuyerInCommand } from '../unplanned/buyer'
@@ -50,6 +52,8 @@ export async function withoutOrderWindow(caller: CommandCaller, query: { readonl
       select: UNPLANNED_ITEM_COLUMNS,
     })
     const colours = await client.itemColour.findMany({ where: { itemId: { in: items.map((item) => item.id) }, status: 'ACTIVE' }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true, itemId: true, code: true, name: true } })
+    // An order of theirs that is still open here: then these goods may be the ones of that order.
+    const orders = await client.purchaseOrder.findMany({ where: { AND: [{ siteId: site.id, partyId: { in: suppliers.map((row) => row.id) } }, receivingOrderWhere()] }, orderBy: [{ orderDate: 'desc' }, { id: 'desc' }], take: 200, select: { id: true, number: true, partyId: true } })
     const own = await materialPlaces(client, site.id, items.map((item) => ({ itemId: item.id, itemColourId: null, itemKind: item.kind })))
     const usual = await placesOfKinds(client, site.id, DOOR_KINDS)
     const at = { companyId: site.companyId, siteId: site.id }
@@ -65,7 +69,7 @@ export async function withoutOrderWindow(caller: CommandCaller, query: { readonl
       usual: DOOR_KINDS.flatMap((kind) => (usual.has(kind) ? [{ kind, placeId: usual.get(kind)!.id }] : [])),
       site: { id: site.id, code: site.code, name: site.name },
       waitsAt: await waitsAt(client, site.id),
-      suppliers: suppliers.map((row) => ({ id: row.id, code: row.code, name: row.tradeName ?? row.legalName })),
+      suppliers: suppliers.map((row) => ({ id: row.id, code: row.code, name: row.tradeName ?? row.legalName, openOrders: orders.filter((order) => order.partyId === row.id).slice(0, 3).map((order) => ({ id: order.id, number: order.number })) })),
       items: items.map((item) => ({
         id: item.id,
         code: item.code,
@@ -73,7 +77,7 @@ export async function withoutOrderWindow(caller: CommandCaller, query: { readonl
         kind: item.kind,
         tracking: item.tracking as 'NONE' | 'LOT' | 'HIDE',
         baseUom: item.baseUom,
-        uoms: convertibleUnits({ baseUom: item.baseUom, purchaseUom: item.purchaseUom, purchaseFactor: item.purchaseFactor.toString(), consumptionUom: item.consumptionUom, consumptionFactor: item.consumptionFactor.toString() }),
+        uoms: convertibleUnits({ baseUom: item.baseUom, purchaseUom: item.purchaseUom, purchaseFactor: item.purchaseFactor.toString(), consumptionUom: item.consumptionUom, consumptionFactor: item.consumptionFactor.toString() }).filter((uom) => item.tracking !== 'HIDE' || isAreaUnit(uom)),
         placeId: own.get(placeKey({ itemId: item.id, itemColourId: null }))?.id ?? null,
         colours: colours.filter((colour) => colour.itemId === item.id).map((colour) => ({ id: colour.id, code: colour.code, name: colour.name })),
       })),
@@ -129,6 +133,8 @@ export async function takeInWithoutOrder(caller: CommandCaller, body: WithoutOrd
   const { result } = await command(caller, { name: 'inventory.receiveWithoutOrder', idempotencyKey, input: body }, async (tools) => {
     // 1. Who and what, made where nobody wrote them down yet. The same new thing on two lines is one material.
     const supplier = body.newSupplier ? await supplierAtTheDoor(tools, site.companyId, body.newSupplier.name) : { id: body.supplierId!, made: false }
+    // A name typed that is a supplier of ours: the same wall as when it is picked.
+    if (!supplier.made && !can(actor, INVENTORY_RECEIVE, { companyId: site.companyId, siteId: site.id, partyId: supplier.id })) throw new ValidationError('Pick one of our suppliers.', [{ path: 'body/supplierId', message: 'A supplier of ours.' }])
     const madeMaterials: string[] = []
     const lines: UnplannedLineBody[] = []
     for (const [index, { itemId, newItem, hideAreas: _areas, locationId: _place, theirLot: _lot, ...line }] of body.lines.entries()) {

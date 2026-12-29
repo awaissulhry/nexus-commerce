@@ -66,8 +66,13 @@ export async function materialAtTheDoor(tools: CommandTools, companyId: string, 
   const { tx } = tools
   if (!mayMakeMaterial(actorOf(tools.context), companyId)) throw new ForbiddenError('Adding a material needs the right to keep materials.')
   const plain = thing.name.trim().replace(/\s+/g, ' ')
-  const like = await tx.item.findMany({ where: { OR: [{ companyId: null }, { companyId }], status: 'ACTIVE', kind: thing.kind, baseUom: thing.uom, name: { equals: plain, mode: 'insensitive' } }, orderBy: { id: 'asc' }, take: 1, select: { id: true } })
-  if (like[0]) return { id: like[0].id, made: false }
+  const like = await tx.item.findMany({ where: { OR: [{ companyId: null }, { companyId }], name: { equals: plain, mode: 'insensitive' } }, orderBy: { id: 'asc' }, select: { id: true, name: true, status: true, kind: true, baseUom: true } })
+  const same = like.find((item) => item.status === 'ACTIVE' && item.kind === thing.kind && item.baseUom === thing.uom)
+  if (same) return { id: same.id, made: false }
+  if (like[0]) {
+    const stands = like.some((item) => item.status === 'ACTIVE') ? ['OTHER', 'is one of our materials already, as something else or in another unit: pick it from the list'] : ['ARCHIVED', 'is in the archive']
+    throw new DomainError('conflict', `${like[0].name} ${stands[1]}.`, [{ path: `${path}/newItem/${stands[0]}`, message: stands[1]! }])
+  }
   const code = await freeCode('material', plain, async (tried) => (await tx.item.findFirst({ where: { code: tried }, select: { id: true } })) !== null)
   const outcome = newMaterialAtTheDoor({ code, name: plain, kind: thing.kind, baseUom: thing.uom, defaultSupplierId: supplierId })
   if (!outcome.ok) return refused(`${path}/newItem`, outcome.issues)

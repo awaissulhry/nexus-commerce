@@ -280,9 +280,11 @@ function Record({ model, actions, thread, asks }: { model: LotRecordModel; actio
               tone="warning"
               title={t('record.onlyYou')}
               action={
-                <Button size="sm" asChild>
-                  <Link href={`${model.prefix}/admin/users?new=invite`}>{t('record.addSecond')}</Link>
-                </Button>
+                model.mayInvite ? (
+                  <Button size="sm" asChild>
+                    <Link href={`${model.prefix}/admin/users?new=invite`}>{t('record.addSecond')}</Link>
+                  </Button>
+                ) : undefined
               }
             >
               {t('record.onlyYouBody')}

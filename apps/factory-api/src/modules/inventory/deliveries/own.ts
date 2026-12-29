@@ -1,17 +1,19 @@
 import type { Uom } from '@nexus/factory-db'
 import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { DELIVERY_LIMITS, sharesOf, SUM_NOTE } from '@nexus/factory-domain/inventory/deliveries/came'
+import { sharesOf, SUM_NOTE } from '@nexus/factory-domain/inventory/deliveries/came'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
-import { lotStart } from '@nexus/factory-domain/inventory/receipts/rules'
+import { lotStart, RECEIPT_LIMITS } from '@nexus/factory-domain/inventory/receipts/rules'
+import { UNPLANNED_LIMITS } from '@nexus/factory-domain/inventory/unplanned/rules'
+import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTools } from '../../../core/command'
 import { companyDay } from '../../../core/zones'
 import { allocateScanIds } from '../../../platform/numbering/scan-ids'
 import { postedBy, stockContextOf } from '../ledger/access'
 import { postMoves, type MoveDraft } from '../ledger/post-moves'
 import { lotNumber } from '../receipts/numbers'
-import { byId, readItems } from '../receipts/store'
+import { byId, readItems, type ItemRow } from '../receipts/store'
 import { materialPlaces, placeKey, STORING_KINDS } from './places'
 
 /**
@@ -21,6 +23,7 @@ import { materialPlaces, placeKey, STORING_KINDS } from './places'
  *
  *   the place   the one chosen for the line, else its usual one (./places), else the dock: never a hold shelf by itself
  *   leather     each hide with its own area, or so many hides of so much together (equal shares, said on each hide's record)
+ *               The line is what its hides are together, each rounded to the base unit: the ledger compares the two to the last figure
  *   the test    a lot that needs its chromium VI result or a certificate starts in quarantine, as at every receipt: nobody can take it
  *   the price   none: nobody said one. The moves take the material's standard cost when it has one, else they wait for a price
  *
@@ -34,6 +37,11 @@ export interface OwnReceipt {
   readonly supplierId: string
   readonly receivedAt: Date
   readonly paper: string | null
+  /**
+   * The day the goods enter stock, when it is not the day they came: goods that waited aside enter it when somebody decides, so a month that
+   * was closed meanwhile stays closed.
+   */
+  readonly enteredAt?: Date | undefined
 }
 export interface OwnLine {
   readonly id: string
@@ -65,16 +73,36 @@ export async function putOwnInStock(tools: CommandTools, receipt: OwnReceipt, li
 
   // The hides first: every problem is said before a number is taken.
   const problems: Issue[] = []
-  const hidesOf = new Map<string, { readonly area: string; readonly shared: boolean }[]>()
+  const hidesOf = new Map<string, { readonly area: string; readonly baseArea: string; readonly shared: boolean }[]>()
   for (const line of lines) {
     if (items.get(line.itemId)!.tracking !== 'HIDE') continue
     const own = line.hideAreas ?? []
-    const shares = own.length === 0 && line.hideCount !== null ? sharesOf(line.quantity, line.hideCount) : null
-    const hides = own.length > 0 ? own.map((area) => ({ area, shared: false })) : (shares ?? []).map((area) => ({ area, shared: true }))
-    if (hides.length === 0 || hides.length > DELIVERY_LIMITS.hides) problems.push({ path: `${line.path}/hideCount`, message: `Say how many hides came (at most ${DELIVERY_LIMITS.hides} in one line).` })
-    else hidesOf.set(line.id, hides)
+    const shares = own.length === 0 && line.hideCount !== null ? sharesOf(line.quantity, line.hideCount, UNPLANNED_LIMITS.hides) : null
+    const areas = own.length > 0 ? own : (shares ?? [])
+    if (areas.length === 0 || areas.length > UNPLANNED_LIMITS.hides) {
+      problems.push({ path: `${line.path}/hideCount`, message: `Say how many hides came (at most ${UNPLANNED_LIMITS.hides} in one line).` })
+      continue
+    }
+    if (own.length > 0 && (!own.reduce((sum, area) => sum.plus(area), new Dec(0)).eq(line.quantity) || (line.hideCount !== null && line.hideCount !== own.length))) {
+      problems.push({ path: `${line.path}/hideAreas`, message: 'The hides one by one are not the sum and the count that were given.' })
+      continue
+    }
+    const units = unitsOf(items.get(line.itemId)!)
+    const hides = areas.map((area, index) => {
+      const base = baseQuantityOf({ quantity: area, uom: line.uom }, units)
+      if (base.problem) problems.push({ path: `${line.path}/hideAreas/${index}`, message: base.problem.message })
+      return { area, baseArea: base.problem ? '0' : quantityText(base.baseQuantity), shared: own.length === 0 }
+    })
+    hidesOf.set(line.id, hides)
   }
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
+  const moveCount = lines.reduce((sum, line) => sum + (hidesOf.get(line.id)?.length ?? 1), 0)
+  if (moveCount > RECEIPT_LIMITS.moves) throw new ValidationError(`One delivery takes in at most ${RECEIPT_LIMITS.moves} hides and things; this one has ${moveCount}. Take it in as two.`, [{ path: 'body/lines', message: `At most ${RECEIPT_LIMITS.moves}.` }])
+  for (const [lineId, hides] of hidesOf) {
+    const line = lines.find((entry) => entry.id === lineId)!
+    const baseQuantity = quantityText(hides.reduce((sum, hide) => sum.plus(hide.baseArea), new Dec(0)))
+    if (baseQuantity !== line.baseQuantity || hides.length !== line.hideCount) await tx.goodsReceiptLine.update({ where: { id: lineId }, data: { baseQuantity, hideCount: hides.length, updatedAt: now }, select: { id: true } })
+  }
 
   const date = await companyDay(tx, receipt.companyId, receipt.receivedAt)
   const lots = new Map<string, { readonly id: string; readonly code: string }>()
@@ -99,7 +127,7 @@ export async function putOwnInStock(tools: CommandTools, receipt: OwnReceipt, li
       toLocationId: places.get(line.id)!.id,
       receiptLineId: line.id,
       reference: receipt.paper ?? receipt.number,
-      occurredAt: receipt.receivedAt,
+      occurredAt: receipt.enteredAt ?? receipt.receivedAt,
       cost: null,
       ...fields,
     })
@@ -144,23 +172,22 @@ export async function putOwnInStock(tools: CommandTools, receipt: OwnReceipt, li
       drafts.push(move({ lotId: lot.id, hideId: null, quantity: line.quantity, uom: line.uom, baseQuantity: line.baseQuantity }))
       continue
     }
-    const units = { baseUom: item.baseUom, purchaseUom: item.purchaseUom, purchaseFactor: item.purchaseFactor.toString(), consumptionUom: item.consumptionUom, consumptionFactor: item.consumptionFactor.toString() }
-    for (const [index, hide] of own.entries()) {
-      const base = baseQuantityOf({ quantity: hide.area, uom: line.uom }, units)
-      if (base.problem) throw new ValidationError(base.problem.message, [{ path: `${line.path}/hideAreas/${index}`, message: base.problem.message }])
-      const baseArea = quantityText(base.baseQuantity)
+    for (const hide of own) {
       const hideId = newId()
       const code = tags[nextTag++]!
       await tx.hide.create({
-        data: { id: hideId, siteId: receipt.siteId, lotId: lot.id, itemId: item.id, code, area: hide.area, areaUom: line.uom, baseArea, defects: hide.shared ? SUM_NOTE : null, createdAt: now, updatedAt: now, createdById: by.createdById },
+        data: { id: hideId, siteId: receipt.siteId, lotId: lot.id, itemId: item.id, code, area: hide.area, areaUom: line.uom, baseArea: hide.baseArea, defects: hide.shared ? SUM_NOTE : null, createdAt: now, updatedAt: now, createdById: by.createdById },
         select: { id: true },
       })
-      tools.audit({ action: 'inventory.hideReceived', recordType: 'Hide', recordId: hideId, ...scope, after: { code, lotId: lot.id, area: hide.area, areaUom: line.uom, baseArea } })
-      drafts.push(move({ lotId: lot.id, hideId, quantity: hide.area, uom: line.uom, baseQuantity: baseArea }))
+      tools.audit({ action: 'inventory.hideReceived', recordType: 'Hide', recordId: hideId, ...scope, after: { code, lotId: lot.id, area: hide.area, areaUom: line.uom, baseArea: hide.baseArea } })
+      drafts.push(move({ lotId: lot.id, hideId, quantity: hide.area, uom: line.uom, baseQuantity: hide.baseArea }))
     }
   }
   const moves = await postMoves(tools, drafts, { key, issuePath: (index) => `body/moves/${index}` })
   await tx.goodsReceipt.update({ where: { id: receipt.id }, data: { status: 'POSTED', postedAt: now, postedById: by.createdById, version: { increment: 1 } }, select: { id: true } })
+  const names = [...new Set([...places.values()].map((place) => place.name))].sort()
+  // Who and when, for the history of the delivery, whichever door it came through.
+  tools.audit({ action: 'inventory.stockedWithoutOrder', recordType: 'GoodsReceipt', recordId: receipt.id, companyId: receipt.companyId, siteId: receipt.siteId, before: { status: 'OPEN' }, after: { number: receipt.number, status: 'POSTED', purchaseOrderId: null, places: names, hides } })
   const lotIds = [...lots.values()].map((lot) => lot.id)
   const waiting = lines.flatMap((line) => (lots.has(line.id) && waitsCheck.includes(items.get(line.itemId)!.name) ? [lots.get(line.id)!.id] : []))
   tools.emit({
@@ -170,8 +197,10 @@ export async function putOwnInStock(tools: CommandTools, receipt: OwnReceipt, li
     siteId: receipt.siteId,
     payload: { receiptId: receipt.id, number: receipt.number, purchaseOrderId: null, purchaseOrderStatus: null, lotIds, quarantinedLotIds: waiting, hides, moveIds: moves.map((posted) => posted.id), postedBy: by.audience },
   })
-  return { places: [...new Set([...places.values()].map((place) => place.name))].sort(), hides, waitsCheck }
+  return { places: names, hides, waitsCheck }
 }
+
+const unitsOf = (item: ItemRow) => ({ baseUom: item.baseUom, purchaseUom: item.purchaseUom, purchaseFactor: item.purchaseFactor.toString(), consumptionUom: item.consumptionUom, consumptionFactor: item.consumptionFactor.toString() })
 
 /** Where each line goes: the place chosen (of this site, one that keeps material), else its usual one, else the dock. */
 async function placesOf(tools: CommandTools, siteId: string, lines: readonly OwnLine[], items: Awaited<ReturnType<typeof readItems>>): Promise<Map<string, { readonly id: string; readonly name: string }>> {

@@ -288,6 +288,7 @@ function LotRecordContainer({ lotId }: { lotId: string }) {
     <>
       <LotRecordView
         model={{
+          mayInvite: session.permissions.includes('users.invite'),
           prefix,
           tab,
           detail,

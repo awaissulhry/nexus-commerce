@@ -34,7 +34,7 @@ import { lineLabel, lockUnplanned, readUnplanned, readUnplannedLines, UNPLANNED_
  *                                                numbers, RECEIPT moves into the holding place valued at the order's price, POSTED,
  *                                                the order moved on, inventory.receipt_posted), the buyer's task done
  *   POST /inventory/unplanned/:receiptId/keep    "it is ours", without an order: every line to its usual place, the leather in so many equal
- *                                                hides as were counted, POSTED (deliveries/own.ts), the buyer's task done
+ *                                                hides as were counted, POSTED on the day it is decided (deliveries/own.ts), the buyer's task done
  *   POST /inventory/unplanned/:receiptId/return  the goods go back to the supplier: CANCELLED with why, the buyer's task done
  *   POST /inventory/unplanned/:receiptId/buyer   ask the buyer again when the system could not (a task named once)
  */
@@ -258,7 +258,7 @@ export async function keep(caller: CommandCaller, receiptId: string, body: KeepB
     const lines = await readUnplannedLines(tools.tx, receipt.id)
     const done = await putOwnInStock(
       tools,
-      { id: receipt.id, number: receipt.number, companyId: receipt.companyId, siteId: receipt.siteId, supplierId: receipt.supplierId, receivedAt: receipt.receivedAt, paper: receipt.supplierDdtNumber },
+      { id: receipt.id, number: receipt.number, companyId: receipt.companyId, siteId: receipt.siteId, supplierId: receipt.supplierId, receivedAt: receipt.receivedAt, enteredAt: tools.now, paper: receipt.supplierDdtNumber },
       lines.map((line) => ({
         id: line.id,
         itemId: line.itemId,
@@ -273,7 +273,6 @@ export async function keep(caller: CommandCaller, receiptId: string, body: KeepB
     )
     await closeBuyerTaskInCommand(tools, receipt, context.actorId)
     const scope = { companyId: receipt.companyId, siteId: receipt.siteId }
-    tools.audit({ action: 'inventory.keepUnplanned', recordType: 'GoodsReceipt', recordId: receipt.id, ...scope, before: { status: 'OPEN' }, after: { status: 'POSTED', purchaseOrderId: null, places: done.places, hides: done.hides } })
     tools.emit({ type: 'inventory.unplanned_changed', subject: receipt.id, ...scope, payload: { receiptId: receipt.id, number: receipt.number, change: 'KEPT', supplierId: receipt.supplierId, holdingLocationId: receipt.holdingLocationId!, purchaseOrderId: null, buyerTaskId: receipt.buyerTaskId, lines: lines.length } })
     return { receiptId: receipt.id, number: receipt.number, ...done }
   })

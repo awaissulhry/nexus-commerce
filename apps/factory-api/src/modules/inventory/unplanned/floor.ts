@@ -177,7 +177,7 @@ export interface UnplannedWritten {
  */
 export async function receiveUnplannedInCommand(
   tools: CommandTools,
-  input: { readonly site: { readonly id: string; readonly companyId: string }; readonly supplierId: string; readonly placeId: string | null; readonly body: Pick<UnplannedBody, 'supplierDdtNumber' | 'supplierDdtDate' | 'receivedAt' | 'note' | 'lines'> },
+  input: { readonly site: { readonly id: string; readonly companyId: string }; readonly supplierId: string; readonly placeId: string | null; /** Goods that lay here already: taken as they were, also when their material is in the archive since or got colours. */ readonly again?: boolean; readonly body: Pick<UnplannedBody, 'supplierDdtNumber' | 'supplierDdtDate' | 'receivedAt' | 'note' | 'lines'> },
 ): Promise<{ receiptId: string; number: string; receivedAt: Date; lines: UnplannedWritten[] }> {
   const { tx, now } = tools
   const { site, supplierId, placeId, body } = input
@@ -194,10 +194,10 @@ export async function receiveUnplannedInCommand(
   const planned = body.lines.flatMap((line, index) => {
     const at = `body/lines/${index}`
     const item = items.get(line.itemId)
-    if (!item || item.status !== 'ACTIVE' || item.tracking === 'SERIAL') return refuse({ path: `${at}/itemId`, message: 'Not one of our materials.' })
+    if (!item || (item.status !== 'ACTIVE' && !input.again) || item.tracking === 'SERIAL') return refuse({ path: `${at}/itemId`, message: 'Not one of our materials.' })
     const colour = line.itemColourId ? colours.get(line.itemColourId) : undefined
     if (line.itemColourId && (!colour || colour.itemId !== item.id)) return refuse({ path: `${at}/itemColourId`, message: `Not a colour of ${item.code}.` })
-    if (!line.itemColourId && coloured.has(item.id)) return refuse({ path: `${at}/itemColourId`, message: `${item.code} comes in colours: pick the colour that came.` })
+    if (!line.itemColourId && coloured.has(item.id) && !input.again) return refuse({ path: `${at}/itemColourId`, message: `${item.code} comes in colours: pick the colour that came.` })
     const shape = unplannedLineProblems(line, { code: item.code, tracking: item.tracking as 'NONE' | 'LOT' | 'HIDE' })
     if (shape.length > 0) return refuse(...shape.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message })))
     const uom = line.uom ?? item.baseUom

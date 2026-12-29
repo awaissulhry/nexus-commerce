@@ -12,7 +12,7 @@ import { listSites } from '../../../_shared/buying/api'
 import { uploadDdtPhoto } from '../../receipts/daily-api'
 import { useStockWords } from '../words'
 import { readLoose, takeBack, takeInLoose, type LooseAnswer } from './api'
-import { lineOf, looseBody, looseHeld, looseRefusal, newLine } from './loose-model'
+import { keepFor, lineOf, looseBody, looseHeld, looseRefusal, newLine } from './loose-model'
 import { LooseWindow, type LooseState } from './view/LooseWindow'
 
 /** How long the last letter waits before the names are asked: typing asks once, not at every letter. */
@@ -22,7 +22,7 @@ const TYPING_MS = 180
  * "Goods without an order…": reads the suppliers and materials to pick, keeps what is typed, takes the goods in with one command: in stock
  * when who may decide says they are ours, with its Undo; else aside. A new supplier and new materials are made by the same command.
  */
-export function useLooseWindow({ api, companyId, onChanged }: { readonly api: ApiClient; readonly companyId: string | null; readonly onChanged: () => void }) {
+export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonly api: ApiClient; readonly companyId: string | null; readonly onChanged: () => void; /** The window "It came…" of an order. */ readonly onOrder: (purchaseOrderId: string) => void }) {
   const t = useStockWords()
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
@@ -116,7 +116,11 @@ export function useLooseWindow({ api, companyId, onChanged }: { readonly api: Ap
           change({ supplier: null, supplierQ: q, asking: 'supplier', answered: false })
           ask(state.siteId, q)
         },
-        onSupplier: (supplier) => change({ supplier, supplierQ: '', asking: null }),
+        onSupplier: (supplier) => change({ supplier, supplierQ: '', asking: null, keep: keepFor(supplier, state.choices?.may.keep ?? false) }),
+        onOrder: (id) => {
+          setState(null)
+          onOrder(id)
+        },
         onFindItem: (q) => {
           change({ itemQ: q, asking: 'item', answered: false })
           ask(state.siteId, q)

@@ -1,8 +1,9 @@
 -- "It is ours": goods that came without a purchase order may be kept without one (a new factory's first truck has no order to name).
 -- Who may decide on them (inventory.unplanned.decide, asked by the API) puts them in stock; the audit row says who did.
 --
---   factory_goods_receipt_unplanned_check   as in 202611011003_warehouse_depth_w2b_guards, but for one rule: an UNPLANNED receipt without
---                                           an order is refused as POSTED only for a floor or partner session. No table, column, grant or policy
+--   factory_goods_receipt_unplanned_check   as in 202611011003_warehouse_depth_w2b_guards, but for one rule: a receipt without an order is
+--                                           refused as POSTED only for a floor or partner session, whatever its kind but a customer's own
+--                                           goods (they have no order; the office's own ones are STANDARD receipts). No table, column, grant or policy
 --                                           changes.
 CREATE OR REPLACE FUNCTION "factory_goods_receipt_unplanned_check"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -31,8 +32,8 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
   -- Kept without an order: the office's decision alone; for a floor or partner session the rule stands as it was.
-  IF current_user IN ('factory_floor_runtime', 'factory_partner_runtime') AND NEW."kind" = 'UNPLANNED' AND NEW."status" = 'POSTED' AND (TG_OP = 'INSERT' OR OLD."status" <> 'POSTED') AND NEW."purchaseOrderId" IS NULL THEN
-    RAISE EXCEPTION 'inventory: goods receipt % holds goods nobody ordered; it is posted once a purchase order names them or the office keeps them (nothing of it is used until then)', NEW."id"
+  IF current_user IN ('factory_floor_runtime', 'factory_partner_runtime') AND NEW."kind" <> 'CUSTOMER_SUPPLIED' AND NEW."status" = 'POSTED' AND (TG_OP = 'INSERT' OR OLD."status" <> 'POSTED') AND NEW."purchaseOrderId" IS NULL THEN
+    RAISE EXCEPTION 'inventory: goods receipt % has no purchase order; goods nobody ordered are posted once a purchase order names them or the office keeps them (nothing of it is used until then)', NEW."id"
       USING ERRCODE = 'check_violation';
   END IF;
   IF TG_OP = 'UPDATE' AND OLD."buyerTaskId" IS NOT NULL AND NEW."buyerTaskId" IS DISTINCT FROM OLD."buyerTaskId" THEN

@@ -1,16 +1,13 @@
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { INVENTORY_REVERSE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
-import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { officeContextOf } from '../ledger/access'
 import { reverseReceiptInCommand } from '../receipts/reverse'
 import { untoldGoesToo } from '../receipts/untold'
-import { askBuyerInCommand } from '../unplanned/buyer'
-import { receiveUnplannedInCommand } from '../unplanned/floor'
-import { readUnplanned, readUnplannedLines } from '../unplanned/store'
+import { waitAgain } from '../unplanned/again'
 
 /**
  * "Take back…" of a delivery (inventory.reverse over its site and supplier): the goods are "not here" again and the order waits for them, as
@@ -29,32 +26,9 @@ export async function takeBackDelivery(caller: CommandCaller, receiptId: string,
   const { result } = await command(caller, { name: 'inventory.deliveryBack', idempotencyKey, input: { receiptId, ...body }, record: { type: 'GoodsReceipt', id: found.id, expectedVersion: found.version } }, async (tools) => {
     const { receipt } = await reverseReceiptInCommand(tools, found.id, { reason, key: `inventory.deliveryBack:${idempotencyKey ?? `g-${newId()}`}` })
     const { cancelled, told } = await untoldGoesToo(tools, receipt)
-    const waitsAgain = receipt.kind === 'UNPLANNED' && receipt.purchaseOrderId === null ? await waitAgain(tools, receipt.id, context.actorId) : null
+    const waitsAgain = await waitAgain(tools, receipt, context.actorId)
     tools.audit({ action: 'inventory.deliveryTakenBack', recordType: 'GoodsReceipt', recordId: receipt.id, companyId: receipt.companyId, siteId: receipt.siteId, reason, after: { number: receipt.number, cancelled, told: told?.number ?? null } })
     return { receipt: { id: receipt.id, number: receipt.number, status: 'REVERSED' as const }, told, waitsAgain }
   })
   return result
-}
-
-/**
- * Goods without an order that somebody kept ("it is ours") and took back: they still lie here, so they wait aside again as before the press,
- * under a new number (a receipt taken back never opens again), and the buyer is asked again.
- */
-async function waitAgain(tools: CommandTools, receiptId: string, by: string | null): Promise<string> {
-  const was = (await readUnplanned(tools.tx, receiptId))!
-  const lines = await readUnplannedLines(tools.tx, receiptId)
-  const { receiptId: again, number } = await receiveUnplannedInCommand(tools, {
-    site: { id: was.siteId, companyId: was.companyId },
-    supplierId: was.supplierId,
-    placeId: was.holdingLocationId!,
-    body: {
-      supplierDdtNumber: was.supplierDdtNumber,
-      supplierDdtDate: was.supplierDdtDate ? businessDate(was.supplierDdtDate, 'UTC') : null,
-      receivedAt: toUtcIso(was.receivedAt),
-      note: was.note,
-      lines: lines.map((line) => ({ itemId: line.itemId, itemColourId: line.itemColourId, quantity: line.quantity.toString(), uom: line.uom, hideCount: line.hideCount, note: line.note })),
-    },
-  })
-  await askBuyerInCommand(tools, again, by)
-  return number
 }

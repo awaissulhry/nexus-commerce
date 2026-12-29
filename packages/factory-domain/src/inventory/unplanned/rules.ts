@@ -18,7 +18,7 @@ import { Dec, parseDecimal } from '../../tax/decimal'
  *   sent back      the receipt CANCELLED with why; the buyer's task done.
  */
 
-export const UNPLANNED_LIMITS = Object.freeze({ lines: 20, text: 500, code: 60, hides: 999, suppliers: 50, items: 30 })
+export const UNPLANNED_LIMITS = Object.freeze({ lines: 20, text: 500, code: 60, hides: 500, suppliers: 50, items: 30 })
 
 /** Where goods without a PO stand, from their receipt's status. */
 export const UNPLANNED_STATES = ['WAITING', 'ORDER_NAMED', 'KEPT', 'SENT_BACK'] as const

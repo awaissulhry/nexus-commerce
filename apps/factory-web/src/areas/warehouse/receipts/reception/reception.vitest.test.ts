@@ -136,7 +136,7 @@ describe('it is ours', () => {
     const version = UNPLANNED_DEMO.receipt.version
     expect(keepBody({ ...UNPLANNED_DEMO, lines: lines(12) }, {})).toEqual({ version, hides: [] })
     const open = { ...UNPLANNED_DEMO, lines: lines(null) }
-    for (const typed of ['', '0', '301', '2.5', 'two']) expect(keepBody(open, { h1: typed }), typed).toBeNull()
+    for (const typed of ['', '0', '501', '2.5', 'two']) expect(keepBody(open, { h1: typed }), typed).toBeNull()
     expect(keepBody(open, { h1: ' 12 ' })).toEqual({ version, hides: [{ receiptLineId: 'h1', count: 12 }] })
   })
 })

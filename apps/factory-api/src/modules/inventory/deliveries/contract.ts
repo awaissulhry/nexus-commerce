@@ -258,7 +258,7 @@ export const withoutOrderWindowContract = defineContract({
       usual: z.array(output({ kind: z.enum(DOOR_KINDS), placeId: id() })),
       /** Where they wait until the buyer says what they are. */
       waitsAt: place.nullable(),
-      suppliers: z.array(output({ id: id(), code: z.string(), name: z.string() })),
+      suppliers: z.array(output({ id: id(), code: z.string(), name: z.string(), /** Their orders that still wait for goods here, the newest first (at most 3). */ openOrders: z.array(output({ id: id(), number: z.string() })) })),
       items: z.array(output({ id: id(), code: z.string(), name: z.string(), kind: z.string(), tracking: z.enum(['NONE', 'LOT', 'HIDE']), baseUom: uom, uoms: z.array(uom), /** Its usual place. */ placeId: id().nullable(), colours: z.array(output({ id: id(), code: z.string(), name: z.string() })) })),
     }),
   },
@@ -284,7 +284,7 @@ export const withoutOrderContract = defineContract({
           uom: uom.optional(),
           hideCount: z.number().int().min(1).max(UNPLANNED_LIMITS.hides).nullish(),
           note: word(UNPLANNED_LIMITS.text),
-          hideAreas: z.array(quantity()).max(DELIVERY_LIMITS.hides).optional(),
+          hideAreas: z.array(quantity()).max(UNPLANNED_LIMITS.hides).optional(),
           locationId: id().nullish(),
           theirLot: word(RECEIPT_LIMITS.code),
         }),

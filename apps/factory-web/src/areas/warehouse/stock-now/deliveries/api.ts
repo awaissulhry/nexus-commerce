@@ -165,7 +165,7 @@ const looseSchema = z.object({
   usual: z.array(z.object({ kind: z.enum(DOOR_KINDS), placeId: z.string() })),
   site: place,
   waitsAt: place.nullable(),
-  suppliers: z.array(z.object({ id: z.string(), code: z.string(), name: z.string() })),
+  suppliers: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), openOrders: z.array(z.object({ id: z.string(), number: z.string() })) })),
   items: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string(), tracking: z.string(), baseUom: uom, uoms: z.array(uom), placeId: z.string().nullable(), colours: z.array(z.object({ id: z.string(), code: z.string(), name: z.string() })) })),
 })
 export type LooseChoices = z.infer<typeof looseSchema>

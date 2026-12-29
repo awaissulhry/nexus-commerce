@@ -19,6 +19,8 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { notAcceptedHidesOf } from '../incoming/hold'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { can } from '@nexus/factory-domain/core/permissions'
+import { actorOf } from '../../../core/context'
 import { liveAssignment } from '../../../platform/auth/roles/access'
 import { QUALITY_LOTS_RELEASE } from '@nexus/factory-domain/quality/lab/permissions'
 import { processLotDocuments, type LotDocumentRow } from './documents-store'
@@ -186,12 +188,12 @@ export async function lotView(client: Reader, lot: LotRow) {
 }
 
 /** The whole quality record of a lot, for the viewer. */
-export async function lotRecord(client: Reader, tenantId: string, lot: LotRow, viewerId: string | null) {
+export async function lotRecord(client: Reader, tenantId: string, lot: LotRow, viewerId: string | null, mayRelease = false) {
   const day = today()
   const { rule, source } = await ruleFor(client, tenantId, lot.companyId)
   const facts = await checklistFactsOf(client, tenantId, lot, day, viewerId)
   // Who took the lot in never releases it. When nobody else here may, the page says so instead of waiting for a person who is not there.
-  const mine = viewerId !== null && lot.createdById === viewerId && (lot.qualityStatus === 'QUARANTINE' || lot.qualityStatus === 'BLOCKED')
+  const mine = mayRelease && viewerId !== null && lot.createdById === viewerId && (lot.qualityStatus === 'QUARANTINE' || lot.qualityStatus === 'BLOCKED')
   const onlyReleaser = mine && !(await othersMayRelease(client, lot, viewerId!))
   return {
     leatherMissing: [...(facts.leatherMissing ?? [])],
@@ -229,7 +231,7 @@ async function supplierOf(client: Reader, partyId: string | null): Promise<{ id:
 export async function getLot(caller: CommandCaller, lotId: string) {
   const context = officeOf(caller)
   const lot = await lotFor(caller, lotId)
-  return caller.withClient((client) => lotRecord(client, context.tenantId, lot, context.actorId))
+  return caller.withClient((client) => lotRecord(client, context.tenantId, lot, context.actorId, can(actorOf(context), QUALITY_LOTS_RELEASE, { companyId: lot.companyId, siteId: lot.siteId })))
 }
 
 /** GET /quality/lots/:lotId/release-check: the held state with each open check in words (for the viewer). */

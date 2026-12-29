@@ -56,6 +56,7 @@ const onHand = async (itemId: string) =>
   Number((await admin(`SELECT coalesce(sum(CASE WHEN "toLocationId" IS NOT NULL THEN "baseQuantity" ELSE 0 END - CASE WHEN "fromLocationId" IS NOT NULL THEN "baseQuantity" ELSE 0 END), 0) AS n FROM "StockMove" WHERE "itemId" = $1`, [itemId]))[0]!.n)
 const itemOf = async (name: string) => (await admin(`SELECT * FROM "Item" WHERE name = $1`, [name]))[0]!
 const count = async (table: 'Party' | 'Item' | 'GoodsReceipt') => Number((await admin(`SELECT count(*) AS n FROM "${table}" WHERE "tenantId" = $1`, [A.tenant]))[0]!.n)
+const historyOf = async (recordId: string, action: string) => admin(`SELECT after, "actorId" FROM "AuditLog" WHERE "recordId" = $1 AND action = $2`, [recordId, action])
 const TRUCK = {
   siteId: A.siteA1,
   newSupplier: { name: 'Conceria del Fiume' },
@@ -115,6 +116,7 @@ describe('the first truck', () => {
     expect((await admin(`SELECT "qualityStatus"::text AS q, "crViStatus"::text AS t FROM "Lot" WHERE "itemId" = $1`, [leather.id]))[0]).toEqual({ q: 'QUARANTINE', t: 'PENDING' })
     expect((await admin(`SELECT code, status::text AS status FROM "Party" WHERE "legalName" = 'Conceria del Fiume'`))[0]).toEqual({ code: 'CONCERIA-DEL-FIUME', status: 'PROSPECT' })
     expect((await admin(`SELECT count(*) AS n FROM "Task" WHERE "recordId" = $1`, [receiptId]))[0]!.n).toBe('0')
+    expect(await historyOf(receiptId, 'inventory.stockedWithoutOrder')).toEqual([expect.objectContaining({ after: expect.objectContaining({ purchaseOrderId: null, hides: 12 }) })])
     expect((await ok('owner', 'GET', '/inventory/deliveries')).came.find((row: Json) => row.receiptId === receiptId)).toMatchObject({ state: 'WAITS_CHECK', order: null, asksWorth: true, mayTakeBack: true })
   })
 
@@ -167,6 +169,32 @@ describe('the first truck', () => {
   })
 })
 
+describe('hides typed in another unit than the leather is counted in', () => {
+  const byMetre = (over: Json = {}) => ({ ...TRUCK, lines: [{ newItem: { name: 'Pelle a metri quadri', kind: 'LEATHER', uom: 'M2' }, quantity: '520', uom: 'FT2', hideCount: 12, ...over }] })
+  const sums = async (receiptId: string) =>
+    (await admin(`SELECT l."baseQuantity"::float8 AS line, (SELECT sum(h."baseArea")::float8 FROM "Hide" h JOIN "Lot" t ON t.id = h."lotId" WHERE t."receiptLineId" = l.id) AS hides FROM "GoodsReceiptLine" l WHERE l."receiptId" = $1`, [receiptId]))[0]!
+
+  it('come in through the window, as a sum and each on its own; the line is what its hides are together', async () => {
+    const sum = await ok('owner', 'POST', WITHOUT, byMetre(), 201)
+    expect(await sums(sum.receipt.id)).toEqual({ line: 48.3097, hides: 48.3097 })
+    const each = await ok('owner', 'POST', WITHOUT, byMetre({ quantity: '132.7', hideCount: 3, hideAreas: ['44.5', '43', '45.2'] }), 201)
+    const both = await sums(each.receipt.id)
+    expect(both.line).toBe(both.hides)
+  })
+
+  it('areas that are not the sum that was sent are refused in words', async () => {
+    const no = await refused('owner', 'POST', WITHOUT, byMetre({ quantity: '140', hideAreas: ['44.5', '43', '45.2'], hideCount: 3 }), 400)
+    expect(no.issues[0].path).toBe('body/lines/0/hideAreas')
+  })
+
+  it('and when they waited aside', async () => {
+    const came = await ok('operator', 'POST', WITHOUT, { siteId: A.siteA1, supplierId: (await admin(`SELECT id FROM "Party" WHERE code = 'CONCERIA-DEL-FIUME'`))[0]!.id, lines: [{ itemId: (await itemOf('Pelle a metri quadri')).id, quantity: '520', uom: 'FT2', hideCount: 12 }] }, 201)
+    const seen = await ok('warehouse', 'GET', `/inventory/unplanned/${came.receipt.id}`)
+    await ok('warehouse', 'POST', `/inventory/unplanned/${came.receipt.id}/keep`, { version: seen.receipt.version })
+    expect(await sums(came.receipt.id)).toEqual({ line: 48.3097, hides: 48.3097 })
+  })
+})
+
 describe('REFUSED', () => {
   const plain = { siteId: A.siteA1, lines: [{ newItem: { name: 'Filo rosso', kind: 'THREAD', uom: 'M' }, quantity: '5' }] }
   it('who may not decide puts nothing in stock; who may not make them makes no supplier and no material; nothing is left behind', async () => {
@@ -179,6 +207,19 @@ describe('REFUSED', () => {
     await refused('owner', 'POST', WITHOUT, { ...TRUCK, newSupplier: { name: 'Mai Vista' }, lines: [{ newItem: { name: 'Pelle a pezzi', kind: 'LEATHER', uom: 'PCS' }, quantity: '5', hideCount: 1 }] }, 400)
     expect([await count('Party'), await count('Item'), await count('GoodsReceipt')]).toEqual(before)
     expect((await ok('operator', 'GET', `${WITHOUT}?siteId=${A.siteA1}`)).may).toMatchObject({ keep: false, newSupplier: false, newMaterial: false })
+  })
+
+  it('too many hides in one press, before a number is taken; a known name as something else; one in the archive', async () => {
+    const numbers = async () => Number((await admin(`SELECT count(*) AS n FROM "GoodsReceipt"`))[0]!.n)
+    const before = await numbers()
+    const leather = (name: string) => ({ newItem: { name, kind: 'LEATHER', uom: 'FT2' }, quantity: '900', uom: 'FT2', hideCount: 300 })
+    expect((await refused('owner', 'POST', WITHOUT, { ...TRUCK, lines: [leather('Pelle uno'), leather('Pelle due')] }, 400)).issues[0].path).toBe('body/lines')
+    const other = { ...TRUCK, lines: [{ newItem: { name: 'fodera RETE', kind: 'TEXTILE', uom: 'M' }, quantity: '1' }] }
+    expect((await refused('owner', 'POST', WITHOUT, other, 409)).issues[0].path).toBe('body/lines/0/newItem/OTHER')
+    await admin(`UPDATE "Item" SET status = 'ARCHIVED' WHERE name = 'Fodera rete'`)
+    expect((await refused('owner', 'POST', WITHOUT, other, 409)).issues[0].path).toBe('body/lines/0/newItem/ARCHIVED')
+    await admin(`UPDATE "Item" SET status = 'ACTIVE' WHERE name = 'Fodera rete'`)
+    expect(await numbers()).toBe(before)
   })
 
   it('a name of somebody blocked, leather without its hides, both answers at once', async () => {
@@ -207,10 +248,29 @@ describe('goods that wait aside', () => {
     expect((await ok('warehouse', 'GET', `/inventory/unplanned/${came.receipt.id}`)).receipt).toMatchObject({ state: 'KEPT', status: 'POSTED', purchaseOrder: null })
     expect((await admin(`SELECT status::text AS s FROM "Task" WHERE "recordId" = $1`, [came.receipt.id])).every((task) => task.s === 'DONE')).toBe(true)
 
+    // It entered stock when it was decided, not when it came; the history says who put it there without an order.
+    expect((await admin(`SELECT count(*)::int AS n FROM "StockMove" m JOIN "GoodsReceiptLine" l ON l.id = m."receiptLineId" JOIN "GoodsReceipt" r ON r.id = l."receiptId" WHERE r.id = $1 AND m."occurredAt" > r."receivedAt"`, [came.receipt.id]))[0]!.n).toBe(1)
+    expect(await historyOf(came.receipt.id, 'inventory.stockedWithoutOrder')).toHaveLength(1)
+
+    // Its material went to the archive meanwhile: the goods lie here all the same.
+    await admin(`UPDATE "Item" SET status = 'ARCHIVED' WHERE id = $1`, [lining.id])
     const back = await ok('warehouse', 'POST', `/inventory/deliveries/${came.receipt.id}/back`, {})
+    await admin(`UPDATE "Item" SET status = 'ACTIVE' WHERE id = $1`, [lining.id])
+    expect((await historyOf(came.receipt.id, 'inventory.waitsAgain'))[0]!.after.number).toBe(back.waitsAgain)
     expect(back.waitsAgain).toEqual(expect.any(String))
     expect(await onHand(lining.id)).toBe(before)
     const again = (await ok('warehouse', 'GET', '/inventory/deliveries')).came.find((row: Json) => row.number === back.waitsAgain)
     expect(again).toMatchObject({ state: 'NO_ORDER', things: 1 })
+  })
+
+  it('"Reverse" on the paper puts them aside again too, and the new one names the old one', async () => {
+    const lining = await itemOf('Fodera rete')
+    const supplierId = (await admin(`SELECT id FROM "Party" WHERE code = 'CONCERIA-DEL-FIUME'`))[0]!.id
+    const came = await ok('operator', 'POST', WITHOUT, { siteId: A.siteA1, supplierId, lines: [{ itemId: lining.id, quantity: '3', uom: 'M' }] }, 201)
+    await ok('warehouse', 'POST', `/inventory/unplanned/${came.receipt.id}/keep`, { version: (await ok('warehouse', 'GET', `/inventory/unplanned/${came.receipt.id}`)).receipt.version })
+    const { version } = (await ok('warehouse', 'GET', `/inventory/unplanned/${came.receipt.id}`)).receipt
+    await ok('warehouse', 'POST', `/inventory/receipts/${came.receipt.id}/reverse`, { version, reason: 'Made-up.' }, 201)
+    const [again] = await admin(`SELECT status::text AS status, note FROM "GoodsReceipt" WHERE number = $1`, [(await historyOf(came.receipt.id, 'inventory.waitsAgain'))[0]!.after.number])
+    expect(again).toEqual({ status: 'OPEN', note: `↩ ${came.receipt.number}` })
   })
 })

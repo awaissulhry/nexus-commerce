@@ -353,7 +353,10 @@
       "ARCHIVED": "{name} è in archivio. Riportalo in uso nella sua pagina, o metti un altro nome.",
       "NO_SUPPLIER": "{name} è nei tuoi elenchi, ma non come fornitore. Aggiungilo nella sua pagina, poi riprova.",
       "place": "Questo posto non è più in uso. Scegline un altro.",
-      "hides": "Di’ quante pelli sono arrivate, al massimo 300 in una riga."
+      "hides": "Di’ quante pelli sono arrivate, al massimo 500 in una riga.",
+      "thingOTHER": "Uno dei materiali nuovi ha il nome di uno che hai già, ma come altra cosa o in un’altra unità. Toglilo e scegli il tuo dall’elenco, oppure dagli un altro nome.",
+      "thingARCHIVED": "Uno dei materiali nuovi ha il nome di uno in archivio. Riportalo in uso nella sua pagina, oppure dai a quello nuovo un altro nome.",
+      "tooMany": "È troppo per una sola consegna: al massimo 500 pelli e cose insieme. Prendila in due volte."
     },
     "kinds": {
       "LEATHER": "Pelle",
@@ -368,7 +371,10 @@
       "MEMBRANE": "Membrana",
       "PACKAGING": "Scatole, buste"
     },
-    "onPaper": "Stampa su carta"
+    "onPaper": "Stampa su carta",
+    "theirOrders_one": "Un ordine di {name} aspetta ancora qui. Questa merce è di quell’ordine?",
+    "theirOrders_other": "{count} ordini di {name} aspettano ancora qui. Questa merce è di uno di loro?",
+    "ofOrder": "Sì, dell’ordine {number}"
   },
   "customer": {
     "hint": "Appartiene a {customer} ed è tenuto per questo ordine. Cambia solo ciò che è diverso.",
