@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { isApiError } from '../../../lib/api/errors'
+import { isApiError, issueSaid } from '../../../lib/api/errors'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 // owr-ov-d1 (BLOCKS D2): the override kit's window — "Inspect anyway" over a lot above the garments scanned as finished.
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
@@ -441,7 +441,7 @@ function InspectionsContainer() {
     } catch (error) {
       if (!isApiError(error) || error.kind !== 'conflict') gradeKey.current = null
       setDialogProblem(isApiError(error) && (error.kind === 'invalid' || error.kind === 'conflict') ? 'new.return.problem.refused' : problemKey(error))
-      if (isApiError(error)) setDialogLines(error.issues.map((issue) => issue.message ?? '').filter(Boolean))
+      if (isApiError(error)) setDialogLines(error.issues.map(issueSaid).filter(Boolean))
     } finally {
       setBusy(false)
     }
@@ -467,7 +467,7 @@ function InspectionsContainer() {
       } catch (error) {
         if (!isApiError(error) || error.kind !== 'conflict') createKey.current = null
         setDialogProblem(isApiError(error) && (error.kind === 'conflict' || error.kind === 'invalid') ? 'new.problem.refused' : problemKey(error))
-        if (isApiError(error)) setDialogLines(error.issues.map((issue) => issue.message ?? '').filter(Boolean))
+        if (isApiError(error)) setDialogLines(error.issues.map(issueSaid).filter(Boolean))
       } finally {
         setBusy(false)
       }
@@ -503,7 +503,7 @@ function InspectionsContainer() {
       setCreateWarnings(null)
       if (!isApiError(error) || error.kind !== 'conflict') createKey.current = null
       setDialogProblem(isApiError(error) && (error.kind === 'conflict' || error.kind === 'invalid') ? 'new.problem.refused' : problemKey(error))
-      if (isApiError(error)) setDialogLines(error.issues.map((issue) => issue.message ?? '').filter(Boolean))
+      if (isApiError(error)) setDialogLines(error.issues.map(issueSaid).filter(Boolean))
     } finally {
       setBusy(false)
     }
@@ -622,7 +622,7 @@ function InspectionsContainer() {
     } catch (error) {
       reverseKey.current = null
       setDialogProblem(isApiError(error) && error.kind === 'conflict' ? 'reverse.problem.refused' : problemKey(error))
-      if (isApiError(error)) setDialogLines(error.issues.map((issue) => issue.message ?? '').filter(Boolean))
+      if (isApiError(error)) setDialogLines(error.issues.map(issueSaid).filter(Boolean))
     } finally {
       setBusy(false)
     }
@@ -657,7 +657,7 @@ function InspectionsContainer() {
       void load()
     } catch (error) {
       if (!isApiError(error) || error.kind !== 'conflict') assignKey.current = null
-      setAssign((current) => (current ? { ...current, busy: false, problem: isApiError(error) && error.kind === 'conflict' ? 'assign.problem.refused' : problemKey(error), lines: isApiError(error) ? error.issues.map((issue) => issue.message ?? '').filter(Boolean) : [] } : current))
+      setAssign((current) => (current ? { ...current, busy: false, problem: isApiError(error) && error.kind === 'conflict' ? 'assign.problem.refused' : problemKey(error), lines: isApiError(error) ? error.issues.map(issueSaid).filter(Boolean) : [] } : current))
     }
   }, [api, assign, load, rows.value])
 
@@ -681,7 +681,7 @@ function InspectionsContainer() {
         setRows((current) => (current.value ? ready(current.value.map((entry) => (entry.id === row.id && answer ? { ...entry, version: answer.version, assigned: answer.assigned } : entry))) : current))
         setMarks((current) => ({ ...current, [row.id]: { state: 'saved' } }))
       } catch (error) {
-        setMarks((current) => ({ ...current, [row.id]: isApiError(error) && error.kind === 'conflict' ? { state: 'refused', problem: 'assign.problem.refused', lines: error.issues.map((issue) => issue.message ?? '').filter(Boolean) } : isApiError(error) ? { state: 'refused', problem: problemKey(error) } : { state: 'unknown' } }))
+        setMarks((current) => ({ ...current, [row.id]: isApiError(error) && error.kind === 'conflict' ? { state: 'refused', problem: 'assign.problem.refused', lines: error.issues.map(issueSaid).filter(Boolean) } : isApiError(error) ? { state: 'refused', problem: problemKey(error) } : { state: 'unknown' } }))
       }
     },
     [api],
@@ -695,7 +695,7 @@ function InspectionsContainer() {
     })) : current))
   const refusalOf = (error: unknown): CellMark =>
     isApiError(error) && (error.kind === 'conflict' || error.kind === 'invalid')
-      ? { state: 'refused', problem: error.kind === 'invalid' ? 'due.problem.refused' : 'due.problem.conflict', lines: error.issues.map((issue) => issue.message ?? '').filter(Boolean) }
+      ? { state: 'refused', problem: error.kind === 'invalid' ? 'due.problem.refused' : 'due.problem.conflict', lines: error.issues.map(issueSaid).filter(Boolean) }
       : isApiError(error)
         ? { state: 'refused', problem: problemKey(error) }
         : { state: 'unknown' }

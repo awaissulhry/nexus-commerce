@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiErrorFrom } from './errors'
+import { apiErrorFrom, issueSaid } from './errors'
 
 /** The server's sentence, in the language of the page: every page that shows `error.message` shows the reader's own. */
 const EN = 'The order is with the factory already.'
@@ -30,5 +30,11 @@ describe('what the server says', () => {
     expect(read({ message: EN }).message).toBe(EN)
     expect(read({ message: EN, words: { en: EN } }).message).toBe(EN)
     expect(read({ message: EN, words: 'no' }).message).toBe(EN)
+  })
+  it('an issue is said the same way, and its own sentence stays the English one', () => {
+    italian()
+    const { issues } = read({ message: 'Not like this.', issues: [{ path: 'body/a', message: EN, words: { en: EN, it: IT } }, { path: 'body/b', message: 'Old.' }, { path: 'body/c' }] })
+    expect(issues.map(issueSaid)).toEqual([IT, 'Old.', ''])
+    expect(issues[0]!.message).toBe(EN)
   })
 })

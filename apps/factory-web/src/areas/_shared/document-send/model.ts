@@ -1,5 +1,5 @@
 import type { PdfInput } from '@nexus/ui/components/PdfViewer/index'
-import { isApiError, issuePath } from '../../../lib/api/errors'
+import { isApiError, issuePath, issueSaid } from '../../../lib/api/errors'
 
 /**
  * The "sending out" part (SCR-037; 00 §2.6 "Sending out"; design shell.preview): ONE dialog for any document an office
@@ -86,7 +86,7 @@ export function outsideRefusalOf(error: unknown): { readonly lines: string[]; re
   const paths = error.issues.map((issue) => issuePath(issue).replace(/\./g, '/'))
   const hidden = paths.includes('refusal/HIDDEN_OUTSIDE')
   if (!hidden && !paths.includes('refusal/OTHER_PARTY')) return null
-  return { lines: error.issues.filter((issue) => !issuePath(issue).startsWith('refusal')).map((issue) => issue.message ?? '').filter((line) => line !== ''), hidden }
+  return { lines: error.issues.filter((issue) => !issuePath(issue).startsWith('refusal')).map(issueSaid).filter((line) => line !== ''), hidden }
 }
 
 /** Why Send is held, in the host's words: the first blocking check, an invalid copy address, loading, busy; else null. */

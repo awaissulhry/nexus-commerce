@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
-import { isApiError } from '../../../../lib/api/errors'
+import { isApiError, issueSaid } from '../../../../lib/api/errors'
 import { isStepUpCancelled } from '../../_shared/hooks'
 import { failedRead, problemKey, ready, reading, type Read } from '../../_shared/model'
 import { getAmendments, refuseAmendment, requestAmendment, signAmendment, type AmendedKind, type Amendments } from './api'
@@ -31,7 +31,7 @@ export function amendRefusal(error: unknown): { key: string; lines: string[] } {
   if (!isApiError(error)) return { key: 'amend.problem.unknown', lines: [] }
   const path = String(error.issues[0]?.path ?? '')
   const code = path.startsWith('refusal/') ? path.slice('refusal/'.length) : null
-  const lines = error.issues.map((issue) => issue.message ?? '').filter(Boolean)
+  const lines = error.issues.map(issueSaid).filter(Boolean)
   if (code && (REFUSALS as readonly string[]).includes(code)) return { key: `amend.refusal.${code}`, lines }
   if (error.kind === 'invalid') return { key: 'amend.problem.refused', lines }
   if (error.kind === 'conflict') return { key: 'amend.problem.conflict', lines }

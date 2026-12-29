@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
-import { isApiError } from '../../../../lib/api/errors'
+import { isApiError, issueSaid } from '../../../../lib/api/errors'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 // owr-ov-d1 (BLOCKS D15) + owr-ov-d2 (D13): the override kit's window — "The papers travel"; labels applied outside Nexus.
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
@@ -316,7 +316,7 @@ function Container({ inspectionId }: { inspectionId: string }) {
       else {
         signKey.current = null
         setDialogProblem(hasIssue(error, 'maker') ? 'sign.problem.maker' : isApiError(error) && (error.kind === 'invalid' || error.kind === 'conflict') ? 'sign.problem.refused' : problemKey(error))
-        if (isApiError(error)) setDialogLines(error.issues.map((issue) => issue.message ?? '').filter(Boolean))
+        if (isApiError(error)) setDialogLines(error.issues.map(issueSaid).filter(Boolean))
       }
     } finally {
       setBusy(false)
@@ -354,7 +354,7 @@ function Container({ inspectionId }: { inspectionId: string }) {
         releaseKey.current = null
         const lines = refusalLines(error, 'checks')
         setDialogProblem(lines.length > 0 ? 'release.problem.gate' : hasIssue(error, 'maker') ? 'release.problem.maker' : problemKey(error))
-        setDialogLines(lines.length > 0 ? lines.map((line) => `${t(`gate.${line.code}`)}: ${line.message}${line.fix ? ` → ${line.fix}` : ''}`) : isApiError(error) ? error.issues.map((issue) => issue.message ?? '').filter(Boolean) : [])
+        setDialogLines(lines.length > 0 ? lines.map((line) => `${t(`gate.${line.code}`)}: ${line.message}${line.fix ? ` → ${line.fix}` : ''}`) : isApiError(error) ? error.issues.map(issueSaid).filter(Boolean) : [])
         getFinalState(api, read.value?.inspection.workOrderId ?? '', inspectionId)
           .then((state) => {
             setFinal(ready(state))
@@ -411,7 +411,7 @@ function Container({ inspectionId }: { inspectionId: string }) {
           lines: defectLinesOf(inspection),
           saving: 'failed',
           problem: isApiError(error) && error.kind === 'invalid' ? 'defects.problem.refused' : problemKey(error),
-          lines_refused: isApiError(error) ? error.issues.map((issue) => issue.message ?? '').filter(Boolean) : [],
+          lines_refused: isApiError(error) ? error.issues.map(issueSaid).filter(Boolean) : [],
         }))
         if (isApiError(error) && error.kind === 'conflict') void load()
       }
@@ -465,7 +465,7 @@ function Container({ inspectionId }: { inspectionId: string }) {
       void load()
     } catch (error) {
       if (!isApiError(error) || error.kind !== 'conflict') assignKey.current = null
-      setAssign((current) => (current ? { ...current, busy: false, problem: isApiError(error) && error.kind === 'conflict' ? 'assign.problem.refused' : problemKey(error), lines: isApiError(error) ? error.issues.map((issue) => issue.message ?? '').filter(Boolean) : [] } : current))
+      setAssign((current) => (current ? { ...current, busy: false, problem: isApiError(error) && error.kind === 'conflict' ? 'assign.problem.refused' : problemKey(error), lines: isApiError(error) ? error.issues.map(issueSaid).filter(Boolean) : [] } : current))
     }
   }, [api, assign, load, read.value])
 

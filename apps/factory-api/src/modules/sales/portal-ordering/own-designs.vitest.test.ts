@@ -34,11 +34,11 @@ describe('a row of the customer’s own design', () => {
     expect(checkCustomLine({ kind: 'MADE_TO_MEASURE', styleId: OWN, byPerson: true }, catalogue, mtm)).toEqual([])
   })
   it('a colour that is gone, or is not the design’s, is refused in words', () => {
-    for (const colourwayId of [GONE, OTHER]) expect(asked({ styleId: OWN, colourwayId })).toEqual([{ path: 'body/line/colourwayId', message: 'Not an available colour of ST-0011.' }])
+    for (const colourwayId of [GONE, OTHER]) expect(asked({ styleId: OWN, colourwayId })).toEqual([{ path: 'body/line/colourwayId', message: 'Not an available colour of ST-0011.', words: { en: 'Not an available colour of ST-0011.', it: 'Questo colore non c’è per ST-0011.' } }])
   })
   it('any other style has the same words, whether it exists or not (another customer’s, an archived one, one of our drafts)', () => {
     const unknown = '0194f0e2-1940-7000-8000-0000000000ff'
-    for (const styleId of [OTHER, unknown]) expect(asked({ styleId })).toEqual([{ path: 'body/line/styleId', message: 'Not a style of your catalogue.' }])
+    for (const styleId of [OTHER, unknown]) expect(asked({ styleId })).toEqual([{ path: 'body/line/styleId', message: 'Not a style of your catalogue.', words: { en: 'Not a style of your catalogue.', it: 'Questo modello non è nel vostro catalogo.' } }])
     expect(namedStyleOf(catalogue, OTHER)).toBeUndefined()
   })
   it('is never sold from the catalogue: no offered size, no price, so never a CATALOGUE line', () => {
