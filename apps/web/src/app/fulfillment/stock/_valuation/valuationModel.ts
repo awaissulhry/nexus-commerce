@@ -492,6 +492,10 @@ export interface YearEndView {
   check: YearEndCheck | null
   /** The goods at Amazon that can be sold, and Amazon's other numbers: not in the value. null = not kept with that year. */
   amazon: { units: number; valueCents: number; unitsWithoutCost: number; others: Array<{ condition: string; units: number }> } | null
+  /** Pieces of the value that count as €0.00 because nobody knows what they cost; null = not kept with that year. */
+  noCostUnits: number | null
+  /** Everything behind the files for the accountant was kept with this year; null = not (saved before 29 December 2026). `movedSince`: movements of our own stock between the end of the year and that moment. */
+  files: { keptAt: string; movedSince: number | null } | null
   /** When this year was saved last, and the sum it kept; null = never (or the server did not say). */
   saved: { at: string; valueCents: number; by: string | null } | null
   methods: string[]
@@ -524,14 +528,15 @@ function amazonGoods(raw: unknown): YearEndView['amazon'] {
   }
 }
 
-/** "The layers hold 100 pieces too many (€5,000.00) and miss 7 (€50.00)." — null when they agree or nobody compared them. */
+/** "100 pieces too many (€5,000.00) and 7 pieces too few (€50.00)" — null when they agree or nobody compared them. */
 export function checkWords(c: YearEndCheck | null): string | null {
   if (!c || (c.tooMany === 0 && c.missing === 0)) return null
-  const parts = [
-    c.tooMany > 0 ? `hold ${unitsWords(c.tooMany)} too many (${centsWords(c.tooManyCents)})` : '',
-    c.missing > 0 ? `miss ${unitsWords(c.missing)} (${centsWords(c.missingCents)}${c.withoutCost > 0 ? `; for ${unitsWords(c.withoutCost)} nobody knows a cost` : ''})` : '',
-  ].filter(Boolean)
-  return `The layers ${parts.join(' and ')}.`
+  const pieces = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'piece' : 'pieces'}`
+  return [
+    c.tooMany > 0 ? `${pieces(c.tooMany)} too many (${centsWords(c.tooManyCents)})` : '',
+    // Without any cost there is no sum: €0.00 would say that they are worth nothing.
+    c.missing > 0 ? `${pieces(c.missing)} too few (${c.withoutCost >= c.missing ? 'nobody knows what they cost' : `${centsWords(c.missingCents)}${c.withoutCost > 0 ? `; for ${c.withoutCost.toLocaleString('en-GB')} nobody knows a cost` : ''}`})` : '',
+  ].filter(Boolean).join(' and ')
 }
 
 const CONDITION_WORDS: Record<string, string> = { UNFULFILLABLE: 'damaged', INBOUND: 'on their way to Amazon', RESERVED: 'kept back by Amazon', RESEARCHING: 'being searched by Amazon' }
@@ -574,11 +579,14 @@ export function yearEnd(raw: unknown): YearEndView | null {
   }
   return {
     year: raw.year, asOf: String(raw.asOf ?? ''), source: raw.source === 'snapshot' ? 'snapshot' : 'live',
-    notes: typeof raw.notes === 'string' && raw.notes.trim() ? raw.notes.trim() : null,
+    // What the machine writes there ("cron-fired") is no note for the accountant.
+    notes: typeof raw.notes === 'string' && raw.notes.trim() && !/^(cron-fired|manual replay)/.test(raw.notes) ? raw.notes.trim() : null,
     units: Number(total.units ?? 0), valueCents: centsOf(total),
     byLocation: locs.sort((a, b) => (b.valueCents ?? 0) - (a.valueCents ?? 0) || a.code.localeCompare(b.code)),
     onTopCents: typeof raw.onTopEurCents === 'number' ? raw.onTopEurCents : null,
     check: yearEndCheck(raw.layerCheck), amazon: amazonGoods(raw.amazonFba),
+    noCostUnits: typeof raw.unitsWithoutCost === 'number' ? raw.unitsWithoutCost : isObj(raw.files) && typeof raw.files.withoutCost === 'number' ? raw.files.withoutCost : null,
+    files: isObj(raw.files) && typeof raw.files.keptAt === 'string' ? { keptAt: raw.files.keptAt, movedSince: typeof raw.files.movedSince === 'number' ? raw.files.movedSince : null } : null,
     saved: isObj(raw.saved) && typeof raw.saved.at === 'string' ? { at: raw.saved.at, valueCents: Number(raw.saved.valueEurCents ?? 0), by: typeof raw.saved.by === 'string' ? raw.saved.by : null } : null,
     methods, vat, currencies,
   }
@@ -595,11 +603,13 @@ export function yearEndState(v: YearEndView | null, year: number, currentYear: n
   return year < currentYear ? 'missing' : 'live'
 }
 
-/** When the sum was kept: "Live now · not saved yet" · "Live now · saved 31 Dec 2026 18:02 as €99,417.56" · "31 Dec 2026 (end of the year) · saved 2 Jan 2027 10:12". */
+/** When the sum was kept: "Live now · Nexus keeps it at midnight on 31 December" · "Live now · saved 31 Dec 2026 18:02 as €99,417.56" · "31 Dec 2026 (end of the year) · saved 2 Jan 2027 10:12". */
 export function savedWords(v: YearEndView, state: 'snapshot' | 'live'): string {
   // The day and the hour of one clock, the one the year ends by.
   const at = v.saved ? `saved ${dayWords(todayIn(Date.parse(v.saved.at)), true)} ${clockWords(v.saved.at, { timeZone: 'Europe/Rome' })}` : null
-  if (state === 'live') return v.saved ? `Live now · ${at} as ${centsWords(v.saved.valueCents)}` : 'Live now · not saved yet'
+  if (state === 'live') return v.saved ? `Live now · ${at} as ${centsWords(v.saved.valueCents)}` : 'Live now · Nexus keeps it at midnight on 31 December'
+  // Saved before the end: it is not the end of the year.
+  if (at && savedEarly(v)) return at.replace(/^s/, 'S')
   return `${dayWords(v.asOf, true)} (end of the year)${at ? ` · ${at}` : ''}`
 }
 /** Nexus saves a year itself in the first minute after its end. Until this hour of 1 January it is the stock of 31 December. */
@@ -621,34 +631,34 @@ export function savedLate(v: YearEndView): string | null {
   return day === `${v.year + 1}-01-01` && clockWords(v.saved.at, { timeZone: 'Europe/Rome' }) < IN_TIME_UNTIL ? null : dayWords(day, true)
 }
 
-export interface YearEndLine { what: string; where: string; units: number | null; cents: number | null; words: string }
-/** The year-end card as a file: the same lines and the same words, so that nothing on the page is missing for the accountant. */
-export function yearEndLines(v: YearEndView, state: 'snapshot' | 'live'): YearEndLine[] {
-  const words = (what: string, text: string): YearEndLine => ({ what, where: '', units: null, cents: null, words: text })
-  const late = savedLate(v)
-  return [
-    ...v.byLocation.map((l) => ({ what: 'In the value', where: [l.code, l.name].filter(Boolean).join(' · '), units: l.units, cents: l.valueCents, words: '' })),
-    { what: 'Total', where: '', units: v.units, cents: v.valueCents, words: '' },
-    { what: 'Not in the value', where: 'Transport, customs, insurance, broker', units: null, cents: v.onTopCents, words: v.onTopCents == null ? 'Not kept with this year' : '' },
-    {
-      what: 'Not in the value', where: 'Goods at Amazon', units: v.amazon?.units ?? null, cents: v.amazon?.valueCents ?? null,
-      words: !v.amazon ? 'Not kept with this year' : [
-        v.amazon.unitsWithoutCost > 0 ? `${unitsWords(v.amazon.unitsWithoutCost)} without a cost` : '', v.amazon.others.length ? `Amazon also says: ${amazonOthers(v.amazon.others)}` : '',
-      ].filter(Boolean).join('. '),
-    },
-    words('Costing method', v.methods.map(methodWords).join(' · ') || '—'),
-    words('VAT', v.vat),
-    words('Currency', v.currencies.join(' · ') || '—'),
-    words('Saved', `${savedWords(v, state)}${late ? `. It holds the stock of ${late}, not of 31 December ${v.year}.` : ''}`),
-    words('Saved by', savedByWords(v)),
-    words('Layers and shelves', checkWords(v.check) ?? (v.check ? 'The cost layers agree with the shelves.' : 'Nobody compared the cost layers with the shelves.')),
-    words('Note', v.notes ?? '—'),
-  ]
+/** A closed year that a person saved before it was over, and that nobody saved at its end: the day in words, else null. */
+export function savedEarly(v: YearEndView): string | null {
+  if (v.source !== 'snapshot' || !v.saved) return null
+  // A clock may ring a blink too early: a minute before midnight is midnight.
+  return Number(todayIn(Date.parse(v.saved.at) + 60_000).slice(0, 4)) <= v.year ? dayWords(todayIn(Date.parse(v.saved.at)), true) : null
 }
-const inEuro = (cents: number | null) => (cents == null ? '' : (cents / 100).toFixed(2))
-export const YEAR_END_FILE: Array<{ header: string; value: (r: YearEndLine) => string | number }> = [
-  { header: 'What', value: (r) => r.what }, { header: 'Where', value: (r) => r.where }, { header: 'Units', value: (r) => r.units ?? '' }, { header: 'Value at cost (EUR)', value: (r) => inEuro(r.cents) }, { header: 'Words', value: (r) => r.words },
-]
+
+/** The one line under the head: whether a person has something to do. */
+export function yearLine(v: YearEndView, state: 'snapshot' | 'live'): string {
+  if (state === 'live') return `You have nothing to do on 31 December. Nexus keeps ${v.year} by itself at midnight, for each business: what each product costs, the pieces in each place, the goods at Amazon and on the way, and the value.`
+  if (savedEarly(v)) return `Nobody kept ${v.year} when it ended.`
+  return `${v.saved?.by === 'system' ? `Nexus kept ${v.year} by itself.` : `${v.year} is kept.`} Download the files and send them to the accountant.`
+}
+
+/** What a year that was not kept in time still says; null = it was kept in time. */
+export function lateWords(v: YearEndView): { title: string; text: string; tone: 'info' | 'warning' } | null {
+  const early = savedEarly(v), late = savedLate(v), last = `31 December ${v.year}`
+  if (early) return { tone: 'warning', title: `Saved on ${early}, before the year was over`, text: `It holds the stock of that day, not of ${last}. You can save a new one: it holds the stock of today.` }
+  if (!late) return null
+  const moved = v.files?.movedSince
+  if (moved === 0) return { tone: 'info', title: `Kept on ${late}, after the year was over`, text: `No piece moved in between: it is still the stock of ${last}.` }
+  return { tone: 'warning', title: `Kept on ${late}, after the year was over`, text: moved
+    ? `${moved.toLocaleString('en-GB')} ${moved === 1 ? 'movement' : 'movements'} came in between. In the files the pieces of each place are counted back to ${last}. The value is of the day it was kept.`
+    : `It holds the stock of that day, not of ${last}.` }
+}
+
+/** The year the page opens with: in December the one that ends now, else the last one. `today`: YYYY-MM-DD. */
+export const yearAtFirst = (today: string, currentYear: number): number => (today.slice(5, 7) === '12' ? currentYear : currentYear - 1)
 
 /** The years the picker offers: this year and the five before, newest first. */
 export function yearChoices(currentYear: number): number[] {

@@ -11842,6 +11842,9 @@ model YearEndSnapshot {
   amazonFba          Json?
   /// Who saved it: a person's id, or "system" when Nexus saved it by itself at the end of the year. Null = saved before 28 December 2026.
   savedBy            String?
+  /// Everything behind the files for the accountant, of the same moment as the sum (services/year-end/year-end-moment.ts: products and
+  /// what they cost, pieces per place, open cost layers, goods on the way). Null = saved before 29 December 2026.
+  files              Json?
 
   @@unique([workspaceId, year], name: "workspace_year", map: "YearEndSnapshot_workspace_year_key")
   @@index([year])

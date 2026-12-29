@@ -11,13 +11,14 @@
  *                 unit cost, value left; WAC · units left · value; Recompute WAC (Adjust stock; one press, one key).
  *   Nexus says /  products whose cost layers hold another number of pieces than their shelves; a person puts them right
  *   the layers say  (LayerCheck.tsx).
- *   Year-end      the rimanenze finali of a year: a saved snapshot, this year's live numbers ("not saved yet"), or "No
- *                 snapshot for <year>" — today's layers are never shown under a past year's name. Save a snapshot now
- *                 (with a note for the accountant; it says it uses today's layers). Export CSV: the same lines and words.
- * On a phone every section is read only (S10P "Read only on a phone").
+ *   Year-end      the rimanenze finali of a year. Nexus keeps each year by itself when it ends (apps/api jobs/year-end-snapshot.job.ts), so a
+ *                 person has nothing to do on 31 December, and the page says so. "Download all year-end files": one ZIP for the
+ *                 accountant, made of what was kept; for the year that runs it is a try of this moment. "Save a snapshot now" only
+ *                 for a closed year that nobody kept at its end: today's layers never go over a year that was kept (the server refuses).
+ * On a phone every section is read only (S10P "Read only on a phone"); the download works there too.
  */
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react'
-import { Calculator, RefreshCw, Save, Search } from 'lucide-react'
+import { Calculator, Download, RefreshCw, Save, Search } from 'lucide-react'
 import { Banner, DateField, EmptyState, Field, Modal, SummaryTable, useToast } from '@/design-system/components'
 import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, NexusGrid, downloadCsv, toCsv, type KeyHint } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
@@ -33,12 +34,12 @@ import { pastValue, pastValueNote, pastValueWords } from '../_lib/pastValue'
 import { stockHref } from '../_lib/stockRoutes'
 import { todayIn } from '../_movements/movementsModel'
 import { newRun } from '../_overview/bulkApi'
-import { readAsOf, readCostLayers, recomputeWac, saveSnapshot, yearEndUrl, type AsOfRead } from './valuationApi'
+import { downloadYearEnd, readAsOf, readCostLayers, recomputeWac, saveSnapshot, yearEndUrl, type AsOfRead } from './valuationApi'
 import { DEFAULT_COLDEF, LAYER_COLUMNS, ROW_ID, asOfColumns, type ValuationGridContext } from './valuationColumns'
 import { LayerCheckSection } from './LayerCheck'
 import {
-  YEAR_END_FILE, amazonOthers, asOfFile, asOfLocationRows, asOfMatches, checkWords, dayWords, defaultAsOf, gapLines, layerRows, layerTotals,
-  methodWords, savedByWords, savedLate, savedWords, unitsWords, yearChoices, yearEnd, yearEndLines, yearEndState, type ApiStockLevel,
+  amazonOthers, asOfFile, asOfLocationRows, asOfMatches, checkWords, dayWords, defaultAsOf, gapLines, lateWords, layerRows, layerTotals,
+  methodWords, savedByWords, savedEarly, savedWords, unitsWords, yearAtFirst, yearChoices, yearEnd, yearEndState, yearLine, type ApiStockLevel,
   type AsOfLocRow, type CostLayersAnswer, type LayerRow, type ValuationParams,
 } from './valuationModel'
 import s from './valuation.module.css'
@@ -316,17 +317,32 @@ function LayerCards({ rows }: { rows: readonly LayerRow[] }) {
 
 function YearEndSection({ state, setState, phone, writeHeld, currentYear }: HistoryProps) {
   const { toast } = useToast()
-  const year = state.year || currentYear - 1
+  const year = state.year || yearAtFirst(todayIn(Date.now()), currentYear)
   const read = useAreaLive<unknown>({ url: yearEndUrl(year), stream: 'none', intervalMs: 0 })
   const v = useMemo(() => yearEnd(read.data), [read.data])
   const shownYear = v && v.year === year ? v : null
   const st = yearEndState(shownYear, year, currentYear)
   const [saving, setSaving] = useState(false)
+  const [making, setMaking] = useState(false)
+  const [refusal, setRefusal] = useState<string | null>(null)
+  useEffect(() => { setRefusal(null) }, [year])
 
+  const download = async () => {
+    if (making) return
+    setMaking(true)
+    setRefusal(await downloadYearEnd(year))
+    setMaking(false)
+  }
   const yearPick = (
     <Select size="sm" touch={phone} aria-label="Year" value={String(year)} onChange={(e) => setState((q) => ({ ...q, year: Number(e.target.value) }))}>
       {yearChoices(currentYear).map((y) => <option key={y} value={y}>{y}</option>)}
     </Select>
+  )
+  const downloadButton = (
+    <Button size="sm" variant="primary" touch={phone} onClick={() => void download()}
+      heldReason={making ? 'Making the files…' : read.readFailed ? 'The year-end value could not be read' : !st ? 'Reading…' : st === 'missing' ? `Nothing was kept for ${year}` : null}>
+      <Download size={13} aria-hidden /> Download all year-end files
+    </Button>
   )
   const saveButton = !phone && (
     <Button size="sm" heldReason={writeHeld} onClick={() => setSaving(true)}><Save size={13} aria-hidden /> Save a snapshot now</Button>
@@ -344,50 +360,68 @@ function YearEndSection({ state, setState, phone, writeHeld, currentYear }: Hist
       </div>
     )
   } else {
+    const late = lateWords(shownYear), differs = checkWords(shownYear.check)
     body = (
-      <div className={s.twoCol}>
-        <div className={s.card}>
-          <SummaryTable stackOnPhone label={`Year-end value ${year} by warehouse`} columns={YE_COLUMNS} align={YE_ALIGN} density="roomy" rows={[
-            ...shownYear.byLocation.map((l) => ({ id: l.code, cells: [<span key="w">{l.code}{l.name ? <span className="nds-summary-sub"> · {l.name}</span> : null}</span>, l.units.toLocaleString('en-GB'), centsWords(l.valueCents)] })),
-            { id: '__total', tone: 'total' as const, cells: [<b key="t">Total</b>, <b key="u">{shownYear.units.toLocaleString('en-GB')}</b>, <b key="v">{centsWords(shownYear.valueCents)}</b>] },
-          ]} />
-          <SummaryTable stackOnPhone label={`Not inside the year-end value ${year}`} columns={NOT_INSIDE_COLUMNS} align={YE_ALIGN} density="roomy" rows={[
-            { id: 'on-top', cells: ['Transport, customs, insurance, broker', '—', shownYear.onTopCents == null ? NOT_KEPT : centsWords(shownYear.onTopCents)] },
-            {
-              id: 'amazon',
-              cells: [
-                <span key="a">Goods at Amazon{shownYear.amazon && shownYear.amazon.others.length > 0 ? <span className="nds-summary-sub"> · Amazon also says: {amazonOthers(shownYear.amazon.others)}</span> : null}</span>,
-                shownYear.amazon == null ? '—' : shownYear.amazon.units.toLocaleString('en-GB'),
-                shownYear.amazon == null ? NOT_KEPT : <span key="v">{centsWords(shownYear.amazon.valueCents)}{shownYear.amazon.unitsWithoutCost > 0 ? <span className="nds-summary-sub"> · {unitsWords(shownYear.amazon.unitsWithoutCost)} without a cost</span> : null}</span>,
-              ],
-            },
-          ]} />
-          <p className={s.note}>Whether these two belong inside is for the accountant to say.</p>
+      <>
+        <div>
+          <p className={s.confirmLine}>{yearLine(shownYear, st)}</p>
+          {st === 'live' && <p className={s.note}>The year is not over: now the button gives a try with the numbers of this moment. The real files are here from 1 January.</p>}
+          {st === 'snapshot' && !shownYear.files && <p className={s.note}>This year was saved before Nexus kept everything. The files say what they do not hold.</p>}
         </div>
-        <div className={s.card}>
-          {savedLate(shownYear) && <Banner tone="warning" title={`Saved on ${savedLate(shownYear)}, after the year was over`}>It holds the stock of that day, not of 31 December {year}.</Banner>}
-          {checkWords(shownYear.check) && (
-            <Banner tone="warning" title="This value is not sure">
-              {checkWords(shownYear.check)} {st === 'live' ? <a className={s.link} href="#valuation-check">Compare and put right</a> : 'It was so on the day the value was saved.'}
-            </Banner>
-          )}
-          {st === 'snapshot' && !shownYear.check && <Banner tone="info" title="Not compared">When this value was saved, nobody compared the cost layers with the shelves.</Banner>}
-          <dl className={s.factsGrid}>
-            <div><dt>Costing method</dt><dd>{shownYear.methods.length ? shownYear.methods.map(methodWords).join(' · ') : '—'}</dd></div>
-            <div><dt>VAT</dt><dd>{shownYear.vat}</dd></div>
-            <div><dt>Currency</dt><dd>{shownYear.currencies.join(' · ') || '—'}</dd></div>
-            <div><dt>Snapshot</dt><dd>{savedWords(shownYear, st)}{st === 'live' && <> <Tag tone="info">live</Tag></>}</dd></div>
-            <div><dt>Saved by</dt><dd>{savedByWords(shownYear)}</dd></div>
-            <div><dt>Note for the accountant</dt><dd>{shownYear.notes ? `“${shownYear.notes}”` : '—'}</dd></div>
-          </dl>
-          {!phone && (
-            <div className={s.cardActions}>
-              {saveButton}
-              <Button size="sm" onClick={() => downloadCsv(`year-end-value-${year}${st === 'live' ? '-not-saved-yet' : ''}.csv`, toCsv(yearEndLines(shownYear, st), YEAR_END_FILE))}>Export CSV</Button>
-            </div>
-          )}
+        <div className={s.twoCol}>
+          <div className={s.card}>
+            <SummaryTable stackOnPhone label={`Year-end value ${year} by warehouse`} columns={YE_COLUMNS} align={YE_ALIGN} density="roomy" rows={[
+              ...shownYear.byLocation.map((l) => ({ id: l.code, cells: [<span key="w">{l.code}{l.name ? <span className="nds-summary-sub"> · {l.name}</span> : null}</span>, l.units.toLocaleString('en-GB'), centsWords(l.valueCents)] })),
+              { id: '__total', tone: 'total' as const, cells: [<b key="t">Total</b>, <b key="u">{shownYear.units.toLocaleString('en-GB')}</b>, <b key="v">{centsWords(shownYear.valueCents)}</b>] },
+            ]} />
+            <SummaryTable stackOnPhone label={`Not inside the year-end value ${year}`} columns={NOT_INSIDE_COLUMNS} align={YE_ALIGN} density="roomy" rows={[
+              { id: 'on-top', cells: ['Transport, customs, insurance, broker', '—', shownYear.onTopCents == null ? NOT_KEPT : centsWords(shownYear.onTopCents)] },
+              {
+                id: 'amazon',
+                cells: [
+                  <span key="a">Goods at Amazon{shownYear.amazon && shownYear.amazon.others.length > 0 ? <span className="nds-summary-sub"> · Amazon also says: {amazonOthers(shownYear.amazon.others)}</span> : null}</span>,
+                  shownYear.amazon == null ? '—' : shownYear.amazon.units.toLocaleString('en-GB'),
+                  shownYear.amazon == null ? NOT_KEPT : <span key="v">{centsWords(shownYear.amazon.valueCents)}{shownYear.amazon.unitsWithoutCost > 0 ? <span className="nds-summary-sub"> · {unitsWords(shownYear.amazon.unitsWithoutCost)} without a cost</span> : null}</span>,
+                ],
+              },
+            ]} />
+            <p className={s.note}>Whether these two belong inside is for the accountant to say.</p>
+          </div>
+          <div className={s.card}>
+            {late && <Banner tone={late.tone} title={late.title} action={savedEarly(shownYear) && saveButton ? saveButton : undefined}>{late.text}</Banner>}
+            {differs && (
+              <Banner tone="warning" title="This value is not sure">
+                <span className={s.words}>
+                  {st === 'live' ? (
+                    <>
+                      <span>Nexus counts the pieces on your shelves. It also keeps a list of what each delivery cost, and the value comes from that list. The two do not say the same number: the list has {differs}.</span>
+                      <span>You can leave it. Nexus keeps this difference with the year, product by product, and the accountant sees it in the files.</span>
+                      <span>Or put it right: <a className={s.link} href="#valuation-check">Compare and put right</a> shows each product. You tick it, you see old and new, and one press makes the list follow the shelf. No piece moves and no shop hears of it. You can undo it for one minute.</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>When the year was kept, the list of what each delivery cost and the shelves did not say the same number: the list had {differs}.</span>
+                      <span>Nexus kept this difference too. List 7 in the files names each product, so the accountant sees it.</span>
+                    </>
+                  )}
+                </span>
+              </Banner>
+            )}
+            {!!shownYear.noCostUnits && (
+              <Banner tone="warning" title={`${unitsWords(shownYear.noCostUnits)} without a cost`}>Nobody knows what they cost, so they count as €0.00 in the value. List 6 in the files names them.</Banner>
+            )}
+            {st === 'snapshot' && !shownYear.check && <Banner tone="info" title="Not compared">When this value was saved, nobody compared the cost layers with the shelves.</Banner>}
+            <dl className={s.factsGrid}>
+              <div><dt>Costing method</dt><dd>{shownYear.methods.length ? shownYear.methods.map(methodWords).join(' · ') : '—'}</dd></div>
+              <div><dt>VAT</dt><dd>{shownYear.vat}</dd></div>
+              <div><dt>Currency</dt><dd>{shownYear.currencies.join(' · ') || '—'}</dd></div>
+              <div><dt>Kept</dt><dd>{savedWords(shownYear, st)}{st === 'live' && <> <Tag tone="info">live</Tag></>}</dd></div>
+              <div><dt>Saved by</dt><dd>{savedByWords(shownYear)}</dd></div>
+              <div><dt>Note for the accountant</dt><dd>{shownYear.notes ? `“${shownYear.notes}”` : '—'}</dd></div>
+            </dl>
+          </div>
         </div>
-      </div>
+      </>
     )
   }
 
@@ -396,7 +430,9 @@ function YearEndSection({ state, setState, phone, writeHeld, currentYear }: Hist
       <div className={s.sectionHead}>
         <h2 id="valuation-year-end-h" className={s.sectionTitle}>Year-end value (rimanenze finali)</h2>
         {yearPick}
+        {downloadButton}
       </div>
+      {refusal && <Banner tone="danger" title="The files did not come" onDismiss={() => setRefusal(null)}>{refusal}</Banner>}
       {read.refreshFailed && <Banner tone="warning" title="Could not refresh the year-end value" action={<Button size="sm" onClick={read.refresh}>Try again</Button>}>{read.error}</Banner>}
       {body}
       {saving && (
