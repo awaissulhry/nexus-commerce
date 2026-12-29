@@ -137,11 +137,6 @@ export async function photosOf(db: Pick<CommandTx, 'storedFile'>, reportId: stri
   return rows.map((row) => ({ id: row.id, name: row.originalName, contentType: row.contentType, sizeBytes: row.sizeBytes, availableAt: iso(row.availableAt) }))
 }
 
-/** The photos that count toward the limit (waiting for the upload, available, or held by the scanner). */
-export async function photosHeld(db: Pick<CommandTx, 'storedFile'>, reportId: string): Promise<number> {
-  return db.storedFile.count({ where: { recordType: SAFETY_REPORT_RECORD, recordId: reportId, kind: 'PHOTO', status: { in: ['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED'] } } })
-}
-
 export async function peopleOf(db: Reader, ids: readonly (string | null | undefined)[]): Promise<{ id: string; name: string }[]> {
   const wanted = [...new Set(ids.filter((id): id is string => typeof id === 'string'))]
   if (wanted.length === 0) return []

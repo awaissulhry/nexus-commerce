@@ -11,7 +11,7 @@
   flex: 1 1 auto;
   inline-size: auto;
   max-inline-size: none;
-  block-size: min(760px, calc(100dvh - 230px));
+  block-size: min(760px, calc((100dvh - 230px) / var(--fw-page-zoom, 1)));
   min-block-size: 480px;
   display: grid;
   grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
@@ -50,7 +50,7 @@
 @media (max-width: 899px) {
   .fw-cp.is-floor.fw-fchat {
     grid-template-columns: minmax(0, 1fr);
-    block-size: calc(100dvh - 236px);
+    block-size: calc((100dvh - 236px) / var(--fw-page-zoom, 1));
     min-block-size: 440px;
     border-radius: 14px;
   }
@@ -81,16 +81,17 @@
    list's card fills the rest, never stopping after its last row.
    owr-s5-20 step 4 (look S5-3 (3); P v2.css:652 `@container dev (max-width:719px) { .fl-body.chatbody { padding: 8px } }`): on a phone
    the chat page keeps 8 px round it, as the prototype, so the composer's box is not narrowed */
-@container nds-floor-frame (max-width: 759.98px) {
+@media (max-width: 759.98px) {
   .fw-floor-phone > .nds-floor-frame-main:has(.fw-fchat) {
     padding: 8px;
   }
-
+}
+@container nds-floor-frame (max-width: 759.98px) {
   /* The card fills what is left: under a call for help it is lower, and its box still stands in view. */
   .fw-floor-phone .fw-floor-job:has(> .fw-fchat) {
     display: flex;
     flex-direction: column;
-    min-block-size: calc(100dvh - 60px - 16px - 73px - env(safe-area-inset-bottom, 0px));
+    min-block-size: calc((100dvh - 60px - 73px - env(safe-area-inset-bottom, 0px)) / var(--fw-page-zoom, 1) - 16px);
   }
 
   .fw-floor-phone .fw-cp.is-floor.fw-fchat {
@@ -544,7 +545,8 @@
   }
 }
 
-[dir='rtl'] .fw-fchat .fw-rt-tools .fw-rt-quick:not(.is-bin) svg {
+/* the arrow of an answer points the way one reads; a tick is a tick in every language */
+[dir='rtl'] .fw-fchat .fw-rt-tools .fw-rt-quick:not(.is-bin) svg:not(.lucide-check) {
   transform: scaleX(-1);
 }
 
@@ -767,6 +769,22 @@
   color: var(--nds-danger-text);
 }
 
+/* Little room ("Large words", or a very small phone): the picture stands over the word, so all three are in sight. "Problem" was cut at the edge. */
+@container nds-floor-frame (max-width: 339.98px) {
+  .fw-fchat .fw-fchat-answers {
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .fw-fchat .fw-fchat-answers .fw-fchat-answer {
+    flex-direction: column;
+    gap: 2px;
+    padding-inline: 2px;
+    font-size: 16px;
+    line-height: 1.2;
+  }
+}
+
 /* the pill under a bubble and the bubble's two buttons are pressed with a glove */
 .fw-fchat .fw-rt-ok {
   min-block-size: 30px;
@@ -802,7 +820,7 @@
   white-space: normal;
 }
 /* a small phone: the head's picture gives its room to the names, and no name is cut */
-@media (max-width: 379.98px) {
+@container nds-floor-frame (max-width: 379.98px) {
   .fw-fchat .fw-cp-head.is-chat .fw-cp-pic {
     display: none;
   }
@@ -810,7 +828,7 @@
     display: none;
   }
 }
-@media (max-width: 339.98px) {
+@container nds-floor-frame (max-width: 339.98px) {
   .fw-fchat .fw-rt-composer .fw-rt-cx-row,
   .fw-fchat .fw-rt-voicebar {
     gap: var(--nds-space-4);

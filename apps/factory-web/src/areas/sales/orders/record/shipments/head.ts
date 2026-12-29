@@ -29,7 +29,7 @@ export function headOf(order: Pick<Order, 'status' | 'progress' | 'chain'>, wher
     parts.push(word('head.delivered', undefined, { instants: { day: delivered } }))
     tone = 'success'
   } else if (where.allOut) parts.push(word('head.inFull'))
-  else if (order.progress.shipped > 0) parts.push(word('head.partly', { shipped: order.progress.shipped, ordered: order.progress.ordered }))
+  else if (order.progress.shipped > 0) parts.push(word('head.partly', { count: order.progress.shipped, ordered: order.progress.ordered }))
   else parts.push(word('head.none'))
   if (where.mode === 'counted' && !where.allOut) {
     if (where.totals.ready > 0) parts.push(word('head.ready', { count: where.totals.ready }))

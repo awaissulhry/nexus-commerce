@@ -50,8 +50,17 @@
 }
 /* A long card scrolls by itself; its buttons stay in sight at its foot, and "Make it small" stands under it. */
 :is(.fw-calls-over-card, .fw-calls-page[data-waits='true']) .fw-calls-whole {
-  max-block-size: 45dvh;
+  max-block-size: calc(45dvh / var(--fw-page-zoom, 1));
   overflow-y: auto;
+}
+/* On a low phone's page too, who, what and where stand over the buttons; under the cards a strip of the page is always seen (its head, its foot and
+   "Make it small" take 15rem). */
+.fw-calls-page[data-waits='true'] .fw-calls-whole {
+  max-block-size: calc(max(45dvh, min(20rem * var(--fw-page-zoom, 1), 100dvh - 15rem)) / var(--fw-page-zoom, 1));
+}
+/* More than one call: the box is higher, so that "1 more call", or the edge of the next card, is seen as well. */
+.fw-calls-page[data-waits='true'] .fw-calls-whole:has(.fw-call ~ :is(.fw-call, [aria-expanded])) {
+  max-block-size: calc(max(45dvh, min(70dvh, 100dvh - 13.5rem)) / var(--fw-page-zoom, 1));
 }
 .fw-calls-whole:empty {
   display: none;
@@ -61,9 +70,22 @@
   inset-block-end: 0;
   background: inherit;
 }
+/* So do only the buttons of the FIRST card: it begins at the top of the box, with who and where. Every later card has them after its own words: at the foot
+   they lay over the words of the card they belong to, and who presses "I am coming" there does not know where to go. */
+:is(.fw-calls-over-card, .fw-calls-page[data-waits='true']) .fw-calls-whole :is(.fw-call, .fw-call-unsent) ~ .fw-call .fw-call-acts {
+  position: static;
+}
+/* A person hurt in a window of a low phone: the number to call stands over the button too. */
+.fw-calls-over-card .fw-calls-whole:has(.fw-call[data-hurt='true']) {
+  max-block-size: calc(max(45dvh, min(20rem * var(--fw-page-zoom, 1), 100dvh - 15rem)) / var(--fw-page-zoom, 1));
+}
 :is(.fw-calls-over-card, .fw-calls-page) {
   display: grid;
-  gap: var(--nds-space-4);
+  gap: var(--nds-space-8);
+}
+/* In a window the words of the card are as large as on the page. */
+.fw-calls-over-card .fw-call-what {
+  font-size: 1rem;
 }
 .fw-calls-page {
   margin-block-end: var(--nds-density-gap);
@@ -119,9 +141,12 @@
   gap: var(--nds-space-4);
   font-weight: var(--nds-font-weight-bold);
 }
+.fw-call-line-text > .fw-call-line-hurt {
+  display: none;
+}
 /* On a phone's page the small card of a call is ONE row, what and where, and one more only when somebody comes: three rows of it stood over the number that
-   somebody was typing. The whole text is one press away. A person who is hurt keeps the whole card, and so does a window, where the card stands above the
-   work and never over it. */
+   somebody was typing. The whole text is one press away. The words for a person who is hurt are never cut. A window keeps every line, for the card stands
+   above the work there and never over it. */
 @media (max-width: 479.98px) {
   .fw-calls-page {
     grid-template-columns: minmax(0, 1fr);
@@ -154,8 +179,30 @@
   .fw-calls-page .fw-call-line-what + span::before {
     content: '· ';
   }
-  /* The arrow says that it opens; the place needs the room of the word. */
-  .fw-calls-page .fw-call-line:has(.fw-call-line-what) .fw-call-line-open {
+  /* A person hurt: what and where in one sentence that is never cut; it takes a second row when it must. */
+  .fw-calls-page .fw-call-line[data-hurt='true'] > .fw-call-line-text {
+    display: block;
+  }
+  .fw-calls-page .fw-call-line[data-hurt='true'] > .fw-call-line-text > b {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .fw-calls-page .fw-call-line[data-hurt='true'] > .fw-call-line-text > .fw-call-line-hurt {
+    display: inline;
+    color: var(--nds-text);
+    font-weight: var(--nds-font-weight-bold);
+  }
+  .fw-calls-page .fw-call-line-hurt + span::before {
+    content: ' · ';
+  }
+  .fw-calls-page .fw-call-line-hurt + span ~ span {
+    display: block;
+  }
+  /* The arrow says that it opens; the words need the room of the word "Open". */
+  .fw-call-line .fw-call-line-open {
     font-size: 0;
     gap: 0;
   }

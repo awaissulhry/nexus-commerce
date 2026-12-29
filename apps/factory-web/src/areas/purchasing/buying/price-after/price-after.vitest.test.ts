@@ -40,8 +40,8 @@ describe('a price typed for goods that are here', () => {
 
 describe('the page "Ordered"', () => {
   it('puts first what is here without a price, with one button; the long list stays below', () => {
-    const html = render(createElement(OrderedView, { model: page({ price: { until: null, waiting: [priceWaits(), priceWaits({ why: 'NO_PRICE', order: { id: 'po-3', number: 'SEED-PO-0003', status: 'RECEIVED', version: 4 }, value: 'USUAL' })], more: false } }), onAction: nothing }))
-    for (const text of ['Here, price not known yet · 2', 'no value yet', 'at your usual price for now', 'without an order', 'order SEED-PO-0003, price as agreed', 'Write the price…', '/w/SCA/warehouse/receipts/gr-7', '/w/SCA/purchasing/orders/po-3']) expect(html, text).toContain(text)
+    const html = render(createElement(OrderedView, { model: page({ price: { until: null, waiting: [priceWaits(), priceWaits({ why: 'NO_PRICE', order: { id: 'po-3', number: 'SEED-PO-0003', status: 'RECEIVED', version: 4 } })], more: false } }), onAction: nothing }))
+    for (const text of ['Here, price not known yet · 2', 'no value yet', 'without an order', 'order SEED-PO-0003, price as agreed', 'Write the price…', '/w/SCA/warehouse/receipts/gr-7', '/w/SCA/purchasing/orders/po-3']) expect(html, text).toContain(text)
     expect(html).not.toContain('0.00')
     expect(render(createElement(OrderedView, { model: page(), onAction: nothing }))).not.toContain('price not known')
     const found = (q: string) => render(createElement(OrderedView, { model: page({ q, price: { until: null, waiting: [priceWaits()], more: false } }), onAction: nothing }))
@@ -65,6 +65,14 @@ describe('the page "Ordered"', () => {
     expect(html).toContain('Write it again')
     expect(html).toContain('price not written')
     expect(html).not.toContain('Send…')
+  })
+  it('in the seconds after the press the order says that its price is being written, with no button to write it again', () => {
+    const order = orderedRow({ state: 'NOT_SENT', goodsHere: true, sentAt: null })
+    const html = render(createElement(OrderedView, { model: page({ list: { ...page().list!, orders: [order] }, going: [order.id] }), onAction: nothing }))
+    expect(html).toContain('its price is being written')
+    for (const text of ['price not written', 'Write it again', 'Send…', 'goes now']) expect(html, text).not.toContain(text)
+    // The row of another order does not change with it.
+    expect(render(createElement(OrderedView, { model: page({ list: { ...page().list!, orders: [order] }, going: ['po-other'] }), onAction: nothing }))).toContain('Write it again')
   })
 })
 

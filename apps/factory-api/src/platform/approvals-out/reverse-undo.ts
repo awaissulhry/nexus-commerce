@@ -12,7 +12,8 @@ import { viewAfterOverride } from './office'
 import { actSettings, reach } from './override'
 import { adapterFor, refuse, reverseCheckOf, tellParty } from './override-acts'
 import { lockRequest, RECORD } from './store'
-import { wasTold } from './tell-reversal'
+import { makersOf } from './tell-makers'
+import { makersWereTold, wasTold } from './tell-reversal'
 
 /**
  * The customer's yes to the design of an order, taken back by the office, and that undone:
@@ -43,14 +44,14 @@ export async function reverseOutlook(request: FastifyRequest, requestId: string)
 
 /** POST /approvals-out/:requestId/reverse/undo */
 export async function undoReverse(request: FastifyRequest, requestId: string, body: { readonly version: number }, idempotencyKey?: string) {
-  const { row } = await reach(request, requestId)
+  const { row, context } = await reach(request, requestId)
   requireStepUp(officeAuthOf(request.server), request)
   if (row.version !== body.version) throw new ConflictError(`This request changed since you read it (now version ${row.version}). Read it again.`)
-  const { result } = await runCommand(request, { name: 'approvalsOut.undoReverse', idempotencyKey, input: { requestId, ...body } }, (tools) => undoInCommand(tools, requestId, body.version), actSettings(request, 'AT_ONCE'))
+  const { result } = await runCommand(request, { name: 'approvalsOut.undoReverse', idempotencyKey, input: { requestId, ...body } }, (tools) => undoInCommand(tools, requestId, body.version, context.actorId), actSettings(request, 'AT_ONCE'))
   return { ...(await viewAfterOverride(request, requestId)), told: result.told }
 }
 
-async function undoInCommand(tools: CommandTools, requestId: string, version: number): Promise<{ readonly told: boolean }> {
+async function undoInCommand(tools: CommandTools, requestId: string, version: number, byId: string): Promise<{ readonly told: boolean }> {
   const { tx, now } = tools
   const current = await lockRequest(tx, requestId, version)
   const refusal = await undoRefusalOf(tx, current)
@@ -63,7 +64,10 @@ async function undoInCommand(tools: CommandTools, requestId: string, version: nu
   if (count !== 1) throw new InvalidStateError('This request changed meanwhile: read it again.')
 
   // They are told that it was taken back when the time for this Undo is over (./tell-reversal.ts): before that there is nothing to say.
-  const told = (await wasTold(tx, current.id, reversedAt)) ? await tellParty(tools, current, adapterFor(current), (locale) => [COUNTS_AGAIN_WORDS[locale]]) : null
+  const heard = await wasTold(tx, current.id, reversedAt)
+  const makers = (await makersWereTold(tx, current.id, reversedAt)) ? await makersOf(tools, current, { kind: 'COUNTS_AGAIN', byId }) : null
+  const told = heard ? await tellParty(tools, current, adapterFor(current), (locale) => [COUNTS_AGAIN_WORDS[locale]], makers?.people) : null
+  await makers?.write()
   tools.audit({
     action: 'approvalsOut.undoReverse',
     recordType: RECORD,

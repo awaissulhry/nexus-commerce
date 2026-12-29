@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { DomainError } from '@nexus/factory-domain/core/errors'
+import { ourSeriesIn } from '@nexus/factory-domain/shipping/delivery-name'
 import { ProviderError, type GatewayCall } from '../../platform/gateway/gateway'
 import type { IdentityState, MailAdapter, OutgoingMail, SentMail } from '../../platform/email-out/port'
 
@@ -39,6 +41,21 @@ export function textOf(raw: string): string {
   return Buffer.from(part.replace(/\r\n/g, ''), 'base64').toString('utf8')
 }
 
+/** What a person reads of a mail: its subject and every text part, decoded; never an attachment. */
+export function readableOf(raw: string): string {
+  // A long subject goes on in the next line, in one packed word after the other.
+  const head = (raw.split('\r\n\r\n', 1)[0] ?? '').replace(/\r\n[ \t]+/g, ' ')
+  const subject = (headerOf(head, 'Subject') ?? '').replace(/\?= +=\?/g, '?==?').replace(/=\?utf-8\?b\?([^?]*)\?=/gi, (_, packed: string) => Buffer.from(packed, 'base64').toString('utf8'))
+  const parts = [...raw.matchAll(/Content-Type: text\/(?:plain|html); charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--/g)]
+  return [subject, ...parts.map((part) => Buffer.from(part[1]!.replace(/\r\n/g, ''), 'base64').toString('utf8'))].join('\n')
+}
+
+/**
+ * Mails that no customer reads: our own people's, a supplier's (our orders to them have our number), the customs broker's; and the words that a
+ * person typed. Every other kind, a new one too, is a customer's.
+ */
+const NOT_A_CUSTOMERS = /^(?:auth|notifications|insights|production|people|purchasing|exports|mailbox|alarm)\.|^(?:approvals\.office|shipping\.broker_pack_link|thread\.message)$/
+
 /** The value of one header of a raw mail (its first line). */
 export function headerOf(raw: string, name: string): string | null {
   const head = raw.split('\r\n\r\n', 1)[0] ?? ''
@@ -65,6 +82,9 @@ export class FakeSes implements MailAdapter {
       call.answer({ httpStatus: failure.httpStatus })
       throw new ProviderError(`SES SendEmail: ${failure.message}`, { httpStatus: failure.httpStatus })
     }
+    // In a test: a customer never reads a number of our own series, whatever mail it is.
+    const ours = this.mailbox || NOT_A_CUSTOMERS.test(mail.templateKey) ? null : ourSeriesIn(readableOf(mail.raw))
+    if (ours) throw new ProviderError(`The mail ${mail.templateKey} tells a customer our own number ${ours}: name it as they count it (factory-domain sales/customer-numbers, shipping/delivery-name).`, { retryable: false })
     const sesMessageId = `fake-${randomUUID()}`
     const kept: FakeMail = Object.freeze({
       sesMessageId,
@@ -84,6 +104,12 @@ export class FakeSes implements MailAdapter {
     await this.mailbox?.keep(kept, new Date()).catch(() => undefined)
     call.answer({ httpStatus: 200, response: { messageId: sesMessageId } })
     return { sesMessageId }
+  }
+
+  /** The words of a mail that the program writes on a conversation with a customer (platform/email-out/outbound.ts sendEmail), before they are queued. */
+  ownWords(recordType: string, text: string): void {
+    const ours = this.mailbox ? null : ourSeriesIn(text)
+    if (ours) throw new DomainError('conflict', `The mail on a ${recordType} tells a customer our own number ${ours}: name it as they count it (factory-domain sales/customer-numbers, shipping/delivery-name)`)
   }
 
   async createIdentity(call: GatewayCall, domain: string): Promise<IdentityState> {

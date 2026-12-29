@@ -21,6 +21,7 @@ import { createRequestInCommand, planRequest, type RepairRequestBody } from './r
 import { customerRepairs, customerRepairView, readCustomerRepair } from './views'
 // B-OP-044 (order page N6, lines-derived): the orders a shipment carries.
 import { ordersOfShipment } from '../../shipping/shipments/orders-of'
+import { repairRefOf } from './their-number'
 
 /**
  * "Report a problem" › Repair or alteration by link (B-W2b-342; follow-ups RR1:01 "The claim link offers Repair with its
@@ -98,9 +99,9 @@ export async function linkSubmitRepair(app: FastifyInstance, request: FastifyReq
     const scope = await scopeOf(db, link)
     const plan = await planRequest(db, place, scope, repair)
     if (plan.serial) {
-      const open = await db.repairOrder.findFirst({ where: { stage: { in: [...OPEN_REPAIR_STAGES] }, OR: [{ serial: plan.serial }, ...(plan.garmentSerial ? [{ garmentSerial: plan.garmentSerial }] : [])] }, select: { number: true, partyId: true } })
+      const open = await db.repairOrder.findFirst({ where: { stage: { in: [...OPEN_REPAIR_STAGES] }, OR: [{ serial: plan.serial }, ...(plan.garmentSerial ? [{ garmentSerial: plan.garmentSerial }] : [])] }, select: { id: true, companyId: true, partyId: true } })
       if (open) {
-        const words = open.partyId === place.partyId ? `Repair ${open.number} is open for this garment already: follow it there.` : 'This garment is with us for a repair already: write to us in the messages.'
+        const words = open.partyId === place.partyId ? `Repair ${await repairRefOf(db, open)} is open for this garment already: follow it there.` : 'This garment is with us for a repair already: write to us in the messages.'
         throw new DomainError('conflict', words, [{ path: 'body/serial', message: words }])
       }
     }
@@ -119,7 +120,7 @@ export async function linkSubmitRepair(app: FastifyInstance, request: FastifyReq
   })
   const answerBy = await system.withClient((db) => answerByFor(db, place.companyId, now))
   const page = await linkRepairPage(app, request)
-  return { ...page, link: { expiresAt: toUtcIso(link.expiresAt), usesLeft: use.result.usesLeft, live: link.expiresAt.getTime() > now.getTime() }, sent: { type: 'REPAIR' as const, id: result.repairId, number: result.number, answerBy } }
+  return { ...page, link: { expiresAt: toUtcIso(link.expiresAt), usesLeft: use.result.usesLeft, live: link.expiresAt.getTime() > now.getTime() }, sent: { type: 'REPAIR' as const, id: result.repairId, number: result.ref, answerBy } }
 }
 
 async function linkRepair(request: FastifyRequest, link: LinkSession, repairId: string) {

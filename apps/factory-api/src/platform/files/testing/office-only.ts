@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { madeUpJpeg } from '../../../testing/pictures'
 
 /**
  * owr-f1-wall3 (the floor file walls' test fixtures): an OFFICE-ONLY file of a record — no FLOOR, no floor site — as an office upload or
@@ -39,6 +40,7 @@ export async function fileStateOf(query: Query, fileId: string): Promise<{ statu
 
 /** The bytes, checksum and announce body of a real upload (the local store checks the checksum on the PUT). */
 export function uploadBody(name: string, contentType: string, extra: Record<string, unknown> = {}): { bytes: Buffer; body: Record<string, unknown> } {
-  const bytes = Buffer.from(`made-up ${name} ${newId()}`)
+  const words = `made-up ${name} ${newId()}`
+  const bytes = contentType === 'image/jpeg' ? madeUpJpeg(words) : Buffer.from(words)
   return { bytes, body: { originalName: name, contentType, sizeBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), ...extra } }
 }

@@ -10,8 +10,9 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { BomView, RoutingView, StyleView } from '../../api'
 import type { StyleAbilities } from '../../model'
 import type { GateView } from '../api'
-import { effectsOf, fixHref, ITEM_TONE, itemViews, meterTone, pctText, pickText, releaseAnywayOf, releaseGateHeld, scopeChoices, scopeSay, VERSIONS_NS, widenEffectsOf, type ScopeChoice } from '../model'
+import { effectsOf, fixHref, ITEM_TONE, itemViews, meterTone, onlyEmpty, pctText, pickText, releaseAnywayOf, releaseGateHeld, scopeChoices, scopeSay, sortChecks, stopWarnings, VERSIONS_NS, widenEffectsOf, type ItemView, type ScopeChoice } from '../model'
 import type { ReleaseActions, ReleaseModel } from '../use-release'
+import { anywayOf, stopsOf } from '../../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
 import { useSay } from '../words'
 import '../../versions/versions.css'
@@ -33,6 +34,8 @@ const STATE_CLASS = { OK: 'is-ok', WARNING: 'is-warning', BLOCKED: 'is-blocked',
  * suggested scope leaves out what no certificate covers); what happens, in words; the change note. "Release revision N" is
  * held with the first blocking reason. A released revision released for some cells opens the same modal as "Release more":
  * only the scope, only wider. ⌘↵ releases; Esc closes.
+ * What needs a look stands first, the rest closed under it. Where only what may stay empty is missing, the window says so and the one
+ * press releases it so.
  */
 export function ReleaseGateDialog({
   style,
@@ -63,13 +66,16 @@ export function ReleaseGateDialog({
   const anyway = releaseAnywayOf({ ...model, busy: model.busy || busy }, can)
   const revision = style.revisions.find((entry) => entry.id === model.revisionId) ?? null
   const widen = model.mode === 'widen'
-  const held = releaseGateHeld({ ...model, busy: model.busy || busy }, style, can)
+  const gate = model.gate.status === 'ready' ? model.gate.value : null
+  // Only what may stay empty is missing: said in the list, and the press is the yes to it.
+  const empty = onlyEmpty({ ...model, busy: model.busy || busy }, can)
+  const held = empty ? null : releaseGateHeld({ ...model, busy: model.busy || busy }, style, can)
   const heldText = say(held)
   const close = () => actions?.onClose?.()
   const run = () => {
     if (heldText) return
     if (widen) void actions?.onWiden?.()
-    else void actions?.onRelease?.(note.trim())
+    else void actions?.onRelease?.(note.trim(), empty && gate ? anywayOf(stopsOf(stopWarnings(gate, { bom, routing }, say), locale), '') : undefined)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
@@ -78,8 +84,38 @@ export function ReleaseGateDialog({
     }
   }
   const title = widen ? tv('widen.title', { revision: revision?.revision ?? 0 }) : t('release.title', { revision: revision?.revision ?? 0 })
-  const gate = model.gate.status === 'ready' ? model.gate.value : null
   const asksProtection = (code: string): boolean => code === 'ATTRIBUTES' && actions?.protection !== undefined && gate !== null && gate.blockers.some((blocker) => blocker.code === 'PROTECTION_NOT_SAID')
+
+  const checks = sortChecks(gate ? itemViews(gate, { bom, routing }, (item) => fixHref(prefix, style.id, model.revisionId, item)) : [])
+  const checkLine = (item: ItemView) => (
+    <li key={item.code} className={`fw-st-check ${empty && item.state === 'BLOCKED' ? STATE_CLASS.WARNING : STATE_CLASS[item.state]}`}>
+      {empty && item.state === 'BLOCKED' ? STATE_ICON.WARNING : STATE_ICON[item.state]}
+      <span className="fw-ver-item">
+        <span className="fw-ver-item-head">
+          <b>{tv(`gateItem.${item.code}`)}</b>
+          {empty && item.state === 'BLOCKED' ? <Tag tone="neutral">{tv('gateState.EMPTY')}</Tag> : <Tag tone={ITEM_TONE[item.state]}>{tv(`gateState.${item.state}`)}</Tag>}
+        </span>
+        <span className="fw-st-hint">{tv(`gateWhat.${item.code}`)}</span>
+        {item.findings.length > 0 && (
+          <ul className="fw-st-list">
+            {item.findings.map((finding, index) => (
+              <li key={index}>{say(finding)}</li>
+            ))}
+            {item.more > 0 && <li className="fw-st-hint">{tv('gateCheck.more', { count: item.more })}</li>}
+          </ul>
+        )}
+        {/* Nobody said yet if it protects its rider: answered here, and the check is read again. */}
+        {asksProtection(item.code) ? actions?.protection : null}
+      </span>
+      {item.fix && !asksProtection(item.code) ? (
+        <Link className="fw-st-link" href={item.fix} onClick={close}>
+          {t('check.fix')}
+        </Link>
+      ) : (
+        <span />
+      )}
+    </li>
+  )
 
   return (
     <Modal
@@ -90,7 +126,7 @@ export function ReleaseGateDialog({
       footer={
         <>
           <Button onClick={close}>{t('common.back')}</Button>
-          {anyway && <Button onClick={() => setAsIs(true)}>{t('release.anyway.go')}</Button>}
+          {anyway && !empty && <Button onClick={() => setAsIs(true)}>{t('release.anyway.go')}</Button>}
           <Button variant="primary" heldReason={heldText} onClick={run} aria-keyshortcuts="Meta+Enter Control+Enter">
             {model.busy ? <Spinner size={12} /> : null} {widen ? tv('widen.go', { revision: revision?.revision ?? 0 }) : t('release.go', { revision: revision?.revision ?? 0 })}
           </Button>
@@ -117,39 +153,22 @@ export function ReleaseGateDialog({
           </Banner>
         ) : gate ? (
           <>
-            {!widen && <Score gate={gate} locale={locale} />}
+            {!widen && !empty && <Score gate={gate} locale={locale} />}
+            {empty && <Banner tone="info" title={t('release.empty.title')}>{t('release.empty.line')}</Banner>}
             <h3 className="fw-st-h3">{widen ? tv('widen.checkTitle') : t('release.checkTitle')}</h3>
-            <ul className="fw-st-checklist" aria-label={t('release.checkTitle')}>
-              {itemViews(gate, { bom, routing }, (item) => fixHref(prefix, style.id, model.revisionId, item)).map((item) => (
-                <li key={item.code} className={`fw-st-check ${STATE_CLASS[item.state]}`}>
-                  {STATE_ICON[item.state]}
-                  <span className="fw-ver-item">
-                    <span className="fw-ver-item-head">
-                      <b>{tv(`gateItem.${item.code}`)}</b>
-                      <Tag tone={ITEM_TONE[item.state]}>{tv(`gateState.${item.state}`)}</Tag>
-                    </span>
-                    <span className="fw-st-hint">{tv(`gateWhat.${item.code}`)}</span>
-                    {item.findings.length > 0 && (
-                      <ul className="fw-st-list">
-                        {item.findings.map((finding, index) => (
-                          <li key={index}>{say(finding)}</li>
-                        ))}
-                        {item.more > 0 && <li className="fw-st-hint">{tv('gateCheck.more', { count: item.more })}</li>}
-                      </ul>
-                    )}
-                    {/* Nobody said yet if it protects its rider: answered here, and the check is read again. */}
-                    {asksProtection(item.code) ? actions?.protection : null}
-                  </span>
-                  {item.fix && !asksProtection(item.code) ? (
-                    <Link className="fw-st-link" href={item.fix} onClick={close}>
-                      {t('check.fix')}
-                    </Link>
-                  ) : (
-                    <span />
-                  )}
-                </li>
-              ))}
-            </ul>
+            {checks.look.length > 0 && (
+              <ul className="fw-st-checklist" aria-label={t('release.checkTitle')}>
+                {checks.look.map(checkLine)}
+              </ul>
+            )}
+            {checks.rest.length > 0 && (
+              <details>
+                <summary>{t('release.rest', { count: checks.rest.length })}</summary>
+                <ul className="fw-st-checklist" aria-label={t('release.rest', { count: checks.rest.length })}>
+                  {checks.rest.map(checkLine)}
+                </ul>
+              </details>
+            )}
             <ScopePart model={model} gate={gate} widen={widen} actions={actions} />
             <h3 className="fw-st-h3">{t('release.whatHappens')}</h3>
             <ul className="fw-st-list">
@@ -169,7 +188,7 @@ export function ReleaseGateDialog({
         <DoItAnywayWindow
           open
           onClose={() => setAsIs(false)}
-          warnings={gate.blockers.map((blocker) => ({ code: blocker.code, words: blocker.message }))}
+          warnings={stopWarnings(gate, { bom, routing }, say)}
           act={{ words: t('release.go', { revision: revision?.revision ?? 0 }), busy: model.busy, run: (override) => {
             setAsIs(false)
             void actions?.onRelease?.(note.trim(), override)

@@ -22,7 +22,7 @@ import { call, useRead } from '../../rules-automation/dayparting/_data/api'
 import { Curve, Held } from '../_parts'
 import { sendSaves } from '../_data/save'
 import { calendarOf, shapeOf, weightsOf } from '../_model/calendar'
-import { curveOf, dayWords, draftKey, endAt, lineOf, monthFault, monthLong, monthName, oldLimits, placeWords, savePlan, storedOf, type Limits, type MonthDraft, type MonthSave, type OldLimit, type PlanChange } from '../_model/month'
+import { curveOf, dayWords, draftKey, endAt, goesOnWords, lineOf, monthFault, monthLong, monthName, oldLimits, placeWords, savePlan, storedOf, type Limits, type MonthDraft, type MonthSave, type OldLimit, type PlanChange } from '../_model/month'
 import { DaysCard, type DaysValue } from './DaysCard'
 import { dayLong, STEPS, type Said } from './MonthTab'
 import { BoxesOf, useBoxes } from '../../_parts/boxes'
@@ -77,7 +77,7 @@ export function MonthWindow({ m, row: r, ids, tab: t0, held, onGo, onClose, onSa
   const daysOf = (value: DaysValue, shutNow: boolean) => <DaysCard m={m} row={r} budgetCents={typed != null && !Number.isNaN(typed) && typed > 0 ? typed : null} value={value} onChange={setDays} held={shutNow} day={day} onDay={setDay} />
   const switches = amazon ? <>
     <div className="ads-m-switch"><span className="t"><b>Keep the pace</b><span>{now ? 'When the month would go over, each campaign gets its part of the money that is left, by its part of the spend. Most budgets go down, some go up. Never past your lowest and highest.' : `Only for ${name}. It acts when the month would go over.`}</span></span><SegmentedControl size="sm" ariaLabel="Keep the pace" value={pace ? 'AUTO' : 'OFF'} onChange={(v) => setPace(v === 'AUTO')} options={STEPS} /></div>
-    <div className="ads-m-switch"><span className="t"><b>Stop at the limit</b><span>All bids go very low until the next 1st. No campaign is paused.{now && ' It can come up to one day late: Amazon tells the spend of a day the next morning.'}{r.settingsLimitCents != null && !stop && <><br /><b>Off here, but your limit of {euro0(r.settingsLimitCents, r.currency)} in Ads settings stops this market too.</b> <AdsLink className="ads-link" href="/marketing/ads/settings?tab=limits">Open that limit</AdsLink></>}</span></span><Toggle checked={stop} onChange={setStop} aria-label="Stop at the limit" /></div>
+    <div className="ads-m-switch"><span className="t"><b>Stop at the limit</b><span>All bids go very low until the next 1st. {r.goesOn && <b>{goesOnWords([r])} </b>}No campaign is paused.{now && ' It can come up to one day late: Amazon tells the spend of a day the next morning.'}{r.settingsLimitCents != null && !stop && <><br /><b>Off here, but your limit of {euro0(r.settingsLimitCents, r.currency)} in Ads settings stops this market too.</b> <AdsLink className="ads-link" href="/marketing/ads/settings?tab=limits">Open that limit</AdsLink></>}</span></span><Toggle checked={stop} onChange={setStop} aria-label="Stop at the limit" /></div>
   </> : <>
     <div className="ads-m-switch"><span className="t"><b>Keep the pace</b><span>Not on eBay: there is no engine for it yet.</span></span><Tag>Planned</Tag></div>
     <div className="ads-m-switch"><span className="t"><b>At the limit</b><span>Only Nexus stops: it changes nothing more on eBay. The ads go on and may cost more.</span></span><Tag>Always</Tag></div>
@@ -90,7 +90,7 @@ export function MonthWindow({ m, row: r, ids, tab: t0, held, onGo, onClose, onSa
       nav={{ ids: [...ids], current: r.id, onGo, noun: 'budget' }} activeTab={tab} onTabChange={(t) => onTab(t === 'month' ? null : t)} tabs={tabs} footer={footer}>
       <div className="ads-col ads-gap">
         {bad && <Banner tone="danger" title="Not everything is saved">{bad}</Banner>}
-        {now && r.stopped && <Banner tone="warning" icon={<Moon size={18} aria-hidden />} title={`At its limit since ${dayLong(r.stopped.since)}: Nexus stopped it`} action={more && !shut ? <Button size="sm" onClick={() => { setBudget(text(more)); onTab(null) }}>Raise to {euro0(more, r.currency)}</Button> : undefined}>{many(r.stopped.campaigns, 'campaign')} are on very low bids. They come back on {first}, or in at most 30 minutes after you raise the budget.</Banner>}
+        {now && r.stopped && <Banner tone="warning" icon={<Moon size={18} aria-hidden />} title={`At its limit since ${dayLong(r.stopped.since)}: Nexus stopped it`} action={more && !shut ? <Button size="sm" onClick={() => { setBudget(text(more)); onTab(null) }}>Raise to {euro0(more, r.currency)}</Button> : undefined}>{many(r.stopped.campaigns, 'campaign')} are on very low bids. They come back on {first}, or in at most 30 minutes after you raise the budget. <b>{goesOnWords([r], true)}</b></Banner>}
         {!past && shut && <Banner tone="info" title="Only read" action={r.noWrite ? <Button size="sm" asChild><AdsLink href="/settings/advertising">Let Nexus write…</AdsLink></Button> : undefined}>{r.noWrite ? `You see the plan and the spend. Nexus cannot slow it down or stop it. ${r.noWrite}` : shut}</Banner>}
         {tab === 'month' && <Held on={!past && !!shut}><div className="ads-m-win2">
           <div className="ads-col ads-gap">

@@ -1,10 +1,12 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useReducer, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from 'react'
 import { Button } from '@nexus/ui/primitives'
 import { FIRST, nextBar, type SaidPart, type UndoBarStep } from '../model'
+import { giveBack } from '../reach'
 import { InTopWindow } from './InTopWindow'
+import { useSeconds } from './use-seconds'
 import '../undo.css'
 
 /**
@@ -24,24 +26,39 @@ export interface UndoBarProps {
   /** What to do next with it ("Print"): one row with Undo, under the words when they are long. */
   readonly act?: ReactNode
   readonly words: UndoBarWords
-  /** How long the button stands. */
+  /** How long the button stands. The seconds stop while the mouse is over the message or the keyboard in it. */
   readonly ms: number
+  /** A person is at the message (true), or it is gone (false): whether what the act sends outside waits too. */
+  readonly onHere: (here: boolean) => Promise<boolean>
   /** One press: what the bar does next. */
   readonly onUndo: () => Promise<Exclude<UndoBarStep, 'press' | 'time'>>
   /** Hands the way to end the bar from outside (the act's own window took over); called at once when it was ended before it was drawn. */
   readonly onReady: (end: () => void) => void
 }
 
-export function UndoBar({ message, act, words, ms, onUndo, onReady }: UndoBarProps) {
-  const [bar, send] = useReducer(nextBar, FIRST)
+export function UndoBar({ message, act, words, ms, onHere, onUndo, onReady }: UndoBarProps) {
+  const [bar, step] = useReducer(nextBar, FIRST)
   const pressed = useRef(false)
+  const here = useRef<HTMLSpanElement>(null)
+  /** The keyboard was in the message as it went on: a button that is away or held gives it to nothing. */
+  const held = useRef(false)
+  const send = (next: UndoBarStep): void => {
+    held.current ||= !!here.current?.contains(document.activeElement)
+    step(next)
+  }
 
+  useSeconds(here, ms, onHere, () => send('time'), bar.phase === 'over')
   useEffect(() => {
     onReady(() => send('end'))
-    const timer = window.setTimeout(() => send('time'), ms)
-    return () => window.clearTimeout(timer)
     // Once for each bar: its message, its time and its act never change.
   }, [])
+  useLayoutEffect(() => {
+    if (!held.current || bar.phase === 'going') return
+    held.current = false
+    if (bar.phase === 'over') giveBack()
+    // Not when the act's own window asks something first: the keyboard is there.
+    if (bar.phase === 'lost') here.current?.querySelector<HTMLElement>('.fw-undo-again')?.focus()
+  }, [bar.phase])
 
   const press = (): void => {
     if (pressed.current) return
@@ -58,9 +75,9 @@ export function UndoBar({ message, act, words, ms, onUndo, onReady }: UndoBarPro
   return (
     <InTopWindow tone="success" text={lost ? 'lost' : 'done'}>
       {lost ? (
-        <span className="fw-undo fw-undo-lost">
+        <span ref={here} className="fw-undo fw-undo-lost">
           <span>{words.lost}</span>
-          <Button size="sm" variant="secondary" onClick={press}>
+          <Button size="sm" variant="secondary" className="fw-undo-again" onClick={press}>
             {words.again}
           </Button>
           <Button size="sm" variant="link" className="fw-undo-leave" onClick={() => send('end')}>
@@ -68,11 +85,11 @@ export function UndoBar({ message, act, words, ms, onUndo, onReady }: UndoBarPro
           </Button>
         </span>
       ) : (
-        <span className="fw-undo">
+        <span ref={here} className="fw-undo">
           <span>{message}</span>
           <span className="fw-undo-acts">
             {act ? <span inert={bar.phase === 'going'}>{act}</span> : null}
-            <Button size="sm" variant="secondary" disabled={bar.phase === 'going'} onClick={press}>
+            <Button size="sm" variant="secondary" aria-keyshortcuts="Alt+Z" disabled={bar.phase === 'going'} onClick={press}>
               {words.undo}
             </Button>
           </span>

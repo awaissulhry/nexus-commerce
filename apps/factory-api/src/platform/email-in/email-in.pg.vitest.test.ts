@@ -575,7 +575,8 @@ describe('reading failures', () => {
 describe('the database guard (…_email_in_guards)', () => {
   it('keeps what SES said, what the mail held and the machine, for every login', async () => {
     const matched = await first(`SELECT id FROM "InboundEmail" WHERE "tenantId" = $1 AND status = 'MATCHED' LIMIT 1`, [tenant.id])
-    const waiting = await first(`SELECT id FROM "InboundEmail" WHERE "tenantId" = $1 AND status = 'HELD' LIMIT 1`, [tenant.id])
+    // The one that failed: a held mail of an unknown sender may have passed, and the same verdict again is no change.
+    const waiting = await first(`SELECT id FROM "InboundEmail" WHERE "tenantId" = $1 AND status = 'HELD' AND "heldReason" = 'DMARC_FAIL' LIMIT 1`, [tenant.id])
     await expect(admin(`UPDATE "InboundEmail" SET "dmarcVerdict" = 'PASS' WHERE id = $1`, [waiting.id])).rejects.toThrow(/what SES said/)
     await expect(admin(`UPDATE "InboundEmail" SET "bodyText" = 'changed' WHERE id = $1`, [waiting.id])).rejects.toThrow(/never changes/)
     await expect(admin(`UPDATE "InboundEmail" SET status = 'RECEIVED', "heldReason" = NULL WHERE id = $1`, [waiting.id])).rejects.toThrow(/cannot move/)

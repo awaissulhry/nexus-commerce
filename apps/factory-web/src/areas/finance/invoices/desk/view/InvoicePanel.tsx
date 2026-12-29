@@ -10,7 +10,7 @@ import { paperOnScreen, pictureSrcOf } from '../../../../admin/documents/looks/p
 import { PaperView } from '../../../../admin/documents/looks/paper/view/PaperView'
 import { dayInstant, money, companyToday, type Phrase } from '../../../_shared/model'
 import type { Look, PaperFrame, PressProblem } from '../api'
-import { saidBefore, stopWords, termsMissing, type Before, type PanelModel, goesToTaxOffice } from '../model'
+import { accountMissing, saidBefore, stopWords, termsMissing, type Before, type PanelModel, goesToTaxOffice } from '../model'
 import { GoesTo } from './GoesTo'
 import { PanelFrame } from './PanelFrame'
 import { noPricesFor, type NoPrices } from '../../../../../lib/no-prices/model'
@@ -149,6 +149,14 @@ export function InvoicePanel({
       }
     >
       {stops.length > 0 && missing(stops)}
+      {accountMissing(look) && (
+        <p className="fw-fin-hint">
+          {t('side.noAccount')}{' '}
+          <a className="fw-fin-link" href={linkOf('bank')?.href}>
+            {t('fix.bank')}
+          </a>
+        </p>
+      )}
       {termsMissing(look) && (
         <p className="fw-fin-hint">
           {t('side.noTerms')}{' '}

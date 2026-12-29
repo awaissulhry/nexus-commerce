@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { PublicBranding } from '@nexus/factory-domain/branding/contracts'
 import { portalRecordPath } from '@nexus/factory-domain/portal/home/links'
 import { ToastProvider } from '@nexus/ui/components'
+import { PhoneTouchProvider } from '@nexus/ui/patterns'
 import { brandPortals } from '@nexus/ui/tokens/branding'
 import { brandingTokensOf } from '../../lib/api/branding'
 import { pictureReader } from '../../lib/record-picture/api' // owb-po5.1
@@ -682,6 +683,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
         ...(can.has('portal.search') ? [{ keys: ['/'], words: t('keys.search') }] : []),
         // owb-po4.1: a moved page's chord names its page (g p → Production, a row of Orders).
         ...Object.entries(chords).map(([key, href]) => ({ keys: ['g', key], words: t('keys.go', { area: t(portalChordLabel(nav, href) ?? 'nav.home') }) })),
+        { keys: ['⌥', 'Z'], words: t('keys.undo') },
         { keys: ['?'], words: t('keys.help') },
         { keys: ['Esc'], words: t('keys.escape') },
       ],
@@ -796,6 +798,8 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   const now = Date.now()
 
   return (
+    // Also for the windows beside the frame (the search, the notices): a finger needs 44 px on a phone (PortalShellView).
+    <PhoneTouchProvider value>
     <PortalFrameProvider value={frame}>
       <PortalBandProvider set={setBand}>
         <PortalGuardProvider registry={registry}>
@@ -985,5 +989,6 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
         </PortalGuardProvider>
       </PortalBandProvider>
     </PortalFrameProvider>
+    </PhoneTouchProvider>
   )
 }

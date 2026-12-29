@@ -5,6 +5,7 @@ import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, Validati
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { isMoneyPaper, MONEY_PAPER_STAYS } from '@nexus/factory-domain/files/priced'
+import { PRICE_LIST_PDF_RECORD } from '@nexus/factory-domain/prices-followups/price-list-pdf'
 import { command, type CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { mayOnThread, resolveRecord } from '../threads/records'
@@ -58,6 +59,9 @@ export const USE_ON_WORDS = Object.freeze({
   shareNeedsManage: "Sharing the copy with the record's customer needs the right to manage files: carry it for the office only, or ask a colleague who may.",
 })
 
+/** Money by its record; and a price list's PDF: each customer is sent one made for them, by the list's own page. */
+const staysThere = (source: { readonly recordType: string; readonly kind: string }): boolean => isMoneyPaper(source) || source.recordType === PRICE_LIST_PDF_RECORD
+
 export async function useFileOn(runtime: FilesRuntime, caller: CommandCaller, fileId: string, body: UseOnBody, idempotencyKey?: string): Promise<{ file: FileView }> {
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
@@ -65,7 +69,7 @@ export async function useFileOn(runtime: FilesRuntime, caller: CommandCaller, fi
   // The source as the person may read it (its company, its record's own scope: B-TH-029).
   const source = await readVisible(caller, fileId)
   if (source.status !== 'AVAILABLE') throw new InvalidStateError(`This file is ${source.status}; only an available file is carried to another record.`)
-  if (isMoneyPaper(source)) throw new DomainError('conflict', MONEY_PAPER_STAYS.en, [{ path: 'refusal/MONEY_PAPER', message: MONEY_PAPER_STAYS.en, words: MONEY_PAPER_STAYS }])
+  if (staysThere(source)) throw new DomainError('conflict', MONEY_PAPER_STAYS.en, [{ path: 'refusal/MONEY_PAPER', message: MONEY_PAPER_STAYS.en, words: MONEY_PAPER_STAYS }])
   const kind: FileKind = source.kind === 'FISCAL_ARCHIVE' ? 'DOCUMENT' : (source.kind as FileKind)
   if (readsThroughModule(body.recordType) || ownerOf(body.recordType, kind)) throw new ValidationError(USE_ON_WORDS.ownedTarget, [{ path: 'body/recordType', message: USE_ON_WORDS.ownedTarget }])
   if (body.recordType === source.recordType && body.recordId === source.recordId) throw new ValidationError(USE_ON_WORDS.sameRecord, [{ path: 'body/recordId', message: USE_ON_WORDS.sameRecord }])
@@ -136,7 +140,7 @@ export async function useOnTargets(caller: CommandCaller, fileId: string, query:
   const actor = actorOf(context)
   const source = await readVisible(caller, fileId)
   const kind: FileKind = source.kind === 'FISCAL_ARCHIVE' ? 'DOCUMENT' : (source.kind as FileKind)
-  if (query.type === MESSAGE_TYPE || isMoneyPaper(source)) return { tooShort: false, targets: [] }
+  if (query.type === MESSAGE_TYPE || staysThere(source)) return { tooShort: false, targets: [] }
   // Among the record types a thread resolver knows (a file's record always has one): the first page is then the records it may go to.
   const types = Object.keys(THREAD_RECORDS).filter((type) => type !== MESSAGE_TYPE && !readsThroughModule(type) && !ownerOf(type, kind))
   const found = await searchRecords(caller, { q: query.q, type: query.type, types, limit: SEARCH_LIMITS.maxPage, offset: 0 })

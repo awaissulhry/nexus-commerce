@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { PARTNER_ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
+import { PORTAL_RECORD_TYPES } from '@nexus/factory-domain/portal/records'
 import { GROUPS_OF_KIND } from '@nexus/factory-domain/search/partner/contracts'
 import { THREAD_RECORDS } from '../../threads/records'
 import { indexerFiles } from '../indexer-files'
@@ -39,6 +40,10 @@ const TENANT_READ_VIEWS: Readonly<Record<string, { readonly file: string; /** Th
 // ---- end B-TH-073
 
 describe('the partner views', () => {
+  it('are the kinds the portal opens; the news of any other leads to the conversation with us (factory-domain portal/records)', () => {
+    expect(PARTNER_VIEWS.map((view) => view.recordType).sort()).toEqual([...PORTAL_RECORD_TYPES])
+  })
+
   it('name only records the partner role reads and that have a thread', () => {
     const readable = partnerReadable()
     for (const view of PARTNER_VIEWS) {

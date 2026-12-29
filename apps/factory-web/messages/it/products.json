@@ -265,7 +265,7 @@
     "NO_PPE_STANDARD": "Indica la norma: etichetta, certificato e dichiarazione ne hanno bisogno.",
     "NO_PPE_CLASS": "Indica la classe: l’etichetta la mostra.",
     "NO_MEASUREMENT_TEMPLATE": "Il su misura è consentito, ma manca ancora il modello di misure.",
-    "fix": "Sistema"
+    "fix": "Completa…"
   },
   "side": {
     "label": "Stato, controllo di rilascio e versioni",
@@ -289,7 +289,7 @@
     "checking": "Controllo in corso…",
     "ready": "La versione {revision} supera il controllo: si può rilasciare.",
     "showMe": "Mostrami",
-    "fix": "Sistema",
+    "fix": "Completa…",
     "more_one": "altra {count} nel controllo",
     "more_other": "altre {count} nel controllo",
     "open": "Apri il controllo",
@@ -462,6 +462,11 @@
     "titlePlain": "Metti in uso",
     "go": "Usa la versione {revision}",
     "checkTitle": "Che cosa è stato controllato",
+    "rest": "Il resto è a posto, o non serve: {count}",
+    "empty": {
+      "title": "Puoi già usarlo. Resta vuoto per ora ciò che vedi qui sotto.",
+      "line": "Lo scrivi quando vuoi, in una nuova versione: ordini e stampa vanno lo stesso."
+    },
     "okBom_one": "Materiali completi: {count} riga, quantità, colori per variante e taglie",
     "okBom_other": "Materiali completi: {count} righe, quantità, colori per variante e taglie",
     "okRouting": "Percorso: {steps} passi, {minutes} minuti, un passo che si scansiona",

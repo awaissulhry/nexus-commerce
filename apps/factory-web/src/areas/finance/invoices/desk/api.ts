@@ -98,6 +98,8 @@ export const lookSchema = z.object({
   /** Paid before, not on an invoice yet: the mail does not ask for it again. */
   paidBefore: z.number().optional(),
   depositsUnsent: z.array(z.string()).optional(),
+  /** It does not say where to pay. */
+  noAccount: z.boolean().optional(),
   depositsRefused: z.array(z.string()).optional(),
   depositKept: z.number().optional(),
   depositStays: z.enum(['NEXT', 'OVER', 'NOT_HERE']).optional(),

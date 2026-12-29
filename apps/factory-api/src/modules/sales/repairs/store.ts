@@ -28,6 +28,7 @@ import { sourceDdtsOf } from '../../shipping/ddt/sources-store'
 import { wipForWorkOrders } from '../../production/scans/progress'
 import { fittingOfRepair } from '../fittings/of-repair'
 import { ownWordsOf } from '../repairs-depth/own-words'
+import { repairRefOf } from '../repairs-depth/their-number'
 import { garmentFor, OWNER_WORK_ORDER, ownersOf, type GarmentOwners } from '../service/store'
 import { companyZone } from '../../../core/zones'
 
@@ -227,6 +228,8 @@ export async function repairView(db: Reader, repair: RepairRow, context: OfficeC
   return {
     id: repair.id,
     number: repair.number,
+    /** What the customer reads and writes on the paper of the garment: "#3". */
+    customerNumber: await repairRefOf(db, repair),
     companyId: repair.companyId,
     site,
     party,

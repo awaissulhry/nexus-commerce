@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { ourSeriesIn } from '@nexus/factory-domain/shipping/delivery-name'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
@@ -92,7 +93,7 @@ async function signedIn(email: string): Promise<Browser> {
 function photo(): Buffer {
   const segment = (marker: number, data: number[]): number[] => [0xff, marker, ((data.length + 2) >> 8) & 0xff, (data.length + 2) & 0xff, ...data]
   const ascii = (text: string): number[] => Array.from(text, (c) => c.charCodeAt(0))
-  return Buffer.from([0xff, 0xd8, ...segment(0xe0, [...ascii('JFIF\0'), 1, 2, 0, 0, 1, 0, 1, 0, 0]), ...segment(0xfe, ascii('made-up tear')), ...segment(0xda, [1, 1, 0, 0, 63, 0]), 0x11, 0x22, 0xff, 0x00, 0x33, 0xff, 0xd9])
+  return Buffer.from([0xff, 0xd8, ...segment(0xe0, [...ascii('JFIF\0'), 1, 2, 0, 0, 1, 0, 1, 0, 0]), ...segment(0xfe, ascii('made-up tear')), ...segment(0xc0, [8, 0, 2, 0, 2, 1, 1, 0x11, 0]), ...segment(0xda, [1, 1, 0, 0, 63, 0]), 0x11, 0x22, 0xff, 0x00, 0x33, 0xff, 0xd9])
 }
 const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 const photoBody = (name: string) => {
@@ -161,6 +162,8 @@ afterAll(async () => {
 })
 
 let asked: Json
+/** The office's number of it; the customer reads their own (`asked.number`). */
+let ours = ''
 
 describe('a repair request from the portal with damage photos (SAL-384, SAL-385, RR1:02)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('makes a repair AWAITING_GOODS, channel PORTAL, from an item we delivered and the serial on its label; a viewer may not ask', async () => {
@@ -176,8 +179,14 @@ describe('a repair request from the portal with damage photos (SAL-384, SAL-385,
     expect(asked).toMatchObject({ kind: 'REPAIR', stage: 'AWAITING_GOODS', channel: 'PORTAL', workWanted: body.workWanted, next: { code: 'SEND_GARMENT', forYou: true }, estimate: null, actions: { addPhotos: null, answer: 'NOT_ASKED' } })
     expect(asked.sendTo).toMatchObject({ name: expect.any(String) })
     expect(sent.sent).toMatchObject({ type: 'REPAIR', number: asked.number })
-    const row = await one('SELECT channel::text, "garmentSerial", serial, "workWanted", "createdById" IS NOT NULL AS by, "ownerId", "safetyCheckRequired" FROM "RepairOrder" WHERE id = $1', [asked.id])
+    const row = await one('SELECT number, channel::text, "garmentSerial", serial, "workWanted", "createdById" IS NOT NULL AS by, "ownerId", "safetyCheckRequired" FROM "RepairOrder" WHERE id = $1', [asked.id])
     expect(row).toMatchObject({ channel: 'PORTAL', garmentSerial: 'SEED-SN-0001', serial: 'SEED-SN-0001', workWanted: body.workWanted, by: true, ownerId: null })
+    // The customer reads their own count: the second repair made for them. The office reads both, and finds it by either.
+    ours = row.number
+    expect(asked.number).toBe('#2')
+    expect(ourSeriesIn(JSON.stringify(sent))).toBeNull()
+    expect((await ok(desk, `/sales/repairs/${asked.id}`)).repair).toMatchObject({ number: ours, customerNumber: '#2' })
+    expect((await ok(desk, `/sales/repairs?view=all&q=${encodeURIComponent('#2')}`)).repairs.map((entry: Json) => entry.id)).toContain(asked.id)
     expect((await events('repair_request.sent')).find((payload) => payload.repairId === asked.id)).toMatchObject({ via: 'PORTAL', kind: 'REPAIR', partyId: P1, garmentSerial: 'SEED-SN-0001' })
     expect((await events('repair.created')).some((payload) => payload.repairId === asked.id)).toBe(true)
     expect(await one('SELECT after FROM "AuditLog" WHERE "recordType" = $1 AND "recordId" = $2 AND action = $3', ['RepairOrder', asked.id, 'repairsDepth.request'])).toMatchObject({ after: { channel: 'PORTAL', byPartner: true } })
@@ -234,7 +243,7 @@ describe('the estimate from parts and labour, accepted before work starts (SAL-3
     expect(names.some((name) => name.startsWith('rita'))).toBe(true)
     expect(names.some((name) => name.startsWith('bruno'))).toBe(false)
     const rita = (people as Json[]).find((person) => (person.name as string).startsWith('rita'))!
-    const made = await done(await post(blind, '/tasks', { title: `Please write the estimate of ${asked.number}.`, description: null, assigneeId: rita.id, record: { type: 'RepairOrder', id: asked.id } }), 201)
+    const made = await done(await post(blind, '/tasks', { title: `Please write the estimate of ${ours}.`, description: null, assigneeId: rita.id, record: { type: 'RepairOrder', id: asked.id } }), 201)
     expect(made.task).toMatchObject({ assignee: { id: rita.id } })
     // Nobody here sends garments back.
     expect((await ok(blind, `/purchasing/who-may?act=REPAIR_SEND&companyId=${companyA}`)).people.map((person: Json) => person.id)).not.toContain(rita.id)
@@ -269,7 +278,7 @@ describe('the estimate from parts and labour, accepted before work starts (SAL-3
     view = await done(await post(desk, `/sales/repairs/estimates/${draft.id}/send`, { version: view.estimates[0].version }))
     expect(view.estimates[0]).toMatchObject({ status: 'SENT', sentAt: expect.any(String) })
     expect(view.repair.stage).toBe('ESTIMATED')
-    expect(view.workHeld.approve).toBe(`Estimate 1 of repair ${asked.number} waits for the customer's answer: record it (Estimate › Record the answer) before the repair is approved.`)
+    expect(view.workHeld.approve).toBe(`Estimate 1 of repair ${ours} waits for the customer's answer: record it (Estimate › Record the answer) before the repair is approved.`)
     expect((await events('repair_estimate.sent')).find((payload) => payload.repairId === asked.id)).toMatchObject({ revision: 1, partyId: P1 })
   })
 
@@ -277,7 +286,7 @@ describe('the estimate from parts and labour, accepted before work starts (SAL-3
     const sent = view.estimates[0]
     const late = await post(desk, `/sales/repairs/estimates/${sent.id}/lines`, { version: sent.version, kind: 'PART', description: 'Too late', quantity: '1', unitPrice: '1' })
     expect(late.status).toBe(409)
-    expect(late.body.error.message).toBe(`Estimate 1 of repair ${asked.number} is sent: it changes no more (make a new version to change it).`)
+    expect(late.body.error.message).toBe(`Estimate 1 of repair ${ours} is sent: it changes no more (make a new version to change it).`)
     const repair = (await ok(desk, `/sales/repairs/${asked.id}`)).repair
     const approve = await post(desk, `/sales/repairs/${asked.id}/stage`, { version: repair.version, to: 'APPROVED', note: 'Approved by phone.' })
     expect(approve.status).toBe(409)
@@ -303,7 +312,7 @@ describe('the estimate from parts and labour, accepted before work starts (SAL-3
     expect(stages.slice(-3)).toEqual(['RECEIVED', 'ESTIMATED', 'APPROVED'])
     // REFUSED: answered twice; a new estimate once approved.
     expect((await post(browsers.buyer, `/portal/repairs/${asked.id}/estimate/answer`, { estimateId: record.estimate.id, version: record.estimate.version + 1, answer: 'DECLINED', declineReason: 'x' })).status).toBe(409)
-    expect((await done(await post(desk, `/sales/repairs/${asked.id}/estimates`, {}), 409)).error.message).toBe(`Repair ${asked.number} is approved by the customer: the estimate is made before the work starts.`)
+    expect((await done(await post(desk, `/sales/repairs/${asked.id}/estimates`, {}), 409)).error.message).toBe(`Repair ${ours} is approved by the customer: the estimate is made before the work starts.`)
   })
 
   it('a declined estimate refuses approval; a new revision replaces a sent one; the office records the yes by phone', async () => {
@@ -482,14 +491,14 @@ describe('a repaired garment: its safety check stands on Today, and its customer
   const mails = (email: string) => h.ses.mails.filter((mail) => mail.to[0] === email).map((mail) => textOf(mail.raw)).filter((text) => text.includes('on its way back to you') || text.includes('in viaggio verso di voi'))
   let ddtId = ''
   const sent = async (to = 'SHIPPED') => {
-    const event = { eventId: newId(), type: 'repair.stage_changed', occurredAt: h.clock.now().toISOString(), tenantId: T, companyId: companyA, siteId: null, payload: { repairId: asked.id, number: asked.number, from: 'REPAIRED', to, workOrderId: null, ddtId, partyId: P1 } } as never
+    const event = { eventId: newId(), type: 'repair.stage_changed', occurredAt: h.clock.now().toISOString(), tenantId: T, companyId: companyA, siteId: null, payload: { repairId: asked.id, number: ours, from: 'REPAIRED', to, workOrderId: null, ddtId, partyId: P1 } } as never
     await partnerFanOut(system(), event, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
   }
 
   it('stands on Today of who may sign it from the repair to the signature, and again after another repair; never for another customer’s people', async () => {
     await put(`stage = 'REPAIRED', "repairedAt" = now(), "safetyCheckRequired" = true, "safetyCheckResult" = NULL, "safetyCheckedAt" = NULL`)
     const [row] = await waiting()
-    expect(row).toMatchObject({ kind: 'REPAIR_TO_CHECK', state: 'WAITS', record: { type: 'RepairOrder', id: asked.id, label: asked.number }, scope: { partyId: P1 } })
+    expect(row).toMatchObject({ kind: 'REPAIR_TO_CHECK', state: 'WAITS', record: { type: 'RepairOrder', id: asked.id, label: ours }, scope: { partyId: P1 } })
     expect(await waiting([P1])).toHaveLength(1)
     expect(await waiting([newId()])).toEqual([])
     await put(`"safetyCheckResult" = 'PASS', "safetyCheckedAt" = now() + interval '1 minute'`)
@@ -544,7 +553,7 @@ describe('a repaired garment: its safety check stands on Today, and its customer
 
   it('taken back after they were told: the same people hear once that it has not left yet; its next leaving is news again', async () => {
     const back = async () => {
-      const event = { eventId: newId(), type: 'repair.stage_changed', occurredAt: h.clock.now().toISOString(), tenantId: T, companyId: companyA, siteId: null, payload: { repairId: asked.id, number: asked.number, from: 'SHIPPED', to: 'REPAIRED', workOrderId: null, ddtId, partyId: P1 } } as never
+      const event = { eventId: newId(), type: 'repair.stage_changed', occurredAt: h.clock.now().toISOString(), tenantId: T, companyId: companyA, siteId: null, payload: { repairId: asked.id, number: ours, from: 'SHIPPED', to: 'REPAIRED', workOrderId: null, ddtId, partyId: P1 } } as never
       await partnerFanOut(system(), event, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
     }
     const notSent = async () => (await admin<{ userId: string }>(`SELECT "userId" FROM "Notification" WHERE "recordId" = $1 AND "messageKey" = 'portal.repair.not_sent'`, [asked.id])).length

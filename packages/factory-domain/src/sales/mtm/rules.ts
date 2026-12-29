@@ -202,6 +202,13 @@ export function notStartedProblem(facts: StartFacts): string | null {
   return null
 }
 
+/** The two start rules a person may pass, in both languages (null: another one stops it, or none). */
+export function notStartedSaid(facts: StartFacts): { readonly en: string; readonly it: string } | null {
+  if (!facts.style.mtmAllowed) return { en: `${facts.style.code} is not made to measure yet: going on makes it so.`, it: `${facts.style.code} non è ancora su misura: andando avanti lo diventa.` }
+  if (facts.template && !facts.template.rulesOn) return { en: `The rules for made to measure are still off for the measures of ${facts.template.code}: nobody checks the values.`, it: `Le regole del su misura sono ancora spente per le misure di ${facts.template.code}: nessuno controlla i valori.` }
+  return null
+}
+
 /**
  * owr-s4-ov6a (design/finish-audit-2026-12-03 BLOCKS A32; the override kit): which start rule stops the unit (null: none), in
  * notStartedProblem's order. STYLE_NOT_MTM ("flag it in the same step") and RULES_OFF (GATE-MTM off: a warning) pass with a reason for

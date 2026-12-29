@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { LAWFUL_BASES } from '@nexus/factory-domain/sales/inquiries/rules'
 import type { ApiClient } from '../../../../lib/api/client'
 import type { DesignScreen } from '../../../../lib/design/design-screen'
+import { ApiError } from '../../../../lib/api/errors'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
@@ -19,6 +20,7 @@ import {
   DEFAULT_BASIS,
   emptyNewRequest,
   fromMailRequestBody,
+  mailRefused,
   n,
   NEW_NS,
   newRequestBody,
@@ -148,6 +150,16 @@ describe('what is sent: the PO, the day wanted and the customer’s own delivery
     expect(composeRefusals(['body/shipToAddressId'])).toEqual({ shipToAddressId: 'problem.shipTo' })
     expect(composeRefusals(['body/customerRef', 'body/wantedDate', 'body/request'])).toEqual({ customerRef: 'problem.refLong', wantedDate: 'problem.datePast', message: 'problem.tooLong' })
     expect(composeRefusals(['body/partyId'])).toEqual({})
+  })
+
+  it('from a mail that is of a customer the person does not look after: that is said, not that it is gone', () => {
+    const refused = (path: string) => mailRefused(new ApiError('forbidden', 403, 'forbidden', 'x', null, [{ path, message: 'x' }]))
+    expect([refused('refusal/MAIL_OF_ANOTHER'), refused('refusal/OTHER'), mailRefused(new ApiError('not_found', 404, 'not_found', 'x')), mailRefused(new Error('x'))]).toEqual(['mail.notTheirs', 'mail.gone', 'mail.gone', 'mail.gone'])
+    const one = newScreen.cases.find((entry) => entry.id === 'mail-not-theirs')!
+    const draw = (locale: (typeof LOCALES)[number]) => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(newScreen.view as ComponentType<{ model: unknown }>, { model: one.model })))
+    expect(draw('en')).toContain('This mail is of a customer you do not look after.')
+    expect(draw('en')).not.toContain('is not there any more')
+    expect(draw('it')).toContain('un cliente che non segui')
   })
 
   it('from a mail: the sender’s customer, the mail’s words (left as they came), its version, its attachments as the tech pack, the PO', () => {

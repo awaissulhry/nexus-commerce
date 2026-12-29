@@ -14,7 +14,7 @@ import { ensureThread, writeMessage } from '../../../platform/threads/threads'
  * "One brand must not be able to see anything related to any other brand"): the portal repair page has its thread — the
  * RepairOrder partner view (platform/search/partner/views/repair-order.ts; the table was partner-readable already).
  *
- *   brand A (P1)   opens its repair SEED-REP-0001 on GET /portal/threads/RepairOrder/<id>: our number, the stage, our reply (never our
+ *   brand A (P1)   opens its repair SEED-REP-0001 on GET /portal/threads/RepairOrder/<id>: their own number of it, the stage, our reply (never our
  *                  office note); posts on it (the thread is shared with P1 only); finds it by number in the portal search's Returns
  *                  group; its summary row (B-TH-076) reads through the same view
  *   brand B        404 in neutral words on brand A's repair thread, its post and its summary; no search hit; never listed (T09, W14)
@@ -30,6 +30,8 @@ let alpha: Browser
 let beta: Browser
 let supplier: Browser
 let repairA = ''
+/** Its number as brand A reads it. */
+let mine = ''
 const NS = 'th081rep'
 
 type Json = Record<string, any>
@@ -84,6 +86,8 @@ beforeAll(async () => {
     await client.roleAssignment.create({ data: { id: newId(), userId: buyerB.id, roleId: role.id, allCompanies: true, partyIds: [brandB], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
   })
   repairA = (await one<{ id: string }>(`SELECT id FROM "RepairOrder" WHERE "tenantId" = $1 AND number = 'SEED-REP-0001' AND "partyId" = $2`, [world.tenantId, world.p1])).id
+  // The place of it among their repairs, as the database has them.
+  mine = (await one<{ ref: string }>(`SELECT '#' || count(*) AS ref FROM "RepairOrder" r, "RepairOrder" own WHERE own.id = $1 AND r."partyId" = own."partyId" AND r."companyId" = own."companyId" AND (r."createdAt", r.id) <= (own."createdAt", own.id)`, [repairA])).ref
   alpha = await signIn(h, world, world.people.buyer)
   beta = await signIn(h, world, { id: buyerB.id, email: buyerB.email, name: buyerB.displayName } satisfies Person)
   supplier = await signIn(h, world, world.people.orders)
@@ -100,11 +104,11 @@ afterAll(async () => {
 })
 
 describe('B-TH-081: the portal repair page has its thread', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('brand A opens its repair as it knows it: our number, the stage, our reply — never our office note', async () => {
+  it('brand A opens its repair as it knows it: its own number, the stage, our reply — never our office note', async () => {
     const { note, reply } = await officeWrites(repairA)
     const answer = await thread(alpha, repairA)
     expect(answer.status, JSON.stringify(answer.body)).toBe(200)
-    expect(answer.body.record).toMatchObject({ type: 'RepairOrder', id: repairA, theirRef: null, ourRef: 'SEED-REP-0001', status: 'RECEIVED' })
+    expect(answer.body.record).toMatchObject({ type: 'RepairOrder', id: repairA, theirRef: null, ourRef: mine, status: 'RECEIVED' })
     const ids = answer.body.messages.map((message: Json) => message.id)
     expect(ids).toContain(reply)
     expect(ids).not.toContain(note)
@@ -121,11 +125,14 @@ describe('B-TH-081: the portal repair page has its thread', { timeout: SLOW_TEST
     expect(listed.body.conversations.map((conversation: Json) => conversation.record.id)).toContain(repairA)
   })
 
-  it('brand A finds its repair by number in the Returns group; its summary row reads through the same view', async () => {
-    expect(all(await search(alpha, 'SEED-REP-0001')).find((result) => result.recordId === repairA)).toMatchObject({ recordType: 'RepairOrder', group: 'returns', ourRef: 'SEED-REP-0001', match: 'ours' })
+  it('brand A finds its repair by its own transport paper, with its own number of it, in the Returns group; its summary row reads through the same view', async () => {
+    expect(all(await search(alpha, mine)).find((result) => result.recordId === repairA)).toMatchObject({ recordType: 'RepairOrder', group: 'returns', ourRef: mine, match: 'ours' })
+    const paper = 'SEED-C1-R-7'
+    expect(all(await search(alpha, paper)).find((result) => result.recordId === repairA)).toMatchObject({ recordType: 'RepairOrder', group: 'returns', ourRef: mine })
+    expect(all(await search(alpha, 'SEED-REP-0001')).find((result) => result.recordId === repairA)).toBeUndefined()
     const summary = await alpha.get(`/records/RepairOrder/${repairA}/summary`)
     expect(summary.status, JSON.stringify(summary.body)).toBe(200)
-    expect(summary.body.summary).toMatchObject({ recordType: 'RepairOrder', label: 'SEED-REP-0001', state: { code: 'RECEIVED' } })
+    expect(summary.body.summary).toMatchObject({ recordType: 'RepairOrder', label: mine, state: { code: 'RECEIVED' } })
   })
 })
 

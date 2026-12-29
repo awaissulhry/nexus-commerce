@@ -3,7 +3,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { parsePrice } from '../../../../lib/typed-price'
 import { z } from 'zod'
 import { lineAmount } from '@nexus/factory-domain/purchasing/orders'
-import { PRICE_AFTER_VALUES, PRICE_AFTER_WHY } from '@nexus/factory-domain/purchasing/price-after/price-after'
+import { PRICE_AFTER_WHY } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { priceAsTyped } from '../model'
 
@@ -19,7 +19,6 @@ const row = z.object({
   cameOn: z.string(),
   things: z.number(),
   first: z.array(z.object({ name: z.string(), kind: z.string(), colour: z.string().nullable(), quantity: z.string(), uom: z.enum(UOMS), hides: z.number().nullable() })),
-  value: z.enum(PRICE_AFTER_VALUES),
   /** Its prices are typed and wait: for the end of the Undo, or (forYes) for the yes of whom a rule names. */
   typed: z.object({ pressId: z.string(), forYes: z.boolean(), approver: z.string().nullable() }).nullable(),
 })
@@ -49,7 +48,7 @@ const windowSchema = z.object({
   currency: z.string(),
   cameOn: z.string().nullable(),
   standing: z.string().nullable(),
-  lines: z.array(z.object({ id: z.string(), item: z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string() }), colour: named.nullable(), quantity: z.string(), uom: z.enum(UOMS), unitPrice: z.string().nullable(), priceFrom: z.enum(['INVOICE', 'AGREED', 'LAST', 'USUAL']).nullable() })),
+  lines: z.array(z.object({ id: z.string(), item: z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string() }), colour: named.nullable(), quantity: z.string(), uom: z.enum(UOMS), unitPrice: z.string().nullable().default(null), priceFrom: z.enum(['INVOICE', 'AGREED', 'LAST', 'USUAL']).nullable() })),
 })
 export type PriceFacts = z.infer<typeof windowSchema>
 export const readPriceFacts = (api: ApiClient, of: PriceOf, signal?: AbortSignal): Promise<PriceFacts> => api.get('/purchasing/price-after/window', { query: { ...of }, schema: windowSchema, signal })

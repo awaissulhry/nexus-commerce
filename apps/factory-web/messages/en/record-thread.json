@@ -22,6 +22,7 @@
       "NO_PORTAL": "Not posted: nobody of this customer reads this record in the portal now. Reply by email instead; your text is back in the box.",
       "CLOSED": "Not posted: this thread is closed. Reopen it to reply; your text is back in the box.",
       "NOT_SHAREABLE": "Not posted: this record’s thread stays inside the factory and is never shared with a customer. Write an office note; your text is back in the box.",
+      "BY_MAIL_ONLY": "Not posted: measurements are about one person, and the customer's portal shows them to nobody. Write that person an email; your text is back in the box.",
       "other": "Not posted in the portal: the factory refused it as it is. Your text is back in the box.",
       "NAMES_OTHER_CUSTOMER": "Not posted: the text names another customer. Change it, or tick “This text names no other customer”; your text is back in the box.",
       "MENTION_NOT_IN_CHAT": "Not posted: a person you named is not in this chat. Not in the list? Add the person first. Your text is back in the box.",

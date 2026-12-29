@@ -49,6 +49,10 @@ describe('the second tap of a finger', () => {
     const away = (at: number) => press(at, 'Delete', { since: 200 })
     expect(counted(press(0, 'More'), away(300), away(600), away(900), away(1_200), away(HAMMER_MS))).toEqual([true, false, false, false, false, true])
     expect(counted(press(0, 'More'), away(300), away(300 + TAPPING_MS))).toEqual([true, false, true])
+    // Seconds after the press: the tapping began when the finger came back.
+    const late = (at: number) => press(at, 'Delete', { since: 1_700 })
+    expect(counted(press(0, 'More'), late(1_980), late(2_300), late(2_600), late(2_900), late(3_200), late(1_980 + HAMMER_MS))).toEqual([true, false, false, false, false, false, true])
+    expect(counted(press(0, 'More'), late(1_700 + AIM_MS))).toEqual([true, true])
   })
   it('one line after the other out of a list: never two by accident, and a quick hand is not held', () => {
     const remove = (at: number, line: string, since: number | null) => press(at, `Remove ${line}`, { since, kind: 'BUTTON icon' })

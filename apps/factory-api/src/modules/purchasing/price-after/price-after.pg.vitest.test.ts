@@ -24,6 +24,8 @@ import { RECORD_RULES } from '../../../platform/portal/notifications/rules/recor
 import { floorMoveValuationHandler } from '../../inventory/ledger/valuation'
 import { payablesHandlers } from '../../payables/sdi'
 import { orderGoes } from '../order-now/going'
+import { unvaluedMovesIn } from '../../accounting/facts'
+import { valueMove } from '../../inventory/ledger/valuation'
 import { goodsWithoutPrice, pricedAfter } from './month'
 import { goodsValueHandler } from './value'
 import { pricesGo } from './write'
@@ -64,6 +66,10 @@ const SESSIONS: Record<string, () => SessionContext> = {
   blind: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: ['purchasing.view', 'purchasing.manage', 'purchasing.send'], ...all }] }),
   // Sees costs, buys nothing.
   reader: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: ['purchasing.view', 'money.cost'] as Permission[], ...all }] }),
+  // Keeps the books: with the costs, without them, and of some suppliers alone.
+  books: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: ['accounting.view', 'money.cost'] as Permission[], ...all }] }),
+  booksBlind: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: ['accounting.view'], ...all }] }),
+  booksOfSome: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: ['accounting.view', 'money.cost'] as Permission[], ...all, parties: [supplier] }] }),
   // Buys for the other company only.
   elsewhere: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: owner, companies: [id('company:B')], sites: 'all', parties: 'all' }] }),
 }
@@ -74,6 +80,7 @@ async function call(method: Method, url: string, payload?: unknown, status = 200
   expect(answer.statusCode, `${method} ${url} ${answer.body}`).toBe(status)
   return answer.json() as Json
 }
+const as = (session: string) => callerFor(h.database, { ...SESSIONS[session]!(), requestId: 'test-price-after' } as Parameters<typeof callerFor>[1])
 const waiting = async (session = 'owner'): Promise<Json[]> => (await call('GET', '/purchasing/price-after', undefined, 200, session)).waiting
 const windowOf = (which: string, status = 200, session = 'owner') => call('GET', `/purchasing/price-after/window?${which}`, undefined, status, session)
 
@@ -141,6 +148,24 @@ async function worker(orderId: string): Promise<string> {
   return went
 }
 
+/** A thing leaves the shelf, or is found on it; the worker values the move, as it does for the floor. */
+const moved = async (what: { readonly itemId: string; readonly colourId: string | null; readonly lotId: string | null; readonly uom: 'M' | 'PCS' }, quantity: string, way: 'OUT' | 'IN') => {
+  const move = newId()
+  await h.database.withScope({ audience: 'office', tenantId: tenant, actorId: person }, (tx) =>
+    tx.stockMove.create({ data: { id: move, companyId: company, siteId: site, reason: 'ADJUSTMENT', itemId: what.itemId, itemColourId: what.colourId, lotId: what.lotId, ...(way === 'OUT' ? { fromLocationId: bin } : { toLocationId: bin }), quantity, uom: what.uom, baseQuantity: quantity, reasonCode: 'COUNT', idempotencyKey: `move:${move}`, occurredAt: h.clock.now(), createdById: person }, select: { id: true } }),
+  )
+  await valueMove(system(), move)
+}
+const usualCost = async (itemId: string, cost: number | null) => {
+  await admin(`UPDATE "Item" SET "standardCost" = $2 WHERE id = $1`, [itemId, cost])
+  await goodsValueHandler().handle({ eventId: newId(), type: 'material.standard_cost_changed', payload: { itemId, code: 'SEED' } } as never, tools())
+}
+const price = async (receipt: string, unitPrice: string) => {
+  const seen = await windowOf(`receiptId=${receipt}`)
+  const { order } = await call('POST', '/purchasing/price-after', { receiptId: receipt, version: seen.receipt.version, lines: seen.lines.map((line: Json) => ({ id: line.id, unitPrice })) }, 201)
+  return order.id as string
+}
+
 beforeAll(async () => {
   h = await startHarness('price_after')
   h.clock.set(new Date())
@@ -177,7 +202,7 @@ describe('goods that nobody ordered', () => {
     // Nobody reads a margin that is too good: the material's cost is not known, not nothing.
     expect(await marginOf()).toMatchObject({ noPrice: true, actual: null })
     expect((await marginOf())!.notBooked).toContain('material')
-    expect(await waiting()).toEqual([expect.objectContaining({ why: 'NO_ORDER', receipt: { id: goods.receipt, name: 'TEST-GR-1' }, order: null, supplier: expect.objectContaining({ id: supplier }), things: 2, value: 'NONE' })])
+    expect(await waiting()).toEqual([expect.objectContaining({ why: 'NO_ORDER', receipt: { id: goods.receipt, name: 'TEST-GR-1' }, order: null, supplier: expect.objectContaining({ id: supplier }), things: 2 })])
     await call('GET', '/purchasing/price-after', undefined, 403, 'blind')
     await call('GET', '/purchasing/price-after', undefined, 403, 'reader')
     expect(await waiting('elsewhere')).toEqual([])
@@ -210,14 +235,22 @@ describe('goods that nobody ordered', () => {
 
   it('priced: the order is there, received, nobody is told; the goods and what left of them are worth it', async () => {
     // The page that closes a month: how many wait up to a day, with the door to them for who writes prices; the list of that door says the same.
-    const as = (session: string) => callerFor(h.database, { ...SESSIONS[session]!(), requestId: 'test-price-after' } as Parameters<typeof callerFor>[1])
     const today = businessDate(h.clock.now())
-    const [yesterday, month] = [addDays(today, -1), { companyId: company, from: `${today.slice(0, 7)}-01`, to: today }]
+    const [yesterday, month] = [addDays(today, -1), { companyId: company, to: today }]
     expect(await goodsWithoutPrice(as('owner'), { companyId: company, until: today })).toEqual({ deliveries: 1, path: `/purchasing/orders?until=${today}` })
     expect(await goodsWithoutPrice(as('reader'), { companyId: company, until: today })).toEqual({ deliveries: 1, path: null })
     expect(await goodsWithoutPrice(as('owner'), { companyId: company, until: yesterday })).toMatchObject({ deliveries: 0 })
     expect((await call('GET', `/purchasing/price-after?companyId=${company}&until=${today}`)).waiting.map((row: Json) => row.receipt.id)).toEqual([goods.receipt])
     expect((await call('GET', `/purchasing/price-after?until=${yesterday}`)).waiting).toEqual([])
+    // The window that locks a month says it among what waits, with the door for who writes prices.
+    const closing = async (session: string) => {
+      const { goodsWithoutPrice: goodsLeft, pricedAfter: later } = await call('GET', `/accounting/locks/waiting?companyId=${company}&month=${today.slice(0, 7)}`, undefined, 200, session)
+      return [goodsLeft?.count ?? null, goodsLeft?.href?.split('?')[0] ?? null, later]
+    }
+    expect(await closing('owner')).toEqual([1, '/purchasing/orders', []])
+    expect(await closing('books')).toEqual([1, null, []])
+    // The books are read whole, or not at all.
+    await call('GET', `/accounting/locks/waiting?companyId=${company}&month=${today.slice(0, 7)}`, undefined, 403, 'booksOfSome')
     const [{ locked }] = (await admin<{ locked: Date }>('SELECT clock_timestamp() AS locked')) as [{ locked: Date }]
     const seen = await windowOf(`receiptId=${goods.receipt}`)
     const price = (line: Json) => (line.item.id === lining ? '2.50' : '0.80')
@@ -236,8 +269,20 @@ describe('goods that nobody ordered', () => {
     expect(await goodsWithoutPrice(as('owner'), { companyId: company, until: today })).toMatchObject({ deliveries: 0 })
     expect(await pricedAfter(as('owner'), { ...month, after: locked })).toEqual([{ deliveries: 1, amountMinor: 10_000 - 750 + 960, currency: 'EUR' }])
     expect(await pricedAfter(as('blind'), { ...month, after: locked })).toBeNull()
+    // The month was locked then: its window says how much dearer it is since, to who sees costs; opened again, it says nothing more.
+    await admin(
+      `INSERT INTO "PeriodLock" (id, "tenantId", "companyId", "periodStart", "periodEnd", level, status, "lockedAt", "lockedById")
+       VALUES ($1, $2, $3, date_trunc('month', $4::date), (date_trunc('month', $4::date) + interval '1 month - 1 day')::date, 'SOFT', 'LOCKED', $5, $6)`,
+      [newId(), tenant, company, today, locked, person],
+    )
+    for (const session of ['owner', 'books']) expect(await closing(session), session).toEqual([0, session === 'owner' ? '/purchasing/orders' : null, [{ deliveries: 1, amount: 10_210, currency: 'EUR' }]])
+    expect(await closing('booksBlind')).toEqual([0, null, null])
+    await admin(`UPDATE "PeriodLock" SET status = 'UNLOCKED', "unlockedAt" = now(), "unlockedById" = $2, "unlockReason" = 'Made-up: opened again', version = version + 1 WHERE "tenantId" = $1 AND status = 'LOCKED' AND "periodStart" = date_trunc('month', $3::date)`, [tenant, person, today])
+    expect(await closing('books')).toEqual([0, null, []])
     expect(await pricedAfter(as('owner'), { ...month, after: new Date(Date.now() + 60_000) })).toEqual([])
-    expect(await pricedAfter(as('owner'), { ...month, from: '2026-01-01', to: '2026-01-31', after: locked })).toEqual([])
+    // The end of every later month is dearer by the same; the end of a day before they came is not.
+    expect(await pricedAfter(as('owner'), { ...month, to: addDays(today, 60), after: locked })).toEqual([{ deliveries: 1, amountMinor: 10_000 - 750 + 960, currency: 'EUR' }])
+    expect(await pricedAfter(as('owner'), { ...month, to: yesterday, after: locked })).toEqual([])
     // The zip is only counted: its first price is its usual cost from now on; the lining keeps none, its rolls have their own.
     expect(await admin(`SELECT code, "standardCost"::text AS cost FROM "Item" WHERE id = ANY($1::uuid[]) ORDER BY code`, [[lining, zip]])).toEqual([expect.objectContaining({ cost: null }), { code: 'SEED-ZIP-1', cost: '0.800000' }])
     expect(await marginOf()).toMatchObject({ noPrice: false })
@@ -248,14 +293,53 @@ describe('goods that nobody ordered', () => {
     await call('POST', '/purchasing/price-after', { receiptId: goods.receipt, version: 99, lines: [{ id: seen.lines[0].id, unitPrice: '9' }] }, 409)
   })
 
-  it('a material gets its usual cost: what lies there without a value takes it', async () => {
+  it('a material gets its usual cost: what was only found takes it, a delivery without a price waits for its own', async () => {
+    const found = newId()
+    await admin(`INSERT INTO "Lot" SELECT (jsonb_populate_record(l, jsonb_build_object('id', $2::text, 'code', 'TEST-FOUND', 'receiptLineId', NULL))).* FROM "Lot" l WHERE id = $1`, [(await came([{ itemId: lining, colourId: grey, quantity: '1', uom: 'M', lot: true }])).lots[0], found])
     const more = await came([{ itemId: lining, colourId: grey, quantity: '5', uom: 'M', lot: true }])
-    await admin(`UPDATE "Item" SET "standardCost" = 2 WHERE id = $1`, [lining])
-    await goodsValueHandler().handle({ eventId: newId(), type: 'material.standard_cost_changed', payload: { itemId: lining, code: 'SEED-LIN-200' } } as never, tools())
-    expect((await valuesOf({ lot: more.lots[0]! })).map((move) => [move.cost, move.method])).toEqual([['2.000000', 'STANDARD_COST']])
-    // It has no order still, so it waits for its price and its invoice: at the usual cost for now.
-    expect((await waiting()).map((row) => [row.receipt.id, row.value])).toEqual([[more.receipt, 'USUAL']])
-    await admin(`UPDATE "Item" SET "standardCost" = NULL WHERE id = $1`, [lining])
+    const roll = { itemId: lining, colourId: grey, lotId: more.lots[0]!, uom: 'M' as const }
+    await moved({ ...roll, lotId: found }, '4', 'IN')
+    await usualCost(lining, 2)
+    expect((await valuesOf({ lot: found })).map((move) => [move.cost, move.value, move.method])).toEqual([['2.000000', 800, 'STANDARD_COST']])
+    // The delivery waits, and what leaves of it.
+    await moved(roll, '1', 'OUT')
+    expect((await valuesOf({ lot: more.lots[0]! })).map((move) => move.value)).toEqual([null, null])
+    const order = await price(more.receipt, '3')
+    // Written, and still to go: the price can be taken back.
+    await usualCost(lining, 2)
+    expect((await valuesOf({ lot: more.lots[0]! })).map((move) => move.value)).toEqual([null, null])
+    await worker(order)
+    expect((await valuesOf({ lot: more.lots[0]! })).map((move) => [move.cost, move.value, move.method])).toEqual([['3.000000', 1_500, 'PURCHASE_PRICE'], ['3.000000', -300, 'LOT_COST']])
+    await usualCost(lining, null)
+  })
+
+  it('a thing that is only counted: the second delivery is worth what it costs, not what the first one did', async () => {
+    const before = (await valuesOf({ item: zip })).reduce((sum, move) => sum + Number(move.value), 0)
+    const here = (await valuesOf({ item: zip })).reduce((sum, move) => sum + (Number(move.value) < 0 ? -1 : 1) * Number(move.quantity), 0)
+    const second = await came([{ itemId: zip, colourId: null, quantity: '100', uom: 'PCS', lot: false }])
+    const thing = { itemId: zip, colourId: null, lotId: null, uom: 'PCS' as const }
+    // As many leave as have a value: they take the usual cost. The next ones are out of the goods that wait.
+    await moved(thing, String(here), 'OUT')
+    await moved(thing, '30', 'OUT')
+    const values = async () => (await valuesOf({ item: zip })).slice(-3).map((move) => [move.quantity, move.cost, move.value])
+    expect(await values()).toEqual([['100.0000', null, null], [`${here}.0000`, '0.800000', -here * 80], ['30.0000', null, null]])
+    await worker(await price(second.receipt, '2'))
+    expect(await values()).toEqual([['100.0000', '2.000000', 20_000], [`${here}.0000`, '0.800000', -here * 80], ['30.0000', '0.800000', -2_400]])
+    expect((await valuesOf({ item: zip })).reduce((sum, move) => sum + Number(move.value), 0)).toBe(before + 20_000 - here * 80 - 2_400)
+  })
+
+  it('goods that waited aside belong to the month in which somebody keeps them', async () => {
+    const today = businessDate(h.clock.now())
+    const aside = await came([{ itemId: lining, colourId: grey, quantity: '2', uom: 'M', lot: true }])
+    const count = async (until: string) => (await goodsWithoutPrice(as('owner'), { companyId: company, until: until as typeof today })).deliveries
+    const listed = async (until: string) => ((await call('GET', `/purchasing/price-after?until=${until}`)).waiting as Json[]).some((row) => row.receipt.id === aside.receipt)
+    // It came ten days ago and was kept today.
+    await admin('BEGIN')
+    await admin(`SET LOCAL session_replication_role = 'replica'`)
+    await admin(`UPDATE "GoodsReceipt" SET "receivedAt" = "receivedAt" - interval '10 days' WHERE id = $1`, [aside.receipt])
+    await admin('COMMIT')
+    expect([await listed(addDays(today, -1)), await listed(today)]).toEqual([false, true])
+    expect(await count(today) - await count(addDays(today, -1))).toBeGreaterThan(0)
   })
 })
 
@@ -269,6 +353,9 @@ describe('goods that are taken back', () => {
     const seen = await windowOf(`receiptId=${goods.receipt}`)
     const pressed = await call('POST', '/purchasing/price-after', { receiptId: goods.receipt, version: seen.receipt.version, lines: [{ id: seen.lines[0].id, unitPrice: '3' }] }, 201)
     await worker(pressed.order.id)
+    // The list of deliveries knows it before the press: this order was written for these goods.
+    const row = (await call('GET', '/inventory/deliveries')).came.find((entry: Json) => entry.receiptId === goods.receipt)
+    expect(row.order).toEqual({ id: pressed.order.id, number: pressed.order.number, takenBack: 'GOES' })
     await reverse(goods.receipt)
     expect((await orderOf(pressed.order.id)).status).toBe('CANCELLED')
     expect((await valuesOf({ lot: goods.lots[0]! })).map((move) => move.value)).toEqual([1_800, -1_800])
@@ -282,6 +369,37 @@ describe('goods that are taken back', () => {
     expect(await worker(waits.order.id)).toBe('SETTLED')
     const rows = (await waiting()).map((row) => row.receipt.id)
     expect([rows.includes(goods.receipt), rows.includes(other.receipt)]).toEqual([false, false])
+  })
+
+  it('what left while they waited takes the usual cost then: it was out of what is left on the shelf', async () => {
+    const thing = { itemId: zip, colourId: null, lotId: null, uom: 'PCS' as const }
+    const shelf = (await valuesOf({ item: zip })).reduce((sum, move) => sum + (Number(move.value) < 0 ? -1 : 1) * Number(move.quantity), 0)
+    if (shelf > 0) await moved(thing, String(shelf), 'OUT')
+    const goods = await came([{ itemId: zip, colourId: null, quantity: '100', uom: 'PCS', lot: false }])
+    await moved(thing, '30', 'OUT')
+    await moved(thing, '100', 'IN')
+    const last = async () => (await valuesOf({ item: zip })).slice(-4).map((move) => [move.reason, move.quantity, move.value])
+    expect((await last()).slice(-3)).toEqual([['RECEIPT', '100.0000', null], ['ADJUSTMENT', '30.0000', null], ['ADJUSTMENT', '100.0000', 8_000]])
+    await reverse(goods.receipt)
+    const [event] = await eventsOf('inventory.receipt_reversed', goods.receipt)
+    await goodsValueHandler().handle({ eventId: event!.id, type: 'inventory.receipt_reversed', payload: event!.payload } as never, tools())
+    expect((await last()).slice(0, 3)).toEqual([['RECEIPT', '100.0000', null], ['ADJUSTMENT', '30.0000', -2_400], ['ADJUSTMENT', '100.0000', 8_000]])
+  })
+
+  it('before they had a price: nobody waits for their value any more, not the last close of the month either', async () => {
+    const today = businessDate(h.clock.now())
+    const open = async () => {
+      const month = await system().withClient((db) => unvaluedMovesIn(db as never, company, { start: addDays(today, -1), end: today } as never))
+      const { unvaluedMoves } = await call('GET', `/costing/valuation?companyId=${company}`)
+      return { month, stock: unvaluedMoves as number }
+    }
+    const goods = await came([{ itemId: lining, colourId: grey, quantity: '6', uom: 'M', lot: true }])
+    const lot = goods.lots[0]!
+    const here = await open()
+    await reverse(goods.receipt)
+    expect((await valuesOf({ lot })).map((move) => move.value)).toEqual([null, null])
+    const gone = await open()
+    expect([here.month - gone.month, here.stock - gone.stock]).toEqual([1, 1])
   })
 })
 
@@ -299,7 +417,7 @@ describe('an order that went "price as agreed"', () => {
     expect((await valuesOf({ lot })).map((move) => move.value)).toEqual([null])
 
     const row = (await waiting()).find((entry) => entry.why === 'NO_PRICE')!
-    expect(row).toMatchObject({ order: { id: sent.id }, receipt: { id: receipt.receipt.id }, things: 1, value: 'NONE' })
+    expect(row).toMatchObject({ order: { id: sent.id }, receipt: { id: receipt.receipt.id }, things: 1 })
     // The delivery's own address leads to its order.
     const seen = await windowOf(`receiptId=${receipt.receipt.id}`)
     expect(seen).toMatchObject({ why: 'NO_PRICE', order: { id: sent.id }, receipt: null, lines: [{ id: sent.lines[0].id, quantity: '10.0000', uom: 'M' }] })
@@ -308,6 +426,14 @@ describe('an order that went "price as agreed"', () => {
     await call('POST', '/purchasing/price-after/back', { purchaseOrderId: sent.id, pressId: first.pressId })
     expect(await worker(sent.id)).toBe('SETTLED')
     expect((await valuesOf({ lot })).map((move) => move.value)).toEqual([null])
+
+    // Who typed it may not write prices any more when it would go: it is not written, the history says so, and the goods wait for somebody who may.
+    const lost = await call('POST', '/purchasing/price-after', body, 201)
+    await admin(`UPDATE "User" SET status = 'SUSPENDED' WHERE id = $1`, [person])
+    expect(await worker(sent.id)).toBe('SETTLED')
+    await admin(`UPDATE "User" SET status = 'ACTIVE' WHERE id = $1`, [person])
+    expect(await admin(`SELECT after FROM "AuditLog" WHERE action = 'purchasing.priceNotWritten' AND "recordId" = $1 ORDER BY "at" DESC LIMIT 1`, [sent.id])).toEqual([{ after: { pressId: lost.pressId, why: 'NO_RIGHT' } }])
+    expect((await waiting()).find((entry) => entry.why === 'NO_PRICE')).toMatchObject({ order: { id: sent.id }, typed: null })
 
     const again = await call('POST', '/purchasing/price-after', body, 201)
     expect(await worker(sent.id)).toBe('WRITTEN')

@@ -1,4 +1,5 @@
 import { ConflictError } from '@nexus/factory-domain/core/errors'
+import type { Room } from './room'
 import type { FileKind } from './rules'
 
 /**
@@ -150,6 +151,8 @@ export interface UploadPath {
   readonly generic?: boolean
   /** The page of this file asked its own right and its own figures already, more finely than MONEY_PAPERS does (a hand-over: each package's). */
   readonly askedByPage?: boolean
+  /** Only so many may stand there (./room.ts): asked when it is announced and when it arrives. */
+  readonly room?: Room
 }
 
 /** The module that owns this record type's files of this kind, or null. */

@@ -25,6 +25,7 @@ import { namedPresser, savedPresser } from '../../modules/production/calls/stati
 import { anonymousCaller } from '../../modules/safety/incidents/access'
 import { sentWithoutName } from './hurt'
 import { floorOf } from '../../modules/production/scans/access'
+import { atPlaceThen, placeThenOf } from '../../modules/production/scans/place-then'
 import { discardRefusal as discardScanRefusal, readRefusal as readScanRefusal } from '../../modules/production/scans/refusals-store'
 import { hasAcknowledgedNotice, scanSubjectFor } from '../../modules/production/settings/subject'
 import { myBlocks, topUpBlocks } from '../numbering/scan-ids'
@@ -157,7 +158,9 @@ async function one({ caller, system }: SyncCallers, context: FloorContext, facts
   }
   if (!allowed) return refusedAnswer(event, await kept(notAllowedRefusal()))
   const queued: QueuedEvent = { clientEventId: event.clientEventId, kind: event.kind, occurredAt: event.occurredAt, workerId: event.workerId, payload: event.payload }
-  const applied: Applied = await applyQueued(caller, queued, { key: `${context.deviceId}.${event.clientEventId}`, sentAt, system, ...(report ? { pressedBy: report.pressedBy } : {}) })
+  // Done before this sign-in (a tablet signed out while the network was away): written where the person stood then.
+  const place = await placeThenOf(caller, context, { workerId: event.workerId, at: pressedAt(event.occurredAt, sentAt) })
+  const applied: Applied = await atPlaceThen(place, () => applyQueued(caller, queued, { key: `${context.deviceId}.${event.clientEventId}`, sentAt, system, ...(report ? { pressedBy: report.pressedBy } : {}) }))
   if (applied.status === 'refused') {
     if (report) return refusedAnswer(event, await kept(applied.refusal, applied.moduleRefusal))
     // Another person's call that did not go out is theirs to know, not of who is signed in now.

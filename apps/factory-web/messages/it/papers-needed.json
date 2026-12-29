@@ -52,6 +52,7 @@
   "site": {
     "unsaid": "{site} non dice il suo paese",
     "taken": "L’app prende quello dell’azienda: {country}. La dogana chiede da dove parte davvero la scatola.",
+    "takenHome": "L’app prende quello dell’azienda: {country}. Se la scatola parte da un altro paese, dillo prima.",
     "say": "Dillo…",
     "other": "{site} dice {from}, l’azienda sta in {other}",
     "otherTaken": "L’app prende {from}. Se la scatola parte da un altro posto, cambia prima l’indirizzo della sede."

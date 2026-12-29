@@ -24,6 +24,7 @@ import { runExport } from '../../../platform/exports/worker'
 import { useCustomerUrgency } from './customer-urgency'
 // B-CW-010: the production lane's real reader (the first urgency case below takes the registered one away).
 import { customerUrgencySource } from '../../production/brand/urgency-of'
+import { readableText } from '../../../testing/readable'
 
 /**
  * The later orders columns (B-TH-059; threads plan TH-4; N23, ORD-G08; features O-SAL-ORD-LIST.grid-F16/F17/F18,
@@ -627,7 +628,7 @@ describe('B-CW-010…015 the row: the urgency state, a new yes, an extra deposit
     expect((await rowOf('owner', 'T-CW-A-U2')).deposit).toEqual({ state: 'MISSING', dueDate: null, extraOpenDue: null })
     // A reader without the price grain reads the same words and day (nothing of it is an amount).
     expect((await rowOf('planner', 'T-CW-A-XDEP')).deposit).toEqual(extra)
-    expect(JSON.stringify(extra)).not.toContain('30000')
+    expect(readableText(extra)).not.toContain('30000')
   })
 
   it('B-CW-014 asked production since: when the oldest OPEN issue was raised; withheld with the count without workorders.view', async () => {

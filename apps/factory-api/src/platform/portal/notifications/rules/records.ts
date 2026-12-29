@@ -28,6 +28,7 @@ import { portalClaimStateOf, readsPortalClaims } from '@nexus/factory-domain/pur
 // th2-backend step 7 (§0.5): a customer's order, quote or request by its own number, never the office's series.
 import { customerRefOf, type CustomerNumberKind } from '@nexus/factory-domain/sales/customer-numbers'
 import { requestYourNumber } from '../../../../modules/sales/portal-ordering/your-number' // owr-s2-22: a sent request's own number
+import { repairSeqOf } from '../../../../modules/sales/repairs-depth/their-number'
 // B-CP-071: a draft order's conversation is news for those who keep the party's drafts only.
 // owr-s1-2 (S1 THE CHAT, D2 a): a group's message is news only for the group's portal readers (its people, the customer's buyer).
 
@@ -129,6 +130,11 @@ export function orderNamed(order: { readonly id: string; readonly customerSeq: n
 
 /** A record of a customer by its own number (CUSTOMER_KINDS), read in the fan-out's scope; null: not one of those. */
 async function customerNamed(tx: CommandTx, recordType: string, recordId: string): Promise<{ label: string; params: Record<string, string | number | null> } | null> {
+  if (recordType === 'RepairOrder') {
+    const repair = await tx.repairOrder.findUnique({ where: { id: recordId }, select: { id: true, companyId: true, partyId: true } })
+    const seq = repair && (await repairSeqOf(tx, repair))
+    return { label: customerRefOf('REPAIR', seq) ?? '—', params: { yourKind: 'REPAIR', yourSeq: seq } }
+  }
   const kind = CUSTOMER_KINDS[recordType]
   if (!kind) return null
   const row =
@@ -442,7 +448,8 @@ async function chatDrafts(
   // serves (its Party record is tenant-wide) — tells the party's people too: one draft per company whose portal they may use (the
   // fan-out tells each person once, under the first). The party is the thread's, never the event's (W06).
   // Only a record the customer opens in its portal (its partner view: the account itself): a company-less thread of a record with
-  // no portal page (a rider's measurements) stays news for the office alone.
+  // no portal page (a rider's measurements: data about one person's body, which the portal has no right for) stays news for the office
+  // alone; what the office writes to the customer there goes by e-mail, to a person it chooses (factory-domain portal/records).
   if (!thread.companyId && !partnerViewOf(thread.recordType)) return []
   if (thread.recordType === 'SupplierClaim') {
     // A draft or a cancelled claim does not exist for the supplier (factory-domain purchasing/claims/portal): what we write on it opens nothing there.

@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { packingWorld, sha256, type Json, type Order, type World } from './testing/world'
+import { readableText } from '../../../testing/readable'
+import { madeUpJpeg } from '../../../testing/pictures'
 
 /**
  * Packing on the phone, on a throwaway PostgreSQL with the app's real routes (./testing/world.ts: baskets that stand at Packing as in the
@@ -45,7 +47,7 @@ describe('the boxes to pack, at the device\'s site', () => {
     const [sales] = await w.admin<{ number: string }>('SELECT number FROM "SalesOrder" WHERE id = $1', [order.orderId])
     const answers = [(await w.call('pia', 'GET', '/floor/packing')).text, (await w.call('pia', 'GET', `/floor/packing/${box.id}`)).text]
     for (const text of answers) {
-      for (const secret of [party!.legalName, party!.tradeName, sales!.number, 'Made-up workshop', 'Via Inventata', 'Seedville', '10000', '100.00']) if (secret) expect(text).not.toContain(secret)
+      for (const secret of [party!.legalName, party!.tradeName, sales!.number, 'Made-up workshop', 'Via Inventata', 'Seedville', '10000', '100.00']) if (secret) expect(readableText(JSON.parse(text))).not.toContain(secret)
       expect(text).not.toMatch(/"(shipTo|address|price|unitPrice|orderNumber|legalName|partyId|salesOrderId)"/)
     }
   })
@@ -215,7 +217,7 @@ describe('"Close and print": one press ends the box', () => {
   })
 
   it('a photo of the box goes to the office; the customer does not see it', async () => {
-    const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4])
+    const bytes = madeUpJpeg('made-up box')
     const announced = await w.ok('pia', 'POST', `${url()}/photos`, { originalName: 'box.jpg', contentType: 'image/jpeg', sizeBytes: bytes.length, sha256: sha256(bytes) }, 201)
     expect((await w.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })).statusCode).toBe(200)
     expect(await w.ok('pia', 'POST', `${url()}/photos/${announced.file.id}/complete`)).toMatchObject({ photos: 1 })

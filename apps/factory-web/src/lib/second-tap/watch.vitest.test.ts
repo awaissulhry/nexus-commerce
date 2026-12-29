@@ -28,14 +28,12 @@ const FIRST = { x: 294, y: 587 }
 const CAME_AFTER = 100
 
 /** The first press, the button that comes after it, and a press on that button `after` the first one. Whether it counts. */
-function pressedAfter(after: number, came: Part): boolean {
+function pressedAfter(after: number, came: Part, cameAfter = CAME_AFTER): boolean {
   const heard = new Map<string, (event: unknown) => void>()
   let lies: Part = new Part('Open', 200, 577, 200, 20)
   const page = {
     document: { elementFromPoint: (x: number, y: number) => (lies.has(x, y) ? lies : null) },
     performance: { now: () => Date.now() },
-    setInterval: (work: () => void, every: number) => setInterval(work, every),
-    clearInterval: (id: ReturnType<typeof setInterval>) => clearInterval(id),
     setTimeout: (work: () => void, wait: number) => setTimeout(work, wait),
     clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
     addEventListener: (kind: string, hear: (event: unknown) => void) => void heard.set(kind, hear),
@@ -45,9 +43,9 @@ function pressedAfter(after: number, came: Part): boolean {
   let held = false
   const press = (x: number, y: number): void => heard.get('pointerdown')!({ isPrimary: true, button: 0, clientX: x, clientY: y, target: lies, preventDefault: () => (held = true), stopImmediatePropagation: () => undefined })
   press(FIRST.x, FIRST.y)
-  vi.advanceTimersByTime(CAME_AFTER)
+  vi.advanceTimersByTime(cameAfter)
   lies = came
-  vi.advanceTimersByTime(after - CAME_AFTER)
+  vi.advanceTimersByTime(after - cameAfter)
   press(came.left + came.width / 2, came.top + came.height / 2)
   stop()
   return !held
@@ -72,5 +70,46 @@ describe('a button that came at the place of the press before', () => {
       // The look comes every 50 ms: so much later than it came is it known at the most.
       for (const after of [CAME_AFTER + AIM_MS + 60, 700, LOOK_MS - 50, LOOK_MS + 100]) expect(pressedAfter(after, came()), `${after} ms`).toBe(true)
     })
+    it(`${where}: a window that comes seconds later, on a slow line, is read before it counts too`, () => {
+      for (const late of [1_700, 3_000, 4_500]) {
+        expect(pressedAfter(late + 280, came(), late), `${late} ms`).toBe(false)
+        expect(pressedAfter(late + AIM_MS + 110, came(), late), `${late} ms, read`).toBe(true)
+      }
+    })
   }
+})
+
+describe('the place of a press', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.stubGlobal('Element', Part)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  for (const kind of ['pointercancel', 'wheel', 'keydown'] as const)
+    it(`is not looked at any more after ${kind}: the next press counts whatever lies there`, () => {
+      const heard = new Map<string, (event: unknown) => void>()
+      let looks = 0
+      const page = {
+        document: { elementFromPoint: () => (looks++, null) },
+        performance: { now: () => Date.now() },
+        setTimeout: (work: () => void, wait: number) => setTimeout(work, wait),
+        clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
+        addEventListener: (name: string, hear: (event: unknown) => void) => void heard.set(name, hear),
+        removeEventListener: () => undefined,
+      }
+      const stop = watchSecondTaps(page as unknown as Window)
+      heard.get('pointerdown')!({ isPrimary: true, button: 0, clientX: FIRST.x, clientY: FIRST.y, target: new Part('Open', 200, 577, 200, 20) })
+      const atPress = looks
+      vi.advanceTimersByTime(110)
+      expect(looks).toBeGreaterThan(atPress)
+      heard.get(kind)!({})
+      const then = looks
+      vi.advanceTimersByTime(LOOK_MS)
+      expect(looks).toBe(then)
+      stop()
+    })
 })

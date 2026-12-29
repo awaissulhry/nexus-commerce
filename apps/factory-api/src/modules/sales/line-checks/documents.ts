@@ -60,6 +60,12 @@ export async function quoteDocumentOf(db: Reader, quote: Pick<QuoteRow, 'company
   return { kind: 'QUOTE', companyId: quote.companyId, priceListId, currency: version.currency, lines: withSizes(goods(lines, options), sizes), partyId: shipTo?.partyId ?? party?.row.id ?? null, shipToCountry }
 }
 
+/** A stop this sender may pass says so, in both languages: the send asks why. */
+const passableOf = (finding: LineFinding, mayPass: (code: string) => boolean): Pick<SendCheck, 'overridable' | 'said'> => {
+  const check = lineCheckOf(finding, mayPass)
+  return check.overridable ? { overridable: true, ...(check.said ? { said: check.said } : {}) } : {}
+}
+
 /** quotes/send.ts: the findings as send checks (code BELOW_MINIMUM; a BLOCKS one stops the send). */
 export async function quoteLineChecks(db: Reader, quote: Pick<QuoteRow, 'companyId'>, version: Pick<VersionRow, 'id' | 'currency' | 'priceListVersionId' | 'createdAt'>, lines: readonly LineFacts[], party: QuoteParty | null, now: Date, mayPass?: (code: string) => boolean): Promise<SendCheck[]> {
   const findings = await runLineChecks(db, await quoteDocumentOf(db, quote, version, lines, party, now))
@@ -72,7 +78,7 @@ export async function quoteLineChecks(db: Reader, quote: Pick<QuoteRow, 'company
     message: finding.message,
     lineId: finding.lineIds[0] ?? null,
     size: null,
-    ...(mayPass && finding.severity === 'BLOCKS' && lineCheckOf(finding, mayPass).overridable ? { overridable: true } : {}),
+    ...(mayPass && finding.severity === 'BLOCKS' ? passableOf(finding, mayPass) : {}),
   }))
 }
 

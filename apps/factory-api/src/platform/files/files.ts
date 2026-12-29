@@ -6,6 +6,7 @@ import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, Valida
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission, type ScopeColumns, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { doesNotOpenWords } from '@nexus/factory-domain/files/opens'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { opensCallFiles } from './call-files'
@@ -28,6 +29,8 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { removeContent } from './gone'
 import type { FileView } from './contract'
 import type { PresignedRequest, StoredObject } from './port'
+import { askRoomForArrived, askRoomForNew, isFull, NoRoomError } from './room'
+import { bytesToLookAt, doesNotOpen, fileOpens, turns } from './opens'
 import {
   attachmentDisposition,
   audienceSees,
@@ -47,6 +50,7 @@ import {
   type QuarantineReason,
   type Sharing,
   type Viewer,
+  deleteBlockers,
 } from './rules'
 import { assertGenericPath, readsThroughModule, type UploadPath } from './owned'
 import type { FilesRuntime } from './service'
@@ -66,7 +70,7 @@ import { opensSheetOf } from '../imports/jobs'
 import { PRICE_LIST_PDF_RECORD } from '@nexus/factory-domain/prices-followups/price-list-pdf'
 import { opensPriceListVersion, shutListPdfs } from '../../modules/sales/pricelists/store'
 import { shutTechPackCopies, TECH_PACK_RECORD } from '../../modules/product/techpack/copies'
-import { fileRecordScope, reachesFileRecord, type FileRecordScope } from './record-scope'
+import { fileRecordScope, OWN_WALL_RECORDS, reachesFileRecord, type FileRecordScope } from './record-scope'
 import { opensPackageFiles, PACKAGE_RECORD } from './package-files'
 import { fileLivePartyId } from './record-scope' // B-SA-002
 import { fileRecordParty } from './record-scope' // B-OF-014 (c): a line's file is shared through its order's customer
@@ -327,7 +331,7 @@ export async function officeReachesRecord(caller: CommandCaller, record: { reado
   const context = contextOf(caller)
   if (context.audience !== 'office') return true
   // The PDF of a price list: its company here, and its own wall below (who sees that list).
-  const found: FileRecordScope = record.recordType === PRICE_LIST_PDF_RECORD ? { kind: 'none' } : await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
+  const found: FileRecordScope = OWN_WALL_RECORDS.has(record.recordType) ? { kind: 'none' } : await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
   if (OWN_SHEETS.has(record.recordType) ? !(await opensOwnSheet(caller, context, record, found)) : !reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)) return false
   // The files of a received mail: for who reads the mail, or the request made from it.
   if (record.recordType === 'InboundEmail' && !(await caller.withClient((client) => opensMailFiles(client, actorOf(context), record)))) return false
@@ -649,6 +653,7 @@ export async function requestUpload(runtime: FilesRuntime, caller: CommandCaller
       throw new NotFoundError('Company not found.')
     }
     await checkSite(tx, sharing)
+    if (path.room) await askRoomForNew(tx, path.room, at)
     const id = newId()
     if (gainsCustomer(null, sharing)) await passKnownContent(tools, [{ id, sha256: input.sha256, companyId: sharing.companyId }], sharing.partyId, input.override)
     const storageKey = storageKeyFor({ tenantId: tenantOf(context), companyId: sharing.companyId, kind: input.kind, now: at, random: randomUUID() })
@@ -947,6 +952,30 @@ function mismatchOf(file: OfficeRow, object: StoredObject): QuarantineReason | n
   return null
 }
 
+/** Why a refused upload went: it is not what it says it is. Asked again, the same is said. */
+export const UNREADABLE = 'type_mismatch' satisfies QuarantineReason
+
+/**
+ * A large one is held in memory while it is looked at, so one of them at a time; a photo is judged by its beginning and waits for nobody. Whoever stood in
+ * that row for too long (many at once, a slow store) is taken unasked.
+ */
+const LARGE_LOOK = 1_048_576
+const PATIENCE_MS = 20_000
+const oneLarge = turns()
+
+/** Whether what arrived can be opened (./opens.ts). A store that does not answer now, or gives less than it was asked for, keeps no file from arriving: it is taken unasked. */
+export async function arrivedOpens(runtime: FilesRuntime, caller: CommandCaller, file: OfficeRow): Promise<boolean> {
+  const first = bytesToLookAt(file.contentType, file.sizeBytes)
+  if (first === null) return true
+  const asked = Date.now()
+  const look = async (): Promise<boolean> => {
+    if (Date.now() - asked > PATIENCE_MS) return true
+    const bytes = await runtime.storage.read(caller, file.storeAccountId, file.storageKey, file.sizeBytes, { first, glance: true }).catch(() => null)
+    return !bytes || bytes.length < first || fileOpens(file.contentType, bytes, file.sizeBytes)
+  }
+  return first > LARGE_LOOK ? oneLarge(look) : look()
+}
+
 /**
  * nr-file-acts (next round 2026-12-18, A2): what a module adds INSIDE the confirm's own command, as renameFile's `also` — the portal's
  * new version of a customer's own file writes the person's row, after the print the change, and the quiet line in the same
@@ -960,12 +989,18 @@ export interface CompleteOptions {
 /**
  * files.completeUpload: the store's HEAD decides AVAILABLE or QUARANTINED. Confirming an AVAILABLE file again changes
  * nothing. A file of a record type its module owns (owned.ts) is confirmed only by that module (`viaModule`).
+ * A picture or a PDF that nobody could open is refused in words and goes at once (./opens.ts, refuseUpload).
  */
 export async function completeUpload(runtime: FilesRuntime, caller: CommandCaller, fileId: string, idempotencyKey?: string, path: UploadPath = {}, options: CompleteOptions = {}): Promise<FileView> {
   const before = await readOffice(caller, fileId)
   mayWrite(caller, FILES_UPLOAD, { companyId: before.companyId, floorSiteId: null, partyId: null })
   assertGenericPath(before.recordType, before.kind, path)
   if (before.status === 'AVAILABLE') return viewOf(before)
+  // Refused below, and asked again because that answer never arrived.
+  if ((before.status === 'DELETED' || before.status === 'QUARANTINED') && before.quarantineReason === UNREADABLE && doesNotOpenWords(before.contentType)) throw doesNotOpen(before.contentType)
+  // It went for want of room: the same is said while there is none.
+  const { room } = path
+  if (before.status === 'DELETED' && room && (await caller.withClient((client) => isFull(client, room, fileId)))) throw room.full()
   // B-W2a-42 (PLT-245): a file held for its virus scan is scanned again (the person's Try again).
   const scanner = processScanner()
   if (scanner && waitsForScan(before)) return (await scanFile(runtime, scanner, caller, fileId)).file
@@ -975,6 +1010,10 @@ export async function completeUpload(runtime: FilesRuntime, caller: CommandCalle
   const object = await storeCall(() => runtime.storage.head(caller, before.storeAccountId, before.storageKey))
   if (!object) throw new ConflictError('The upload has not arrived yet: send the file to its upload URL, then confirm it.')
   const reason = mismatchOf(before, object)
+  if (reason === null && !(await arrivedOpens(runtime, caller, before))) {
+    await refuseUpload(runtime, caller, fileId, doesNotOpenWords(before.contentType)!.en, path)
+    throw doesNotOpen(before.contentType)
+  }
 
   const { result } = await command(
     caller,
@@ -982,6 +1021,7 @@ export async function completeUpload(runtime: FilesRuntime, caller: CommandCalle
     async (tools) => {
       const { tx, audit, emit, now, context: inside /* B-SA-002 */ } = tools
       const current = await tx.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: SELECT_FOR.office })
+      if (path.room) await askRoomForArrived(tx, path.room, fileId)
       // With a scanner, a matching upload waits QUARANTINED (`scan_pending`) until its scan says CLEAN (B-W2a-42).
       const to = reason === null && !scanner ? 'AVAILABLE' : 'QUARANTINED'
       assertTransition(fileMachine, current.status, to, { legalHold: current.legalHold, retainUntil: current.retainUntil, now })
@@ -999,7 +1039,11 @@ export async function completeUpload(runtime: FilesRuntime, caller: CommandCalle
       if (options.also) await options.also(tools, row) // nr-file-acts (A2)
       return viewOf(row)
     },
-  )
+  ).catch(async (error: unknown) => {
+    if (!(error instanceof NoRoomError)) throw error
+    await refuseUpload(runtime, caller, fileId, error.said.message, path, null)
+    throw error.said
+  })
   if (scanner && reason === null) return (await scanFile(runtime, scanner, caller, fileId)).file
   return result
 }
@@ -1122,6 +1166,32 @@ async function withOrigins(caller: CommandCaller, views: readonly FileView[]): P
     const source = reachable.get(view.sourceFileId)
     return { ...view, origin: source ? { fileId: source.id, recordType: source.recordType, recordId: source.recordId, originalName: source.originalName, versionNo: source.versionNo } : null }
   })
+}
+
+/**
+ * An upload that arrived and is of no use: a module looked into it and says no in words. It goes in the same request (its row DELETED with why, its bytes
+ * out of the store), so it is not asked again and stands nowhere as held. One that the law keeps from its first day (a fiscal copy) cannot go: it is held,
+ * never available, with the same reason. Only before its confirmation, by whoever may upload it.
+ */
+export async function refuseUpload(runtime: FilesRuntime, caller: CommandCaller, fileId: string, reason: string, path: UploadPath = {}, why: QuarantineReason | null = UNREADABLE): Promise<void> {
+  const before = await readOffice(caller, fileId)
+  mayWrite(caller, FILES_UPLOAD, { companyId: before.companyId, floorSiteId: null, partyId: null })
+  assertGenericPath(before.recordType, before.kind, path)
+  // Refused, or confirmed, by another ask of the same moment: there is nothing left to do.
+  if (before.status !== 'PENDING_UPLOAD') return
+  await command(caller, { name: 'files.refuseUpload', input: { fileId, reason }, record: { type: 'StoredFile', id: fileId, expectedVersion: before.version } }, async ({ tx, audit, now }) => {
+    const current = await tx.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: SELECT_FOR.office })
+    const to = deleteBlockers(current, now).length > 0 ? 'QUARANTINED' : 'DELETED'
+    assertTransition(fileMachine, current.status, to, { legalHold: current.legalHold, retainUntil: current.retainUntil, now })
+    await tx.storedFile.update({ where: { id: fileId }, data: { status: to, ...(to === 'DELETED' ? { deletedAt: now, quarantineReason: why } : { quarantineReason: why ?? UNREADABLE }) }, select: { id: true } })
+    audit({ ...(to === 'DELETED' ? { action: 'files.delete' } : {}), recordType: 'StoredFile', recordId: fileId, companyId: current.companyId, before: { status: current.status }, after: { status: to, quarantineReason: why }, reason })
+    return { gone: to === 'DELETED' }
+  }).then(
+    ({ result }) => (result.gone ? removeContent(runtime, caller, [fileId]) : undefined),
+    (error: unknown) => {
+      if (!(error instanceof ConflictError)) throw error
+    },
+  )
 }
 
 /** files.delete: refused while retained or on legal hold; then its content, copies included, is removed from the store (gone.ts; what fails, the nightly sweep). */

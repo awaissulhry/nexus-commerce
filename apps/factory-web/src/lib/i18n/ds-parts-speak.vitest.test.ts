@@ -12,9 +12,7 @@ import { describe, expect, it } from 'vitest'
 const SRC = fileURLToPath(new URL('../..', import.meta.url))
 const UI = join(SRC, '../../../packages/ui/src')
 /** Drawn without words, and right so. */
-const NEEDS_NONE: Readonly<Record<string, string>> = {
-  'Listbox lib/zoned-moment/DateTimeField.tsx': 'the hours of a day: the list is never empty, and its placeholder is given',
-}
+const NEEDS_NONE: Readonly<Record<string, string>> = {}
 
 function sourcesIn(dir: string, found: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

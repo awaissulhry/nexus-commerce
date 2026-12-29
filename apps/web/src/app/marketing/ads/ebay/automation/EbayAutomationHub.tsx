@@ -20,6 +20,7 @@ import { StepUp, type Higher } from '../../rules-automation/_rules/StepUp'
 import { ebayWrite, haltNow, startEbay } from './_lib/press'
 import { haltWords } from './_lib/rules'
 import { spentMarkets } from '../../_shared/ebayMonth'
+import { roseWords } from '@nexus/shared/ads-ebay-stop'
 
 const TABS = [
   { key: 'rules', label: 'Rules' },
@@ -73,7 +74,7 @@ export function EbayAutomationHub() {
       <SandboxBanner mode={writeMode} />
 
       {state?.state.halted && (
-        <div className="eb-halted"><Banner tone="danger" title="All eBay rules are stopped" action={<Button size="sm" onClick={resume}>Start again…</Button>}>{spent ? `The month limit of ${spent} is used up. Raise it below first: over the limit, eBay stops again at once.` : haltWords(state.state.haltReason)}</Banner></div>
+        <div className="eb-halted"><Banner tone="danger" title="All eBay rules are stopped" action={<Button size="sm" onClick={resume}>Start again…</Button>}>{spent ? `The month limit of ${spent} is used up.${roseWords(state.state.haltReason)} Raise it below first: over the limit, eBay stops again at once.` : haltWords(state.state.haltReason)}</Banner></div>
       )}
       {up && <StepUp up={up} onChanged={() => {}} onClose={() => { setUp(null); setBump((b) => b + 1) }} />}
 

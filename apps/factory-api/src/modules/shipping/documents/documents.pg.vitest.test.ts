@@ -21,7 +21,7 @@ import { seed as seedMoney } from '../../../../../../packages/factory-db/seed/mo
 import type { ShippingSeed } from '../../../../../../packages/factory-db/seed/shipping'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { localFileStore } from '../../../adapters/local-files/local'
-import { FakeSes, headerOf, textOf, type FakeMail } from '../../../adapters/ses/fake'
+import { FakeSes, headerOf, readableOf, textOf, type FakeMail } from '../../../adapters/ses/fake'
 import { sesMailAdapter } from '../../../adapters/ses/ses'
 import { buildApp } from '../../../core/app'
 import { callerFor, command } from '../../../core/command'
@@ -387,6 +387,8 @@ describe('when the goods leave (the worker attaches the documents and mails the 
     const [mail] = mailsTo(BUYER)
     expect(mail).toBeDefined()
     const text = textOf(mail!.raw)
+    // It goes as a message, whose words a person may type: so here it is looked at, not by the fake mailbox.
+    expect(ourSeriesIn(readableOf(mail!.raw))).toBeNull()
     const token = tokenOf(mail!)
     expect(text).toContain(`${WEB_ORIGIN}/l#token=`)
     expect(text).toMatch(/- EU Declaration of Conformity, SEED-JKT-03 version 1 \(it\)|- Dichiarazione UE di conformità, SEED-JKT-03 versione 1 \(it\)/)
@@ -588,6 +590,7 @@ describe('a link that no longer opens (ask for a new link)', () => {
     expect(ses.mails.slice(mails).map((mail) => mail.to)).toEqual([[BUYER]])
     const renewed = ses.mails.at(-1)!
     expect(textOf(renewed.raw)).toContain('come richiesto, ecco un nuovo link')
+    expect(ourSeriesIn(readableOf(renewed.raw))).toBeNull()
     const token3 = tokenOf(renewed)
     expect((await asLink(token3, 'GET', '/shipping/link/documents')).json().documents).toHaveLength(3)
     expect(await admin(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'shipment.documents_link_sent' AND subject = $1 AND payload->>'reason' = 'ASKED_AGAIN'`, [sh2()])).toEqual([{ n: 1 }])

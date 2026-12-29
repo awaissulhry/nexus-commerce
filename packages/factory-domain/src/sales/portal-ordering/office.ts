@@ -493,6 +493,22 @@ export const CONFIRM_WORDS: Readonly<Record<ConfirmSendCode | typeof MTM_AS_ORDE
     `${linesNamed(seqs)} ${seqs.length === 1 ? 'is' : 'are'} made to measure: as an order, ${seqs.length === 1 ? 'it becomes a line' : 'they become lines'} by the people's base sizes; the people and their measures stay on the request.`,
 })
 
+/** The same checks in Italian, for the window of a reader who reads it. */
+const linesNamedIt = (seqs: readonly number[]): string => (seqs.length === 1 ? `Riga ${seqs[0]}` : `Righe ${seqs.join(', ')}`)
+const CONFIRM_WORDS_IT: typeof CONFIRM_WORDS = Object.freeze({
+  TOO_MANY_LINES: () => `Una richiesta tiene al massimo ${ORDERING_LIMITS.lines} righe: prima togline qualcuna.`,
+  SHIP_TO_ARCHIVED: () => 'L’indirizzo di consegna della bozza non è più attivo.',
+  STYLE_NOT_SOLD: (seqs: readonly number[]) => `${linesNamedIt(seqs)}: il modello non è nel catalogo di questo cliente.`,
+  SIZES_NOT_TOTAL: (seqs: readonly number[]) => `${linesNamedIt(seqs)}: le taglie non fanno il totale chiesto.`,
+  MTM_CLOSED: (seqs: readonly number[]) => `${linesNamedIt(seqs)}: il su misura non è ancora aperto per questo cliente.`,
+  GARMENT_TYPE_GONE: (seqs: readonly number[]) => `${linesNamedIt(seqs)}: questo tipo di capo non si offre più su misura.`,
+  MTM_AS_ORDER: (seqs: readonly number[]) =>
+    seqs.length === 1
+      ? `La riga ${seqs[0]} è su misura: come ordine diventa una riga con le taglie base delle persone; le persone e le loro misure restano sulla richiesta.`
+      : `Le righe ${seqs.join(', ')} sono su misura: come ordine diventano righe con le taglie base delle persone; le persone e le loro misure restano sulla richiesta.`,
+})
+const confirmSaid = (code: keyof typeof CONFIRM_WORDS, seqs: readonly number[]): Pick<CheckResult, 'words' | 'said'> => ({ words: CONFIRM_WORDS[code](seqs), said: { en: CONFIRM_WORDS[code](seqs), it: CONFIRM_WORDS_IT[code](seqs) } })
+
 /** A9: the answer's words for a wanted day that had passed, cleared by the Confirm. */
 export const dateClearedWords = (day: BusinessDate): Words => ({
   it: `Il giorno richiesto, ${dayWords(day, 'it')}, era già passato: è stato tolto.`,
@@ -518,14 +534,14 @@ export function confirmSendChecks(problems: readonly ConfirmProblem[]): CheckRes
   }
   return CONFIRM_SEND_CODES.flatMap((code) => {
     const lines = seqs.get(code)
-    return lines ? [{ code, words: CONFIRM_WORDS[code]([...lines].sort((a, b) => a - b)), overridable: code !== 'TOO_MANY_LINES' }] : []
+    return lines ? [{ code, ...confirmSaid(code, [...lines].sort((a, b) => a - b)), overridable: code !== 'TOO_MANY_LINES' }] : []
   })
 }
 
 /** A12: the made-to-measure rows of a request confirmed as an ORDER, as the Confirm's check (null: none). */
 export function mtmAsOrderCheck(lines: readonly Pick<AcceptLineFacts, 'seq' | 'kind'>[]): CheckResult | null {
   const seqs = lines.filter((line) => line.kind === 'MADE_TO_MEASURE').map((line) => line.seq).sort((a, b) => a - b)
-  return seqs.length === 0 ? null : { code: MTM_AS_ORDER, words: CONFIRM_WORDS.MTM_AS_ORDER(seqs), overridable: true }
+  return seqs.length === 0 ? null : { code: MTM_AS_ORDER, ...confirmSaid(MTM_AS_ORDER, seqs), overridable: true }
 }
 // ---- end owr-s2-ov2a
 

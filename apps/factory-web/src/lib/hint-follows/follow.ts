@@ -1,3 +1,5 @@
+import { putAway, watchStill } from './still'
+
 /**
  * A hint that is open stays at its button. The design system places it when it opens and when something scrolls; when rows come in above (a list read
  * again, a message) the button moves and nothing scrolls, and the hint pointed at another thing. While a hint is open its button is looked at once
@@ -21,6 +23,7 @@ export function openHints(page: Document): { readonly hint: HTMLElement; readonl
 /** Watches the page until the function it gives back is called. */
 export function followHints(page: Document = document): () => void {
   const spots = new WeakMap<HTMLElement, Spot>()
+  const still = watchStill(page)
   let frame = 0
   const look = () => {
     const hints = openHints(page)
@@ -35,11 +38,19 @@ export function followHints(page: Document = document): () => void {
     }
   }
   const born = new MutationObserver(() => {
+    if (still.came()) for (const { hint, button } of openHints(page)) if (!spots.has(hint)) putAway(button)
     if (frame === 0) frame = requestAnimationFrame(look)
   })
   born.observe(page.body, { childList: true })
+  // Who types reads no hint: one that a small move of the mouse opened goes with the first letter.
+  const typed = () => {
+    for (const { button } of openHints(page)) putAway(button)
+  }
+  page.addEventListener('input', typed, true)
   return () => {
     born.disconnect()
+    still.stop()
+    page.removeEventListener('input', typed, true)
     cancelAnimationFrame(frame)
     frame = 0
   }

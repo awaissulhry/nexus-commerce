@@ -86,6 +86,7 @@ export function alsoCarries(row: ShipmentRow, orderId: string): { readonly id: s
 export interface JoinableRow {
   readonly shipmentId: string
   readonly number: string
+  readonly siteId?: string | undefined
   /** Null: it may join (B-OP-047: the only rows offered); the field stays the row's shape for the view's held button. */
   readonly held: Phrase | null
 }
@@ -97,7 +98,7 @@ export interface JoinableRow {
 export function joinableRows(shipments: JoinableShipments['shipments']): JoinableRow[] {
   return shipments.flatMap((row) => {
     const held = joinHeld(row.joinable)
-    return row.status === 'DRAFT' && held === null ? [{ shipmentId: row.shipmentId, number: row.number, held }] : []
+    return row.status === 'DRAFT' && held === null ? [{ shipmentId: row.shipmentId, number: row.number, siteId: row.siteId, held }] : []
   })
 }
 // ── end F-OP-122 ──

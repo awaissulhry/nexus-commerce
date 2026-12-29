@@ -241,7 +241,15 @@ export async function markReady(caller: CommandCaller, orderId: string, body: { 
 
 /** owr-ov-a5 (BLOCKS A44): the kit's code of an order cancelled with its draft work orders. */
 export const CANCEL_DRAFT_WORK_ORDERS = 'CANCEL_DRAFT_WORK_ORDERS'
-const draftsCheck = (message: string): CheckResult => ({ code: CANCEL_DRAFT_WORK_ORDERS, words: `${message} They are cancelled with the order.`, overridable: true })
+const draftsCheck = (message: string, drafts: readonly { readonly number?: string | null }[]): CheckResult => {
+  const named = drafts.map((draft) => draft.number).filter(Boolean).join(', ')
+  return {
+    code: CANCEL_DRAFT_WORK_ORDERS,
+    words: `${message} They are cancelled with the order.`,
+    said: { en: `Its work orders that are not started yet are cancelled with it${named ? `: ${named}` : ''}.`, it: `I suoi ordini di lavoro non ancora iniziati si annullano con lui${named ? `: ${named}` : ''}.` },
+    overridable: true,
+  }
+}
 /** The office person who cancels the order (orders.manage over it) cancels its drafts with it: no other right (nothing released). */
 const mayCancelDrafts = (tools: Pick<CommandTools, 'context'>, order: Pick<OrderRow, 'companyId' | 'partyId'>): boolean =>
   tools.context.audience === 'office' && can(actorOf(tools.context), ORDERS_MANAGE, { companyId: order.companyId, partyId: order.partyId })
@@ -348,7 +356,7 @@ export async function cancelOrderInCommand(
     // owr-ov-a5 (BLOCKS A44; the lead's decision 12-04): offered only when every draft is this order's alone; a shared one stops
     // the whole cancel (check/DRAFT_WORK_ORDER_SHARED, never passed), nothing written.
     const shared = await sharedDraftsCheck(tx, order.id, draftBlock.refs)
-    await passChecks(tools, shared ? [shared] : [draftsCheck(draftBlock.message)], options.drafts.override)
+    await passChecks(tools, shared ? [shared] : [draftsCheck(draftBlock.message, draftBlock.refs)], options.drafts.override)
     for (const ref of draftBlock.refs) {
       // As the work order's own cancel: its issue lock, then its row (version), then the move.
       await lockWorkOrderIssues(tx, tenantId, ref.id)

@@ -11,7 +11,7 @@ import { actorOf } from '../../../core/context'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { processLabResults } from '../../quality/lab/results-store'
-import { officeContextOf } from '../ledger/access'
+import { assertWholeAnywhere, officeContextOf } from '../ledger/access'
 
 /**
  * The company's opening-stock reports (B-W1-35; QHS-029; REACH Annex XVII entry 47): the PDFs (or scans) of the existing
@@ -19,7 +19,8 @@ import { officeContextOf } from '../ledger/access'
  * CERTIFICATE file of the record `OpeningStock` whose id is the company's (module-owned: platform/files/owned.ts, so only
  * these routes add one), shared with the office only. The import's apply names it as its lots' LabResult file and keeps
  * it ten years (REACH art. 36). Uploading needs inventory.opening.import, quality.lots.test (the evidence of a result)
- * and files.upload over the company; listing inventory.opening.import.
+ * and files.upload over the company; listing inventory.opening.import. For every customer, as the import and its summary: a report may be of
+ * leather a customer owns, and nothing on it says whose.
  */
 
 export interface ReportUpload {
@@ -32,7 +33,9 @@ export interface ReportUpload {
 
 /** May the caller add reports for the company (else forbidden; a company it cannot see is not found)? */
 async function mayUpload(caller: CommandCaller, companyId: string): Promise<void> {
-  const actor = actorOf(officeContextOf(caller))
+  const context = officeContextOf(caller)
+  assertWholeAnywhere(context, INVENTORY_OPENING_IMPORT)
+  const actor = actorOf(context)
   const company = isUuid(companyId) ? await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true } })) : null
   if (!company || !can(actor, INVENTORY_OPENING_IMPORT, { companyId })) throw new NotFoundError('Company not found.')
   for (const permission of [QUALITY_LOTS_TEST, FILES_UPLOAD] as const) {
@@ -73,7 +76,9 @@ export async function completeReport(caller: CommandCaller, fileId: string, idem
 
 /** GET /inventory/opening/reports?companyId: the company's reports, newest first, with how many results rest on each. */
 export async function listReports(caller: CommandCaller, companyId: string) {
-  const actor = actorOf(officeContextOf(caller))
+  const context = officeContextOf(caller)
+  assertWholeAnywhere(context, INVENTORY_OPENING_IMPORT)
+  const actor = actorOf(context)
   if (!can(actor, INVENTORY_OPENING_IMPORT, { companyId })) throw new NotFoundError('Company not found.')
   return caller.withClient(async (client) => {
     const files = await client.storedFile.findMany({

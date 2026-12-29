@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DockLine, DockReturn } from './api'
-import { countAll, countLine, emptyArrival, lineToGrade, matchScan, placeConfirmed, placeOf, receiptBody, receiveHeld, restockHeldOf, roomOf, suggestionOf, takes, toGrade } from './model'
+import { countAll, countLine, emptyArrival, lineToGrade, matchScan, placeConfirmed, placeOf, receiptBody, receiveHeld, restockHeldOf, roomOf, countOf, notSentOf, sendEach, suggestionOf, takes, toGrade, type KeptPhoto } from './model'
 
 /** SCR-180's rules: what a label matches, what a parcel may bring, the receipt, grading and the place (made-up data). */
 
@@ -113,5 +113,30 @@ describe('grading and the place', () => {
     expect(placeConfirmed(placeOf(rma), ' a1-qua ')).toBe(true)
     expect(placeConfirmed(placeOf(rma), 'A1-FG')).toBe(false)
     expect(placeOf({ ...rma, places: { inspection: null, quarantine: null, finishedGoods: null }, lines: [line(10, { receivedQuantity: 1 })] })).toBeNull()
+  })
+})
+
+describe('a photo that did not reach the office', () => {
+  const photo = (key: string): KeptPhoto => ({ key, returnId: 'r1', target: { kind: 'line', id: 'l1' }, blob: new Blob(['made-up']), name: `${key}.jpg`, why: 'again' })
+
+  it('stays, in its order and with why; the others go, also behind it, and also when the line broke in the middle', async () => {
+    const sent: string[] = []
+    const left = await sendEach([photo('a'), photo('b'), photo('c'), photo('d')], async ({ key }) => {
+      if (key === 'c') throw new Error('the network went')
+      if (key === 'b') return 'other'
+      sent.push(key)
+      return null
+    })
+    expect(sent).toEqual(['a', 'd'])
+    expect(left.map(({ key, why }) => [key, why])).toEqual([['b', 'other'], ['c', 'again']])
+    expect([countOf(left, 'again'), countOf(left, 'other'), countOf(left, 'open')]).toEqual([1, 1, 0])
+  })
+
+  it('is offered again only when the same press may bring it there', () => {
+    for (const kind of ['offline', 'unavailable', 'rateLimited', 'signedOut'] as const) expect(notSentOf({ kind }), kind).toBe('again')
+    expect(notSentOf({ kind: 'invalid', path: 'refusal/FILE_DOES_NOT_OPEN', message: null })).toBe('open')
+    expect(notSentOf({ kind: 'invalid', path: 'body/sizeBytes', message: null })).toBe('other')
+    expect(notSentOf({ kind: 'conflict', message: 'It holds 12 photos already.' })).toBe('other')
+    expect(notSentOf({ kind: 'notFound' })).toBe('other')
   })
 })

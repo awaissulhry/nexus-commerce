@@ -158,6 +158,7 @@ const WHO_IT: Readonly<Record<Who, string>> = { COMPLIANCE: 'Conformità', QUALI
 
 export interface StoppedAt {
   readonly gate: ComplianceGate
+  /** 'WorkOrder', 'Shipment', else what it is called (a style's code): named as it is. */
   readonly subjectType: string
   readonly subjectNumber: string | null
   readonly marketCode: string | null
@@ -171,7 +172,7 @@ export function stopInItalian(stop: StoppedAt): string | null {
   const said = checkInItalian(stop.marketCode ? { ...stop.facts, market: null, destination: null } : stop.facts)
   if (!said) return null
   const shipment = stop.subjectType === 'Shipment'
-  const subject = `${shipment ? 'La spedizione' : stop.subjectType === 'WorkOrder' ? 'L’ordine di lavoro' : 'Questo'}${stop.subjectNumber ? ` ${stop.subjectNumber}` : ''}`
+  const subject = `${shipment ? 'La spedizione' : stop.subjectType === 'WorkOrder' ? 'L’ordine di lavoro' : stop.subjectType}${stop.subjectNumber ? ` ${stop.subjectNumber}` : ''}`
   const goods = [text(stop.facts.colourway), text(stop.facts.size) ? sizeShown(text(stop.facts.size)!) : null].filter(Boolean).join(' ')
   const which = [goods, stop.marketCode ? named('region', stop.marketCode) : ''].filter(Boolean).join(', ')
   const head = `${subject}${which ? ` (${which})` : ''} ${(shipment ? FEMININE : GATE_STOP)[stop.gate]}`

@@ -296,7 +296,7 @@ describe('money, only where piece pay covers the month, own record only (GATE-PI
     const day = await myDay()
     expect(day.paysToday).toBe(true)
     expect(day.pay).toMatchObject({ todayEarnings: 1500, periodEarnings: 1500, statement: { id: period.statement, status: 'APPROVED' } })
-    expect(JSON.stringify(day)).not.toContain('99900')
+    expect(readableText(day)).not.toContain('99900')
   })
 
   it('a month the switch does not cover has no money', async () => {

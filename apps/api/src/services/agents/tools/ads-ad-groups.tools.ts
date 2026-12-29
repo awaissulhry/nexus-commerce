@@ -1570,6 +1570,7 @@ async function runSet(args: Record<string, unknown>, ctx: ToolContext): Promise<
   if (p.op === 'stop') {
     const out = await lowerAdGroupBids(p.adGroup.id, { ...write, floorCents: p.stopBidCents! })
     const after = await setStateNow(p.adGroup.id, 'stop')
+    if (out.notStopped) return notRun(`Not run: the ad group is not stopped: ${out.notStopped}. Nothing changed.`)
     if (!after.floored) return notRun('Not run: the ad group was not lowered (its campaign or an engine floored it meanwhile). Nothing changed.')
     const data = { adGroupId: p.adGroup.id, lowered: out.moved, reach: p.reach, changeSetId: run.changeSetId, note: 'Bids lowered and remembered; each is sent to Amazon at once. set-ad-group op start gives them back.' }
     if (out.failed) return { ok: true, data: { ...data, partial: true, notLowered: out.failed, note: `Lowered part-way: ${plural(out.failed, 'bid')} refused by the write. ${data.note}` }, change: { before, after } }

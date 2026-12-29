@@ -15,6 +15,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { putPayablesSettings } from '../../../modules/payables/settings'
 import { saveCutoffs } from '../../../modules/sales/change-requests/settings'
 import { startHarness, type Harness } from '../../auth/sessions/testing/harness'
+import { readableText } from '../../../testing/readable'
 import { backToUsual } from './back'
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 
@@ -178,7 +179,7 @@ describe('who finds what', () => {
     }
     expect(rule(await list('owner'), 'quoteMargin')).toMatchObject({ changed: true, margin: { nowPct: '32' } })
     for (const role of officeRoles) {
-      const text = JSON.stringify(await list(role.key))
+      const text = readableText(await list(role.key))
       const grains = new Set<string>(role.grains)
       if (!grains.has('cost')) expect(text, role.key).not.toContain('50000')
       if (!grains.has('cost')) expect(text, role.key).not.toContain('adjustYes')

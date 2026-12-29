@@ -1129,7 +1129,7 @@ describe('owr-ov-a5: a line changed in place before print; an order cancelled wi
     const version = (await recordOf(order.id)).version
     // The draft is the one thing that stops it: the kit's warning (409 override/…), nothing written.
     const warned = await refused('sales', 'POST', `${orderUrl(order.id)}/cancel`, { version, reason: 'Made-up: the customer withdrew.' }, 409)
-    expect(warned.issues).toEqual([{ path: 'override/CANCEL_DRAFT_WORK_ORDERS', message: expect.stringMatching(/draft work orders are cancelled first .*They are cancelled with the order\./) }])
+    expect(warned.issues).toEqual([{ path: 'override/CANCEL_DRAFT_WORK_ORDERS', message: expect.stringMatching(/draft work orders are cancelled first .*They are cancelled with the order\./), words: { en: expect.stringMatching(/are cancelled with it: /), it: expect.stringMatching(/si annullano con lui: /) } }])
     expect((await recordOf(order.id)).status).toBe('CONFIRMED')
     const reason = 'Made-up: the customer withdrew before print.'
     await ok('sales', 'POST', `${orderUrl(order.id)}/cancel`, { version, reason, override: { reason, codes: ['CANCEL_DRAFT_WORK_ORDERS'] } })
@@ -1163,7 +1163,7 @@ describe('owr-ov-a5: a line changed in place before print; an order cancelled wi
     expect((await ok('sales', 'GET', `/sales/change-requests/${askId}/apply-plan`)).request).toMatchObject({ kind: 'CANCEL', cancelsOrder: true })
     const reason = 'Made-up: the event was called off, told on the phone.'
     const warned = await refused('sales', 'POST', `/sales/change-requests/${askId}/accept`, { version: 1, reason }, 409)
-    expect(warned.issues).toEqual([{ path: 'override/CANCEL_DRAFT_WORK_ORDERS', message: expect.stringMatching(/They are cancelled with the order\./) }])
+    expect(warned.issues).toEqual([{ path: 'override/CANCEL_DRAFT_WORK_ORDERS', message: expect.stringMatching(/They are cancelled with the order\./), words: { en: expect.stringMatching(/are cancelled with it: /), it: expect.stringMatching(/si annullano con lui: /) } }])
     expect((await recordOf(order.id)).status).toBe('CONFIRMED')
     const accepted = await ok('sales', 'POST', `/sales/change-requests/${askId}/accept`, { version: 1, reason, override: { reason: 'Made-up: nothing was started.', codes: ['CANCEL_DRAFT_WORK_ORDERS'] } })
     expect(accepted).toMatchObject({ orderCancelled: true, request: { status: 'ACCEPTED' } })

@@ -4,6 +4,7 @@ import type { CheckResult } from '../core/overrides'
 import { inQuoteMarks } from '../core/quotes'
 import { PURPOSE_RULES } from '../links/purposes'
 import { asMoney, type Money } from '../money/marked'
+import { dayWords } from '../sales/change-requests/rules'
 import { isMarkupShape, MARKUP_MAX_BYTES, MARKUP_MAX_SHAPES, MARKUP_NOTE_MAX, type MarkupShape } from '../files/markup/rules'
 import { isAnswered, KIND_RULES, type ApprovalDecision, type ApprovalKind, type ApprovalLocale, type ApprovalStatus, type Words } from './kinds'
 
@@ -382,6 +383,18 @@ export function moneyAnswerWords(names: readonly string[]): { readonly it: strin
   return names.length === 0
     ? { it: 'Questa domanda parla di soldi. Risponde chi legge i prezzi e può decidere per un cliente: oggi nessun altro. Un amministratore dà il diritto (Amministrazione › Ruoli).', en: 'This question speaks of money. Who reads prices and may decide for a customer answers it: nobody else does today. An administrator gives the right (Admin › Roles).' }
     : { it: `Questa domanda parla di soldi. Risponde chi legge i prezzi: ${some}${more > 0 ? ` e altri ${more}` : ''}.`, en: `This question speaks of money. Who reads prices answers it: ${some}${more > 0 ? ` and ${more} more` : ''}.` }
+}
+
+/** To the office, when goods were made with a design whose yes was taken back: what happened (the bell says this line), what was made, and what to do; and when the yes counts again. */
+export function madeWithTakenBackWords(kind: 'TAKEN_BACK' | 'COUNTS_AGAIN', made: { readonly printedAt: string | null; readonly papers: readonly string[]; readonly cut: readonly { readonly name: string; readonly on: string }[] }, locale: ApprovalLocale): string[] {
+  const it = locale === 'it'
+  if (kind === 'COUNTS_AGAIN') return [it ? 'Il sì del cliente alla grafica vale di nuovo.' : 'The customer’s yes to the design counts again.', it ? 'Il lavoro può andare avanti.' : 'The work can go on.']
+  return [
+    it ? 'Il sì del cliente alla grafica è stato revocato, e con questa grafica si lavora già.' : 'The customer’s yes to the design was taken back, and goods were made with it.',
+    ...(made.printedAt === null ? [] : [`${it ? 'Stampato' : 'Printed'}: ${made.papers.join(', ')}.`]),
+    ...(made.cut.length === 0 ? [] : [`${it ? 'Tagliato' : 'Cut'}: ${made.cut.map((product) => `${product.name} (${dayWords(product.on, locale)})`).join(', ')}.`]),
+    it ? 'Fermatevi prima del prossimo taglio: la grafica si chiede di nuovo al cliente.' : 'Stop before the next cut: the customer is asked about the design again.',
+  ]
 }
 
 /** What the party reads when an answer of theirs that we had put back counts again. */

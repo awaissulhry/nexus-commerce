@@ -23,6 +23,7 @@ import { serverClock } from '../../../core/time'
 import { classCoursesOf, courseHoldingsOf } from '../../safety/records/holdings'
 import { assertMay, dayOf, dayOrNull, officeOf } from '../employees/access'
 import { qualificationRuleFor, type QualificationRule } from './rule'
+import { workStationOf } from '../../production/scans/store'
 
 /**
  * qualificationCheck(employee, operation, machine) (B-W2b-39; MES-024, MES-246; design floor.operation "Checks before it
@@ -349,9 +350,10 @@ export async function floorCheck(caller: CommandCaller, query: { readonly worker
   if (workerId !== context.actorId && !can(actorOf(context), 'floor.lead', { siteId: context.siteId })) throw new ForbiddenError("Only a team leader checks another worker's skills on the floor.")
   if (query.operationId && query.workOrderOperationId) throw new ValidationError('Name the operation once.', [{ path: 'querystring/operationId', message: 'Name the operation once: operationId or workOrderOperationId.' }])
   return caller.withClient(async (db) => {
-    const device = isUuid(context.deviceId) ? await db.device.findUnique({ where: { id: context.deviceId }, select: { stationId: true } }) : null
+    const device = isUuid(context.deviceId) ? await db.device.findUnique({ where: { id: context.deviceId }, select: { id: true } }) : null
     if (!device) throw new NotFoundError('Device not found.')
-    const stationId = query.machineId ? null : device.stationId
+    // The machines of the place where the work is done: of the department picked here, when this tablet's own station does another kind of work.
+    const stationId = query.machineId ? null : await workStationOf(db, context.deviceId)
     const check = await qualificationCheck(db, { workerId, operationId: query.operationId, workOrderOperationId: query.workOrderOperationId, machineId: query.machineId, stationId }, { names: 'DISPLAY' })
     if (check.person.siteId !== context.siteId) throw new NotFoundError('Worker not found.')
     const guard = qualificationGuard(check)

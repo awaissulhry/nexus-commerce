@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../lib/api/errors'
 import { checkOf, namedProblems, writeProblem } from '../../_shared/model'
 import { workSchema } from './api'
-import { fixLink, isStop, pressProblemOf, saidBefore, termsMissing } from './model'
+import { accountMissing, fixLink, isStop, pressProblemOf, saidBefore, termsMissing } from './model'
 import { checkWordsOf } from '../monthly-run/model'
 import { problemKey as adminProblem } from '../../../admin/shared/model'
 import { writeProblem as salesProblem } from '../../../sales/quotes/problems'
@@ -34,6 +34,11 @@ describe('what an invoice still needs', () => {
   it('says before the press that no day to pay by is set, only outside Italy, and it stops nobody', () => {
     const look = { taxOffice: null, dueDate: null, docType: 'TD01' } as const
     expect([look, { ...look, dueDate: '2027-01-01' }, { ...look, docType: 'TD04' }, { ...look, taxOffice: 'none' as const }].map(termsMissing)).toEqual([true, false, false, false])
+  })
+
+  it('says before the press that the invoice names no account to pay to, once: outside Italy the problem says it', () => {
+    const missing = [{ code: 'BANK_MISSING', path: 'company/bank', message: '' }]
+    expect([{ noAccount: true, problems: [] }, { noAccount: true, problems: missing }, { noAccount: false, problems: [] }, { problems: [] }].map((look) => accountMissing(look))).toEqual([true, false, false, false])
   })
 
   it("another bank account than the company's stops the invoice, from the list too, with the place it stands in and words of its own where it was typed", () => {

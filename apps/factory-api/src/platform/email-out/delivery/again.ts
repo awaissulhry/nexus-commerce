@@ -96,7 +96,7 @@ export async function movedAfterReturn(db: FactoryClient | Prisma.TransactionCli
   return (await sentAnew(db, gone)) ? [] : theirs
 }
 
-const ROW = { id: true, companyId: true, status: true, threadId: true, messageId: true, sentAt: true, sesMessageId: true, textKept: true, to: true, cc: true, bcc: true, identityId: true, failureCode: true, recordType: true, recordId: true, queuedAt: true } as const satisfies Prisma.EmailOutboundSelect
+const ROW = { id: true, companyId: true, status: true, threadId: true, messageId: true, sentAt: true, sesMessageId: true, textKept: true, textWithSums: true, to: true, cc: true, bcc: true, identityId: true, failureCode: true, recordType: true, recordId: true, queuedAt: true } as const satisfies Prisma.EmailOutboundSelect
 const [queued, statusChanged] = emailEvents
 
 /** The mail as this person may see and send it, or the refusal. */
@@ -167,6 +167,12 @@ export async function sendAgain(caller: CommandCaller, mailId: string, body: { r
 /** Mails whose words name sums, by what they are about. */
 const NAMES_SUMS: readonly string[] = ['PaymentReminder', 'Invoice', 'Quote']
 
+/** Whether everybody at these addresses reads the prices of the customer this mail's conversation is with. */
+async function readAllPrices(tx: CommandTools['tx'], row: { readonly companyId: string; readonly threadId: string }, emails: readonly string[]): Promise<boolean> {
+  const { partyId } = await tx.thread.findUniqueOrThrow({ where: { id: row.threadId }, select: { partyId: true } })
+  return partyId !== null && (await withoutPrices(tx, { companyId: row.companyId, partyId }, emails)).size === 0
+}
+
 /** A mail with sums, in its words or in a file of it, goes again only to who sees prices now. */
 async function askWhoReadsPrices(tx: CommandTools['tx'], row: { readonly companyId: string; readonly threadId: string | null; readonly messageId: string | null; readonly recordType: string | null }, emails: readonly string[]): Promise<void> {
   const thread = row.threadId ? await tx.thread.findUnique({ where: { id: row.threadId }, select: { partyId: true } }) : null
@@ -191,10 +197,12 @@ async function toTheNewAddress(tools: CommandTools, kept: Prisma.EmailOutboundGe
   await askWhoReadsPrices(tx, kept, to)
   const message = await tx.message.findUniqueOrThrow({ where: { id: kept.messageId! }, select: { bodyText: true, attachmentFileIds: true } })
   const mail = await tx.emailOutbound.findUniqueOrThrow({ where: { id: kept.id }, select: { subject: true, locale: true } })
+  // Its own words, with the sums, go on to who reads prices; to another one it says what its message says.
+  const own = kept.textWithSums !== null && kept.threadId !== null && (await readAllPrices(tx, { companyId: kept.companyId, threadId: kept.threadId }, to)) ? kept.textWithSums : null
   const sender = await tx.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { displayName: true, email: true } })
   // From the company the first one left from (a customer's conversation may belong to no single company).
   const identity = await sendingIdentity(tx, kept.companyId, null, 'CONVERSATION')
-  const { outbound } = await sendEmail(tools, { record: { type: kept.recordType!, id: kept.recordId! }, identityId: identity.id, sender: { userId: context.actorId, name: sender.displayName, email: sender.email }, to, subject: mail.subject, body: message.bodyText!, attachments: message.attachmentFileIds, locale: mail.locale })
+  const { outbound } = await sendEmail(tools, { asBefore: true, record: { type: kept.recordType!, id: kept.recordId! }, identityId: identity.id, sender: { userId: context.actorId, name: sender.displayName, email: sender.email }, to, subject: mail.subject, body: message.bodyText!, ...(own === null ? {} : { textWithSums: own }), attachments: message.attachmentFileIds, locale: mail.locale })
   await bounceTaskDone(tools, kept.id)
   tools.audit({ action: 'email.sentToTheNewAddress', recordType: 'EmailOutbound', recordId: kept.id, companyId: kept.companyId, before: { status: 'BOUNCED' }, after: { newMail: outbound.id, toTheNewAddressOf: moved.map((entry) => entry.at) } })
   const from = await tx.emailOutbound.findUniqueOrThrow({ where: { id: outbound.id }, select: { fromAddress: true } })

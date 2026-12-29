@@ -1,5 +1,5 @@
 import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { drawn } from '../../../lib/testing/drawn'
 import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../../lib/api/client'
 import { ApiError, type ApiErrorKind } from '../../../lib/api/errors'
@@ -23,7 +23,7 @@ import { ShareOnOrderBody, type ShareOnOrderModel } from './view/ShareOnOrderWin
 const words = (locale: Locale = 'en') => createTranslator(locale, CATALOGUE[locale][DESIGNERS_NS] ?? {})
 const t = words()
 const day = (iso: string) => iso.slice(0, 10)
-const draw = (node: ReturnType<typeof createElement>, locale: Locale = 'en') => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [DESIGNERS_NS]) }, node))
+const draw = (node: ReturnType<typeof createElement>, locale: Locale = 'en') => drawn(createElement(I18nProvider, { locale, messages: messagesFor(locale, [DESIGNERS_NS]) }, node))
 const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ')
 const FREE: HeldFacts = { mayManage: true, preview: false, offline: false, saving: false }
 const refusal = (kind: ApiErrorKind) => new ApiError(kind, 400, 'CODE', 'in English')
@@ -168,7 +168,7 @@ describe('one order: the fact and the window', () => {
 
 describe('the card on Your people', () => {
   const card = (id: string, locale: Locale = 'en') =>
-    renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'portal']) }, createElement(peopleScreen.view, { model: peopleScreen.cases.find((item) => item.id === id)!.model })))
+    drawn(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'portal']) }, createElement(peopleScreen.view, { model: peopleScreen.cases.find((item) => item.id === id)!.model })))
 
   it('the Admin: three switches that work, above the people; the one shared always is on', () => {
     const html = card('designers-shared')

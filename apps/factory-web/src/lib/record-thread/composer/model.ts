@@ -74,6 +74,8 @@ export interface ComposerContext {
    * with its customer, and the API has not said that nobody of the customer reads it in the portal (NO_PORTAL).
    */
   portal?: boolean
+  /** The record is about one person: no chat with the customer, an e-mail to that person goes. `before`: something was written in that chat before. */
+  byMailOnly?: { readonly before: boolean }
   /** The designer's wall: what this person writes for the customer goes to the office first, which sends it (their contact is "the office passes it on"). */
   passOn?: boolean
   /**

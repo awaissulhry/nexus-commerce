@@ -27,7 +27,7 @@ import { problemKey } from '../shared/model'
 import { putEmergency, type EmergencySite } from '../shared/emergency/emergency'
 import { EmergencyWindow } from '../shared/emergency/view/EmergencyWindow'
 import { fillIn, switchPackages, type FillBody } from './api'
-import { departmentTicks, fillPlanOf, firstTicks, readyOffers, type DepartmentTick } from './fill'
+import { departmentTicks, fillPlanOf, firstTicks, readyOffers, type DepartmentTick, whyNothing } from './fill'
 import { POINT_READ, READ_RIGHTS, readyLists, type OverviewFacts, type OverviewViewModel, type Point, type PackagesOf, type Read, type ReadName, type SetupNotice } from './model'
 import { putLater } from './later/api'
 import { keepPoint, walkMemory } from './next/walk'
@@ -379,7 +379,7 @@ export function AdminOverview() {
         />
       )}
       {bank && <BankWindow company={bank} undo onClose={() => setBank(null)} onSaved={() => void readOne('more', true)} />}
-      {filling && plan && <FillWindow plan={plan} busy={busy} problem={fillProblem} onClose={closeFill} onFill={(body) => void fill(body)} />}
+      {filling && setup && plan && <FillWindow plan={plan} nothing={whyNothing(setup, chosen)} busy={busy} problem={fillProblem} onClose={closeFill} onFill={(body) => void fill(body)} />}
       {numberOf && <EmergencyWindow site={numberOf} busy={busy} problem={numberProblem} onClose={() => setNumberOf(null)} onSave={(number) => void sayNumber(numberOf, number, true)} />}
       {dialog && (
         <DepartmentWindow

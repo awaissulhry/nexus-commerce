@@ -7,8 +7,8 @@ import type { CommandCaller, CommandTools, CommandTx } from '../../../core/comma
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { DocumentReference } from '@nexus/factory-domain/documents/model'
 import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
-import { liveDdts } from '../../sales/portal-orders/store'
 import { assertMay, mayOn, officeContextOf } from '../access'
+import { liveDdts } from '../ddt/live'
 import { readShipment, type ShipmentHeader } from '../store'
 
 /**
@@ -303,5 +303,5 @@ export async function firstOrderRefOf(db: Reader, shipment: ShipmentKey): Promis
   return order ? customerOrderRefOf(order) : null
 }
 
-/** The number of the delivery note that counts now, as the portal knows it (sales/portal-orders liveDdts); null: none. */
+/** The number of the delivery note that counts now, as the portal knows it (../ddt/live); null: none. */
 export const liveNoteNumberOf = async (db: Reader, shipmentId: string): Promise<string | null> => (await liveDdts(db, [shipmentId])).get(shipmentId)?.number ?? null

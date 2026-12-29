@@ -28,6 +28,7 @@ import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { switchOnPerformance } from '../../people/privacy/testing/performance-gate'
+import { madeUpJpeg } from '../../../testing/pictures'
 
 /**
  * More on the tablet (B-W2b-47; MES-099 scan on behalf, MES-100 several bundles, MES-101 + COL-017 comment, photo and short
@@ -382,7 +383,7 @@ describe('steps in an operation (MES-102)', () => {
 })
 
 describe('a comment or a photo from the floor (MES-101, COL-017)', () => {
-  const bytes = Buffer.from(`made-up picture ${run}`)
+  const bytes = madeUpJpeg(`made-up picture ${run}`)
   const sha256 = createHash('sha256').update(bytes).digest('hex')
   const announced = (extra: Json = {}) => ({ originalName: 'collar.jpg', contentType: 'image/jpeg', sizeBytes: bytes.length, sha256, ...extra })
   const base = () => `/production/floor-notes/work-orders/${wo}`

@@ -540,6 +540,17 @@ describe('B-PR-10 the brand-wall sweep', () => {
       await db.admin.query('COMMIT')
     }
 
+    /** A photo of a write-off, as the module keeps it. */
+    const plantPhoto = async (writeOffId: string) => {
+      const [like] = await admin(`SELECT "storeAccountId" FROM "StoredFile" WHERE "tenantId" = $1 LIMIT 1`, [tenant])
+      const id = newId()
+      await plant(
+        `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storageKey", "storeAccountId", visibility, status, "createdAt", "updatedAt") VALUES ($1, $2, $3, 'StockWriteOff', $4, 'PHOTO', 'made-up-write-off.jpg', 'image/jpeg', 3, repeat('a', 64), $5, $6, '{OFFICE}', 'AVAILABLE', now(), now())`,
+        [id, tenant, w.companyId, writeOffId, `made-up/${id}`, like!.storeAccountId],
+      )
+      return id
+    }
+
     it('the code on a tech pack’s page: another customer’s product is an unknown code', async () => {
       const [revision] = await admin(`SELECT r.id, r.revision, s.code FROM "StyleRevision" r JOIN "Style" s ON s.id = r."styleId" WHERE s."brandPartyId" = $1 AND s."tenantId" = $2 ORDER BY s.code LIMIT 1`, [ids.a, tenant])
       const [file] = await admin(`SELECT id FROM "StoredFile" WHERE "tenantId" = $1 AND "companyId" = $2 LIMIT 1`, [tenant, w.companyId])
@@ -624,6 +635,48 @@ describe('B-PR-10 the brand-wall sweep', () => {
         [move, tenant, w.companyId, w.siteId, stock!.itemId, lot, place!.id, stock!.uom, `inventory.writeOff:${group}:1`],
       )
       await onlyA(`/inventory/write-offs/${move}`, `/inventory/write-offs/${newId()}`, 'made-up words about A')
+      // Its photos open to the same people, on its page and by their own address.
+      const photo = await plantPhoto(move)
+      for (const session of ['office.all', 'office.p1']) expect((await asked(session, `/inventory/write-offs/${move}`)).body.writeOff.photos.map((row: Json) => row.id), session).toEqual([photo])
+      await onlyA(`/files/${photo}`, `/files/${newId()}`, 'made-up-write-off.jpg')
+      // A second lot of our own in the same write-off, and the first one taken back: it stays that one customer's.
+      await plant(
+        `INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "lotId", "fromLocationId", quantity, uom, "baseQuantity", note, "reasonCode", "postingDate", "idempotencyKey", "occurredAt") VALUES ($1, $2, $3, $4, 'SCRAP', $5, $6, $7, 1, $8::"Uom", 1, 'DAMAGED: made-up words about A', 'DAMAGED', current_date, $9, now())`,
+        [newId(), tenant, w.companyId, w.siteId, stock!.itemId, stock!.lot, place!.id, stock!.uom, `inventory.writeOff:${group}:2`],
+      )
+      await plant(
+        `INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "lotId", "toLocationId", quantity, uom, "baseQuantity", note, "reasonCode", "postingDate", "reversalOfId", "idempotencyKey", "occurredAt") VALUES ($1, $2, $3, $4, 'SCRAP', $5, $6, $7, 1, $8::"Uom", 1, 'DAMAGED: made-up words about A', 'DAMAGED', current_date, $9, $10, now())`,
+        [newId(), tenant, w.companyId, w.siteId, stock!.itemId, lot, place!.id, stock!.uom, move, `made-up-reversal:${group}`],
+      )
+      await onlyA(`/inventory/write-offs/${move}`, `/inventory/write-offs/${newId()}`, 'made-up words about A')
+      await onlyA(`/files/${photo}`, `/files/${newId()}`, 'made-up-write-off.jpg')
+    })
+
+    it('a write-off of a customer’s own product: neither it nor its photos are found by who does not reach that customer; one of our own stock is everybody’s', async () => {
+      const [place] = await admin(`SELECT id FROM "Location" WHERE "siteId" = $1 AND "partyId" IS NULL LIMIT 1`, [w.siteId])
+      const item = async (brand: string | null) =>
+        (await admin(`SELECT i.id, i."baseUom"::text AS uom FROM "Item" i LEFT JOIN "Variant" v ON v.id = i."variantId" LEFT JOIN "Style" s ON s.id = v."styleId" WHERE i."tenantId" = $1 AND s."brandPartyId" IS NOT DISTINCT FROM $2::uuid LIMIT 1`, [tenant, brand]))[0]
+      const written = async (items: readonly (Json | undefined)[], words: string) => {
+        const [group, moves] = [newId(), items.map(() => newId())]
+        for (const [index, id] of moves.entries()) {
+          await plant(
+            `INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "fromLocationId", quantity, uom, "baseQuantity", note, "reasonCode", "postingDate", "idempotencyKey", "occurredAt") VALUES ($1, $2, $3, $4, 'SCRAP', $5, $6, 1, $7::"Uom", 1, $8, 'DAMAGED', current_date, $9, now())`,
+            [id, tenant, w.companyId, w.siteId, items[index]!.id, place!.id, items[index]!.uom, `DAMAGED: ${words}`, `inventory.writeOff:${group}:${index + 1}`],
+          )
+        }
+        return { id: moves[0]!, photo: await plantPhoto(moves[0]!) }
+      }
+      const [ofA, ofNobody] = [await item(ids.a), await item(null)]
+      expect([ofA, ofNobody].every(Boolean), 'the seeds hold a product of A in stock terms, and a material').toBe(true)
+      // The first line is ours, the second one A's: all its goods count.
+      const mixed = await written([ofNobody, ofA], 'made-up words about a jacket of A')
+      await onlyA(`/inventory/write-offs/${mixed.id}`, `/inventory/write-offs/${newId()}`, 'made-up words about a jacket of A')
+      await onlyA(`/files/${mixed.photo}`, `/files/${newId()}`, 'made-up-write-off.jpg')
+      const house = await written([ofNobody], 'made-up words about a glue')
+      for (const session of ['office.all', 'office.p1', 'office.p2']) {
+        expect((await asked(session, `/inventory/write-offs/${house.id}`)).body.writeOff.photos.map((row: Json) => row.id), session).toEqual([house.photo])
+        expect((await asked(session, `/files/${house.photo}`)).status, session).toBe(200)
+      }
     })
   })
 

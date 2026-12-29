@@ -687,7 +687,23 @@
 
 /* ── owb-fl8: Large words (a setting of this phone only, Floor › Me): every screen's body a size larger, still no sideways scroll ── */
 .fw-floor-large .nds-floor-frame-main {
-  zoom: 1.2;
+  container: nds-floor-frame / inline-size; /* its rules for a small phone ask how much room the larger page has, not how wide the phone is */
+  --fw-page-zoom: 1.2; /* what is measured by the screen's height is divided by it */
+  zoom: var(--fw-page-zoom);
+}
+/* The windows too: they stand outside of the frame. Their head and foot keep their size, as the page's do; on a tablet the window is wider by as much. */
+[data-floor-large] .nds-modal.fw-floor-dialog > .nds-modal-b {
+  --fw-page-zoom: 1.2;
+  container: nds-floor-frame / inline-size;
+  zoom: var(--fw-page-zoom);
+}
+[data-floor-large] .nds-modal.fw-floor-dialog {
+  --fw-floor-window: min(768px, 100vw - 48px);
+}
+/* A call that stands in a window. */
+[data-floor-large] .fw-calls-over-card {
+  --fw-page-zoom: 1.2;
+  zoom: var(--fw-page-zoom);
 }
 
 /* ── owb-fl7 (pick J): Urdu, right to left — the floor only ──────────────────────────────────────────────────────────────
@@ -853,4 +869,15 @@ html[data-density='floor'] :is(button, a, [role='button'], [role='radio'], [role
 }
 :root.dark[data-density='floor'] :is(button, a, [role='button'], [role='radio'], [role='tab'])[data-pressed='true'] {
   filter: brightness(1.18);
+}
+/* The design system's small parts on the floor are read at arm's length, and a field under 16 px makes an iPhone zoom into the page. */
+:is(.nds-floor-frame, .fw-floor-dialog) :is(.nds-textarea, .nds-field-lbl) {
+  font-size: 1rem;
+}
+:is(.nds-floor-frame, .fw-floor-dialog) :is(.nds-field-hint, .nds-textarea-count, .nds-banner-desc) {
+  font-size: 0.9375rem;
+}
+.nds-floor-frame .nds-metric,
+.nds-floor-frame .nds-metric .nds-metric-body {
+  font-size: 0.9375rem;
 }

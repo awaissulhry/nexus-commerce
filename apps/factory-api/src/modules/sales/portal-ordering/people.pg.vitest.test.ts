@@ -20,6 +20,7 @@ import { rosterRecords } from '../../../platform/privacy/erasure/sources/records
 import type { PersonFacts } from '../../../platform/privacy/erasure/sources/type'
 import { acceptRequest, confirmRequest, listOfficeRequests, officeRequestView } from './office'
 import { officeDraftView } from './office-drafts'
+import { madeUpPng } from '../../../testing/pictures'
 
 /**
  * B-CP-075 (customer page plan C5; 12 §2 parts 1 and 4; review A5, F1, F2; walls W-CP-1, W-CP-3; money M-CP-2) on the local stack,
@@ -88,7 +89,7 @@ async function asOffice(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url
 }
 const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 const pdf = (text: string): Buffer => Buffer.from(`%PDF-1.4\n% made-up file of the CP-075 test: ${text}\n%%EOF\n`)
-const png = (text: string): Buffer => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(`made-up picture: ${text}`)])
+const png = (text: string): Buffer => madeUpPng(`made-up picture: ${text}`)
 const base = (id: string) => `/portal/order-requests/${id}`
 const customOf = (record: Json, lineId: string): Json => record.request.customLines.find((line: Json) => line.id === lineId)
 

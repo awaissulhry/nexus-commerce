@@ -208,7 +208,7 @@ function PriceWaiting({ rows, until, more, prefix, onAction }: { readonly rows: 
             <span className="fw-bn-hint">{row.order ? t('price.agreed', { number: row.order.number }) : t('price.without')}</span>
           </td>
           <td data-label={t('ordered.col.state')}>
-            {row.typed ? <Tag tone="neutral">{row.typed.forYes ? t(row.typed.approver ? 'price.waitsOf' : 'price.waits', { person: row.typed.approver ?? '' }) : t('price.goes')}</Tag> : <Tag tone={row.value === 'NONE' ? 'warning' : 'neutral'}>{t(`price.${row.value}`)}</Tag>}
+            {row.typed ? <Tag tone="neutral">{row.typed.forYes ? t(row.typed.approver ? 'price.waitsOf' : 'price.waits', { person: row.typed.approver ?? '' }) : t('price.goes')}</Tag> : <Tag tone="warning">{t('price.noValue')}</Tag>}
           </td>
           <td className="fw-bn-end">
             {row.typed ? (
@@ -269,8 +269,8 @@ function OrderedLine({ model, row, today, onAction }: { readonly model: OrderedM
   const t = useBuyingWords()
   const locale = useLocale()
   const goes = model.going.includes(row.id) && row.state === 'NOT_SENT'
-  // Written for goods that are here: nothing of it is sent, so it has words of its own.
-  const here = row.goodsHere === true && row.state === 'NOT_SENT' && !goes
+  // Written for goods that are here: nothing of it is sent, so it has words of its own, also in the seconds in which its price is written.
+  const here = row.goodsHere === true && row.state === 'NOT_SENT'
   const tag = goes ? { key: 'goes', tone: 'info' as const, params: undefined } : orderedTag(row, today)
   const href = `${model.prefix}/purchasing/orders/${row.id}`
   const one = thingsSaid(row, t, locale)
@@ -300,10 +300,10 @@ function OrderedLine({ model, row, today, onAction }: { readonly model: OrderedM
         <span className="fw-bn-hint">{named.length > 0 ? t('ordered.waits', { count: named.length + more, orders: `${named.join(', ')}${more > 0 ? ` ${t('andMore', { count: more })}` : ''}` }) : waits ? t(row.mailed ? 'ordered.noAnswer' : 'ordered.noAnswerOutside') : ''}</span>
       </td>
       <td data-label={t('ordered.col.state')}>
-        {here ? <Tag tone="warning">{t('price.notWritten')}</Tag> : <Tag tone={tag.tone}>{t(`ordered.tag.${tag.key}`, tag.params)}</Tag>}
+        {here ? <Tag tone={goes ? 'info' : 'warning'}>{t(goes ? 'price.goes' : 'price.notWritten')}</Tag> : <Tag tone={tag.tone}>{t(`ordered.tag.${tag.key}`, tag.params)}</Tag>}
       </td>
       <td className="fw-bn-end">
-        {here && right.order ? (
+        {here && right.order && !goes ? (
           <Button size="sm" variant="primary" onClick={() => onAction({ type: 'priceAgain', row })}>
             <Coins size={14} aria-hidden /> {t('price.again')}
           </Button>

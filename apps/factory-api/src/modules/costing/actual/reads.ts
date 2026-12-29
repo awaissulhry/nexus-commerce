@@ -58,6 +58,7 @@ import { afterCloseOf } from './after-close'
 import { reachesWorkOrder, viaWorkOrder, workOrderWhere } from '../../production/work-orders/scope' // B-PR-05
 import { dayToSay, groupToday, onItsClock, type GroupToday } from '../../../core/today'
 import { companyZone } from '../../../core/zones'
+import { STILL_WITHOUT_VALUE } from '../../inventory/ledger/waits'
 import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
@@ -355,7 +356,7 @@ async function tilesOf(caller: CommandCaller, db: Reader, all: readonly Costed[]
     where: {
       AND: [
         scopeWhere(everyParty, COSTING_VIEW, SCOPE) as Prisma.StockMoveWhereInput,
-        { valuations: { none: {} } },
+        STILL_WITHOUT_VALUE,
         { OR: [{ fromLocationId: null, toLocationId: { not: null } }, { fromLocationId: { not: null }, toLocationId: null }] },
       ],
     },

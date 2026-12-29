@@ -11,7 +11,7 @@ import { INTL_LOCALE } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../i18n'
 import type { PanelRead } from '../../model'
-import { CHECKLIST_MAX, draftProblem, emptyDraft, type Assignable, type TaskDraft } from '../model'
+import { CHECKLIST_MAX, draftProblem, emptyDraft, type Assignable, type TaskDraft, type TaskMade } from '../model'
 import '../tasks.css'
 // ---- F-SA-281: the N-records mode (one task on each record, POST /tasks/batch) ----
 import { CheckCircle2, XCircle } from 'lucide-react'
@@ -39,7 +39,7 @@ export interface TaskNewDialogProps {
   initial?: Partial<TaskDraft>
   /** Resolves true when it was made (the dialog closes itself then). */
   /** `key`: this window's own, the same at every press. Give it to createTask: a task whose answer was lost is never made twice. */
-  onCreate?: (draft: TaskDraft, key: string) => Promise<boolean> | void
+  onCreate?: (draft: TaskDraft, key: string) => Promise<TaskMade> | void
   onRetryPeople?: () => void
   onClose: () => void
   /**
@@ -102,6 +102,7 @@ function Dialog({ recordLabel, people, me, held = null, busy = false, initial, o
   const locale = useLocale()
   const [draft, setDraft] = useState<TaskDraft>({ ...emptyDraft(me), ...initial })
   const key = useWindowKey()
+  const [refused, setRefused] = useState<Exclude<TaskMade, boolean> | null>(null)
   const titleId = useId()
   useEffect(() => setDraft((current) => (current.assigneeId === null && current.title === '' && me ? { ...current, assigneeId: me } : current)), [me])
   const set = (change: Partial<TaskDraft>) => setDraft((current) => ({ ...current, ...change }))
@@ -109,8 +110,10 @@ function Dialog({ recordLabel, people, me, held = null, busy = false, initial, o
   const heldText = held ? held : busy ? t('tasks.held.busy') : problem ? t(problem.key, problem.params) : null
   const create = () => {
     if (heldText || !onCreate) return
+    setRefused(null)
     void Promise.resolve(onCreate(draft, key)).then((made) => {
-      if (made !== false) onClose()
+      if (typeof made === 'object') setRefused(made)
+      else if (made !== false) onClose()
     })
   }
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -141,6 +144,11 @@ function Dialog({ recordLabel, people, me, held = null, busy = false, initial, o
       }
     >
       <div className="fw-rtask-form" onKeyDown={onKey}>
+        {refused && (
+          <div role="alert">
+            <Banner tone={refused.tone} title={t(refused.key)} />
+          </div>
+        )}
         <Field label={t('tasks.new.field.title')} required htmlFor={titleId}>
           <Input id={titleId} value={draft.title} onChange={(event) => set({ title: event.target.value })} autoFocus maxLength={400} placeholder={t('tasks.new.field.titlePlaceholder')} />
         </Field>

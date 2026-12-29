@@ -123,7 +123,7 @@ const REST = 'The rest of this mail could not be shown. · Il resto di questa ma
 /** The HTML as far as it is read. Its own pictures (`data:`) are never shown, so they do not count. */
 function asFarAsItIsRead(html: string): { readonly html: string; readonly cut: boolean } {
   if (html.length <= MOST_LETTERS) return { html, cut: false }
-  const bare = html.replace(/data:[^"'<>\s]{0,200};base64,[a-z0-9+/=\r\n]*/gi, '')
+  const bare = html.replace(/data:[a-z]+\/[^"'<>\s:]{0,100};base64,[a-z0-9+/=\r\n]*/gi, '')
   return { html: bare.slice(0, MOST_LETTERS), cut: bare.length > MOST_LETTERS }
 }
 

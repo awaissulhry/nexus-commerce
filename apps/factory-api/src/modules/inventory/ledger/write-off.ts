@@ -259,12 +259,24 @@ async function valuesOf(db: Pick<CommandTools['tx'], 'stockValuation'>, moveIds:
 
 // ---- the write-off record and its photos -----------------------------------------------------------------------------------
 
-/** The brand wall: one of these lots is a customer's own material (Lot.ownerPartyId) and this person does not reach that customer. */
-async function namesOtherCustomer(caller: CommandCaller, actor: Actor, permission: typeof INVENTORY_STOCK_VIEW | typeof INVENTORY_SCRAP, moves: readonly { readonly lotId: string | null }[]): Promise<boolean> {
+/** The brand wall: one of these moves is of a customer's own goods (a lot it owns, or its own product) and this person does not reach that customer. */
+async function namesOtherCustomer(
+  caller: CommandCaller,
+  actor: Actor,
+  permission: typeof INVENTORY_STOCK_VIEW | typeof INVENTORY_SCRAP,
+  moves: readonly { readonly companyId: string; readonly siteId: string; readonly itemId: string; readonly lotId: string | null }[],
+): Promise<boolean> {
   const lotIds = [...new Set(moves.flatMap((move) => (move.lotId ? [move.lotId] : [])))]
-  if (lotIds.length === 0) return false
-  const lots = await caller.withClient((client) => client.lot.findMany({ where: { id: { in: lotIds }, ownerPartyId: { not: null } }, select: { companyId: true, siteId: true, ownerPartyId: true } }))
-  return lots.some((lot) => lotWalled(actor, permission, lot))
+  const lots = lotIds.length === 0 ? [] : await caller.withClient((client) => client.lot.findMany({ where: { id: { in: lotIds }, ownerPartyId: { not: null } }, select: { companyId: true, siteId: true, ownerPartyId: true } }))
+  if (lots.some((lot) => lotWalled(actor, permission, lot))) return true
+  const products = await caller.withClient((client) =>
+    client.item.findMany({
+      where: { id: { in: [...new Set(moves.map((move) => move.itemId))] }, variant: { is: { colourway: { is: { style: { is: { brandPartyId: { not: null } } } } } } } },
+      select: { id: true, variant: { select: { colourway: { select: { style: { select: { brandPartyId: true } } } } } } },
+    }),
+  )
+  const brandOf = new Map(products.map((item) => [item.id, item.variant?.colourway.style.brandPartyId ?? null]))
+  return moves.some((move) => lotWalled(actor, permission, { companyId: move.companyId, siteId: move.siteId, ownerPartyId: brandOf.get(move.itemId) ?? null }))
 }
 
 /** The write-off a caller may see by its id (its first move's), with every move of it. */

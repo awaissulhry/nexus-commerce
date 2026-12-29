@@ -219,7 +219,7 @@ export function eventOf(entry: ThreadApiChange, names: ReadonlyMap<string, strin
     before && after && typeof before === 'object' && typeof after === 'object'
       ? (entry.fields.length > 0 ? entry.fields : [...new Set([...Object.keys(before), ...Object.keys(after)])])
           .filter((field) => field !== 'status' && !COUNTERS.has(field) && (field in before || field in after))
-          .map((field) => ({ field, before: valueText(before[field]), after: valueText(after[field]), ...(valueCanBeSaid(before[field]) && valueCanBeSaid(after[field]) ? {} : { data: true }) }))
+          .map((field) => ({ field, before: valueText(before[field]), after: valueText(after[field]), ...(valueCanBeSaid(before[field], field) && valueCanBeSaid(after[field], field) ? {} : { data: true }) }))
       : []
   return {
     id: entry.id,
@@ -231,7 +231,7 @@ export function eventOf(entry: ThreadApiChange, names: ReadonlyMap<string, strin
     action: entry.action, // F-OP-214: the whole action — another module's step reads in its own words
     status: entry.status,
     values,
-    fields: entry.fields,
+    fields: entry.fields.filter((field) => !COUNTERS.has(field)),
   }
 }
 
