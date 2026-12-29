@@ -80,24 +80,24 @@ export const cellKey = (operationId: string, field: CellField | 'sizes') => `${o
 /** A cell's save as it stands: in flight, saved, or not saved with why. */
 export type SaveMark = { state: 'saving' } | { state: 'saved' } | { state: 'failed'; words: Words }
 
-/** A typed cell → the operation's change, or why it is not sent (null value: nothing changed). */
-export function cellPatch(field: CellField, typed: string, before: SubcontractOrder['operations'][number]): { patch: Record<string, unknown> | null; problem: Words | null } {
+/** A typed cell → the operation's change, or why it is not sent (null value: nothing changed). `meant`: another save went before it, or may have arrived without its answer: then what the order still says is a change too. */
+export function cellPatch(field: CellField, typed: string, before: SubcontractOrder['operations'][number], meant = false): { patch: Record<string, unknown> | null; problem: Words | null } {
   const text = typed.trim()
   switch (field) {
     case 'pieces': {
       if (!/^\d+$/.test(text) || Number(text) < 1) return { patch: null, problem: words('ops.cell.piecesWhole') }
-      return Number(text) === before.pieces ? { patch: null, problem: null } : { patch: { pieces: Number(text) }, problem: null }
+      return !meant && Number(text) === before.pieces ? { patch: null, problem: null } : { patch: { pieces: Number(text) }, problem: null }
     }
     case 'pricePerPiece': {
       const value = text.replace(',', '.')
       if (!/^\d+(\.\d{1,6})?$/.test(value)) return { patch: null, problem: words('ops.cell.feeNumber') }
-      return before.pricePerPiece !== undefined && Number(value) === Number(before.pricePerPiece) ? { patch: null, problem: null } : { patch: { pricePerPiece: value }, problem: null }
+      return !meant && before.pricePerPiece !== undefined && Number(value) === Number(before.pricePerPiece) ? { patch: null, problem: null } : { patch: { pricePerPiece: value }, problem: null }
     }
     case 'expectedBackDate':
       if (text !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(text)) return { patch: null, problem: words('ops.cell.date') }
-      return (before.expectedBackDate ?? '') === text ? { patch: null, problem: null } : { patch: { expectedBackDate: text === '' ? null : text }, problem: null }
+      return !meant && (before.expectedBackDate ?? '') === text ? { patch: null, problem: null } : { patch: { expectedBackDate: text === '' ? null : text }, problem: null }
     case 'note':
-      return (before.note ?? '') === text ? { patch: null, problem: null } : { patch: { note: text === '' ? null : text }, problem: null }
+      return !meant && (before.note ?? '') === text ? { patch: null, problem: null } : { patch: { note: text === '' ? null : text }, problem: null }
   }
 }
 

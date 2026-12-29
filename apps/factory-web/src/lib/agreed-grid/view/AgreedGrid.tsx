@@ -34,6 +34,7 @@ import { unclearIn } from '../../lines-grid/numbers'
 import { sameAmount, type Unclear } from '../../prices-sheet/decimal-sum'
 import { SHEET_HEAD_PX, SHEET_SCROLLER, SHEET_STRIP_PX } from '../../prices-sheet/model'
 import { ScrollHint } from '../../scroll-hint/ScrollHint'
+import { inTurns } from '../../typed-cell/model'
 import { useUndo } from '../../undo/use-undo'
 import {
   AGREED_KEYS,
@@ -215,6 +216,9 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const pick = useMemo(() => pickOf(sheet.choices, picked, sheet.rows), [sheet.choices, sheet.rows, picked])
 
   // ---- the cells' handlers (stable: they read the sheet through its ref) ---------------------------------------------------------
+  /** The saves of one cell go one after the other; `unsure`: its last one was not taken, or nobody knows. */
+  const [turns] = useState(inTurns)
+  const unsure = useRef(new Set<string>())
   const onPrice = useCallback(
     async (row: AgreedRow, cell: AgreedCell, text: string): Promise<boolean> => {
       const typed = priceTyped(text)
@@ -232,10 +236,17 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
         return false
       }
       const price = typed.kind === 'empty' ? null : typed.value
-      if (sameAmount(price, cell.price)) return true
-      return run({ kind: 'price', ref: { styleId: row.styleId, materialValueId: row.materialValueId }, stepId: cell.stepId, price, version: cell.version }, cellKey(row, cell.stepId))
+      const key = cellKey(row, cell.stepId)
+      return turns(key, async (waited) => {
+        // The sheet still says this price, but another one went before it, or may have arrived without its answer: back to this one is meant.
+        if (sameAmount(price, cell.price) && !waited && !unsure.current.has(key)) return true
+        const went = await run({ kind: 'price', ref: { styleId: row.styleId, materialValueId: row.materialValueId }, stepId: cell.stepId, price, version: cell.version }, key)
+        if (went) unsure.current.delete(key)
+        else unsure.current.add(key)
+        return went
+      })
     },
-    [door, run, say, sayUnclear],
+    [door, run, say, sayUnclear, turns],
   )
   const onAccept = useCallback(
     (row: AgreedRow, cell: AgreedCell) => {

@@ -446,6 +446,9 @@ export function settledCells(cells: Readonly<Record<string, CellSave>>, lines: r
   return settled.length === 0 ? cells : { ...cells, ...Object.fromEntries(settled.map((line) => [line.id, { state: 'saved' as const }])) }
 }
 
+/** A list that could not be read: one that stands there already stays as it is, for somebody may be typing in it. */
+export const readFailed = <Part extends { readonly items: unknown }>(part: Part, problem: string): Part => (part.items === null ? { ...part, problem } : part)
+
 /** A step whose answer was lost, taken when the count stood at `from`: it stands elsewhere now, so somebody took it. */
 export const goneOn = (from: CountStatus | null, now: CountStatus | null): boolean => from !== null && now !== null && from !== now
 
