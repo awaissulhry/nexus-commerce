@@ -11,6 +11,7 @@ import { appointmentHeld, atField, endHeld, isRlsRole, isTeamRole, noticeToConfi
 import type { AppointmentNewState, AppointmentOpenState, CalendarPageActions, CalendarPageModel } from '../view-model'
 import { placeText, signedText, trainingText } from './OrganisationSection'
 import { problemText, RoleLaw, SectionFailed, useDay, useWords } from './parts'
+import { dayAtPlant } from '../../../../lib/i18n/clock'
 
 /**
  * The Appointment (design pop:appoint; from the band's Safety organisation, a row, "Nobody holds … · Appoint"): a new
@@ -169,7 +170,7 @@ function NewAppointment({ model, state, actions }: { model: CalendarPageModel; s
             ) : (
               <div className="fw-hs-form-row">
                 <Field label={t('filing.filedOn')} required error={error('noticeFiled', 'filedOn')}>
-                  <DateField value={draft.filedOn} onChange={(filedOn) => set({ filedOn })} max={model.today} ariaLabel={t('filing.filedOn')} />
+                  <DateField value={draft.filedOn} onChange={(filedOn) => set({ filedOn })} max={dayAtPlant(draft.siteId, model.today)} ariaLabel={t('filing.filedOn')} />
                 </Field>
                 <Field label={t('filing.reference')} required error={error('reference')}>
                   <Input value={draft.reference} maxLength={100} onChange={(event) => set({ reference: event.target.value })} />
