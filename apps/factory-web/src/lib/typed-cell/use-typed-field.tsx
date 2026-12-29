@@ -119,7 +119,7 @@ export function useTypedField<E extends Box = HTMLInputElement>({ what: name, sa
     } else ref.current?.focus({ preventScroll: true })
   }, [half, hand])
 
-  const keep = useCallback(() => kept?.set(id, { text: now.current.text, began: hand.began(), inside: hand.inside(), waits: hand.waits(), wrote: hand.wrote() }), [kept, id, hand])
+  const keep = useCallback(() => kept?.set(id, { text: now.current.text, began: hand.began(), inside: hand.inside(), waits: hand.waits(), wrote: hand.wrote(), asked: hand.asked() }), [kept, id, hand])
 
   const letGo = useCallback(() => {
     endBar()

@@ -257,16 +257,22 @@ function ComplaintsContainer() {
     [api, can.filesRead, loadTriagePhotos, me, offline, today],
   )
 
+  // Read when another complaint is opened, and only then: these are made anew when the line comes back, at midnight and when the people arrive, and a read
+  // of the same one would take away what is typed in it.
+  const openWith = useRef<(id: string) => void>(() => undefined)
+  openWith.current = (id) => {
+    ensurePeople()
+    ensureStyles()
+    void loadTriage(id)
+  }
   useEffect(() => {
     if (!address.open || !can.view) {
       triageRead.current += 1
       setTriage(null)
       return
     }
-    ensurePeople()
-    ensureStyles()
-    void loadTriage(address.open)
-  }, [address.open, can.view, ensurePeople, ensureStyles, loadTriage])
+    openWith.current(address.open)
+  }, [address.open, can.view])
 
   // The people and the styles reach the open triage when they are read; the owner defaults to me when I may be one.
   const triageModel: TriageModel | null = triage
@@ -276,6 +282,7 @@ function ComplaintsContainer() {
         people: people?.value ?? null,
         peopleProblem: people?.problem ?? null,
         styles: styles ?? null,
+        today,
         offline,
       }
     : null
