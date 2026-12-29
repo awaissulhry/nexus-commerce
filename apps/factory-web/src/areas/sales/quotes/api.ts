@@ -6,6 +6,7 @@ import { INQUIRY_STATUSES } from '@nexus/factory-domain/sales/inquiries/rules'
 import { quoteLineBody, type Grains } from './model' // F-CP-146: no price key without the price grain
 // F-CQ-102: the quotes list's group term (the band's doors, "Not closed" = LIVE) — the domain's one list (B-CQ-010).
 import type { QuoteGroupTerm } from '@nexus/factory-domain/sales/before-order/groups'
+import { ANSWER_WAYS, type AnswerWay, type TheirAnswer } from '@nexus/factory-domain/sales/quotes/their-answer'
 
 /**
  * The quotes screens' calls to the factory API (apps/factory-api modules/sales/quotes; B-W1-21, B-W1-24), through the
@@ -605,6 +606,34 @@ export function sendQuote(api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'versi
     idempotencyKey: newIdempotencyKey(),
   })
 }
+
+const theirAnswerSchema = z.object({
+  versionId: z.string(),
+  revision: z.number(),
+  sentOn: z.string(),
+  today: z.string(),
+  validUntil: z.string().nullable(),
+  person: z.boolean(),
+  yesWays: z.array(z.enum(ANSWER_WAYS)),
+  noWithdrawal: z.boolean(),
+  mayYes: z.boolean(),
+  name: z.string().nullable(),
+})
+export type TheirAnswerAsk = z.infer<typeof theirAnswerSchema>
+/** What the window "The customer answered…" asks: the version they hold, the ways and the days that count, whom to name. */
+export const readTheirAnswer = (api: ApiClient, quoteId: string): Promise<TheirAnswerAsk> => api.get(`${quotePath(quoteId)}/their-answer`, { schema: theirAnswerSchema })
+
+export interface TheirAnswerBody {
+  readonly versionId: string
+  readonly answer: TheirAnswer
+  readonly way: AnswerWay
+  readonly name: string
+  readonly on: string
+  readonly noWithdrawalAccepted?: boolean
+  readonly reason?: string | null
+}
+export const writeTheirAnswer = (api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>, body: TheirAnswerBody, idempotencyKey: string): Promise<QuoteDetail> =>
+  api.post(`${quotePath(quote.id)}/their-answer`, { body: { version: quote.version, ...body }, schema: oneQuote, idempotencyKey }).then((answer) => answer.quote)
 
 export function sendNewLink(api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>): Promise<z.infer<typeof sendLinkSchema>> {
   return api.post(`${quotePath(quote.id)}/send-link`, { body: { version: quote.version }, schema: sendLinkSchema, idempotencyKey: newIdempotencyKey() })

@@ -1,11 +1,13 @@
 import type { FastifyRequest } from 'fastify'
 import { DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { seesPrices } from '@nexus/factory-domain/files/priced'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, businessDayRange, toUtcIso } from '@nexus/factory-domain/core/time'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { QUOTES_SEND } from '@nexus/factory-domain/sales/quotes/permissions'
 import { buysAsPerson, theirAnswerProblem, waysOf, type AnswerWay, type TheirAnswer, type TheirAnswerFacts } from '@nexus/factory-domain/sales/quotes/their-answer'
 import type { CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { companyZone } from '../../../core/zones'
 import { systemCallerOf } from '../../../platform/files/files'
@@ -16,7 +18,7 @@ import { detailInCommand, getQuote, onQuote } from './quotes'
 import { mayOn, officeContextOf, officeQuote, type QuoteRow } from './store'
 
 /**
- * The customer answered our offer to a person of the office: on the phone, in a letter, with the signed copy. The office writes it down, and what
+ * The customer answered our offer to a person of the office: on the phone, in person, in a mail, with the signed copy. The office writes it down, and what
  * follows is what follows the yes of their own link (accept.ts, after-acceptance.ts): the version ACCEPTED with its proof (QuoteAcceptance,
  * channel OFFICE: no link, no check of an address; the audit row says how and by whom), the deposit request, the order, and the mail to
  * the customer that confirms it, so that a yes nobody gave does not stay unseen. The rules are the domain's (sales/quotes/their-answer).
@@ -24,8 +26,7 @@ import { mayOn, officeContextOf, officeQuote, type QuoteRow } from './store'
  *   GET  /sales/quotes/:quoteId/their-answer   what the window asks: the version, the days it may name, the ways that count, whom to name
  *   POST /sales/quotes/:quoteId/their-answer   the answer, one command
  *
- * Who: who may send this customer's offers; a yes makes an order, so it asks for the right to make this customer's orders too. No amount is asked
- * or answered here: the offer it answers reads as it always does (the caller's own grains).
+ * Who: who sends this customer's offers, prices and all; a yes makes an order, so it asks for the right to make this customer's orders too.
  */
 
 export interface TheirAnswerBody {
@@ -65,6 +66,7 @@ async function factsOf(db: Reader, quote: QuoteRow, now: Date): Promise<{ readon
 export async function readTheirAnswer(caller: CommandCaller, quoteId: string) {
   const context = officeContextOf(caller)
   const quote = await officeQuote(caller, quoteId, QUOTES_SEND)
+  if (!seesPrices(actorOf(context))) throw new ForbiddenError('Their answer is about the prices of this offer: somebody who sees prices writes it down.', 'La risposta riguarda i prezzi dell’offerta: la registra chi vede i prezzi.')
   return caller.withClient(async (db) => {
     const { version, facts } = await factsOf(db, quote, serverClock.now())
     const contact = quote.contactId ? await db.partyContact.findUnique({ where: { id: quote.contactId }, select: { name: true, erasedAt: true } }) : null
@@ -88,6 +90,7 @@ export async function writeTheirAnswer(request: FastifyRequest, quoteId: string,
   const caller: CommandCaller = request
   const context = officeContextOf(caller)
   const quote = await officeQuote(caller, quoteId, QUOTES_SEND)
+  if (!seesPrices(actorOf(context))) throw new ForbiddenError('Their answer is about the prices of this offer: somebody who sees prices writes it down.', 'La risposta riguarda i prezzi dell’offerta: la registra chi vede i prezzi.')
   if (body.answer === 'ACCEPTED' && !mayOn(context, ORDERS_MANAGE, quote)) {
     throw new ForbiddenError('Their yes makes an order: somebody who may make orders writes it down.', 'Il suo sì crea un ordine: lo registra chi può creare ordini.')
   }

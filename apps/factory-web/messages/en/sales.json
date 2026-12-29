@@ -231,6 +231,7 @@
     "reject": "Reject",
     "withdraw": "Withdraw request",
     "revise": "Make version {next}",
+    "theirAnswer": "They answered…",
     "previewPdf": "Preview PDF (new tab)",
     "reopen": "Reopen to edit",
     "newLink": "Send a new link",
@@ -293,6 +294,7 @@
       "NOT_MADE": "Order waits: the customer accepted the quote and its order is not made yet."
     },
     "makeOrder": "Make the order now",
+    "openOrder": "Open order {number}",
     "theirNumber": "Their order number",
     "noOrder": {
       "press": "No order comes of it",
@@ -745,7 +747,45 @@
       "writeSeen": "So the margin is not known. Write a figure, an estimate is enough: who approves then sees the margin. You write the cost yourself, so another person looks before it goes."
     }
   },
+  "theirAnswer": {
+    "title": "The answer of {customer}",
+    "of": "Quote {number} v{revision}",
+    "what": "What did {customer} answer?",
+    "answer": {
+      "ACCEPTED": "They said yes",
+      "DECLINED": "They said no"
+    },
+    "how": "How did they answer?",
+    "way": {
+      "PHONE": "By phone",
+      "IN_PERSON": "In person",
+      "MAIL": "By e-mail",
+      "SIGNED": "They signed the copy"
+    },
+    "person": "A private person: only a yes in writing or signed counts.",
+    "who": "Who answered",
+    "whoHint": "The name of the person at the customer. It stands on the confirmation they get too.",
+    "when": "On which day",
+    "keeps": "They accepted that a made-to-measure garment cannot come back",
+    "why": "Why not",
+    "whyHint": "If they said it. It helps to see which quotes are lost.",
+    "afterYes": "Their yes makes the order, with the lines and prices of this quote, and the customer gets the confirmation. A yes cannot be taken back: to stop, cancel the order.",
+    "afterNo": "The quote closes. A no cannot be taken back: a new version opens the talk again.",
+    "goYes": "Write down their yes",
+    "goNo": "Write down their no",
+    "held": {
+      "answer": "Say whether they said yes or no.",
+      "mayYes": "A yes makes an order: somebody who may make orders writes it down.",
+      "way": "Say how they answered.",
+      "name": "Write who answered.",
+      "on": "Pick the day.",
+      "keeps": "They must accept it: a made-to-measure garment cannot come back."
+    }
+  },
   "notice": {
+    "theirYes": "Their yes is written down: order {number} is made. The customer gets the confirmation.",
+    "theirYesWaits": "Their yes is written down. The order still waits: the reason stands below.",
+    "theirNo": "Their no is written down: the quote is closed.",
     "asked": "Approval asked. The lines are frozen until an approver decides.",
     "reopened": "Back to Draft: the quote can change again.",
     "approved": "Approved. The quote can be sent.",

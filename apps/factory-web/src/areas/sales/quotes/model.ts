@@ -490,7 +490,7 @@ export function pendingRequest(quote: Pick<QuoteDetail, 'approval'>) {
   return quote.approval.requests.find((request) => request.status === 'PENDING') ?? null
 }
 
-export type NextStep = 'askApproval' | 'send' | 'decide' | 'withdraw' | 'revise' | 'none'
+export type NextStep = 'askApproval' | 'send' | 'decide' | 'withdraw' | 'answer' | 'revise' | 'none'
 
 export interface NextStepView {
   step: NextStep
@@ -518,6 +518,8 @@ export function nextStep(quote: QuoteDetail, me: string, can: QuoteAbilities, gr
     return { step: 'withdraw', held: can.manage ? null : { key: 'held.noManage' } }
   }
   if (status === 'APPROVED') return { step: 'send', held: can.send ? pricedSendHeld(grains) /* F-CP-146 */ : { key: 'held.noSend' } }
+  // The offer waits for its customer. They answer on their link, or they call: who sends offers writes it down.
+  if (status === 'SENT' && can.send && grains?.price) return { step: 'answer', held: null }
   if (status === 'SENT') return { step: 'revise', held: can.manage ? null : { key: 'held.noManage' } }
   // F-CQ-204 (Q1-B3, C28): an expired or declined quote gets a new revision too ("Make revision N"; the API allows it) — for who manages.
   if ((status === 'EXPIRED' || status === 'DECLINED') && can.manage) return { step: 'revise', held: null }

@@ -4,7 +4,7 @@ import { linkQuoteState, type LinkQuoteFacts } from './acceptance'
 import { termsKindOf } from './terms'
 
 /**
- * The customer's answer to a sent offer, written down by the office: they said it on the phone, in a letter, or they signed the copy. It is
+ * The customer's answer to a sent offer, written down by the office: they said it on the phone or in person, they wrote it, or they signed the copy. It is
  * THEIR answer and not ours: it names who gave it, how, and on what day. A yes makes the order as the yes of their own link does, and it stays
  * (it is the proof of the contract): the way back is the order's own cancel. A no stays too: a new version opens the talk again.
  *
@@ -12,7 +12,7 @@ import { termsKindOf } from './terms'
  * art. 51 c.6), and a garment made to their measure takes a yes only with their word that it does not come back (art. 59(c)).
  */
 
-export const ANSWER_WAYS = ['SPOKEN', 'WRITTEN', 'SIGNED'] as const
+export const ANSWER_WAYS = ['PHONE', 'IN_PERSON', 'MAIL', 'SIGNED'] as const
 export type AnswerWay = (typeof ANSWER_WAYS)[number]
 
 export const THEIR_ANSWERS = ['ACCEPTED', 'DECLINED'] as const
@@ -25,7 +25,7 @@ export const buysAsPerson = (input: { readonly taxMode: Parameters<typeof termsK
   termsKindOf(input.taxMode) === 'CONSUMER' || (input.taxMode === null && input.partyKind === 'PERSON')
 
 /** The ways this customer's answer may have come: a private person's yes is written or signed; a no counts however it is said. */
-export const waysOf = (answer: TheirAnswer, person: boolean): readonly AnswerWay[] => (answer === 'ACCEPTED' && person ? ['WRITTEN', 'SIGNED'] : ANSWER_WAYS)
+export const waysOf = (answer: TheirAnswer, person: boolean): readonly AnswerWay[] => (answer === 'ACCEPTED' && person ? ['MAIL', 'SIGNED'] : ANSWER_WAYS)
 
 export interface TheirAnswerFacts extends LinkQuoteFacts {
   /** The day the version went out. */

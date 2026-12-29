@@ -485,7 +485,7 @@ function CostCell({ line, currency, may, onOpen }: { line: QuoteLine; currency: 
   if (line.costComplete && !line.costByHand && !(rough && may)) return <>{unitPrice(line.unitCost, currency, locale)}</>
   return (
     <span className="fw-quo-cell">
-      {line.costComplete ? unitPrice(line.unitCost, currency, locale) : may ? null : t('lines.costMissing')}
+      {line.costComplete ? unitPrice(line.unitCost, currency, locale) : may ? null : t('lines.costMissing')}{' '}
       {may ? (
         <Button size="sm" variant={line.costComplete ? 'quiet' : 'secondary'} onClick={onOpen}>
           {t(rough ? 'lines.costRoughChange' : line.costComplete ? 'lines.costByHandChange' : 'lines.costWrite')}

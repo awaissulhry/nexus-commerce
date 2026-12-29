@@ -231,6 +231,7 @@
     "reject": "Rifiuta",
     "withdraw": "Ritira la richiesta",
     "revise": "Crea la versione {next}",
+    "theirAnswer": "Il cliente ha risposto…",
     "previewPdf": "Anteprima PDF (nuova scheda)",
     "reopen": "Riapri per modificare",
     "newLink": "Invia un nuovo link",
@@ -293,6 +294,7 @@
       "NOT_MADE": "L'ordine aspetta: il cliente ha accettato l'offerta e il suo ordine non è ancora stato creato."
     },
     "makeOrder": "Crea l'ordine ora",
+    "openOrder": "Apri l’ordine {number}",
     "theirNumber": "Il loro numero d’ordine",
     "noOrder": {
       "press": "Non ci sarà un ordine",
@@ -745,7 +747,45 @@
       "writeSeen": "Così il margine non è noto. Scrivi una cifra, basta una stima: chi approva vede il margine. Il costo lo scrivi tu, quindi prima dell’invio la guarda un’altra persona."
     }
   },
+  "theirAnswer": {
+    "title": "La risposta di {customer}",
+    "of": "Offerta {number} v{revision}",
+    "what": "Che cosa ha risposto {customer}?",
+    "answer": {
+      "ACCEPTED": "Ha detto sì",
+      "DECLINED": "Ha detto no"
+    },
+    "how": "Come ha risposto?",
+    "way": {
+      "PHONE": "Al telefono",
+      "IN_PERSON": "Di persona",
+      "MAIL": "Per e-mail",
+      "SIGNED": "Ha firmato la copia"
+    },
+    "person": "È un privato: conta solo un sì scritto o firmato.",
+    "who": "Chi ha risposto",
+    "whoHint": "Il nome della persona dal cliente. Sta anche sulla conferma che riceve.",
+    "when": "In che giorno",
+    "keeps": "Ha accettato che un capo su misura non si può restituire",
+    "why": "Perché no",
+    "whyHint": "Se l’ha detto. Aiuta a capire quali offerte si perdono.",
+    "afterYes": "Dal sì nasce l’ordine, con le righe e i prezzi di questa offerta, e il cliente riceve la conferma. Il sì non si toglie più: per fermarsi si annulla l’ordine.",
+    "afterNo": "L’offerta si chiude. Il no non si toglie più: per riaprire la trattativa si crea una nuova versione.",
+    "goYes": "Registra il sì",
+    "goNo": "Registra il no",
+    "held": {
+      "answer": "Di’ se ha detto sì o no.",
+      "mayYes": "Dal sì nasce un ordine: lo registra chi può creare ordini.",
+      "way": "Di’ come ha risposto.",
+      "name": "Scrivi chi ha risposto.",
+      "on": "Scegli il giorno.",
+      "keeps": "Serve che accetti: un capo su misura non si restituisce."
+    }
+  },
   "notice": {
+    "theirYes": "Sì registrato: l’ordine {number} è fatto. Il cliente riceve la conferma.",
+    "theirYesWaits": "Sì registrato. L’ordine aspetta ancora: qui sotto c’è il perché.",
+    "theirNo": "No registrato: l’offerta è chiusa.",
     "asked": "Approvazione richiesta. Le righe sono bloccate finché un approvatore non decide.",
     "reopened": "Tornata in Bozza: l'offerta si può modificare di nuovo.",
     "approved": "Approvata. L'offerta si può inviare.",

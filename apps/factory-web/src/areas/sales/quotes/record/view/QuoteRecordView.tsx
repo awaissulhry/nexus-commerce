@@ -220,6 +220,15 @@ function ReadyRecord({ quote, model, actions, thread, mailState, fields, sendAct
           ),
           stepLines: [],
         }
+      case 'answer':
+        return {
+          primary: (
+            <Button size="sm" variant="primary" heldReason={held} onClick={() => actions?.onTheirAnswer?.()}>
+              {t('action.theirAnswer')}
+            </Button>
+          ),
+          stepLines: model.can.manage ? [{ id: 'revise', label: t('action.revise', { next: quote.currentRevision + 1 }), onSelect: () => actions?.onDialog?.('revise') }] : [],
+        }
       case 'revise':
         return {
           primary: (
@@ -399,7 +408,11 @@ function ReadyRecord({ quote, model, actions, thread, mailState, fields, sendAct
               tone="success"
               title={t('record.accepted')}
               action={
-                model.tab !== 'approval' ? (
+                order?.state === 'MADE' && order.id && order.number && model.orders?.view ? (
+                  <Button size="sm" variant="primary" asChild>
+                    <Link href={`${model.prefix}/sales/orders/${encodeURIComponent(order.id)}`}>{t('record.openOrder', { number: order.number })}</Link>
+                  </Button>
+                ) : model.tab !== 'approval' ? (
                   <Button size="sm" variant="quiet" asChild>
                     <Link href={tabHref('approval')}>{t('tab.approval')}</Link>
                   </Button>

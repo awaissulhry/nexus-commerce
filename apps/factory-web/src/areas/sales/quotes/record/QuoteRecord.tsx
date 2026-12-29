@@ -51,6 +51,7 @@ import { abilitiesOf, cellsLeft, grainsOf, gridValueOf, laidOver, lineWrites, pa
 import { readProblem, writeProblem } from '../problems'
 import type { ComposerState, Loaded, QuoteDialog, QuoteNotice, QuoteRecordViewModel, SaveState } from './record-model'
 import { useNoOrder } from './NoOrder'
+import { useTheirAnswer } from './TheirAnswer'
 import { pdfNeedsKey, sendItems, type SendWays } from './send-model'
 import { nothingToChoose } from './missing/model'
 import { useMissingData } from './missing/use-missing-data'
@@ -534,6 +535,16 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   const mayRename = can.manage && value?.current.status === 'DRAFT'
   const sendOpen = useRef(false)
   sendOpen.current = send !== null
+  const theirAnswer = useTheirAnswer(
+    api,
+    useCallback(() => quoteRef.current, []),
+    (next, answer) => {
+      setValue(next)
+      setNotice(answer === 'DECLINED' ? { key: 'notice.theirNo', tone: 'success' } : next.order?.state === 'MADE' && next.order.number ? { key: 'notice.theirYes', tone: 'success', params: { number: next.order.number } } : { key: 'notice.theirYesWaits', tone: 'success' })
+      void loadApprovals()
+      void loadVersions()
+    },
+  )
   const reopenSend = () => {
     const typed = send?.fields
     openSend()
@@ -731,6 +742,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
         onRevise: (changeNote) => decide(() => runWrite((current) => QUOTE_ACTS.revise.run(api, current, changeNote), QUOTE_ACTS.revise.done({ currentRevision: quoteRef.current?.currentRevision ?? 0 }))),
         onNewLink: () => decide(() => runWrite((current) => QUOTE_ACTS.newLink.run(api, current, '', setNotice), QUOTE_ACTS.newLink.done({ currentRevision: quoteRef.current?.currentRevision ?? 0 }))),
         onOpenSend: openSend,
+        onTheirAnswer: theirAnswer.open,
         onPreviewLanguage: setPreviewLanguage,
         onDownload: (fileId) => {
           downloadLink(api, fileId)
@@ -785,6 +797,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
       anyway={
         <>
           {noOrder.window}
+          {theirAnswer.window}
           {newProduct.window}
           {missing.window}
           <DoItAnywayWindow open={sendAnyway !== null} onClose={() => setSendAnyway(null)} warnings={sendAnyway ?? []} act={{ words: t('send.anyway'), run: (override) => doSend(override), busy: send?.sending === true }} />
