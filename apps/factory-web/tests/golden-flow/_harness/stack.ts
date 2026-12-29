@@ -60,7 +60,7 @@ const { timeStepAt } = await import('@nexus/factory-domain/auth/totp/totp')
 const { newId } = await import('@nexus/factory-domain/core/ids')
 const { Redis } = await import('ioredis')
 const { appConfig, buildApp } = await imp<typeof import('../../../../factory-api/src/core/app')>('core/app.ts')
-const { openQueues, queueConnection } = await imp<typeof import('../../../../factory-api/src/core/queue')>('core/queue.ts')
+const { HANDLER_QUEUES, openQueues, queueConnection } = await imp<typeof import('../../../../factory-api/src/core/queue')>('core/queue.ts')
 const { assertNoFakeAccountsInProduction } = await imp<typeof import('../../../../factory-api/src/platform/gateway/boot')>('platform/gateway/boot.ts')
 const { createOfficeAuth } = await imp<typeof import('../../../../factory-api/src/platform/auth/sessions/office-auth')>('platform/auth/sessions/office-auth.ts')
 const { codesFor } = await imp<typeof import('../../../../factory-api/src/platform/auth/office/second-factor')>('platform/auth/office/second-factor.ts')
@@ -253,7 +253,8 @@ async function settle(timeoutMs = 170_000): Promise<{ failures: string[]; retrie
     const total = outbox[0]?.total ?? 0
     let busy = (outbox[0]?.pending ?? 0) + (total === events ? 0 : 1)
     events = total
-    for (const name of ['events', 'event-handlers'] as const) {
+    // Every queue of the worker: what visits a mail service has its own.
+    for (const name of ['events', ...HANDLER_QUEUES] as const) {
       // What was told to wait for minutes (an invoice that comes by itself, a notice for who did not look yet, a reminder of tomorrow) is not waited for here,
       // also when its moment happens to be near; what waits a minute or so (an Undo that runs out, an order that follows its delivery, a second try) is.
       busy += (await kit.queue(name).getDelayed(0, 500)).filter((job) => job && (job.delay ?? 0) <= SOON_MS).length
