@@ -5,8 +5,8 @@ import { ApiError } from '../../../../../../lib/api/errors'
 import { messagesFor } from '../../../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../../../lib/i18n/provider'
 import type { Address } from '../../../../../parties/_shared/api'
-import { WhereStep, type ShipWaysViewModel } from './view/ShipWaysView'
-import { addedOf, asksWhere, onlyOne, whereChoices } from './where'
+import { WhereStep } from './view/WhereStep'
+import { addedOf, asksWhere, onlyOne, whereChoices, type WhereModel } from './where'
 
 /** "Where does it go?" in the ship window, when the order was taken before anybody knew. Made-up data. */
 
@@ -37,8 +37,8 @@ describe('the addresses goods may go to', () => {
   })
 })
 
-const drawn = (where: NonNullable<ShipWaysViewModel['where']>, locale: 'it' | 'en' = 'it') =>
-  renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['ship-ways', 'shipments', 'warehouse-shipments-depth', 'orders', 'ds-words']) } as never, createElement(WhereStep, { where, busy: false, actions: { onClose: () => undefined } })))
+const drawn = (where: WhereModel, locale: 'it' | 'en' = 'it') =>
+  renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['ship-ways', 'shipments', 'warehouse-shipments-depth', 'orders', 'ds-words']) } as never, createElement(WhereStep, { where, busy: false, actions: {} })))
     .replace(/<!-- -->/g, '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&#x27;/g, "'")
@@ -46,15 +46,19 @@ const drawn = (where: NonNullable<ShipWaysViewModel['where']>, locale: 'it' | 'e
 
 describe('the question in the window', () => {
   it('no address yet: one press types it; else the ones to choose from, and another', () => {
-    const none = drawn({ choices: [], mayAdd: true, failed: false })
+    const none = drawn({ choices: [], mayAdd: true, failed: null })
     expect(none).toContain('Dove va?')
     expect(none).toContain('Scrivi l’indirizzo…')
-    const several = drawn({ choices: [{ id: 'a', name: 'Shop', line: 'Via Prova 12' }, { id: 'b', name: null, line: 'Via Prova 14' }], mayAdd: true, failed: false }, 'en')
+    const several = drawn({ choices: [{ id: 'a', name: 'Shop', line: 'Via Prova 12' }, { id: 'b', name: null, line: 'Via Prova 14' }], mayAdd: true, failed: null }, 'en')
     expect(several).toContain('Where does it go?')
     expect(several).toContain('Via Prova 14')
     expect(several).toContain('Another address…')
   })
   it('who may not read or add an address is told whom to ask, in place of a dead end', () => {
-    expect(drawn({ choices: null, mayAdd: false, failed: true })).toContain('Chiedilo a chi segue le vendite.')
+    expect(drawn({ choices: null, mayAdd: false, failed: 'NO_RIGHT' })).toContain('Chiedilo a chi segue le vendite.')
+    // The connection was lost: that is no question of a right, and it is tried again here.
+    const lost = drawn({ choices: null, mayAdd: true, failed: 'LOST' }, 'en')
+    expect(lost).toContain('Try again')
+    expect(lost).not.toContain('role')
   })
 })

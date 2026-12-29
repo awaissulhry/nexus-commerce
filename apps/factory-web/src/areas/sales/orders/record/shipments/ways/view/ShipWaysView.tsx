@@ -2,7 +2,7 @@
 
 import type { ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
-import { Boxes, MapPin, Package, Plus, Truck, Warehouse } from 'lucide-react'
+import { Boxes, Package, Truck, Warehouse } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
 import { Button, FilterChip } from '@nexus/ui/primitives'
@@ -14,7 +14,8 @@ import { PartReading } from '../../../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../../../lib/window-shell/view/WindowShell'
 import { useWindowWords } from '../../../../../../../lib/window-shell/words'
 import type { Said, ShipWay, TogetherRow, WarehouseChoice, WaysChoice, WayModel } from '../model'
-import type { WhereChoice } from '../where'
+import type { WhereModel } from '../where'
+import { WhereStep, type WhereActions } from './WhereStep'
 import '../../legs/legs.css'
 
 /**
@@ -44,21 +45,18 @@ export interface ShipWaysViewModel {
   /** A refused create, in the Warehouse's words (`shipments`: problem.write.*), with the API's sentence. */
   readonly writeProblem: { readonly key: string; readonly detail: string | null } | null
   /** The order has no delivery address yet: where it goes is asked here, in the place of the ways (null: not asked). */
-  readonly where?: { readonly choices: readonly WhereChoice[] | null; /** This person may add an address to a customer. */ readonly mayAdd: boolean; readonly failed: boolean } | null
+  readonly where?: WhereModel | null
   /** The draft made: its number and its home in Warehouse. */
   readonly made: { readonly number: string; readonly href: string; readonly way: ShipWay } | null
   /** owb-ss-lm1b: the host's picture reader; none: the placeholder. */
   readonly pictures?: ReadPictures | null
 }
 
-export interface ShipWaysViewActions {
+export interface ShipWaysViewActions extends WhereActions {
   readonly onClose: () => void
   readonly onChoice?: (choice: WaysChoice) => void
   /** owb-ss-lm1b: a way pressed — the shipment is made at once. */
   readonly onMake?: (way: ShipWay) => void
-  /** It goes to this address of the customer. */
-  readonly onWhere?: (addressId: string) => void
-  readonly onAddWhere?: () => void
 }
 
 const WAY_ICON: Readonly<Record<ShipWay, ReactNode>> = Object.freeze({
@@ -154,49 +152,5 @@ export function ShipWaysView({ model, actions = NO_ACTIONS }: { model: ShipWaysV
         ) : null}
       </div>
     </WindowShell>
-  )
-}
-
-/** "Where does it go?": the customer's addresses, or a new one. What is chosen stays with the order. */
-export function WhereStep({ where, busy, actions }: { readonly where: NonNullable<ShipWaysViewModel['where']>; readonly busy: boolean; readonly actions: ShipWaysViewActions }): ReactElement {
-  const t = useT('ship-ways')
-  const ds = useDsLabels()
-  if (where.failed) return <Banner tone="warning" title={t('ways.where.ask')}>{t('ways.where.askWho')}</Banner>
-  if (where.choices === null) return <PartReading rows={1} height={64} />
-  const none = where.choices.length === 0
-  return (
-    <div className="fw-ways-where">
-      <h3 className="fw-ways-ot">{t('ways.where.title')}</h3>
-      <p className="fw-ways-os">{t(none ? 'ways.where.none' : 'ways.where.pick')}</p>
-      {none ? null : (
-        <div className="fw-ways-tiles" role="group" aria-label={t('ways.where.title')}>
-          {where.choices.map((choice) => (
-            <SelectableCard
-              key={choice.id}
-              className="fw-ways-tile"
-              labels={ds.selectableCard}
-              selected={false}
-              heldReason={busy ? t('ways.held.busy') : null}
-              onSelect={() => actions.onWhere?.(choice.id)}
-              title={
-                <span className="fw-ways-tt">
-                  <span className="fw-ways-wi is-emerald">
-                    <MapPin size={20} aria-hidden />
-                  </span>
-                  <span>{choice.name ?? choice.line}</span>
-                </span>
-              }
-            >
-              {choice.name ? choice.line : null}
-            </SelectableCard>
-          ))}
-        </div>
-      )}
-      <span>
-        <Button size="sm" variant={none ? 'primary' : undefined} heldReason={busy ? t('ways.held.busy') : where.mayAdd ? null : t('ways.where.askWho')} onClick={() => actions.onAddWhere?.()}>
-          <Plus size={14} aria-hidden /> {t(none ? 'ways.where.write' : 'ways.where.other')}
-        </Button>
-      </span>
-    </div>
   )
 }
