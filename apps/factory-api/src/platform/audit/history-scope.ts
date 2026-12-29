@@ -59,7 +59,7 @@ export const NO_CUSTOMER_RECORDS: ReadonlySet<string> = new Set([
   'RetentionRule', 'RetentionSweep', 'ReturnFeeRule', 'ReturnPolicy', 'RiskAssessment', 'RiskAssessmentSignature', 'RiskAssessmentVersion',
   'RiskMeasure', 'RlsNotice', 'Role', 'RoleSheet', 'RouteTemplate', 'SafetyAppointment', 'SafetyCourse', 'SafetyDataSheet', 'SafetyDeadline',
   'SalesSettings', 'Season', 'SecretValue', 'SecuritySettings', 'ShiftPattern', 'ShippingSettings', 'Site', 'Size', 'SizeCurve', 'SizeScale',
-  'Skill', 'StaffNoticeAck', 'StampDutyQuarter', 'Station', 'StockCount', 'SupplierQuestionnaire', 'SvhcListVersion', 'TaxCode', 'Team',
+  'Skill', 'StaffNoticeAck', 'StampDutyQuarter', 'Station', 'SupplierQuestionnaire', 'SvhcListVersion', 'TaxCode', 'Team',
   'TeamDayMissing', 'TeamInbox', 'Tenant', 'TimesheetApproval', 'TodayLayout', 'TrainingAttendance', 'TrainingRecord', 'TrainingSession',
   'ViewFollower', 'WorkCentre', 'Worker', 'WorkerNoticeAck', 'WorkerStatement', 'WorkingTimeRule',
 ])
@@ -71,7 +71,7 @@ export const EVERY_CUSTOMER_RECORDS: ReadonlySet<string> = new Set([
   'FloorRefusedAction', 'FloorRoom', 'FloorSuggestion', 'FloorSyncEvent', 'HandoverNote', 'ImportJob', 'InboundEmail', 'InboundWebhook',
   'IntegrationErrorItem', 'InvoiceRun', 'LabourDispute', 'Mailbox', 'MaterialComplianceProfile', 'OrderStructure', 'PaymentProposal', 'PickupRequest',
   'PlanVersion', 'PlanningRun', /* PR-1c */ 'PpeRegisterEntry', 'PriceList', 'QualityHoldGroup', 'ReplyBatch', 'ReportRun', 'ReportSubscription', 'RibaBatch', 'RoleAssignment',
-  'SavedView', 'StandardChange', 'StockAdjustment', 'Suppression', 'TeamRoom', 'TransferOrder', 'WhatIfScenario',
+  'SavedView', 'StandardChange', 'StockAdjustment', /* the whole warehouse, customers' own goods among it */ 'StockCount', 'Suppression', 'TeamRoom', 'TransferOrder', 'WhatIfScenario',
 ])
 
 /**

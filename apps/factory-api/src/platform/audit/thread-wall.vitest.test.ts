@@ -17,7 +17,7 @@ import { EVERY_CUSTOMER_RECORDS, EVERY_CUSTOMER_WITHOUT_PARTY, NO_CUSTOMER_RECOR
 /** Never shared with a customer: their own wall (B-PR-08a's wall party; a chat group's people). */
 const OWN_WALL = ['WorkOrder', 'QualityHold', 'Nonconformance', 'FloorRoom', 'TeamRoom', CHAT_GROUP_RECORD]
 /** Every customer's: read only by a person who reaches every customer, whatever party the record names. */
-const EVERY_CUSTOMER = ['PriceList', 'PpeRegisterEntry']
+const EVERY_CUSTOMER = ['PriceList', 'PpeRegisterEntry', 'StockCount']
 /** Every customer's when no brand holds it (our own certificate, a protector supplier's: its model and the styles it covers). */
 const EVERY_CUSTOMER_WITHOUT_A_BRAND = ['Certificate']
 /** Its own party when it names one; else read through the record(s) it is about (HISTORY_THROUGH, HISTORY_THROUGH_EACH). */
@@ -34,7 +34,7 @@ const OWN_PARTY = [
   'ApprovalRequest', 'Inquiry', 'MeasurementProfile', 'PortalOrderRequest', 'TechnicalFile', 'Project',
 ]
 /** Names no customer, by design (NO_CUSTOMER_RECORDS): its company decides. */
-const NO_CUSTOMER = ['Company', 'Site', 'Role', 'Device', 'Worker', 'IntegrationAccount', 'Colour', 'Machine', 'MaintenanceRequest', 'MaintenanceJob', 'StockCount', 'Team']
+const NO_CUSTOMER = ['Company', 'Site', 'Role', 'Device', 'Worker', 'IntegrationAccount', 'Colour', 'Machine', 'MaintenanceRequest', 'MaintenanceJob', 'Team']
 
 describe('every record type a thread hangs on has one answer for a person limited to some customers', () => {
   it('the lists name exactly the thread record types, each once', () => {
