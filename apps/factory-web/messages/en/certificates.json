@@ -797,10 +797,10 @@
     },
     "examined": {
       "title": "{code}: which version did the notified body examine?",
-      "body": "No garment and no sample of version {compared} is known here. If the body examined version {revision}, the type has not changed: say so. If it examined version {compared}, it must be told of the change.",
+      "body": "No garment and no sample of a version before {revision} is on record here. If the body examined version {revision}, the type has not changed: say so. If it examined version {compared}, it must be told of the change. If it was another version, decide in the list below.",
       "this": "Version {revision}…",
       "other": "Version {compared}…",
-      "reason": "The notified body examined version {revision}. No garment and no sample was made of version {compared}."
+      "reason": "The notified body examined version {revision}. No garment and no sample of an earlier version is on record here."
     },
     "notNeeded": {
       "title": "{code} version {revision}: not needed",

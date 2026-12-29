@@ -797,10 +797,10 @@
     },
     "examined": {
       "title": "{code}: quale versione ha esaminato l'organismo notificato?",
-      "body": "Della versione {compared} qui non risulta fatto nessun capo e nessun campione. Se l'organismo ha esaminato la {revision}, il tipo non è cambiato: basta dirlo. Se ha esaminato la {compared}, la modifica va comunicata.",
+      "body": "Delle versioni prima della {revision} qui non risulta nessun capo e nessun campione. Se l'organismo ha esaminato la {revision}, il tipo non è cambiato: basta dirlo. Se ha esaminato la {compared}, la modifica va comunicata. Se era un'altra versione, decidi nell'elenco qui sotto.",
       "this": "La versione {revision}…",
       "other": "La versione {compared}…",
-      "reason": "L'organismo notificato ha esaminato la versione {revision}. Della versione {compared} non è stato fatto nessun capo e nessun campione."
+      "reason": "L'organismo notificato ha esaminato la versione {revision}. Delle versioni precedenti nei nostri dati non risulta nessun capo e nessun campione."
     },
     "notNeeded": {
       "title": "{code} versione {revision}: non necessaria",

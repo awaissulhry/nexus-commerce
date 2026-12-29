@@ -4,6 +4,7 @@ import { CERTIFICATES_MANAGE, CERTIFICATES_VIEW } from '@nexus/factory-domain/co
 import {
   answerRefusal,
   approvedBaseOf,
+  asksExamined,
   HOLDING_STATUSES,
   holdsLabel,
   labelHoldWords,
@@ -102,22 +103,33 @@ const certificateScope = (certificate: Pick<CertificateRefRow, 'companyId' | 'ho
 const certificateRef = (row: CertificateRefRow) => ({ id: row.id, number: row.number, standard: row.standard, status: row.status, notifiedBodyName: row.notifiedBodyName, notifiedBodyNumber: row.notifiedBodyNumber })
 const answerFilesWhere = (reviewIds: readonly string[]) => ({ recordType: 'TypeChangeReview', recordId: { in: [...reviewIds] }, status: 'AVAILABLE' as const, contentType: PDF })
 
-/**
- * Of these versions the ones nothing was ever made of here: no work released, no sample round (the one that went to the notified body is a sample too), no
- * first piece, no entry in the PPE register. That the notified body did not examine such a version is likely and not sure, so it decides nothing: the review
- * stays open and holds the label, and the page asks which version was examined.
- */
-async function unmadeVersions(db: Reader, revisionIds: readonly string[]): Promise<ReadonlySet<string>> {
-  if (revisionIds.length === 0) return new Set()
-  const of = { styleRevisionId: { in: [...revisionIds] } }
-  const [works, samples, firsts, registered] = await Promise.all([
-    db.workOrder.findMany({ where: { ...of, releasedAt: { not: null } }, select: { styleRevisionId: true }, distinct: ['styleRevisionId'] }),
-    db.sampleRound.findMany({ where: { revisionId: { in: [...revisionIds] }, stage: { not: 'CANCELLED' } }, select: { revisionId: true }, distinct: ['revisionId'] }),
-    db.firstPiece.findMany({ where: of, select: { styleRevisionId: true }, distinct: ['styleRevisionId'] }),
-    db.ppeRegisterEntry.findMany({ where: of, select: { styleRevisionId: true }, distinct: ['styleRevisionId'] }),
+/** The open reviews of which a person is asked which version the notified body examined (the rule: asksExamined). */
+async function examinedAsked(db: Reader, rows: readonly ReviewRow[]): Promise<ReadonlySet<string>> {
+  const open = rows.filter((row) => row.status === 'OPEN' && row.revision.status === 'RELEASED' && row.comparedRevisionId !== null)
+  if (open.length === 0) return new Set()
+  const styleId = { in: [...new Set(open.map((row) => row.styleId))] }
+  const version = { styleId: true, styleRevision: { select: { revision: true } } } as const
+  const [works, samples, firsts, registered, answered] = await Promise.all([
+    db.workOrder.findMany({ where: { styleId, releasedAt: { not: null } }, select: version, distinct: ['styleId', 'styleRevisionId'] }),
+    db.sampleRound.findMany({ where: { styleId, stage: { not: 'CANCELLED' } }, select: { styleId: true, revision: { select: { revision: true } } }, distinct: ['styleId', 'revisionId'] }),
+    db.firstPiece.findMany({ where: { styleId }, select: version, distinct: ['styleId', 'styleRevisionId'] }),
+    db.ppeRegisterEntry.findMany({ where: { styleId }, select: version, distinct: ['styleId', 'styleRevisionId'] }),
+    db.typeChangeReview.findMany({ where: { styleId, certificateId: { in: [...new Set(open.map((row) => row.certificateId))] }, status: { not: 'OPEN' } }, select: { styleId: true, certificateId: true, revision: { select: { revision: true } } } }),
   ])
-  const made = new Set([...works, ...firsts, ...registered].map((row) => row.styleRevisionId).concat(samples.map((row) => row.revisionId)))
-  return new Set(revisionIds.filter((id) => !made.has(id)))
+  // Of an entry that does not say which version it was, any may be the one.
+  const made = [...[...works, ...firsts, ...registered].map((row) => ({ styleId: row.styleId, revision: row.styleRevision?.revision ?? 0 })), ...samples.map((row) => ({ styleId: row.styleId, revision: row.revision.revision }))]
+  const asked = open.filter((row) => {
+    const own = made.filter((entry) => entry.styleId === row.styleId).map((entry) => entry.revision)
+    return asksExamined({
+      status: row.status,
+      revision: row.revision.revision,
+      inUse: row.revision.status === 'RELEASED',
+      comparedRevisionId: row.comparedRevisionId,
+      lowestMade: own.length === 0 ? null : Math.min(...own),
+      answered: answered.filter((entry) => entry.styleId === row.styleId && entry.certificateId === row.certificateId).map((entry) => entry.revision.revision),
+    })
+  })
+  return new Set(asked.map((row) => row.id))
 }
 
 /** The reviews as the screens read them (names and answer files read once for all). */
@@ -125,7 +137,7 @@ export async function reviewViews(db: Reader, rows: readonly ReviewRow[]): Promi
   if (rows.length === 0) return []
   const deciders = [...new Set(rows.map((row) => row.decidedById).filter((id): id is string => id !== null))]
   const names = new Map(deciders.length ? (await db.user.findMany({ where: { id: { in: deciders } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]) : [])
-  const unmade = await unmadeVersions(db, [...new Set(rows.flatMap((row) => (row.status === 'OPEN' && row.comparedRevisionId ? [row.comparedRevisionId] : [])))])
+  const asked = await examinedAsked(db, rows)
   const files = await db.storedFile.findMany({ where: answerFilesWhere(rows.map((row) => row.id)), orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, createdAt: true } })
   return rows.map((row) => ({
     id: row.id,
@@ -133,7 +145,7 @@ export async function reviewViews(db: Reader, rows: readonly ReviewRow[]): Promi
     style: row.style,
     revision: row.revision,
     comparedRevision: row.comparedRevision,
-    comparedUnmade: row.status === 'OPEN' && row.comparedRevisionId !== null && unmade.has(row.comparedRevisionId),
+    asksExamined: asked.has(row.id),
     certificate: certificateRef(row.certificate),
     changes: readChanges(row.changes),
     status: row.status,
