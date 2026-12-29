@@ -52,11 +52,11 @@ export async function setInspectionsDue(caller: CommandCaller, body: DueBody, id
       const row = await readInspection(tx, entry.id)
       // B-PR-06: the brand wall too (another customer's inspection is not found, as an unknown one).
       if (!row || !can(actorOf(context), QUALITY_INSPECTIONS_VIEW, { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, QUALITY_INSPECTIONS_VIEW, row))) throw new NotFoundError('Inspection not found.', 'Ispezione non trovata.')
-      if (!can(actorOf(context), QUALITY_INSPECTIONS_RECORD, { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, QUALITY_INSPECTIONS_RECORD, row))) throw new ForbiddenError("Setting by when an inspection is due needs the right to record inspections over its company and site.", "Per dare una scadenza a un'ispezione serve il permesso di registrare ispezioni per la sua società e il suo stabilimento.")
+      if (!can(actorOf(context), QUALITY_INSPECTIONS_RECORD, { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, QUALITY_INSPECTIONS_RECORD, row))) throw new ForbiddenError("Setting by when an inspection is due needs the right to record inspections over its company and site.", 'Per dare una scadenza a un’ispezione serve il permesso di registrare ispezioni per la sua società e il suo stabilimento.')
       if (row.version !== entry.version) throw new StaleVersionError('Inspection', row.id, row.version, entry.version)
       const label = row.number ?? row.id.slice(0, 8)
       if (row.status !== 'OPEN') {
-        problems.push({ path: `inspections/${index}`, ...inWords(`${label} is ${row.status.toLowerCase()}: only an open inspection has a due time.`, `${label} è già finita: solo un'ispezione aperta ha una scadenza.`) })
+        problems.push({ path: `inspections/${index}`, ...inWords(`${label} is ${row.status.toLowerCase()}: only an open inspection has a due time.`, `${label} è già finita: solo un’ispezione aperta ha una scadenza.`) })
         continue
       }
       if ((row.dueAt?.getTime() ?? null) === (dueAt?.getTime() ?? null)) {

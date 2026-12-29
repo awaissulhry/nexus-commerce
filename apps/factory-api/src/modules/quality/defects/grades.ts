@@ -166,7 +166,7 @@ export async function createGrade(caller: CommandCaller, body: CreateGradeBody, 
   const { result } = await command(caller, { name: 'quality.createGrade', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     await LOCK_GRADES(tx)
-    if ((await tx.leatherGrade.count()) >= GRADE_LIMITS.perTenant) throw new ConflictError(`The grade list holds at most ${GRADE_LIMITS.perTenant} grades.`, `L'elenco tiene al massimo ${GRADE_LIMITS.perTenant} classi.`)
+    if ((await tx.leatherGrade.count()) >= GRADE_LIMITS.perTenant) throw new ConflictError(`The grade list holds at most ${GRADE_LIMITS.perTenant} grades.`, `L’elenco tiene al massimo ${GRADE_LIMITS.perTenant} classi.`)
     const taken = await tx.leatherGrade.findFirst({ where: { code }, select: { active: true } })
     if (taken) throw new ConflictError(`Grade ${code} is taken${taken.active ? '' : ' by a retired grade'}.`, `La classe ${code} esiste già${taken.active ? '' : ' ed è ritirata'}.`)
     const last = await tx.leatherGrade.aggregate({ _max: { sortOrder: true } })

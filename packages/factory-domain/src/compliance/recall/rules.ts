@@ -149,7 +149,7 @@ export type PublicNotice = Readonly<Record<string, PublicNoticeWords>>
 
 export function publicNoticeProblems(notice: PublicNotice | null | undefined, path: string): Issue[] {
   const entries = Object.entries(notice ?? {})
-  if (entries.length === 0) return [{ path, ...inWords('Write the notice in at least one language.', "Scrivi l'avviso in almeno una lingua.") }]
+  if (entries.length === 0) return [{ path, ...inWords('Write the notice in at least one language.', 'Scrivi l’avviso in almeno una lingua.') }]
   if (entries.length > RECALL_LIMITS.languages) return [{ path, ...inWords(`At most ${RECALL_LIMITS.languages} languages.`, `Al massimo ${RECALL_LIMITS.languages} lingue.`) }]
   const problems: Issue[] = []
   for (const [language, words] of entries) {
@@ -341,7 +341,7 @@ export function distributorDraftProblems(draft: DistributorDraft, path = 'body')
     problems.push({ path: `${path}/contactName`, ...inWords(`One line of up to ${RECALL_LIMITS.contactName} characters.`, `Una riga di al massimo ${RECALL_LIMITS.contactName} caratteri.`) })
   }
   if (!LANGUAGE_CODE.test(draft.language)) problems.push({ path: `${path}/language`, ...inWords('Name the language by its code ("it", "en").', 'Indica la lingua con il suo codice ("it", "en").') })
-  if (draft.channel === 'EMAIL' && blank(draft.subject)) problems.push({ path: `${path}/subject`, ...inWords('An e-mail has a subject.', "Un'e-mail ha un oggetto.") })
+  if (draft.channel === 'EMAIL' && blank(draft.subject)) problems.push({ path: `${path}/subject`, ...inWords('An e-mail has a subject.', 'Un’e-mail ha un oggetto.') })
   if (draft.subject !== null && (blank(draft.subject) || draft.subject.length > RECALL_LIMITS.subject || hasControl(draft.subject, false))) {
     problems.push({ path: `${path}/subject`, ...inWords(`One line of 1 to ${RECALL_LIMITS.subject} characters.`, `Una riga da 1 a ${RECALL_LIMITS.subject} caratteri.`) })
   }
@@ -389,7 +389,7 @@ export function metOnProblems(at: Date, notBefore: Date, now: Date, path: string
 export function noticeSendProblems(notice: { readonly status: NoticeStatus; readonly decision: NoticeDecision }, entry: { readonly status: string; readonly risk: string }): Issue[] {
   if (notice.status !== 'DRAFT') return [{ path: 'problem/NOT_DRAFT', ...inWords(notice.status === 'SENT' ? 'This notice was sent already.' : 'This notice was cancelled; draft a new one.', notice.status === 'SENT' ? 'Questo avviso è già stato mandato.' : 'Questo avviso è annullato: preparane uno nuovo.') }]
   if (entry.status !== 'OPEN') return [{ path: 'problem/ENTRY_CLOSED', ...inWords('The register entry is closed: a notice is sent while it is open.', 'La voce del registro è chiusa: un avviso si manda finché è aperta.') }]
-  if (notice.decision === 'RISK' && entry.risk !== 'YES') return [{ path: 'problem/RISK_NOT_DECIDED', ...inWords('A notice of a risk is sent once the register entry says the PPE may present a risk (risk YES).', "L'avviso di un rischio si manda dopo che la voce dice che il DPI può essere un rischio.") }]
+  if (notice.decision === 'RISK' && entry.risk !== 'YES') return [{ path: 'problem/RISK_NOT_DECIDED', ...inWords('A notice of a risk is sent once the register entry says the PPE may present a risk (risk YES).', 'L’avviso di un rischio si manda dopo che la voce dice che il DPI può essere un rischio.') }]
   return []
 }
 

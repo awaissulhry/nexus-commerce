@@ -33,7 +33,7 @@ export interface MarkingBody {
 const marking = (row: Pick<TemplateRow, 'kind' | 'gpsrContact' | 'qrTarget' | 'originClaimKey'>) => ({ kind: row.kind, gpsrContact: row.gpsrContact, qrTarget: row.qrTarget, originClaimKey: row.originClaimKey })
 
 const frozen = (code: string, revision: number, status: string) =>
-  new InvalidStateError(`Label ${code} r${revision} is ${status}: its kind, GPSR contact, QR and origin claim change only while it is a draft. Start a new version of it instead.`, `L'etichetta ${code} r${revision} non è più una bozza: per cambiare tipo, contatto GPSR, QR e origine fai una versione nuova.`)
+  new InvalidStateError(`Label ${code} r${revision} is ${status}: its kind, GPSR contact, QR and origin claim change only while it is a draft. Start a new version of it instead.`, `L’etichetta ${code} r${revision} non è più una bozza: per cambiare tipo, contatto GPSR, QR e origine fai una versione nuova.`)
 
 /** B-W2b-GF2: an origin claim refused, 409 `refusal/ORIGIN_CLAIM` in words. */
 const claimRefused = (message: string) => new DomainError('conflict', message, [{ path: 'refusal/ORIGIN_CLAIM', message }, { path: 'body/originClaimKey', message }])
@@ -58,7 +58,7 @@ export async function setMarking(caller: CommandCaller, templateId: string, body
     }
     data.originClaimKey = key
   }
-  if (Object.keys(data).length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Give the kind, the GPSR contact, the QR target or the origin claim.', "Indica il tipo, il contatto GPSR, la destinazione del QR o l'origine.") }], 'Niente da cambiare.')
+  if (Object.keys(data).length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Give the kind, the GPSR contact, the QR target or the origin claim.', 'Indica il tipo, il contatto GPSR, la destinazione del QR o l’origine.') }], 'Niente da cambiare.')
 
   return rulesGuarded(async () => {
     const { result } = await labelCommand(

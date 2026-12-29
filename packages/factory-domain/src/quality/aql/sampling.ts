@@ -157,7 +157,7 @@ export interface SamplingProblem {
 /** What is wrong with an ask, every problem at once (paths: lotSize, level, aqlMajor, aqlMinor). */
 export function samplingProblems(ask: { readonly lotSize: number; readonly level: string; readonly aqlMajor: string; readonly aqlMinor: string }): SamplingProblem[] {
   const problems: SamplingProblem[] = []
-  if (!Number.isInteger(ask.lotSize) || ask.lotSize < 1) problems.push({ path: 'lotSize', ...inWords('The lot is at least one unit.', "Il lotto è di almeno un'unità.") })
+  if (!Number.isInteger(ask.lotSize) || ask.lotSize < 1) problems.push({ path: 'lotSize', ...inWords('The lot is at least one unit.', 'Il lotto è di almeno un’unità.') })
   else if (ask.lotSize > LOT_SIZE_MAX) problems.push({ path: 'lotSize', ...inWords(`At most ${LOT_SIZE_MAX} units in one lot.`, `Al massimo ${LOT_SIZE_MAX} unità in un lotto.`) })
   if (!isInspectionLevel(ask.level)) problems.push({ path: 'level', ...inWords(`An ISO 2859-1 inspection level: ${INSPECTION_LEVELS.join(', ')}.`, `Un livello di ispezione della ISO 2859-1: ${INSPECTION_LEVELS.join(', ')}.`) })
   for (const key of ['aqlMajor', 'aqlMinor'] as const) {

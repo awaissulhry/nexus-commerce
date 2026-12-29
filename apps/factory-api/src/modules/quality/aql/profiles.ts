@@ -180,7 +180,7 @@ export async function editProfile(caller: CommandCaller, profileId: string, body
       const current = (await readProfile(tx, before.id))!
       if (body.active === false && current.active) {
         const problem = await retireProblem(tx, current)
-        if (problem) throw new ConflictError(problem)
+        if (problem) throw new ConflictError(problem, current.isDefault ? `${current.code} è il profilo predefinito della società: prima scegline un altro.` : `${current.code} è ancora usato da assegnazioni o piani: prima chiudile, o scegli un altro profilo.`)
       }
       const becomesDefault = body.isDefault === true && !current.isDefault
       if (becomesDefault && !(body.active ?? current.active)) throw new ConflictError(`${current.code} is retired: make it active again to make it the default.`, `${current.code} è ritirato: riattivalo per farne il predefinito.`)

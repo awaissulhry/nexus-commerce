@@ -192,7 +192,7 @@ export async function officeAddress(caller: CommandCaller, query: { readonly sty
   const context = caller.factoryContext
   if (!context) throw new UnauthenticatedError()
   if ((query.styleId === undefined) === (query.workOrderId === undefined)) {
-    throw new ValidationError('Name one record.', [{ path: 'querystring', ...inWords('Give styleId or workOrderId, not both.', "Indica il modello o l'ordine di lavoro, non tutti e due.") }], 'Indica un solo documento.')
+    throw new ValidationError('Name one record.', [{ path: 'querystring', ...inWords('Give styleId or workOrderId, not both.', 'Indica il modello o l’ordine di lavoro, non tutti e due.') }], 'Indica un solo documento.')
   }
   const actor = actorOf(context)
   const view = await caller.withClient(async (client): Promise<AddressView> => {

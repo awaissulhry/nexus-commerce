@@ -64,10 +64,10 @@ export function onPrinter(label: RenderedLabel, dpi: number | null): RenderedLab
   const problems = label.blocks.flatMap((block) => {
     const { graphic } = block
     if (graphic?.kind === 'BARCODE' && graphic.value !== null && barsOnPrinter(graphic.value, width, preset.margin, dpi) === null) {
-      return [{ path: 'widthMm', ...inWords(`The bars of ${graphic.value} need ${mmText(barsNeed(graphic.value, preset.margin, dpi))} mm of width on a ${dpi} dpi printer, so that a scanner reads them, and the label has ${room} mm inside its margins. Make the label wider, or use another printer.`, `Per leggere il codice a barre di ${graphic.value} servono ${mmText(barsNeed(graphic.value, preset.margin, dpi))} mm su una stampante a ${dpi} dpi, e dentro i margini ce ne sono ${room}. Allarga l'etichetta, o usa un'altra stampante.`) }]
+      return [{ path: 'widthMm', ...inWords(`The bars of ${graphic.value} need ${mmText(barsNeed(graphic.value, preset.margin, dpi))} mm of width on a ${dpi} dpi printer, so that a scanner reads them, and the label has ${room} mm inside its margins. Make the label wider, or use another printer.`, `Per leggere il codice a barre di ${graphic.value} servono ${mmText(barsNeed(graphic.value, preset.margin, dpi))} mm su una stampante a ${dpi} dpi, e dentro i margini ce ne sono ${room}. Allarga l’etichetta, o usa un’altra stampante.`) }]
     }
     if (block.field === 'qr' && block.value !== null && (qrMagnification(block.value, dotsOf(preset.qr, dpi)) * 2540) / dpi < SMALLEST_QR_DOT) {
-      return [{ path: 'widthMm', ...inWords(`The address in the QR code is too long for a ${dpi} dpi printer: a phone does not read squares this small. Use the standard layout, or another printer.`, `L'indirizzo nel QR è troppo lungo per una stampante a ${dpi} dpi: un telefono non lo legge. Usa la disposizione standard, o un'altra stampante.`) }]
+      return [{ path: 'widthMm', ...inWords(`The address in the QR code is too long for a ${dpi} dpi printer: a phone does not read squares this small. Use the standard layout, or another printer.`, `L’indirizzo nel QR è troppo lungo per una stampante a ${dpi} dpi: un telefono non lo legge. Usa la disposizione standard, o un’altra stampante.`) }]
     }
     return []
   })

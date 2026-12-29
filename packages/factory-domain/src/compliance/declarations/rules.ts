@@ -233,7 +233,7 @@ export function composeDeclaration(facts: DeclarationFacts, language: string, bo
       }
       if (!original) {
         for (const { entry, choice } of choices) {
-          if (choice.words === null) blocking.push({ code: 'PHRASE_MISSING', point, ...inWords(`Phrase ${entry} has no words in ${language}: add its translation in Rules & markets › Phrases (or generate the original in Italian or English and translate it).`, `La frase ${entry} non ha parole in ${language}: aggiungi la traduzione in Regole e mercati › Frasi (o fai l'originale in italiano o in inglese e traducilo).`) })
+          if (choice.words === null) blocking.push({ code: 'PHRASE_MISSING', point, ...inWords(`Phrase ${entry} has no words in ${language}: add its translation in Rules & markets › Phrases (or generate the original in Italian or English and translate it).`, `La frase ${entry} non ha parole in ${language}: aggiungi la traduzione in Regole e mercati › Frasi (o fai l’originale in italiano o in inglese e traducilo).`) })
         }
       }
       return
@@ -305,7 +305,7 @@ export function composeDeclaration(facts: DeclarationFacts, language: string, bo
   {
     const listed = facts.standards.map((standard) => (standard.entry ? `${standard.entry.label}${standard.entry.ojReference ? ` (${standard.entry.ojReference})` : ''}` : standard.typed))
     for (const standard of facts.standards) {
-      if (!standard.entry) warnings.push({ code: 'STANDARD_NOT_IN_REGISTER', point: '6', ...inWords(`${standard.typed} is not in the register of laws and standards: its date is the edition typed.`, `${standard.typed} non è nel registro delle leggi e delle norme: la data è quella dell'edizione scritta.`) })
+      if (!standard.entry) warnings.push({ code: 'STANDARD_NOT_IN_REGISTER', point: '6', ...inWords(`${standard.typed} is not in the register of laws and standards: its date is the edition typed.`, `${standard.typed} non è nel registro delle leggi e delle norme: la data è quella dell’edizione scritta.`) })
       else if (standard.entry.status !== 'IN_FORCE') warnings.push({ code: 'STANDARD_NOT_IN_FORCE', point: '6', ...inWords(`${standard.entry.label} is ${standard.entry.status} in the register.`, `Nel registro ${standard.entry.label} non è più in vigore.`) })
     }
     if (facts.standards.length === 0 && category !== 'NOT_PPE') warnings.push({ code: 'NO_STANDARD', point: '6', ...inWords(`Style ${style.code} names no harmonised standard: type point 6.`, `Il modello ${style.code} non indica una norma armonizzata: scrivi il punto 6.`) })
@@ -340,7 +340,7 @@ export function composeDeclaration(facts: DeclarationFacts, language: string, bo
   if (category === 'CATEGORY_III') {
     put('8', 'doc.point8-to-type', {}, source('TO_TYPE'), [])
     if (points.find((point) => point.point === '8')?.source.kind === 'TO_TYPE') {
-      warnings.push({ code: 'POINT8_TO_TYPE', point: '8', ...inWords('Category III PPE: type point 8 (Module C2 or D and the notified body under whose surveillance it is).', "DPI di categoria III: scrivi il punto 8 (modulo C2 o D e l'organismo notificato che sorveglia).") })
+      warnings.push({ code: 'POINT8_TO_TYPE', point: '8', ...inWords('Category III PPE: type point 8 (Module C2 or D and the notified body under whose surveillance it is).', 'DPI di categoria III: scrivi il punto 8 (modulo C2 o D e l’organismo notificato che sorveglia).') })
     }
   } else if (category !== 'NOT_PPE') {
     put('8', 'doc.point8-not-applicable', {}, styleSource, [])
@@ -519,7 +519,7 @@ export const startingState = (points: readonly AnnexPoint[]): TranslationState =
 /** Why a language cannot be added to an original, in words (null: fine). */
 export function translationRefusal(input: { readonly originalLanguage: string; readonly language: string; readonly taken: readonly string[] }): { code: string; message: string } | null {
   if (!LANGUAGE.test(input.language)) return { code: 'LANGUAGE', ...inWords(`"${input.language}" is not a language code (ISO 639: "de").`, `"${input.language}" non è un codice di lingua (ISO 639: "de").`) }
-  if (input.language === input.originalLanguage) return { code: 'SOURCE_LANGUAGE', ...inWords(`The original is in ${input.language}.`, `L'originale è in ${input.language}.`) }
+  if (input.language === input.originalLanguage) return { code: 'SOURCE_LANGUAGE', ...inWords(`The original is in ${input.language}.`, `L’originale è in ${input.language}.`) }
   if (input.taken.includes(input.language)) return { code: 'TAKEN', ...inWords(`This version already has a generated DoC in ${input.language}: open it.`, `Questa versione ha già una dichiarazione di conformità in ${input.language}: aprila.`) }
   return null
 }
@@ -536,7 +536,7 @@ export function checkRefusal(input: { readonly status: string; readonly translat
   if (input.status !== 'DRAFT') return { code: 'NOT_DRAFT', ...inWords(`This translation is ${input.status}: it is checked no more.`, 'Questa traduzione non si controlla più.') }
   if (input.translationState === 'CHECKED') return { code: 'CHECKED', ...inWords('This translation is checked already.', 'Questa traduzione è già controllata.') }
   const open = input.points.filter((point) => point.source.kind === 'UNTRANSLATED' || point.source.kind === 'TO_TYPE').map((point) => point.point)
-  if (open.length > 0) return { code: 'WORDS_MISSING', ...inWords(`Point${open.length > 1 ? 's' : ''} ${open.join(', ')} still ${open.length > 1 ? 'hold' : 'holds'} the original's words or words to type: type ${open.length > 1 ? 'them' : 'it'} first.`, `${open.length > 1 ? 'Nei punti' : 'Nel punto'} ${open.join(', ')} ci sono ancora parole dell'originale o parole da scrivere: prima scrivile.`) }
+  if (open.length > 0) return { code: 'WORDS_MISSING', ...inWords(`Point${open.length > 1 ? 's' : ''} ${open.join(', ')} still ${open.length > 1 ? 'hold' : 'holds'} the original's words or words to type: type ${open.length > 1 ? 'them' : 'it'} first.`, `${open.length > 1 ? 'Nei punti' : 'Nel punto'} ${open.join(', ')} ci sono ancora parole dell’originale o parole da scrivere: prima scrivile.`) }
   if (input.authorId !== null && input.authorId === input.checkerId) return { code: 'OWN_TRANSLATION', ...inWords('You started this translation: a second person checks it.', 'Hai iniziato tu questa traduzione: la controlla una seconda persona.') }
   const typists = new Set(input.points.filter((point) => point.source.kind === 'TYPED' && point.source.recordType === 'User' && point.source.recordId).map((point) => point.source.recordId!))
   if (typists.has(input.checkerId)) return { code: 'OWN_WORDS', ...inWords('You typed words of this translation: a second person checks it.', 'Hai scritto tu parole di questa traduzione: la controlla una seconda persona.') }

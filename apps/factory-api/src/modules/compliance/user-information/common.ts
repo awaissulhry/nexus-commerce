@@ -41,7 +41,7 @@ export async function writableLeaflet(db: Reader, context: OfficeContext, docume
 /** The company whose leaflet it is: the style's, or (a style of every company) the one named. */
 export async function companyOf(db: Reader, context: OfficeContext, style: StyleRow, asked: string | null | undefined, path: string): Promise<string | null> {
   if (style.companyId !== null) {
-    if (asked && asked !== style.companyId) throw new ValidationError('The company is not valid.', [{ path, ...inWords(`Style ${style.code} is company ${style.companyId}'s: its user information is that company's.`, `Il modello ${style.code} è di un'altra società: la nota informativa è la sua.`) }], 'La società non è valida.')
+    if (asked && asked !== style.companyId) throw new ValidationError('The company is not valid.', [{ path, ...inWords(`Style ${style.code} is company ${style.companyId}'s: its user information is that company's.`, `Il modello ${style.code} è di un’altra società: la nota informativa è la sua.`) }], 'La società non è valida.')
     return style.companyId
   }
   if (!asked) return null

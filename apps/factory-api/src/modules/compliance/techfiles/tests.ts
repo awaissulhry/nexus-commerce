@@ -107,8 +107,8 @@ async function checkLabReport(tx: Reader, test: Pick<TestRow, 'id' | 'companyId'
     throw new ValidationError('The lab report is not a file of this test.', [{ path, ...inWords('Upload the lab report as a file of this test first (POST /compliance/production-tests/:testId/report, then …/report/:fileId/complete), then record the result.', 'Prima carica il rapporto del laboratorio come file di questa prova, poi registra il risultato.') }], 'Il rapporto del laboratorio non è un file di questa prova.')
   }
   if (row.status !== 'AVAILABLE') throw new ValidationError('The lab report is not available yet.', [{ path, ...inWords(`"${row.originalName}" is ${row.status.toLowerCase()}: finish its upload first.`, `"${row.originalName}" non è pronto: prima finisci il caricamento.`) }], 'Il rapporto del laboratorio non è ancora pronto.')
-  if (!LAB_REPORT_TYPES.has(row.contentType)) throw new ValidationError('The lab report is a PDF or a picture.', [{ path, ...inWords('A lab report is a PDF, a JPEG or a PNG.', 'Un rapporto del laboratorio è un PDF, un JPEG o un PNG.') }], "Il rapporto del laboratorio è un PDF o un'immagine.")
-  if (row.companyId !== null && row.companyId !== test.companyId) throw new ValidationError('The lab report is of another company.', [{ path, ...inWords(`"${row.originalName}" is another company's.`, `"${row.originalName}" è di un'altra società.`) }], "Il rapporto del laboratorio è di un'altra società.")
+  if (!LAB_REPORT_TYPES.has(row.contentType)) throw new ValidationError('The lab report is a PDF or a picture.', [{ path, ...inWords('A lab report is a PDF, a JPEG or a PNG.', 'Un rapporto del laboratorio è un PDF, un JPEG o un PNG.') }], 'Il rapporto del laboratorio è un PDF o un’immagine.')
+  if (row.companyId !== null && row.companyId !== test.companyId) throw new ValidationError('The lab report is of another company.', [{ path, ...inWords(`"${row.originalName}" is another company's.`, `"${row.originalName}" è di un’altra società.`) }], 'Il rapporto del laboratorio è di un’altra società.')
 }
 
 export interface RecordBody extends TestRecordInput {
@@ -156,8 +156,8 @@ export async function planTest(caller: CommandCaller, body: PlanBody, key: strin
           const found = await tx.workOrder.findUnique({ where: { id: body.workOrderId }, select: { siteId: true, styleId: true, companyId: true, partyId: true, number: true } })
           // B-PR-10: another customer's work order answers as an unknown one.
           const order = found && reachesWorkOrder(actor, TECHFILES_VIEW, found) ? found : null
-          if (!order || order.styleId !== style.id) throw new ValidationError('The work order is not of this style.', [{ path: 'body/workOrderId', ...inWords(`Name a work order of style ${style.code}.`, `Indica un ordine di lavoro del modello ${style.code}.`) }], "L'ordine di lavoro non è di questo modello.")
-          if (order.companyId !== companyId) throw new ValidationError('The work order is of another company.', [{ path: 'body/workOrderId', ...inWords(`Work order ${order.number} is another company's.`, `L'ordine di lavoro ${order.number} è di un'altra società.`) }], "L'ordine di lavoro è di un'altra società.")
+          if (!order || order.styleId !== style.id) throw new ValidationError('The work order is not of this style.', [{ path: 'body/workOrderId', ...inWords(`Name a work order of style ${style.code}.`, `Indica un ordine di lavoro del modello ${style.code}.`) }], 'L’ordine di lavoro non è di questo modello.')
+          if (order.companyId !== companyId) throw new ValidationError('The work order is of another company.', [{ path: 'body/workOrderId', ...inWords(`Work order ${order.number} is another company's.`, `L’ordine di lavoro ${order.number} è di un’altra società.`) }], 'L’ordine di lavoro è di un’altra società.')
           siteId = order.siteId
         }
         const recorded = body.record ? recordedData(body.record, await fileDay(tx, companyId, now)) : null
@@ -209,14 +209,14 @@ async function reportable(caller: CommandCaller, testId: string): Promise<TestRo
   const row = await caller.withClient((db) => readTest(db, testId, actorOf(context)))
   if (!can(actorOf(context), TECHFILES_VIEW, { companyId: row.companyId })) throw new NotFoundError(NOT_FOUND)
   assertMay(context, TECHFILES_MANAGE, row.companyId, 'Keeping a production-control test')
-  if (row.result !== null) throw new ConflictError(`This test is recorded already (${row.result} on ${dayOf(row.testedOn)}): its lab report was named when it was recorded. Plan and record another test.`, `Questa prova è già registrata (${dayOf(row.testedOn)}) con il suo rapporto. Pianificane e registrane un'altra.`)
+  if (row.result !== null) throw new ConflictError(`This test is recorded already (${row.result} on ${dayOf(row.testedOn)}): its lab report was named when it was recorded. Plan and record another test.`, `Questa prova è già registrata (${dayOf(row.testedOn)}) con il suo rapporto. Pianificane e registrane un’altra.`)
   return row
 }
 
 /** POST /compliance/production-tests/:testId/report: the lab report announced as a CERTIFICATE file of the test (a PDF or a picture). */
 export async function announceLabReport(caller: CommandCaller, testId: string, body: LabReportUpload, key: string | null | undefined) {
   const row = await reportable(caller, testId)
-  if (!LAB_REPORT_TYPES.has(normaliseContentType(body.contentType))) throw new ValidationError('The lab report is a PDF or a picture.', [{ path: 'body/contentType', ...inWords('A lab report is a PDF, a JPEG or a PNG.', 'Un rapporto del laboratorio è un PDF, un JPEG o un PNG.') }], "Il rapporto del laboratorio è un PDF o un'immagine.")
+  if (!LAB_REPORT_TYPES.has(normaliseContentType(body.contentType))) throw new ValidationError('The lab report is a PDF or a picture.', [{ path: 'body/contentType', ...inWords('A lab report is a PDF, a JPEG or a PNG.', 'Un rapporto del laboratorio è un PDF, un JPEG o un PNG.') }], 'Il rapporto del laboratorio è un PDF o un’immagine.')
   return requestUpload(
     processFiles(),
     caller,
@@ -246,7 +246,7 @@ export async function recordTest(caller: CommandCaller, testId: string, body: Re
       async (tools) => {
         const { tx, now, audit } = tools
         const before = await lockedTest(tx, context, testId)
-        if (before.result !== null) throw new ConflictError(`This test is recorded already (${before.result} on ${dayOf(before.testedOn)}): a result changes no more. Plan and record another test.`, `Questa prova è già registrata (${dayOf(before.testedOn)}): il risultato non cambia più. Pianificane e registrane un'altra.`)
+        if (before.result !== null) throw new ConflictError(`This test is recorded already (${before.result} on ${dayOf(before.testedOn)}): a result changes no more. Plan and record another test.`, `Questa prova è già registrata (${dayOf(before.testedOn)}): il risultato non cambia più. Pianificane e registrane un’altra.`)
         if (body.labReportFileId) await checkLabReport(tx, before, body.labReportFileId)
         const { data, retainUntil } = recordedData(body, await fileDay(tx, before.companyId, now))
         const row = await tx.productionControlTest.update({ where: { id: testId }, data: { ...data, updatedAt: now }, select: TEST_SELECT })
@@ -325,7 +325,7 @@ export async function removeTest(caller: CommandCaller, testId: string, version:
         const { tx, audit } = tools
         await tx.$queryRaw`SELECT id FROM "ProductionControlTest" WHERE id = ${testId}::uuid FOR UPDATE`
         const row = await lockedTest(tx, context, testId)
-        if (row.version !== version) throw new ConflictError(`This test changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`, "Questa prova è cambiata da quando l'hai letta: ricarica la pagina.")
+        if (row.version !== version) throw new ConflictError(`This test changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`, 'Questa prova è cambiata da quando l’hai letta: ricarica la pagina.')
         if (row.result !== null && dayOf(row.retainUntil)! >= (await fileDay(tx, row.companyId, tools.now))) {
           throw new ConflictError(`This test is recorded and kept until ${dayOf(row.retainUntil)} (QHS-110, PPE Reg. art. 8(3)): it is not removed before.`, `Questa prova è registrata e si conserva fino al ${dayOf(row.retainUntil)}: prima non si elimina.`)
         }

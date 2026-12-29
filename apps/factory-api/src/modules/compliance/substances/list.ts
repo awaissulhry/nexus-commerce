@@ -63,7 +63,7 @@ export async function listSubstances(request: FastifyRequest, query: ListQuery) 
 
 async function readSubstance(db: Reader, request: CommandCaller, substanceId: string): Promise<SubstanceRow> {
   const row = isUuid(substanceId) ? await db.restrictedSubstance.findUnique({ where: { id: substanceId }, select: SUBSTANCE_SELECT }) : null
-  if (!row || !mayReadCompany(actorOf(officeOf(request)), row.companyId)) throw new NotFoundError('There is no such substance on the list.', "Questa sostanza non è nell'elenco.")
+  if (!row || !mayReadCompany(actorOf(officeOf(request)), row.companyId)) throw new NotFoundError('There is no such substance on the list.', 'Questa sostanza non è nell’elenco.')
   return row
 }
 
@@ -106,7 +106,7 @@ const twinWords = (twin: SubstanceRow) => (twin.casNumber ? `CAS ${twin.casNumbe
 
 async function assertVersion(tx: CommandTx, versionId: string | null | undefined): Promise<void> {
   if (versionId && !(await tx.svhcListVersion.findUnique({ where: { id: versionId }, select: { id: true } }))) {
-    throw new ValidationError('The substance is not valid.', [{ path: 'body/svhcListVersionId', ...inWords('Name a Candidate List version that is recorded (record it first).', "Indica una versione registrata dell'elenco SVHC (prima registrala).") }], 'La sostanza non è valida.')
+    throw new ValidationError('The substance is not valid.', [{ path: 'body/svhcListVersionId', ...inWords('Name a Candidate List version that is recorded (record it first).', 'Indica una versione registrata dell’elenco SVHC (prima registrala).') }], 'La sostanza non è valida.')
   }
 }
 

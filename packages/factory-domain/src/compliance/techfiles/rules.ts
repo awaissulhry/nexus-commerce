@@ -153,7 +153,7 @@ export function completeProblems(input: { readonly status: string; readonly item
   for (const entry of annexSummary(input.items).points) {
     if (entry.state === 'NONE') problems.push({ path: `points/${entry.point}`, ...inWords(`Point ${pointWords(entry.point)} has no evidence yet: link it and review it, or mark it not applicable.`, `Il punto ${pointWords(entry.point)} non ha ancora una prova: collegala e controllala, o segnalo come non applicabile.`) })
     else if (entry.state === 'MISSING') problems.push({ path: `points/${entry.point}`, ...inWords(`Point ${pointWords(entry.point)} has an item still missing its evidence.`, `Al punto ${pointWords(entry.point)} manca ancora una prova.`) })
-    else if (entry.state === 'LINKED') problems.push({ path: `points/${entry.point}`, ...inWords(`Point ${pointWords(entry.point)} has evidence not reviewed yet.`, `Al punto ${pointWords(entry.point)} c'è una prova non ancora controllata.`) })
+    else if (entry.state === 'LINKED') problems.push({ path: `points/${entry.point}`, ...inWords(`Point ${pointWords(entry.point)} has evidence not reviewed yet.`, `Al punto ${pointWords(entry.point)} c’è una prova non ancora controllata.`) })
   }
   // Whether it needs a certificate follows from that answer, so the file waits for it, whatever the product is kept as.
   if (!input.protectionSaid) problems.push({ path: 'protectionSaid', ...inWords("Nobody said yet if the product protects its rider: say it on the product's page first.", 'Nessuno ha ancora detto se il prodotto protegge chi lo porta: prima scrivilo sulla sua pagina.') })
@@ -167,7 +167,7 @@ export function completeProblems(input: { readonly status: string; readonly item
 export function evidenceProblems(input: { readonly recordType?: string | null | undefined; readonly recordId?: string | null | undefined; readonly fileId?: string | null | undefined }, at = 'body'): Issue[] {
   const record = input.recordType != null || input.recordId != null
   if (record && (input.recordType == null || input.recordId == null)) return [{ path: `${at}/recordId`, ...inWords('Name the evidence record by its type and id together.', 'Indica il documento di prova con il tipo e il codice insieme.') }]
-  if (record && input.fileId != null) return [{ path: `${at}/fileId`, ...inWords('An item links one record or one file, not both: add another item for the other.', "Una voce collega un documento o un file, non tutti e due: per l'altro aggiungi un'altra voce.") }]
+  if (record && input.fileId != null) return [{ path: `${at}/fileId`, ...inWords('An item links one record or one file, not both: add another item for the other.', 'Una voce collega un documento o un file, non tutti e due: per l’altro aggiungi un’altra voce.') }]
   if (input.recordType != null && !isEvidenceRecordType(input.recordType)) {
     return [{ path: `${at}/recordType`, ...inWords(`A ${input.recordType} is not evidence of a technical file: link one of ${Object.keys(EVIDENCE_RECORD_TYPES).join(', ')}, or a file.`, 'Questo tipo di documento non vale come prova di un fascicolo tecnico: collegane un altro, o un file.') }]
   }
@@ -205,12 +205,12 @@ const tooLong = (value: string | null | undefined, max: number): boolean => valu
 export function riskRowProblems(row: RiskRowInput, at = 'body'): Issue[] {
   const problems: Issue[] = []
   if (!row.hazard || !(HAZARDS as readonly string[]).includes(row.hazard)) problems.push({ path: `${at}/hazard`, ...inWords(`Choose the hazard: ${HAZARDS.join(', ')}.`, 'Scegli il pericolo tra quelli proposti.') })
-  if (row.hazard === 'OTHER' && (blank(row.hazardNote) || row.hazardNote!.trim().length < 3)) problems.push({ path: `${at}/hazardNote`, ...inWords('Name the other hazard in words (3 to 300 characters).', "Scrivi l'altro pericolo (da 3 a 300 caratteri).") })
+  if (row.hazard === 'OTHER' && (blank(row.hazardNote) || row.hazardNote!.trim().length < 3)) problems.push({ path: `${at}/hazardNote`, ...inWords('Name the other hazard in words (3 to 300 characters).', 'Scrivi l’altro pericolo (da 3 a 300 caratteri).') })
   if (tooLong(row.hazardNote, 300)) problems.push({ path: `${at}/hazardNote`, ...inWords('The hazard in words is up to 300 characters.', 'Il pericolo a parole ha al massimo 300 caratteri.') })
   if (row.garmentZone != null && !ZONE_CODE.test(row.garmentZone)) problems.push({ path: `${at}/garmentZone`, ...inWords('Name the zone by its code on the garment zone map ("shoulder", "knee-left"), or none for the whole garment.', 'Indica la zona sul disegno del capo, o niente per tutto il capo.') })
-  if (blank(row.intendedUse) || tooLong(row.intendedUse, 2000)) problems.push({ path: `${at}/intendedUse`, ...inWords('Say the intended use (1 to 2000 characters).', "Scrivi l'uso previsto (da 1 a 2000 caratteri).") })
-  if (blank(row.control) || tooLong(row.control, 2000)) problems.push({ path: `${at}/control`, ...inWords('Say how the hazard is controlled (1 to 2000 characters): the design, the material, the protector, the warning.', "Scrivi come si riduce il pericolo (da 1 a 2000 caratteri): il disegno, il materiale, la protezione, l'avvertenza.") })
-  if (tooLong(row.foreseeableMisuse, 2000)) problems.push({ path: `${at}/foreseeableMisuse`, ...inWords('The foreseeable misuse is up to 2000 characters.', "L'uso sbagliato prevedibile ha al massimo 2000 caratteri.") })
+  if (blank(row.intendedUse) || tooLong(row.intendedUse, 2000)) problems.push({ path: `${at}/intendedUse`, ...inWords('Say the intended use (1 to 2000 characters).', 'Scrivi l’uso previsto (da 1 a 2000 caratteri).') })
+  if (blank(row.control) || tooLong(row.control, 2000)) problems.push({ path: `${at}/control`, ...inWords('Say how the hazard is controlled (1 to 2000 characters): the design, the material, the protector, the warning.', 'Scrivi come si riduce il pericolo (da 1 a 2000 caratteri): il disegno, il materiale, la protezione, l’avvertenza.') })
+  if (tooLong(row.foreseeableMisuse, 2000)) problems.push({ path: `${at}/foreseeableMisuse`, ...inWords('The foreseeable misuse is up to 2000 characters.', 'L’uso sbagliato prevedibile ha al massimo 2000 caratteri.') })
   if (tooLong(row.standardClause, 100)) problems.push({ path: `${at}/standardClause`, ...inWords('The standard clause is up to 100 characters ("EN 17092-4:2020 6.3").', 'Il punto della norma ha al massimo 100 caratteri ("EN 17092-4:2020 6.3").') })
   if (!row.residualRisk || !(RESIDUAL_RISKS as readonly string[]).includes(row.residualRisk)) problems.push({ path: `${at}/residualRisk`, ...inWords(`Choose the residual risk: ${RESIDUAL_RISKS.join(', ')}.`, 'Scegli il rischio che resta tra quelli proposti.') })
   if (tooLong(row.note, 2000)) problems.push({ path: `${at}/note`, ...inWords('The note is up to 2000 characters.', 'La nota ha al massimo 2000 caratteri.') })
@@ -352,7 +352,7 @@ export interface TestPlanInput {
 export function testPlanProblems(input: TestPlanInput, at = 'body'): Issue[] {
   const problems: Issue[] = []
   if (!input.test || !(TEST_KINDS as readonly string[]).includes(input.test)) problems.push({ path: `${at}/test`, ...inWords(`Choose the test: ${TEST_KINDS.join(', ')}.`, 'Scegli la prova tra quelle proposte.') })
-  if (input.test === 'OTHER' && blank(input.testName)) problems.push({ path: `${at}/testName`, ...inWords('Name the other test (1 to 200 characters).', "Scrivi l'altra prova (da 1 a 200 caratteri).") })
+  if (input.test === 'OTHER' && blank(input.testName)) problems.push({ path: `${at}/testName`, ...inWords('Name the other test (1 to 200 characters).', 'Scrivi l’altra prova (da 1 a 200 caratteri).') })
   if (tooLong(input.testName, 200)) problems.push({ path: `${at}/testName`, ...inWords('The test name is up to 200 characters.', 'Il nome della prova ha al massimo 200 caratteri.') })
   if (!input.frequency || !(FREQUENCIES as readonly string[]).includes(input.frequency)) problems.push({ path: `${at}/frequency`, ...inWords(`Choose how often it is due: ${FREQUENCIES.join(', ')}.`, 'Scegli ogni quanto si fa.') })
   if (!input.dueOn || !isBusinessDate(input.dueOn)) problems.push({ path: `${at}/dueOn`, ...inWords('Give the day it is due (YYYY-MM-DD).', 'Indica il giorno in cui scade.') })
@@ -486,9 +486,9 @@ export interface PackRequest {
 /** An evidence pack request's problems. */
 export function packRequestProblems(input: PackRequest, at = 'body'): Issue[] {
   const problems: Issue[] = []
-  if (!(PACK_PURPOSES as readonly string[]).includes(input.purpose)) problems.push({ path: `${at}/purpose`, ...inWords('A technical file builds a pack for an AUTHORITY or a CUSTOMER.', "Un fascicolo tecnico prepara un pacchetto per un'autorità o per un cliente.") })
+  if (!(PACK_PURPOSES as readonly string[]).includes(input.purpose)) problems.push({ path: `${at}/purpose`, ...inWords('A technical file builds a pack for an AUTHORITY or a CUSTOMER.', 'Un fascicolo tecnico prepara un pacchetto per un’autorità o per un cliente.') })
   if (!/^[a-z]{2,3}$/.test(input.language)) problems.push({ path: `${at}/language`, ...inWords('Give the language the recipient understands (ISO 639: "de", "it").', 'Indica la lingua che il destinatario capisce (ISO 639: "de", "it").') })
-  if (blank(input.recipient) || input.recipient.length > 300) problems.push({ path: `${at}/recipient`, ...inWords('Name who it is for (1 to 300 characters): the market surveillance authority, the customer.', "Scrivi per chi è (da 1 a 300 caratteri): l'autorità o il cliente.") })
+  if (blank(input.recipient) || input.recipient.length > 300) problems.push({ path: `${at}/recipient`, ...inWords('Name who it is for (1 to 300 characters): the market surveillance authority, the customer.', 'Scrivi per chi è (da 1 a 300 caratteri): l’autorità o il cliente.') })
   if (input.include.length === 0) problems.push({ path: `${at}/include`, ...inWords('Choose at least one kind of document.', 'Scegli almeno un tipo di documento.') })
   for (const [index, kind] of input.include.entries()) {
     if (!(PACK_CONTENTS as readonly string[]).includes(kind)) problems.push({ path: `${at}/include/${index}`, ...inWords(`Choose among ${PACK_CONTENTS.join(', ')}.`, 'Scegli tra i tipi proposti.') })
@@ -501,8 +501,8 @@ export function packRequestProblems(input: PackRequest, at = 'body'): Issue[] {
     for (const [index, number] of numbers.entries()) if (blank(number) || number.length > 60) problems.push({ path: `${at}/scope/batchNumbers/${index}`, ...inWords('A batch number is 1 to 60 characters.', 'Un numero di lotto ha da 1 a 60 caratteri.') })
   }
   if (scope.kind === 'SERIALS') {
-    if (blank(scope.serialFrom) || blank(scope.serialTo)) problems.push({ path: `${at}/scope/serialFrom`, ...inWords('Give the first and the last serial of the range.', "Indica la prima e l'ultima matricola.") })
-    else if (scope.serialFrom!.trim().toUpperCase() > scope.serialTo!.trim().toUpperCase()) problems.push({ path: `${at}/scope/serialTo`, ...inWords('The last serial comes after the first.', "L'ultima matricola viene dopo la prima.") })
+    if (blank(scope.serialFrom) || blank(scope.serialTo)) problems.push({ path: `${at}/scope/serialFrom`, ...inWords('Give the first and the last serial of the range.', 'Indica la prima e l’ultima matricola.') })
+    else if (scope.serialFrom!.trim().toUpperCase() > scope.serialTo!.trim().toUpperCase()) problems.push({ path: `${at}/scope/serialTo`, ...inWords('The last serial comes after the first.', 'L’ultima matricola viene dopo la prima.') })
   }
   if (scope.kind === 'SHIPMENT' && !scope.shipmentId) problems.push({ path: `${at}/scope/shipmentId`, ...inWords('Choose the shipment.', 'Scegli la spedizione.') })
   if (tooLong(input.note, 2000)) problems.push({ path: `${at}/note`, ...inWords('The note is up to 2000 characters.', 'La nota ha al massimo 2000 caratteri.') })

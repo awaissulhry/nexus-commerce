@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_CAPA_VIEW } from '@nexus/factory-domain/quality/capa/permissions'
 import { isFinal, STATUS_WORDS, typeWords, type CapaStatus, type CapaType } from '@nexus/factory-domain/quality/capa/rules'
@@ -54,8 +54,8 @@ export async function officeCapa(caller: CommandCaller, capaId: string, permissi
 }
 
 /** A step its state holds: 409 invalid_state, the code in `held/<CODE>`, the words here. */
-export function held(code: HeldCode, words: string, more: readonly Issue[] = []): DomainError {
-  return new DomainError('invalid_state', words, [{ path: `held/${code}`, message: words }, ...more])
+export function held(code: HeldCode, words: string, more: readonly Issue[] = [], it?: string): DomainError {
+  return new DomainError('invalid_state', words, [{ path: `held/${code}`, ...(it === undefined ? { message: words } : inWords(words, it)) }, ...more])
 }
 
 /** A CLOSED or CANCELLED CAPA never changes (refused in words before the database says the same). */

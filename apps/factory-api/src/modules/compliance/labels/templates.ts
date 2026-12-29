@@ -44,7 +44,7 @@ const audited = (row: TemplateRow) => {
 }
 
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
-const invalid = (issues: Issue[]) => new ValidationError('The label is not valid.', issues, "L'etichetta non è valida.")
+const invalid = (issues: Issue[]) => new ValidationError('The label is not valid.', issues, 'L’etichetta non è valida.')
 
 async function lockCode(tx: CommandTx, tenantId: string, code: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.label-code', ${tenantId}::uuid, ${code}::text), 0))`
@@ -235,7 +235,7 @@ export async function createTemplate(caller: CommandCaller, input: CreateInput, 
   const companyId = input.companyId === undefined ? (style?.companyId ?? null) : input.companyId
   assertMayManage(context, companyId)
   const code = (input.code?.trim().toUpperCase() || (style ? defaultLabelCode(style.code) : '')).trim()
-  if (code === '') throw invalid([{ path: 'body/code', ...inWords('Give a shared label a code (a style label is named after its style).', "Dai un codice a un'etichetta comune (quella di un modello prende il suo nome).") }])
+  if (code === '') throw invalid([{ path: 'body/code', ...inWords('Give a shared label a code (a style label is named after its style).', 'Dai un codice a un’etichetta comune (quella di un modello prende il suo nome).') }])
   if (!LABEL_CODE.test(code)) throw invalid([{ path: 'body/code', ...inWords(`Expected ${LABEL_CODE_RULE}.`, 'Il codice non va bene: usa maiuscole, cifre e trattini.') }])
 
   const source = input.fromTemplateId ? await readTemplate(caller, input.fromTemplateId) : null
@@ -252,14 +252,14 @@ export async function createTemplate(caller: CommandCaller, input: CreateInput, 
     }
   }
   const content = merged(base, input)
-  if (content.name === '') throw invalid([{ path: 'body/name', ...inWords('Give the label a name.', "Dai un nome all'etichetta.") }])
+  if (content.name === '') throw invalid([{ path: 'body/name', ...inWords('Give the label a name.', 'Dai un nome all’etichetta.') }])
   await checkReferences(caller, { makerPartyId: content.makerPartyId, companyId, style })
 
   try {
     const { result } = await labelCommand(caller, { name: 'compliance.labels.create', idempotencyKey, input }, async ({ tx, audit, emit, now }) => {
       await lockCode(tx, context.tenantId, code)
       const taken = await tx.labelTemplate.findFirst({ where: { code }, select: { revision: true }, orderBy: { revision: 'desc' } })
-      if (taken) throw new ConflictError(`Label ${code} exists already (version ${taken.revision}): open it, or start a new version of it.`, `L'etichetta ${code} esiste già (versione ${taken.revision}): aprila, o fanne una versione nuova.`)
+      if (taken) throw new ConflictError(`Label ${code} exists already (version ${taken.revision}): open it, or start a new version of it.`, `L’etichetta ${code} esiste già (versione ${taken.revision}): aprila, o fanne una versione nuova.`)
       const id = newId()
       const row = await tx.labelTemplate.create({
         data: { id, code, revision: 1, companyId, styleId: style?.id ?? null, status: 'DRAFT', ...columns(content), ...(source ? w2bColumns(source) : {}), createdAt: now, updatedAt: now, createdById: context.actorId },
@@ -271,7 +271,7 @@ export async function createTemplate(caller: CommandCaller, input: CreateInput, 
     })
     return result
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError(`Label ${code} exists already: open it, or start a new version of it.`, `L'etichetta ${code} esiste già: aprila, o fanne una versione nuova.`)
+    if (isUniqueViolation(error)) throw new ConflictError(`Label ${code} exists already: open it, or start a new version of it.`, `L’etichetta ${code} esiste già: aprila, o fanne una versione nuova.`)
     throw error
   }
 }
@@ -290,7 +290,7 @@ export async function updateTemplate(caller: CommandCaller, templateId: string, 
   const styleId = input.styleId === undefined ? before.styleId : input.styleId
   const style = styleId ? await caller.withClient((client) => readVisibleStyle(client, context, styleId)) : null
   const content = merged(contentOf(before), input)
-  if (content.name === '') throw invalid([{ path: 'body/name', ...inWords('Give the label a name.', "Dai un nome all'etichetta.") }])
+  if (content.name === '') throw invalid([{ path: 'body/name', ...inWords('Give the label a name.', 'Dai un nome all’etichetta.') }])
   await checkReferences(caller, { makerPartyId: content.makerPartyId, companyId: before.companyId, style })
 
   const { result } = await labelCommand(
@@ -319,7 +319,7 @@ export async function activateTemplate(caller: CommandCaller, templateId: string
   const context = officeOf(caller)
   const before = await readTemplate(caller, templateId)
   assertMayManage(context, before.companyId)
-  if (before.status !== 'DRAFT') throw new InvalidStateError(`Label ${before.code} r${before.revision} is ${before.status}: only a draft is activated.`, `L'etichetta ${before.code} r${before.revision} non è una bozza: si attiva solo una bozza.`)
+  if (before.status !== 'DRAFT') throw new InvalidStateError(`Label ${before.code} r${before.revision} is ${before.status}: only a draft is activated.`, `L’etichetta ${before.code} r${before.revision} non è una bozza: si attiva solo una bozza.`)
   const { result } = await labelCommand(
     caller,
     {
@@ -336,7 +336,7 @@ export async function activateTemplate(caller: CommandCaller, templateId: string
       const numberLike = await usualNumberOf(tx, style, row.companyId)
       const problems = activationProblems(factsOf(row), style ? labelStyleOf(style, numberLike) : null, await labelDay(tx, row.companyId, now), numberLike)
       if (problems.length > 0) {
-        throw new DomainError('invalid_state', `Label ${row.code} r${row.revision} cannot be activated yet: ${problems.length} problem(s) to fix first.`, problems, { en: `Label ${row.code} r${row.revision} cannot be activated yet: ${problems.length} problem(s) to fix first.`, it: `L'etichetta ${row.code} r${row.revision} non si può ancora attivare: prima correggi ${problems.length} ${problems.length === 1 ? 'problema' : 'problemi'}.` })
+        throw new DomainError('invalid_state', `Label ${row.code} r${row.revision} cannot be activated yet: ${problems.length} problem(s) to fix first.`, problems, { en: `Label ${row.code} r${row.revision} cannot be activated yet: ${problems.length} problem(s) to fix first.`, it: `L’etichetta ${row.code} r${row.revision} non si può ancora attivare: prima correggi ${problems.length} ${problems.length === 1 ? 'problema' : 'problemi'}.` })
       }
       audit({ recordType: 'LabelTemplate', recordId: templateId, companyId: row.companyId, before: { status: 'DRAFT' }, after: { status: row.status } })
       emit({ type: 'compliance.label_template_activated', subject: templateId, companyId: row.companyId, payload: { templateId, code: row.code, revision: row.revision, styleId: row.styleId } })
@@ -354,7 +354,7 @@ export async function retireTemplate(caller: CommandCaller, templateId: string, 
   const context = officeOf(caller)
   const before = await readTemplate(caller, templateId)
   assertMayManage(context, before.companyId)
-  if (before.status === 'RETIRED') throw new InvalidStateError(`Label ${before.code} r${before.revision} is retired already.`, `L'etichetta ${before.code} r${before.revision} è già ritirata.`)
+  if (before.status === 'RETIRED') throw new InvalidStateError(`Label ${before.code} r${before.revision} is retired already.`, `L’etichetta ${before.code} r${before.revision} è già ritirata.`)
   const reason = input.reason?.trim() || undefined
   const { result } = await labelCommand(
     caller,
@@ -390,7 +390,7 @@ export async function reviseTemplate(caller: CommandCaller, templateId: string, 
       await lockCode(tx, context.tenantId, source.code)
       const revisions = await tx.labelTemplate.findMany({ where: { code: source.code }, select: { id: true, revision: true, status: true }, orderBy: { revision: 'desc' } })
       const draft = revisions.find((entry) => entry.status === 'DRAFT')
-      if (draft) throw new ConflictError(`Label ${source.code} has a draft already: version ${draft.revision}. Edit it, or retire it first.`, `L'etichetta ${source.code} ha già una bozza, la versione ${draft.revision}: cambiala, o prima ritirala.`)
+      if (draft) throw new ConflictError(`Label ${source.code} has a draft already: version ${draft.revision}. Edit it, or retire it first.`, `L’etichetta ${source.code} ha già una bozza, la versione ${draft.revision}: cambiala, o prima ritirala.`)
       const revision = (revisions[0]?.revision ?? 0) + 1
       const id = newId()
       const row = await tx.labelTemplate.create({
@@ -403,7 +403,7 @@ export async function reviseTemplate(caller: CommandCaller, templateId: string, 
     })
     return result
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError(`Label ${source.code} got a new version meanwhile: open its newest version.`, `Intanto l'etichetta ${source.code} ha una versione nuova: apri quella.`)
+    if (isUniqueViolation(error)) throw new ConflictError(`Label ${source.code} got a new version meanwhile: open its newest version.`, `Intanto l’etichetta ${source.code} ha una versione nuova: apri quella.`)
     throw error
   }
 }

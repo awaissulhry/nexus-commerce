@@ -538,7 +538,7 @@ export function reversalProblems(input: { /** The release is of ONE basket: it i
   if (input.tracking === 'SERIAL') {
     if (new Set(input.serialIds).size !== input.serialIds.length) problems.push({ path: 'serialIds', ...inWords('Each serial once.', 'Ogni matricola una volta sola.') })
     if (input.serialIds.length !== input.quantity) problems.push({ path: 'serialIds', ...inWords(`Name exactly ${input.quantity} serial(s): one per garment taken back.`, `Indica esattamente ${input.quantity} matricole: una per ogni capo ripreso.`) })
-    if (!input.serialsTo) problems.push({ path: 'serialsTo', ...inWords('Say where the serials go: MADE (rework, then a new inspection) or VOID (scrapped).', "Indica dove vanno le matricole: di nuovo in lavorazione (e poi un'altra ispezione) oppure scartate.") })
+    if (!input.serialsTo) problems.push({ path: 'serialsTo', ...inWords('Say where the serials go: MADE (rework, then a new inspection) or VOID (scrapped).', 'Indica dove vanno le matricole: di nuovo in lavorazione (e poi un’altra ispezione) oppure scartate.') })
   } else {
     if (input.serialIds.length > 0) problems.push({ path: 'serialIds', ...inWords('The style traces its garments by batch: name no serial.', 'I capi di questo modello si seguono per lotto: non indicare matricole.') })
     if (input.serialsTo) problems.push({ path: 'serialsTo', ...inWords('The style traces its garments by batch: no serial moves.', 'I capi di questo modello si seguono per lotto: nessuna matricola cambia.') })

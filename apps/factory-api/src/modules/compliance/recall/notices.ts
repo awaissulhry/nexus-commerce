@@ -242,7 +242,7 @@ export async function draftAuthorityNotice(caller: CommandCaller, entryId: strin
     return { words, market }
   })
   const problems: Issue[] = wordsProblems(words, RECALL_LIMITS.noticeWords, 'body/words')
-  if (problems.length > 0) throw new ValidationError('The notice is not valid.', problems, "L'avviso non è valido.")
+  if (problems.length > 0) throw new ValidationError('The notice is not valid.', problems, 'L’avviso non è valido.')
   const { result } = await guarded(() =>
     runCommand(
       caller,
@@ -281,7 +281,7 @@ export async function editAuthorityNotice(caller: CommandCaller, noticeId: strin
   if (before.status !== 'DRAFT') throw new ConflictError(before.status === 'SENT' ? 'This notice was sent: it stays as it was sent (add its reference or copy, or a note).' : 'This notice was cancelled: draft a new one.', before.status === 'SENT' ? 'Questo avviso è stato mandato e resta com’è (aggiungi il suo riferimento, la copia o una nota).' : 'Questo avviso è annullato: preparane uno nuovo.')
   if (body.words) {
     const problems = wordsProblems(body.words, RECALL_LIMITS.noticeWords, 'body/words')
-    if (problems.length > 0) throw new ValidationError('The notice is not valid.', problems, "L'avviso non è valido.")
+    if (problems.length > 0) throw new ValidationError('The notice is not valid.', problems, 'L’avviso non è valido.')
   }
   await guarded(() =>
     runCommand(
@@ -396,8 +396,8 @@ export async function recordNoticeReference(caller: CommandCaller, noticeId: str
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readNotice(db, context, noticeId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, "Recording the authority's reference")
-  if (before.status !== 'SENT') throw new ConflictError('The reference and the copy are recorded once the notice was sent.', "Il riferimento e la copia si registrano dopo l'invio.")
-  if (body.reference === undefined && body.fileId === undefined) throw new ValidationError('Nothing to record.', [{ path: 'body/reference', ...inWords("Give the authority's reference or the copy sent.", "Indica il riferimento dell'autorità o la copia mandata.") }], 'Niente da registrare.')
+  if (before.status !== 'SENT') throw new ConflictError('The reference and the copy are recorded once the notice was sent.', 'Il riferimento e la copia si registrano dopo l’invio.')
+  if (body.reference === undefined && body.fileId === undefined) throw new ValidationError('Nothing to record.', [{ path: 'body/reference', ...inWords("Give the authority's reference or the copy sent.", 'Indica il riferimento dell’autorità o la copia mandata.') }], 'Niente da registrare.')
   const issues: Issue[] = []
   if (body.reference !== undefined && before.reference !== null) issues.push({ path: 'body/reference', ...inWords(`The reference is recorded already (${before.reference}).`, `Il riferimento è già registrato (${before.reference}).`) })
   if (body.fileId !== undefined && before.fileId !== null) issues.push({ path: 'body/fileId', ...inWords('The copy is recorded already.', 'La copia è già registrata.') })

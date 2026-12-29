@@ -179,7 +179,7 @@ export async function uploadDocument(caller: CommandCaller, styleId: string, bod
       const twin = other.length === 0 ? null : await tx.storedFile.findFirst({ where: { recordType: 'ComplianceDocument', recordId: { in: other.map((entry) => entry.id) }, sha256: body.sha256, status: 'AVAILABLE' }, select: { recordId: true } })
       if (twin && !body.holdsBoth) {
         const as = DOCUMENT_WORDS[other.find((entry) => entry.id === twin.recordId)!.kind as DocumentKind]
-        throw new ValidationError('The upload is not valid.', [{ path: 'body/sha256', ...inWords(`This very file is here already as the ${as}: choose the signed ${DOCUMENT_WORDS[body.kind]}, or say that this PDF holds both papers.`, "Questo stesso file è già qui come l'altro documento: scegli quello giusto, o indica che questo PDF contiene tutti e due.") }, { path: `refusal/${SAME_FILE_OTHER_PAPER}`, ...inWords('The same file is the other paper already.', "Lo stesso file è già l'altro documento.") }], 'Il caricamento non è valido.')
+        throw new ValidationError('The upload is not valid.', [{ path: 'body/sha256', ...inWords(`This very file is here already as the ${as}: choose the signed ${DOCUMENT_WORDS[body.kind]}, or say that this PDF holds both papers.`, 'Questo stesso file è già qui come l’altro documento: scegli quello giusto, o indica che questo PDF contiene tutti e due.') }, { path: `refusal/${SAME_FILE_OTHER_PAPER}`, ...inWords('The same file is the other paper already.', 'Lo stesso file è già l’altro documento.') }], 'Il caricamento non è valido.')
       }
 
       const existing = await tx.complianceDocument.findFirst({
@@ -213,7 +213,7 @@ export async function uploadDocument(caller: CommandCaller, styleId: string, bod
       const maker = await readMaker(tx, current, label)
       if (!maker) {
         throw new InvalidStateError(
-          `The maker the document names is not known: set a garment label template on version ${revision.revision}, or give the ${current.brandPartyId ? 'brand' : 'company'} its registered address (Reg. (EU) 2016/425 Annex IX 2).`, `Non si sa chi è il fabbricante da scrivere: imposta l'etichetta del capo sulla versione ${revision.revision}, o dai ${current.brandPartyId ? 'al marchio' : 'alla società'} la sua sede legale.`,
+          `The maker the document names is not known: set a garment label template on version ${revision.revision}, or give the ${current.brandPartyId ? 'brand' : 'company'} its registered address (Reg. (EU) 2016/425 Annex IX 2).`, `Non si sa chi è il fabbricante da scrivere: imposta l’etichetta del capo sulla versione ${revision.revision}, o dai ${current.brandPartyId ? 'al marchio' : 'alla società'} la sua sede legale.`,
         )
       }
       const id = newId()

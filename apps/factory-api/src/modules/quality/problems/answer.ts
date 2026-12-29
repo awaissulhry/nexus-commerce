@@ -90,7 +90,7 @@ export async function answerProblem(caller: CommandCaller, problemId: string, bo
     const code = await caller.withClient((client) =>
       client.dispositionCode.findFirst({ where: { active: true, outcome: ANSWER_OUTCOME[body.answer], ...(ANSWER_OUTCOME[body.answer] === 'REWORK' ? { followUp: 'REWORK_ORDER' } : { stockMoveReason: null, followUp: null }) }, orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }], select: { id: true } }),
     )
-    if (!code) refuse('PROBLEM_NO_WORDS', 'The list of dispositions has none for this answer.', "Nell'elenco delle destinazioni non ce n'è una per questa risposta.")
+    if (!code) refuse('PROBLEM_NO_WORDS', 'The list of dispositions has none for this answer.', 'Nell’elenco delle destinazioni non ce n’è una per questa risposta.')
     const added = await addDecision(caller, problemId, { version, dispositionCodeId: code!.id, quantity: item.decided.left, note: words }, at(key, 'decision'), { secondPerson: needsSecond(body.answer) })
     const decision = [...added.record.decisions].sort((a, b) => b.seq - a.seq)[0]!
     await command(caller, { name: ANSWERED, idempotencyKey: at(key, 'answer'), input: { problemId, ...body } }, async (tools) => {

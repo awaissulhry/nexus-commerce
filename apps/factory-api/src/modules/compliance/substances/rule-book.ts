@@ -122,8 +122,8 @@ async function assertReferences(tx: CommandTx, fields: { readonly companyId: str
   const issues = []
   if (changed.substance && fields.substanceId) {
     const substance = await tx.restrictedSubstance.findUnique({ where: { id: fields.substanceId }, select: { companyId: true, status: true } })
-    if (!substance || substance.status !== 'ACTIVE') issues.push({ path: 'body/substanceId', ...inWords('Name an ACTIVE substance of the list.', "Indica una sostanza attiva dell'elenco.") })
-    else if (substance.companyId !== null && substance.companyId !== fields.companyId) issues.push({ path: 'body/substanceId', ...inWords("A rule restricts a substance of its own company or one for every company, never another company's.", "Una regola vale per una sostanza della sua società o di tutte, mai di un'altra società.") })
+    if (!substance || substance.status !== 'ACTIVE') issues.push({ path: 'body/substanceId', ...inWords('Name an ACTIVE substance of the list.', 'Indica una sostanza attiva dell’elenco.') })
+    else if (substance.companyId !== null && substance.companyId !== fields.companyId) issues.push({ path: 'body/substanceId', ...inWords("A rule restricts a substance of its own company or one for every company, never another company's.", 'Una regola vale per una sostanza della sua società o di tutte, mai di un’altra società.') })
   }
   if (changed.customer && fields.customerPartyId && !(await tx.party.findUnique({ where: { id: fields.customerPartyId }, select: { id: true } }))) {
     issues.push({ path: 'body/customerPartyId', ...inWords('Name the brand by a party of the address book.', 'Indica il marchio con un contatto della rubrica.') })

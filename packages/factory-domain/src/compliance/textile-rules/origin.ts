@@ -121,7 +121,7 @@ export function originCheck(steps: readonly StepFacts[], plants: readonly PlaceF
   }
   const makeUp = placed.filter((step) => step.makesUp)
   const madeInItaly: Verdict = makeUp.length === 0 ? 'UNKNOWN' : verdictOf(makeUp)
-  if (makeUp.length === 0) findings.push({ path: 'steps', severity: 'WARN', ...inWords('The routing has no sewing, assembly or finishing step: the origin cannot be read from it.', "Nel ciclo non c'è un passo di cucitura, assemblaggio o finitura: l'origine non si può leggere.") })
+  if (makeUp.length === 0) findings.push({ path: 'steps', severity: 'WARN', ...inWords('The routing has no sewing, assembly or finishing step: the origin cannot be read from it.', 'Nel ciclo non c’è un passo di cucitura, assemblaggio o finitura: l’origine non si può leggere.') })
   const fullMadeInItaly: Verdict = placed.length === 0 ? 'UNKNOWN' : verdictOf(placed)
   for (const step of placed) {
     if (step.country === null || step.country === ITALY) continue
@@ -134,17 +134,17 @@ export function originCheck(steps: readonly StepFacts[], plants: readonly PlaceF
     })
   }
   if (styleOrigin === ITALY && madeInItaly === 'NOT_ALLOWED') {
-    findings.push({ path: 'style/originCountry', severity: 'FAIL', ...inWords('The style\'s country of origin says IT, but the garment is made up outside Italy: correct the origin or the routing (L. 350/2003 art. 4(49): a false origin is an offence).', "Il Paese di origine del modello è l'Italia, ma il capo si confeziona fuori: correggi l'origine o il ciclo (un'origine falsa è un reato).") })
+    findings.push({ path: 'style/originCountry', severity: 'FAIL', ...inWords('The style\'s country of origin says IT, but the garment is made up outside Italy: correct the origin or the routing (L. 350/2003 art. 4(49): a false origin is an offence).', 'Il Paese di origine del modello è l’Italia, ma il capo si confeziona fuori: correggi l’origine o il ciclo (un’origine falsa è un reato).') })
   }
   if (styleOrigin !== null && styleOrigin !== ITALY && madeInItaly === 'ALLOWED') {
-    findings.push({ path: 'style/originCountry', severity: 'WARN', ...inWords(`The style's country of origin says ${styleOrigin}, but every making-up step is done in Italy: check the origin.`, `Il Paese di origine del modello è ${styleOrigin}, ma tutta la confezione si fa in Italia: controlla l'origine.`) })
+    findings.push({ path: 'style/originCountry', severity: 'WARN', ...inWords(`The style's country of origin says ${styleOrigin}, but every making-up step is done in Italy: check the origin.`, `Il Paese di origine del modello è ${styleOrigin}, ma tutta la confezione si fa in Italia: controlla l’origine.`) })
   }
   // B-W2b-GF2: the label's claim, against the verdict it needs.
   const claimed = claimKey ? (ORIGIN_CLAIMS as Readonly<Record<string, string>>)[claimKey] : undefined
   const claim = claimKey ? { key: claimKey, verdict: claimed === 'FULL_MADE_IN_ITALY' ? fullMadeInItaly : madeInItaly } : null
-  if (claimKey && claimed === undefined) findings.push({ path: 'label/originClaimKey', severity: 'FAIL', ...inWords(`The label claims an origin with the phrase ${claimKey}, which is no origin claim this check knows (${ORIGIN_CLAIM_KEYS.join(', ')}).`, `L'etichetta dichiara un'origine con la frase ${claimKey}, che questo controllo non conosce.`) })
-  else if (claim?.verdict === 'NOT_ALLOWED') findings.push({ path: 'label/originClaimKey', severity: 'FAIL', ...inWords(`The label says "${claimed === 'FULL_MADE_IN_ITALY' ? '100% Made in Italy' : 'Made in Italy'}", and the routing does not allow it: remove the claim or change the routing (L. 350/2003 art. 4(49): a false origin is an offence).`, `L'etichetta dice "${claimed === 'FULL_MADE_IN_ITALY' ? '100% Made in Italy' : 'Made in Italy'}", ma il ciclo non lo permette: togli la frase o cambia il ciclo (un'origine falsa è un reato).`) })
-  else if (claim?.verdict === 'UNKNOWN') findings.push({ path: 'label/originClaimKey', severity: 'WARN', ...inWords(`The label says "${claimed === 'FULL_MADE_IN_ITALY' ? '100% Made in Italy' : 'Made in Italy'}", and the routing cannot prove it yet: check where each step is done before the label prints.`, `L'etichetta dice "${claimed === 'FULL_MADE_IN_ITALY' ? '100% Made in Italy' : 'Made in Italy'}", ma il ciclo non lo può ancora dimostrare: prima di stampare controlla dove si fa ogni passo.`) })
+  if (claimKey && claimed === undefined) findings.push({ path: 'label/originClaimKey', severity: 'FAIL', ...inWords(`The label claims an origin with the phrase ${claimKey}, which is no origin claim this check knows (${ORIGIN_CLAIM_KEYS.join(', ')}).`, `L’etichetta dichiara un’origine con la frase ${claimKey}, che questo controllo non conosce.`) })
+  else if (claim?.verdict === 'NOT_ALLOWED') findings.push({ path: 'label/originClaimKey', severity: 'FAIL', ...inWords(`The label says "${claimed === 'FULL_MADE_IN_ITALY' ? '100% Made in Italy' : 'Made in Italy'}", and the routing does not allow it: remove the claim or change the routing (L. 350/2003 art. 4(49): a false origin is an offence).`, `L’etichetta dice "${claimed === 'FULL_MADE_IN_ITALY' ? '100% Made in Italy' : 'Made in Italy'}", ma il ciclo non lo permette: togli la frase o cambia il ciclo (un’origine falsa è un reato).`) })
+  else if (claim?.verdict === 'UNKNOWN') findings.push({ path: 'label/originClaimKey', severity: 'WARN', ...inWords(`The label says "${claimed === 'FULL_MADE_IN_ITALY' ? '100% Made in Italy' : 'Made in Italy'}", and the routing cannot prove it yet: check where each step is done before the label prints.`, `L’etichetta dice "${claimed === 'FULL_MADE_IN_ITALY' ? '100% Made in Italy' : 'Made in Italy'}", ma il ciclo non lo può ancora dimostrare: prima di stampare controlla dove si fa ogni passo.`) })
   // A failing step's FAIL stands only when the origin is claimed (by the style or by the label): without a claim it is what the check found.
   if (madeInItaly === 'NOT_ALLOWED' && styleOrigin !== ITALY && claim === null) {
     for (let index = 0; index < findings.length; index += 1) if (findings[index]!.severity === 'FAIL') findings[index] = { ...findings[index]!, severity: 'WARN' }

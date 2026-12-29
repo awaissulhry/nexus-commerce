@@ -136,7 +136,7 @@ function afterCursor(cursor: string | undefined): Prisma.ComplaintWhereInput {
   if (!cursor) return {}
   const [at, id] = cursor.split('|')
   const when = at ? new Date(at) : null
-  if (!when || Number.isNaN(when.getTime()) || !id || !isUuid(id)) throw new ValidationError('Not a cursor of this list.', [{ path: 'querystring/cursor', ...inWords('The nextCursor of the page before.', "Manca il segno della pagina precedente: riapri l'elenco.") }], "Questa pagina dell'elenco non esiste più: riapri l'elenco.")
+  if (!when || Number.isNaN(when.getTime()) || !id || !isUuid(id)) throw new ValidationError('Not a cursor of this list.', [{ path: 'querystring/cursor', ...inWords('The nextCursor of the page before.', 'Manca il segno della pagina precedente: riapri l’elenco.') }], 'Questa pagina dell’elenco non esiste più: riapri l’elenco.')
   return { OR: [{ receivedAt: { lt: when } }, { receivedAt: when, id: { lt: id } }] }
 }
 

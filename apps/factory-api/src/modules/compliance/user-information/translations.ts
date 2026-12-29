@@ -37,7 +37,7 @@ export async function startTranslations(caller: CommandCaller, documentId: strin
   if (problems.length > 0) throw new ValidationError('The translations are not valid.', problems, 'Le traduzioni non sono valide.')
   const prepared = await caller.withClient(async (db) => {
     const row = await writableLeaflet(db, context, documentId)
-    if (row.translationOfId !== null) throw refused('invalid_state', { code: 'TRANSLATION', ...inWords('This is a translation: translate the original.', "Questa è una traduzione: traduci l'originale.") })
+    if (row.translationOfId !== null) throw refused('invalid_state', { code: 'TRANSLATION', ...inWords('This is a translation: translate the original.', 'Questa è una traduzione: traduci l’originale.') })
     const taken = await db.complianceDocument.findMany({ where: { styleId: row.styleId, kind: KIND, revision: row.revision, origin: 'GENERATED' }, select: { language: true } })
     const wanted = await wantedTranslations(db, { companyId: row.companyId, originalLanguage: row.language, languages, packs, taken: taken.map((entry) => entry.language) })
     if (wanted.length === 0) throw refused('conflict', { code: 'NOTHING_TO_ADD', ...inWords('Every language these markets ask has a leaflet of this version already.', 'Per questa versione ci sono già tutte le lingue di questi mercati.') })
@@ -55,7 +55,7 @@ export async function startTranslations(caller: CommandCaller, documentId: strin
       const { tx } = tools
       await lockStyleDeclarations(tools, row.styleId)
       const original = await tx.complianceDocument.findUniqueOrThrow({ where: { id: documentId }, select: LEAFLET_SELECT })
-      if (original.status !== 'DRAFT') throw refused('invalid_state', { code: 'NOT_DRAFT', ...inWords(`The original is ${original.status}.`, "L'originale non è più una bozza.") })
+      if (original.status !== 'DRAFT') throw refused('invalid_state', { code: 'NOT_DRAFT', ...inWords(`The original is ${original.status}.`, 'L’originale non è più una bozza.') })
       const taken = await tx.complianceDocument.findMany({ where: { styleId: row.styleId, kind: KIND, revision: row.revision, origin: 'GENERATED' }, select: { language: true } })
       for (const plan of plans) {
         const refusal = translationRefusal({ originalLanguage: row.language, language: plan.language, taken: taken.map((entry) => entry.language) })

@@ -364,7 +364,7 @@ export async function editDistributorNotice(caller: CommandCaller, noticeId: str
     message: body.message ?? before.message,
   }
   const problems = distributorDraftProblems(after)
-  if (problems.length > 0) throw new ValidationError('The notice is not valid.', problems, "L'avviso non è valido.")
+  if (problems.length > 0) throw new ValidationError('The notice is not valid.', problems, 'L’avviso non è valido.')
   await guarded(() =>
     runCommand(
       caller,
@@ -513,7 +513,7 @@ export async function answerDistributorNotice(caller: CommandCaller, noticeId: s
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readNotice(db, context, noticeId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, "Recording a distributor's answer")
-  if (before.status !== 'SENT') throw new ConflictError(before.status === 'DRAFT' ? 'Send the notice first: an answer comes after it left.' : `This notice is ${before.status}: it never changes; add a note.`, before.status === 'DRAFT' ? "Prima manda l'avviso: la risposta viene dopo." : 'Questo avviso non cambia più: aggiungi una nota.')
+  if (before.status !== 'SENT') throw new ConflictError(before.status === 'DRAFT' ? 'Send the notice first: an answer comes after it left.' : `This notice is ${before.status}: it never changes; add a note.`, before.status === 'DRAFT' ? 'Prima manda l’avviso: la risposta viene dopo.' : 'Questo avviso non cambia più: aggiungi una nota.')
   await guarded(() =>
     runCommand(
       caller,
@@ -566,7 +566,7 @@ export async function cancelDistributorNotice(caller: CommandCaller, noticeId: s
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readNotice(db, context, noticeId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Cancelling a notice to a distributor')
-  if (before.status !== 'DRAFT') throw new ConflictError('Only a draft is cancelled: what left stays as it was sent.', "Si annulla solo una bozza: quello che è partito resta com'è.")
+  if (before.status !== 'DRAFT') throw new ConflictError('Only a draft is cancelled: what left stays as it was sent.', 'Si annulla solo una bozza: quello che è partito resta com’è.')
   await guarded(() =>
     runCommand(
       caller,
@@ -603,7 +603,7 @@ async function systemMove(caller: CommandCaller, noticeId: string, causationId: 
       async (tools) => {
         const { tx, now, audit } = tools
         const current = await tx.distributorNotice.findUnique({ where: { id: noticeId }, select: { status: true } })
-        if (current?.status !== 'SENT') throw new ConflictError('The notice moved meanwhile.', "Intanto l'avviso è cambiato: ricarica la pagina.")
+        if (current?.status !== 'SENT') throw new ConflictError('The notice moved meanwhile.', 'Intanto l’avviso è cambiato: ricarica la pagina.')
         const updated = await tx.distributorNotice.update({ where: { id: noticeId }, data: { ...update, status: change, updatedAt: now }, select: EMIT_SELECT })
         audit({ recordType: 'DistributorNotice', recordId: noticeId, companyId: row.companyId, before: { status: 'SENT' }, after: { status: change, by: 'system' } })
         emitNotice(tools, updated, change)

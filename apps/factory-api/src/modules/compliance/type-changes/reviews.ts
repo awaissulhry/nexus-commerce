@@ -258,14 +258,14 @@ export interface AnswerUpload {
 async function uploadable(caller: CommandCaller, reviewId: string): Promise<ReviewRow> {
   const row = await decidable(caller, reviewId)
   if (!can(actorOf(officeOf(caller)), FILES_UPLOAD, { companyId: row.certificate.companyId })) throw new ForbiddenError()
-  if (row.status !== 'NOTIFIED') throw new DecisionRefusedError({ code: 'NOT_NOTIFIED', ...inWords(`The review is ${row.status}: the notified body's answer is filed once it was told, before the answer is recorded.`, "La risposta dell'organismo notificato si aggiunge dopo averlo avvisato e prima di registrarla.") })
+  if (row.status !== 'NOTIFIED') throw new DecisionRefusedError({ code: 'NOT_NOTIFIED', ...inWords(`The review is ${row.status}: the notified body's answer is filed once it was told, before the answer is recorded.`, 'La risposta dell’organismo notificato si aggiunge dopo averlo avvisato e prima di registrarla.') })
   return row
 }
 
 /** POST …/answer-file: announce the notified body's answer (a PDF) on the review. */
 export async function announceAnswer(caller: CommandCaller, reviewId: string, body: AnswerUpload, idempotencyKey?: string) {
   const row = await uploadable(caller, reviewId)
-  if (normaliseContentType(body.contentType) !== PDF) throw new ValidationError('The upload is not valid.', [{ path: 'body/contentType', ...inWords("The notified body's answer is filed as a PDF (application/pdf).", "La risposta dell'organismo notificato è un PDF.") }], 'Il caricamento non è valido.')
+  if (normaliseContentType(body.contentType) !== PDF) throw new ValidationError('The upload is not valid.', [{ path: 'body/contentType', ...inWords("The notified body's answer is filed as a PDF (application/pdf).", 'La risposta dell’organismo notificato è un PDF.') }], 'Il caricamento non è valido.')
   return requestUpload(processFiles(), caller, { companyId: row.certificate.companyId, recordType: 'TypeChangeReview', recordId: reviewId, kind: 'DOCUMENT', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256 }, idempotencyKey, { viaModule: true })
 }
 

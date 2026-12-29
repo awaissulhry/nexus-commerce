@@ -229,7 +229,7 @@ export function ruleProblems(draft: RuleDraft): Issue[] {
             : 'Pick how often: every lot, a share of the operations, the first piece or every Nth bundle.',
     })
   } else {
-    if (draft.frequency === 'FIRST_PIECE' && draft.stage !== null && draft.stage !== 'IN_LINE') problems.push({ path: 'frequency', ...inWords('The first piece is an in-line check: pick an in-line plan, or another frequency.', "Il primo capo è un controllo in linea: scegli un piano in linea, o un'altra frequenza.") })
+    if (draft.frequency === 'FIRST_PIECE' && draft.stage !== null && draft.stage !== 'IN_LINE') problems.push({ path: 'frequency', ...inWords('The first piece is an in-line check: pick an in-line plan, or another frequency.', 'Il primo capo è un controllo in linea: scegli un piano in linea, o un’altra frequenza.') })
     problems.push(...frequencyValueProblems(draft.frequency, draft.frequencyValue))
   }
   problems.push(...chipsProblems(draft.appliesTo))
@@ -253,7 +253,7 @@ export const namesItsStep = (chips: readonly Chip[], planChips: readonly Chip[])
  */
 export function firstPieceStepProblem(rule: { readonly frequency: Frequency; readonly active: boolean; readonly appliesTo: readonly Chip[]; readonly planAppliesTo: readonly Chip[] }): Issue | null {
   if (rule.frequency !== 'FIRST_PIECE' || !rule.active || namesItsStep(rule.appliesTo, rule.planAppliesTo)) return null
-  return { path: 'appliesTo', ...inWords('Say at which step the first piece is checked: add its operation. Without one, the rule stops the order at every step.', "Indica a quale passo si controlla il primo capo: aggiungi la lavorazione. Senza, la regola ferma l'ordine a ogni passo.") }
+  return { path: 'appliesTo', ...inWords('Say at which step the first piece is checked: add its operation. Without one, the rule stops the order at every step.', 'Indica a quale passo si controlla il primo capo: aggiungi la lavorazione. Senza, la regola ferma l’ordine a ogni passo.') }
 }
 
 /** A new order of the company's rules: every rule once, nothing else (paths `order/<i>`). */
@@ -263,11 +263,11 @@ export function orderProblems(ids: readonly string[], existing: readonly string[
   const seen = new Set<string>()
   ids.forEach((id, index) => {
     if (!isUuid(id) || !known.has(id)) problems.push({ path: `order/${index}`, ...inWords('Not a rule of this company.', 'Non è una regola di questa società.') })
-    else if (seen.has(id)) problems.push({ path: `order/${index}`, ...inWords('This rule is in the list twice.', "Questa regola è due volte nell'elenco.") })
+    else if (seen.has(id)) problems.push({ path: `order/${index}`, ...inWords('This rule is in the list twice.', 'Questa regola è due volte nell’elenco.') })
     seen.add(id)
   })
   const missing = existing.filter((id) => !seen.has(id))
-  if (missing.length > 0) problems.push({ path: 'order', ...inWords(`The new order leaves out ${missing.length} ${missing.length === 1 ? 'rule' : 'rules'}: send the whole list.`, `Nel nuovo ordine ${missing.length === 1 ? 'manca una regola' : `mancano ${missing.length} regole`}: manda tutto l'elenco.`) })
+  if (missing.length > 0) problems.push({ path: 'order', ...inWords(`The new order leaves out ${missing.length} ${missing.length === 1 ? 'rule' : 'rules'}: send the whole list.`, `Nel nuovo ordine ${missing.length === 1 ? 'manca una regola' : `mancano ${missing.length} regole`}: manda tutto l’elenco.`) })
   return problems
 }
 

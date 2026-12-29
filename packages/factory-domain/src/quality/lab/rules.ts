@@ -233,11 +233,11 @@ export function resultProblems(
   }
   const covers = [input.article, input.periodFrom, input.periodTo].some((value) => text(value) !== '')
   if (input.evidence === 'SUPPLIER_REPORT') {
-    if (text(input.article) === '' || text(input.article).length > LAB_LIMITS.text) problems.push({ path: 'article', ...inWords("Name the article the supplier's report covers, as on the report.", "Scrivi l'articolo che il rapporto del fornitore copre, come sul rapporto.") })
+    if (text(input.article) === '' || text(input.article).length > LAB_LIMITS.text) problems.push({ path: 'article', ...inWords("Name the article the supplier's report covers, as on the report.", 'Scrivi l’articolo che il rapporto del fornitore copre, come sul rapporto.') })
     const from = input.periodFrom ?? ''
     const to = input.periodTo ?? ''
     if (!isBusinessDate(from)) problems.push({ path: 'periodFrom', ...inWords("Expected the first day the supplier's report covers, YYYY-MM-DD.", 'Scrivi il primo giorno coperto dal rapporto del fornitore.') })
-    if (!isBusinessDate(to)) problems.push({ path: 'periodTo', ...inWords("Expected the last day the supplier's report covers, YYYY-MM-DD.", "Scrivi l'ultimo giorno coperto dal rapporto del fornitore.") })
+    if (!isBusinessDate(to)) problems.push({ path: 'periodTo', ...inWords("Expected the last day the supplier's report covers, YYYY-MM-DD.", 'Scrivi l’ultimo giorno coperto dal rapporto del fornitore.') })
     if (isBusinessDate(from) && isBusinessDate(to)) {
       if (from > to) problems.push({ path: 'periodTo', ...inWords('The period ends before it starts.', 'Il periodo finisce prima di iniziare.') })
       else if (facts.receivedDay !== null && (facts.receivedDay < from || facts.receivedDay > to)) {
@@ -245,7 +245,7 @@ export function resultProblems(
       }
     }
   } else if (covers) {
-    problems.push({ path: 'article', ...inWords('Only a supplier report names the article and the period it covers.', "Solo un rapporto del fornitore indica l'articolo e il periodo che copre.") })
+    problems.push({ path: 'article', ...inWords('Only a supplier report names the article and the period it covers.', 'Solo un rapporto del fornitore indica l’articolo e il periodo che copre.') })
   }
   return { verdict: problems.length === 0 ? verdict.verdict : null, problems }
 }
@@ -337,7 +337,7 @@ export function documentProblems(input: DocumentInput, today: BusinessDate): Iss
   const problems: Issue[] = []
   if (!(LOT_DOCUMENT_KINDS as readonly string[]).includes(input.kind)) problems.push({ path: 'kind', ...inWords(`Expected ${LOT_DOCUMENT_KINDS.join(', ')}.`, 'Scegli il tipo di documento tra quelli proposti.') })
   if (input.validTo !== undefined && input.validTo !== null) {
-    if (!isBusinessDate(input.validTo)) problems.push({ path: 'validTo', ...inWords('Expected the last day it is valid, YYYY-MM-DD.', "Scrivi l'ultimo giorno in cui è valido.") })
+    if (!isBusinessDate(input.validTo)) problems.push({ path: 'validTo', ...inWords('Expected the last day it is valid, YYYY-MM-DD.', 'Scrivi l’ultimo giorno in cui è valido.') })
     else if (input.validTo < today) problems.push({ path: 'validTo', ...inWords(`It expired on ${input.validTo}: attach a valid one.`, `È scaduto il ${input.validTo}: allega uno valido.`) })
   }
   if (text(input.note).length > LAB_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${LAB_LIMITS.note} characters.`, `Al massimo ${LAB_LIMITS.note} caratteri.`) })

@@ -110,7 +110,7 @@ export function operatorProblems(draft: OperatorDraft, whole: boolean): Issue[] 
   if (draft.validFrom !== undefined && !isBusinessDate(draft.validFrom)) problems.push({ path: 'body/validFrom', ...inWords('A day (YYYY-MM-DD).', 'Un giorno.') })
   if (draft.validTo !== undefined && draft.validTo !== null && !isBusinessDate(draft.validTo)) problems.push({ path: 'body/validTo', ...inWords('A day (YYYY-MM-DD), or none.', 'Un giorno, o niente.') })
   if (draft.validFrom && draft.validTo && isBusinessDate(draft.validFrom) && isBusinessDate(draft.validTo) && draft.validTo < draft.validFrom) {
-    problems.push({ path: 'body/validTo', ...inWords('The last day is not before the first.', "L'ultimo giorno non viene prima del primo.") })
+    problems.push({ path: 'body/validTo', ...inWords('The last day is not before the first.', 'L’ultimo giorno non viene prima del primo.') })
   }
   return problems
 }

@@ -92,6 +92,10 @@ async function decisionAt(tools: CommandTools, ncrId: string, decisionId: string
 }
 
 /** A refusal in words with its code (`refusal/<CODE>`), answered 409. */
+/** `carryOutProblem` in Italian. */
+const carryOutIt = (decision: { readonly doneAt: Date | null; readonly approvalRequired: boolean; readonly approvedAt: Date | null }): string =>
+  decision.doneAt !== null ? 'Questa decisione è già eseguita.' : decision.approvalRequired && decision.approvedAt === null ? 'Questa decisione aspetta ancora l’approvazione di un’altra persona.' : 'Questa NC è chiusa o annullata: le sue decisioni non cambiano più.'
+
 class DecisionRefusedError extends ConflictError {
   override name = 'DecisionRefusedError'
   override readonly issues: readonly Issue[]
@@ -145,7 +149,7 @@ export async function editDecision(caller: CommandCaller, ncrId: string, decisio
     const ncr = await lockNcrRow(tools, ncrId)
     assertDeciding(ncr)
     const decision = await decisionAt(tools, ncrId, decisionId, body.version)
-    if (decision.approvedAt || decision.doneAt) throw new InvalidStateError(`This decision is ${decision.doneAt ? 'carried out' : 'approved'}: what it decides no longer changes (remove it while it is neither, or decide the rest).`, `Questa decisione è ${decision.doneAt ? 'eseguita' : 'approvata'}: quello che decide non cambia più (decidi il resto con un'altra).`)
+    if (decision.approvedAt || decision.doneAt) throw new InvalidStateError(`This decision is ${decision.doneAt ? 'carried out' : 'approved'}: what it decides no longer changes (remove it while it is neither, or decide the rest).`, `Questa decisione è ${decision.doneAt ? 'eseguita' : 'approvata'}: quello che decide non cambia più (decidi il resto con un’altra).`)
     const code = await codeOf(tools, body.dispositionCodeId ?? decision.dispositionCodeId)
     if (body.dispositionCodeId && body.dispositionCodeId !== decision.dispositionCodeId && !code.active) refuse([{ path: 'dispositionCodeId', ...inWords(`${code.code} is inactive: pick an active disposition.`, `${code.code} non è attiva: scegli una destinazione attiva.`) }], 'The disposition is inactive.', 'La destinazione non è attiva.')
     const quantity = body.quantity ?? decision.quantity.toString()
@@ -196,7 +200,7 @@ export async function approveDecision(caller: CommandCaller, ncrId: string, deci
     const ncr = await lockNcrRow(tools, ncrId)
     const decision = await decisionAt(tools, ncrId, decisionId, body.version)
     const problem = approveProblem({ stage: ncr.stage as NcrStage, approvalRequired: decision.approvalRequired, approved: decision.approvedAt !== null, done: decision.doneAt !== null, decidedById: decision.decidedById, approverId: context.actorId })
-    if (problem) throw new ConflictError(problem)
+    if (problem) throw new ConflictError(problem, !decision.approvalRequired ? 'Questa decisione non ha bisogno di un’approvazione.' : decision.approvedAt !== null ? 'Questa decisione è già approvata.' : decision.decidedById === context.actorId ? 'Hai deciso tu: la approva un’altra persona.' : 'Le decisioni si approvano finché la NC è aperta o contenuta.')
     const edited = decisionEditorRefusal({ seq: decision.seq, editorIds: await editorsOf(tools, decisionId), approverId: context.actorId })
     if (edited) throw new DecisionRefusedError(edited)
     const code = await codeOf(tools, decision.dispositionCodeId)
@@ -224,8 +228,8 @@ async function namedFollowUp(tools: CommandTools, ncr: NcrRow, decision: Decisio
   const at = 'followUp/id'
   if (followUp.type === 'ReworkOrder') {
     const rework = isUuid(followUp.id) ? await tx.reworkOrder.findUnique({ where: { id: followUp.id }, select: { id: true, siteId: true, status: true, quantity: true, recordType: true, recordId: true } }) : null
-    if (!rework || rework.siteId !== ncr.siteId) refuse([{ path: at, ...inWords("Not a rework order of the NCR's site.", 'Non è un ordine di rilavorazione dello stabilimento della NC.') }], 'The rework order is not found.', "L'ordine di rilavorazione non si trova.")
-    if (rework!.status === 'CANCELLED') refuse([{ path: at, ...inWords('This rework order is cancelled.', 'Questo ordine di rilavorazione è annullato.') }], 'The rework order is cancelled.', "L'ordine di rilavorazione è annullato.")
+    if (!rework || rework.siteId !== ncr.siteId) refuse([{ path: at, ...inWords("Not a rework order of the NCR's site.", 'Non è un ordine di rilavorazione dello stabilimento della NC.') }], 'The rework order is not found.', 'L’ordine di rilavorazione non si trova.')
+    if (rework!.status === 'CANCELLED') refuse([{ path: at, ...inWords('This rework order is cancelled.', 'Questo ordine di rilavorazione è annullato.') }], 'The rework order is cancelled.', 'L’ordine di rilavorazione è annullato.')
     if (rework!.recordType !== 'Nonconformance' || rework!.recordId !== ncr.id) refuse([{ path: at, ...inWords(`This rework order was not opened for ${ncr.number}: open it from the NCR (Create rework order).`, `Questo ordine di rilavorazione non è nato da ${ncr.number}: aprilo dalla NC (Crea ordine di rilavorazione).`) }], 'Another rework order.', 'Un altro ordine di rilavorazione.')
     if (new Dec(rework!.quantity).gt(decision.quantity.toString())) refuse([{ path: at, ...inWords(`The rework sends back ${rework!.quantity}; the decision is ${withUnit(decision.quantity.toString(), ncr.uom, 'en')}.`, `La rilavorazione rimanda ${rework!.quantity}; la decisione è di ${withUnit(decision.quantity.toString(), ncr.uom, 'it')}.`) }], 'The rework is larger than the decision.', 'La rilavorazione è più grande della decisione.')
   } else if (followUp.type === 'RepairOrder') {
@@ -242,7 +246,7 @@ async function namedFollowUp(tools: CommandTools, ncr: NcrRow, decision: Decisio
     moveIds = claim!.lines.flatMap((line) => (line.moveId ? [line.moveId] : []))
   }
   const used = await tx.ncrDispositionLine.findFirst({ where: { followUpType: followUp.type, followUpId: followUp.id, id: { not: decision.id } }, select: { ncrId: true, seq: true } })
-  if (used) refuse([{ path: at, ...inWords(used.ncrId === ncr.id ? `Decision ${used.seq} of this NCR is carried out with it already.` : 'Another NCR is carried out with it already.', used.ncrId === ncr.id ? `Con questo documento è già eseguita la decisione ${used.seq} di questa NC.` : "Con questo documento è già eseguita un'altra NC.") }], 'The record is used already.', 'Il documento è già usato.')
+  if (used) refuse([{ path: at, ...inWords(used.ncrId === ncr.id ? `Decision ${used.seq} of this NCR is carried out with it already.` : 'Another NCR is carried out with it already.', used.ncrId === ncr.id ? `Con questo documento è già eseguita la decisione ${used.seq} di questa NC.` : 'Con questo documento è già eseguita un’altra NC.') }], 'The record is used already.', 'Il documento è già usato.')
   return { type: followUp.type, id: followUp.id, moveIds }
 }
 
@@ -255,7 +259,7 @@ export async function carryOut(caller: CommandCaller, ncrId: string, decisionId:
     const ncr = await lockNcrRow(tools, ncrId)
     const decision = await decisionAt(tools, ncrId, decisionId, body.version)
     const problem = carryOutProblem({ stage: ncr.stage as NcrStage, approvalRequired: decision.approvalRequired, approved: decision.approvedAt !== null, done: decision.doneAt !== null })
-    if (problem) throw new ConflictError(problem)
+    if (problem) throw new ConflictError(problem, carryOutIt(decision))
     const code = await codeOf(tools, decision.dispositionCodeId)
     const move = code.stockMoveReason as DispositionMove | null
     const followUpKind = code.followUp as DispositionFollowUp | null
@@ -370,7 +374,7 @@ export async function reworkFromDecision(caller: CommandCaller, ncrId: string, d
   const code = await caller.withClient((client) => client.dispositionCode.findUnique({ where: { id: decision.dispositionCodeId }, select: CODE_COLUMNS }))
   if (!code || code.followUp !== 'REWORK_ORDER') throw new ConflictError(`${code?.code ?? 'This disposition'} opens no rework order.`, `${code?.code ?? 'Questa destinazione'} non apre un ordine di rilavorazione.`)
   const problem = carryOutProblem({ stage: row.stage as NcrStage, approvalRequired: decision.approvalRequired, approved: decision.approvedAt !== null, done: decision.doneAt !== null })
-  if (problem) throw new ConflictError(problem)
+  if (problem) throw new ConflictError(problem, carryOutIt(decision))
   if (!row.workOrderId) refuse([{ path: 'workOrderId', ...inWords('The NCR names no work order: name it on the NCR first.', 'La NC non indica un ordine di lavoro: prima indicalo sulla NC.') }], 'No work order.', 'Nessun ordine di lavoro.')
   if (row.uom !== 'PCS' || !decision.quantity.isInteger()) refuse([{ path: 'quantity', ...inWords('A rework order sends back whole garments: the decision is in pieces.', 'Un ordine di rilavorazione rimanda capi interi: la decisione deve essere in pezzi.') }], 'Not whole garments.', 'Non sono capi interi.')
   // The cell: named, else the NCR's colourway and size on the work order, else its only cell.

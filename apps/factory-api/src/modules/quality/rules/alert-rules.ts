@@ -148,7 +148,7 @@ function problemsOrThrow(draft: AlertRuleDraft): void {
 async function assertRole(caller: CommandCaller, roleId: string | null): Promise<void> {
   if (!roleId) return
   const role = await caller.withClient((db) => db.role.findUnique({ where: { id: roleId }, select: { audience: true } }))
-  if (!role || role.audience !== 'OFFICE') throw new ValidationError('Choose an office role.', [{ path: 'body/roleId', ...inWords('An office role of this company group.', "Un ruolo dell'ufficio di questo gruppo.") }], "Scegli un ruolo dell'ufficio.")
+  if (!role || role.audience !== 'OFFICE') throw new ValidationError('Choose an office role.', [{ path: 'body/roleId', ...inWords('An office role of this company group.', 'Un ruolo dell’ufficio di questo gruppo.') }], 'Scegli un ruolo dell’ufficio.')
 }
 
 async function readRule(caller: CommandCaller, ruleId: string): Promise<RuleRow> {

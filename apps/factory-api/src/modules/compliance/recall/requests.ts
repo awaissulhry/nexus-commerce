@@ -377,7 +377,7 @@ async function checkEntry(db: Reader, context: OfficeContext, companyId: string,
   if (!entry || !can(actorOf(context), REGISTER_VIEW, { companyId: entry.companyId, partyId: entry.partyId }) || !reachesRegisterAt(actorOf(context), entry.companyId)) {
     throw new ValidationError('The register entry is not found.', [{ path: 'body/registerEntryId', ...inWords('Not a register entry you can see.', 'Non è una voce del registro che puoi vedere.') }], 'La voce del registro non si trova.')
   }
-  if (entry.companyId !== companyId) throw new ValidationError('The register entry is of another company.', [{ path: 'body/registerEntryId', ...inWords("Choose an entry of the request's company.", 'Scegli una voce della società della richiesta.') }], "La voce del registro è di un'altra società.")
+  if (entry.companyId !== companyId) throw new ValidationError('The register entry is of another company.', [{ path: 'body/registerEntryId', ...inWords("Choose an entry of the request's company.", 'Scegli una voce della società della richiesta.') }], 'La voce del registro è di un’altra società.')
   if (styleId !== null && entry.styleId !== styleId) throw new ValidationError('The register entry is about another style.', [{ path: 'body/registerEntryId', ...inWords('Choose an entry about the style the request is about.', 'Scegli una voce del modello della richiesta.') }], 'La voce del registro è di un altro modello.')
 }
 
@@ -392,7 +392,7 @@ export async function linkRequestEntry(caller: CommandCaller, requestId: string,
   // new entry is opened, and a named one checked (checkEntry), only there.
   const before = await caller.withClient((db) => readRequest(db, context, requestId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId }, "Naming an authority request's register entry")
-  if (before.status !== 'OPEN') throw new ConflictError(`Request ${before.number} is ${before.status}: it stays as it ended.`, `La richiesta ${before.number} è finita e resta com'è.`)
+  if (before.status !== 'OPEN') throw new ConflictError(`Request ${before.number} is ${before.status}: it stays as it ended.`, `La richiesta ${before.number} è finita e resta com’è.`)
   if (before.registerEntryId !== null) throw new ConflictError(`Request ${before.number} names register entry ${before.registerEntry?.reference ?? ''} already (set once).`, `La richiesta ${before.number} indica già la voce ${before.registerEntry?.reference ?? ''} (si sceglie una volta sola).`)
   if (body.registerEntryId) await caller.withClient((db) => checkEntry(db, context, before.companyId, before.styleId, body.registerEntryId!))
   else {
@@ -445,7 +445,7 @@ export async function requestEvidence(caller: CommandCaller, requestId: string, 
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readRequest(db, context, requestId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId }, "Naming an authority request's evidence")
-  if (before.status !== 'OPEN') throw new ConflictError(`Request ${before.number} is ${before.status}: it stays as it ended.`, `La richiesta ${before.number} è finita e resta com'è.`)
+  if (before.status !== 'OPEN') throw new ConflictError(`Request ${before.number} is ${before.status}: it stays as it ended.`, `La richiesta ${before.number} è finita e resta com’è.`)
   let packId = body.packId ?? null
   if (packId) await caller.withClient((db) => checkPack(db, before.companyId, packId!))
   else {

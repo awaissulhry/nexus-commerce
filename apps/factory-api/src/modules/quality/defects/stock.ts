@@ -108,7 +108,7 @@ export async function postDispositionInCommand(tools: CommandTools, input: Dispo
   }
   if (move === 'ISSUE') {
     const order = input.workOrderId && isUuid(input.workOrderId) ? await tx.workOrder.findUnique({ where: { id: input.workOrderId }, select: { id: true, siteId: true } }) : null
-    if (!order || order.siteId !== site.id) throw new ValidationError('Name the work order the goods are issued to.', [{ path: `${base}/workOrderId`, ...inWords('A work order of the site.', 'Un ordine di lavoro dello stabilimento.') }], "Indica l'ordine di lavoro a cui va la merce.")
+    if (!order || order.siteId !== site.id) throw new ValidationError('Name the work order the goods are issued to.', [{ path: `${base}/workOrderId`, ...inWords('A work order of the site.', 'Un ordine di lavoro dello stabilimento.') }], 'Indica l’ordine di lavoro a cui va la merce.')
     workOrderId = order.id
   }
 
@@ -178,7 +178,7 @@ export async function postDispositionInCommand(tools: CommandTools, input: Dispo
     // A hold blocks an issue (the database too): close or release it first, in words.
     for (const draft of keyed) {
       const held = await holdOnIssue(tx, tools.context, { lotId: draft.lotId ?? null, hideId: draft.hideId ?? null, workOrderId })
-      if (held) throw new ConflictError(held)
+      if (held) throw new ConflictError(held, 'Questa merce è bloccata: prima va tolto il blocco (Qualità › Blocchi).')
     }
   }
   if (move !== 'TRANSFER') {

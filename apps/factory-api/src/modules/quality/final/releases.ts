@@ -142,7 +142,7 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
       today: await gateDay(db, header),
     }),
   ).catch((error: unknown) => {
-    if (error instanceof Error && error.message === 'Not a cell of this work order.') throw new ValidationError('Not a cell of this work order.', [{ path: 'body/workOrderSizeId', ...inWords('Not a cell of this work order.', "Questo colore e taglia non è nell'ordine di lavoro.") }])
+    if (error instanceof Error && error.message === 'Not a cell of this work order.') throw new ValidationError('Not a cell of this work order.', [{ path: 'body/workOrderSizeId', ...inWords('Not a cell of this work order.', 'Questo colore e taglia non è nell’ordine di lavoro.') }])
     throw error
   })
   // B-W2b-254: W1's checks keep their words; a certificate refusal is recorded as CERT-COVERAGE's GateEvent, the gate adds the other requirements.

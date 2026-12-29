@@ -71,16 +71,16 @@ export interface Chosen {
 }
 
 /** The plan the lot is inspected on: the one named, else the most specific INCOMING plan with an APPROVED version that fits. */
-async function choosePlan(db: Reader, lot: LotRow, planId: string | null | undefined): Promise<Chosen | { readonly refusal: string; readonly path: string | null }> {
+async function choosePlan(db: Reader, lot: LotRow, planId: string | null | undefined): Promise<Chosen | { readonly refusal: string; readonly it: string; readonly path: string | null }> {
   const plans = await db.inspectionPlan.findMany({ where: { companyId: lot.companyId, stage: 'INCOMING' }, select: { id: true, code: true, name: true, appliesTo: true }, orderBy: { code: 'asc' } })
   const versions = plans.length ? await db.inspectionPlanVersion.findMany({ where: { planId: { in: plans.map((plan) => plan.id) }, status: 'APPROVED' }, select: { id: true, planId: true, number: true, samplingMethod: true, fixedSampleSize: true } }) : []
   const approved = new Map(versions.map((version) => [version.planId, version]))
   const facts = { MATERIAL: [lot.itemId], SUPPLIER: [lot.supplierId], CATEGORY: [lot.item.kind] }
   if (planId) {
     const plan = plans.find((entry) => entry.id === planId)
-    if (!plan) return { refusal: "Not an incoming inspection plan of the lot's company.", path: 'body/planId' }
+    if (!plan) return { refusal: "Not an incoming inspection plan of the lot's company.", it: 'Non è un piano di controllo in entrata della società del lotto.', path: 'body/planId' }
     const version = approved.get(plan.id)
-    if (!version) return { refusal: `Plan ${plan.code} has no approved version: a second person approves a version before an inspection runs on it.`, path: 'body/planId' }
+    if (!version) return { refusal: `Plan ${plan.code} has no approved version: a second person approves a version before an inspection runs on it.`, it: `Il piano ${plan.code} non ha una versione approvata: prima una seconda persona ne approva una.`, path: 'body/planId' }
     return { plan, version, because: chipsMatch(chipsOf(plan.appliesTo), facts).because }
   }
   const fits = plans.flatMap((plan) => {
@@ -88,10 +88,10 @@ async function choosePlan(db: Reader, lot: LotRow, planId: string | null | undef
     const match = chipsMatch(chipsOf(plan.appliesTo), facts)
     return version && match.matches ? [{ plan, version, because: match.because }] : []
   })
-  if (fits.length === 0) return { refusal: `No approved incoming plan applies to lot ${lot.code} (${lot.item.code}): name the plan to inspect it on.`, path: null }
+  if (fits.length === 0) return { refusal: `No approved incoming plan applies to lot ${lot.code} (${lot.item.code}): name the plan to inspect it on.`, it: `Nessun piano in entrata approvato vale per il lotto ${lot.code} (${lot.item.code}): indica tu il piano.`, path: null }
   const most = Math.max(...fits.map((fit) => fit.because.length))
   const best = fits.filter((fit) => fit.because.length === most)
-  if (best.length > 1) return { refusal: `Several incoming plans apply to lot ${lot.code} as closely (${best.map((fit) => fit.plan.code).join(', ')}): name the one to inspect it on.`, path: null }
+  if (best.length > 1) return { refusal: `Several incoming plans apply to lot ${lot.code} as closely (${best.map((fit) => fit.plan.code).join(', ')}): name the one to inspect it on.`, it: `Per il lotto ${lot.code} valgono più piani in entrata (${best.map((fit) => fit.plan.code).join(', ')}): indica quale usare.`, path: null }
   return best[0]!
 }
 
@@ -121,17 +121,17 @@ export interface SampledOf {
 export const lotSampled = (lot: LotRow): SampledOf => ({ label: `Lot ${lot.code}`, companyId: lot.companyId, styleId: null, customerIds: [] })
 
 /** The sample of the lot on the plan version: a fixed number, ISO 2859-1's from the profile that applies, or the whole lot. */
-export async function samplingOf(db: Reader, of: SampledOf, chosen: Chosen, size: Pick<Size, 'lotSize' | 'uom' | 'countable'>, profileId: string | null | undefined): Promise<Sampling | { readonly refusal: string }> {
+export async function samplingOf(db: Reader, of: SampledOf, chosen: Chosen, size: Pick<Size, 'lotSize' | 'uom' | 'countable'>, profileId: string | null | undefined): Promise<Sampling | { readonly refusal: string; readonly it: string }> {
   const whole = size.lotSize.isInteger() ? Number(size.lotSize.toFixed(0)) : null
   if (chosen.version.samplingMethod === 'FIXED') {
-    if (!whole || whole < 1) return { refusal: `${of.label} is ${withUnit(size.lotSize.toFixed(), size.uom, 'en')}: a fixed sample needs the lot counted in whole units.` }
-    if (profileId) return { refusal: `Plan ${chosen.plan.code} v${chosen.version.number} samples a fixed number of units: no AQL profile applies.` }
+    if (!whole || whole < 1) return { refusal: `${of.label} is ${withUnit(size.lotSize.toFixed(), size.uom, 'en')}: a fixed sample needs the lot counted in whole units.`, it: `${of.label} è di ${withUnit(size.lotSize.toFixed(), size.uom, 'it')}: per un campione fisso il lotto si conta in unità intere.` }
+    if (profileId) return { refusal: `Plan ${chosen.plan.code} v${chosen.version.number} samples a fixed number of units: no AQL profile applies.`, it: `Il piano ${chosen.plan.code} controlla un numero fisso di unità: qui non serve un profilo AQL.` }
     return { aqlProfileId: null, codeLetter: null, sampleSize: Math.min(chosen.version.fixedSampleSize ?? 1, whole), inspectionLevel: null, aqlMajor: null, aqlMinor: null, acceptMajor: null, acceptMinor: null, note: null, named: false, profileCode: null, words: null }
   }
-  if (!size.countable || !whole || whole < 1) return { refusal: `${of.label} is counted in ${unitShort(size.uom, 'en')}: an AQL sample needs units (hides, pieces); inspect it on a plan with a fixed sample.` }
+  if (!size.countable || !whole || whole < 1) return { refusal: `${of.label} is counted in ${unitShort(size.uom, 'en')}: an AQL sample needs units (hides, pieces); inspect it on a plan with a fixed sample.`, it: `${of.label} si conta in ${unitShort(size.uom, 'it')}: un campione AQL vuole unità (pelli, pezzi). Usa un piano con un campione fisso.` }
   const answer = await aqlPlanFor(db, { companyId: of.companyId, planVersionId: chosen.version.id, styleId: of.styleId, customerIds: [...of.customerIds], lotSize: whole, profileId: profileId ?? null, at: 'body/profileId' })
   if (!answer.plan || !answer.profile) {
-    if (profileId) return { refusal: 'The plan version samples a fixed number of units: no AQL profile applies.' }
+    if (profileId) return { refusal: 'The plan version samples a fixed number of units: no AQL profile applies.', it: 'Il piano controlla un numero fisso di unità: qui non serve un profilo AQL.' }
     return { aqlProfileId: null, codeLetter: null, sampleSize: whole, inspectionLevel: null, aqlMajor: null, aqlMinor: null, acceptMajor: null, acceptMinor: null, note: `No AQL profile applies to this ${of.styleId ? 'receipt (no style, customer or company default)' : 'lot (no company default)'}: the whole lot is inspected.`, named: false, profileCode: null, words: null }
   }
   const plan = answer.plan
@@ -216,25 +216,25 @@ async function openLot(caller: CommandCaller, body: OpenBody & { readonly lotId:
   const { lot, context } = await lotFor(caller, body.lotId, QUALITY_INCOMING_RECORD)
   if (context.audience === 'floor') await assertFloorReady(caller, lot.siteId)
   const note = body.note?.trim() || null
-  if (note && note.length > INCOMING_LIMITS.note) throw invalid([{ path: 'note', ...inWords(`At most ${INCOMING_LIMITS.note} characters.`, `Al massimo ${INCOMING_LIMITS.note} caratteri.`) }], 'The inspection is not valid.', "L'ispezione non è valida.")
+  if (note && note.length > INCOMING_LIMITS.note) throw invalid([{ path: 'note', ...inWords(`At most ${INCOMING_LIMITS.note} characters.`, `Al massimo ${INCOMING_LIMITS.note} caratteri.`) }], 'The inspection is not valid.', 'L’ispezione non è valida.')
   if (body.planId && !isUuid(body.planId)) throw invalid([{ path: 'planId', ...inWords("Not an incoming inspection plan of the lot's company.", 'Non è un piano di controllo in entrata della società del lotto.') }], 'The plan is not found.', 'Il piano non si trova.')
   const { result } = await command(caller, { name: 'quality.incoming.open', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     // One opener of a lot at a time (a person or a rule): the OPEN count read under the lock is the truth.
     await lockIncomingSubject(tx, lot.id)
     const open = await tx.incomingInspection.findFirst({ where: { lotId: lot.id, status: 'OPEN' }, select: { number: true }, orderBy: { id: 'asc' } })
-    if (open) throw new ConflictError(secondOpenWords(lot.code, open.number))
+    if (open) throw new ConflictError(secondOpenWords(lot.code, open.number), `Il lotto ${lot.code} ha già un controllo in entrata aperto, ${open.number}: prima finiscilo o annullalo.`)
     const current = (await tx.lot.findUnique({ where: { id: lot.id }, select: { qualityStatus: true } }))!
-    if (current.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${lot.code} is rejected: there is nothing left to inspect.`, `Il lotto ${lot.code} è rifiutato: non c'è più niente da controllare.`)
+    if (current.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${lot.code} is rejected: there is nothing left to inspect.`, `Il lotto ${lot.code} è rifiutato: non c’è più niente da controllare.`)
     const size = await sizeOf(tx, lot)
     if (!size) throw new InvalidStateError(`Lot ${lot.code} has nothing received to inspect.`, `Del lotto ${lot.code} non è arrivato ancora niente da controllare.`)
     const chosen = await choosePlan(tx, lot, body.planId)
     if ('refusal' in chosen) {
-      if (chosen.path) throw invalid([{ path: chosen.path, message: chosen.refusal }], chosen.refusal)
-      throw new InvalidStateError(chosen.refusal)
+      if (chosen.path) throw invalid([{ path: chosen.path, ...inWords(chosen.refusal, chosen.it) }], chosen.refusal)
+      throw new InvalidStateError(chosen.refusal, chosen.it)
     }
     const sampling = await samplingOf(tx, lotSampled(lot), chosen, size, body.profileId)
-    if ('refusal' in sampling) throw new InvalidStateError(sampling.refusal)
+    if ('refusal' in sampling) throw new InvalidStateError(sampling.refusal, sampling.it)
     const problems: Issue[] = []
     if (sampling.named) {
       const issue = reasonProblem(body.reason)

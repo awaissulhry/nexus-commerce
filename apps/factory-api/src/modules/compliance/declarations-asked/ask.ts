@@ -114,9 +114,9 @@ async function planOf(db: Reader, actor: Actor, context: OfficeContext, body: As
   if (!companyId) throw new ValidationError('Name the company that asks.', [{ path: 'body/companyId', ...inWords('Every material and supplier is for every company: name the company that asks.', 'Ogni materiale e fornitore vale per tutte le società: indica quale chiede.') }], 'Indica la società che chiede.')
   assertMayManage(actor, companyId)
   items.forEach((item) => {
-    if (item.companyId !== null && item.companyId !== companyId) issues.push({ path: 'body/materials', ...inWords(`${item.code} is another company's material.`, `${item.code} è un materiale di un'altra società.`) })
+    if (item.companyId !== null && item.companyId !== companyId) issues.push({ path: 'body/materials', ...inWords(`${item.code} is another company's material.`, `${item.code} è un materiale di un’altra società.`) })
   })
-  if (issues.length > 0) throw new ValidationError('A material is of another company.', issues, "Un materiale è di un'altra società.")
+  if (issues.length > 0) throw new ValidationError('A material is of another company.', issues, 'Un materiale è di un’altra società.')
 
   const parties = new Map<string, AskParty>()
   for (const party of partyRows) {
@@ -269,7 +269,7 @@ export async function askDeclarations(caller: CommandCaller & Pick<FastifyReques
       async (tools) => {
         const plan = await planOf(tools.tx, actor, context, body)
         if (!plan.groups.some((group) => group.outcome !== 'SKIP')) {
-          throw new InvalidStateError(`Nothing to ask: ${plan.groups.map((group) => group.why).filter(Boolean).join(' ') || 'no supplier to ask.'}`, "Non c'è niente da chiedere: le richieste sono già in corso, o manca un fornitore.")
+          throw new InvalidStateError(`Nothing to ask: ${plan.groups.map((group) => group.why).filter(Boolean).join(' ') || 'no supplier to ask.'}`, 'Non c’è niente da chiedere: le richieste sono già in corso, o manca un fornitore.')
         }
         const asker = { id: context.actorId, name: await personName(tools.tx, context.actorId) }
         const done = new Map<AskGroup, { requestId: string; number: string }>()
@@ -341,7 +341,7 @@ export async function askAgain(caller: CommandCaller & Pick<FastifyRequest, 'wit
         const channel: AskChannel = (body.channel as AskChannel | null | undefined) ?? (portal ? 'PORTAL' : 'OFFICE')
         if (channel === 'PORTAL' && !portal) throw new InvalidStateError("The supplier's portal is off: ask by e-mail (OFFICE), or switch its portal on first.", 'Il portale del fornitore è spento: chiedi per e-mail, o prima accendi il portale.')
         const newest = await newestListVersion(tools.tx)
-        if (old.kind === 'REACH_SVHC' && !newest) throw new InvalidStateError('No Candidate List version is recorded.', "Nessuna versione dell'elenco SVHC è registrata.")
+        if (old.kind === 'REACH_SVHC' && !newest) throw new InvalidStateError('No Candidate List version is recorded.', 'Nessuna versione dell’elenco SVHC è registrata.')
         const asker = { id: context.actorId, name: await personName(tools.tx, context.actorId) }
         // One still waiting is withdrawn first (a request asks again only one that was decided or withdrawn).
         if (WAITING.has(status)) {
@@ -384,7 +384,7 @@ export async function cancelRequest(caller: CommandCaller & Pick<FastifyRequest,
   const first = await caller.withClient((db) => readRequest(db, actor, requestId))
   assertMayManage(actor, first.companyId)
   const problem = cancelProblem(body.reason)
-  if (problem) throw new ValidationError('The cancellation is not valid.', [{ path: 'body/reason', message: problem }], "L'annullamento non è valido.")
+  if (problem) throw new ValidationError('The cancellation is not valid.', [{ path: 'body/reason', message: problem }], 'L’annullamento non è valido.')
   const { result } = await substancesGuarded(() =>
     runCommand(
       caller,

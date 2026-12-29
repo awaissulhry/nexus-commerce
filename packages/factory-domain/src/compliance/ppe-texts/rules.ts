@@ -142,10 +142,10 @@ export const normaliseCheckedBy = (text: string): string => text.trim()
 export function recordProblems(draft: ApprovalDraft): Issue[] {
   const problems: Issue[] = []
   const kind = draft.templateKind ?? null
-  if (!kind || !(PPE_TEXT_KINDS as readonly string[]).includes(kind)) problems.push({ path: 'body/templateKind', ...inWords('Which texts: the declaration of conformity, the user information or a label’s class warnings.', "Quali testi: la dichiarazione di conformità, la nota informativa o le avvertenze di classe di un'etichetta.") })
+  if (!kind || !(PPE_TEXT_KINDS as readonly string[]).includes(kind)) problems.push({ path: 'body/templateKind', ...inWords('Which texts: the declaration of conformity, the user information or a label’s class warnings.', 'Quali testi: la dichiarazione di conformità, la nota informativa o le avvertenze di classe di un’etichetta.') })
   const key = (draft.templateKey ?? '').trim()
   const version = draft.templateVersion ?? null
-  if (key === '' || key.length > PPE_TEXT_LIMITS.key || /[\s\p{Cc}]/u.test(key)) problems.push({ path: 'body/templateKey', ...inWords(`The template: 1 to ${PPE_TEXT_LIMITS.key} characters without spaces.`, `L'etichetta: da 1 a ${PPE_TEXT_LIMITS.key} caratteri, senza spazi.`) })
+  if (key === '' || key.length > PPE_TEXT_LIMITS.key || /[\s\p{Cc}]/u.test(key)) problems.push({ path: 'body/templateKey', ...inWords(`The template: 1 to ${PPE_TEXT_LIMITS.key} characters without spaces.`, `L’etichetta: da 1 a ${PPE_TEXT_LIMITS.key} caratteri, senza spazi.`) })
   if (version === null || !Number.isInteger(version) || version < 1 || version > PPE_TEXT_LIMITS.version) problems.push({ path: 'body/templateVersion', ...inWords(`The template’s version: a whole number from 1 to ${PPE_TEXT_LIMITS.version}.`, `La versione: un numero intero da 1 a ${PPE_TEXT_LIMITS.version}.`) })
   if (kind === 'DOC' || kind === 'USER_INFORMATION') {
     const own = GENERATOR_TEMPLATES[kind]

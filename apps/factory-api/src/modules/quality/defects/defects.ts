@@ -297,7 +297,7 @@ export async function editDefect(caller: CommandCaller, defectId: string, body: 
           throw new ValidationError('The picture is a file of this code.', [{ path: 'body/pictureFileId', ...inWords('Upload the picture to this code first (POST /files with recordType DefectCode and its id).', 'Prima carica la foto su questo codice.') }], 'La foto deve essere un file di questo codice.')
         }
         if (file.status !== 'AVAILABLE') throw new ValidationError('The picture is not uploaded yet.', [{ path: 'body/pictureFileId', ...inWords('Confirm the upload first.', 'Prima conferma il caricamento.') }], 'La foto non è ancora caricata.')
-        if (!file.contentType.startsWith('image/')) throw new ValidationError('The picture is an image.', [{ path: 'body/pictureFileId', ...inWords('A JPEG, PNG or WebP picture.', 'Una foto JPEG, PNG o WebP.') }], "Serve un'immagine.")
+        if (!file.contentType.startsWith('image/')) throw new ValidationError('The picture is an image.', [{ path: 'body/pictureFileId', ...inWords('A JPEG, PNG or WebP picture.', 'Una foto JPEG, PNG o WebP.') }], 'Serve un’immagine.')
       }
       const data: Prisma.DefectCodeUncheckedUpdateInput = { updatedAt: now }
       if (body.labelIt !== undefined) data.labelIt = body.labelIt.trim()

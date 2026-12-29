@@ -110,10 +110,10 @@ export interface SubstanceDraft {
 export function substanceProblems(draft: SubstanceDraft, at = 'body'): Issue[] {
   const issues: Issue[] = []
   if (draft.casNumber !== null && draft.casNumber !== undefined && !casOk(draft.casNumber)) {
-    issues.push({ path: `${at}/casNumber`, ...inWords(`${draft.casNumber} is not a CAS number with its check digit right (N…N-NN-R).`, `${draft.casNumber} non è un numero CAS giusto: controlla l'ultima cifra.`) })
+    issues.push({ path: `${at}/casNumber`, ...inWords(`${draft.casNumber} is not a CAS number with its check digit right (N…N-NN-R).`, `${draft.casNumber} non è un numero CAS giusto: controlla l’ultima cifra.`) })
   }
   if (draft.ecNumber !== null && draft.ecNumber !== undefined && !ecOk(draft.ecNumber)) {
-    issues.push({ path: `${at}/ecNumber`, ...inWords(`${draft.ecNumber} is not an EC number with its check digit right (NNN-NNN-R).`, `${draft.ecNumber} non è un numero CE giusto: controlla l'ultima cifra.`) })
+    issues.push({ path: `${at}/ecNumber`, ...inWords(`${draft.ecNumber} is not an EC number with its check digit right (NNN-NNN-R).`, `${draft.ecNumber} non è un numero CE giusto: controlla l’ultima cifra.`) })
   }
   if (draft.name !== undefined && !wordsOk(draft.name, SUBSTANCE_LIMITS.name)) issues.push({ path: `${at}/name`, ...inWords(`Name the substance in 1 to ${SUBSTANCE_LIMITS.name} characters on one line.`, `Scrivi il nome della sostanza, da 1 a ${SUBSTANCE_LIMITS.name} caratteri, su una riga.`) })
   if (!i18nOk(draft.nameI18n, SUBSTANCE_LIMITS.name)) issues.push({ path: `${at}/nameI18n`, ...inWords('Each language tag ("it", "en") takes the name in words on one line.', 'Per ogni lingua ("it", "en") scrivi il nome su una riga.') })
@@ -129,11 +129,11 @@ export function substanceProblems(draft: SubstanceDraft, at = 'body'): Issue[] {
   } else if (draft.lists !== undefined && (entries.length > 0) !== lists.includes('REACH_ANNEX_XVII')) {
     issues.push({
       path: `${at}/annexXviiEntries`,
-      ...inWords(entries.length > 0 ? 'Annex XVII entries go with the list REACH_ANNEX_XVII: add the list, or leave the entries out.' : 'A substance on REACH_ANNEX_XVII names the entries that restrict it ("43", "46a").', entries.length > 0 ? "Le voci dell'allegato XVII vanno con il suo elenco: aggiungi l'elenco, o togli le voci." : 'Una sostanza dell’allegato XVII indica le voci che la limitano ("43", "46a").'),
+      ...inWords(entries.length > 0 ? 'Annex XVII entries go with the list REACH_ANNEX_XVII: add the list, or leave the entries out.' : 'A substance on REACH_ANNEX_XVII names the entries that restrict it ("43", "46a").', entries.length > 0 ? 'Le voci dell’allegato XVII vanno con il suo elenco: aggiungi l’elenco, o togli le voci.' : 'Una sostanza dell’allegato XVII indica le voci che la limitano ("43", "46a").'),
     })
   }
   if (draft.lists !== undefined && draft.svhcListVersionId && !lists.includes('SVHC')) {
-    issues.push({ path: `${at}/svhcListVersionId`, ...inWords('Only a substance on the SVHC Candidate List names the list version that added it.', "Solo una sostanza dell'elenco SVHC indica la versione che l'ha aggiunta.") })
+    issues.push({ path: `${at}/svhcListVersionId`, ...inWords('Only a substance on the SVHC Candidate List names the list version that added it.', 'Solo una sostanza dell’elenco SVHC indica la versione che l’ha aggiunta.') })
   }
   return issues
 }
@@ -178,7 +178,7 @@ export function ruleProblems(draft: RuleDraft, at = 'body'): Issue[] {
   const one = draft.substanceId ? 1 : 0
   const group = draft.substanceGroup ? 1 : 0
   if (draft.substanceId !== undefined || draft.substanceGroup !== undefined) {
-    if (one + group !== 1) issues.push({ path: `${at}/substanceId`, ...inWords('A rule restricts one substance of the list or one group of it: name exactly one.', "Una regola limita una sostanza dell'elenco o un gruppo: indicane uno solo.") })
+    if (one + group !== 1) issues.push({ path: `${at}/substanceId`, ...inWords('A rule restricts one substance of the list or one group of it: name exactly one.', 'Una regola limita una sostanza dell’elenco o un gruppo: indicane uno solo.') })
     else if (draft.substanceGroup && !GROUP_CODE.test(draft.substanceGroup)) issues.push({ path: `${at}/substanceGroup`, ...inWords('A group code is capitals, digits and _ (up to 40): "AZO_AMINES", "PAH_8".', 'Un codice di gruppo è di maiuscole, cifre e _ (fino a 40): "AZO_AMINES", "PAH_8".') })
   }
   const kinds = draft.materialKinds ?? []
@@ -204,7 +204,7 @@ export function ruleProblems(draft: RuleDraft, at = 'body'): Issue[] {
     }
   }
   if (draft.legalReference !== undefined && !wordsOk(draft.legalReference, SUBSTANCE_LIMITS.legalReference)) {
-    issues.push({ path: `${at}/legalReference`, ...inWords(`Name the law or list the rule carries out in 1 to ${SUBSTANCE_LIMITS.legalReference} characters ("REACH Annex XVII entry 43").`, `Scrivi la legge o l'elenco su cui si basa, da 1 a ${SUBSTANCE_LIMITS.legalReference} caratteri.`) })
+    issues.push({ path: `${at}/legalReference`, ...inWords(`Name the law or list the rule carries out in 1 to ${SUBSTANCE_LIMITS.legalReference} characters ("REACH Annex XVII entry 43").`, `Scrivi la legge o l’elenco su cui si basa, da 1 a ${SUBSTANCE_LIMITS.legalReference} caratteri.`) })
   }
   if (!httpsOk(draft.legalUrl)) issues.push({ path: `${at}/legalUrl`, ...inWords('A link to the law is an https address (up to 2000 characters).', 'Il link alla legge è un indirizzo https (fino a 2000 caratteri).') })
   if (!wordsOk(draft.note, SUBSTANCE_LIMITS.note, true)) issues.push({ path: `${at}/note`, ...inWords(`A note takes up to ${SUBSTANCE_LIMITS.note} characters.`, `Una nota ha al massimo ${SUBSTANCE_LIMITS.note} caratteri.`) })

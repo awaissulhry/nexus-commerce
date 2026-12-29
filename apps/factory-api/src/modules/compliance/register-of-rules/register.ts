@@ -259,7 +259,7 @@ export async function deleteEntry(caller: CommandCaller, standardId: string, ver
           await tx.$queryRaw`SELECT id FROM "RegulationOrStandard" WHERE id = ${standardId}::uuid FOR UPDATE`
           const row = await tx.regulationOrStandard.findUnique({ where: { id: standardId }, select: ENTRY_SELECT })
           if (!row) throw new NotFoundError('There is no such entry in the register.', 'Questa voce non è nel registro.')
-          if (row.version !== version) throw new ConflictError(`This entry changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`, "Questa voce è cambiata da quando l'hai letta: ricarica la pagina.")
+          if (row.version !== version) throw new ConflictError(`This entry changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`, 'Questa voce è cambiata da quando l’hai letta: ricarica la pagina.')
           const label = standardLabel(row.code, row.edition)
           const certificates = (await tx.certificate.findMany({ select: CERTIFICATE_REF })).filter((certificate) => namesEntry(certificate.standard, row))
           if (certificates.length > 0) throw new ConflictError(`${label} is cited by certificate ${certificates[0]!.number}${certificates.length > 1 ? ` and ${certificates.length - 1} more` : ''}: it stays in the register (mark it superseded or withdrawn instead).`, `${label} è usata dal certificato ${certificates[0]!.number}${certificates.length > 1 ? ` e da altri ${certificates.length - 1}` : ''}: resta nel registro (segnala come sostituita o ritirata).`)
@@ -267,7 +267,7 @@ export async function deleteEntry(caller: CommandCaller, standardId: string, ver
             (await tx.standardChange.count({ where: { OR: [{ standardId }, { newStandardId: standardId }] } })) +
             (await tx.complianceRequirement.count({ where: { regulationId: standardId } })) +
             (await tx.regulationOrStandard.count({ where: { supersededById: standardId } }))
-          if (named > 0) throw new ConflictError(`${label} is named by a change of the watch, a requirement or another entry: it stays in the register (mark it superseded or withdrawn instead).`, `${label} è usata da una novità, da un requisito o da un'altra voce: resta nel registro (segnala come sostituita o ritirata).`)
+          if (named > 0) throw new ConflictError(`${label} is named by a change of the watch, a requirement or another entry: it stays in the register (mark it superseded or withdrawn instead).`, `${label} è usata da una novità, da un requisito o da un’altra voce: resta nel registro (segnala come sostituita o ritirata).`)
           await tx.regulationOrStandard.delete({ where: { id: standardId } })
           audit({ recordType: 'RegulationOrStandard', recordId: standardId, companyId: null, before: auditOf(row) })
           emit({ type: 'compliance_rules.standard_changed', subject: standardId, companyId: null, payload: { standardId, code: row.code, edition: row.edition, status: row.status as RegulationStatus, change: 'DELETED' } })

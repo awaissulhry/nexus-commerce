@@ -48,7 +48,7 @@ const shareProblem = (value: string): string | null => {
 export function gradeDraftProblems(draft: GradeDraft, creating: boolean): Issue[] {
   const problems: Issue[] = []
   if (creating && (draft.code === undefined || !GRADE_CODE.test(draft.code))) problems.push({ path: 'code', ...inWords('A grade is 1 to 10 upper-case letters, digits, hyphens and underscores (A, B, 1-ST).', 'Una classe è di 1-10 maiuscole, cifre, trattini e trattini bassi (A, B, 1-ST).') })
-  if (!creating && draft.code !== undefined) problems.push({ path: 'code', ...inWords('A grade\'s code never changes (hides copy it): retire it and add another.', "Il codice di una classe non cambia mai (è scritto sulle pelli): ritirala e aggiungine un'altra.") })
+  if (!creating && draft.code !== undefined) problems.push({ path: 'code', ...inWords('A grade\'s code never changes (hides copy it): retire it and add another.', 'Il codice di una classe non cambia mai (è scritto sulle pelli): ritirala e aggiungine un’altra.') })
   problems.push(...wordsProblems(draft, 'grade'))
   if (creating) {
     if (draft.labelIt === undefined) problems.push({ path: 'labelIt', ...inWords('Name the grade in Italian.', 'Scrivi il nome della classe in italiano.') })

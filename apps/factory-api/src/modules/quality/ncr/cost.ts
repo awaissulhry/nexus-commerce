@@ -58,7 +58,7 @@ async function lockForCost(tools: CommandTools, ncrId: string): Promise<NcrRow> 
   const locked = await lockNcr(tools.tx, ncrId)
   if (!locked) throw new NotFoundError('NCR not found.', 'NC non trovata.')
   const held = costHeld(locked.stage)
-  if (held) throw new InvalidStateError(held)
+  if (held) throw new InvalidStateError(held, 'Questa NC è chiusa o annullata: il suo costo non cambia più.')
   return (await readNcr(tools.tx, ncrId))!
 }
 
@@ -199,7 +199,7 @@ export interface CostLineBody {
 export async function addCostLine(caller: CommandCaller, ncrId: string, body: CostLineBody, idempotencyKey?: string) {
   const { context, row } = await costNcr(caller, ncrId, QUALITY_NCR_MANAGE)
   const held = costHeld(row.stage)
-  if (held) throw new InvalidStateError(held)
+  if (held) throw new InvalidStateError(held, 'Questa NC è chiusa o annullata: il suo costo non cambia più.')
   const { result } = await command(caller, { name: 'quality.addNcrCostLine', idempotencyKey, input: { ncrId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const ncr = await lockForCost(tools, ncrId)
@@ -233,7 +233,7 @@ async function typedLineAt(tools: CommandTools, ncrId: string, lineId: string, e
 export async function editCostLine(caller: CommandCaller, ncrId: string, lineId: string, body: CostLineBody & { readonly version: number }, idempotencyKey?: string) {
   const { context, row } = await costNcr(caller, ncrId, QUALITY_NCR_MANAGE)
   const held = costHeld(row.stage)
-  if (held) throw new InvalidStateError(held)
+  if (held) throw new InvalidStateError(held, 'Questa NC è chiusa o annullata: il suo costo non cambia più.')
   const { result } = await command(caller, { name: 'quality.editNcrCostLine', idempotencyKey, input: { ncrId, lineId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const ncr = await lockForCost(tools, ncrId)
@@ -270,7 +270,7 @@ export async function editCostLine(caller: CommandCaller, ncrId: string, lineId:
 export async function removeCostLine(caller: CommandCaller, ncrId: string, lineId: string, query: { readonly version: number }, idempotencyKey?: string) {
   const { context, row } = await costNcr(caller, ncrId, QUALITY_NCR_MANAGE)
   const held = costHeld(row.stage)
-  if (held) throw new InvalidStateError(held)
+  if (held) throw new InvalidStateError(held, 'Questa NC è chiusa o annullata: il suo costo non cambia più.')
   const { result } = await command(caller, { name: 'quality.removeNcrCostLine', idempotencyKey, input: { ncrId, lineId, ...query } }, async (tools) => {
     const ncr = await lockForCost(tools, ncrId)
     const line = await typedLineAt(tools, ncrId, lineId, query.version)
@@ -286,7 +286,7 @@ export async function removeCostLine(caller: CommandCaller, ncrId: string, lineI
 export async function computeCost(caller: CommandCaller, ncrId: string, idempotencyKey?: string) {
   const { context, row } = await costNcr(caller, ncrId, QUALITY_NCR_MANAGE)
   const held = costHeld(row.stage)
-  if (held) throw new InvalidStateError(held)
+  if (held) throw new InvalidStateError(held, 'Questa NC è chiusa o annullata: il suo costo non cambia più.')
   // Up to date already: the sheet as it stands, no command (a command writes and audits something).
   const before = await caller.withClient(async (client) => sheetOf(client, row, context))
   if (before.computed.upToDate) return { sheet: before, added: 0, changed: 0, removed: 0 }

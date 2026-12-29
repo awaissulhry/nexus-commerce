@@ -70,7 +70,14 @@ const HELD_WORDS: Readonly<Partial<Record<HeldCode, (number: string) => string>>
   ANSWER_SENT: (number) => `Complaint ${number} is answered: its letter changes once it goes back to investigating.`,
   NO_ANSWER: (number) => `Complaint ${number}'s letter has no words yet: write it first.`,
 }
-const heldError = (code: HeldCode, number: string) => held(code, HELD_WORDS[code]?.(number) ?? `Complaint ${number} cannot do this now.`)
+const HELD_WORDS_IT: typeof HELD_WORDS = {
+  CLOSED: (number) => `Il reclamo ${number} è chiuso e non cambia più.`,
+  NOT_TRIAGED: (number) => `Il reclamo ${number} è nuovo: prima smistalo.`,
+  ANSWER_SENT: (number) => `Il reclamo ${number} ha già la sua risposta: per cambiare la lettera riportalo in indagine.`,
+  NO_ANSWER: (number) => `La lettera del reclamo ${number} è ancora vuota: prima scrivila.`,
+}
+const heldError = (code: HeldCode, number: string) =>
+  held(code, HELD_WORDS[code]?.(number) ?? `Complaint ${number} cannot do this now.`, HELD_WORDS_IT[code]?.(number) ?? `Con il reclamo ${number} ora non si può.`)
 
 const blank = (value: string | null | undefined): string | null => {
   if (value === null || value === undefined) return null

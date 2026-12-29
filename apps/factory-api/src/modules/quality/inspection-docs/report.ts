@@ -55,7 +55,7 @@ export async function signedInspection(caller: CommandCaller, inspectionId: stri
   officeOf(caller)
   const found = await inspectionFor(caller, inspectionId, QUALITY_INSPECTIONS_VIEW)
   if (found.inspection.status !== 'PASSED' && found.inspection.status !== 'FAILED') {
-    throw new ConflictError(`This inspection is ${found.inspection.status}: a report is made of a signed result (passed or failed).`, "Il rapporto si fa solo su un'ispezione firmata (superata o non superata).")
+    throw new ConflictError(`This inspection is ${found.inspection.status}: a report is made of a signed result (passed or failed).`, 'Il rapporto si fa solo su un’ispezione firmata (superata o non superata).')
   }
   return found
 }

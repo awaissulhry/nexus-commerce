@@ -127,7 +127,7 @@ async function whereOf(caller: CommandCaller, context: Checker, body: OpenBody):
     const problems = placeProblems(body.kind, place)
     if (problems.length > 0) throw invalid('Say what the check is about.', 'Indica che cosa si controlla.', problems)
     const owner = workOrder ?? line!
-    if (workOrder && line && line.siteId !== workOrder.siteId) throw invalid('The line is of another site than the work order.', "La linea è di un altro stabilimento rispetto all'ordine di lavoro.", [{ path: 'lineId', ...inWords('The line is of another site than the work order.', "La linea è di un altro stabilimento rispetto all'ordine di lavoro.") }])
+    if (workOrder && line && line.siteId !== workOrder.siteId) throw invalid('The line is of another site than the work order.', 'La linea è di un altro stabilimento rispetto all’ordine di lavoro.', [{ path: 'lineId', ...inWords('The line is of another site than the work order.', 'La linea è di un altro stabilimento rispetto all’ordine di lavoro.') }])
     // B-PR-06 (the brand wall): another customer's work order (or its bundle) is as an unknown one.
     const reach = workOrder ? await workOrderReachFor(db, workOrder.id) : null
     if (workOrder && (mayOn(context, QUALITY_INPROCESS_VIEW, workOrder) || mayOn(context, QUALITY_INPROCESS_RECORD, workOrder)) && !(mayOnWork(context, QUALITY_INPROCESS_VIEW, workOrder, reach) || mayOnWork(context, QUALITY_INPROCESS_RECORD, workOrder, reach))) {
@@ -170,7 +170,7 @@ async function planVersionFor(db: Reader, body: OpenBody, where: Where): Promise
     const version = await db.inspectionPlanVersion.findUnique({ where: { id: body.planVersionId }, select: { status: true, plan: { select: { companyId: true, stage: true, code: true } } } })
     if (!version || version.plan.companyId !== where.companyId) throw invalid('Not a plan version of this company.', 'Non è una versione di un piano di questa società.', [{ path: 'planVersionId', ...inWords('Not a plan version of this company.', 'Non è una versione di un piano di questa società.') }])
     if (version.status !== 'APPROVED') throw invalid(`This version of ${version.plan.code} is not in force: a check runs on the APPROVED version.`, `Questa versione di ${version.plan.code} non è in vigore: si controlla con la versione approvata.`, [{ path: 'planVersionId', ...inWords('Not the version in force.', 'Non è la versione in vigore.') }])
-    if (version.plan.stage !== stage) throw invalid(`${version.plan.code} is a plan of another stage.`, `${version.plan.code} è un piano di un'altra fase.`, [{ path: 'planVersionId', ...inWords(`A ${body.kind.toLowerCase().replace(/_/g, ' ')} check runs on a plan of stage ${stage}.`, 'Questo controllo usa un piano della sua fase.') }])
+    if (version.plan.stage !== stage) throw invalid(`${version.plan.code} is a plan of another stage.`, `${version.plan.code} è un piano di un’altra fase.`, [{ path: 'planVersionId', ...inWords(`A ${body.kind.toLowerCase().replace(/_/g, ' ')} check runs on a plan of stage ${stage}.`, 'Questo controllo usa un piano della sua fase.') }])
     return body.planVersionId
   }
   const plans = await db.inspectionPlan.findMany({ where: { companyId: where.companyId, stage }, select: { id: true, code: true, appliesTo: true, versions: { where: { status: 'APPROVED' }, select: { id: true } } } })
@@ -259,7 +259,7 @@ export async function openCheck(caller: CommandCaller, body: OpenBody, idempoten
   await assertNamedFor(caller, context, where.workOrder?.id)
   if (where.workOrder) {
     const allowed: readonly string[] = body.kind === 'FIRST_PIECE' ? STARTABLE : RUNNING
-    if (!allowed.includes(where.workOrder.status)) refuse({ code: 'WORK_ORDER_NOT_RUNNING', ...inWords(`Work order ${where.workOrder.number} is ${where.workOrder.status.toLowerCase().replace(/_/g, ' ')}: ${body.kind === 'FIRST_PIECE' ? 'a first piece is asked while it is released or in progress' : 'its work is checked while it is released, in progress or on hold'}.`, `L'ordine di lavoro ${where.workOrder.number} non è in lavorazione: ${body.kind === 'FIRST_PIECE' ? 'il primo capo si chiede quando è rilasciato o in corso' : 'si controlla quando è rilasciato, in corso o fermo'}.`), fix: 'Check a work order the line is running.' })
+    if (!allowed.includes(where.workOrder.status)) refuse({ code: 'WORK_ORDER_NOT_RUNNING', ...inWords(`Work order ${where.workOrder.number} is ${where.workOrder.status.toLowerCase().replace(/_/g, ' ')}: ${body.kind === 'FIRST_PIECE' ? 'a first piece is asked while it is released or in progress' : 'its work is checked while it is released, in progress or on hold'}.`, `L’ordine di lavoro ${where.workOrder.number} non è in lavorazione: ${body.kind === 'FIRST_PIECE' ? 'il primo capo si chiede quando è rilasciato o in corso' : 'si controlla quando è rilasciato, in corso o fermo'}.`), fix: 'Check a work order the line is running.' })
   }
   if (body.decision) await caller.withClient((db) => assertFinding(db, body.kind, findingOf(body.decision!), 'body/decision'))
   if (context.audience === 'floor') await assertFloorReady(caller, where.siteId)
@@ -378,7 +378,7 @@ export async function saveResults(caller: CommandCaller, checkId: string, body: 
   const context = checkerOf(caller)
   const row = await checkFor(caller, context, checkId)
   assertOpen(row)
-  if (!row.planVersionId) refuse({ code: 'NO_PLAN', ...inWords('This check runs on no plan: it has no checklist to answer.', "Questo controllo non ha un piano: non c'è una lista a cui rispondere."), fix: 'Record what you found when you decide it.' })
+  if (!row.planVersionId) refuse({ code: 'NO_PLAN', ...inWords('This check runs on no plan: it has no checklist to answer.', 'Questo controllo non ha un piano: non c’è una lista a cui rispondere.'), fix: 'Record what you found when you decide it.' })
   const checks = await caller.withClient((db) => readChecks(db, [row.planVersionId!]))
   const problems = resultProblems(body.results, checks.map((check) => { const content = contentOfCheck(check); return { code: content.code, type: content.type, nominal: content.nominal, tolerance: content.tolerance, choices: content.choices } }))
   if (problems.length > 0) throw invalid('The results are not valid.', 'I risultati non sono validi.', problems)

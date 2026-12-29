@@ -136,7 +136,7 @@ export const frozenWords = (stage: NcrStage): string | null => (stage === 'CLOSE
 /** Refused before the command when the NCR never changes any more. */
 export function assertOpen(row: Pick<NcrRow, 'stage'>): void {
   const frozen = frozenWords(row.stage as NcrStage)
-  if (frozen) throw new InvalidStateError(frozen)
+  if (frozen) throw new InvalidStateError(frozen, 'Questa NC è chiusa o annullata e non cambia più.')
 }
 
 /**
@@ -148,7 +148,7 @@ export async function lockNcrRow(tools: CommandTools, ncrId: string, expectedVer
   const [locked] = await tx.$queryRaw<{ version: number; stage: NcrStage }[]>`SELECT "version", "stage"::text AS "stage" FROM "Nonconformance" WHERE "id" = ${ncrId}::uuid FOR UPDATE`
   if (!locked) throw new NotFoundError('NCR not found.', 'NC non trovata.')
   const frozen = frozenWords(locked.stage)
-  if (frozen) throw new InvalidStateError(frozen)
+  if (frozen) throw new InvalidStateError(frozen, 'Questa NC è chiusa o annullata e non cambia più.')
   if (expectedVersion !== undefined && locked.version !== expectedVersion) throw new StaleVersionError('Nonconformance', ncrId, locked.version, expectedVersion)
   return tx.nonconformance.update({ where: { id: ncrId }, data: { version: { increment: 1 }, updatedAt: now }, select: NCR_COLUMNS })
 }
@@ -274,7 +274,7 @@ async function resolveReferences(tx: Reader, site: { readonly id: string; readon
   // B-W2b-113: an active cause code of the list (quality.causes; the database keeps the same rule).
   if (values.causeCodeId && changed('causeCodeId')) {
     const cause = isUuid(values.causeCodeId) ? await tx.causeCode.findUnique({ where: { id: values.causeCodeId }, select: { active: true } }) : null
-    if (!cause || !cause.active) problems.push({ path: 'causeCodeId', ...inWords('Pick an active cause of the list (Quality settings › Causes).', "Scegli una causa attiva dell'elenco (Impostazioni qualità › Cause).") })
+    if (!cause || !cause.active) problems.push({ path: 'causeCodeId', ...inWords('Pick an active cause of the list (Quality settings › Causes).', 'Scegli una causa attiva dell’elenco (Impostazioni qualità › Cause).') })
   }
   if (values.defectCodeId && changed('defectCodeId')) {
     const defect = isUuid(values.defectCodeId) ? await tx.defectCode.findUnique({ where: { id: values.defectCodeId }, select: { parentId: true, active: true, severity: true } }) : null
@@ -284,7 +284,7 @@ async function resolveReferences(tx: Reader, site: { readonly id: string; readon
   if (values.workOrderId && (changed('workOrderId') || changed('styleId'))) {
     const order = isUuid(values.workOrderId) ? await tx.workOrder.findUnique({ where: { id: values.workOrderId }, select: { siteId: true, styleId: true } }) : null
     if (!order || order.siteId !== site.id) problems.push({ path: 'workOrderId', ...inWords("Not a work order of the NCR's site.", 'Non è un ordine di lavoro dello stabilimento della NC.') })
-    else if (styleId && styleId !== order.styleId) problems.push({ path: 'styleId', ...inWords('The work order makes another style.', "L'ordine di lavoro è di un altro modello.") })
+    else if (styleId && styleId !== order.styleId) problems.push({ path: 'styleId', ...inWords('The work order makes another style.', 'L’ordine di lavoro è di un altro modello.') })
     else styleId ??= order.styleId
   }
   if (styleId && (changed('styleId') || changed('workOrderId'))) {
@@ -309,13 +309,13 @@ async function resolveReferences(tx: Reader, site: { readonly id: string; readon
     const party = isUuid(values.supplierId) ? await tx.party.findUnique({ where: { id: values.supplierId }, select: { companyId: true } }) : null
     if (!party || (party.companyId !== null && party.companyId !== site.companyId)) problems.push({ path: 'supplierId', ...inWords("Not a supplier of the site's company.", 'Non è un fornitore della società dello stabilimento.') })
   }
-  if (values.foundById && values.foundByWorkerId) problems.push({ path: 'foundByWorkerId', ...inWords('Found by one person: an office user or a worker.', "Trovato da una persona sola: dell'ufficio o del reparto.") })
+  if (values.foundById && values.foundByWorkerId) problems.push({ path: 'foundByWorkerId', ...inWords('Found by one person: an office user or a worker.', 'Trovato da una persona sola: dell’ufficio o del reparto.') })
   for (const field of ['foundById', 'ownerId'] as const) {
     const userId = values[field]
     // The caller themself (found it, follows it up) is a person of the office already.
     if (!userId || !changed(field) || userId === self) continue
     const user = isUuid(userId) ? await tx.user.findUnique({ where: { id: userId }, select: { status: true } }) : null
-    if (!user || user.status !== 'ACTIVE') problems.push({ path: field, ...inWords('An active person of the office.', "Una persona attiva dell'ufficio.") })
+    if (!user || user.status !== 'ACTIVE') problems.push({ path: field, ...inWords('An active person of the office.', 'Una persona attiva dell’ufficio.') })
   }
   if (values.foundByWorkerId && changed('foundByWorkerId')) {
     const worker = isUuid(values.foundByWorkerId) ? await tx.worker.findUnique({ where: { id: values.foundByWorkerId }, select: { siteId: true } }) : null

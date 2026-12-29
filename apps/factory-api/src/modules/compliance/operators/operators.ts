@@ -213,7 +213,7 @@ async function refuseOverlap(tools: CommandTools, candidate: OperatorRow, where:
 }
 
 function check(problems: ReturnType<typeof operatorProblems>): void {
-  if (problems.length > 0) throw new ValidationError('The economic operator is not valid.', problems, "L'operatore economico non è valido.")
+  if (problems.length > 0) throw new ValidationError('The economic operator is not valid.', problems, 'L’operatore economico non è valido.')
 }
 
 export interface CreateBody {
@@ -245,7 +245,7 @@ export async function createOperator(caller: CommandCaller, body: CreateBody, ke
     if (body.brandPartyId) {
       const brand = await db.party.findUnique({ where: { id: body.brandPartyId }, select: { code: true, legalName: true, tradeName: true, roles: true } })
       if (!brand) throw new NotFoundError('There is no such brand.', 'Questo marchio non esiste.')
-      if (!brand.roles.includes('BRAND')) throw new ValidationError('The economic operator is not valid.', [{ path: 'body/brandPartyId', ...inWords(`${partyName(brand)} is not a brand (give the party the BRAND role first).`, `${partyName(brand)} non è un marchio: prima dagli il ruolo di marchio.`) }], "L'operatore economico non è valido.")
+      if (!brand.roles.includes('BRAND')) throw new ValidationError('The economic operator is not valid.', [{ path: 'body/brandPartyId', ...inWords(`${partyName(brand)} is not a brand (give the party the BRAND role first).`, `${partyName(brand)} non è un marchio: prima dagli il ruolo di marchio.`) }], 'L’operatore economico non è valido.')
       return { companyId: body.companyId ?? null, where: `Brand ${partyName(brand)}` }
     }
     return { companyId: body.companyId ?? null, where: body.companyId ? 'The company' : 'Every style' }
@@ -258,7 +258,7 @@ export async function createOperator(caller: CommandCaller, body: CreateBody, ke
       async (tools) => {
         const { tx, now, audit } = tools
         if (body.marketCode && !(await tx.marketProfile.findFirst({ where: { code: body.marketCode }, select: { id: true } }))) {
-          throw new ValidationError('The economic operator is not valid.', [{ path: 'body/marketCode', ...inWords(`There is no market ${body.marketCode} (add it under Markets first).`, `Il mercato ${body.marketCode} non esiste: prima aggiungilo in Mercati.`) }], "L'operatore economico non è valido.")
+          throw new ValidationError('The economic operator is not valid.', [{ path: 'body/marketCode', ...inWords(`There is no market ${body.marketCode} (add it under Markets first).`, `Il mercato ${body.marketCode} non esiste: prima aggiungilo in Mercati.`) }], 'L’operatore economico non è valido.')
         }
         if (body.partyId && !(await tx.party.findUnique({ where: { id: body.partyId }, select: { id: true } }))) throw new NotFoundError('There is no such party.', 'Questo contatto non esiste.')
         if (scope.companyId && !(await tx.company.findUnique({ where: { id: scope.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'Società non trovata.')

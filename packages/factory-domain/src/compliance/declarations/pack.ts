@@ -93,7 +93,7 @@ export interface PackProblem {
 export function packRefusals(facts: PackFacts, blockers: readonly string[]): PackProblem[] {
   const out: PackProblem[] = []
   if (facts.shipment.status === 'CANCELLED') out.push({ code: 'CANCELLED', ...inWords(`Shipment ${facts.shipment.number} is cancelled.`, `La spedizione ${facts.shipment.number} è annullata.`) })
-  if (facts.styles.length === 0) out.push({ code: 'NO_PPE', ...inWords(`Shipment ${facts.shipment.number} carries no PPE garment: there is nothing to declare.`, `La spedizione ${facts.shipment.number} non ha capi DPI: non c'è niente da dichiarare.`) })
+  if (facts.styles.length === 0) out.push({ code: 'NO_PPE', ...inWords(`Shipment ${facts.shipment.number} carries no PPE garment: there is nothing to declare.`, `La spedizione ${facts.shipment.number} non ha capi DPI: non c’è niente da dichiarare.`) })
   for (const blocker of blockers) out.push({ code: 'DOCUMENT_MISSING', message: blocker })
   return out
 }

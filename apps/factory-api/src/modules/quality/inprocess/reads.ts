@@ -73,7 +73,7 @@ export async function listChecks(caller: CommandCaller, query: ListQuery, file?:
   const context = checkerOf(caller)
   const siteId = context.audience === 'floor' ? context.siteId : query.siteId
   const limit = file?.limit ?? LIMITS.list
-  if (!file && !siteId && !query.lineId && !query.workOrderId) throw new ValidationError('Name the site, the line or the work order.', [{ path: 'querystring/siteId', ...inWords('Name the site, the line or the work order.', "Indica lo stabilimento, la linea o l'ordine di lavoro.") }])
+  if (!file && !siteId && !query.lineId && !query.workOrderId) throw new ValidationError('Name the site, the line or the work order.', [{ path: 'querystring/siteId', ...inWords('Name the site, the line or the work order.', 'Indica lo stabilimento, la linea o l’ordine di lavoro.') }])
   const read = await caller.withClient(async (db) => {
     let range: { start: Date; end: Date } | null = null
     if (query.date) {
@@ -275,7 +275,7 @@ export async function chargesRead(caller: CommandCaller, query: { readonly siteI
       siteId = order.siteId
       companyId = order.companyId
     }
-    if (!siteId) throw new ValidationError('Name the site, the line or the work order.', [{ path: 'querystring/siteId', ...inWords('Name the site, the line or the work order.', "Indica lo stabilimento, la linea o l'ordine di lavoro.") }])
+    if (!siteId) throw new ValidationError('Name the site, the line or the work order.', [{ path: 'querystring/siteId', ...inWords('Name the site, the line or the work order.', 'Indica lo stabilimento, la linea o l’ordine di lavoro.') }])
     const site = await db.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true, timezone: true } })
     if (!site) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
     assertOn(context, QUALITY_INPROCESS_VIEW, QUALITY_INPROCESS_VIEW, { companyId: companyId ?? site.companyId, siteId: site.id }, 'Site')

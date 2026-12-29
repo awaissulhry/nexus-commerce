@@ -121,7 +121,7 @@ export async function rejectLot(caller: CommandCaller, lotId: string, body: { re
   const { result } = await command(caller, { name: 'quality.lots.reject', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
     const refusal = rejectProblem(factsOf(current))
-    if (refusal) throw new InvalidStateError(refusal)
+    if (refusal) throw new InvalidStateError(refusal, current.qualityStatus === 'REJECTED' ? `Il lotto ${current.code} è già rifiutato.` : `Il lotto ${current.code} è rilasciato: prima bloccalo, con il motivo, poi rifiutalo.`)
     await tools.tx.lot.update({ where: { id: current.id }, data: { qualityStatus: 'REJECTED', qualityNote: reason, qualityDecidedAt: tools.now, qualityDecidedById: context.actorId }, select: { id: true } })
     tools.audit({ recordType: 'Lot', recordId: current.id, companyId: current.companyId, siteId: current.siteId, reason, before: { qualityStatus: current.qualityStatus, qualityNote: current.qualityNote }, after: { qualityStatus: 'REJECTED', qualityNote: reason } })
     tools.emit({ type: 'lot.rejected', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { lotId: current.id, code: current.code, itemId: current.itemId, from: current.qualityStatus as 'QUARANTINE' | 'BLOCKED' } })
@@ -140,7 +140,7 @@ export async function blockLot(caller: CommandCaller, lotId: string, body: { rea
   const { result } = await command(caller, { name: 'quality.lots.block', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
     const refusal = blockProblem(factsOf(current))
-    if (refusal) throw new InvalidStateError(refusal)
+    if (refusal) throw new InvalidStateError(refusal, current.qualityStatus === 'BLOCKED' ? `Il lotto ${current.code} è già bloccato.` : current.qualityStatus === 'REJECTED' ? `Il lotto ${current.code} è rifiutato, e non cambia più.` : `Il lotto ${current.code} è in quarantena, quindi non si usa già: rifiutalo, o rilascialo quando i controlli sono a posto.`)
     // Where the lot lies, locked: an issue in flight lands before the trace, a later one is refused by the trigger.
     await lockLotStock(tools.tx, context.tenantId, current)
     const trace = await workOrdersOf(tools.tx, current.id)
@@ -173,7 +173,7 @@ export async function clearHold(caller: CommandCaller, lotId: string, body: { re
     const current = (await readLot(tools.tx, lot.id))!
     const facts = factsOf(current)
     const refusal = clearHoldProblem(facts, context.actorId)
-    if (refusal) throw new InvalidStateError(refusal)
+    if (refusal) throw new InvalidStateError(refusal, facts.qualityStatus !== 'QUARANTINE' || facts.holdNote === null ? `Il lotto ${current.code} non ha un fermo messo all’arrivo.` : 'Hai ricevuto e fermato tu questo lotto: lo controlla e lo libera un’altra persona della qualità.')
     await tools.tx.lot.update({ where: { id: current.id }, data: { qualityNote: null }, select: { id: true } })
     tools.audit({ recordType: 'Lot', recordId: current.id, companyId: current.companyId, siteId: current.siteId, reason, before: { hold: facts.holdNote }, after: { hold: null } })
     tools.emit({ type: 'lot.hold_cleared', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { lotId: current.id, code: current.code } })

@@ -265,14 +265,14 @@ export async function requestPack(caller: CommandCaller, fileId: string, body: R
       if (!shipment || shipment.companyId !== file.companyId) throw new ValidationError('The shipment is not one of this company.', [{ path: 'body/scope/shipmentId', ...inWords('Choose a shipment of this company.', 'Scegli una spedizione di questa società.') }], 'La spedizione non è di questa società.')
     }
     if (body.scope.kind === 'SERIALS' && !(await ofOnePrint(db, body.scope))) {
-      throw new ValidationError('The serials come from more than one print of labels.', [{ path: 'body/scope/serialTo', ...inWords('Each print of labels has its own serials: give the first and the last serial of one print, or choose the batches.', "Ogni stampa ha le sue matricole: indica la prima e l'ultima di una sola stampa, o scegli i lotti.") }], 'Le matricole vengono da più stampe di etichette.')
+      throw new ValidationError('The serials come from more than one print of labels.', [{ path: 'body/scope/serialTo', ...inWords('Each print of labels has its own serials: give the first and the last serial of one print, or choose the batches.', 'Ogni stampa ha le sue matricole: indica la prima e l’ultima di una sola stampa, o scegli i lotti.') }], 'Le matricole vengono da più stampe di etichette.')
     }
     if (body.scope.kind !== 'STYLE') {
       const { orders, typed } = await scopeOrders(db, file.styleId, body.scope)
       const style = await readStyle(db, file.styleId)
-      if (orders.length === 0 && typed.length === 0) throw new ValidationError('The scope names no batch of this style.', [{ path: 'body/scope', ...inWords(`No batch of style ${style.code} is in this scope.`, `Nessun lotto del modello ${style.code} è compreso.`) }], "Non c'è nessun lotto di questo modello.")
+      if (orders.length === 0 && typed.length === 0) throw new ValidationError('The scope names no batch of this style.', [{ path: 'body/scope', ...inWords(`No batch of style ${style.code} is in this scope.`, `Nessun lotto del modello ${style.code} è compreso.`) }], 'Non c’è nessun lotto di questo modello.')
       if (body.scope.kind === 'BATCHES' && typed.length > 0 && orders.length === 0 && !(await db.productionControlTest.findFirst({ where: { styleId: file.styleId, batchNumber: { in: [...typed] } }, select: { id: true } }))) {
-        throw new ValidationError('The scope names no batch of this style.', [{ path: 'body/scope/batchNumbers', ...inWords(`No batch ${typed.join(', ')} of style ${style.code}.`, `Il modello ${style.code} non ha il lotto ${typed.join(', ')}.`) }], "Non c'è nessun lotto di questo modello.")
+        throw new ValidationError('The scope names no batch of this style.', [{ path: 'body/scope/batchNumbers', ...inWords(`No batch ${typed.join(', ')} of style ${style.code}.`, `Il modello ${style.code} non ha il lotto ${typed.join(', ')}.`) }], 'Non c’è nessun lotto di questo modello.')
       }
     }
   })
@@ -310,7 +310,7 @@ export async function downloadPack(request: FastifyRequest, packId: string, whic
   const actor = actorOf(officeOf(request))
   const pack = await request.withClient((db) => readPack(db, actor, packId))
   const fileId = which === 'PDF' ? pack.fileId : pack.zipFileId
-  if (pack.status !== 'BUILT' || fileId === null) throw new InvalidStateError(pack.status === 'BUILT' ? `Evidence pack ${pack.number} has no ${which}.` : `Evidence pack ${pack.number} is ${pack.status}: only a built pack is downloaded.`, pack.status === 'BUILT' ? `Nel pacchetto ${pack.number} questo non c'è.` : `Il pacchetto ${pack.number} non è pronto: si scarica solo quando è fatto.`)
+  if (pack.status !== 'BUILT' || fileId === null) throw new InvalidStateError(pack.status === 'BUILT' ? `Evidence pack ${pack.number} has no ${which}.` : `Evidence pack ${pack.number} is ${pack.status}: only a built pack is downloaded.`, pack.status === 'BUILT' ? `Nel pacchetto ${pack.number} questo non c’è.` : `Il pacchetto ${pack.number} non è pronto: si scarica solo quando è fatto.`)
   return { download: await downloadFile(processFiles(), { caller: request, system: systemCallerOf(request) }, fileId), fileName: which === 'PDF' ? (pack.file?.originalName ?? `${pack.number}.pdf`) : (pack.zipFile?.originalName ?? `${pack.number}.zip`) }
 }
 
@@ -327,7 +327,7 @@ export async function removePack(caller: CommandCaller, packId: string, version:
         await tx.$queryRaw`SELECT id FROM "EvidencePack" WHERE id = ${packId}::uuid FOR UPDATE`
         const row = await readPack(tx, actor, packId)
         assertMay(context, TECHFILES_MANAGE, row.companyId, 'Removing an evidence pack')
-        if (row.version !== version) throw new ConflictError(`This pack changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`, "Questo pacchetto è cambiato da quando l'hai letto: ricarica la pagina.")
+        if (row.version !== version) throw new ConflictError(`This pack changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`, 'Questo pacchetto è cambiato da quando l’hai letto: ricarica la pagina.')
         const stuck = row.status === 'BUILDING' && now.getTime() - row.createdAt.getTime() > STUCK_MS
         if (row.status !== 'FAILED' && !stuck) {
           throw new ConflictError(row.status === 'BUILT' ? `Evidence pack ${row.number} was built and is kept until ${dayOf(row.retainUntil)} (PPE Reg. art. 8(3)): it is not removed.` : `Evidence pack ${row.number} is still building: wait for it.`, row.status === 'BUILT' ? `Il pacchetto ${row.number} è fatto e si conserva fino al ${dayOf(row.retainUntil)}: non si elimina.` : `Il pacchetto ${row.number} è ancora in preparazione: aspetta.`)
@@ -371,19 +371,19 @@ export async function sharePack(request: FastifyRequest, packId: string, body: S
   assertMay(context, TECHFILES_SHARE, pack.companyId, 'Sending an evidence pack')
   if (pack.status !== 'BUILT' || pack.fileId === null) throw new InvalidStateError(`Evidence pack ${pack.number} is ${pack.status}: only a built pack is sent.`, `Il pacchetto ${pack.number} non è pronto: si manda solo quando è fatto.`)
   const partyId = body.partyId ?? pack.recipientPartyId
-  if (!partyId) throw new ValidationError('Choose the party the link goes to.', [{ path: 'body/partyId', ...inWords('A link names a party: choose the authority or the customer (add the authority as a party first).', "Un link ha un destinatario: scegli l'autorità o il cliente (prima aggiungi l'autorità ai contatti).") }], 'Scegli a chi va il link.')
+  if (!partyId) throw new ValidationError('Choose the party the link goes to.', [{ path: 'body/partyId', ...inWords('A link names a party: choose the authority or the customer (add the authority as a party first).', 'Un link ha un destinatario: scegli l’autorità o il cliente (prima aggiungi l’autorità ai contatti).') }], 'Scegli a chi va il link.')
   const problem = linkPasswordProblem(body.password)
   if (problem) throw new ValidationError(problem, [{ path: 'body/password', message: problem }])
   const now = auth.clock.now()
   const today = await request.withClient((db) => fileDay(db, pack.companyId, now))
   const expiresAt = lastMomentOf(body.expiresOn, await request.withClient((db) => companyZone(db, pack.companyId)))
   const latest = new Date(now.getTime() + PACK_LINK_DAYS_MAX * 24 * 60 * 60 * 1000)
-  if (body.expiresOn < today || expiresAt.getTime() > latest.getTime()) throw new ValidationError('The end date is not valid.', [{ path: 'body/expiresOn', ...inWords(`Give a day from today (${today}) to a year ahead.`, `Indica un giorno da oggi (${today}) fino a un anno.`) }], "L'ultimo giorno non è valido.")
+  if (body.expiresOn < today || expiresAt.getTime() > latest.getTime()) throw new ValidationError('The end date is not valid.', [{ path: 'body/expiresOn', ...inWords(`Give a day from today (${today}) to a year ahead.`, `Indica un giorno da oggi (${today}) fino a un anno.`) }], 'L’ultimo giorno non è valido.')
   const rule = PURPOSE_RULES.DOCUMENT_VIEW
   const maxUses = body.maxUses ?? rule.uses.default
   if (!Number.isSafeInteger(maxUses) || maxUses < 1 || maxUses > rule.uses.max) throw new ValidationError('The opens are not valid.', [{ path: 'body/maxUses', ...inWords(`A pack link opens 1 to ${rule.uses.max} times.`, `Il link di un pacchetto si apre da 1 a ${rule.uses.max} volte.`) }], 'Il numero di aperture non è valido.')
   const typed = body.email === undefined ? null : emailOrThrow(body.email)
-  if (!body.contactId && typed === null) throw new ValidationError('Choose the contact, or type the address.', [{ path: 'body/contactId', ...inWords('Choose the contact the link goes to.', 'Scegli la persona a cui va il link.') }], "Scegli la persona, o scrivi l'indirizzo.")
+  if (!body.contactId && typed === null) throw new ValidationError('Choose the contact, or type the address.', [{ path: 'body/contactId', ...inWords('Choose the contact the link goes to.', 'Scegli la persona a cui va il link.') }], 'Scegli la persona, o scrivi l’indirizzo.')
   const facts = await request.withClient(async (db) => ({
     party: await db.party.findUnique({ where: { id: partyId }, select: { id: true, companyId: true, language: true } }),
     contact: body.contactId ? await db.partyContact.findUnique({ where: { id: body.contactId }, select: { partyId: true, email: true, status: true, language: true } }) : null,
@@ -393,7 +393,7 @@ export async function sharePack(request: FastifyRequest, packId: string, body: S
   if (!facts.party || (facts.party.companyId !== null && facts.party.companyId !== pack.companyId)) throw new ValidationError('The party is not one of this company.', [{ path: 'body/partyId', ...inWords('Choose a party of this company (or of every company).', 'Scegli un contatto di questa società (o di tutte).') }], 'Il contatto non è di questa società.')
   if (body.contactId) {
     if (!facts.contact || facts.contact.partyId !== partyId) throw new ValidationError('Not a contact of this party.', [{ path: 'body/contactId', ...inWords('Not a contact of this party.', 'Non è una persona di questo contatto.') }])
-    if (facts.contact.status !== 'ACTIVE' || !facts.contact.email) throw new ValidationError('This contact has no address to send to.', [{ path: 'body/contactId', ...inWords('This contact is archived or has no e-mail address.', "Questa persona è archiviata o non ha un'e-mail.") }], 'Questa persona non ha un indirizzo.')
+    if (facts.contact.status !== 'ACTIVE' || !facts.contact.email) throw new ValidationError('This contact has no address to send to.', [{ path: 'body/contactId', ...inWords('This contact is archived or has no e-mail address.', 'Questa persona è archiviata o non ha un’e-mail.') }], 'Questa persona non ha un indirizzo.')
   }
   const to = body.contactId ? facts.contact!.email!.trim().toLowerCase() : typed!
   options.stepUp()

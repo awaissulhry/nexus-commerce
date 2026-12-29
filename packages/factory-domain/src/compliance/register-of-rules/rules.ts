@@ -101,9 +101,9 @@ export function entryProblems(draft: EntryDraft): Issue[] {
     }
   }
   if (draft.ojDate !== undefined && draft.ojDate !== null && !isBusinessDate(draft.ojDate)) problems.push({ path: 'body/ojDate', ...inWords('A day (YYYY-MM-DD).', 'Un giorno.') })
-  if (draft.link !== undefined && draft.link !== null && (draft.link.length > 2000 || !HTTPS.test(draft.link))) problems.push({ path: 'body/link', ...inWords('An https address without spaces (EUR-Lex, the standard body’s page).', "Un indirizzo https senza spazi (EUR-Lex, la pagina dell'ente).") })
+  if (draft.link !== undefined && draft.link !== null && (draft.link.length > 2000 || !HTTPS.test(draft.link))) problems.push({ path: 'body/link', ...inWords('An https address without spaces (EUR-Lex, the standard body’s page).', 'Un indirizzo https senza spazi (EUR-Lex, la pagina dell’ente).') })
   if (draft.note !== undefined && draft.note !== null && (draft.note.trim() === '' || draft.note.length > NOTE_MAX)) problems.push({ path: 'body/note', ...inWords(`A note of 1 to ${NOTE_MAX} characters, or none.`, `Una nota da 1 a ${NOTE_MAX} caratteri, o niente.`) })
-  if (draft.supersededById && draft.status !== undefined && draft.status !== 'SUPERSEDED') problems.push({ path: 'body/supersededById', ...inWords('Only a SUPERSEDED entry names the edition that took its place.', "Solo una voce sostituita indica l'edizione che ha preso il suo posto.") })
+  if (draft.supersededById && draft.status !== undefined && draft.status !== 'SUPERSEDED') problems.push({ path: 'body/supersededById', ...inWords('Only a SUPERSEDED entry names the edition that took its place.', 'Solo una voce sostituita indica l’edizione che ha preso il suo posto.') })
   return problems
 }
 
@@ -177,7 +177,7 @@ export function reviewChangeEntry(standard: string, kind: StandardChangeKind, ne
  */
 export function assessRefusal(input: { readonly status: StandardChangeStatus; readonly impact: StandardChangeImpact; readonly reviewCertificateIds: readonly string[]; readonly named: readonly string[] }): { code: string; message: string } | null {
   if (input.status !== 'OPEN') return { code: 'NOT_OPEN', ...inWords(`This change is ${input.status}: its assessment is filed already.`, 'La valutazione di questa novità è già registrata.') }
-  if (input.impact === 'NONE' && input.reviewCertificateIds.length > 0) return { code: 'NO_REVIEW_FOR_NONE', ...inWords('An impact of NONE opens no type-change review: choose REVIEW or RETEST, or leave the certificates out.', "Se non c'è effetto non si apre un riesame: scegli riesame o nuova prova, o togli i certificati.") }
+  if (input.impact === 'NONE' && input.reviewCertificateIds.length > 0) return { code: 'NO_REVIEW_FOR_NONE', ...inWords('An impact of NONE opens no type-change review: choose REVIEW or RETEST, or leave the certificates out.', 'Se non c’è effetto non si apre un riesame: scegli riesame o nuova prova, o togli i certificati.') }
   const stranger = input.reviewCertificateIds.find((id) => !input.named.includes(id))
   if (stranger) return { code: 'NOT_NAMED', ...inWords('A type-change review is opened only for a certificate this change names: add the certificate to the change first.', 'Il riesame si apre solo per un certificato indicato da questa novità: prima aggiungilo.') }
   return null

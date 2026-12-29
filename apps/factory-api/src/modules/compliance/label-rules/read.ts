@@ -36,7 +36,7 @@ export interface ChecksQuery {
   readonly size?: string | undefined
 }
 
-const invalid = (path: string, message: string, it?: string) => new ValidationError('The label cannot be checked for this.', [{ path, ...(it === undefined ? { message } : inWords(message, it)) }], "L'etichetta non si può controllare per questo.")
+const invalid = (path: string, message: string, it?: string) => new ValidationError('The label cannot be checked for this.', [{ path, ...(it === undefined ? { message } : inWords(message, it)) }], 'L’etichetta non si può controllare per questo.')
 
 /** GET /compliance/label-rules/templates/:templateId */
 export async function templateChecks(request: FastifyRequest, templateId: string, query: ChecksQuery) {
@@ -64,15 +64,15 @@ export async function templateChecks(request: FastifyRequest, templateId: string
       revisionId = revision.id
     }
     if (workOrder) {
-      if (styleId !== null && styleId !== workOrder.styleId) throw invalid('querystring/workOrderId', "The work order makes another style.", "L'ordine di lavoro è di un altro modello.")
+      if (styleId !== null && styleId !== workOrder.styleId) throw invalid('querystring/workOrderId', "The work order makes another style.", 'L’ordine di lavoro è di un altro modello.')
       styleId = workOrder.styleId
       revisionId ??= workOrder.styleRevisionId
     }
     styleId ??= template.styleId
-    if (styleId === null) throw invalid('querystring/styleId', 'A shared label is checked on a style: name the style, one of its versions or a work order.', "Un'etichetta comune si controlla su un modello: indica il modello, una versione o un ordine di lavoro.")
+    if (styleId === null) throw invalid('querystring/styleId', 'A shared label is checked on a style: name the style, one of its versions or a work order.', 'Un’etichetta comune si controlla su un modello: indica il modello, una versione o un ordine di lavoro.')
     const style = isUuid(styleId) ? await db.style.findUnique({ where: { id: styleId }, select: RULE_STYLE_SELECT }) : null
     if (!style || !can(actor, LABEL_RULES_VIEW, { companyId: style.companyId }) || !reachesBrand(actor, LABEL_RULES_VIEW, style.brandPartyId)) throw new NotFoundError('Style not found.', 'Modello non trovato.')
-    if (template.styleId !== null && template.styleId !== style.id) throw invalid('querystring/styleId', `Label ${template.code} r${template.revision} is another style's label, not style ${style.code}'s.`, `L'etichetta ${template.code} r${template.revision} è di un altro modello, non di ${style.code}.`)
+    if (template.styleId !== null && template.styleId !== style.id) throw invalid('querystring/styleId', `Label ${template.code} r${template.revision} is another style's label, not style ${style.code}'s.`, `L’etichetta ${template.code} r${template.revision} è di un altro modello, non di ${style.code}.`)
     if (revisionId === null) {
       const revisions = await db.styleRevision.findMany({ where: { styleId: style.id }, select: { id: true, status: true, labelTemplateId: true }, orderBy: { revision: 'desc' } })
       revisionId = (revisions.find((entry) => entry.labelTemplateId === template.id) ?? revisions.find((entry) => entry.status === 'RELEASED') ?? revisions[0])?.id ?? null

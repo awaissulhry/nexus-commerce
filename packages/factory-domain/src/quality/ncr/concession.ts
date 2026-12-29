@@ -46,7 +46,7 @@ export function askProblems(draft: { readonly ask?: string | null | undefined; r
   const problems: Issue[] = []
   if ((creating || draft.ask !== undefined) && words(draft.ask) === '') problems.push({ path: 'body/ask', ...inWords('Say the deviation the customer is asked to accept.', 'Scrivi quale differenza il cliente dovrebbe accettare.') })
   if (words(draft.ask).length > CONCESSION_LIMITS.ask) problems.push({ path: 'body/ask', ...inWords(`At most ${CONCESSION_LIMITS.ask} characters.`, `Al massimo ${CONCESSION_LIMITS.ask} caratteri.`) })
-  if ((creating || draft.proposal !== undefined) && words(draft.proposal) === '') problems.push({ path: 'body/proposal', ...inWords('Say what we propose (a discount, a delivery as they are, a later replacement…).', "Scrivi che cosa proponiamo (uno sconto, la consegna così com'è, una sostituzione più avanti …).") })
+  if ((creating || draft.proposal !== undefined) && words(draft.proposal) === '') problems.push({ path: 'body/proposal', ...inWords('Say what we propose (a discount, a delivery as they are, a later replacement…).', 'Scrivi che cosa proponiamo (uno sconto, la consegna così com’è, una sostituzione più avanti …).') })
   if (words(draft.proposal).length > CONCESSION_LIMITS.proposal) problems.push({ path: 'body/proposal', ...inWords(`At most ${CONCESSION_LIMITS.proposal} characters.`, `Al massimo ${CONCESSION_LIMITS.proposal} caratteri.`) })
   return problems
 }

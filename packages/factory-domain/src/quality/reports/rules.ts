@@ -75,7 +75,7 @@ export function periodOf(query: { readonly from?: string | undefined; readonly t
 /** A period the report reads: real days, the end on or after the start, not after today, at most 366 days. */
 export function periodProblems(period: Period, today: BusinessDate): Issue[] {
   if (!isBusinessDate(period.from)) return [{ path: 'querystring/from', ...inWords('Give the first day as YYYY-MM-DD.', 'Scrivi il primo giorno.') }]
-  if (!isBusinessDate(period.to)) return [{ path: 'querystring/to', ...inWords('Give the last day as YYYY-MM-DD.', "Scrivi l'ultimo giorno.") }]
+  if (!isBusinessDate(period.to)) return [{ path: 'querystring/to', ...inWords('Give the last day as YYYY-MM-DD.', 'Scrivi l’ultimo giorno.') }]
   if (period.to < period.from) return [{ path: 'querystring/to', ...inWords('The period ends before it starts.', 'Il periodo finisce prima di iniziare.') }]
   if (period.to > today) return [{ path: 'querystring/to', ...inWords('A report reads what was signed: the period cannot end after today.', 'Un rapporto legge quello che è firmato: il periodo non può finire dopo oggi.') }]
   if (daysFrom(period.from, period.to) + 1 > REPORT_LIMITS.maxDays) return [{ path: 'querystring/from', ...inWords(`A report covers at most ${REPORT_LIMITS.maxDays} days.`, `Un rapporto copre al massimo ${REPORT_LIMITS.maxDays} giorni.`) }]

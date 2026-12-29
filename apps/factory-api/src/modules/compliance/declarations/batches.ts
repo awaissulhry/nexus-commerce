@@ -194,7 +194,7 @@ export async function recordBatch(caller: CommandCaller, body: RecordBody, idemp
   // B-W2b-288 (FU2:04): NOT_IN_FORCE — a superseded document and a batch made after it was replaced.
   if (refusal) throw refused(refusal.code === 'NOT_ISSUED' || refusal.code === 'NOT_IN_FORCE' || refusal.code === 'NOT_RELEASED' || refusal.code === 'SHIPMENT_CANCELLED' ? 'invalid_state' : 'conflict', refusal)
   // What goes with a batch is a signed paper: one that was taken back did not.
-  if (!hasFile) throw refused('invalid_state', { code: 'NO_FILE', ...inWords('No signed file of this paper is in force: it was taken back. Add the signed one first.', "Di questo documento non c'è un file firmato in vigore: è stato ripreso. Prima aggiungi quello firmato.") })
+  if (!hasFile) throw refused('invalid_state', { code: 'NO_FILE', ...inWords('No signed file of this paper is in force: it was taken back. Add the signed one first.', 'Di questo documento non c’è un file firmato in vigore: è stato ripreso. Prima aggiungi quello firmato.') })
   const batchNumber = order ? order.batchNumber! : body.batchNumber!.trim()
   const { result } = await declarationsCommand(
     caller,

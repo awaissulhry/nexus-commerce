@@ -25,7 +25,7 @@ import { readArtwork } from './store'
 
 export const LABEL_ARTWORK_CHECK_KEYS = ['label.artwork', 'label.reconciliation'] as const
 
-const NO_LABEL: CheckResult = { state: 'MISSING', ...inWords('No garment label template is set, so its artwork is not known.', "Non è impostata un'etichetta per il capo: la grafica non è nota."), fix: 'set one on the style version (Products › Labels).', facts: { code: 'artwork.noLabel' }, evidence: null }
+const NO_LABEL: CheckResult = { state: 'MISSING', ...inWords('No garment label template is set, so its artwork is not known.', 'Non è impostata un’etichetta per il capo: la grafica non è nota.'), fix: 'set one on the style version (Products › Labels).', facts: { code: 'artwork.noLabel' }, evidence: null }
 
 plugGateCheck(['label.artwork'], { kinds: ['LABEL'], market: false, who: 'COMPLIANCE', fix: 'labels' }, async (context) => {
   const templateId = context.labelTemplateId
@@ -42,14 +42,14 @@ plugGateCheck(['label.artwork'], { kinds: ['LABEL'], market: false, who: 'COMPLI
   const result: CheckResult = approved
     ? {
         state: 'PRESENT',
-        ...inWords(pinned ? `Label ${name} prints as artwork v${approved.versionNo}, the version its first labels printed with.` : `Label ${name} has approved artwork v${approved.versionNo}.`, pinned ? `L'etichetta ${name} si stampa con la grafica v${approved.versionNo}, quella delle prime etichette.` : `La grafica v${approved.versionNo} dell'etichetta ${name} è approvata.`),
+        ...inWords(pinned ? `Label ${name} prints as artwork v${approved.versionNo}, the version its first labels printed with.` : `Label ${name} has approved artwork v${approved.versionNo}.`, pinned ? `L’etichetta ${name} si stampa con la grafica v${approved.versionNo}, quella delle prime etichette.` : `La grafica v${approved.versionNo} dell’etichetta ${name} è approvata.`),
         fix: null,
         facts: { code: 'artwork.approved', versionNo: approved.versionNo, pinned: pinned !== null },
         evidence,
       }
     : {
         state: 'MISSING',
-        ...inWords(rows.some((row) => row.status === 'DRAFT') ? `Label ${name} has artwork waiting for approval by a second person.` : `Label ${name} has no approved artwork.`, rows.some((row) => row.status === 'DRAFT') ? `La grafica dell'etichetta ${name} aspetta l'approvazione di una seconda persona.` : `L'etichetta ${name} non ha una grafica approvata.`),
+        ...inWords(rows.some((row) => row.status === 'DRAFT') ? `Label ${name} has artwork waiting for approval by a second person.` : `Label ${name} has no approved artwork.`, rows.some((row) => row.status === 'DRAFT') ? `La grafica dell’etichetta ${name} aspetta l’approvazione di una seconda persona.` : `L’etichetta ${name} non ha una grafica approvata.`),
         fix: 'a person other than its author approves the proof (Compliance › Labels & marking › Artwork & approval).',
         facts: { code: rows.some((row) => row.status === 'DRAFT') ? 'artwork.waiting' : 'artwork.none' },
         evidence: null,
@@ -64,13 +64,13 @@ plugGateCheck(['label.reconciliation'], { kinds: ['LABEL'], market: false, who: 
   }
   const header = await readHeader(context.db, context.subject.id)
   if (!header) {
-    const none: CheckResult = { state: 'MANUAL', ...inWords('The work order is not found.', "L'ordine di lavoro non si trova."), fix: null, facts: { code: 'reconciliation.noWorkOrder' }, evidence: null }
+    const none: CheckResult = { state: 'MANUAL', ...inWords('The work order is not found.', 'L’ordine di lavoro non si trova.'), fix: null, facts: { code: 'reconciliation.noWorkOrder' }, evidence: null }
     return () => none
   }
   const result = reconciliationOf(await labelFacts(context.db, header), await readLabelSpoils(context.db, header.id))
   return (_requirement, _key, target) => {
     const row = result.cells.find((cell) => cell.cellId === target.key)
-    if (!row) return { state: 'NOT_NEEDED', ...inWords('Not a size of the work order.', "Non è una taglia dell'ordine di lavoro."), fix: null, facts: { code: 'reconciliation.notACell' }, evidence: null }
+    if (!row) return { state: 'NOT_NEEDED', ...inWords('Not a size of the work order.', 'Non è una taglia dell’ordine di lavoro.'), fix: null, facts: { code: 'reconciliation.notACell' }, evidence: null }
     const facts = { code: row.balanced ? 'reconciliation.balanced' : 'reconciliation.difference', printed: row.printed, used: row.used, spoiled: row.spoiled, returned: row.returned, difference: row.difference }
     const evidence = { recordType: 'WorkOrder', recordId: header.id, label: `${header.number} labels` }
     if (row.balanced) return { state: 'PRESENT', message: reconciliationWords(row), fix: null, facts, evidence }

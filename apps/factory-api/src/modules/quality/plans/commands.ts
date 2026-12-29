@@ -137,7 +137,7 @@ async function chipRefsProblems(db: Pick<Db, 'style' | 'item' | 'party' | 'opera
 async function ownerProblems(db: Pick<Db, 'user'>, ownerId: string | null | undefined): Promise<Issue[]> {
   if (!ownerId) return []
   const user = await db.user.findUnique({ where: { id: ownerId }, select: { status: true } })
-  return user?.status === 'ACTIVE' ? [] : [{ path: 'ownerId', ...inWords('Pick an active person of the office.', "Scegli una persona attiva dell'ufficio.") }]
+  return user?.status === 'ACTIVE' ? [] : [{ path: 'ownerId', ...inWords('Pick an active person of the office.', 'Scegli una persona attiva dell’ufficio.') }]
 }
 
 /** A profile the version names: the plan's company's and in use (B-W2b-93 keeps them). */
@@ -236,7 +236,7 @@ export async function createPlan(caller: CommandCaller, body: CreatePlanBody, id
     if (start.kind === 'STARTER') {
       const starter = starterPlan(start.code)
       if (!starter) refuse([{ path: 'startFrom/code', ...inWords(`Not a plan of the starter set: ${STARTER_CODES.join(', ')}.`, `Non è uno dei piani di partenza: ${STARTER_CODES.join(', ')}.`) }], 'Not a starter plan.', 'Non è un piano di partenza.')
-      if (starter!.stage !== body.stage) refuse([{ path: 'startFrom/code', ...inWords(`${starter!.code} is a plan of another stage.`, `${starter!.code} è un piano di un'altra fase.`) }], 'Not a starter plan of this stage.', 'Non è un piano di partenza di questa fase.')
+      if (starter!.stage !== body.stage) refuse([{ path: 'startFrom/code', ...inWords(`${starter!.code} is a plan of another stage.`, `${starter!.code} è un piano di un’altra fase.`) }], 'Not a starter plan of this stage.', 'Non è un piano di partenza di questa fase.')
       return starterContent(starter!)
     }
     if (start.kind === 'COPY') {
@@ -401,7 +401,7 @@ export async function submitVersion(caller: CommandCaller, planId: string, versi
     if (current.status !== 'DRAFT') throw notDraft(current)
     const checks = await readChecks(asDb(tx), [current.id])
     const problems = contentProblems({ number: current.number, checks: checks.map(contentOfCheck), sampling: samplingOf(current) })
-    if (problems.length > 0) throw new PlanRefusedError('NOT_READY', `Version ${current.number} is not ready for approval: ${problems[0]!.message}`, problems.map((problem) => ({ ...problem, path: `version/${problem.path}` })), `La versione ${current.number} non è pronta per l'approvazione: ${problems[0]!.words?.it ?? problems[0]!.message}`)
+    if (problems.length > 0) throw new PlanRefusedError('NOT_READY', `Version ${current.number} is not ready for approval: ${problems[0]!.message}`, problems.map((problem) => ({ ...problem, path: `version/${problem.path}` })), `La versione ${current.number} non è pronta per l’approvazione: ${problems[0]!.words?.it ?? problems[0]!.message}`)
     const after = await tx.inspectionPlanVersion.update({ where: { id: current.id }, data: { version: { increment: 1 }, updatedAt: now }, select: VERSION_COLUMNS })
     // atVersion: the row version the ask leaves; a later save bumps it, and the ask no longer stands (store.ts submittedOf).
     tools.audit({ recordType: VERSION_RECORD, recordId: after.id, companyId: plan.companyId, after: { number: after.number, submitted: true, atVersion: after.version }, ...(note ? { reason: note } : {}) })
@@ -432,7 +432,7 @@ export async function approveVersion(caller: CommandCaller, planId: string, vers
     const checks = (await readChecks(asDb(tx), [current.id])).map(contentOfCheck)
     const sampling = samplingOf(current)
     const problems = contentProblems({ number: current.number, checks, sampling })
-    if (problems.length > 0) throw new PlanRefusedError('NOT_READY', `Version ${current.number} is not ready for approval: ${problems[0]!.message}`, problems.map((problem) => ({ ...problem, path: `version/${problem.path}` })), `La versione ${current.number} non è pronta per l'approvazione: ${problems[0]!.words?.it ?? problems[0]!.message}`)
+    if (problems.length > 0) throw new PlanRefusedError('NOT_READY', `Version ${current.number} is not ready for approval: ${problems[0]!.message}`, problems.map((problem) => ({ ...problem, path: `version/${problem.path}` })), `La versione ${current.number} non è pronta per l’approvazione: ${problems[0]!.words?.it ?? problems[0]!.message}`)
     if (sampling.aqlProfileId) {
       const profile = await tx.aqlProfile.findUnique({ where: { id: sampling.aqlProfileId }, select: { active: true, code: true } })
       if (profile && !profile.active) throw new PlanRefusedError('PROFILE_RETIRED', `AQL profile ${profile.code} is retired: name a profile in use (or the one that applies) before approving.`, [], `Il profilo AQL ${profile.code} è ritirato: prima di approvare indica un profilo in uso (o quello previsto).`)

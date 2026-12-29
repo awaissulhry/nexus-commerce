@@ -275,7 +275,7 @@ export function lineAnswer(answer: LineAnswer, kind: DeclarationKind, at: string
     if (answer.substanceId || name || concentration || unit) problems.push({ path: `${at}/substanceId`, ...inWords('A substance and its concentration only when it contains what was asked.', 'Una sostanza e la sua concentrazione solo quando contiene quello che è stato chiesto.') })
     return { answer: { contains: answer.contains, aboveThreshold: null, substanceId: null, substanceName: null, concentration: null, concentrationUnit: null, note }, problems }
   }
-  if (!answer.substanceId && !name) problems.push({ path: `${at}/substanceName`, ...inWords('Name the substance (of the list, or as the supplier wrote it).', "Indica la sostanza (dell'elenco, o come l'ha scritta il fornitore).") })
+  if (!answer.substanceId && !name) problems.push({ path: `${at}/substanceName`, ...inWords('Name the substance (of the list, or as the supplier wrote it).', 'Indica la sostanza (dell’elenco, o come l’ha scritta il fornitore).') })
   if (name !== null && !wordsOk(name, DECLARATION_LIMITS.substanceName)) problems.push({ path: `${at}/substanceName`, ...inWords(`Up to ${DECLARATION_LIMITS.substanceName} characters.`, `Al massimo ${DECLARATION_LIMITS.substanceName} caratteri.`) })
   if ((concentration === null) !== (unit === null)) problems.push({ path: `${at}/concentration`, ...inWords('A concentration with its unit, or neither.', 'Una concentrazione con la sua unità, oppure niente.') })
   if (concentration !== null && !NUMBER.test(concentration)) problems.push({ path: `${at}/concentration`, ...inWords('A number from 0, up to 6 decimals.', 'Un numero da 0, fino a 6 decimali.') })

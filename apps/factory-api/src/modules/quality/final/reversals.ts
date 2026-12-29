@@ -98,7 +98,7 @@ export async function reverseRelease(caller: CommandCaller, releaseId: string, b
     const tracking = (await readStyle(tx, header.styleId))?.tracking ?? 'BATCH'
     const problems = reversalProblems({ basket: release.bundleId !== null, quantity: body.quantity, impact, tracking, serialIds, serialsTo: body.serialsTo ?? null })
     const quantityProblem = problems.find((entry) => entry.path === 'quantity' && Number.isInteger(body.quantity) && body.quantity >= 1)
-    if (quantityProblem) throw new ConflictError(quantityProblem.message)
+    if (quantityProblem) throw new ConflictError(quantityProblem.message, quantityProblem.words?.it)
     if (problems.length > 0) throw new ValidationError('The reversal is not valid.', problems.map((entry) => ({ ...entry, path: `body/${entry.path}` })), 'Il ritiro del rilascio non è valido.')
     for (const id of serialIds) {
       const serial = serials.find((entry) => entry.id === id)

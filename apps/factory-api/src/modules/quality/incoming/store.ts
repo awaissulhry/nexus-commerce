@@ -178,7 +178,7 @@ export async function incomingFor(caller: CommandCaller, inspectionId: string, p
 
 /** The lot of an inspection that must have one (hides, rolls): 409 in words for goods back from a workshop. */
 export function lotOf(row: Pick<IncomingRow, 'number'>, subject: Subject, what: string): LotRow {
-  if (!subject.lot) throw new InvalidStateError(`Incoming inspection ${row.number} is of goods back from a workshop: it has no ${what}.`, `Il controllo in entrata ${row.number} è di merce tornata da un terzista: questa parte qui non c'è.`)
+  if (!subject.lot) throw new InvalidStateError(`Incoming inspection ${row.number} is of goods back from a workshop: it has no ${what}.`, `Il controllo in entrata ${row.number} è di merce tornata da un terzista: questa parte qui non c’è.`)
   return subject.lot
 }
 
@@ -208,7 +208,7 @@ export function isOwn(context: Inspector, row: Pick<IncomingRow, 'inspectorWorke
 }
 
 export function assertOwn(context: Inspector, row: Pick<IncomingRow, 'inspectorWorkerId' | 'inspectorUserId'>): void {
-  if (!isOwn(context, row)) throw new ForbiddenError('This incoming inspection is recorded and signed by the inspector who took it.', "Questo controllo in entrata lo registra e lo firma chi l'ha preso.")
+  if (!isOwn(context, row)) throw new ForbiddenError('This incoming inspection is recorded and signed by the inspector who took it.', 'Questo controllo in entrata lo registra e lo firma chi l’ha preso.')
 }
 
 /** The inspector columns a write sets: the caller takes an inspection nobody took; nothing changes when it is theirs. */

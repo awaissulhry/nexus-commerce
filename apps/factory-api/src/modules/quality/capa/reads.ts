@@ -119,7 +119,7 @@ export async function listCapas(caller: CommandCaller, query: ListQuery) {
   if (query.cursor) {
     const [at, id] = query.cursor.split('|')
     const when = at ? new Date(at) : null
-    if (!when || Number.isNaN(when.getTime()) || !id || !isUuid(id)) refuse([{ path: 'query/cursor', ...inWords('Not a cursor of this list.', "Questa pagina dell'elenco non esiste più: riapri l'elenco.") }], 'Not a cursor of this list.', "Questa pagina dell'elenco non esiste più: riapri l'elenco.")
+    if (!when || Number.isNaN(when.getTime()) || !id || !isUuid(id)) refuse([{ path: 'query/cursor', ...inWords('Not a cursor of this list.', 'Questa pagina dell’elenco non esiste più: riapri l’elenco.') }], 'Not a cursor of this list.', 'Questa pagina dell’elenco non esiste più: riapri l’elenco.')
     filters.push({ OR: [{ createdAt: { lt: when! } }, { createdAt: when!, id: { lt: id } }] })
   }
   return caller.withClient(async (client) => {

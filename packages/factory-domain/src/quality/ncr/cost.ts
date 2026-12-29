@@ -49,7 +49,7 @@ export interface CostLineDraft {
 export function costLineProblems(draft: CostLineDraft, creating: boolean): Issue[] {
   const problems: Issue[] = []
   if (creating && draft.kind === undefined) problems.push({ path: 'body/kind', ...inWords('What the cost is: material, labour, rework time, scrap value, freight or other.', 'Di che costo si tratta: materiale, lavoro, tempo di rilavorazione, valore dello scarto, trasporto o altro.') })
-  if (creating && (draft.amount === undefined || draft.amount === null)) problems.push({ path: 'body/amount', ...inWords('The amount, from 0.', "L'importo, da 0.") })
+  if (creating && (draft.amount === undefined || draft.amount === null)) problems.push({ path: 'body/amount', ...inWords('The amount, from 0.', 'L’importo, da 0.') })
   if (draft.amount !== undefined && draft.amount !== null && (!Number.isInteger(draft.amount) || draft.amount < 0 || draft.amount > COST_LIMITS.amount)) {
     problems.push({ path: 'body/amount', ...inWords(`A whole amount in cents, from 0 to ${COST_LIMITS.amount}.`, `Un importo intero in centesimi, da 0 a ${COST_LIMITS.amount}.`) })
   }

@@ -225,7 +225,7 @@ export async function proposeTranslation(caller: CommandCaller, phraseKey: strin
         let saved
         if (draft) {
           if (body.version === undefined) throw refused({ code: 'DRAFT_WAITING', ...inWords(`A proposed ${body.language} translation waits already: send its version to replace its words, or withdraw it.`, `Una traduzione (${body.language}) aspetta già: cambia quella, o ritirala.`) })
-          if (draft.version !== body.version) throw new ConflictError(`The waiting ${body.language} translation changed since it was read (version ${body.version}); it is now at version ${draft.version}. Reload it.`, `La traduzione in attesa (${body.language}) è cambiata da quando l'hai letta: ricarica la pagina.`)
+          if (draft.version !== body.version) throw new ConflictError(`The waiting ${body.language} translation changed since it was read (version ${body.version}); it is now at version ${draft.version}. Reload it.`, `La traduzione in attesa (${body.language}) è cambiata da quando l’hai letta: ricarica la pagina.`)
           saved = await tx.phraseTranslation.update({
             where: { id: draft.id },
             data: { text: body.text, sourceRevision: phrase.revision, translatedById: context.actorId, version: draft.version + 1, updatedAt: now },
@@ -309,7 +309,7 @@ export async function withdrawTranslation(caller: CommandCaller, phraseKey: stri
         const draft = await tx.phraseTranslation.findUnique({ where: { id: translationId }, select: TRANSLATION_SELECT })
         if (!draft || draft.phraseId !== phrase.id) throw new NotFoundError('There is no such translation of this phrase.', 'Questa frase non ha questa traduzione.')
         if (draft.status !== 'DRAFT') throw refused({ code: 'NOT_DRAFT', ...inWords(`This translation is ${draft.status}: it is kept (only a proposed one is withdrawn).`, 'Questa traduzione resta: si ritira solo una traduzione proposta.') })
-        if (draft.version !== version) throw new ConflictError(`This translation changed since it was read (version ${version}); it is now at version ${draft.version}. Reload it.`, "Questa traduzione è cambiata da quando l'hai letta: ricarica la pagina.")
+        if (draft.version !== version) throw new ConflictError(`This translation changed since it was read (version ${version}); it is now at version ${draft.version}. Reload it.`, 'Questa traduzione è cambiata da quando l’hai letta: ricarica la pagina.')
         await tx.phraseTranslation.delete({ where: { id: draft.id } })
         audit({ recordType: 'PhraseTranslation', recordId: draft.id, companyId: phrase.companyId, before: { phraseId: phrase.id, language: draft.language, revision: draft.revision, status: 'DRAFT' } })
         translationChanged(tools, phrase, draft, 'WITHDRAWN')

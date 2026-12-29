@@ -440,7 +440,7 @@ export async function customerTextsOf(db: Reader, source: { readonly sourceType:
 /** The prefill of an NCR raised from this record (null: no such record for this caller). */
 export async function prefillFrom(db: Reader, fromType: NcrFromType, fromId: string, options: ReadOptions = {}): Promise<Prefill | null> {
   if (!isUuid(fromId)) return null
-  if ((options.defectIds?.length ?? 0) > 0 && fromType !== 'Inspection') throw new ValidationError('Defect lines are picked on an inspection only.', [{ path: 'defectIds', ...inWords('Only with an inspection.', "Solo con un'ispezione.") }], "Le righe dei difetti si scelgono solo da un'ispezione.")
+  if ((options.defectIds?.length ?? 0) > 0 && fromType !== 'Inspection') throw new ValidationError('Defect lines are picked on an inspection only.', [{ path: 'defectIds', ...inWords('Only with an inspection.', 'Solo con un’ispezione.') }], 'Le righe dei difetti si scelgono solo da un’ispezione.')
   const draft = await READERS[fromType](db, fromId, options)
   if (!draft) return null
   const defaults = FROM_DEFAULTS[fromType]

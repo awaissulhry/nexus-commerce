@@ -291,7 +291,7 @@ export function buildTrace(input: TraceInput): TraceView {
     const row = workOrderById.get(workOrderId)
     const path = `concern/workOrderIds/${index}`
     if (!row) problems.push({ path, code: 'UNKNOWN_WORK_ORDER', ...inWords('No work order of this company has this id.', 'Questa società non ha questo ordine di lavoro.') })
-    else if (!sameStyle(row)) problems.push({ path, code: 'OTHER_STYLE_WORK_ORDER', ...inWords(`Work order ${row.number} is of style ${row.styleCode}, not of this entry's style.`, `L'ordine di lavoro ${row.number} è del modello ${row.styleCode}, non di quello della voce.`) })
+    else if (!sameStyle(row)) problems.push({ path, code: 'OTHER_STYLE_WORK_ORDER', ...inWords(`Work order ${row.number} is of style ${row.styleCode}, not of this entry's style.`, `L’ordine di lavoro ${row.number} è del modello ${row.styleCode}, non di quello della voce.`) })
     else reach(row.id, 'WORK_ORDER')
   })
   const shipmentById = new Map(input.shipments.map((row) => [row.id, row]))

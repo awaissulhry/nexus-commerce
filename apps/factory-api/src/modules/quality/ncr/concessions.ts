@@ -65,16 +65,20 @@ export interface AskBody {
   readonly proposal: string
 }
 
+/** `askHeld` in Italian. */
+const askHeldIt = (ncr: { readonly stage: string }): string =>
+  ncr.stage === 'CLOSED' || ncr.stage === 'CANCELLED' ? 'Questa NC è chiusa o annullata: non si chiedono più deroghe.' : 'Un difetto critico non si accetta mai, nemmeno con una deroga: rilavora, ripara, rendi, metti in quarantena o scarta la merce.'
+
 /** POST /quality/ncr/:ncrId/concessions: a concession asked of the customer. */
 export async function askConcession(caller: CommandCaller, ncrId: string, body: AskBody, idempotencyKey?: string) {
   const { context, row } = await visibleNcr(caller, ncrId, QUALITY_NCR_MANAGE)
   const before = askHeld({ stage: row.stage, severity: row.severity as DefectClass })
-  if (before) throw new ConflictError(before)
+  if (before) throw new ConflictError(before, askHeldIt(row))
   const { result } = await command(caller, { name: 'quality.askNcrConcession', idempotencyKey, input: { ncrId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const ncr = await lockForConcession(tools, ncrId, true)
     const held = askHeld({ stage: ncr.stage, severity: ncr.severity as DefectClass })
-    if (held) throw new ConflictError(held)
+    if (held) throw new ConflictError(held, askHeldIt(ncr))
     const problems = [...askProblems(body, true), ...(await partyProblems(tools, context, ncr, body.partyId, body.contactId))]
     if (problems.length > 0) refuse(problems, 'The concession is not complete.', 'La deroga non è completa.')
     const existing = await readConcessions(tx, ncrId)
@@ -139,7 +143,7 @@ export async function answerConcession(caller: CommandCaller, ncrId: string, con
     const ncr = await lockForConcession(tools, ncrId, false)
     const concession = await concessionAt(tools, context, ncr, concessionId, body.version)
     const held = answerHeld(concession.status as 'ASKED' | 'ACCEPTED' | 'REFUSED')
-    if (held) throw new ConflictError(held)
+    if (held) throw new ConflictError(held, 'Questa deroga ha già una risposta.')
     const answeredAt = parseInstant(body.answeredAt)
     const problems = answeredAt ? answerProblems({ status: body.status, answer: body.answer, answeredBy: body.answeredBy, answeredAt }, concession.askedAt, now) : [{ path: 'answeredAt', ...inWords('When the customer answered.', 'Quando ha risposto il cliente.') }]
     if (body.answerFileId) {

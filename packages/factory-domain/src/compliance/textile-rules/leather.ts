@@ -59,7 +59,7 @@ export function leatherNaming(style: LeatherStyle, materials: readonly LeatherMa
       continue
     }
     if (!material.animalOrigin) {
-      findings.push({ path: `${path}/animalOrigin`, severity: 'FAIL', ...inWords(`Material ${material.code} is leather and is not marked of animal origin: mark it, so the label carries the animal-origin phrase.`, `Il materiale ${material.code} è pelle e non è segnato di origine animale: segnalo, così l'etichetta ha la frase giusta.`) })
+      findings.push({ path: `${path}/animalOrigin`, severity: 'FAIL', ...inWords(`Material ${material.code} is leather and is not marked of animal origin: mark it, so the label carries the animal-origin phrase.`, `Il materiale ${material.code} è pelle e non è segnato di origine animale: segnalo, così l’etichetta ha la frase giusta.`) })
     }
     const text = normalisedWords(names.join(' '))
     const finish = material.finish === null ? null : normalisedWords(material.finish)
@@ -82,7 +82,7 @@ export function leatherNaming(style: LeatherStyle, materials: readonly LeatherMa
   const hasLeather = materials.some((material) => isLeather(material) && material.animalOrigin)
   const styleWords = [...new Set([...namesOf(style), ...(style.description ? [style.description] : [])].flatMap(reservedWords))]
   if (styleWords.length > 0 && !hasLeather) {
-    findings.push({ path: 'style/name', severity: 'FAIL', ...inWords(`Style ${style.code} says "${styleWords.join('", "')}" in its name or description, and no material of its BOM is leather from an animal's skin (D.Lgs. 68/2020). Rename it or check the BOM.`, `Il modello ${style.code} dice "${styleWords.join('", "')}" nel nome o nella descrizione, ma nella distinta base non c'è pelle animale. Cambia il nome o controlla la distinta base.`) })
+    findings.push({ path: 'style/name', severity: 'FAIL', ...inWords(`Style ${style.code} says "${styleWords.join('", "')}" in its name or description, and no material of its BOM is leather from an animal's skin (D.Lgs. 68/2020). Rename it or check the BOM.`, `Il modello ${style.code} dice "${styleWords.join('", "')}" nel nome o nella descrizione, ma nella distinta base non c’è pelle animale. Cambia il nome o controlla la distinta base.`) })
   }
   return findings
 }

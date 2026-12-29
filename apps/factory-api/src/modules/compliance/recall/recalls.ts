@@ -424,7 +424,7 @@ export async function draftRecall(caller: CommandCaller, entryId: string, body: 
     return { scope, notice }
   })
   const problems = body.publicNotice ? publicNoticeProblems(notice, 'body/publicNotice') : []
-  if (problems.length > 0) throw new ValidationError('The public notice is not valid.', problems, "L'avviso pubblico non è valido.")
+  if (problems.length > 0) throw new ValidationError('The public notice is not valid.', problems, 'L’avviso pubblico non è valido.')
   const { result } = await guarded(() =>
     runCommand(
       caller,
@@ -488,10 +488,10 @@ export async function editRecall(caller: CommandCaller, recallId: string, body: 
   if (body.publicNotice !== undefined) {
     notice = before.noticePublishedAt !== null ? { ...(oldNotice ?? {}), ...body.publicNotice } : body.publicNotice
     if (before.noticePublishedAt !== null && oldNotice && !noticeOnlyGrows(oldNotice, notice)) {
-      throw new ConflictError('The public notice was published: its words stay as they are; a language may be added.', "L'avviso è già pubblico: le parole restano; puoi aggiungere una lingua.")
+      throw new ConflictError('The public notice was published: its words stay as they are; a language may be added.', 'L’avviso è già pubblico: le parole restano; puoi aggiungere una lingua.')
     }
     const problems = publicNoticeProblems(notice, 'body/publicNotice')
-    if (problems.length > 0) throw new ValidationError('The public notice is not valid.', problems, "L'avviso pubblico non è valido.")
+    if (problems.length > 0) throw new ValidationError('The public notice is not valid.', problems, 'L’avviso pubblico non è valido.')
   }
   const widened = before.status === 'ACTIVE' && JSON.stringify(scope) !== JSON.stringify(old)
   await guarded(() =>
@@ -625,11 +625,11 @@ export async function publishNotice(caller: CommandCaller, recallId: string, bod
   const before = await caller.withClient((db) => readRecall(db, context, recallId))
   assertMay(context, RECALL_SEND, { companyId: before.companyId, partyId: before.registerEntry.partyId }, "Publishing a recall's public notice")
   options.stepUp()
-  if (before.status !== 'ACTIVE') throw new ConflictError(before.status === 'DRAFT' ? `Start ${before.number} first: its notice is published while it runs.` : `${before.number} is ${before.status}: its notice is not published any more.`, before.status === 'DRAFT' ? `Prima avvia ${before.number}: l'avviso si pubblica mentre è in corso.` : `${before.number} è finito: il suo avviso non si pubblica più.`)
-  if (before.noticePublishedAt !== null) throw new ConflictError(`The notice of ${before.number} was published on ${toUtcIso(before.noticePublishedAt)}.`, `L'avviso di ${before.number} è stato pubblicato il ${toUtcIso(before.noticePublishedAt)}.`)
+  if (before.status !== 'ACTIVE') throw new ConflictError(before.status === 'DRAFT' ? `Start ${before.number} first: its notice is published while it runs.` : `${before.number} is ${before.status}: its notice is not published any more.`, before.status === 'DRAFT' ? `Prima avvia ${before.number}: l’avviso si pubblica mentre è in corso.` : `${before.number} è finito: il suo avviso non si pubblica più.`)
+  if (before.noticePublishedAt !== null) throw new ConflictError(`The notice of ${before.number} was published on ${toUtcIso(before.noticePublishedAt)}.`, `L’avviso di ${before.number} è stato pubblicato il ${toUtcIso(before.noticePublishedAt)}.`)
   const notice = body.publicNotice ?? noticeOf(before.publicNotice)
   const problems = publicNoticeProblems(notice, 'body/publicNotice')
-  if (problems.length > 0) throw new ValidationError('The public notice is not valid.', problems, "L'avviso pubblico non è valido.")
+  if (problems.length > 0) throw new ValidationError('The public notice is not valid.', problems, 'L’avviso pubblico non è valido.')
   await guarded(() =>
     runCommand(
       caller,
@@ -652,8 +652,8 @@ export async function withdrawNotice(caller: CommandCaller, recallId: string, bo
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readRecall(db, context, recallId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, "Taking down a recall's public notice")
-  if (before.noticePublishedAt === null) throw new ConflictError(`The notice of ${before.number} was never published.`, `L'avviso di ${before.number} non è mai stato pubblicato.`)
-  if (before.noticeWithdrawnAt !== null) throw new ConflictError(`The notice of ${before.number} was taken down already.`, `L'avviso di ${before.number} è già stato tolto.`)
+  if (before.noticePublishedAt === null) throw new ConflictError(`The notice of ${before.number} was never published.`, `L’avviso di ${before.number} non è mai stato pubblicato.`)
+  if (before.noticeWithdrawnAt !== null) throw new ConflictError(`The notice of ${before.number} was taken down already.`, `L’avviso di ${before.number} è già stato tolto.`)
   await guarded(() =>
     runCommand(
       caller,
@@ -688,7 +688,7 @@ export async function addProgress(caller: CommandCaller, recallId: string, body:
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readRecall(db, context, recallId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Following a recall per customer')
-  if (before.status !== 'DRAFT' && before.status !== 'ACTIVE') throw new ConflictError(`${before.number} is ${before.status}: its progress stays as it ended.`, `${before.number} è finito: il suo andamento resta com'è.`)
+  if (before.status !== 'DRAFT' && before.status !== 'ACTIVE') throw new ConflictError(`${before.number} is ${before.status}: its progress stays as it ended.`, `${before.number} è finito: il suo andamento resta com’è.`)
   const counts = { unitsSent: body.unitsSent, unitsReturned: body.unitsReturned ?? 0, unitsRepaired: body.unitsRepaired ?? 0, unitsDestroyed: body.unitsDestroyed ?? 0 }
   const problems = progressProblems(counts)
   if (problems.length > 0) throw new ValidationError('The counts are not valid.', problems, 'I conteggi non sono validi.')
@@ -742,7 +742,7 @@ export async function recordProgress(caller: CommandCaller, recallId: string, pr
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Following a recall per customer')
   const row = before.progress.find((entry) => entry.id === progressId)
   if (!row) throw new NotFoundError('Progress row not found.', 'Riga non trovata.')
-  if (before.status !== 'DRAFT' && before.status !== 'ACTIVE') throw new ConflictError(`${before.number} is ${before.status}: its progress stays as it ended.`, `${before.number} è finito: il suo andamento resta com'è.`)
+  if (before.status !== 'DRAFT' && before.status !== 'ACTIVE') throw new ConflictError(`${before.number} is ${before.status}: its progress stays as it ended.`, `${before.number} è finito: il suo andamento resta com’è.`)
   const counts = {
     unitsSent: body.unitsSent ?? row.unitsSent,
     unitsReturned: body.unitsReturned ?? row.unitsReturned,
@@ -807,7 +807,7 @@ export async function cancelRecall(caller: CommandCaller, recallId: string, body
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readRecall(db, context, recallId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Cancelling a recall or withdrawal')
-  if (before.status !== 'DRAFT') throw new ConflictError(before.status === 'ACTIVE' ? `${before.number} started: close it with how it ended.` : `${before.number} is ${before.status} already.`, before.status === 'ACTIVE' ? `${before.number} è avviato: chiudilo e scrivi com'è finito.` : `${before.number} è già finito.`)
+  if (before.status !== 'DRAFT') throw new ConflictError(before.status === 'ACTIVE' ? `${before.number} started: close it with how it ended.` : `${before.number} is ${before.status} already.`, before.status === 'ACTIVE' ? `${before.number} è avviato: chiudilo e scrivi com’è finito.` : `${before.number} è già finito.`)
   await guarded(() =>
     runCommand(
       caller,

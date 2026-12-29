@@ -142,8 +142,8 @@ export function defectDraftProblems(draft: DefectDraft, facts: { readonly isCate
     }
   }
   if (facts.isCategory) {
-    if (draft.severity !== undefined && draft.severity !== null) problems.push({ path: 'severity', ...inWords('A category has no class: its defects have one each.', "Una categoria non ha una gravità: ce l'hanno i suoi difetti.") })
-    if (draft.zone !== undefined && draft.zone !== null) problems.push({ path: 'zone', ...inWords('A category has no zone: its defects have one each.', "Una categoria non ha una zona: ce l'hanno i suoi difetti.") })
+    if (draft.severity !== undefined && draft.severity !== null) problems.push({ path: 'severity', ...inWords('A category has no class: its defects have one each.', 'Una categoria non ha una gravità: ce l’hanno i suoi difetti.') })
+    if (draft.zone !== undefined && draft.zone !== null) problems.push({ path: 'zone', ...inWords('A category has no zone: its defects have one each.', 'Una categoria non ha una zona: ce l’hanno i suoi difetti.') })
     if (draft.needsDetail === true) problems.push({ path: 'needsDetail', ...inWords('Only a defect asks for a note.', 'Solo un difetto chiede una nota.') })
   } else {
     if (facts.creating && (draft.severity === undefined || draft.severity === null)) problems.push({ path: 'severity', ...inWords('Give the defect its default class: critical, major or minor.', 'Dai al difetto la sua gravità: critica, maggiore o minore.') })
@@ -221,18 +221,18 @@ export function dispositionDraftProblems(draft: DispositionDraft, creating: bool
   if (creating) {
     if (draft.labelIt === undefined) problems.push({ path: 'labelIt', ...inWords('Name the disposition in Italian.', 'Scrivi il nome della destinazione in italiano.') })
     if (draft.labelEn === undefined) problems.push({ path: 'labelEn', ...inWords('Name the disposition in English.', 'Scrivi il nome della destinazione in inglese.') })
-    if (draft.outcome === undefined) problems.push({ path: 'outcome', ...inWords('Say what the disposition decides: use as is, rework, repair, regrade, return to the supplier, quarantine or scrap.', "Indica che cosa decide: usare così com'è, rilavorare, riparare, declassare, rendere al fornitore, mettere in quarantena o scartare.") })
+    if (draft.outcome === undefined) problems.push({ path: 'outcome', ...inWords('Say what the disposition decides: use as is, rework, repair, regrade, return to the supplier, quarantine or scrap.', 'Indica che cosa decide: usare così com’è, rilavorare, riparare, declassare, rendere al fornitore, mettere in quarantena o scartare.') })
     else {
       const rule = OUTCOME_RULES[draft.outcome]
       const move = draft.stockMoveReason === undefined ? rule.moves[0]! : draft.stockMoveReason
       const followUp = draft.followUp === undefined ? rule.followUps[0]! : draft.followUp
       if (!rule.moves.includes(move)) problems.push({ path: 'stockMoveReason', message: `${outcomeWords(draft.outcome)} ${movesWords(rule.moves)}.` })
       if (!rule.followUps.includes(followUp)) problems.push({ path: 'followUp', message: `${outcomeWords(draft.outcome)} ${followUpsWords(rule.followUps)}.` })
-      if (draft.outcome === 'USE_AS_IS' && draft.reinspection === true) problems.push({ path: 'reinspection', ...inWords('Goods used as they are are not inspected again.', "La merce usata così com'è non si controlla di nuovo.") })
+      if (draft.outcome === 'USE_AS_IS' && draft.reinspection === true) problems.push({ path: 'reinspection', ...inWords('Goods used as they are are not inspected again.', 'La merce usata così com’è non si controlla di nuovo.') })
     }
   } else {
     for (const field of ['code', 'outcome', 'stockMoveReason', 'followUp'] as const) {
-      if (draft[field] !== undefined) problems.push({ path: field, ...inWords('The code, what it decides, its stock move and its follow-up never change (decisions keep them): set it inactive and add another.', "Il codice, che cosa decide, il suo movimento e il suo seguito non cambiano mai (sono sulle decisioni): disattivala e aggiungine un'altra.") })
+      if (draft[field] !== undefined) problems.push({ path: field, ...inWords('The code, what it decides, its stock move and its follow-up never change (decisions keep them): set it inactive and add another.', 'Il codice, che cosa decide, il suo movimento e il suo seguito non cambiano mai (sono sulle decisioni): disattivala e aggiungine un’altra.') })
     }
   }
   if (draft.approvalAmount !== undefined && draft.approvalAmount !== null && (!Number.isInteger(draft.approvalAmount) || draft.approvalAmount < 0 || draft.approvalAmount > MAX_APPROVAL_AMOUNT)) {

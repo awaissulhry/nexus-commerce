@@ -243,7 +243,7 @@ export async function changeIdentity(caller: CommandCaller, inspectionId: string
     const { tx, now } = tools
     const row = await lockInspection(tx, inspection.id, body.version)
     const facts = await identityFacts(tx, header, row)
-    if (facts.unlabelled && (body.add?.length ?? 0) > 0) throw invalid(LABELS_COME_LATER, "Le etichette arrivano dopo questa ispezione. Una persona le guarda una per una quando si cuciono.", [{ path: 'add', ...inWords('No garment has a label yet.', "Nessun capo ha ancora un'etichetta.") }])
+    if (facts.unlabelled && (body.add?.length ?? 0) > 0) throw invalid(LABELS_COME_LATER, "Le etichette arrivano dopo questa ispezione. Una persona le guarda una per una quando si cuciono.", [{ path: 'add', ...inWords('No garment has a label yet.', 'Nessun capo ha ancora un’etichetta.') }])
     const changed = changeScans(facts.scans, body, { at: now.toISOString(), by: context.audience === 'floor' ? 'FLOOR' : 'OFFICE' })
     if (changed.problems.length > 0) throw invalid(changed.problems.length === 1 ? changed.problems[0]!.message : 'The scans are not valid.', changed.problems.length === 1 ? undefined : 'Le letture non sono valide.', changed.problems)
     const summary = identitySummary({ mode: facts.mode, expected: facts.expected.map((serial) => serial.serial), batchNumber: header.batchNumber, lotSize: row.lotSize, scans: changed.scans, unlabelled: facts.unlabelled })

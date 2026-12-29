@@ -163,7 +163,7 @@ export async function assertMayTake(caller: CommandCaller, inspection: Inspectio
   if (!untaken(inspection)) return
   const identity = await callerIdentity(caller)
   const maker = await caller.withClient(async (db) => makerCheck(identity, await makersOf(db, header.id), header.number))
-  if (maker.made) throw new MakerRefusedError(`${maker.words} An inspection a rule opened is taken by an inspector who made none of its garments.`, "Hai lavorato a questi capi: un'ispezione creata da una regola la prende chi non ne ha fatto nessuno.")
+  if (maker.made) throw new MakerRefusedError(`${maker.words} An inspection a rule opened is taken by an inspector who made none of its garments.`, 'Hai lavorato a questi capi: un’ispezione creata da una regola la prende chi non ne ha fatto nessuno.')
 }
 
 /**
@@ -173,7 +173,7 @@ export async function assertMayTake(caller: CommandCaller, inspection: Inspectio
 export function takeOver(context: Inspector, row: Pick<InspectionRow, 'inspectorWorkerId' | 'inspectorUserId' | 'assignedInspectorId' | 'assignedInspectorWorkerId'>): { inspectorWorkerId: string | null; inspectorUserId: string | null } | Record<string, never> {
   // B-W2b-213: said again on the locked row, so two inspectors never both take an inspection a rule opened (a queued write
   // applies on the row as it stands).
-  if (!isOwn(context, row)) throw new ConflictError('Another inspector took this inspection meanwhile: it is theirs to record and sign.', "Intanto un altro ispettore ha preso questa ispezione: la registra e la firma chi l'ha presa.")
+  if (!isOwn(context, row)) throw new ConflictError('Another inspector took this inspection meanwhile: it is theirs to record and sign.', 'Intanto un altro ispettore ha preso questa ispezione: la registra e la firma chi l’ha presa.')
   const signer = signerOf(context)
   if (signer.workerId === row.inspectorWorkerId && signer.userId === row.inspectorUserId) return {}
   return { inspectorWorkerId: signer.workerId, inspectorUserId: signer.userId }
@@ -433,9 +433,9 @@ export async function openInspection(caller: CommandCaller, body: OpenBody, idem
   if (context.audience === 'floor') await assertFloorReady(caller, header.siteId)
   const identity = await callerIdentity(caller)
   const assignee: Assignee = { userId: body.assigneeId ?? null, workerId: body.assigneeWorkerId ?? null }
-  if (isAssigned(assignee) && context.audience !== 'office') throw new ForbiddenError('The office assigns an inspection to its inspector; the floor does not.', "L'ispezione la assegna l'ufficio, non il reparto.")
+  if (isAssigned(assignee) && context.audience !== 'office') throw new ForbiddenError('The office assigns an inspection to its inspector; the floor does not.', 'L’ispezione la assegna l’ufficio, non il reparto.')
   const dueAt = body.dueAt ? new Date(body.dueAt) : null
-  if (dueAt && context.audience !== 'office') throw new ForbiddenError('The office sets by when an inspection is due; the floor does not.', "La scadenza di un'ispezione la decide l'ufficio, non il reparto.")
+  if (dueAt && context.audience !== 'office') throw new ForbiddenError('The office sets by when an inspection is due; the floor does not.', 'La scadenza di un’ispezione la decide l’ufficio, non il reparto.')
   if (!body.planId && body.planReason?.trim()) throw invalid('A reason goes with a plan that is not the one that applies.', 'Il motivo serve solo se scegli un piano diverso da quello previsto.', [{ path: 'planReason', ...inWords('No plan is named: no reason is needed.', 'Non hai indicato un piano: non serve un motivo.') }])
   const { result } = await command(caller, { name: 'quality.inspection.open', idempotencyKey, input: body }, (tools) => openInCommand(tools, { context, header, identity, assignee, dueAt }, body))
   return caller.withClient(async (db) => ({ inspection: await viewOf(db, (await readInspection(db, result.id))!, header.number) }))
@@ -467,11 +467,11 @@ export async function openInCommand(tools: CommandTools, work: OpenWork, body: O
   if (due) throw invalid(due.message, undefined, [due])
   // B-W2a-F1 hook (quality/holds checks.ts): a work order ON_HOLD, in its hold's words (wave 5's Inspection_awaits_hold).
   const held = await holdOnInspection(tx, tools.context, { workOrderId: header.id })
-  if (held) throw new InvalidStateError(held)
+  if (held) throw new InvalidStateError(held, 'Questo ordine di lavoro è bloccato: prima va tolto il blocco (Qualità › Blocchi).')
   const order = await tx.workOrder.findUnique({ where: { id: header.id }, select: { status: true, kind: true } })
-  if (order?.kind === 'REPAIR') throw new InvalidStateError(REPAIR_WORDS(header.number))
+  if (order?.kind === 'REPAIR') throw new InvalidStateError(REPAIR_WORDS(header.number), `L’ordine di lavoro ${header.number} è una riparazione: il suo capo si controlla sulla pagina della riparazione, non qui.`)
   const current = order?.status ?? header.status
-  if (!(RELEASE_STATUSES as readonly string[]).includes(current)) throw new InvalidStateError(`Work order ${header.number} is ${current.toLowerCase()}: its garments are inspected while it is released, in progress or completed.`, `L'ordine di lavoro ${header.number} non è in lavorazione: i suoi capi si controllano quando è rilasciato, in corso o completato.`)
+  if (!(RELEASE_STATUSES as readonly string[]).includes(current)) throw new InvalidStateError(`Work order ${header.number} is ${current.toLowerCase()}: its garments are inspected while it is released, in progress or completed.`, `L’ordine di lavoro ${header.number} non è in lavorazione: i suoi capi si controllano quando è rilasciato, in corso o completato.`)
   // B-W2b-97: the plan it runs on (the one that applies, or another with the reason kept), frozen at the opening.
   const named = body.planId ? await namedPlan(tx, header.companyId, body.planId) : null
   let planWords: string | null = null
@@ -599,7 +599,7 @@ export async function updateInspection(caller: CommandCaller, inspectionId: stri
         before.aqlProfileId ? 'PROFILE_BOUND' : 'PLAN_BOUND',
         `The sampling plan comes from the ${source}: it is not typed by hand. ${before.aqlProfileId ? 'Change the profile, with the reason, before counting starts (Sample & AQL › Change profile).' : 'Cancel the inspection and open another for another lot.'}`,
         moved,
-        `Il piano di campionamento viene da ${before.aqlProfileId ? 'un profilo AQL' : 'un numero fisso'}: non si scrive a mano. ${before.aqlProfileId ? 'Cambia il profilo, con il motivo, prima di iniziare a contare.' : "Annulla l'ispezione e aprine un'altra per un altro lotto."}`,
+        `Il piano di campionamento viene da ${before.aqlProfileId ? 'un profilo AQL' : 'un numero fisso'}: non si scrive a mano. ${before.aqlProfileId ? 'Cambia il profilo, con il motivo, prima di iniziare a contare.' : 'Annulla l’ispezione e aprine un’altra per un altro lotto.'}`,
       )
     }
     if (body.checklist && before.planVersionId) throw new SamplingRefusedError('PLAN_CHECKS', "This inspection runs on its plan: record each check's result (PUT …/results), not W1's checklist.", ['checklist'], 'Questa ispezione segue il suo piano: registra il risultato di ogni controllo, non la vecchia lista.')
@@ -622,7 +622,7 @@ export async function updateInspection(caller: CommandCaller, inspectionId: stri
       ...(body.checklist ? checklistProblems(body.checklist, { forDecision: false }) : []),
       ...(most > plan.sampleSize ? [{ path: 'sampleSize', ...inWords(`The defects recorded name ${most} garments of one class: the sample is at least that.`, `I difetti registrati indicano ${most} capi di una sola gravità: il campione è almeno così grande.`) }] : []),
     ]
-    if (problems.length > 0) throw invalid('The inspection is not valid.', "L'ispezione non è valida.", problems)
+    if (problems.length > 0) throw invalid('The inspection is not valid.', 'L’ispezione non è valida.', problems)
     await passChecks(tools, lotCheck ? [lotCheck] : [], body.override)
     const renamed = before.bundleId === null && (body.basketIds !== undefined || plan.lotSize !== was.lotSize)
     if (renamed) await lockFinalInspections(tx, header.id)
@@ -669,7 +669,7 @@ async function causeProblems(tx: CommandTx, lines: DefectsBody['defects'], exist
     if (!line.causeCodeId) return
     const found = causes.get(line.causeCodeId)
     const at = `defects/${index}/causeCodeId`
-    if (!found) problems.push({ path: at, ...inWords('Not a cause code of the list.', "Non è una causa dell'elenco.") })
+    if (!found) problems.push({ path: at, ...inWords('Not a cause code of the list.', 'Non è una causa dell’elenco.') })
     else if (!found.active && !existing.some((row) => row.defectClass === line.defectClass && row.code === line.code && row.causeCodeId === line.causeCodeId)) problems.push({ path: at, ...inWords(`${found.code} is retired: it is no longer picked.`, `${found.code} è ritirato: non si sceglie più.`) })
   })
   return problems
@@ -852,7 +852,7 @@ export async function decideInCommand(tools: CommandTools, work: DecideWork, bod
   const plannedNow = binding ? await planDecision(tx, current, header, binding, body.result, photoCounts, context.tenantId) : null
   const again = computedResult({ counts, plan: planOf(current), checklist: plannedNow ? plannedNow.checklist : asked, onPlan: binding !== null })
   const problems = [...decisionProblems(body.result, again, body.overrideReason, may), ...(plannedNow?.problems ?? [])]
-  if (problems.length > 0) throw new ConflictError(`The inspection changed while you signed: ${problems.map((problem) => problem.message).join(' ')}`, `L'ispezione è cambiata mentre firmavi: ${problems.map((problem) => problem.words?.it ?? problem.message).join(' ')}`)
+  if (problems.length > 0) throw new ConflictError(`The inspection changed while you signed: ${problems.map((problem) => problem.message).join(' ')}`, `L’ispezione è cambiata mentre firmavi: ${problems.map((problem) => problem.words?.it ?? problem.message).join(' ')}`)
   // owr-ov-d (BLOCKS D8): the sign's own reason box is the kit's reason; the database's Inspection guard reads the same code.
   const softChecks = checklistOverride(body.result, again)
   if (softChecks) await passChecks(tools, [softChecks], { reason: body.overrideReason ?? '', codes: [softChecks.code] })
@@ -872,7 +872,7 @@ export async function decideInCommand(tools: CommandTools, work: DecideWork, bod
     data: { status, checklist: checklist as unknown as Prisma.InputJsonValue, decidedAt: now, signatureSha256: signature, overrideReason, notMakerStatement: statement, ...(body.note !== undefined ? { note: body.note?.trim() || null } : {}), ...takeOver(context, current), version: { increment: 1 }, updatedAt: now },
     select: { computedResult: true },
   })
-  if (decided.computedResult !== again.result) throw new ConflictError('The computed result differs from the rules: reload the inspection.', "Il risultato calcolato non è più quello: ricarica l'ispezione.")
+  if (decided.computedResult !== again.result) throw new ConflictError('The computed result differs from the rules: reload the inspection.', 'Il risultato calcolato non è più quello: ricarica l’ispezione.')
   tools.audit({
     recordType: 'Inspection',
     recordId: current.id,
@@ -897,7 +897,7 @@ export async function cancelInspection(caller: CommandCaller, inspectionId: stri
   const { inspection, header } = await inspectionFor(caller, inspectionId, QUALITY_INSPECTIONS_RECORD)
   assertOwnInspection(context, inspection)
   const problem = reasonProblem(body.reason)
-  if (problem) throw invalid('Say why the inspection is cancelled.', "Scrivi perché annulli l'ispezione.", [problem])
+  if (problem) throw invalid('Say why the inspection is cancelled.', 'Scrivi perché annulli l’ispezione.', [problem])
   const { result } = await command(caller, { name: 'quality.inspection.cancel', idempotencyKey, input: body }, async (tools) => {
     const current = await lockInspection(tools.tx, inspection.id, body.version)
     // B-W2b-213: an inspection a rule opened that nobody took is cancelled as it is (no inspector: the database allows it).

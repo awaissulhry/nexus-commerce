@@ -62,7 +62,7 @@ export function overrideRefusal(ask: OverrideAsk): OverrideRefusal | null {
     return refusal('NOT_YOUR_ROLE', `Only ${requirement.overrideRoleKeys.join(', ')} may override requirement ${requirement.code}; your roles are ${ask.roles.join(', ') || 'none'}.`, `Il tuo ruolo non può derogare al requisito ${requirement.code}: chiedi a chi può.`)
   }
   if (ask.inForceUntil && ask.inForceUntil.getTime() > ask.now.getTime()) {
-    return refusal('IN_FORCE', `An override of requirement ${requirement.code} at the ${place} is in force until ${ask.inForceUntil.toISOString()}.`, `Per il requisito ${requirement.code} c'è già una deroga fino al ${ask.inForceUntil.toISOString().slice(0, 10)}.`)
+    return refusal('IN_FORCE', `An override of requirement ${requirement.code} at the ${place} is in force until ${ask.inForceUntil.toISOString()}.`, `Per il requisito ${requirement.code} c’è già una deroga fino al ${ask.inForceUntil.toISOString().slice(0, 10)}.`)
   }
   const reason = ask.reason.trim()
   if (reason.length < OVERRIDE_REASON_MIN || reason.length > OVERRIDE_REASON_MAX) {

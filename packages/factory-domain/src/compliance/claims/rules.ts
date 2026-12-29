@@ -360,7 +360,7 @@ export function approveRefusal(claim: { readonly status: ClaimStatus; readonly v
   if (claim.evidenceFileIds.length === 0) return { code: 'NO_EVIDENCE', ...inWords('A claim is approved with its evidence: add at least one file that proves it.', 'Una dichiarazione si approva con le sue prove: aggiungi almeno un file che la dimostra.'), field: 'evidenceFileIds' }
   const reasons = blockReasons(claim, files, today)
   const gone = reasons.find((reason) => reason.cause === 'FILE_GONE')
-  if (gone) return { code: 'EVIDENCE_NOT_AVAILABLE', ...inWords('Every evidence file must be uploaded and available before the claim is approved.', "Ogni file di prova deve essere caricato e pronto prima dell'approvazione."), field: 'evidenceFileIds' }
+  if (gone) return { code: 'EVIDENCE_NOT_AVAILABLE', ...inWords('Every evidence file must be uploaded and available before the claim is approved.', 'Ogni file di prova deve essere caricato e pronto prima dell’approvazione.'), field: 'evidenceFileIds' }
   const expired = reasons.find((reason) => reason.cause === 'FILE_EXPIRED')
   if (expired) return { code: 'EVIDENCE_EXPIRED', ...inWords(`An evidence file expired on ${expired.day}: add a valid one first.`, `Un file di prova è scaduto il ${expired.day}: prima aggiungine uno valido.`), field: 'evidenceFileIds' }
   if (reasons.some((reason) => reason.cause === 'VALID_UNTIL')) return { code: 'VALID_UNTIL_PAST', ...inWords(`The evidence held until ${claim.validUntil}: a claim is not approved after its evidence expired.`, `Le prove valevano fino al ${claim.validUntil}: dopo non si approva più.`), field: 'validUntil' }
@@ -371,7 +371,7 @@ export function approveRefusal(claim: { readonly status: ClaimStatus; readonly v
 export function useRefusal(state: ClaimState): Refusal | null {
   if (state === 'APPROVED') return null
   if (state === 'BLOCKED') return { code: 'NOT_HOLDING', ...inWords('The evidence of this claim no longer holds: it may not be used anywhere new until a replacement is approved.', 'Le prove di questa dichiarazione non valgono più: non usarla in posti nuovi finché non è approvata una sostituta.') }
-  return { code: 'NOT_APPROVED', ...inWords('A claim is used only once it is approved.', "Una dichiarazione si usa solo dopo l'approvazione.") }
+  return { code: 'NOT_APPROVED', ...inWords('A claim is used only once it is approved.', 'Una dichiarazione si usa solo dopo l’approvazione.') }
 }
 
 /** The next free code of the register ("CL-0004"), after the highest CL- number in use. */

@@ -131,10 +131,10 @@ export function certificateProblems(fields: CertificateFields): Issue[] {
   if (blank(fields.companyId) && blank(fields.holderPartyId)) {
     problems.push({ path: 'holderPartyId', ...inWords('A company or a brand party holds the certificate (the maker it names).', 'Il titolare del certificato è una società o un marchio (il fabbricante indicato).') })
   }
-  if (blank(fields.number)) problems.push({ path: 'number', ...inWords("The certificate's number, as the notified body wrote it.", "Il numero del certificato, come l'ha scritto l'organismo notificato.") })
-  if (blank(fields.notifiedBodyName)) problems.push({ path: 'notifiedBodyName', ...inWords("The notified body's name.", "Il nome dell'organismo notificato.") })
+  if (blank(fields.number)) problems.push({ path: 'number', ...inWords("The certificate's number, as the notified body wrote it.", 'Il numero del certificato, come l’ha scritto l’organismo notificato.') })
+  if (blank(fields.notifiedBodyName)) problems.push({ path: 'notifiedBodyName', ...inWords("The notified body's name.", 'Il nome dell’organismo notificato.') })
   if (!NOTIFIED_BODY_NUMBER.test(fields.notifiedBodyNumber ?? '')) {
-    problems.push({ path: 'notifiedBodyNumber', ...inWords("The notified body's identification number: four digits, as NANDO lists it.", "Il numero dell'organismo notificato: quattro cifre, come in NANDO.") })
+    problems.push({ path: 'notifiedBodyNumber', ...inWords("The notified body's identification number: four digits, as NANDO lists it.", 'Il numero dell’organismo notificato: quattro cifre, come in NANDO.') })
   }
 
   const standard = (fields.standard ?? '').trim()
@@ -161,12 +161,12 @@ export function certificateProblems(fields: CertificateFields): Issue[] {
   const from = isBusinessDate(fields.validFrom)
   const to = isBusinessDate(fields.validTo)
   if (!from) problems.push({ path: 'validFrom', ...inWords('The first day it is valid, written YYYY-MM-DD.', 'Il primo giorno in cui è valido.') })
-  if (!to) problems.push({ path: 'validTo', ...inWords('The last day it is valid, written YYYY-MM-DD.', "L'ultimo giorno in cui è valido.") })
+  if (!to) problems.push({ path: 'validTo', ...inWords('The last day it is valid, written YYYY-MM-DD.', 'L’ultimo giorno in cui è valido.') })
   if (from && to) {
     if (daysBetween(fields.validFrom, fields.validTo) <= 0) {
-      problems.push({ path: 'validTo', ...inWords('The last valid day comes after the first.', "L'ultimo giorno viene dopo il primo.") })
+      problems.push({ path: 'validTo', ...inWords('The last valid day comes after the first.', 'L’ultimo giorno viene dopo il primo.') })
     } else if (daysBetween(addYears(fields.validFrom, MAX_VALIDITY_YEARS), fields.validTo) > 0) {
-      problems.push({ path: 'validTo', ...inWords(`An EU type-examination certificate is valid for at most ${MAX_VALIDITY_YEARS} years (Reg. (EU) 2016/425 Annex V): the last day can be ${addYears(fields.validFrom, MAX_VALIDITY_YEARS)} at the latest.`, `Un certificato di esame UE del tipo vale al massimo ${MAX_VALIDITY_YEARS} anni: l'ultimo giorno può essere il ${addYears(fields.validFrom, MAX_VALIDITY_YEARS)}.`) })
+      problems.push({ path: 'validTo', ...inWords(`An EU type-examination certificate is valid for at most ${MAX_VALIDITY_YEARS} years (Reg. (EU) 2016/425 Annex V): the last day can be ${addYears(fields.validFrom, MAX_VALIDITY_YEARS)} at the latest.`, `Un certificato di esame UE del tipo vale al massimo ${MAX_VALIDITY_YEARS} anni: l’ultimo giorno può essere il ${addYears(fields.validFrom, MAX_VALIDITY_YEARS)}.`) })
     }
   }
   return problems

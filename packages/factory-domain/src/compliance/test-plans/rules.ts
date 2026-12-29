@@ -281,7 +281,7 @@ export function resultProblems(draft: ResultDraft, rule: { readonly limitValue: 
   else if (draft.testedOn > today) problems.push({ path: 'body/testedOn', ...inWords(`The test day ${draft.testedOn} is after today (${today}).`, `Il giorno della prova, ${draft.testedOn}, è dopo oggi (${today}).`) })
   let verdict: 'PASS' | 'FAIL' | null = null
   if (draft.belowDetectionLimit === true) {
-    if (draft.valueMgKg) problems.push({ path: 'body/valueMgKg', ...inWords('Below the detection limit has no measured value.', "Sotto il limite di rilevazione non c'è un valore misurato.") })
+    if (draft.valueMgKg) problems.push({ path: 'body/valueMgKg', ...inWords('Below the detection limit has no measured value.', 'Sotto il limite di rilevazione non c’è un valore misurato.') })
     if (!draft.detectionLimitMgKg || !VALUE.test(draft.detectionLimitMgKg) || Number(draft.detectionLimitMgKg) <= 0) problems.push({ path: 'body/detectionLimitMgKg', ...inWords("The lab's detection limit, above 0, up to 3 decimals.", 'Il limite di rilevazione del laboratorio, più di 0, fino a 3 decimali.') })
     else if (Number(draft.detectionLimitMgKg) > Number(rule.limitValue)) problems.push({ path: 'body/detectionLimitMgKg', ...inWords(`A detection limit of ${draft.detectionLimitMgKg} is above the rule's limit of ${rule.limitValue}: the lab must test to a lower limit.`, `Un limite di rilevazione di ${draft.detectionLimitMgKg} è sopra il limite della regola, ${rule.limitValue}: il laboratorio deve misurare più in basso.`) })
     else verdict = 'PASS'
@@ -293,10 +293,10 @@ export function resultProblems(draft: ResultDraft, rule: { readonly limitValue: 
   if (!(RESULT_EVIDENCE as readonly string[]).includes(draft.evidence)) problems.push({ path: 'body/evidence', ...inWords(`${RESULT_EVIDENCE.join(' or ')}.`, 'Scegli uno dei tipi di prova proposti.') })
   const covers = [draft.article, draft.periodFrom, draft.periodTo].some((value) => value !== null && value !== undefined && value.trim() !== '')
   if (draft.evidence === 'SUPPLIER_REPORT') {
-    if (!draft.article || !wordsOk(draft.article, PLAN_LIMITS.article)) problems.push({ path: 'body/article', ...inWords("Name the article the supplier's report covers, as on the report.", "Scrivi l'articolo che il rapporto del fornitore copre, come sul rapporto.") })
-    if (!isBusinessDate(draft.periodFrom ?? '') || !isBusinessDate(draft.periodTo ?? '')) problems.push({ path: 'body/periodFrom', ...inWords('The first and last day the report covers, YYYY-MM-DD.', "Il primo e l'ultimo giorno che il rapporto copre.") })
+    if (!draft.article || !wordsOk(draft.article, PLAN_LIMITS.article)) problems.push({ path: 'body/article', ...inWords("Name the article the supplier's report covers, as on the report.", 'Scrivi l’articolo che il rapporto del fornitore copre, come sul rapporto.') })
+    if (!isBusinessDate(draft.periodFrom ?? '') || !isBusinessDate(draft.periodTo ?? '')) problems.push({ path: 'body/periodFrom', ...inWords('The first and last day the report covers, YYYY-MM-DD.', 'Il primo e l’ultimo giorno che il rapporto copre.') })
     else if (draft.periodFrom! > draft.periodTo!) problems.push({ path: 'body/periodTo', ...inWords('The period ends before it starts.', 'Il periodo finisce prima di iniziare.') })
-  } else if (covers) problems.push({ path: 'body/article', ...inWords('Only a supplier report names the article and the period it covers.', "Solo un rapporto del fornitore indica l'articolo e il periodo che copre.") })
+  } else if (covers) problems.push({ path: 'body/article', ...inWords('Only a supplier report names the article and the period it covers.', 'Solo un rapporto del fornitore indica l’articolo e il periodo che copre.') })
   return { verdict: problems.length === 0 ? verdict : null, problems }
 }
 

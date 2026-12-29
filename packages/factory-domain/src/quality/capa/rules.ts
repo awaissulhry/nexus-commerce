@@ -180,7 +180,7 @@ export function actionDraftProblems(draft: ActionDraft, adding: boolean, today: 
   if (adding ? !draft.description?.trim() : draft.description !== undefined && draft.description.trim() === '') problems.push({ path: 'description', ...inWords('Say what to do.', 'Scrivi che cosa fare.') })
   else if (tooLong(draft.description, CAPA_LIMITS.description)) problems.push({ path: 'description', ...inWords(`At most ${CAPA_LIMITS.description} characters.`, `Al massimo ${CAPA_LIMITS.description} caratteri.`) })
   if (adding && !draft.dueOn) problems.push({ path: 'dueOn', ...inWords('By when it is due.', 'Entro quando.') })
-  else if (adding && draft.dueOn && draft.dueOn < today) problems.push({ path: 'dueOn', ...inWords('A new action is due today or later.', "Un'azione nuova scade oggi o più avanti.") })
+  else if (adding && draft.dueOn && draft.dueOn < today) problems.push({ path: 'dueOn', ...inWords('A new action is due today or later.', 'Un’azione nuova scade oggi o più avanti.') })
   return problems
 }
 

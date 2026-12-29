@@ -71,7 +71,7 @@ export async function putRoll(caller: CommandCaller, inspectionId: string, body:
     const widthCm = body.widthCm?.trim() || existing?.widthCm.toFixed(2) || tag?.widthCm?.toFixed(2) || null
     const lengthM = body.lengthM?.trim() || existing?.lengthM.toFixed(2) || tagLength
     const problems: Issue[] = []
-    if (!widthCm) problems.push({ path: 'widthCm', ...inWords('Measure the width (cm): the points are per 100 square yards.', "Misura l'altezza (cm): i punti si contano su 100 iarde quadrate.") })
+    if (!widthCm) problems.push({ path: 'widthCm', ...inWords('Measure the width (cm): the points are per 100 square yards.', 'Misura l’altezza (cm): i punti si contano su 100 iarde quadrate.') })
     if (!lengthM) problems.push({ path: 'lengthM', ...inWords('Measure the length (m): the points are per 100 square yards.', 'Misura la lunghezza (m): i punti si contano su 100 iarde quadrate.') })
     if (problems.length > 0) throw invalid(problems, 'The roll is not valid.', 'Il rotolo non è valido.')
     const counts = {

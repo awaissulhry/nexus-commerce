@@ -137,7 +137,7 @@ export async function createCause(caller: CommandCaller, body: CreateCauseBody, 
     const { tx, now } = tools
     // One writer of new codes at a time per tenant: the count and the free code are read under it.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.cause-codes', current_setting('factory.tenant_id', true)), 0))`
-    if ((await tx.causeCode.count()) >= CAUSE_LIMITS.perTenant) throw new ConflictError(`The cause list holds at most ${CAUSE_LIMITS.perTenant} codes: retire or delete some first.`, `L'elenco delle cause tiene al massimo ${CAUSE_LIMITS.perTenant} codici: prima ritirane o eliminane qualcuno.`)
+    if ((await tx.causeCode.count()) >= CAUSE_LIMITS.perTenant) throw new ConflictError(`The cause list holds at most ${CAUSE_LIMITS.perTenant} codes: retire or delete some first.`, `L’elenco delle cause tiene al massimo ${CAUSE_LIMITS.perTenant} codici: prima ritirane o eliminane qualcuno.`)
     const taken = await tx.causeCode.findFirst({ where: { code }, select: { active: true } })
     if (taken) throw new ConflictError(`Cause code ${code} is taken${taken.active ? '' : ' by a retired code'}.`, `Il codice ${code} è già usato${taken.active ? '' : ' da una causa ritirata'}.`)
     const last = await tx.causeCode.aggregate({ _max: { sortOrder: true } })

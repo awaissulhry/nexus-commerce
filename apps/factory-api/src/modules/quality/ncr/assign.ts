@@ -56,7 +56,7 @@ export async function assignNcrs(caller: CommandCaller, body: AssignBody, idempo
     const { tx, now } = tools
     if (body.ownerId !== null && body.ownerId !== context.actorId) {
       const owner = isUuid(body.ownerId) ? await tx.user.findUnique({ where: { id: body.ownerId }, select: { status: true } }) : null
-      if (!owner || owner.status !== 'ACTIVE') throw new ValidationError('The owner is an active person of the office.', [{ path: 'body/ownerId', ...inWords('An active person of the office.', "Una persona attiva dell'ufficio.") }], "Il responsabile è una persona attiva dell'ufficio.")
+      if (!owner || owner.status !== 'ACTIVE') throw new ValidationError('The owner is an active person of the office.', [{ path: 'body/ownerId', ...inWords('An active person of the office.', 'Una persona attiva dell’ufficio.') }], 'Il responsabile è una persona attiva dell’ufficio.')
     }
     // Locks in id order (two bulk assigns of overlapping NCRs take turns, never deadlock).
     const order = [...ids].sort()
@@ -75,7 +75,7 @@ export async function assignNcrs(caller: CommandCaller, body: AssignBody, idempo
       if (!may(context, QUALITY_NCR_MANAGE, row)) return void problems.push({ path: `ncrs/${index}/NO_RIGHT`, ...inWords(`${label}: assigning an owner needs the right to follow up NCRs at its site.`, `${label}: per assegnare un responsabile serve il permesso di seguire le NC del suo stabilimento.`) })
       const frozen = frozenWords(lock.stage)
       if (frozen) return void problems.push({ path: `ncrs/${index}/CLOSED`, message: `${label}: ${frozen}` })
-      if (lock.version !== entry.version) problems.push({ path: `ncrs/${index}/STALE`, ...inWords(`${label} changed since it was read: read the list again.`, `${label} è cambiata da quando l'hai letta: ricarica l'elenco.`) })
+      if (lock.version !== entry.version) problems.push({ path: `ncrs/${index}/STALE`, ...inWords(`${label} changed since it was read: read the list again.`, `${label} è cambiata da quando l’hai letta: ricarica l’elenco.`) })
     })
     if (problems.length > 0) throw new AssignRefusedError(problems, body.ncrs.length)
     const changed: string[] = []

@@ -83,7 +83,7 @@ export async function addAction(caller: CommandCaller, capaId: string, body: Add
       ...(await peopleProblems(tx, context, scopeOf(row), [{ path: 'ownerId', userId: body.ownerId }, { path: 'escalateToId', userId: body.escalateToId }], now)),
     ]
     if (count >= CAPA_LIMITS.actions) problems.push({ path: 'description', ...inWords(`A CAPA has at most ${CAPA_LIMITS.actions} actions.`, `Una CAPA ha al massimo ${CAPA_LIMITS.actions} azioni.`) })
-    if (problems.length > 0) refuse(problems, 'The action is not complete.', "L'azione non è completa.")
+    if (problems.length > 0) refuse(problems, 'The action is not complete.', 'L’azione non è completa.')
     const last = await tx.capaAction.findFirst({ where: { capaId }, select: { seq: true }, orderBy: { seq: 'desc' } })
     const action = await tx.capaAction.create({
       data: { id: newId(), capaId, seq: (last?.seq ?? 0) + 1, kind: body.kind, description: body.description.trim(), ownerId: body.ownerId ?? context.actorId, dueOn: asDay(body.dueOn), escalateToId: body.escalateToId ?? null, createdAt: now, updatedAt: now, createdById: context.actorId },
@@ -147,7 +147,7 @@ export async function doneAction(caller: CommandCaller, capaId: string, actionId
     const { tx, now } = tools
     const row = await lockCapaRow(tools, capaId, { bump: false })
     const before = await lockAction(tools, capaId, actionId, body.version)
-    if (!mayRecordDone(context, row, before)) throw new ForbiddenError('Only its owner, or quality, records an action done.', "Solo chi ne è responsabile, o la qualità, segna un'azione come fatta.")
+    if (!mayRecordDone(context, row, before)) throw new ForbiddenError('Only its owner, or quality, records an action done.', 'Solo chi ne è responsabile, o la qualità, segna un’azione come fatta.')
     const note = body.evidenceNote?.trim() || null
     if (note && note.length > CAPA_LIMITS.evidence) refuse([{ path: 'evidenceNote', ...inWords(`At most ${CAPA_LIMITS.evidence} characters.`, `Al massimo ${CAPA_LIMITS.evidence} caratteri.`) }], 'The evidence is too long.', 'La prova scritta è troppo lunga.')
     const files = await tx.storedFile.count({ where: { recordType: 'CapaAction', recordId: actionId, status: 'AVAILABLE' } })
@@ -165,7 +165,7 @@ export async function doneAction(caller: CommandCaller, capaId: string, actionId
 export async function cancelAction(caller: CommandCaller, capaId: string, actionId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string) {
   const { capa } = await officeCapa(caller, capaId, QUALITY_CAPA_MANAGE)
   assertOpen(capa)
-  if (!body.reason.trim()) refuse([{ path: 'reason', ...inWords('Say why the action is cancelled.', "Scrivi perché annulli l'azione.") }], 'Say why it is cancelled.', 'Scrivi perché la annulli.')
+  if (!body.reason.trim()) refuse([{ path: 'reason', ...inWords('Say why the action is cancelled.', 'Scrivi perché annulli l’azione.') }], 'Say why it is cancelled.', 'Scrivi perché la annulli.')
   const { result } = await command(caller, { name: 'quality.cancelCapaAction', idempotencyKey, input: { capaId, actionId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const context = contextOf(tools)

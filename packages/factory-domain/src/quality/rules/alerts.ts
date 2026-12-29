@@ -216,16 +216,16 @@ export function alertRuleProblems(draft: AlertRuleDraft): Issue[] {
   if (needsRole && !draft.roleId) issues.push({ path: 'roleId', ...inWords('Choose the role it tells.', 'Scegli il ruolo da avvisare.') })
   if (!needsRole && draft.roleId) issues.push({ path: 'roleId', ...inWords('A rule that tells the owner alone names no role.', 'Una regola che avvisa solo il responsabile non indica un ruolo.') })
   if (draft.audience !== 'ROLE' && facts.owner === null) issues.push({ path: 'audience', ...inWords('A certificate names nobody: the rule tells a role.', 'Un certificato non ha un responsabile: la regola avvisa un ruolo.') })
-  if (!Number.isInteger(draft.withinMinutes) || draft.withinMinutes < 0 || draft.withinMinutes > ALERT_LIMITS.withinMinutesMax) issues.push({ path: 'withinMinutes', ...inWords(`The wait is a whole number of minutes from 0 to ${ALERT_LIMITS.withinMinutesMax} (30 days).`, `L'attesa è un numero intero di minuti da 0 a ${ALERT_LIMITS.withinMinutesMax} (30 giorni).`) })
+  if (!Number.isInteger(draft.withinMinutes) || draft.withinMinutes < 0 || draft.withinMinutes > ALERT_LIMITS.withinMinutesMax) issues.push({ path: 'withinMinutes', ...inWords(`The wait is a whole number of minutes from 0 to ${ALERT_LIMITS.withinMinutesMax} (30 days).`, `L’attesa è un numero intero di minuti da 0 a ${ALERT_LIMITS.withinMinutesMax} (30 giorni).`) })
   if (facts.timing === 'DAYS') {
-    if (draft.withinMinutes !== 0) issues.push({ path: 'withinMinutes', ...inWords('A certificate rule fires so many days before the date, never after a wait.', "Una regola sui certificati parte tanti giorni prima della data, mai dopo un'attesa.") })
+    if (draft.withinMinutes !== 0) issues.push({ path: 'withinMinutes', ...inWords('A certificate rule fires so many days before the date, never after a wait.', 'Una regola sui certificati parte tanti giorni prima della data, mai dopo un’attesa.') })
     const days = draft.daysBefore
     if (days.length === 0 || days.length > ALERT_LIMITS.daysBeforeCount) issues.push({ path: 'daysBefore', ...inWords(`Give 1 to ${ALERT_LIMITS.daysBeforeCount} numbers of days before the date.`, `Indica da 1 a ${ALERT_LIMITS.daysBeforeCount} numeri di giorni prima della data.`) })
     else if (days.some((day) => !Number.isInteger(day) || day < ALERT_LIMITS.daysBeforeMin || day > ALERT_LIMITS.daysBeforeMax)) issues.push({ path: 'daysBefore', ...inWords(`Each is a whole number of days from ${ALERT_LIMITS.daysBeforeMin} to ${ALERT_LIMITS.daysBeforeMax}.`, `Ognuno è un numero intero di giorni da ${ALERT_LIMITS.daysBeforeMin} a ${ALERT_LIMITS.daysBeforeMax}.`) })
     else if (new Set(days).size !== days.length) issues.push({ path: 'daysBefore', ...inWords('Each number of days once.', 'Ogni numero di giorni una volta sola.') })
   } else if (draft.daysBefore.length > 0) issues.push({ path: 'daysBefore', ...inWords('Only a certificate rule counts days before a date.', 'Solo una regola sui certificati conta i giorni prima di una data.') })
   if (draft.channels.length === 0 || new Set(draft.channels).size !== draft.channels.length) issues.push({ path: 'channels', ...inWords('Each way once, at least one.', 'Ogni modo una volta sola, almeno uno.') })
-  else if (!draft.channels.includes('IN_APP')) issues.push({ path: 'channels', ...inWords("The bell is always on: e-mail reaches a person through their digest of the bell's notifications.", "La campanella è sempre accesa: l'e-mail arriva con il riepilogo degli avvisi della campanella.") })
+  else if (!draft.channels.includes('IN_APP')) issues.push({ path: 'channels', ...inWords("The bell is always on: e-mail reaches a person through their digest of the bell's notifications.", 'La campanella è sempre accesa: l’e-mail arriva con il riepilogo degli avvisi della campanella.') })
   return issues
 }
 

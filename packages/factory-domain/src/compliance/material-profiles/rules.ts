@@ -147,7 +147,7 @@ const CONTROL_BUT_LINES = /[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f]/
 export function profileEditProblems(edit: ProfileEdit, kind: string, at = 'body'): Issue[] {
   const problems: Issue[] = []
   if (edit.compositionConfirmed === undefined && edit.tannageConfirmed === undefined && edit.originCountry === undefined && edit.note === undefined) {
-    problems.push({ path: at, ...inWords('Nothing to change: confirm the composition or the tannage, or give the origin or a note.', "Niente da cambiare: conferma la composizione o la concia, o scrivi l'origine o una nota.") })
+    problems.push({ path: at, ...inWords('Nothing to change: confirm the composition or the tannage, or give the origin or a note.', 'Niente da cambiare: conferma la composizione o la concia, o scrivi l’origine o una nota.') })
   }
   if (edit.tannageConfirmed === true && kind !== 'LEATHER') problems.push({ path: `${at}/tannageConfirmed`, ...inWords(`A tannage is confirmed only for a leather (this material is ${kind}).`, 'La concia si conferma solo per una pelle.') })
   if (edit.originCountry !== undefined && edit.originCountry !== null && !ORIGIN_COUNTRY.test(edit.originCountry)) problems.push({ path: `${at}/originCountry`, ...inWords('The country by its ISO code: two capitals ("IT").', 'Il Paese con il suo codice ISO: due maiuscole ("IT").') })

@@ -1,4 +1,4 @@
-import { ConflictError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { basketsOfLot, entryOf, garmentsLookedAt, lotBasketsOf, numberLookedAt, type LotBasket } from '@nexus/factory-domain/quality/final/lots'
 import type { ReleaseFacts } from '@nexus/factory-domain/quality/release/rules'
 import type { InspectionRow, Reader } from './store'
@@ -11,6 +11,13 @@ const WORDS = {
   TAKEN: 'Another open inspection looks at every basket that waits here. Finish or cancel that one first.',
   NAME_THEM: 'Say which baskets this inspection looks at: more garments wait than this lot.',
 } as const
+const WORDS_IT: Readonly<Record<keyof typeof WORDS, string>> = {
+  NOT_HERE: 'Uno di questi cesti ora non è alla Qualità, o è già stato controllato. Riapri l’ordine e scegli tra i cesti che ci sono.',
+  MORE_THAN_LOT: 'In questi cesti ci sono più capi del lotto.',
+  LESS_THAN_LOT: 'Il lotto è più grande dei capi in questi cesti. Riapri l’ordine e scegli i cesti che controlli.',
+  TAKEN: 'Un’altra ispezione aperta guarda già tutti i cesti in attesa. Prima finiscila o annullala.',
+  NAME_THEM: 'Indica quali cesti guarda questa ispezione: aspettano più capi di questo lotto.',
+}
 
 /**
  * The baskets an inspection of a lot looks at, as they are kept on it when it is opened (Inspection.lotBaskets): the ones the inspector named, or all
@@ -28,7 +35,8 @@ export async function lotBasketsFor(db: Reader, lot: { readonly workOrderId: str
   if (!choice.ok) {
     const [other] = lot.named ? lot.named.flatMap((id) => taken.get(id) ?? []) : taken.values()
     const words = choice.why === 'TAKEN' && other ? `Inspection ${other.number ?? ''} is open and looks at basket ${other.code} already. Finish or cancel that one first, or pick another basket.` : WORDS[choice.why]
-    throw new ValidationError(words, [{ path: 'body/basketIds', message: words }])
+    const it = choice.why === 'TAKEN' && other ? `L’ispezione ${other.number ?? ''} è aperta e guarda già il cesto ${other.code}. Prima finiscila o annullala, oppure scegli un altro cesto.` : WORDS_IT[choice.why]
+    throw new ValidationError(words, [{ path: 'body/basketIds', ...inWords(words, it) }])
   }
   return { kept: choice.baskets.map(({ bundleId, garments }) => ({ bundleId, garments, at: lot.now.toISOString() })), codes: choice.baskets.map((basket) => basket.code) }
 }
@@ -42,7 +50,7 @@ export async function refuseSecondPass(db: Reader, inspection: Pick<InspectionRo
     const other = passed.find((row) => row.decidedAt !== null && row.decidedAt.getTime() > Date.parse(entry.at) && (row.bundleId === entry.bundleId || lotBasketsOf(row.lotBaskets).some((one) => one.bundleId === entry.bundleId)))
     if (!other) continue
     const code = (await db.bundle.findUnique({ where: { id: entry.bundleId }, select: { code: true } }))?.code ?? ''
-    throw new ConflictError(`Basket ${code} passed in inspection ${other.number ?? ''} while this one was open. Cancel this one: its garments are looked at already.`, `Il cesto ${code} è passato nell'ispezione ${other.number ?? ''} mentre questa era aperta. Annulla questa: i suoi capi sono già stati controllati.`)
+    throw new ConflictError(`Basket ${code} passed in inspection ${other.number ?? ''} while this one was open. Cancel this one: its garments are looked at already.`, `Il cesto ${code} è passato nell’ispezione ${other.number ?? ''} mentre questa era aperta. Annulla questa: i suoi capi sono già stati controllati.`)
   }
 }
 

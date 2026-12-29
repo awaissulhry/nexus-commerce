@@ -212,7 +212,7 @@ export interface TriageBody {
 /** The owner must be an ACTIVE office person whose live roles let them see this complaint. */
 async function ownerProblems(tools: Pick<CommandTools, 'tx' | 'now' | 'context'>, ownerId: string, row: ComplaintRow): Promise<Issue[]> {
   const owner = isUuid(ownerId) ? await tools.tx.user.findUnique({ where: { id: ownerId }, select: { status: true } }) : null
-  if (!owner || owner.status !== 'ACTIVE') return [{ path: 'body/ownerId', ...inWords('An active person of the office.', "Una persona attiva dell'ufficio.") }]
+  if (!owner || owner.status !== 'ACTIVE') return [{ path: 'body/ownerId', ...inWords('An active person of the office.', 'Una persona attiva dell’ufficio.') }]
   const tenantId = 'tenantId' in tools.context ? tools.context.tenantId : ''
   const actor = { audience: 'office' as const, tenantId, grants: sessionGrants({ requireMfa: false }, await heldRoles(tools.tx, ownerId, tools.now), true) }
   return can(actor, QUALITY_COMPLAINTS_VIEW, { companyId: row.companyId, partyId: row.partyId }) ? [] : [{ path: 'body/ownerId', ...inWords("Their roles do not show them this customer's complaints.", 'Con i suoi ruoli questa persona non vede i reclami di questo cliente.') }]

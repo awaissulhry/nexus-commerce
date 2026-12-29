@@ -63,16 +63,16 @@ const actingAs = (caller: CommandCaller, context: Inspector): CommandCaller => (
 
 const sampledOf = (subject: WorkshopSubject): SampledOf => ({ label: subject.label, companyId: subject.companyId, styleId: subject.styleId, customerIds: subject.customerIds })
 
-async function chosenFor(db: Reader, subject: WorkshopSubject, planId: string | null | undefined): Promise<Chosen | { readonly refusal: string; readonly path: string | null }> {
+async function chosenFor(db: Reader, subject: WorkshopSubject, planId: string | null | undefined): Promise<Chosen | { readonly refusal: string; readonly it: string; readonly path: string | null }> {
   if (planId) {
     const plan = isUuid(planId) ? await db.inspectionPlan.findFirst({ where: { id: planId, companyId: subject.companyId, stage: 'INCOMING' }, select: { id: true, code: true, name: true } }) : null
-    if (!plan) return { refusal: "Not an incoming inspection plan of the receipt's company.", path: 'body/planId' }
+    if (!plan) return { refusal: "Not an incoming inspection plan of the receipt's company.", it: 'Non è un piano di controllo in entrata della società di questo arrivo.', path: 'body/planId' }
     const version = await db.inspectionPlanVersion.findFirst({ where: { planId: plan.id, status: 'APPROVED' }, select: { id: true, number: true, samplingMethod: true, fixedSampleSize: true } })
-    if (!version) return { refusal: `Plan ${plan.code} has no approved version: a second person approves a version before an inspection runs on it.`, path: 'body/planId' }
+    if (!version) return { refusal: `Plan ${plan.code} has no approved version: a second person approves a version before an inspection runs on it.`, it: `Il piano ${plan.code} non ha una versione approvata: prima una seconda persona ne approva una.`, path: 'body/planId' }
     return { plan, version, because: [] }
   }
   const pick = await pickFor(db as Parameters<typeof pickFor>[0], subject.companyId, 'INCOMING', subject.facts)
-  if (!pick || !pick.plan.approved) return { refusal: `No approved incoming plan applies to ${subject.label}: name the plan to inspect it on.`, path: null }
+  if (!pick || !pick.plan.approved) return { refusal: `No approved incoming plan applies to ${subject.label}: name the plan to inspect it on.`, it: `Nessun piano in entrata approvato vale per ${subject.label}: indica tu il piano.`, path: null }
   const version = (await db.inspectionPlanVersion.findUnique({ where: { id: pick.plan.approved.id }, select: { id: true, number: true, samplingMethod: true, fixedSampleSize: true } }))!
   return { plan: { id: pick.plan.id, code: pick.plan.code, name: pick.plan.name }, version, because: pick.because }
 }
@@ -115,7 +115,7 @@ export async function openReceipt(caller: CommandCaller, body: { readonly subcon
   const { receipt, context } = await receiptFor(caller, body.subcontractReceiptId, QUALITY_INCOMING_RECORD)
   if (context.audience === 'floor') await assertFloorReady(caller, receipt.siteId)
   const note = body.note?.trim() || null
-  if (note && note.length > INCOMING_LIMITS.note) throw invalid([{ path: 'note', ...inWords(`At most ${INCOMING_LIMITS.note} characters.`, `Al massimo ${INCOMING_LIMITS.note} caratteri.`) }], 'The inspection is not valid.', "L'ispezione non è valida.")
+  if (note && note.length > INCOMING_LIMITS.note) throw invalid([{ path: 'note', ...inWords(`At most ${INCOMING_LIMITS.note} characters.`, `Al massimo ${INCOMING_LIMITS.note} caratteri.`) }], 'The inspection is not valid.', 'L’ispezione non è valida.')
   if (body.planId && !isUuid(body.planId)) throw invalid([{ path: 'planId', ...inWords("Not an incoming inspection plan of the receipt's company.", 'Non è un piano di controllo in entrata della società di questo arrivo.') }], 'The plan is not found.', 'Il piano non si trova.')
   const signer = signerOf(context)
   const { result } = await command(actingAs(caller, context), { name: 'quality.incoming.open', idempotencyKey, input: body }, async (tools) => {
@@ -129,10 +129,10 @@ export async function openReceipt(caller: CommandCaller, body: { readonly subcon
     const chosen = await chosenFor(tx, subject, body.planId)
     if ('refusal' in chosen) {
       if (chosen.path) throw invalid([{ path: chosen.path, message: chosen.refusal }], chosen.refusal)
-      throw new InvalidStateError(chosen.refusal)
+      throw new InvalidStateError(chosen.refusal, chosen.it)
     }
     const sampling = await samplingOf(tx, sampledOf(subject), chosen, { lotSize: new Dec(subject.lotSize), uom: 'PCS', countable: true }, body.profileId)
-    if ('refusal' in sampling) throw new InvalidStateError(sampling.refusal)
+    if ('refusal' in sampling) throw new InvalidStateError(sampling.refusal, sampling.it)
     const problems: Issue[] = []
     if (sampling.named) {
       const issue = reasonProblem(body.reason)

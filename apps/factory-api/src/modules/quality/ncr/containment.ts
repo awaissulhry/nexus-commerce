@@ -64,7 +64,7 @@ async function holdFor(tools: CommandTools, ncr: NcrRow, input: { readonly hold?
   if (hold!.status !== 'ACTIVE') refuse([{ path: 'holdId', ...inWords(`This hold is ${hold!.status.toLowerCase()}: name an active hold, or place one.`, 'Questo blocco non è più attivo: indicane uno attivo, o mettine uno.') }], 'The hold is not active.', 'Il blocco non è attivo.')
   if (hold!.ncrId !== null && hold!.ncrId !== ncr.id) {
     const other = await tx.nonconformance.findUnique({ where: { id: hold!.ncrId }, select: { number: true } })
-    throw new ConflictError(`This hold is decided in ${other?.number ?? 'another NCR'}.`, `Di questo blocco decide ${other?.number ?? "un'altra NC"}.`)
+    throw new ConflictError(`This hold is decided in ${other?.number ?? 'another NCR'}.`, `Di questo blocco decide ${other?.number ?? 'un’altra NC'}.`)
   }
   if (hold!.ncrId === null) {
     await tx.qualityHold.update({ where: { id: hold!.id }, data: { ncrId: ncr.id, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
@@ -80,7 +80,7 @@ function emit(tools: CommandTools, ncr: NcrRow, action: Pick<ActionRow, 'id' | '
 async function ownerProblem(tools: CommandTools, ownerId: string | null | undefined): Promise<void> {
   if (!ownerId) return
   const owner = isUuid(ownerId) ? await tools.tx.user.findUnique({ where: { id: ownerId }, select: { status: true } }) : null
-  if (!owner || owner.status !== 'ACTIVE') refuse([{ path: 'ownerId', ...inWords('The owner is an active person of the office.', "Il responsabile è una persona attiva dell'ufficio.") }], 'The owner is not an active person.', 'Il responsabile non è una persona attiva.')
+  if (!owner || owner.status !== 'ACTIVE') refuse([{ path: 'ownerId', ...inWords('The owner is an active person of the office.', 'Il responsabile è una persona attiva dell’ufficio.') }], 'The owner is not an active person.', 'Il responsabile non è una persona attiva.')
 }
 
 // ---- add ----------------------------------------------------------------------------------------------------------------
@@ -102,7 +102,7 @@ export async function addAction(caller: CommandCaller, ncrId: string, body: AddA
   assertContainable(row)
   const problems = containmentProblems(body)
   if ((body.hold || body.holdId) && body.kind !== 'HOLD_STOCK') problems.push({ path: 'kind', ...inWords('A hold is placed by a HOLD_STOCK action.', "Un blocco si mette con un'azione \"Blocca la merce\".") })
-  if (problems.length > 0) refuse(problems, 'The action is not valid.', "L'azione non è valida.")
+  if (problems.length > 0) refuse(problems, 'The action is not valid.', 'L’azione non è valida.')
   const { result } = await command(caller, { name: 'quality.addNcrAction', idempotencyKey, input: { ncrId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const ncr = await lockNcrRow(tools, ncrId, body.version)
@@ -164,7 +164,7 @@ export async function editAction(caller: CommandCaller, ncrId: string, actionId:
     const action = await openAction(tools, ncrId, actionId, body.version)
     const description = body.description === undefined ? action.description : body.description?.trim() || null
     const problems = containmentProblems({ kind: action.kind as ContainmentKind, description })
-    if (problems.length > 0) refuse(problems, 'The action is not valid.', "L'azione non è valida.")
+    if (problems.length > 0) refuse(problems, 'The action is not valid.', 'L’azione non è valida.')
     await ownerProblem(tools, body.ownerId)
     const after = await tx.ncrContainmentAction.update({
       where: { id: actionId },
@@ -203,7 +203,7 @@ export async function doneAction(caller: CommandCaller, ncrId: string, actionId:
     const files = await tx.storedFile.count({ where: { recordType: 'NcrContainmentAction', recordId: actionId, status: { not: 'DELETED' } } })
     const evidenceNote = body.evidenceNote?.trim() || hold?.words || null
     const problems = doneProblems({ kind: action.kind as ContainmentKind, evidenceNote, files, holdId: hold?.id ?? (action.recordType === 'QualityHold' ? action.recordId : null) })
-    if (problems.length > 0) refuse(problems, 'The action is not done yet.', "L'azione non è ancora fatta.")
+    if (problems.length > 0) refuse(problems, 'The action is not done yet.', 'L’azione non è ancora fatta.')
     const record = hold ? { recordType: 'QualityHold', recordId: hold.id } : body.record ? { recordType: body.record.type, recordId: body.record.id } : {}
     const after = await tx.ncrContainmentAction.update({ where: { id: actionId }, data: { status: 'DONE', doneAt: now, doneById: context.actorId, evidenceNote, ...record, version: { increment: 1 }, updatedAt: now }, select: ACTION_COLUMNS })
     tools.audit({ action: 'quality.doneNcrAction', recordType: 'NcrContainmentAction', recordId: actionId, ...scopeOf(ncr), before: { status: 'OPEN' }, after: { status: 'DONE', evidenceNote, files, recordType: after.recordType, recordId: after.recordId } })

@@ -340,7 +340,7 @@ async function assertCovers(tx: Reader, certificateId: string, styleId: string, 
 
 async function assertKeeper(tx: Reader, keeperId: string): Promise<void> {
   const user = await tx.user.findUnique({ where: { id: keeperId }, select: { status: true } })
-  if (!user || user.status !== 'ACTIVE') throw new ValidationError('The keeper is not valid.', [{ path: 'body/keeperId', ...inWords('Choose an active office user to keep the file up to date.', "Scegli una persona attiva dell'ufficio che tenga aggiornato il fascicolo.") }], 'Il responsabile non è valido.')
+  if (!user || user.status !== 'ACTIVE') throw new ValidationError('The keeper is not valid.', [{ path: 'body/keeperId', ...inWords('Choose an active office user to keep the file up to date.', 'Scegli una persona attiva dell’ufficio che tenga aggiornato il fascicolo.') }], 'Il responsabile non è valido.')
 }
 
 interface SuggestedItem {
@@ -403,7 +403,7 @@ export async function createFile(caller: CommandCaller, body: CreateBody, key: s
   const companyId = style.companyId ?? body.companyId ?? null
   if (companyId === null) throw new ValidationError('Say which company keeps the file.', [{ path: 'body/companyId', ...inWords(`Style ${style.code} is every company's: say which company keeps its technical file.`, `Il modello ${style.code} vale per tutte le società: indica quale tiene il fascicolo tecnico.`) }], 'Indica quale società tiene il fascicolo.')
   if (style.companyId !== null && body.companyId !== undefined && body.companyId !== style.companyId) {
-    throw new ValidationError('The company is not valid.', [{ path: 'body/companyId', ...inWords(`Style ${style.code} is company ${style.companyId}'s: its file is that company's.`, `Il modello ${style.code} è di un'altra società: il fascicolo è il suo.`) }], 'La società non è valida.')
+    throw new ValidationError('The company is not valid.', [{ path: 'body/companyId', ...inWords(`Style ${style.code} is company ${style.companyId}'s: its file is that company's.`, `Il modello ${style.code} è di un’altra società: il fascicolo è il suo.`) }], 'La società non è valida.')
   }
   assertMay(context, TECHFILES_MANAGE, companyId, WHAT)
   const { result } = await guarded(
@@ -599,15 +599,15 @@ async function checkEvidence(tx: Reader, file: FileRow, evidence: Evidence, at =
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   if (evidence.recordType && evidence.recordId) {
     const resolved = (await resolveRecords(tx, [{ recordType: evidence.recordType, recordId: evidence.recordId }])).get(`${evidence.recordType}:${evidence.recordId}`)
-    if (!resolved) throw new ValidationError('The evidence record is not there.', [{ path: `${at}/recordId`, ...inWords(`There is no such ${evidence.recordType} (or not one you can see).`, 'Questo documento non esiste (o non puoi vederlo).') }], "Il documento di prova non c'è.")
+    if (!resolved) throw new ValidationError('The evidence record is not there.', [{ path: `${at}/recordId`, ...inWords(`There is no such ${evidence.recordType} (or not one you can see).`, 'Questo documento non esiste (o non puoi vederlo).') }], 'Il documento di prova non c’è.')
     if (resolved.styles !== null && !resolved.styles.includes(file.styleId)) throw new ValidationError('The evidence is of another style.', [{ path: `${at}/recordId`, ...inWords("This record is not this style's: link this style's own records.", 'Questo documento non è di questo modello: collega i suoi.') }], 'La prova è di un altro modello.')
-    if (resolved.companyId !== null && resolved.companyId !== file.companyId) throw new ValidationError('The evidence is of another company.', [{ path: `${at}/recordId`, ...inWords(`${resolved.label} is another company's.`, `${resolved.label} è di un'altra società.`) }], "La prova è di un'altra società.")
+    if (resolved.companyId !== null && resolved.companyId !== file.companyId) throw new ValidationError('The evidence is of another company.', [{ path: `${at}/recordId`, ...inWords(`${resolved.label} is another company's.`, `${resolved.label} è di un’altra società.`) }], 'La prova è di un’altra società.')
   }
   if (evidence.fileId) {
     const row = (await readEvidenceFiles(tx, [evidence.fileId])).get(evidence.fileId)
-    if (!row) throw new ValidationError('The file is not there.', [{ path: `${at}/fileId`, ...inWords('There is no such file (or not one you can see).', 'Questo file non esiste (o non puoi vederlo).') }], "Il file non c'è.")
+    if (!row) throw new ValidationError('The file is not there.', [{ path: `${at}/fileId`, ...inWords('There is no such file (or not one you can see).', 'Questo file non esiste (o non puoi vederlo).') }], 'Il file non c’è.')
     if (row.status !== 'AVAILABLE') throw new ValidationError('The file is not available.', [{ path: `${at}/fileId`, ...inWords(`"${row.originalName}" is ${row.status.toLowerCase()}: only an available file is evidence.`, `"${row.originalName}" non è pronto: come prova vale solo un file disponibile.`) }], 'Il file non è pronto.')
-    if (row.companyId !== null && row.companyId !== file.companyId) throw new ValidationError('The file is of another company.', [{ path: `${at}/fileId`, ...inWords(`"${row.originalName}" is another company's.`, `"${row.originalName}" è di un'altra società.`) }], "Il file è di un'altra società.")
+    if (row.companyId !== null && row.companyId !== file.companyId) throw new ValidationError('The file is of another company.', [{ path: `${at}/fileId`, ...inWords(`"${row.originalName}" is another company's.`, `"${row.originalName}" è di un’altra società.`) }], 'Il file è di un’altra società.')
     if (!isEvidenceFileRecordType(row.recordType) || readsThroughModule(row.recordType)) {
       throw new ValidationError('This file is not evidence.', [{ path: `${at}/fileId`, ...inWords(`"${row.originalName}" is a file of a ${row.recordType}: link a file of the style, its revisions, certificates, documents, tests or lots, or upload one to the technical file.`, `"${row.originalName}" è un file di altro tipo: collega un file del modello, delle versioni, dei certificati, dei documenti, delle prove o dei lotti, o caricane uno nel fascicolo.`) }], 'Questo file non vale come prova.')
     }
@@ -734,7 +734,7 @@ export async function removeItem(caller: CommandCaller, fileId: string, itemId: 
         await tx.$queryRaw`SELECT id FROM "TechnicalFileItem" WHERE id = ${itemId}::uuid FOR UPDATE`
         const row = await tx.technicalFileItem.findUnique({ where: { id: itemId }, select: ITEM_SELECT })
         if (!row || row.technicalFileId !== fileId) throw new NotFoundError('Item not found.', 'Voce non trovata.')
-        if (row.version !== version) throw new ConflictError(`This item changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`, "Questa voce è cambiata da quando l'hai letta: ricarica la pagina.")
+        if (row.version !== version) throw new ConflictError(`This item changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`, 'Questa voce è cambiata da quando l’hai letta: ricarica la pagina.')
         if (file.status !== 'OPEN') throw OPEN_ONLY(file)
         await tx.technicalFileItem.delete({ where: { id: itemId } })
         audit({ recordType: 'TechnicalFileItem', recordId: itemId, companyId: file.companyId, before: { technicalFileId: fileId, point: row.point, state: row.state, recordType: row.recordType, recordId: row.recordId, fileId: row.fileId } })

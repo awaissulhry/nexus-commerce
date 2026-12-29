@@ -104,7 +104,7 @@ export async function addArtwork(caller: CommandCaller, templateId: string, body
   assertMay(context, ARTWORK_MANAGE, template.companyId)
   const issues = noteProblems(body.note)
   if (issues.length > 0) throw new ValidationError('The artwork is not valid.', issues, 'La grafica non è valida.')
-  if (template.status === 'RETIRED') throw new InvalidStateError(`Label ${label(template)} is retired: it takes no new artwork. Add it to the label's current version.`, `L'etichetta ${label(template)} è ritirata: non prende altre grafiche. Aggiungila alla versione in uso.`)
+  if (template.status === 'RETIRED') throw new InvalidStateError(`Label ${label(template)} is retired: it takes no new artwork. Add it to the label's current version.`, `L’etichetta ${label(template)} è ritirata: non prende altre grafiche. Aggiungila alla versione in uso.`)
   const note = body.note?.trim() || null
 
   return guarded(async () => {
@@ -117,7 +117,7 @@ export async function addArtwork(caller: CommandCaller, templateId: string, body
         throw new ValidationError('The proof is not a file of this label.', [{ path: 'body/fileId', ...inWords('Upload the proof as a file of this label first (POST /files with recordType "LabelTemplate").', 'Prima carica la prova di stampa come file di questa etichetta.') }], 'La prova di stampa non è un file di questa etichetta.')
       }
       if (file.status !== 'AVAILABLE' || file.deletedAt !== null) throw new ValidationError('The proof is not available.', [{ path: 'body/fileId', ...inWords(`The file is ${file.status.toLowerCase().replace('_', ' ')}: complete its upload first.`, 'Il file non è pronto: prima finisci il caricamento.') }], 'La prova di stampa non è pronta.')
-      if (!(ARTWORK_FILE_KINDS as readonly string[]).includes(file.kind)) throw new ValidationError('The proof is a PDF or a picture.', [{ path: 'body/fileId', ...inWords('Upload the proof as a document or a photo.', 'Carica la prova di stampa come documento o come foto.') }], "La prova di stampa è un PDF o un'immagine.")
+      if (!(ARTWORK_FILE_KINDS as readonly string[]).includes(file.kind)) throw new ValidationError('The proof is a PDF or a picture.', [{ path: 'body/fileId', ...inWords('Upload the proof as a document or a photo.', 'Carica la prova di stampa come documento o come foto.') }], 'La prova di stampa è un PDF o un’immagine.')
       const versions = await readArtwork(tx, templateId)
       const id = newId()
       const versionNo = nextVersionNo(versions)

@@ -211,7 +211,7 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
   const { header } = input
   const cells = await readCells(db, header.id)
   const cell = cells.find((entry) => entry.id === input.cellId)
-  if (!cell) throw new ConflictError('Not a cell of this work order.', "Questo colore e taglia non è nell'ordine di lavoro.")
+  if (!cell) throw new ConflictError('Not a cell of this work order.', 'Questo colore e taglia non è nell’ordine di lavoro.')
   const style = await readStyle(db, header.styleId)
   const tracking = style?.tracking ?? 'BATCH'
   const counts = (await releasedPerCell(db, [cell.id])).get(cell.id) ?? { released: 0, reversed: 0 }

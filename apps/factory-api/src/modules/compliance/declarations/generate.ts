@@ -71,7 +71,7 @@ function compositionRefusal(blocking: readonly Problem[]): DomainError {
 /** The company whose declaration it is: the style's, or (a style of every company) the one named. */
 async function companyOf(db: Reader, context: OfficeContext, style: StyleRow, asked: string | null | undefined, path: string): Promise<string | null> {
   if (style.companyId !== null) {
-    if (asked && asked !== style.companyId) throw new ValidationError('The company is not valid.', [{ path, ...inWords(`Style ${style.code} is company ${style.companyId}'s: its declaration is that company's.`, `Il modello ${style.code} è di un'altra società: la dichiarazione è la sua.`) }], 'La società non è valida.')
+    if (asked && asked !== style.companyId) throw new ValidationError('The company is not valid.', [{ path, ...inWords(`Style ${style.code} is company ${style.companyId}'s: its declaration is that company's.`, `Il modello ${style.code} è di un’altra società: la dichiarazione è la sua.`) }], 'La società non è valida.')
     return style.companyId
   }
   if (!asked) return null
@@ -82,7 +82,7 @@ async function companyOf(db: Reader, context: OfficeContext, style: StyleRow, as
 
 const languagesProblems = (languages: readonly string[]) => {
   const problems: { path: string; message: string }[] = []
-  if (languages.length < 1 || languages.length > LANGUAGES_MAX) problems.push({ path: 'body/languages', ...inWords(`1 to ${LANGUAGES_MAX} languages: the original's first.`, `Da 1 a ${LANGUAGES_MAX} lingue: prima quella dell'originale.`) })
+  if (languages.length < 1 || languages.length > LANGUAGES_MAX) problems.push({ path: 'body/languages', ...inWords(`1 to ${LANGUAGES_MAX} languages: the original's first.`, `Da 1 a ${LANGUAGES_MAX} lingue: prima quella dell’originale.`) })
   languages.forEach((language, index) => {
     if (!LANGUAGE.test(language)) problems.push({ path: `body/languages/${index}`, ...inWords('A language as an ISO 639 code ("it").', 'Una lingua come codice ISO 639 ("it").') })
     else if (languages.indexOf(language) !== index) problems.push({ path: `body/languages/${index}`, ...inWords(`${language} is given twice.`, `${language} è scritta due volte.`) })
@@ -326,7 +326,7 @@ export async function writableDraft(db: Reader, context: OfficeContext, document
 /** The composition of a draft from today's records: an original's, or a translation's on its original's points. */
 export async function recompose(db: Reader, row: DocumentRow, day: BusinessDate, signatoryFrom?: DocumentRow | null) {
   const style = await db.style.findUnique({ where: { id: row.styleId }, select: STYLE_SELECT })
-  if (!style) throw new NotFoundError('The style is gone.', "Il modello non c'è più.")
+  if (!style) throw new NotFoundError('The style is gone.', 'Il modello non c’è più.')
   const revision: RevisionRow = await readRevision(db, row.styleId, row.revision)
   const original = row.translationOfId ? await db.complianceDocument.findUnique({ where: { id: row.translationOfId }, select: DOCUMENT_SELECT }) : null
   const signatory = signatoryOf(signatoryFrom ?? original ?? row)
@@ -397,7 +397,7 @@ export async function editDeclaration(caller: CommandCaller, documentId: string,
   const prepared = await caller.withClient(async (db) => {
     const row = await writableDraft(db, context, documentId)
     if (row.translationStatus === 'CHECKED') throw refused('invalid_state', { code: 'CHECKED', ...inWords('This translation is checked: undo the check before its words change.', 'Questa traduzione è controllata: annulla il controllo prima di cambiare le parole.') })
-    if (signatoryChanged && row.translationOfId) throw refused('invalid_state', { code: 'TRANSLATION_SIGNATORY', ...inWords("A translation takes the original's signatory: type it on the original, then refresh the translation.", "Chi firma si scrive sull'originale: poi aggiorna la traduzione.") })
+    if (signatoryChanged && row.translationOfId) throw refused('invalid_state', { code: 'TRANSLATION_SIGNATORY', ...inWords("A translation takes the original's signatory: type it on the original, then refresh the translation.", 'Chi firma si scrive sull’originale: poi aggiorna la traduzione.') })
     // The signatory's line of point 9 follows the typed fields (unless a person typed point 9 itself).
     let point9: AnnexPoint | null = null
     if (signatoryChanged) {

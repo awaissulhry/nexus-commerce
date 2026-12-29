@@ -92,7 +92,7 @@ export function rollDraftProblems(draft: RollDraft): Issue[] {
     if (value !== undefined && !(Number.isInteger(value) && value >= 0 && value <= ROLL_UNIT_LIMITS.counter)) problems.push({ path: key, ...inWords(`A count of defects: a whole number from 0 to ${ROLL_UNIT_LIMITS.counter}.`, `Un numero di difetti: intero, da 0 a ${ROLL_UNIT_LIMITS.counter}.`) })
   }
   const width = draft.widthCm?.trim() ?? ''
-  if (width && !(DECIMAL2.test(width) && new Dec(width).greaterThan(0) && new Dec(width).lessThanOrEqualTo(ROLL_UNIT_LIMITS.widthCm))) problems.push({ path: 'widthCm', ...inWords(`The width in centimetres: above 0, at most ${ROLL_UNIT_LIMITS.widthCm}, with at most 2 decimals.`, `L'altezza in centimetri: più di 0, al massimo ${ROLL_UNIT_LIMITS.widthCm}, con al massimo 2 decimali.`) })
+  if (width && !(DECIMAL2.test(width) && new Dec(width).greaterThan(0) && new Dec(width).lessThanOrEqualTo(ROLL_UNIT_LIMITS.widthCm))) problems.push({ path: 'widthCm', ...inWords(`The width in centimetres: above 0, at most ${ROLL_UNIT_LIMITS.widthCm}, with at most 2 decimals.`, `L’altezza in centimetri: più di 0, al massimo ${ROLL_UNIT_LIMITS.widthCm}, con al massimo 2 decimali.`) })
   const length = draft.lengthM?.trim() ?? ''
   if (length && !(DECIMAL2.test(length) && new Dec(length).greaterThan(0) && new Dec(length).lessThanOrEqualTo(ROLL_UNIT_LIMITS.lengthM))) problems.push({ path: 'lengthM', ...inWords(`The length in metres: above 0, at most ${ROLL_UNIT_LIMITS.lengthM}, with at most 2 decimals.`, `La lunghezza in metri: più di 0, al massimo ${ROLL_UNIT_LIMITS.lengthM}, con al massimo 2 decimali.`) })
   if ((draft.note ?? '').length > ROLL_UNIT_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${ROLL_UNIT_LIMITS.note} characters.`, `Al massimo ${ROLL_UNIT_LIMITS.note} caratteri.`) })
@@ -353,7 +353,7 @@ export function receiptDecision(draft: DecisionDraft & { readonly rejectedLines?
     const shape = decisionShape(draft, String(lot))
     if (shape === 'WHOLE_REJECTED') rejected = new Set(lines.map((line) => line.id))
     else if (!(draft.accepted.trim() !== '' && new Dec(draft.accepted.trim()).equals(all.accepted))) {
-      problems.push({ path: 'rejectedLines', ...inWords('Name the bundles (receipt lines) you reject: the quantities follow from them.', "Indica i cesti (le righe dell'arrivo) che rifiuti: le quantità vengono da lì.") })
+      problems.push({ path: 'rejectedLines', ...inWords('Name the bundles (receipt lines) you reject: the quantities follow from them.', 'Indica i cesti (le righe dell’arrivo) che rifiuti: le quantità vengono da lì.') })
     }
   }
   if (problems.length > 0) return { rejected, problems }

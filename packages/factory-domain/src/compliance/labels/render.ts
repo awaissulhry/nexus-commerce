@@ -415,15 +415,15 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
           // Only a protective garment says the body it is made for: on any other one these would be a person's measures for nothing.
           if (!classification.isPpe) break
           const person = personOnLabel(classification.standardCode, size.person ?? [])
-          if (!values.sample && person.state === 'TO_CHECK') problems.push({ path: 'personMeasuresToCheck', ...inWords('The garment is made to measure, and nobody confirmed those measures yet: the label waits (EN ISO 13688 size designation).', "Il capo è su misura e nessuno ha ancora confermato le misure: l'etichetta aspetta.") })
+          if (!values.sample && person.state === 'TO_CHECK') problems.push({ path: 'personMeasuresToCheck', ...inWords('The garment is made to measure, and nobody confirmed those measures yet: the label waits (EN ISO 13688 size designation).', 'Il capo è su misura e nessuno ha ancora confermato le misure: l’etichetta aspetta.') })
           if (!values.sample && person.state === 'CHANGED') problems.push({ path: 'personMeasuresChanged', ...inWords('The person was measured again, and not the same: somebody says which measures this garment is cut to before its label says a body (EN ISO 13688 size designation).', 'La persona è stata misurata di nuovo, con misure diverse: prima indica con quali misure si taglia questo capo.') })
-          if (!values.sample && person.state === 'NO_POINT') problems.push({ path: 'personMeasuresNoPoint', ...inWords(`The garment is made to measure, and the PPE label shows the ${person.lacks.join(' and the ')} it is made for (EN ISO 13688 size designation): the list its measures are written from has no such point.`, "Il capo è su misura, e all'etichetta DPI serve una misura del corpo che nella lista delle misure non c'è.") })
+          if (!values.sample && person.state === 'NO_POINT') problems.push({ path: 'personMeasuresNoPoint', ...inWords(`The garment is made to measure, and the PPE label shows the ${person.lacks.join(' and the ')} it is made for (EN ISO 13688 size designation): the list its measures are written from has no such point.`, 'Il capo è su misura, e all’etichetta DPI serve una misura del corpo che nella lista delle misure non c’è.') })
           if (!values.sample && person.state === 'MISSING') {
             problems.push({
               path: 'personMeasures',
               ...inWords(person.profileId === null
                   ? 'The garment is made to measure, and its order names no record of measures: the PPE label shows the body it is made for (EN ISO 13688 size designation).'
-                  : 'The garment is made to measure, and the record of measures lacks one that the PPE label shows: the height and the chest or waist, of gloves the hand, of boots the foot (EN ISO 13688 size designation).', person.profileId === null ? "Il capo è su misura, e l'ordine non indica le misure: l'etichetta DPI mostra il corpo per cui è fatto." : "Il capo è su misura, e manca una misura per l'etichetta DPI: l'altezza e il torace o la vita, per i guanti la mano, per gli stivali il piede."),
+                  : 'The garment is made to measure, and the record of measures lacks one that the PPE label shows: the height and the chest or waist, of gloves the hand, of boots the foot (EN ISO 13688 size designation).', person.profileId === null ? 'Il capo è su misura, e l’ordine non indica le misure: l’etichetta DPI mostra il corpo per cui è fatto.' : 'Il capo è su misura, e manca una misura per l’etichetta DPI: l’altezza e il torace o la vita, per i guanti la mano, per gli stivali il piede.'),
             })
           }
           const text = person.state === 'READY' ? bodyMeasuresText(person.measures) : null
@@ -434,14 +434,14 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
         const text = size ? bodyMeasuresText(size.bodyMeasures) : null
         const open = openMeasures(size?.bodyMeasures ?? null)
         if (size && classification.isPpe && size.waitsForALook) {
-          problems.push({ path: 'bodyMeasuresToCheck', ...inWords(`The body measures of size ${sizeShown(size.code)} in size scale ${size.scaleCode} are the usual ones for men, and nobody of the maker said yet that they are right: the label waits (EN ISO 13688 size designation).`, `Le misure del corpo della taglia ${sizeShown(size.code)} (scala ${size.scaleCode}) sono quelle usuali da uomo, e nessuno ha ancora detto che sono giuste: l'etichetta aspetta.`) })
+          problems.push({ path: 'bodyMeasuresToCheck', ...inWords(`The body measures of size ${sizeShown(size.code)} in size scale ${size.scaleCode} are the usual ones for men, and nobody of the maker said yet that they are right: the label waits (EN ISO 13688 size designation).`, `Le misure del corpo della taglia ${sizeShown(size.code)} (scala ${size.scaleCode}) sono quelle usuali da uomo, e nessuno ha ancora detto che sono giuste: l’etichetta aspetta.`) })
         }
         if (size && classification.isPpe && !hasWholeRange(size.bodyMeasures)) {
           problems.push({
             path: 'bodyMeasures',
             ...inWords(open.length > 0
                 ? `Size ${sizeShown(size.code)} in size scale ${size.scaleCode} gives one end only: ${open.map(({ point, missing }) => `${point} has no ${missing === 'min' ? 'smallest' : 'largest'} value`).join(', ')}. The PPE label shows from which body measure to which the size is for (EN ISO 13688 size designation).`
-                : `Size ${sizeShown(size.code)} has no body measures in size scale ${size.scaleCode}: the PPE label shows the body measures the size is for (EN ISO 13688 size designation).`, open.length > 0 ? `La taglia ${sizeShown(size.code)} (scala ${size.scaleCode}) ha misure del corpo scritte solo a metà (${open.map(({ point }) => point).join(', ')}): l'etichetta DPI mostra da quale misura a quale va la taglia.` : `La taglia ${sizeShown(size.code)} non ha misure del corpo nella scala ${size.scaleCode}: l'etichetta DPI le deve mostrare.`),
+                : `Size ${sizeShown(size.code)} has no body measures in size scale ${size.scaleCode}: the PPE label shows the body measures the size is for (EN ISO 13688 size designation).`, open.length > 0 ? `La taglia ${sizeShown(size.code)} (scala ${size.scaleCode}) ha misure del corpo scritte solo a metà (${open.map(({ point }) => point).join(', ')}): l’etichetta DPI mostra da quale misura a quale va la taglia.` : `La taglia ${sizeShown(size.code)} non ha misure del corpo nella scala ${size.scaleCode}: l’etichetta DPI le deve mostrare.`),
           })
         }
         add({
@@ -576,7 +576,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
         const key = template.originClaimKey ?? ''
         const claim = values.originClaim ?? null
         if (claim === null || claim.key !== key) {
-          problems.push({ path: 'originClaimKey', ...inWords(`Label ${template.code} r${template.revision} claims an origin with the phrase ${key}, which the phrase library does not hold (Compliance › Phrases): the claim is not printed without its words.`, `L'etichetta ${template.code} r${template.revision} dichiara un'origine con la frase ${key}, che non è nella libreria (Conformità › Frasi): senza le parole non si stampa.`) })
+          problems.push({ path: 'originClaimKey', ...inWords(`Label ${template.code} r${template.revision} claims an origin with the phrase ${key}, which the phrase library does not hold (Compliance › Phrases): the claim is not printed without its words.`, `L’etichetta ${template.code} r${template.revision} dichiara un’origine con la frase ${key}, che non è nella libreria (Conformità › Frasi): senza le parole non si stampa.`) })
         }
         const missing = template.languages.filter((language) => !claim?.texts.some((entry) => entry.language === language && entry.text))
         if (claim !== null && missing.length > 0) {
@@ -609,7 +609,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
       case 'qr': {
         const qr = values.qr ?? null
         if (!values.sample && (qr === null || qr.address === null)) {
-          problems.push({ path: 'qr', ...inWords(`Label ${template.code} r${template.revision} carries a QR to the public DoC page, but no address is known for this label: it is not printed without one.`, `L'etichetta ${template.code} r${template.revision} ha un QR verso la pagina pubblica, ma l'indirizzo non è noto: senza non si stampa.`) })
+          problems.push({ path: 'qr', ...inWords(`Label ${template.code} r${template.revision} carries a QR to the public DoC page, but no address is known for this label: it is not printed without one.`, `L’etichetta ${template.code} r${template.revision} ha un QR verso la pagina pubblica, ma l’indirizzo non è noto: senza non si stampa.`) })
         }
         add(
           qr !== null && qr.address !== null
@@ -675,19 +675,19 @@ export function fitOf(template: Pick<LabelContent, 'widthMm' | 'heightMm' | 'lay
   const chars = charsPerLine(width, template.layout.preset)
   const problems: Issue[] = []
   if (chars < MIN_CHARS_PER_LINE) {
-    problems.push({ path: 'widthMm', ...inWords(`At ${mmText(width)} mm wide a line holds ${chars} characters in the ${template.layout.preset.toLowerCase()} layout: make the label at least wide enough for ${MIN_CHARS_PER_LINE}.`, `Larga ${mmText(width)} mm, una riga tiene ${chars} caratteri: allarga l'etichetta, ne servono almeno ${MIN_CHARS_PER_LINE}.`) })
+    problems.push({ path: 'widthMm', ...inWords(`At ${mmText(width)} mm wide a line holds ${chars} characters in the ${template.layout.preset.toLowerCase()} layout: make the label at least wide enough for ${MIN_CHARS_PER_LINE}.`, `Larga ${mmText(width)} mm, una riga tiene ${chars} caratteri: allarga l’etichetta, ne servono almeno ${MIN_CHARS_PER_LINE}.`) })
   }
   const inner = innerWidth(template)
   const widest = blocks.map((block) => ({ block, wide: graphicWidth(block, preset, inner) })).filter(({ wide }) => wide > inner).sort((a, b) => b.wide - a.wide)[0]
   if (widest) {
     const { block, wide } = widest
     const what = block.graphic?.kind === 'BARCODE' ? `The bars of ${block.graphic.value}, as narrow as a scanner reads them` : (WIDE_WORDS[block.field] ?? 'The widest part')
-    problems.push({ path: 'widthMm', ...inWords(`${what}: ${mmText(wide)} mm wide, and the label has ${mmText(inner)} mm inside its margins. Make the label wider${template.layout.preset === 'COMPACT' ? '' : ', or choose the compact layout'}.`, `${what}: largo ${mmText(wide)} mm, e dentro i margini l'etichetta ha ${mmText(inner)} mm. Allarga l'etichetta${template.layout.preset === 'COMPACT' ? '' : ', o scegli la disposizione compatta'}.`) })
+    problems.push({ path: 'widthMm', ...inWords(`${what}: ${mmText(wide)} mm wide, and the label has ${mmText(inner)} mm inside its margins. Make the label wider${template.layout.preset === 'COMPACT' ? '' : ', or choose the compact layout'}.`, `${what}: largo ${mmText(wide)} mm, e dentro i margini l’etichetta ha ${mmText(inner)} mm. Allarga l’etichetta${template.layout.preset === 'COMPACT' ? '' : ', o scegli la disposizione compatta'}.`) })
   }
   if (needed > available) {
     problems.push({
       path: 'heightMm',
-      ...inWords(`The text is too long for the layout: the label needs ${mmText(needed)} mm of height and has ${mmText(available)} mm inside its margins. Make it taller, choose the compact layout or shorten the texts.`, `Il testo è troppo lungo: servono ${mmText(needed)} mm di altezza e dentro i margini ce ne sono ${mmText(available)}. Alza l'etichetta, scegli la disposizione compatta o accorcia i testi.`),
+      ...inWords(`The text is too long for the layout: the label needs ${mmText(needed)} mm of height and has ${mmText(available)} mm inside its margins. Make it taller, choose the compact layout or shorten the texts.`, `Il testo è troppo lungo: servono ${mmText(needed)} mm di altezza e dentro i margini ce ne sono ${mmText(available)}. Alza l’etichetta, scegli la disposizione compatta o accorcia i testi.`),
     })
   }
   return { fit: { widthMm: mmText(width), heightMm: mmText(height), neededMm: mmText(needed), availableMm: mmText(available), charsPerLine: chars, fits: problems.length === 0 }, problems }
@@ -700,7 +700,7 @@ export function renderLabel(template: LabelTemplateFacts, values: LabelValues): 
   const problems: Issue[] = [...template.storedProblems, ...contentProblems(template), ...styleProblems(template, values.style)]
   const warnings: Issue[] = [...styleWarnings(template, values.style), ...built.warnings]
   if (template.styleId !== null && template.styleId !== values.style.id) {
-    problems.push({ path: 'styleId', ...inWords(`Label ${template.code} r${template.revision} is another style's label, not style ${values.style.code}'s.`, `L'etichetta ${template.code} r${template.revision} è di un altro modello, non di ${values.style.code}.`) })
+    problems.push({ path: 'styleId', ...inWords(`Label ${template.code} r${template.revision} is another style's label, not style ${values.style.code}'s.`, `L’etichetta ${template.code} r${template.revision} è di un altro modello, non di ${values.style.code}.`) })
   }
   if (values.certificate?.outcome === 'refused') {
     const cell = values.colourway && values.size ? `${values.colourway.code} ${sizeShown(values.size.code)}` : 'this cell'
@@ -718,12 +718,12 @@ export function renderLabel(template: LabelTemplateFacts, values: LabelValues): 
   if (missing.length > 0) {
     problems.push({
       path: 'languages',
-      ...inWords(`The buyer's market needs ${missing.join(', ')}; the label prints ${template.languages.join(', ') || 'no language'}: add ${missing.length === 1 ? 'it' : 'them'} (Reg. (EU) 1007/2011 art. 16(3); Reg. (EU) 2016/425 art. 8(7)).`, `Il mercato del cliente vuole ${missing.join(', ')}; l'etichetta stampa ${template.languages.join(', ') || 'nessuna lingua'}: aggiungi ${missing.length === 1 ? 'la lingua che manca' : 'le lingue che mancano'}.`),
+      ...inWords(`The buyer's market needs ${missing.join(', ')}; the label prints ${template.languages.join(', ') || 'no language'}: add ${missing.length === 1 ? 'it' : 'them'} (Reg. (EU) 1007/2011 art. 16(3); Reg. (EU) 2016/425 art. 8(7)).`, `Il mercato del cliente vuole ${missing.join(', ')}; l’etichetta stampa ${template.languages.join(', ') || 'nessuna lingua'}: aggiungi ${missing.length === 1 ? 'la lingua che manca' : 'le lingue che mancano'}.`),
     })
   }
   const bare = values.lacksFibres && values.lacksFibres.parts.length > 0 ? { parts: values.lacksFibres.parts, materials: values.lacksFibres.materials } : null
   if (bare && !values.lacksFibres!.without) {
-    problems.push({ path: 'fibres', ...inWords(`The label names no fibres for: ${bare.parts.map((part) => COMPONENT_WORDS[part].en).join(', ')}. The law asks for them on textile parts (Reg. (EU) 1007/2011).`, "Per alcune parti in tessuto l'etichetta non indica le fibre: la legge le chiede.") })
+    problems.push({ path: 'fibres', ...inWords(`The label names no fibres for: ${bare.parts.map((part) => COMPONENT_WORDS[part].en).join(', ')}. The law asks for them on textile parts (Reg. (EU) 1007/2011).`, 'Per alcune parti in tessuto l’etichetta non indica le fibre: la legge le chiede.') })
   }
   problems.push(...built.problems, ...fit.problems)
   return {

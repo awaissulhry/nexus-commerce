@@ -365,8 +365,8 @@ export const INSPECTION_DUE_MAX_DAYS = 366
  */
 export function dueProblem(dueAt: Date | null, now: Date): { readonly path: string; readonly message: string; readonly words?: BothWords } | null {
   if (dueAt === null) return null
-  if (Number.isNaN(dueAt.getTime())) return { path: 'dueAt', ...inWords('A date and time.', "Una data e un'ora.") }
-  if (dueAt.getTime() <= now.getTime()) return { path: 'dueAt', ...inWords('The inspection is due later than now.', "L'ispezione deve scadere più tardi di adesso.") }
+  if (Number.isNaN(dueAt.getTime())) return { path: 'dueAt', ...inWords('A date and time.', 'Una data e un’ora.') }
+  if (dueAt.getTime() <= now.getTime()) return { path: 'dueAt', ...inWords('The inspection is due later than now.', 'L’ispezione deve scadere più tardi di adesso.') }
   if (dueAt.getTime() > now.getTime() + INSPECTION_DUE_MAX_DAYS * 86_400_000) return { path: 'dueAt', ...inWords('At most a year ahead.', 'Al massimo tra un anno.') }
   return null
 }

@@ -46,10 +46,20 @@ export interface ReportUpload {
   readonly sha256: string
 }
 
+/** `resultEffect`'s refusals in Italian. */
+const noResultIt = (lot: { readonly code: string; readonly qualityStatus: string; readonly requiresCrViTest: boolean; readonly crViStatus: string }): string =>
+  lot.qualityStatus === 'REJECTED'
+    ? `Il lotto ${lot.code} è rifiutato: non prende altri risultati.`
+    : !lot.requiresCrViTest || lot.crViStatus === 'NOT_REQUIRED'
+      ? `Il lotto ${lot.code} non ha bisogno della prova del cromo VI: il suo materiale non la chiede.`
+      : lot.crViStatus === 'FAIL'
+        ? `Il lotto ${lot.code} non ha superato la prova del cromo VI, e il risultato è definitivo: rifiutalo.`
+        : `Il lotto ${lot.code} ha già superato la prova del cromo VI: lo cambia solo un risultato negativo più recente.`
+
 /** Refuses a lot that can take no result at all (whatever its verdict). */
 function assertTakesResults(lot: LotRow): void {
   const refusal = resultEffect(factsOf(lot), 'FAIL')
-  if (typeof refusal === 'string') throw new InvalidStateError(refusal)
+  if (typeof refusal === 'string') throw new InvalidStateError(refusal, noResultIt(factsOf(lot)))
 }
 
 /** POST /quality/lots/:lotId/results/report. */
@@ -142,7 +152,7 @@ export async function recordResult(caller: CommandCaller, lotId: string, body: R
       if (again.problems.length > 0) throw new ValidationError('The result is not valid.', again.problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })), 'Il risultato non è valido.')
       const verdict = again.verdict!
       const change = resultEffect(inside, verdict.verdict)
-      if (typeof change === 'string') throw new InvalidStateError(change)
+      if (typeof change === 'string') throw new InvalidStateError(change, noResultIt(inside))
 
       const previous = change.laterFail ? ((await processLabResults().list(tx, current.id)).find((row) => row.verdict === 'PASS') ?? null) : null
       let trace: Awaited<ReturnType<typeof workOrdersOf>> | null = null

@@ -52,13 +52,13 @@ const words = (value: string, max: number): boolean => value.trim() !== '' && va
 export function bodyProblems(draft: BodyDraft): Issue[] {
   const problems: Issue[] = []
   if (draft.number !== undefined && !NOTIFIED_BODY_NUMBER.test(draft.number.trim())) {
-    problems.push({ path: 'number', ...inWords('The four-digit identification number NANDO gives the body (for example 0498).', "Il numero di quattro cifre che NANDO dà all'organismo (per esempio 0498).") })
+    problems.push({ path: 'number', ...inWords('The four-digit identification number NANDO gives the body (for example 0498).', 'Il numero di quattro cifre che NANDO dà all’organismo (per esempio 0498).') })
   }
-  if (draft.name !== undefined && !line(draft.name, BODY_NAME_MAX)) problems.push({ path: 'name', ...inWords(`The body's name as NANDO lists it, at most ${BODY_NAME_MAX} characters.`, `Il nome dell'organismo come in NANDO, al massimo ${BODY_NAME_MAX} caratteri.`) })
-  if (draft.address !== undefined && !words(draft.address, BODY_ADDRESS_MAX)) problems.push({ path: 'address', ...inWords(`The postal address, at most ${BODY_ADDRESS_MAX} characters (line breaks allowed).`, `L'indirizzo postale, al massimo ${BODY_ADDRESS_MAX} caratteri (puoi andare a capo).`) })
+  if (draft.name !== undefined && !line(draft.name, BODY_NAME_MAX)) problems.push({ path: 'name', ...inWords(`The body's name as NANDO lists it, at most ${BODY_NAME_MAX} characters.`, `Il nome dell’organismo come in NANDO, al massimo ${BODY_NAME_MAX} caratteri.`) })
+  if (draft.address !== undefined && !words(draft.address, BODY_ADDRESS_MAX)) problems.push({ path: 'address', ...inWords(`The postal address, at most ${BODY_ADDRESS_MAX} characters (line breaks allowed).`, `L’indirizzo postale, al massimo ${BODY_ADDRESS_MAX} caratteri (puoi andare a capo).`) })
   if (draft.country !== undefined && !COUNTRY.test(draft.country.trim())) problems.push({ path: 'country', ...inWords('The country as two capital letters (IT, DE, FR …).', 'Il Paese con due lettere maiuscole (IT, DE, FR …).') })
   if (draft.nandoUrl !== undefined && !blank(draft.nandoUrl) && (draft.nandoUrl!.length > BODY_URL_MAX || !HTTPS.test(draft.nandoUrl!.trim()))) {
-    problems.push({ path: 'nandoUrl', ...inWords("The body's NANDO entry as an https address (copied from the Commission's NANDO site), or none.", "La pagina NANDO dell'organismo come indirizzo https, o niente.") })
+    problems.push({ path: 'nandoUrl', ...inWords("The body's NANDO entry as an https address (copied from the Commission's NANDO site), or none.", 'La pagina NANDO dell’organismo come indirizzo https, o niente.') })
   }
   if (draft.scopes !== undefined) {
     if (draft.scopes.length > BODY_SCOPES_MAX) problems.push({ path: 'scopes', ...inWords(`At most ${BODY_SCOPES_MAX} scopes.`, `Al massimo ${BODY_SCOPES_MAX} ambiti.`) })
@@ -70,7 +70,7 @@ export function bodyProblems(draft: BodyDraft): Issue[] {
     })
   }
   if (draft.contactEmail !== undefined && !blank(draft.contactEmail) && (draft.contactEmail!.length > BODY_EMAIL_MAX || !EMAIL.test(draft.contactEmail!.trim()))) {
-    problems.push({ path: 'contactEmail', ...inWords('An e-mail address (name@example.org), or none.', "Un'e-mail (nome@esempio.org), o niente.") })
+    problems.push({ path: 'contactEmail', ...inWords('An e-mail address (name@example.org), or none.', 'Un’e-mail (nome@esempio.org), o niente.') })
   }
   if (draft.contactPhone !== undefined && !blank(draft.contactPhone) && !line(draft.contactPhone!, BODY_PHONE_MAX)) {
     problems.push({ path: 'contactPhone', ...inWords(`A phone number of at most ${BODY_PHONE_MAX} characters, or none.`, `Un telefono di al massimo ${BODY_PHONE_MAX} caratteri, o niente.`) })

@@ -215,7 +215,7 @@ export async function peopleProblems(tx: Reader, context: OfficeContext, scope: 
   for (const person of people) {
     if (!person.userId || person.userId === context.actorId) continue
     if (!checked.has(person.userId)) checked.set(person.userId, await seesCapa(tx, context.tenantId, person.userId, scope, now))
-    if (!checked.get(person.userId)) problems.push({ path: person.path, ...inWords('An active person of the office who sees the CAPAs of its company.', "Serve una persona attiva dell'ufficio che vede le CAPA di questa società.") })
+    if (!checked.get(person.userId)) problems.push({ path: person.path, ...inWords('An active person of the office who sees the CAPAs of its company.', 'Serve una persona attiva dell’ufficio che vede le CAPA di questa società.') })
   }
   return problems
 }
@@ -364,15 +364,17 @@ export async function editCapa(caller: CommandCaller, capaId: string, body: Edit
 
 // ---- stages, close, cancel ----------------------------------------------------------------------------------------------
 
+const NOT_THERE_IT = 'Da qui la CAPA non passa a questa fase: ricaricala e scegli una delle fasi proposte. Si chiude o si annulla con il suo pulsante.'
+
 /** POST /quality/capa/:capaId/stage {to, version} */
 export async function moveCapa(caller: CommandCaller, capaId: string, body: { readonly version: number; readonly to: CapaStatus }, idempotencyKey?: string) {
   const { capa } = await officeCapa(caller, capaId, QUALITY_CAPA_MANAGE)
   const problem = moveProblem(capa.type as CapaType, capa.status as CapaStatus, body.to)
-  if (problem) throw isFinal(capa.status as CapaStatus) ? held('FINAL', problem) : refuse([{ path: 'to', message: problem }], problem)
+  if (problem) throw isFinal(capa.status as CapaStatus) ? held('FINAL', problem, [], 'Questa CAPA è chiusa o annullata e non cambia più.') : refuse([{ path: 'to', ...inWords(problem, NOT_THERE_IT) }], problem)
   const { result } = await command(caller, { name: 'quality.moveCapa', idempotencyKey, input: { capaId, ...body } }, async (tools) => {
     const before = await lockCapaRow(tools, capaId, { version: body.version, bump: false })
     const again = moveProblem(before.type as CapaType, before.status as CapaStatus, body.to)
-    if (again) refuse([{ path: 'to', message: again }], again)
+    if (again) refuse([{ path: 'to', ...inWords(again, NOT_THERE_IT) }], again)
     const row = await tools.tx.capa.update({ where: { id: capaId }, data: { status: body.to, version: { increment: 1 }, updatedAt: tools.now }, select: CAPA_COLUMNS })
     tools.audit({ action: 'quality.moveCapa', recordType: CAPA_RECORD, recordId: capaId, companyId: row.companyId, before: { status: before.status }, after: { status: row.status } })
     tools.emit({ type: 'capa.stage_changed', subject: capaId, companyId: row.companyId, payload: { capaId, number: row.number, from: before.status as CapaStatus, to: body.to } })

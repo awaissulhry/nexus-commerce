@@ -182,7 +182,7 @@ export async function recordApproval(caller: CommandCaller, body: RecordBody, id
   const context = officeOf(caller)
   const companyId = body.companyId ?? null
   const problems = recordProblems(body)
-  if (problems.length > 0) throw new ValidationError('The approval is not valid.', problems, "L'approvazione non è valida.")
+  if (problems.length > 0) throw new ValidationError('The approval is not valid.', problems, 'L’approvazione non è valida.')
   assertMayManage(context, companyId)
   const languages = normaliseLanguages(body.languages)
   const templateKey = body.templateKey.trim()
@@ -190,17 +190,17 @@ export async function recordApproval(caller: CommandCaller, body: RecordBody, id
   const prepared = await caller.withClient(async (db) => {
     const file = await db.storedFile.findUnique({ where: { id: body.fileId }, select: { id: true, recordType: true, recordId: true, companyId: true, status: true } })
     if (!file || file.recordType !== 'PpeTextApproval' || file.recordId !== body.approvalId || file.status === 'DELETED') {
-      throw new ValidationError('The approval is not valid.', [{ path: 'body/fileId', ...inWords("Not this approval's file: announce the consultant's file first (POST /compliance/ppe-texts/evidence) and send it.", 'Non è il file di questa approvazione: carica di nuovo il file del consulente.') }], "L'approvazione non è valida.")
+      throw new ValidationError('The approval is not valid.', [{ path: 'body/fileId', ...inWords("Not this approval's file: announce the consultant's file first (POST /compliance/ppe-texts/evidence) and send it.", 'Non è il file di questa approvazione: carica di nuovo il file del consulente.') }], 'L’approvazione non è valida.')
     }
-    if (file.companyId !== companyId) throw new ValidationError('The approval is not valid.', [{ path: 'body/fileId', ...inWords("The consultant's file was announced for another company: announce it again for this one.", "Il file del consulente era per un'altra società: caricalo di nuovo per questa.") }], "L'approvazione non è valida.")
+    if (file.companyId !== companyId) throw new ValidationError('The approval is not valid.', [{ path: 'body/fileId', ...inWords("The consultant's file was announced for another company: announce it again for this one.", 'Il file del consulente era per un’altra società: caricalo di nuovo per questa.') }], 'L’approvazione non è valida.')
     if (await db.ppeTextApproval.findUnique({ where: { id: body.approvalId }, select: { id: true } })) return { taken: true }
     if (body.templateKind === 'LABEL_WARNING') {
       const labels = await db.labelTemplate.findMany({ where: { code: templateKey, revision: body.templateVersion }, select: { id: true, companyId: true, kind: true } })
       const fits = labels.filter((label) => labelFitsApproval(label.companyId, companyId))
       if (fits.length === 0) {
         throw new ValidationError('The approval is not valid.', [
-          { path: 'body/templateKey', ...inWords(labels.length === 0 ? `There is no label ${templateKey} version ${body.templateVersion}.` : `Label ${templateKey} version ${body.templateVersion} is another company's: record the yes for its company.`, labels.length === 0 ? `L'etichetta ${templateKey} versione ${body.templateVersion} non esiste.` : `L'etichetta ${templateKey} versione ${body.templateVersion} è di un'altra società: registra il sì per quella.`) },
-        ], "L'approvazione non è valida.")
+          { path: 'body/templateKey', ...inWords(labels.length === 0 ? `There is no label ${templateKey} version ${body.templateVersion}.` : `Label ${templateKey} version ${body.templateVersion} is another company's: record the yes for its company.`, labels.length === 0 ? `L’etichetta ${templateKey} versione ${body.templateVersion} non esiste.` : `L’etichetta ${templateKey} versione ${body.templateVersion} è di un’altra società: registra il sì per quella.`) },
+        ], 'L’approvazione non è valida.')
       }
     }
     return { taken: false }

@@ -306,7 +306,7 @@ export function ncrDraftProblems(draft: NcrDraft, creating: boolean, now: Date):
 
 export function containmentProblems(draft: { readonly kind?: ContainmentKind | undefined; readonly description?: string | null | undefined }): Issue[] {
   const problems: Issue[] = []
-  if (draft.kind === 'OTHER' && !(draft.description ?? '').trim()) problems.push({ path: 'description', ...inWords('Say what the action is.', "Scrivi qual è l'azione.") })
+  if (draft.kind === 'OTHER' && !(draft.description ?? '').trim()) problems.push({ path: 'description', ...inWords('Say what the action is.', 'Scrivi qual è l’azione.') })
   if ((draft.description ?? '').length > NCR_LIMITS.note) problems.push({ path: 'description', ...inWords(`At most ${NCR_LIMITS.note} characters.`, `Al massimo ${NCR_LIMITS.note} caratteri.`) })
   return problems
 }
@@ -366,7 +366,7 @@ export function approveProblem(input: { readonly stage: NcrStage; readonly appro
  */
 export function decisionEditorRefusal(input: { readonly seq: number; readonly editorIds: readonly string[]; readonly approverId: string }): { readonly code: 'EDITED_DECISION'; readonly message: string; readonly words?: BothWords } | null {
   if (!input.editorIds.includes(input.approverId)) return null
-  return { code: 'EDITED_DECISION', ...inWords(`You changed decision ${input.seq}: a person who neither decided nor changed it approves it (four eyes).`, `Hai cambiato tu la decisione ${input.seq}: la approva una persona che non l'ha né presa né cambiata.`) }
+  return { code: 'EDITED_DECISION', ...inWords(`You changed decision ${input.seq}: a person who neither decided nor changed it approves it (four eyes).`, `Hai cambiato tu la decisione ${input.seq}: la approva una persona che non l’ha né presa né cambiata.`) }
 }
 
 /** Why a decision cannot be carried out now (null: it can). */

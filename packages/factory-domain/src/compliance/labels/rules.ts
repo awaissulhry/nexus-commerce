@@ -442,9 +442,9 @@ export function styleProblems(content: Pick<LabelContent, 'layout' | 'makerParty
   const nb = content.layout.notifiedBodyNumber
   if (content.kind === 'FIBRE_CARE') {
     // A fibre and care label carries no PPE marking (B-W2b-253): the style's PPE garment label does. Only the maker rule.
-    if (nb !== null) problems.push({ path: 'layout/notifiedBodyNumber', ...inWords('A fibre and care label carries no CE marking and no notified-body number: the PPE garment label does. Remove it.', "Un'etichetta di fibre e manutenzione non ha la marcatura CE né il numero di un organismo: vanno su quella DPI del capo. Toglili.") })
+    if (nb !== null) problems.push({ path: 'layout/notifiedBodyNumber', ...inWords('A fibre and care label carries no CE marking and no notified-body number: the PPE garment label does. Remove it.', 'Un’etichetta di fibre e manutenzione non ha la marcatura CE né il numero di un organismo: vanno su quella DPI del capo. Toglili.') })
     if (content.makerPartyId !== null && style.brandPartyId !== null && content.makerPartyId !== style.brandPartyId) {
-      problems.push({ path: 'makerPartyId', ...inWords(`Style ${style.code} is made for another brand: with a brand label, that brand is the legal maker the label names (Reg. (EU) 2016/425 art. 8(6)).`, `Il modello ${style.code} si fa per un altro marchio: con un'etichetta del marchio, il fabbricante per legge è quel marchio.`) })
+      problems.push({ path: 'makerPartyId', ...inWords(`Style ${style.code} is made for another brand: with a brand label, that brand is the legal maker the label names (Reg. (EU) 2016/425 art. 8(6)).`, `Il modello ${style.code} si fa per un altro marchio: con un’etichetta del marchio, il fabbricante per legge è quel marchio.`) })
     }
     return problems
   }
@@ -452,7 +452,7 @@ export function styleProblems(content: Pick<LabelContent, 'layout' | 'makerParty
     if (!classification.said) {
       problems.push({ path: 'style/protectionSaid', ...inWords(`Nobody said yet if style ${style.code} protects its rider: say it on the product's page first.`, `Nessuno ha ancora detto se il modello ${style.code} protegge chi lo porta: prima scrivilo sulla pagina del prodotto.`) })
     } else if (style.ppeStandard === null) {
-      problems.push({ path: 'style/ppeStandard', ...inWords(`Style ${style.code} is ${CATEGORY_WORDS[style.ppeCategory]} but names no harmonised standard: the label prints the standard and the class (Reg. (EU) 2016/425 Annex II 1.4).`, `Il modello ${style.code} è un DPI ma non indica una norma armonizzata: l'etichetta stampa la norma e la classe.`) })
+      problems.push({ path: 'style/ppeStandard', ...inWords(`Style ${style.code} is ${CATEGORY_WORDS[style.ppeCategory]} but names no harmonised standard: the label prints the standard and the class (Reg. (EU) 2016/425 Annex II 1.4).`, `Il modello ${style.code} è un DPI ma non indica una norma armonizzata: l’etichetta stampa la norma e la classe.`) })
     } else {
       const classes = classesOf(classification.standardCode)
       const ppeClass = classification.ppeClass ?? classification.partClass
@@ -464,7 +464,7 @@ export function styleProblems(content: Pick<LabelContent, 'layout' | 'makerParty
   if (style.ppeCategory === 'CATEGORY_III' && nb === null) {
     problems.push({
       path: 'layout/notifiedBodyNumber',
-      ...inWords(`Style ${style.code} is category III PPE: the CE marking is followed by the identification number of the notified body that checks production (Reg. (EU) 2016/425 art. 17(2)). Type it in the label.`, `Il modello ${style.code} è un DPI di categoria III: dopo la marcatura CE va il numero dell'organismo che controlla la produzione. Scrivilo sull'etichetta.`),
+      ...inWords(`Style ${style.code} is category III PPE: the CE marking is followed by the identification number of the notified body that checks production (Reg. (EU) 2016/425 art. 17(2)). Type it in the label.`, `Il modello ${style.code} è un DPI di categoria III: dopo la marcatura CE va il numero dell’organismo che controlla la produzione. Scrivilo sull’etichetta.`),
     })
   }
   if (style.ppeCategory !== 'CATEGORY_III' && nb !== null) {
@@ -472,11 +472,11 @@ export function styleProblems(content: Pick<LabelContent, 'layout' | 'makerParty
       path: 'layout/notifiedBodyNumber',
       ...inWords(classification.isPpe
         ? `No notified-body number after the CE mark: style ${style.code} is ${CATEGORY_WORDS[style.ppeCategory]}, and only category III carries one (Reg. (EU) 2016/425 art. 17(2)). Remove it.`
-        : `Style ${style.code} is not PPE: its label carries no CE marking and no notified-body number. Remove it.`, classification.isPpe ? `Dopo la marcatura CE non va il numero di un organismo: solo la categoria III ce l'ha, e il modello ${style.code} non lo è. Toglilo.` : `Il modello ${style.code} non è un DPI: la sua etichetta non ha la marcatura CE né il numero di un organismo notificato. Toglili.`),
+        : `Style ${style.code} is not PPE: its label carries no CE marking and no notified-body number. Remove it.`, classification.isPpe ? `Dopo la marcatura CE non va il numero di un organismo: solo la categoria III ce l’ha, e il modello ${style.code} non lo è. Toglilo.` : `Il modello ${style.code} non è un DPI: la sua etichetta non ha la marcatura CE né il numero di un organismo notificato. Toglili.`),
     })
   }
   if (content.makerPartyId !== null && style.brandPartyId !== null && content.makerPartyId !== style.brandPartyId) {
-    problems.push({ path: 'makerPartyId', ...inWords(`Style ${style.code} is made for another brand: with a brand label, that brand is the legal maker the label names (Reg. (EU) 2016/425 art. 8(6)).`, `Il modello ${style.code} si fa per un altro marchio: con un'etichetta del marchio, il fabbricante per legge è quel marchio.`) })
+    problems.push({ path: 'makerPartyId', ...inWords(`Style ${style.code} is made for another brand: with a brand label, that brand is the legal maker the label names (Reg. (EU) 2016/425 art. 8(6)).`, `Il modello ${style.code} si fa per un altro marchio: con un’etichetta del marchio, il fabbricante per legge è quel marchio.`) })
   }
   return problems
 }
@@ -485,7 +485,7 @@ export function styleProblems(content: Pick<LabelContent, 'layout' | 'makerParty
 export function styleWarnings(content: LabelContent & { readonly styleId?: string | null }, style: LabelStyle): Issue[] {
   const room = serialRoom(content, style)
   if (style.brandPartyId !== null && content.makerPartyId === null) {
-    return [...room, { path: 'makerPartyId', ...inWords(`Style ${style.code} is made for a brand, and the label names our company as the maker: right only when the garment carries our own label, not the brand's.`, `Il modello ${style.code} si fa per un marchio, e l'etichetta indica noi come fabbricante: è giusto solo se il capo ha la nostra etichetta.`) }]
+    return [...room, { path: 'makerPartyId', ...inWords(`Style ${style.code} is made for a brand, and the label names our company as the maker: right only when the garment carries our own label, not the brand's.`, `Il modello ${style.code} si fa per un marchio, e l’etichetta indica noi come fabbricante: è giusto solo se il capo ha la nostra etichetta.`) }]
   }
   return room
 }
@@ -497,7 +497,7 @@ function serialRoom(content: LabelContent & { readonly styleId?: string | null }
   if (content.styleId || style.tracking !== 'SERIAL' || width === null || !printedFields(content, isPpe && said).includes('batchOrSerial')) return []
   const { margin } = LAYOUT_PRESETS[content.layout.preset]
   const [inner, need] = [width - 2 * margin, barsNeed(usualNumber(style), margin, null)]
-  return inner >= need ? [] : [{ path: 'widthMm', ...inWords(`The garments of style ${style.code} have serial numbers. Their bars need ${mmText(need)} mm of width, and the label has ${mmText(inner)} mm inside its margins: it prints no label for them. Take a wider label.`, `I capi del modello ${style.code} hanno una matricola. Per il codice a barre servono ${mmText(need)} mm, e dentro i margini ce ne sono ${mmText(inner)}: prendi un'etichetta più larga.`) }]
+  return inner >= need ? [] : [{ path: 'widthMm', ...inWords(`The garments of style ${style.code} have serial numbers. Their bars need ${mmText(need)} mm of width, and the label has ${mmText(inner)} mm inside its margins: it prints no label for them. Take a wider label.`, `I capi del modello ${style.code} hanno una matricola. Per il codice a barre servono ${mmText(need)} mm, e dentro i margini ce ne sono ${mmText(inner)}: prendi un’etichetta più larga.`) }]
 }
 
 /** The fields this label prints, in order: the layout's first, then the others it prints (PPE or not, with or without data). */

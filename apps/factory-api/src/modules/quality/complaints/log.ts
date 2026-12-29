@@ -96,8 +96,8 @@ export async function planAbout(db: Reader, asked: AboutFacts, problems: Issue[]
   let about: AboutFacts = asked
   if (garment) {
     const forThem = garment.partyId === null || garment.partyId === partyId
-    if (!forThem) warnings.push({ path: 'body/serial', ...inWords(`Serial ${garment.serial} was made for another customer's order: check the label.`, `La matricola ${garment.serial} è di un ordine di un altro cliente: controlla l'etichetta.`) })
-    if (garment.companyId !== companyId) warnings.push({ path: 'body/serial', ...inWords(`Serial ${garment.serial} was made by another company of the group.`, `La matricola ${garment.serial} è di un'altra società del gruppo.`) })
+    if (!forThem) warnings.push({ path: 'body/serial', ...inWords(`Serial ${garment.serial} was made for another customer's order: check the label.`, `La matricola ${garment.serial} è di un ordine di un altro cliente: controlla l’etichetta.`) })
+    if (garment.companyId !== companyId) warnings.push({ path: 'body/serial', ...inWords(`Serial ${garment.serial} was made by another company of the group.`, `La matricola ${garment.serial} è di un’altra società del gruppo.`) })
     if (asked.styleId && asked.styleId !== garment.styleId) warnings.push({ path: 'body/styleId', ...inWords(`Serial ${garment.serial} is a garment of another style: check the serial or the style.`, `La matricola ${garment.serial} è di un altro modello: controlla la matricola o il modello.`) })
     const left = garment.shipment && garment.shipment.partyId === partyId && garment.shipment.companyId === companyId ? garment.shipment : null
     about = {

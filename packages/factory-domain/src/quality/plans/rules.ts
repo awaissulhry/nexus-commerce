@@ -176,10 +176,10 @@ export function chipsProblems(chips: readonly Chip[], path = 'appliesTo'): Issue
     const at = `${path}/${index}`
     if (!(CHIP_KINDS as readonly string[]).includes(chip.kind)) problems.push({ path: `${at}/kind`, ...inWords('A chip is a style, category, material, supplier, operation or customer.', 'Una condizione è un modello, una categoria, un materiale, un fornitore, una lavorazione o un cliente.') })
     else if (chip.kind === 'CATEGORY' ? !CATEGORY_CODES.includes(chip.value) : !isUuid(chip.value)) {
-      problems.push({ path: `${at}/value`, ...inWords(chip.kind === 'CATEGORY' ? 'Pick one of the categories offered (a kind of garment or of material).' : `Pick the ${CHIP_KIND_WORDS[chip.kind].en.toLowerCase()} from the list.`, chip.kind === 'CATEGORY' ? 'Scegli una delle categorie proposte (un tipo di capo o di materiale).' : `Scegli dall'elenco: ${CHIP_KIND_WORDS[chip.kind].it.toLowerCase()}.`) })
+      problems.push({ path: `${at}/value`, ...inWords(chip.kind === 'CATEGORY' ? 'Pick one of the categories offered (a kind of garment or of material).' : `Pick the ${CHIP_KIND_WORDS[chip.kind].en.toLowerCase()} from the list.`, chip.kind === 'CATEGORY' ? 'Scegli una delle categorie proposte (un tipo di capo o di materiale).' : `Scegli dall’elenco: ${CHIP_KIND_WORDS[chip.kind].it.toLowerCase()}.`) })
     }
     const key = `${chip.kind}|${chip.value}`
-    if (seen.has(key)) problems.push({ path: `${at}/value`, ...inWords('This chip is there already.', "Questa condizione c'è già.") })
+    if (seen.has(key)) problems.push({ path: `${at}/value`, ...inWords('This chip is there already.', 'Questa condizione c’è già.') })
     seen.add(key)
   })
   return problems
@@ -262,7 +262,7 @@ export function checksProblems(drafts: readonly CheckDraft[]): Issue[] {
     const at = `checks/${index}`
     const check = checkContentOf(draft)
     if (!CHECK_CODE.test(check.code)) problems.push({ path: `${at}/code`, ...inWords('A check code is 2 to 40 upper-case letters, digits or _, starting with a letter (CE_MARK).', 'Il codice di un controllo è di 2-40 maiuscole, cifre o _, e inizia con una lettera (CE_MARK).') })
-    else if (codes.has(check.code)) problems.push({ path: `${at}/code`, ...inWords(`${check.code} is on the list twice: each check once.`, `${check.code} è due volte nell'elenco: ogni controllo una volta sola.`) })
+    else if (codes.has(check.code)) problems.push({ path: `${at}/code`, ...inWords(`${check.code} is on the list twice: each check once.`, `${check.code} è due volte nell’elenco: ogni controllo una volta sola.`) })
     codes.add(check.code)
     for (const field of ['labelIt', 'labelEn'] as const) {
       if (check[field] === '') problems.push({ path: `${at}/${field}`, ...inWords(field === 'labelIt' ? 'Say the check in Italian.' : 'Say the check in English.', field === 'labelIt' ? 'Scrivi il controllo in italiano.' : 'Scrivi il controllo in inglese.') })
@@ -282,7 +282,7 @@ export function checksProblems(drafts: readonly CheckDraft[]): Issue[] {
     if (check.checkClass !== null && !(DEFECT_CLASSES as readonly string[]).includes(check.checkClass)) problems.push({ path: `${at}/checkClass`, ...inWords('A class is critical, major or minor.', 'Una gravità è critica, maggiore o minore.') })
     const measured = [check.nominal, check.tolerance, check.uom].filter((value) => value !== null).length
     if (check.type === 'MEASUREMENT') {
-      if (measured !== 0 && measured !== 3) problems.push({ path: `${at}/nominal`, ...inWords('A measurement has a nominal, a ± tolerance and a unit, or none of them (the size chart of the style gives the value).', "Una misura ha un valore nominale, una tolleranza ± e un'unità, oppure niente di questo (allora vale la tabella taglie del modello).") })
+      if (measured !== 0 && measured !== 3) problems.push({ path: `${at}/nominal`, ...inWords('A measurement has a nominal, a ± tolerance and a unit, or none of them (the size chart of the style gives the value).', 'Una misura ha un valore nominale, una tolleranza ± e un’unità, oppure niente di questo (allora vale la tabella taglie del modello).') })
       if (check.nominal !== null && !MEASURE.test(check.nominal)) problems.push({ path: `${at}/nominal`, ...inWords('A number from 0, with at most 3 decimals (58.5).', 'Un numero da 0, con al massimo 3 decimali (58,5).') })
       if (check.tolerance !== null && !MEASURE.test(check.tolerance)) problems.push({ path: `${at}/tolerance`, ...inWords('A tolerance from 0, with at most 3 decimals (1.0).', 'Una tolleranza da 0, con al massimo 3 decimali (1,0).') })
       if (check.uom !== null && !(UOMS as readonly string[]).includes(check.uom)) problems.push({ path: `${at}/uom`, ...inWords('Pick one of the units.', 'Scegli una delle unità.') })
@@ -300,7 +300,7 @@ export function checksProblems(drafts: readonly CheckDraft[]): Issue[] {
       problems.push({ path: `${at}/choices`, ...inWords('Only a choice offers answers.', 'Solo una scelta propone risposte.') })
     }
     if (check.type === 'INSTRUCTION' && (check.mandatory || check.checkClass !== null || check.photoRequired)) {
-      problems.push({ path: `${at}/type`, ...inWords('An instruction is only read: it has no class, is not mandatory and asks no photo.', "Un'istruzione si legge e basta: non ha una gravità, non è obbligatoria e non chiede foto.") })
+      problems.push({ path: `${at}/type`, ...inWords('An instruction is only read: it has no class, is not mandatory and asks no photo.', 'Un’istruzione si legge e basta: non ha una gravità, non è obbligatoria e non chiede foto.') })
     }
   })
   return problems
@@ -362,7 +362,7 @@ export interface ApprovalFacts {
 export function approverRefusal(facts: Pick<ApprovalFacts, 'number' | 'status' | 'authorId' | 'editorIds' | 'approverId'>): { readonly code: 'NOT_DRAFT' | 'AUTHOR' | 'EDITOR'; readonly message: string; readonly words?: BothWords } | null {
   if (facts.status !== 'DRAFT') return { code: 'NOT_DRAFT', ...inWords(`Version ${facts.number} is ${VERSION_STATUS_WORDS[facts.status].en.toLowerCase()}: only a draft is approved.`, `La versione ${facts.number} non è una bozza: si approva solo una bozza.`) }
   if (facts.approverId === facts.authorId) return { code: 'AUTHOR', ...inWords(`You wrote version ${facts.number}: a second person approves it.`, `Hai scritto tu la versione ${facts.number}: la approva una seconda persona.`) }
-  if (facts.editorIds.includes(facts.approverId)) return { code: 'EDITOR', ...inWords(`You changed version ${facts.number}: a person who did not write it approves it.`, `Hai cambiato tu la versione ${facts.number}: la approva una persona che non l'ha scritta.`) }
+  if (facts.editorIds.includes(facts.approverId)) return { code: 'EDITOR', ...inWords(`You changed version ${facts.number}: a person who did not write it approves it.`, `Hai cambiato tu la versione ${facts.number}: la approva una persona che non l’ha scritta.`) }
   return null
 }
 
@@ -370,7 +370,7 @@ export function approverRefusal(facts: Pick<ApprovalFacts, 'number' | 'status' |
 export function contentProblems(facts: Pick<ApprovalFacts, 'number' | 'checks' | 'sampling'>): Issue[] {
   const problems = [...checksProblems(facts.checks), ...samplingProblems(facts.sampling)]
   if (!facts.checks.some((check) => (CHECK_TYPES as readonly string[]).includes(check.type) && takesResult(check.type))) {
-    problems.unshift({ path: 'checks', ...inWords(`Version ${facts.number} has nothing to check: add at least one check that takes a result (an instruction takes none).`, `La versione ${facts.number} non ha niente da controllare: aggiungi almeno un controllo con un risultato (un'istruzione non ne ha).`) })
+    problems.unshift({ path: 'checks', ...inWords(`Version ${facts.number} has nothing to check: add at least one check that takes a result (an instruction takes none).`, `La versione ${facts.number} non ha niente da controllare: aggiungi almeno un controllo con un risultato (un’istruzione non ne ha).`) })
   }
   return problems
 }

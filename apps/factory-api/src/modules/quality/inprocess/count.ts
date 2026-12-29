@@ -35,7 +35,7 @@ export async function countCheck(caller: CommandCaller, checkId: string, body: C
   const row = await checkFor(caller, context, checkId)
   assertOpen(row)
   if ((body.inspected === undefined) === (body.add === undefined)) throw invalid('Give the units inspected, or how many to add.', 'Indica le unità controllate, o quante aggiungerne.', [{ path: 'inspected', ...inWords('Give `inspected` (the count) or `add` (units to add), one of the two.', 'Indica il totale controllato oppure quante aggiungerne, uno dei due.') }])
-  if (row.sampleSize === null) refuse({ code: 'NO_SAMPLE', ...inWords('This check has no AQL sample: there is nothing to count.', "Questo controllo non ha un campione AQL: non c'è niente da contare."), fix: 'Record what you found when you decide it.' })
+  if (row.sampleSize === null) refuse({ code: 'NO_SAMPLE', ...inWords('This check has no AQL sample: there is nothing to count.', 'Questo controllo non ha un campione AQL: non c’è niente da contare.'), fix: 'Record what you found when you decide it.' })
   const { result } = await command(caller, { name: 'quality.inprocess.count', idempotencyKey, input: { checkId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const current = await lockCheck(tx, row.id, body.version)
@@ -65,7 +65,7 @@ export async function setCheckDue(caller: CommandCaller, checkId: string, body: 
   const { result } = await command(caller, { name: 'quality.inprocess.due', idempotencyKey, input: { checkId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const problem = dueProblem(dueAt, now)
-    if (problem) throw invalid(problem.message.replace('The inspection', 'The check'), problem.words?.it.replace("L'ispezione", 'Il controllo'), [{ path: problem.path, message: problem.message.replace('The inspection', 'The check') }])
+    if (problem) throw invalid(problem.message.replace('The inspection', 'The check'), problem.words?.it.replace('L’ispezione', 'Il controllo'), [{ path: problem.path, message: problem.message.replace('The inspection', 'The check') }])
     const current = await lockCheck(tx, row.id, body.version)
     if ((current.dueAt?.getTime() ?? null) === (dueAt?.getTime() ?? null)) return { id: current.id }
     await tx.inProcessCheck.update({ where: { id: current.id }, data: { dueAt, version: { increment: 1 }, updatedAt: now }, select: { id: true } })

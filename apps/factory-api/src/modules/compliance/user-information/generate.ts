@@ -213,7 +213,7 @@ export async function wantedTranslations(db: Reader, input: { readonly companyId
 export async function createLeaflet(caller: CommandCaller, body: CreateBody, idempotencyKey: string | undefined) {
   const context = officeOf(caller)
   const problems = languageProblems(body.languages, 'body/languages')
-  if (body.languages.length < 1 || body.languages.length > LANGUAGES_MAX) problems.push({ path: 'body/languages', ...inWords(`1 to ${LANGUAGES_MAX} languages: the original's first.`, `Da 1 a ${LANGUAGES_MAX} lingue: prima quella dell'originale.`) })
+  if (body.languages.length < 1 || body.languages.length > LANGUAGES_MAX) problems.push({ path: 'body/languages', ...inWords(`1 to ${LANGUAGES_MAX} languages: the original's first.`, `Da 1 a ${LANGUAGES_MAX} lingue: prima quella dell’originale.`) })
   if (problems.length > 0) throw new ValidationError('The user information is not valid.', problems, 'La nota informativa non è valida.')
   const [originalLanguage, ...others] = body.languages as [string, ...string[]]
 
@@ -311,7 +311,7 @@ export async function createLeaflet(caller: CommandCaller, body: CreateBody, ide
 /** The composition of a leaflet draft from today's records: an original's, or a translation's on its original's sections. */
 export async function recompose(db: Reader, row: Pick<LeafletRow, 'styleId' | 'revision' | 'translationOfId' | 'companyId' | 'marketCode' | 'certificateId' | 'language'>, day: BusinessDate) {
   const style = await db.style.findUnique({ where: { id: row.styleId }, select: STYLE_SELECT })
-  if (!style) throw new NotFoundError('The style is gone.', "Il modello non c'è più.")
+  if (!style) throw new NotFoundError('The style is gone.', 'Il modello non c’è più.')
   const revision: RevisionRow = await readRevision(db, row.styleId, row.revision)
   const original = row.translationOfId ? await db.complianceDocument.findUnique({ where: { id: row.translationOfId }, select: LEAFLET_SELECT }) : null
   const read = await readLeafletComposition(db, { style, revision, companyId: row.companyId, marketCode: row.marketCode, day, citedCertificateId: row.certificateId }, [row.language])

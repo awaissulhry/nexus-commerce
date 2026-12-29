@@ -303,7 +303,7 @@ export interface CertificateInput {
 const atBody = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 const duplicate = (fields: { notifiedBodyNumber: string; number: string }) =>
-  new ConflictError(`Notified body ${fields.notifiedBodyNumber} already has a certificate ${fields.number} in the register.`, `L'organismo ${fields.notifiedBodyNumber} ha già un certificato ${fields.number} nel registro.`)
+  new ConflictError(`Notified body ${fields.notifiedBodyNumber} already has a certificate ${fields.number} in the register.`, `L’organismo ${fields.notifiedBodyNumber} ha già un certificato ${fields.number} nel registro.`)
 
 /** The holder company and party exist in the tenant; the number is not in the register yet (but for `except`). */
 async function checkReferences(caller: CommandCaller, fields: CertificateFields, except?: string): Promise<void> {

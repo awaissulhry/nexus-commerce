@@ -55,7 +55,7 @@ async function coveredOf(caller: CommandCaller, certificate: { companyId: string
       const item = await client.item.findFirst({ where: { AND: [{ id: input.itemId }, itemBrandWhere(actor, CERTIFICATES_MANAGE)] }, select: { id: true, code: true, companyId: true } })
       if (!item) throw new ValidationError('The coverage is not valid.', [{ path: 'body/itemId', ...inWords('Not an item of the tenant.', 'Non è un nostro articolo.') }], 'La copertura non è valida.')
       if (certificate.companyId && item.companyId && item.companyId !== certificate.companyId) {
-        throw new ValidationError('The coverage is not valid.', [{ path: 'body/itemId', ...inWords("The item belongs to another company than the certificate's holder.", "L'articolo è di una società diversa da quella del certificato.") }], 'La copertura non è valida.')
+        throw new ValidationError('The coverage is not valid.', [{ path: 'body/itemId', ...inWords("The item belongs to another company than the certificate's holder.", 'L’articolo è di una società diversa da quella del certificato.') }], 'La copertura non è valida.')
       }
       return { kind: 'item' as const, code: item.code, covered: null }
     }

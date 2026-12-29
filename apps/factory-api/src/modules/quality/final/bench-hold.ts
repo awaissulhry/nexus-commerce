@@ -81,7 +81,7 @@ export async function benchHolds(db: Reader, workOrderId: string) {
 /** POST /quality/final/work-orders/:workOrderId/hold (floor). */
 export async function holdAtBench(caller: CommandCaller, workOrderId: string, body: BenchHoldBody, idempotencyKey?: string) {
   const context = inspectorOf(caller)
-  if (context.audience !== 'floor') throw new ForbiddenError('Hold lot is the bench’s: the office places holds on Quality › Holds.', "Blocca lotto è per il banco: l'ufficio mette i blocchi in Qualità › Blocchi.")
+  if (context.audience !== 'floor') throw new ForbiddenError('Hold lot is the bench’s: the office places holds on Quality › Holds.', 'Blocca lotto è per il banco: l’ufficio mette i blocchi in Qualità › Blocchi.')
   const floor: FloorContext = context
   if (!idempotencyKey) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }], 'Manca il numero della richiesta: riprova.')
   const header = await finalWorkOrder(caller, workOrderId, QUALITY_INSPECTIONS_RECORD)
@@ -93,7 +93,7 @@ export async function holdAtBench(caller: CommandCaller, workOrderId: string, bo
     if (!inspection || inspection.workOrderId !== header.id) throw new NotFoundError('Inspection not found.', 'Ispezione non trovata.')
   }
   const unholdable = unholdableWords('WorkOrder', { label: header.number, state: header.status })
-  if (unholdable) throw new ConflictError(unholdable)
+  if (unholdable) throw new ConflictError(unholdable, `L’ordine di lavoro ${header.number} ora non si può bloccare: è finito o annullato. Blocca i suoi capi.`)
 
   // B-W2b-17: the tablet numbers the hold and its NCR (the floor's own command, its own key).
   const { result: numbered } = await command(caller, { name: 'quality.benchHoldNumbers', idempotencyKey: benchNumbersKeyOf(idempotencyKey), input: { workOrderId: header.id, deviceId: floor.deviceId } }, async (tools) => {

@@ -99,7 +99,7 @@ export function documentLanguagesResult(kind: DocumentKind, market: GateMarket, 
 
 /** label.languages: the garment label template prints every language the market needs. */
 export function labelLanguagesResult(template: { readonly id: string; readonly code: string; readonly revision: number; readonly languages: readonly string[] } | null, market: GateMarket): CheckResult {
-  if (market.labelLanguages.length === 0) return { state: 'NOT_NEEDED', ...inWords(`${market.name} names no label language.`, `${market.name} non indica una lingua per l'etichetta.`), fix: null, facts: { code: 'label.noLanguage', market: market.code }, evidence: null }
+  if (market.labelLanguages.length === 0) return { state: 'NOT_NEEDED', ...inWords(`${market.name} names no label language.`, `${market.name} non indica una lingua per l’etichetta.`), fix: null, facts: { code: 'label.noLanguage', market: market.code }, evidence: null }
   if (!template) return missing('No garment label template is set.', 'set one on the style version (Products › Labels).', { code: 'label.none', market: market.code })
   const lacking = market.labelLanguages.filter((language) => !template.languages.includes(language))
   if (lacking.length > 0) {

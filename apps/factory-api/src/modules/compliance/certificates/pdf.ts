@@ -47,7 +47,7 @@ async function writable(caller: CommandCaller, certificateId: string) {
 export async function announcePdf(caller: CommandCaller, certificateId: string, body: PdfUpload, idempotencyKey?: string) {
   const row = await writable(caller, certificateId)
   if (normaliseContentType(body.contentType) !== PDF) {
-    throw new ValidationError('The upload is not valid.', [{ path: 'body/contentType', ...inWords("The certificate's file from the notified body is a PDF (application/pdf).", "Il file dell'organismo notificato è un PDF.") }], 'Il caricamento non è valido.')
+    throw new ValidationError('The upload is not valid.', [{ path: 'body/contentType', ...inWords("The certificate's file from the notified body is a PDF (application/pdf).", 'Il file dell’organismo notificato è un PDF.') }], 'Il caricamento non è valido.')
   }
   return requestUpload(
     processFiles(),

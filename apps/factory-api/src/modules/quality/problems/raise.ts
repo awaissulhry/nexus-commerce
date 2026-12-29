@@ -88,7 +88,7 @@ export async function raiseProblem(caller: CommandCaller, body: RaiseProblemBody
 async function stopFor(tools: Parameters<typeof placeHoldInCommand>[0], ncrId: string, thing: Thing, words: string): Promise<void> {
   const reasons = await reasonWords(tools.tx, 'HOLD')
   const reasonCode = reasons.has(STOP_REASON) ? STOP_REASON : [...reasons.keys()][0]
-  if (!reasonCode) throw new ConflictError('The list of reasons for a hold is empty: fill it first.', "L'elenco dei motivi di blocco è vuoto: prima riempilo.")
+  if (!reasonCode) throw new ConflictError('The list of reasons for a hold is empty: fill it first.', 'L’elenco dei motivi di blocco è vuoto: prima riempilo.')
   const placed = await placeHoldInCommand(tools, { subjectType: thing.type, subjectIds: [thing.id], reasonCode, reasonNote: words.slice(0, 200), sourceType: 'Nonconformance', sourceId: ncrId })
   await tools.tx.qualityHold.update({ where: { id: placed.hold.id }, data: { ncrId, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
   tools.audit({ action: 'quality.decideHoldInNcr', recordType: 'QualityHold', recordId: placed.hold.id, companyId: placed.hold.companyId, siteId: placed.hold.siteId, before: { ncrId: null }, after: { ncrId } })

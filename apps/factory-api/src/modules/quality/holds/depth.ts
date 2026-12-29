@@ -261,7 +261,7 @@ export async function confirmQuarantine(caller: CommandCaller, holdId: string, b
     const place = placeOfCode(body.placeCode, places)
     if (!place) {
       const asked = places.find((entry) => entry.id === current.quarantineLocationId)
-      refuse([{ path: 'body/placeCode', ...inWords(`${body.placeCode.trim()} is not a quarantine place of this site: scan or type the code on the quarantine place's label${asked ? ` (${asked.code})` : ''}.`, `${body.placeCode.trim()} non è un posto di quarantena di questo stabilimento: leggi o scrivi il codice sull'etichetta del posto${asked ? ` (${asked.code})` : ''}.`) }], 'The code is not a quarantine place of the site.', 'Il codice non è di un posto di quarantena dello stabilimento.')
+      refuse([{ path: 'body/placeCode', ...inWords(`${body.placeCode.trim()} is not a quarantine place of this site: scan or type the code on the quarantine place's label${asked ? ` (${asked.code})` : ''}.`, `${body.placeCode.trim()} non è un posto di quarantena di questo stabilimento: leggi o scrivi il codice sull’etichetta del posto${asked ? ` (${asked.code})` : ''}.`) }], 'The code is not a quarantine place of the site.', 'Il codice non è di un posto di quarantena dello stabilimento.')
     }
     const done = await moveIntoQuarantineInCommand(tools, current, place!, idempotencyKey ? `quality.confirmHoldQuarantine:${idempotencyKey}` : null)
     const after = (await readHold(tx, current.id))!
@@ -312,7 +312,7 @@ export async function holdByGenealogy(caller: CommandCaller, body: GenealogyBody
     assertEveryParty(actor, QUALITY_HOLDS_PLACE, start)
     // Why (the HOLD list), before anything is written.
     const reason = await reasonFor(tx, 'HOLD', body.reasonCode)
-    if (!reason || !reason.active) refuse([{ path: 'body/reasonCode', ...inWords('Pick an active reason of the hold list.', "Scegli un motivo attivo dell'elenco.") }], 'The reason is not an active hold reason.', 'Il motivo non è tra quelli attivi per i blocchi.')
+    if (!reason || !reason.active) refuse([{ path: 'body/reasonCode', ...inWords('Pick an active reason of the hold list.', 'Scegli un motivo attivo dell’elenco.') }], 'The reason is not an active hold reason.', 'Il motivo non è tra quelli attivi per i blocchi.')
     const reasonNote = body.reasonNote?.trim() || null
     if (reason!.needsDetail && !reasonNote) refuse([{ path: 'body/reasonNote', ...inWords(`${reason!.labelEn} needs a note: say what is wrong.`, 'Con questo motivo serve una nota: scrivi che cosa non va.') }], 'The reason needs a note.', 'Questo motivo vuole una nota.')
 
@@ -323,7 +323,7 @@ export async function holdByGenealogy(caller: CommandCaller, body: GenealogyBody
       extending = isUuid(body.holdId) ? await readHold(tx, body.holdId) : null
       if (!extending || !can(actor, QUALITY_HOLDS_VIEW, { companyId: extending.companyId, siteId: extending.siteId })) throw new NotFoundError('Hold not found.', 'Blocco non trovato.')
       if (extending.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${extending.status.toLowerCase()}: only an active hold is extended.`, 'Questo blocco non è più attivo: si allarga solo un blocco attivo.')
-      if (extending.companyId !== start.companyId) throw conflict('The suspect record is of another company than the hold: a hold group is one company\'s.', "Il documento sospetto è di un'altra società: un gruppo di blocchi è di una società sola.", [{ path: 'body/id', ...inWords('Another company.', "Un'altra società.") }])
+      if (extending.companyId !== start.companyId) throw conflict('The suspect record is of another company than the hold: a hold group is one company\'s.', 'Il documento sospetto è di un’altra società: un gruppo di blocchi è di una società sola.', [{ path: 'body/id', ...inWords('Another company.', 'Un’altra società.') }])
       if (extending.groupId) group = await lockGroup(tools, extending.groupId)
     }
 

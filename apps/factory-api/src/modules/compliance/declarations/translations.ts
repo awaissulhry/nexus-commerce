@@ -31,7 +31,7 @@ export async function startTranslations(caller: CommandCaller, documentId: strin
   if (problems.length > 0) throw new ValidationError('The translations are not valid.', problems, 'Le traduzioni non sono valide.')
   const prepared = await caller.withClient(async (db) => {
     const row = await writableDraft(db, context, documentId)
-    if (row.translationOfId !== null) throw refused('invalid_state', { code: 'TRANSLATION', ...inWords('This is a translation: translate the original.', "Questa è una traduzione: traduci l'originale.") })
+    if (row.translationOfId !== null) throw refused('invalid_state', { code: 'TRANSLATION', ...inWords('This is a translation: translate the original.', 'Questa è una traduzione: traduci l’originale.') })
     const fresh = await recompose(db, row, await declarationDay(db, row.companyId))
     // The library of every language asked (recompose read only the original's).
     const book = await readPhraseBook(db, row.companyId, body.languages)
@@ -45,7 +45,7 @@ export async function startTranslations(caller: CommandCaller, documentId: strin
       const { tx } = tools
       await lockStyleDeclarations(tools, row.styleId)
       const original = await tx.complianceDocument.findUniqueOrThrow({ where: { id: documentId }, select: DOCUMENT_SELECT })
-      if (original.status !== 'DRAFT') throw refused('invalid_state', { code: 'NOT_DRAFT', ...inWords(`The original is ${original.status}.`, "L'originale non è più una bozza.") })
+      if (original.status !== 'DRAFT') throw refused('invalid_state', { code: 'NOT_DRAFT', ...inWords(`The original is ${original.status}.`, 'L’originale non è più una bozza.') })
       const taken = await tx.complianceDocument.findMany({ where: { styleId: row.styleId, kind: row.kind, revision: row.revision, origin: 'GENERATED' }, select: { language: true } })
       for (const plan of plans) {
         const refusal = translationRefusal({ originalLanguage: row.language, language: plan.language, taken: taken.map((entry) => entry.language) })

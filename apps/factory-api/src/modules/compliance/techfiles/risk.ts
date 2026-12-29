@@ -160,7 +160,7 @@ export async function newRevision(caller: CommandCaller, fileId: string, body: N
         const { tx, now, audit } = tools
         await tx.$queryRaw`SELECT id FROM "TechnicalFile" WHERE id = ${fileId}::uuid FOR UPDATE`
         const { file } = await fileAndAssessment(tx, context, fileId, null)
-        if (file.status === 'ARCHIVED') throw new ConflictError(`Technical file ${file.number} is archived: its risk assessment is kept as it is.`, `Il fascicolo ${file.number} è archiviato: la sua valutazione dei rischi resta com'è.`)
+        if (file.status === 'ARCHIVED') throw new ConflictError(`Technical file ${file.number} is archived: its risk assessment is kept as it is.`, `Il fascicolo ${file.number} è archiviato: la sua valutazione dei rischi resta com’è.`)
         const existing = await tx.productRiskAssessment.findMany({ where: { technicalFileId: fileId }, select: { id: true, revision: true, status: true, classReasoning: true }, orderBy: [{ revision: 'desc' }] })
         const draft = existing.find((row) => row.status === 'DRAFT')
         if (draft) throw new ConflictError(`Revision ${draft.revision} is a draft already: edit that one.`, `La revisione ${draft.revision} è già una bozza: cambia quella.`)
@@ -385,7 +385,7 @@ export async function signRevision(caller: CommandCaller, fileId: string, assess
         const { tx, now, audit } = tools
         await tx.$queryRaw`SELECT id FROM "TechnicalFile" WHERE id = ${fileId}::uuid FOR UPDATE`
         let { file, assessment } = await fileAndAssessment(tx, context, fileId, assessmentId, TECHFILES_SIGN)
-        if (file.status === 'ARCHIVED') throw new ConflictError(`Technical file ${file.number} is archived: its risk assessment is kept as it is.`, `Il fascicolo ${file.number} è archiviato: la sua valutazione dei rischi resta com'è.`)
+        if (file.status === 'ARCHIVED') throw new ConflictError(`Technical file ${file.number} is archived: its risk assessment is kept as it is.`, `Il fascicolo ${file.number} è archiviato: la sua valutazione dei rischi resta com’è.`)
         const rows = await tx.productRiskRow.count({ where: { assessmentId } })
         const problems = signProblems({ status: assessment!.status, rows, name: body.name, function: body.function })
         if (problems.length > 0) throw new DomainError(problems.some((issue) => issue.path.startsWith('body/')) ? 'validation_failed' : 'conflict', problems[0]!.message, problems)

@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_COMPLAINTS_VIEW } from '@nexus/factory-domain/quality/complaints/permissions'
@@ -33,6 +33,6 @@ export async function officeComplaint(caller: CommandCaller, complaintId: string
 }
 
 /** A step its complaint's state holds: 409 invalid_state, the code in `held/<CODE>` (the screens' words), the words here. */
-export function held(code: HeldCode, words: string): DomainError {
-  return new DomainError('invalid_state', words, [{ path: `held/${code}`, message: words }])
+export function held(code: HeldCode, words: string, it?: string): DomainError {
+  return new DomainError('invalid_state', words, [{ path: `held/${code}`, ...(it === undefined ? { message: words } : inWords(words, it)) }])
 }

@@ -341,7 +341,7 @@ export function compareWithLabel(parts: readonly ComputedPart[], typed: readonly
     let index = typed.findIndex((entry, at) => !used.has(at) && partMatches(entry.part, part.component))
     if (index < 0) index = typed.findIndex((entry, at) => !used.has(at) && fibresMatch(entry.fibres, part))
     if (index < 0) {
-      findings.push({ path: `bom/${part.component}`, severity: 'FAIL', ...inWords(`The label has no ${part.part}: the BOM gives ${partText(part.part, part.fibres)} (Reg. (EU) 1007/2011 art. 11).`, `Sull'etichetta manca una parte: la distinta base dà ${partText(part.part, part.fibres)}.`) })
+      findings.push({ path: `bom/${part.component}`, severity: 'FAIL', ...inWords(`The label has no ${part.part}: the BOM gives ${partText(part.part, part.fibres)} (Reg. (EU) 1007/2011 art. 11).`, `Sull’etichetta manca una parte: la distinta base dà ${partText(part.part, part.fibres)}.`) })
       continue
     }
     used.add(index)
@@ -351,16 +351,16 @@ export function compareWithLabel(parts: readonly ComputedPart[], typed: readonly
       findings.push({
         path: `label/composition/${index}`,
         severity: 'FAIL',
-        ...inWords(`The label says ${partText(entry.part, entry.fibres)}; the BOM gives ${partText(part.part, part.fibres)} (${how}).`, `L'etichetta dice ${partText(entry.part, entry.fibres)}; la distinta base dà ${partText(part.part, part.fibres)}.`),
+        ...inWords(`The label says ${partText(entry.part, entry.fibres)}; the BOM gives ${partText(part.part, part.fibres)} (${how}).`, `L’etichetta dice ${partText(entry.part, entry.fibres)}; la distinta base dà ${partText(part.part, part.fibres)}.`),
       })
     }
   }
   typed.forEach((entry, index) => {
     if (used.has(index)) return
     if (entry.fibres.length > 0 && entry.fibres.every((share) => readFibre(share.fibre).kind === 'NOT_TEXTILE')) {
-      findings.push({ path: `label/composition/${index}`, severity: 'WARN', ...inWords(`"${entry.part}" lists leather or fur, which is no textile fibre: the animal-origin phrase says it (art. 12); leave it out of the fibre composition.`, `"${entry.part}" indica pelle o pelliccia, che non sono fibre tessili: le dice la frase sull'origine animale. Toglile dalla composizione.`) })
+      findings.push({ path: `label/composition/${index}`, severity: 'WARN', ...inWords(`"${entry.part}" lists leather or fur, which is no textile fibre: the animal-origin phrase says it (art. 12); leave it out of the fibre composition.`, `"${entry.part}" indica pelle o pelliccia, che non sono fibre tessili: le dice la frase sull’origine animale. Toglile dalla composizione.`) })
     } else {
-      findings.push({ path: `label/composition/${index}`, severity: 'WARN', ...inWords(`The label lists ${entry.part}, but the BOM has no such textile part.`, `L'etichetta indica ${entry.part}, ma nella distinta base questa parte in tessuto non c'è.`) })
+      findings.push({ path: `label/composition/${index}`, severity: 'WARN', ...inWords(`The label lists ${entry.part}, but the BOM has no such textile part.`, `L’etichetta indica ${entry.part}, ma nella distinta base questa parte in tessuto non c’è.`) })
     }
   })
   return findings

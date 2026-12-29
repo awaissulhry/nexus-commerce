@@ -263,6 +263,6 @@ export async function readComposition(db: Reader, input: FactsInput, languages: 
 /** The style's revision by id, of this style. */
 export async function readRevision(db: Reader, styleId: string, revision: number): Promise<RevisionRow> {
   const row = await db.styleRevision.findFirst({ where: { styleId, revision }, select: REVISION_SELECT })
-  if (!row) throw new NotFoundError(`Version ${revision} of the style is gone.`, `La versione ${revision} del modello non c'è più.`)
+  if (!row) throw new NotFoundError(`Version ${revision} of the style is gone.`, `La versione ${revision} del modello non c’è più.`)
   return row
 }

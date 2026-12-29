@@ -210,7 +210,7 @@ export async function applyProfile(caller: CommandCaller, inspectionId: string, 
     if (row.version !== body.version) throw new StaleVersionError('Inspection', row.id, row.version, body.version)
     if (row.status !== 'OPEN') throw new InvalidStateError(`This inspection is ${row.status}; a signed or cancelled inspection never changes (a correction is an amendment).`, 'Questa ispezione è firmata o annullata e non cambia più: per correggerla chiedi una correzione.')
     const counting = await countingStarted(tx, row.id)
-    if (counting.started) throw new ConflictError(counting.words!)
+    if (counting.started) throw new ConflictError(counting.words!, 'Il profilo è fisso da quando si inizia a contare: questa ispezione ha già dei risultati.')
     const facts = await factsOf(tx, row.id)
     const lotSize = body.lotSize ?? row.lotSize
     const lotChanged = lotSize !== row.lotSize

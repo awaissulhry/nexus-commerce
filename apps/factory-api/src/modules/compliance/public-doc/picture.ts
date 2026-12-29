@@ -88,7 +88,7 @@ export async function publicDocPicture(
   const system = systemCallerOf(request)(owner.match.tenantId)
   const row = await system.withClient((client) => client.storedFile.findUnique({ where: { id: fileId }, select: { id: true, status: true, contentType: true, storeAccountId: true, thumbnailKey: true } }))
   if (!row || row.status !== 'AVAILABLE' || !isStrippable(row.contentType)) throw new NotFoundError(NOT_FOUND)
-  const notReady = () => new DomainError('not_ready', 'The picture is being prepared. Try again in a moment.', undefined, { en: 'The picture is being prepared. Try again in a moment.', it: "L'immagine è in preparazione. Riprova tra un momento." })
+  const notReady = () => new DomainError('not_ready', 'The picture is being prepared. Try again in a moment.', undefined, { en: 'The picture is being prepared. Try again in a moment.', it: 'L’immagine è in preparazione. Riprova tra un momento.' })
   const made = row.thumbnailKey ? { outcome: 'exists' as const, key: row.thumbnailKey } : await makeStrippedCopy(processFiles(), system, fileId)
   // The store did not answer (paused, rate-limited): try again later (503); never the office's file instead.
   if (!made.key && made.outcome === 'store_unavailable') throw notReady()

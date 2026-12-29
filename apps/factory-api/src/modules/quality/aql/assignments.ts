@@ -86,13 +86,13 @@ export async function assignProfile(caller: CommandCaller, body: AssignBody, ide
   const reached = (named: { customerId: string | null; brandPartyId: string | null }) => reachesNamed(context, [QUALITY_AQL_MANAGE], profile.companyId, named)
   if (customerId !== null && (!facts.customer?.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND') || !reached({ customerId, brandPartyId: null }))) problems.push({ path: 'customerId', ...inWords('Not a customer (a party with the customer or brand role).', 'Non è un cliente (serve il ruolo di cliente o di marchio).') })
   if (styleId !== null && (!facts.style || (facts.style.companyId !== null && facts.style.companyId !== profile.companyId) || !reached({ customerId: null, brandPartyId: facts.style.brandPartyId }))) problems.push({ path: 'styleId', ...inWords("Not a style of the profile's company (or of the whole group).", 'Non è un modello della società del profilo (né di tutto il gruppo).') })
-  if (problems.length > 0) refuse(problems, 'The assignment is not valid.', "L'assegnazione non è valida.")
+  if (problems.length > 0) refuse(problems, 'The assignment is not valid.', 'L’assegnazione non è valida.')
   const id = newId()
   const { result } = await command(caller, { name: 'quality.aql.assignProfile', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     await lockPair(tx, profile.companyId, customerId, styleId)
     const old = await tx.aqlProfileAssignment.findFirst({ where: { companyId: profile.companyId, customerId, styleId, active: true }, select: ASSIGNMENT_COLUMNS })
-    if (old?.profileId === profile.id) throw new ConflictError(`${profile.code} is already assigned here: nothing to change.`, `${profile.code} è già assegnato qui: non c'è niente da cambiare.`)
+    if (old?.profileId === profile.id) throw new ConflictError(`${profile.code} is already assigned here: nothing to change.`, `${profile.code} è già assegnato qui: non c’è niente da cambiare.`)
     if (old) {
       const ended = await tx.aqlProfileAssignment.update({ where: { id: old.id }, data: { active: false, version: { increment: 1 }, updatedAt: now }, select: ASSIGNMENT_COLUMNS })
       tools.audit({ recordType: 'AqlProfileAssignment', recordId: old.id, companyId: old.companyId, before: audited(old), after: { ...audited(ended), replacedBy: id } })

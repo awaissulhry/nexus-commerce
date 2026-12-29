@@ -185,7 +185,7 @@ export function editProblems(before: Pick<RegisterEntryState, 'status' | 'action
   const problems: RegisterProblem[] = []
   if (before.status !== 'OPEN') problems.push({ code: 'CLOSED', ...inWords('A closed register entry never changes.', 'Una voce chiusa non cambia più.') })
   if (before.actionCompletedAt !== null && (after.actionTaken ?? '') !== (before.actionTaken ?? '')) {
-    problems.push({ code: 'ACTION_DONE', ...inWords('The corrective action is recorded as done; add a note to the entry instead of rewriting it.', "L'azione correttiva è già segnata come fatta: aggiungi una nota invece di riscriverla.") })
+    problems.push({ code: 'ACTION_DONE', ...inWords('The corrective action is recorded as done; add a note to the entry instead of rewriting it.', 'L’azione correttiva è già segnata come fatta: aggiungi una nota invece di riscriverla.') })
   }
   return problems
 }
@@ -203,8 +203,8 @@ export function dutyDateProblems(at: Date, reportedAt: Date, now: Date, path: st
 /** Marking the corrective action done: there is one, and it is not done yet. */
 export function completeActionProblems(entry: Pick<RegisterEntryState, 'status' | 'actionTaken' | 'actionCompletedAt'>): RegisterProblem[] {
   if (entry.status !== 'OPEN') return [{ code: 'CLOSED', ...inWords('A closed register entry never changes.', 'Una voce chiusa non cambia più.') }]
-  if (blank(entry.actionTaken)) return [{ code: 'NO_CORRECTIVE_ACTION', ...inWords('Record the corrective action taken (or why none is needed) first.', "Prima scrivi l'azione correttiva fatta (o perché non serve).") }]
-  if (entry.actionCompletedAt !== null) return [{ code: 'ACTION_DONE', ...inWords('The corrective action is already marked done.', "L'azione correttiva è già segnata come fatta.") }]
+  if (blank(entry.actionTaken)) return [{ code: 'NO_CORRECTIVE_ACTION', ...inWords('Record the corrective action taken (or why none is needed) first.', 'Prima scrivi l’azione correttiva fatta (o perché non serve).') }]
+  if (entry.actionCompletedAt !== null) return [{ code: 'ACTION_DONE', ...inWords('The corrective action is already marked done.', 'L’azione correttiva è già segnata come fatta.') }]
   return []
 }
 
@@ -250,8 +250,8 @@ export function closeProblems(facts: CloseFacts): RegisterProblem[] {
   const problems: RegisterProblem[] = []
   if (blank(facts.reason)) problems.push({ code: 'NO_REASON', ...inWords('Say why the entry is closed.', 'Scrivi perché chiudi la voce.') })
   if (entry.risk === 'ASSESSING') problems.push({ code: 'RISK_NOT_ASSESSED', ...inWords('Decide whether the PPE may present a risk (yes or no) before closing.', 'Prima di chiudere decidi se il DPI può essere un rischio (sì o no).') })
-  if (blank(entry.actionTaken)) problems.push({ code: 'NO_CORRECTIVE_ACTION', ...inWords(`Record the corrective action taken, or why none is needed (${REGISTER_LAW.correctiveAction}).`, "Scrivi l'azione correttiva fatta, o perché non serve.") })
-  else if (entry.actionCompletedAt === null) problems.push({ code: 'CORRECTIVE_ACTION_NOT_DONE', ...inWords('Mark the corrective action as done before closing.', "Prima di chiudere segna l'azione correttiva come fatta.") })
+  if (blank(entry.actionTaken)) problems.push({ code: 'NO_CORRECTIVE_ACTION', ...inWords(`Record the corrective action taken, or why none is needed (${REGISTER_LAW.correctiveAction}).`, 'Scrivi l’azione correttiva fatta, o perché non serve.') })
+  else if (entry.actionCompletedAt === null) problems.push({ code: 'CORRECTIVE_ACTION_NOT_DONE', ...inWords('Mark the corrective action as done before closing.', 'Prima di chiudere segna l’azione correttiva come fatta.') })
   if (facts.shippedGoods && entry.distributorsInformedAt === null) {
     problems.push({
       code: 'DISTRIBUTORS_NOT_INFORMED',
@@ -265,7 +265,7 @@ export function closeProblems(facts: CloseFacts): RegisterProblem[] {
         ...inWords(`The PPE may present a risk: tell the market surveillance authorities where it was made available, and record the date and their reference (${REGISTER_LAW.authority}).`, 'Il DPI può essere un rischio: avvisa le autorità dei Paesi dove è stato venduto, e scrivi la data e il loro riferimento.'),
       })
     } else if (blank(entry.authorityReference)) {
-      problems.push({ code: 'AUTHORITY_REFERENCE_MISSING', ...inWords("Record the authority's reference of the notice.", "Scrivi il riferimento dell'autorità.") })
+      problems.push({ code: 'AUTHORITY_REFERENCE_MISSING', ...inWords("Record the authority's reference of the notice.", 'Scrivi il riferimento dell’autorità.') })
     }
   }
   return problems

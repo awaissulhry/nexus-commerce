@@ -105,7 +105,7 @@ export function hideDraftProblems(draft: HideDraft): Issue[] {
   if (measured && !(DECIMAL.test(measured) && new Dec(measured).greaterThan(0))) problems.push({ path: 'measuredArea', ...inWords('The area measured is above 0, with at most 4 decimals.', 'La superficie misurata è più di 0, con al massimo 4 decimali.') })
   if (declared && !(DECIMAL.test(declared) && new Dec(declared).greaterThan(0))) problems.push({ path: 'declaredArea', ...inWords("The tannery's area is above 0, with at most 4 decimals.", 'La superficie della conceria è più di 0, con al massimo 4 decimali.') })
   if (declared && !measured) problems.push({ path: 'measuredArea', ...inWords("Measure the hide to check it against the tannery's area.", 'Misura la pelle per confrontarla con la superficie della conceria.') })
-  if (measured && !(draft.areaUom && isAreaUom(draft.areaUom))) problems.push({ path: 'areaUom', ...inWords('Say the unit of the area: m², dm² or ft².', "Indica l'unità della superficie: m², dm² o ft².") })
+  if (measured && !(draft.areaUom && isAreaUom(draft.areaUom))) problems.push({ path: 'areaUom', ...inWords('Say the unit of the area: m², dm² or ft².', 'Indica l’unità della superficie: m², dm² o ft².') })
   if ((draft.note ?? '').length > INCOMING_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${INCOMING_LIMITS.note} characters.`, `Al massimo ${INCOMING_LIMITS.note} caratteri.`) })
   return problems
 }
@@ -284,7 +284,7 @@ export function decisionProblems(draft: DecisionDraft, facts: DecisionFacts, opt
   }
   const conceded = options.concession === true && shape === 'WHOLE_ACCEPTED' && (facts.computed.hard.length > 0 || facts.mandatoryMissing.length > 0)
   if (shape === 'WHOLE_ACCEPTED' && options.concession !== true) {
-    if (facts.computed.hard.length > 0) problems.push({ path: 'accepted', ...inWords(`The whole lot is never accepted here: ${facts.computed.hard.join(' ')}`, "Qui non si accetta mai tutto il lotto: c'è un difetto o un controllo che lo esclude.") })
+    if (facts.computed.hard.length > 0) problems.push({ path: 'accepted', ...inWords(`The whole lot is never accepted here: ${facts.computed.hard.join(' ')}`, 'Qui non si accetta mai tutto il lotto: c’è un difetto o un controllo che lo esclude.') })
     if (facts.mandatoryMissing.length > 0) problems.push({ path: 'accepted', ...inWords(`Answer the mandatory checks before accepting the whole lot: ${facts.mandatoryMissing.join(', ')}.`, `Rispondi ai controlli obbligatori prima di accettare tutto il lotto: ${facts.mandatoryMissing.join(', ')}.`) })
   }
   const reason = draft.overrideReason?.trim() ?? ''
@@ -432,10 +432,10 @@ export function resultProblems(results: readonly ResultDraft[], checks: Readonly
       problems.push({ path: `${at}/planCheckId`, ...inWords('Not a check of the plan version this inspection runs on.', 'Non è un controllo della versione del piano usata qui.') })
       return
     }
-    if (check.type === 'INSTRUCTION') problems.push({ path: `${at}/planCheckId`, ...inWords(`${check.label} is an instruction: it takes no result.`, `${check.label} è un'istruzione: non ha un risultato.`) })
-    if (!Number.isInteger(unit) || unit < 1 || unit > sampleSize) problems.push({ path: `${at}/sampleIndex`, ...inWords(`A unit of the sample: from 1 to ${sampleSize}.`, `Un'unità del campione: da 1 a ${sampleSize}.`) })
+    if (check.type === 'INSTRUCTION') problems.push({ path: `${at}/planCheckId`, ...inWords(`${check.label} is an instruction: it takes no result.`, `${check.label} è un’istruzione: non ha un risultato.`) })
+    if (!Number.isInteger(unit) || unit < 1 || unit > sampleSize) problems.push({ path: `${at}/sampleIndex`, ...inWords(`A unit of the sample: from 1 to ${sampleSize}.`, `Un’unità del campione: da 1 a ${sampleSize}.`) })
     const key = `${check.id}|${unit}`
-    if (seen.has(key)) problems.push({ path: `${at}/planCheckId`, ...inWords(`${check.label} is answered twice for unit ${unit}.`, `${check.label} ha due risposte per l'unità ${unit}.`) })
+    if (seen.has(key)) problems.push({ path: `${at}/planCheckId`, ...inWords(`${check.label} is answered twice for unit ${unit}.`, `${check.label} ha due risposte per l’unità ${unit}.`) })
     seen.add(key)
     const value = result.value?.trim() ?? ''
     if (value.length > INCOMING_LIMITS.value) problems.push({ path: `${at}/value`, ...inWords(`At most ${INCOMING_LIMITS.value} characters.`, `Al massimo ${INCOMING_LIMITS.value} caratteri.`) })
@@ -448,7 +448,7 @@ export function resultProblems(results: readonly ResultDraft[], checks: Readonly
       if (!MEASURED.test(value)) problems.push({ path: `${at}/value`, ...inWords('A measurement takes its value: a number with at most 3 decimals.', 'Una misura vuole il suo valore: un numero con al massimo 3 decimali.') })
       else {
         const given = measuredOutcome(check, value)
-        if (given && given !== result.outcome) problems.push({ path: `${at}/outcome`, ...inWords(`${value} against ${check.nominal} ± ${check.tolerance} is a ${given}, by the numbers.`, `${value} rispetto a ${check.nominal} ± ${check.tolerance}: secondo i numeri il risultato è l'altro.`) })
+        if (given && given !== result.outcome) problems.push({ path: `${at}/outcome`, ...inWords(`${value} against ${check.nominal} ± ${check.tolerance} is a ${given}, by the numbers.`, `${value} rispetto a ${check.nominal} ± ${check.tolerance}: secondo i numeri il risultato è l’altro.`) })
       }
     } else if (check.type === 'COUNT' && !/^\d{1,9}$/.test(value)) problems.push({ path: `${at}/value`, ...inWords('A count takes a whole number.', 'Un conteggio vuole un numero intero.') })
     else if (check.type === 'CHOICE' && !check.choices.includes(value)) problems.push({ path: `${at}/value`, ...inWords(`Pick one of: ${check.choices.join(', ')}.`, `Scegli una di queste: ${check.choices.join(', ')}.`) })

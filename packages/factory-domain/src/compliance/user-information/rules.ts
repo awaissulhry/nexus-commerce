@@ -268,7 +268,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
       }
       if (!original) {
         for (const phraseKey of new Set(lacking)) {
-          blocking.push({ code: 'PHRASE_MISSING', point: key, ...inWords(`Phrase ${phraseKey} has no words in ${language}: add its translation in Rules & markets › Phrases (or generate the original in Italian or English and translate it).`, `La frase ${phraseKey} non ha parole in ${language}: aggiungi la traduzione in Regole e mercati › Frasi (o fai l'originale in italiano o in inglese e traducilo).`) })
+          blocking.push({ code: 'PHRASE_MISSING', point: key, ...inWords(`Phrase ${phraseKey} has no words in ${language}: add its translation in Rules & markets › Phrases (or generate the original in Italian or English and translate it).`, `La frase ${phraseKey} non ha parole in ${language}: aggiungi la traduzione in Regole e mercati › Frasi (o fai l’originale in italiano o in inglese e traducilo).`) })
         }
       }
       return
@@ -287,7 +287,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
   const firstStandard = declaration.standards[0]
   const standardSource = firstStandard ? (firstStandard.entry ? source('REGISTER', 'RegulationOrStandard', firstStandard.entry.id) : firstStandard.source) : styleSource
   for (const standard of declaration.standards) {
-    if (!standard.entry) warnings.push({ code: 'STANDARD_NOT_IN_REGISTER', point: 'standards', ...inWords(`${standard.typed} is not in the register of laws and standards: its date is the edition typed.`, `${standard.typed} non è nel registro delle leggi e delle norme: la data è quella dell'edizione scritta.`) })
+    if (!standard.entry) warnings.push({ code: 'STANDARD_NOT_IN_REGISTER', point: 'standards', ...inWords(`${standard.typed} is not in the register of laws and standards: its date is the edition typed.`, `${standard.typed} non è nel registro delle leggi e delle norme: la data è quella dell’edizione scritta.`) })
     else if (standard.entry.status !== 'IN_FORCE') warnings.push({ code: 'STANDARD_NOT_IN_FORCE', point: 'standards', ...inWords(`${standard.entry.label} is ${standard.entry.status} in the register.`, `Nel registro ${standard.entry.label} non è più in vigore.`) })
   }
   if (declaration.standards.length === 0 && category !== 'NOT_PPE') warnings.push({ code: 'NO_STANDARD', point: 'standards', ...inWords(`Style ${style.code} names no harmonised standard: type the standards section.`, `Il modello ${style.code} non indica una norma armonizzata: scrivi la sezione delle norme.`) })
@@ -431,7 +431,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
       const key = WARNING_PHRASE_KEYS[reason]
       const library = book(key, language)
       if (library) present.push(library.text)
-      else warnings.push({ code: 'CLASS_WARNING_MISSING', point: 'limits', ...inWords(`Phrase ${key} has no words in ${language}: the class warning is missing from the limits of use until it is added in Rules & markets › Phrases.`, `La frase ${key} non ha parole in ${language}: l'avvertenza di classe manca finché non la aggiungi in Regole e mercati › Frasi.`) })
+      else warnings.push({ code: 'CLASS_WARNING_MISSING', point: 'limits', ...inWords(`Phrase ${key} has no words in ${language}: the class warning is missing from the limits of use until it is added in Rules & markets › Phrases.`, `La frase ${key} non ha parole in ${language}: l’avvertenza di classe manca finché non la aggiungi in Regole e mercati › Frasi.`) })
     }
     put('limits', phraseSource, [], (words) => [words('userinfo.limits'), ...present].join('\n'))
   }
@@ -469,7 +469,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
       const certificate = declaration.certificate
       const certificateSource = source('CERTIFICATE', 'Certificate', certificate.id)
       const bodySource = certificate.bodyId ? source('NOTIFIED_BODY', 'NotifiedBody', certificate.bodyId) : certificateSource
-      if (!facts.bodyAddress) warnings.push({ code: 'NO_BODY_ADDRESS', point: 'notifiedBody', ...inWords(`The notified body ${certificate.bodyName} (${certificate.bodyNumber}) has no address in the register: Annex II 1.4(j) asks for it.`, `L'organismo notificato ${certificate.bodyName} (${certificate.bodyNumber}) non ha un indirizzo nel registro: nella nota informativa serve.`) })
+      if (!facts.bodyAddress) warnings.push({ code: 'NO_BODY_ADDRESS', point: 'notifiedBody', ...inWords(`The notified body ${certificate.bodyName} (${certificate.bodyNumber}) has no address in the register: Annex II 1.4(j) asks for it.`, `L’organismo notificato ${certificate.bodyName} (${certificate.bodyNumber}) non ha un indirizzo nel registro: nella nota informativa serve.`) })
       put(
         'notifiedBody',
         certificateSource,
@@ -703,7 +703,7 @@ export function checkRefusal(input: { readonly status: string; readonly translat
   const refusal = pointCheckRefusal({ status: input.status, translationState: input.translationState, authorId: input.authorId, checkerId: input.checkerId, points: asPoints(input.sections) })
   if (refusal?.code === 'WORDS_MISSING') {
     const open = sectionsToType(input.sections)
-    return { code: 'WORDS_MISSING', ...inWords(`Section${open.length > 1 ? 's' : ''} ${open.join(', ')} still ${open.length > 1 ? 'hold' : 'holds'} the original's words: type ${open.length > 1 ? 'them' : 'it'} first.`, `${open.length > 1 ? 'Nelle sezioni' : 'Nella sezione'} ${open.join(', ')} ci sono ancora le parole dell'originale: prima scrivile.`) }
+    return { code: 'WORDS_MISSING', ...inWords(`Section${open.length > 1 ? 's' : ''} ${open.join(', ')} still ${open.length > 1 ? 'hold' : 'holds'} the original's words: type ${open.length > 1 ? 'them' : 'it'} first.`, `${open.length > 1 ? 'Nelle sezioni' : 'Nella sezione'} ${open.join(', ')} ci sono ancora le parole dell’originale: prima scrivile.`) }
   }
   return refusal
 }

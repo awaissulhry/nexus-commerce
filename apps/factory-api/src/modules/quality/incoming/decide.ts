@@ -228,7 +228,7 @@ export async function decideIncoming(caller: CommandCaller, inspectionId: string
     const row = await lockIncoming(tx, seen.id, body.version)
     const facts = await decisionFactsOf(tx, row, subject)
     const again = problemsOf(body, row, subject, facts, concession)
-    if (again.problems.length > 0) throw new ConflictError(`The inspection changed while you signed: ${again.problems.map((problem) => problem.message).join(' ')}`, `L'ispezione è cambiata mentre firmavi: ${again.problems.map((problem) => problem.words?.it ?? problem.message).join(' ')}`)
+    if (again.problems.length > 0) throw new ConflictError(`The inspection changed while you signed: ${again.problems.map((problem) => problem.message).join(' ')}`, `L’ispezione è cambiata mentre firmavi: ${again.problems.map((problem) => problem.words?.it ?? problem.message).join(' ')}`)
     // owr-ov-f (BLOCKS F25): the concession passed (or refused, 409) before anything is written; the trigger reads the same override.
     const conceded = concession ? await passChecks(tools, concessionOf(body, facts), body.override) : []
     const overrideReason = inspectorReason(body, facts.decision, conceded.length > 0 ? body.override : null)
@@ -276,7 +276,7 @@ export async function decideIncoming(caller: CommandCaller, inspectionId: string
       },
       select: { computedResult: true },
     })
-    if (decided.computedResult !== facts.facts.computed.result) throw new ConflictError('The computed result differs from the rules: reload the inspection.', "Il risultato calcolato non è più quello: ricarica l'ispezione.")
+    if (decided.computedResult !== facts.facts.computed.result) throw new ConflictError('The computed result differs from the rules: reload the inspection.', 'Il risultato calcolato non è più quello: ricarica l’ispezione.')
     const next = nextStepOf(quantities, row.lotSize.toString())
     // B-W2b-111 hook (purchasing/subcontracting inspection.ts): goods back from a workshop released bundle by bundle.
     const released = receipt && row.subcontractReceiptId ? await releaseReceiptInCommand(tools, { id: row.id, number: row.number, subcontractReceiptId: row.subcontractReceiptId }, again.rejected) : null
@@ -324,7 +324,7 @@ export async function cancelIncoming(caller: CommandCaller, inspectionId: string
   assertOwn(context, seen)
   assertOpen(seen)
   const problem = cancelReasonProblem(body.reason)
-  if (problem) throw invalid([problem], 'Say why the inspection is cancelled.', "Scrivi perché annulli l'ispezione.")
+  if (problem) throw invalid([problem], 'Say why the inspection is cancelled.', 'Scrivi perché annulli l’ispezione.')
   const reason = body.reason.trim()
   const { result } = await command(actingAs(caller, context, subject), { name: 'quality.incoming.cancel', idempotencyKey, input: { inspectionId, ...body } }, async (tools) => {
     const row = await lockIncoming(tools.tx, seen.id, body.version)

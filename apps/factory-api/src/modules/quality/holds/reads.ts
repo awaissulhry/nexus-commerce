@@ -188,7 +188,7 @@ export async function previewHold(caller: CommandCaller, body: PreviewBody) {
   const context = officeOf(caller)
   const ids = body.subjectIds ?? []
   const codes = body.codes ?? []
-  if (ids.length + codes.length === 0) throw new ValidationError('Name what to hold.', [{ path: 'body/subjectIds', ...inWords('Ids or scanned codes.', "Scegli dall'elenco o leggi i codici.") }], 'Indica che cosa bloccare.')
+  if (ids.length + codes.length === 0) throw new ValidationError('Name what to hold.', [{ path: 'body/subjectIds', ...inWords('Ids or scanned codes.', 'Scegli dall’elenco o leggi i codici.') }], 'Indica che cosa bloccare.')
   if (ids.length + codes.length > HOLD_LIMITS.subjects) throw new ValidationError(`At most ${HOLD_LIMITS.subjects} records in one hold.`, [{ path: 'body/subjectIds', ...inWords('Too many.', 'Sono troppi.') }], `Al massimo ${HOLD_LIMITS.subjects} in un blocco.`)
   return caller.withClient(async (client) => {
     const byCode = await idsOfCodes(client, body.subjectType, codes)

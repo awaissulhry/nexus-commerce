@@ -156,7 +156,7 @@ export interface BodyBody {
 
 const atBody = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
 function check(problems: readonly Issue[]): void {
-  if (problems.length > 0) throw new ValidationError('The notified body is not valid.', atBody(problems), "L'organismo notificato non è valido.")
+  if (problems.length > 0) throw new ValidationError('The notified body is not valid.', atBody(problems), 'L’organismo notificato non è valido.')
 }
 const blankToNull = (value: string | null | undefined): string | null | undefined => (value === undefined ? undefined : value === null || value.trim() === '' ? null : value.trim())
 const takenWords = (number: string, name: string) => `Notified body ${number} is in the directory already (${name}): edit that entry, or archive it first.`
@@ -226,7 +226,7 @@ export async function editBody(caller: CommandCaller, bodyId: string, body: Edit
         const number = fields.number ?? before.number
         const nextStatus = body.status ?? before.status
         if (number !== before.number && (await tx.certificate.count({ where: { notifiedBodyId: before.id } })) > 0) {
-          throw new DomainError('conflict', `Certificates name notified body ${before.number} from the directory: its number never changes. A body with another number is another entry.`, [{ path: 'body/number', ...said('Fixed while certificates name the body.', 'È fisso finché un certificato usa questo organismo.') }], { en: `Certificates name notified body ${before.number} from the directory: its number never changes. A body with another number is another entry.`, it: `Dei certificati usano l'organismo ${before.number}: il suo numero non cambia mai. Un organismo con un altro numero è un'altra voce.` })
+          throw new DomainError('conflict', `Certificates name notified body ${before.number} from the directory: its number never changes. A body with another number is another entry.`, [{ path: 'body/number', ...said('Fixed while certificates name the body.', 'È fisso finché un certificato usa questo organismo.') }], { en: `Certificates name notified body ${before.number} from the directory: its number never changes. A body with another number is another entry.`, it: `Dei certificati usano l’organismo ${before.number}: il suo numero non cambia mai. Un organismo con un altro numero è un’altra voce.` })
         }
         if (nextStatus === 'ACTIVE' && (number !== before.number || before.status !== 'ACTIVE')) {
           const twin = await tx.notifiedBody.findFirst({ where: { number, status: 'ACTIVE', id: { not: before.id } }, select: { name: true } })
