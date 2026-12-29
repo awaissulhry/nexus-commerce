@@ -79,6 +79,9 @@ import { LeavePageView } from './frame/view/LeavePageView'
 import { LeavePage } from './leave-page'
 import { loadsItself } from './own-load'
 import { readReport, sendWithoutName, uploadPhoto } from './tasks/incident/api'
+import { uploadPhoto as uploadReturnPhoto } from './tasks/returns-in/api'
+import { notSentOf } from './tasks/returns-in/model'
+import { leavesPhotos, photosKeepVersion, photosOf, returnsWaiting, WaitingPhotos, type WaitingPhotosSnapshot } from './tasks/returns-in/waiting-photos'
 import { keepsVersion, leftBehind, lostByLoading, unsentLine, UnsentReports, type UnsentSnapshot } from './tasks/incident/unsent'
 import { CorrectHost } from './basket/counts/CorrectHost'
 import { correctDoor } from './basket/counts/correct-door'
@@ -194,6 +197,9 @@ export interface FloorStore {
   /** The reports the office has not got whole (tasks/incident/unsent.ts). */
   unsent: UnsentReports
   unsentNow: UnsentSnapshot
+  /** The photos of returns that the office has not got yet (tasks/returns-in/waiting-photos.ts). */
+  returnPhotos: WaitingPhotos
+  returnPhotosNow: WaitingPhotosSnapshot
   keptSnapshot: KeptSnapshot
   /** B-W2b-70: where this tablet opens for this person: Home, or the Line view on a LINE tablet of a team leader. */
   landing: string
@@ -403,6 +409,17 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
     [api],
   )
   const unsentNow = useSyncExternalStore(unsent.subscribe, unsent.getSnapshot, unsent.getSnapshot)
+  const returnPhotos = useMemo(
+    () =>
+      new WaitingPhotos(async (photo, still) => {
+        const answer = await uploadReturnPhoto(api, photo.returnId, photo.target, photo.blob, photo.name, photo.key, still)
+        if (answer.ok) return null
+        if (answer.problem.kind === 'signedOut' && still()) void endedNow.current()
+        return notSentOf(answer.problem)
+      }),
+    [api],
+  )
+  const returnPhotosNow = useSyncExternalStore(returnPhotos.subscribe, returnPhotos.getSnapshot, returnPhotos.getSnapshot)
 
   const updater = useMemo(() => new AppUpdater(appVersion), [appVersion])
   const updateSnapshot = useSyncExternalStore(updater.subscribe, updater.getSnapshot, updater.getSnapshot)
@@ -516,15 +533,16 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
 
   // A report of an accident goes on by itself too, while its person is signed in (tasks/incident/unsent.ts).
   useEffect(() => unsent.setContext(pressesOf, online), [unsent, pressesOf, online])
+  useEffect(() => returnPhotos.setContext(pressesOf, online), [returnPhotos, pressesOf, online])
   useEffect(() => unsent.queueSays(queueSnapshot), [unsent, queueSnapshot])
   const personHere = me?.worker.id ?? null
-  const leaves = leftBehind(unsentNow, personHere)
+  const leaves = leftBehind(unsentNow, personHere) ?? (leavesPhotos(returnPhotosNow, personHere) ? ('returnPhoto' as const) : null)
   useEffect(() => {
     leavePage.holds(leaves)
     return () => leavePage.holds(null)
   }, [leavePage, leaves, personHere])
   // The browser's own question, before the app is loaded anew or closed: nothing of these is written on the device.
-  const lostByLoad = lostByLoading(unsentNow).length > 0
+  const lostByLoad = lostByLoading(unsentNow).length + returnsWaiting(returnPhotosNow) > 0
   useEffect(() => {
     if (!lostByLoad) return
     const ask = (event: BeforeUnloadEvent) => (loadsItself() ? undefined : event.preventDefault())
@@ -557,7 +575,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   // A new version waits for a report without a name too. What the device tells the office, and what its own page says of the update, does not count it: a number
   // that falls in the second the report arrives names the device, and on an own phone its person.
   const versionNow = { running: appVersion, latest: updateSnapshot.latest, sending: queueSnapshot.sending, online, path: pathname, triedFor: updateSnapshot.triedFor }
-  const held = queued + keepsVersion(unsentNow)
+  const held = queued + keepsVersion(unsentNow) + photosKeepVersion(returnPhotosNow)
   const saidStep = updateStep({ ...versionNow, queued })
   const step = updateStep({ ...versionNow, queued: held })
   useEffect(() => {
@@ -893,7 +911,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   // A real reload, or a start, while no server answers: one small page says the number, instead of the browser's own.
   const reportsWait = queuedCount(queueSnapshot.items.filter((item) => !isHurt(item))) + keptSnapshot.waiting + pressesNow.waiting.length > 0
   // Nobody is signed in, and something that somebody did still waits here: only they can send it, so the page of the PIN says so.
-  const leftHere = me ? 0 : queueSnapshot.items.filter((item) => item.state === 'waiting' && item.refusal === null).length + pressesNow.waiting.filter((press) => press.refused === undefined).length + (device?.device.mode === 'PHONE' ? lostByLoading(unsentNow).length : 0)
+  const leftHere = me ? 0 : queueSnapshot.items.filter((item) => item.state === 'waiting' && item.refusal === null).length + pressesNow.waiting.filter((press) => press.refused === undefined).length + returnsWaiting(returnPhotosNow) + (device?.device.mode === 'PHONE' ? lostByLoading(unsentNow).length : 0)
   useNoNetworkPage({ ready: starts && deviceKey !== null, online, waits: reportsWait, locale: spoken, number: siteNumber, messages })
   const aloneNotice = useAloneNotice({ api, active: alone, online })
   // Who answers no call, once after a sign-in: may this phone ring when they called for help and nobody comes. Only on a Home where nothing about a call stands.
@@ -942,6 +960,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
         leftHere: leftHere > 0 ? { count: leftHere, own: device?.device.mode === 'PHONE', opens: pressesNow.waiting.some((press) => press.refused === undefined && press.needsPage) } : null,
         presses: me ? { waiting: pressesNow.waiting.filter((press) => press.person === me.worker.id && !press.onItsWay && !isHere(press.path, pathname)), arrived: pressesNow.arrived?.person === me.worker.id ? pressesNow.arrived : null } : null,
         helpFirst: ABOUT_HELP.has(pathname),
+        returnPhotos: me && !isHere(TASK_ROUTES.returnsin, pathname) ? photosOf(returnPhotosNow, me.worker.id) : null,
         unsent: me ? { line: unsentLine(unsentNow, personHere), arrived: unsentNow.arrived?.person === me.worker.id ? unsentNow.arrived.number : null, opens: true } : null,
         aloneNotice: aloneNotice ? { notice: aloneNotice, number: deviceHurt.state?.emergency ?? siteNumber } : null,
         deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? siteNumber } : null,
@@ -1039,7 +1058,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
       }
       return { frame: model, onFrame }
     },
-    [device, me, known, siteNumber, leftHere, pressesNow, unsent, unsentNow, leaves, leavePage, afterTouch, asksAlarm, alarmYes, alarmLater, online, queue, queueSnapshot.problem, callsForMe, hurtWaits, hurtHere, redHere, api, alone, aloneNotice, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, known, siteNumber, leftHere, pressesNow, unsent, unsentNow, returnPhotosNow, leaves, leavePage, afterTouch, asksAlarm, alarmYes, alarmLater, online, queue, queueSnapshot.problem, callsForMe, hurtWaits, hurtHere, redHere, api, alone, aloneNotice, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {
@@ -1127,6 +1146,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
     presses,
     unsent,
     unsentNow,
+    returnPhotos,
+    returnPhotosNow,
     landing: device?.rules?.landing === 'LINE_VIEW' && me?.permissions.includes('floor.lead') ? LINE_VIEW : HOME,
     router,
     holdPage,

@@ -1,7 +1,7 @@
 'use client'
 
-import { CloudOff, CloudUpload, TriangleAlert } from 'lucide-react'
-import { FloorButton } from '@nexus/ui/floor'
+import { CloudUpload } from 'lucide-react'
+import { WaitCard } from '../../frame/view/WaitCard'
 import { useFloorLanguage } from '../../../lib/floor-words/provider'
 import { useT } from '../../../lib/i18n/provider'
 import type { PressesSnapshot, WaitingPress } from '../waiting-press'
@@ -22,18 +22,14 @@ export function WaitingLines({ waiting, arrived, onOpen }: { readonly waiting: r
         </p>
       ) : null}
       {waiting.map((press) => (
-        <div key={press.key} role="status" className="fw-floor-notice fw-floor-notice-card" data-tone={press.refused === undefined ? 'warning' : 'danger'}>
-          <span className="fw-floor-inline-icon" aria-hidden="true">
-            {press.refused === undefined ? <CloudOff /> : <TriangleAlert />}
-          </span>
-          <span className="fw-floor-notice-card-text">
-            <strong>{t(press.refused === undefined ? 'waiting.title' : 'waiting.refused', { what: t(`waiting.what.${press.what}`), name: own(press.name, locale) })}</strong>
-            <span>{press.refused ?? t(press.needsPage ? 'waiting.opens' : 'waiting.text')}</span>
-          </span>
-          <FloorButton size="md" variant="secondary" onClick={() => onOpen(press.path)}>
-            {t('waiting.open')}
-          </FloorButton>
-        </div>
+        <WaitCard
+          key={press.key}
+          no={press.refused !== undefined}
+          title={t(press.refused === undefined ? 'waiting.title' : 'waiting.refused', { what: t(`waiting.what.${press.what}`), name: own(press.name, locale) })}
+          text={press.refused ?? t(press.needsPage ? 'waiting.opens' : 'waiting.text')}
+          open={t('waiting.open')}
+          onOpen={() => onOpen(press.path)}
+        />
       ))}
     </>
   )

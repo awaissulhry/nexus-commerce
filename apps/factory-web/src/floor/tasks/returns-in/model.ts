@@ -165,7 +165,7 @@ export function notSentOf(problem: TaskProblem): NotSent {
   return ['offline', 'unavailable', 'rateLimited', 'signedOut', 'stepUp'].includes(problem.kind) ? 'again' : 'other'
 }
 
-/** A photo of a parcel or of a garment that is recorded already; it waits on the page until the office has it. */
+/** A photo of a parcel or of a garment that is recorded already; it waits in the app until the office has it (waiting-photos.ts). */
 export interface KeptPhoto {
   /** Names it to the office, too: sent once more it is the same photo, not a second one. */
   readonly key: string
@@ -175,15 +175,3 @@ export interface KeptPhoto {
   readonly name: string
   readonly why: NotSent
 }
-
-/** Sends each of them, one after the other (`send` answers null when it is there); the ones that are not, in their order, each with why. */
-export async function sendEach(photos: readonly KeptPhoto[], send: (photo: KeptPhoto) => Promise<NotSent | null>): Promise<KeptPhoto[]> {
-  const kept: KeptPhoto[] = []
-  for (const photo of photos) {
-    const why = await send(photo).catch((): NotSent => 'again')
-    if (why) kept.push({ ...photo, why })
-  }
-  return kept
-}
-
-export const countOf = (kept: readonly KeptPhoto[], why: NotSent): number => kept.filter((photo) => photo.why === why).length
