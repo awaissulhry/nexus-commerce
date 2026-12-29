@@ -249,7 +249,7 @@ a.fw-today-stage-box:hover {
 
 .fw-today-panel-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(min-content, auto) minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--nds-space-8);
   padding: var(--nds-space-4) 0;
@@ -263,7 +263,6 @@ a.fw-today-stage-box:hover {
 
 .fw-today-panel-label {
   font-weight: var(--nds-font-weight-medium);
-  white-space: nowrap;
 }
 
 .fw-today-ellipsis {

@@ -100,8 +100,7 @@
     border-radius: var(--nds-radius-xl);
     background: var(--nds-surface-raised);
   }
-  .fw-lt-review-tbl td,
-  .fw-lt-review-tbl tr:last-child td {
+  .fw-lt-review-tbl td {
     display: block;
     padding: 0;
     border-bottom: 0;

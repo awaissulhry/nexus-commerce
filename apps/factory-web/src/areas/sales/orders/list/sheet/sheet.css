@@ -131,9 +131,7 @@
   font-size: var(--nds-font-size-lg);
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text-strong);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
   max-width: 100%;
 }
 .fw-sheet-count {

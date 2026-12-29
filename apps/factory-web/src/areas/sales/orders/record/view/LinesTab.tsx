@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Check, Lock } from 'lucide-react'
 import { Banner, Menu } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -466,9 +466,9 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
       {costs.length > 0 ? (
         <p className="fw-lt-quiet">
           {costs.map(({ line, mark }) => (
-            <Fragment key={line.id}>
+            <span key={line.id} className="fw-cc-line">
               {t('review.line', { seq: line.seq, name: line.style?.name ?? '' })} {mark}
-            </Fragment>
+            </span>
           ))}
         </p>
       ) : null}
