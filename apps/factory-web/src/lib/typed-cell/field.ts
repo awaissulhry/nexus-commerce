@@ -142,7 +142,7 @@ export function fieldHand(says: string, half?: HalfTyped, clock: () => number = 
     hears: (from) => {
       if (own?.words !== from || own.until <= clock()) return
       own = { ...own, on: [] }
-      doubt = false
+      doubt = asked = false
       begin(from)
     },
     letsGo: (from) => {

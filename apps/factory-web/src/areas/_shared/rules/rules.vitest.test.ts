@@ -111,7 +111,7 @@ describe('the words are the domain’s, in both languages', () => {
           const numbers = Object.fromEntries(
             fields.numbers.map((field) => {
               const count = Number(rule.threshold[field.key])
-              return [field.key, field.unit === 'hours' ? t('unit.hoursShort', { count }) : t(fields.workingDays && rule.threshold.workingDays === true ? 'unit.workingDays' : 'unit.days', { count })]
+              return [field.key, field.unit === 'hours' ? t('unit.hoursShort', { count }) : field.unit === 'times' ? t('unit.times', { count }) : t(fields.workingDays && rule.threshold.workingDays === true ? 'unit.workingDays' : 'unit.days', { count })]
             }),
           )
           const when = t(`when.${kind}`, numbers)

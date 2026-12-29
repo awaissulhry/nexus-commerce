@@ -22,6 +22,7 @@ import { askOrderApproval, planOrderApproval } from '../orders-depth/approval'
 import { refuseOrderLineRules } from '../orders-depth/line-rules'
 import { openSeasonOrNull } from '../seasons/store'
 // B-W2b-358 (SAL-292, PRD-017): a made-to-measure unit's style still flagged; the order waits for the factory review.
+import { readyForFirstOrder } from '../line-checks/target-overrides'
 import { mtmOrderPlan } from '../mtm/order-gate'
 // B-W2b-340 (SAL-133; CF1:03): the quote lines' options go to the order's lines.
 import { carryOptionsToOrder } from '../configurator/copy'
@@ -267,6 +268,8 @@ export async function makeOrderInCommand(tools: CommandTools, versionId: string,
     },
     select: { id: true },
   })
+  // As an order that is typed: the first order of a new product makes its SKUs (who may not change the products makes none; the first version in use does).
+  await readyForFirstOrder(tools, quote.companyId, draft.lines.flatMap((line) => (line.styleId && line.colourwayId ? [{ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => size.size) }] : [])))
   for (const line of draft.lines) {
     const lineId = newId()
     await tx.salesOrderLine.create({

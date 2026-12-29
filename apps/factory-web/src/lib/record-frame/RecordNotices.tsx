@@ -1,6 +1,7 @@
 'use client'
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../i18n/provider'
@@ -30,10 +31,11 @@ function Notices({ children }: { children?: ReactNode }) {
   useLayoutEffect(() => {
     const element = list.current
     if (!element) return
-    const read = () => setCount(element.children.length)
+    // What an act did stands at the foot of the page meanwhile (lib/undo/done-at-foot.ts): it is none of those that wait here.
+    const read = () => setCount([...element.children].filter((one) => !one.matches('[data-done], [data-done-only]')).length)
     read()
-    const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(read)
-    observer?.observe(element, { childList: true })
+    const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => flushSync(read))
+    observer?.observe(element, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-done', 'data-done-only'] })
     return () => observer?.disconnect()
   }, [])
   const more = count - 1

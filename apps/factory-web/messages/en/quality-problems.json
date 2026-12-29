@@ -164,7 +164,10 @@
     "sendStop": "Send and stop it",
     "heldTitle": "Say what is wrong first.",
     "heldCode": "To stop it, give its code.",
-    "heldQuantity": "Type a whole number."
+    "heldQuantity": "Type a whole number.",
+    "plant": "At which plant?",
+    "plantPick": "Choose the plant",
+    "heldPlant": "Choose the plant: its people get the problem."
   },
   "said": {
     "WAITS_FOR_YES": "Your answer stands. It waits for a second person.",

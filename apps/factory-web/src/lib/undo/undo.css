@@ -56,3 +56,42 @@
   color: inherit;
   text-decoration: underline;
 }
+
+/* What an act did, said by a page's own bar (lib/undo/done-at-foot.ts): in the browser's top layer, at the foot, over what stands there. It takes no room in
+   the page. The browser gives such an element a frame and a place of its own: they are written over here ("success" twice: stronger than the look a page gives
+   its own bar, whatever stylesheet comes last). */
+.nds-banner.success.success[data-done] {
+  position: fixed;
+  inset: auto;
+  inset-inline: var(--fw-done-left, var(--nds-space-12)) var(--fw-done-right, var(--nds-space-12));
+  /* The words, and the button that closes it beside them: in one row, on a phone too. */
+  flex-wrap: nowrap;
+  width: fit-content;
+  max-width: min(560px, 100%);
+  height: fit-content;
+  max-height: 60dvh;
+  margin: 0 auto;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  box-shadow: var(--nds-shadow-modal);
+  color: var(--nds-text);
+}
+.nds-banner.success.success[data-done][data-stands='foot'] {
+  bottom: max(var(--fw-done-off, var(--nds-space-12)), env(safe-area-inset-bottom));
+}
+.nds-banner.success.success[data-done][data-stands='top'] {
+  top: max(var(--fw-done-off, var(--nds-space-12)), env(safe-area-inset-top));
+}
+/* What came with the notice and holds nothing but it asks for no room either, nor for the gap of its row, whatever look the page gives it. */
+[data-done-only][data-done-only] {
+  display: contents !important;
+}
+/* A window is over the page: the notice waits under it. */
+.nds-banner.success.success[data-done='away'] {
+  visibility: hidden;
+}
+@media print {
+  .nds-banner.success.success[data-done] {
+    display: none;
+  }
+}

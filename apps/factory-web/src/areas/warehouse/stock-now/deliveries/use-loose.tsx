@@ -8,13 +8,14 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useUndo } from '../../../../lib/undo/use-undo'
-import { listSites } from '../../../_shared/buying/api'
+import { firstPlant, listSites } from '../../../_shared/buying/api'
 import { photoAddress, uploadDdtPhoto, uploadNotePhoto } from '../../receipts/daily-api'
 import { useStockWords } from '../words'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { readLoose, readNote, takeBack, takeInLoose, writeNote, type DoorNote, type LooseAnswer } from './api'
 import { draftOfNote, keepFor, lineOf, looseBody, looseHeld, looseRefusal, newLine, noteBody, onlyWords } from './loose-model'
 import { LooseWindow, type LooseState } from './view/LooseWindow'
+import { useOfficeScope } from '../../../../shell/scope/scope-context'
 
 /** How long the last letter waits before the names are asked: typing asks once, not at every letter. */
 const TYPING_MS = 180
@@ -24,6 +25,7 @@ const TYPING_MS = 180
  * when who may decide says they are ours, with its Undo; else aside. A new supplier and new materials are made by the same command.
  */
 export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonly api: ApiClient; readonly companyId: string | null; readonly onChanged: () => void; /** The window "It came…" of an order. */ readonly onOrder: (purchaseOrderId: string) => void }) {
+  const chosen = useOfficeScope().siteId
   const t = useStockWords()
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
@@ -56,13 +58,13 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
     setState({ sites: [], siteId: '', choices: null, supplier: null, supplierQ: '', itemQ: '', asking: null, answered: false, lines: [], paper: '', word: '', note: null, shown: null, keep: false, photos: [], busy: false, problem: null })
     try {
       const sites = await listSites(api, companyId)
-      const siteId = sites[0]?.id ?? ''
+      const siteId = firstPlant(sites, chosen)?.id ?? ''
       setState((current) => (current ? { ...current, sites, siteId, ...(siteId ? {} : { problem: { key: 'loose.noSite' } }) } : current))
       if (siteId) await find(siteId, '', true)
     } catch {
       setState((current) => (current ? { ...current, problem: { key: 'readFailed' } } : current))
     }
-  }, [api, companyId, find])
+  }, [api, chosen, companyId, find])
 
   /** The window filled in from what was written at the door; what is ours by now is looked up by its name. */
   const openNote = useCallback(

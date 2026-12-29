@@ -342,7 +342,7 @@ describe('honest states (Owner answers 11-10)', () => {
   it('somebody else changed the same answer: the page says what it is now, under the field, and what one typed stays', () => {
     const [en, italian] = [html('both-changed'), html('both-changed', 'it')]
     expect(en).toContain('it is 5 days')
-    expect(en).toContain('it is € 250 now. If you save, yours counts.')
+    expect(en).toMatch(/it is €\s250 now\. If you save, yours counts\./)
     expect(en).toContain('value="150"')
     expect(italian).toContain('Se salvi, vale il tuo.')
     expect(html('stale')).not.toContain('yours counts')

@@ -119,6 +119,7 @@ const model = (over: Partial<ProblemsModel> = {}): ProblemsModel => ({
   busyId: null,
   raise: null,
   raiseBusy: false,
+  raisePlants: [],
   raiseProblem: null,
   mayStop: true,
   mayRaise: true,

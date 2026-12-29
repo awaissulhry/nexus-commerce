@@ -56,7 +56,10 @@ export async function sweepPendingScans(options: SweepOptions): Promise<SweepRes
           const { outcome } = await scanFile(options.files ?? processFiles(), scanner, caller, file.id)
           counts[outcome]++
           // The scanner is still down: the rest of the tenant's files wait for the next tick.
-          if (outcome === 'scanner_unavailable') break
+          if (outcome === 'scanner_unavailable') {
+            options.log.error({ tenantId, problem: 'SCANNER_UNAVAILABLE' }, 'the virus scanner is not answering: uploads stay held')
+            break
+          }
         } catch (error) {
           counts.failed++
           options.log.error({ err: error, tenantId, fileId: file.id }, 'a held upload could not be scanned')
@@ -68,7 +71,6 @@ export async function sweepPendingScans(options: SweepOptions): Promise<SweepRes
     }
   }
   if (counts.scanned + counts.failed + counts.scanner_unavailable + counts.store_unavailable > 0) options.log.info({ ...counts }, 'held uploads swept')
-  if (counts.scanner_unavailable > 0) options.log.warn({ tenants: counts.scanner_unavailable }, 'the virus scanner is not answering: uploads stay held')
   return counts
 }
 

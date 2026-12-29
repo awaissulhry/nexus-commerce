@@ -1,6 +1,7 @@
 import { lineWordsMoved } from '../../../platform/portal/product-name'
 import { secondAnswersFirst, yesOnNewSumInCommand } from '../order-price/after-yes'
 import type { Prisma } from '@nexus/factory-db'
+import { hasNoSku } from '../../product/styles/skus'
 import { asksToChangeStyles, customSizesFor, type OrderLineSizes } from '../line-checks/target-overrides' // owr-s4-ov4b (A20), s2-lines-tabs
 import { piecesKept } from '@nexus/factory-domain/sales/orders/orders'
 import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
@@ -510,7 +511,9 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       // The sizes it already has stay valid even if their SKU was archived since (the customer bought them).
       // "To measure" is no size of the product: a piece of one that is made to measure may always say it.
       const measured = style?.mtmAllowed ? [TO_MEASURE_SIZE] : []
-      const offered = new Set([...variants.map((variant) => variant.size), ...line.sizes.map((size) => size.size), ...measured])
+      // A new product that nobody made a SKU of yet has every size it was made with, as in an offer (quotes/lines.ts).
+      const made = variants.length === 0 && (await hasNoSku(db, line.styleId)) ? (style?.sizes ?? []) : variants.map((variant) => variant.size)
+      const offered = new Set([...made, ...line.sizes.map((size) => size.size), ...measured])
       const own = new Map(line.sizes.map((size) => [size.size, priceOf(size.unitPrice)]))
       const grid = sizeGrid(
         input.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: size.unitPrice === undefined ? (own.get(size.size) ?? null) : size.unitPrice })),

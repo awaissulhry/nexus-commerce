@@ -914,7 +914,13 @@
       "REPAIR_TO_CHECK.AGAIN": "{number} è stato riparato di nuovo dopo il controllo di sicurezza: controllalo ancora ({garment}, {customer}).",
       "REPAIR_TO_CHECK.blocks": "Il capo non torna al cliente prima che questo controllo sia firmato.",
       "why.FINAL_INSPECTION.quality_inspections_record": "Controlli i capi di questo stabilimento, per questo cliente.",
-      "why.REPAIR_TO_CHECK.sales_repairs_check": "Firmi tu il controllo di sicurezza dei capi riparati."
+      "why.REPAIR_TO_CHECK.sales_repairs_check": "Firmi tu il controllo di sicurezza dei capi riparati.",
+      "alerts.JOB_FAILING.MAIL": "E-mail e promemoria automatici: qualcosa non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
+      "alerts.JOB_FAILING.MONEY": "Fatture, pagamenti e costi: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
+      "alerts.JOB_FAILING.GOODS": "Acquisti, magazzino e spedizioni: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
+      "alerts.JOB_FAILING.WORK": "Produzione, persone e controlli: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
+      "alerts.JOB_FAILING.CUSTOMERS": "Clienti e loro ordini: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
+      "alerts.JOB_FAILING.UPKEEP": "La manutenzione notturna di Nexus: qualcosa non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando."
     },
     "actions": {
       "menu": "Azioni su {record}",
