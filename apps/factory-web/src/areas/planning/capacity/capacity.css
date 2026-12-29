@@ -99,6 +99,11 @@
   box-sizing: border-box;
 }
 
+/* Its minutes ("11.200 / 15.300 min", "+330 min over") take a second line in a thin column: the row has the height, and no unit is cut. */
+.fw-pc-load :is(.nds-loadbar-minutes, .nds-loadbar-over) {
+  white-space: normal;
+}
+
 .fw-pc-open {
   display: block;
   flex: 1 1 auto;

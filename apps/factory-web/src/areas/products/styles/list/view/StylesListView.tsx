@@ -201,11 +201,11 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       product: { colId: 'product', headerName: t('list.col.product'), field: 'name', minWidth: 160, flex: 1.3, cellRenderer: ProductCell, ...WRAP },
       type: { colId: 'type', headerName: t('list.col.type'), field: 'productType', minWidth: 170, flex: 1.2, cellRenderer: TypeCell, ...WRAP },
       status: { colId: 'status', headerName: t('list.col.status'), field: 'status', minWidth: 170, flex: 1.1, cellRenderer: StatusCell, ...WRAP },
-      revision: { colId: 'revision', headerName: t('list.col.revision'), field: 'revisionState', minWidth: 120, flex: 0.8, cellRenderer: RevisionCell },
+      revision: { colId: 'revision', headerName: t('list.col.revision'), field: 'revisionState', minWidth: 120, flex: 0.8, cellRenderer: RevisionCell, ...WRAP },
       sizes: { colId: 'sizes', headerName: t('list.col.sizes'), field: 'baseSize', cellDataType: false, minWidth: 135, flex: 0.9, cellRenderer: SizesCell, ...WRAP },
-      protection: { colId: 'protection', headerName: t('list.col.protection'), field: 'ppeClass', cellDataType: false, minWidth: 100, flex: 0.6, cellRenderer: ProtectionCell },
+      protection: { colId: 'protection', headerName: t('list.col.protection'), field: 'ppeClass', cellDataType: false, minWidth: 100, flex: 0.6, cellRenderer: ProtectionCell, ...WRAP },
       orders: { colId: 'orders', headerName: t('list.col.orders'), field: 'orders' /* owr-s5-f5a (row 7): every order but a cancelled or withdrawn one */, cellDataType: false, minWidth: 74, flex: 0.4, type: 'rightAligned', cellRenderer: OrdersCell },
-      price: { colId: 'price', headerName: t('list.col.agreed'), field: 'id', cellDataType: false, minWidth: 120, flex: 0.9, type: 'rightAligned', sortable: false, cellRenderer: PriceCell },
+      price: { colId: 'price', headerName: t('list.col.agreed'), field: 'id', cellDataType: false, minWidth: 120, flex: 0.9, type: 'rightAligned', sortable: false, cellRenderer: PriceCell, ...WRAP },
       margin: { colId: 'margin', headerName: t('list.col.margin'), field: 'id', cellDataType: false, minWidth: 74, flex: 0.5, type: 'rightAligned', sortable: false, cellRenderer: MarginCell },
     }
     return productColumns(model.grains).map((column) => ({ ...DEFS[column], ...NO_MENU }))
