@@ -1,3 +1,4 @@
+import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { DomainError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -16,7 +17,7 @@ import { passChecks } from '../../platform/overrides/overrides'
 import type { FilesRuntime } from '../../platform/files/service'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { refundDueAfter } from '@nexus/factory-domain/invoicing/credit-note/credit-note'
-import { hardLockOn, honourPeriodLocks, periodLockPreview } from '../accounting/period-guard'
+import { hardLockOn, honourPeriodLocks, periodLockPreview, type DatedWrite } from '../accounting/period-guard'
 import type { PeriodLockLine, PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { lockAll, lockMoney } from '../payments/locks'
 import { lockInvoicing } from './from-shipment/locks'
@@ -85,6 +86,20 @@ const yearOf = (date: BusinessDate): number => Number.parseInt(date.slice(0, 4),
 const dateValue = (date: BusinessDate): Date => new Date(`${date}T00:00:00.000Z`)
 
 /**
+ * The days an issue writes into: today; and for our own document about a supplier's bill (TD16 to TD19) the day that bill came, because its VAT
+ * stands in the registers of that month. A month closed for good stays closed: the accountant decides where such a document goes.
+ */
+async function issueWrites(db: Reader, invoice: Pick<InvoiceRow, 'id' | 'companyId' | 'docType'>, today: BusinessDate): Promise<DatedWrite[]> {
+  const base = { companyId: invoice.companyId, path: 'issueDate', record: { type: 'Invoice', id: invoice.id } }
+  const writes: DatedWrite[] = [{ ...base, day: today, refused: `the invoice is not issued today (${dayWords(today)})` }]
+  if (!isSelfInvoiceDocType(invoice.docType)) return writes
+  const own = await db.selfInvoice.findFirst({ where: { invoiceId: invoice.id, status: 'PENDING' }, select: { supplierInvoice: { select: { number: true, receivedOn: true } } } })
+  const bill = own?.supplierInvoice
+  const came = bill ? (bill.receivedOn.toISOString().slice(0, 10) as BusinessDate) : null
+  return bill && came && came !== today ? [...writes, { ...base, day: came, refused: `the document about the bill ${bill.number} that came on ${dayWords(came)} is not issued: its VAT belongs to that month, and your accountant decides` }] : writes
+}
+
+/**
  * Inside a command that holds the invoice's row (a version bump, or a draft it made): issues it, dated today in
  * Europe/Rome. Refuses (409) what the checks refuse, with every problem.
  */
@@ -111,7 +126,8 @@ export async function issueInCommand(tools: CommandTools, invoiceId: string, per
   const kind = await seriesKindFor(tx, invoice.companyId, invoice.docType)
   // B-W2a-F1: today inside a HARD period lock of the company is a problem of the issue (409 in words, no number taken),
   // before the database's Invoice_period_lock refuses it.
-  const locked = await hardLockOn(tx, context, [{ companyId: invoice.companyId, day: date, refused: `the invoice is not issued today (${dayWords(date)})`, path: 'issueDate' }])
+  const writes = await issueWrites(tx, invoice, date)
+  const locked = await hardLockOn(tx, context, writes)
   // B-W2b-389: an invoice in another currency keeps its rate, the rate's day and its total in euro, or waits for a rate.
   const rate = await invoiceRateOf(tx, invoice, date)
   const problems = [...review.problems, ...feeProblems, ...(kind === null ? [noSeries(invoice.docType)] : []), ...(locked ? [{ code: 'PERIOD_LOCKED', path: 'issueDate', message: locked.words }] : []), ...rateProblems(rate, review)]
@@ -123,7 +139,7 @@ export async function issueInCommand(tools: CommandTools, invoiceId: string, per
   if (invoice.docType === 'TD01' || invoice.docType === 'TD24') refusePriceHolds(await priceHoldsInvoice(tx, lines.flatMap((line) => (line.kind === 'GOODS' && line.salesOrderLineId ? [line.salesOrderLineId] : [])), now))
   await passChecks(tools, split.warnings, override)
   // B-W2a-F8: today inside a SOFT period lock needs the override reason (409 period/SOFT_LOCKED without it; audited with it).
-  await honourPeriodLocks(tools, [{ companyId: invoice.companyId, day: date, refused: `the invoice is not issued today (${dayWords(date)})`, path: 'issueDate', record: { type: 'Invoice', id: invoice.id } }], periodLockOverride)
+  await honourPeriodLocks(tools, writes, periodLockOverride)
   // B-W2b-392: the tax rules again under the company's switches (FOR SHARE), the declaration of intent used, the stamp duty quarter.
   await taxDutiesAtIssue(tools, invoice, lines, date)
   // B-W2b-401: a debit note or a self-invoice waits for the company's switch (GATE-ACCOUNTANT), read again under its lock.
@@ -220,7 +236,12 @@ export async function draftChecks(db: Reader, invoice: InvoiceRow): Promise<Draf
   const lines = await readLines(db, invoice.id)
   const review = await reviewIssue(db, invoice, lines, date, now)
   const kind = await seriesKindFor(db, invoice.companyId, invoice.docType)
-  const periodLock = await periodLockPreview(db, { companyId: invoice.companyId, day: date, refused: `the invoice is not issued today (${dayWords(date)})` })
+  const locks: PeriodLockLine[] = []
+  for (const write of await issueWrites(db, invoice, date)) {
+    const lock = await periodLockPreview(db, write)
+    if (lock) locks.push(lock)
+  }
+  const periodLock = locks.find((lock) => lock.level === 'HARD') ?? locks[0] ?? null
   const problems = [...review.problems, ...(kind === null ? [noSeries(invoice.docType)] : []), ...(periodLock?.level === 'HARD' ? [{ code: 'PERIOD_LOCKED', path: 'issueDate', message: periodLock.words }] : []), ...rateProblems(await invoiceRateOf(db, invoice, date), review)]
   // owr-ov-d1 (BLOCKS D54): ready when only warnings are left (a blocked customer: the issue asks why, "Do it anyway…").
   return { ready: issueStops(problems).stops.length === 0, problems, numberPreview: kind ? await numberPreview(db, invoice.companyId, kind, date) : null, issueDate: date, periodLock }

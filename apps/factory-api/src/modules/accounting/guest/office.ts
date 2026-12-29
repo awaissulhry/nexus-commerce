@@ -7,7 +7,14 @@ import { accessEndsSoon, type AccessChoice } from '@nexus/factory-domain/auth/pa
 import { partnerTemplateOf } from '@nexus/factory-domain/auth/roles/templates'
 // B-CP-011 (follow-up 13): `may.give`, the API's own rule (only the Owner gives a role that sees prices).
 import { seesPrices } from '@nexus/factory-domain/auth/roles/roles'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { codeChoices } from '@nexus/factory-domain/parties/new-customer'
+import { newParty } from '@nexus/factory-domain/parties/rules'
+import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
+import type { CommandTools } from '../../../core/command'
+import { freeCode } from '../../parties/new-customer/new-customer'
+import { assertMayWrite, insertParty } from '../../parties/store'
 import { can, grantsFor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -33,7 +40,8 @@ import { DOWNLOAD_ACTION, ZIP_ACTION } from './portal'
  *   GET   /accounting/accountants?companyId                 the company's adviser firms (CONSULTANT parties of the company or
  *                                                           of every company), their guest people (status, end of access,
  *                                                           last sign-in, an open invitation) and the newest downloads
- *   POST  /accounting/accountants                           give access: ONE command switches the firm's portal on (when
+ *   POST  /accounting/accountants                           give access: ONE command makes the firm when only its name is given
+ *                                                           (or makes an adviser of the one of that name), switches the firm's portal on (when
  *                                                           off), invites the person with the Accountant role and its end
  *                                                           date (B-W2b-162's invite work: GATE-PRIVACY, the seats, a guest
  *                                                           always ends), and makes the inviter follow the firm's record
@@ -162,10 +170,55 @@ export async function accountants(app: FastifyInstance, request: FastifyRequest,
 
 const settingsChanged = partnerEvents.find((event) => event.type === 'partner_portal.settings_changed')!
 
+/** The firm of an invitation, made or found inside its command: named by its record, or by its name when nobody wrote it down as an adviser yet. */
+type FirmInCommand = (tools: CommandTools) => Promise<{ readonly id: string; readonly companyId: string | null }>
+async function firmOf(request: FastifyRequest, body: InviteAccountantBody): Promise<FirmInCommand> {
+  if ((body.partyId === undefined) === (body.firmName === undefined)) throw new ValidationError('Name the accounting firm: one that is here, or its name.', [{ path: 'body/firmName', message: 'One of the two.' }], 'Di’ quale studio: uno che c’è già, o il suo nome.')
+  if (body.partyId !== undefined) {
+    const party = await reachFirm(request, body.companyId, body.partyId, ACCOUNTING_ACCOUNTANTS_MANAGE)
+    return async () => party
+  }
+  const context = reachCompany(request, body.companyId, ACCOUNTING_ACCOUNTANTS_MANAGE)
+  const name = body.firmName!
+  const same = { equals: name, mode: 'insensitive' as const }
+  const found = await request.withClient((client) =>
+    client.party.findFirst({ where: { status: { not: 'ARCHIVED' }, AND: [{ OR: [{ companyId: body.companyId }, { companyId: null }] }, { OR: [{ legalName: same }, { tradeName: same }] }] }, orderBy: { createdAt: 'asc' }, select: { id: true, companyId: true, code: true, roles: true } }),
+  )
+  if (found) {
+    // Here already, often as a supplier: its bills. It becomes an adviser too, and stays what it is.
+    if (found.roles.includes(ADVISER)) {
+      const party = await reachFirm(request, body.companyId, found.id, ACCOUNTING_ACCOUNTANTS_MANAGE)
+      return async () => party
+    }
+    assertMayWrite(context, PARTIES_MANAGE, found)
+    if (found.roles.includes('CUSTOMER') && body.customerToo !== true) throw new DomainError('conflict', `${name} is here already, as a customer.`, [{ path: 'firmName/CUSTOMER', message: 'Say yes to it, or write another name.' }], { en: `${name} is here already, as a customer.`, it: `${name} c’è già, come cliente.` })
+    return async (tools) => {
+      await tools.tx.$queryRaw`SELECT id FROM "Party" WHERE id = ${found.id}::uuid FOR UPDATE`
+      const { roles } = await tools.tx.party.findUniqueOrThrow({ where: { id: found.id }, select: { roles: true } })
+      if (!roles.includes(ADVISER)) {
+        await tools.tx.party.update({ where: { id: found.id }, data: { roles: [...roles, ADVISER], version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
+        tools.audit({ action: PARTIES_MANAGE, recordType: 'Party', recordId: found.id, companyId: found.companyId, before: { roles }, after: { roles: [...roles, ADVISER], for: 'accountant access' } })
+        tools.emit({ type: 'party.updated', subject: found.id, companyId: found.companyId, payload: { partyId: found.id, code: found.code, fields: ['roles'] } })
+      }
+      return found
+    }
+  }
+  const id = newId()
+  assertMayWrite(context, PARTIES_MANAGE, { id, companyId: body.companyId })
+  const company = await request.withClient((client) => client.company.findUniqueOrThrow({ where: { id: body.companyId }, select: { country: true } }))
+  const choices = codeChoices(name, 'BRAND')
+  const outcome = newParty({ code: choices[0]!, kind: 'ORGANISATION', legalName: name, tradeName: null, roles: [ADVISER], country: company.country, language: body.locale })
+  if (!outcome.ok) throw new ValidationError(outcome.issues[0]!.message, outcome.issues.map((issue) => ({ path: 'body/firmName', message: issue.message })))
+  return async (tools) => {
+    await insertParty(tools, { id, companyId: body.companyId, status: 'ACTIVE', fields: { ...outcome.party, code: await freeCode(tools.tx, choices) }, identity: null, addresses: [], contacts: [] })
+    return { id, companyId: body.companyId }
+  }
+}
+
 /** POST /accounting/accountants — the firm's portal on, the person invited with the Accountant role until a date. */
 export async function inviteAccountant(app: FastifyInstance, request: FastifyRequest, body: InviteAccountantBody, idempotencyKey?: string) {
   const auth = officeAuthOf(app)
-  const party = await reachFirm(request, body.companyId, body.partyId, ACCOUNTING_ACCOUNTANTS_MANAGE)
+  const firm = await firmOf(request, body)
   const context = officeOf(request)
   requireStepUp(auth, request)
   const email = emailOrThrow(body.email)
@@ -180,6 +233,7 @@ export async function inviteAccountant(app: FastifyInstance, request: FastifyReq
     context,
     { name: 'accounting.inviteAccountant', idempotencyKey, input: { ...body, email } },
     async (tools) => {
+      const party = await firm(tools)
       // The firm's portal: switched on with the invitation (an adviser's portal is this page and nothing else).
       await lockParty(tools.tx, party.id)
       const before = await settingsOf(tools.tx, party.id)

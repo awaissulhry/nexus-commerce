@@ -151,7 +151,8 @@
     "wordsFix": "Change the words…",
     "words": "Add words…",
     "wrong": "Something is wrong with it?",
-    "writtenOff": "Written off: nobody asks it"
+    "writtenOff": "Written off: nobody asks it",
+    "ownPaper": "The tax office gets this document as a file. The supplier never sees it."
   },
   "go": {
     "credit": "Make it and send",
@@ -243,7 +244,8 @@
       "NO_PAPER": "Not sent: the PDF is not made yet.",
       "NO_PRICES": "Not sent: this person’s login shows no prices.",
       "NO_RIGHT": "Your role does not send mails.",
-      "REFUSED": "Not sent: the mail was not taken."
+      "REFUSED": "Not sent: the mail was not taken.",
+      "OUR_OWN": "It is our own document about this supplier’s bill: it goes to the tax office, never to them."
     },
     "withPdf": "with the PDF"
   },

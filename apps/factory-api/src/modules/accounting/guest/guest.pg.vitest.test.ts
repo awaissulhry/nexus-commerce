@@ -537,6 +537,33 @@ describe('the end of access (PLT-022)', { timeout: SLOW_TEST_TIMEOUT_MS }, () =>
 })
 
 describe('while no mail can go', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('a firm nobody wrote down yet: its name is enough, and the access makes the rest; a supplier of that name becomes an adviser too', async () => {
+    const give = (over: Record<string, unknown>) => asOwner('POST', '/accounting/accountants', { companyId: companyA, displayName: 'Carla Prova', locale: 'it', accessUntil: inAYear(), ...over })
+    const rolesOf = async (name: string) => (await admin(`SELECT id, roles::text[] AS roles FROM "Party" WHERE "legalName" = $1 ORDER BY "createdAt"`, [name])) as { id: string; roles: string[] }[]
+    expect((await give({ email: 'nobody@studio-nuovo.example' })).status).toBe(400)
+    expect((await give({ email: 'nobody@studio-nuovo.example', partyId: firmId, firmName: 'Studio Nuovo di Prova' })).status).toBe(400)
+    await ok(give({ email: 'carla@studio-nuovo.example', firmName: 'Studio Nuovo di Prova' }), 201)
+    const [made, ...more] = await rolesOf('Studio Nuovo di Prova')
+    expect(more).toEqual([])
+    expect(made!.roles).toEqual(['CONSULTANT'])
+    // A second person of the same firm, named the same way: the same firm.
+    await ok(give({ email: 'dario@studio-nuovo.example', displayName: 'Dario Prova', firmName: 'studio nuovo di prova' }), 201)
+    expect(await rolesOf('Studio Nuovo di Prova')).toHaveLength(1)
+    const { firms } = (await ok(owner.get(`/accounting/accountants?companyId=${companyA}`))) as { firms: { party: { id: string }; portalOn: boolean; people: unknown[] }[] }
+    expect(firms.find((firm) => firm.party.id === made!.id)).toMatchObject({ portalOn: true, people: [expect.anything(), expect.anything()] })
+    // One that sends us bills already stays a supplier.
+    const supplier = '00000000-0000-4000-8000-00000000c0de'
+    await admin(`INSERT INTO "Party" (id, "tenantId", "companyId", code, kind, "legalName", roles, status, country) SELECT $1, "tenantId", "companyId", 'STU-FORN', 'ORGANISATION', 'Studio Fornitore di Prova', '{SUPPLIER}', 'ACTIVE', 'IT' FROM "Party" WHERE id = $2`, [supplier, made!.id])
+    await ok(give({ email: 'elsa@studio-fornitore.example', displayName: 'Elsa Prova', firmName: 'Studio Fornitore di Prova' }), 201)
+    expect((await rolesOf('Studio Fornitore di Prova')).map((row) => row.roles)).toEqual([['SUPPLIER', 'CONSULTANT']])
+    // A customer of that name: said first, and only a yes makes it the adviser too.
+    await admin(`UPDATE "Party" SET roles = '{CUSTOMER}', "legalName" = 'Cliente di Prova' WHERE id = $1`, [supplier])
+    const asked = { email: 'fabio@cliente-prova.example', displayName: 'Fabio Prova', firmName: 'Cliente di Prova' }
+    expect(await problem(give(asked), 409)).toEqual(['firmName/CUSTOMER'])
+    await ok(give({ ...asked, customerToo: true }), 201)
+    expect((await rolesOf('Cliente di Prova')).map((row) => row.roles)).toEqual([['CUSTOMER', 'CONSULTANT']])
+  })
+
   it('the Owner gets the invitation’s own link to give by hand: it works for 7 days, not for 15 minutes, and once', async () => {
     const at = h.clock.now()
     const mail = (on: boolean) => admin(`UPDATE "EmailIdentity" SET "isDefault" = $2 WHERE "tenantId" = $1`, [T, on])

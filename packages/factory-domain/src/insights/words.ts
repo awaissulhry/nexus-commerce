@@ -302,6 +302,12 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'SUPPLIER_INVOICES.OPEN_other': '{count} supplier invoices of {company} to look at.',
   'SUPPLIER_INVOICES.blocks_one': '{count} of them is past its day of payment.',
   'SUPPLIER_INVOICES.blocks_other': '{count} of them are past their day of payment.',
+  'SELF_INVOICE_DUE.OPEN_one': 'Bill {number} of {supplier} needs its Italian document at the tax office by {dueDate}.',
+  'SELF_INVOICE_DUE.OPEN_other': '{count} bills from abroad need their Italian document at the tax office, the first ({number} of {supplier}) by {dueDate}.',
+  'SELF_INVOICE_DUE.LATE_one': 'Bill {number} of {supplier} should have its Italian document at the tax office since {dueDate}.',
+  'SELF_INVOICE_DUE.LATE_other': '{count} bills from abroad have no Italian document at the tax office. The first ({number} of {supplier}) is late since {dueDate}.',
+  'SELF_INVOICE_DUE.blocks': 'The VAT of the month is not whole without it.',
+  'why.SELF_INVOICE_DUE.invoices_manage': 'You make the invoices. Does your accountant make these? Say so on the bill, and nobody asks again.',
   // The factory's own mailbox lets no mail out.
   'MAIL_STOPPED.SIGN_IN': 'No mail leaves from {address} any more: the mail service does not let the app in.',
   'MAIL_STOPPED.SIGN_IN.blocks': 'Links for new people do not go, answers to customers wait. Connect the mailbox again.',
@@ -911,6 +917,12 @@ export const productSaidNoWords = ({ count, company }: { readonly count: number;
 export function supplierInvoicesWords(facts: { readonly company: string; readonly count: number; readonly late: number }): RowWords {
   return { sentence: phrase('SUPPLIER_INVOICES.OPEN', { count: facts.count, company: facts.company }), blocks: facts.late > 0 ? phrase('SUPPLIER_INVOICES.blocks', { count: facts.late }) : null }
 }
+
+/** Bills from abroad that need our own Italian document, and the one whose day comes first. */
+export const selfInvoiceDueWords = (facts: { readonly count: number; readonly number: string; readonly supplier: string; readonly day: string; readonly late: boolean }): RowWords => ({
+  sentence: phrase(facts.late ? 'SELF_INVOICE_DUE.LATE' : 'SELF_INVOICE_DUE.OPEN', { count: facts.count, number: facts.number, supplier: facts.supplier, dueDate: facts.day }),
+  blocks: phrase('SELF_INVOICE_DUE.blocks'),
+})
 
 /** A broken machine nobody goes to yet: `machine` its number, or the bench of a call that names no machine yet. */
 export function machineBrokenWords(facts: { readonly state: 'NOT_SAFE' | 'REPORTED' | 'CALLED'; readonly machine: string; readonly wrong: string }): RowWords {

@@ -65,7 +65,7 @@ export function ReverseDialog({ model, prefix, actions }: { model: ReverseModel;
           },
         ]}
       />
-      <p className="fw-bank-muted">{t(match && match.items.length > 0 ? 'reverse.bodyRecorded' : 'reverse.body')}</p>
+      <p className="fw-bank-muted">{t(match && match.items.length > 0 ? 'reverse.bodyRecorded' : match?.payment ? 'reverse.bodyPayment' : 'reverse.body')}</p>
       <Field label={t('reverse.reason')} required>
         <Input value={model.reason} maxLength={500} onChange={(event) => actions?.onReason?.(event.target.value)} autoComplete="off" />
       </Field>

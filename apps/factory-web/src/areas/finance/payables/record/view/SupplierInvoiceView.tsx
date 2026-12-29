@@ -264,6 +264,7 @@ function Ready({ invoice, model, actions, thread, depth }: { invoice: SupplierIn
           )}
           {!can.manage && !can.approve && !can.pay && !can.accept && <Banner tone="info" title={t('record.readOnly')} />}
         </RecordNotices>
+        {depth?.need}
         {depth?.goods}
         {depth?.claims}
 

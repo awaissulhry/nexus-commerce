@@ -22,7 +22,7 @@ import { followDepositInCommand } from '../../sales/orders/schedule'
 import { LINE_COLUMNS, MATCH_COLUMNS, type LineRow, type MatchRow } from '../bank/store'
 import { lockAll, lockMoney } from '../locks'
 import { allocateInCommand, insertPayment, isUniqueViolation, type Allocated } from '../payments'
-import { officeContextOf, readPayment } from '../store'
+import { officeContextOf, readPayment, type Reader } from '../store'
 import { depositUndoVerdict, reopenEmptyDeposits } from '../undo'
 import type { LineLeft } from '@nexus/factory-domain/payables/to-pay/rules'
 import { invoicesOfMatch } from '../../payables/to-pay/bank-says'
@@ -155,7 +155,8 @@ async function recordForLine(tools: CommandTools, line: LineRow, partyId: string
   const plan = planLine(line.amount, items, line.currency)
   const all = [...issues, ...plan.issues]
   if (all.length > 0) throw new DomainError('conflict', all.length === 1 ? all[0]!.message : 'This line cannot be placed on these items.', all)
-  if (plan.allocations.length === 0) throw new ConflictError('This line places nothing on these items.')
+  // Nothing asked for: the whole line is the customer's money without a place (chooseMatch `credit`).
+  if (asks.length > 0 && plan.allocations.length === 0) throw new ConflictError('This line places nothing on these items.')
   const tolerance = (await toleranceOf(tx, line.companyId)).amount
   const difference = differenceOf(plan, tolerance)
   if (writeOff) {
@@ -296,7 +297,16 @@ export async function acceptMatch(caller: CommandCaller, matchId: string, body: 
   })
 }
 
+/** The acceptance recorded its payment itself (else it named one typed before): it goes with it when it is taken back. A line taken as a customer's credit names no item, so its own history says it. */
+export async function recordedByLine(db: Reader, match: { readonly id: string; readonly paymentId: string | null; readonly invoiceIds: readonly string[]; readonly depositRequestIds: readonly string[] }): Promise<boolean> {
+  if (match.paymentId === null) return false
+  if (match.invoiceIds.length + match.depositRequestIds.length > 0) return true
+  return (await db.auditLog.count({ where: { recordType: 'BankMatch', recordId: match.id, action: 'payments.bank.choose', after: { path: ['recorded'], equals: true } } })) > 0
+}
+
 export interface ChooseBody extends AcceptInput {
+  /** Money in that pays nothing now: the customer's credit. */
+  readonly credit?: true | undefined
   readonly partyId: string
   readonly items?: readonly ItemAsk[] | undefined
   readonly paymentId?: string | undefined
@@ -318,17 +328,18 @@ export async function chooseMatch(caller: CommandCaller, lineId: string, body: C
   items.forEach((item, index) => {
     if ((item.invoiceId === undefined) === (item.depositRequestId === undefined)) issues.push({ path: `body/items/${index}`, message: 'Name one invoice or one deposit request.' })
   })
-  const kinds = [items.length > 0 || body.forOrder !== undefined, body.paymentId !== undefined, suppliers.length > 0].filter(Boolean).length
+  const kinds = [items.length > 0 || body.forOrder !== undefined, body.credit === true, body.paymentId !== undefined, suppliers.length > 0].filter(Boolean).length
   if (kinds !== 1) issues.push({ path: 'body', message: 'Name the items the line pays, or the payment it is, or (money out) the supplier invoice it paid: one of them.' })
   if (line.amount > 0 && suppliers.length > 0) issues.push({ path: 'body/supplierInvoiceId', message: 'Money in pays customer items, not a supplier invoice.' })
   if (line.amount < 0 && body.forOrder) issues.push({ path: 'body/forOrder', message: 'Money out is no deposit of an order.' })
   if (line.amount < 0 && suppliers.length === 0) issues.push({ path: 'body/supplierInvoiceId', message: 'Money out names the supplier invoice it paid.' })
   if (items.length > MAX_MATCH_ITEMS) issues.push({ path: 'body/items', message: `At most ${MAX_MATCH_ITEMS} items.` })
+  if (body.credit && line.amount <= 0) issues.push({ path: 'body/credit', message: 'Money out is no credit of a customer.' })
   const ids = items.map((item) => item.invoiceId ?? item.depositRequestId)
   if (new Set(ids).size !== ids.length) issues.push({ path: 'body/items', message: 'Each item once.' })
   if (body.writeOff && items.length === 0) issues.push({ path: 'body/writeOff', message: 'A difference is written off only when the line pays items.' })
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
-  assertMayAccept(context, line, { partyId: body.partyId, items: items.length + (body.forOrder ? 1 : 0), paymentId: body.paymentId ?? null, supplierInvoiceId: suppliers[0] ?? null }, body.writeOff)
+  assertMayAccept(context, line, { partyId: body.partyId, items: items.length + (body.forOrder || body.credit ? 1 : 0), paymentId: body.paymentId ?? null, supplierInvoiceId: suppliers[0] ?? null }, body.writeOff)
   return accepting(async () => {
     const { result } = await command(caller, { name: 'payments.bank.choose', idempotencyKey, input: { lineId, ...body } }, async (tools) => {
       await lockSupplierInvoices(tools, suppliers.filter(isUuid))
@@ -346,7 +357,9 @@ export async function chooseMatch(caller: CommandCaller, lineId: string, body: C
       }
       let open = 0
       let numbers: (string | null)[] = []
-      if (asks.length > 0) {
+      if (body.credit) {
+        paymentId = await recordForLine(tools, current, body.partyId, [], undefined, body.periodLockOverride)
+      } else if (asks.length > 0) {
         const found = await openItemsOf(tools.tx, current.companyId, { invoiceIds: asks.filter((ask) => ask.kind === 'INVOICE').map((ask) => ask.id), depositRequestIds: asks.filter((ask) => ask.kind === 'DEPOSIT_REQUEST').map((ask) => ask.id) })
         open = found.filter((item) => item.partyId === body.partyId).reduce((sum, item) => sum + item.open, 0)
         numbers = found.map((item) => item.number)
@@ -378,7 +391,7 @@ export async function chooseMatch(caller: CommandCaller, lineId: string, body: C
         data: { id: matchId, companyId: current.companyId, bankLineId: current.id, partyId: body.partyId, invoiceIds, depositRequestIds, paymentId, supplierInvoiceId: suppliers[0] ?? null, moreSupplierInvoiceIds: suppliers.slice(1), confidence, reasons, acceptedAt: tools.now, acceptedById: actorIdOf(tools), createdAt: tools.now, updatedAt: tools.now, createdById: actorIdOf(tools) },
         select: { id: true },
       })
-      const recorded = asks.length > 0
+      const recorded = asks.length > 0 || body.credit === true
       tools.audit({ action: 'payments.bank.choose', recordType: 'BankMatch', recordId: matchId, companyId: current.companyId, after: { bankLineId: current.id, partyId: body.partyId, confidence, reasons, invoiceIds, depositRequestIds, paymentId, supplierInvoiceId: suppliers[0] ?? null, ...(suppliers.length > 1 ? { moreSupplierInvoiceIds: suppliers.slice(1) } : {}), recorded, amount: markMoney('price', current.amount) } })
       tools.emit({ type: 'bank_match.accepted', subject: matchId, companyId: current.companyId, payload: { matchId, bankLineId: current.id, partyId: body.partyId, paymentId, supplierInvoiceId: suppliers[0] ?? null, recorded, chosenByPerson: true } })
       await afterAcceptance(tools, current, { id: matchId, invoiceIds, depositRequestIds, paymentId })
@@ -464,7 +477,7 @@ export async function acceptMany(caller: CommandCaller, body: { readonly company
 export async function reverseMatch(caller: CommandCaller, matchId: string, body: { readonly version: number; readonly reason: string; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const { match, line } = await officeMatch(caller, matchId, undefined)
-  const recordedPayment = match.paymentId !== null && match.invoiceIds.length + match.depositRequestIds.length > 0
+  const recordedPayment = await caller.withClient((db) => recordedByLine(db, match))
   if (recordedPayment) mayOn(context, PAYMENTS_VOID, line.companyId, match.partyId)
   const reason = body.reason.trim()
   if (reason === '') throw new ValidationError('Say why the acceptance is taken back.', [{ path: 'body/reason', message: 'Required.' }])

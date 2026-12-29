@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MappingRow, TaxCodeFacts } from '../mapping/keys'
 import { costRegisterDocument, costTotals, type CostRegisterFacts } from './cost-of-sales'
-import { balanceOf, balances, costEntry, entryDocument, moneyEntry, purchaseEntry, resolveEntry, salesEntry, unmappedOf, type SalesEntryFacts } from './entries'
+import { balanceOf, balances, costEntry, entryDocument, moneyEntry, ownDocumentEntry, purchaseEntry, resolveEntry, salesEntry, unmappedOf, type SalesEntryFacts } from './entries'
 
 const codes: TaxCodeFacts[] = [{ code: '22', label: 'Ordinary 22%', ratePct: '22.00', natura: null, accountCodeKey: 'VAT_SALES_22', validFrom: '2026-01-01', validTo: null }]
 
@@ -53,6 +53,13 @@ describe('the journal entries (B-W2b-408, FIN-151)', () => {
   it('adds the VAT summary roundings to the first group, and does not balance when the lines are not the total', () => {
     expect(balances(salesEntry(invoice({ rounding: -1, lines: [{ kind: 'GOODS', chargeKind: null, netAmount: 82001 }] }), codes))).toBe(true)
     expect(balances(salesEntry(invoice({ lines: [{ kind: 'GOODS', chargeKind: null, netAmount: 81000 }] }), codes))).toBe(false)
+  })
+
+  it('our own document about a bill from abroad: its VAT is owed and taken back, and no cost is posted twice', () => {
+    const entry = ownDocumentEntry({ id: '00000000-0000-4000-8000-000000000009', number: 'AF-2026-0001', version: 2, currency: 'EUR', summary: [{ rate: '22.00', nature: null, taxable: 200000, vat: 44000 }], receivedOn: '2026-10-29', supplierCode: 'S-MADEUP', supplierName: 'Made-up Tannery' }, codes)
+    expect(entry).toMatchObject({ package: 'PURCHASES_JOURNAL', day: '2026-10-29' })
+    expect(entry.lines).toEqual([expect.objectContaining({ side: 'DEBIT', key: 'VAT_INPUT', amount: 44000 }), expect.objectContaining({ side: 'CREDIT', key: 'VAT_SALES_22', amount: 44000 })])
+    expect(balances(entry)).toBe(true)
   })
 
   it('posts a supplier invoice: purchases by item kind, charges, input VAT and stamp duty against the payable and the tax withheld', () => {

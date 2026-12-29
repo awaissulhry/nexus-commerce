@@ -21,6 +21,7 @@ import {
   bankCanOf,
   bankHref,
   chooseHeld,
+  takesAsCredit,
   draftOf,
   EMPTY_ADDRESS,
   emptyFigures,
@@ -111,6 +112,9 @@ describe('the page’s address', () => {
 })
 
 describe('what holds an action, and why', () => {
+  it('a customer who owes nothing: the line may be taken as their credit; not while their open items are still read', () => {
+    expect([takesAsCredit({ items: [] }), takesAsCredit({ items: null }), takesAsCredit({ items: [1] })]).toEqual([true, false, false])
+  })
   it('accept, choose, take back', () => {
     expect(acceptHeld(L_SURE, L_SURE.suggestions[0]!, finance)).toBeNull()
     expect(acceptHeld(L_SURE, L_SURE.suggestions[0]!, readonly)).toEqual({ key: 'held.match' })

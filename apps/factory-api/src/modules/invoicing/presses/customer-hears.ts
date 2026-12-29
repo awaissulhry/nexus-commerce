@@ -1,3 +1,4 @@
+import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import type { FactoryClient } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../../core/command'
@@ -17,7 +18,7 @@ type News = { readonly messageKey: 'portal.invoice.issued' | 'portal.credit_note
 /** What the news of an issued paper says; null: no paper of ours to a customer. */
 export async function newsOfIssued(db: Db, invoiceId: string): Promise<(News & { readonly companyId: string; readonly partyId: string }) | null> {
   const invoice = await readInvoice(db, invoiceId)
-  if (!invoice || invoice.status === 'DRAFT') return null
+  if (!invoice || invoice.status === 'DRAFT' || isSelfInvoiceDocType(invoice.docType)) return null
   const place = { companyId: invoice.companyId, partyId: invoice.buyerPartyId }
   if (invoice.docType === 'TD04') {
     const credited = invoice.creditOfId ? await db.invoice.findUnique({ where: { id: invoice.creditOfId }, select: { number: true } }) : null

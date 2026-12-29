@@ -95,6 +95,19 @@ export function suggestedKind(facts: SupplierFacts): { readonly kind: SelfInvoic
   return { kind: null, why: 'Goods and services together: pick the kind with your accountant.' }
 }
 
+/**
+ * Whether a bill asks for a document of our own with the Italian VAT; null: no. `kind` null: goods and services on one bill, a person picks it.
+ * Not one whose supplier charged VAT, and not goods from outside the EU (they come through customs, with the customs' own paper). UNVERIFIED.
+ */
+export function selfInvoiceNeed(facts: SupplierFacts & { readonly vatTotal: number }): { readonly kind: SelfInvoiceKind | null } | null {
+  const { kind } = suggestedKind(facts)
+  if (facts.country.toUpperCase() === 'IT') return kind ? { kind } : null
+  if (facts.vatTotal > 0) return null
+  if (kind) return { kind }
+  const services = facts.lineKinds.some((line) => line === 'SERVICE' || line === 'SUBCONTRACT')
+  return services || isEuMemberState(facts.country.toUpperCase()) ? { kind: null } : null
+}
+
 /** The deadline (UNVERIFIED): the 15th of the month after the month the invoice was received (art. 17 c.2; art. 47 DL 331/1993). */
 export function selfInvoiceDeadline(receivedOn: BusinessDate): BusinessDate {
   const year = Number.parseInt(receivedOn.slice(0, 4), 10)

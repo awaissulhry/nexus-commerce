@@ -1,3 +1,4 @@
+import type { ListMargin } from './margin/MarginColumn'
 import type { ListColumnGroup } from '../../../../list-frame/ListFrame' // owr-s2-10c step 3 (O10a)
 import type { OrderBoard, OrderRow, OrderSort } from '../api'
 import type { NewShipmentActions } from '../../../warehouse/shipments/new/use-new-shipment' // F-CW-301
@@ -59,7 +60,7 @@ export interface OrdersListModel {
   updates: number
   notice: { tone: 'success' | 'warning' | 'danger' | 'info'; words: Phrase } | null
   /** B-W2a-72: each order's margin % as estimated now (undefined: still reading; null: not known); null: the column is not drawn. */
-  margins?: ReadonlyMap<string, string | null> | null
+  margins?: ReadonlyMap<string, ListMargin> | null
   /** B-TH-230: the reader's own new messages per order (one read per page); null/absent: no threads.read, the column is not drawn. */
   unread?: UnreadMap | null
   /** F-SA-213: the board's lanes read their own new-message counts (≤ 50 rows each), again on `refresh`; null: no threads.read. */
