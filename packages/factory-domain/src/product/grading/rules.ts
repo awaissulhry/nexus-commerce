@@ -159,7 +159,7 @@ export function stepProblems(
       if (size !== null && !context.scaleSizes.includes(size)) problems.push(issue(`${at}/${end}`, said(`Not a size of the rule's scale: ${sizeShown(size)} (${sizeShown(context.scaleSizes.join(', '))}).`, `Questa taglia non è nella scala della regola: ${sizeShown(size)} (${sizeShown(context.scaleSizes.join(', '))}).`)))
     }
     if (step.fromSize !== null && step.fromSize === step.toSize) problems.push(issue(`${at}/toSize`, said('A step goes from one size to another.', 'Un passo va da una taglia a un’altra.')))
-    if (!incrementOk(step.increment)) problems.push(issue(`${at}/increment`, said(`The increment is ${INCREMENT_RULE}.`, 'L’aumento: un numero con al massimo 2 decimali.')))
+    if (!incrementOk(step.increment)) problems.push(issue(`${at}/increment`, said(`The increment is ${INCREMENT_RULE}.`, 'L’aumento: un numero con al massimo due decimali.')))
     if (context.format === 'ABSOLUTE' && step.fromSize !== null && step.fromSize !== context.baseSize) {
       problems.push(issue(`${at}/fromSize`, said(`An absolute rule counts every increment from its base size ${sizeShown(context.baseSize)}: the step of ${name} starts there.`, `Questa regola conta ogni aumento dalla taglia base ${sizeShown(context.baseSize)}: il passo di ${name} comincia da lì.`)))
     }

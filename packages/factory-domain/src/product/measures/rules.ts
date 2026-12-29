@@ -162,7 +162,7 @@ export function pomProblems(fields: PomFields, context: { readonly id: string | 
   if (!(POM_KINDS as readonly string[]).includes(fields.kind)) problems.push(issue('kind', said('BODY or GARMENT.', 'Scegli: del corpo o del capo.')))
   if (!(POM_ZONES as readonly string[]).includes(fields.bodyZone)) problems.push(issue('bodyZone', said(`One of ${POM_ZONES.join(', ')}.`, 'Scegli una delle zone dell’elenco.')))
   if (!(POM_UOMS as readonly string[]).includes(fields.uom)) problems.push(issue('uom', said('A point of measure is a length: CM or MM.', 'Un punto di misura è una lunghezza: cm o mm.')))
-  if (fields.defaultTolerance !== null && !measureOk(fields.defaultTolerance)) problems.push(issue('defaultTolerance', said(`The default tolerance is 0 or more: ${MEASURE_RULE}.`, 'La tolleranza predefinita è un numero da 0 in su, con al massimo 2 decimali.')))
+  if (fields.defaultTolerance !== null && !measureOk(fields.defaultTolerance)) problems.push(issue('defaultTolerance', said(`The default tolerance is 0 or more: ${MEASURE_RULE}.`, 'La tolleranza predefinita è un numero da 0 in su, con al massimo due decimali.')))
   if (fields.bodyPointId !== null) {
     if (fields.kind !== 'GARMENT') problems.push(issue('bodyPointId', said('Only a garment point names the body point it answers to; a body point is itself the body measure.', 'Solo un punto del capo dice a quale punto del corpo risponde.')))
     else if (context.id !== null && fields.bodyPointId === context.id) problems.push(issue('bodyPointId', said('A point cannot answer to itself.', 'Un punto non risponde a se stesso.')))
@@ -326,10 +326,10 @@ export function planCells(
       if (current) remove.push(current)
       return
     }
-    if (!nominalOk(cell.nominal)) problems.push(issue(`${at}/nominal`, said(`The nominal is above 0: ${MEASURE_RULE}.`, 'La misura è un numero sopra 0, con al massimo 2 decimali.')))
+    if (!nominalOk(cell.nominal)) problems.push(issue(`${at}/nominal`, said(`The nominal is above 0: ${MEASURE_RULE}.`, 'La misura è un numero sopra 0, con al massimo due decimali.')))
     for (const end of ['toleranceMinus', 'tolerancePlus'] as const) {
       const value = cell[end]
-      if (value !== undefined && value !== null && !measureOk(value)) problems.push(issue(`${at}/${end}`, said(`A tolerance is 0 or more: ${MEASURE_RULE}.`, 'Una tolleranza è un numero da 0 in su, con al massimo 2 decimali.')))
+      if (value !== undefined && value !== null && !measureOk(value)) problems.push(issue(`${at}/${end}`, said(`A tolerance is 0 or more: ${MEASURE_RULE}.`, 'Una tolleranza è un numero da 0 in su, con al massimo due decimali.')))
     }
     if (problems.length > before) return
     const fallback = current ? { minus: current.toleranceMinus, plus: current.tolerancePlus } : pointTolerance(context.values, point, context.baseSize)

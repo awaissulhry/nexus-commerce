@@ -49,7 +49,8 @@ const lately = new Map<string, string>()
 /**
  * An English sentence that is known in Italian too, for a function that gives a plain sentence: `return said(en, it)`. It stays the English one; the
  * answer of a refusal finds the Italian by it (`bothOf`), however it came there: as an error's message, or copied into an issue. A sentence that is
- * changed on its way (a customer reads a neutral one) finds nothing, and so tells nothing.
+ * changed on its way (a customer reads a neutral one) finds nothing, and so tells nothing. It is found by everybody on this server: the Italian never says
+ * more than the English, no name, no number, no day (scripts/factory/check-refusals-both.mjs asks it).
  */
 export function said(en: string, it: string): string {
   lately.delete(en)
