@@ -836,7 +836,8 @@
         "target": "the target is {pct}",
         "floor": "the floor is {pct}",
         "underTarget": "under the target",
-        "underFloor": "under the floor"
+        "underFloor": "under the floor",
+        "noCost": "The product has no cost yet."
       },
       "more": "More for the money of this order",
       "askPay": "Ask {customer} for the payment",

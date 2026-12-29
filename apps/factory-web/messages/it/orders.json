@@ -3830,7 +3830,8 @@
         "FREIGHT": "Trasporto",
         "BY_HAND": "Impostati a mano",
         "points": "{points} punti"
-      }
+      },
+      "fromProduct": "Il costo viene dal prodotto, finché non c’è quello vero."
     },
     "stop": {
       "title": "Fermare la pagina inviata a {to}?",

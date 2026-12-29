@@ -1,11 +1,17 @@
 import type { Prisma } from '@nexus/factory-db'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
+import { toMinorUnits } from '@nexus/factory-domain/core/money'
+import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { costLine, type CostedLine, type SheetCache } from '../../sales/quotes/pricing'
 import type { Reader } from '../actual/store'
+import { costNowOf } from '../price-against-cost/store'
+import { findRevision, STYLE_COLUMNS } from '../store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * What an order's line costs when the order kept no cost of it: the product had none on the day it was sold. Its product's cost of today,
- * by the same rule a new line is costed with (its cost sheet, else the standard kept for it, else the rough one of its kind). It stands in
+ * by the rule a new line is costed with (its cost sheet, else the standard kept for it), else the cost its own page shows (the work that
+ * goes outside and the parts made apart count there), else the rough standard of its kind. It stands in
  * for the plan only, and only for pieces no work order counts by itself; "as sold" stays without a cost, because there was none.
  */
 export interface ProductCost {
@@ -24,6 +30,20 @@ interface Line {
   readonly quantity: number
   readonly closedShortQuantity: number | null
   readonly costAmount: number | null
+}
+
+/** Only the rough standard of its kind stood in: the product's own cost says more. */
+const isRough = (snapshot: unknown): boolean => {
+  const standard = (snapshot as { readonly standard?: { readonly from?: unknown } } | null)?.standard
+  return standard !== undefined && standard !== null && standard.from !== 'KEPT'
+}
+
+/** One piece as the product's own page counts it today, in its base size; null: something of it is not known. */
+async function pageCostOf(db: Reader, target: { readonly styleId: string; readonly styleRevisionId: string | null }, company: { readonly id: string; readonly currency: string }, now: Date): Promise<string | null> {
+  if (target.styleRevisionId === null) return null
+  const style = await db.style.findUnique({ where: { id: target.styleId }, select: STYLE_COLUMNS })
+  if (!style) return null
+  return (await costNowOf(db, style, await findRevision(db, style.id, target.styleRevisionId), company, await companyDay(db, company.id, now))).total
 }
 
 export async function productCostsOf(
@@ -49,6 +69,7 @@ export async function productCostsOf(
   // One sheet per version and company; lines alike are costed once.
   const sheets = new Map<string, SheetCache>()
   const alike = new Map<string, Promise<CostedLine>>()
+  const pieces = new Map<string, Promise<string | null>>()
   for (const line of asked) {
     const order = orderOf.get(line.orderId)
     const company = order ? companies.get(order.companyId) : undefined
@@ -66,7 +87,17 @@ export async function productCostsOf(
     const costed = alike.get(key) ?? costLine(db, cache, target, company, now, { standardFallback: true })
     alike.set(key, costed)
     const { cost, snapshot } = await costed
-    if (cost.complete && cost.amount !== null) out.set(line.id, { amount: cost.amount, snapshot })
+    const known = cost.complete && cost.amount !== null ? { amount: cost.amount, snapshot } : null
+    if (known && !isRough(snapshot)) {
+      out.set(line.id, known)
+      continue
+    }
+    const page = JSON.stringify([company.id, target.styleId, target.styleRevisionId])
+    const piece = pieces.get(page) ?? pageCostOf(db, target, company, now)
+    pieces.set(page, piece)
+    const unit = await piece
+    const mineNow = unit === null ? known : { amount: toMinorUnits(new Dec(unit).times(line.quantity), company.currency), snapshot: null }
+    if (mineNow) out.set(line.id, mineNow)
   }
   return out
 }
