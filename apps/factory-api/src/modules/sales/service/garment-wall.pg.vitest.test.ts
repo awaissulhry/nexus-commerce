@@ -1,3 +1,4 @@
+import { issuesInBoth } from '@nexus/factory-domain/core/errors'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -1159,7 +1160,7 @@ describe('FR-1h: a garment of a work order of no customer that left for P1, as t
     expect((await post(mixed, `/compliance/authority-requests/${requestA}/register-entry`, { version: await versionOfRequest(requestA), registerEntryId: atA.id })).status).toBe(404)
     // Company A's entry (P1's, which they reach at A) is not one they can name through company B's request: as an unknown entry.
     const linked = await done(await post(mixed, `/compliance/authority-requests/${requestB}/register-entry`, { version: await versionOfRequest(requestB), registerEntryId: atA.id }), 400)
-    expect(linked.error.issues).toMatchObject([{ path: 'body/registerEntryId', message: 'Not a register entry you can see.' }])
+    expect(linked.error.issues).toEqual(issuesInBoth([{ path: 'body/registerEntryId', message: 'Not a register entry you can see.' }]))
     // Nor do they log a request at company A (403 in words that name no customer); nothing is written.
     const before = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM "AuthorityRequest" WHERE "tenantId" = $1 AND "companyId" = $2`, [T, companyA])).n
     const logged = await post(mixed, '/compliance/authority-requests', { companyId: companyA, authorityName: 'Made-up market authority', marketCode: 'IT', channel: 'EMAIL', receivedAt: new Date(h.clock.now().getTime() - 60_000).toISOString(), request: 'MADE-UP-FR1K: the documents.', dueOn: daysAgo(-10) })
