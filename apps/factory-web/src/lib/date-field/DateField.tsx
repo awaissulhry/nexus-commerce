@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
-import { type DateFieldProps } from '@nexus/ui/components'
+import type { DateFieldProps } from '@nexus/ui/components'
 import { Input } from '@nexus/ui/primitives'
 import { DateField as Calendar } from '../i18n/ds-parts'
 import { holdThisClick } from '../number-field/hold-click'
