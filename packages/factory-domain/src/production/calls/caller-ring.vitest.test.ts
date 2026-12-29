@@ -22,10 +22,22 @@ describe('when their page turns red, their phone rings', () => {
     expect(callerRings(call(), comers, null, at(3))).toBe('NOBODY_CAME')
   })
 
-  it('never when somebody is there, when nobody said that they come, when it is closed, and for a call without a sign of life for long', () => {
+  it('half a minute after they called, when nobody says that they come: also when somebody marked it seen', () => {
+    for (const status of ['SENT', 'SEEN']) {
+      expect(callerRings(call({ status }), [], null, at(0, 29)), status).toBeNull()
+      expect(callerRings(call({ status }), [], null, at(0, 30)), status).toBe('UNANSWERED')
+      expect(callerRings(call({ status }), [], told(at(0, 30)), at(20)), status).toBeNull()
+    }
+    // Sent with no network and here later: nobody could answer it before.
+    expect(callerMomentOf(call({ createdAt: at(4) }), [])).toEqual({ says: 'UNANSWERED', at: at(4, 30) })
+    // Somebody comes, and nobody is there two minutes later: the page turned red a second time.
+    expect(callerRings(call(), [comes(1)], told(at(0, 30)), at(2, 59))).toBeNull()
+    expect(callerRings(call(), [comes(1)], told(at(0, 30)), at(3))).toBe('NOBODY_CAME')
+  })
+
+  it('never when somebody is there, when it is closed, and for a call without a sign of life for long', () => {
     expect(callerRings(call(), [comes(1), comes(1, 2, 'p2')], null, at(9))).toBeNull()
-    expect(callerRings(call(), [], null, at(9))).toBeNull()
-    for (const status of ['SOLVED', 'CANCELLED']) expect(callerRings(call({ status }), [comes(1)], null, at(9)), status).toBeNull()
+    for (const status of ['SOLVED', 'CANCELLED']) expect([callerRings(call({ status }), [comes(1)], null, at(9)), callerRings(call({ status }), [], null, at(9))], status).toEqual([null, null])
     expect(callerRings(call(), [comes(1)], null, at(31))).toBe('NOBODY_CAME')
     expect(callerRings(call(), [comes(1)], null, at(32))).toBeNull()
   })
@@ -49,6 +61,13 @@ describe('when their page turns red, their phone rings', () => {
     // "I am here" from before the last press is no being there: the page was red when they left.
     expect(callerMomentOf(call({ pressedAgainAt: at(6) }), [comes(1)], [left(1, 4, 9)])).toEqual({ says: 'NOBODY_CAME', at: at(8) })
     expect(callerMomentOf(call(), [comes(5)], [left(1, null, 5)])!.at).toEqual(at(7))
+  })
+
+  it('the only one who comes takes it back: at once when they were still awaited; not when their two minutes were over, for it rang then', () => {
+    expect(rings(call(), [], [left(1, null, 2)], null, at(2))).toBe('UNANSWERED')
+    expect(rings(call(), [], [left(1, null, 2)], told(at(0, 30)), at(2))).toBe('UNANSWERED')
+    expect(rings(call(), [], [left(1, null, 5)], told(at(3)), at(5))).toBeNull()
+    expect(rings(call(), [], [left(1, 2, 5)], told(at(0, 30)), at(5))).toBe('UNANSWERED')
   })
 
   it('"Call again" starts it anew: two minutes from the press, also when somebody had been there before', () => {
@@ -83,6 +102,8 @@ describe('after it rang', () => {
     expect(its({}, [])).toBeNull()
     // The one whom they waited for cannot come, and another one does: that is news.
     expect(its({}, [comes(4, null, 'p2')])).toBe('COMING')
+    // It said "nobody has answered yet", and their "I am coming" was on its way in that moment.
+    expect(its({}, [comes(2.9)])).toBe('COMING')
     expect(its({}, [comes(1, 5)])).toBe('HERE')
     // Who was there before they called again is awaited anew (./ring comingSince).
     expect(its({ pressedAgainAt: at(6) }, [comes(1, 5)])).toBe('COMING')
@@ -97,6 +118,7 @@ describe('after it rang', () => {
 
 it('the lock screen says it in the language of its person, with the number of the site and nothing about anybody', () => {
   expect(callerWordsOf('NOBODY_CAME', '112', 'en')).toEqual({ title: 'Nobody has come yet', body: 'Shout for help now, and call 112.' })
+  expect(callerWordsOf('UNANSWERED', '118', 'it')).toEqual({ title: 'Nessuno ha ancora risposto', body: 'Chiama aiuto a voce adesso e chiama il 118.' })
   expect(callerWordsOf('NOBODY_CAME', '118', 'it')).toEqual({ title: 'Non è ancora arrivato nessuno', body: 'Chiama aiuto a voce adesso e chiama il 118.' })
   expect(callerWordsOf('NOBODY_CAME', '1122', 'ur').body).toContain('1122')
 })

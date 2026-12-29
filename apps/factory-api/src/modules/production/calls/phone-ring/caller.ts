@@ -113,10 +113,11 @@ async function ring(caller: CommandCaller, call: RingCall, target: RingTarget, l
     const at = clock.now()
     const taken = outcome === 'SENT'
     const rounds = line === null ? 1 : line.rounds + (taken && line.lastSentAt !== null ? 1 : 0)
-    await caller.withClient(async (db) => {
-      await db.callRing.updateMany({ where: { id }, data: { outcome, rounds, ...(taken ? { lastSentAt: at } : {}), updatedAt: at } })
-      await db.phoneAlarm.updateMany({ where: { id: target.phoneAlarmId!, state: 'ON', endpoint: target.endpoint }, data: { ...(taken ? { lastSentAt: at } : { lastFailedAt: at }), updatedAt: at } })
-    })
+    // On its own and first: whatever else cannot be written, it never rings twice for one moment.
+    await caller.withClient((db) => db.callRing.updateMany({ where: { id }, data: { outcome, rounds, ...(taken ? { lastSentAt: at } : {}), updatedAt: at } }))
+    await caller.withClient((db) =>
+      db.phoneAlarm.updateMany({ where: { id: target.phoneAlarmId!, state: 'ON', endpoint: target.endpoint }, data: { ...(taken ? { lastSentAt: at } : { lastFailedAt: at }), updatedAt: at } }),
+    )
     await turnOffLost(caller, call, [{ target, outcome }], at)
     if (!taken) return 'nothing'
     await said(caller, call, { callerPhone: moment.says })

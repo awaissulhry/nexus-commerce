@@ -7,18 +7,19 @@ import { isOpenCall } from './rules'
  * The own phone of who called for a person hurt. On an open page they read what to do when nobody comes (apps/factory-web floor/calls/what-now); but they
  * kneel beside somebody, and their phone lies there with a dark screen. So it rings at the moment that page turns red, and says the same words:
  *
- *   NOBODY_CAME   somebody said "I am coming", and two minutes later nobody is there (./ring nobodyCameFrom: of those who come the first one counts)
+ *   UNANSWERED    nobody says "I am coming" for half a minute (./phone-ring RING.unansweredMs), or the last one takes it back later
+ *   NOBODY_CAME   somebody said it, and two minutes later nobody is there (./ring nobodyCameFrom: of those who come the first one counts)
  *
  *   once          each time the page turns red anew, one ring; while it stays red none. Another try only while no push service took it: after 5, 10, then
  *                 every 20 seconds
  *   who left      somebody was there, or was still awaited, and takes it back: from that moment the page is red anew
- *   a new press   they hold the phone in their hand: two minutes from it, however long somebody was awaited before
+ *   a new press   they hold the phone in their hand: both begin anew with it, however long somebody was awaited before
  *   never         when somebody is there, when it is closed, or for a call that nobody gave a sign of life for (./ring isOldCall): the alarm is of this moment
  *   after it      somebody else comes, somebody is there, or it is over: the same line says so without a sound, or it would go on telling them to shout
  *
  * They are no hearer of their own call: their phone is in no count of the phones that show it. Pure (apps/factory-api calls/phone-ring/caller applies it).
  */
-export type CallerSays = 'NOBODY_CAME'
+export type CallerSays = 'UNANSWERED' | 'NOBODY_CAME'
 
 export interface CallerMoment {
   readonly says: CallerSays
@@ -47,8 +48,11 @@ function leftAt(call: HurtCall, comers: readonly Comer[], left: readonly Left[])
 /** What the page of who called says of this call, and since when (it may still be to come); null: nothing but wait, somebody is there, or it is over. */
 export function callerMomentOf(call: HurtCall, comers: readonly Comer[], left: readonly Left[] = []): CallerMoment | null {
   if (!isOpenCall(call.status)) return null
+  const called = hurtNow(call, comers).calledAt.getTime()
+  const from = (moment: number) => new Date(Math.max(moment, leftAt(call, comers, left)))
+  if (comers.length === 0) return { says: 'UNANSWERED', at: from(called + RING.unansweredMs) }
   const came = inVainFrom(call, comers)
-  return came === null ? null : { says: 'NOBODY_CAME', at: new Date(Math.max(came, hurtNow(call, comers).calledAt.getTime() + RING_EVERY_MS, leftAt(call, comers, left))) }
+  return came === null ? null : { says: 'NOBODY_CAME', at: from(Math.max(came, called + RING_EVERY_MS)) }
 }
 
 /** What is written down of this phone for this call. */
@@ -85,11 +89,11 @@ export function callerCalm(call: HurtCall & { readonly replaced: boolean }, come
 }
 
 const WORDS: Readonly<Record<ReaderLocale, { readonly title: Readonly<Record<CallerSays, string>>; readonly body: (number: string) => string }>> = Object.freeze({
-  en: { title: { NOBODY_CAME: 'Nobody has come yet' }, body: (number) => `Shout for help now, and call ${number}.` },
-  it: { title: { NOBODY_CAME: 'Non è ancora arrivato nessuno' }, body: (number) => `Chiama aiuto a voce adesso e chiama il ${number}.` },
+  en: { title: { UNANSWERED: 'Nobody has answered yet', NOBODY_CAME: 'Nobody has come yet' }, body: (number) => `Shout for help now, and call ${number}.` },
+  it: { title: { UNANSWERED: 'Nessuno ha ancora risposto', NOBODY_CAME: 'Non è ancora arrivato nessuno' }, body: (number) => `Chiama aiuto a voce adesso e chiama il ${number}.` },
   // Draft words: a native reader checks them.
-  ur: { title: { NOBODY_CAME: 'ابھی تک کوئی نہیں پہنچا' }, body: (number) => `ابھی زور سے مدد کے لیے پکاریں اور ${number} پر کال کریں۔` },
+  ur: { title: { UNANSWERED: 'ابھی تک کسی نے جواب نہیں دیا', NOBODY_CAME: 'ابھی تک کوئی نہیں پہنچا' }, body: (number) => `ابھی زور سے مدد کے لیے پکاریں اور ${number} پر کال کریں۔` },
 })
 
-/** The words of their page (messages floor-calls heard.nobodyCame), as a title and what to do. No name and no place: a lock screen is read by whoever sees it. `number`: of the site. */
+/** The words of their page (messages floor-calls heard.unanswered and heard.nobodyCame), as a title and what to do. No name and no place: a lock screen is read by whoever sees it. `number`: of the site. */
 export const callerWordsOf = (says: CallerSays, number: string, locale: ReaderLocale): LockWords => ({ title: WORDS[locale].title[says], body: WORDS[locale].body(number) })

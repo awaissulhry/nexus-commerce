@@ -133,11 +133,13 @@ async function turnOn(session: string, test = false): Promise<Json> {
   return answer
 }
 const gotOf = (session: string): Got[] => phones.get(endpointOf[session]!)!.got
-/** What rang since the last look, by person: the title of each push, in order. */
+/** What rang since the last look, by person: the title of each push, in order. Who called hears no call of their own; what their phone says instead has its own cases below. */
 const rangSince = (): Record<string, string[]> => {
   const out: Record<string, string[]> = {}
   for (const phone of phones.values()) for (const one of phone.got.splice(0)) out[phone.owner] = [...(out[phone.owner] ?? []), one.message.title as string]
-  return out
+  const { caller, ...others } = out
+  expect(caller ?? []).not.toContain('Someone is hurt')
+  return others
 }
 
 // ---- the worker and the clock, by hand ------------------------------------------------------------------------------------------------------
@@ -382,8 +384,7 @@ describe('a call for help rings', () => {
     expect(rangSince().inspector).toEqual(['Someone is hurt'])
     await tick(60)
     await clockOfCalls()
-    // The own phone of who called, once (its own cases are below).
-    expect(rangSince()).toEqual({ caller: ['Nobody has come yet'] })
+    expect(rangSince()).toEqual({})
     // Another one comes after that ring: that is news for the phones. A third one is not.
     await queued('aider', 'ON_THE_WAY', sent.id)
     await work()
@@ -394,7 +395,7 @@ describe('a call for help rings', () => {
     await ok('red', 'POST', `/production/calls/${sent.id}/solve`, {})
     await work()
     await tick(200)
-    expect(rangSince()).toEqual({ caller: ['It is over'] })
+    expect(rangSince()).toEqual({})
   })
 
   it('"I am here" is told without a sound and it rings no more by itself; a new press of the person rings everybody who may answer', async () => {
@@ -549,7 +550,7 @@ describe('a call for help rings', () => {
     await older(sent.id, 125)
     rangSince()
     await tick(0)
-    expect(rangSince()).toEqual({ caller: ['Nobody has come yet'] })
+    expect(rangSince()).toEqual({})
     // The clock of the calls writes down that it rang anew; no worker takes the event.
     await runCallEscalation({ database: h.database, log: silent })
     await tick(0)
@@ -615,6 +616,7 @@ describe('a call for help rings', () => {
 
 describe('the own phone of who called: nobody comes, and it lies there with a dark screen', () => {
   const TITLE = 'Nobody has come yet'
+  const NOBODY = 'Nobody has answered yet'
   /** What came to the phone of who called since the last look. */
   const toCaller = (): Got[] => gotOf('caller').splice(0)
   const titles = (): string[] => toCaller().map((one) => one.message.title as string)
@@ -670,6 +672,34 @@ describe('the own phone of who called: nobody comes, and it lies there with a da
     }
     expect(titles()).toEqual([])
     expect(await admin(`SELECT after->>'callerPhone' AS says FROM "AuditLog" WHERE "recordId" = $1 AND after ? 'callerPhone'`, [id])).toEqual([{ says: 'NOBODY_CAME' }])
+  })
+
+  it('nobody answers for half a minute: it rings once; somebody comes: said without a sound; they take it back: it rings anew at once', async () => {
+    const { id } = await send('caller', SAFETY_CODE)
+    await work()
+    await later(id, 25)
+    await tick(0)
+    expect(titles()).toEqual([])
+    await later(id, 6)
+    await tick(0)
+    const [rang, ...more] = toCaller()
+    expect(more).toEqual([])
+    expect(rang).toMatchObject({ urgency: 'high', message: { title: NOBODY, body: 'Shout for help now, and call 112.', url: '/floor/incident', again: true, stay: true } })
+    for (const seconds of [5, 60, 125]) {
+      await later(id, seconds)
+      await tick(0)
+    }
+    await ok('line', 'POST', `/production/calls/${id}/seen`, {})
+    await work()
+    await tick(5)
+    expect(titles()).toEqual([])
+    await coming('red', id)
+    expect(toCaller().map((one) => [one.message.title, one.message.quiet])).toEqual([['Someone is coming', true]])
+    await later(id, 20)
+    await ok('red', 'POST', `/production/calls/${id}/not-coming`, {})
+    await work()
+    await tick(0)
+    expect(titles()).toEqual([NOBODY])
   })
 
   it('their phone is in no count: "no phone was reached" stays true, and their own word that it showed it changes nothing of who has the call', async () => {
@@ -1540,7 +1570,9 @@ describe('many phones, and a push service that fails', () => {
     await admin(`CREATE TRIGGER test_no_answers BEFORE UPDATE OF "lastSentAt" ON "PhoneAlarm" FOR EACH ROW EXECUTE FUNCTION test_no_answers()`)
     try {
       every((phone) => (phone.answer = 503), apple)
-      expect(await tick(0)).toMatchObject({ failed: 1 })
+      // The ring of the helpers, and the own phone of who called.
+      expect(await tick(0)).toMatchObject({ failed: 2 })
+      expect(phones.get(endpointOf.caller!)!.got.map((one) => one.message.title)).toEqual(['Nobody has answered yet'])
       expect(rangOnes()).toEqual(google.toSorted())
       expect(await next(id)).toBeLessThanOrEqual(18)
     } finally {
@@ -1550,6 +1582,7 @@ describe('many phones, and a push service that fails', () => {
     every((phone) => (phone.answer = 201), apple)
     await older(id, 18)
     await tick(0)
+    expect(phones.get(endpointOf.caller!)!.got).toEqual([])
     expect(rangOnes()).toEqual(expect.arrayContaining(apple))
   })
 
