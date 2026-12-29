@@ -459,6 +459,7 @@ function ListContainer() {
         const drafts = now.drafts.flatMap((one) => (one.id !== draft.id ? [one] : fresh.gone ? [] : [fresh.draft]))
         return drafts.length === 0 ? null : { ...now, busy: false, pricesRefused: error, drafts }
       })
+      if (fresh.sent) setSentIds([draft.id])
       if (fresh.gone) void load()
     }
   }
