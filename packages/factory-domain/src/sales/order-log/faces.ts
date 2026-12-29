@@ -308,6 +308,17 @@ export const ORDER_LOG_ACTIONS = [
   'LINES_CLOSED',
   'LINES_REOPENED',
   'CHARGE_ADDED',
+  // A question of ours to the customer, and what became of it (./questions). The office's only.
+  'CUSTOMER_ASKED',
+  'CUSTOMER_ANSWERED',
+  'CUSTOMER_SAID_YES',
+  'CUSTOMER_SAID_YES_CHANGES',
+  'CUSTOMER_SAID_NO',
+  'CUSTOMER_YES_WRITTEN',
+  'CUSTOMER_NO_WRITTEN',
+  'CUSTOMER_ANSWER_TAKEN_BACK',
+  'CUSTOMER_ANSWER_COUNTS',
+  'QUESTION_TAKEN_BACK',
   'OTHER',
 ] as const
 export type OrderLogAction = (typeof ORDER_LOG_ACTIONS)[number]
@@ -405,6 +416,16 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   LINES_CLOSED: 'list-minus',
   LINES_REOPENED: 'undo-2',
   CHARGE_ADDED: 'tag',
+  CUSTOMER_ASKED: 'send',
+  CUSTOMER_ANSWERED: 'circle-check',
+  CUSTOMER_SAID_YES: 'circle-check',
+  CUSTOMER_SAID_YES_CHANGES: 'circle-check',
+  CUSTOMER_SAID_NO: 'circle-x',
+  CUSTOMER_YES_WRITTEN: 'circle-check',
+  CUSTOMER_NO_WRITTEN: 'circle-x',
+  CUSTOMER_ANSWER_TAKEN_BACK: 'rotate-ccw',
+  CUSTOMER_ANSWER_COUNTS: 'circle-check',
+  QUESTION_TAKEN_BACK: 'undo-2',
   OTHER: 'history',
 })
 
@@ -527,6 +548,14 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   [LINES_CLOSED_ACTION]: 'LINES_CLOSED',
   [LINES_REOPENED_ACTION]: 'LINES_REOPENED',
   [CHARGE_ADDED_ACTION]: 'CHARGE_ADDED',
+  // A question to the customer: the row says it by what it did (./questions questionActOf); these are the words when nothing more is known of it.
+  'partners.approvals.ask': 'CUSTOMER_ASKED',
+  'orders.changeRequestCountered': 'CUSTOMER_ASKED',
+  'approvalsOut.answer': 'CUSTOMER_ANSWERED',
+  'approvalsOut.decideForParty': 'CUSTOMER_YES_WRITTEN',
+  'approvalsOut.reverse': 'CUSTOMER_ANSWER_TAKEN_BACK',
+  'approvalsOut.undoReverse': 'CUSTOMER_ANSWER_COUNTS',
+  'partners.approvals.withdraw': 'QUESTION_TAKEN_BACK',
   // ---- end owb-b7 ----
   // S5 owr-s5-33 (S2's yes 2026-12-02; P fplus.js:213 fphShare { what 'Photo', from 'From the floor', to 'Shared with the customer' }):
   // Share with the customer of a floor photo (production/baskets/from-the-floor.ts shareFloorPhoto). Its ONE row is the copy's own

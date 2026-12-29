@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { DESIGNER_SHARE_WHATS } from '../../brand-privacy/rules'
 import { id, input, instant, output } from '../../core/contracts'
+import { APPROVAL_KINDS } from '../../approvals-out/kinds'
 import { ORDER_LIFE } from '../order-life'
 import { LOG_SUBJECT_KINDS } from './build'
 import { ORDER_LOG_ACTIONS, WHO_FACES } from './faces'
@@ -47,6 +48,8 @@ export const orderLogRowSchema = output({
   reason: z.string().nullable(),
   /** What was gone past with a press; the office's only. */
   said: output({ en: z.string(), it: z.string() }).optional(),
+  /** What we asked the customer (./questions); the office's only. */
+  question: output({ kind: z.enum(APPROVAL_KINDS), line: z.number().int().nullable(), words: z.string().nullable(), open: z.boolean() }).optional(),
 })
 
 export const orderLogAnswerSchema = output({

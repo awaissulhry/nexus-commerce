@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
+import { APPROVAL_KINDS } from '@nexus/factory-domain/approvals-out/kinds'
 import { ACTION_ICONS, ORDER_LOG_ACTIONS } from '@nexus/factory-domain/sales/order-log/faces'
 import { fixedDepartments } from '../department/model'
 import { departmentWordsFor } from '../department/words'
@@ -13,7 +14,7 @@ import { everyCase, render, textOf } from '../record-thread/parts/testing'
 import { LATEST_CHANGES_MAX, orderLogAnswerSchema, orderLogPath, readLatestChanges, readOrderLog } from './api'
 import { FLOOR_ROWS, OFFICE_ROWS, PORTAL_ROWS, designScreen } from './fixtures'
 import { LOG_ICONS, logIconOf } from './icons'
-import { actionKeyOf, actionWordKeyOf, CHANGE_LOG_START, CHANGE_LOG_WIDE_PX, changeLogFormOf, partLabelOf, subjectKeyOf, whatKeyOfRow, whoViewOf, withPage, type LogRow } from './model'
+import { actionKeyOf, actionWordKeyOf, CHANGE_LOG_START, CHANGE_LOG_WIDE_PX, changeLogFormOf, partLabelOf, rowKindOf, subjectKeyOf, whatKeyOfRow, whoViewOf, withPage, type LogRow } from './model'
 import { ChangeLog, type ChangeLogModel } from './view/ChangeLog'
 import { changeLogWordsFor } from './words'
 
@@ -163,6 +164,22 @@ describe('owr-b-35 — the design\'s Changes table: nouns, "26/11 07:30", no ord
     expect(when).not.toContain('--nds-font-mono')
     expect(when).toContain('font-size: var(--nds-font-size-sm);') // 12 px (base.css:63 `.small`)
     expect(css).toContain('.fw-clog-face .fw-rt-av.is-sm {\n  width: 22px;\n  height: 22px;') // above the Avatar's own 20 px (parts.css .fw-rt-av.is-sm)
+  })
+
+  it('a question to the customer says what was done, what it is about and its words, why, and leads to where it stands', () => {
+    const rows = [
+      one({ id: 'q1', action: 'CUSTOMER_ANSWER_TAKEN_BACK', who: { face: 'PERSON', name: 'Sam Sales', departmentNo: null }, subject: { kind: 'QUESTION', label: null }, reason: 'It was not the right drawing.', question: { kind: 'ARTWORK', line: 2, words: 'Is this drawing right?', open: false } }),
+      one({ id: 'q2', action: 'CUSTOMER_SAID_NO', subject: { kind: 'QUESTION', label: null }, question: { kind: 'ORDER_PRICE', line: null, words: null, open: false } }),
+    ]
+    const html = draw(model(rows, { doorOf: (row) => (row.id === 'q1' ? '/orders/1?tab=changes#confirmation' : null) }))
+    for (const words of ['The customer’s answer taken back', 'Design · line 2', 'Is this drawing right?', 'It was not the right drawing.', 'Sam Sales', 'The customer said no']) expect(html).toContain(words)
+    expect(html).toMatch(/<a [^>]*href="\/orders\/1\?tab=changes#confirmation"[^>]*>Design · line 2<\/a>/)
+    // No door: its words alone. The words that hold an amount never came: nothing stands for them.
+    expect(html).toMatch(/<span class="fw-clog-subject">Price<\/span>/)
+    const it = changeLogWordsFor('it')
+    expect([it.t('action.CUSTOMER_ANSWER_TAKEN_BACK'), it.t('asked.ofLine', { what: it.t('asked.ARTWORK'), line: 2 })]).toEqual(['Risposta del cliente annullata', 'Design · riga 2'])
+    for (const locale of LOCALES) for (const kind of APPROVAL_KINDS) expect(CATALOGUE[locale]['change-log']?.[`asked.${kind}`], `${locale} ${kind}`).toBeTruthy()
+    expect(rows.map(rowKindOf)).toEqual(['asks', 'asks'])
   })
 
   it('what a print went past stands in Why beside a reason, in the reader\'s language', () => {

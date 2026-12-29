@@ -286,6 +286,69 @@ describe('the history follows who hears that an order waits for money (office)',
   })
 })
 
+describe('what we asked the customer about the order (office)', () => {
+  it('who asked, their yes, who took it back and why, once each and newest first; what holds an amount only for who reads prices; another customer\'s question never', async () => {
+    const { partyId } = await one<{ partyId: string }>('SELECT "partyId" FROM "SalesOrder" WHERE id = $1', [seeded.order])
+    const line = await one<{ id: string; seq: number }>('SELECT id, seq FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1', [seeded.order])
+    const question = (kind: string, recordType: string, recordId: string, words: string, status: string, answer: string | null = null, party = partyId) => {
+      const questionId = newId()
+      const values = { id: questionId, tenantId: tenant, companyId: seeded.company, partyId: party, recordType, recordId, kind, question: words, status, answer, dueAt: '2026-12-30T10:00:00Z', createdAt: '2026-12-15T09:00:00Z', updatedAt: '2026-12-15T09:00:00Z', version: 1 }
+      const columns = Object.keys(values)
+      return { id: questionId, insert: { sql: `INSERT INTO "ApprovalRequest" (${columns.map((column) => `"${column}"`).join(', ')}) SELECT ${columns.map((column) => `r."${column}"`).join(', ')} FROM jsonb_populate_record(NULL::"ApprovalRequest", $1::jsonb) r`, values: [JSON.stringify(values)] } }
+    }
+    const design = question('PROOF', 'SalesOrderLine', line.id, 'Made-up: is this drawing right?', 'APPROVED')
+    const price = question('ORDER_PRICE', 'SalesOrder', seeded.order, 'Made-up: our price is 4321 euro', 'REFUSED', 'Made-up: 4000 euro, please')
+    const ended = question('ARTWORK', 'PortalOrderRequest', seeded.request, 'Made-up: asked before the order', 'WITHDRAWN')
+    const theirs = question('ARTWORK', 'SalesOrder', seeded.order, 'Made-up: of another customer', 'OPEN', null, R1)
+    const act = (at: string, questionId: string, action: string, after: Json, more: { reason?: string; audience?: string; actorId?: string } = {}) => audit({ recordType: 'ApprovalRequest', recordId: questionId, action, before: { status: 'OPEN' }, after, at: `2026-12-15T10:${at}:00.000Z`, ...more })
+    const linkId = newId()
+    const rows = [
+      act('00', design.id, 'partners.approvals.ask', { kind: 'PROOF' }),
+      act('01', design.id, 'approvalsOut.hold', { files: 1 }),
+      act('02', design.id, 'approvalsOut.answer', { status: 'APPROVED', via: 'LINK', typedName: 'Bianca Made-Up' }, { audience: 'LINK', actorId: linkId }),
+      act('03', design.id, 'approvalsOut.settle', { status: 'APPROVED' }),
+      act('04', design.id, 'approvalsOut.reverse', { status: 'APPROVED' }, { reason: 'Made-up: not the right drawing' }),
+      act('05', design.id, 'approvalsOut.undoReverse', { reversedAt: null }),
+      act('06', price.id, 'partners.approvals.ask', { kind: 'ORDER_PRICE' }),
+      act('07', price.id, 'approvalsOut.answer', { status: 'REFUSED', typedName: 'Bianca Made-Up' }, { audience: 'LINK', actorId: linkId }),
+      act('08', ended.id, 'orders.cancel', { status: 'WITHDRAWN' }, { reason: 'Made-up: the order ended' }),
+      act('09', theirs.id, 'partners.approvals.ask', { kind: 'ARTWORK' }),
+    ]
+    await planted([design.insert, price.insert, ended.insert, theirs.insert, ...rows])
+    const ids = rows.map((row) => row.values[0] as string)
+    const read = async (session: string, path = `/sales/orders/${seeded.order}/log?limit=100`) => {
+      const answer = await get(session, path)
+      expect(answer.statusCode, answer.body).toBe(200)
+      return { body: answer.body, rows: (answer.json().rows as Json[]).filter((row) => ids.includes(row.id)) }
+    }
+    const said = await read('priced')
+    // The request that the order was made from is this order's only where the seed ties them; its own log says it below.
+    expect(said.rows.filter((row) => row.question.kind !== 'ARTWORK').map((row) => [row.action, row.question.kind, row.question.line, row.reason])).toEqual([
+      ['CUSTOMER_SAID_NO', 'ORDER_PRICE', null, 'Made-up: 4000 euro, please'],
+      ['CUSTOMER_ASKED', 'ORDER_PRICE', null, null],
+      ['CUSTOMER_ANSWER_COUNTS', 'PROOF', line.seq, null],
+      ['CUSTOMER_ANSWER_TAKEN_BACK', 'PROOF', line.seq, 'Made-up: not the right drawing'],
+      ['CUSTOMER_SAID_YES', 'PROOF', line.seq, null],
+      ['CUSTOMER_ASKED', 'PROOF', line.seq, null],
+    ])
+    expect(said.rows.find((row) => row.action === 'CUSTOMER_SAID_YES')).toMatchObject({ who: { face: 'PERSON', name: 'Bianca Made-Up' }, subject: { kind: 'QUESTION' }, question: { words: 'Made-up: is this drawing right?', open: false } })
+    expect(said.body).not.toContain('of another customer')
+    // Without the right to prices: every row, and no amount in any word of it.
+    const without = await read('reader')
+    expect(without.rows.map((row) => row.id)).toEqual(said.rows.map((row) => row.id))
+    for (const amount of ['4321', '4000']) expect(without.body).not.toContain(amount)
+    expect(without.body).toContain('Made-up: is this drawing right?')
+    // No short page: the acts that say nothing are not read.
+    const page = await get('reader', `/sales/orders/${seeded.order}/log?limit=3`)
+    expect(page.json().rows).toHaveLength(3)
+    // The sent order says its own.
+    const sent = await read('reader', `/sales/order-requests/${seeded.request}/log?limit=100`)
+    expect(sent.rows.map((row) => [row.action, row.reason])).toEqual([['QUESTION_TAKEN_BACK', 'Made-up: the order ended']])
+    // A person of another customer reads nothing of it.
+    expect((await get('onlyR1', `/sales/orders/${seeded.order}/log`)).statusCode).toBe(404)
+  })
+})
+
 describe('why an order aims at another margin (office)', () => {
   it('the row for everybody, what was typed only for who reads margins: not for who reads prices or has the order in hand', async () => {
     const row = audit({ recordType: 'SalesOrder', recordId: seeded.order, action: 'orders.marginTarget', after: {}, reason: 'Made-up words: we live with less on this one', at: '2026-12-14T10:00:00.000Z' })
