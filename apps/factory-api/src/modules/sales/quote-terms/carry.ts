@@ -1,11 +1,11 @@
 import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { carriedDeliveries, scheduleFitProblem } from '@nexus/factory-domain/sales/quote-terms/rules'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { day } from '../quotes/store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * What a quote's delivery terms and schedule carry (B-W2b-294; SAL-151 "carried to the order", SAL-162 "on the quote and
@@ -55,7 +55,7 @@ async function deliveriesOf(tx: CommandTx, lineIds: readonly string[], today: st
 export async function carryToRevisionInCommand(tools: CommandTools, fromVersionId: string, toVersionId: string): Promise<void> {
   const { tx, now } = tools
   const terms = await tx.quoteVersion.findUniqueOrThrow({ where: { id: fromVersionId }, select: { incoterm: true, incotermPlace: true, shipComplete: true, acceptanceMode: true, depositPct: true } })
-  const target = await tx.quoteVersion.findUniqueOrThrow({ where: { id: toVersionId }, select: { depositPct: true, partyId: true } })
+  const target = await tx.quoteVersion.findUniqueOrThrow({ where: { id: toVersionId }, select: { depositPct: true, partyId: true, quote: { select: { companyId: true } } } })
   await tx.quoteVersion.update({
     where: { id: toVersionId },
     data: { incoterm: terms.incoterm, incotermPlace: terms.incotermPlace, shipComplete: terms.shipComplete, acceptanceMode: target.depositPct === null ? 'SIGN' : terms.acceptanceMode },
@@ -63,7 +63,7 @@ export async function carryToRevisionInCommand(tools: CommandTools, fromVersionI
   })
   const from = await tx.quoteLine.findMany({ where: { versionId: fromVersionId }, select: { id: true, seq: true } })
   const to = new Map((await tx.quoteLine.findMany({ where: { versionId: toVersionId }, select: { id: true, seq: true } })).map((row) => [row.seq, row.id]))
-  const { kept, passed } = await deliveriesOf(tx, from.map((line) => line.id), businessDate(now))
+  const { kept, passed } = await deliveriesOf(tx, from.map((line) => line.id), await companyDay(tx, target.quote.companyId, now))
   const seqOf = new Map(from.map((line) => [line.id, line.seq]))
   const actorId = actorIdOf(tools)
   for (const delivery of kept) {
@@ -113,7 +113,7 @@ export async function carryToOrderInCommand(tools: CommandTools, orderId: string
   const terms = await tx.quoteVersion.findUniqueOrThrow({ where: { id: order.quoteVersionId }, select: { incoterm: true, incotermPlace: true, shipComplete: true } })
   if (terms.incoterm !== null || terms.shipComplete) await tx.salesOrder.update({ where: { id: order.id }, data: { incoterm: terms.incoterm, incotermPlace: terms.incotermPlace, shipComplete: terms.shipComplete }, select: { id: true } })
   // An order that waits for a yes takes its schedule when the yes confirms it (orderScheduleHandler).
-  const plan = SCHEDULE_STATES.has(order.status) ? await scheduleToCarry(tx, order.id, businessDate(now)) : null
+  const plan = SCHEDULE_STATES.has(order.status) ? await scheduleToCarry(tx, order.id, await companyDay(tx, order.companyId, now)) : null
   const written = plan ? await writeOrderSchedule(tools, order, plan) : 0
   if (terms.incoterm !== null || terms.shipComplete || written > 0 || (plan?.passed.length ?? 0) > 0 || plan === null) {
     tools.audit({
@@ -149,7 +149,7 @@ export async function carryScheduleAfterYes(caller: CommandCaller, orderId: stri
     await tx.$queryRaw`SELECT id FROM "SalesOrder" WHERE id = ${orderId}::uuid FOR UPDATE`
     const order = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, companyId: true, partyId: true, status: true, quoteVersionId: true } })
     // Checked again under the lock: a race that changed the order meanwhile writes nothing, and its audit row says so.
-    const plan = order.quoteVersionId !== null && SCHEDULE_STATES.has(order.status) ? await scheduleToCarry(tx, order.id, businessDate(now)) : null
+    const plan = order.quoteVersionId !== null && SCHEDULE_STATES.has(order.status) ? await scheduleToCarry(tx, order.id, await companyDay(tx, order.companyId, now)) : null
     const written = plan && !plan.had ? await writeOrderSchedule(tools, order, plan) : 0
     tools.audit({ action: 'orders.carrySchedule', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { quoteVersionId: order.quoteVersionId, deliveries: written, passed: plan && !plan.had ? plan.passed.map((row) => day(row.deliveryDate)) : [], ...(plan && !plan.had ? {} : { skipped: plan ? 'HAS_SCHEDULE' : order.status }) } })
     return { written }

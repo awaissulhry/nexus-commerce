@@ -3,7 +3,7 @@ import type { FastifyRequest } from 'fastify'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import type { AppointmentsQuery, BookBody, CancelBody, CloseBody, InviteBody, LedToBody, MoveBody } from '@nexus/factory-domain/sales/fittings/contracts'
 import { SALES_FITTINGS_MANAGE } from '@nexus/factory-domain/sales/fittings/permissions'
@@ -16,6 +16,7 @@ import { systemCallerOf } from '../../../platform/files/files'
 import { chainOf, officeOf, profileOf } from '../mtm/store'
 import { deliverAppointmentMail, queueAppointmentMail, riderTargetOf, type MailTarget, type QueuedMail } from './mail'
 import { APPOINTMENT_RECORD, appointmentNotFound, appointmentOf, appointmentRecord, appointmentRows, APPOINTMENT_SELECT, garmentOfAppointment, garmentRefusal, mayOn, sees, type AppointmentRow, type Reader } from './store'
+import { groupToday, onItsClock } from '../../../core/today'
 
 /**
  * Fitting and showroom appointments (B-W2b-360; SAL-054 "Fitting and showroom appointments"; design sales.mtm › Fittings "Book a
@@ -137,11 +138,13 @@ export async function listAppointments(caller: CommandCaller, query: Appointment
       if (!profile || !can(actor, SALES_MEASUREMENTS_VIEW, { partyId: profile.partyId })) throw new NotFoundError('Measurement profile not found.')
       profileIds = (await chainOf(db, profile)).map((revision) => revision.id)
     }
-    const from = query.from ? new Date(query.from) : businessDayStart(businessDate(now))
+    // From now's day on, as it began at the company of each appointment.
+    const from: Prisma.AppointmentWhereInput = query.from ? { startsAt: { gte: new Date(query.from) } } : onItsClock<Prisma.AppointmentWhereInput>(await groupToday(db, now), (day, zone) => ({ startsAt: { gte: businessDayStart(day, zone) } }))
     const where: Prisma.AppointmentWhereInput = {
       AND: [
         scopeWhere(actor, SALES_MEASUREMENTS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.AppointmentWhereInput,
-        { startsAt: { gte: from, ...(query.to ? { lt: new Date(query.to) } : {}) } },
+        from,
+        query.to ? { startsAt: { lt: new Date(query.to) } } : {},
         query.kind ? { kind: query.kind } : {},
         query.status ? { status: query.status } : {},
         query.partyId ? { partyId: query.partyId } : {},

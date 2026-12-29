@@ -1,5 +1,6 @@
 'use client'
 
+import { pageDayOf } from '../../../../lib/i18n/clock'
 import { FileText, MapPin, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { WHEN_NOT_READY, type WhenNotReady } from '@nexus/factory-domain/shipping-packages/rules'
@@ -197,7 +198,7 @@ export function PackageForm({ words, picked, draft, to, seesAddress, couriers, t
               <Textarea value={draft.word} maxLength={500} rows={2} onChange={(event) => onDraft({ ...draft, word: event.target.value })} />
             </Field>
             <Field label={t('form.day')}>
-              <DateField value={draft.wantedOn ?? ''} min={new Date().toISOString().slice(0, 10)} placeholder={t('form.dayAny')} ariaLabel={t('form.day')} onChange={(value) => onDraft({ ...draft, wantedOn: value === '' ? null : value })} />
+              <DateField value={draft.wantedOn ?? ''} min={pageDayOf(new Date())} placeholder={t('form.dayAny')} ariaLabel={t('form.day')} onChange={(value) => onDraft({ ...draft, wantedOn: value === '' ? null : value })} />
             </Field>
           </>
         ) : (

@@ -9,14 +9,14 @@ export type MeasureMailLocale = 'it' | 'en'
 
 export const MEASURE_MAIL_TEMPLATE = 'sales.measure_link'
 
-// B-W2b-F35: the last day the link still works, in Rome (an expiry at Rome midnight ends the day before), not a UTC day.
-const day = (date: Date, locale: MeasureMailLocale): string => {
-  const iso = businessDate(new Date(date.getTime() - 1))
+// B-W2b-F35: the last day the link still works at the company that sends it (an expiry at its midnight ends the day before), not a UTC day.
+const day = (date: Date, timeZone: string, locale: MeasureMailLocale): string => {
+  const iso = businessDate(new Date(date.getTime() - 1), timeZone)
   return locale === 'it' ? iso.split('-').reverse().join('/') : iso
 }
 
-export function measureMail(locale: MeasureMailLocale, input: { readonly companyName: string; readonly riderName: string; readonly garment: string; readonly expiresAt: Date; readonly photos: boolean }, url: string) {
-  const until = day(input.expiresAt, locale)
+export function measureMail(locale: MeasureMailLocale, input: { readonly companyName: string; /** The clock of that company. */ readonly timeZone: string; readonly riderName: string; readonly garment: string; readonly expiresAt: Date; readonly photos: boolean }, url: string) {
+  const until = day(input.expiresAt, input.timeZone, locale)
   if (locale === 'it') {
     return {
       subject: `Le misure per ${input.garment} — ${input.companyName}`,

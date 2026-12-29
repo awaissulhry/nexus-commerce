@@ -1,3 +1,4 @@
+import { pageTimeZone } from '../../../lib/i18n/clock'
 import type { ApprovalDecision, ApprovalKind } from '@nexus/factory-domain/approvals-out/kinds'
 import { dueStateOf } from '@nexus/factory-domain/portal/tasks/rules'
 import type { ActionDueState } from '@nexus/ui/patterns/ActionList/index'
@@ -100,7 +101,7 @@ export function tasksByApproval(tasks: readonly TaskLink[]): Map<string, TaskLin
 function dueOf(at: string | null, now: number, task: TaskLink | null): WaitingRow['due'] {
   if (!at) return null
   if (task?.due && task.due.at === at && task.due.state !== 'none') return { at, state: task.due.state }
-  return { at, state: DUE_STATE[dueStateOf(new Date(at), new Date(now))] }
+  return { at, state: DUE_STATE[dueStateOf(new Date(at), new Date(now), pageTimeZone())] }
 }
 
 export interface WaitingInput {

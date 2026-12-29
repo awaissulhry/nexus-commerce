@@ -10,6 +10,7 @@ import type { CommandCaller } from '../../../../core/command'
 import { asksOf, choiceOf, filterWhere } from '../../../../platform/list-filters/where' // N33
 import { readLeadOrders } from '../../facts/sources/lead-times'
 import { asOf, companiesFor, drillActor, groupBy, limited, namesOf, refOf, spanOf } from './access'
+import { placeToday } from '../../viewer'
 
 /**
  * GET /insights/kpis/drills/lead-times (B-W2b-429; ANA-014; KPIs sales.quote_to_order_days, delivery.order_to_ship_days,
@@ -42,7 +43,7 @@ export async function leadDrill(caller: CommandCaller, query: LeadDrillQuery) {
   const kind = query.kind ?? 'ORDER_TO_SHIP'
   const kpiKey = KPI_OF_LEAD[kind]
   const actor = drillActor(caller, [kpiKey])
-  const span = spanOf(kpiKey, query)
+  const span = spanOf(kpiKey, query, await placeToday(caller, query))
   const asks = asksOf(actor, LEAD_RECORD_FILTERS, query.f)
   const families = choiceOf(asks, 'family')
   return caller.withClient(async (db) => {

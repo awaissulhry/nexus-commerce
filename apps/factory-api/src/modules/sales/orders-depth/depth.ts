@@ -1,7 +1,7 @@
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { CONFIRMATION_KIND } from '@nexus/factory-domain/sales/orders-depth/confirmation'
 import { PRIORITY_WORDS, type SalesOrderPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -14,6 +14,7 @@ import { officeContextOf } from '../orders/access'
 import { officeOrder } from '../orders/moves'
 import type { Reader } from '../orders/store'
 import { creditHoldOf } from '../credit/check' // B-OO-003: it lives beside the credit check now
+import { groupToday, type GroupToday } from '../../../core/today'
 
 /**
  * What W2b adds to an order's record and to the list's rows (B-W2b-303; design sales.orders "Priority (W2b)", "Season (W2b)"
@@ -31,10 +32,10 @@ const MAX_IDS = 200
 const COLUMNS = { id: true, number: true, status: true, priority: true, priorityLevel: true, urgentReason: true, seasonId: true, quoteVersionId: true, confirmationSentAt: true, confirmationVersion: true } as const satisfies Prisma.SalesOrderSelect
 type Row = Prisma.SalesOrderGetPayload<{ select: typeof COLUMNS }>
 
-async function seasonsOf(db: Reader, ids: readonly string[], today: BusinessDate) {
+async function seasonsOf(db: Reader, ids: readonly string[], today: GroupToday) {
   if (ids.length === 0) return new Map<string, { id: string; code: string; name: string; status: SeasonStatus; notice: { en: string; it: string } | null }>()
-  const rows = await db.season.findMany({ where: { id: { in: [...ids] } }, select: { id: true, code: true, name: true, status: true, endsOn: true, orderBookClosesOn: true } })
-  return new Map(rows.map((row) => [row.id, { id: row.id, code: row.code, name: row.name, status: row.status as SeasonStatus, notice: seasonNotice({ code: row.code, status: row.status as SeasonStatus, endsOn: dayOf(row.endsOn), orderBookClosesOn: row.orderBookClosesOn ? dayOf(row.orderBookClosesOn) : null }, today) }]))
+  const rows = await db.season.findMany({ where: { id: { in: [...ids] } }, select: { id: true, companyId: true, code: true, name: true, status: true, endsOn: true, orderBookClosesOn: true } })
+  return new Map(rows.map((row) => [row.id, { id: row.id, code: row.code, name: row.name, status: row.status as SeasonStatus, notice: seasonNotice({ code: row.code, status: row.status as SeasonStatus, endsOn: dayOf(row.endsOn), orderBookClosesOn: row.orderBookClosesOn ? dayOf(row.orderBookClosesOn) : null }, today.of(row.companyId)) }]))
 }
 
 function priorityView(row: Row) {
@@ -46,8 +47,8 @@ function priorityView(row: Row) {
 export async function orderDepth(caller: CommandCaller, orderId: string) {
   const order = await officeOrder(caller, orderId)
   const context = officeContextOf(caller)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (db) => {
+    const today = await groupToday(db, serverClock.now())
     const row = await db.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: COLUMNS })
     const seasons = await seasonsOf(db, row.seasonId ? [row.seasonId] : [], today)
     const pending = await db.approvalTask.findFirst({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: row.id, status: 'PENDING' }, select: { id: true } })
@@ -74,8 +75,8 @@ export async function ordersDepth(caller: CommandCaller, query: { readonly order
   const context = officeContextOf(caller)
   const ids = [...new Set(query.orderIds.split(',').map((id) => id.trim()).filter((id) => id !== ''))]
   if (ids.length === 0 || ids.length > MAX_IDS || ids.some((id) => !isUuid(id))) throw new ValidationError(`1 to ${MAX_IDS} order ids, separated by commas.`, [{ path: 'query/orderIds', message: `1 to ${MAX_IDS} order ids.` }])
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (db) => {
+    const today = await groupToday(db, serverClock.now())
     const rows = await db.salesOrder.findMany({ where: { AND: [{ id: { in: ids } }, scopeWhere(actorOf(context), ORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput] }, select: COLUMNS, orderBy: [{ number: 'asc' }, { id: 'asc' }] })
     const seasons = await seasonsOf(db, [...new Set(rows.flatMap((row) => (row.seasonId ? [row.seasonId] : [])))], today)
     const pending = new Set((await db.approvalTask.findMany({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: { in: rows.map((row) => row.id) }, status: 'PENDING' }, select: { recordId: true } })).map((row) => row.recordId))

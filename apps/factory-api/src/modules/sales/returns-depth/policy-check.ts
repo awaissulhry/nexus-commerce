@@ -24,6 +24,7 @@ import { lockReturn, touchReturn } from '../returns/rma'
 import { asDay, dayOf, dayOrNull, readLines, soldFactsOf, lineKeyOf, type Reader, type RmaRow } from '../returns/store'
 import { SYSTEM_SIGHT } from '../service/store'
 import { livePolicyOf, policyUse, policyView, type PolicyRow, type PolicyView } from './store'
+import { companyDay, companyZone } from '../../../core/zones'
 
 /**
  * The policy check (B-W2b-341; SAL-338 "Return policy check", SAL-337 "Return deadline on the RMA"; design returns.new
@@ -89,7 +90,7 @@ async function standardOf(db: Reader, orderLineIds: readonly string[]): Promise<
  * and the withdrawal. `from` is the day the deadline counts from.
  */
 export async function checkPolicy(db: Reader, input: { readonly companyId: string; readonly partyId: string; readonly channel?: PolicyChannel | null | undefined; readonly withdrawal: boolean; readonly lines: readonly CheckLine[]; readonly from: BusinessDate; readonly now: Date }): Promise<PolicyCheck> {
-  const today = businessDate(input.now)
+  const today = await companyDay(db, input.companyId, input.now)
   const party = await db.party.findUnique({ where: { id: input.partyId }, select: { kind: true } })
   if (!party) throw new NotFoundError('Customer not found.')
   const channel = input.channel ?? channelOfParty(party.kind)
@@ -147,8 +148,8 @@ export async function previewPolicy(caller: CommandCaller, body: CheckBody) {
   const context = officeOf(caller)
   if (!isUuid(body.companyId) || !isUuid(body.partyId) || !mayOn(context, SALES_RETURNS_MANAGE, { companyId: body.companyId, partyId: body.partyId })) throw new NotFoundError('Customer not found.')
   const now = serverClock.now()
-  const check = await caller.withClient((client) =>
-    checkPolicy(client, { companyId: body.companyId, partyId: body.partyId, channel: body.channel, withdrawal: body.withdrawal ?? false, lines: body.lines.map((line) => ({ invoiceLineId: line.invoiceLineId ?? null, salesOrderLineId: line.salesOrderLineId ?? null, size: blank(line.size), seq: null })), from: businessDate(now), now }),
+  const check = await caller.withClient(async (client) =>
+    checkPolicy(client, { companyId: body.companyId, partyId: body.partyId, channel: body.channel, withdrawal: body.withdrawal ?? false, lines: body.lines.map((line) => ({ invoiceLineId: line.invoiceLineId ?? null, salesOrderLineId: line.salesOrderLineId ?? null, size: blank(line.size), seq: null })), from: await companyDay(client, body.companyId, now), now }),
   )
   return { check: { ...check, ok: check.problems.length === 0 } }
 }
@@ -166,9 +167,10 @@ export interface ApplyBody {
 /** Inside a command: the RMA (locked, AUTHORISED) checked and bound to its live policy. */
 export async function applyPolicyInCommand(tools: CommandTools, rma: RmaRow, body: Omit<ApplyBody, 'version'>): Promise<{ check: PolicyCheck; policy: PolicyRow }> {
   const { tx, now } = tools
-  const today = businessDate(now)
+  const zone = await companyZone(tx, rma.companyId)
+  const today = businessDate(now, zone)
   const lines = await readLines(tx, rma.id)
-  const authorisedOn = rma.authorisedAt ? businessDate(rma.authorisedAt) : today
+  const authorisedOn = rma.authorisedAt ? businessDate(rma.authorisedAt, zone) : today
   const check = await checkPolicy(tx, {
     companyId: rma.companyId,
     partyId: rma.partyId,

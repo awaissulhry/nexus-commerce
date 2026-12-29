@@ -32,14 +32,14 @@ export const workOrderHeld: Source = async ({ caller, viewer }) => {
     for (const row of mine.slice(0, CHECK_LIMIT)) {
       const basics = await readBasics(db, row)
       // B-W2a-46: W1's material check here (the plan's readiness nets the whole site: too slow for every Today read).
-      const checklist = checklistOf(await readReleaseFacts(db, basics, viewer.today, undefined, 'never'), null)
+      const checklist = checklistOf(await readReleaseFacts(db, basics, viewer.now, undefined, 'never'), null)
       if (checklist.releasable) continue
       const blocked = checklist.checks.filter((check) => check.state === 'BLOCKED').map((check) => check.code)
       const dueDate = dayOrNull(row.dueDate)
       candidates.push({
         kind: 'WORK_ORDER_HELD',
         state: 'HELD',
-        severity: heldWorkOrderSeverity(dueDate, viewer.today),
+        severity: heldWorkOrderSeverity(dueDate, viewer.sites.of(row.siteId)),
         record: { type: 'WorkOrder', id: row.id, label: row.number },
         scope: { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId }, // B-PR-07: its customer
         ...workOrderHeldWords({ number: row.number, style: basics.style.code, checks: blocked, orders: basics.orders.map((order) => order.number) }),

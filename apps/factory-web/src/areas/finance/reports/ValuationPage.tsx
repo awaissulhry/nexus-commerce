@@ -6,7 +6,7 @@ import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { downloadText, useLive } from '../_shared/hooks'
 import { getLayers, getValuation, type Layers, type Valuation } from './api'
-import { addressOf, layerKeyOf, liveTouches, readProblem, reportsCanOf, reportsHref, romeToday, rowId, valuationCsv, type ValuationAddress } from './model'
+import { addressOf, layerKeyOf, liveTouches, readProblem, reportsCanOf, reportsHref, companyToday, rowId, valuationCsv, type ValuationAddress } from './model'
 import { ValuationView, type HowValuedState, type ValuationActions, type ValuationModel } from './view/ValuationView'
 
 /** The "Still loading…" note after about a second (design: GridSheetNote slow). */
@@ -108,6 +108,6 @@ export function ValuationPage() {
     },
   }
 
-  const model: ValuationModel = { prefix, can, today: romeToday(), address, valuation, readAt, now, live, updates, howValued }
+  const model: ValuationModel = { prefix, can, today: companyToday(), address, valuation, readAt, now, live, updates, howValued }
   return <ValuationView model={model} actions={actions} />
 }

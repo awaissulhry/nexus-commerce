@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, businessDayRange, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, businessDayRange, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { PpvAnswer, PpvQuery, PpvRowView } from '@nexus/factory-domain/costing/ppv/contracts'
 import { ppvWords, type PpvAt } from '@nexus/factory-domain/costing/ppv/rules'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
@@ -14,6 +14,8 @@ import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/wh
 import { contextOf } from '../../product/materials/store'
 import { unique, type Reader } from '../actual/store'
 import { waitsOf } from './settings'
+import { companyZones } from '../../../core/zones'
+import { groupToday, onItsClock } from '../../../core/today'
 
 /**
  * The purchase price variances (B-W2b-407; FIN-031; design finance.costing "Purchase price variance": material, supplier,
@@ -58,6 +60,7 @@ export async function ppvViews(db: Reader, rows: readonly VarianceRow[]): Promis
   const reversals = new Map(
     (await db.purchasePriceVariance.findMany({ where: { reversalOfId: { in: rows.map((row) => row.id) } }, select: { id: true, reversalOfId: true, postedAt: true, reason: true } })).map((row) => [row.reversalOfId!, row]),
   )
+  const zoneOf = await companyZones(db)
   return rows.map((row) => {
     const receiptLine = row.receiptLineId ? receiptLines.get(row.receiptLineId) : undefined
     const invoiceLine = row.supplierInvoiceLineId ? invoiceLines.get(row.supplierInvoiceLineId) : undefined
@@ -77,7 +80,7 @@ export async function ppvViews(db: Reader, rows: readonly VarianceRow[]): Promis
       item: { id: row.itemId, code: item?.code ?? '', name: item?.name ?? '', baseUom: (item?.baseUom ?? 'PCS') as Uom },
       source,
       postedAt: toUtcIso(row.postedAt),
-      day: businessDate(row.postedAt),
+      day: businessDate(row.postedAt, zoneOf(row.companyId)),
       quantity,
       standardUnitCost: asMoney('cost', standardUnitCost),
       paidUnitCost: asMoney('cost', paidUnitCost),
@@ -103,14 +106,15 @@ export async function ppvList(caller: CommandCaller, query: PpvQuery): Promise<P
   return caller.withClient(async (db) => {
     const receiptLineIds = query.receiptId ? (await db.goodsReceiptLine.findMany({ where: { receiptId: query.receiptId }, select: { id: true } })).map((row) => row.id) : null
     const invoiceLineIds = query.supplierInvoiceId ? (await db.supplierInvoiceLine.findMany({ where: { invoiceId: query.supplierInvoiceId }, select: { id: true } })).map((row) => row.id) : null
+    const today = await groupToday(db, serverClock.now())
     const base: Prisma.PurchasePriceVarianceWhereInput[] = [
       ppvWall(actor),
       query.companyId ? { companyId: query.companyId } : {},
       query.partyId ? { partyId: query.partyId } : {},
       query.itemId ? { itemId: query.itemId } : {},
       query.at ? { at: query.at as PpvAt } : {},
-      query.from ? { postedAt: { gte: businessDayStart(query.from) } } : {},
-      query.to ? { postedAt: { lt: businessDayRange(query.to).end } } : {},
+      query.from ? onItsClock<Prisma.PurchasePriceVarianceWhereInput>(today, (_day, zone) => ({ postedAt: { gte: businessDayStart(query.from!, zone) } })) : {},
+      query.to ? onItsClock<Prisma.PurchasePriceVarianceWhereInput>(today, (_day, zone) => ({ postedAt: { lt: businessDayRange(query.to!, zone).end } })) : {},
       receiptLineIds ? { receiptLineId: { in: receiptLineIds } } : {},
       invoiceLineIds ? { supplierInvoiceLineId: { in: invoiceLineIds } } : {},
       // N33: the filter bar.
@@ -118,7 +122,7 @@ export async function ppvList(caller: CommandCaller, query: PpvQuery): Promise<P
         supplier: ({ values }) => ({ partyId: { in: [...values] } }),
         material: ({ values }) => ({ itemId: { in: [...values] } }),
         document: ({ values }) => ({ at: { in: values as PpvAt[] } }),
-        date: (ask) => dayWhere<Prisma.PurchasePriceVarianceWhereInput>(ask, { today: businessDate(serverClock.now()), zone: BUSINESS_TIME_ZONE, column: (postedAt) => (postedAt ? { postedAt } : { id: { in: [] } }) }),
+        date: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.PurchasePriceVarianceWhereInput>(ask, { today: day, zone, column: (postedAt) => (postedAt ? { postedAt } : { id: { in: [] } }) })),
       }),
     ]
     const rows = await db.purchasePriceVariance.findMany({ where: { AND: [...base, query.cursor ? { id: { lt: query.cursor } } : {}] }, select: VARIANCE_COLUMNS, orderBy: { id: 'desc' }, take: limit + 1 })

@@ -1,8 +1,8 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { DayRate } from '@nexus/factory-domain/money/currency/rates'
 import type { CommandTx } from '../../../core/command'
 import type { FactoryClient } from '@nexus/factory-db'
 import { dayRate, noRateWords } from '../../../platform/currency/service'
+import { companyDay } from '../../../core/zones'
 
 /**
  * B-W2b-389 (CY1:03; FIN-026): a subcontract order in another currency than its work order's cost posts its fee and its
@@ -13,8 +13,8 @@ import { dayRate, noRateWords } from '../../../platform/currency/service'
  */
 export type OrderRate = { readonly rate: DayRate; readonly words: null } | { readonly rate: null; readonly words: string }
 
-export async function orderRateOf(db: FactoryClient | CommandTx, order: { readonly currency: string; readonly issuedAt: Date | null; readonly orderDate: Date }, workOrderCurrency: string): Promise<OrderRate> {
-  const day = order.issuedAt ? businessDate(order.issuedAt) : order.orderDate.toISOString().slice(0, 10)
+export async function orderRateOf(db: FactoryClient | CommandTx, order: { readonly companyId: string; readonly currency: string; readonly issuedAt: Date | null; readonly orderDate: Date }, workOrderCurrency: string): Promise<OrderRate> {
+  const day = order.issuedAt ? await companyDay(db, order.companyId, order.issuedAt) : order.orderDate.toISOString().slice(0, 10)
   const rate = await dayRate(db, workOrderCurrency, order.currency, day)
   return rate ? { rate, words: null } : { rate: null, words: noRateWords(workOrderCurrency, order.currency, day) }
 }

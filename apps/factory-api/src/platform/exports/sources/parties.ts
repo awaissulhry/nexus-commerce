@@ -1,16 +1,16 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { ListPartiesQuery } from '@nexus/factory-domain/parties/contracts'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { PARTY_KINDS, type PartyRole } from '@nexus/factory-domain/parties/rules'
 import { PARTY_TAX_MODES } from '@nexus/factory-domain/parties/tax'
 import { listParties } from '../../../modules/parties/parties'
 import { documentCountsOf } from '../../../modules/purchasing/qualification/vault' // N33
-import { barTerm, defineExportSource, type ExportColumn } from '../source'
+import { barTerm, defineExportSource, type ExportColumn, dayOfRow, type FileClock, screenCompany } from '../source'
 import { SUPPLIER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing' // N33
 import { CUSTOMER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
 // B-CL-007 (customers list): the band's door holds in the file — the work term, and the sales module's work reader registered in
 // this process too (the worker runs the files; as sales-orders.ts loads customer-urgency through the orders module).
 import { PARTY_WORK_GROUPS, type PartyWorkGroup } from '@nexus/factory-domain/parties/contracts'
+import { dayToSay, groupToday } from '../../../core/today'
 import '../../../modules/sales/orders/customer-work'
 
 /**
@@ -84,9 +84,9 @@ function displayName(code: string, type: 'region' | 'language', lang: 'it' | 'en
 }
 
 /** The VIES standing in words, with the day it was checked ("Valid 2026-10-12"). */
-function viesWords(row: Row, words: (code: string) => string): string {
+function viesWords(row: Row, words: (code: string) => string, clock: FileClock | undefined): string {
   const { state, checkedAt } = row.vies
-  if (checkedAt && state !== 'UNCHECKED' && state !== 'NOT_APPLICABLE') return words(`vies.stateOn.${state}`).replace('{date}', businessDate(new Date(checkedAt)))
+  if (checkedAt && state !== 'UNCHECKED' && state !== 'NOT_APPLICABLE') return words(`vies.stateOn.${state}`).replace('{date}', dayOfRow(clock, checkedAt, row))
   return words(`vies.state.${state}`)
 }
 
@@ -199,7 +199,7 @@ const DOCUMENT_COUNTS = ['valid', 'expiring', 'expired', 'missing'] as const
 async function readSuppliers(caller: Parameters<typeof listParties>[0], query: Query, cursor: string | null, limit: number) {
   const { rows, next } = await readParties(caller, query, cursor, limit)
   const ids = rows.map((row) => row.id)
-  const counts = await caller.withClient(async (client) => documentCountsOf(client, await client.party.findMany({ where: { id: { in: ids } }, select: { id: true, supplierKinds: true } }), businessDate(new Date())))
+  const counts = await caller.withClient(async (client) => documentCountsOf(client, await client.party.findMany({ where: { id: { in: ids } }, select: { id: true, supplierKinds: true } }), dayToSay(await groupToday(client, new Date()), screenCompany(caller))))
   return { rows: rows.map((row): SupplierRow => ({ ...row, documents: counts.get(row.id) ?? null })), next }
 }
 
@@ -222,7 +222,7 @@ export const customers = defineExportSource<Query, Row>({
   columns: {
     ...sharedColumns('customers'),
     taxMode: { value: (row, words) => (row.taxMode ? words(`taxMode.${row.taxMode}`) : words('noIdentity')) },
-    vies: { value: (row, words) => viesWords(row, words) },
+    vies: { value: (row, words, clock) => viesWords(row, words, clock) },
     sdi: { value: (row, words) => sdiWords(row, words) },
   },
   reimport,
@@ -237,7 +237,7 @@ export const suppliers = defineExportSource<Query, SupplierRow>({
   count: countParties,
   columns: {
     ...sharedColumns('suppliers'),
-    vat: { value: (row, words) => (row.vies.state !== 'NOT_APPLICABLE' ? `${row.vatNumber ?? row.fiscalCode ?? '—'} · ${viesWords(row, words)}` : (row.vatNumber ?? row.fiscalCode)) },
+    vat: { value: (row, words, clock) => (row.vies.state !== 'NOT_APPLICABLE' ? `${row.vatNumber ?? row.fiscalCode ?? '—'} · ${viesWords(row, words, clock)}` : (row.vatNumber ?? row.fiscalCode)) },
     documents: { value: (row, words) => documentsWords(row.documents, words) }, // N33
   },
   reimport,

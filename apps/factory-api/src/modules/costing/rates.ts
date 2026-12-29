@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { ArchiveRateBody, CostingSettingsView, CreateRateBody, LabourRateView, ListRatesQuery, SaveSettingsBody, SettingsListView, SettingsQuery, UpdateRateBody } from '@nexus/factory-domain/costing/contracts'
 import { pickOverhead, pickRate } from '@nexus/factory-domain/costing/inputs'
 import { COSTING_RATES_MANAGE, COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
@@ -15,6 +15,7 @@ import { actorOf, type RequestContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { contextOf, mayWrite } from '../product/materials/store'
 import { companyOrTenant, dayOf, ownOverheadRows, RATE_COLUMNS, rateOf, SETTINGS_COLUMNS, type RateRow, type SettingsRow } from './inputs'
+import { dayToSay, groupToday, ownDay } from '../../core/today'
 
 /**
  * The labour rates and the costing settings (B-W1-16; features FIN-004, FIN-005; the Cost tab's "Costing parameters"):
@@ -31,7 +32,6 @@ const invalid = (issues: readonly Issue[], what = 'labour rate'): ValidationErro
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 const RATE_SCOPE = { company: { field: 'companyId', nullable: true } } as const
 const text = (value: { toString(): string }): string => decimalText(value.toString())
-const today = (): string => businessDate(serverClock.now())
 /** The caller's tenant (every route here is the office's; the manifest refuses the others). */
 const tenantOf = (context: RequestContext): string => {
   if (!('tenantId' in context)) throw new ForbiddenError()
@@ -90,8 +90,9 @@ const kindOrder = (kind: RateRow['workCentreKind']): number => WORK_CENTRE_KINDS
 export async function listRates(caller: CommandCaller, query: ListRatesQuery): Promise<{ rates: LabourRateView[] }> {
   const context = contextOf(caller)
   if (query.companyId !== undefined) await assertCompany(caller, query.companyId)
-  const on = today()
   return caller.withClient(async (client) => {
+    const days = await groupToday(client, serverClock.now())
+    const onOf = (companyId: string | null): string => dayToSay(days, companyId ?? query.companyId)
     const scope = query.companyId === undefined ? (scopeWhere(actorOf(context), COSTING_VIEW, RATE_SCOPE) as Prisma.LabourRateWhereInput) : companyOrTenant(query.companyId)
     const rows = await client.labourRate.findMany({ where: { AND: [scope, query.kind ? { workCentreKind: query.kind } : {}] }, select: RATE_COLUMNS })
     const shown = rows.filter((row) => query.status === 'ALL' || row.status === query.status)
@@ -102,7 +103,7 @@ export async function listRates(caller: CommandCaller, query: ListRatesQuery): P
         (a.companyId ?? '').localeCompare(b.companyId ?? '') ||
         b.validFrom.getTime() - a.validFrom.getTime(),
     )
-    return { rates: shown.map((row) => rateView(row, rows.filter((peer) => peer.companyId === null || peer.companyId === row.companyId), on)) }
+    return { rates: shown.map((row) => rateView(row, rows.filter((peer) => peer.companyId === null || peer.companyId === row.companyId), onOf(row.companyId))) }
   })
 }
 
@@ -143,7 +144,7 @@ export async function createRate(caller: CommandCaller, body: CreateRateBody, id
 
   const { result } = await command(caller, { name: 'costing.createRate', idempotencyKey, input: body }, async (tools) => {
     const id = await createRateInCommand(tools, { companyId, workCentreKind: body.workCentreKind, ...rate, note, departmentId: body.departmentId ?? null })
-    return rateViewIn(tools.tx, id, businessDate(tools.now))
+    return rateViewIn(tools.tx, id, await ownDay(tools.tx, companyId, tools.now))
   }).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw taken(body.workCentreKind, rate.validFrom)
     throw error
@@ -242,7 +243,7 @@ export async function updateRate(caller: CommandCaller, rateId: string, body: Up
       const audited = (values: Record<RateField, string | null>) => Object.fromEntries(changed.map((field) => [field, field === 'costPerMinute' ? markMoney('cost', values[field]) : values[field]]))
       tools.audit({ recordType: 'LabourRate', recordId: rateId, companyId: row.companyId, before: audited(current), after: audited(next) })
       if (changed.length > 0) tools.emit({ type: 'labour_rate.updated', subject: rateId, companyId: row.companyId, payload: { rateId, workCentreKind: row.workCentreKind, fields: [...changed] } })
-      return rateViewIn(tx, rateId, businessDate(now))
+      return rateViewIn(tx, rateId, await ownDay(tx, row.companyId, now))
     },
   ).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw taken(seen.workCentreKind, body.validFrom ?? dayOf(seen.validFrom))
@@ -262,7 +263,7 @@ export async function archiveRate(caller: CommandCaller, rateId: string, body: A
     async (tools) => {
       tools.audit({ recordType: 'LabourRate', recordId: rateId, companyId: seen.companyId, before: { status: tools.record!.from }, after: { status: 'ARCHIVED' }, ...(body.reason ? { reason: body.reason } : {}) })
       tools.emit({ type: 'labour_rate.status_changed', subject: rateId, companyId: seen.companyId, payload: { rateId, workCentreKind: seen.workCentreKind, status: 'ARCHIVED' } })
-      return rateViewIn(tools.tx, rateId, businessDate(tools.now))
+      return rateViewIn(tools.tx, rateId, await ownDay(tools.tx, seen.companyId, tools.now))
     },
   )
   return result

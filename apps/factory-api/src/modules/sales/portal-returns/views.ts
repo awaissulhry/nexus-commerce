@@ -312,7 +312,7 @@ export async function complaintRecord(db: Reader, place: Place, row: CaseComplai
   let investigation = null
   if (options.readsComplaints) {
     const capa = (await capasOf(db, [row.id])).get(row.id) ?? null
-    const reached = capa ? await stagesReachedOf(db, capa) : new Map<string, BusinessDate>()
+    const reached = capa ? await stagesReachedOf(db, capa, place.companyId) : new Map<string, BusinessDate>()
     investigation = {
       capa: capa ? { type: capa.type, stepReached: stageReachedWords(capa.type as CapaType, capa.status as CapaStatus) } : null,
       steps: capa ? disciplinesOf(capa.type as CapaType, capa.status as CapaStatus, reached) : null,

@@ -22,7 +22,7 @@ import { lockReservations } from '../../inventory/reservations/store'
 import { officeContextOf } from './access'
 import { lockOrderLines, readWorkOrder, type Header } from './store'
 import { workOrderView } from './views'
-import { actorIdOf, changedEvent, officeWorkOrder, onWorkOrder, todayOfCommand } from './work-orders'
+import { actorIdOf, changedEvent, officeWorkOrder, onWorkOrder } from './work-orders'
 
 /**
  * B-SA-040 (sales page plan, lead pick R1; review 17-review P6-1, C-16): production's command "Lower to the order" —
@@ -148,7 +148,7 @@ export async function lowerToOrder(caller: CommandCaller, workOrderId: string, b
   const reason = body.reason?.trim() ? body.reason.trim() : DEFAULT_REASON
   return onWorkOrder(caller, workOrder, { name: 'workorders.lowerToOrder', idempotencyKey, input: { workOrderId, ...body }, version: body.version }, async (tools) => {
     const lowered = await lowerToOrderInCommand(tools, context, workOrder.id, body.cells, reason)
-    return { workOrder: await workOrderView(tools.tx, (await readWorkOrder(tools.tx, workOrder.id))!, todayOfCommand(tools)), lowered }
+    return { workOrder: await workOrderView(tools.tx, (await readWorkOrder(tools.tx, workOrder.id))!, tools.now), lowered }
   })
 }
 

@@ -1,6 +1,7 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { customerNumberOf, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The last order of a customer with a product, and its lines of that product: what "Order again" copies with one press. Its OWN orders only
@@ -31,9 +32,10 @@ export async function lastOrdersOf(db: FactoryClient, input: { readonly companyI
     select: { id: true, styleId: true, orderId: true, quantity: true },
     orderBy: [{ orderId: 'asc' }, { seq: 'asc' }],
   })
+  const zone = await companyZone(db, input.companyId)
   for (const row of newest) {
     const own = lines.filter((line) => line.orderId === row.orderId && line.styleId === row.styleId)
-    out.set(row.styleId, { orderId: row.orderId, lineIds: own.map((line) => line.id), yourNumber: customerNumberOf('ORDER', row.order.customerSeq), day: businessDate(row.order.createdAt), pieces: own.reduce((sum, line) => sum + line.quantity, 0) })
+    out.set(row.styleId, { orderId: row.orderId, lineIds: own.map((line) => line.id), yourNumber: customerNumberOf('ORDER', row.order.customerSeq), day: businessDate(row.order.createdAt, zone), pieces: own.reduce((sum, line) => sum + line.quantity, 0) })
   }
   return out
 }

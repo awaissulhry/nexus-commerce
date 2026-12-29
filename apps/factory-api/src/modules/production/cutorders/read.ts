@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time' // N33
+import type { BusinessDate } from '@nexus/factory-domain/core/time' // N33
 import { isLengthUom } from '@nexus/factory-domain/inventory/rolls/rolls'
 import { PRODUCTION_CUTTING_VIEW } from '@nexus/factory-domain/production/cutting/permissions'
 import { PRODUCTION_CUTORDERS_MANAGE } from '@nexus/factory-domain/production/cutorders/permissions'
@@ -17,6 +17,7 @@ import { allPartsWhere, workOrderWhere } from '../work-orders/scope' // B-PR-04b
 import { CUT_ORDER_COLUMNS, garmentsElsewhere, readCutOrder, readLayRolls, readLays, readLines, readPlyRuns, readTickets, type CutOrderRow, type Reader } from './store'
 import { recordView, summaryView } from './views'
 import { customerFacts } from '../work-orders/customers' // F-PR-02
+import { onItsClock, sitesToday } from '../../../core/today'
 
 /**
  * Reading cut orders (B-W2b-112; design production.cutting "Cut orders", pop "New cut order", the Cut record): the list of the
@@ -70,7 +71,7 @@ const movedIn = (days: { gte?: Date; lte?: Date; lt?: Date } | null): Prisma.Cut
   days === null ? { id: { in: [] } } : { OR: [{ cutAt: days }, { cutAt: null, releasedAt: days }, { cutAt: null, releasedAt: null, createdAt: days }] }
 
 /** The filter bar's where for the cut orders, beside their wall; the state apart (the tiles count each state). */
-function barWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate): Prisma.CutOrderWhereInput {
+function barWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate, zone: string): Prisma.CutOrderWhereInput {
   return filterWhere<typeof CUTTING_FILTERS, Prisma.CutOrderWhereInput>(CUTTING_FILTERS, asks, {
     customer: ({ values }) => ({ lines: { some: { workOrderSize: { is: { workOrder: { is: { partyId: { in: [...values] } } } } } } } }),
     state: null,
@@ -79,7 +80,7 @@ function barWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate): Prisma.C
     // The list names no lot on a cut order (its rolls are on its record): a lot asks for the work orders' cuts alone.
     lot: () => ({ id: { in: [] } }),
     due: (ask) => dayWhere<Prisma.CutOrderWhereInput>(ask, { today, column: (dueDate) => ({ dueDate }), open: { status: { in: [...OPEN_CUT_ORDER_STATUSES] } } }),
-    date: (ask) => dayWhere<Prisma.CutOrderWhereInput>(ask, { today, column: movedIn, zone: BUSINESS_TIME_ZONE }),
+    date: (ask) => dayWhere<Prisma.CutOrderWhereInput>(ask, { today, column: movedIn, zone }),
   })
 }
 // ── end N33 ──
@@ -91,10 +92,11 @@ export async function listCutOrders(caller: CommandCaller, query: ListQuery) {
   // only for people of every customer); the tiles count the same.
   const asks = asksOf(actorOf(context), CUTTING_FILTERS, query.f) // N33
   const states = choiceOf(asks, 'state') as readonly CuttingState[] | undefined
+  const days = await caller.withClient((db) => sitesToday(db, serverClock.now()))
   const scope: Prisma.CutOrderWhereInput = {
     AND: [
       cutOrdersOf(actorOf(context)),
-      barWhere(asks, businessDate(serverClock.now())), // N33: the tiles too
+      onItsClock(days, (day, zone) => barWhere(asks, day, zone)), // N33: the tiles too
       query.partyId ? { lines: { some: { workOrderSize: { is: { workOrder: { is: { partyId: query.partyId } } } } } } } : {},
       // owr-s5-gh-office-p2 (glitch hunt S5-27): exactly this work order's cut orders (a number search found later numbers too).
       query.workOrderId ? { lines: { some: { workOrderId: query.workOrderId } } } : {},

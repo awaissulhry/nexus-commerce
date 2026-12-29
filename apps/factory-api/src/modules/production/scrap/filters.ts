@@ -1,6 +1,6 @@
+import { businessDayStart } from '@nexus/factory-domain/core/time'
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { DOWNGRADE_REASON_WORDS } from '@nexus/factory-domain/production/repair/rules'
 import { PRODUCTION_SCRAP_VIEW } from '@nexus/factory-domain/production/scrap/permissions'
 import type { ReplacementStatus, ScrapRowView } from '@nexus/factory-domain/production/scrap/rules'
@@ -10,6 +10,7 @@ import type { ChoicesRead } from '../../../platform/list-filters/source'
 import { dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { workOrderWhere } from '../work-orders/scope'
 import type { Reader } from './store'
+import { onItsClock, type GroupToday } from '../../../core/today'
 
 /**
  * N33 — Scrap & rework's filter bar, its saved rows and its search, asked in the database. The list is four sources (the scans' scrap
@@ -22,9 +23,10 @@ export type Asks = ReadonlyMap<string, Ask>
 const NONE = { id: { in: [] as string[] } }
 
 /** A scan's scrap lines (kind SCRAP), one row per reason. */
-export function scrapLineWhere(asks: Asks, today: BusinessDate): Prisma.OperationScanDefectWhereInput {
+export function scrapLineWhere(asks: Asks, days: GroupToday): Prisma.OperationScanDefectWhereInput {
   const scan = (where: Prisma.OperationScanWhereInput): Prisma.OperationScanDefectWhereInput => ({ scan: { is: where } })
-  return filterWhere<typeof SCRAP_FILTERS, Prisma.OperationScanDefectWhereInput>(SCRAP_FILTERS, asks, {
+  // "Today" is each plant's own.
+  return onItsClock(days, (today, zone) => filterWhere<typeof SCRAP_FILTERS, Prisma.OperationScanDefectWhereInput>(SCRAP_FILTERS, asks, {
     customer: ({ values }) => scan({ workOrder: { is: { partyId: { in: [...values] } } } }),
     kind: ({ values }) => (values.includes('SCRAP') ? {} : NONE),
     reason: ({ values }) => ({ reasonCode: { in: [...values] } }),
@@ -32,13 +34,14 @@ export function scrapLineWhere(asks: Asks, today: BusinessDate): Prisma.Operatio
     operation: ({ values }) => scan({ operation: { is: { code: { in: [...values] } } } }),
     station: ({ values }) => scan({ stationId: { in: [...values] } }),
     approval: ({ values }) => scan({ replacementRequests: { some: { kind: 'REDUCE', status: { in: [...values] as ReplacementStatus[] } } } }),
-    date: (ask) => dayWhere<Prisma.OperationScanDefectWhereInput>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (serverTime) => (serverTime ? scan({ serverTime }) : NONE) }),
-  })
+    date: (ask) => dayWhere<Prisma.OperationScanDefectWhereInput>(ask, { today, zone, column: (serverTime) => (serverTime ? scan({ serverTime }) : NONE) }),
+  }))
 }
 
 /** A rework order as its REWORK row (found at, the day it was opened) or as the SCRAP row of its scrapped garments (reworked at, the day it was done). */
-export function reworkWhere(asks: Asks, today: BusinessDate, as: 'REWORK' | 'SCRAP'): Prisma.ReworkOrderWhereInput {
-  return filterWhere<typeof SCRAP_FILTERS, Prisma.ReworkOrderWhereInput>(SCRAP_FILTERS, asks, {
+export function reworkWhere(asks: Asks, days: GroupToday, as: 'REWORK' | 'SCRAP'): Prisma.ReworkOrderWhereInput {
+  // "Today" is each plant's own.
+  return onItsClock(days, (today, zone) => filterWhere<typeof SCRAP_FILTERS, Prisma.ReworkOrderWhereInput>(SCRAP_FILTERS, asks, {
     customer: ({ values }) => ({ workOrder: { is: { partyId: { in: [...values] } } } }),
     kind: ({ values }) => (values.includes(as) ? {} : NONE),
     reason: ({ values }) => ({ reasonCode: { in: [...values] } }),
@@ -50,14 +53,15 @@ export function reworkWhere(asks: Asks, today: BusinessDate, as: 'REWORK' | 'SCR
     // A rework row names no station.
     station: () => NONE,
     approval: ({ values }) => ({ replacements: { some: { kind: 'REDUCE', status: { in: [...values] as ReplacementStatus[] } } } }),
-    date: (ask) => dayWhere<Prisma.ReworkOrderWhereInput>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (at) => (at ? (as === 'SCRAP' ? { doneAt: at } : { createdAt: at }) : NONE) }),
-  })
+    date: (ask) => dayWhere<Prisma.ReworkOrderWhereInput>(ask, { today, zone, column: (at) => (at ? (as === 'SCRAP' ? { doneAt: at } : { createdAt: at }) : NONE) }),
+  }))
 }
 
 /** The garments sent to second quality (kind SECOND). */
-export function secondWhere(asks: Asks, today: BusinessDate): Prisma.GarmentDowngradeWhereInput {
+export function secondWhere(asks: Asks, days: GroupToday): Prisma.GarmentDowngradeWhereInput {
   const order = (where: Prisma.WorkOrderWhereInput): Prisma.GarmentDowngradeWhereInput => ({ workOrderSize: { is: { workOrder: { is: where } } } })
-  return filterWhere<typeof SCRAP_FILTERS, Prisma.GarmentDowngradeWhereInput>(SCRAP_FILTERS, asks, {
+  // "Today" is each plant's own.
+  return onItsClock(days, (today, zone) => filterWhere<typeof SCRAP_FILTERS, Prisma.GarmentDowngradeWhereInput>(SCRAP_FILTERS, asks, {
     customer: ({ values }) => order({ partyId: { in: [...values] } }),
     kind: ({ values }) => (values.includes('SECOND') ? {} : NONE),
     reason: ({ values }) => ({ reasonCode: { in: [...values] } }),
@@ -66,16 +70,16 @@ export function secondWhere(asks: Asks, today: BusinessDate): Prisma.GarmentDown
     operation: () => NONE,
     station: () => NONE,
     approval: () => NONE,
-    date: (ask) => dayWhere<Prisma.GarmentDowngradeWhereInput>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (createdAt) => (createdAt ? { createdAt } : NONE) }),
-  })
+    date: (ask) => dayWhere<Prisma.GarmentDowngradeWhereInput>(ask, { today, zone, column: (createdAt) => (createdAt ? { createdAt } : NONE) }),
+  }))
 }
 
 /** The requests (recuts, lower quantities) of the rows the bar and the search keep; nothing asked: every one, also those no scrap row names. */
-export function requestWhere(asks: Asks, today: BusinessDate, typed: TypedWhere | null): Prisma.ReplacementRequestWhereInput {
+export function requestWhere(asks: Asks, days: GroupToday, typed: TypedWhere | null): Prisma.ReplacementRequestWhereInput {
   if (asks.size === 0 && !typed) return {}
-  const rework: Prisma.ReworkOrderWhereInput = { AND: [reworkWhere(asks, today, 'REWORK'), typed?.rework ?? {}] }
-  const scrapped: Prisma.ReworkOrderWhereInput = { AND: [{ status: 'DONE', scrapQuantity: { gt: 0 } }, reworkWhere(asks, today, 'SCRAP'), typed?.scrapped ?? {}] }
-  return { OR: [{ sourceScan: { is: { defects: { some: { AND: [{ kind: 'SCRAP' }, scrapLineWhere(asks, today), typed?.line ?? {}] } } } } }, { reworkOrder: { is: { OR: [rework, scrapped] } } }] }
+  const rework: Prisma.ReworkOrderWhereInput = { AND: [reworkWhere(asks, days, 'REWORK'), typed?.rework ?? {}] }
+  const scrapped: Prisma.ReworkOrderWhereInput = { AND: [{ status: 'DONE', scrapQuantity: { gt: 0 } }, reworkWhere(asks, days, 'SCRAP'), typed?.scrapped ?? {}] }
+  return { OR: [{ sourceScan: { is: { defects: { some: { AND: [{ kind: 'SCRAP' }, scrapLineWhere(asks, days), typed?.line ?? {}] } } } } }, { reworkOrder: { is: { OR: [rework, scrapped] } } }] }
 }
 
 /** The same question without the kind (each tile is a kind of its own). */
@@ -90,8 +94,13 @@ interface ViewWhere {
 }
 
 /** A tile's rows: today's scrap, the open rework, what a lower quantity waits on, the recuts to cut. No view: every row. */
-export function viewWhere(view: ScrapRowView | undefined, since: Date): ViewWhere {
-  if (view === 'today') return { line: { scan: { is: { serverTime: { gte: since } } } }, rework: NONE, scrapped: { doneAt: { gte: since } } }
+export function viewWhere(view: ScrapRowView | undefined, days: GroupToday): ViewWhere {
+  if (view === 'today')
+    return {
+      line: onItsClock(days, (day, zone) => ({ scan: { is: { serverTime: { gte: businessDayStart(day, zone) } } } })),
+      rework: NONE,
+      scrapped: onItsClock(days, (day, zone) => ({ doneAt: { gte: businessDayStart(day, zone) } })),
+    }
   if (view === 'rework') return { line: NONE, rework: { status: { in: ['OPEN', 'IN_PROGRESS'] } }, scrapped: NONE }
   if (view === 'approve' || view === 'recuts') {
     const request = { some: { kind: view === 'approve' ? ('REDUCE' as const) : ('RECUT' as const), status: 'OPEN' as const } }

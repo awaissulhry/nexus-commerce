@@ -32,7 +32,7 @@ import {
   uploadRepairPhoto,
   type Repair,
 } from '../api'
-import { BLANK_CHECKLIST, checklistBody, checklistProblems, ddtBody, intakeOf, MOVE_OF, onlyOffice, refusalOf, repairPatchOf, returnsCan, romeToday, type ChecklistDraft, type Words } from '../model'
+import { BLANK_CHECKLIST, checklistBody, checklistProblems, ddtBody, intakeOf, MOVE_OF, onlyOffice, refusalOf, repairPatchOf, returnsCan, companyToday, type ChecklistDraft, type Words } from '../model'
 import { isNewer, MERGED_REPAIR_TABS, REPAIR_TABS, tabOfAddress, type PhotoView, type RepairDialog, type RepairModel } from '../view-model'
 import { ReturnsMessages, useWords } from '../view/parts'
 import { useEstimate } from '../estimate/use-estimate'
@@ -89,7 +89,7 @@ function Container({ repairId }: { repairId: string }) {
   const prefix = companyPrefix(session.company?.code ?? '')
   // B-TH-259 (R-8): an old `?tab=activity` lands on Intake & photos (the frame opens the thread).
   const tab = tabOfAddress(REPAIR_TABS, MERGED_REPAIR_TABS, params?.get('tab'))
-  const today = romeToday()
+  const today = companyToday()
   const [offline, setOffline] = useState(false)
   useEffect(() => {
     const update = () => setOffline(typeof navigator !== 'undefined' && navigator.onLine === false)

@@ -43,7 +43,7 @@ import { NOTES_NS, openHeld, targetsOfRows as noteTargetsOfRows } from '../_shar
 import { useNoteDialog } from '../_shared/notes/use-note-dialog'
 // F-SA-283: the one picture part's batch read (the work orders' style pictures, B-SA-074).
 import { pictureReader } from '../../../lib/record-picture/api'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/production/work-orders` (SCR-069): reads the work orders of the saved view (`?view=`, default open) and
@@ -63,8 +63,8 @@ import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
  * screen's sort when the address names none (the work orders file reads the same terms, B-PR-34).
  */
 const MODES: readonly ListMode[] = ['table', 'board', 'calendar', 'cards']
-/** Today in the site's zone (YYYY-MM-DD): the calendar's today and the days late after a save. */
-const romeDay = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+/** Today on the page's clock (YYYY-MM-DD): the calendar's today and the days late after a save. */
+const pageToday = (): string => pageDayOf(new Date())
 export function WorkOrdersPage() {
   return (
     <WithMessages namespaces={['production', DAILY_NAMESPACE, SHIFT_NAMESPACE, 'lists', /* F-PR-21 */ SUPERVISOR_NS, /* F-PR-22 */ NOTES_NS]}>
@@ -234,7 +234,7 @@ function WorkOrdersContainer() {
           const dueDate = 'due' in after ? ((after.due as string | null) ?? null) : row.dueDate
           const priority = typeof after.priority === 'number' ? after.priority : row.priority
           const rushed = typeof after.rush === 'string' ? after.rush === 'RUSH' : row.rush
-          return { ...row, dueDate, priority, rush: rushed, version, daysLate: row.orders.length === 0 ? daysLate(row.status, dueDate, romeDay()) : row.daysLate }
+          return { ...row, dueDate, priority, rush: rushed, version, daysLate: row.orders.length === 0 ? daysLate(row.status, dueDate, pageToday()) : row.daysLate }
         }) ?? null,
     }))
   }, [])
@@ -301,7 +301,7 @@ function WorkOrdersContainer() {
     mode,
     due,
     rush,
-    today: romeDay(),
+    today: pageToday(),
     rows,
     counts,
     asOf,

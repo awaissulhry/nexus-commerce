@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { romeToday } from '../costing/model'
+import { companyToday } from '../costing/model'
 import { downloadText, useLive } from '../_shared/hooks'
 import { getMargins, getOrderMargin, type Margins, type OrderMarginRow } from './api'
 import { addressOf, liveTouches, marginsCanOf, marginsCsv, marginsHref, marginsQueryOf, pctText, readProblem, stagePhrase, withPick, type CsvWords, type MarginsAddress } from './model'
@@ -244,7 +244,7 @@ function Page() {
     )
   }
 
-  const model: MarginsModel = { prefix, can, today: romeToday(), address, margins, rows, more: cursor !== null, readAt, live, updates, detail, documents, notice }
+  const model: MarginsModel = { prefix, can, today: companyToday(), address, margins, rows, more: cursor !== null, readAt, live, updates, detail, documents, notice }
   const search = (text: string) => {
     if (searchTimer.current) clearTimeout(searchTimer.current)
     searchTimer.current = setTimeout(() => go({ q: text.trim() || null }), SEARCH_MS)
@@ -278,7 +278,7 @@ function Page() {
               />
             ) : null
           }
-          model={{ can, today: romeToday(), term: address.f, query, open: address.open, rows, more: cursor !== null, problem: margins.problem ?? notice?.words.key ?? null, updates }}
+          model={{ can, today: companyToday(), term: address.f, query, open: address.open, rows, more: cursor !== null, problem: margins.problem ?? notice?.words.key ?? null, updates }}
           actions={{
             onTerm: (f) => go({ f }),
             onQuery: (text) => {
@@ -299,7 +299,7 @@ function Page() {
               setNotice(null)
               void load()
             },
-            onExport: () => void exportAll({ header: (column) => m(`csv.${column}`), status: (row) => m(`status.${row.order.status}`), stage: (row) => m(stagePhrase(row).key), floor: (row) => (row.belowFloor === true ? t('row.belowGoal') : '') }, `${m('csv.file', { day: romeToday() })}.csv`),
+            onExport: () => void exportAll({ header: (column) => m(`csv.${column}`), status: (row) => m(`status.${row.order.status}`), stage: (row) => m(stagePhrase(row).key), floor: (row) => (row.belowFloor === true ? t('row.belowGoal') : '') }, `${m('csv.file', { day: companyToday() })}.csv`),
             onTable: () => go({ open: null }, 'table'),
           }}
         />

@@ -623,7 +623,7 @@ describe("fix-portal-numbers-1: the customer's Home reads name its own numbers, 
     }))
     // The office keeps reading its own number (its view of the task, as the office's list gives it).
     const row = await h.database.withScope({ audience: 'office', tenantId: T, actorId: qualityActor }, (client) => taskById(client, opened.result.taskId))
-    expect(taskView(row!, h.clock.now()).record).toMatchObject({ type: 'SalesOrder', id: order.id, label: order.number })
+    expect(taskView(row!, h.clock.now(), 'Europe/Rome').record).toMatchObject({ type: 'SalesOrder', id: order.id, label: order.number })
 
     const home = await ok(reader, '/portal/home')
     const waiting = (home.waiting as Json[]).find((task) => task.record.id === order.id)

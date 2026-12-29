@@ -1,14 +1,13 @@
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
 import { SALES_REPAIRS_VIEW } from '@nexus/factory-domain/sales/repairs/permissions'
 import { REPAIR_KINDS, REPAIR_STAGES, type RepairKind, type RepairStage } from '@nexus/factory-domain/sales/repairs/rules'
 import { SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissions'
 import { OPEN_RETURN_STATUSES, RETURN_STATUSES, type ReturnDisposition, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import { RETURNS_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
-import { serverClock } from '../../../core/time'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { optionalStyleWall } from '../../product/styles/store' // PR-1d
+import { onItsDay, onItsClock, dayToSay, type GroupToday } from '../../../core/today'
 
 /**
  * N33 — the filter bar of Sales › Returns on the server. The page reads its rows, its tiles and its repairs apart (returns/grid.ts,
@@ -40,13 +39,12 @@ const NONE = { id: { in: [] } }
 const among = <T extends string>(values: readonly string[], known: readonly T[]): T[] => known.filter((value) => values.includes(value))
 
 /** What the bar keeps of the returns, beside the reader's wall. */
-export function returnsBarWhere(actor: Actor, term: string | undefined): Prisma.ReturnAuthorisationWhereInput {
-  const today = businessDate(serverClock.now())
+export function returnsBarWhere(actor: Actor, term: string | undefined, /** Each return on the clock of its company. */ today: GroupToday): Prisma.ReturnAuthorisationWhereInput {
   return filterWhere<typeof RETURNS_FILTERS, Prisma.ReturnAuthorisationWhereInput>(RETURNS_FILTERS, asksOf(actor, RETURNS_FILTERS, term), {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
     status: ({ values }) => ({ status: { in: among<ReturnStatus>(values, RETURN_STATUSES) } }),
     kind: ({ values }) => (values.includes('RETURN') ? {} : NONE),
-    due: (ask) => dayWhere<Prisma.ReturnAuthorisationWhereInput>(ask, { today, open: GOODS_AWAITED, column: (goodsDueBy) => ({ goodsDueBy }) }),
+    due: (ask) => onItsDay(today, (day) => dayWhere<Prisma.ReturnAuthorisationWhereInput>(ask, { today: day, open: GOODS_AWAITED, column: (goodsDueBy) => ({ goodsDueBy }) })),
     order: ({ values }) => ({ OR: [{ salesOrderId: { in: [...values] } }, { lines: { some: soldAs({ orderId: { in: [...values] } }) } }] }),
     product: ({ values }) => ({ lines: { some: soldAs({ styleId: { in: [...values] } }) } }),
     reason: ({ values }) => ({ lines: { some: { removedAt: null, reasonCode: { in: [...values] } } } }),
@@ -67,30 +65,29 @@ export function returnsBarWhere(actor: Actor, term: string | undefined): Prisma.
         ...(values.includes('NONE') ? [{ status: { in: [...OPEN_RETURN_STATUSES] }, lines: { some: { removedAt: null, disposition: null } } }] : []),
       ],
     }),
-    opened: (ask) => dayWhere<Prisma.ReturnAuthorisationWhereInput>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (requestedAt) => (requestedAt ? { requestedAt } : NONE) }),
-    received: (ask) => dayWhere<Prisma.ReturnAuthorisationWhereInput>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (receivedAt) => ({ receivedAt }) }),
+    opened: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.ReturnAuthorisationWhereInput>(ask, { today: day, zone, column: (requestedAt) => (requestedAt ? { requestedAt } : NONE) })),
+    received: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.ReturnAuthorisationWhereInput>(ask, { today: day, zone, column: (receivedAt) => ({ receivedAt }) })),
     owner: ({ values }) => ({ ownerId: { in: [...values] } }),
     source: ({ values }) => ({ channel: { in: [...values] as ('OFFICE' | 'PORTAL' | 'LINK')[] } }),
   })
 }
 
 /** What the bar keeps of the repairs: a field a repair does not have keeps none. */
-export function repairsBarWhere(actor: Actor, term: string | undefined): Prisma.RepairOrderWhereInput {
-  const today = businessDate(serverClock.now())
+export function repairsBarWhere(actor: Actor, term: string | undefined, /** Each repair on the clock of its company. */ today: GroupToday): Prisma.RepairOrderWhereInput {
   const none = () => NONE
   return filterWhere<typeof RETURNS_FILTERS, Prisma.RepairOrderWhereInput>(RETURNS_FILTERS, asksOf(actor, RETURNS_FILTERS, term), {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
     status: ({ values }) => ({ stage: { in: among<RepairStage>(values, REPAIR_STAGES) } }),
     kind: ({ values }) => ({ kind: { in: among<RepairKind>(values, REPAIR_KINDS) } }),
     // A repair has no last day for its garment: only "No date" keeps it.
-    due: (ask) => dayWhere<Prisma.RepairOrderWhereInput>(ask, { today, column: (day) => (day === null ? {} : NONE) }),
+    due: (ask) => dayWhere<Prisma.RepairOrderWhereInput>(ask, { today: dayToSay(today), column: (day) => (day === null ? {} : NONE) }),
     order: none,
     product: ({ values }) => ({ styleId: { in: [...values] } }),
     reason: none,
     wish: none,
     decision: none,
-    opened: (ask) => dayWhere<Prisma.RepairOrderWhereInput>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (createdAt) => (createdAt ? { createdAt } : NONE) }),
-    received: (ask) => dayWhere<Prisma.RepairOrderWhereInput>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (receivedAt) => ({ receivedAt }) }),
+    opened: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.RepairOrderWhereInput>(ask, { today: day, zone, column: (createdAt) => (createdAt ? { createdAt } : NONE) })),
+    received: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.RepairOrderWhereInput>(ask, { today: day, zone, column: (receivedAt) => ({ receivedAt }) })),
     owner: ({ values }) => ({ ownerId: { in: [...values] } }),
     source: none,
   })

@@ -29,7 +29,7 @@ import { useDepthSay } from '../depth/view/words'
 import '../../../_shared/buying/buying.css'
 
 export type { PlanActions, PlanModel } from '../model'
-import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-055 — What to buy & make (Planning; design planning.mrp, 00 §2.1 list frame): the band (the plan's state and
@@ -76,7 +76,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
   const plan = model.plan.status === 'ready' ? model.plan.value : null
   // N33: the bar's term, and the lines inside it.
   const here = { view: model.view, q: model.q, f: model.f ?? '', f2: model.f2 ?? '' }
-  const today = model.today ?? todayIn(SERVER_DAY_ZONE)
+  const today = model.today ?? todayIn(pageTimeZone())
   const lines = useMemo(() => (plan ? visibleLines(plan.lines, model.view, model.q, lineFilter(model.f, today)) : null), [plan, model.view, model.q, model.f, today])
   const linesKey = lines?.map((line) => line.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => linesKey.includes(id))), [linesKey])

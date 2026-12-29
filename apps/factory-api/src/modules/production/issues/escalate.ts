@@ -28,6 +28,8 @@ import { customerDefaultsOf, type Reader } from '../supervisor/resolver'
 import { openTasksOfIssues } from './answered'
 import { issueEscalationTaskId } from './raise'
 import { localeOf, roleHolders, takesIssueTask, writeSystemTask, type TaskRecord } from './tasks'
+import { groupToday, lastDayOf } from '../../../core/today'
+import { companyDay, companyZone } from '../../../core/zones'
 
 /**
  * B-PR-45 — an issue nobody answered goes up (production plan §1 "no answer in 1 working day → the backup; 2 → you and Admin",
@@ -82,7 +84,7 @@ const asRow = (row: { source: string; status: string } & Omit<IssueRow, 'source'
 /** The issues the scan looks at: open, below step 2, due by tomorrow (each company's calendar then decides). */
 async function candidates(db: Reader, now: Date): Promise<IssueRow[]> {
   const rows = await db.productionIssue.findMany({
-    where: { status: 'OPEN', escalationStep: { lt: 2 }, dueDate: { lte: asDay(plusDays(businessDate(now), 1)) } },
+    where: { status: 'OPEN', escalationStep: { lt: 2 }, dueDate: { lte: asDay(plusDays(lastDayOf(await groupToday(db, now)), 1)) } },
     orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
     take: 2000,
     select: ISSUE_COLUMNS,
@@ -92,7 +94,7 @@ async function candidates(db: Reader, now: Date): Promise<IssueRow[]> {
 
 /** The escalation clock of an issue raised at `raisedAt` at a company (null: no working day inside the horizon). */
 export async function issueClockOf(db: Reader, companyId: string, raisedAt: Date): Promise<EscalationClock | null> {
-  const raisedOn = businessDate(raisedAt)
+  const raisedOn = await companyDay(db, companyId, raisedAt)
   for (const span of [31, WORKING_DAY_HORIZON_DAYS]) {
     const loaded = await workingCalendarFor(db, { scope: 'COMPANY', id: companyId }, { from: plusDays(raisedOn, -1), to: plusDays(raisedOn, span) })
     const clock = escalationClock(loaded.calendar, raisedAt)
@@ -101,8 +103,8 @@ export async function issueClockOf(db: Reader, companyId: string, raisedAt: Date
   return null
 }
 
-/** The business day a step falls due (the task's due day). */
-const stepDayOf = (clock: EscalationClock, step: 1 | 2): BusinessDate => (step === 1 ? clock.dueOn : businessDate(clock.ownerAt))
+/** The company's day a step falls due (the task's due day). */
+const stepDayOf = (clock: EscalationClock, step: 1 | 2, zone: string): BusinessDate => (step === 1 ? clock.dueOn : businessDate(clock.ownerAt, zone))
 
 /** Nothing is due any more (seen inside the command): nothing written. */
 class NothingDue extends Error {}
@@ -163,7 +165,7 @@ export async function escalateInCommand(tools: CommandTools, tenantId: string, u
   const customer = party?.tradeName ?? party?.legalName ?? ''
   const labels = await labelsOf(tx, issues)
   const message = await tx.message.findUnique({ where: { id: first.messageId }, select: { bodyText: true } })
-  const dueOn = stepDayOf(clock, step)
+  const dueOn = stepDayOf(clock, step, await companyZone(tx, unit.companyId))
   for (const userId of wanted) {
     if (!backupTakes && !(await takesIssueTask(tx, tenantId, userId, record, now))) continue
     told.push(userId)

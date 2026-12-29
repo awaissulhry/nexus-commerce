@@ -57,7 +57,7 @@ export async function afterCloseOf(db: Reader, workOrder: CostedWorkOrder, draft
   const sources = afterCloseSources(drafts)
   const views = await ledgerViews(
     db,
-    sources.map((source) => ({ ...mainDraftOf(source), workOrderId: workOrder.id, currency: workOrder.currency, costingMethod: 'UNDECIDED' as const, createdAt: mainDraftOf(source).occurredAt })),
+    sources.map((source) => ({ ...mainDraftOf(source), workOrderId: workOrder.id, companyId: workOrder.companyId, currency: workOrder.currency, costingMethod: 'UNDECIDED' as const, createdAt: mainDraftOf(source).occurredAt })),
   )
   const lines = sources.map((source, index) => {
     const view = views[index]!

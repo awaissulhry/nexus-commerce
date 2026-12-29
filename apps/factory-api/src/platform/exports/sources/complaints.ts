@@ -1,10 +1,9 @@
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { QUALITY_COMPLAINTS_VIEW } from '@nexus/factory-domain/quality/complaints/permissions'
 import { COMPLAINT_CATEGORIES, COMPLAINT_SEVERITIES, COMPLAINT_VIEWS, type ComplaintView } from '@nexus/factory-domain/quality/complaints/rules'
 import { COMPLAINT_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
 import { listComplaints, type ListQuery } from '../../../modules/quality/complaints/list'
-import { barTermWith, defineExportSource } from '../source'
+import { barTermWith, defineExportSource, dayOfRow } from '../source'
 
 /**
  * Quality › Complaints (`/quality/complaints`, the cmp-grid): the export of the list as the screen shows it. The address is
@@ -53,7 +52,7 @@ export const complaints = defineExportSource<Query, Row>({
   },
   columns: {
     complaint: { value: (row) => (row.summary ? `${row.number} · ${row.summary}` : row.number) },
-    received: { value: (row) => ({ day: businessDate(new Date(row.receivedAt)) }) },
+    received: { value: (row, _words, clock) => ({ day: dayOfRow(clock, row.receivedAt, row) }) },
     customer: { value: (row, words) => (row.customerRef ? `${row.party.legalName} · ${fill(words('row.theirRef'), { ref: row.customerRef })}` : row.party.legalName) },
     order: { value: (row) => (row.order || row.shipment ? [row.order?.number, row.shipment?.number ?? row.return?.number].filter(Boolean).join(' · ') : (row.return?.number ?? null)) },
     garment: {

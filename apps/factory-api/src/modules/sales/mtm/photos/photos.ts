@@ -19,7 +19,7 @@ import { processFiles } from '../../../../platform/files/service'
 import { makeStrippedCopy } from '../../../../platform/files/thumbs/strip-copy'
 import { garmentRefusal, mayOn, resultOf, sees } from '../../fittings/store'
 import { assertMayProfile, chainOf, namesOf, officeOf, profileNotFound, profileOf, PROFILE_RECORD, type ProfileRow, type Reader } from '../store'
-import { companyZone } from '../../../../core/zones'
+import { companyZone, companyDay } from '../../../../core/zones'
 
 /**
  * Made-to-measure office photos (B-W2b-371, XF2:01; SAL-286, SAL-297; design rider.photos "Upload (ImageUpload) · Open in Lightbox ·
@@ -211,7 +211,7 @@ async function announce(request: FastifyRequest, context: OfficeContext, target:
   const contentType = normaliseContentType(body.contentType)
   const uploader = photoCaller(request, context.tenantId, target.companyId, [FILES_UPLOAD])
   const count = await uploader.withClient((db) => heldOf(db, target.recordType, target.recordId, target.category))
-  const today = businessDate(serverClock.now())
+  const today = await request.withClient((db) => companyDay(db, target.companyId, serverClock.now()))
   const problems: PhotoProblem[] = [...photoUploadProblems({ contentType, sizeBytes: body.sizeBytes, held: count }), ...(body.deleteOn ? deleteDayProblems({ day: body.deleteOn, today, reason: null, current: null, deleted: false }) : [])]
   if (problems.includes('FULL')) throw held('FULL', PHOTO_PROBLEM_WORDS.FULL)
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? PHOTO_PROBLEM_WORDS[problems[0]!] : 'The photo cannot be added as it stands.', problemIssues(problems, UPLOAD_PATHS))
@@ -336,8 +336,8 @@ export async function openMtmPhoto(request: FastifyRequest, fileId: string, idem
 async function dateOn(request: FastifyRequest, target: PhotoTarget, fileId: string, body: DeleteOnBody, idempotencyKey?: string) {
   const row = isUuid(fileId) ? await request.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType: target.recordType, recordId: target.recordId, category: target.category }, select: PHOTO_SELECT })) : null
   if (!row) throw new NotFoundError('Photo not found.')
-  const today = businessDate(serverClock.now())
   const zone = await request.withClient((db) => companyZone(db, target.companyId))
+  const today = businessDate(serverClock.now(), zone)
   const current = row.deleteAfter ? businessDate(row.deleteAfter, zone) : null
   const problems = deleteDayProblems({ day: body.deleteOn, today, reason: body.reason, current, deleted: row.status === 'DELETED' })
   if (problems.includes('DELETED')) throw held('DELETED', PHOTO_PROBLEM_WORDS.DELETED)
@@ -347,7 +347,7 @@ async function dateOn(request: FastifyRequest, target: PhotoTarget, fileId: stri
   if (problems.length === 1 && problems[0] === 'SAME') return { photo: await photoNow(request, target.recordId, fileId) }
   if (problems.length > 0) throw new ValidationError(PHOTO_PROBLEM_WORDS[problems[0]!], problemIssues(problems, UPLOAD_PATHS))
   if (row.retainUntil && row.retainUntil.getTime() > day.getTime()) {
-    throw held('RETAINED', `This photo is kept at least until ${businessDate(row.retainUntil)}: it is not deleted before.`)
+    throw held('RETAINED', `This photo is kept at least until ${businessDate(row.retainUntil, zone)}: it is not deleted before.`)
   }
   await command(
     request,

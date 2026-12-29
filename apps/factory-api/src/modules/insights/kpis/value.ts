@@ -1,14 +1,14 @@
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { holds, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { applyCalc, measuresOfCalc } from '@nexus/factory-domain/insights/kpis/calc'
 import { grainOfKpi, grainsOfKpi, permissionsOfKpi, type KpiFile } from '@nexus/factory-domain/insights/kpis/catalogue'
 import { periodsBack, type Period, type PeriodKind } from '@nexus/factory-domain/insights/periods/periods'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import type { CommandCaller } from '../../../core/command'
-import { serverClock } from '../../../core/time'
 import { isStale, readMeasures, type Bucket, type MeasureProblem, type Place } from '../facts/reads'
+import { placeToday } from '../viewer'
 
 /**
  * A KPI's value: the ONE calculation every reader uses (B-W2b-428; ANA-070 "dashboards, reports, alerts, the portal and the
@@ -93,7 +93,7 @@ async function fiscalStartOf(caller: CommandCaller, kind: PeriodKind, companyId:
 /** A KPI over its period and the ones before it (the library's "Now" with its trend): the last period is the current one. */
 export async function kpiNow(caller: CommandCaller, actor: Actor, file: KpiFile, query: NowQuery): Promise<{ periods: Period[]; reading: KpiReading }> {
   const kind = query.period ?? file.period
-  const anchor = query.day ?? businessDate(serverClock.now())
+  const anchor = query.day ?? (await placeToday(caller, query))
   const periods = periodsBack(kind, anchor, query.periods ?? 12, await fiscalStartOf(caller, kind, query.companyId))
   const reading = await kpiReading(caller, actor, file, periods, { companyId: query.companyId, siteId: query.siteId, lineId: query.lineId })
   return { periods, reading }

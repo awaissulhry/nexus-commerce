@@ -6,7 +6,7 @@ import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { PRICE_LIST_KINDS, type PriceListKind } from '../../api'
-import { baseChoices, EVERY_COMPANY, newListProblems, romeToday, type NewListDraft } from '../../model'
+import { baseChoices, EVERY_COMPANY, newListProblems, companyToday, type NewListDraft } from '../../model'
 import { say, useWords } from '../../parts'
 import type { NewListModel, PriceListsActions } from '../list-model'
 
@@ -20,7 +20,7 @@ export function NewPriceListDialog({ model, actions }: { model: NewListModel; ac
   const t = useWords()
   const locale = useLocale()
   const draft = model.draft
-  const today = romeToday()
+  const today = companyToday()
   const problems = newListProblems(draft, today)
   const count = Object.keys(problems).length
   const set = <K extends keyof NewListDraft>(key: K, value: NewListDraft[K]) => actions?.onNewDraft?.({ ...draft, [key]: value })

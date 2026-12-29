@@ -4,7 +4,7 @@ import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { isCurrencyCode } from '@nexus/factory-domain/core/money'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SALES_REPAIRS_MANAGE } from '@nexus/factory-domain/sales/repairs/permissions'
 import type { RepairStage } from '@nexus/factory-domain/sales/repairs/rules'
 import {
@@ -33,6 +33,7 @@ import { officeRepair } from '../repairs/access'
 import { lockRepair, moveStageInCommand } from '../repairs/stages'
 import { peopleOf, readRepair, type RepairRow } from '../repairs/store'
 import { dayOrNull, ESTIMATE_COLUMNS, estimatesOf, isoOrNull, itemsOf, LINE_COLUMNS, linesOf, officeLines, sumsOf, type EstimateRow, type LineRow, type Reader } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * A repair quote from parts and labour (B-W2b-342; SAL-387; design sales.returns rec "Repair order" › Estimate: "Parts and
@@ -69,8 +70,6 @@ function assertPrices(context: OfficeContext): void {
   if (!heldGrains(actorOf(context)).has('price')) throw new ForbiddenError(PRICES_WORDS)
 }
 
-const today = (now: Date = serverClock.now()): BusinessDate => businessDate(now)
-
 const asDay = (value: BusinessDate): Date => new Date(`${value}T00:00:00.000Z`)
 
 /** The estimate the office caller sees (through its repair) and acts on with `permission`. */
@@ -97,20 +96,21 @@ const touchEstimate = (tools: Pick<CommandTools, 'tx' | 'now'>, estimate: Pick<E
 
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
 
-const factsOf = (repair: Pick<RepairRow, 'number' | 'stage'>, estimate: Pick<EstimateRow, 'revision' | 'status' | 'validUntil'>, lines: number, now: Date) => ({
+const factsOf = (repair: Pick<RepairRow, 'number' | 'stage'>, estimate: Pick<EstimateRow, 'revision' | 'status' | 'validUntil'>, lines: number, /** Today at the repair's company. */ today: BusinessDate) => ({
   repairNumber: repair.number,
   stage: repair.stage as RepairStage,
   revision: estimate.revision,
   status: estimate.status as EstimateStatus,
   lines,
   validUntil: dayOrNull(estimate.validUntil),
-  today: today(now),
+  today,
 })
 
 // ---- the view -----------------------------------------------------------------------------------------------------------
 
 /** GET /sales/repairs/:repairId/estimates: every revision of the repair, newest first, with what may be done. */
 export async function estimatesView(db: Reader, repair: RepairRow, context: OfficeContext, now: Date = serverClock.now()) {
+  const today = await companyDay(db, repair.companyId, now)
   const estimates = await estimatesOf(db, repair.id)
   const lines = await linesOf(db, estimates.map((row) => row.id))
   const items = await itemsOf(db, [...lines.values()].flat())
@@ -144,7 +144,7 @@ export async function estimatesView(db: Reader, repair: RepairRow, context: Offi
         createdById: row.createdById,
         lines: officeLines(own, items),
         summary: sumsOf(own),
-        actions: estimateActions({ ...factsOf(repair, row, own.length, now), newest: newest?.id === row.id }),
+        actions: estimateActions({ ...factsOf(repair, row, own.length, today), newest: newest?.id === row.id }),
       }
     }),
     liveId: live?.id ?? null,
@@ -183,10 +183,10 @@ export interface NewEstimateBody {
   readonly internalNote?: string | null | undefined
 }
 
-function termsProblems(body: { readonly currency?: string | undefined; readonly validUntil?: BusinessDate | null | undefined; readonly customerNote?: string | null | undefined; readonly internalNote?: string | null | undefined }, now: Date): Issue[] {
+function termsProblems(body: { readonly currency?: string | undefined; readonly validUntil?: BusinessDate | null | undefined; readonly customerNote?: string | null | undefined; readonly internalNote?: string | null | undefined }, /** Today at the repair's company. */ today: BusinessDate): Issue[] {
   const problems: Issue[] = []
   if (body.currency !== undefined && !isCurrencyCode(body.currency)) problems.push({ path: 'body/currency', message: 'An ISO 4217 currency code (EUR).' })
-  if (body.validUntil && body.validUntil < today(now)) problems.push({ path: 'body/validUntil', message: 'Today or a later day.' })
+  if (body.validUntil && body.validUntil < today) problems.push({ path: 'body/validUntil', message: 'Today or a later day.' })
   if ((blank(body.customerNote) ?? '').length > DEPTH_LIMITS.customerNote) problems.push({ path: 'body/customerNote', message: `At most ${DEPTH_LIMITS.customerNote} characters.` })
   if ((blank(body.internalNote) ?? '').length > DEPTH_LIMITS.internalNote) problems.push({ path: 'body/internalNote', message: `At most ${DEPTH_LIMITS.internalNote} characters.` })
   return problems
@@ -205,7 +205,7 @@ export async function createEstimate(caller: CommandCaller, repairId: string, bo
   await command(caller, { name: 'repairsDepth.estimateCreate', idempotencyKey, input: { repairId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const repair = await lockRepair(tools, seen.id, undefined)
-    const problems = termsProblems(body, now)
+    const problems = termsProblems(body, await companyDay(tx, repair.companyId, now))
     if (problems.length > 0) refuse(problems, 'The estimate cannot be made like this.')
     const estimates = await estimatesOf(tx, repair.id)
     const live = estimates.find((row) => LIVE_ESTIMATE.includes(row.status as EstimateStatus)) ?? null
@@ -261,10 +261,10 @@ export async function changeEstimate(caller: CommandCaller, estimateId: string, 
     const { tx, now } = tools
     const estimate = await lockEstimate(tools, estimateId, body.version)
     const repair = (await readRepair(tx, seen.id))!
-    const problems = termsProblems(body, now)
+    const problems = termsProblems(body, await companyDay(tx, repair.companyId, now))
     if (problems.length > 0) refuse(problems, 'The estimate cannot be changed like this.')
     const terms = body.currency !== undefined || body.validUntil !== undefined || body.customerNote !== undefined
-    const held = terms ? editHeld(factsOf(repair, estimate, 0, now)) : null
+    const held = terms ? editHeld(factsOf(repair, estimate, 0, await companyDay(tx, repair.companyId, now))) : null
     if (held) throw new InvalidStateError(held)
     const data: Prisma.RepairEstimateUncheckedUpdateInput = {}
     if (body.currency !== undefined) data.currency = body.currency
@@ -331,7 +331,7 @@ async function lineCommand(caller: CommandCaller, estimateId: string, name: `${s
   await command(caller, { name, idempotencyKey, input: { estimateId, ...input } }, async (tools) => {
     const estimate = await lockEstimate(tools, estimateId, body.version)
     const repair = (await readRepair(tools.tx, seen.id))!
-    const held = editHeld(factsOf(repair, estimate, 0, tools.now))
+    const held = editHeld(factsOf(repair, estimate, 0, await companyDay(tools.tx, repair.companyId, tools.now)))
     if (held) throw new InvalidStateError(held)
     const { before, after } = await work(tools, estimate, repair)
     await touchEstimate(tools, estimate)
@@ -397,7 +397,7 @@ export async function sendEstimate(caller: CommandCaller, estimateId: string, bo
     const repair = await lockRepair(tools, seen.id, undefined)
     const estimate = await lockEstimate(tools, estimateId, body.version)
     const lines = await tx.repairEstimateLine.count({ where: { estimateId } })
-    const held = sendHeld(factsOf(repair, estimate, lines, now))
+    const held = sendHeld(factsOf(repair, estimate, lines, await companyDay(tx, repair.companyId, now)))
     if (held) throw new InvalidStateError(held)
     // The withdrawn revision it replaced, if any (for the event).
     const replaced = await tx.repairEstimate.findFirst({ where: { repairId: repair.id, status: 'WITHDRAWN', revision: { lt: estimate.revision } }, select: { id: true, sentAt: true }, orderBy: { revision: 'desc' } })
@@ -427,7 +427,7 @@ export interface AnswerInput {
  * a note that names the estimate (never its amount).
  */
 export async function answerInCommand(tools: CommandTools, repair: RepairRow, estimate: EstimateRow, input: AnswerInput): Promise<void> {
-  const held = answerHeld(factsOf(repair, estimate, 1, tools.now))
+  const held = answerHeld(factsOf(repair, estimate, 1, await companyDay(tools.tx, repair.companyId, tools.now)))
   if (held) throw new InvalidStateError(held)
   const problems: Issue[] = []
   if (input.at.getTime() > tools.now.getTime() + 5 * 60_000) problems.push({ path: 'body/at', message: 'The answer came now or earlier.' })
@@ -497,7 +497,7 @@ export async function withdrawEstimate(caller: CommandCaller, estimateId: string
   await command(caller, { name: 'repairsDepth.estimateWithdraw', idempotencyKey, input: { estimateId, ...body } }, async (tools) => {
     const repair = (await readRepair(tools.tx, seen.id))!
     const estimate = await lockEstimate(tools, estimateId, body.version)
-    const held = withdrawHeld(factsOf(repair, estimate, 0, tools.now))
+    const held = withdrawHeld(factsOf(repair, estimate, 0, await companyDay(tools.tx, repair.companyId, tools.now)))
     if (held) throw new InvalidStateError(held)
     const reason = blank(body.reason)
     if (reason && reason.length > DEPTH_LIMITS.how) refuse([{ path: 'body/reason', message: `At most ${DEPTH_LIMITS.how} characters.` }], 'The reason is too long.')

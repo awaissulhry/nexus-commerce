@@ -43,6 +43,7 @@ import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/wh
 import { lineDepthOf, ownVarianceRefusals, varianceRequestOf, waitingWords } from '../counts-depth/reads'
 import { PARTY_SELECT, partyName } from '../stock/read-kit'
 import { onItsClock, type GroupToday } from '../../../core/today'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The counts' views (B-W2a-15): a count as the list shows it, its record (summary, approval, what the caller may do)
@@ -203,10 +204,11 @@ export async function recordView(client: Client, row: CountRow, context: OfficeC
   const blocked = submitProblems(facts)
   const noManage = 'Needs the right to keep counts.'
   const live = ['DRAFT', 'COUNTING', 'SUBMITTED', 'APPROVED'].includes(row.status)
+  const zone = await companyZone(client, row.companyId)
   const start = (() => {
     if (row.status !== 'DRAFT') return no('Only a DRAFT count is started.')
     if (!manage) return no(noManage)
-    const snapshot = snapshotFor(row.kind, day(row.inventoryDate), now)
+    const snapshot = snapshotFor(row.kind, day(row.inventoryDate), now, zone)
     return snapshot.problem ? no(snapshot.problem) : yes
   })()
   const applyAction = (() => {

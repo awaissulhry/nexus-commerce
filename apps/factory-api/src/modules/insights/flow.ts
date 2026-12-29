@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import type { ScopeFilter, Viewer } from '@nexus/factory-domain/insights/attention'
+import type { ScopeFilter } from '@nexus/factory-domain/insights/attention'
 import {
   invoiceStageOf,
   LENS_RULES,
@@ -25,7 +25,7 @@ import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller } from '../../core/command'
 import { depositOpenFor, hearsAnyWaits } from '../sales/orders/money-waits'
 import { dayOrNull } from './sources/common'
-import { scopeFilterOf, viewerOf } from './viewer'
+import { scopeFilterOf, viewerOf, type OfficeViewer } from './viewer'
 import { workOrderWhere } from '../production/work-orders/scope' // B-PR-37
 
 /**
@@ -55,13 +55,13 @@ interface LensRows {
   readonly complete: boolean
 }
 
-type Reader = (db: FactoryClient, viewer: Viewer, filter: ScopeFilter) => Promise<LensRows>
+type Reader = (db: FactoryClient, viewer: OfficeViewer, filter: ScopeFilter) => Promise<LensRows>
 
 const orders: Reader = async (db, viewer, filter) => {
   const where: Prisma.SalesOrderWhereInput = {
     AND: [scopeWhere(viewer.actor, ORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput, filterWhere(filter, false), { status: { in: ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED', 'SHIPPED'] } }],
   }
-  const found = await db.salesOrder.findMany({ where, take: FLOW_LIMIT + 1, select: { id: true, status: true, promiseDate: true, createdAt: true } })
+  const found = await db.salesOrder.findMany({ where, take: FLOW_LIMIT + 1, select: { id: true, companyId: true, status: true, promiseDate: true, createdAt: true } })
   // The orders list's own deposit filter (deposit=OPEN): a deposit is needed and a request of it is still OPEN (the
   // deposit's own: a before-shipping step's request is the balance, B-W2a-F2).
   const waiting = new Set(
@@ -69,7 +69,7 @@ const orders: Reader = async (db, viewer, filter) => {
   )
   const rows = found.slice(0, FLOW_LIMIT).map((row) => ({
     stage: orderStageOf(row.status, waiting.has(row.id)),
-    late: (orderDaysLate(row.status, dayOrNull(row.promiseDate), viewer.today) ?? 0) > 0,
+    late: (orderDaysLate(row.status, dayOrNull(row.promiseDate), viewer.days.of(row.companyId)) ?? 0) > 0,
     since: row.createdAt,
   }))
   return { rows, complete: found.length <= FLOW_LIMIT }
@@ -80,9 +80,9 @@ const workOrders: Reader = async (db, viewer, filter) => {
     // B-PR-37 (the brand wall): B-PR-03's workOrderWhere — the customers' work orders the viewer reaches.
     where: { AND: [workOrderWhere(viewer.actor, WORKORDERS_VIEW), filterWhere(filter, true), { status: { in: ['DRAFT', 'RELEASED', 'IN_PROGRESS', 'COMPLETED'] } }] },
     take: FLOW_LIMIT + 1,
-    select: { status: true, dueDate: true, createdAt: true },
+    select: { siteId: true, status: true, dueDate: true, createdAt: true },
   })
-  const rows = found.slice(0, FLOW_LIMIT).map((row) => ({ stage: workOrderStageOf(row.status), late: (workOrderDaysLate(row.status, dayOrNull(row.dueDate), viewer.today) ?? 0) > 0, since: row.createdAt }))
+  const rows = found.slice(0, FLOW_LIMIT).map((row) => ({ stage: workOrderStageOf(row.status), late: (workOrderDaysLate(row.status, dayOrNull(row.dueDate), viewer.sites.of(row.siteId)) ?? 0) > 0, since: row.createdAt }))
   return { rows, complete: found.length <= FLOW_LIMIT }
 }
 
@@ -96,11 +96,11 @@ const purchaseOrders: Reader = async (db, viewer, filter) => {
       ],
     },
     take: FLOW_LIMIT + 1,
-    select: { status: true, requestedDate: true, createdAt: true },
+    select: { companyId: true, status: true, requestedDate: true, createdAt: true },
   })
   const rows = found.slice(0, FLOW_LIMIT).map((row) => {
     const requested = dayOrNull(row.requestedDate)
-    return { stage: purchaseOrderStageOf(row.status === 'PENDING_APPROVAL' ? 'DRAFT' : row.status), late: requested !== null && requested < viewer.today && (OPEN_PO as readonly string[]).includes(row.status), since: row.createdAt }
+    return { stage: purchaseOrderStageOf(row.status === 'PENDING_APPROVAL' ? 'DRAFT' : row.status), late: requested !== null && requested < viewer.days.of(row.companyId) && (OPEN_PO as readonly string[]).includes(row.status), since: row.createdAt }
   })
   return { rows, complete: found.length <= FLOW_LIMIT }
 }
@@ -149,7 +149,7 @@ const lots: Reader = async (db, viewer, filter) => {
 const READERS: Readonly<Record<FlowLens, Reader>> = Object.freeze({ ORDERS: orders, WORK_ORDERS: workOrders, PURCHASE_ORDERS: purchaseOrders, INVOICES: invoices, LOTS: lots })
 
 export async function flow(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined }) {
-  const viewer = viewerOf(caller)
+  const viewer = await viewerOf(caller)
   const filter = await scopeFilterOf(caller, query)
   const lenses = lensesFor(viewer.actor)
   const answer = await caller.withClient(async (db) => {

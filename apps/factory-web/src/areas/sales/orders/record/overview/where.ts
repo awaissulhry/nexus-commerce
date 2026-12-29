@@ -1,3 +1,4 @@
+import { pageDayOf, pageTimeZone } from '../../../../../lib/i18n/clock'
 import { PLAIN_STAGES, type PlainStage, type StageStripInput } from '../../../../../lib/production/model'
 import { officeStripStateOf, type OfficeStripState } from '@nexus/factory-domain/production-brand/stages' // F-OO-101: the ONE strip state
 import type { Order } from '../../api'
@@ -37,7 +38,6 @@ import { HELD_FOR_SALES, orderHoldOf } from '../../../../../lib/production/work-
 // ---- F-MS-101: the stage set by hand — the domain's ONE rules and words (production-brand/stage-set), never a web copy ----
 import { STAGE_SET_REASON_CODES, STAGE_SET_REFUSAL_WORDS, STAGE_SET_STATUSES, handSetOld } from '@nexus/factory-domain/production-brand/stage-set'
 import { daysFrom } from '@nexus/factory-domain/calendars/dates'
-import { businessDate } from '@nexus/factory-domain/core/time'
 // ---- end F-MS-101
 // ---- F-SC-W1 (stage control B): the steps of the stages open the ONE dialog (record-model's StageHandDialog) — a set back's row ----
 import { BRAND_STAGES } from './api'
@@ -206,8 +206,8 @@ export function handRowOf(order: Pick<Order, 'status' | 'chain'>, headline: Head
   const floor = hand.floor ? plainStageOf(hand.floor.code) : null
   const noWork = order.chain.workOrders.every((workOrder) => workOrder.status === 'CANCELLED')
   const lines: HandLine[] = noWork ? [{ key: 'where.manual.noWork' }] : floor ? [floorLineOf(stage, floor, hand.floorAtSet ?? null)] : []
-  const old = handSetOld(hand.at, today)
-  if (old) lines.push({ key: 'where.manual.old', days: daysFrom(businessDate(new Date(hand.at)), today) })
+  const old = handSetOld(hand.at, today, pageTimeZone())
+  if (old) lines.push({ key: 'where.manual.old', days: daysFrom(pageDayOf(new Date(hand.at)), today) })
   const known = (STAGE_SET_REASON_CODES as readonly string[]).includes(hand.reasonCode)
   return {
     stage,

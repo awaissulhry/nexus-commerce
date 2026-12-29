@@ -1,7 +1,6 @@
 import { productNamesIn } from '../../../platform/portal/product-name'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { parsePastedSheet, pastedPriceProblem, piecesOfCell, type PastedRow } from '@nexus/factory-domain/sales/quote-bulk/rules'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { MAX_QUOTE_LINES, piecesOf, priceText, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -88,7 +87,7 @@ async function planPaste(db: Reader, current: QuoteRow, version: VersionRow, row
   const codes = [...new Set(rows.map((row) => row.style).filter(Boolean))]
   const styles = codes.length === 0 ? [] : await db.style.findMany({ where: { code: { in: codes } }, select: { id: true, code: true, name: true, companyId: true, status: true } })
   const colourways = styles.length === 0 ? [] : await db.colourway.findMany({ where: { styleId: { in: styles.map((style) => style.id) } }, select: { id: true, styleId: true, code: true, name: true, status: true } })
-  const party = await quotePartyOf(db, current.partyId, businessDate(now), now, current.companyId)
+  const party = await quotePartyOf(db, current.partyId, now, current.companyId)
   if (!party) throw new NotFoundError('Customer not found.')
   assertQuotable(party, 'party')
   const chain = await chainForQuote(db, current, version, party, now, styles.map((style) => style.id))

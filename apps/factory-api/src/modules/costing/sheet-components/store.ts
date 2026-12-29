@@ -20,6 +20,7 @@ import { noColourway } from './refusals'
 import type { OptionParts } from '@nexus/factory-domain/costing/option-cost/rules'
 import { optionPartsOf, withoutOptionParts } from '../option-cost/parts'
 import { rolledUpFor } from '../rollup/store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * What a revision's components are computed from (B-W2b-418), read with one client, one query after another (a transaction
@@ -190,6 +191,7 @@ async function ratesAt(db: Reader, siteId: string): Promise<RateCandidate[]> {
 async function workshopsOf(db: Reader, subcontracts: ReadonlyMap<string, ComponentSubcontract>, companyId: string, on: BusinessDate): Promise<Map<string, ComponentWorkshop>> {
   const named = await readWorkshops(db, [...subcontracts.values()].map((entry) => ({ supplierId: entry.supplierId, pricePerPiece: entry.pricePerPiece, transitDays: null })))
   if (named.size === 0) return new Map()
+  const zone = await companyZone(db, companyId)
   const agreements = await db.subcontractAgreement.findMany({
     where: { companyId, partyId: { in: [...named.keys()] } },
     select: { id: true, partyId: true, revision: true, status: true, title: true, validFrom: true, validUntil: true, signedAt: true, endedAt: true, termsFileId: true },
@@ -198,7 +200,7 @@ async function workshopsOf(db: Reader, subcontracts: ReadonlyMap<string, Compone
     [...named.values()].map((workshop) => {
       const facts: AgreementFacts[] = agreements
         .filter((row) => row.partyId === workshop.id)
-        .map((row) => ({ id: row.id, revision: row.revision, status: row.status, title: row.title, validFrom: dayOf(row.validFrom), validUntil: dayOrNull(row.validUntil), signedAt: row.signedAt, endedAt: row.endedAt, termsFileId: row.termsFileId }))
+        .map((row) => ({ id: row.id, revision: row.revision, status: row.status, title: row.title, validFrom: dayOf(row.validFrom), validUntil: dayOrNull(row.validUntil), signedAt: row.signedAt, endedAt: row.endedAt, termsFileId: row.termsFileId, zone }))
       return [workshop.id, { id: workshop.id, name: workshop.name, termsInForce: inForceOn(facts, on) !== null }]
     }),
   )

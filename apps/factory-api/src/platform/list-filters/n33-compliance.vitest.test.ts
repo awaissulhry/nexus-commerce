@@ -126,7 +126,7 @@ describe('N33 — the compliance lists', () => {
   })
 
   it('the accident log: "to tell" and the order are decided over every accident, not over the page', () => {
-    const row = (reportId: string, day: string, outcome: string, told: string | null, style: string | null = null) => ({ reportId, occurredOn: new Date(day), outcome, authorityToldAt: told ? new Date(told) : null, report: { style: style ? { id: style } : null } })
+    const row = (reportId: string, day: string, outcome: string, told: string | null, style: string | null = null) => ({ companyId: 'co-a', reportId, occurredOn: new Date(day), outcome, authorityToldAt: told ? new Date(told) : null, report: { style: style ? { id: style } : null } })
     const rows = [row('a', '2026-05-01', 'MINOR_HARM', null, 's1'), row('b', '2026-01-01', 'DEATH', null), row('c', '2026-06-01', 'SERIOUS_HARM', '2026-06-02'), row('d', '2026-04-01', 'SERIOUS_HARM', null)]
     const ids = (...args: Parameters<typeof keptAccidents>) => keptAccidents(...args).map((kept) => kept.reportId)
     expect(ids(rows, {})).toEqual(['d', 'b', 'c', 'a'])

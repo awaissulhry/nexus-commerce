@@ -51,6 +51,8 @@ import { shipmentsOfOrdersWhere } from '../../shipping/shipments/orders-of'
 // B-OM-021 (order money tab; lead L2, L4): the hand cost lines count in the margin now and so far; the order's own target.
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { MARGIN_TARGET_ACTION } from '@nexus/factory-domain/costing/margins/hand-lines'
+import { groupToday, onItsDay, type GroupToday } from '../../../core/today'
+import { companyZone } from '../../../core/zones'
 
 /**
  * Order margin from estimate to actual (B-W2a-29; FIN-047; design finance.margins SCR-155 "Order margin, quote to
@@ -215,13 +217,13 @@ function freightWords(freight: OrderFreight, currency: string): string {
 }
 
 /** B-OM-007 (M6-B8): what the quoted cost was based on: the cost sheet revision and the day of the first costed line's snapshot. */
-function basedOnOf(lines: readonly LineComputed[], snapshots: ReadonlyMap<string, unknown>) {
+function basedOnOf(lines: readonly LineComputed[], snapshots: ReadonlyMap<string, unknown>, /** The clock of the order's company. */ zone: string) {
   for (const line of lines) {
     const snapshot = line.line.quoteLineId ? snapshots.get(line.line.quoteLineId) : null
     if (snapshot === null || snapshot === undefined || typeof snapshot !== 'object' || Array.isArray(snapshot)) continue
     const fields = snapshot as { readonly revision?: unknown; readonly computedAt?: unknown }
     const at = typeof fields.computedAt === 'string' ? new Date(fields.computedAt) : null
-    return { pricedOn: at && !Number.isNaN(at.getTime()) ? businessDate(at) : null, revision: typeof fields.revision === 'number' ? fields.revision : null }
+    return { pricedOn: at && !Number.isNaN(at.getTime()) ? businessDate(at, zone) : null, revision: typeof fields.revision === 'number' ? fields.revision : null }
   }
   return null
 }
@@ -445,12 +447,12 @@ const grainsOf = (caller: CommandCaller): ReadonlySet<Grain> => heldGrains(actor
 export const marginWall = (actor: Actor): Prisma.SalesOrderWhereInput => ({ AND: [scopeWhere(actor, COSTING_VIEW, SCOPE) as Prisma.SalesOrderWhereInput, { status: { not: 'CANCELLED' } }] })
 
 /** N33: the filter bar's columns, beside the wall. The floor and the margin % are computed: the list keeps those rows itself. */
-const barWhere = (asks: ReadonlyMap<string, Ask>, now: Date): Prisma.SalesOrderWhereInput =>
+const barWhere = (asks: ReadonlyMap<string, Ask>, today: GroupToday): Prisma.SalesOrderWhereInput =>
   filterWhere<typeof ORDER_MARGIN_FILTERS, Prisma.SalesOrderWhereInput>(ORDER_MARGIN_FILTERS, asks, {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
     product: ({ values }) => ({ lines: { some: { styleId: { in: [...values] } } } }),
     status: ({ values }) => ({ status: { in: values as SalesOrderStatus[] } }),
-    ordered: (ask) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today: businessDate(now), column: (orderDate) => (orderDate ? { orderDate } : { id: { in: [] } }) }),
+    ordered: (ask) => onItsDay(today, (day) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today: day, column: (orderDate) => (orderDate ? { orderDate } : { id: { in: [] } }) })),
     floor: null,
     margin: null,
   })
@@ -504,8 +506,8 @@ export async function orderMargins(caller: CommandCaller, query: MarginsQuery) {
   const now = serverClock.now()
   const asks = asksOf(actorOf(contextOf(caller)), ORDER_MARGIN_FILTERS, query.f)
   const below = query.floor === 'below' ? ['yes'] : choiceOf(asks, 'floor')
-  const where: Prisma.SalesOrderWhereInput = { AND: [whereOf(caller, query), barWhere(asks, now)] }
   const answer = await caller.withClient(async (db) => {
+    const where: Prisma.SalesOrderWhereInput = { AND: [whereOf(caller, query), barWhere(asks, await groupToday(db, now))] }
     const all = await db.salesOrder.findMany({ where, select: ORDER_COLUMNS, orderBy: { id: 'desc' } })
     const computed: OrderComputed[] = []
     for (let index = 0; index < all.length; index += CHUNK) computed.push(...(await computeOrders(db, all.slice(index, index + CHUNK), now)).filter((row) => marginPasses(row, asks.get('margin') as RangeAsk | undefined)))
@@ -637,6 +639,7 @@ export async function orderMargin(caller: CommandCaller, orderId: string): Promi
     const { computed: [computed], snapshots } = await computeOrdersWithSnapshots(db, [order], now) // B-OM-007: + the snapshots (basedOn)
     const extra = await madeExtraOf(db, (contextOf(caller) as { readonly tenantId: string }).tenantId, order) // B-SA-043: office only (costing.view)
     const floor = (await orderFloors(db, [order.id], now)).get(order.id) // B-OM-021: + its target (handViewsOf)
+    const zone = await companyZone(db, order.companyId)
     const row = rowOf(computed!, floor)
     const { lines, figures } = computed!
     const actualKnown = computed!.started && !computed!.currencyMismatch && allBooked(computed!.lines)
@@ -645,7 +648,7 @@ export async function orderMargin(caller: CommandCaller, orderId: string): Promi
     const closedShort = lines.reduce((sum, line) => sum + (line.line.closedShortQuantity ?? 0), 0)
     const quotedLeathers = lines.map((line) => line.quotedLeather)
     const words = [
-      methodWords(computed!.method, computed!.methodLockedAt ? businessDate(computed!.methodLockedAt) : null),
+      methodWords(computed!.method, computed!.methodLockedAt ? businessDate(computed!.methodLockedAt, zone) : null),
       // B-OM-007 (M6-B4): the honest words (exchange rates exist; the margin does not convert the costs).
       computed!.currencyMismatch ? `The order is in ${order.currency} and its costs in ${computed!.currencyMismatch}: no margin is worked out, as the costs are not converted into the order's currency.` : null,
       computed!.final
@@ -673,7 +676,7 @@ export async function orderMargin(caller: CommandCaller, orderId: string): Promi
       leather: { quoted: asMoney('cost', allKnown(quotedLeathers) && !computed!.currencyMismatch ? quotedLeathers.reduce((sum, value) => sum + value, 0) : null), actual: asMoney('cost', lines.reduce((sum, line) => sum + line.actualLeather, 0)) },
       // B-OM-007 (M6-B3): the freight counted, in words; and what the quoted cost was based on (M6-B8).
       freight: { cost: asMoney('cost', computed!.freight.counted > 0 ? computed!.freight.cost : null), words: freightWords(computed!.freight, order.currency) },
-      basedOn: basedOnOf(lines, snapshots),
+      basedOn: basedOnOf(lines, snapshots, zone),
       // B-OM-021 (L2, L4): the hand cost lines still counted and the order's target, with who set them.
       ...(await handViewsOf(db, order.id, computed!.hand, floor)),
       // B-SA-043 (R1, review P6-4): the extra pieces' cost line — their share by garments of each line's actual cost.

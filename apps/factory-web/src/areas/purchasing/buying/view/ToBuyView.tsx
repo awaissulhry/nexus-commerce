@@ -227,43 +227,45 @@ function List({ model, rows, words, onAction }: { readonly model: ToBuyModel; re
   const sites = new Set(rows.map((row) => row.siteId)).size
   const main = groups.find((group) => group.supplier !== null)?.key
   return (
-    <table className="fw-bn-table fw-bn-rows">
-      <thead>
-        <tr>
-          <th scope="col" className="fw-bn-tick" aria-label={t('col.pick')} />
-          <th scope="col">{t('col.what')}</th>
-          <th scope="col">
-            {t('col.why')} <InfoTip tip={t('whyTip')} />
-          </th>
-          <th scope="col" className="fw-bn-num">
-            {t('col.buy')}
-          </th>
-          <th scope="col">{t('col.needed')}</th>
-          <th scope="col" aria-label={t('col.acts')} />
-        </tr>
-      </thead>
-      {groups.map((group) => (
-        <tbody key={group.key}>
-          <GroupRow model={model} group={group} named={sites > 1} main={group.key === main} onAction={onAction} />
-          {group.rows.map((row) => (
-            <Row key={row.id} model={model} row={row} onAction={onAction} />
-          ))}
-        </tbody>
-      ))}
-      {words.length > 0 ? (
-        <tbody>
-          <tr className="fw-bn-group">
-            <td className="fw-bn-tick" />
-            <th scope="rowgroup" colSpan={5}>
-              {t('words.title')} <span className="fw-bn-hint">{t('words.hint')}</span>
+    <div className="fw-bn-list">
+      <table className="fw-bn-table fw-bn-rows">
+        <thead>
+          <tr>
+            <th scope="col" className="fw-bn-tick" aria-label={t('col.pick')} />
+            <th scope="col">{t('col.what')}</th>
+            <th scope="col">
+              {t('col.why')} <InfoTip tip={t('whyTip')} />
             </th>
+            <th scope="col" className="fw-bn-num">
+              {t('col.buy')}
+            </th>
+            <th scope="col">{t('col.needed')}</th>
+            <th scope="col" aria-label={t('col.acts')} />
           </tr>
-          {words.map((row) => (
-            <WordsRow key={row.id} model={model} row={row} onAction={onAction} />
-          ))}
-        </tbody>
-      ) : null}
-    </table>
+        </thead>
+        {groups.map((group) => (
+          <tbody key={group.key}>
+            <GroupRow model={model} group={group} named={sites > 1} main={group.key === main} onAction={onAction} />
+            {group.rows.map((row) => (
+              <Row key={row.id} model={model} row={row} onAction={onAction} />
+            ))}
+          </tbody>
+        ))}
+        {words.length > 0 ? (
+          <tbody>
+            <tr className="fw-bn-group">
+              <td className="fw-bn-tick" />
+              <th scope="rowgroup" colSpan={5}>
+                {t('words.title')} <span className="fw-bn-hint">{t('words.hint')}</span>
+              </th>
+            </tr>
+            {words.map((row) => (
+              <WordsRow key={row.id} model={model} row={row} onAction={onAction} />
+            ))}
+          </tbody>
+        ) : null}
+      </table>
+    </div>
   )
 }
 

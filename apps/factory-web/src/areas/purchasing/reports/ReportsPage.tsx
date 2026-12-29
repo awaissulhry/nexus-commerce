@@ -11,7 +11,7 @@ import { useLive } from '../../_shared/buying/hooks'
 import { readProblem } from '../../_shared/stock/model'
 import { liveMatches } from '../../quality/_shared/hooks'
 import { getChasePreview, getLate, getSpend, getSpendLines, postChase, type Late, type LateRow, type Spend } from './api'
-import { csvName, csvOf, defaultMeasure, drillCsvRows, LAYOUT_KEY, lateCsvRows, LIVE_EVERY_MS, LIVE_TYPES, measuresFor, rangeShown, reportsAddressOf, reportsAddressText, reportsCan, romeToday, sectionSpecs, spendCsvRows, type ChaseGroup, type ReportsAddress, type ReportSection, type SpendMeasure } from './model'
+import { csvName, csvOf, defaultMeasure, drillCsvRows, LAYOUT_KEY, lateCsvRows, LIVE_EVERY_MS, LIVE_TYPES, measuresFor, rangeShown, reportsAddressOf, reportsAddressText, reportsCan, companyToday, sectionSpecs, spendCsvRows, type ChaseGroup, type ReportsAddress, type ReportSection, type SpendMeasure } from './model'
 import { ReportsView, type ChaseResult, type ChaseState, type DrillState, type Read } from './view/ReportsView'
 import { PinDialog } from '../../home/dashboards/pin/view/PinDialog'
 import { usePinToDashboard } from '../../home/dashboards/pin/usePinToDashboard'
@@ -151,7 +151,7 @@ export function ReportsPage() {
 
   const go = (change: Partial<ReportsAddress>) => router.replace(`${pathname}${reportsAddressText({ ...address, ...change })}`, { scroll: false })
   const answered = spend.status === 'ready' ? spend.value : null
-  const today = answered?.today ?? romeToday()
+  const today = answered?.today ?? companyToday()
   const range = rangeShown(address, answered, today)
 
   // ---- the drill ----------------------------------------------------------------------------------------------------------

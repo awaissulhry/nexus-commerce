@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { FactoryClient } from '@nexus/factory-db' // B-OS-003
 import { businessDate as businessDateSchema, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { DELIVERED_VIAS } from '@nexus/factory-domain/shipping/pod/rules'
 // B-OS-003 (order shipments tab): how each journey ended, by hand or by the carrier, and what came back (one rule, pure).
 import { deliveryWayOf, type EndEvent } from '@nexus/factory-domain/shipping/pod/rules'
@@ -19,6 +19,7 @@ import { instalmentsOfOrder } from './schedule'
 import { asDay, dayOrNull } from './store'
 // B-OP-043 (order page N6, lines-derived): an order's shipments through their lines.
 import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Delivered moves the order (B-W2b-398; LOG-067 "Delivered status driving terms"; design sales.orders record › Shipments,
@@ -55,7 +56,7 @@ export async function deliveredMoveInCommand(tools: CommandTools, order: { reado
   const arrived = await tx.shipment.findMany({ where: { ...shipmentsOfOrderWhere(order.id), status: 'DELIVERED' }, select: { deliveredAt: true } })
   const last = Math.max(0, ...arrived.map((row) => row.deliveredAt?.getTime() ?? 0))
   const deliveredAt = last > 0 && last <= now.getTime() ? new Date(last) : now
-  const day = businessDate(deliveredAt)
+  const day = await companyDay(tx, order.companyId, deliveredAt)
   const open = await tx.salesOrderMilestone.findMany({ where: { orderId: order.id, kind: 'ON_DELIVERY', status: 'OPEN' }, select: { id: true, seq: true, dueDate: true }, orderBy: { seq: 'asc' } })
   const onDelivery = ((await instalmentsOfOrder(tx, order.paymentTermsId)) ?? []).filter((item) => item.from === 'DELIVERY')
   const steps: { id: string; seq: number; dueDate: BusinessDate }[] = []

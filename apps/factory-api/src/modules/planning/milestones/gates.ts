@@ -2,7 +2,7 @@ import { localInstant } from '@nexus/factory-domain/calendars/dates'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PLANNING_MILESTONES_MANAGE, PLANNING_MILESTONES_OVERRIDE } from '@nexus/factory-domain/planning/milestones/permissions'
 import {
   editRefusal,
@@ -49,6 +49,8 @@ import {
   type RoundRow,
 } from './store'
 import { readGateView, type WorldContext } from './world'
+import { groupToday } from '../../../core/today'
+import { companyDay } from '../../../core/zones'
 
 /**
  * A sales order's pre-production gates (B-W2b-263; PLN-186; design planning.milestones: "Mark done (date) and the gate it
@@ -250,8 +252,8 @@ export async function removeGate(caller: CommandCaller, gateId: string, body: { 
   return { removed: gateId }
 }
 
-/** When a gate passed on `day` (today: now; a day before: its midday in the business zone). */
-const passedInstant = (on: BusinessDate, today: BusinessDate, now: Date): Date => (on === today ? now : localInstant(on, 12 * 60, BUSINESS_TIME_ZONE))
+/** When a gate passed on `day` (today: now; a day before: its midday at the order's company). */
+const passedInstant = (on: BusinessDate, today: BusinessDate, now: Date, zone: string): Date => (on === today ? now : localInstant(on, 12 * 60, zone))
 
 /** POST /planning/milestones/gates/pass: mark one or many gates done in ONE command (all, or none with each refusal named). */
 export async function passGates(caller: CommandCaller, body: { readonly gates: readonly { readonly id: string; readonly version: number }[]; readonly on?: string | undefined }, idempotencyKey?: string): Promise<{ passed: { id: string; version: number }[] }> {
@@ -259,8 +261,9 @@ export async function passGates(caller: CommandCaller, body: { readonly gates: r
   const actor = actorOf(context)
   const ids = body.gates.map((entry) => entry.id)
   if (new Set(ids).size !== ids.length) throw new ValidationError('A gate is named twice.', [{ path: 'body/gates', message: 'Name each gate once.' }])
-  const today = businessDate(serverClock.now())
-  const on = body.on ?? today
+  // The day of each gate is the day at its order's company.
+  const days = await caller.withClient((db) => groupToday(db, serverClock.now()))
+  const dayOf = (order: OrderRow): BusinessDate => body.on ?? days.of(order.companyId)
   const check = async (db: Reader): Promise<Map<string, { gate: GateRow; order: OrderRow }>> => {
     const gates = await db.orderGate.findMany({ where: { id: { in: ids } }, select: GATE_COLUMNS })
     const orders = new Map((await db.salesOrder.findMany({ where: { id: { in: [...new Set(gates.map((gate) => gate.salesOrderId))] } }, select: ORDER_COLUMNS })).map((row) => [row.id, row]))
@@ -273,7 +276,7 @@ export async function passGates(caller: CommandCaller, body: { readonly gates: r
       if (!mayOn(actor, PLANNING_MILESTONES_MANAGE, row.order)) throw new ForbiddenError("Your role does not keep the gates of this order's company or customer.")
       if (row.gate.version !== entry.version) throw new ConflictError(`The gate of order ${row.order.number} changed since you read it (now version ${row.gate.version}): read it again.`)
       // B-PR-38: a gate waiting for a customer's own round is passed by the customer's answer (or Decide for the customer), never by hand.
-      const refusal = handPassRefusal(await gateFacts(db, row.gate, row.order), on, today)
+      const refusal = handPassRefusal(await gateFacts(db, row.gate, row.order), dayOf(row.order), days.of(row.order.companyId))
       if (refusal) {
         first ??= refusal
         refused.push({ path: `gates/${index}/${refusal.code}`, message: refusal.message })
@@ -286,10 +289,11 @@ export async function passGates(caller: CommandCaller, body: { readonly gates: r
   const { result } = await command(caller, { name: 'planning.milestones.passGates', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     const found = await check(tx)
-    const passedAt = passedInstant(on, today, tools.now)
     const passed: { id: string; version: number }[] = []
     for (const entry of body.gates) {
       const { gate, order } = found.get(entry.id)!
+      const on = dayOf(order)
+      const passedAt = passedInstant(on, days.of(order.companyId), tools.now, days.zone(order.companyId))
       const { count } = await tx.orderGate.updateMany({ where: { id: gate.id, version: entry.version }, data: { passedAt, passedById: context.actorId, version: entry.version + 1, updatedAt: tools.now } })
       if (count !== 1) throw new ConflictError(`The gate of order ${order.number} changed meanwhile: read it again.`)
       tools.audit({ action: 'planning.milestones.passGate', recordType: 'OrderGate', recordId: gate.id, companyId: order.companyId, before: { passedAt: null }, after: { passedAt: toUtcIso(passedAt), passedById: context.actorId, passedOn: on } })
@@ -360,7 +364,8 @@ export async function passBySystemInCommand(tools: CommandTools, gateIds: readon
     const order = await tx.salesOrder.findUnique({ where: { id: gate.salesOrderId }, select: ORDER_COLUMNS })
     if (!order) continue
     const facts: GateFacts = await gateFacts(tx, gate, order)
-    if (passRefusal(facts, businessDate(tools.now), businessDate(tools.now))) continue
+    const today = await companyDay(tx, order.companyId, tools.now)
+    if (passRefusal(facts, today, today)) continue
     const { count } = await tx.orderGate.updateMany({ where: { id: gate.id, version: gate.version, passedAt: null }, data: { passedAt: tools.now, passedById: SYSTEM_PASSER, version: gate.version + 1, updatedAt: tools.now } })
     if (count !== 1) continue
     tools.audit({ action: 'planning.milestones.passGate', recordType: 'OrderGate', recordId: gate.id, companyId: order.companyId, before: { passedAt: null }, after: { passedAt: toUtcIso(tools.now), passedBy: via, ...cause }, reason: `Passed by its event: ${via === 'SAMPLE' ? `sample round ${facts.round?.number ?? ''} approved` : 'every leather lot reserved for the order released'}.` })

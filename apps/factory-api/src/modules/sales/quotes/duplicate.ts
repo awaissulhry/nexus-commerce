@@ -1,7 +1,7 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { usableForOrders } from '@nexus/factory-domain/parties/address-approval'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { addDays, piecesOf, priceBasisOf, priceText, type DepositKind, type SalesLineKind, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
 import { quoteDefaultsOf } from '@nexus/factory-domain/sales/terms/terms'
@@ -21,6 +21,7 @@ import { forCaller, type QuoteDetail } from './views'
 import { seasonOfCopySource } from '../seasons/store'
 // B-W2b-374 (XF3:01): the line options travel with the copy.
 import { carryOptionsToCopies, type LineCopy } from './copy-options'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Duplicate a quote (B-W2a-30; SAL-155 "copying quotes speeds daily work"; the design's row verb "Duplicate", the cancel
@@ -127,12 +128,12 @@ const basisWarning = (from: PriceBasis, to: PriceBasis): Words => ({
  */
 export async function duplicateInto(tools: CommandTools, source: Source, body: DuplicateBody): Promise<{ quoteId: string; dropped: Dropped[]; warnings: Words[] }> {
   const { tx, now } = tools
-  const today = businessDate(now)
+  const today = await companyDay(tx, source.companyId, now)
   const targetPartyId = body.partyId ?? source.partyId
   const same = targetPartyId === source.partyId
   const company = await tx.company.findUnique({ where: { id: source.companyId }, select: { id: true, currency: true } })
   if (!company) throw new NotFoundError('Company not found.')
-  const party = await quotePartyOf(tx, targetPartyId, today, now, company.id)
+  const party = await quotePartyOf(tx, targetPartyId, now, company.id)
   if (!party || (party.row.companyId !== null && party.row.companyId !== company.id)) throw new NotFoundError('Customer not found.')
   assertQuotable(party)
   decideTreatment(party)

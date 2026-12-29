@@ -5,6 +5,7 @@ import type { CommandTools } from '../../../core/command'
 import { priceChainOf, type PriceChain } from '../pricelists/store'
 import { priceListFor } from '../../parties/company-terms/in-force'
 import { treatmentFor, type QuoteParty, type QuoteRow, type Reader, type VersionRow } from './store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * A quote line's list price (B-W2a-19; SAL-165: "quote lines read the list price"): the customer's price list chain
@@ -23,8 +24,9 @@ export interface QuoteListPrice extends ListPrice {
 export async function chainForQuote(db: Reader, quote: Pick<QuoteRow, 'companyId'>, version: Pick<VersionRow, 'currency' | 'priceListVersionId'> & DatedVersion, party: QuoteParty, now: Date, styleIds?: readonly string[]): Promise<PriceChain> {
   // B-W2b-290 (SAL-028): the customer's list with this company (its terms there), else its own.
   const partyListId = await priceListFor(db, party.row, quote.companyId)
+  const zone = await companyZone(db, quote.companyId)
   // B-W2b-325 (SAL-167): entryDay, the quote's date (quoteDayOf below).
-  return priceChainOf(db, { companyId: quote.companyId, currency: version.currency, partyListId, pinnedVersionId: version.priceListVersionId, day: businessDate(now), styleIds, entryDay: quoteDayOf(version) })
+  return priceChainOf(db, { companyId: quote.companyId, currency: version.currency, partyListId, pinnedVersionId: version.priceListVersionId, day: businessDate(now, zone), styleIds, entryDay: quoteDayOf(version, zone) })
 }
 
 // B-W2b-325 (SAL-167): a dated price is the one that holds on the quote's date — the day its version was made (a new
@@ -32,7 +34,7 @@ export async function chainForQuote(db: Reader, quote: Pick<QuoteRow, 'companyId
 interface DatedVersion {
   readonly createdAt?: Date | undefined
 }
-const quoteDayOf = (version: DatedVersion): string | undefined => (version.createdAt instanceof Date ? businessDate(version.createdAt) : undefined)
+const quoteDayOf = (version: DatedVersion, zone: string): string | undefined => (version.createdAt instanceof Date ? businessDate(version.createdAt, zone) : undefined)
 
 /** The VAT rate a GROSS (consumer) quote's list price takes: the customer's standard treatment, when taxable. */
 function rateOf(party: QuoteParty): string | null {

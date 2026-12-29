@@ -1,5 +1,4 @@
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { footerOf, privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { buildMime } from '@nexus/factory-domain/email/mime'
@@ -14,6 +13,7 @@ import { defineHandler, type EventHandler } from '../outbox/dispatch'
 import { JOB, queryOf } from './jobs'
 import { exportSourceOf } from './registry'
 import { pageOf } from './source'
+import { companyDay } from '../../core/zones'
 
 /**
  * The e-mail of a finished export (B-W2b-11; design shell.lists pop:export-job "You can close this window — we'll
@@ -76,7 +76,7 @@ export async function mailExportLink(caller: CommandCaller, jobId: string, work:
     rows,
     format: job.format as 'CSV' | 'XLSX' | 'XLSX_REIMPORT',
     link,
-    deletedOn: businessDate(expiresAt),
+    deletedOn: await caller.withClient((db) => companyDay(db, job.companyId, expiresAt)),
   })
   const legal = await companyLegalOf(caller, identity.companyId)
   const footer = footerOf(legal, privacyNoticeUrl(runtime.webOrigin, identity.companyId), query.locale)

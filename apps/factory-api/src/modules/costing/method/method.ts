@@ -11,6 +11,7 @@ import { actorOf, SYSTEM_ACTOR_ID, type RequestContext } from '../../../core/con
 import { contextOf, mayWrite } from '../../product/materials/store'
 import { companyOrTenant } from '../inputs'
 import type { Reader } from '../actual/store'
+import { groupToday, ownDay, zoneToSay } from '../../../core/today'
 
 /**
  * The costing method per company (B-W2a-21; FIN-025; c.c. art. 2426; design finance.settings "Costing" and its pop-up
@@ -91,7 +92,7 @@ async function viewOf(db: Reader, companyId: string | null, inForce: MethodInFor
     lockedById: inForce.row?.methodLockedById ?? null,
     firstEntryAt: first ? toUtcIso(first.createdAt) : null,
     entries,
-    words: methodWords(inForce.method, lockedAt ? businessDate(lockedAt) : null),
+    words: methodWords(inForce.method, lockedAt ? businessDate(lockedAt, zoneToSay(await groupToday(db, lockedAt), companyId)) : null),
     choices: [...DECIDED_METHODS],
     open: lockedAt === null,
     version: inForce.row?.version ?? null,
@@ -105,8 +106,8 @@ export async function methodOf(caller: CommandCaller, query: { readonly companyI
   return caller.withClient(async (db) => viewOf(db, companyId, await methodInForce(db, companyId)))
 }
 
-const heldWords = (method: string, lockedAt: Date): string =>
-  `The costing method is ${method}, locked since ${businessDate(lockedAt)}: cost entries rely on it, and changing it would revalue them (c.c. art. 2426).`
+const heldWords = async (db: Reader, companyId: string | null, method: string, lockedAt: Date): Promise<string> =>
+  `The costing method is ${method}, locked since ${await ownDay(db, companyId, lockedAt)}: cost entries rely on it, and changing it would revalue them (c.c. art. 2426).`
 
 /**
  * costing.chooseMethod (PUT /costing/method, step-up in the route): the accountant's method for a company (its own
@@ -131,7 +132,7 @@ export async function chooseMethod(caller: CommandCaller, body: ChooseMethodBody
     async (tools) => {
       const { tx, now } = tools
       const row = existing ? await tx.costingSettings.findUniqueOrThrow({ where: { id }, select: SETTINGS }) : null
-      if (row?.methodLockedAt) throw new ConflictError(heldWords(row.costingMethod, row.methodLockedAt))
+      if (row?.methodLockedAt) throw new ConflictError(await heldWords(tx, companyId, row.costingMethod, row.methodLockedAt))
       if (row === null && companyId !== null) await refuseLeavingLockedTenantMethod(tx, companyId, body.method)
       const before = row?.costingMethod ?? (companyId === null ? 'UNDECIDED' : (await methodInForce(tx, companyId)).method)
       if (row === null) {
@@ -155,5 +156,5 @@ async function refuseLeavingLockedTenantMethod(tx: CommandTx, companyId: string,
   const tenant = await tx.costingSettings.findFirst({ where: { companyId: null }, select: SETTINGS })
   if (!tenant?.methodLockedAt || tenant.costingMethod === method) return
   const posted = await tx.workOrderCostEntry.count({ where: { companyId, costingMethod: tenant.costingMethod } })
-  if (posted > 0) throw new ConflictError(`${heldWords(tenant.costingMethod, tenant.methodLockedAt)} This company's cost entries were posted under the tenant-wide method, so it keeps it.`)
+  if (posted > 0) throw new ConflictError(`${await heldWords(tx, companyId, tenant.costingMethod, tenant.methodLockedAt)} This company's cost entries were posted under the tenant-wide method, so it keeps it.`)
 }

@@ -2,11 +2,12 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { blockHolds, type StoredBlock } from '@nexus/factory-domain/inventory/locations-depth/blocks'
 import { INVENTORY_LOCATIONS_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { readableZone } from '../../../core/zones'
 import { mayAt, stockContextOf, type StockContext } from '../ledger/access'
 import type { BlockView, PlaceView } from './contract'
 
@@ -32,7 +33,7 @@ export const PLACE_SELECT = {
   blockNote: true,
   blockedUntil: true,
   version: true,
-  site: { select: { code: true } },
+  site: { select: { code: true, timezone: true } },
 } as const satisfies Prisma.LocationSelect
 export type PlaceRow = Prisma.LocationGetPayload<{ select: typeof PLACE_SELECT }>
 
@@ -41,11 +42,19 @@ export const dayOf = (value: Date | null): BusinessDate | null => (value ? (valu
 /** A business date as a date column. */
 export const toDay = (value: BusinessDate): Date => new Date(`${value}T00:00:00.000Z`)
 
+/** What a place needs to be asked if its block still holds: the clock of its plant. */
+export interface PlaceClock {
+  readonly site: { readonly timezone: string }
+}
+
 /**
- * Today, Europe/Rome, as the database's block rule reads it for a company in Italy (its own clock: `factory_day_latest`), so a block
- * the API calls passed is one the database lets moves through, and the other way round.
+ * The day a block "until …" is asked on: at the place's plant or in Italy, whichever is later, as the database's own rule does
+ * (`factory_day_latest`), so a block the API calls passed is one the database lets moves through, and the other way round.
  */
-export const blockToday = (): BusinessDate => businessDate(new Date())
+export const blockToday = (place: PlaceClock, now: Date = new Date()): BusinessDate => {
+  const [there, italy] = [businessDate(now, readableZone(place.site.timezone)), businessDate(now, BUSINESS_TIME_ZONE)]
+  return there > italy ? there : italy
+}
 
 /**
  * When a block is set: the command's time, never after the database's clock (its guard refuses a block "in the future";
@@ -65,7 +74,7 @@ export const storedBlock = (row: Pick<PlaceRow, 'blockedAt' | 'blockReason' | 'b
 
 const COUNT_MARK = /^Count (\S+) is running here\.$/
 
-export function blockViewOf(row: Pick<PlaceRow, 'blockedAt' | 'blockedById' | 'blockReason' | 'blockNote' | 'blockedUntil'>, today: BusinessDate = blockToday()): BlockView | null {
+export function blockViewOf(row: Pick<PlaceRow, 'blockedAt' | 'blockedById' | 'blockReason' | 'blockNote' | 'blockedUntil'> & PlaceClock): BlockView | null {
   if (row.blockedAt === null || row.blockReason === null) return null
   const mark = row.blockReason === 'COUNT' ? COUNT_MARK.exec(row.blockNote ?? '') : null
   return {
@@ -74,12 +83,12 @@ export function blockViewOf(row: Pick<PlaceRow, 'blockedAt' | 'blockedById' | 'b
     until: dayOf(row.blockedUntil),
     at: toUtcIso(row.blockedAt),
     byId: row.blockedById,
-    holds: blockHolds(storedBlock(row), today),
+    holds: blockHolds(storedBlock(row), blockToday(row)),
     countNumber: mark ? mark[1]! : null,
   }
 }
 
-export function placeViewOf(row: PlaceRow, today: BusinessDate = blockToday()): PlaceView {
+export function placeViewOf(row: PlaceRow): PlaceView {
   return {
     id: row.id,
     companyId: row.companyId,
@@ -90,7 +99,7 @@ export function placeViewOf(row: PlaceRow, today: BusinessDate = blockToday()): 
     kind: row.kind,
     status: row.status,
     labelCode: row.labelCode,
-    block: blockViewOf(row, today),
+    block: blockViewOf(row),
     version: row.version,
   }
 }

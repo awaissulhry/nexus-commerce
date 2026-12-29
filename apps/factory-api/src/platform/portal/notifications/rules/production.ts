@@ -281,7 +281,7 @@ export const PRODUCTION_RULES: readonly PartnerRule[] = Object.freeze([
       if (!row) return []
       // The health the customer reads now: the computed one, raised to At risk while a raise stands (the keeper drops one that
       // no longer does).
-      const raise = row.healthSet !== null && row.healthReasonCode !== null && row.healthSetUntil !== null ? { reasonCode: row.healthReasonCode as HealthReasonCode, until: businessDate(row.healthSetUntil) } : null
+      const raise = row.healthSet !== null && row.healthReasonCode !== null && row.healthSetUntil !== null ? { reasonCode: row.healthReasonCode as HealthReasonCode, until: businessDate(row.healthSetUntil, 'UTC') } : null
       const key = healthNoticeKey(event, effectiveHealth(row.health as BrandHealth | null, raise).health)
       return key ? [draftOf(order, key)] : []
     },

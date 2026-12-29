@@ -2,6 +2,7 @@ import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { defineReportMeta, type ReportMeta } from '@nexus/factory-domain/insights/reports/definition'
 import type { ReportRow } from '@nexus/factory-domain/insights/reports/rights'
 import type { CommandCaller } from '../../../core/command'
+import { type GroupToday } from '../../../core/today'
 
 /**
  * What a standard report is on the API side (B-W2a-79; ANA-029): ONE file per report in `./defs/` (`sales.late-orders.ts`
@@ -22,8 +23,12 @@ export interface ReportRun {
   readonly caller: CommandCaller
   /** The run's filter values (the definition's keys; a site filter's value is a site id the person reaches, or null). */
   readonly filters: Readonly<Record<string, string | null>>
-  /** The site's day the run is for (Europe/Rome). */
+  /** The day the run is for, and its clock: the plant's or the company's asked for, else the ones all companies share. */
   readonly today: BusinessDate
+  readonly zone: string
+  /** Each company's and each plant's own. */
+  readonly days: GroupToday
+  readonly sites: GroupToday
   readonly now: Date
   readonly limit: number
   /** The reader's language, for words a record keeps in both (a reason code's label). */

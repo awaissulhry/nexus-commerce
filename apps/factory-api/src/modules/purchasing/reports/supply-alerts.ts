@@ -6,7 +6,7 @@ import { OPEN_ORDER_STATUSES, SUPPLY_ALERT_STATUSES, UNSENT_ORDER_STATUSES, wors
 import type { CommandTx } from '../../../core/command'
 import { atRiskOf, blocksOf, workLinesOf } from '../expediting/lines'
 import { EVERY_PARTY_MARKER } from '../../quality/wall' // gh-c WS-PU-9: the one marker lives with the quality wall
-import { groupToday } from '../../../core/today'
+import { groupToday, zoneToSay } from '../../../core/today'
 
 /**
  * The supply alerts' finders (B-W2b-350; SCM-174 "Supply alerts are daily running"; factory-domain alerts/kinds
@@ -94,6 +94,7 @@ export async function supplierStatusFindings(tx: CommandTx, rule: RulePlace & { 
     _count: { _all: true },
   })
   const countOf = (partyId: string, statuses: readonly string[]) => counted.filter((row) => row.partyId === partyId && statuses.includes(row.status)).reduce((sum, row) => sum + row._count._all, 0)
+  const today = await groupToday(tx, now) // a supplier may be of one company or of all
   return rows.map((row) => ({
     recordType: 'Party',
     recordId: row.id,
@@ -101,7 +102,7 @@ export async function supplierStatusFindings(tx: CommandTx, rule: RulePlace & { 
     scope: { companyId: row.companyId, siteId: null, partyId: row.id },
     facts: {
       status: row.supplierStatus!,
-      changedOn: businessDate(row.supplierStatusChangedAt!),
+      changedOn: businessDate(row.supplierStatusChangedAt!, zoneToSay(today, row.companyId)),
       days: Math.floor((now.getTime() - row.supplierStatusChangedAt!.getTime()) / DAY),
       threshold: days,
       openOrders: countOf(row.id, OPEN_ORDER_STATUSES),

@@ -468,7 +468,7 @@ describe('th3b follow-up 5: the customer reads its own order number in shipment 
     taskId = opened.result.taskId
     // The office keeps reading its own number (its view of the task, as the office's list and answer give it).
     const row = await h.database.withScope({ audience: 'office', tenantId: T, actorId: PEOPLE.sales }, (client) => taskById(client, taskId))
-    expect(taskView(row!, h.clock.now()).record).toMatchObject({ type: 'SalesOrder', id: order.id, label: order.number })
+    expect(taskView(row!, h.clock.now(), 'Europe/Rome').record).toMatchObject({ type: 'SalesOrder', id: order.id, label: order.number })
     const before = h.ses.mails.length
     await fanOutAll()
     const news = await admin<{ userId: string; partyId: string; recordLabel: string }>('SELECT "userId", "partyId", "recordLabel" FROM "Notification" WHERE "recordType" = \'SalesOrder\' AND "recordId" = $1 AND "messageKey" = \'portal.task.opened\'', [order.id])
@@ -554,7 +554,7 @@ describe('th3b follow-up 5: the customer reads its own order number in shipment 
     // The office: its own number, each language in its own words — the Italian is the label the task keeps.
     const office = await h.database.withScope({ audience: 'office', tenantId: T, actorId: PEOPLE.sales }, async (client) => {
       const row = (await taskById(client, proofTaskId))!
-      return taskView(row, h.clock.now(), undefined, (await officeTaskLabelsOf(client, [row])).get(row.id))
+      return taskView(row, h.clock.now(), 'Europe/Rome', undefined, (await officeTaskLabelsOf(client, [row])).get(row.id))
     })
     expect(office.record).toEqual({ type: 'ApprovalRequest', id: requestId, label: asked, words: ours })
     expect(office.words).toEqual({ it: `Approva ${ours.it}`, en: `Approve ${ours.en}` })

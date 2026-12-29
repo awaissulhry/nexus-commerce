@@ -65,7 +65,7 @@ async function pricedFacts(client: Client, row: Pick<ChangeRow, 'priceDeltaLines
   if (row.feeAmount !== null) facts.push({ label: words(locale, 'Costo della modifica', 'Change fee'), value: money(row.feeAmount) })
   if (row.depositRequestId) {
     const deposit = await client.depositRequest.findUnique({ where: { id: row.depositRequestId }, select: { amount: true, dueDate: true } })
-    if (deposit) facts.push({ label: words(locale, 'Acconto aggiuntivo', 'Extra deposit'), value: `${money(deposit.amount)} · ${words(locale, 'entro il', 'by')} ${formatDate(businessDate(deposit.dueDate), language)}` })
+    if (deposit) facts.push({ label: words(locale, 'Acconto aggiuntivo', 'Extra deposit'), value: `${money(deposit.amount)} · ${words(locale, 'entro il', 'by')} ${formatDate(businessDate(deposit.dueDate, 'UTC'), language)}` })
   }
   return facts
 }

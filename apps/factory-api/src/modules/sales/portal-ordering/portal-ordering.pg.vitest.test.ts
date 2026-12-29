@@ -1,3 +1,4 @@
+import { oneDay } from '../../../core/today'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -282,7 +283,7 @@ describe('a draft and its send (SAL-074)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
     requestA = sent.request
     // Home › Approvals: the office's source lists it (orders.manage acts).
     const caller = office()
-    const answer = await SOURCES.PORTAL_ORDER_REQUEST({ caller, viewer: { actor: actorOf(caller.factoryContext!), personId: officeId, today: TODAY, now: h.clock.now() } })
+    const answer = await SOURCES.PORTAL_ORDER_REQUEST({ caller, viewer: { actor: actorOf(caller.factoryContext!), personId: officeId, today: TODAY, zone: 'Europe/Rome', days: oneDay(TODAY), sites: oneDay(TODAY), now: h.clock.now() } })
     expect(answer.candidates.map((candidate) => candidate.record.label)).toContain(officeNumber)
     const listed = await listOfficeRequests(office(), { status: 'OPEN' })
     expect(listed.requests.map((entry) => entry.number)).toContain(officeNumber)
@@ -556,7 +557,7 @@ describe('delivery addresses (SAL-079) and our check of them (B-W2b-F13b, wave 2
   const body = { name: 'Seed warehouse two', line1: 'Via Esempio 12', postalCode: '40100', city: 'Bologna', province: 'BO', country: 'IT', contactName: 'Ufficio ricevimento' }
   const officeViewer = () => {
     const caller = office()
-    return { caller, viewer: { actor: actorOf(caller.factoryContext!), personId: officeId, today: TODAY, now: h.clock.now() } }
+    return { caller, viewer: { actor: actorOf(caller.factoryContext!), personId: officeId, today: TODAY, zone: 'Europe/Rome', days: oneDay(TODAY), sites: oneDay(TODAY), now: h.clock.now() } }
   }
 
   it('the admin adds an address that waits for our check: never the default, in Approvals; approved, it may be the default; archived, a draft names it', async () => {

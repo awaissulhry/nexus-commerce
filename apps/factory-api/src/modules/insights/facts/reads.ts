@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { eachDay } from '@nexus/factory-domain/calendars/dates'
 import { grantsFor, holds, reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { levelFor, measureOf, type Measure, type MeasureSource } from '@nexus/factory-domain/insights/kpis/measures'
 import { convertMinor } from '@nexus/factory-domain/money/currency/convert'
 import { EURO } from '@nexus/factory-domain/money/currency/currencies'
@@ -12,6 +12,7 @@ import { serverClock } from '../../../core/time'
 import { loadRateBook } from '../../../platform/currency/service'
 import { factCompanies, type DayFact, type FactNumber } from './rows'
 import { SOURCES } from './sources'
+import { placeToday } from '../viewer'
 
 /**
  * The one read of the facts (B-W2b-428; ANA-070): every reader of a measure — a KPI's value (kpis/value.ts), Today's key
@@ -130,7 +131,7 @@ export async function readMeasures(caller: CommandCaller, actor: Actor, measureK
   }
   const from = buckets.map((bucket) => bucket.from).sort()[0]!
   const to = buckets.map((bucket) => bucket.to).sort().at(-1)!
-  const today = businessDate(serverClock.now())
+  const today = await placeToday(caller, place)
   const grains = heldGrains(actor)
   for (const key of measureKeys) {
     const measure = measureOf(key)

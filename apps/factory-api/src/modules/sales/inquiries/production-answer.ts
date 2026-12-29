@@ -16,6 +16,7 @@ import { mayPromiseAt, plantOf } from '../../planning/promise/store'
 import { viewInCommand, writeInquiry } from './inquiries'
 import { asDay, databaseRefusal, dayOrNull, factsOf, LINE_COLUMNS, may, officeInquiry, readInquiryRow, refuse, type InquiryData } from './store'
 import { mayAnswer, productionInRecord } from './production-view'
+import { companyDay } from '../../../core/zones'
 
 /**
  * B-TH-094 (threads plan TH-9, N17, X-G04; features O-SAL-INQ-LIST.list-F10, .pane-head-F07): production's answer on a request,
@@ -61,7 +62,7 @@ export async function setProductionAnswer(caller: CommandCaller, inquiryId: stri
   const { context, inquiry } = await officeInquiry(caller, inquiryId)
   if (!mayAnswer(context, inquiry)) throw new ForbiddenError(PRODUCTION_REFUSAL_WORDS.NOT_PRODUCTION.en)
   refuse(editRefusal(factsOf(inquiry)))
-  const checked = checkedProductionAnswer({ answer: body.answer, week: body.week }, businessDate(serverClock.now()))
+  const checked = checkedProductionAnswer({ answer: body.answer, week: body.week }, await caller.withClient((client) => companyDay(client, inquiry.companyId, serverClock.now())))
   if (!checked.ok) throw new ValidationError(checked.words.en, [{ path: checked.path, message: checked.words.en }])
   if (checked.answer === null && inquiry.productionAnswer === null) throw noAnswer()
   const { result } = await command(caller, { name: 'sales.inquiries.productionAnswer', idempotencyKey, input: { inquiryId, ...body } }, async (tools) => {
