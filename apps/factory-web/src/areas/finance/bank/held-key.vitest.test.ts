@@ -1,6 +1,7 @@
 import { act, createElement, isValidElement, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import words from '../../../../messages/en/finance-bank.json'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { STANDS_MS } from '../../home/approvals/read-first'
@@ -48,6 +49,8 @@ const partOf = (node: ReactNode, wanted: (element: ReactElement<Record<string, u
   return wanted(node) ? node : partOf(node.props.children as ReactNode, wanted)
 }
 const accept = () => partOf(h.panel.children as ReactNode, (element) => element.props['aria-keyshortcuts'] === 'Enter')!
+/** The buttons that put a line away, by their words: they take the line from the list, so the next one opens under the same finger. */
+const putAway = () => Object.values(words.aside.as).flatMap((said) => partOf(h.panel.children as ReactNode, (element) => 'heldReason' in element.props && [element.props.children].flat().includes(said)) ?? [])
 
 describe('the next bank line is never accepted by the end of the last press', () => {
   beforeEach(() => {
@@ -68,6 +71,17 @@ describe('the next bank line is never accepted by the end of the last press', ()
     expect(accept().props.heldReason).toBe('One moment: read this line first.')
     await wait(STANDS_MS)
     expect(accept().props.heldReason).toBeNull()
+  })
+
+  it('the buttons that put it away wait as well', async () => {
+    await show('one')
+    await wait(STANDS_MS)
+    expect(putAway().length).toBeGreaterThan(0)
+    expect(putAway().map((button) => button.props.heldReason)).toEqual(putAway().map(() => null))
+    await show('two')
+    expect(putAway().map((button) => button.props.heldReason)).toEqual(putAway().map(() => 'One moment: read this line first.'))
+    await wait(STANDS_MS)
+    expect(putAway().map((button) => button.props.heldReason)).toEqual(putAway().map(() => null))
   })
 
   it('a held Enter answers one line', async () => {
