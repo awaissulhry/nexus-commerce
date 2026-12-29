@@ -32,7 +32,18 @@ export default defineStage({
     const po = await flow.step('the buyer drafts the PO from the plan line in one click', async () => {
       const buyer = await flow.desk('buyer')
       await buyer.go('/planning/mrp')
-      const answer = await answerOf(buyer.page, 'POST', /^\/purchasing\/from-plan$/, () => press(buyer.page.getByRole('button', { name: 'Draft a PO for SEED-LEA-100' }).first()))
+      // Slow on purpose: while the order is being made, the SAME button (the table keeps it, though the page draws itself again) says that it is busy.
+      const draft = buyer.page.getByRole('button', { name: 'Draft a PO for SEED-LEA-100' }).first()
+      await buyer.page.route('**/api/purchasing/from-plan', async (route) => {
+        await new Promise((after) => setTimeout(after, 1_500))
+        await route.continue()
+      })
+      const same = await draft.elementHandle()
+      const [answer] = await Promise.all([
+        answerOf(buyer.page, 'POST', /^\/purchasing\/from-plan$/, () => press(draft)),
+        expect(draft, 'busy while the order is being made').toBeDisabled({ timeout: 20_000 }).then(async () => expect(await same!.evaluate((button) => button.isConnected), 'the same button').toBe(true)),
+      ])
+      await buyer.page.unroute('**/api/purchasing/from-plan')
       const made = answer.orders[0] as Record<string, any>
       await expect(buyer.page.getByText(/^New draft PO-\d{4}-\d{4} made \(1 line\)\.$/).first()).toBeVisible()
       return { id: made.id as string, number: made.number as string }
