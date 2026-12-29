@@ -21,6 +21,7 @@ import {
   endsSoon,
   inviteBody,
   inviteHeld,
+  answerLost,
   inviteProblems,
   partnerChangeOf,
   partnerProblem,
@@ -97,7 +98,7 @@ describe('Portal access in the office (B-W2b-180)', () => {
 
   it('the invite: what was sent is the same as long as nothing is typed; its id is of what was typed, so a corrected one is another', () => {
     const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
-    expect(source('./view/PortalDialogs.tsx')).toMatch(/inviteProblems\(draft, access, model\.today, sent\.current === draft\)[\s\S]*?sent\.current = draft\n\s+void actions\?\.onInvite\?\.\(draft\)/)
+    expect(source('./view/PortalDialogs.tsx')).toMatch(/inviteProblems\(draft, access, model\.today, sent\.current === draft && answerLost\(model\.dialogProblem\)\)[\s\S]*?sent\.current = draft\n\s+void actions\?\.onInvite\?\.\(draft\)/)
     expect(source('./PortalAccess.tsx')).toContain('if (inviteKey.current?.draft !== draft) inviteKey.current = { draft, key: newIdempotencyKey() }')
   })
 
@@ -107,9 +108,15 @@ describe('Portal access in the office (B-W2b-180)', () => {
     expect(blank).toMatchObject({ kind: 'CUSTOMER', roleKey: 'customer-buyer', capabilities: ['comment', 'upload', 'approve'], until: '' })
     expect(inviteProblems(blank, access, DEMO_TODAY)).toEqual({ name: 'form.required', email: 'form.email' })
     expect(inviteProblems({ ...blank, name: 'X', email: marco.email.toUpperCase(), until: DEMO_TODAY }, access, DEMO_TODAY)).toEqual({ email: 'invite.exists', until: 'invite.untilFuture' })
-    // Sent, and only its answer was lost: the list shows the person, and the same pressed again is the same invitation. Whatever else is wrong stays wrong.
-    expect(inviteProblems({ ...blank, name: 'X', email: marco.email }, access, DEMO_TODAY, true)).toEqual({})
-    expect(inviteProblems({ ...blank, name: '', email: 'x' }, access, DEMO_TODAY, true)).toEqual({ name: 'form.required', email: 'form.email' })
+    // Its answer was lost, and the list shows the person that it made: the same pressed again is the same invitation. Whatever else is wrong stays wrong.
+    const sent = { ...blank, name: 'Made Up', email: 'made.up@example.com' }
+    const listed = (over: object) => customerAccess({ people: [{ ...marco, displayName: sent.name, email: sent.email, status: 'INVITED', kind: sent.kind, roleKey: sent.roleKey, capabilities: ['upload', 'comment', 'approve'], accessUntil: null, ...over }] })
+    expect(inviteProblems(sent, listed({}), DEMO_TODAY, true)).toEqual({})
+    expect(inviteProblems(sent, listed({}), DEMO_TODAY)).toEqual({ email: 'invite.exists' })
+    expect(inviteProblems({ ...sent, name: '', email: 'x' }, listed({}), DEMO_TODAY, true)).toEqual({ name: 'form.required', email: 'form.email' })
+    // A colleague invited them meanwhile as something else: theirs stands.
+    for (const other of [{ roleKey: 'customer-viewer' }, { capabilities: ['comment'] }, { accessUntil: '2030-01-31T22:59:59.000Z' }, { displayName: 'Another Name' }, { kind: 'GUEST' }]) expect(inviteProblems(sent, listed(other), DEMO_TODAY, true), JSON.stringify(other)).toEqual({ email: 'invite.exists' })
+    expect(['problem.unavailable', 'problem.internal', 'problem.conflict', 'problem.stepUp', null].map(answerLost)).toEqual([true, true, false, false, false])
     const notOffered = customerAccess({ roles: customerAccess().roles.map((role) => (role.key === 'customer-viewer' ? { ...role, offered: false } : role)) })
     expect(inviteProblems({ ...blank, name: 'X', email: 'x@example.com', roleKey: 'customer-viewer' }, notOffered, DEMO_TODAY)).toEqual({ roleKey: 'invite.roleNotOffered' })
     expect(roleChoices(notOffered.roles, 'CUSTOMER').map((role) => role.key)).not.toContain('customer-viewer')

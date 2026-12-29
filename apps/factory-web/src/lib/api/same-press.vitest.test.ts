@@ -208,6 +208,7 @@ describe('the same press after a lost answer', () => {
       ['PUT', '/settings/portal', { on: true, settingsVersion: 3 }, 1],
       ['PUT', '/settings/portal?version=3', { on: true }, 1],
       ['PUT', '/notes/n-1', { words: 'the version of today' }, 2],
+      ['PUT', '/lists/orders', { sortBy: 'version' }, 2],
       ['DELETE', `/pins/${ONE}`, {}, 1],
       ['POST', `/orders/${ONE}/confirm`, {}, 1],
     ] as const) {

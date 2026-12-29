@@ -329,14 +329,17 @@ function CountRecordContainer({ countId }: { countId: string }) {
   // ---- the steps -------------------------------------------------------------------------------------------------------------
 
   // A step whose answer was lost, and the count goes on all the same: the window that says "try again" closes, and the page says what is true.
-  const [lostFrom, setLostFrom] = useState<CountStatus | null>(null)
+  const [lost, setLost] = useState<{ readonly from: CountStatus | null; readonly window: RecordDialog['kind'] | null } | null>(null)
   useEffect(() => {
-    if (!goneOn(lostFrom, countStatus)) return
-    setLostFrom(null)
-    setDialog(null)
-    setProblem(null)
+    if (!lost || !goneOn(lost.from, countStatus)) return
+    setLost(null)
+    // Another window that was opened since keeps what is typed in it.
+    if (dialog?.kind === lost.window) {
+      setDialog(null)
+      setProblem(null)
+    }
     setNotice({ tone: 'info', words: { key: 'done.goneOn' } })
-  }, [lostFrom, countStatus])
+  }, [lost, countStatus, dialog])
   useEffect(() => setCells((now) => settledCells(now, lines.items)), [cells, lines.items])
 
   const step = useCallback(
@@ -345,7 +348,7 @@ function CountRecordContainer({ countId }: { countId: string }) {
       const from = current.current?.status ?? null
       setBusy(true)
       setProblem(null)
-      setLostFrom(null)
+      setLost(null)
       try {
         const next = await run()
         if (next) setRecord({ status: 'ready', value: next })
@@ -357,7 +360,7 @@ function CountRecordContainer({ countId }: { countId: string }) {
         const words = countProblem(error)
         if (dialog) setProblem(words)
         else setNotice({ tone: 'danger', words })
-        if (isApiError(error) && error.kind === 'unavailable') setLostFrom(from)
+        if (isApiError(error) && error.kind === 'unavailable') setLost({ from, window: dialog?.kind ?? null })
         if (isApiError(error) && error.kind === 'conflict' && error.code !== 'invalid_state') void load()
       } finally {
         setBusy(false)

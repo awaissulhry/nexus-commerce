@@ -34,9 +34,9 @@ describe('a count whose answer was lost', () => {
     expect([goneOn('COUNTING', 'SUBMITTED'), goneOn('SUBMITTED', 'APPLIED'), goneOn('SUBMITTED', 'SUBMITTED'), goneOn(null, 'APPLIED'), goneOn('SUBMITTED', null)]).toEqual([true, true, false, false, false])
   })
 
-  it('then the window that says "try again" closes and the page says it; where it was pressed is kept only when no answer came', () => {
+  it('then the window that says "try again" closes, never another one that was opened since, and the page says it; where it was pressed is kept only when no answer came', () => {
     const page = readFileSync(new URL('./record/CountRecord.tsx', import.meta.url), 'utf8')
-    expect(page).toMatch(/if \(!goneOn\(lostFrom, countStatus\)\) return\n\s+setLostFrom\(null\)\n\s+setDialog\(null\)\n\s+setProblem\(null\)\n\s+setNotice\(\{ tone: 'info', words: \{ key: 'done\.goneOn' \} \}\)/)
-    expect(page).toContain("if (isApiError(error) && error.kind === 'unavailable') setLostFrom(from)")
+    expect(page).toMatch(/if \(!lost \|\| !goneOn\(lost\.from, countStatus\)\) return\n\s+setLost\(null\)\n.*\n\s+if \(dialog\?\.kind === lost\.window\) \{\n\s+setDialog\(null\)\n\s+setProblem\(null\)\n\s+\}\n\s+setNotice\(\{ tone: 'info', words: \{ key: 'done\.goneOn' \} \}\)/)
+    expect(page).toContain("if (isApiError(error) && error.kind === 'unavailable') setLost({ from, window: dialog?.kind ?? null })")
   })
 })

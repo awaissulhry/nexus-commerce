@@ -14,6 +14,7 @@ import {
   addDays,
   blankInvite,
   capabilitiesFor,
+  answerLost,
   inviteProblems,
   opensPortal,
   personBody,
@@ -119,9 +120,9 @@ export function InviteDialog({ model, actions }: { model: PortalAccessModel; act
     }
     // A new dialog starts blank; the read behind it does not reset what is typed.
   }, [open])
-  // What was sent, unchanged: pressed again it is the same invitation. The list behind may show the person already, when only the answer was lost.
+  // Sent, the answer was lost, nothing typed since: pressed again it is the same invitation. The list behind may show the person already.
   const sent = useRef<PartnerInviteDraft | null>(null)
-  const problems = inviteProblems(draft, access, model.today, sent.current === draft)
+  const problems = inviteProblems(draft, access, model.today, sent.current === draft && answerLost(model.dialogProblem))
   const shown = tried ? problems : {}
   const roles = roleChoices(access.roles, draft.kind)
   const role = roles.find((entry) => entry.key === draft.roleKey)

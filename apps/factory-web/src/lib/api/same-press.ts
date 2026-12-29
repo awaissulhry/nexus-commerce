@@ -63,7 +63,7 @@ const recordOf = (method: string, path: string): string | null => {
   return ID.exec(address)?.[0] ?? (method === 'POST' ? null : address)
 }
 /** `"version":3` in what is said, `?version=3` in the question. */
-const VERSION = /["?&]\w*version\w*["=]/i
+const VERSION = /"\w*version\w*":|[?&]\w*version\w*=/i
 /** Somebody else may sit here now. */
 const WHO = /\/(?:sign-?in|sign-?out|invitations?\/accept|password\/(?:set|reset))(?:\/|$)/
 /** "Sign in first", "not you", "not there", "too many": said before the act looked whether it had been done. */
