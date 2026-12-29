@@ -55,7 +55,7 @@ export const sayProtectionContract = defineContract({
 })
 export const sayProtectionBackContract = defineContract({
   body: input({ styles: z.array(input({ id: id(), version: z.number().int().positive() })).min(1).max(SAY_PROTECTION_MAX) }),
-  response: { 200: output({ open: z.array(output(styleNamed)), kept: z.array(output(styleNamed)) }) },
+  response: { 200: output({ open: z.array(output(styleNamed)), /** The "no" from before stands again, without a reason. */ stands: z.array(output(styleNamed)), kept: z.array(output(styleNamed)) }) },
 })
 export const styleStatusContract = defineContract({ params: style, body: styleStatusBody, response: one })
 export const garmentTrackingContract = defineContract({ params: style, body: garmentTrackingBody, response: one })

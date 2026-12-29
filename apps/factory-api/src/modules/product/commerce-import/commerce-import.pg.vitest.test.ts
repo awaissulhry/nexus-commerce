@@ -668,7 +668,8 @@ describe('"Take this import back"', () => {
       for (const name of ['B', 'C', 'A']) await done('take-back', jobs[name]!)
       // Only a part: nothing can come.
       expect(await look(jobs['C']!)).toMatchObject({ state: 'TAKEN', products: 0, skus: 0, lost: [{ code: 'TC-ONE', why: 'PRODUCT_AWAY' }] })
-      expect((await press('bring-back', jobs['C']!)).statusCode).toBe(409)
+      const waits = await press('bring-back', jobs['C']!)
+      expect([waits.statusCode, waits.json().error.message]).toEqual([409, expect.stringContaining('Bring that one back first')])
       // A product of its own beside it: that one comes at once.
       expect(await look(jobs['B']!)).toMatchObject({ state: 'TAKEN', products: 1, names: [{ code: 'TC-SIX' }], lost: [{ code: 'TC-ONE', why: 'PRODUCT_AWAY' }] })
       expect(await done('bring-back', jobs['B']!)).toMatchObject({ job: { takenBackAt: null }, takeBack: { state: 'READY', products: 1, rest: null, lost: [{ code: 'TC-ONE', why: 'PRODUCT_AWAY' }] } })

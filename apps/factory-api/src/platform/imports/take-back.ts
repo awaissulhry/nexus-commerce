@@ -101,7 +101,10 @@ export async function bringImportBack(caller: CommandCaller, jobId: string, body
       const taken = (await takenBack(tx, [jobId])).get(jobId)
       if (!taken) throw new ConflictError('This import is in place: there is nothing to bring back.')
       const { look, kept } = await takeBack.bring(tools, job, taken)
-      if (!goes(look)) throw new ConflictError('Nothing of this import can come back: other records have its codes now.')
+      if (!goes(look)) {
+        const waits = look.lost.some((entry) => entry.why === 'PRODUCT_AWAY' || entry.why === 'PART_AWAY')
+        throw new ConflictError(waits ? 'Nothing of this import can come back yet: what it added to is away with another import. Bring that one back first.' : 'Nothing of this import can come back: other records have its codes now.')
+      }
       tools.audit({ recordType: 'ImportJob', recordId: jobId, companyId: before.companyId, after: { products: look.products, lists: look.lists, skus: look.skus, options: look.options, lost: look.lost.map((entry) => entry.code), ...(kept ? actRecord(kept, taken.since) : {}) } })
       const row = await tx.importJob.findUniqueOrThrow({ where: { id: jobId }, select: JOB_SELECT })
       return viewOf(row)
