@@ -371,7 +371,7 @@ describe('owr-s4-3 3.1 — what each door may do in a cell', () => {
 describe('owr-s4-3 3.1 — a refused value stays typed; the shut page; the chips', () => {
   it('a refused price, wish or step keeps what was typed (the field only says it was refused)', () => {
     const source = readFileSync(new URL('./view/AgreedCells.tsx', import.meta.url), 'utf8')
-    expect(source).toMatch(/const ok = await onCommit\(text\)\n\s+setRefused\(!ok\)/)
+    expect(source).toMatch(/const ok = await onCommit\(text\)\n[^}]*setRefused\(!ok\)/)
     expect(source).toMatch(/const ok = await ctx\.onAskSend\(row, cell, text\)\n\s+setRefused\(!ok\)/)
     expect(source).toMatch(/setRefused\(!\(await onUpTo\(step, index, text\)\)\)/)
   })
@@ -832,7 +832,8 @@ describe('a price that is half typed', () => {
     expect(html).toContain('value="77"')
     expect(render(createElement(MoneyField, { typed: new Map(), id: 'a', value: '560.0000', placeholder: '—', label: 'Price', busy: false, onCommit: async () => true }))).toContain('value="560')
     expect(field).toContain('if (halfTyped !== undefined) field.current?.focus({ preventScroll: true })')
-    // Saved, or put back: nothing is kept.
-    expect(field.match(/typed\?\.delete\(id\)/g)).toHaveLength(2)
+    // Saved, put back, or another price came: nothing is kept. Refused: it stays.
+    expect(field.match(/typed\?\.delete\(id\)/g)).toHaveLength(3)
+    expect(field).toContain('if (!ok) typed?.set(id, text)')
   })
 })

@@ -126,3 +126,31 @@ export function customerLetterOf(name: string): string {
   const letter = [...name.trim()].find((char) => /\p{L}|\p{N}/u.test(char))
   return letter ? letter.toLocaleUpperCase() : '·'
 }
+
+/** What stands beside the words in a customer's head: the round letter, the gaps and the air of the cell. */
+const HEAD_BESIDE = 48
+/** One bold letter of a head, a little more than the mean of the long words (6.4 px). */
+const HEAD_LETTER = 6.6
+
+/** The least width of a customer's column: its longest word stands whole, so no name is broken in the middle of a word. */
+export function customerWidthOf(name: string): number {
+  const word = Math.max(0, ...name.split(/[\s-]+/).map((part) => part.length))
+  return Math.min(230, Math.max(140, Math.ceil(word * HEAD_LETTER) + HEAD_BESIDE))
+}
+
+/** How many lines a customer's name takes in its head at the least width of its column. */
+export function headLinesOf(name: string): number {
+  const letters = Math.floor((customerWidthOf(name) - HEAD_BESIDE) / HEAD_LETTER)
+  let lines = 1
+  let used = 0
+  for (const word of name.split(/\s+/)) {
+    if (used > 0 && used + 1 + word.length > letters) {
+      lines += 1
+      used = word.length
+    } else used += (used > 0 ? 1 : 0) + word.length
+  }
+  return lines
+}
+
+/** The height of the heads: two lines of a name, or three when one of the names needs them (on a phone always: a very long word is broken there). */
+export const headHeightOf = (names: readonly string[], phone: boolean): number => (phone || names.some((name) => headLinesOf(name) > 2) ? 54 : 40)

@@ -57,6 +57,17 @@
   min-width: 0;
 }
 
+/* In the list the code stands over the name, and the name takes the lines it needs. */
+.ag-cell .fw-dup-record {
+  padding-block: var(--nds-space-6);
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.ag-cell .fw-dup-record .fw-dup-code {
+  display: block;
+}
+
 .fw-dup-code {
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-sm);

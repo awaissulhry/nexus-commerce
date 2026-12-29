@@ -487,7 +487,7 @@ p.fw-by-hint[role='status'] {
 
 .fw-by-sticky {
   position: sticky;
-  top: var(--nds-space-14);
+  top: calc(var(--fw-head-room, 0px) + var(--nds-space-6));
 }
 
 /* Read by a screen reader, not drawn (a column header whose cells are buttons). */
