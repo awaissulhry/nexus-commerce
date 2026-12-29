@@ -56,7 +56,8 @@
     }
   },
   "selection": {
-    "title": "Set priority for {count} orders",
+    "title_one": "Set priority for {count} order",
+    "title_other": "Set priority for {count} orders",
     "go_one": "Set for {count} order",
     "go_other": "Set for {count} orders",
     "done": "Priority {level}",

@@ -31,11 +31,22 @@ export function openerAgain(opener: Opener | null, page: Pick<ParentNode, 'query
   return same[opener.place] ?? same[0] ?? null
 }
 
+/** Put on the button that opens the page's own window, for the time the window opens by itself (an address, a press on the page before). */
+export const WINDOW_DOOR = { 'data-window-door': '' } as const
+/** Where a window leaves the person that nobody opened here: at the button that opens it, else at the page itself, never at nothing. */
+export const doorHere = (page: Pick<ParentNode, 'querySelector'> = document): HTMLElement | null =>
+  page.querySelector<HTMLElement>('[data-window-door]:not(:disabled)') ?? page.querySelector<HTMLElement>('#main-content[tabindex]')
+
 /** For a window: where its focus goes as it closes, unless its page says so itself. Read as it opens, before the window takes the focus. */
 export function useWayBack(open: boolean | undefined): () => HTMLElement | null {
   const was = useRef(false)
   const opener = useRef<Opener | null>(null)
-  if (open && !was.current && typeof document !== 'undefined') opener.current = openerNow()
+  /** Nothing had the focus as it opened: no button of this page was pressed. */
+  const alone = useRef(false)
+  if (open && !was.current && typeof document !== 'undefined') {
+    opener.current = openerNow()
+    alone.current = !document.activeElement || document.activeElement === document.body
+  }
   was.current = !!open
-  return useCallback(() => openerAgain(opener.current), [])
+  return useCallback(() => (alone.current ? doorHere() : openerAgain(opener.current)), [])
 }
