@@ -193,13 +193,13 @@ export function localFileStore(options: LocalFileStoreOptions): LocalFileStore {
       await rm(path, { force: true })
       await rm(`${path}.meta.json`, { force: true })
     },
-    async read(call: GatewayCall, key: string, maxBytes: number): Promise<Buffer | null> {
+    async read(call: GatewayCall, key: string, maxBytes: number, first?: number): Promise<Buffer | null> {
       fakeAccountOnly(call)
       const path = pathOf(key)
       const found = await stat(path).catch(() => null)
       if (!found?.isFile()) return null
-      if (found.size > maxBytes) throw new TooLargeObjectError(`The object holds ${found.size} bytes; at most ${maxBytes} are read.`)
-      return readFile(path)
+      if (first === undefined && found.size > maxBytes) throw new TooLargeObjectError(`The object holds ${found.size} bytes; at most ${maxBytes} are read.`)
+      return first ? (await readFile(path)).subarray(0, first) : readFile(path)
     },
     async acceptUpload(token, upload, now) {
       const grant = grantOf(token, 'PUT', now)

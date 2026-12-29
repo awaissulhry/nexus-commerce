@@ -25,6 +25,7 @@ import { SECRET_PURPOSES, storeSecret } from '../secrets/store'
 import { useThreadRecords } from '../threads/records' // B-TH-003
 import { MISSING_FILE_WORDS, MissingFileError, prepareFileCopy, putGeneratedFile, readStoredFile, recordGeneratedFile } from './files'
 import { createFilesRuntime, processFiles, useFiles } from './service'
+import { madeUpJpeg } from '../../testing/pictures'
 
 /**
  * Files on R2 on the local stack, with the app's real routes: a throwaway PostgreSQL 17 database from the migrations
@@ -246,9 +247,29 @@ describe('upload → confirm → download (COL-045)', () => {
       // The confirmation sent before the upload: the store had nothing yet.
       ['files.head', 'SUCCEEDED', 'FAKE'],
       ['files.head', 'SUCCEEDED', 'FAKE'],
+      // Whether it can be opened: its first bytes.
+      ['files.read', 'SUCCEEDED', 'FAKE'],
       ['files.presign_download', 'SUCCEEDED', 'FAKE'],
     ])
     expect(JSON.stringify(await admin('SELECT * FROM "IntegrationCall"'))).not.toContain('Offer.pdf')
+  })
+
+  it('a picture or a PDF that nobody can open is refused in words, goes at once, and asked again gets the same answer', async () => {
+    const page = Buffer.from('<html>made-up: a page saved under another name</html>')
+    for (const [over, says] of [[{ contentType: 'application/pdf' }, 'Questo PDF non si può aprire'], [{ kind: 'PHOTO', originalName: 'made-up.jpg', contentType: 'image/jpeg' }, 'Questa immagine non si può aprire']] as const) {
+      const { file, upload } = await announce(page, over)
+      const key = await keyOf(file.id)
+      expect((await send(upload, page)).statusCode).toBe(200)
+      for (const ask of ['first', 'again']) {
+        const answer = await call('admin', 'POST', `/files/${file.id}/complete`)
+        expect([answer.statusCode, answer.json().error.issues[0].path], ask).toEqual([400, 'refusal/FILE_DOES_NOT_OPEN'])
+        expect(answer.json().error.issues[0].words.it, ask).toContain(says)
+      }
+      expect(await admin('SELECT status::text AS status, "quarantineReason" FROM "StoredFile" WHERE id = $1', [file.id])).toEqual([{ status: 'DELETED', quarantineReason: 'type_mismatch' }])
+      expect((await admin(`SELECT action, reason FROM "AuditLog" WHERE "recordId" = $1 ORDER BY at, id`, [file.id])).map((row) => row.action)).toEqual(['files.requestUpload', 'files.delete'])
+      expect(await admin(`SELECT type FROM "OutboxEvent" WHERE subject = $1`, [file.id])).toEqual([])
+      expect((await callsOf(fakeStore)).filter((row) => (row.requestSummary as { key?: string } | null)?.key === key).at(-1)?.operation).toBe('files.delete')
+    }
   })
 
   it('refuses a type or size the kind does not allow, an inconsistent sharing and a short fiscal retention, storing nothing', async () => {
@@ -457,7 +478,7 @@ describe('retention, legal hold and the fiscal archive (PLAN §2.8)', () => {
 })
 
 describe('R2 through the gateway (A1 §4)', () => {
-  it('presigns, confirms, downloads and deletes on R2: one ledger row per call, only HEAD and DELETE reach R2, no secret kept', async () => {
+  it('presigns, confirms, downloads and deletes on R2: one ledger row per call, only HEAD, a look at its first bytes and DELETE reach R2, no secret kept', async () => {
     const body = pdf('on r2')
     const { file, upload } = await announce(body, { companyId: companyTwo })
     const put = new URL(upload.url)
@@ -469,7 +490,7 @@ describe('R2 through the gateway (A1 §4)', () => {
     expect(r2.requests).toEqual([])
 
     // The browser's PUT, as R2 would have stored it.
-    r2.put('factory-test', key, { sizeBytes: body.length, contentType: 'application/pdf', sha256: sha256(body) })
+    r2.put('factory-test', key, { sizeBytes: body.length, contentType: 'application/pdf', sha256: sha256(body), body })
     expect((await call('admin', 'POST', `/files/${file.id}/complete`)).json().file).toMatchObject({ status: 'AVAILABLE' })
     const { download: get } = await download('admin', file.id)
     const url = new URL(get!.url)
@@ -479,6 +500,7 @@ describe('R2 through the gateway (A1 §4)', () => {
 
     expect(r2.requests.map((request) => [request.method, request.path])).toEqual([
       ['HEAD', `/factory-test/${key}`],
+      ['GET', `/factory-test/${key}`],
       ['DELETE', `/factory-test/${key}`],
     ])
     expect(r2.objects.size).toBe(0)
@@ -486,6 +508,7 @@ describe('R2 through the gateway (A1 §4)', () => {
     expect(ledger.map((row) => [row.operation, row.status, row.mode])).toEqual([
       ['files.presign_upload', 'SUCCEEDED', 'LIVE'],
       ['files.head', 'SUCCEEDED', 'LIVE'],
+      ['files.read', 'SUCCEEDED', 'LIVE'],
       ['files.presign_download', 'SUCCEEDED', 'LIVE'],
       ['files.delete', 'SUCCEEDED', 'LIVE'],
     ])
@@ -640,7 +663,7 @@ describe('a busy moment of the store', () => {
     /** What one photo costs: it is looked at, read, and written twice (its clean copy, its small one). */
     const photo = async (caller: (typeof people)[number], n: number) => {
       const { storage } = processFiles()
-      const body = Buffer.from(`made-up photo ${n}`)
+      const body = madeUpJpeg(`made-up photo ${n}`)
       const key = (part: string) => `t/${tenantB}/c/${companyB}/2026/${part}`
       const [clean, small] = [key(newId()), key(newId())]
       await storage.put(caller, narrow, { key: clean, contentType: 'image/jpeg', body, sha256: createHash('sha256').update(body).digest('hex') })

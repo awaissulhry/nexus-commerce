@@ -29,6 +29,7 @@ import { officePutBackFile as officePutBackFamilyFile, officeRemoveFile as offic
 import { FILE_ACT_REFUSALS } from '../file-acts/rules' // s3-files
 import { styleDraftOfRequest } from './style-draft'
 import { listOfficeRequests, officeRequestView } from './office'
+import { madeUpPng } from '../../../testing/pictures'
 import { officeAnnounceFile, officeCompleteFile, officeDraftView, officeRemoveFile } from './office-drafts' // owr-s5-f1011; s3-files: + officeDraftView
 import { officeRequestPreviews } from './request-previews' // s2-request-files
 
@@ -109,7 +110,7 @@ async function thrown(work: Promise<unknown>): Promise<{ kind: string; message: 
 }
 const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 const pdf = (text: string): Buffer => Buffer.from(`%PDF-1.4\n% made-up file of the CP-072 test: ${text}\n%%EOF\n`)
-const png = (text: string): Buffer => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(`made-up picture: ${text}`)])
+const png = (text: string): Buffer => madeUpPng(`made-up picture: ${text}`)
 const meta = (part: string, name: string, contentType: string, bytes: Buffer, lineId?: string) => ({ part, originalName: name, contentType, sizeBytes: bytes.length, sha256: sha(bytes), ...(lineId ? { lineId } : {}) })
 
 /** Announce, PUT the bytes to the local store's presigned URL, confirm: the file as the draft reads it. */

@@ -6,6 +6,7 @@ import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, Valida
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission, type ScopeColumns, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { doesNotOpenWords } from '@nexus/factory-domain/files/opens'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { opensCallFiles } from './call-files'
@@ -28,6 +29,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { removeContent } from './gone'
 import type { FileView } from './contract'
 import type { PresignedRequest, StoredObject } from './port'
+import { bytesToLookAt, doesNotOpen, fileOpens } from './opens'
 import {
   attachmentDisposition,
   audienceSees,
@@ -947,6 +949,17 @@ function mismatchOf(file: OfficeRow, object: StoredObject): QuarantineReason | n
   return null
 }
 
+/** Why a refused upload went: it is not what it says it is. Asked again, the same is said. */
+const UNREADABLE = 'type_mismatch' satisfies QuarantineReason
+
+/** Whether what arrived can be opened (./opens.ts). A store that does not answer now, or gives less than it was asked for, keeps no file from arriving: it is taken unasked. */
+async function arrivedOpens(runtime: FilesRuntime, caller: CommandCaller, file: OfficeRow): Promise<boolean> {
+  const first = bytesToLookAt(file.contentType, file.sizeBytes)
+  if (first === null) return true
+  const bytes = await runtime.storage.read(caller, file.storeAccountId, file.storageKey, file.sizeBytes, { first }).catch(() => null)
+  return !bytes || bytes.length < first || fileOpens(file.contentType, bytes, file.sizeBytes)
+}
+
 /**
  * nr-file-acts (next round 2026-12-18, A2): what a module adds INSIDE the confirm's own command, as renameFile's `also` — the portal's
  * new version of a customer's own file writes the person's row, after the print the change, and the quiet line in the same
@@ -960,12 +973,15 @@ export interface CompleteOptions {
 /**
  * files.completeUpload: the store's HEAD decides AVAILABLE or QUARANTINED. Confirming an AVAILABLE file again changes
  * nothing. A file of a record type its module owns (owned.ts) is confirmed only by that module (`viaModule`).
+ * A picture or a PDF that nobody could open is refused in words and goes at once (./opens.ts, refuseUpload).
  */
 export async function completeUpload(runtime: FilesRuntime, caller: CommandCaller, fileId: string, idempotencyKey?: string, path: UploadPath = {}, options: CompleteOptions = {}): Promise<FileView> {
   const before = await readOffice(caller, fileId)
   mayWrite(caller, FILES_UPLOAD, { companyId: before.companyId, floorSiteId: null, partyId: null })
   assertGenericPath(before.recordType, before.kind, path)
   if (before.status === 'AVAILABLE') return viewOf(before)
+  // Refused below, and asked again because that answer never arrived.
+  if (before.status === 'DELETED' && before.quarantineReason === UNREADABLE && doesNotOpenWords(before.contentType)) throw doesNotOpen(before.contentType)
   // B-W2a-42 (PLT-245): a file held for its virus scan is scanned again (the person's Try again).
   const scanner = processScanner()
   if (scanner && waitsForScan(before)) return (await scanFile(runtime, scanner, caller, fileId)).file
@@ -975,6 +991,10 @@ export async function completeUpload(runtime: FilesRuntime, caller: CommandCalle
   const object = await storeCall(() => runtime.storage.head(caller, before.storeAccountId, before.storageKey))
   if (!object) throw new ConflictError('The upload has not arrived yet: send the file to its upload URL, then confirm it.')
   const reason = mismatchOf(before, object)
+  if (reason === null && !(await arrivedOpens(runtime, caller, before))) {
+    await refuseUpload(runtime, caller, fileId, doesNotOpenWords(before.contentType)!.en, path)
+    throw doesNotOpen(before.contentType)
+  }
 
   const { result } = await command(
     caller,
@@ -1132,15 +1152,20 @@ export async function refuseUpload(runtime: FilesRuntime, caller: CommandCaller,
   const before = await readOffice(caller, fileId)
   mayWrite(caller, FILES_UPLOAD, { companyId: before.companyId, floorSiteId: null, partyId: null })
   assertGenericPath(before.recordType, before.kind, path)
-  const { result } = await command(caller, { name: 'files.refuseUpload', input: { fileId, reason }, record: { type: 'StoredFile', id: fileId } }, async ({ tx, audit, now }) => {
+  // Refused, or confirmed, by another ask of the same moment: there is nothing left to do.
+  if (before.status !== 'PENDING_UPLOAD') return
+  await command(caller, { name: 'files.refuseUpload', input: { fileId, reason }, record: { type: 'StoredFile', id: fileId, expectedVersion: before.version } }, async ({ tx, audit, now }) => {
     const current = await tx.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: SELECT_FOR.office })
-    if (current.status !== 'PENDING_UPLOAD') return false
     assertTransition(fileMachine, current.status, 'DELETED', { legalHold: current.legalHold, retainUntil: current.retainUntil, now })
-    await tx.storedFile.update({ where: { id: fileId }, data: { status: 'DELETED', deletedAt: now }, select: { id: true } })
+    await tx.storedFile.update({ where: { id: fileId }, data: { status: 'DELETED', deletedAt: now, quarantineReason: UNREADABLE }, select: { id: true } })
     audit({ action: 'files.delete', recordType: 'StoredFile', recordId: fileId, companyId: current.companyId, before: { status: current.status }, after: { status: 'DELETED' }, reason })
-    return true
-  })
-  if (result) await removeContent(runtime, caller, [fileId])
+    return { fileId }
+  }).then(
+    () => removeContent(runtime, caller, [fileId]),
+    (error: unknown) => {
+      if (!(error instanceof ConflictError)) throw error
+    },
+  )
 }
 
 /** files.delete: refused while retained or on legal hold; then its content, copies included, is removed from the store (gone.ts; what fails, the nightly sweep). */

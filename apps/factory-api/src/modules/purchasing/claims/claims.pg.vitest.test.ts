@@ -19,6 +19,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { pdfFlatText } from '../../../platform/documents/testing/pdf-text'
+import { madeUpJpeg } from '../../../testing/pictures'
 
 /**
  * Supplier claims and returns to the supplier (B-W2a-44; SCM-134) on the local stack, with the app's real routes: a
@@ -368,7 +369,7 @@ const sha = (body: Buffer) => createHash('sha256').update(body).digest('hex')
 
 /** A picture's bytes (made up) announced, sent to the local store and confirmed: the file. */
 async function photo(session: string, path: string, name: string): Promise<Json> {
-  const body = Buffer.from(`made-up jpeg bytes ${name} ${newId()}`)
+  const body = madeUpJpeg(`made-up jpeg bytes ${name} ${newId()}`)
   const announced = await ok(session, 'POST', path, { originalName: name, contentType: 'image/jpeg', sizeBytes: body.length, sha256: sha(body) }, 201)
   expect(announced.file).toMatchObject({ kind: 'PHOTO', status: 'PENDING_UPLOAD' })
   const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: body })

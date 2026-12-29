@@ -23,6 +23,7 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { madeUpJpeg } from '../../../testing/pictures'
 import { NOT_FOR_THE_FLOOR } from '../../../platform/files/floor-view' // owr-f1-wall3
 import { fileStateOf, officeOnlyFile } from '../../../platform/files/testing/office-only' // owr-f1-wall3
 
@@ -111,7 +112,7 @@ async function force(sql: string, values: unknown[] = []): Promise<void> {
 const valuationOf = async (moveId: string) => (await admin<{ method: string; unitCost: string; valueAmount: number }>(`SELECT method::text, "unitCost"::text AS "unitCost", "valueAmount" FROM "StockValuation" WHERE "moveId" = $1`, [moveId]))[0] ?? null
 
 async function photo(session: string, url: string, name: string): Promise<Json> {
-  const body = Buffer.from(`made-up jpeg bytes ${name} ${newId()}`)
+  const body = madeUpJpeg(`made-up jpeg bytes ${name} ${newId()}`)
   const announced = await ok(session, 'POST', url, { originalName: name, contentType: 'image/jpeg', sizeBytes: body.length, sha256: sha(body) }, 201)
   const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: body })
   expect(sent.statusCode, sent.body).toBe(200)

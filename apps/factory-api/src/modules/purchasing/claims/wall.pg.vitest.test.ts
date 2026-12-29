@@ -24,6 +24,7 @@ import { addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenan
 import { systemContext } from '../../../platform/outbox/system'
 import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
+import { madeUpJpeg } from '../../../testing/pictures'
 
 /**
  * The wall around a claim in the portal: one supplier's claim, with its letter, photos, conversation, request, answer and credit note, and every
@@ -108,7 +109,7 @@ async function partnerNews(claimId: string): Promise<void> {
   for (const row of rows) await partnerFanOut(system(), envelope(row) as never, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
 }
 async function uploaded(browser: Browser, claimId: string, name: string, type = 'image/jpeg'): Promise<string> {
-  const bytes = type === 'image/jpeg' ? Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(`${name}-${newId()}`)]) : Buffer.from(`%PDF-1.4 ${name} ${newId()}`)
+  const bytes = type === 'image/jpeg' ? madeUpJpeg(`${name}-${newId()}`) : Buffer.from(`%PDF-1.4 ${name} ${newId()}`)
   const announced = await as(browser, 'POST', `/portal/threads/SupplierClaim/${claimId}/files`, { originalName: name, contentType: type, sizeBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }, 201)
   const put = await h.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
   expect(put.statusCode, put.body).toBeLessThan(300)
@@ -117,7 +118,7 @@ async function uploaded(browser: Browser, claimId: string, name: string, type = 
 }
 /** A photo the office puts on the claim; `colour` null: bytes that are no picture. */
 async function officePhoto(claimId: string, name: string, colour: string | null): Promise<string> {
-  const bytes = colour ? await sharp({ create: { width: 40, height: 30, channels: 3, background: colour } }).jpeg().toBuffer() : Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(name)])
+  const bytes = colour ? await sharp({ create: { width: 40, height: 30, channels: 3, background: colour } }).jpeg().toBuffer() : madeUpJpeg(name)
   const announced = await as(buyer, 'POST', `/purchasing/claims/${claimId}/photos`, { originalName: name, contentType: 'image/jpeg', sizeBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }, 201)
   const put = await h.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
   expect(put.statusCode, put.body).toBeLessThan(300)

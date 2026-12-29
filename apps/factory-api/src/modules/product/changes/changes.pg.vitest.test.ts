@@ -28,6 +28,7 @@ import { systemContext } from '../../../platform/outbox/system'
 // B-SA-047: a customer's design change raises a CUSTOMER change request (the accept's command, Sales' module).
 import { designTitleOf } from '@nexus/factory-domain/sales/change-requests/apply-plan'
 import { raiseCustomerRequestInCommand } from './requests'
+import { madeUpJpeg } from '../../../testing/pictures'
 import { NOT_FOR_THE_FLOOR } from '../../../platform/files/floor-view' // owr-f1-wall3
 import { fileStateOf, officeOnlyFile, uploadBody } from '../../../platform/files/testing/office-only' // owr-f1-wall3
 
@@ -195,7 +196,7 @@ describe('a spec problem from the floor (PRD-259)', () => {
   })
 
   it('adds its photo through the file store while nobody decided it; from the queue too', async () => {
-    const bytes = Buffer.from(`made-up photo ${run}`)
+    const bytes = madeUpJpeg(`made-up photo ${run}`)
     const sha256 = createHash('sha256').update(bytes).digest('hex')
     const announced = await ok('floor', 'POST', `/product/floor/change-requests/${floorRequest}/photos`, { originalName: 'sleeve.jpg', contentType: 'image/jpeg', sizeBytes: bytes.length, sha256 }, 201)
     expect((await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })).statusCode).toBe(200)

@@ -1,7 +1,9 @@
 'use client'
 
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
-import { ToastProvider } from '@nexus/ui/components'
+import { ToastProvider, useToast } from '@nexus/ui/components'
+import { pageLanguage } from '../api/shape-sentence'
+import { onFileRefused } from '../file-refused/refused'
 import { keepClear } from './foot'
 
 /**
@@ -9,7 +11,7 @@ import { keepClear } from './foot'
  * a message with a button under another cannot be pressed.
  *
  *   ToastPlace   in a shell, inside its own ToastProvider: says that a place stands above, and how a record is opened from here. It keeps the
- *                messages clear of the bars, the open chat and a window's buttons (./foot.ts)
+ *                messages clear of the bars, the open chat and a window's buttons (./foot.ts), and says when a file that was sent cannot be opened
  *   OwnToasts    around a page or part that is also drawn with no shell (the design pages, a test): mounts a place only when none stands above
  */
 export interface ToastPlaceValue {
@@ -17,11 +19,16 @@ export interface ToastPlaceValue {
   readonly hrefOf: ((record: { readonly type: string; readonly id: string; readonly label: string }) => string | null) | null
 }
 
+/** Two sentences are read in this time. */
+const READ_MS = 12_000
+
 const Place = createContext<ToastPlaceValue | null>(null)
 
 export function ToastPlace({ hrefOf, children }: { readonly hrefOf: ToastPlaceValue['hrefOf']; readonly children?: ReactNode }) {
   const value = useMemo<ToastPlaceValue>(() => ({ hrefOf }), [hrefOf])
   useEffect(() => keepClear(), [])
+  const { toast } = useToast()
+  useEffect(() => onFileRefused((words) => toast(words[pageLanguage()], 'danger', { duration: READ_MS })), [toast])
   return <Place.Provider value={value}>{children}</Place.Provider>
 }
 

@@ -22,6 +22,7 @@ import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type T
 import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { runEscalation } from './escalation'
+import { madeUpJpeg } from '../../../testing/pictures'
 import { NOT_FOR_THE_FLOOR } from '../../../platform/files/floor-view' // owr-f1-wall3
 import { fileStateOf, officeOnlyFile, uploadBody } from '../../../platform/files/testing/office-only' // owr-f1-wall3
 
@@ -281,7 +282,7 @@ describe('the unsafe lock from the office (QHS-183) and photos and voice notes (
   })
 
   it('adds a photo from the station and a voice note from the technician, through the file store; the floor looks at them', async () => {
-    const bytes = Buffer.from(`made-up photo ${run}`)
+    const bytes = madeUpJpeg(`made-up photo ${run}`)
     const sha256 = createHash('sha256').update(bytes).digest('hex')
     const announced = await ok('station', 'POST', `/plant/requests/${lockRequest.id}/files`, { kind: 'PHOTO', originalName: 'guard.jpg', contentType: 'image/jpeg', sizeBytes: bytes.length, sha256 }, 201)
     expect((await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })).statusCode).toBe(200)

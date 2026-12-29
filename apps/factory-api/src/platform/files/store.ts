@@ -51,6 +51,8 @@ export interface FileStorage {
  */
 export interface StoreReadOptions {
   readonly maxRateWaitMs?: number
+  /** Only so many bytes from the beginning. */
+  readonly first?: number
 }
 
 /**
@@ -109,7 +111,7 @@ export function fileStorage(gateway: Gateway, adapters: FileStoreAdapters): File
     read: async (caller, accountId, key, maxBytes, options = {}) => {
       if (!isStorageKey(key)) return null
       await wideStore(caller, accountId)
-      return gateway.call(gatewayAccount(caller, accountId), { name: 'files.read', idempotent: true, maxRateWaitMs: options.maxRateWaitMs, request: { key, maxBytes } }, (call) => adapterFor(call.account).read(call, key, maxBytes))
+      return gateway.call(gatewayAccount(caller, accountId), { name: 'files.read', idempotent: true, maxRateWaitMs: options.maxRateWaitMs, request: { key, maxBytes } }, (call) => adapterFor(call.account).read(call, key, maxBytes, options.first))
     },
   } satisfies FileStorage)
 }

@@ -8,6 +8,9 @@ import type { CommandTx } from '../../../core/command'
 import { portalOf } from '../../../platform/auth/portal/service'
 import { partnerOrder, portalReader } from '../../sales/portal-orders/access'
 import { shipmentsOfOrderWhere } from '../shipments/orders-of'
+import { systemCallerOf } from '../../../platform/files/files'
+import { processFiles } from '../../../platform/files/service'
+import { askLabelReads } from '../finish/papers'
 import { readShipment } from '../store'
 import { labelInCommand } from './legs'
 
@@ -46,6 +49,7 @@ export async function portalLabel(app: FastifyInstance, request: FastifyRequest,
     ? await request.withClient((client) => client.shipment.findFirst({ where: { AND: [{ id: shipmentId }, shipmentsOfOrderWhere(order.id)] }, select: { id: true, partyId: true } }))
     : null
   if (!shipment || shipment.partyId !== session.partyId) throw new NotFoundError('Shipment not found.')
+  await askLabelReads(processFiles(), systemCallerOf(request)(session.tenantId), shipment.id, body.fileId, { partyId: session.partyId })
   const p = portalOf(app)
   const outcome = await p.auth.command(
     p.auth.contextFor(request, session.tenantId, session.userId),

@@ -27,6 +27,7 @@ import { createGateway } from '../../../platform/gateway/gateway'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
+import { madeUpJpeg } from '../../../testing/pictures'
 import { NOT_FOR_THE_FLOOR } from '../../../platform/files/floor-view' // owr-f1-wall2
 
 /**
@@ -308,7 +309,7 @@ describe('the quality step photo — refusals', () => {
 })
 
 describe('the quality step photo — a step proved by a photo (owb-fl-f1a: `[p] CODE words`)', () => {
-  const bytes = Buffer.from(`made-up front photo ${run}`)
+  const bytes = madeUpJpeg(`made-up front photo ${run}`)
   const sha256 = createHash('sha256').update(bytes).digest('hex')
   let events = 0
   const eventId = () => `qc-${run}-${String(++events).padStart(4, '0')}`
@@ -1567,7 +1568,7 @@ describe('owr-f1-wall2 — the work order\'s floor uploads complete only a file 
   } as const
 
   it('the allowed side: the floor note\'s own photo, announced, sent and completed (200), OFFICE + FLOOR; its answer is the floor\'s view', async () => {
-    const bytes = Buffer.from(`made-up floor note photo ${run} ${newId()}`)
+    const bytes = madeUpJpeg(`made-up floor note photo ${run} ${newId()}`)
     const announced = await ok('worker', 'POST', `/production/floor-notes/work-orders/${A.wo1}/files`, { originalName: 'basket.jpg', contentType: 'image/jpeg', sizeBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }, 201)
     expect(announced.file).toMatchObject({ status: 'PENDING_UPLOAD', visibility: ['OFFICE', 'FLOOR'], floorSiteId: A.siteA1 })
     const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })

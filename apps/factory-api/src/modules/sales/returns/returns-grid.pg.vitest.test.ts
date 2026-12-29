@@ -17,6 +17,7 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { madeUpJpeg } from '../../../testing/pictures'
 
 /**
  * s4 (session 4 of the Owner round 2026-12-17, N28-N30; plan S11 office tests 1, 4, 5, 6, 7, 8): the office's returns grid, the
@@ -247,7 +248,7 @@ describe('the office’s returns grid (s4 N28-N30)', () => {
     // A row's photo order: one audit row, no event (review #25).
     const photoIds: string[] = []
     for (const name of ['bench-1', 'bench-2']) {
-      const body = Buffer.from(`made-up jpeg bytes ${name} ${newId()}`)
+      const body = madeUpJpeg(`made-up jpeg bytes ${name} ${newId()}`)
       const url = `/sales/returns/${grid.freeReturnId}/lines/${grid.freeLineIds.repair}/photos`
       const announced = await ok('sales', 'POST', url, { originalName: `${name}.jpg`, contentType: 'image/jpeg', sizeBytes: body.length, sha256: createHash('sha256').update(body).digest('hex') }, 201)
       const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: body })

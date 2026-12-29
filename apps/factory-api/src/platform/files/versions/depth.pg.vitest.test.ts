@@ -133,7 +133,7 @@ function phonePhoto(): Buffer {
     ...segment(0xe1, [...ascii('Exif\0\0'), ...tiff]),
     ...segment(0xe1, [...ascii('http://ns.adobe.com/xap/1.0/\0'), ...ascii('<exif:GPSLatitude>45,27.85N</exif:GPSLatitude>')]),
     ...segment(0xfe, ascii('made-up phone 12')),
-    ...segment(0xda, [1, 1, 0, 0, 63, 0]),
+    ...segment(0xc0, [8, 0, 2, 0, 2, 1, 1, 0x11, 0]), ...segment(0xda, [1, 1, 0, 0, 63, 0]),
     0x11, 0x22, 0xff, 0x00, 0x33,
     0xff, 0xd9,
   ])
@@ -335,7 +335,7 @@ describe('preview (COL-047) and the stripped copy outside the office (COL-058)',
     const preview = await call('partner', 'GET', `/files/${file.id}/preview`)
     expect(preview.statusCode, preview.body).toBe(200)
     expect((await rowOf(file.id)).thumbnailKey).not.toBeNull()
-    const heic = Buffer.from('made-up heic bytes')
+    const heic = Buffer.from('\0\0\0\x18ftypheic made-up', 'latin1')
     const other = await uploaded(heic, { kind: 'PHOTO', originalName: 'iphone.heic', contentType: 'image/heic', visibility: ['OFFICE', 'PARTNER'], partyId: party })
     const refused = await call('partner', 'GET', `/files/${other.id}/download`)
     expect(refused.statusCode).toBe(409)

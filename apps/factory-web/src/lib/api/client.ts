@@ -1,5 +1,6 @@
 import type { ZodType } from 'zod'
 import { ApiError, apiErrorFrom, networkError } from './errors'
+import { tellFileRefused } from '../file-refused/refused'
 import { rememberRead } from '../store-address/fresh' // PR-14 (OFF-08 fix 1): a picture's expired address is asked again
 
 /**
@@ -160,7 +161,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         if (response.ok) throw new ApiError('contract', response.status, 'contract', 'The factory API answered something that is not JSON.')
       }
     }
-    if (!response.ok) throw apiErrorFrom(response.status, body, response.headers)
+    if (!response.ok) throw tellFileRefused(apiErrorFrom(response.status, body, response.headers))
     if (options.rememberAddresses && (method === 'GET' || (method === 'POST' && request.reread))) {
       const again: RequestOptions<unknown> = { query: request.query, headers: request.headers, ...(method === 'POST' ? { body: request.body, reread: true } : {}) }
       const read = `${options.company ?? ''}|${options.linkToken ?? ''}|${method} ${apiUrl(options.baseUrl, path, request.query)}${method === 'POST' ? ` ${JSON.stringify(request.body ?? null)}` : ''}`

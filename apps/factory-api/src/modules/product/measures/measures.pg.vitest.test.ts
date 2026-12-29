@@ -32,6 +32,7 @@ import { sizeSpecFor } from '../../quality/final/size-spec'
 import { pointsOf } from '../../sales/measure-link/store'
 import { gradeRulesImportAdapter } from '../grading/importer'
 import { pointsOfMeasureImportAdapter } from './importer'
+import { madeUpPng } from '../../../testing/pictures'
 
 /**
  * Points of measure, the measurement spec and grading (B-W2b-224; PRD-049, PRD-051, PRD-052, PRD-062, PRD-063, PRD-069;
@@ -211,7 +212,7 @@ describe('the point of measure library (PRD-062, PRD-069)', () => {
   it('keeps a how-to picture: announced, put, completed (AVAILABLE), looked at, cleared', async () => {
     const point = (await ok('maker', 'GET', `/product/points-of-measure/${seed.pointIds.chestW}`)).point
     expect(point.picture).toBeNull()
-    const body = Buffer.from('\x89PNG\r\n\x1a\n made-up picture of a chest width')
+    const body = madeUpPng('made-up picture of a chest width')
     const announced = await ok('maker', 'POST', `/product/points-of-measure/${point.id}/picture`, { originalName: 'chest.png', contentType: 'image/png', sizeBytes: body.length, sha256: sha256(body), version: point.version }, 201)
     expect((await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: body })).statusCode).toBe(200)
     const done = await ok('maker', 'POST', `/product/points-of-measure/${point.id}/picture/${announced.file.id}/complete`)
