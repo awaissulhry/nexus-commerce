@@ -39,8 +39,36 @@ export interface BothWords {
   readonly en: string
   readonly it: string
 }
+
+/** How many of the last sentences stay known. An answer follows its sentence at once, so far fewer would do. */
+const LATELY = 5_000
+const always = new Map<string, string>()
+const lately = new Map<string, string>()
+/**
+ * An English sentence that is known in Italian too, for a function that gives a plain sentence: `return said(en, it)`. It stays the English one; the
+ * answer of a refusal finds the Italian by it (`bothOf`), however it came there: as an error's message, or copied into an issue. A sentence that is
+ * changed on its way (a customer reads a neutral one) finds nothing, and so tells nothing.
+ */
+export function said(en: string, it: string): string {
+  lately.delete(en)
+  lately.set(en, it)
+  if (lately.size > LATELY) lately.delete(lately.keys().next().value!)
+  return en
+}
+/** The same for a constant, which is written once when its file loads: it stays known. */
+export function saidAlways(en: string, it: string): string {
+  always.set(en, it)
+  return en
+}
+/** A sentence in both languages, if it was said with `said`, `saidAlways` or `inWords`. The ones for a code ("Not found.") are never somebody's own. */
+export function bothOf(en: string): BothWords | undefined {
+  if (Object.values(SAID_BY_CODE).some((words) => words.en === en)) return undefined
+  const it = lately.get(en) ?? always.get(en)
+  return it === undefined ? undefined : { en, it }
+}
+
 /** The words of an issue in both languages: `{ path, ...inWords(en, it) }`. */
-export const inWords = (en: string, it: string): { readonly message: string; readonly words: BothWords } => ({ message: en, words: { en, it } })
+export const inWords = (en: string, it: string): { readonly message: string; readonly words: BothWords } => ({ message: said(en, it), words: { en, it } })
 /** What a refusal of a module says (`{ code, message, … }`), with its second language if it was written with `inWords`. */
 export const saidOf = (refusal: { readonly message: string; readonly words?: BothWords | undefined }): { readonly message: string; readonly words?: BothWords } =>
   refusal.words ? { message: refusal.message, words: refusal.words } : { message: refusal.message }
@@ -55,7 +83,7 @@ export const saidTogether = (refusals: readonly Parameters<typeof saidOf>[0][]):
   const message = refusals.map((refusal) => refusal.message).join(' ')
   return refusals.some((refusal) => refusal.words) ? inWords(message, refusals.map((refusal) => refusal.words?.it ?? refusal.message).join(' ')) : { message }
 }
-const both = (en: string, it: string | undefined): BothWords | undefined => (it === undefined ? undefined : { en, it })
+const both = (en: string, it: string | undefined): BothWords | undefined => (it === undefined ? undefined : { en: said(en, it), it })
 
 /**
  * A refusal's `message` is the English sentence: the log and the record keep it. Give the Italian one beside it (`it`, or `words`) wherever a
@@ -145,5 +173,11 @@ export const SAID_BY_CODE: Readonly<Record<ErrorCode, BothWords>> = Object.freez
 /** The answer of a busy database. */
 export const BUSY_WORDS: BothWords = Object.freeze({ en: 'The factory is busy. Try again in a moment.', it: 'La fabbrica è occupata. Riprova tra un momento.' })
 
-/** The sentence of an answer in both languages: its own, else that of the issue which says the same; undefined: English only. */
-export const wordsOfRefusal = (message: string, words: BothWords | undefined, issues: readonly Issue[] | undefined): BothWords | undefined => words ?? issues?.find((issue) => issue.words?.en === message)?.words
+/** The sentence of an answer in both languages: its own, else that of the issue which says the same, else as it is known; undefined: English only. */
+export const wordsOfRefusal = (message: string, words: BothWords | undefined, issues: readonly Issue[] | undefined): BothWords | undefined => words ?? issues?.find((issue) => issue.words?.en === message)?.words ?? bothOf(message)
+/** The issues of an answer, each in both languages where its sentence is known in both. */
+export const issuesInBoth = (issues: readonly Issue[]): Issue[] =>
+  issues.map((issue) => {
+    const words = issue.words ?? bothOf(issue.message)
+    return words && !issue.words ? { ...issue, words } : issue
+  })
