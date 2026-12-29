@@ -40,11 +40,11 @@ vi.mock('../ads-api-client.js', async (importOriginal) => ({
 }))
 const notices = vi.hoisted(() => [] as string[])
 vi.mock('../ads-automation-notify.service.js', async (o) => ({ ...(await o<object>()), notifyAutomation: async (n: { title: string; body?: string }) => { notices.push(`${n.title} | ${n.body ?? ''}`); return 1 } }))
-/** Which ad groups are out of stock. */
-const stock = vi.hoisted(() => ({ out: new Set<string>() }))
+/** Which ad groups are out of stock; `small`: there is some, for 3 days. */
+const stock = vi.hoisted(() => ({ out: new Set<string>(), small: false }))
 vi.mock('../ads-stock-risk.service.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  readStockAdGroups: async () => ({ adGroups: [...stock.out].map((id) => ({ id, risk: 'out-of-stock', products: [{ units: 0, daysOfCover: 0, lowBelowDays: 7, hasBuyBox: true }] })) }),
+  readStockAdGroups: async () => ({ adGroups: [...[...stock.out].map((id) => ({ id, risk: 'out-of-stock', products: [{ units: 0, daysOfCover: 0, lowBelowDays: 7, hasBuyBox: true }] })), ...(stock.small ? [{ id: 'g-c-it', risk: 'low-stock', products: [{ units: 9, daysOfCover: 3, lowBelowDays: 7, hasBuyBox: true }] }] : [])] }),
 }))
 
 const { runShadowOnce } = await import('./shadow.js')
@@ -52,6 +52,7 @@ const { setEnrollment } = await import('./enrollment.js')
 const { endBrainKill, setBrainKill } = await import('../brain/kill-switch.js')
 const { setAutonomy } = await import('../ads-automation-state.service.js')
 const { suppressCampaignBids } = await import('../ads-bid-suppression.service.js')
+const { updateAdTargetWithSync } = await import('../ads-mutation.service.js')
 const { drainAdsSyncOnce } = await import('../../../workers/ads-sync.worker.js')
 const { runLowBidWatchOnce } = await import('../../../jobs/ads-low-bid-watch.job.js')
 
@@ -65,7 +66,9 @@ const NOW = new Date(), DAY = 86_400_000, today = NOW.toISOString().slice(0, 10)
 const NOON = new Date(`${today}T10:00:00Z`), NIGHT = new Date(`${today}T01:00:00Z`), EVENING = new Date(`${today}T19:30:00Z`)
 /** One look of the Brain, as every quarter of an hour: the clock of the plan is `clock`. */
 let looks = 0
-const brain = (clock: Date = NOON) => inside(() => runShadowOnce({ now: new Date(NOW.getTime() + ++looks * 60_000), mode: 'live', onlyOwned: true, clockNow: new Date(clock.getTime() + (looks % 12) * 60_000) }))
+const brain = (clock: Date = NOON, onlyOwned = true) => inside(() => runShadowOnce({ now: new Date(NOW.getTime() + ++looks * 60_000), mode: 'live', onlyOwned, clockNow: new Date(clock.getTime() + (looks % 12) * 60_000) }))
+/** Its full look: it reads the ad numbers too, and then the goal would like more for one of the two keywords, and less for the other. */
+const fullLook = (clock?: Date) => brain(clock, false)
 /** The five minutes of an engine's write are over, and the queue is sent. */
 const send = async () => {
   await rows('UPDATE "OutboundSyncQueue" SET "holdUntil" = now() - interval \'1 second\', "nextRetryAt" = NULL WHERE "syncStatus" = \'PENDING\' AND "workspaceId" = $1', [W])
@@ -112,9 +115,9 @@ describe.skipIf(!concurrentDatabaseUrl())('a stop of the Brain leaves no bid low
   }, 180_000)
   afterAll(async () => { await database?.close(); vi.unstubAllEnvs() }, 60_000)
   beforeEach(async () => {
-    stock.out.clear(); amazon.says = null; amazon.sent = []; notices.length = 0
+    stock.out.clear(); stock.small = false; amazon.says = null; amazon.sent = []; notices.length = 0
     await killEnds(); await inside(() => landAdWrites(database.client))
-    await rows('DELETE FROM "OutboundSyncQueue" WHERE "workspaceId" = $1', [W]); await rows('DELETE FROM "AdMutation" WHERE "workspaceId" = $1', [W]); await rows('DELETE FROM "BidBrainDecision" WHERE "workspaceId" = $1', [W]); await rows('DELETE FROM "AdvertisingActionLog" WHERE "workspaceId" = $1', [W]); await rows('DELETE FROM "CampaignBidHistory" WHERE "workspaceId" = $1', [W])
+    await rows('DELETE FROM "OutboundSyncQueue" WHERE "workspaceId" = $1', [W]); await rows('DELETE FROM "AdMutation" WHERE "workspaceId" = $1', [W]); await rows('DELETE FROM "BidBrainDecision" WHERE "workspaceId" = $1', [W]); await rows('DELETE FROM "AdvertisingActionLog" WHERE "workspaceId" = $1', [W]); await rows('DELETE FROM "CampaignBidHistory" WHERE "workspaceId" = $1', [W]); await rows('DELETE FROM "BidHold" WHERE "workspaceId" = $1', [W])
     await rows('UPDATE "Campaign" SET "bidsSuppressedAt" = NULL, "bidsSuppressedBy" = NULL, "bidsSuppressedFloorCents" = NULL, "bidsGiveBackAt" = NULL, "bidsGiveBackBy" = NULL, "liveBidWritesEnabled" = true WHERE id = \'c-it\'')
     await rows('UPDATE "BidBrainEnrollment" SET mode = \'LIVE\' WHERE "campaignId" = \'c-it\'')
     for (const id of ids) { await rows('UPDATE "AdTarget" SET "bidCents" = $1, "suppressedFromBidCents" = NULL WHERE id = $2', [OWN[id], id]); amazon.bids.set(`EXT-${id}`, OWN[id]) }
@@ -161,9 +164,65 @@ describe.skipIf(!concurrentDatabaseUrl())('a stop of the Brain leaves no bid low
     it('🔴 the stock is back in an hour that holds the bid lower: first up to that hour, and after it to its own bid', async () => {
       await soldOut(); await kill(); await hours(EVENING, 1); stock.out.clear(); await brain(EVENING); await send(); expect(atAmazon()).toEqual({ 't-it': 24, 't-low': 24 }); await brain(NOON); await send(); await home()
     })
+    it.each([
+      ['an hour of the plan holds the bids at 24', async () => { await brain(EVENING); await send(); expect(await lowNow()).toEqual([24, 24]) }, EVENING],
+      ['a low hour holds the bids at 3', night, NIGHT],
+      ['the product is sold out', soldOut, NOON],
+      ['it is sold out in an hour that holds the bids at 24', async () => { await brain(EVENING); await send(); stock.out.add('g-c-it'); await brain(EVENING); await send(); expect(await lowNow()).toEqual([2, 2]) }, EVENING],
+    ] as const)('🔴 %s, and each look is a full one, with other wishes of the goal: the bids from before come back', async (_what, before, clock) => {
+      await before(); await kill(); const sent = amazon.sent.length
+      for (let i = 0; i < 2; i++) { await fullLook(clock); await send() } expect(amazon.sent).toHaveLength(sent)
+      stock.out.clear(); await fullLook(NOON); await send(); await home(); await fullLook(NOON); await send(); await fullLook(EVENING); await send(); await home()
+      expect((await rows<{ goal: number }>('SELECT "goalBidCents" goal FROM "BidBrainDecision" WHERE "targetId" = \'t-it\' ORDER BY "createdAt" DESC LIMIT 1'))[0]!.goal).toBeGreaterThan(45) // the page still says what the goal would like
+    })
+    it('🔴 sold out is over and the stock is still small: up to what the small stock allows, and then to the bid from before', async () => {
+      await soldOut(); await kill(); stock.out.clear(); stock.small = true; await brain(); await send(); expect(await lowNow()).toEqual([32, 21]); stock.small = false; await fullLook(); await send(); await home()
+    })
     it('the reason for the low bid still holds: nothing goes up, and the watch says what is low, why, and when it comes back', async () => { await soldOut(); await kill(); await hours(); expect(await lowNow()).toEqual([2, 2]); expect(atAmazon()).toEqual({ 't-it': 2, 't-low': 2 }); expect(notices.join()).toMatch(/1 campaign with bids still low.*"race jacket" \(€0\.02, before €0\.45\).*lowered by the Brain\. The Brain is stopped there since 20\d\d-.*the old bids? comes? back when the reason for the low bids? is over\. You can set (it|them) yourself on the page Bids/) })
   })
 
+  describe('a bid that did not arrive, and a later look had counted on it', () => {
+    const shut = (open: boolean) => rows('UPDATE "Campaign" SET "liveBidWritesEnabled" = $1 WHERE id = \'c-it\'', [open])
+    /** The bid that stood before is back in Nexus: the write gate refused the newer one. */
+    const refused = async () => { await shut(false); await send(); await shut(true) }
+    it.each([['the Brain runs', false], ['a person has stopped it', true]] as const)('🔴 a stop of 2 cents in a low hour of 3 is refused after the next look: the bids stand at 3, and come back (%s)', async (_what, stopped) => {
+      await night(); stock.out.add('g-c-it'); await brain(NIGHT); await brain(NIGHT); await refused(); expect(await lowNow()).toEqual([3, 3])
+      if (stopped) await kill()
+      await brain(NIGHT); await send(); stock.out.clear(); await brain(NOON); await send(); await home()
+    })
+    it.each([['a small look', brain], ['a full look', fullLook]] as const)('🔴 the way back is refused after %s that read the bids as up: they come back all the same', async (_what, look) => {
+      await soldOut(); stock.out.clear(); await brain(NOON); await kill(); await look(NOON); await refused(); expect(await lowNow()).toEqual([2, 2]); await brain(NOON); await send(); await home()
+    })
+    it('🔴 the hour is over, and its way up is refused after a full look: the 24 is not their own bid', async () => {
+      await brain(EVENING); await send(); expect(await lowNow()).toEqual([24, 24]); await brain(NOON); await kill(); await fullLook(NOON); await refused(); expect(await lowNow()).toEqual([24, 24]); await brain(NOON); await send(); await home()
+    })
+    it.each([['the Brain runs', false], ['a person has stopped it', true]] as const)('🔴 sold out, then a small stock, then enough, and the last way up is refused after a full look (%s)', async (_what, stopped) => {
+      await brain(EVENING); await send(); stock.out.add('g-c-it'); await brain(EVENING); await send(); expect(await lowNow()).toEqual([2, 2])
+      if (stopped) await kill()
+      stock.out.clear(); stock.small = true; await brain(NOON); await send(); expect((await lowNow())[0]).toBe(24)
+      stock.small = false; await brain(NOON); await (stopped ? fullLook(NOON) : brain(NOON)); await refused(); expect((await lowNow())[0]).toBe(24)
+      await brain(NOON); await send(); await home()
+    })
+    it('🔴 its low bid is refused by the stop, and what it had remembered for it stays behind: that is no stop of somebody', async () => {
+      await brain(EVENING); await send(); stock.out.add('g-c-it'); await brain(EVENING); await kill(); await send(); expect(await row('t-it')).toEqual({ bid: 24, memory: 24 })
+      stock.out.clear(); await brain(NOON); await brain(NOON); await refused(); expect(await lowNow()).toEqual([24, 24]); await brain(NOON); await send(); expect(atAmazon()).toEqual(OWN)
+    })
+    it('🔴 Amazon never took the hour\'s bid, and then the stop refuses the low one: Nexus has the hour\'s 24, and goes back to the bid that Amazon has', async () => {
+      amazon.says = 'HTTP 503 service busy'; await brain(EVENING); for (let i = 0; i < 3; i++) await send(); expect(atAmazon()).toEqual(OWN); stock.out.add('g-c-it'); await brain(EVENING); await send(); await kill(); amazon.says = null; await send(); expect(await lowNow()).toEqual([24, 24])
+      await fullLook(EVENING); stock.out.clear(); await fullLook(NOON); await send(); expect(atAmazon()).toEqual(OWN); expect(await lowNow()).toEqual(HOME)
+    })
+    it('a person set the bid that a low hour had once: it is theirs, and stays', async () => {
+      await night(); await brain(NOON); await send(); await home(); await inside(() => updateAdTargetWithSync({ adTargetId: 't-it', patch: { bidCents: 3 }, actor: PERSON, manual: true, applyImmediately: true } as never)); await send()
+      for (let i = 0; i < 2; i++) { await brain(NOON); await send() } expect(atAmazon()).toEqual({ 't-it': 3, 't-low': 30 })
+    })
+  })
+
+  it('🔴 nobody stops it: an hour holds the bids at 24, nothing arrives in the night, and then a stop of the budget comes and goes', async () => {
+    await brain(EVENING); await send(); expect(await lowNow()).toEqual([24, 24])
+    const mark = (at: string) => rows(`UPDATE "Campaign" SET "bidsSuppressedAt" = ${at}, "bidsSuppressedBy" = 'automation:budget-manager-cron', "bidsSuppressedFloorCents" = 2 WHERE id = 'c-it'`)
+    await brain(NIGHT); await brain(NOON); await mark('now()'); await brain(NOON); await send(); expect(atAmazon()).toEqual({ 't-it': 2, 't-low': 2 })
+    await rows('UPDATE "Campaign" SET "bidsSuppressedAt" = NULL, "bidsSuppressedBy" = NULL, "bidsSuppressedFloorCents" = NULL WHERE id = \'c-it\''); await brain(NOON); await send(); await home()
+  })
   it('🔴 nobody stops it: sold out at 2 cents, back in stock in a low hour of 3 cents, and the hour ends', async () => {
     await soldOut(); await brain(NIGHT); await send(); stock.out.clear(); await brain(NIGHT); await send(); expect(await lowNow()).toEqual([3, 3]); await brain(NOON); await send(); await home()
   })
