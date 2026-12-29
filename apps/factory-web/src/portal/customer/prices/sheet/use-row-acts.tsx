@@ -93,6 +93,7 @@ export function usePricesRowActs(reload: () => void): { readonly onRowAct: (orde
       // A colleague may have changed it: read again, or every next press would be refused as well.
       const fresh = afterSend(draft, '', await fetchDraft(api, draft.id).catch(() => null), locale)
       setReview((now) => (now && !fresh.gone ? { ...now, busy: false, pricesRefused: error, drafts: [fresh.draft] } : null))
+      if (fresh.sent) setNotice(`${ts('ordersSheet.sentOne', { title: draft.title })} ${ts('ordersSheet.sentBody')}`)
       if (fresh.gone) reload()
     }
   }
