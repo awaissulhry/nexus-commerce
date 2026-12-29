@@ -761,9 +761,9 @@ button.nds-listbox-btn > span {
   min-width: 200px;
 }
 
-/* The window of a span of days: on a phone and a tablet the days stand under the quick choices. Side by side the last days and the arrow to
-   the next month were out of the screen. */
-@media (max-width: 1000px) {
+/* The window of a span of days: up to a tablet's width one month stands under the quick choices, and the arrows go on by one month. Side by
+   side the last days and the arrow to the next month were out of the screen. */
+@media (max-width: 1199px) {
   .nds-dp-pop:has(> .nds-dp-presets) {
     flex-direction: column;
     max-width: calc(100vw - 2 * var(--nds-space-16));
@@ -773,6 +773,9 @@ button.nds-listbox-btn > span {
     flex-wrap: wrap;
     border-right: 0;
     border-bottom: 1px solid var(--nds-border-subtle);
+  }
+  .nds-dp-pop .nds-dp-months > .nds-dp-month + .nds-dp-month {
+    display: none;
   }
 }
 
