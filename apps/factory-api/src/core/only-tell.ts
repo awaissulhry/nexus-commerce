@@ -23,6 +23,12 @@ const asking = new AsyncLocalStorage<Asking>()
 /** Runs what a request that only asks does (./only-tell-hook.ts). */
 export const behindClosedDoors = (now: Asking, work: () => void): void => asking.run(now, work)
 
+/**
+ * Work that several requests of this process share (a promise in a map) is never started by one that only asks: the others would stand before its closed doors.
+ * Every such map is named in only-tell.vitest.test.ts.
+ */
+export const startsShared = (): boolean => asking.getStore() === undefined
+
 /** Called by each door before it acts: in a request that only asks, it refuses. */
 export function mayAct(): void {
   const now = asking.getStore()
