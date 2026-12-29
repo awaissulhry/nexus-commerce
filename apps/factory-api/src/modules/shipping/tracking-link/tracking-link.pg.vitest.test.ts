@@ -17,6 +17,7 @@ import { freshGuard, mailedCode, portalBrowser, portalWorld } from '../../../pla
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { processEmail } from '../../../platform/email-out/service'
+import { bounceTask, notSentTask, notSentTaskIdOf } from '../../../platform/email-out/delivery-status/tasks'
 import { readShipment } from '../store'
 import { mailParcelLeft } from './handler'
 
@@ -165,7 +166,7 @@ describe('the tracking link when the goods leave (B-W2b-170)', { timeout: SLOW_T
     expect(new Date(link.expiresAt).getTime() - h.clock.now().getTime()).toBe(180 * 24 * 60 * 60 * 1000)
     // The outbound row keeps the subject only; no row anywhere holds the token.
     const outbound = await one(`SELECT subject, "templateKey", "recordType" FROM "EmailOutbound" WHERE "templateKey" = 'shipping.tracking_link'`)
-    expect(outbound).toEqual({ subject: 'Il vostro ordine SEED-PO-78 è in viaggio', templateKey: 'shipping.tracking_link', recordType: 'OneOffLink' })
+    expect(outbound).toEqual({ subject: 'Il vostro ordine SEED-PO-78 è in viaggio', templateKey: 'shipping.tracking_link', recordType: 'Shipment' })
     // The papers' own link stands in the same mail, under its text: the parcel's page never shows the delivery note and ends sooner.
     const tokens = [...new Set([...text.matchAll(/#token=(\S+)/g)].map((found) => decodeURIComponent(found[1]!)))]
     expect(tokens).toHaveLength(2)
@@ -480,3 +481,31 @@ describe('Ask for a new link on a dead tracking link', { timeout: SLOW_TEST_TIME
   })
 })
 
+describe('the one mail of the goods leaving, when it does not arrive', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  /** A row as only an accident leaves it. */
+  const forced = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
+
+  it('a mail that did not go, or came back, makes its task on the shipment: the papers were in it too', async () => {
+    const { id } = await one<{ id: string }>(`SELECT id FROM "EmailOutbound" WHERE "templateKey" = 'shipping.tracking_link' AND "recordType" = 'Shipment'`)
+    const system = () => callerFor(h.database, systemContext(T, newId()))
+    const taskOf = (taskId: string) => one(`SELECT "recordType", "recordId", status FROM "Task" WHERE id = $1`, [taskId])
+    const bounced = await bounceTask(system(), T, id, 'PERMANENT')
+    expect(await taskOf(bounced!)).toEqual({ recordType: 'Shipment', recordId: SH1, status: 'OPEN' })
+    await forced(`UPDATE "EmailOutbound" SET status = 'FAILED', "failedAt" = now(), "sentAt" = NULL, "sesMessageId" = NULL WHERE id = '${id}'`)
+    expect(await notSentTask(system(), T, id)).toBe('MADE')
+    expect(await taskOf(notSentTaskIdOf(id))).toEqual({ recordType: 'Shipment', recordId: SH1, status: 'OPEN' })
+  })
+
+  it('the office had sent the page while the goods were here: they are told all the same that it left; a mail the worker never came to send is one that did not go', async () => {
+    const before = trackingMails(BUYER_MAIL).length
+    await forced(`UPDATE "Parcel" SET "carrierParcelId" = 'made-up:' || id WHERE "shipmentId" = '${SH1}'`)
+    await admin(`UPDATE "OneOffLink" SET note = $2 WHERE "recordId" = $1 AND purpose = 'SHIPMENT_TRACK'`, [SH1, TRACKING_NOTES.OFFICE])
+    const eventId = await shippedEvent()
+    expect(trackingMails(BUYER_MAIL)).toHaveLength(before + 1)
+    const { id } = await one<{ id: string }>(`SELECT id FROM "EmailOutbound" WHERE "templateKey" = 'shipping.tracking_link' AND "recordType" = 'Shipment' ORDER BY "createdAt" DESC, id DESC LIMIT 1`)
+    await forced(`UPDATE "EmailOutbound" SET status = 'QUEUED', "sentAt" = NULL, "sesMessageId" = NULL WHERE id = '${id}'`)
+    await shippedEvent(eventId)
+    expect(await one(`SELECT status::text AS status FROM "EmailOutbound" WHERE id = $1`, [id])).toEqual({ status: 'FAILED' })
+    expect(trackingMails(BUYER_MAIL)).toHaveLength(before + 1)
+  })
+})

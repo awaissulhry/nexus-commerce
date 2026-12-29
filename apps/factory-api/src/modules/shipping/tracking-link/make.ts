@@ -4,7 +4,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { fromLine, messageIdFor, threadingOf } from '@nexus/factory-domain/email/headers'
 import { localeOf, type Locale } from '@nexus/factory-domain/email/rules'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
-import { NOTICE_TEMPLATE } from '@nexus/factory-domain/shipping/notices/rules'
+import { NOTICE_TEMPLATE, noticeLocaleOf } from '@nexus/factory-domain/shipping/notices/rules'
 import { papersBeside, trackingLinkMail } from '@nexus/factory-domain/shipping/tracking-link/mail'
 // B-W2b-422 (PLT-232): the mail's words from the company's e-mail template in use (shipping.tracking_link), else the code's.
 import { trackingLinkMailValues } from '@nexus/factory-domain/shipping/tracking-link/mail'
@@ -28,6 +28,7 @@ import { assertNoPayByLink, LinkRefusedError } from '../../../platform/links/pay
 import { tenantOf } from '../cells'
 import { readShipment, type ShipmentHeader } from '../store'
 import { liveDdts } from '../../sales/portal-orders/store'
+import { orderRefsOfShipment, orderWordsOf } from '../shipments/orders-of'
 
 /**
  * Makes tracking links of a shipment (B-W2b-170; LOG-062; SHIPMENT_TRACK × Shipment): one per address it is mailed to, or
@@ -131,7 +132,9 @@ async function mailFactsOf(caller: CommandCaller, shipment: ShipmentHeader, to: 
     const contacts = [...templates.values()].some(Boolean) && contactIds.length > 0 ? await client.partyContact.findMany({ where: { id: { in: contactIds } }, select: { id: true, name: true } }) : []
     const deliveryNote = (await liveDdts(client, [shipment.id])).get(shipment.id)?.number ?? null
     const papers = via === 'SHIPPED' ? await papersListed(client, shipment) : null
-    return { order, papers, deliveryNote, company, companyName: company?.tradeName ?? company?.legalName ?? '', partyLanguage: party?.language ?? null, templates, contactNames: new Map(contacts.map((contact) => [contact.id, contact.name])) }
+    // The mail of the goods leaving names every order they are of, as the customer does; a link to pass on names the first.
+    const orders = via === 'SHIPPED' ? orderWordsOf(await orderRefsOfShipment(client, shipment)) : null
+    return { order, orders, papers, deliveryNote, company, companyName: company?.tradeName ?? company?.legalName ?? '', partyLanguage: party?.language ?? null, templates, contactNames: new Map(contacts.map((contact) => [contact.id, contact.name])) }
   })
 }
 
@@ -140,7 +143,8 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
   const context = caller.factoryContext!
   const tenantId = tenantOf(context)
   const facts = await mailFactsOf(caller, shipment, request.to, via)
-  const localeFor = (recipient: Recipient | null): Locale => request.language ?? localeOf(recipient?.language ?? facts.partyLanguage ?? facts.order?.language ?? null)
+  const localeFor = (recipient: Recipient | null): Locale =>
+    via === 'SHIPPED' ? noticeLocaleOf(recipient?.language, facts.partyLanguage, facts.order?.language) : request.language ?? localeOf(recipient?.language ?? facts.partyLanguage ?? facts.order?.language ?? null)
   const mailOf = (current: ShipmentHeader, recipient: Recipient, url: string | null) => {
     const input = {
       locale: localeFor(recipient),
@@ -149,7 +153,7 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
       // th-backend-g step 1 (§0.5): the mail names the customer's own order number ("#12"), never the office's SO-… series (its
       // reference first when it gave one; the delivery note's legal number when the order has no number of its own yet).
       orderNumber: customerRefOf('ORDER', facts.order?.customerSeq ?? null),
-      customerRef: facts.order?.customerRef ?? null,
+      customerRef: facts.orders ?? facts.order?.customerRef ?? null,
       status: current.status,
       carrierName: current.carrierName,
       expectedDeliveryAt: expectedDeliveryOf(current.status, current.expectedDeliveryAt),
@@ -189,7 +193,7 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
       {
         name: 'shipping.trackingLink',
         idempotencyKey: request.idempotencyKey,
-        input: { shipmentId: shipment.id, via, to: request.to.map((recipient) => recipient.email), renewalOf: request.renewalOfId ?? null },
+        input: { shipmentId: shipment.id, via, /* the event's key stands for them: they may change between two tries */ ...(via === 'SHIPPED' ? {} : { to: request.to.map((recipient) => recipient.email) }), renewalOf: request.renewalOfId ?? null },
         ...(request.causationId ? { causationId: request.causationId } : {}),
       },
       async (tools) => {
@@ -203,7 +207,7 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
         const addresses = request.to.map((recipient) => recipient.email)
         const suppressed = await suppressedAmong(tx, addresses)
         const skipped: Skipped[] = addresses.filter((address) => suppressed.has(address)).map((address) => ({ email: address, reason: 'SUPPRESSED' as const }))
-        const existing = addresses.length > 0 ? await tx.oneOffLink.findMany({ where: { recordType: 'Shipment', recordId: current.id, purpose: 'SHIPMENT_TRACK', email: { in: addresses } }, select: { email: true, revokedAt: true, createdAt: true } }) : []
+        const existing = addresses.length > 0 ? await tx.oneOffLink.findMany({ where: { recordType: 'Shipment', recordId: current.id, purpose: 'SHIPMENT_TRACK', email: { in: addresses } }, select: { note: true, email: true, revokedAt: true, createdAt: true } }) : []
         if (via === 'PORTAL') {
           const live = await tx.oneOffLink.count({ where: { recordType: 'Shipment', recordId: current.id, purpose: 'SHIPMENT_TRACK', note: TRACKING_NOTES.PORTAL, revokedAt: null, expiresAt: { gt: now } } })
           if (live >= TRACKING_LINK.portalLinksPerShipment) {
@@ -214,8 +218,9 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
         const making = minted.filter(({ recipient }) => {
           if (!recipient) return true
           if (suppressed.has(recipient.email)) return false
-          // A link made before it was taken back told a leaving that was none: the next leaving is mailed again.
-          const own = existing.filter((link) => link.email === recipient.email && (via !== 'SHIPPED' || takenBackAt === null || link.createdAt.getTime() > takenBackAt.getTime()))
+          // Told that it left: a link of that mail. One the office sent while the goods were here told no leaving; one made before the leaving was taken
+          // back told one that was none: the next leaving is mailed again.
+          const own = existing.filter((link) => link.email === recipient.email && (via !== 'SHIPPED' || (link.note === TRACKING_NOTES.SHIPPED && (takenBackAt === null || link.createdAt.getTime() > takenBackAt.getTime()))))
           if (via === 'SHIPPED' && own.some((link) => link.revokedAt === null)) {
             skipped.push({ email: recipient.email, reason: 'ALREADY_SENT' })
             return false
@@ -236,6 +241,7 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
         const beside = await papersInTheirMail(tools, tenantId, current, new Map(making.flatMap(({ recipient }) => (recipient && papers.has(recipient.email) ? [[recipient.email, papers.get(recipient.email)!] as const] : []))))
         const thread = via === 'SHIPPED' && identity ? (await ensureThread(tools, { type: 'Shipment', id: current.id }, null)).thread : null
         const threading = thread ? threadingOf((await tx.message.findMany({ where: { threadId: thread.id, emailMessageId: { not: null } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { emailMessageId: true } })).map((row) => row.emailMessageId as string)) : null
+        const inside = new Map<Locale, string>()
         const notice = via === 'SHIPPED' && identity && request.notice ? await request.notice(tools, current, making.length) : null
         const links: Array<MadeLink & { readonly outboundId: string | null; readonly locale: Locale | null }> = []
         for (const { recipient, linkId, token } of making) {
@@ -274,7 +280,10 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
             outboundId = newId()
             const locale = localeFor(recipient)
             const mail = mailOf(current, recipient, null)
-            if (notice) noticed.set(linkId, await notice.textIn(locale))
+            if (notice) {
+              if (!inside.has(locale)) inside.set(locale, await notice.textIn(locale))
+              noticed.set(linkId, inside.get(locale)!)
+            }
             const stored = { subject: mail.subject, body: withNotice(mail.body, linkId) }
             const emailMessageId = messageIdFor(outboundId, identity.domain)
             const words = beside.to.includes(recipient.email) ? withPapers(stored.body, locale, beside.expiresAt, null) : stored.body
@@ -284,7 +293,9 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
                 id: outboundId,
                 companyId: identity.companyId,
                 identityId: identity.id,
-                ...(notice ? { recordType: 'Shipment', recordId: current.id, templateKey: NOTICE_TEMPLATE } : { recordType: 'OneOffLink', recordId: linkId, templateKey: TRACKING_MAIL_TEMPLATE }),
+                // The goods left: the mail is the shipment's. One that did not go, or came back, makes its task there (email-out/delivery-status/tasks).
+                ...(via === 'SHIPPED' ? { recordType: 'Shipment', recordId: current.id } : { recordType: 'OneOffLink', recordId: linkId }),
+                templateKey: notice ? NOTICE_TEMPLATE : TRACKING_MAIL_TEMPLATE,
                 locale,
                 fromAddress: from.address,
                 fromName: from.name,
@@ -300,7 +311,7 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
               },
               select: { id: true },
             })
-            tools.audit({ recordType: 'EmailOutbound', recordId: outboundId, companyId: identity.companyId, after: { templateKey: notice ? NOTICE_TEMPLATE : TRACKING_MAIL_TEMPLATE, linkId, identityId: identity.id, recipients: 1, attachments: 0, status: 'QUEUED' } })
+            tools.audit({ recordType: 'EmailOutbound', recordId: outboundId, companyId: identity.companyId, after: { templateKey: notice ? NOTICE_TEMPLATE : TRACKING_MAIL_TEMPLATE, linkId, ...(beside.to.includes(recipient.email) ? { papersLinkId: papers.get(recipient.email)!.id } : {}), identityId: identity.id, recipients: 1, attachments: 0, status: 'QUEUED' } })
           }
           links.push({ id: linkId, email: recipient?.email ?? null, expiresAt: toUtcIso(expiresAt), delivery: outboundId ? 'QUEUED' : null, outboundId, locale: recipient ? localeFor(recipient) : null })
         }
@@ -325,7 +336,12 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
 
   if (replayed) {
     // A repeat: its mails went (or failed) the first time; the tokens of that first answer are gone.
-    const statuses = await caller.withClient((client) => client.emailOutbound.findMany({ where: { id: { in: result.links.flatMap((link) => (link.outboundId ? [link.outboundId] : [])) } }, select: { id: true, status: true } }))
+    const statuses = await caller.withClient((client) => client.emailOutbound.findMany({ where: { id: { in: result.links.flatMap((link) => (link.outboundId ? [link.outboundId] : [])) } }, select: { id: true, status: true, waitingFor: true } }))
+    // The worker stopped between the command and the sending: what still lies there can never go, for its links were in that memory only. It did not go,
+    // and its task says so.
+    if (via === 'SHIPPED')
+      for (const row of statuses.filter((entry) => entry.status === 'QUEUED' && entry.waitingFor === null))
+        await deliverOutbound(request.email, request.delivery, row.id, { retry: false, clock: request.clock, build: () => Promise.reject(new Error('the links of this mail are gone: the worker stopped before it was sent')) })
     const delivery = (outboundId: string | null) => {
       const status = statuses.find((row) => row.id === outboundId)?.status
       return status === 'SENT' ? ('SENT' as const) : status === 'FAILED' ? ('FAILED' as const) : outboundId ? ('QUEUED' as const) : null
