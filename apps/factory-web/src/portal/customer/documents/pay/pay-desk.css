@@ -100,7 +100,7 @@
   white-space: nowrap;
 }
 .fw-pdesk-sum > small {
-  font-weight: var(--nds-font-weight-regular);
+  font-weight: var(--nds-font-weight-normal);
 }
 .fw-pdesk-due.is-late {
   color: var(--nds-danger-text);
@@ -125,7 +125,7 @@
 }
 .fw-pdesk-told > h3 > small {
   color: var(--nds-text-2);
-  font-weight: var(--nds-font-weight-regular);
+  font-weight: var(--nds-font-weight-normal);
 }
 .fw-pdesk-told .fw-pdesk-list {
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto auto;

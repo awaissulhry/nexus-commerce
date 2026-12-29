@@ -25,6 +25,11 @@ html.dark {
 html:root {
   --nds-grid-checkbox-radius: var(--nds-radius-xs);
 }
+/* The design system's name picker (the floor's "Pick your name") draws the frame of the focus in a colour that nobody defines, so it had none. Here it
+   gets the colour of every other focus. A stylesheet of ours takes `--nds-primary` itself. */
+html:root {
+  --nds-focus: var(--nds-primary);
+}
 
 body {
   margin: 0;
