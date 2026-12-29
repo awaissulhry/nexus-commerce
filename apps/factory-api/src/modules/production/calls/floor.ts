@@ -15,7 +15,7 @@ import { processFiles } from '../../../platform/files/service'
 import { keepVoiceLength } from '../../../platform/threads/floor/voice-length'
 import { reachesWorkOrder } from '../work-orders/scope'
 import { readsHealthOfCall } from '../../safety/incidents/call-health'
-import { contextOf, floorOf, refuse } from './access'
+import { CallRefusedError, contextOf, floorOf, refuse } from './access'
 import { isSendersCall } from './station'
 import { codeWordsOf, lockCall, readCall, scopeOfCall, typesOfSite, wordsOf, type CallRow } from './store'
 import { asFloorFile, sharedWithFloorAt } from '../../../platform/files/floor-view' // owr-f1-wall3
@@ -112,8 +112,6 @@ export async function announceCallFile(request: FastifyRequest, callId: string, 
   }
   const scope = scopeOfCall(call)
   const uploader = siteUploader(request, context.tenantId, scope, [FILES_UPLOAD, FILES_MANAGE])
-  const already = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: 'HelpCall', recordId: call.id, kind: { in: ['PHOTO', 'AUDIO'] }, status: { notIn: ['DELETED'] } } }))
-  if (already >= CALL_FILE_LIMITS.filesPerCall) refuse(SIGNAL_REFUSALS.TOO_MANY_FILES)
   const answer = await requestUpload(
     processFiles(),
     uploader,
@@ -130,6 +128,7 @@ export async function announceCallFile(request: FastifyRequest, callId: string, 
       floorSiteId: call.siteId,
     },
     idempotencyKey,
+    { room: { at: call.id, where: { recordType: 'HelpCall', recordId: call.id, kind: { in: ['PHOTO', 'AUDIO'] } }, most: CALL_FILE_LIMITS.filesPerCall, full: () => new CallRefusedError(SIGNAL_REFUSALS.TOO_MANY_FILES) } },
   )
   // owr-s5-9: a voice note keeps its length; a photo never takes one.
   if (kind === 'AUDIO') await keepVoiceLength(uploader, answer.file, body.durationSeconds, idempotencyKey)
