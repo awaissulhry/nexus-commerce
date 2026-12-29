@@ -777,7 +777,7 @@ describe('the W2b-3 golden flow: a customer, a tannery and a workshop online, an
     process.env.FACTORY_ENV = 'staging'
     try {
       const closed = await as(R.tannery, 'POST', '/portal/supplier-documents', meta, 503)
-      expect(closed.error.message).toBe('Uploads from outside are closed for now: the virus scanner is not running here yet. Please send the file to your contact by e-mail.')
+      expect(closed.error.message).toBe('Photos and files cannot be added here yet. Please send them to your contact at the factory.')
     } finally {
       if (before === undefined) delete process.env.FACTORY_ENV
       else process.env.FACTORY_ENV = before

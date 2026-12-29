@@ -84,7 +84,7 @@ describe('s3-files: what the customer may not change', () => {
   it('2: while uploads from outside are closed there is no Replace, and the new version is refused before anything is read', async () => {
     await uploadsClosed(async () => {
       expect((await portalCanChange(reader([file('f')]), { preview: false, actor: customer }, scope, [file('f')], 'CONFIRMED')).get('f')).toEqual({ rename: true, replace: false, remove: true })
-      await expect(portalNewVersion({} as never, {} as never, {} as never, 'f', { originalName: 'x.pdf', contentType: 'application/pdf', sizeBytes: 1, sha256: 'a'.repeat(64) })).rejects.toThrow('virus scanner is not running')
+      await expect(portalNewVersion({} as never, {} as never, {} as never, 'f', { originalName: 'x.pdf', contentType: 'application/pdf', sizeBytes: 1, sha256: 'a'.repeat(64) })).rejects.toThrow('cannot be added here yet')
     })
   })
 

@@ -45,7 +45,7 @@ const T = seedUuid(NS, 'tenant')
 const companyA = seedUuid(NS, 'company:A')
 const partyA = seedUuid(NS, 'party:P1')
 const partyB = seedUuid(NS, 'party:P3')
-const CLOSED_WORDS = 'Uploads from outside are closed for now: the virus scanner is not running here yet. Please send the file to your contact by e-mail.'
+const CLOSED_WORDS = 'Photos and files cannot be added here yet. Please send them to your contact at the factory.'
 
 let h: Harness
 const people = { aBuyer: 'anna.buyer.th085@brand-alpha.example', aViewer: 'aldo.viewer.th085@brand-alpha.example', bBuyer: 'bruna.buyer.th085@brand-beta.example' }

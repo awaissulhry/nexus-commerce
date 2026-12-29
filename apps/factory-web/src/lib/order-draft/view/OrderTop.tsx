@@ -5,7 +5,7 @@ import { Paperclip } from 'lucide-react'
 import { Field, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
 import { DateField, Textarea } from '../../i18n/ds-parts'
-import { fileHeldKey, fileKindOf, SUBJECT_MAX, type HeaderDraft, type HeaderField, type ShipToOption } from '../model'
+import { fileHeldKey, fileKindOf, SUBJECT_MAX, type HeaderDraft, type HeaderField, type ShipToOption, filesClosedWords } from '../model'
 import type { DraftFile, DraftFilePart } from '../schema'
 import { useDraftWords } from '../words'
 import { ACCEPT, attachPartOf, picturable, type FilesBoxModel } from './files'
@@ -230,7 +230,7 @@ function Attachments({ model, actions }: { readonly model: OrderLetterModel; rea
       ) : (
         // D14: while uploads from outside are closed — the e-mail way, naming the draft.
         <span className="fw-od-quiet" role="note">
-          {t('draftPage.files.closed', { draft: model.draftName })}
+          {filesClosedWords(model.draftName, t)}
         </span>
       )}
     </div>

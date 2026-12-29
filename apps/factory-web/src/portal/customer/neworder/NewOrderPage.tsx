@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { isApiError, issuePath } from '../../../lib/api/errors'
+import { isApiError, issuePath, uploadsClosed } from '../../../lib/api/errors'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
 import { addAddress } from '../account/api'
@@ -88,7 +88,7 @@ import type { UploadRow } from '../../../lib/order-draft/view/files'
 import type { CustomLineFields } from './api'
 import { customLinesOf, draftFilesOf, personBody, personChanges, personDraftOf, personProblems, type PersonDraft } from './model'
 // ---- od-w1.2 (THE SIMPLE ORDER START R1): the mail and the products table — the shared part's rows, windows and words.
-import { TYPING_PAUSE_MS, changedByOf, headerOnDraft, draftMailName, draftViewOf, filesAddHeld, HEADER_FIELDS, personCalled, productRowsOf, savedWhenOf, uploadsOpenOf } from '../../../lib/order-draft/model'
+import { TYPING_PAUSE_MS, changedByOf, headerOnDraft, draftMailName, draftViewOf, filesAddHeld, filesClosedWords, holdsNothing, HEADER_FIELDS, personCalled, productRowsOf, savedWhenOf, uploadsOpenOf } from '../../../lib/order-draft/model'
 import type { RowVerdict, SavedBy } from '../../../lib/order-draft/schema'
 import type { SaveGridRows } from '../../../lib/lines-grid/draft/model'
 import { NotSavedWindow } from '../../../lib/lines-grid/draft/NotSavedWindow'
@@ -153,6 +153,8 @@ export function CustomerNewOrderPage() {
 type Load = 'loading' | 'error' | 'missing' | 'ready'
 type Async<T> = { state: 'loading' | 'error' | 'ready'; value: T }
 interface SentInfo {
+  /** Files that did not arrive, by name. */
+  readonly notArrived: readonly string[]
   /** owb-po3.4: the after-Send state of the window — its subject, the day wanted, the request (Open the order). */
   subject: string
   /** owr-s2-12 (walk 105): the files that went with it (the Sent card says "2 files"). */
@@ -268,6 +270,13 @@ function NewOrderContainer() {
   const [notice, setNotice] = useState<{ lines: string[]; undo: DraftLine | null } | null>(null)
   // owr-s2-6 (P6): what the last press of Send said to a colleague who may not order (who sends it); null: nothing said.
   const [noSendSaid, setNoSendSaid] = useState<string | null>(null)
+  /** Send was pressed on an order that says nothing: the subject is asked, and shown. */
+  const [asksSubject, setAsksSubject] = useState(false)
+  const askSubject = () => {
+    setAsksSubject(true)
+    setNoSendSaid(dw.t('window.sendFirst'))
+    window.requestAnimationFrame(() => document.getElementById('od-subject')?.focus())
+  }
   const [sent, setSent] = useState<SentInfo | null>(null)
   // owr-portal-fa (L3; prototype portal.js:99 "Remake of Your order 13 · <subject>"): the remade order's subject — its own read, once per
   // order (a reader the order page refuses: none, the number alone).
@@ -309,7 +318,9 @@ function NewOrderContainer() {
   const [personDialog, setPersonDialog] = useState<PersonDialogState | null>(null)
   // ---- od-w1.2 (R1): the styles the Product cell offers, a line by person's window.
   // The products the grid offers: the customer's catalogue, read once, and New…; `currency`: its own, for a price typed before the draft exists.
-  const { styles, currency, reading: readingProducts, newProduct } = useModelStyles({ api, locale, enabled: allowed, upload: (picture) => uploadPicture(picture).then((up) => up.fileId), onSaid: (words) => setNotice({ lines: [words], undo: null }) })
+  // Said before anybody picks a file; the server decides (an older answer without it: yes).
+  const takesFiles = frame.me.filesOpen !== false
+  const { styles, currency, reading: readingProducts, newProduct } = useModelStyles({ api, locale, enabled: allowed, ...(takesFiles ? { upload: (picture: File) => uploadPicture(picture).then((up) => up.fileId) } : { filesClosed: true }), onSaid: (words) => setNotice({ lines: [words], undo: null }) })
   const [piecesWin, setPiecesWin] = useState<PiecesState | null>(null)
   // ---- end F-CP-154
   // ---- owb-po3: "Columns of your own" (the customer's columns: null while read), the picture window.
@@ -953,12 +964,13 @@ function NewOrderContainer() {
     if (!current) {
       // owr-s2-17 (look S2-5; P/app.js:245): Send is pressable before anything is typed — a press says "Type a subject first. One word is
       // enough." and puts the cursor in the Subject; nothing is made or sent.
-      setNoSendSaid(dw.t('window.sendFirst'))
-      window.requestAnimationFrame(() => document.getElementById('od-subject')?.focus())
+      askSubject()
       return
     }
     if (!(await flush())) return
     const now = recordRef.current!
+    // A draft that a file made which then did not arrive holds nothing: it is no order yet.
+    if (holdsNothing(now.request)) return askSubject()
     if (draftSendHeld(now.request, { preview, offline, busy: false })) return // F-CP-150; od-w1.2: only an invalid value holds it
     // owr-s2-6 (P6; plan.md wins over R5): a colleague who may not order presses a live Send — the window says who sends it, nothing goes.
     const noSend = noSendOf(now.request, orderers ?? [])
@@ -988,6 +1000,7 @@ function NewOrderContainer() {
         files: ((files) => files.logos.length + files.references.length + files.sheets.length)(draftFilesOf(answer.request)),
         wanted: answer.request.requestedDate,
         requestId: answer.request.id,
+        notArrived: uploads.filter((row) => row.state === 'failed').map((row) => row.name),
         customerRef: answer.request.customerRef,
         lines: answer.request.summary.lines,
         pieces: answer.request.summary.pieces,
@@ -1107,12 +1120,13 @@ function NewOrderContainer() {
     (error: unknown): string => {
       if (error instanceof StoreError) return tc('files.failed.store')
       if (!isApiError(error)) return tc('files.failed.network')
+      if (uploadsClosed(error)) return dw.t('draftPage.files.closedNew')
       // The API's own words in the person's language (refusal/TOO_MANY_FILES, refusal/NO_UPLOAD).
       const refusal = error.issues.find((issue) => issuePath(issue).replace(/\./g, '/').startsWith('refusal/'))
       if (refusal?.message) return refusal.message
       return t(error.kind === 'unavailable' ? 'draftPage.files.notNow' : refusalOf(error.kind))
     },
-    [tc, t],
+    [tc, t, dw.t],
   )
   const refreshFiles = useCallback(async () => {
     const current = recordRef.current
@@ -1370,6 +1384,8 @@ function NewOrderContainer() {
     remake: request?.remakeOf ? { order: request.remakeOf.yourNumber.words[locale === 'it' ? 'it' : 'en'], linked: od.length > 0, id: request.remakeOf.id, subject: remakeSubject?.id === request.remakeOf.id ? remakeSubject.subject : null } : null, // owr-portal-fa (L3)
     header,
     subjectFrom: record && !header.subject.trim() && od.length > 0 ? titleOf({ ...record.request, subject: null }) : null,
+    startsWithWords: !readingProducts && styles.length === 0,
+    asksSubject: asksSubject && !header.subject.trim(),
     headerErrors: headerProblem('requestedDate', header, today) ? { ...headerErrors, requestedDate: 'head.problem.datePast' } : headerErrors, // a day that passed since it was typed holds Send: its field says it
     shipTo: shipToOptions(record?.addresses ?? [], header.shipToAddressId || null),
     shipToHidden: record?.addressesHidden === true, // N22 (session 6)
@@ -1390,7 +1406,7 @@ function NewOrderContainer() {
       logos: ownFiles ? ownFiles.logos.map((file) => file.id) : [],
       sheets: ownFiles ? ownFiles.sheets.filter((file) => file.lineId === null) : [],
       uploading: uploads.filter((row) => !row.lineId),
-      open: request ? uploadsOpenOf(request) : true,
+      open: request ? uploadsOpenOf(request) : takesFiles,
       addHeld: heldWords ?? (fileCap ? dw.t(fileCap) : null),
       removeHeld: heldWords,
       draftName,
@@ -1404,7 +1420,7 @@ function NewOrderContainer() {
     deleteHeld: request ? discardWords : dw.t('window.sendFirst'),
     writeHeld: heldWords,
     banner,
-    sent: sent ? { subject: sent.subject, lines: sent.lines, pieces: words.pieces(sent.pieces), pieceCount: sent.pieces, files: sent.files, wanted: sent.wanted ? words.day(sent.wanted) : null, openHref: `${frame.prefix}/orders/requests/${encodeURIComponent(sent.requestId)}`, yourNumber: sent.yourNumber /* owr-s2-22 */ } : null,
+    sent: sent ? { subject: sent.subject, lines: sent.lines, pieces: words.pieces(sent.pieces), pieceCount: sent.pieces, files: sent.files, wanted: sent.wanted ? words.day(sent.wanted) : null, openHref: `${frame.prefix}/orders/requests/${encodeURIComponent(sent.requestId)}`, yourNumber: sent.yourNumber /* owr-s2-22 */, notArrived: sent.notArrived } : null,
     end,
   }
 
@@ -1503,7 +1519,8 @@ function NewOrderContainer() {
             customer: null,
             onDoor: linesDoor.onDoor,
             readingProducts,
-            startsOpen: startsWithList,
+            // A customer without a product has nothing to choose from: they start with the words of the order.
+            startsOpen: startsWithList && !readingProducts && styles.length > 0,
             startsWith: !draftId && held === null ? (search?.get('product') ?? null) : null,
             holds: request && holding ? lineHoldsOf(request, kitOf(request)) : [],
             saved: request ? savedWhenOf(request, dw.t, { time: words.time, day: words.day, today }) : null,
@@ -1512,7 +1529,7 @@ function NewOrderContainer() {
               each: gridFiles,
               uploads,
               // D14: while uploads from outside are closed, the e-mail way naming the draft (the mail's own words).
-              addHeld: heldWords ?? (record && !uploadsOpenOf(record.request) ? dw.t('draftPage.files.closed', { draft: draftName }) : fileCap ? dw.t(fileCap) : null),
+              addHeld: heldWords ?? ((record ? !uploadsOpenOf(record.request) : !takesFiles) ? filesClosedWords(draftName, dw.t) : fileCap ? dw.t(fileCap) : null),
             },
             newProduct,
             priceAsk,

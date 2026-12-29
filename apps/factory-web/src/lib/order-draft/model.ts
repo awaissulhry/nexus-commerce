@@ -266,13 +266,14 @@ export const linesInOrder = <Line extends Pick<DraftLine, 'seq'>>(lines: readonl
  * The draft's name (od- R2): its subject; else its first row's product (by seq) — the style's code and name, or the customer's own
  * words (the first line, cut), or its garment type —; else "Draft order {date}" (the day it was started).
  */
-export function draftTitleOf(request: Pick<DraftRequest, 'lines'> & Partial<Pick<DraftRequest, 'customLines' | 'subject' | 'createdAt'>>, t: Translate, locale?: Locale, day?: (iso: string) => string, /** The customer's door: a product by its name, without the code. */ byName = false): string {
+export function draftTitleOf(request: Pick<DraftRequest, 'lines'> & Partial<Pick<DraftRequest, 'customLines' | 'subject' | 'createdAt' | 'status'>>, t: Translate, locale?: Locale, day?: (iso: string) => string, /** The customer's door: a product by its name, without the code. */ byName = false): string {
   const subject = request.subject?.trim()
   if (subject) return subject
   const first = entriesInOrder(request)[0]
   const named = first ? (first.kind === 'CATALOGUE' ? (byName ? first.line.style.name : `${first.line.style.code} ${first.line.style.name}`) : customNameOf(first.line, locale, byName)) : null
   if (named) return named
-  return t('head.untitled', { date: day && request.createdAt ? day(request.createdAt) : '' }).trim()
+  // Once sent it is no draft any more.
+  return t(request.status && request.status !== 'DRAFT' ? 'head.untitledSent' : 'head.untitled', { date: day && request.createdAt ? day(request.createdAt) : '' }).trim()
 }
 
 export type DraftBannerKind = 'offline' | 'stale' | 'refused' | 'notice' | 'problems'
@@ -324,8 +325,16 @@ export function fileKindOf(file: Pick<DraftFile, 'originalName' | 'contentType' 
 /** A file still held for the virus scan (where one runs) says so; an available one says nothing. */
 export const fileHeldKey = (file: Pick<DraftFile, 'status'>): string | null => (file.status === 'AVAILABLE' ? null : 'draftPage.files.scanning')
 
-/** How the draft is named in the e-mail way ("naming «BA-PO-4521»"): their PO, else its title. */
-export const draftMailName = (request: Pick<DraftRequest, 'customerRef' | 'lines'> & Partial<Pick<DraftRequest, 'customLines' | 'subject'>>, t: Translate): string => request.customerRef ?? draftTitleOf(request, t)
+/** How the draft is named for a file that comes another way ("naming «BA-PO-4521»"): their PO, else its title; '' while nothing names it yet. */
+export const draftMailName = (request: Pick<DraftRequest, 'customerRef' | 'lines'> & Partial<Pick<DraftRequest, 'customLines' | 'subject'>>, t: Translate): string =>
+  request.customerRef ?? (request.subject?.trim() || entriesInOrder(request).length > 0 ? draftTitleOf(request, t) : '')
+
+/** Nothing is in it yet: no subject, no message, no reference, no row and no file. (The server refuses to send such a one.) */
+export const holdsNothing = (request: Pick<DraftRequest, 'customerRef' | 'lines' | 'files'> & Partial<Pick<DraftRequest, 'customLines' | 'subject' | 'note'>>): boolean =>
+  !request.subject?.trim() && !request.note?.trim() && !request.customerRef?.trim() && entriesInOrder(request).length === 0 && draftFileCount(request) === 0
+
+/** Files are closed here: where they go instead, with the draft's name when it has one. */
+export const filesClosedWords = (draft: string, t: Translate): string => (draft ? t('draftPage.files.closed', { draft }) : t('draftPage.files.closedNew'))
 // ---- end F-CP-151
 
 // ---- F-CP-154 (customer page plan C5; 12 §2 parts 1, 4 and 6; review A5, E4, G6; 11 §1.3 D3): lines of every kind, the People and

@@ -190,7 +190,7 @@ describe('the compose view', () => {
 
   it('the files’ place says the API’s own sentence while uploads from outside are closed', () => {
     const en = render('en', model('en'))
-    expect(en).toContain('Uploads from outside are closed for now: the virus scanner is not running here yet. Please send the file to your contact by e-mail.')
+    expect(en).toContain('Photos and files cannot be added here yet. Please send them to your contact at the factory.')
     expect(en).not.toMatch(/type="file"/)
   })
 
@@ -247,7 +247,7 @@ describe('the compose in the office (B-TH-221)', () => {
     expect(html).toContain('data-office-from')
     expect(html).not.toContain('Goes to')
     expect(html).toContain('data-office-files')
-    expect(html).not.toContain('Uploads from outside are closed')
+    expect(html).not.toContain('cannot be added here yet')
     expect(html).toContain('data-office-details')
     expect(html).not.toContain('Discard draft')
     expect(html).not.toContain('>Send<')

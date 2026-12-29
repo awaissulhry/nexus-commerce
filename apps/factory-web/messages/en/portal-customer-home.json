@@ -258,6 +258,7 @@
     "title": "Start here",
     "order": "Send your first order",
     "orderHint": "Write it like a mail. Add photos or a PDF.",
+    "orderHintNoFiles": "Write it like an e-mail.",
     "chat": "Say hello to the factory",
     "chatHint": "The chat is open.",
     "people": "Add a colleague",
