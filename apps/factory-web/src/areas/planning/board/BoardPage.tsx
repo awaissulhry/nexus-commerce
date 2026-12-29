@@ -144,7 +144,9 @@ function BoardContainer() {
   const [read, setRead] = useState<Loaded<Board>>({ status: 'loading' })
   const [save, setSave] = useState<SaveState>({ state: 'idle' })
   const [dialog, setDialog] = useState<BoardDialog | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [said, setSaid] = useState<{ readonly words: string | null; readonly turn: number }>({ words: null, turn: 0 })
+  /** Each time is a new one, also with the same words ("Nothing to undo" twice). */
+  const setNotice = useCallback((words: string | null) => setSaid((now) => ({ words, turn: now.turn + 1 })), [])
   const [focus, setFocus] = useState<BoardViewModel['focus']>(null)
   const [online, setOnline] = useState(true)
   // B-W2b-337
@@ -1140,7 +1142,8 @@ function BoardContainer() {
     offline,
     save,
     dialog,
-    notice,
+    notice: said.words,
+    noticeTurn: said.turn,
     focus,
     depth: { may: { ...may, export: exporter.available }, whatIf, changes, workshops, subcontractors },
   }

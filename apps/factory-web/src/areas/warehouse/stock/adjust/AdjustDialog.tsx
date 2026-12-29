@@ -13,6 +13,7 @@ import { ApprovalBanner, PostingNote } from '../depth/view/AdjustParts'
 import { DEPTH_NAMESPACE, postingHeldOf } from '../depth/model'
 import { adjustChecks, adjustPreview, type AdjustActions, type AdjustDialogModel } from './model'
 import { KeyHint } from '../../../../lib/keys/keys'
+import { readTwoWays } from '../../../../lib/typed-quantity'
 
 /**
  * Adjust stock (design st-adjust, mv-adjust — the ONE dialog of Stock and Movements): what it adjusts (material, colour,
@@ -36,6 +37,11 @@ export function AdjustDialog({ model, actions }: { model: AdjustDialogModel; act
   const unit = s(`uom.${target.item.baseUom}`)
   const checks = adjustChecks(model)
   const preview = adjustPreview(model)
+  /** A number that could be two: how to write each of them. */
+  const doubt = (check: string): string | undefined => {
+    const two = check === 'quantity' ? readTwoWays(draft.quantity) : check === 'unitCost' ? readTwoWays(draft.unitCost) : null
+    return two ? t('twoWays', two) : undefined
+  }
   const held = model.offline
     ? s('held.offline')
     : model.posting
@@ -43,7 +49,7 @@ export function AdjustDialog({ model, actions }: { model: AdjustDialogModel; act
       : checks.length > 0
         ? checks[0] === 'posting' && postingHeld
           ? w(postingHeld.key, postingHeld.params ? { ...postingHeld.params, earliest: postingHeld.params.earliest ? formatDay(postingHeld.params.earliest, locale) : '' } : undefined)
-          : t(`adj.held.${checks[0]}`, { quantity: quantity(target.onHand, locale), unit })
+          : doubt(checks[0]!) ?? t(`adj.held.${checks[0]}`, { quantity: quantity(target.onHand, locale), unit })
         : null
   const latest = useRef(actions)
   latest.current = actions
@@ -121,7 +127,7 @@ export function AdjustDialog({ model, actions }: { model: AdjustDialogModel; act
             </Select>
           </Field>
         )}
-        <Field label={t('adj.quantity', { unit })} required error={checks.includes('tooMuch') ? t('adj.held.tooMuch', { quantity: quantity(target.onHand, locale), unit }) : undefined}>
+        <Field label={t('adj.quantity', { unit })} required error={checks.includes('tooMuch') ? t('adj.held.tooMuch', { quantity: quantity(target.onHand, locale), unit }) : checks.includes('quantity') ? doubt('quantity') : undefined}>
           <Input inputMode="decimal" value={draft.quantity} onChange={(event) => set({ quantity: event.target.value })} suffix={unit} autoFocus />
         </Field>
         <Field label={t('adj.note')} required hint={t('adj.noteHint')}>
@@ -131,7 +137,7 @@ export function AdjustDialog({ model, actions }: { model: AdjustDialogModel; act
           <Input value={draft.reference} onChange={(event) => set({ reference: event.target.value })} maxLength={120} />
         </Field>
         {model.withCost && (
-          <Field label={t('adj.unitCost', { unit })} hint={t('adj.unitCostHint')} error={checks.includes('unitCost') ? t('adj.held.unitCost') : undefined}>
+          <Field label={t('adj.unitCost', { unit })} hint={t('adj.unitCostHint')} error={checks.includes('unitCost') ? (doubt('unitCost') ?? t('adj.held.unitCost')) : undefined}>
             <Input inputMode="decimal" value={draft.unitCost} onChange={(event) => set({ unitCost: event.target.value })} />
           </Field>
         )}

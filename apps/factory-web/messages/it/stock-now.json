@@ -853,5 +853,7 @@
       "TAKEN_BACK": "La nota su {supplier} è stata ritirata. {name}, {when}."
     },
     "somebody": "Qualcuno"
-  }
+  },
+  "twoWays": "Potrebbero essere due numeri. Scrivi {small} oppure {large}.",
+  "twoWaysOf": "{thing}: potrebbero essere due numeri. Scrivi {small} oppure {large}."
 }

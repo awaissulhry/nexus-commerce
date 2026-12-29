@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { Card, EmptyState, SummaryTable } from '@nexus/ui/components'
 import { DayStrip } from '@nexus/ui/components/DayStrip/index'
 import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
@@ -48,7 +49,8 @@ export function StatusTab({
   const locale = useLocale()
   const ds = useDsWords()
   const place = { locale, timeZone: loaded.status === 'ready' ? loaded.value.timeZone : pageTimeZone() }
-  const thisWeek = addDays(today, -((new Date(`${today}T00:00:00.000Z`).getUTCDay() + 6) % 7))
+  const here = loaded.status === 'ready' ? businessDate(new Date(loaded.value.now), loaded.value.timeZone) : today
+  const thisWeek = addDays(here, -((new Date(`${here}T00:00:00.000Z`).getUTCDay() + 6) % 7))
   const head = (
     <div className="fw-md-head">
       <span className="fw-md-row" role="group" aria-label={t('history.weekNav')}>

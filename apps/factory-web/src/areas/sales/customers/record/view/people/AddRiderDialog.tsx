@@ -76,7 +76,7 @@ export function AddRiderBody({ dialog, team, actions }: AddRiderProps) {
           ) : (
             <div className="fw-ca-grid2">
               <Field label={say(said('rider.name'))} required error={problem === 'rider.problem.name' || problem === 'rider.problem.nameLong' ? say(said(problem)) : undefined}>
-                <Input value={dialog.name} disabled={locked} maxLength={120} onChange={(event) => draft({ name: event.target.value })} autoComplete="off" />
+                <Input value={dialog.name} data-autofocus disabled={locked} maxLength={120} onChange={(event) => draft({ name: event.target.value })} autoComplete="off" />
               </Field>
               <Field label={say(said('rider.email'))} hint={say(said('rider.emailHint'))} error={problem === 'rider.problem.email' ? say(said(problem)) : undefined}>
                 <Input type="email" value={dialog.email} disabled={locked} onChange={(event) => draft({ email: event.target.value })} autoComplete="off" />
@@ -105,7 +105,7 @@ function Search({ dialog, team, say, onSearch, onPick }: { dialog: Dialog; team:
   return (
     <div className="fw-ca-search">
       <Field label={say(said('rider.existing', { params: { team } }))} hint={say(said('rider.existingHint'))}>
-        <Input type="search" value={dialog.search} onChange={(event) => onSearch(event.target.value)} autoComplete="off" />
+        <Input type="search" value={dialog.search} data-autofocus onChange={(event) => onSearch(event.target.value)} autoComplete="off" />
       </Field>
       {found?.status === 'loading' ? <p className="fw-ca-sub">{say(said('rider.searching'))}</p> : null}
       {found?.status === 'error' ? <p className="fw-ca-sub is-warning">{say(said(`parties:${found.problem}`))}</p> : null}

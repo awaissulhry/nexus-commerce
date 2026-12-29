@@ -7,10 +7,12 @@ import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { typedPlain, typedShown } from '../../../../../lib/i18n/typed-decimal'
+import { readQuantity, twoWaysPhrase } from '../../../../../lib/typed-quantity'
 import { dayAt, quantity } from '../../../../_shared/buying/model'
 import type { PurchaseOrder } from '../../api'
-import { confirmableLines, type ConfirmationDraft, type DetailsDraft, type LineDraft, type OrderRecordActions, type OrderRecordModel } from '../../model'
+import { confirmableLines, confirmationHeld, type ConfirmationDraft, type DetailsDraft, type LineDraft, type OrderRecordActions, type OrderRecordModel } from '../../model'
 import { useSay } from './DailyDialogs'
+import { useDoubt } from '../../../../../lib/use-doubt'
 import { counted } from '@nexus/factory-domain/product/units/words'
 
 const dateLocale = (locale: string) => (locale === 'it' ? 'it-IT' : 'en-GB')
@@ -83,16 +85,24 @@ function NewLink({ order, model, actions, message }: { order: PurchaseOrder; mod
 }
 
 /** A line's fields that problems hold back: material and colour chosen, a quantity above 0, a need date. */
-export function lineHeld(draft: LineDraft, words: (key: string) => string): string | null {
+export function lineHeld(draft: LineDraft, words: (key: string, params?: Record<string, string | number>) => string): string | null {
   if (!draft.material) return words('po.lineForm.pickMaterial')
   if (draft.material.colours.some((colour) => colour.status === 'ACTIVE') && !draft.itemColourId) return words('po.lineForm.pickColour')
-  if (!(Number(draft.quantity) > 0)) return words('po.lineForm.quantityNeeded')
+  if (!(Number(readQuantity(draft.quantity)) > 0)) {
+    const doubt = twoWaysPhrase(draft.quantity)
+    return doubt ? words(doubt.key, doubt.params) : words('po.lineForm.quantityNeeded')
+  }
+  if (draft.unitPrice.trim() !== '' && readQuantity(draft.unitPrice, 6) === null) {
+    const doubt = twoWaysPhrase(draft.unitPrice)
+    return doubt ? words(doubt.key, doubt.params) : words('po.lineForm.badPrice')
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.needDate)) return words('po.lineForm.needDateNeeded')
   return null
 }
 
 function LineDialog({ order, model, actions, draft }: { order: PurchaseOrder; model: OrderRecordModel; actions?: OrderRecordActions; draft: LineDraft }) {
   const t = useT('buying')
+  const doubt = useDoubt()
   const locale = useLocale()
   const set = (patch: Partial<LineDraft>) => actions?.line?.onChange?.({ ...draft, ...patch })
   const material = draft.material
@@ -160,8 +170,8 @@ function LineDialog({ order, model, actions, draft }: { order: PurchaseOrder; mo
                   </Select>
                 </Field>
               )}
-              <Field label={t('po.lineForm.quantity')} required>
-                <Input size="sm" inputMode="decimal" value={typedShown(draft.quantity, locale)} onChange={(event) => set({ quantity: typedPlain(event.target.value) })} />
+              <Field label={t('po.lineForm.quantity')} required error={doubt(draft.quantity)}>
+                <Input size="sm" inputMode="decimal" value={draft.quantity} onChange={(event) => set({ quantity: event.target.value })} />
               </Field>
               <Field label={t('po.lineForm.unit')} hint={t('po.lineForm.unitHint')}>
                 <Select size="sm" value={draft.uom} onChange={(event) => set({ uom: event.target.value })}>
@@ -176,8 +186,8 @@ function LineDialog({ order, model, actions, draft }: { order: PurchaseOrder; mo
                 <DateField value={draft.needDate} onChange={(value) => set({ needDate: value })} locale={dateLocale(locale)} min={model.today} />
               </Field>
               {model.can.cost && (
-                <Field label={t('po.lineForm.unitPrice', { currency: order.currency, unit: t(`uom.${draft.uom}`) })} hint={t('po.lineForm.unitPriceHint')}>
-                  <Input size="sm" inputMode="decimal" value={typedShown(draft.unitPrice, locale)} onChange={(event) => set({ unitPrice: typedPlain(event.target.value) })} />
+                <Field label={t('po.lineForm.unitPrice', { currency: order.currency, unit: t(`uom.${draft.uom}`) })} hint={t('po.lineForm.unitPriceHint')} error={doubt(draft.unitPrice)}>
+                  <Input size="sm" inputMode="decimal" value={draft.unitPrice} onChange={(event) => set({ unitPrice: event.target.value })} />
                 </Field>
               )}
               <Field label={t('po.lineForm.articleCode')}>
@@ -384,13 +394,14 @@ function Confirmation({ order, model, actions, draft }: { order: PurchaseOrder; 
     set({ lines: { ...draft.lines, [lineId]: { ...line, ...patch } } })
   }
   const lines = confirmableLines(order)
+  const why = confirmationHeld(order, draft)
   return (
     <Modal
       open
       onClose={() => actions?.onDialog?.(null)}
       title={t('po.confirmOffice.title', { supplier: order.supplier.name })}
       size="lg"
-      footer={<Footer model={model} actions={actions} label={t('po.confirmOffice.confirm')} held={model.can.poSend ? null : t('held.noSend')} onConfirm={() => actions?.onRecordConfirmation?.()} />}
+      footer={<Footer model={model} actions={actions} label={t('po.confirmOffice.confirm')} held={!model.can.poSend ? t('held.noSend') : why ? t(why.key, why.params) : null} onConfirm={() => actions?.onRecordConfirmation?.()} />}
     >
       <div className="fw-by-dialog">
         <p className="fw-by-hint">{t('po.confirmOffice.body')}</p>

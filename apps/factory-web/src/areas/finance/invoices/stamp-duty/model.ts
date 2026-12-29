@@ -1,5 +1,5 @@
 import type { FinanceAbilities, Phrase, Tone } from '../../_shared/model'
-import type { InvoiceTax, Quarter, QuarterState } from './api'
+import type { InvoiceTax, Quarter, Quarters, QuarterState } from './api'
 
 /**
  * Stamp duty in words, pure (B-W2b-417; design finance.invoices rec:Invoice lines/precheck "stamp duty decided" and page.h
@@ -41,9 +41,18 @@ export function stampLineOf(tax: Pick<InvoiceTax, 'stampDuty' | 'problems'>, amo
 /** Why "Decide again" is held. */
 export const againHeld = (can: FinanceAbilities, busy: boolean): Phrase | null => (!can.manageInvoices ? phrase('held.noManage') : busy ? phrase('held.busy') : null)
 
-export const QUARTER_TONE: Record<QuarterState, Tone> = { OPEN: 'info', TO_PAY: 'warning', LATE: 'danger', PAID: 'success' }
+export const QUARTER_TONE: Record<QuarterState | 'LATER', Tone> = { OPEN: 'info', LATER: 'neutral', TO_PAY: 'warning', LATE: 'danger', PAID: 'success' }
 
-/** The quarter that holds today (the dialog's head), else the year's last. */
+/** A quarter's state as it is said: one that has not begun is not running. */
+export const quarterSaid = (quarter: Pick<Quarter, 'state' | 'quarterStart'>, today: string): QuarterState | 'LATER' => (quarter.state === 'OPEN' && quarter.quarterStart > today ? 'LATER' : quarter.state)
+
+/** The dialog's rows: what is still to pay from the years before stands first, then the year's four. */
+export const quarterRows = (answer: Pick<Quarters, 'quarters' | 'stillToPay'>): readonly Quarter[] => [...(answer.stillToPay ?? []).filter((quarter) => !answer.quarters.some((own) => own.quarterStart === quarter.quarterStart)), ...answer.quarters]
+
+/** The dialog's head: what is still to pay from the years before, the oldest; else the year's own (below). */
+export const headQuarter = (answer: Pick<Quarters, 'quarters' | 'stillToPay'>, today: string): Quarter | null => answer.stillToPay?.[0] ?? currentQuarter(answer.quarters, today)
+
+/** The quarter that holds today, else the year's last. */
 export const currentQuarter = (quarters: readonly Quarter[], today: string): Quarter | null => quarters.find((quarter) => quarter.quarterStart <= today && today <= quarter.quarterEnd) ?? quarters.at(-1) ?? null
 
 /** "Q4 2026" in either language (the quarter's number and year). */

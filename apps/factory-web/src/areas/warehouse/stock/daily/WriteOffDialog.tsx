@@ -20,6 +20,8 @@ import { writeOffWaits, type WriteOffActions, type WriteOffDialogModel } from '.
 import { DAILY_NAMESPACE, NCR_SEVERITIES, reasonLabel, valueLeaving, writeOffHeld } from './model'
 import { DailyMessages, useSay } from './parts'
 import { KeyHint } from '../../../../lib/keys/keys'
+import { readQuantity } from '../../../../lib/typed-quantity'
+import { useDoubt } from '../../../../lib/use-doubt'
 
 /**
  * Write off (design warehouse.moves pop:mv-writeoff) and Scrap N hides (warehouse.hides pop:hd-scrap) — ONE dialog: what
@@ -40,6 +42,7 @@ export function WriteOffDialog({ model, actions }: { model: WriteOffDialogModel;
 
 function Dialog({ model, actions }: { model: WriteOffDialogModel; actions?: WriteOffActions }) {
   const t = useT(DAILY_NAMESPACE)
+  const doubt = useDoubt()
   const s = useT('stock')
   const say = useSay()
   const locale = useLocale()
@@ -76,8 +79,8 @@ function Dialog({ model, actions }: { model: WriteOffDialogModel; actions?: Writ
           unitWord,
           locale,
         )
-      : draft.quantity.trim()
-        ? `${quantity(draft.quantity.replace(',', '.'), locale)} ${unit}`
+      : readQuantity(draft.quantity)
+        ? `${quantity(readQuantity(draft.quantity)!, locale)} ${unit}`
         : '—'
   const value = model.withCost ? valueLeaving(target, draft) : null
   const reason = reasons.find((entry) => entry.code === draft.reasonCode)
@@ -183,7 +186,7 @@ function Dialog({ model, actions }: { model: WriteOffDialogModel; actions?: Writ
         ) : model.waits?.asks ? (
           <WhichGarments waits={model.waits} picks={draft.which} say={stock} onPicks={(which) => set({ which, quantity: String(pickedPieces(which, model.waits!) || '') })} />
         ) : (
-          <Field label={t('wo.quantity', { unit })} required>
+          <Field label={t('wo.quantity', { unit })} required error={doubt(draft.quantity)}>
             <Input inputMode="decimal" value={draft.quantity} onChange={(event) => set({ quantity: event.target.value })} suffix={unit} autoFocus />
           </Field>
         )}

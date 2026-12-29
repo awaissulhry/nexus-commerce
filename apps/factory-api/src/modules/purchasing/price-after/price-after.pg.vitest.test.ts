@@ -611,9 +611,40 @@ describe('goods no invoice comes for', () => {
     // It says nothing of what such a thing costs, and nobody is asked for its price any more.
     expect(await admin(`SELECT "standardCost" AS cost FROM "Item" WHERE id = $1`, [gift])).toEqual([{ cost: null }])
     expect((await waiting()).some((row) => row.receipt.id === goods.receipt || row.order?.id === order.id)).toBe(false)
-    // A present stays one.
+    // Nor does it wait for a price again: it stays a present, or takes the price of an invoice (below).
     const write = (sql: string) => h.database.withScope({ audience: 'office', tenantId: tenant, actorId: person }, (client) => client.$executeRawUnsafe(sql, order.id))
-    await expect(write(`UPDATE "PurchaseOrderLine" SET "unitPrice" = 4, "netAmount" = 4000, "noInvoice" = NULL, "worthPerBase" = NULL WHERE "purchaseOrderId" = $1::uuid`)).rejects.toThrow(/change only while it is DRAFT/)
+    await expect(write(`UPDATE "PurchaseOrderLine" SET "noInvoice" = NULL, "worthPerBase" = NULL WHERE "purchaseOrderId" = $1::uuid`)).rejects.toThrow(/change only while it is DRAFT/)
+  })
+
+  it('said to be a present by mistake: the invoice writes its price, the stock keeps its nothing, and an empty shelf is worth nothing', async () => {
+    const id = newId()
+    await admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(i, jsonb_build_object('id', $2::text, 'code', 'SEED-GIFT-4', 'standardCost', 2))).* FROM "Item" i WHERE id = $1`, [zip, id])
+    const zips = { itemId: id, colourId: null, lotId: null, uom: 'PCS' as const }
+    const goods = await came([{ itemId: id, colourId: null, quantity: '100', uom: 'PCS', lot: false }])
+    const seen = await windowOf(`receiptId=${goods.receipt}`)
+    const { order } = await call('POST', '/purchasing/price-after', said(goods.receipt, seen, [{ id: seen.lines[0].id, noInvoice: 'GIFT' }]), 201)
+    await worker(order.id)
+    await moved(zips, '40', 'OUT')
+    const values = async () => (await valuesOf({ item: id })).map((move) => move.value)
+    expect(await values()).toEqual([0, 0])
+    // Nobody is asked for a price; beside an invoice of this supplier it stands, and says what it was.
+    expect((await waiting()).some((row) => row.order?.id === order.id)).toBe(false)
+    const beside = (await call('GET', `/purchasing/price-after?companyId=${company}&supplierId=${supplier}`)).waiting.find((row: Json) => row.order?.id === order.id)
+    expect(beside).toMatchObject({ why: 'NO_PRICE', present: true, replaces: null })
+    const [line] = (await admin(`SELECT id FROM "PurchaseOrderLine" WHERE "purchaseOrderId" = $1`, [order.id])) as [Json]
+    const now = (await call('GET', `/purchasing/orders/${order.id}`)).order
+    await call('POST', '/purchasing/price-after', { purchaseOrderId: order.id, version: now.version, lines: [{ id: line.id, noInvoice: 'GIFT' }] }, 400)
+    await call('POST', '/purchasing/price-after', { purchaseOrderId: order.id, version: now.version, lines: [{ id: line.id, unitPrice: '2' }] }, 201)
+    expect(await worker(order.id)).toBe('WRITTEN')
+    expect(await lineOf(order.id)).toEqual([{ price: 2, why: null, worth: null, claim: null }])
+    expect((await orderOf(order.id)).net).toBe(20_000)
+    expect(await values()).toEqual([0, 0])
+    // It is no present any more by its order, but its goods lie there at nothing: the rest leaves at nothing too, not at the usual cost.
+    await moved(zips, '60', 'OUT')
+    expect(await values()).toEqual([0, 0, 0])
+    // What was paid is told apart from the usual cost: none, for two euros are the usual two.
+    const variance = await admin(`SELECT "differenceAmount" AS difference FROM "PurchasePriceVariance" v JOIN "GoodsReceiptLine" l ON l.id = v."receiptLineId" WHERE l."receiptId" = $1`, [goods.receipt])
+    expect(variance.every((row) => row.difference === 0)).toBe(true)
   })
 
   it('a present among goods that were paid: what leaves is some of both, and an empty shelf is worth nothing', async () => {

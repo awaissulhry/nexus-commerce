@@ -33,6 +33,8 @@ export const priceAfterListContract = defineContract({
           typed: output({ pressId: id(), forYes: z.boolean(), approver: z.string().nullable() }).nullable(),
           /** Asked for one supplier (beside an invoice of theirs): new goods for this claim, for which no invoice was expected. */
           replaces: z.string().nullable(),
+          /** All of it was said to be a present. */
+          present: z.boolean(),
         }),
       ),
       /** There are more than these, the newest. */
@@ -78,8 +80,8 @@ export const priceAfterWindowContract = defineContract({
             not: z.enum(['MORE', 'NO_WORTH']).nullable(),
             worth: money.cost(z.string().nullable()),
           }).nullable(),
-          /** It stands as new goods for bad ones already, and gets a price only if the supplier gave the money back after all. */
-          stands: z.boolean(),
+          /** Why nothing is paid for it, when that is said already: it gets a price only from an invoice that came after all. */
+          stands: z.enum(NO_INVOICE).nullable(),
         }),
       ),
     }),

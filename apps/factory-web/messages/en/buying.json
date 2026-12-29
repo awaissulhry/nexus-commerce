@@ -1337,7 +1337,8 @@
       "noDdtNumber": "No supplier DDT number (it posts, with a note).",
       "noDdtDate": "No date for the supplier DDT (it posts without one).",
       "ddt": "The supplier’s DDT number and date are filled.",
-      "noDdt": "No supplier DDT number and date (it posts, with a note)."
+      "noDdt": "No supplier DDT number and date (it posts, with a note).",
+      "twoWays": "Line {seq}: this could be two numbers. Write {small} or {large}."
     },
     "refusal": {
       "over": "More came than the tolerance allows on a line: say why it is taken.",

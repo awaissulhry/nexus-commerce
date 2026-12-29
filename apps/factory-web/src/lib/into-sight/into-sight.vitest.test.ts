@@ -46,9 +46,11 @@ describe('what a press opens in another part of the page', () => {
   })
 
   it('what a page says in a line at its top is also said at the foot, when that line is out of sight', () => {
-    expect(inSight({ top: 60, bottom: 80 }, 900)).toBe(true)
-    expect(inSight({ top: -1844, bottom: -1824 }, 900)).toBe(false)
-    expect(inSight({ top: 901, bottom: 930 }, 900)).toBe(false)
-    expect(readFileSync(join(SRC, 'areas/planning/board/view/BoardView.tsx'), 'utf8')).toContain('useSaidInSight<HTMLSpanElement>(model.notice)')
+    const seen = { top: 112, bottom: 900 }
+    expect(inSight({ top: 160, bottom: 180 }, seen)).toBe(true)
+    expect(inSight({ top: -1844, bottom: -1824 }, seen)).toBe(false)
+    expect(inSight({ top: 80, bottom: 100 }, seen)).toBe(false) // behind the head that stays
+    expect(inSight({ top: 901, bottom: 930 }, seen)).toBe(false)
+    expect(readFileSync(join(SRC, 'areas/planning/board/view/BoardView.tsx'), 'utf8')).toContain('useSaidInSight<HTMLSpanElement>(model.notice, model.noticeTurn)')
   })
 })

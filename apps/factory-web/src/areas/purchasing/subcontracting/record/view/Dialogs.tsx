@@ -14,6 +14,7 @@ import { DialogProblem, useSay } from './parts'
 import { ReceiveDialog } from './ReceiveDialog'
 import { SendKitDialog } from './SendKitDialog'
 import { sized } from '../../../../../lib/size'
+import { useDoubt } from '../../../../../lib/use-doubt'
 
 export interface DialogProps {
   order: SubcontractOrder
@@ -220,6 +221,7 @@ function SizesDialog({ order, model, actions, dialog }: DialogProps & { dialog: 
 
 function KitLineDialog({ model, actions, dialog }: DialogProps & { dialog: Of<'kitLine'> }) {
   const t = useT('subcontract-order')
+  const doubt = useDoubt()
   const sayWords = useSay()
   const { draft } = dialog
   const held = kitLineHeld(draft)
@@ -272,7 +274,7 @@ function KitLineDialog({ model, actions, dialog }: DialogProps & { dialog: Of<'k
                   </Select>
                 </Field>
               )}
-              <Field label={t('kitLine.quantity')} required>
+              <Field label={t('kitLine.quantity')} required error={doubt(draft.quantity)}>
                 <Input size="sm" inputMode="decimal" value={draft.quantity} onChange={(event) => set({ quantity: event.target.value })} />
               </Field>
               <Field label={t('kitLine.unit')}>

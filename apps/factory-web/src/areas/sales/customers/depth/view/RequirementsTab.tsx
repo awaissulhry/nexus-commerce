@@ -70,7 +70,7 @@ export function RequirementWindows({ model, actions }: { model: RequirementsMode
         <div className="fw-cdp-stack">
           <p>{dialog.target.words}</p>
           <Field label={t('req.endReason')} required hint={t('req.endReasonHint')} error={problem ? say(problem) : undefined}>
-            <Textarea rows={2} value={dialog.reason} onChange={(event) => actions?.onDraft?.({ ...dialog, reason: event.target.value })} />
+            <Textarea rows={2} value={dialog.reason} data-autofocus onChange={(event) => actions?.onDraft?.({ ...dialog, reason: event.target.value })} />
           </Field>
           {dialog.failed ? <Banner tone="danger" title={t(dialog.failed)} /> : null}
         </div>

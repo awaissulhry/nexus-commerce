@@ -12,16 +12,23 @@ export function readTwoWays(text: string): { readonly small: string; readonly la
   return ONE_MARK.test(typed) ? { small: `${typed}0`, large: typed.replace(/[.,]/, '') } : null
 }
 
-/** The quantity as the server takes it (at most four decimals); null: it is none, or it could be two. */
-export function readQuantity(text: string): string | null {
+/** What a window says of it (the words are the shell's, which every office page has); null: it can only be one number. */
+export const twoWaysPhrase = (text: string): { readonly key: string; readonly params: { readonly small: string; readonly large: string } } | null => {
+  const two = readTwoWays(text)
+  return two && { key: 'shell:typed.twoWays', params: two }
+}
+
+/** The quantity as the server takes it (at most four decimals, or as many as said: a cost has six); null: it is none, or it could be two. */
+export function readQuantity(text: string, places = 4): string | null {
   const typed = text.trim().replace(/\s+/g, '')
   if (ONE_MARK.test(typed)) return null
-  const grouped = /^([1-9]\d{0,2})((?:([.,])\d{3})+)(?:([.,])(\d{1,4}))?$/.exec(typed)
-  if (grouped && grouped[3] !== grouped[4]) {
+  const grouped = /^([1-9]\d{0,2})((?:([.,])\d{3})+)(?:([.,])(\d+))?$/.exec(typed)
+  if (grouped && grouped[3] !== grouped[4] && (grouped[5] ?? '').length <= places) {
     const marks = new Set(grouped[2]!.replace(/\d/g, ''))
     if (marks.size === 1) return `${grouped[1]}${grouped[2]!.replace(/[.,]/g, '')}${grouped[5] ? `.${grouped[5]}` : ''}`
   }
-  return /^\d{1,14}(?:[.,]\d{1,4})?$/.test(typed) ? typed.replace(',', '.') : null
+  const plain = /^\d{1,12}(?:[.,](\d+))?$/.exec(typed)
+  return plain && (plain[1] ?? '').length <= places ? typed.replace(',', '.') : null
 }
 
 /** A stored quantity as a field shows it: no mark for thousands, no zeros behind, the language's own decimal mark; one with three decimals gets a fourth, so it can be read back. */

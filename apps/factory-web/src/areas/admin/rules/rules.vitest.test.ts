@@ -12,7 +12,7 @@ import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { PageOnly, RuleCard, ShowOneCard } from '../../../lib/one-card/OneCard'
-import { ruleHref } from '../../../lib/rule-address/rule-address'
+import { addressAsks, ruleHref } from '../../../lib/rule-address/rule-address'
 import { navPages, officeNavFor } from '../../../shell/nav/office-nav'
 import { findAmong, SETTINGS, settingsFor } from '../../../shell/palette/find-list'
 import { findTexts } from '../../../shell/palette/find-words'
@@ -207,5 +207,21 @@ describe('the address of a question', () => {
     expect(read('./RuleWindow.tsx')).toContain("&& !params?.get('rule')")
     // The two pages that read it: should one stop, this word is free again.
     expect(read('../../plant/settings/use-depth.ts')).toContain("params.get('rule')")
+  })
+
+  it('a question that comes while the list stands open opens its window; what the page wrote itself does not', () => {
+    const address = addressAsks(null)
+    expect(address.asks('holiday')).toBe(true) // the search
+    address.wrote('holiday')
+    address.wrote(null) // closed
+    expect(address.asks(null)).toBe(false)
+    expect(address.asks('holiday')).toBe(true) // and searched once more
+    address.wrote('holiday')
+    // Opened by a press and closed before the address had followed: the old word comes back to the page once, and is no question.
+    address.wrote('countYes')
+    address.wrote(null)
+    expect(address.asks('countYes')).toBe(false)
+    expect(address.asks(null)).toBe(false)
+    expect(address.asks('countYes')).toBe(true)
   })
 })
