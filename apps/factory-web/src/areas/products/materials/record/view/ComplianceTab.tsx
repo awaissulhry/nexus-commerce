@@ -1,12 +1,12 @@
 'use client'
 
-import { useState } from 'react'
 import Link from 'next/link'
 import { Banner, Card, Field, SummaryTable } from '@nexus/ui/components'
 import { Input, Pill, Spinner, Toggle } from '@nexus/ui/primitives'
 import { CR6_LEGAL_LIMIT_MG_KG } from '@nexus/factory-domain/product/materials/rules'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { editText } from '../../../styles/model'
 import { CR_VI_TONE, LOT_TONE } from '../../../../quality/_shared/lots'
 import { refusedField } from '../../../library/model'
@@ -27,6 +27,23 @@ export function limitProblem(text: string): 'empty' | 'number' | 'law' | null {
   return Number(value) > Number(CR6_LEGAL_LIMIT_MG_KG) ? 'law' : null
 }
 
+interface Rules {
+  readonly requiresCrViTest: boolean
+  readonly crViLimitMgKg: string
+  readonly isPpeComponent: boolean
+  readonly animalOrigin: boolean
+}
+
+/** The fields that changed, as the PATCH sends them. */
+function patchOf(base: Rules, draft: Rules): Record<string, unknown> {
+  const patch: Record<string, unknown> = {}
+  if (draft.requiresCrViTest !== base.requiresCrViTest) patch.requiresCrViTest = draft.requiresCrViTest
+  if (draft.requiresCrViTest !== base.requiresCrViTest || plain(draft.crViLimitMgKg) !== plain(base.crViLimitMgKg)) patch.crViLimitMgKg = draft.requiresCrViTest ? plain(draft.crViLimitMgKg) || null : null
+  if (draft.isPpeComponent !== base.isPpeComponent) patch.isPpeComponent = draft.isPpeComponent
+  if (draft.animalOrigin !== base.animalOrigin) patch.animalOrigin = draft.animalOrigin
+  return patch
+}
+
 /**
  * SCR-048 Compliance: what every lot must prove before release — Cr VI evidence and its limit (never above the legal
  * 3 mg/kg: refused at the field with the law; a brand may ask lower), animal origin (the label phrase), PPE component (an
@@ -37,14 +54,18 @@ export function ComplianceTab({ material, model, actions }: { material: Material
   const t = useT('library')
   const locale = useLocale()
   const base = { requiresCrViTest: material.requiresCrViTest, crViLimitMgKg: editText(material.crViLimitMgKg, locale), isPpeComponent: material.isPpeComponent, animalOrigin: material.animalOrigin }
-  const [draft, setDraft] = useState(base)
+  const form = useTypedForm<Rules>({
+    read: base,
+    of: material.id,
+    same: (field, one, other) => (field === 'crViLimitMgKg' ? plain(one[field]) === plain(other[field]) : one[field] === other[field]),
+    named: (field, says) => [t({ requiresCrViTest: 'material.requiresCrVi', crViLimitMgKg: 'material.crViLimit', isPpeComponent: 'material.ppe', animalOrigin: 'material.animalOrigin' }[field]), says[field]],
+    onSave: (typed) => actions?.onSave?.(patchOf(base, typed)),
+  })
+  const { setDraft } = form
+  const draft = form.draft ?? base
+  const patch = patchOf(base, draft)
   const editable = model.can.materialsManage && material.status === 'ACTIVE'
   const limit = draft.requiresCrViTest ? limitProblem(draft.crViLimitMgKg) : null
-  const patch: Record<string, unknown> = {}
-  if (draft.requiresCrViTest !== base.requiresCrViTest) patch.requiresCrViTest = draft.requiresCrViTest
-  if (draft.requiresCrViTest !== base.requiresCrViTest || plain(draft.crViLimitMgKg) !== plain(base.crViLimitMgKg)) patch.crViLimitMgKg = draft.requiresCrViTest ? plain(draft.crViLimitMgKg) || null : null
-  if (draft.isPpeComponent !== base.isPpeComponent) patch.isPpeComponent = draft.isPpeComponent
-  if (draft.animalOrigin !== base.animalOrigin) patch.animalOrigin = draft.animalOrigin
   const count = Object.keys(patch).length
   const held = limit ? t(`material.cp.limit.${limit}`) : null
   const refused = (field: string) => (model.refused && refusedField(model.refused.paths, field) ? t('newMaterial.refused') : undefined)
@@ -80,7 +101,7 @@ export function ComplianceTab({ material, model, actions }: { material: Material
                   </span>
                 </Field>
               </div>
-              {count > 0 && <SaveBar count={count} onDiscard={() => setDraft(base)} onSave={() => void actions?.onSave?.(patch)} held={held} busy={model.busy} saveLabel={t('material.save')} />}
+              {count > 0 && <SaveBar count={count} onDiscard={form.discard} onSave={form.save} held={held} busy={model.busy} saveLabel={t('material.save')} />}
             </div>
           ) : (
             <div className="fw-lib-form-grid">

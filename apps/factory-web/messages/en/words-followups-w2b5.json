@@ -42,13 +42,31 @@
       "held": "A line still waits for its yes: the receipt is posted after the last yes.",
       "state": "The receipt cannot do that now: a yes was refused, or it was posted or cancelled meanwhile. It was read again.",
       "gone": "This receipt is not there any more.",
-      "failed": "That did not work. Try again."
+      "failed": "That did not work. Try again.",
+      "MONTH": "It could not be posted: the month is closed.",
+      "PLACE": "It could not be posted: the place the goods go to takes no goods.",
+      "OTHER": "It could not be posted: “{words}”",
+      "COUNT": "It could not be posted: the place the goods go to is being counted.",
+      "MORE_CAME": "It could not be posted: more of the same came since, on another receipt."
     },
     "result": {
       "open": "Open the receipt",
       "again": "Receive {number} again",
       "back": "Back to receipts"
-    }
+    },
+    "stoppedTitle": "These goods are not in stock yet",
+    "stoppedTitleOf": "Receipt {number}: these goods are not in stock yet",
+    "stop": {
+      "MONTH": "Every line has its yes, but the month in which the goods came is closed. Finance opens it again, then post the receipt here. If it stays closed, cancel this receipt and receive the goods with the day of today.",
+      "RIGHT": "Every line has its yes, but the person who recorded the receipt may not receive goods here any more. Post it yourself.",
+      "PLACE": "Every line has its yes, but the place the goods go to takes no goods. Open the place again, or cancel this receipt and receive the goods at another place.",
+      "ORDER": "Every line has its yes, but the purchase order takes no goods any more. Look at the order. If it stays closed, cancel this receipt.",
+      "OTHER": "Every line has its yes, but the receipt could not be posted: “{words}”",
+      "COUNT": "Every line has its yes, but the place the goods go to is being counted. The count may have found these goods already. After the count look if they are in stock: if not, post the receipt; if they are, cancel it.",
+      "MORE_CAME": "Every line has its yes, but more of the same came since, on another receipt. If it is the same delivery, cancel this one: else the goods stand in stock twice. If it is another one, cancel this one too and receive it again: the extra then asks a new yes.",
+      "LATE": "Every line has its yes, but the receipt is not posted yet. It is tried again every few minutes. If it stays like this, post it here."
+    },
+    "byItself": "Once that is right, it is posted by itself within some minutes. You can also post it now."
   },
   "docType": {
     "notSaid": "Type not said (it meets any ask of its kind)",

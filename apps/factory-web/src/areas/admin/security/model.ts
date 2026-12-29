@@ -95,6 +95,8 @@ export function statusWords(line: StatusLine, drill: DrillStatus, own = false): 
       if (!line.count) return { key: `sec.status.files.${kind}Clean`, params: {} }
       return { key: `sec.status.files.${kind}`, params: { count: line.count } }
     }
+    case 'space':
+      return { key: `sec.status.space.${line.state === 'ok' ? 'ok' : line.state === 'warning' ? 'filling' : 'full'}`, params: { free: line.count ?? 0, total: line.of ?? 0 } }
     case 'backups':
       return { key: own ? 'sec.status.backups.own' : `sec.status.backups.${line.state}`, params: {} }
     case 'drill':

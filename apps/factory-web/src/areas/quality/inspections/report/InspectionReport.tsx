@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
-import { isApiError } from '../../../../lib/api/errors'
+import { isApiError, issueSaid } from '../../../../lib/api/errors'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { failedRead, problemKey, qualityCan, ready, reading, type Read } from '../../_shared/model'
@@ -20,7 +20,7 @@ function shareRefusal(error: unknown): { key: string; lines: string[] } {
   if (!isApiError(error)) return { key: 'share.refused', lines: [] }
   const path = String(error.issues[0]?.path ?? '')
   const code = path.startsWith('held/') ? path.slice('held/'.length) : null
-  const lines = error.issues.map((issue) => issue.message ?? '').filter(Boolean)
+  const lines = error.issues.map(issueSaid).filter(Boolean)
   if (code && (SHARE_REFUSALS as readonly string[]).includes(code)) return { key: `share.held.${code}`, lines }
   if (error.kind === 'forbidden') return { key: 'share.held.noRight', lines: [] }
   return { key: 'share.refused', lines }

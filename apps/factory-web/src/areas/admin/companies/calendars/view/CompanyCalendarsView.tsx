@@ -7,6 +7,7 @@ import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/
 import { CalendarGrid, type CalendarDay, type CalendarRange } from '@nexus/ui/components/CalendarGrid/index'
 import { Button, Input, SegmentedControl, Skeleton, Toggle } from '@nexus/ui/primitives'
 import { DateField, Modal } from '../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { useCalendarWords } from '../../../../_shared/calendar-grid/words'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -18,7 +19,7 @@ import {
   draftHeld,
   EMPTY_DRAFT,
   holidayRows,
-  nationalDaysIn,
+  loadedWords, townDayMissing,
   normalWeek,
   sitesWords,
   weekChanged,
@@ -134,7 +135,7 @@ function Body({ model, actions }: { model: CompanyCalendarsModel; actions?: Comp
           {model.sites.map((entry) => (
             <li key={entry.site.id}>
               <Link href={`${model.prefix}/planning/settings?site=${encodeURIComponent(entry.site.id)}&tab=calendars`}>{t('acal.siteLink', { code: entry.site.code, name: entry.site.name })}</Link>
-              <span className="fw-acal-hint"> · {entry.calendar ? t('acal.siteOwn', { count: entry.days.length }) : t('acal.siteFollows')}</span>
+              <span className="fw-acal-hint"> · {entry.calendar ? t('acal.siteOwn', { count: entry.days.length }) : t('acal.siteFollows')}{entry.site.abroad && model.days.some((day) => day.byItself) ? ` · ${t('acal.siteAbroad')}` : ''}</span>
             </li>
           ))}
         </ul>
@@ -166,7 +167,7 @@ function Body({ model, actions }: { model: CompanyCalendarsModel; actions?: Comp
     const own = model.days.find((day) => day.date === from && day.kind !== 'WORKING')
     setDialog({ ...EMPTY_DRAFT, from, to: to === from ? '' : to, name: own && !to ? own.name : '', kind: own?.kind === 'CLOSURE' ? 'CLOSURE' : to && to !== from ? 'CLOSURE' : 'HOLIDAY' })
   }
-  const loaded = nationalDaysIn(model.days, model.year)
+  const loaded = loadedWords(model.days, model.year)
 
   return (
     <div className="fw-acal">
@@ -217,7 +218,20 @@ function Body({ model, actions }: { model: CompanyCalendarsModel; actions?: Comp
               </span>
             }
           >
-            {loaded > 0 && <p className="fw-acal-hint">{t('acal.loadedAlready', { count: loaded, year: model.year })}</p>}
+            {loaded && <p className="fw-acal-hint">{t(loaded.key, loaded.params)}</p>}
+            {model.calendar && townDayMissing(model.days, model.year) ? (
+              <p className="fw-acal-hint">
+                {t('acal.town.ask')}{' '}
+                <Button size="sm" variant="quiet" heldReason={held} onClick={() => setDialog({ ...EMPTY_DRAFT, name: t('acal.town.name') })}>
+                  <CalendarPlus size={14} aria-hidden /> {t('acal.town.add')}
+                </Button>
+              </p>
+            ) : null}
+            {model.promises && model.promises.count > 0 ? (
+              <Banner tone="warning" title={t('acal.promises.title', { count: model.promises.count })}>
+                {t(model.promises.count > model.promises.first.length ? 'acal.promises.some' : 'acal.promises.all', { orders: model.promises.first.map((order) => `${order.number} (${dateWords(order.day)})`).join(', ') })}
+              </Banner>
+            ) : null}
             {rows.length === 0 ? (
               <EmptyState icon={<CalendarDays size={20} aria-hidden />} title={t('acal.list.empty', { year: model.year })} description={t('acal.list.emptyBody', { year: model.year })} />
             ) : (
@@ -288,9 +302,17 @@ function WeekCard({ model, actions, dayName, held, busy }: { model: CompanyCalen
   const t = useT('admin-calendars')
   const tp = useT('planning-settings')
   const read = model.calendar?.workingWeekdays ?? []
-  const [draft, setDraft] = useState<number[]>(normalWeek(model.weekDraft ?? read))
-  const readKey = read.join(',')
-  useEffect(() => setDraft(normalWeek(model.weekDraft ?? read)), [readKey, model.weekDraft])
+  const week = { days: normalWeek(read) }
+  const seed = useMemo(() => (model.weekDraft ? { days: normalWeek(model.weekDraft) } : undefined), [model.weekDraft])
+  const form = useTypedForm<typeof week>({
+    read: week,
+    seed,
+    of: model.calendar?.id ?? '',
+    named: (_, says) => [t('acal.week.days'), weekWords(says.days, dayName) || t('acal.week.none')],
+    onSave: (typed) => actions?.onSaveWeek?.(typed.days),
+  })
+  const draft = form.draft?.days ?? week.days
+  const setDraft = (next: (days: number[]) => number[]) => form.setDraft((now) => ({ days: next(now.days) }))
   const changed = weekChanged(read, draft)
   const pattern = model.calendar?.shiftPattern ?? null
   return (
@@ -319,8 +341,8 @@ function WeekCard({ model, actions, dayName, held, busy }: { model: CompanyCalen
           busy={busy}
           held={weekHeld(draft) ? t(weekHeld(draft)!) : null}
           saveLabel={tp('ps.save.save')}
-          onDiscard={() => setDraft(normalWeek(read))}
-          onSave={() => void actions?.onSaveWeek?.(draft)}
+          onDiscard={form.discard}
+          onSave={form.save}
         />
       )}
     </Card>

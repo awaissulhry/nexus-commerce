@@ -1,5 +1,5 @@
 import { productNamesIn, type ReaderLocale, wordsSaidFor } from '../../../platform/portal/product-name'
-import { DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { customerNumberOf, customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // follow-up (th9-web-b)
@@ -84,11 +84,11 @@ export interface ReturnRequestBody {
   readonly note?: string | null | undefined
 }
 
-export function refuse(problems: readonly Issue[], words: string): never {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems)
+export function refuse(problems: readonly Issue[], words: string, it: string): never {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems, problems.length === 1 ? undefined : it)
 }
 
-export const aboveSoldError = (issues: readonly Issue[]): DomainError => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'Some items take back more than you received.', issues)
+export const aboveSoldError = (issues: readonly Issue[]): DomainError => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'Some items take back more than you received.', issues, issues.length === 1 ? undefined : { en: 'Some items take back more than you received.', it: 'Alcuni articoli sono più di quelli che avete ricevuto.' })
 
 /** Checks a return request against what may come back today (no write): the planned lines, the site and the order. */
 export async function planRequest(db: Reader, place: Place, scope: ClaimScope, body: ReturnRequestBody, now: Date) {
@@ -102,12 +102,12 @@ export async function planRequest(db: Reader, place: Place, scope: ClaimScope, b
   if (!siteId && planned.length > 0) {
     const active = await db.site.findMany({ where: { companyId: place.companyId, status: 'ACTIVE' }, select: { id: true } })
     if (active.length === 1) siteId = active[0]!.id
-    else problems.push({ path: 'body/lines', message: 'We could not tell where these goods go back: write to us in the messages.' })
+    else problems.push({ path: 'body/lines', ...inWords('We could not tell where these goods go back: write to us in the messages.', 'Non riusciamo a capire dove tornano questi articoli: scriveteci nei messaggi.') })
   }
   // s4 (review #6): free rows only never fail for the site: the site of their latest shipment, else the company's first one.
   if (!siteId && planned.length === 0 && free.length > 0) {
     siteId = await freeRowsSiteOf(db, place.companyId, place.partyId)
-    if (!siteId) problems.push({ path: 'body/lines', message: 'We could not tell where these goods go back: write to us in the messages.' })
+    if (!siteId) problems.push({ path: 'body/lines', ...inWords('We could not tell where these goods go back: write to us in the messages.', 'Non riusciamo a capire dove tornano questi articoli: scriveteci nei messaggi.') })
   }
   const orders = new Set(planned.map((line) => line.row.order?.id ?? null))
   const salesOrderId = scope.salesOrderId ?? (orders.size === 1 ? [...orders][0]! : null)
@@ -122,7 +122,7 @@ export async function createRequestInCommand(tools: CommandTools, place: Place, 
   // The trigger's advisory locks of what the lines name, first: the sums read below hold until the commit.
   await lockSold(tx, tenantId, body.lines.map((line) => ({ invoiceLineId: line.invoiceLineId ?? null, salesOrderLineId: line.salesOrderLineId ?? null, size: blank(line.size) })))
   const { plan, problems, aboveSold } = await planRequest(tx, place, scope, body, now)
-  if (problems.length > 0 || !plan) refuse(problems, 'The return request cannot be sent like this.')
+  if (problems.length > 0 || !plan) refuse(problems, 'The return request cannot be sent like this.', 'La richiesta di reso così non si può mandare.')
   if (aboveSold.length > 0) throw aboveSoldError(aboveSold)
   await lockSold(tx, tenantId, plan!.lines.map((line) => line.key))
   const id = newId()
@@ -240,7 +240,7 @@ export async function createComplaintInCommand(tools: CommandTools, place: Place
     const order = line ? await tx.salesOrder.findUnique({ where: { id: line.orderId }, select: { companyId: true, partyId: true } }) : null
     const inScope = !!line && !!order && order.companyId === place.companyId && order.partyId === place.partyId && (!scope.salesOrderId || line.orderId === scope.salesOrderId)
     const shipped = inScope && scope.shipmentId ? (await tx.shipmentLine.count({ where: { shipmentId: scope.shipmentId, salesOrderLineId: body.salesOrderLineId } })) > 0 : inScope
-    if (!line || !shipped) problems.push({ path: 'body/salesOrderLineId', message: 'Pick the item from what you received.' })
+    if (!line || !shipped) problems.push({ path: 'body/salesOrderLineId', ...inWords('Pick the item from what you received.', 'Scegliete l’articolo tra ciò che avete ricevuto.') })
     else {
       salesOrderId = line.orderId
       styleId = line.styleId
@@ -250,7 +250,7 @@ export async function createComplaintInCommand(tools: CommandTools, place: Place
   if (body.salesOrderId) {
     const order = isUuid(body.salesOrderId) ? await tx.salesOrder.findUnique({ where: { id: body.salesOrderId }, select: { companyId: true, partyId: true } }) : null
     const own = !!order && order.companyId === place.companyId && order.partyId === place.partyId && (!scope.salesOrderId || body.salesOrderId === scope.salesOrderId)
-    if (!own || (salesOrderId !== null && salesOrderId !== body.salesOrderId)) problems.push({ path: 'body/salesOrderId', message: 'Pick one of your orders.' })
+    if (!own || (salesOrderId !== null && salesOrderId !== body.salesOrderId)) problems.push({ path: 'body/salesOrderId', ...inWords('Pick one of your orders.', 'Scegliete uno dei vostri ordini.') })
     else salesOrderId = body.salesOrderId
   }
   const shipmentId = scope.shipmentId ?? body.shipmentId ?? null
@@ -263,7 +263,7 @@ export async function createComplaintInCommand(tools: CommandTools, place: Place
     // FR-1 (the brand wall): a serial of another customer's garment fills nothing of it into this customer's complaint.
     { partyId: place.partyId },
   )
-  if (problems.length > 0) refuse(problems, 'The complaint cannot be sent like this.')
+  if (problems.length > 0) refuse(problems, 'The complaint cannot be sent like this.', 'Il reclamo così non si può mandare.')
   const id = newId()
   const number = await allocateNumber(tools, { companyId: place.companyId, kind: COMPLAINT_NUMBER_KIND }, { type: COMPLAINT_RECORD, id })
   const channel = who.via === 'LINK' ? 'LINK' : 'PORTAL'

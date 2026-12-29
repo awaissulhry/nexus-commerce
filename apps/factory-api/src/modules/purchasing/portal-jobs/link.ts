@@ -129,7 +129,7 @@ export async function sendJobLink(request: FastifyRequest, orderId: string, body
       const again = jobLinkProblem(order)
       if (again) throw new InvalidStateError(again)
       await assertNoPayByLink(tools.tx, { recordType: 'SubcontractOrder', recordId: order.id })
-      if (body.send && to && (await suppressedAmong(tools.tx, [to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.')
+      if (body.send && to && (await suppressedAmong(tools.tx, [to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.', [], 'Le e-mail a questo indirizzo non arrivano: prima correggilo.')
       await revokeJobLinksInCommand(tools, order, context.actorId)
       const terms = linkTerms('JOB_ACCEPT', { expiresInDays: body.expiresInDays }, tools.now)
       await tools.tx.oneOffLink.createMany({

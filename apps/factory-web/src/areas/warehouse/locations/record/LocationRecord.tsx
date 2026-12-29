@@ -161,7 +161,7 @@ function Container() {
             const refusal = locationWriteProblem(error)
             if (refusal.key === 'lc.problem.changed') {
               setConflict(true)
-              return null
+              return 'changed'
             }
             return refusal
           } finally {

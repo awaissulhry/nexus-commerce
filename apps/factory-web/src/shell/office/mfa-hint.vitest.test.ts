@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -33,6 +34,9 @@ describe('the navigation while the role waits for two-factor (mfa-hint.ts)', () 
     const waiting = navWithMfaHint(empty, WAITS)
     expect(waiting.areas).toEqual([expect.objectContaining({ id: MFA_HINT_ID, href: MFA_HINT_HREF, label: 'shell:nav.mfaHint.setup', phone: 'tab' })])
     expect(MFA_HINT_HREF).toBe('/me?setup=1#authenticator')
+    // The opened menu draws this row on more than one line: its rule finds the row by the end of this very address.
+    const end = /\.h10-nav a\[href\$='([^']+)'\] \.lbl/.exec(readFileSync(new URL('./office-shell.css', import.meta.url), 'utf8'))?.[1]
+    expect(MFA_HINT_HREF.endsWith(end ?? 'no rule')).toBe(true)
     // Once: applied twice, still one row. On a phone it is the one tab.
     expect(navWithMfaHint(waiting, WAITS).areas).toHaveLength(1)
     // owr-b-3 (pin moved): the phone bar's four page tabs are none of hers, so her own `tab` area — this row — is the one tab, no place.

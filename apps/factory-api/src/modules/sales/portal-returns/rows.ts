@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { FACTORY_TOOK_OUT_WORDS, putBackHeld, returnRequestProblems, rowHeld, type RequestLine, type RowWish } from '@nexus/factory-domain/sales/portal-returns/rules'
 import type { ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
@@ -64,7 +64,7 @@ async function heldRows(reader: PortalReader, returnId: string): Promise<CaseRma
 /** The RMA FOR UPDATE, still REQUESTED, at the version the page read. */
 async function lockRequest(tools: Pick<CommandTools, 'tx'>, seen: CaseRma, version: number): Promise<void> {
   const [locked] = await tools.tx.$queryRaw<{ version: number; status: ReturnStatus }[]>`SELECT "version", "status"::text AS "status" FROM "ReturnAuthorisation" WHERE "id" = ${seen.id}::uuid FOR UPDATE`
-  if (!locked) throw new NotFoundError('Return not found.')
+  if (!locked) throw new NotFoundError('Return not found.', 'Il reso non si trova.')
   const held = rowHeld(locked.status)
   if (held) throw new InvalidStateError(held.en)
   if (locked.version !== version) throw new StaleVersionError(RETURN_RECORD, seen.id, locked.version, version)
@@ -73,7 +73,7 @@ async function lockRequest(tools: Pick<CommandTools, 'tx'>, seen: CaseRma, versi
 /** The line of THIS return (another's, or an unknown id: "Return line not found."). */
 async function lineOf(tools: Pick<CommandTools, 'tx'>, seen: CaseRma, lineId: string) {
   const line = isUuid(lineId) ? await tools.tx.returnLine.findFirst({ where: { id: lineId, returnId: seen.id }, select: LINE_COLUMNS }) : null
-  if (!line) throw new NotFoundError('Return line not found.')
+  if (!line) throw new NotFoundError('Return line not found.', 'La riga del reso non si trova.')
   return line
 }
 
@@ -95,7 +95,7 @@ export async function portalAddRows(app: FastifyInstance, request: FastifyReques
   const reader = portalReader(app, request)
   const seen = await heldRows(reader, returnId)
   const shape = returnRequestProblems({ lines: body.lines })
-  if (shape.length > 0) refuse(shape, 'These rows cannot be added like this.')
+  if (shape.length > 0) refuse(shape, 'These rows cannot be added like this.', 'Queste righe così non si possono aggiungere.')
   const { result } = await asPerson(app, request, reader, { name: 'portalReturns.addRows', idempotencyKey, input: { returnId, ...body, sessionId: reader.session.id } }, async (tools) => {
     const tenantId = tenantOf(tools)
     const sold = body.lines.filter((line) => line.kind !== 'FREE')
@@ -104,7 +104,7 @@ export async function portalAddRows(app: FastifyInstance, request: FastifyReques
     const theirs = await factoryTookOut(tools.tx, seen.partyId, await tools.tx.returnLine.findMany({ where: { returnId: seen.id, removedAt: { not: null } }, select: { id: true, removedAt: true, removedById: true } }))
     // A sold item's words are the sold line's; a FREE row keeps its own (as the request's window, create.ts planRequest).
     const { planned, free, problems, aboveSold } = await planAddedRows(tools, seen, body.lines.map((line) => ({ ...line, description: line.kind === 'FREE' ? line.description : null, batchNumber: null })), { partyId: seen.partyId } /* FR-1h: the customer's own sight */, (twinId) => (theirs.has(twinId) ? FACTORY_TOOK_OUT_WORDS.en : null))
-    if (problems.length > 0) refuse(problems, 'These rows cannot be added like this.')
+    if (problems.length > 0) refuse(problems, 'These rows cannot be added like this.', 'Queste righe così non si possono aggiungere.')
     if (aboveSold.length > 0) throw aboveSoldError(aboveSold)
     await lockSold(tools.tx, tenantId, planned.map((line) => line.key))
     const lineIds = await writeAddedRows(tools, seen, planned, free, reader.session.userId, { byPartner: true })
@@ -123,7 +123,7 @@ export async function portalChangeRow(app: FastifyInstance, request: FastifyRequ
   await asPerson(app, request, reader, { name: 'portalReturns.changeRow', idempotencyKey, input: { returnId, lineId, ...body, sessionId: reader.session.id } }, async (tools) => {
     const current = await lineOf(tools, seen, lineId)
     // A sold item says what it is in the sold line's words; a FREE row's words are the customer's own (they change them here).
-    if (body.description !== undefined && current.kind !== 'FREE') throw new ValidationError('A delivered item keeps its own words: say more in the note.', [{ path: 'body/description', message: 'A delivered item keeps its own words: say more in the note.' }])
+    if (body.description !== undefined && current.kind !== 'FREE') throw new ValidationError('A delivered item keeps its own words: say more in the note.', [{ path: 'body/description', ...inWords('A delivered item keeps its own words: say more in the note.', 'Un articolo consegnato tiene il suo nome: scrivete il resto nella nota.') }])
     if (current.kind === 'SOLD') await lockSold(tools.tx, tenantOf(tools), [{ invoiceLineId: current.invoiceLineId, salesOrderLineId: current.salesOrderLineId, size: current.size }])
     await lockRequest(tools, seen, body.version)
     // "Put it back first" is no answer to the customer on a row the factory took out.
@@ -141,7 +141,7 @@ export async function portalTakeOutRow(app: FastifyInstance, request: FastifyReq
   const reader = portalReader(app, request)
   const seen = await heldRows(reader, returnId)
   const reason = blank(body.reason)
-  if (reason && reason.length > TAKE_OUT_REASON_MAX) refuse([{ path: 'body/reason', message: `At most ${TAKE_OUT_REASON_MAX} characters.` }], 'The row cannot be taken out like this.')
+  if (reason && reason.length > TAKE_OUT_REASON_MAX) refuse([{ path: 'body/reason', ...inWords(`At most ${TAKE_OUT_REASON_MAX} characters.`, `Al massimo ${TAKE_OUT_REASON_MAX} caratteri.`) }], 'The row cannot be taken out like this.', 'Questa riga così non si può togliere.')
   await asPerson(app, request, reader, { name: 'portalReturns.takeOutRow', idempotencyKey, input: { returnId, lineId, ...body, sessionId: reader.session.id } }, async (tools) => {
     const current = await lineOf(tools, seen, lineId)
     await lockRequest(tools, seen, body.version)

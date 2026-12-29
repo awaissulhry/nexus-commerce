@@ -1,11 +1,11 @@
-import { convertibleUnits, type ItemUnits, type Uom } from '@nexus/factory-domain/product/units/units'
-import { MAX_LEAD_TIME_DAYS, SOURCE_TEXT } from '@nexus/factory-domain/purchasing/sources/sources'
+import { baseFactor, convertibleUnits, type ItemUnits, type Uom } from '@nexus/factory-domain/product/units/units'
+import { countedOver, MAX_LEAD_TIME_DAYS, SOURCE_TEXT } from '@nexus/factory-domain/purchasing/sources/sources'
 import type { Tone } from '@nexus/ui/primitives'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { MaterialDetail, MaterialOption } from '../../../_shared/buying/api'
 import type { LiveState } from '../../../_shared/buying/hooks'
 import type { NewSource, Preference, Source, SourceFields, SourceStatus } from './api'
-import { readQuantity, twoWaysPhrase } from '../../../../lib/typed-quantity'
+import { quantityInField, readQuantity, twoWaysPhrase } from '../../../../lib/typed-quantity'
 
 /**
  * Approved sources (SCM-005) on the supplier's Items & prices tab (SCR-057) and the material's Supplier prices (SCR-048):
@@ -96,12 +96,15 @@ export const cellKey = (rowId: string, field: CellField) => `${rowId}:${field}`
 const plain = (text: string) => text.trim().replace(/\s/g, '').replace(',', '.')
 
 /** The cell's value as it stands on the row (as text, for the input). */
-export function cellText(row: Source, field: CellField): string {
+export function cellText(row: Source, field: CellField, locale: 'en' | 'it' = 'en'): string {
+  const typed = (value: string | null | undefined) => (value === null || value === undefined ? '' : locale === 'it' ? value.replace('.', ',') : value)
   switch (field) {
     case 'leadTimeDays':
       return row.leadTimeDays === null ? '' : String(row.leadTimeDays)
     case 'unitPrice':
-      return row.unitPrice ?? ''
+    case 'minOrderQty':
+    case 'orderMultiple':
+      return typed(row[field])
     default:
       return (row[field] as string | null) ?? ''
   }
@@ -113,7 +116,7 @@ export function cellText(row: Source, field: CellField): string {
  */
 export function cellChange(row: Source, field: CellField, typed: string): { fields: SourceFields } | { nothing: true } | { problem: Say } {
   const text = typed.trim()
-  if (text === cellText(row, field).trim()) return { nothing: true }
+  if ([cellText(row, field), cellText(row, field, 'it')].some((value) => value.trim() === text)) return { nothing: true }
   switch (field) {
     case 'supplierArticleCode':
     case 'supplierColourCode':
@@ -192,6 +195,8 @@ export interface AddDraft {
   orderMultiple: string
   leadTimeDays: string
   preference: Preference
+  /** Somebody sells us this material as the main one already. */
+  hasMain: boolean
   supplierArticleCode: string
   supplierColourCode: string
   description: string
@@ -215,6 +220,7 @@ export const newAddDraft = (currency: string): AddDraft => ({
   orderMultiple: '',
   leadTimeDays: '',
   preference: 'BACKUP',
+  hasMain: false,
   supplierArticleCode: '',
   supplierColourCode: '',
   description: '',
@@ -236,6 +242,55 @@ export function unitsOf(material: Pick<MaterialDetail, 'units'>): ItemUnits {
 
 /** The units a supplier may sell this material in (the ones it converts to its base unit). */
 export const unitsFor = (material: Pick<MaterialDetail, 'units'>): Uom[] => convertibleUnits(unitsOf(material))
+
+/** The unit the price is for: the picked one, else the material's own. */
+export const priceUnit = (draft: Pick<AddDraft, 'material' | 'purchaseUom'>): Uom | null => (draft.purchaseUom || draft.material?.purchaseUom || null) as Uom | null
+/**
+ * The same price said the other way, so a slip shows: a leather is quoted by its area, and 3.20 for a whole hide, or 160 for one ft², is seen only
+ * there. For a unit the stock does not count in: what one of the stock's unit costs then. For the leather's area: what a whole hide costs then, and how
+ * big one is. null: nothing typed, a number that can be two, or there is no other way.
+ */
+export function priceOtherWay(draft: Pick<AddDraft, 'material' | 'purchaseUom' | 'unitPrice'>): { readonly price: string; readonly uom: Uom; readonly size: string | null } | null {
+  const unit = priceUnit(draft)
+  const typed = readQuantity(draft.unitPrice, 6)
+  if (!draft.material || !unit || typed === null || Number(typed) <= 0) return null
+  const units = unitsOf(draft.material)
+  const factor = baseFactor(unit, units)
+  if (!factor || !factor.gt(0)) return null
+  if (unit !== units.baseUom && !AREA_UOMS.includes(unit)) return { price: (Number(typed) / factor.toNumber()).toFixed(4), uom: units.baseUom, size: null }
+  const hide = baseFactor('HIDE', units)
+  return hide && hide.gt(0) ? { price: ((Number(typed) * hide.toNumber()) / factor.toNumber()).toFixed(2), uom: 'HIDE', size: hide.div(factor).toDecimalPlaces(1).toFixed() } : null
+}
+const AREA_UOMS: readonly Uom[] = ['M2', 'DM2', 'FT2']
+/** Four places where they say the same; a small price (one metre of a cone of thread) keeps all it has. */
+const inFour = (value: string): string => {
+  const four = Number(Number(value).toFixed(4))
+  return Math.abs(four - Number(value)) <= Number(value) * 1e-6 ? four.toFixed(4) : value
+}
+/** The unit picked in the window: what stands typed is counted over with it, as for a line that stands (a number that can be two stays as typed). */
+export function inUnit(draft: AddDraft, purchaseUom: string): AddDraft {
+  const from = priceUnit(draft)
+  const next = { ...draft, purchaseUom }
+  const to = priceUnit(next)
+  if (!draft.material || !from || !to || from === to) return next
+  const typed = { unitPrice: readQuantity(draft.unitPrice, 6), minOrderQty: readQuantity(draft.minOrderQty), orderMultiple: readQuantity(draft.orderMultiple) }
+  const over = countedOver({ ...typed, purchaseUom: from }, to, unitsOf(draft.material))
+  if (!over) return next
+  // As the person writes: with their own decimal mark, no zeros behind.
+  const comma = [draft.unitPrice, draft.minOrderQty, draft.orderMultiple].some((text) => text.includes(','))
+  const shown = (key: keyof typeof typed) => (typed[key] === null || over[key] === null ? draft[key] : quantityInField(inFour(over[key]!), comma ? 'it' : 'en'))
+  return { ...next, unitPrice: shown('unitPrice'), minOrderQty: shown('minOrderQty'), orderMultiple: shown('orderMultiple') }
+}
+/** A line that stands got another unit and its figures were counted over: the way back sends the old ones themselves. null: the same unit. */
+export function unitBack(before: Source, after: Source): SourceFields | null {
+  if (before.purchaseUom === after.purchaseUom) return null
+  return { purchaseUom: before.purchaseUom, minOrderQty: before.minOrderQty, orderMultiple: before.orderMultiple, ...(before.unitPrice === undefined ? {} : { unitPrice: before.unitPrice }) }
+}
+/** The unit a material's price is typed for at first: a leather's area (each tannery quotes it), else the material's own ('' in the draft). */
+export const usualUnit = (material: Pick<MaterialDetail, 'units' | 'purchaseUom'>): string => {
+  const base = material.units.base.uom
+  return ['HIDE', 'SIDE'].includes(material.purchaseUom) && base !== material.purchaseUom ? base : ''
+}
 
 /** Why "Add" is held (null: it may be sent), in the order a person fills the dialog. */
 export function addHeld(draft: AddDraft, can: Pick<SourcesCan, 'manage' | 'cost'>, supplier: { companyId: string | null; companyIdOfAddress: string | null }): Say | null {

@@ -84,6 +84,11 @@ describe('the record: tabs, the band, cells', () => {
   it('a typed cell becomes a change, nothing when it did not change, or why not', () => {
     const operation = order('DRAFT').operations[0]!
     expect(cellPatch('pricePerPiece', '7,5', operation)).toEqual({ patch: { pricePerPiece: '7.5' }, problem: null })
+    // Another save went before it: what the order still says is meant.
+    expect(cellPatch('pricePerPiece', '7.00', operation, true).patch).toEqual({ pricePerPiece: '7.00' })
+    expect(cellPatch('pieces', String(operation.pieces), operation, true).patch).toEqual({ pieces: operation.pieces })
+    expect(cellPatch('note', operation.note ?? '', operation, true).patch).toEqual({ note: operation.note ?? null })
+    expect(cellPatch('expectedBackDate', operation.expectedBackDate ?? '', operation, true).patch).toEqual({ expectedBackDate: operation.expectedBackDate ?? null })
     expect(cellPatch('pricePerPiece', '7.00', operation)).toEqual({ patch: null, problem: null })
     expect(cellPatch('pricePerPiece', 'abc', operation).problem?.key).toBe('ops.cell.feeNumber')
     expect(cellPatch('pieces', '0', operation).problem?.key).toBe('ops.cell.piecesWhole')

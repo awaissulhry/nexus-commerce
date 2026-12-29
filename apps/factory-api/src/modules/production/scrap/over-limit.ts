@@ -1,5 +1,5 @@
 import { besideTransaction, type Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -70,8 +70,8 @@ export class OverLimitRefusedError extends ConflictError {
   override name = 'OverLimitRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: { readonly code: string; readonly message: string }) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 

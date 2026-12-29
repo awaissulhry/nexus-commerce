@@ -60,12 +60,15 @@ const daySchema = z.object({
   note: z.string().nullable(),
   /** `IT`: loaded from the national list; null: set by a person. */
   holidaySet: z.string().nullable(),
+  /** Of the list: loaded by the app each year; else by whom. */
+  byItself: z.boolean().optional(),
+  loadedBy: z.string().nullable().optional(),
   version: z.number(),
   updatedAt: z.string(),
 })
 export type CalendarDayRow = z.infer<typeof daySchema>
 
-const calendarDetailSchema = z.object({ calendar: calendarSchema, above: z.array(calendarSchema), from: z.string(), to: z.string(), days: z.array(daySchema) })
+const calendarDetailSchema = z.object({ calendar: calendarSchema, above: z.array(calendarSchema), from: z.string(), to: z.string(), promises: z.object({ count: z.number(), first: z.array(z.object({ id: z.string(), number: z.string(), day: z.string() })) }).optional(), days: z.array(daySchema) })
 export type CalendarDetail = z.infer<typeof calendarDetailSchema>
 
 /** The calendars the person may see (`companyId`: the company's, its sites', lines' and workshops'; suppliers' too). */

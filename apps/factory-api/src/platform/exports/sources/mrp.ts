@@ -113,9 +113,9 @@ export const mrp = defineExportSource<Query, Row>({
   async read(caller, query, _cursor, _limit, options) {
     const locale: ExportLocale = options?.locale ?? 'it'
     const context = officeContextOf(caller)
-    // The screen's sites: those of its company with a location the person sees, by code; the asked one, else the first.
+    // The screen's sites: those of its company the person sees, by code; the asked one, else the first that has a place (a new plant is empty yet).
     const sites = (await listLocations(caller, {})).sites.filter((site) => !context.companyId || site.companyId === context.companyId)
-    const siteId = sites.find((site) => site.id === query.site)?.id ?? sites[0]?.id ?? null
+    const siteId = sites.find((site) => site.id === query.site)?.id ?? sites.find((site) => site.locations.length > 0)?.id ?? sites[0]?.id ?? null
     if (!siteId) return { rows: [], next: null }
     const today = await caller.withClient(async (db) => businessDate(new Date(), await siteZone(db, siteId)))
     if (query.view === 'shortWo') {

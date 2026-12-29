@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { theOneHurt } from '@nexus/factory-domain/safety/incidents/owed'
@@ -45,16 +45,16 @@ const PEOPLE_WORDS = 'The INAIL filings are kept by the safety roles and HR.'
 const TIMER_RECORD = 'InailFiling'
 
 async function placeOf(caller: CommandCaller, incidentId: string) {
-  if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.')
+  if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   const row = await caller.withClient((db) => db.incident.findUnique({ where: { id: incidentId }, select: { companyId: true, siteId: true } }))
-  if (!row) throw new NotFoundError('Incident not found.')
+  if (!row) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   return row
 }
 
 async function lockedIncident(tx: CommandTx, incidentId: string) {
   await tx.$queryRaw`SELECT id FROM "Incident" WHERE id = ${incidentId}::uuid FOR UPDATE`
   const row = await tx.incident.findUnique({ where: { id: incidentId }, select: { id: true, number: true, companyId: true, siteId: true, kind: true, status: true, occurredAt: true } })
-  if (!row) throw new NotFoundError('Incident not found.')
+  if (!row) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   if (row.status !== 'OPEN') refuse(refusalOf('NOT_OPEN'))
   return row
 }
@@ -85,7 +85,7 @@ function filingEvent(tools: CommandTools, incident: Incident, filing: { readonly
 
 const toDate = (value: string, path: string): Date => {
   const date = new Date(value)
-  if (!Number.isFinite(date.getTime())) throw new ValidationError('The time is not valid.', [{ path: `body/${path}`, message: 'Expected a time.' }])
+  if (!Number.isFinite(date.getTime())) throw new ValidationError('The time is not valid.', [{ path: `body/${path}`, ...inWords('Expected a time.', 'Serve un’ora.') }], 'L’ora non è valida.')
   return date
 }
 
@@ -151,7 +151,7 @@ export async function addFiling(caller: CommandCaller, incidentId: string, body:
   const { result, replayed } = await command(caller, { name: 'safety.addInailFiling', idempotencyKey, input: { incidentId, ...body } }, async (tools) => {
     const incident = await lockedIncident(tools.tx, incidentId)
     const person = isUuid(body.incidentPersonId) ? await tools.tx.incidentPerson.findFirst({ where: { id: body.incidentPersonId, incidentId }, select: { id: true, involvement: true, employeeId: true, noDaysReportAt: true } }) : null
-    if (!person) throw new NotFoundError('Person not found.')
+    if (!person) throw new NotFoundError('Person not found.', 'Persona non trovata.')
     if (incident.kind !== 'INJURY' || person.involvement !== 'INJURED' || person.employeeId === null) refuse(refusalOf('FILING_NOT_EMPLOYEE', 'incidentPersonId'))
     const existing = (await tools.tx.inailFiling.findMany({ where: { incidentPersonId: person!.id }, select: { type: true } })).map((row) => row.type as FilingType)
     // B-W2b-GF2: a fatal accident's report takes neither an absence nor a certificate; one per person.
@@ -162,7 +162,7 @@ export async function addFiling(caller: CommandCaller, incidentId: string, body:
       await keepFatalBell(tools, incident)
       return { filings }
     }
-    if (body.expectedAbsenceDays === undefined) throw new ValidationError('Say how many days of absence the certificate gives, or that the accident was fatal.', [{ path: 'body/expectedAbsenceDays', message: 'Expected the days of absence.' }])
+    if (body.expectedAbsenceDays === undefined) throw new ValidationError('Say how many days of absence the certificate gives, or that the accident was fatal.', [{ path: 'body/expectedAbsenceDays', ...inWords('Expected the days of absence.', 'Servono i giorni di assenza.') }], 'Indica quanti giorni di assenza dà il certificato, o che l’infortunio è stato mortale.')
     const absenceDays = body.expectedAbsenceDays
     if (receivedAt) refuse(certificateRefusal(receivedAt, { occurredAt: incident.occurredAt, now: tools.now }))
     if (filingTypeFor(absenceDays) === null) refuse(refusalOf('NO_FILING_NEEDED', 'expectedAbsenceDays'))
@@ -184,11 +184,11 @@ export async function addFiling(caller: CommandCaller, incidentId: string, body:
  */
 export async function answerDays(caller: CommandCaller, incidentId: string, personId: string, none: boolean, body: { readonly version: number }, idempotencyKey?: string) {
   await guard(caller, incidentId)
-  if (!isUuid(personId)) throw new NotFoundError('Person not found.')
+  if (!isUuid(personId)) throw new NotFoundError('Person not found.', 'Persona non trovata.')
   const { result, replayed } = await command(caller, { name: none ? 'safety.noDaysReport' : 'safety.daysReportOpen', idempotencyKey, input: { incidentId, personId, ...body } }, async (tools) => {
     const incident = await lockedIncident(tools.tx, incidentId)
     const person = await tools.tx.incidentPerson.findFirst({ where: { id: personId, incidentId }, select: { version: true, involvement: true, ...OURS, noDaysReportAt: true, inailFilings: { where: { type: { not: 'FATAL' } }, select: { id: true } } } })
-    if (!person) throw new NotFoundError('Person not found.')
+    if (!person) throw new NotFoundError('Person not found.', 'Persona non trovata.')
     assertVersion('person', person.version, body.version)
     if (none && (incident.kind !== 'INJURY' || person.involvement !== 'INJURED' || !isOurs(person))) refuse(refusalOf('FILING_NOT_EMPLOYEE'))
     // A report by days stands: it is marked "not needed" itself.
@@ -207,10 +207,10 @@ export async function answerDays(caller: CommandCaller, incidentId: string, pers
 const FILING_ROW = { id: true, incidentPersonId: true, type: true, status: true, expectedAbsenceDays: true, actualAbsenceDays: true, certificateReference: true, certificateReceivedAt: true, dueAt: true, version: true } as const
 
 async function lockedFiling(tx: CommandTx, incidentId: string, filingId: string, version: number) {
-  if (!isUuid(filingId)) throw new NotFoundError('Filing not found.')
+  if (!isUuid(filingId)) throw new NotFoundError('Filing not found.', 'Denuncia non trovata.')
   await tx.$queryRaw`SELECT id FROM "InailFiling" WHERE id = ${filingId}::uuid FOR UPDATE`
   const row = await tx.inailFiling.findFirst({ where: { id: filingId, incidentId }, select: FILING_ROW })
-  if (!row) throw new NotFoundError('Filing not found.')
+  if (!row) throw new NotFoundError('Filing not found.', 'Denuncia non trovata.')
   assertVersion('filing', row.version, version)
   if (row.status === 'FILED') refuse(refusalOf('FILING_FILED'))
   return row
@@ -243,7 +243,7 @@ export async function editFiling(caller: CommandCaller, incidentId: string, fili
       ...(body.certificateReference !== undefined ? { certificateReference: body.certificateReference?.trim().slice(0, INCIDENT_LIMITS.certificate) || null } : {}),
       ...(certificateMoved ? { certificateReceivedAt: receivedAt, dueAt, status } : {}),
     }
-    if (Object.keys(data).length === 0) throw new ValidationError('Change at least one thing.', [{ path: 'body', message: 'Nothing to change.' }])
+    if (Object.keys(data).length === 0) throw new ValidationError('Change at least one thing.', [{ path: 'body', ...inWords('Nothing to change.', 'Niente da cambiare.') }], 'Cambia almeno una cosa.')
     await tools.tx.inailFiling.update({ where: { id: row.id }, data: { ...data, version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'safety.editInailFiling', recordType: 'InailFiling', recordId: row.id, companyId: incident.companyId, siteId: incident.siteId, before: { status: row.status, dueAt: row.dueAt?.toISOString() ?? null }, after: { status, dueAt: dueAt?.toISOString() ?? null, changed: Object.keys(data) } })
     const filing = { id: row.id, status, dueAt }

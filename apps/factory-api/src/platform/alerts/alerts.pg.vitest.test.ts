@@ -26,6 +26,7 @@ import { fanOut } from '../notifications/fan-out'
 import { systemContext } from '../outbox/system'
 import { fireDueTimers } from '../timers/fire'
 import { alertsRecheckHandler, evaluateKind, runAlertEvaluation } from './engine'
+import { alertRecipients } from './routes/recipients'
 
 /**
  * Exception rules, stored alerts and date timers (B-W2a-33; ANA-036, PLT-100) on the local stack: a throwaway PostgreSQL 17
@@ -183,7 +184,7 @@ describe('the engine (scheduler and worker)', () => {
     // B-W2b-GB02 (G146): + STAMP_DUTY_DUE (this seed has no invoice, so no stamp duty quarter: it raises nothing).
     // B-TH-012: + REQUEST_NUMBERING_MISSING (every seeded company has its INQUIRY series: it raises nothing).
     // B-TH-071: + PROJECT_STALE (no project in this seed: it raises nothing).
-    expect(run.builtIns).toBe(14)
+    expect(run.builtIns).toBe(15)
     expect((await admin(`SELECT "ruleKind" FROM "AlertRule" WHERE "tenantId" = $1 AND "builtIn" ORDER BY 1`, [T])).map((row) => row.ruleKind)).toEqual([
       'APPROVAL_OVERDUE',
       'CERTIFICATE_EXPIRING',
@@ -191,6 +192,7 @@ describe('the engine (scheduler and worker)', () => {
       'HOLD_TOO_LONG',
       'INTEGRATION_FAILING',
       'INVOICE_DEADLINE',
+      'JOB_FAILING',
       'LOW_STOCK',
       'MARGIN_BELOW_FLOOR',
       'MATERIAL_SHORT',
@@ -237,13 +239,14 @@ describe('the engine (scheduler and worker)', () => {
       // supplier's status changed, so they raise nothing).
       // One per built-in rule made (B-W2b-385: + RETURN_ARRIVED_LATE; B-W2b-409: + EXIT_PROOF_MISSING; B-W2b-416: + MARGIN_BELOW_FLOOR).
       // B-W2b-GB02 (G146): + STAMP_DUTY_DUE's built-in. B-TH-012: + REQUEST_NUMBERING_MISSING's. B-TH-071: + PROJECT_STALE's.
-      { type: 'alert.rule_changed', n: 14 },
+      { type: 'alert.rule_changed', n: 15 },
     ])
     // B-W2b-385: + the late return's built-in rule (12 → 13). B-W2b-409: + the missing proof of exit's (13 → 14). B-W2b-416: + the
     // low-margin built-in rule (14 → 15).
     // B-W2b-GB02 (G146): + the stamp duty reminder's built-in rule (15 → 16). B-TH-012: + the request numbering's (16 → 17).
     // B-TH-071: + the stale project's (17 → 18).
-    expect((await one(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE "tenantId" = $1`, [T])).n).toBe(before + 18)
+    // + the built-in rule of work that runs by itself (18 → 19).
+    expect((await one(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE "tenantId" = $1`, [T])).n).toBe(before + 19)
   })
 
   it('a second pass (a replay, the next tick) raises nothing twice and writes nothing at all', async () => {
@@ -421,13 +424,58 @@ describe('Today (include=ALERTS)', () => {
   })
 })
 
+describe('a rule whose role nobody holds at the place tells the Owners', () => {
+  const rowOf = async (person: Person) => ((await ok(person, 'GET', '/home/today?limit=200&include=ALERTS')).items as Json[]).find((item) => item.kind === 'RULE_ALERT' && item.record.label === 'SEED-SO-0002')
+  const forMe = async (person: Person) => ((await ok(person, 'GET', '/alerts?tile=OPEN_FOR_ME')).items as Json[]).map((item) => item.record.label)
+  const told = async () => {
+    const alert = await h.database.withScope({ audience: 'office', tenantId: T, actorId: PEOPLE.owner }, (client) => client.alert.findFirstOrThrow({ where: { recordId: ids.so2, ruleKind: 'ORDER_LATE_RISK' }, select: { ruleId: true, recordType: true, recordId: true, companyId: true, siteId: true, partyId: true, facts: true, rule: { select: { recipientRoleId: true } } } }))
+    return h.database.withScope({ audience: 'office', tenantId: T, actorId: PEOPLE.owner }, async (client) => [...(await alertRecipients(client as never, alert, at, 50)).people])
+  }
+
+  it('while somebody holds it the Owner hears nothing; without them the Owner does, on Today, in the list and by the bell; the next one takes it over', async () => {
+    expect([await rowOf('owner'), await told()]).toEqual([undefined, [PEOPLE.planner]])
+    expect(await forMe('owner')).not.toContain('SEED-SO-0002')
+    const owners = (await admin<{ id: string }>(`SELECT DISTINCT a."userId" AS id FROM "RoleAssignment" a JOIN "Role" r ON r.id = a."roleId" JOIN "User" u ON u.id = a."userId" WHERE a."tenantId" = $1 AND r.key = 'owner' AND a."endedAt" IS NULL AND u.status = 'ACTIVE'`, [T])).map((row) => row.id).sort()
+    expect(owners).toContain(PEOPLE.owner)
+    // The planner leaves. The other one plans company B alone: no help at this place.
+    await force(`UPDATE "RoleAssignment" SET "endedAt" = now() WHERE "userId" = $1`, [PEOPLE.planner])
+    try {
+      expect(await rowOf('owner')).toMatchObject({ category: 'ALERT', words: { why: { key: 'why.RULE_ALERT.standIn', params: { forRole: 'Planner' } } } })
+      expect(await forMe('owner')).toContain('SEED-SO-0002')
+      const list = await ok('owner', 'GET', '/alerts?limit=200')
+      expect((list.tiles as Json[]).find((entry) => entry.tile === 'OPEN_FOR_ME')!.count).toBe((await forMe('owner')).length)
+      expect((await told()).sort()).toEqual(owners)
+      expect([await rowOf('outsider'), await rowOf('finance')]).toEqual([undefined, undefined])
+      // Invited is not there yet: nobody would read it.
+      await force(`UPDATE "RoleAssignment" SET "endedAt" = NULL WHERE "userId" = $1`, [PEOPLE.planner])
+      await force(`UPDATE "User" SET status = 'INVITED' WHERE id = $1`, [PEOPLE.planner])
+      expect((await told()).sort()).toEqual(owners)
+      expect((await rowOf('owner'))?.words.why.key).toBe('why.RULE_ALERT.standIn')
+    } finally {
+      await force(`UPDATE "RoleAssignment" SET "endedAt" = NULL WHERE "userId" = $1`, [PEOPLE.planner])
+      await force(`UPDATE "User" SET status = 'ACTIVE' WHERE id = $1`, [PEOPLE.planner])
+    }
+    expect([await rowOf('owner'), await told()]).toEqual([undefined, [PEOPLE.planner]])
+  })
+
+  it('a rule that names no role still tells nobody', async () => {
+    const rule = await ruleOf('ORDER_LATE_RISK')
+    await force(`UPDATE "AlertRule" SET "recipientRoleId" = NULL WHERE id = $1`, [rule.id])
+    try {
+      expect([await rowOf('owner'), await told()]).toEqual([undefined, []])
+    } finally {
+      await force(`UPDATE "AlertRule" SET "recipientRoleId" = $2 WHERE id = $1`, [rule.id, rule.recipientRoleId])
+    }
+  })
+})
+
 describe('the rules and the date timers (home.alerts Rules, admin.automation Reminders & timers)', () => {
   it('lists the rules as sentences with their numbers, recipients, last fired and fired in 7 days', async () => {
     const list = await ok('planner', 'GET', '/alerts/rules')
     // B-W2b-24: + INTEGRATION_FAILING (a rule's sentence is no record: listed to whoever reads the rules).
     // B-W2b-350: + PO_CONFIRMED_LATE (the planner reads the rules) and SUPPLIER_STATUS_CHANGED. B-W2b-385: + RETURN_ARRIVED_LATE.
     // B-W2b-409: + EXIT_PROOF_MISSING. B-W2b-416: + MARGIN_BELOW_FLOOR. B-W2b-GB02 (G146): + STAMP_DUTY_DUE.
-    expect((list.rules as Json[]).map((rule) => rule.ruleKind).sort()).toEqual(['APPROVAL_OVERDUE', 'CERTIFICATE_EXPIRING', 'EXIT_PROOF_MISSING', 'HOLD_TOO_LONG', 'INTEGRATION_FAILING', 'INVOICE_DEADLINE', 'LOW_STOCK', 'MARGIN_BELOW_FLOOR', 'MATERIAL_SHORT', 'ORDER_LATE_RISK', 'PO_CONFIRMED_LATE', 'PO_NOT_CONFIRMED', /* B-TH-071 */ 'PROJECT_STALE', 'REQUEST_NUMBERING_MISSING', 'RETURN_ARRIVED_LATE', 'STAMP_DUTY_DUE', 'SUPPLIER_STATUS_CHANGED', 'WORKING_TIME_LIMIT'])
+    expect((list.rules as Json[]).map((rule) => rule.ruleKind).sort()).toEqual(['APPROVAL_OVERDUE', 'CERTIFICATE_EXPIRING', 'EXIT_PROOF_MISSING', 'HOLD_TOO_LONG', 'INTEGRATION_FAILING', 'INVOICE_DEADLINE', 'JOB_FAILING', 'LOW_STOCK', 'MARGIN_BELOW_FLOOR', 'MATERIAL_SHORT', 'ORDER_LATE_RISK', 'PO_CONFIRMED_LATE', 'PO_NOT_CONFIRMED', /* B-TH-071 */ 'PROJECT_STALE', 'REQUEST_NUMBERING_MISSING', 'RETURN_ARRIVED_LATE', 'STAMP_DUTY_DUE', 'SUPPLIER_STATUS_CHANGED', 'WORKING_TIME_LIMIT'])
     const hold = (list.rules as Json[]).find((rule) => rule.ruleKind === 'HOLD_TOO_LONG')!
     expect(hold).toMatchObject({ threshold: { hours: 24 }, recipient: { name: 'Quality inspector' }, cooldownWords: 'at most once a day', enabled: true, builtIn: true, canChange: false, timers: null })
     expect(hold.place.label).toBeTruthy()
@@ -527,6 +575,33 @@ describe('B-W2b-24: a connection failing (INTEGRATION_FAILING) and the restore d
     await admin(`UPDATE "IntegrationAccount" SET "lastOkAt" = $2 WHERE id = $1`, [failing, at])
     await evaluate()
     expect(await alertOf('INTEGRATION_FAILING', failing)).toMatchObject({ state: 'RESOLVED', resolution: 'CLEARED' })
+  })
+
+  it('work that runs by itself and has stopped (JOB_FAILING): the Owner alone hears of it, by the bell and on Today, in words without a job’s error', async () => {
+    const ran = (minutes: number, status: 'FAILED' | 'SUCCEEDED') => {
+      const tick = new Date(Math.floor(at.getTime() / 1000) * 1000 - minutes * 60_000)
+      // The test's clock is ahead of the database's by now.
+      return force(`INSERT INTO "CronRun" (id, "tenantId", "jobKey", trigger, key, "scheduledAt", "startedAt", "finishedAt", status, error, "ranOn") VALUES ($1, $2, 'tasks.reminders', 'SCHEDULE', $3, $4, $4, $4, $5::"CronRunStatus", $6, 'test:1')`, [newId(), T, `tasks.reminders@${tick.getTime() / 1000}`, tick, status, status === 'FAILED' ? 'SmtpError: ada@example.com' : null])
+    }
+    for (const minutes of [13, 12, 11, 1]) await ran(minutes, 'FAILED')
+    await evaluate()
+    expect(errors).toEqual([])
+    const alert = await alertOf('JOB_FAILING', T)
+    expect(alert).toMatchObject({ state: 'OPEN', recordType: 'Tenant', recordLabel: 'Nexus', severity: 'CRITICAL', companyId: null, facts: { topic: 'MAIL', jobs: 'tasks.reminders', late: 0 } })
+    await fanOutSince(['alert.raised'])
+    const told = await admin(`SELECT "userId" FROM "Notification" WHERE anchor = $1`, [`alert:${alert.id}`])
+    // Everybody who holds the Owner's role (the seed has one of its own), and nobody else.
+    const owners = await admin(`SELECT DISTINCT a."userId" FROM "RoleAssignment" a JOIN "Role" r ON r.id = a."roleId" WHERE r."tenantId" = $1 AND r.key = 'owner'`, [T])
+    expect(told.map((row) => row.userId).sort()).toEqual(owners.map((row) => row.userId).sort())
+    expect(told.map((row) => row.userId)).toContain(PEOPLE.owner)
+    const words = 'Mails and reminders that go by themselves: something was not done, or not all of it. The list of jobs says what and since when.'
+    const today = await ok('owner', 'GET', '/home/today?limit=200&include=ALERTS')
+    expect(JSON.stringify(today)).toContain(words)
+    expect(JSON.stringify(today)).not.toContain('ada@example.com')
+    for (const other of ['planner', 'quality', 'finance'] as const) expect(JSON.stringify(await ok(other, 'GET', '/home/today?limit=200&include=ALERTS')), other).not.toContain(words)
+    await ran(0, 'SUCCEEDED')
+    await evaluate()
+    expect(await alertOf('JOB_FAILING', T)).toMatchObject({ state: 'RESOLVED', resolution: 'CLEARED' })
   })
 
   it('tells the people who see Security & health when the restore drill timer fires (the last drill that passed named), once', async () => {

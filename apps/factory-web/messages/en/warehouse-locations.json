@@ -108,7 +108,8 @@
     "done": {
       "created": "Location {code} created.",
       "moved": "{code} now sits inside {place}.",
-      "archived": "{code} archived: it takes no more stock."
+      "archived": "{code} archived: it takes no more stock.",
+      "started": "Made: {places}."
     },
     "problem": {
       "write": "It was not saved. Try again.",
@@ -121,12 +122,17 @@
     },
     "empty": {
       "title": "No locations yet",
-      "body": "Add the warehouses, zones and bins of this site, or import them from a sheet.",
-      "bodyView": "Nobody has added the places of this site yet."
+      "body": "Start with the usual places: {places}. You can rename them, add your own zones and bins, or import a sheet.",
+      "bodyView": "Nobody has added the places of this site yet.",
+      "start": "Make the usual places",
+      "starting": "The places are being made."
     },
     "noSites": {
-      "title": "No site to show",
-      "body": "Your role reaches no site of this company."
+      "title": "No plant or warehouse to show",
+      "body": "There is none in this company that you may see. A plant is added under Admin › Companies & sites.",
+      "yet": "No plant or warehouse yet",
+      "yetBody": "Places stand in a plant or a warehouse. First comes that one, then its places.",
+      "add": "New site…"
     },
     "keys": {
       "title": "Keyboard shortcuts",

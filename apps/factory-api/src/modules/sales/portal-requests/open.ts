@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { Finding, RulePlace } from '@nexus/factory-domain/alerts/rules'
+import { canNumber, companiesThatNumber } from '../../../platform/numbering/first-use'
 import type { CommandTx } from '../../../core/command'
 import { PORTAL_REQUESTS_CLOSED, type Words } from '@nexus/factory-domain/sales/portal-requests/rules'
 import { portalReader } from '../portal-orders/access'
@@ -13,16 +14,14 @@ import { outsideUploadsWordsIn } from '../../../platform/files/multipart/outside
 
 /**
  * Whether a company takes requests now (B-TH-012; threads plan L2-G03): a request is numbered from the company's INQUIRY series
- * (INQ-…), so the portal's New order and the inquiry addresses are open only while the company has an ACTIVE one. Without it the
- * portal says so before the customer types ("Orders by portal are not open yet for <company> — please write to your contact",
+ * (INQ-…). Its first request makes the series (platform/numbering/first-use); only when somebody closed it are the portal's New order and the
+ * inquiry addresses closed. Then the portal says so before the customer types ("Orders by portal are not open yet for <company> — please write to your contact",
  * P-CUS-NEW.head-F02) and the alert REQUEST_NUMBERING_MISSING tells the admins (platform/alerts). The answer names only the
  * session's own company.
  */
 
-/** Whether the company has an active INQUIRY series (read in the office scope). */
-export async function takesRequests(client: FactoryClient, companyId: string): Promise<boolean> {
-  return (await client.numberSeries.count({ where: { companyId, kind: 'INQUIRY', status: 'ACTIVE' } })) > 0
-}
+/** Whether a request to the company gets its number (read in the office scope): only a series that somebody closed keeps them away. */
+export const takesRequests = (client: FactoryClient, companyId: string): Promise<boolean> => canNumber(client, companyId, 'INQUIRY')
 
 /** GET /portal/inquiries/open */
 export async function requestsOpen(app: FastifyInstance, request: FastifyRequest): Promise<{ open: boolean; reason: Words | null; files: { open: boolean; words: string | null } }> {
@@ -31,7 +30,7 @@ export async function requestsOpen(app: FastifyInstance, request: FastifyRequest
   const open = await reader.inTenant((client) => takesRequests(client, company.id))
   // B-TH-085: said before the customer drops a file (T6-F07), the first reason that holds.
   const mayUpload = !reader.session.preview && can(reader.actor, PORTAL_UPLOAD, { companyId: company.id, partyId: reader.session.partyId })
-  const closed = outsideUploadsWordsIn(reader.session.person.locale) // glitch hunt C8: in the person's language
+  const closed = await reader.inTenant((client) => outsideUploadsWordsIn(client, reader.session.person.locale)) // glitch hunt C8: in the person's language
   const files = !mayUpload ? { open: false, words: portalUploadWords('NO_UPLOAD', reader.session.person.locale) } : closed ? { open: false, words: closed } : { open: true, words: null }
   return { open, reason: open ? null : PORTAL_REQUESTS_CLOSED(company.name), files }
 }
@@ -41,19 +40,18 @@ export async function requestsOpen(app: FastifyInstance, request: FastifyRequest
 /**
  * In the tenant's system scope: the companies (the rule's, else every one) that receive requests — a customer's portal is on
  * (PortalSettings.portalOn of a party of the company or tenant-wide) or the company has inquiry addresses in force (its sales
- * settings, else the tenant's) — and have no ACTIVE INQUIRY series, so a request would wait silently. One alert per company
+ * settings, else the tenant's) — and whose INQUIRY series is closed, so a request would wait silently. One alert per company
  * (record Company); it clears when a series is made active. `only`: the companies of a recheck. The facts say which doors are
  * open; they name no customer.
  */
 export async function numberingMissingFindings(tx: FactoryClient | CommandTx, rule: RulePlace, _now: Date, only?: readonly string[]): Promise<Finding[]> {
   const companies = await tx.company.findMany({ where: { ...(rule.companyId ? { id: rule.companyId } : {}), ...(only ? { id: { in: [...only] } } : {}) }, select: { id: true, code: true, legalName: true, tradeName: true }, orderBy: { code: 'asc' }, take: 200 })
   if (companies.length === 0) return []
-  const [series, portals, settings] = await Promise.all([
-    tx.numberSeries.findMany({ where: { companyId: { in: companies.map((company) => company.id) }, kind: 'INQUIRY', status: 'ACTIVE' }, select: { companyId: true } }),
+  const [numbered, portals, settings] = await Promise.all([
+    companiesThatNumber(tx, companies.map((company) => company.id), 'INQUIRY'),
     tx.portalSettings.findMany({ where: { portalOn: true }, select: { party: { select: { companyId: true } } }, take: 5000 }),
     tx.salesSettings.findMany({ where: { OR: [{ companyId: null }, { companyId: { in: companies.map((company) => company.id) } }] }, select: { companyId: true, inquiryAddresses: true } }),
   ])
-  const numbered = new Set(series.map((row) => row.companyId))
   const tenantAddresses = settings.find((row) => row.companyId === null)?.inquiryAddresses ?? []
   const findings: Finding[] = []
   for (const company of companies) {

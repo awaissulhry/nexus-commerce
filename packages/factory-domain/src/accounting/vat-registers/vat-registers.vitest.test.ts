@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SalesInvoiceFacts, SupplierInvoiceFacts } from '../journals'
-import { purchasesRegisterDocument, salesRegisterDocument, vatTotalCells, vatTotals } from './registers'
+import { otherMonthCells, purchasesRegisterDocument, SALES_REGISTER_HEADINGS, salesRegisterDocument, vatOfOtherMonths, vatTotalCells, vatTotals } from './registers'
 
 const sale = (over: Partial<SalesInvoiceFacts>): SalesInvoiceFacts => ({
   id: '00000000-0000-4000-8000-000000000011',
@@ -53,6 +53,25 @@ describe('the VAT registers (B-W2b-408, FIN-106)', () => {
     expect(mixed.document).toMatchObject({ package: 'VAT_REGISTERS', recordType: 'Invoice', number: 'FT-2026-00011' })
     const credit = salesRegisterDocument(sale({ docType: 'TD04' }))
     expect([credit.rows[0]![9], credit.rows[0]![10], credit.rows[0]![11]]).toEqual([{ minor: -100000, currency: 'EUR' }, { minor: -22000, currency: 'EUR' }, { minor: -122000, currency: 'EUR' }])
+  })
+
+  it('says which month the VAT belongs to: goods of December invoiced in January; the totals of the month stay', () => {
+    const january = (over: Partial<SalesInvoiceFacts>) => sale({ issueDate: '2027-01-08', ...over })
+    const late = january({ docType: 'TD24', vatMonths: ['2026-12'] })
+    const row = salesRegisterDocument(late).rows[0]!
+    expect(row).toHaveLength(SALES_REGISTER_HEADINGS.it.length)
+    expect(row.at(-1)).toBe('2026-12')
+    // Nothing says it: said so, for an empty cell reads as January. A credit note belongs to none.
+    expect([salesRegisterDocument(january({}), 'it'), salesRegisterDocument(january({}), 'en'), salesRegisterDocument(january({ docType: 'TD04' }), 'it')].map((one) => one.rows[0]!.at(-1))).toEqual(['non noto', 'not known', null])
+    // A month exported before the column was there has not changed by it.
+    expect(salesRegisterDocument(late).document.hash).toBe(salesRegisterDocument(january({ docType: 'TD24' })).document.hash)
+    const sales = [late, january({ vatMonths: ['2027-01'] }), january({}), january({ docType: 'TD02', vatMonths: ['2026-12'] }), january({ vatMonths: ['2026-12', '2027-01'] })]
+    expect(vatOfOtherMonths(sales)).toEqual([
+      { months: '2026-12', currency: 'EUR', taxable: 200000, vat: 44000 },
+      { months: '2026-12, 2027-01', currency: 'EUR', taxable: 100000, vat: 22000 },
+    ])
+    expect(otherMonthCells(vatOfOtherMonths(sales)[0]!, 'it')).toEqual(['di cui IVA di competenza di 2026-12', null, null, 'EUR', { minor: 200000, currency: 'EUR' }, { minor: 44000, currency: 'EUR' }])
+    expect(vatTotals(sales, []).at(-1)).toMatchObject({ side: 'DUE', vat: 110000 })
   })
 
   it('lists a purchase by the day it was registered, a supplier credit note below 0', () => {

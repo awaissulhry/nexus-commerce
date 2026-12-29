@@ -120,6 +120,8 @@ export const windowContract = defineContract({
           cameBefore: decimal,
           /** Leather: the hides still to come, as ordered; null: nobody said. */
           hides: z.number().int().nullable(),
+          /** The order counts hides: the last one makes the line complete, whatever it measures. */
+          countsHides: z.boolean(),
           /** Percent more and less that is no difference. */
           overPct: z.string().nullable(),
           underPct: z.string().nullable(),

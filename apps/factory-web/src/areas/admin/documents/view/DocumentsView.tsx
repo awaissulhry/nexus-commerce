@@ -8,6 +8,7 @@ import { IdentityCell, type ColDef, type ICellRendererParams } from '@nexus/ui/g
 import { Button, Input, Pill, Select, Tag, TokenChip } from '@nexus/ui/primitives'
 import { useStateOf } from '../../../../lib/use-state-of'
 import { DetailModal, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../lib/typed-cell/use-typed-form'
 import { DOCUMENT_KINDS, isFiscalKind } from '@nexus/factory-domain/numbering/kinds'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -580,18 +581,19 @@ function SeriesModal({ model, actions }: { model: DocumentsViewModel; actions?: 
   const locale = useLocale()
   const dialog = model.dialog?.kind === 'series' ? model.dialog : null
   const series = dialog ? (model.series.items ?? []).find((row) => row.id === dialog.seriesId) : undefined
-  const [start, setStart] = useState('')
-  const [past, setPast] = useState('')
-  const [pastDate, setPastDate] = useState('')
-  const [reason, setReason] = useState('')
-  useEffect(() => {
-    if (series) {
-      setStart(String(series.startValue))
-      setPast('')
-      setPastDate('')
-      setReason('')
-    }
-  }, [series])
+  const read = useMemo(() => (series ? { start: String(series.startValue) } : null), [series])
+  // The start number of a series is a matter of the law: another one that stands there by now is said before this one is written.
+  const form = useTypedForm<NonNullable<typeof read>>({
+    read,
+    of: series?.id ?? '',
+    named: (_, says) => [t('docs.field.start'), says.start],
+    onSave: (typed) => void (series && actions?.onSetStart?.(series, Number.parseInt(typed.start, 10))),
+  })
+  const start = form.draft?.start ?? ''
+  // Another series, or this one moved on (its next number): the past number asks anew. Read again as it was: what is typed stays.
+  const [past, setPast] = useStateOf([series?.id, series?.nextValue], '')
+  const [pastDate, setPastDate] = useStateOf([series?.id, series?.nextValue], '')
+  const [reason, setReason] = useStateOf([series?.id, series?.nextValue], '')
   if (!dialog) return null
   if (!series) {
     return (
@@ -666,12 +668,12 @@ function SeriesModal({ model, actions }: { model: DocumentsViewModel; actions?: 
             <p className="fw-adm-hint">{t('docs.start.body')}</p>
             <div className="fw-adm-docs-inline">
               <Field label={t('docs.field.start')}>
-                <Input inputMode="numeric" value={start} onChange={(event) => setStart(event.target.value)} maxLength={10} />
+                <Input inputMode="numeric" value={start} onChange={(event) => form.setDraft({ start: event.target.value })} maxLength={10} />
               </Field>
               <span className="fw-adm-hint">
                 {t('docs.newDialog.first')} <strong className="fw-adm-code">{startPreview ?? '—'}</strong>
               </span>
-              <Button size="sm" variant="primary" heldReason={startHeld ?? (model.busy ? ta('common.saving') : null)} onClick={() => startValue && void actions?.onSetStart?.(series, startValue)}>
+              <Button size="sm" variant="primary" heldReason={startHeld ?? (model.busy ? ta('common.saving') : null)} onClick={() => startValue && form.save()}>
                 {t('docs.start.save')}
               </Button>
             </div>

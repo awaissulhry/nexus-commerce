@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { NotFoundError, type BothWords } from '@nexus/factory-domain/core/errors'
 import { CARRIER_OPERATIONS, type CarrierLabel, type CarrierLabelRequest, type CarrierPort, type CarrierProofOfDelivery, type CarrierTrackingEvent, type LabelDocument, type LabelFormat, type TrackedLabel, type VoidOutcome } from '@nexus/factory-domain/ports/carrier'
 import type { AdapterAccount } from '@nexus/factory-domain/ports/provider'
 import type { LabelEnvironment } from '@nexus/factory-domain/shipping/labels/labels'
@@ -109,30 +109,34 @@ export function processCarrier(): CarrierRuntime {
  * Why a carrier call did not give what was asked, in plain words for the office (no secret: the gateway scrubbed the
  * account's values from its messages). A domain error (the account is gone) keeps its own words.
  */
-export function carrierProblem(error: unknown): string {
+export const carrierProblem = (error: unknown): string => carrierProblemWords(error).en
+
+/** The same, in both languages. What the carrier itself answered stays in its own words. */
+export function carrierProblemWords(error: unknown): BothWords {
   if (error instanceof GatewayRefusal) {
     switch (error.reason) {
       case 'account_paused':
-        return 'The Sendcloud connection is paused (the kill switch): nothing was sent.'
+        return { en: 'The Sendcloud connection is paused (the kill switch): nothing was sent.', it: 'Il collegamento Sendcloud è in pausa: non è partito niente.' }
       case 'account_disabled':
-        return 'The Sendcloud connection is disabled: nothing was sent.'
+        return { en: 'The Sendcloud connection is disabled: nothing was sent.', it: 'Il collegamento Sendcloud è spento: non è partito niente.' }
       case 'fake_in_production':
-        return 'The Sendcloud connection is a FAKE one, which production never calls: nothing was sent.'
+        return { en: 'The Sendcloud connection is a FAKE one, which production never calls: nothing was sent.', it: 'Il collegamento Sendcloud è finto, solo per le prove: non è partito niente.' }
       case 'circuit_open':
-        return 'Sendcloud failed several calls in a row; the connection rests a moment: try again shortly.'
+        return { en: 'Sendcloud failed several calls in a row; the connection rests a moment: try again shortly.', it: 'Sendcloud non ha risposto più volte di fila: riprova tra poco.' }
       case 'rate_limited':
-        return 'Too many Sendcloud calls just now: try again shortly.'
+        return { en: 'Too many Sendcloud calls just now: try again shortly.', it: 'Troppe richieste a Sendcloud in questo momento: riprova tra poco.' }
       default:
-        return 'The gateway cannot reach its limits right now: nothing was sent, try again shortly.'
+        return { en: 'The gateway cannot reach its limits right now: nothing was sent, try again shortly.', it: 'In questo momento non si può chiamare Sendcloud: non è partito niente, riprova tra poco.' }
     }
   }
   if (error instanceof GatewayCallFailed) {
-    if (error.kind === 'timeout') return 'Sendcloud did not answer in time.'
-    if (error.kind === 'network_error') return 'Sendcloud could not be reached.'
-    return error.message.replace(/^[a-z_.]+ failed after \d+ attempt\(s\): /, '').replace(/^Sendcloud answered \d+: /, 'Sendcloud refused it: ')
+    if (error.kind === 'timeout') return { en: 'Sendcloud did not answer in time.', it: 'Sendcloud non ha risposto in tempo.' }
+    if (error.kind === 'network_error') return { en: 'Sendcloud could not be reached.', it: 'Sendcloud non si raggiunge.' }
+    const said = error.message.replace(/^[a-z_.]+ failed after \d+ attempt\(s\): /, '')
+    return { en: said.replace(/^Sendcloud answered \d+: /, 'Sendcloud refused it: '), it: said.replace(/^Sendcloud answered \d+: /, 'Sendcloud ha detto di no: ') }
   }
-  if (error instanceof NotFoundError) return 'The Sendcloud connection is gone.'
-  if (error instanceof ProviderError) return error.message
+  if (error instanceof NotFoundError) return { en: 'The Sendcloud connection is gone.', it: 'Il collegamento Sendcloud non c’è più.' }
+  if (error instanceof ProviderError) return { en: error.message, it: error.message }
   throw error
 }
 

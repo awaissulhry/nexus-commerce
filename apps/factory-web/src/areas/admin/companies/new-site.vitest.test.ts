@@ -33,6 +33,25 @@ describe('a new site stands where its company does', () => {
     expect(model.blankSite({ ...FAR, address: { ...FAR.address!, country: 'AE' } })).toMatchObject({ country: 'AE', timezone: 'Asia/Dubai' })
   })
 
+  it('starts at the address of the company, says so, and follows another company; what somebody typed stays', () => {
+    const draft = model.blankSite(FAR)
+    expect(model.siteAddress(draft)).toEqual({ line1: '1 Seed Road', postalCode: '51310', city: FAR.address!.city, province: null, country: 'PK' })
+    expect(model.standsAtCompany(draft, FAR)).toBe(true)
+    // Another company: its address, not the one of the company before.
+    const moved = model.siteAtCompany(draft, demo, FAR)
+    expect([moved.companyId, moved.line1, model.standsAtCompany(moved, demo)]).toEqual([demo.id, demo.address!.line1, true])
+    const own = { ...draft, line1: '2 Seed Road' }
+    expect([model.standsAtCompany(own, FAR), model.siteAtCompany(own, demo, FAR).line1]).toEqual([false, '2 Seed Road'])
+    // In another country it cannot stand there; a company without an address gives none.
+    const abroad = model.siteInCountry(draft, 'DE', FAR)
+    expect(model.siteAddress(abroad)).toBeNull()
+    // One slip in the list of countries costs nothing.
+    expect(model.standsAtCompany(model.siteInCountry(abroad, 'PK', FAR), FAR)).toBe(true)
+    expect(model.siteInCountry({ ...abroad, line1: 'Seedweg 2' }, 'PK', FAR).line1).toBe('Seedweg 2')
+    expect(model.siteAddress(model.siteAtCompany(draft, { ...demo, address: null }, FAR))).toBeNull()
+    expect(model.siteAddress(model.blankSite({ ...FAR, address: null }))).toBeNull()
+  })
+
   it('a link that names the address leads to the first part of it that is empty', () => {
     const company = { address: { line1: 'Via Seed 1', postalCode: '40100', city: '', country: 'IT' }, reaOffice: '' }
     expect(model.fieldToType(company, 'address')).toBe('city')

@@ -98,6 +98,12 @@ html[data-words] .fw-words-line {
   pointer-events: none;
 }
 
+/* A window switches off what is behind it, this line too, which stood above it all the same: a press on "Later" fell through on the window's own Save. It
+   comes back when the window is closed. */
+html[data-words] .fw-words-line[inert] {
+  display: none;
+}
+
 html:lang(en) .fw-words-line-in[lang='en'],
 html:lang(it) .fw-words-line-in[lang='it'],
 html:lang(ur) .fw-words-line-in[lang='ur'] {

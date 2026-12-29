@@ -104,9 +104,11 @@ export class LeatherRefusedError extends ConflictError {
     readonly refusal: string,
     message: string,
     field?: string,
+    /** The same in Italian. */
+    it?: string,
   ) {
-    super(message)
-    this.issues = [{ path: `refusal/${refusal}`, message }, ...(field ? [{ path: `body/${field}`, message }] : [])]
+    super(message, it)
+    this.issues = [{ path: `refusal/${refusal}`, message, ...(it ? { words: { en: message, it } } : {}) }, ...(field ? [{ path: `body/${field}`, message }] : [])]
   }
 }
 

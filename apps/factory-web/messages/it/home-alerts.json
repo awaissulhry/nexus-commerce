@@ -37,7 +37,13 @@
     "alerts.STAMP_DUTY_DUE": "L'imposta di bollo del {label} scade il {dueOn} (mancano {days} giorni): pagala con F24 (codice tributo {f24Code}) e registra il pagamento.",
     "alerts.STAMP_DUTY_DUE.LATE": "L'imposta di bollo del {label} scadeva il {dueOn}: {days} giorni di ritardo. Pagala con F24 (codice tributo {f24Code}) e registra il pagamento.",
     "alerts.REQUEST_NUMBERING_MISSING": "{label} riceve richieste ma non ha una numerazione delle richieste attiva (INQUIRY): il Nuovo ordine del portale è sospeso e la posta agli indirizzi delle richieste resta in attesa. Impostate la serie nella numerazione.",
-    "alerts.PROJECT_STALE": "{label} ha superato la data obiettivo ({targetDate}) e non ha messaggi da {days} giorni: chiudilo o aggiornalo."
+    "alerts.PROJECT_STALE": "{label} ha superato la data obiettivo ({targetDate}) e non ha messaggi da {days} giorni: chiudilo o aggiornalo.",
+    "alerts.JOB_FAILING.MAIL": "E-mail e promemoria automatici: qualcosa non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
+    "alerts.JOB_FAILING.MONEY": "Fatture, pagamenti e costi: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
+    "alerts.JOB_FAILING.GOODS": "Acquisti, magazzino e spedizioni: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
+    "alerts.JOB_FAILING.WORK": "Produzione, persone e controlli: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
+    "alerts.JOB_FAILING.CUSTOMERS": "Clienti e loro ordini: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
+    "alerts.JOB_FAILING.UPKEEP": "La manutenzione notturna di Nexus: qualcosa non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando."
   },
   "refused": {
     "title": "Non è tua da aprire",
@@ -188,7 +194,8 @@
       "MARGIN_BELOW_FLOOR": "{record} sotto il margine minimo",
       "STAMP_DUTY_DUE": "{record}: imposta di bollo in scadenza",
       "REQUEST_NUMBERING_MISSING": "{record}: le richieste non hanno numerazione",
-      "PROJECT_STALE": "{record}: oltre la data obiettivo e fermo"
+      "PROJECT_STALE": "{record}: oltre la data obiettivo e fermo",
+      "JOB_FAILING": "Un lavoro automatico non è riuscito"
     },
     "snooze": "Rimanda",
     "assign": "Assegna",

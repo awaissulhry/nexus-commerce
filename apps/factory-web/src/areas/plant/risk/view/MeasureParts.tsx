@@ -9,12 +9,13 @@ import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { DateField, FileDropzone, FileRow, Modal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { notTaken } from '../../../../lib/typed-cell/field'
+import { TypedInput, useHalves } from '../../../../lib/typed-cell/TypedInput'
 import type { Assessment, Measure, Owner } from '../api'
 import { atField, measureChanged, measureProblems, moveAsks, moveHeld, MEASURE_SOURCES, sourceWords, versionNo, type MeasureStatus } from '../model'
 import type { CellState, MeasureActions, MeasureDialogState, MoveState, Read, RiskFrame } from '../view-model'
 import { CellMark, problemText, StatusPill, useCost, useDay, useWhen, useWords } from './parts'
 import { MultiSelect } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
-import { notTaken } from '../../../../lib/typed-cell/not-taken'
 
 /** What the measure columns need from the page or the record. */
 export interface MeasureColumnsInput {
@@ -45,6 +46,7 @@ export function useMeasureColumns({ frame, cells, owners, site, evidence, hrefOf
   const day = useDay()
   const cost = useCost()
   const act = useRef(actions)
+  const halves = useHalves()
   act.current = actions
   const ownerList = owners?.status === 'ready' ? owners.value : null
   const open = useRef({ hrefOf, onTitle })
@@ -102,16 +104,17 @@ export function useMeasureColumns({ frame, cells, owners, site, evidence, hrefOf
       return (
         <span className="fw-rk-cell">
           <span className="fw-rk-row">
-            <Input
+            <TypedInput
+              of={`${data.id}:due`}
+              inGrid
+              kept={halves}
               size="sm"
               type="date"
-              aria-label={t('cell.due', { measure: data.title })}
-              defaultValue={data.dueOn ?? ''}
-              key={`${data.id}:${data.version}${notTaken(cells[`${data.id}:due`])}`}
-              onBlur={(event) => {
-                const next = event.target.value || null
-                if (next !== (data.dueOn ?? null)) act.current?.onMeasureEdit?.(data, { dueOn: next }, 'due')
-              }}
+              what={t('cell.due', { measure: data.title })}
+              says={data.dueOn ?? ''}
+              named={(text) => day(text)}
+              failed={notTaken(cells[`${data.id}:due`])}
+              onWrite={(text) => act.current?.onMeasureEdit?.(data, { dueOn: text || null }, 'due')}
             />
             <CellMark cell={cells[`${data.id}:due`]} />
           </span>
@@ -165,7 +168,7 @@ export function useMeasureColumns({ frame, cells, owners, site, evidence, hrefOf
       { colId: 'source', headerName: t('measures.col.source'), minWidth: 130, flex: 0.7, valueGetter: (params) => (params.data ? t(sourceWords(params.data).key, sourceWords(params.data).params) : ''), cellRenderer: SourceCell },
     ]
     return columns
-  }, [t, ds, day, cost, frame.can.manage, frame.can.cost, frame.today, ownerList, owners, site, evidence, cells])
+  }, [t, ds, day, cost, frame.can.manage, frame.can.cost, frame.today, ownerList, owners, site, evidence, cells, halves])
 }
 
 /** The cost column held back without the cost grain (Columns ▾ says it). */

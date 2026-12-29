@@ -11,6 +11,7 @@ import { SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/perm
 import { prospectFromMail, prospectProblems, requestFromMail } from '@nexus/factory-domain/sales/inquiries/rules'
 import { SALES_SETTINGS_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { QUOTE_RULE_DEFAULTS } from '@nexus/factory-domain/sales/quotes/rules'
+import { canNumber } from '../../../platform/numbering/first-use'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { companyOfDomain, officeOf, replyDomainsOf, type Reader } from '../../../platform/email-in/team-inbox/store'
@@ -168,7 +169,7 @@ async function planOf(db: Reader, inboundEmailId: string): Promise<{ made: NewIn
   if (address === null || companyId === null) return null
   // A company that was put away makes no inquiry: nobody could open it. The mail waits in Mail to sort.
   if (!(await db.company.findFirst({ where: { id: companyId, status: 'ACTIVE' }, select: { id: true } }))) return null
-  if (!(await db.numberSeries.findFirst({ where: { companyId, kind: 'INQUIRY', status: 'ACTIVE' }, select: { id: true } }))) return null
+  if (!(await canNumber(db, companyId, 'INQUIRY'))) return null
   // The customer the sorting found (a contact of theirs): a customer or brand of this company, not archived.
   const party = mail.senderPartyId && mail.senderContactId ? await db.party.findUnique({ where: { id: mail.senderPartyId }, select: { id: true, companyId: true, roles: true, status: true } }) : null
   const customer = party && (party.companyId === null || party.companyId === companyId) && party.status !== 'ARCHIVED' && party.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND') ? party : null

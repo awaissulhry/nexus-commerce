@@ -16,6 +16,11 @@ const BY_HAND: readonly string[] = [
   'areas/admin/audit/search/view/SearchFilters.tsx', // the words of a search: they write nothing
 ]
 
+/** Drawn anew by a version, still to be looked at one by one. */
+const BY_VERSION: readonly string[] = [
+  'areas/products/sizes/depth/view/GradeRuleDialog.tsx', // looked at: a rule of sizes is read when it opens; only its own save gives it a new version
+]
+
 describe('a field that saves itself when it is left', () => {
   const files = (readdirSync(SRC, { recursive: true }) as string[]).filter((file) => file.endsWith('.tsx') && !file.endsWith('.test.tsx')).map((file) => ({ file, text: readFileSync(`${SRC}${file}`, 'utf8') }))
 
@@ -51,5 +56,10 @@ describe('a field that saves itself when it is left', () => {
       const all = drawn(file, tag)
       expect([file, all.length, all.filter((props) => /\bkey=\{/.test(props)).length]).toEqual([file, count, count])
     }
+  })
+
+  it('is never drawn anew because the record has a new version: what is half typed would be gone. This list only gets shorter', () => {
+    const withVersion = files.flatMap(({ file, text }) => (/\bkey=\{(?:`[^`\n]*\bversion\b[^`\n]*`|[\w.?!]+\.version)\}/.test(text) ? [file] : []))
+    expect(withVersion.sort()).toEqual([...BY_VERSION].sort())
   })
 })

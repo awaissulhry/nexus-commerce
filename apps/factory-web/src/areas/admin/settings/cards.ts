@@ -1,6 +1,7 @@
 import { departmentOfAnswer } from '../../../lib/department/model'
+import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
 import type { SetupAnswer } from '../overview/api'
-import type { Read } from '../overview/model'
+import { fieldsForPapers, type Read } from '../overview/model'
 import type { Address } from '../shared/api'
 import { adminHref } from '../shared/model'
 import type { Logins } from '../../sales/customers/logins/api'
@@ -26,6 +27,8 @@ export type CardAct =
   /** The bank account of one company, in its window. */
   | { readonly kind: 'bank'; readonly companyId: string; readonly name: string }
   | { readonly kind: 'login'; readonly act: 'newLink' | 'invite'; readonly partyId: string; readonly personId: string | null }
+  /** The Owner's yes to files from customers and suppliers, or their no: one press, done at once. */
+  | { readonly kind: 'outsideFiles'; readonly allowed: boolean }
 
 /** Words of the catalogue `settings-page`; `times` are moments the view says in the reader's language. */
 export interface CardText {
@@ -54,7 +57,7 @@ export interface CardModel {
 
 export interface CardFacts {
   readonly companies: Read<
-    ReadonlyArray<{
+    ReadonlyArray<CompanyLegal & {
       readonly id: string
       readonly legalName: string
       readonly tradeName: string | null
@@ -169,6 +172,12 @@ export function companiesCard(facts: CardFacts, context: CardContext): CardModel
     const base = { id: `company:${company.id}`, title: { name: nameOf(company) }, ...at(admin(`/companies/${company.id}`, '/admin/companies')) }
     if (!company.address) return { ...base, state: 'warn', detail: said('companies.noAddress', place), ...(can('companies.manage') ? go('add', admin(`/companies/${company.id}?tab=legal`, '/admin/companies')) : {}) }
     if (sites.length === 0) return { ...base, state: 'warn', detail: said('companies.noSite', place), ...(can('sites.manage') ? go('add', admin(`/companies?new=site&company=${company.id}`, '/admin/companies')) : {}) }
+    // The same rule as "Get the factory ready": without the register, the VAT number … no paper leaves, so it is not ready for an order.
+    const lacks = fieldsForPapers(company)
+    if (lacks.length > 0) {
+      const detail = lacks.length === 1 ? said(`companies.lacks.${lacks[0]!.key}`, { country: place.country }) : said('companies.lacksMany', { country: place.country, missing: lacks.length })
+      return { ...base, state: 'warn', detail, ...(can('companies.manage') ? go('add', admin(`/companies/${company.id}?tab=legal&field=${lacks[0]!.field}`, '/admin/companies')) : {}) }
+    }
     if (own && own.missing.length > 0) {
       const missing = { ...place, missing: own.missing.length }
       return own.may ? { ...base, state: 'warn', detail: said('companies.noNumbers', missing), action: { label: 'fillIn', act: { kind: 'fill' } } } : { ...base, state: 'warn', detail: said('companies.noNumbersNotMine', missing) }
@@ -238,6 +247,23 @@ export function loginsCard(read: Read<Logins>, rules: 'there' | 'missing' | 'unk
       : []
   const shown = brands.length === 0 && first.length === 0 ? [{ id: 'none', state: 'plain' as const, title: { key: 'logins.empty' }, detail: said('logins.emptyBody') }] : [...first, ...rows].slice(0, CARD_ROWS)
   return { id: 'logins', count: brands.length > 0 ? said('logins.count', { done: brands.filter((brand) => comesIn(brand).length > 0).length, total: brands.length }) : null, rows: shown, foot }
+}
+
+/**
+ * "Customers and suppliers may send files", under the logins: off until the Owner presses, and only they can. Without a virus scanner that works, or with
+ * an old list of viruses, these doors are shut, and the row says so. Its name leads to the history. No row where there is nothing to say (a practice machine, no right to read it).
+ */
+export function outsideFilesRow(more: CardFacts['more'], context: CardContext): CardRow[] {
+  const outside = more.state === 'ok' ? more.value.outsideFiles : null
+  if (!outside) return []
+  const { admin, at } = linksOf(context)
+  const base = { id: 'outsideFiles', title: { key: 'files.title' }, ...at(outside.since ? admin(`/audit?${new URLSearchParams({ type: 'SecuritySettings', record: outside.record }).toString()}`) : undefined) }
+  const press = (allowed: boolean): Pick<CardRow, 'action'> => (outside.may ? { action: { label: allowed ? 'allow' : 'stop', act: { kind: 'outsideFiles', allowed } } } : {})
+  const works = outside.scanner === 'WORKS'
+  if (outside.allowed && works && !outside.room) return [{ ...base, state: 'warn', detail: said('files.noRoom'), ...press(false) }]
+  if (outside.allowed) return [works ? { ...base, state: 'ok', detail: outside.since ? said('files.yes', undefined, { since: outside.since }) : said('files.yesNow'), ...press(false) } : { ...base, state: 'warn', detail: said(outside.scanner === 'OLD' ? 'files.waitsList' : 'files.waits'), ...press(false) }]
+  if (!works) return [{ ...base, state: 'plain', detail: said(outside.scanner === 'OLD' ? 'files.oldList' : 'files.noScanner') }]
+  return [{ ...base, state: 'plain', detail: said(outside.may ? 'files.no' : 'files.noNotMine'), ...press(true) }]
 }
 
 export function peopleCard(facts: CardFacts, context: CardContext): CardModel {

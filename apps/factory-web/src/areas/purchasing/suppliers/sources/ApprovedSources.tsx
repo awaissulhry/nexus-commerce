@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey } from '../../../../lib/api/client'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useLastOnly } from '../../../../lib/last-only/last-only'
+import { useUndo } from '../../../../lib/undo/use-undo'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useLiveChanges } from '../../../../record-panels/live'
 import { findMaterials, getMaterial } from '../../../_shared/buying/api'
 import { downloadText } from '../../../_shared/buying/hooks'
-import { readProblem } from '../../../_shared/buying/model'
+import { readProblem, unitPrice } from '../../../_shared/buying/model'
 import type { Party } from '../../../parties/_shared/api'
 import { partyName } from '../../../parties/_shared/model'
 import { archiveSource, createSource, getSource, listSources, restoreSource, updateSource, type Source } from './api'
@@ -23,6 +25,8 @@ import {
   say,
   sourcesCan,
   sourcesCsv,
+  unitBack,
+  usualUnit,
   viewStatus,
   type AddDraft,
   type ApprovedSourcesModel,
@@ -56,6 +60,8 @@ export function ApprovedSources({ party }: { party: Party }) {
 
 function Container({ party }: { party: Party }) {
   const t = useT('purchasing-sources')
+  const locale = useLocale()
+  const { doneWithUndo } = useUndo()
   const api = useOfficeApi()
   const session = useOfficeSession()
   const can = useMemo(() => sourcesCan(session.permissions), [session.permissions])
@@ -134,6 +140,25 @@ function Container({ party }: { party: Party }) {
       return next
     })
 
+  /** Another unit counted the price, the minimum and the steps over: said with both prices, with the way back to the old figures. */
+  const sayUnit = (before: Source, after: Source) => {
+    const back = unitBack(before, after)
+    if (!back) return
+    const material = after.item.code
+    const [unit, beforeUnit] = [t(`one.${after.purchaseUom}`), t(`one.${before.purchaseUom}`)]
+    doneWithUndo({
+      message:
+        before.unitPrice && after.unitPrice
+          ? t('notice.unitPriced', { material, unit, beforeUnit, price: unitPrice(after.unitPrice, after.currency, locale), before: unitPrice(before.unitPrice, before.currency, locale) })
+          : t('notice.unit', { material, unit }),
+      undo: async () => {
+        wrote(after.id)
+        replaceRow((await updateSource(api, after.id, after.version, back)).item)
+      },
+      onAnswer: () => void load(),
+    })
+  }
+
   const onCell = async (row: Source, field: CellField, typed: string) => {
     const key = cellKey(row.id, field)
     const change = cellChange(row, field, typed)
@@ -149,6 +174,7 @@ function Container({ party }: { party: Party }) {
       replaceRow(answer.item)
       mark(key, { state: 'saved' })
       setTimeout(() => setCells((current) => (current[key]?.state === 'saved' ? (({ [key]: _gone, ...rest }) => rest)(current) : current)), SAVED_SHOWN_MS)
+      sayUnit(row, answer.item)
       if (answer.demoted) {
         setNotice({ tone: 'info', words: say('notice.demoted', { supplier: answer.demoted.supplierName, material: answer.item.item.code }) })
         // The demoted source may be one of this supplier's own (another scope): read it again.
@@ -181,14 +207,22 @@ function Container({ party }: { party: Party }) {
       .then((materials) => patchDraft({ materials }, (draft) => draft.materialQuery === text))
       .catch((error: unknown) => patchDraft({ materials: [], materialsProblem: readProblem(error) }, (draft) => draft.materialQuery === text))
   }
+  const lastPick = useLastOnly()
   const pickMaterial = (id: string | null) => {
+    const isLast = lastPick()
+    // Its figures were for a unit of it: another material starts without.
     if (!id) {
-      patchDraft({ material: null, materialProblem: null, itemColourId: '', purchaseUom: '' })
+      patchDraft({ material: null, materialProblem: null, itemColourId: '', purchaseUom: '', unitPrice: '', minOrderQty: '', orderMultiple: '' })
       return
     }
     getMaterial(api, id)
-      .then((material) => patchDraft({ material, materialProblem: null, itemColourId: '', purchaseUom: '' }))
-      .catch((error: unknown) => patchDraft({ materialProblem: readProblem(error) }))
+      .then(async (material) => {
+        // The first who sells it is the one we buy from; a second one waits behind.
+        const others = await listSources(api, { itemId: material.id }).then((page) => page.items, () => null)
+        const hasMain = others === null || others.some((row) => row.preference === 'PRIMARY')
+        if (isLast()) patchDraft({ material, materialProblem: null, itemColourId: '', purchaseUom: usualUnit(material), hasMain, preference: hasMain ? 'BACKUP' : 'PRIMARY' })
+      })
+      .catch((error: unknown) => (isLast() ? patchDraft({ materialProblem: readProblem(error) }) : undefined))
   }
   const add = async () => {
     if (dialog?.kind !== 'add' || !dialog.draft.material || dialog.draft.busy) return

@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf, saidTogether } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -42,8 +42,9 @@ export class TransferRefusedError extends ConflictError {
   override name = 'TransferRefusedError'
   override readonly issues: readonly Issue[]
   constructor(problems: readonly TransferProblem[]) {
-    super(problems.map((entry) => entry.message).join(' '))
-    this.issues = problems.map((entry) => ({ path: `refusal/${entry.code}`, message: entry.message }))
+    const said = saidTogether(problems)
+    super(said.message, said.words?.it)
+    this.issues = problems.map((entry) => ({ path: `refusal/${entry.code}`, ...saidOf(entry) }))
   }
 }
 

@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Banner, Card, Field, KeyValue, Tabs, type TabItem } from '@nexus/ui/components'
 import { Button, Input, Pill, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../lib/typed-cell/use-typed-form'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { FLOOR_DEVICE_MODES, type Device, type FloorDeviceMode } from '../../shared/api'
@@ -132,8 +133,21 @@ function BindingTab({ model, actions }: { model: DeviceRecordModel; actions?: De
   const t = useT('admin')
   const device = model.device!
   const read = useMemo(() => bindingOf(device), [device])
-  const [draft, setDraft] = useState(model.draft ?? read)
-  useEffect(() => setDraft(model.draft ?? read), [read, model.draft])
+  const form = useTypedForm<BindingDraft>({
+    read,
+    seed: model.draft,
+    of: device.id,
+    named: (field, says) => {
+      if (field === 'name') return [t('devices.field.name'), says.name]
+      if (field === 'mode') return [t('devices.field.mode'), t(`devices.deviceMode.${says.mode}`)]
+      if (field === 'stationId') return [t('devices.field.station'), says.stationId === AT_WAREHOUSE ? t('devices.standsAtWarehouse') : (model.site?.stations.find((item) => item.id === says.stationId)?.name ?? t('devices.noStation'))]
+      if (field === 'lineId') return [t('devices.field.line'), model.site?.lines.find((item) => item.id === says.lineId)?.name]
+      return [t('devices.field.person'), model.people?.find((item) => item.id === says.personalWorkerId)?.name]
+    },
+    onSave: (typed) => actions?.onSave?.(typed),
+  })
+  const { setDraft } = form
+  const draft = form.draft ?? read
   const editable = model.can.manage && device.status !== 'REVOKED'
   const dirty = (Object.keys(read) as (keyof BindingDraft)[]).some((key) => draft[key] !== read[key])
   const problem = bindingProblem(draft)
@@ -241,8 +255,8 @@ function BindingTab({ model, actions }: { model: DeviceRecordModel; actions?: De
           busy={model.busy}
           saveShortcut
           applyHeldReason={problem ? t('form.fixFirst', { count: 1 }) : null}
-          onDiscard={() => setDraft(read)}
-          onApply={() => void actions?.onSave?.(draft)}
+          onDiscard={form.discard}
+          onApply={form.save}
         />
       )}
     </div>

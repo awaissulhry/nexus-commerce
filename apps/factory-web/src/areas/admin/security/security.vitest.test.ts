@@ -103,6 +103,8 @@ describe('the page rules', () => {
     expect(statusWords(line('files', 'ok', { mode: 'FAKE', count: 0 }), drill, true)).toEqual({ key: 'sec.status.files.serverClean', params: {} })
     expect(statusWords(line('files', 'warning', { mode: 'FAKE', count: 3 }), drill, true)).toEqual({ key: 'sec.status.files.server', params: { count: 3 } })
     expect(statusWords(line('files', 'ok', { mode: 'LIVE', count: 0 }), drill, true).key).toBe('sec.status.files.liveClean')
+    // The room on the server's own disk, in GB.
+    expect((['ok', 'warning', 'failing'] as const).map((state) => statusWords(line('space', state, { count: 9, of: 80 }), drill, true))).toEqual(['ok', 'filling', 'full'].map((word) => ({ key: `sec.status.space.${word}`, params: { free: 9, total: 80 } })))
     expect(statusWords(line('files', 'needs'), drill, true).key).toBe('sec.status.files.none')
     const html = (locale: Locale) => render(designScreen as DesignScreen<unknown>, designScreen.cases.find((item) => item.id === 'own-server')!.model, locale)
     const en = html('en')
@@ -278,6 +280,7 @@ describe('every link Security & health builds resolves to a route', () => {
       tabletUnseen: '/admin/devices/0190f0e2-6161-7000-8000-000000000002',
       drill: '/admin/security#backups',
       jobsFailed: '/admin/security#status',
+      diskFull: '/admin/security#status',
       twoFactorMissing: '/admin/security#sign-in',
       moneyFurther: '/admin/users/0190f0e2-6262-7000-8000-000000000003?tab=roles',
     }

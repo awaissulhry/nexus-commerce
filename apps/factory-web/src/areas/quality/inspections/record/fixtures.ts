@@ -163,7 +163,10 @@ function RecordDesign({ model: design }: { model: DesignModel }) {
         onReleaseDraft: (release) => setDrafts((current) => ({ ...current, release })),
         onPlanDraft: (plan) => setDrafts((current) => ({ ...current, plan })),
         onCancelReason: (cancel) => setDrafts((current) => ({ ...current, cancel })),
-        onLines: (lines: readonly DefectBody[]) => setDefects((current) => ({ ...(current ?? defectsOf([])), lines: [...lines], saving: 'saved' })),
+        onLines: async (lines: readonly DefectBody[]) => {
+          setDefects((current) => ({ ...(current ?? defectsOf([])), lines: [...lines], saving: 'saved' }))
+          return true
+        },
         onAssign: () => setAssign({ ids: [inspection.id], siteId: inspection.siteId, people: ready(INSPECTORS), value: '', busy: false, problem: null, lines: [] }),
         onAssignValue: (value: string) => setAssign((current) => (current ? { ...current, value } : current)),
         onAssignClose: () => setAssign(null),

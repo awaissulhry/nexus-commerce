@@ -140,6 +140,7 @@
       "RETURN_TURN": "Returns that wait for you",
       "NOTE_MISSING": "Packed goods without their delivery note",
       "REPAIR_TURN": "Repairs that wait for you",
+      "RECEIPT_STOPPED": "Goods that could not be posted",
       "YES_AGAIN": "Your requests that must be asked again"
     },
     "severity": {
@@ -720,6 +721,7 @@
       "alerts.SUPPLIER_STATUS_CHANGED.INACTIVE": "Supplier {label} is inactive since {changedOn}: no new purchase order.",
       "why.RULE_ALERT.assigned": "It is assigned to you.",
       "why.RULE_ALERT.recipient": "The rule \"{rule}\" tells you.",
+      "why.RULE_ALERT.standIn": "For {forRole}: nobody has this role yet.",
       "alerts.UNKNOWN": "Alert on {label}.",
       "alerts.RETURN_ARRIVED_LATE": "Return {label} arrived on {receivedDate}, {days} days after its deadline ({dueDate}).",
       "alerts.EXIT_PROOF_MISSING": "Shipment {label} left on {shippedDate}: its proof of exit is still missing after {days} days (the export stays VAT-free only with it).",
@@ -896,6 +898,15 @@
       "REPAIR_TURN.FAILED": "{number} failed its safety check: back into repair, or scrap it ({garment}, {customer}).",
       "REPAIR_TURN.SEND": "{number} is ready: send the garment back ({garment}, {customer}).",
       "REPAIR_TURN.blocks": "The customer waits for this garment.",
+      "RECEIPT_STOPPED.MONTH": "{supplier}: the goods of receipt {number} are here and not in stock: the month is closed.",
+      "RECEIPT_STOPPED.RIGHT": "{supplier}: the goods of receipt {number} are here and not in stock: who recorded them may not receive goods any more.",
+      "RECEIPT_STOPPED.PLACE": "{supplier}: the goods of receipt {number} are here and not in stock: their place takes no goods.",
+      "RECEIPT_STOPPED.COUNT": "{supplier}: the goods of receipt {number} are here and not in stock: their place is being counted.",
+      "RECEIPT_STOPPED.MORE_CAME": "{supplier}: the goods of receipt {number} are here and not in stock: more of the same came since. Look if it is the same delivery.",
+      "RECEIPT_STOPPED.LATE": "{supplier}: the goods of receipt {number} are here and not in stock yet.",
+      "RECEIPT_STOPPED.ORDER": "{supplier}: the goods of receipt {number} are here and not in stock: their order takes no goods any more.",
+      "RECEIPT_STOPPED.OTHER": "{supplier}: the goods of receipt {number} are here and not in stock.",
+      "RECEIPT_STOPPED.blocks": "Until it is posted nobody can use these goods.",
       "why.RETURN_TO_INSPECT.sales_returns_inspect": "You look at returned goods at this site, for this customer.",
       "why.RETURN_TURN.sales_returns_decide": "You decide what happens with returned goods.",
       "why.RETURN_TURN.shipping_ddt_issue": "You write the transport documents at this site.",
@@ -905,6 +916,7 @@
       "why.REPAIR_TURN.workorders_manage": "You make work orders at this site.",
       "why.REPAIR_TURN.workorders_release": "You release work orders at this site.",
       "why.REPAIR_TURN.sales_repairs_ship": "You send repaired garments back.",
+      "why.RECEIPT_STOPPED.inventory_receive": "You receive goods at this site.",
       "FINAL_INSPECTION.NOT_STARTED_one": "{number}: {count} piece waits for its final inspection ({style}).",
       "FINAL_INSPECTION.NOT_STARTED_other": "{number}: {count} pieces wait for their final inspection ({style}).",
       "FINAL_INSPECTION.OPEN_one": "{number}: the final inspection is open for {count} piece ({style}).",
@@ -914,7 +926,13 @@
       "REPAIR_TO_CHECK.AGAIN": "{number} was repaired again after its safety check: check it once more ({garment}, {customer}).",
       "REPAIR_TO_CHECK.blocks": "The garment does not go back to the customer before this check is signed.",
       "why.FINAL_INSPECTION.quality_inspections_record": "You check garments at this site, for this customer.",
-      "why.REPAIR_TO_CHECK.sales_repairs_check": "You sign the safety check of repaired garments."
+      "why.REPAIR_TO_CHECK.sales_repairs_check": "You sign the safety check of repaired garments.",
+      "alerts.JOB_FAILING.MAIL": "Mails and reminders that go by themselves: something was not done, or not all of it. The list of jobs says what and since when.",
+      "alerts.JOB_FAILING.MONEY": "Invoices, payments and costs: something that runs by itself was not done, or not all of it. The list of jobs says what and since when.",
+      "alerts.JOB_FAILING.GOODS": "Purchases, stock and shipping: something that runs by itself was not done, or not all of it. The list of jobs says what and since when.",
+      "alerts.JOB_FAILING.WORK": "Production, people and checks: something that runs by itself was not done, or not all of it. The list of jobs says what and since when.",
+      "alerts.JOB_FAILING.CUSTOMERS": "Customers and their orders: something that runs by itself was not done, or not all of it. The list of jobs says what and since when.",
+      "alerts.JOB_FAILING.UPKEEP": "The nightly upkeep of Nexus: something was not done, or not all of it. The list of jobs says what and since when."
     },
     "actions": {
       "menu": "Actions on {record}",
@@ -1238,7 +1256,9 @@
       "too_large": "Not kept: too large",
       "empty": "Not kept: empty",
       "inline": "Picture inside the text",
-      "too_many": "Not kept: too many files"
+      "too_many": "Not kept: too many files",
+      "virus": "Not kept: a virus was found in it",
+      "not_checked": "Not kept: it could not be checked for viruses. Ask the sender for it in another form, without a password"
     },
     "cancel": "Cancel",
     "recordKind": {

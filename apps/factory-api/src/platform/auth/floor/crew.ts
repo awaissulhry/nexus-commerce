@@ -40,7 +40,7 @@ import type { OfficeAuth } from '../sessions/office-auth'
 async function lockDevice(tx: CommandTx, deviceId: string): Promise<{ currentSessionId: string | null }> {
   const locked = await tx.$queryRaw<{ currentSessionId: string | null }[]>`
     SELECT "currentSessionId"::text AS "currentSessionId" FROM "Device" WHERE "id" = ${deviceId}::uuid AND "status" = 'ACTIVE' FOR UPDATE`
-  if (locked.length !== 1) throw new UnauthenticatedError('This device was revoked.')
+  if (locked.length !== 1) throw new UnauthenticatedError('This device was revoked.', 'Questo dispositivo è stato disattivato.')
   return locked[0]!
 }
 
@@ -69,7 +69,7 @@ async function crewAnswer(auth: OfficeAuth, place: DeviceRequest) {
 
 export async function joinCrew(auth: OfficeAuth, request: FastifyRequest, reply: FastifyReply, body: FloorCredentials & { readonly override?: OverrideInput | undefined }) {
   const { place, session } = await signedInTablet(auth, request)
-  if (!MODE_RULES[place.device.mode].crew) throw new ConflictError('Crews sign in on a station tablet only.')
+  if (!MODE_RULES[place.device.mode].crew) throw new ConflictError('Crews sign in on a station tablet only.', 'Una squadra accede solo dal tablet di una postazione.')
   refuseByMode(place, null)
   // owr-s5-ov-c3b (BLOCKS.md C23): the person signed in now adds the next one; a team leader of this site (floor.lead) passes a full crew.
   const lead = can(actorOf(requireContext(request)), 'floor.lead', { siteId: place.device.siteId })
@@ -84,7 +84,7 @@ export async function joinCrew(auth: OfficeAuth, request: FastifyRequest, reply:
     if (!crew) {
       // The first join: the person signed in now opens the crew (their session must still be the device's live one).
       const current = locked.currentSessionId ? await tx.floorSession.findUnique({ where: { id: locked.currentSessionId }, select: SESSION_SELECT }) : null
-      if (!current || current.id !== session.id || sessionState(current, now) !== 'live') throw new UnauthenticatedError('This sign-in ended meanwhile. Sign in again.')
+      if (!current || current.id !== session.id || sessionState(current, now) !== 'live') throw new UnauthenticatedError('This sign-in ended meanwhile. Sign in again.', 'Il tuo accesso nel frattempo è finito. Accedi di nuovo.')
       crew = await openCrew(tx, now, audit, place.device, { sessionId: session.id, workerId: session.workerId })
     }
     return arriveOnCrew({ tx, now, audit, device: place.device, crew, worker, badgeId, pinVerified: proved.pinVerified, token, join: 'always', passFull: { tools: { tx, overridden }, lead, override } })
@@ -102,7 +102,7 @@ export async function switchCrew(auth: OfficeAuth, request: FastifyRequest, repl
     await lockDevice(tx, place.device.id)
     await claimProved(tx, place.device, proved, now)
     const crew = (await settleCrew(tx, place.device.id, now)).crew
-    if (!crew) throw new ConflictError('There is no crew on this tablet: use "switch operator".')
+    if (!crew) throw new ConflictError('There is no crew on this tablet: use "switch operator".', 'Su questo tablet non c’è una squadra: usa «Cambia persona».')
     return arriveOnCrew({ tx, now, audit, device: place.device, crew, worker, badgeId, pinVerified: proved.pinVerified, token, join: 'never' })
   })
   const answer = await answerStarted(auth, reply, place, proved, token, started)
@@ -127,7 +127,7 @@ export async function endCrew(auth: OfficeAuth, request: FastifyRequest, reply: 
   await floorCommand(auth, floorContext(request, place.device, session.workerId), { name: 'floor.crewEnd', input: null }, async ({ tx, now, audit }) => {
     await lockDevice(tx, place.device.id)
     const crew = (await settleCrew(tx, place.device.id, now)).crew
-    if (!crew) throw new ConflictError('There is no crew on this tablet: sign out instead.')
+    if (!crew) throw new ConflictError('There is no crew on this tablet: sign out instead.', 'Su questo tablet non c’è una squadra: esci e basta.')
     const sessionIds = membersIn(crew).flatMap((member) => (member.floorSessionId ? [member.floorSessionId] : []))
     const ended = await endSessions(tx, { id: { in: sessionIds } }, 'SIGNED_OUT', now)
     audit({ recordType: 'CrewSession', recordId: crew.id, after: { endReason: 'SIGNED_OUT', sessionsEnded: ended.length } })

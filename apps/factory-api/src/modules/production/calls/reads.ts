@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions' // N33
 import { businessDate, businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -182,7 +182,7 @@ export async function callsByHourOf(caller: CommandCaller, query: { readonly sit
   const context = officeOf(caller)
   return caller.withClient(async (db) => {
     const site = isUuid(query.siteId) ? await siteOf(db, query.siteId) : null
-    if (!site) throw new NotFoundError('Site not found.')
+    if (!site) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
     assertMay(context, PRODUCTION_CALLS_VIEW, { companyId: site.companyId, siteId: site.id }, 'Site')
     const date = query.date ?? businessDate(new Date(), site.timezone)
     const day = businessDayRange(date, site.timezone)
@@ -203,7 +203,7 @@ export async function callRecordOf(caller: CommandCaller, callId: string) {
   const now = new Date()
   return caller.withClient(async (db) => {
     const row = isUuid(callId) ? await readCall(db, callId) : null
-    if (!row) throw new NotFoundError('Call not found.')
+    if (!row) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
     // B-PR-04a (the brand wall): a call on another customer's work order is not found.
     assertMayCall(context, PRODUCTION_CALLS_VIEW, row)
     const canAnswer = mayCall(context, PRODUCTION_CALLS_ANSWER, row)
@@ -217,9 +217,9 @@ export async function lineBoard(caller: CommandCaller, query: { readonly lineId?
   const now = new Date()
   return caller.withClient(async (db) => {
     const lineId = query.lineId ?? (context.audience === 'floor' ? (await devicePlaceOf(db, context.deviceId)).lineId : null)
-    if (!lineId) throw new ValidationError(context.audience === 'floor' ? 'This tablet shows no line: name the line.' : 'Name the line.', [{ path: 'querystring/lineId', message: 'Name the line.' }])
+    if (!lineId) throw new ValidationError(context.audience === 'floor' ? 'This tablet shows no line: name the line.' : 'Name the line.', [{ path: 'querystring/lineId', ...inWords('Name the line.', 'Indica la linea.') }], context.audience === 'floor' ? 'Questo tablet non mostra nessuna linea: di’ quale linea.' : 'Di’ quale linea.')
     const line = await db.line.findUnique({ where: { id: lineId }, select: { id: true, companyId: true, siteId: true, code: true, name: true } })
-    if (!line) throw new NotFoundError('Line not found.')
+    if (!line) throw new NotFoundError('Line not found.', 'Linea non trovata.')
     const scope = { companyId: line.companyId, siteId: line.siteId }
     assertMay(context, PRODUCTION_CALLS_VIEW, scope, 'Line')
     const stations = await db.station.findMany({ where: { lineId: line.id, status: 'ACTIVE' }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true, code: true, name: true } })

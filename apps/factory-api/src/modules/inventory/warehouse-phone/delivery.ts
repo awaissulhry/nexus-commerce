@@ -7,7 +7,6 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { DISCREPANCY_OF, type NotGoodFault } from '@nexus/factory-domain/inventory/deliveries/came'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_RECEIVE } from '@nexus/factory-domain/inventory/permissions'
-import { expectedBaseOf } from '@nexus/factory-domain/inventory/receipts/rules'
 import { OWN_UNDO_MINUTES } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller } from '../../../core/command'
@@ -23,7 +22,7 @@ import { recordReceiptInCommand, type LinePlace } from '../receipts/record'
 import { recordDiscrepancyInCommand } from '../receipts/discrepancies'
 import { reverseReceiptInCommand } from '../receipts/reverse'
 import { untoldGoesToo } from '../receipts/untold'
-import { readItems, readOrderLines, readReceiptMoves, RECEIPT_COLUMNS } from '../receipts/store'
+import { readItems, readOrderLines, readReceiptMoves, RECEIPT_COLUMNS, countsHides, expectedOf } from '../receipts/store'
 import { moveOrderAfterFloorReceipt } from '../receiving/progress'
 import { expectedOrder, receiverOf } from '../receiving/read'
 import { queueLotLabels, queueTags } from '../receiving/tags'
@@ -116,7 +115,7 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
     const { lines: orderLines, received } = await readOrderLines(tx, order.id)
     const items = await readItems(tx, orderLines.map((line) => line.itemId))
     const colours = new Map((await tx.itemColour.findMany({ where: { id: { in: orderLines.flatMap((line) => (line.itemColourId ? [line.itemColourId] : [])) } }, select: { id: true, name: true } })).map((row) => [row.id, row.name]))
-    const nameOf = (line: (typeof orderLines)[number]) => [items.get(line.itemId)!.name, line.itemColourId ? colours.get(line.itemColourId) : null].filter(Boolean).join(' ')
+    const nameOf = (line: Pick<(typeof orderLines)[number], 'itemId' | 'itemColourId'>) => [items.get(line.itemId)!.name, line.itemColourId ? colours.get(line.itemColourId) : null].filter(Boolean).join(' ')
     const planned = planCame(body.lines as readonly CameLine[], orderLines, items, locale)
     if (planned.lines.length === 0) throw deliveryRefused('NOT_THERE', 'Nothing came: say how many of at least one thing.')
     // Without a label of its own a thing is at its usual place at once; the rest waits at the door for its two scans.
@@ -164,11 +163,13 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
     // Missing: of the things of this delivery only, in the order's own unit.
     const missing = orderLines.flatMap((line) => {
       if (!body.lines.some((entry) => entry.purchaseOrderLineId === line.id)) return []
-      const expected = expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null })
-      const open = expected.minus(after.received.get(line.id) ?? received.get(line.id) ?? ZERO)
+      const came = after.received.get(line.id) ?? received.get(line.id) ?? ZERO
+      const now = after.lines.find((entry) => entry.id === line.id) ?? line
+      const open = expectedOf(now, came).minus(came)
       const base = new Dec(line.baseQuantity.toString())
-      const hide = items.get(line.itemId)!.tracking === 'HIDE'
-      return open.gt(0) && base.gt(0) ? [{ name: nameOf(line), quantity: quantityText(hide ? open : open.times(line.quantity.toString()).dividedBy(base)), uom: (hide ? items.get(line.itemId)!.baseUom : line.uom) as string }] : []
+      // Hides an order counts are missing by the hide; else leather is missing by its area.
+      const hide = items.get(line.itemId)!.tracking === 'HIDE' && !countsHides(now, came)
+      return open.gt(0) && base.gt(0) ? [{ name: nameOf(line), quantity: quantityText(hide ? open : open.times(line.quantity.toString()).dividedBy(base).toDecimalPlaces(3)), uom: (hide ? items.get(line.itemId)!.baseUom : line.uom) as string }] : []
     })
     tools.audit({ action: 'inventory.takeIn', recordType: 'GoodsReceipt', recordId: recorded.receiptId, companyId: order.companyId, siteId: order.siteId, after: { number: recorded.number, purchaseOrderId: order.id, onHold: onHold.length, missing: missing.length } })
     return { receiptId: recorded.receiptId, number: recorded.number, things: planned.lines.length, atDoor: linesAt((id) => id !== hold?.id), waiting: hold && waiting > 0 ? { things: waiting, place: hold.code } : null, onHold, placed, toMark, missing, faults: planned.bad.map((part) => ({ orderLineId: part.line.id, fault: part.fault, word: part.word, quantity: part.quantity, uom: part.uom as string })), undoUntil: toUtcIso(new Date(tools.now.getTime() + OWN_UNDO_MINUTES * 60_000)) }

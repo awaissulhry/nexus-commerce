@@ -26,7 +26,7 @@ describe('S2-5 — Files and Lines as the design', () => {
     expect(view).toContain('attach(list, actions.onFiles)')
     expect(read('../../../lib/order-draft/order-draft.css')).toContain('.fw-odw.is-drop { outline: 3px dashed var(--nds-primary); outline-offset: -6px;')
     expect(CATALOGUE.en['order-draft']!['top.attach']).toBe('Attach')
-    expect(CATALOGUE.it['order-draft']!['top.attach']).toBe('Allega')
+    expect(CATALOGUE.it['order-draft']!['top.attach']).toBe('Allegate')
   })
 })
 

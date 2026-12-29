@@ -21,6 +21,8 @@ export const LOCATIONS_NAMESPACES = ['warehouse-locations'] as const
 export interface LocationsCan {
   view: boolean
   manage: boolean
+  /** sites.manage: while there is no site, the page leads to "New site". */
+  addSite?: boolean
   /** The stock each place holds (inventory.stock.view): without it the column is absent and Archive is checked by the API. */
   stock: boolean
   /** Import locations (imports.view: the Admin › Import & export wizard). */
@@ -32,7 +34,7 @@ export interface LocationsCan {
 export function locationsCan(permissions: readonly string[]): LocationsCan {
   const base = stockCan(permissions)
   const held = new Set(permissions)
-  return { view: base.locationsView, manage: base.locationsManage, stock: base.stockView, importer: base.locationsManage && held.has('imports.view'), cost: base.cost, base }
+  return { view: base.locationsView, manage: base.locationsManage, addSite: held.has('sites.manage'), stock: base.stockView, importer: base.locationsManage && held.has('imports.view'), cost: base.cost, base }
 }
 
 // ---- the tree as rows ---------------------------------------------------------------------------------------------------------

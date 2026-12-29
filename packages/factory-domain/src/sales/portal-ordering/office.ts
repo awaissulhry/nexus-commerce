@@ -1,7 +1,7 @@
 import { ORDERING_LIMITS, type RequestStatus } from './rules'
 import type { Problem } from './rules' // B-CP-075: each problem's part of the checklist
 // B-CP-077: the accept's line map (a size run's shape, the order line's text limits).
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { MAX_QUOTE_LINES, MAX_TEXT } from '../quotes/quotes'
 import { forItsPeople, sheetsForTheRest, type LinePerson } from './whose-line'
 import { lineShapeProblems } from './rules'
@@ -334,8 +334,8 @@ export function acceptPlanOf(input: {
     if (entry.into.length > ACCEPT_MAP_LIMITS.into) issues.push({ path: `${at}/into`, message: ACCEPT_WORDS.tooMany(line.seq) })
     entry.into.forEach((into, place) => {
       if (into.sizes && into.sizes.length > 0) for (const message of lineShapeProblems({ styleId: into.styleId, colourwayId: into.colourwayId, sizes: into.sizes, note: null })) issues.push({ path: `${at}/into/${place}/sizes`, message })
-      if (into.description && into.description.trim().length > MAX_TEXT.description) issues.push({ path: `${at}/into/${place}/description`, message: `At most ${MAX_TEXT.description} characters.` })
-      if (into.note && into.note.trim().length > ACCEPT_MAP_LIMITS.note) issues.push({ path: `${at}/into/${place}/note`, message: `At most ${ACCEPT_MAP_LIMITS.note} characters.` })
+      if (into.description && into.description.trim().length > MAX_TEXT.description) issues.push({ path: `${at}/into/${place}/description`, ...inWords(`At most ${MAX_TEXT.description} characters.`, `Al massimo ${MAX_TEXT.description} caratteri.`) })
+      if (into.note && into.note.trim().length > ACCEPT_MAP_LIMITS.note) issues.push({ path: `${at}/into/${place}/note`, ...inWords(`At most ${ACCEPT_MAP_LIMITS.note} characters.`, `Al massimo ${ACCEPT_MAP_LIMITS.note} caratteri.`) })
     })
   })
   input.prices.forEach((entry, index) => {

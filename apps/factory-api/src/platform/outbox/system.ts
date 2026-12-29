@@ -1,5 +1,5 @@
 import type { FactoryClient, FactoryDatabase } from '@nexus/factory-db'
-import { scopeForContext, SYSTEM_ACTOR_ID, type SystemContext } from '../../core/context'
+import { scopeForContext, SYSTEM_ACTOR_ID, type RequestContext, type SystemContext } from '../../core/context'
 import { onlyTenant } from '../../core/cron-runs'
 
 /**
@@ -24,6 +24,12 @@ export async function activeTenants(database: FactoryDatabase): Promise<string[]
   )
   const only = onlyTenant()
   return rows.map((row) => row.id).filter((id) => only === null || id === only)
+}
+
+/** The business a caller works for: what a job says it could not do names it (core/cron-runs.ts). */
+export function tenantOf(caller: { readonly factoryContext?: RequestContext | null | undefined }): string | undefined {
+  const context = caller.factoryContext
+  return context && 'tenantId' in context ? context.tenantId : undefined
 }
 
 /** Runs `work` with the client of the tenant's system scope. */

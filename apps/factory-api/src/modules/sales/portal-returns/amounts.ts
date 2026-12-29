@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney, asMoneyKeys } from '@nexus/factory-domain/money/marked'
@@ -51,7 +51,7 @@ export async function portalSetAmount(app: FastifyInstance, request: FastifyRequ
   const reader = pricedReader(app, request)
   assertMayRequest(reader)
   const rma = await heldReturn(reader, returnId)
-  if (body.amount === undefined) throw new ValidationError('Send your amount, or null for none.', [{ path: 'body/amount', message: 'Your amount in cents, or null.' }])
+  if (body.amount === undefined) throw new ValidationError('Send your amount, or null for none.', [{ path: 'body/amount', ...inWords('Your amount in cents, or null.', 'Il vostro importo, oppure vuoto.') }], 'Scrivete il vostro importo, oppure lasciatelo vuoto.')
   if (body.amount !== null) {
     const problems = proposalProblems(body.amount, body.note)
     if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
@@ -68,9 +68,9 @@ export async function portalAcceptAmount(app: FastifyInstance, request: FastifyR
   const reader = pricedReader(app, request)
   assertMayRequest(reader)
   const rma = await heldReturn(reader, returnId)
-  if (body.factoryAmount === undefined) throw new ValidationError("Send the factory's amount as you read it.", [{ path: 'body/factoryAmount', message: "The factory's amount as read, in cents." }])
+  if (body.factoryAmount === undefined) throw new ValidationError("Send the factory's amount as you read it.", [{ path: 'body/factoryAmount', ...inWords("The factory's amount as read, in cents.", 'Manca l’importo della fabbrica che avete visto: rileggete la pagina.') }], 'L’importo della fabbrica va riletto prima di rispondere.')
   const note = body.note?.trim() || null
-  if (note && note.length > AMOUNT_LIMITS.note) throw new ValidationError(`At most ${AMOUNT_LIMITS.note} characters.`, [{ path: 'body/note', message: `At most ${AMOUNT_LIMITS.note} characters.` }])
+  if (note && note.length > AMOUNT_LIMITS.note) throw new ValidationError(`At most ${AMOUNT_LIMITS.note} characters.`, [{ path: 'body/note', ...inWords(`At most ${AMOUNT_LIMITS.note} characters.`, `Al massimo ${AMOUNT_LIMITS.note} caratteri.`) }])
   const seen = body.factoryAmount
   const { result } = await asPerson(app, request, reader, { name: 'portalReturns.amountAccept', idempotencyKey, input: { returnId, lineId, ...body, sessionId: reader.session.id } }, async (tools) => {
     const { line } = await lockAmountLine(tools, rma.id, lineId)
@@ -101,7 +101,7 @@ export async function portalAmountHistory(app: FastifyInstance, request: Fastify
     if (!line) return null
     return (await proposalsOf(db, [rma.id], { withdrawn: true })).filter((row) => row.returnLineId === line.id)
   })
-  if (!rows) throw new NotFoundError('Return line not found.')
+  if (!rows) throw new NotFoundError('Return line not found.', 'La riga del reso non si trova.')
   return {
     lineId,
     amounts: asMoney(

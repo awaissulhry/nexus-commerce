@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { Words } from './rules'
 
 /**
@@ -29,20 +30,20 @@ const sameText = (a: string, b: string): boolean => a.trim().toLocaleLowerCase('
 export function choiceProblems(choices: readonly DraftChoice[] | null, at = 'body/choices'): { readonly path: string; readonly message: string }[] {
   if (choices === null) return []
   const out: { path: string; message: string }[] = []
-  if (choices.length === 0) out.push({ path: at, message: 'No choice is null, not an empty list.' })
-  if (choices.length > CHOICE_LIMITS.perLine) out.push({ path: at, message: `A product row holds at most ${CHOICE_LIMITS.perLine} choices.` })
+  if (choices.length === 0) out.push({ path: at, ...inWords('No choice is null, not an empty list.', 'Se non c’è niente da scegliere, lasciatelo vuoto.') })
+  if (choices.length > CHOICE_LIMITS.perLine) out.push({ path: at, ...inWords(`A product row holds at most ${CHOICE_LIMITS.perLine} choices.`, `Una riga ha al massimo ${CHOICE_LIMITS.perLine} scelte.`) })
   choices.forEach((choice, index) => {
     const place = `${at}/${index}`
     const topic = choice.topic.trim()
-    if (topic === '' || topic.length > CHOICE_LIMITS.topic) out.push({ path: `${place}/topic`, message: `What is to choose is 1 to ${CHOICE_LIMITS.topic} characters.` })
-    if (choices.slice(0, index).some((before) => sameText(before.topic, choice.topic))) out.push({ path: `${place}/topic`, message: `"${topic}" is already a choice of this row.` })
-    if (choice.options.length < CHOICE_LIMITS.optionsMin || choice.options.length > CHOICE_LIMITS.optionsMax) out.push({ path: `${place}/options`, message: `A choice has ${CHOICE_LIMITS.optionsMin} to ${CHOICE_LIMITS.optionsMax} options.` })
+    if (topic === '' || topic.length > CHOICE_LIMITS.topic) out.push({ path: `${place}/topic`, ...inWords(`What is to choose is 1 to ${CHOICE_LIMITS.topic} characters.`, `Il nome della scelta ha da 1 a ${CHOICE_LIMITS.topic} caratteri.`) })
+    if (choices.slice(0, index).some((before) => sameText(before.topic, choice.topic))) out.push({ path: `${place}/topic`, ...inWords(`"${topic}" is already a choice of this row.`, `«${topic}» è già una scelta di questa riga.`) })
+    if (choice.options.length < CHOICE_LIMITS.optionsMin || choice.options.length > CHOICE_LIMITS.optionsMax) out.push({ path: `${place}/options`, ...inWords(`A choice has ${CHOICE_LIMITS.optionsMin} to ${CHOICE_LIMITS.optionsMax} options.`, `Una scelta ha da ${CHOICE_LIMITS.optionsMin} a ${CHOICE_LIMITS.optionsMax} possibilità.`) })
     choice.options.forEach((option, place2) => {
       const text = option.trim()
-      if (text === '' || text.length > CHOICE_LIMITS.option) out.push({ path: `${place}/options/${place2}`, message: `An option is 1 to ${CHOICE_LIMITS.option} characters.` })
-      if (choice.options.slice(0, place2).some((before) => before.trim() === text)) out.push({ path: `${place}/options/${place2}`, message: `"${text}" is an option twice.` })
+      if (text === '' || text.length > CHOICE_LIMITS.option) out.push({ path: `${place}/options/${place2}`, ...inWords(`An option is 1 to ${CHOICE_LIMITS.option} characters.`, `Una possibilità ha da 1 a ${CHOICE_LIMITS.option} caratteri.`) })
+      if (choice.options.slice(0, place2).some((before) => before.trim() === text)) out.push({ path: `${place}/options/${place2}`, ...inWords(`"${text}" is an option twice.`, `«${text}» c’è due volte.`) })
     })
-    if (choice.picked !== null && !choice.options.some((option) => option.trim() === choice.picked!.trim())) out.push({ path: `${place}/picked`, message: 'The pick is one of the options, or "Not decided yet".' })
+    if (choice.picked !== null && !choice.options.some((option) => option.trim() === choice.picked!.trim())) out.push({ path: `${place}/picked`, ...inWords('The pick is one of the options, or "Not decided yet".', 'Scegliete una delle possibilità, oppure «Non ancora deciso».') })
   })
   return out
 }

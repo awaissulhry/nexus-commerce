@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -151,7 +151,7 @@ export interface StartFor {
 }
 
 /** S5 N25: a Start for a basket someone else has open: the give pauses their work for them first. */
-const startForOpenElsewhere = (place: WorkPlace): TimingRefusal => ({ code: 'OPEN_BY_OTHER', message: `Another person has ${place.bundleCode} open at Op ${place.operation.seq}: it is not started for someone else.`, fix: 'Give it to this person first (their work is paused for them), then start it.', final: false })
+const startForOpenElsewhere = (place: WorkPlace): TimingRefusal => ({ code: 'OPEN_BY_OTHER', ...inWords(`Another person has ${place.bundleCode} open at Op ${place.operation.seq}: it is not started for someone else.`, `Un’altra persona ha aperto ${place.bundleCode} all’operazione ${place.operation.seq}: non si avvia per qualcun altro.`), fix: 'Give it to this person first (their work is paused for them), then start it.', final: false })
 
 const COMMAND: Readonly<Record<TimingKind, `production.${string}`>> = Object.freeze({
   START: 'production.startOperation',
@@ -265,7 +265,7 @@ export const resolveBundle = (caller: CommandCaller, context: FloorContext, ref:
 
 async function resolveFor(caller: CommandCaller, context: TimingSender, ref: BundleRef): Promise<{ readonly bundle: BundleRow; readonly scanned: string; readonly workOrder: ScanHeader }> {
   if ((ref.code === undefined) === (ref.bundleId === undefined)) {
-    throw new ValidationError("Scan the bundle's ticket, or name the bundle.", [{ path: 'body/code', message: 'Send a code or a bundle id, not both.' }])
+    throw new ValidationError("Scan the bundle's ticket, or name the bundle.", [{ path: 'body/code', ...inWords('Send a code or a bundle id, not both.', 'Manda un codice o l’id di un cesto, non tutti e due.') }], 'Scansiona il cartellino del cesto, o indica il cesto.')
   }
   let scanned: string | null = null
   const bundle = await caller.withClient(async (client) => {
@@ -281,7 +281,7 @@ async function resolveFor(caller: CommandCaller, context: TimingSender, ref: Bun
   if (typeof bundle === 'string') throw new ValidationError(unknownBundleRefusal(bundle).message, [{ path: 'body/code', message: bundle }])
   if (!bundle || bundle.siteId !== context.siteId) throw new NotFoundError(unknownBundleRefusal().message)
   const workOrder = await caller.withClient((client) => readHeader(client, bundle.workOrderId))
-  if (!workOrder || !mayScan(context.reach, context.right, workOrder)) throw new NotFoundError('Not a bundle ticket of this site.')
+  if (!workOrder || !mayScan(context.reach, context.right, workOrder)) throw new NotFoundError('Not a bundle ticket of this site.', 'Non è un cartellino di questo stabilimento.')
   return { bundle, scanned: scanned ?? bundle.code, workOrder }
 }
 
@@ -452,7 +452,7 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   const working = action === 'START' || action === 'RESUME' || action === 'PARTIAL'
   await scanWorkOrderLock(tx, context.tenantId, work.bundle.workOrderId)
   const locked = await lockBundleForScan(tx, work.bundle.id, work.scanned)
-  if (!locked) throw new NotFoundError('Not a bundle ticket of this site.')
+  if (!locked) throw new NotFoundError('Not a bundle ticket of this site.', 'Non è un cartellino di questo stabilimento.')
   if (working && locked.refusal) {
     refusalOf(
       locked.refusal.code === 'REPLACED'
@@ -515,7 +515,7 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
     operation = operations.find((entry) => entry.id === (decision as { operation: { id: string } }).operation.id)!
   } else if (namedOperation) {
     const named = operations.find((entry) => entry.id === namedOperation)
-    if (!named) refusalOf({ code: 'NOT_AN_OPERATION', message: `This is not an operation of work order ${workOrder.number}.`, fix: 'Scan the bundle again and pick one of its operations.', final: true })
+    if (!named) refusalOf({ code: 'NOT_AN_OPERATION', ...inWords(`This is not an operation of work order ${workOrder.number}.`, `Questa non è un’operazione dell’ordine di lavoro ${workOrder.number}.`), fix: 'Scan the bundle again and pick one of its operations.', final: true })
     operation = named!
   } else {
     const rows = (await readBundlesRows(tx, [locked.bundle.id]))

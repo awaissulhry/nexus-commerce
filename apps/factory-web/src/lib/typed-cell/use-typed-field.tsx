@@ -22,6 +22,8 @@ interface FieldAsk {
   readonly plain?: (text: string) => string
   /** How the message names what the server says ("€ 530.00"). Default: as the field does. */
   readonly named?: (says: string) => string
+  /** A box of several lines that holds one sentence: Enter writes it, Shift+Enter is a new line. */
+  readonly sentence?: boolean
   /** Half typed words, by the field's `id`, for a field that its page draws anew. */
   readonly kept?: Map<string, HalfTyped>
   readonly id?: string
@@ -29,10 +31,10 @@ interface FieldAsk {
   readonly onHeld?: (held: boolean) => void
 }
 /**
- * How the page writes it. Either it answers (false: not taken, it stays typed), or it says by a mark of its own that the last write did not go. One of the
- * two is needed: a field that hears nothing takes its words for written, and a second Enter sends nothing.
+ * How the page writes it. Either it answers (false: not taken, it stays typed), or it says by a mark of its own that the last write did not go (or `false` at
+ * once: it cannot read the words). One of the two is needed: a field that hears nothing takes its words for written, and a second Enter sends nothing.
  */
-type Writes = { readonly onWrite: (text: string) => Promise<boolean>; readonly failed?: undefined } | { readonly onWrite: (text: string) => void; readonly failed: boolean }
+export type Writes = { readonly onWrite: (text: string) => Promise<boolean>; readonly failed?: undefined } | { readonly onWrite: (text: string) => void | false; readonly failed: boolean }
 export type TypedFieldAsk = FieldAsk & Writes
 
 type Box = HTMLInputElement | HTMLTextAreaElement
@@ -59,7 +61,7 @@ export interface TypedField<E extends Box = HTMLInputElement> {
  * A field that saves itself: leaving it or Enter writes, Esc puts back what the server says. What the server says meanwhile never comes under the hand
  * (./field.ts); when somebody else changed it, nothing is written and the message asks which one stands. A refused value stays typed.
  */
-export function useTypedField<E extends Box = HTMLInputElement>({ what: name, says, onWrite, failed = false, clears = false, back = false, plain = (text) => text.trim(), named = (text) => text, kept, id = '', onHeld }: TypedFieldAsk): TypedField<E> {
+export function useTypedField<E extends Box = HTMLInputElement>({ what: name, says, onWrite, failed = false, clears = false, back = false, plain = (text) => text.trim(), named = (text) => text, sentence = false, kept, id = '', onHeld }: TypedFieldAsk): TypedField<E> {
   const t = useTypedWords()
   const { toast } = useToast()
   const [half] = useState(() => kept?.get(id))
@@ -69,8 +71,8 @@ export function useTypedField<E extends Box = HTMLInputElement>({ what: name, sa
   const handRef = useRef<FieldHand | null>(null)
   const hand = (handRef.current ??= fieldHand(says, half))
   /** The newest of everything, for a press and for an answer that comes later. */
-  const now = useRef({ name, says, text, onWrite, failed, clears, back, plain, named, onHeld })
-  now.current = { name, says, text, onWrite, failed, clears, back, plain, named, onHeld }
+  const now = useRef({ name, says, text, onWrite, failed, clears, back, plain, named, sentence, onHeld })
+  now.current = { name, says, text, onWrite, failed, clears, back, plain, named, sentence, onHeld }
   /** What the server said when the field last took it over. */
   const taken = useRef(says)
   const bar = useRef<(() => void) | null>(null)
@@ -117,7 +119,7 @@ export function useTypedField<E extends Box = HTMLInputElement>({ what: name, sa
     } else ref.current?.focus({ preventScroll: true })
   }, [half, hand])
 
-  const keep = useCallback(() => kept?.set(id, { text: now.current.text, began: hand.began(), inside: hand.inside(), waits: hand.waits(), wrote: hand.wrote() }), [kept, id, hand])
+  const keep = useCallback(() => kept?.set(id, { text: now.current.text, began: hand.began(), inside: hand.inside(), waits: hand.waits(), wrote: hand.wrote(), asked: hand.asked() }), [kept, id, hand])
 
   const letGo = useCallback(() => {
     endBar()
@@ -131,8 +133,8 @@ export function useTypedField<E extends Box = HTMLInputElement>({ what: name, sa
   const sent = useRef<string | null>(null)
   const refuse = useCallback(
     (typed: string) => {
-      // They type again already: those words are the field's now.
-      if (hand.typed()) return
+      // They type again already: those words are the field's now. And what the server says by now arrived: only its answer was lost.
+      if (hand.typed() || now.current.plain(typed) === now.current.says) return
       hand.refused()
       now.current = { ...now.current, text: typed }
       setText(typed)
@@ -146,9 +148,16 @@ export function useTypedField<E extends Box = HTMLInputElement>({ what: name, sa
     if (failed && sent.current !== null) refuse(sent.current)
   }, [failed, refuse])
   // It arrived: a failure that comes later is of something else. Somebody else's that comes meanwhile says nothing of it.
+  const heard = useRef(says)
   useEffect(() => {
-    if (sent.current !== null && now.current.plain(sent.current) === says) sent.current = null
-  }, [says])
+    if (heard.current !== says) hand.hears(says)
+    heard.current = says
+    if (sent.current === null || now.current.plain(sent.current) !== says) return
+    sent.current = null
+    // Refused, because only its answer was lost: it is written, so the field follows the server again. Nothing moves under the hand.
+    const { text: typed } = now.current
+    if (hand.typed() && !hand.waits() && (hand.inside() ? typed.trim() : now.current.plain(typed)) === says) letGo()
+  }, [says, hand, letGo])
 
   const end = useCallback(
     (how: 'enter' | 'leave'): boolean => {
@@ -185,13 +194,16 @@ export function useTypedField<E extends Box = HTMLInputElement>({ what: name, sa
         // What it said before is not shown again while the new words are on their way: on a slow line a person would press once more.
         taken.current = server
         sent.current = typed
-        const answer = now.current.onWrite(typed) as Promise<boolean> | undefined
-        if (answer)
+        const answer = now.current.onWrite(typed) as Promise<boolean> | false | undefined
+        const no = () => {
+          // They type again already: those words are the field's now.
+          if (!now.current.back) refuse(typed)
+          else if (!hand.typed()) letGo()
+        }
+        if (answer === false) no()
+        else if (answer)
           void answer.catch(() => false).then((ok) => {
-            if (!ok && now.current.back) {
-              // They type again already: those words are the field's now.
-              if (!hand.typed()) letGo()
-            } else if (!ok) refuse(typed)
+            if (!ok) no()
             else if (now.current.clears && !hand.typed()) shows(now.current.says)
           })
         // A page that refuses it at once, after another refusal: `failed` says the same as before.
@@ -229,8 +241,8 @@ export function useTypedField<E extends Box = HTMLInputElement>({ what: name, sa
       },
       onBlur: () => void end('leave'),
       onKeyDown: (event) => {
-        // In a box of several lines Enter is a new line; leaving it writes.
-        if (event.key === 'Enter' && event.currentTarget.tagName !== 'TEXTAREA') {
+        // In a box of several lines Enter is a new line; leaving it writes. One sentence that only takes the lines it needs: Enter writes, Shift+Enter is a new line.
+        if (event.key === 'Enter' && (event.currentTarget.tagName !== 'TEXTAREA' || (now.current.sentence && !event.shiftKey))) {
           event.preventDefault()
           if (!held(event) && end('enter')) event.currentTarget.blur()
         } else if (event.key === 'Escape') {

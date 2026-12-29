@@ -72,7 +72,7 @@ function barsBegin(page: Document, left: number, right: number, height: number):
     for (const part of [0.1, 0.3, 0.5, 0.7, 0.9])
       for (const over of LOOKS)
         for (const element of page.elementsFromPoint(left + (right - left) * part, begin - over)) {
-          if (element.closest('.nds-toasts')) continue
+          if (element.closest('.nds-toasts, [data-done]')) continue
           const { position, bottom } = view.getComputedStyle(element)
           // Sticky at the foot has a `bottom`; the first column of a table, or its head, has none.
           if (position !== 'fixed' && (position !== 'sticky' || bottom === 'auto')) continue
@@ -85,7 +85,8 @@ function barsBegin(page: Document, left: number, right: number, height: number):
   return begin
 }
 
-function look(page: Document): Seen {
+/** What stands on the page now. */
+export function seenOn(page: Document): Seen {
   const width = page.documentElement.clientWidth
   const height = page.defaultView!.innerHeight
   const panel = page.querySelector('.fw-cp')
@@ -117,7 +118,7 @@ export function keepClear(page: Document = document): () => void {
   const stand = () => {
     if (!host?.querySelector(LIVE)) return
     pulled?.()
-    const { at, off, side, start = 0 } = standOf(look(page))
+    const { at, off, side, start = 0 } = standOf(seenOn(page))
     host.dataset.stands = at
     host.style.setProperty('--fw-msg-off', `${Math.round(off)}px`)
     host.style.setProperty('--fw-msg-side', `${Math.round(side)}px`)

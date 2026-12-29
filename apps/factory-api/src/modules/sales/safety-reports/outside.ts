@@ -192,7 +192,7 @@ export async function publicPhoto(app: FastifyInstance, request: FastifyRequest,
   const closed = await systemCallerOf(request)(tenantId).withClient((db) => outsideHeld(db, report.companyId))
   if (closed) throw off(closed)
   // B-W2b-160 (FV1:02): an upload from outside waits for the virus scanner in a live environment (GATE-SPEND).
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(request, tenantId)
   const { ticket: _ticket, ...photo } = body
   return announceReportPhoto(request, tenantId, report, photo, idempotencyKey)
 }
@@ -251,7 +251,7 @@ async function ownPortalReport(app: FastifyInstance, request: FastifyRequest, re
 /** POST /portal/safety-reports/:reportId/photos */
 export async function portalPhoto(app: FastifyInstance, request: FastifyRequest, reportId: string, body: PhotoBody, idempotencyKey?: string) {
   const { tenantId, report } = await ownPortalReport(app, request, reportId)
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(request)
   return announceReportPhoto(request, tenantId, report, body, idempotencyKey)
 }
 

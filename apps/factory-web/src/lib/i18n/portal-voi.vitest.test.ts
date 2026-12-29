@@ -36,9 +36,9 @@ const notToTheReader = (namespace: string, key: string): boolean => key.startsWi
 /** A "tu" word: pronoun, possessive or second-person-singular verb. Not "sei": it is also "six" ("al massimo sei"). */
 const TU = /\b(tu|tuo|tua|tuoi|tue|ti|te|hai|puoi|vuoi|devi|stai)\b/i
 /** A "tu" imperative inside a sentence (after ". ", ": ", "; ", ", " or " e "/" o "/" poi "): the forms the portal used to say. */
-const TU_IN_SENTENCE = /(?:[.:;,]\s+|\b(?:e|o|poi|oppure)\s+)(scrivi|scrivici|chiedi|chiedici|riprova|manda|scarica|scaricala|scaricalo|stampala|applicala|prenota|controlla|controllale|salvale|aggiungilo|aspetta|tieni|leggi|vedi|accetti)\b/i
+const TU_IN_SENTENCE = /(?:[.:;,]\s+|\b(?:e|o|poi|oppure)\s+)(scrivi|scrivici|chiedi|chiedici|riprova|manda|scarica|scaricala|scaricalo|stampala|applicala|prenota|controlla|controllale|salvale|aggiungilo|aspetta|tieni|leggi|vedi|accetti|salvalo|salvala|mettilo|mettila)\b/i
 /** A sentence (it ends with a full stop) that opens with a "tu" imperative: "Scrivi prima il nome del prodotto." */
-const TU_SENTENCE = /^(Scrivi|Chiedi|Manda|Scarica|Prenota|Controlla|Controllale|Tieni|Leggi|Accetti)\b[^\n]*\.$/
+const TU_SENTENCE = /^(Salvalo|Salvala|Scrivi|Chiedi|Manda|Scarica|Prenota|Controlla|Controllale|Tieni|Leggi|Accetti)\b[^\n]*\.$/
 /** A label that says "tu" to a "voi" reader in one breath: "Torna ai vostri ordini". FR-3 (R1 IT): + "Cerca nei vostri ordini". */
 const MIXED_LABEL = /^(Torna|Invia|Annulla|Salva|Apri|Scarica|Chiedi|Scrivi|Aggiungi|Ordinalo|Cerca)\b.*\b(vostr[aeio]|voi)\b/
 /**
@@ -246,6 +246,21 @@ describe('P6 and P2: the samples\' fit, the grid\'s Status column', () => {
     expect(word('it', 'lines-grid', 'order.askStays')).toContain('nella colonna Stato.')
     expect(catalogueFor('it', 'lines-grid', 'outside')['order.refusedStays']).toContain('(nella colonna Stato)')
     for (const namespace of ['lines-grid', OUTSIDE_WORDS]) for (const [key, text] of Object.entries(CATALOGUE.it[namespace] ?? {})) expect(text, `${namespace}:${key}`).not.toMatch(/nello Stato\b/)
+  })
+})
+
+describe('the lines of an order, as a customer reads them', () => {
+  /** A phrase that speaks to one friend. One word alone on a button ("Cerca", "Scarica") is the same everywhere. */
+  const TU =
+    /\b(usa|torna|scegli|sceglilo|sceglin[eo]|scrivi|scrivilo|apri|chiudi|premi|aggiungi|carica|invia|riprova|controlla|metti|togli|(?<!si )salva|scarica|manda|chiedi|tieni|trascina|incolla|puoi|vuoi|devi|tuo|tua|tuoi|tue)\b/i
+  /** Only the office reads these. */
+  const OFFICE = /^(bar\.confirmAll|foot\.(others|office|colours|sent)|order\.newFromList|keep\.|changes\.reviewSave|notes\.how)/
+
+  it('"voi" in every phrase of the grid, its product cell and its files', () => {
+    const wrong = ['lines-grid', 'product-cell', 'files-cell'].flatMap((namespace) =>
+      Object.entries(catalogueFor('it', namespace, 'outside')).flatMap(([key, text]) => (text.trim().split(/\s+/).filter((part) => /\p{L}/u.test(part)).length > 1 && TU.test(text) && !OFFICE.test(key) ? [`${namespace}:${key} ${text}`] : [])),
+    )
+    expect(wrong).toEqual([])
   })
 })
 

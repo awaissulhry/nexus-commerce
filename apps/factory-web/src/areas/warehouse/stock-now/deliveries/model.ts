@@ -57,6 +57,8 @@ export interface CameLineDraft {
   readonly way: LeatherWay
   readonly hides: readonly HideDraft[]
   readonly sum: { readonly area: string; readonly hides: string }
+  /** A person looked at a size no hide has, and said that it is right: of these very numbers. */
+  readonly sure?: string | null
 }
 export interface CameDraft {
   readonly lines: readonly CameLineDraft[]
@@ -121,8 +123,9 @@ export const hidesCame = (draft: CameLineDraft): number => (draft.way === 'SUM' 
 
 export interface LineState {
   readonly came: string | null
-  /** Less than is still to come, beyond what is no difference. */
+  /** Less than is still to come, beyond what is no difference; `missingUom`: in this unit (hides an order counts are missing by the hide). */
   readonly missing: string | null
+  readonly missingUom: string
   /** More than was ordered, beyond what is no difference: the person says why it is kept. */
   readonly more: string | null
   /** How much is not good. */
@@ -130,19 +133,52 @@ export interface LineState {
 }
 export function stateOf(line: DueLine, draft: CameLineDraft): LineState {
   const came = cameOf(line, draft)
-  if (came === null) return { came: null, missing: null, more: null, bad: null }
+  if (came === null) return { came: null, missing: null, missingUom: line.uom, more: null, bad: null }
   const open = asDecimal(line.open)
   const all = sumDecimals([open, asDecimal(line.cameBefore)])
   const share = (pct: string | null) => multiplyDecimals(all, pct ?? '0', 100)
   const under = subtractDecimals(open, share(line.underPct))
   const over = sumDecimals([open, share(line.overPct)])
   const bad = isLeather(line) ? (draft.way === 'SUM' || draft.way === 'NONE' ? '0' : sumDecimals(draft.hides.filter((hide) => filled(hide) && hide.notGood).map((hide) => numberOf(hide.area) ?? '0'))) : (draft.notGood ? (numberOf(draft.notGood.quantity) ?? '0') : '0')
+  const notGood = compareDecimals(bad, '0') > 0 ? bad : null
+  // Hides an order counts: the last one makes it complete, whatever it measures (the server's own rule, receipts/rules expectedBaseOf).
+  if (line.countsHides && line.hides) {
+    const each = Number(line.open) / line.hides
+    const left = line.hides - hidesCame(draft)
+    const expected = Number(came) + Number(line.cameBefore) + left * each
+    const beyond = (pct: string | null): boolean => Math.abs(left) * each > (expected * Number(pct ?? '0')) / 100
+    return { came, missing: left > 0 && beyond(line.underPct) ? String(left) : null, missingUom: 'HIDE', more: left < 0 && beyond(line.overPct) ? String(-left) : null, bad: notGood }
+  }
   return {
     came,
     missing: compareDecimals(came, under) < 0 ? subtractDecimals(open, came) : null,
+    missingUom: line.uom,
     more: compareDecimals(came, over) > 0 ? subtractDecimals(came, open) : null,
-    bad: compareDecimals(bad, '0') > 0 ? bad : null,
+    bad: notGood,
   }
+}
+
+const SQUARE_FEET: Readonly<Record<string, number>> = { FT2: 1, M2: 10.7639, DM2: 0.107639 }
+/** No hide is as small or as large as this, in square feet: a lamb has more, a bull has less. */
+const HIDE_FROM = 3
+const HIDE_TO = 100
+export interface OddHide {
+  /** What one hide would measure, in the line's unit. */
+  readonly each: string
+  /** The numbers it was worked out from: a person's "that is right" is for these. */
+  readonly of: string
+}
+/** The size of a hide that no hide has (the number of hides typed as their area, a point too much): asked once. Null: none. */
+export function oddHideOf(line: DueLine, draft: CameLineDraft): OddHide | null {
+  const feet = SQUARE_FEET[line.uom]
+  if (!isLeather(line) || feet === undefined || draft.way === 'NONE') return null
+  const odd = (area: number): boolean => area > 0 && (area * feet < HIDE_FROM || area * feet > HIDE_TO)
+  if (draft.way === 'SUM') {
+    const [area, hides] = [Number(numberOf(draft.sum.area) ?? '0'), Number(numberOf(draft.sum.hides) ?? '0')]
+    return area > 0 && hides > 0 && odd(area / hides) ? { each: String(Math.round((area / hides) * 100) / 100), of: `${area}/${hides}` } : null
+  }
+  const areas = draft.hides.filter(filled).map((hide) => Number(numberOf(hide.area) ?? '0')).filter(odd)
+  return areas.length > 0 ? { each: String(areas[0]), of: areas.join('/') } : null
 }
 
 export interface Trouble {
@@ -166,7 +202,7 @@ export function troubleOf(facts: DeliveryFacts, draft: CameDraft): Trouble {
         }
       } else notGood.push({ ...said, quantity: state.bad, fault: own.notGood!.fault, word: own.notGood!.word.trim() || null })
     }
-    if (state.missing) missing.push({ ...said, quantity: state.missing })
+    if (state.missing) missing.push({ ...said, uom: state.missingUom, quantity: state.missing })
   }
   return { notGood, missing }
 }
@@ -200,6 +236,8 @@ export function cameHeld(facts: DeliveryFacts, draft: CameDraft): Phrase | null 
       const bad = numberOf(own.notGood.quantity)
       if (bad === null || compareDecimals(bad, '0') <= 0 || compareDecimals(bad, state.came) > 0) return unread(own.notGood.quantity, { key: 'came.held.bad', params: { thing } }, thing)
     }
+    const odd = oddHideOf(line, own)
+    if (odd !== null && own.sure !== odd.of) return { key: 'came.held.odd', params: { thing } }
     if (state.more && own.moreReason.trim() === '') return { key: 'came.held.more', params: { thing } }
     if (compareDecimals(state.came, '0') > 0) some = true
   }

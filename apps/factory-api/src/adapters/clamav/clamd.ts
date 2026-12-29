@@ -1,5 +1,6 @@
 import { createConnection, type Socket } from 'node:net'
-import { ScannerUnavailableError, type ScanVerdict, type VirusScanner } from '../../platform/files/scan/port'
+import { unreadForm } from '../../platform/files/scan/packed'
+import { ScannerBrokeError, ScanNotFinishedError, ScannerUnavailableError, type ScanVerdict, type VirusScanner } from '../../platform/files/scan/port'
 
 /**
  * The ClamAV adapter (PLT-245; B-W2a-42): clamd's own protocol over TCP, with no npm package (node:net only).
@@ -14,8 +15,8 @@ import { ScannerUnavailableError, type ScanVerdict, type VirusScanner } from '..
  * The scanner is platform infrastructure (a ClamAV container in the API's private network, one per environment), not a
  * tenant's integration account: it is called directly from here, like the KMS key provider, without an IntegrationCall
  * row. A connection that is refused, cannot be made in `connectTimeoutMs` or closes without an answer throws
- * ScannerUnavailableError (the file stays held); a scan that does not finish in `scanTimeoutMs` is FAILED.
- * Live use needs the Owner's spend yes (GATE-SPEND: the scanner service).
+ * ScannerUnavailableError (the file stays held); a scan that does not finish in its time throws ScanNotFinishedError. A file that goes over a limit of
+ * the scanner's own (`AlertExceedsMax`, infra/factory/server/compose.yml) is FAILED: it was not read to its end, so it is not clean.
  */
 
 export interface ClamdOptions {
@@ -32,15 +33,16 @@ export interface ClamdOptions {
 const CHUNK = 64 * 1024
 const VERSION_TTL_MS = 10 * 60_000
 const MAX_REPLY = 4096
-
-class ScanTimedOut extends Error {
-  override name = 'ScanTimedOut'
-}
+/** Never clean: a part of it was not read. */
+const TOO_MUCH_INSIDE = 'The file holds more than the scanner can read to its end.'
+/** Never clean: nobody looked into it. */
+const NOT_READ = 'The file is packed in a form that the scanner cannot read. Pack it again, or send what is in it.'
+const LOCKED = 'The packed file has a password, so the scanner cannot look into it. Send it without one.'
 
 /** One command on a fresh connection: the reply up to its NUL (or the end of the stream). */
-function exchange(options: ClamdOptions, write: (socket: Socket) => void): Promise<string> {
+function exchange(options: ClamdOptions, write: (socket: Socket) => void, patienceMs?: number): Promise<string> {
   const connectTimeoutMs = options.connectTimeoutMs ?? 5_000
-  const scanTimeoutMs = options.scanTimeoutMs ?? 30_000
+  const scanTimeoutMs = patienceMs ?? options.scanTimeoutMs ?? 30_000
   return new Promise<string>((resolve, reject) => {
     const socket = createConnection({ host: options.host, port: options.port })
     const chunks: Buffer[] = []
@@ -61,7 +63,7 @@ function exchange(options: ClamdOptions, write: (socket: Socket) => void): Promi
     socket.on('connect', () => {
       connected = true
       clearTimeout(connectTimer)
-      scanTimer = setTimeout(() => done(new ScanTimedOut(`The scanner did not finish within ${Math.max(1, Math.round(scanTimeoutMs / 1000))} s.`)), scanTimeoutMs)
+      scanTimer = setTimeout(() => done(new ScanNotFinishedError(`The scanner did not finish within ${Math.max(1, Math.round(scanTimeoutMs / 1000))} s.`)), scanTimeoutMs)
       try {
         write(socket)
       } catch (error) {
@@ -76,9 +78,10 @@ function exchange(options: ClamdOptions, write: (socket: Socket) => void): Promi
       if (end >= 0) done(null, all.subarray(0, end).toString('utf8').trim())
       else if (size > MAX_REPLY) done(new ScannerUnavailableError('The virus scanner gave an answer it should not.'))
     })
-    socket.on('end', () => done(chunks.length > 0 ? null : new ScannerUnavailableError('The virus scanner closed the connection without an answer.'), Buffer.concat(chunks).toString('utf8').replace(/\0+$/, '').trim()))
+    socket.on('end', () => done(chunks.length > 0 ? null : new ScannerBrokeError('The virus scanner closed the connection without an answer.'), Buffer.concat(chunks).toString('utf8').replace(/\0+$/, '').trim()))
     socket.on('error', (error: NodeJS.ErrnoException) => {
-      done(connected && chunks.length > 0 ? null : new ScannerUnavailableError(`The virus scanner is not reachable (${error.code ?? error.name}).`), Buffer.concat(chunks).toString('utf8').trim())
+      const said = `The virus scanner is not reachable (${error.code ?? error.name}).`
+      done(connected && chunks.length > 0 ? null : connected ? new ScannerBrokeError(said) : new ScannerUnavailableError(said), Buffer.concat(chunks).toString('utf8').trim())
     })
   })
 }
@@ -90,11 +93,19 @@ export function engineOf(reply: string): string {
   return engine.trim().slice(0, 80) || 'ClamAV'
 }
 
+/** When its list of viruses was made, from the same reply (the container's clock is UTC); null when it names none. */
+export function listOf(reply: string): Date | null {
+  const at = Date.parse(`${reply.trim().split('/')[2]?.replace(/\s+/g, ' ') ?? ''} UTC`)
+  return Number.isNaN(at) ? null : new Date(at)
+}
+
 /** What an INSTREAM reply says about the file. */
 export function verdictOf(reply: string, engine: string): ScanVerdict {
   const text = reply.trim()
   if (/^stream: OK$/i.test(text)) return { verdict: 'CLEAN', engine }
   const found = /^stream: (.+) FOUND$/i.exec(text)
+  if (found && /^Heuristics\.Limits\.Exceeded/i.test(found[1]!)) return { verdict: 'FAILED', engine, finding: TOO_MUCH_INSIDE }
+  if (found && /^Heuristics\.Encrypted\./i.test(found[1]!)) return { verdict: 'FAILED', engine, finding: LOCKED }
   if (found) return { verdict: 'INFECTED', engine, finding: found[1]!.trim().slice(0, 200) }
   if (/size limit exceeded/i.test(text)) return { verdict: 'FAILED', engine, finding: 'The file is larger than the scanner takes.' }
   return { verdict: 'FAILED', engine, finding: `The scanner could not read this file (${text.replace(/\s*ERROR$/i, '').slice(0, 160) || 'no answer'}).` }
@@ -115,29 +126,33 @@ export function instreamFrames(bytes: Uint8Array): Buffer[] {
 
 export function clamdScanner(options: ClamdOptions): VirusScanner {
   const now = options.now ?? Date.now
-  let version: { engine: string; at: number } | null = null
-  const engine = async (): Promise<string> => {
-    if (version && now() - version.at < VERSION_TTL_MS) return version.engine
+  let version: { engine: string; list: Date | null; at: number } | null = null
+  const said = async (patienceMs?: number, afresh = false): Promise<{ engine: string; list: Date | null }> => {
+    if (!afresh && version && now() - version.at < VERSION_TTL_MS) return version
     try {
-      version = { engine: engineOf(await exchange(options, (socket) => socket.write('zVERSION\0'))), at: now() }
+      const reply = await exchange(options, (socket) => socket.write('zVERSION\0'), patienceMs)
+      version = { engine: engineOf(reply), list: listOf(reply), at: now() }
     } catch (error) {
-      throw error instanceof ScannerUnavailableError ? error : new ScannerUnavailableError('The virus scanner did not say its version.')
+      // It has no file yet, so no file is why.
+      throw error instanceof ScannerUnavailableError && !(error instanceof ScannerBrokeError) ? error : new ScannerUnavailableError('The virus scanner did not say its version.')
     }
-    return version.engine
+    return version
   }
   return {
     kind: 'clamav',
-    async scan(bytes) {
-      const name = await engine()
-      try {
-        const reply = await exchange(options, (socket) => {
+    // Asked afresh each time: the doors for files from outside wait for a new list (platform/files/scan/watch.ts).
+    listMadeAt: async (patienceMs) => (await said(patienceMs, true)).list,
+    async scan(bytes, patienceMs) {
+      const { engine: name } = await said(patienceMs)
+      if (unreadForm(bytes)) return { verdict: 'FAILED', engine: name, finding: NOT_READ }
+      const reply = await exchange(
+        options,
+        (socket) => {
           for (const frame of instreamFrames(bytes)) socket.write(frame)
-        })
-        return verdictOf(reply, name)
-      } catch (error) {
-        if (error instanceof ScanTimedOut) return { verdict: 'FAILED', engine: name, finding: error.message }
-        throw error
-      }
+        },
+        patienceMs,
+      )
+      return verdictOf(reply, name)
     },
   }
 }

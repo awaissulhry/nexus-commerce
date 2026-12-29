@@ -482,6 +482,9 @@ const oneLocation = z.object({ location: locationSchema })
 /** The location trees (tree order: depth first, children by code) of the sites the person may see. */
 export const listLocations = (api: ApiClient, query: { siteId?: string | null; includeArchived?: boolean }, signal?: AbortSignal) =>
   api.get('/inventory/locations', { query: clean({ siteId: query.siteId, includeArchived: query.includeArchived ? 'true' : undefined }), schema: z.object({ sites: z.array(siteLocationsSchema) }), signal })
+/** The usual places the site lacks, in one press: goods in, on hold, a store, finished goods. */
+export const startPlaces = (api: ApiClient, siteId: string, idempotencyKey: string) =>
+  api.post('/inventory/locations/usual', { body: { siteId }, schema: z.object({ made: z.array(z.object({ id: z.string(), code: z.string(), name: z.string() })) }), idempotencyKey })
 export const createLocation = (api: ApiClient, body: { siteId: string; parentId: string | null; code: string; name: string; kind: LocationKind }) =>
   api.post('/inventory/locations', { body, schema: oneLocation })
 export const updateLocation = (api: ApiClient, id: string, body: { version: number; name?: string; kind?: LocationKind }) =>

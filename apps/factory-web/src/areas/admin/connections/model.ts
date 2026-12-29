@@ -65,6 +65,12 @@ export const MODE_TONE: Readonly<Record<ModeShown, 'success' | 'warning' | 'info
 /** A service's name (`conn.provider.<provider>.name`); the own server's files folder is not Cloudflare R2 (gh-b-6). */
 export const serviceNameKey = (account: Pick<IntegrationAccount, 'provider' | 'serverFolder'>): string => (account.serverFolder ? 'conn.serverFolder.name' : `conn.provider.${account.provider}.name`)
 
+/** The name the installer gives the files account of a new factory (factory-api platform/admin/first-company), in English: nobody typed it. */
+export const INSTALLED_FILES_LABEL = "Files (this server's own folder)"
+/** An account's own name as the page says it: a name somebody typed as it is, the installer's in the reader's language. */
+export const labelShown = (account: Pick<IntegrationAccount, 'label' | 'serverFolder'>, t: (key: string) => string): string =>
+  account.serverFolder && account.label === INSTALLED_FILES_LABEL ? t('conn.serverFolder.label') : account.label
+
 export function tileMatch(tile: ConnectionTile, account: IntegrationAccount): boolean {
   const state = accountState(account)
   if (tile === 'working') return state.key === 'working'
@@ -113,12 +119,12 @@ export function serviceRows(accounts: readonly IntegrationAccount[], companies: 
 }
 
 /** "Where your data lives": per account, its service and the region its settings name (never a guessed one). */
-export function residencyRows(accounts: readonly IntegrationAccount[]): Array<{ id: string; provider: IntegrationProvider; name: string; label: string; region: string | null; mode: ModeShown }> {
+export function residencyRows(accounts: readonly IntegrationAccount[]): Array<{ id: string; provider: IntegrationProvider; name: string; label: string; serverFolder: IntegrationAccount['serverFolder']; region: string | null; mode: ModeShown }> {
   return accounts
     .filter((account) => account.status !== 'DISABLED')
     .map((account) => {
       const region = account.settings.region
-      return { id: account.id, provider: account.provider, name: serviceNameKey(account), label: account.label, region: typeof region === 'string' && region.trim() !== '' ? region : null, mode: modeShown(account) }
+      return { id: account.id, provider: account.provider, name: serviceNameKey(account), label: account.label, serverFolder: account.serverFolder, region: typeof region === 'string' && region.trim() !== '' ? region : null, mode: modeShown(account) }
     })
     .sort((a, b) => PROVIDER_ORDER.indexOf(a.provider) - PROVIDER_ORDER.indexOf(b.provider) || a.label.localeCompare(b.label))
 }

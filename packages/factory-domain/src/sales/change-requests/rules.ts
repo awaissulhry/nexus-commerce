@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import type { AmendLineInput } from '../amendments/amendments'
 import { LINE_CHANGE_STATUSES, type SalesOrderStatus } from '../orders/orders'
@@ -170,10 +170,10 @@ export function cutoffProblems(input: { readonly cancelStatus: unknown; readonly
     ['cancelCutoffStatus', input.cancelStatus],
     ['changeCutoffStatus', input.changeStatus],
   ] as const) {
-    if (value !== null && !isCutoffStatus(value)) issues.push({ path: `body/${field}`, message: `A status of ${CUTOFF_STATUSES.join(', ')}, or none.` })
+    if (value !== null && !isCutoffStatus(value)) issues.push({ path: `body/${field}`, ...inWords(`A status of ${CUTOFF_STATUSES.join(', ')}, or none.`, `Uno di questi stati: ${CUTOFF_STATUSES.join(', ')}. Oppure nessuno.`) })
   }
   const days = input.cancelDays
-  if (days !== null && (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > MAX_CUTOFF_DAYS)) issues.push({ path: 'body/cancelCutoffDays', message: `Whole days from 1 to ${MAX_CUTOFF_DAYS}, or none.` })
+  if (days !== null && (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > MAX_CUTOFF_DAYS)) issues.push({ path: 'body/cancelCutoffDays', ...inWords(`Whole days from 1 to ${MAX_CUTOFF_DAYS}, or none.`, `Giorni interi, da 1 a ${MAX_CUTOFF_DAYS}, oppure nessuno.`) })
   return issues
 }
 
@@ -436,7 +436,7 @@ export const askedChange = (ask: ChangeAsk, facts: Pick<ChangeFacts, 'order' | '
   facts.waiting ? mergedChange(facts.waiting, ask, { order: facts.order, requestedDate: facts.requestedDate, lines: facts.lineFields ?? new Map() }) : ask
 
 const noteProblem = (note: string | null | undefined): Issue | null =>
-  typeof note === 'string' && note.trim().length > MAX_NOTE ? { path: 'body/note', message: `At most ${MAX_NOTE} characters.` } : null
+  typeof note === 'string' && note.trim().length > MAX_NOTE ? { path: 'body/note', ...inWords(`At most ${MAX_NOTE} characters.`, `Al massimo ${MAX_NOTE} caratteri.`) } : null
 
 /** The problems of a change asked, in words, by path; a cut-off's refusal names its code (body/…/<CODE>). */
 export function changeProblems(ask: ChangeAsk, facts: ChangeFacts): Issue[] {
@@ -456,7 +456,7 @@ export function changeProblems(ask: ChangeAsk, facts: ChangeFacts): Issue[] {
     const at = `body/cells/${index}`
     const line = lines.get(cell.lineId)
     if (!line) {
-      issues.push({ path: `${at}/lineId`, message: 'Not a line of this order.' })
+      issues.push({ path: `${at}/lineId`, ...inWords('Not a line of this order.', 'Questa riga non è di questo ordine.') })
       return
     }
     const found = lineVerdict('CHANGE', line, facts.order, facts.cutoffs, facts.today)
@@ -465,19 +465,19 @@ export function changeProblems(ask: ChangeAsk, facts: ChangeFacts): Issue[] {
       return
     }
     const key = `${cell.lineId}|${cell.size}`
-    if (seen.has(key)) issues.push({ path: `${at}/size`, message: `Size ${sizeShown(cell.size)} of line ${line.seq} is asked twice.` })
+    if (seen.has(key)) issues.push({ path: `${at}/size`, ...inWords(`Size ${sizeShown(cell.size)} of line ${line.seq} is asked twice.`, `La taglia ${sizeShown(cell.size)} della riga ${line.seq} è chiesta due volte.`) })
     seen.add(key)
     const before = line.sizes.find((entry) => entry.size === cell.size)?.quantity ?? 0
     // B-PR-27a: a line asked in another colourway takes the sizes made in that colourway (checked with the colourway below).
     const colourSizes = colourOf.has(line.id) ? facts.colourways?.get(line.id)?.get(colourOf.get(line.id) ?? '') : undefined
     if (!line.sizes.some((entry) => entry.size === cell.size) && !(facts.offered.get(line.id)?.has(cell.size) ?? false) && !(colourSizes?.has(cell.size) ?? false)) {
-      issues.push({ path: `${at}/size`, message: `Size ${sizeShown(cell.size)} is not made for line ${line.seq}.` })
+      issues.push({ path: `${at}/size`, ...inWords(`Size ${sizeShown(cell.size)} is not made for line ${line.seq}.`, `La taglia ${sizeShown(cell.size)} non si fa per la riga ${line.seq}.`) })
     } else if (!Number.isInteger(cell.quantity) || cell.quantity < 0 || cell.quantity > MAX_SIZE_QUANTITY) {
-      issues.push({ path: `${at}/quantity`, message: `Whole pieces from 0 to ${MAX_SIZE_QUANTITY}.` })
+      issues.push({ path: `${at}/quantity`, ...inWords(`Whole pieces from 0 to ${MAX_SIZE_QUANTITY}.`, `Pezzi interi, da 0 a ${MAX_SIZE_QUANTITY}.`) })
     } else if (cell.size === TO_MEASURE_SIZE && cell.quantity > Math.max(1, before)) {
       issues.push({ path: `${at}/quantity`, message: ONE_PERSON_WORDS.en })
     } else if (cell.quantity === before && !waiting?.cells.some((entry) => entry.lineId === cell.lineId && entry.size === cell.size) /* s2-lines-tabs: asked back */) {
-      issues.push({ path: `${at}/quantity`, message: `Size ${sizeShown(cell.size)} of line ${line.seq} already has ${before} piece(s).` })
+      issues.push({ path: `${at}/quantity`, ...inWords(`Size ${sizeShown(cell.size)} of line ${line.seq} already has ${before} piece(s).`, `La taglia ${sizeShown(cell.size)} della riga ${line.seq} ha già ${before} pezzi.`) })
     }
   })
   issues.push(...colourProblems(ask, all, facts, lines))
@@ -493,19 +493,19 @@ export function changeProblems(ask: ChangeAsk, facts: ChangeFacts): Issue[] {
     after.set(line.id, after.get(line.id)! - before + cell.quantity)
   }
   for (const line of facts.order.lines) {
-    if (ask.cells.some((cell) => cell.lineId === line.id) && after.get(line.id) === 0) issues.push({ path: 'body/cells', message: `Every piece of line ${line.seq} is asked away: ask to cancel that line instead.` })
+    if (ask.cells.some((cell) => cell.lineId === line.id) && after.get(line.id) === 0) issues.push({ path: 'body/cells', ...inWords(`Every piece of line ${line.seq} is asked away: ask to cancel that line instead.`, `Così nella riga ${line.seq} non resta nessun pezzo: chiedete di annullare la riga.`) })
   }
   const date = ask.requestedDate ?? null
   if (date !== null) {
-    if (date < facts.today) issues.push({ path: 'body/requestedDate', message: 'A date from today on.' })
-    else if (date === facts.requestedDate && !waiting?.requestedDate /* s2-lines-tabs: asked back */) issues.push({ path: 'body/requestedDate', message: 'The order already asks for this date.' })
+    if (date < facts.today) issues.push({ path: 'body/requestedDate', ...inWords('A date from today on.', 'Una data da oggi in poi.') })
+    else if (date === facts.requestedDate && !waiting?.requestedDate /* s2-lines-tabs: asked back */) issues.push({ path: 'body/requestedDate', ...inWords('The order already asks for this date.', 'L’ordine chiede già questa data.') })
   }
-  if ((ask.shipToTyped ?? null) !== null && (ask.shipToAddressId ?? null) !== null) issues.push({ path: 'body/shipTo', message: 'Pick an address or type one, not both.' })
-  if (facts.addressOk === false) issues.push({ path: 'body/shipToAddressId', message: 'One of your delivery addresses, still in use.' })
+  if ((ask.shipToTyped ?? null) !== null && (ask.shipToAddressId ?? null) !== null) issues.push({ path: 'body/shipTo', ...inWords('Pick an address or type one, not both.', 'Scegliete un indirizzo oppure scrivetene uno: non tutti e due.') })
+  if (facts.addressOk === false) issues.push({ path: 'body/shipToAddressId', ...inWords('One of your delivery addresses, still in use.', 'Scegliete uno dei vostri indirizzi di consegna in uso.') })
   const note = noteProblem(ask.note) ?? joinedNoteProblem(all.note)
   if (note) issues.push(note)
-  if (isEmptyChange(ask)) issues.push({ path: 'body', message: 'Say what should change: sizes, a colour, a note, the material, the date or the delivery address.' })
-  else if (waiting && issues.length === 0 && isEmptyChange(all)) issues.push({ path: 'body/NOTHING_LEFT', message: 'Nothing would be left of your request that waits: withdraw it instead.' })
+  if (isEmptyChange(ask)) issues.push({ path: 'body', ...inWords('Say what should change: sizes, a colour, a note, the material, the date or the delivery address.', 'Scrivete che cosa cambia: le taglie, un colore, una nota, il materiale, la data o l’indirizzo di consegna.') })
+  else if (waiting && issues.length === 0 && isEmptyChange(all)) issues.push({ path: 'body/NOTHING_LEFT', ...inWords('Nothing would be left of your request that waits: withdraw it instead.', 'Della vostra richiesta che aspetta non resterebbe niente: ritiratela.') })
   return issues
 }
 
@@ -562,7 +562,7 @@ function colourProblems(ask: ChangeAsk, all: ChangeAsk, facts: ChangeFacts, line
     const at = `body/colourways/${index}`
     const line = lines.get(entry.lineId)
     if (!line) {
-      issues.push({ path: `${at}/lineId`, message: 'Not a line of this order.' })
+      issues.push({ path: `${at}/lineId`, ...inWords('Not a line of this order.', 'Questa riga non è di questo ordine.') })
       return
     }
     const found = lineVerdict('CHANGE', line, facts.order, facts.cutoffs, facts.today)
@@ -570,25 +570,25 @@ function colourProblems(ask: ChangeAsk, all: ChangeAsk, facts: ChangeFacts, line
       issues.push(refusalOf(at, found))
       return
     }
-    if (seen.has(entry.lineId)) issues.push({ path: `${at}/lineId`, message: `Line ${line.seq} is asked in another colourway twice.` })
+    if (seen.has(entry.lineId)) issues.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is asked in another colourway twice.`, `Per la riga ${line.seq} è chiesto un altro colore due volte.`) })
     seen.add(entry.lineId)
     if (line.kind !== 'SIZE_GRID') {
-      issues.push({ path: `${at}/lineId`, message: `Line ${line.seq} is made to measure: its colour is changed with us in the order's thread.` })
+      issues.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is made to measure: its colour is changed with us in the order's thread.`, `La riga ${line.seq} è su misura: per cambiare il colore scriveteci nella chat dell’ordine.`) })
       return
     }
     // s2-lines-tabs: its own colour again, while the change that waits asks another.
     if (entry.colourwayId === null) {
-      if (!facts.waiting?.colourways?.some((other) => other.lineId === line.id)) issues.push({ path: `${at}/colourwayId`, message: `Line ${line.seq} keeps its colour already.` })
+      if (!facts.waiting?.colourways?.some((other) => other.lineId === line.id)) issues.push({ path: `${at}/colourwayId`, ...inWords(`Line ${line.seq} keeps its colour already.`, `La riga ${line.seq} ha già questo colore.`) })
       return
     }
     const made = facts.colourways?.get(line.id)?.get(entry.colourwayId)
     if (!made) {
-      issues.push({ path: `${at}/colourwayId`, message: `Not another colourway of line ${line.seq}'s style.` })
+      issues.push({ path: `${at}/colourwayId`, ...inWords(`Not another colourway of line ${line.seq}'s style.`, `Il modello della riga ${line.seq} non ha questo colore.`) })
       return
     }
     const missing = sizesAfter(line, all.cells).filter((size) => size.quantity > 0 && !made.has(size.size)).map((size) => size.size)
-    if (missing.length > 0) issues.push({ path: `${at}/colourwayId`, message: `Line ${line.seq}: ${missing.length === 1 ? `size ${sizeShown(missing[0])} is` : `sizes ${sizeShown(missing.join(', '))} are`} not made in this colourway.` })
-    if (sizesAfter(line, all.cells).every((size) => size.quantity === 0)) issues.push({ path: `${at}/lineId`, message: `Every piece of line ${line.seq} is asked away: ask to cancel that line instead.` })
+    if (missing.length > 0) issues.push({ path: `${at}/colourwayId`, ...inWords(`Line ${line.seq}: ${missing.length === 1 ? `size ${sizeShown(missing[0])} is` : `sizes ${sizeShown(missing.join(', '))} are`} not made in this colourway.`, `Riga ${line.seq}: ${missing.length === 1 ? `la taglia ${sizeShown(missing[0])} non si fa` : `le taglie ${sizeShown(missing.join(', '))} non si fanno`} in questo colore.`) })
+    if (sizesAfter(line, all.cells).every((size) => size.quantity === 0)) issues.push({ path: `${at}/lineId`, ...inWords(`Every piece of line ${line.seq} is asked away: ask to cancel that line instead.`, `Così nella riga ${line.seq} non resta nessun pezzo: chiedete di annullare la riga.`) })
   })
   return issues
 }
@@ -652,8 +652,8 @@ export const isWholeCancel = (ask: Pick<CancelAsk, 'lineIds'>, order: Pick<RuleO
 export function cancelProblems(ask: CancelAsk, facts: CancelFacts): Issue[] {
   const issues: Issue[] = []
   const reason = facts.reasons.get(ask.reasonCode)
-  if (!reason) issues.push({ path: 'body/reasonCode', message: 'Pick one of the reasons offered.' })
-  else if (reason.needsNote && (typeof ask.note !== 'string' || ask.note.trim() === '')) issues.push({ path: 'body/note', message: 'Say why in a few words.' })
+  if (!reason) issues.push({ path: 'body/reasonCode', ...inWords('Pick one of the reasons offered.', 'Scegliete uno dei motivi dell’elenco.') })
+  else if (reason.needsNote && (typeof ask.note !== 'string' || ask.note.trim() === '')) issues.push({ path: 'body/note', ...inWords('Say why in a few words.', 'Scrivete perché, in poche parole.') })
   const note = noteProblem(ask.note)
   if (note) issues.push(note)
   if (isWholeCancel(ask, facts.order)) {
@@ -667,10 +667,10 @@ export function cancelProblems(ask: CancelAsk, facts: CancelFacts): Issue[] {
     const at = `body/lineIds/${index}`
     const line = lines.get(lineId)
     if (!line) {
-      issues.push({ path: at, message: 'Not a line of this order.' })
+      issues.push({ path: at, ...inWords('Not a line of this order.', 'Questa riga non è di questo ordine.') })
       return
     }
-    if (seen.has(lineId)) issues.push({ path: at, message: `Line ${line.seq} is asked twice.` })
+    if (seen.has(lineId)) issues.push({ path: at, ...inWords(`Line ${line.seq} is asked twice.`, `La riga ${line.seq} è chiesta due volte.`) })
     seen.add(lineId)
     const found = lineVerdict('CANCEL', line, facts.order, facts.cutoffs, facts.today)
     if (!found.possible) issues.push(refusalOf(at, found))
@@ -690,8 +690,8 @@ export function cancelCellsOf(ask: CancelAsk, order: RuleOrder): AskedCell[] {
 /** The office's words to the customer: required to refuse, optional to accept. */
 export function answerProblems(answer: 'ACCEPTED' | 'REFUSED', words: string | null | undefined): Issue[] {
   const text = typeof words === 'string' ? words.trim() : ''
-  if (answer === 'REFUSED' && text === '') return [{ path: 'body/answer', message: 'Say why the request is not accepted: the customer reads it.' }]
-  if (text.length > MAX_ANSWER) return [{ path: 'body/answer', message: `At most ${MAX_ANSWER} characters.` }]
+  if (answer === 'REFUSED' && text === '') return [{ path: 'body/answer', ...inWords('Say why the request is not accepted: the customer reads it.', 'Scrivi perché la richiesta non è accettata: il cliente lo legge.') }]
+  if (text.length > MAX_ANSWER) return [{ path: 'body/answer', ...inWords(`At most ${MAX_ANSWER} characters.`, `Al massimo ${MAX_ANSWER} caratteri.`) }]
   return []
 }
 
@@ -1031,20 +1031,20 @@ export function productionAskProblems(ask: ProductionAsk, facts: ProductionAskFa
   const issues: Issue[] = []
   // What the kind does not name (the database refuses each too).
   const date = ask.requestedDate ?? null
-  if (!rule.date && date !== null) issues.push({ path: 'body/requestedDate', message: 'A pause, a resume or a sample round asks no date.' })
-  if (rule.reasonCode === 'NONE' && filled(ask.reasonCode)) issues.push({ path: 'body/reasonCode', message: 'This ask takes no reason code: say it in your words.' })
-  if (rule.lines !== 'SOME' && (ask.cells?.length ?? 0) > 0) issues.push({ path: 'body/cells', message: 'This ask is for the whole order: name no sizes.' })
-  if (rule.lines !== 'ONE' && filled(ask.lineId)) issues.push({ path: 'body/lineId', message: 'This ask is for the whole order: name no line.' })
-  if (!rule.sampleKind && filled(ask.sampleKind)) issues.push({ path: 'body/sampleKind', message: 'Only a sample round names the kind of sample.' })
+  if (!rule.date && date !== null) issues.push({ path: 'body/requestedDate', ...inWords('A pause, a resume or a sample round asks no date.', 'Per una pausa, una ripresa o un campione non si chiede una data.') })
+  if (rule.reasonCode === 'NONE' && filled(ask.reasonCode)) issues.push({ path: 'body/reasonCode', ...inWords('This ask takes no reason code: say it in your words.', 'Qui non c’è un elenco di motivi: scrivetelo con parole vostre.') })
+  if (rule.lines !== 'SOME' && (ask.cells?.length ?? 0) > 0) issues.push({ path: 'body/cells', ...inWords('This ask is for the whole order: name no sizes.', 'Questa richiesta vale per tutto l’ordine: non scegliete taglie.') })
+  if (rule.lines !== 'ONE' && filled(ask.lineId)) issues.push({ path: 'body/lineId', ...inWords('This ask is for the whole order: name no line.', 'Questa richiesta vale per tutto l’ordine: non scegliete una riga.') })
+  if (!rule.sampleKind && filled(ask.sampleKind)) issues.push({ path: 'body/sampleKind', ...inWords('Only a sample round names the kind of sample.', 'Il tipo di campione si sceglie solo quando chiedete un campione.') })
   const note = noteProblem(ask.note)
   if (note) issues.push(note)
-  if (rule.date && date !== null && date < facts.today) issues.push({ path: 'body/requestedDate', message: 'A date from today on.' })
+  if (rule.date && date !== null && date < facts.today) issues.push({ path: 'body/requestedDate', ...inWords('A date from today on.', 'Una data da oggi in poi.') })
   const lines = new Map(facts.order.lines.map((line) => [line.id, line]))
   switch (ask.kind) {
     case 'RUSH': {
       const promise = facts.order.promiseDate
       if (date !== null && promise !== null && date >= promise && date >= facts.today) {
-        issues.push({ path: 'body/requestedDate', message: `The order is promised for ${dayWords(promise, 'en')} already: the date you need it by is earlier than that.` })
+        issues.push({ path: 'body/requestedDate', ...inWords(`The order is promised for ${dayWords(promise, 'en')} already: the date you need it by is earlier than that.`, `L’ordine è già promesso per il ${dayWords(promise, 'it')}: la data che vi serve è prima di questa.`) })
       }
       if (date === null && facts.urgency?.urgency === 'URGENT') {
         issues.push(askRefusalOf('body', askVerdict_('ALREADY_URGENT', { it: "L'ordine è già urgente: indicate la data entro cui vi serve per chiedere di più", en: 'The order is urgent already: give the date you need it by to ask for more' })))
@@ -1055,10 +1055,10 @@ export function productionAskProblems(ask: ProductionAsk, facts: ProductionAskFa
       const code = filled(ask.reasonCode) ? ask.reasonCode!.trim() : null
       if (code !== null) {
         const reason = facts.holdReasons?.get(code)
-        if (!reason) issues.push({ path: 'body/reasonCode', message: 'Pick one of the reasons offered.' })
-        else if (reason.needsNote && !filled(ask.note)) issues.push({ path: 'body/note', message: 'Say why in a few words.' })
+        if (!reason) issues.push({ path: 'body/reasonCode', ...inWords('Pick one of the reasons offered.', 'Scegliete uno dei motivi dell’elenco.') })
+        else if (reason.needsNote && !filled(ask.note)) issues.push({ path: 'body/note', ...inWords('Say why in a few words.', 'Scrivete perché, in poche parole.') })
       } else if (!filled(ask.note)) {
-        issues.push({ path: 'body/note', message: 'Say why you want to pause, in a few words.' })
+        issues.push({ path: 'body/note', ...inWords('Say why you want to pause, in a few words.', 'Scrivete perché volete una pausa, in poche parole.') })
       }
       break
     }
@@ -1067,7 +1067,7 @@ export function productionAskProblems(ask: ProductionAsk, facts: ProductionAskFa
     case 'SPLIT_SHIPMENT': {
       const cells = ask.cells ?? []
       if (cells.length === 0) {
-        issues.push({ path: 'body/cells', message: 'Name what should ship first: the pieces of each size.' })
+        issues.push({ path: 'body/cells', ...inWords('Name what should ship first: the pieces of each size.', 'Scrivete che cosa parte prima: i pezzi di ogni taglia.') })
         break
       }
       const seen = new Set<string>()
@@ -1075,7 +1075,7 @@ export function productionAskProblems(ask: ProductionAsk, facts: ProductionAskFa
         const at = `body/cells/${index}`
         const line = lines.get(cell.lineId)
         if (!line) {
-          issues.push({ path: `${at}/lineId`, message: 'Not a line of this order.' })
+          issues.push({ path: `${at}/lineId`, ...inWords('Not a line of this order.', 'Questa riga non è di questo ordine.') })
           return
         }
         const found = askLineVerdict('SPLIT_SHIPMENT', line, facts)
@@ -1084,27 +1084,27 @@ export function productionAskProblems(ask: ProductionAsk, facts: ProductionAskFa
           return
         }
         const key = `${cell.lineId}|${cell.size}`
-        if (seen.has(key)) issues.push({ path: `${at}/size`, message: `Size ${sizeShown(cell.size)} of line ${line.seq} is named twice.` })
+        if (seen.has(key)) issues.push({ path: `${at}/size`, ...inWords(`Size ${sizeShown(cell.size)} of line ${line.seq} is named twice.`, `La taglia ${sizeShown(cell.size)} della riga ${line.seq} c’è due volte.`) })
         seen.add(key)
         const pieces = line.sizes.find((entry) => entry.size === cell.size)?.quantity ?? 0
-        if (pieces <= 0) issues.push({ path: `${at}/size`, message: `Size ${sizeShown(cell.size)} is not on line ${line.seq}.` })
-        else if (!Number.isInteger(cell.quantity) || cell.quantity < 1 || cell.quantity > pieces) issues.push({ path: `${at}/quantity`, message: `From 1 to ${pieces} piece(s).` })
+        if (pieces <= 0) issues.push({ path: `${at}/size`, ...inWords(`Size ${sizeShown(cell.size)} is not on line ${line.seq}.`, `La taglia ${sizeShown(cell.size)} non è nella riga ${line.seq}.`) })
+        else if (!Number.isInteger(cell.quantity) || cell.quantity < 1 || cell.quantity > pieces) issues.push({ path: `${at}/quantity`, ...inWords(`From 1 to ${pieces} piece(s).`, `Da 1 a ${pieces} pezzi.`) })
       })
       if (issues.length > 0) break
       // Every piece of every open line first is the whole order: it ships as one already.
       const asked = new Map(cells.map((cell) => [`${cell.lineId}|${cell.size}`, cell.quantity]))
       const open = facts.order.lines.filter((line) => !line.closedShort)
       if (open.every((line) => line.sizes.every((size) => size.quantity <= 0 || asked.get(`${line.id}|${size.size}`) === size.quantity))) {
-        issues.push({ path: 'body/cells', message: 'That is the whole order: it ships as one already. Name only what should ship first.' })
+        issues.push({ path: 'body/cells', ...inWords('That is the whole order: it ships as one already. Name only what should ship first.', 'Questo è tutto l’ordine: parte già insieme. Scegliete solo ciò che parte prima.') })
       }
       break
     }
     case 'SAMPLE_ROUND': {
       const kind = isAskSampleKind(ask.sampleKind) ? ask.sampleKind : null
-      if (kind === null) issues.push({ path: 'body/sampleKind', message: 'Pick the kind of sample: pre-production, size set, top of production or your brand sample.' })
+      if (kind === null) issues.push({ path: 'body/sampleKind', ...inWords('Pick the kind of sample: pre-production, size set, top of production or your brand sample.', 'Scegliete il tipo di campione: di preproduzione, serie taglie, primi capi di produzione o del vostro marchio.') })
       const line = filled(ask.lineId) ? lines.get(ask.lineId!) : undefined
       if (!line) {
-        issues.push({ path: 'body/lineId', message: 'Pick the line of this order the sample is of.' })
+        issues.push({ path: 'body/lineId', ...inWords('Pick the line of this order the sample is of.', 'Scegliete la riga dell’ordine per cui serve il campione.') })
         break
       }
       const found = askLineVerdict('SAMPLE_ROUND', line, facts, kind)
@@ -1216,10 +1216,10 @@ export function designProblems(ask: DesignAsk, facts: DesignFacts): Issue[] {
   if (!whole.possible) return [askRefusalOf('body', whole)]
   const issues: Issue[] = []
   const words = typeof ask.note === 'string' ? ask.note.trim() : ''
-  if (words === '') issues.push({ path: 'body/note', message: 'Say in your words what should change in the design.' })
-  else if (words.length > MAX_DESIGN_WORDS) issues.push({ path: 'body/note', message: `At most ${MAX_DESIGN_WORDS} characters.` })
+  if (words === '') issues.push({ path: 'body/note', ...inWords('Say in your words what should change in the design.', 'Scrivete con parole vostre che cosa cambia nel disegno.') })
+  else if (words.length > MAX_DESIGN_WORDS) issues.push({ path: 'body/note', ...inWords(`At most ${MAX_DESIGN_WORDS} characters.`, `Al massimo ${MAX_DESIGN_WORDS} caratteri.`) })
   const lineIds = ask.lineIds ?? []
-  if (lineIds.length === 0) issues.push({ path: 'body/lineIds', message: 'Pick at least one line the change is for.' })
+  if (lineIds.length === 0) issues.push({ path: 'body/lineIds', ...inWords('Pick at least one line the change is for.', 'Scegliete almeno una riga per questa modifica.') })
   const lines = new Map(facts.order.lines.map((line) => [line.id, line]))
   const seen = new Set<string>()
   lineIds.forEach((lineId, index) => {
@@ -1227,17 +1227,17 @@ export function designProblems(ask: DesignAsk, facts: DesignFacts): Issue[] {
     const line = lines.get(lineId)
     // A line of another order reads as one that is not there (neutral words: never that another order exists).
     if (!line) {
-      issues.push({ path: at, message: 'Not a line of this order.' })
+      issues.push({ path: at, ...inWords('Not a line of this order.', 'Questa riga non è di questo ordine.') })
       return
     }
-    if (!DESIGN_LINE_KINDS.includes(line.kind)) issues.push({ path: at, message: `Line ${line.seq} takes no design change.` })
+    if (!DESIGN_LINE_KINDS.includes(line.kind)) issues.push({ path: at, ...inWords(`Line ${line.seq} takes no design change.`, `Nella riga ${line.seq} il disegno non si può cambiare.`) })
     else if (line.closedShort) issues.push(askRefusalOf(at, askVerdict_('CLOSED_SHORT', { it: 'Non possibile: questa riga è chiusa', en: 'Not possible: this line is closed' })))
-    if (seen.has(lineId)) issues.push({ path: at, message: `Line ${line.seq} is named twice.` })
+    if (seen.has(lineId)) issues.push({ path: at, ...inWords(`Line ${line.seq} is named twice.`, `La riga ${line.seq} c’è due volte.`) })
     seen.add(lineId)
   })
   const fileIds = ask.fileIds ?? []
-  if (fileIds.length > MAX_DESIGN_FILES) issues.push({ path: 'body/fileIds', message: `At most ${MAX_DESIGN_FILES} files.` })
-  else if (new Set(fileIds).size !== fileIds.length) issues.push({ path: 'body/fileIds', message: 'A file is named twice.' })
+  if (fileIds.length > MAX_DESIGN_FILES) issues.push({ path: 'body/fileIds', ...inWords(`At most ${MAX_DESIGN_FILES} files.`, `Al massimo ${MAX_DESIGN_FILES} file.`) })
+  else if (new Set(fileIds).size !== fileIds.length) issues.push({ path: 'body/fileIds', ...inWords('A file is named twice.', 'Lo stesso file c’è due volte.') })
   return issues
 }
 
@@ -1312,5 +1312,5 @@ export function changeAcceptWays(cells: readonly (AskedCell & { readonly colourw
 /** The office's way of accepting a change, refused in words when the change's lines do not allow it. */
 export function acceptWayProblems(way: ChangeAcceptWay, options: Pick<ChangeAcceptOptions, 'ways'>): Issue[] {
   if (options.ways.includes(way)) return []
-  return [{ path: 'body/way', message: options.ways.includes('AMEND') ? 'This change touches no line in production: it is accepted as an amendment.' : 'After release, a size or quantity change is accepted only as cancel-and-remake or close short.' }]
+  return [{ path: 'body/way', ...inWords(options.ways.includes('AMEND') ? 'This change touches no line in production: it is accepted as an amendment.' : 'After release, a size or quantity change is accepted only as cancel-and-remake or close short.', options.ways.includes('AMEND') ? 'Questa modifica non tocca righe in produzione: si accetta come modifica dell’ordine.' : 'Dopo il rilascio, taglie e quantità si cambiano solo così: annullare e rifare, oppure chiudere prima della fine.') }]
 }

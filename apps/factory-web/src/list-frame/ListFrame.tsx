@@ -36,6 +36,7 @@ import { ACTIVE_KEYS, ACTIVE_ROW_CLASS, focusReported, isNewTabKey } from './mod
 import { ListToolsBar, type ExportAbout, type ListBuiltInViews, type WithheldColumn } from './tools/ListToolsBar'
 import { useListTools } from './tools/useListTools'
 import { BulkEditButton, BulkEditFlow, ExportSelected } from './w2b/bulk'
+import { useTheirsInGrid, type EditRequest } from './theirs'
 import { useInlineEdit } from './w2b/edit'
 import { usePlainCellKeys } from './w2b/cell-keys' // B-TH-245 (cp-fx13)
 import { BoardMode, CalendarMode, ModeSwitch } from './w2b/modes'
@@ -424,7 +425,9 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   // ── end B-TH-245 ──
   // B-W2b-13: inline edit (the cells save through the list's bulk target), the modes, the bulk edit.
   const inline = useInlineEdit<T>({ edit: editWithCustom ?? undefined, transport: listTools.transport, listKey: listTools.listKey, rowId, api: () => apiRef.current, t, markLabels: ds.cellSaveMark })
-  const gridColumns = useMemo(() => inline.columns(listTools.columns), [inline.columns, listTools.columns])
+  const typedColumns = useMemo(() => inline.columns(listTools.columns), [inline.columns, listTools.columns])
+  // What is typed in a cell never goes over what somebody else wrote there meanwhile without a word (./theirs.tsx).
+  const { columns: gridColumns, asks } = useTheirsInGrid<T>(typedColumns)
   // owr-s2-10c step 1: the column-group header row, only for a list that names its groups (none: the same columns, untouched); keyed on
   // the groups' content, so a page's new array of the same groups keeps the defs.
   const groupsKey = columnGroups && columnGroups.length > 0 ? JSON.stringify(columnGroups) : ''
@@ -904,7 +907,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
           {...(grouped ? { isFullWidthRow: isGroupLine, fullWidthCellRenderer: GroupCell } : {}) /* B-TH-241 */}
           {...(active ? { rowClassRules, onCellFocused } : {}) /* F-SA-279 */}
           suppressCellFocus={false}
-          {...(inline.active ? { readOnlyEdit: true, onCellEditRequest: inline.onCellEditRequest, cellSelection: true } : {})}
+          {...(inline.active ? { readOnlyEdit: true, onCellEditRequest: (event: EditRequest<T> & Parameters<typeof inline.onCellEditRequest>[0]) => void (asks(event) || inline.onCellEditRequest(event)), cellSelection: true } : {})}
         />
       </div>
     )

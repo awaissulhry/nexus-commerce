@@ -10,6 +10,8 @@ import { Button, FilterChip, Input, Select, Skeleton } from '@nexus/ui/primitive
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { notTaken } from '../../../../lib/typed-cell/field'
+import { TypedInput, useHalves } from '../../../../lib/typed-cell/TypedInput'
 import { recordAddress } from '../../../../lib/records/record-links'
 import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -57,7 +59,6 @@ import { HoldSettingsDialog } from './HoldSettingsDialog'
 import { HoldPill, HoldsMessages, HoldsStepUp, SaveMark } from './parts'
 import { ReleaseHoldDialog } from './ReleaseHoldDialog'
 import { Kbd } from '../../../../lib/keys/keys'
-import { notTaken } from '../../../../lib/typed-cell/not-taken'
 
 export interface HoldsListActions {
   onView?: (view: View) => void
@@ -152,6 +153,7 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
 
   // The cells reach the latest model and actions through a ref: a new actions object must not rebuild the columns.
   const latest = useRef({ model, actions })
+  const halves = useHalves()
   latest.current = { model, actions }
   const ncrHref = (id: string) => `${model.prefix}${recordAddress({ type: 'Nonconformance', id }, OFFICE_PAGES)}`
 
@@ -291,17 +293,18 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
       return (
         <span className="fw-q-cell">
           <span className="fw-q-cell-row">
-            <Input
+            <TypedInput
+              of={`${data.id}:expected`}
+              inGrid
+              kept={halves}
               size="sm"
               type="date"
               min={now.today}
-              aria-label={t('cell.expected', { code: data.subjects[0]?.label ?? '—' })}
-              defaultValue={data.expectedReleaseOn ?? ''}
-              key={`${data.id}:${data.version}${notTaken(now.cells[`${data.id}:expected`])}`}
-              onBlur={(event) => {
-                const next = event.target.value || null
-                if (next !== data.expectedReleaseOn) latest.current.actions?.onExpected?.(data, next)
-              }}
+              what={t('cell.expected', { code: data.subjects[0]?.label ?? '—' })}
+              says={data.expectedReleaseOn ?? ''}
+              named={(text) => formatDate(text, { locale })}
+              failed={notTaken(now.cells[`${data.id}:expected`])}
+              onWrite={(text) => latest.current.actions?.onExpected?.(data, text || null)}
             />
             <SaveMark mark={now.cells[`${data.id}:expected`]} />
           </span>
@@ -404,7 +407,7 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
       }),
     ]
     // The cells close over the words and the person; the rest is read through `latest`.
-  }, [t, locale, stock, model.prefix, model.me, model.cells, model.people, model.reasons, model.moveOpen, model.can])
+  }, [t, locale, stock, model.prefix, model.me, model.cells, model.people, model.reasons, model.moveOpen, model.can, halves])
 
   if (!can.holdsView) return <NoAccess title={t('noAccess.title')} body={t('noAccess.body')} />
 

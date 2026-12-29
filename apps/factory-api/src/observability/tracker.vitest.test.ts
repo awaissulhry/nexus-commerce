@@ -71,7 +71,7 @@ describe('reports of unexpected errors', () => {
   it('a failed cron tick is reported with the cron name', async () => {
     const sink = memorySink()
     useErrorTracker(createErrorTracker({ sink, source: 'scheduler' }))
-    const job: CronJob = { name: 'probe.tick', schedule: '* * * * *', timezone: 'Europe/Rome', lockTtlMs: 1_000, run: async () => Promise.reject(new Error('the tick failed for mario@example.com')) }
+    const job: CronJob = { name: 'probe.tick', schedule: '* * * * *', timezone: 'Europe/Rome', lockTtlMs: 1_000, claim: true, run: async () => Promise.reject(new Error('the tick failed for mario@example.com')) }
     const redis = { set: async () => 'OK' } as never
     const outcome = await runTick(job, new Date('2026-10-30T10:00:00.000Z'), { redis, prefix: 'w2a42-test', log: { info() {}, warn() {}, error() {} } })
     expect(outcome).toBe('failed')

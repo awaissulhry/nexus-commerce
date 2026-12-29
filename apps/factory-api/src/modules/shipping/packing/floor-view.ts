@@ -80,18 +80,18 @@ export async function cartonOfCode(callers: PackCallers, code: string) {
   const { caller } = callers
   const context = shippingContextOf(caller)
   const parts = cartonCodeParts(code)
-  if (!parts) throw new NotFoundError('No carton has this code.')
+  if (!parts) throw new NotFoundError('No carton has this code.', 'Nessuna scatola ha questo codice.')
   const numbers = [...new Set([parts.number, parts.number.toUpperCase()])]
   const candidates = await caller.withClient((client) => client.shipment.findMany({ where: { number: { in: numbers } }, select: SHIPMENT_HEADER, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }))
   // A company numbers its own shipments: the same number can be another company's. The floor's own site, the office's company first.
   const own = context.audience === 'floor' ? context.siteId : (context.companyId ?? null)
   const visible = candidates.filter((shipment) => mayOn(context, SHIPPING_PACK, shipment))
   const shipment = visible.find((entry) => entry.siteId === own || entry.companyId === own) ?? visible[0]
-  if (!shipment) throw new NotFoundError('No carton has this code.')
+  if (!shipment) throw new NotFoundError('No carton has this code.', 'Nessuna scatola ha questo codice.')
   const pdfPrinted = await pdfPrintedBoxes(callers, shipment.id)
   const bench = await caller.withClient((client) => benchView(client, shipment, pdfPrinted))
   const carton = bench.cartons.find((entry) => entry.seq === parts.seq)
-  if (!carton) throw new NotFoundError('No carton has this code.')
+  if (!carton) throw new NotFoundError('No carton has this code.', 'Nessuna scatola ha questo codice.')
   return {
     carton: {
       shipmentId: shipment.id,

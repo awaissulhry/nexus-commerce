@@ -395,7 +395,12 @@
       "animalOrigin": "Leather is of animal origin: the garment label says so (Reg. (EU) 1007/2011 art. 12).",
       "crViLimitMgKg": "A limit above 0 and at most 3 mg/kg when a test is required (REACH Annex XVII entry 47).",
       "other": "The server’s rules refuse this value."
-    }
+    },
+    "supplierNone": "No supplier has this name.",
+    "supplierMake": "Add {name}",
+    "supplierAsk": "Ask who buys to add it.",
+    "supplierBusy": "One moment.",
+    "supplierFailed": "It did not work. Nothing changed. Try again."
   },
   "material": {
     "back": "Materials & trims",

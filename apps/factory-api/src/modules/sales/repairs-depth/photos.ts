@@ -34,7 +34,7 @@ const theirRoom = (repairId: string, place: Place): Room => ({
 })
 
 export async function announceRepairPhoto(files: FilesRuntime, request: FastifyRequest, tenantId: string, place: Place, repair: { readonly id: string; readonly number: string; readonly stage: string }, body: RepairPhotoUpload, idempotencyKey?: string) {
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(request)
   photoProblems(body)
   const held = photosHeld(repair.number, repair.stage as RepairStage)
   if (held) throw new InvalidStateError(held)

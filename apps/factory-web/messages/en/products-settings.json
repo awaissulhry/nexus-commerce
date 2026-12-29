@@ -398,7 +398,7 @@
       "internal": "Something went wrong on the server. Try again."
     },
     "write": {
-      "moved": "Someone changed this meanwhile: read again, then make your change again.",
+      "moved": "Someone changed this meanwhile, so nothing was saved. Look at the page again, then try once more.",
       "codeTaken": "This code is taken by another type.",
       "kindInUse": "Products or child types use this type: its kind of garment stays.",
       "state": "This is not possible in its present state: read again.",

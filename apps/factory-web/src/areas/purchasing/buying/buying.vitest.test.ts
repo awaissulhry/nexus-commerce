@@ -316,7 +316,7 @@ describe('the page "Ordered"', () => {
 })
 
 describe('the window on the screen', () => {
-  const model = (over: Partial<OrderWindowModel> = {}): OrderWindowModel => ({ kind: 'NEW', draftOrder: null, facts: { status: 'ready', value: FACTS }, draft: draftOf(), pick: null, adding: null, busy: null, problem: null, today: TODAY, prefix: '/w/SCA', seesCost: true, maySend: true, mayAddSupplier: false, ...over })
+  const model = (over: Partial<OrderWindowModel> = {}): OrderWindowModel => ({ kind: 'NEW', draftOrder: null, facts: { status: 'ready', value: FACTS }, draft: draftOf(), pick: null, adding: null, busy: null, problem: null, today: TODAY, prefix: '/w/SCA', seesCost: true, maySend: true, mayWriteCompany: false, mayAddSupplier: false, ...over })
   const actions = { onDraft: nothing, onAdd: nothing, onFind: nothing, onPress: nothing, onClose: nothing, onRetry: nothing, onSite: nothing, onSearch: nothing, onSupplier: nothing }
   it('a new order by hand starts with its supplier, or as a sample order', () => {
     const html = render(createElement(OrderWindow, { model: model({ pick: { sites: [], siteId: 'site-1', q: '', found: [], thing: null } }), actions }))
@@ -336,6 +336,17 @@ describe('the window on the screen', () => {
     const twice = (supplier: string | null) => render(createElement(OrderWindow, { model: model({ draft: draftOf({ lines: draftOf().lines.map((line) => ({ ...line, replacement: { supplier } })) }) }), actions }))
     expect(twice('Seed Zips')).toContain('New ones were asked from Seed Zips for bad goods. If you order it too, it comes twice.')
     expect(twice(null)).toContain('New ones were asked for, for bad goods.')
+  })
+  it('names what the paper of the order still lacks of our own company, with the way to where it is typed; the window keeps what stands in it', () => {
+    const refused = new ApiError('conflict', 409, 'conflict', 'made up', null, ['company/vatNumber', 'company/fiscalCode', 'company/rea'].map((path) => ({ path, message: 'made up' })))
+    const problem = orderRefusal(refused)
+    expect(problem.company).toEqual(['vatNumber', 'fiscalCode', 'rea'])
+    const shown = (over: Partial<OrderWindowModel>) => render(createElement(OrderWindow, { model: model({ problem, ...over }), actions }))
+    const mine = shown({ mayWriteCompany: true })
+    for (const text of ['the paper must say this of your company', 'VAT number', 'Write it now', '?tab=legal&amp;field=vatNumber', 'target="_blank"']) expect(mine).toContain(text)
+    const others = shown({ mayWriteCompany: false })
+    expect(others).toContain('the paper must say this of your company')
+    expect(others).not.toContain('field=vatNumber')
   })
   it('compiles for both languages with the thing to add', () => {
     expect(orderThing().sold).toBe(true)

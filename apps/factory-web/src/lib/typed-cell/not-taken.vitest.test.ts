@@ -10,14 +10,15 @@ describe('a value that the server did not take', () => {
     for (const mark of [null, undefined, '', 'saving', 'saved', { state: 'saving' }, { state: 'saved' }]) expect(notTaken(mark)).toBe('')
   })
   it('each field of a list that keeps a value of its own has it in its key', () => {
+    for (const [path, count] of Object.entries({ 'quality/defects/view/DispositionsTable.tsx': 1, 'quality/defects/view/VocabularyTabs.tsx': 1 })) expect(text(path).match(/key=\{[^\n]*notTaken\(/g), path).toHaveLength(count)
+  })
+  it('the others are the typed field: what was refused stays with its mark, and going through it asks nobody again (field.vitest.test.ts)', () => {
     const lists = {
       'quality/ncr/record/view/ContainmentTab.tsx': 2,
       'quality/ncr/record/view/DispositionTab.tsx': 2,
       'quality/inspections/view/InspectionsView.tsx': 1,
       'quality/holds/view/HoldsView.tsx': 1,
       'quality/capa/record/view/ActionsTab.tsx': 2,
-      'quality/defects/view/DispositionsTable.tsx': 1,
-      'quality/defects/view/VocabularyTabs.tsx': 1,
       'plant/jobs/view/JobsView.tsx': 1,
       'plant/risk/view/MeasureParts.tsx': 1,
       'plant/machines/dies/view/DiesView.tsx': 1,
@@ -27,9 +28,11 @@ describe('a value that the server did not take', () => {
       'sales/quotes/record/price-depth/view/PricingByLine.tsx': 1,
       'purchasing/suppliers/sources/view/ApprovedSourcesView.tsx': 1,
     }
-    for (const [path, count] of Object.entries(lists)) expect(text(path).match(/key=\{[^\n]*notTaken\(/g), path).toHaveLength(count)
+    // How it hears that something was not taken, the type of the field asks (use-typed-field.tsx, `Writes`).
+    for (const [path, count] of Object.entries(lists)) expect(text(path).match(/<Typed(?:Input|Textarea)\b/g)?.length ?? 0, path).toBeGreaterThanOrEqual(count)
   })
-  it('a field that may not be empty takes its stored value back when it is left empty', () => {
-    for (const path of ['quality/ncr/record/view/DispositionTab.tsx', 'sales/quotes/record/price-depth/view/PricingByLine.tsx']) expect(text(path), path).toMatch(/if \(next === ''\) event\.target\.value = /)
+  it('a field that may not be empty is never sent empty', () => {
+    expect(text('quality/ncr/record/view/DispositionTab.tsx')).toContain('if (!next) return false')
+    expect(text('sales/quotes/record/price-depth/view/PricingByLine.tsx')).toContain("if (text.trim() === '') return false")
   })
 })

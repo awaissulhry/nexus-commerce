@@ -45,25 +45,29 @@ export function useArtwork({ api, styleId, onChanged }: { api: ApiClient; styleI
   }, [api, styleId])
 
   /** One write after the other; the version is read when the write's turn comes (never a stale one). */
-  const write = (work: (view: ArtworkView) => Promise<ArtworkView> | null, done?: { key: string; params?: Record<string, string | number> }) => {
+  /** True: taken, or nothing to send. */
+  const write = (work: (view: ArtworkView) => Promise<ArtworkView> | null, done?: { key: string; params?: Record<string, string | number> }): Promise<boolean> => {
     const next = queue.current.then(async () => {
       const view = latest.current
-      if (!view) return
+      if (!view) return false
       const call = work(view)
-      if (!call) return
+      if (!call) return true
       setBusy(true)
       try {
         take(await call)
         setSaid(done ?? null)
         onChanged()
+        return true
       } catch (error) {
         setSaid({ key: artworkProblem(error) })
         load()
+        return false
       } finally {
         setBusy(false)
       }
     })
     queue.current = next.catch(() => undefined)
+    return next
   }
   const rowOf = (view: ArtworkView, id: string) => view.rows.find((row) => row.id === id) ?? null
 

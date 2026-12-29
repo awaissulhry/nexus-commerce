@@ -605,7 +605,7 @@ describe('B-PR-26: what the office may answer, the counter-offer as the customer
     expect(officeAnswerProblem('COUNTERED', { kind: 'CHANGE', status: 'COUNTERED' }, 'AGREED')?.path).toBe('request/COUNTER_AGREED')
     expect(officeAnswerProblem('COUNTERED', { kind: 'CHANGE', status: 'COUNTERED' }, 'LAPSED')?.message).toMatch(/^A request is countered once/)
     expect(officeAnswerProblem('ACCEPTED', { kind: 'CHANGE', status: 'COUNTERED' }, 'LAPSED')?.path).toBe('request/COUNTER_LAPSED')
-    expect(officeAnswerProblem('REFUSED', { kind: 'CHANGE', status: 'WITHDRAWN' }, null)).toEqual({ path: 'request/WITHDRAWN', message: 'This request is withdrawn.' })
+    expect(officeAnswerProblem('REFUSED', { kind: 'CHANGE', status: 'WITHDRAWN' }, null)).toEqual({ path: 'request/WITHDRAWN', message: 'This request is withdrawn.', words: { en: 'This request is withdrawn.', it: 'Questa richiesta è stata ritirata.' } })
     expect(officeAnswerProblem('ACCEPTED', { kind: 'CHANGE', status: 'ACCEPTED' }, null)?.path).toBe('request/ACCEPTED')
     expect(officeAnswerProblem('ACCEPTED', { kind: 'CHANGE', status: 'OPEN' }, null)).toBeNull()
     expect(officeAnswerProblem('ACCEPTED', { kind: 'CHANGE', status: 'COUNTERED' }, 'AGREED')).toBeNull()
@@ -700,8 +700,8 @@ describe('B-PR-27a: a change asks a line in another colourway', () => {
   })
 
   it('refuses in words: not another colourway of the style, a size not made in it, a line twice, a held line, everything asked away', () => {
-    expect(changeProblems({ cells: [], colourways: [{ lineId: L2, colourwayId: RED }] }, facts())[0]).toEqual({ path: 'body/colourways/0/colourwayId', message: "Not another colourway of line 20's style." })
-    expect(changeProblems({ cells: [], colourways: [{ lineId: L1, colourwayId: NAVY }] }, facts())[0]).toEqual({ path: 'body/colourways/0/colourwayId', message: 'Line 10: size 52 is not made in this colourway.' })
+    expect(changeProblems({ cells: [], colourways: [{ lineId: L2, colourwayId: RED }] }, facts())[0]).toEqual({ path: 'body/colourways/0/colourwayId', message: "Not another colourway of line 20's style.", words: { en: "Not another colourway of line 20's style.", it: 'Il modello della riga 20 non ha questo colore.' } })
+    expect(changeProblems({ cells: [], colourways: [{ lineId: L1, colourwayId: NAVY }] }, facts())[0]).toEqual({ path: 'body/colourways/0/colourwayId', message: 'Line 10: size 52 is not made in this colourway.', words: { en: 'Line 10: size 52 is not made in this colourway.', it: 'Riga 10: la taglia 52 non si fa in questo colore.' } })
     // Dropping size 52 makes NAVY possible.
     expect(changeProblems({ cells: [{ lineId: L1, size: '52', quantity: 0 }], colourways: [{ lineId: L1, colourwayId: NAVY }] }, facts())).toEqual([])
     expect(changeProblems({ cells: [], colourways: [{ lineId: L1, colourwayId: RED }, { lineId: L1, colourwayId: RED }] }, facts()).map((issue) => issue.path)).toEqual(['body/colourways/1/lineId'])
@@ -751,7 +751,7 @@ describe('B-SA-046: a design change of some lines, open while the customer\'s as
     expect(designProblems(ask({ note: 'x'.repeat(MAX_DESIGN_WORDS) }), designFacts())).toEqual([])
     expect(paths(designProblems(ask({ lineIds: [] }), designFacts()))).toEqual(['body/lineIds'])
     // A line of another order reads as one that is not there: never that another order exists.
-    expect(designProblems(ask({ lineIds: ['00000000-0000-4000-8000-0000000000ff'] }), designFacts())).toEqual([{ path: 'body/lineIds/0', message: 'Not a line of this order.' }])
+    expect(designProblems(ask({ lineIds: ['00000000-0000-4000-8000-0000000000ff'] }), designFacts())).toEqual([{ path: 'body/lineIds/0', message: 'Not a line of this order.', words: { en: 'Not a line of this order.', it: 'Questa riga non è di questo ordine.' } }])
     expect(paths(designProblems(ask({ lineIds: [L1, L1] }), designFacts()))).toEqual(['body/lineIds/1'])
     const files = Array.from({ length: MAX_DESIGN_FILES + 1 }, (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`)
     expect(paths(designProblems(ask({ fileIds: files }), designFacts()))).toEqual(['body/fileIds'])

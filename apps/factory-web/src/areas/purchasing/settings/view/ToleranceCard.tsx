@@ -7,6 +7,7 @@ import { Card, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, RadioCard, SegmentedControl, Skeleton } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../lib/i18n/ds-parts'
+import { Theirs } from '../../../../lib/typed-cell/Theirs'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { NumberStepper } from '../../../../lib/number-field/NumberField'
@@ -140,6 +141,10 @@ function DefaultForm({ model, actions, rows, draft, may, held, shortcut }: { mod
     )
   }
   const firstProblem = typed ? (problems.over ?? problems.under) : null
+  const their = model.theirDefault
+  const percent = (value: number | '') => (value === '' ? t('tolerance.none') : `${value} %`)
+  /** What somebody else set meanwhile, for the answers this person changed too. */
+  const theirWords = their ? [their.parts.includes('over') ? `${t('tolerance.over')}: ${percent(their.now.over)}` : '', their.parts.includes('under') ? `${t('tolerance.under')}: ${percent(their.now.under)}` : '', their.parts.includes('whenBeyond') ? t(`tolerance.beyondTitle.${their.now.whenBeyond}`) : ''].filter(Boolean).join(' · ') : ''
   return (
     <section className="fw-pus-default" aria-label={heading}>
       <h3 className="fw-pus-question">{heading}</h3>
@@ -163,6 +168,7 @@ function DefaultForm({ model, actions, rows, draft, may, held, shortcut }: { mod
           <RadioCard key={action} name="pus-default-beyond" checked={draft.whenBeyond === action} selected={draft.whenBeyond === action} onChange={() => set({ whenBeyond: action })} title={t(`tolerance.beyondTitle.${action}`)} description={t(`tolerance.beyondHint.${action}`)} />
         ))}
       </fieldset>
+      {theirWords && <Theirs className="fw-pus-held" now={theirWords} />}
       <div className="fw-pus-inforce-row">
         <span className="fw-pus-sub">{t(own || !followed ? 'tolerance.applies' : 'tolerance.appliesNow')}</span>
         {applies()}

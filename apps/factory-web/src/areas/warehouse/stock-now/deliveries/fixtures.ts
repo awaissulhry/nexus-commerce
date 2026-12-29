@@ -71,6 +71,7 @@ export const dueLine = (extra: Partial<DueLine> = {}): DueLine => ({
   open: '60.0000',
   cameBefore: '0.0000',
   hides: null,
+  countsHides: false,
   overPct: null,
   underPct: null,
   waitsTest: false,

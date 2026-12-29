@@ -12,6 +12,7 @@ import type { DesignScreen } from '../../../lib/design/design-screen'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
+import { rebased } from '../../../lib/typed-cell/form'
 import { recordAddress } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { AUDIT, COMPANY_FRESH, COMPANY_ID, COMPANY_SETTINGS, TENANT_SETTINGS, TYPES, typeOf } from './demo'
@@ -50,6 +51,7 @@ import {
   toleranceDraftOf,
   toleranceHeld,
   tolerancePreview,
+  TOLERANCE_ANSWERS,
   TOLERANCES,
   typeChanged,
   typeDraftOf,
@@ -147,6 +149,15 @@ describe('consumption tolerance (PRD-105)', () => {
   const company = COMPANY_SETTINGS()
   const tenant = TENANT_SETTINGS()
 
+  it('a refused save: my rule for one kind stays, a colleague’s for another kind is never sent back as it was', () => {
+    const then = toleranceDraftOf(tenant, 'en')
+    const [one, other] = ITEM_KINDS
+    const mine = { ...then, byKind: { ...then.byKind, [one!]: { rule: 'WARN_ABOVE' as const, percent: '7' } } }
+    const theirs = { ...then, byKind: { ...then.byKind, [other!]: { rule: 'WARN_ABOVE' as const, percent: '9' } } }
+    const next = rebased(then, mine, theirs, TOLERANCE_ANSWERS)
+    expect([next.byKind[one!].percent, next.byKind[other!].percent]).toEqual(['7', '9'])
+    expect({ rule: next.rule, percent: next.percent }).toEqual({ rule: then.rule, percent: then.percent })
+  })
   it('reads the scope’s own rules; a typed percent takes a comma in Italian', () => {
     const draft = toleranceDraftOf(tenant, 'it')
     expect(draft.rule).toBe('WARN_ABOVE')

@@ -629,6 +629,8 @@ export interface IssueFacts {
     readonly fee?: boolean
     /** owr-s4-ec (BLOCKS E27): the product's standard cost stood in for the sheet (owr-s4-5): the line HAS its cost. */
     readonly costStandard?: boolean
+    /** Its cost was written by hand for this quote (the line has its cost, an estimate). */
+    readonly costByHand?: boolean
   }[]
   readonly rules: readonly RuleCheck[]
 }
@@ -646,7 +648,8 @@ export function quoteIssues(facts: IssueFacts): QuoteIssue[] {
     if (!line.priced) add('NOT_PRICED', 'WARNING', `${at}/unitPrice`, `Line ${line.seq} (${line.label}) is priced 0: a free piece or a replacement goes through the approval, with a reason.`, line.id)
     if (line.fee) return
     // owr-s4-ec (BLOCKS E27): a standing-in standard is the line's cost; with no cost at all, a WARNING (the margin rule asks an approver).
-    if (line.costStandard === true) add('COST_ESTIMATE', 'INFO', `${at}/cost`, `Line ${line.seq} (${line.label}) is costed from the product's standard cost: an estimate until its cost sheet is complete.`, line.id)
+    if (line.costByHand === true) add('COST_ESTIMATE', 'INFO', `${at}/cost`, `Line ${line.seq} (${line.label}): its cost was written by hand: an estimate until its cost sheet is complete.`, line.id)
+    else if (line.costStandard === true) add('COST_ESTIMATE', 'INFO', `${at}/cost`, `Line ${line.seq} (${line.label}) is costed from the product's standard cost: an estimate until its cost sheet is complete.`, line.id)
     else if (line.costRevision === null) add('NO_COST_REVISION', 'WARNING', `${at}/styleRevisionId`, `Line ${line.seq} (${line.label}): the style has no version to cost it from. The margin is not known: an approver decides.`, line.id)
     else if (line.costMissing.length > 0) add('COST_INCOMPLETE', 'WARNING', `${at}/cost`, `Line ${line.seq} (${line.label}): the cost is incomplete — ${line.costMissing.join('; ')} The margin is not known: an approver decides.`, line.id)
     else if (line.costRevision === 'DRAFT') add('COST_ESTIMATE', 'INFO', `${at}/styleRevisionId`, `Line ${line.seq} (${line.label}) is costed from a draft version: an estimate until the style is released.`, line.id)

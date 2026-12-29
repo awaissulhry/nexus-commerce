@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, fromMinorUnits, toMinorUnits, type MinorUnits } from '../../core/money'
 import { decimalText } from '../../product/units/units'
 import { parseDecimal } from '../../tax/decimal'
@@ -24,7 +24,7 @@ export function cancelFeeProblems(value: unknown, path = 'body/cancelFeePct'): I
   if (value === null) return []
   const parsed = typeof value === 'string' ? parseDecimal(value) : null
   if (typeof value !== 'string' || parsed === null || !fitsDecimal(value, 7, 4) || parsed.lt(0) || parsed.gt(MAX_CANCEL_FEE_PCT)) {
-    return [{ path, message: `A percentage from 0 to ${MAX_CANCEL_FEE_PCT}, at most 4 decimals, or none (free).` }]
+    return [{ path, ...inWords(`A percentage from 0 to ${MAX_CANCEL_FEE_PCT}, at most 4 decimals, or none (free).`, `Una percentuale da 0 a ${MAX_CANCEL_FEE_PCT}, con al massimo 4 decimali, oppure vuota (gratis).`) }]
   }
   return []
 }

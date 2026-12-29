@@ -4,6 +4,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { orderProgress, type OrderProgress, type PieceCount, type SalesOrderFacts, type SalesOrderStatus, type SettlementAnswer } from '@nexus/factory-domain/sales/orders/orders'
 import { releasedPiecesOf } from '@nexus/factory-domain/sales/orders/orders' // B-OO-002: Mark ready's held counts
+import { canNumber } from '../../../platform/numbering/first-use'
 import { StaleVersionError, type CommandTx } from '../../../core/command'
 // B-OP-043 (order page N6, lines-derived): a shipment's orders are its lines' orders (the first order first).
 import { orderRefsOfShipments, shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
@@ -296,10 +297,8 @@ export function moveFactsOf(facts: OrderFacts, settlement?: SettlementAnswer): S
   }
 }
 
-/** The company has an active SALES_ORDER number series (an order is numbered from it). */
-export async function hasOrderSeries(db: Reader, companyId: string): Promise<boolean> {
-  return (await db.numberSeries.count({ where: { companyId, kind: 'SALES_ORDER', status: 'ACTIVE' } })) > 0
-}
+/** An order of the company gets its number: its active series, or the one its first order makes. */
+export const hasOrderSeries = (db: Reader, companyId: string): Promise<boolean> => canNumber(db, companyId, 'SALES_ORDER')
 
 // ── B-OP-023 (order page plan N5; review R-7): each shipment of the order as its Shipments tab reads it ───────────────────────────
 const SHIPMENT_DETAIL = {

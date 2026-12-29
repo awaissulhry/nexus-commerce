@@ -5,11 +5,12 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { identityReady } from '@nexus/factory-domain/email/rules'
 import { COMPANY_BANK_MANAGE, COMPANY_BANK_VIEW } from '@nexus/factory-domain/sales/deposits/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
-import { actorOf } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
 import { mayManage } from '../../documents/looks/rights'
 import { officeContextOf } from '../setup/read'
 import type { SettingsFacts } from './contract'
+import { outsideFilesFacts } from './outside-files'
 import { settingsOf, statusOf } from '../../email-out/mailbox/account'
 
 const WEEK_MS = 7 * 24 * 60 * 60_000
@@ -23,6 +24,7 @@ const WEEK_MS = 7 * 24 * 60 * 60_000
  *   papers           documents.view, per company
  *   floorLanguages   sites.view, per site
  *   prints           print.view, per site
+ *   outsideFiles     security.view; only the Owner changes it (./outside-files)
  */
 export async function readSettingsFacts(caller: CommandCaller, clock: Clock = serverClock): Promise<SettingsFacts> {
   const actor = actorOf(officeContextOf(caller))
@@ -98,7 +100,7 @@ export async function readSettingsFacts(caller: CommandCaller, clock: Clock = se
       prints = { lastAt: last ? toUtcIso(last) : null, failed }
     }
 
-    return { bank, mail, office, roles, papers, floorLanguages, prints }
+    return { bank, mail, office, roles, papers, floorLanguages, prints, outsideFiles: await outsideFilesFacts(client, officeContextOf(caller) as OfficeContext, now) }
   })
 }
 

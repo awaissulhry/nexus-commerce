@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 import type { FloorLook } from './literacy'
 import { sessionState } from './session'
@@ -35,7 +35,7 @@ export const CREW = Object.freeze({
 /** owr-s5-ov-c3b (C23): what is wrong with a site's crew size (FloorSettings.crewMaxMembers): a whole number from 1 to 12. */
 export function crewSizeProblems(size: number): Issue[] {
   const { minSetting, maxSetting } = CREW
-  return Number.isInteger(size) && size >= minSetting && size <= maxSetting ? [] : [{ path: 'crewMaxMembers', message: `Expected a whole number of people from ${minSetting} to ${maxSetting}.` }]
+  return Number.isInteger(size) && size >= minSetting && size <= maxSetting ? [] : [{ path: 'crewMaxMembers', ...inWords(`Expected a whole number of people from ${minSetting} to ${maxSetting}.`, `Serve un numero intero di persone da ${minSetting} a ${maxSetting}.`) }]
 }
 
 /**

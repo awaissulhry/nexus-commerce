@@ -293,6 +293,10 @@
         "warehouseTaskTimed": {
           "name": "Count tasks due",
           "what": "Every hour: count schedules that fell due get their task."
+        },
+        "releasedReceipts": {
+          "name": "Goods with their yes",
+          "what": "Every five minutes: a goods receipt that has its yes and could not be posted is asked again."
         }
       },
       "invoicing": {
@@ -546,6 +550,12 @@
           "name": "Chat messages that did not go yet",
           "what": "Every minute: a chat message whose ten seconds are over and that nothing sent goes now."
         }
+      },
+      "calendars": {
+        "keepHolidays": {
+          "name": "The holidays of the year in the calendars",
+          "what": "Every Italian company has the national holidays of this year, and from October those of the next one. A day somebody took out stays out."
+        }
       }
     },
     "jobState": {
@@ -560,11 +570,11 @@
       "allWell": "Every job ran on time.",
       "col": {
         "failures": "Failures 7 days",
-        "last": "Last run",
         "name": "Job",
         "next": "Next run",
         "state": "State",
-        "waiting": "Waiting"
+        "good": "Last ran well",
+        "failed": "Last failed"
       },
       "count_one": "1 job",
       "count_other": "{count} jobs",
@@ -572,14 +582,19 @@
         "body": "The scheduler has not reported a job yet.",
         "title": "No scheduled job."
       },
-      "hint": "Each scheduled job: last run, next run, failures and what waits.",
+      "hint": "Each job that runs by itself: when it last ran well, when it last failed and why.",
       "needs_one": "1 job needs a look (stuck, failing or late).",
       "needs_other": "{count} jobs need a look (stuck, failing or late).",
       "neverRan": "No run yet",
       "outbox": "Background events: {waiting} waiting · {dead} given up (in the error queue).",
       "rule": "Every run is recorded. Run now works only for jobs that check or catch up; a job that sends at its time or waits for a switch keeps its schedule.",
       "title": "Jobs and integrations",
-      "waitingUnknown": "Run-now requests cannot be read right now"
+      "waitingUnknown": "Run-now requests cannot be read right now",
+      "neverFailed": "No failure kept",
+      "neverGood": "Not yet",
+      "inRow_one": "1 time",
+      "inRow_other": "{count} times in a row",
+      "told": "When a job fails three times in a row, or does not run for twice its time, the Owner is told by the bell and on Today. The notice goes by itself when the job runs again."
     },
     "loading": "Still loading…",
     "older": "Show older",
@@ -688,7 +703,9 @@
       "once": "It runs once in the cluster, for this business only, as the system, within about 10 seconds.",
       "titleMany_one": "Run 1 job now?",
       "titleMany_other": "Run {count} jobs now?",
-      "titleOne": "Run '{name}' now?"
+      "titleOne": "Run '{name}' now?",
+      "again": "Run again",
+      "againOf": "Run '{name}' again"
     },
     "runs": {
       "failures": "{failed} of {runs} runs failed",
@@ -805,6 +822,19 @@
       "OUTBOX": "An event or a job of Nexus",
       "WEBHOOK": "A message received",
       "CALL": "A call to a service"
+    },
+    "fault": {
+      "whole": "It stopped before its end.",
+      "part_one": "1 piece of its work was not done; the rest was.",
+      "part_other": "{count} pieces of its work were not done; the rest was.",
+      "cause": {
+        "DATABASE": "The database did not answer as it should.",
+        "AWAY": "Something outside Nexus did not answer in time.",
+        "REFUSED": "A rule of Nexus said no.",
+        "LOCK": "The scheduler could not start it.",
+        "OTHER": "An unexpected fault."
+      },
+      "technical": "For who looks after Nexus"
     }
   }
 }

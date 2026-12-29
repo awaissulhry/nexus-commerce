@@ -5,10 +5,12 @@ import Link from 'next/link'
 import { CalendarClock, ClipboardCheck, Download, FileText, Hand, MoreHorizontal, Printer, Settings2, UserCheck } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, Select, Skeleton, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { notTaken } from '../../../../lib/typed-cell/field'
+import { TypedInput, useHalves } from '../../../../lib/typed-cell/TypedInput'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { CR_VI_TONE, LOT_TONE, type Lot } from '../../_shared/lots'
@@ -61,7 +63,6 @@ import {
 } from '../model'
 import { NewInspectionModal, ReverseModal, RulesModal, ShortcutsModal } from './dialogs'
 import { ReleaseDetailModal } from './ReleaseDetailModal'
-import { notTaken } from '../../../../lib/typed-cell/not-taken'
 import '../inspections.css'
 
 export interface InspectionsListActions {
@@ -174,6 +175,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
   })
 
   // The cells reach the page's actions through a ref: a new actions object must not rebuild the columns.
+  const halves = useHalves()
   const live = useRef({ actions, people: model.people ?? {}, marks: model.marks ?? {}, rows: model.rows.value ?? [] })
   live.current = { actions, people: model.people ?? {}, marks: model.marks ?? {}, rows: model.rows.value ?? [] }
   // B-W2b-127: the one list — final rows with the incoming and in-line ones the view reads (newest first, at most the page).
@@ -297,16 +299,17 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
       return (
         <span className="fw-q-cell">
           <span className="fw-q-cell-row">
-            <Input
+            <TypedInput
+              of={`${data.id}:due`}
+              inGrid
+              kept={halves}
               size="sm"
               type="datetime-local"
-              aria-label={t('due.cellFor', { label: data.label })}
-              defaultValue={toLocalInput(data.dueAt)}
-              key={`${data.id}:${data.version}${notTaken(live.current.marks[`due:${data.id}`])}`}
-              onBlur={(event) => {
-                const next = fromLocalInput(event.target.value)
-                if (next !== data.dueAt && !(next && data.dueAt && new Date(next).getTime() === new Date(data.dueAt).getTime())) live.current.actions?.onDueCell?.(data, next)
-              }}
+              what={t('due.cellFor', { label: data.label })}
+              says={toLocalInput(data.dueAt)}
+              named={(text) => formatDateTime(fromLocalInput(text) ?? text, { locale })}
+              failed={notTaken(live.current.marks[`due:${data.id}`])}
+              onWrite={(text) => live.current.actions?.onDueCell?.(data, fromLocalInput(text))}
             />
             <Mark mark={live.current.marks[`due:${data.id}`]} />
           </span>
@@ -400,7 +403,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
       }),
     ]
     // The cells close over the words, the person and their rights: a change of language rebuilds them.
-  }, [t, td, say, locale, model.prefix, model.me, can.inspectionsRecord, can.holdsPlace, can.ncrRaise, model.people, model.marks])
+  }, [t, td, say, locale, model.prefix, model.me, can.inspectionsRecord, can.holdsPlace, can.ncrRaise, model.people, model.marks, halves])
 
   const releaseColumns = useMemo<ColDef<Release>[]>(() => {
     const NameCell = ({ data }: ICellRendererParams<Release>) => {

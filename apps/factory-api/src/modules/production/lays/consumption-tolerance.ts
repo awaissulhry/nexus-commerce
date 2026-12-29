@@ -38,9 +38,9 @@ export async function toleranceForCutOrder(tx: CommandTx, tenantId: string, orde
 export class ConsumptionRefusedError extends ConflictError {
   override name = 'ConsumptionRefusedError'
   override readonly issues: readonly Issue[]
-  constructor(readonly refusalCode: ConsumptionRefusalCode, message: string) {
-    super(message)
-    this.issues = [{ path: `refusal/${refusalCode}`, message }]
+  constructor(readonly refusalCode: ConsumptionRefusalCode, message: string, it?: string) {
+    super(message, it)
+    this.issues = [{ path: `refusal/${refusalCode}`, message, ...(it ? { words: { en: message, it } } : {}) }]
   }
 }
 

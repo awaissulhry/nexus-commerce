@@ -189,6 +189,8 @@ export interface LinkToGive {
   readonly delivery: Delivery
   /** Right after "New brand" (its title and words), else a new link for somebody who is there. */
   readonly first: boolean
+  /** Their very first link, given from their own page: there was no other link that stops now. */
+  readonly noOther?: boolean
   /** The person used the portal before: the link sets a new password. */
   readonly again?: boolean
   /** With `again`, a supplier's or a workshop's person: the link signs them in, for 15 minutes; it cannot be stopped, it ends by itself. */

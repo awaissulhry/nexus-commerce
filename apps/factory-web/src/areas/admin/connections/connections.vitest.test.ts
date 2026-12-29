@@ -16,7 +16,7 @@ import { checkIdentity, INBOUND_STATUSES, INTEGRATION_MODES, INTEGRATION_PROVIDE
 import { ACCOUNTS, CALLS, CHOICES, designScreen as connectionsScreen, OWN_FILES, SCANNER, IDENTITY_FAILED, IDENTITY_READY, IDENTITY_WAITING } from './fixtures'
 import { designScreen as mailScreen } from './mail/fixtures'
 import { dnsRows, draftProblems, emptyDraft, fromAddressOf, identityState, recordStateOf, recordsText } from './mail/model'
-import { accountState, AWAITING_SPEND, CONNECTION_TILES, isTestMode, KNOWN_REASONS, KNOWN_SETTINGS, modeShown, residencyRows, sameDay, serviceNameKey, serviceRows, switchReach, tileMatch, type ServiceRow } from './model'
+import { accountState, AWAITING_SPEND, CONNECTION_TILES, INSTALLED_FILES_LABEL, isTestMode, KNOWN_REASONS, KNOWN_SETTINGS, labelShown, modeShown, residencyRows, sameDay, serviceNameKey, serviceRows, switchReach, tileMatch, type ServiceRow } from './model'
 // B-TH-269: the connection on RecordFrame (tabs 5 → 4, the docked thread behind integrations.view).
 import { CONNECTION_MERGED_TABS, CONNECTION_TABS, connectionTabOf, mayReadConnectionThread } from './model'
 import { textOf } from '../../../lib/record-thread/parts/testing'
@@ -103,6 +103,10 @@ describe('the services list', () => {
     expect([modeShown(OWN_FILES), modeShown(fake), modeShown({ ...OWN_FILES, serverFolder: undefined })]).toEqual(['SERVER', 'FAKE', 'FAKE'])
     expect([isTestMode('SERVER'), isTestMode('FAKE'), isTestMode('SANDBOX'), isTestMode('LIVE')]).toEqual([false, true, true, false])
     expect([tileMatch('test', OWN_FILES), tileMatch('test', fake)]).toEqual([false, true])
+    // The installer named it in English; a name somebody typed stays as it is.
+    const it = createTranslator('it', CATALOGUE.it!['admin-connections']!)
+    expect([labelShown(OWN_FILES, it), labelShown({ ...OWN_FILES, label: 'Archivio di Demo' }, it)]).toEqual(['File (cartella di questo server)', 'Archivio di Demo'])
+    expect(readFileSync(new URL('../../../../../factory-api/src/platform/admin/first-company/first-company.ts', import.meta.url), 'utf8')).toContain(`label: "${INSTALLED_FILES_LABEL}"`)
     expect([serviceNameKey(OWN_FILES), serviceNameKey(fake)]).toEqual(['conn.serverFolder.name', 'conn.provider.R2.name'])
     expect(residencyRows([OWN_FILES])).toEqual([expect.objectContaining({ provider: 'R2', name: 'conn.serverFolder.name', region: null, mode: 'SERVER' })])
     const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, createElement(ConnectionsMessages, null, createElement(ServiceCell, { row: { kind: 'account', id: OWN_FILES.id, account: OWN_FILES }, prefix: '/w/DEMO' }))))

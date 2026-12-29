@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { inBoth, OverrideNeededError, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -124,8 +124,8 @@ export class CutRefusedError extends ConflictError {
   override name = 'CutRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: CutRefusal) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 
@@ -146,7 +146,7 @@ export class CutWarningsError extends CutRefusedError {
     readonly warnings: readonly CutWarning[],
   ) {
     super(refusal)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }, ...warnings.map((warning) => ({ path: `warnings/${warning.kind}/${warning.code}`, message: warning.message }))]
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }, ...warnings.map((warning) => ({ path: `warnings/${warning.kind}/${warning.code}`, message: warning.message }))]
   }
 }
 const text = (value: { toString(): string }) => quantityText(value.toString())

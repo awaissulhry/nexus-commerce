@@ -7,9 +7,7 @@ import { plusDays } from './dates'
  *
  *   IT   Italy's national holidays (giorni festivi, L. 260/1949 and its amendments): 1 and 6 January, Easter Monday,
  *        25 April, 1 May, 2 June, 15 August, 1 November, 8, 25 and 26 December; 4 October (San Francesco d'Assisi,
- *        patron saint of Italy) again from 2026. A town's patron saint is not on the list: each company adds its own.
- *
- * Check the list against the law before relying on it (the 4 October change in particular); it is data, not advice.
+ *        patron saint of Italy) again from 2026 (L. 8 October 2025 n. 151, in force since 1 January 2026). A town's patron saint is not on the list: each company adds its own.
  */
 
 export const HOLIDAY_SETS = ['IT'] as const

@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PEOPLE_EARNINGS_RECORDS } from '@nexus/factory-domain/people/earnings/permissions'
 import type { EarningsRefusal } from '@nexus/factory-domain/people/earnings/rules'
@@ -18,8 +18,8 @@ export class EarningsRefusedError extends ConflictError {
   override name = 'EarningsRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: EarningsRefusal) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 

@@ -1,10 +1,11 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { COMPANIES_MANAGE, COMPANIES_VIEW, SITES_MANAGE, SITES_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError, ForbiddenError, NotFoundError, type Issue, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
+import { ownNumberProblems } from '@nexus/factory-domain/org/own-numbers'
 import { sellerProblems } from '@nexus/factory-domain/invoicing/document'
 import { companyCountry } from '@nexus/factory-domain/documents/legal'
 import { languageOfCountry } from '@nexus/factory-domain/parties/new-customer'
@@ -319,9 +320,16 @@ const zoneData = (country: string): { timezone?: string } => {
   return timezone ? { timezone } : {}
 }
 
+/** 400 at the field: our own VAT number or codice fiscale with a wrong form or check digit (factory-domain org/own-numbers). */
+function refuseWrongNumbers(company: Parameters<typeof ownNumberProblems>[0]): void {
+  const problems = ownNumberProblems(company).map((problem) => ({ path: `body/${problem.path}`, message: problem.message }))
+  if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
+}
+
 /** org.createCompany: a new legal entity of the tenant (only with companies.manage over every company). */
 export async function createCompany(caller: CommandCaller, input: CreateCompanyBody, idempotencyKey?: string): Promise<CompanyView> {
   if (!grantsFor(actor(caller), COMPANIES_MANAGE).some((grant) => grant.companies === 'all')) throw new ForbiddenError()
+  refuseWrongNumbers({ country: input.country ?? 'IT', vatNumber: input.vatNumber })
   const taken = await caller.withClient((client) => client.company.findFirst({ where: { code: input.code }, select: { id: true } }))
   if (taken) throw new ConflictError(`The tenant already has a company ${input.code}.`)
   const { result } = await command(caller, { name: 'org.createCompany', idempotencyKey, input }, async ({ tx, audit, now, context }) => {
@@ -360,6 +368,9 @@ export async function editCompany(caller: CommandCaller, companyId: string, inpu
     if (countryConfirmed !== true) throw new DomainError('conflict', way === 'OUT' ? 'From now on: no Italian VAT and no e-invoice for this company. Say yes to change its country.' : 'From now on Italian law makes the invoices of this company. Say yes to change its country.', [{ path: 'country/CONFIRM', message: 'Say yes to change the country.' }])
     stepUp()
   }
+  // A number that is typed now has to be a real one; one that stood wrong before does not hold back another change ("Ready" says it).
+  const typed = (['vatNumber', 'fiscalCode'] as const).filter((field) => fields[field] !== undefined && fields[field] !== before[field])
+  refuseWrongNumbers({ country: fields.country ?? before.country, address: addressOf((address === undefined ? before.address : address) as Prisma.JsonValue | null, fields.country ?? before.country), ...Object.fromEntries(typed.map((field) => [field, fields[field]])) })
   const changes: Prisma.CompanyUpdateInput = {}
   for (const [key, value] of Object.entries(plain)) if (value !== undefined) (changes as Record<string, unknown>)[key] = value
   if (address) changes.address = address

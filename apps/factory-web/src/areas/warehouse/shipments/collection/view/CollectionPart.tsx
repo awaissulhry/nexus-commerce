@@ -3,14 +3,16 @@
 import { useRef, type ReactElement } from 'react'
 import { FileText, Paperclip } from 'lucide-react'
 import { Field } from '@nexus/ui/components'
-import { Button, Input } from '@nexus/ui/primitives'
+import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
+import { TypedInput } from '../../../../../lib/typed-cell/TypedInput'
 import type { CollectionWrite } from '../api'
 import { typedWriteOf, type CollectionModel, type CollectionRow } from '../model'
 
 export interface CollectionActions {
   /** A typed part, when it changed (the window's ONE write path; the server keeps the plate in capitals). */
-  readonly onWrite?: (body: CollectionWrite) => void
+  /** True: saved. */
+  readonly onWrite?: (body: CollectionWrite) => Promise<boolean>
   /** The scan or photo of the signed DDT: uploaded as a file of the shipment, then named. */
   readonly onSignedDdt?: (file: File) => void
   /** Open the signed DDT (a presigned link that lives 60 seconds). */
@@ -78,19 +80,19 @@ export function CollectionPart({ model, busy, actions }: { model: CollectionMode
         }
         return (
           <Field key={part} label={label(row)}>
-            <Input
+            <TypedInput
+              of={part}
               size="sm"
               fieldClassName={part === 'PLATE' ? 'fw-sw-inp fw-sw-plate' : 'fw-sw-inp'}
-              defaultValue={row.value ?? ''}
-              key={row.value ?? ''}
+              says={row.value ?? ''}
               maxLength={part === 'PLATE' ? 20 : 200}
               autoComplete="off"
               disabled={busy}
-              aria-label={label(row)}
+              what={label(row)}
               placeholder={t(`collect.placeholder.${part}`)}
-              onBlur={(event) => {
-                const body = typedWriteOf(part, event.target.value, row.value)
-                if (body) actions.onWrite?.(body)
+              onWrite={async (text) => {
+                const body = typedWriteOf(part, text, row.value)
+                return !body || ((await actions.onWrite?.(body)) ?? true)
               }}
             />
           </Field>

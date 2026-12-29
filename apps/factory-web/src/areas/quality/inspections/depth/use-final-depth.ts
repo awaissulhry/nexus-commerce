@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
-import { isApiError } from '../../../../lib/api/errors'
+import { isApiError, issueSaid } from '../../../../lib/api/errors'
 import { failedRead, problemKey, ready, reading, type Read } from '../../_shared/model'
 import { photoAddress } from '../api'
 import { applyProfile, getInspectionAql, getSheet, listCauses, listProfiles, putMeasurements, putResults, type Cause, type ChartPoint, type InspectionAql, type ProfilePick, type ResultBody, type Sheet } from './api'
@@ -39,7 +39,7 @@ export interface FinalDepthState {
 /** A sheet write's refusal in our words: stale (someone else changed it), a refused value, else by its kind. */
 function writeRefusal(error: unknown): SaveMark {
   if (!isApiError(error)) return { state: 'unknown' }
-  const lines = error.issues.map((issue) => issue.message ?? '').filter(Boolean)
+  const lines = error.issues.map(issueSaid).filter(Boolean)
   if (error.kind === 'conflict') return { state: 'refused', problem: 'checks.problem.conflict', lines }
   if (error.kind === 'invalid') return { state: 'refused', problem: 'checks.problem.refused', lines }
   return { state: 'refused', problem: problemKey(error) }

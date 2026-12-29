@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
 import { actionsColumn, SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type ICellRendererParams, type ValueSetterParams } from '@nexus/ui/grid'
 import { FitGrid } from '../../../../../lib/grid-fit/FitGrid'
+import { useTheirsInGrid } from '../../../../../list-frame/theirs'
 import { Button, Select, Tag } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
@@ -216,6 +217,7 @@ export function EffectsTab({ group, model, actions }: { group: GroupRecord; mode
       }),
     ]
   }, [group, model.cells, model.can.seesPrice, model.can.seesCost, model.locale, held, priceHeld, valueOf, scale, anyBySize, actions, t, tl, ds.sizeColumns])
+  const { columns: guarded } = useTheirsInGrid<OptionEffect>(columns)
 
   const addHeld = held ?? (group.values.every((value) => value.status !== 'ACTIVE') ? t('effects.held.noOptions') : null)
   return (
@@ -258,7 +260,7 @@ export function EffectsTab({ group, model, actions }: { group: GroupRecord; mode
         />
       ) : (
         <div className="fw-opt-grid" role="region" aria-label={t('effects.title')}>
-          <FitGrid<OptionEffect> cellsPress {...SHEET_GRID_OPTIONS} rowData={rows} columnDefs={columns} getRowId={(params) => params.data.id} cellSelection domLayout="autoHeight" />
+          <FitGrid<OptionEffect> cellsPress {...SHEET_GRID_OPTIONS} rowData={rows} columnDefs={guarded} getRowId={(params) => params.data.id} cellSelection domLayout="autoHeight" />
         </div>
       )}
       <p className="fw-lib-hint">{t('effects.hint')}</p>

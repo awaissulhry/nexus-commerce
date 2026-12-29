@@ -38,6 +38,7 @@
       "jobs": "Processi in background",
       "scheduled": "Processi pianificati",
       "files": "File",
+      "space": "Spazio per i file",
       "backups": "Backup",
       "drill": "Prova di ripristino"
     },
@@ -88,6 +89,11 @@
         "server_one": "I file sono conservati sul disco di questo server; 1 file trattenuto negli ultimi 30 giorni.",
         "server_other": "I file sono conservati sul disco di questo server; {count} file trattenuti negli ultimi 30 giorni.",
         "serverClean": "I file sono conservati sul disco di questo server; nessun file trattenuto negli ultimi 30 giorni."
+      },
+      "space": {
+        "ok": "{free} GB liberi su {total}.",
+        "filling": "Solo {free} GB liberi su {total}: il disco del server si sta riempiendo. Chiedi più spazio a chi segue il server.",
+        "full": "Il disco del server è quasi pieno: {free} GB liberi su {total}. Clienti e fornitori non possono mandare file finché non c’è più spazio."
       }
     },
     "protection": {
@@ -400,6 +406,8 @@
         "tabletNever": "Tablet {subject} mai visto da quando è stato registrato",
         "jobsFailed_one": "1 evento in background è fallito definitivamente",
         "jobsFailed_other": "{count} eventi in background sono falliti definitivamente",
+        "diskFull": "Il disco del server è quasi pieno: {free} GB liberi. Nessun file dall’esterno finché non c’è spazio",
+        "diskFills": "Il disco del server si sta riempiendo: {free} GB liberi",
         "twoFactorMissing_one": "1 persona il cui ruolo chiede il doppio fattore non l'ha attivato",
         "twoFactorMissing_other": "{count} persone il cui ruolo chiede il doppio fattore non l'hanno attivato",
         "moneyFurther": "{subject} vede più prezzi o costi di quanto dovrebbe: due dei suoi ruoli non vanno insieme"

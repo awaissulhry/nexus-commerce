@@ -121,15 +121,18 @@ export async function skusAtFirstUse(tools: CommandTools, style: MatrixStyle, re
  * everything the product says itself, for that is no question to the person who confirms.
  */
 export async function skusAtFirstOrder(tools: CommandTools, style: MatrixStyle): Promise<void> {
-  if ((await tools.tx.variant.count({ where: { styleId: style.id } })) > 0) return
+  if (!(await hasNoSku(tools.tx, style.id))) return
   await lockStyle(tools.tx, style.id) // Two first orders in one moment: the second finds them made.
   const inForce = await tools.tx.styleRevision.findFirst({ where: { styleId: style.id, status: 'RELEASED' }, orderBy: { revision: 'desc' }, select: { releasedColourwayIds: true, releasedSizes: true } })
   await makeFirstSkus(tools, style, inForce ?? { releasedColourwayIds: [], releasedSizes: [] })
 }
 
+/** Nobody made a SKU of this product yet, in no colour, also none that was switched off again. */
+export const hasNoSku = async (db: FactoryClient | CommandTx, styleId: string): Promise<boolean> => (await db.variant.findFirst({ where: { styleId }, select: { id: true } })) === null
+
 async function makeFirstSkus(tools: CommandTools, style: MatrixStyle, scope: { readonly releasedColourwayIds: readonly string[]; readonly releasedSizes: readonly string[] }): Promise<void> {
   const { tx } = tools
-  if ((await tx.variant.count({ where: { styleId: style.id } })) > 0) return
+  if (!(await hasNoSku(tx, style.id))) return
   const { sizes } = await tx.style.findUniqueOrThrow({ where: { id: style.id }, select: { sizes: true } })
   const colourways = await tx.colourway.findMany({ where: { styleId: style.id }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })
   const whole = generatePlan(style.code, offerOf(sizes, colourways), [])

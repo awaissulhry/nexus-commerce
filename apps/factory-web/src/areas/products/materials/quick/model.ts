@@ -26,6 +26,9 @@ export interface NewThing {
   readonly leather?: LeatherAnswers
 }
 
+/** What usually comes in the product's colours; a protector, a label or a box is one for all of them. */
+const COLOURED: readonly ItemKind[] = ['LEATHER', 'TEXTILE', 'LINING', 'THREAD', 'TRIM']
+export const comesInColours = (kind: ItemKind | null): boolean => kind !== null && COLOURED.includes(kind)
 /** What a person can answer to "What is it?": never a part we make ourselves (that is a product). The commonest first. */
 export const THING_KINDS: readonly ItemKind[] = ['LEATHER', 'TEXTILE', 'LINING', 'TRIM', 'HARDWARE', 'THREAD', 'LABEL', 'PROTECTOR', 'PADDING', 'MEMBRANE', 'PACKAGING']
 
