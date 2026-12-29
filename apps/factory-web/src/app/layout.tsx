@@ -34,7 +34,7 @@ import { PdfProvider } from '../lib/pdf/PdfProvider'
 import { SmallTables } from '../lib/small-tables/SmallTables'
 import { RefusalInSight } from '../lib/refusal-in-sight/RefusalInSight'
 import { WholeText } from '../lib/whole-text/WholeText'
-import { GoingLine } from '../lib/going/GoingLine'
+import { GoingLine } from '../lib/i18n/GoingLine'
 import { SecondTap } from '../lib/second-tap/SecondTap'
 import { THEME_COOKIE, THEME_SCRIPT, themeModeOf } from '../lib/theme/theme'
 
