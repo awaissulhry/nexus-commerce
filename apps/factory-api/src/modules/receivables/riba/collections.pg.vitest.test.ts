@@ -20,6 +20,8 @@ import { SYSTEM_ACTOR_ID, testAuthenticator, type SessionContext } from '../../.
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { textOf } from '../../../adapters/ses/fake'
+import { deliverOutbound, threadMailBuilder } from '../../../platform/email-out/outbound'
 import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { runLadderFor } from '../ladder'
@@ -351,7 +353,31 @@ describe('payment received notices (FIN-128)', () => {
     expect(mail!.body).toContain('abbiamo ricevuto il Vostro pagamento del')
     expect(mail!.body).not.toMatch(/EUR|€|\d,\d\d/)
     expect(mail).toMatchObject({ to: ['accounts.t402@example.com'], recordType: 'Party', subject: 'Abbiamo ricevuto il vostro pagamento' })
-    expect((await outbox('payment.receipt_sent')).map((event) => event.payload)).toEqual([{ paymentId: ribaPayment!.id, partyId: ids.P9, outboundId: sent.outboundId }])
+    // Nor the lists of the office: neither the conversation's mails nor the list of all know that there is more.
+    for (const url of [`/threads/Party/${ids.P9}/emails`, '/email/delivery']) {
+      const answer = await owner.browser.get(url)
+      expect(answer.status, url).toBe(200)
+      expect(JSON.stringify(answer.body), url).toContain(sent.outboundId)
+      expect(JSON.stringify(answer.body), url).not.toMatch(/textWithSums|pagamento di €/)
+    }
+    // The mail itself says the sum, and who lost the right to see prices before it left still gets it, without the sum.
+    const leaves = async (outboundId: string) => {
+      expect(await deliverOutbound(h.email, system, outboundId, { retry: true, build: threadMailBuilder(h.email, system) })).toBe('sent')
+      return textOf(h.ses.mails.at(-1)!.raw)
+    }
+    const raw = await leaves(sent.outboundId!)
+    expect(raw).toMatch(/abbiamo ricevuto il Vostro pagamento di € [\d.]+,\d\d del \d\d\/\d\d\/\d{4}\./)
+    expect(raw).toMatch(/- \S+: € [\d.]+,\d\d/)
+    // What it said stays as it was, for every login; and only a mail with a message has more to say than one.
+    await expect(admin(`UPDATE "EmailOutbound" SET "textWithSums" = NULL WHERE id = $1`, [sent.outboundId])).rejects.toThrow(/never changes/)
+    await expect(admin(`UPDATE "EmailOutbound" SET "textWithSums" = 'x' WHERE id = $1`, [sent.outboundId])).rejects.toThrow(/never changes/)
+    const twice = await sendPaymentNotice(system, ribaPayment!.id, `payment-notice-again:${ribaPayment!.id}`)
+    await withLoginWithoutPrices(h.database, { tenantId: ids.tenant, partyId: ids.P9, email: 'accounts.t402@example.com' }, async () => {
+      const plain = await leaves(twice.outboundId!)
+      expect(plain).toContain('abbiamo ricevuto il Vostro pagamento del')
+      expect(plain).not.toMatch(/€|EUR|\d,\d\d/)
+    })
+    expect((await outbox('payment.receipt_sent')).map((event) => event.payload)).toEqual([sent, twice].map((notice) => ({ paymentId: ribaPayment!.id, partyId: ids.P9, outboundId: notice.outboundId })))
     // A repeat of the handler's key sends nothing twice.
     expect((await sendPaymentNotice(system, ribaPayment!.id, `payment-notice:${ribaPayment!.id}`)).outboundId).toBe(sent.outboundId)
   })

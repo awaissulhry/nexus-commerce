@@ -1,4 +1,5 @@
-import { formatDate } from '../../documents/format'
+import type { CurrencyCode, MinorUnits } from '../../core/money'
+import { formatDate, formatMoney } from '../../documents/format'
 import type { BusinessDate } from '../../core/time'
 import type { LadderStep } from '../ladder'
 
@@ -23,25 +24,31 @@ export interface PaymentNoticeInput {
   readonly companyName: string
   readonly customerName: string
   readonly receivedOn: BusinessDate
+  readonly currency: CurrencyCode
+  readonly amount: MinorUnits
   /** The invoices (and the orders of deposit requests) it was placed on, by their numbers. */
-  readonly placed: readonly string[]
-  /** Something of it is not placed yet (kept on account). */
-  readonly rest: boolean
+  readonly placed: readonly { readonly number: string; readonly amount: MinorUnits }[]
+  /** What of it is not placed yet (kept on account). */
+  readonly unplaced: MinorUnits
 }
 
 /**
- * The customer's notice in its language (it, else en). It names no sum: the mail stands in the customer's own chat too, and everybody of theirs reads
- * that. The sums are on the invoices and in the statement.
+ * The customer's notice in its language (it, else en), said twice. `body` stands in the customer's own chat, read by everybody of theirs: it names no
+ * sum. `textWithSums` is what the mail itself says, with the sums, while everybody it goes to reads prices.
  */
-export function paymentNoticeMail(input: PaymentNoticeInput): { readonly subject: string; readonly body: string } {
-  const { language, placed, rest } = input
-  const day = formatDate(input.receivedOn, language)
-  const lines = placed.map((number) => `- ${number}`)
+export function paymentNoticeMail(input: PaymentNoticeInput): { readonly subject: string; readonly body: string; readonly textWithSums: string } {
+  const { language, placed, unplaced } = input
   const it = language === 'it'
-  const left = !rest ? [] : ['', placed.length > 0 ? (it ? 'Una parte resta a Vostro credito.' : 'A part of it stays on your account as a credit.') : it ? 'Resta a Vostro credito.' : 'It stays on your account as a credit.']
-  return it
-    ? { subject: 'Abbiamo ricevuto il vostro pagamento', body: [`Gentile ${input.customerName},`, '', `abbiamo ricevuto il Vostro pagamento del ${day}.`, ...(lines.length > 0 ? ['', 'È stato imputato a:', ...lines] : []), ...left, '', 'Grazie.', input.companyName].join('\n') }
-    : { subject: 'We received your payment', body: [`Dear ${input.customerName},`, '', `we received your payment of ${day}.`, ...(lines.length > 0 ? ['', 'It was placed on:', ...lines] : []), ...left, '', 'Thank you.', input.companyName].join('\n') }
+  const day = formatDate(input.receivedOn, language)
+  const sum = (amount: MinorUnits) => formatMoney(amount, input.currency, language)
+  const text = (first: string, lines: readonly string[], left: readonly string[]) =>
+    [it ? `Gentile ${input.customerName},` : `Dear ${input.customerName},`, '', first, ...(lines.length > 0 ? ['', it ? 'È stato imputato a:' : 'It was placed on:', ...lines] : []), ...left, '', it ? 'Grazie.' : 'Thank you.', input.companyName].join('\n')
+  const rest = placed.length > 0 ? (it ? 'Una parte resta a Vostro credito.' : 'A part of it stays on your account as a credit.') : it ? 'Resta a Vostro credito.' : 'It stays on your account as a credit.'
+  return {
+    subject: it ? 'Abbiamo ricevuto il vostro pagamento' : 'We received your payment',
+    body: text(it ? `abbiamo ricevuto il Vostro pagamento del ${day}.` : `we received your payment of ${day}.`, placed.map((line) => `- ${line.number}`), unplaced > 0 ? ['', rest] : []),
+    textWithSums: text(it ? `abbiamo ricevuto il Vostro pagamento di ${sum(input.amount)} del ${day}.` : `we received your payment of ${sum(input.amount)} of ${day}.`, placed.map((line) => `- ${line.number}: ${sum(line.amount)}`), unplaced > 0 ? ['', it ? `Restano a Vostro credito ${sum(unplaced)}.` : `${sum(unplaced)} stays on your account as a credit.`] : []),
+  }
 }
 
 /** Why a customer's notice did not go by itself (null: it goes). */
