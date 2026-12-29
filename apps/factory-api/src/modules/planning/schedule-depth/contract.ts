@@ -216,6 +216,8 @@ const scenarioView = output({
   /** The banner's words. */
   banner: z.string(),
   moves: z.array(moveView),
+  /** Moves kept in an older form: left out of `moves` and of Apply; the next move tried writes the list without them. */
+  unread: z.number().int(),
   conflicts: z.number().int(),
   effect: effectView,
 })

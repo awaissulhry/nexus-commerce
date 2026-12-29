@@ -379,6 +379,15 @@ export async function seed(context: SeedContext): Promise<PlanningDepthSeed> {
           { id: C.unpin, ...change, kind: ScheduleChangeKind.UNPIN, slotId: slot.pack, workOrderId: production.workOrderId, ...copyOf(ops.pack), changedAt: T.unpinned, createdAt: T.unpinned },
         ],
       })
+      // A tried move as the board keeps it: the bar with its version and place now, and where it would go.
+      const bars = await tx.scheduleSlot.findMany({ where: { id: { in: [slot.draftSew, slot.sew] } }, select: { id: true, version: true, workOrderId: true, workOrderOperationId: true, startAt: true, endAt: true } })
+      const tried = (slotId: string, startAt: Date, endAt: Date) =>
+        bars
+          .filter((bar) => bar.id === slotId)
+          .map((bar) => {
+            const place = (start: Date, end: Date) => ({ lane: { kind: 'LINE', id: lineL1 }, startAt: start.toISOString(), endAt: end.toISOString() })
+            return { kind: 'MOVE', slotId: bar.id, slotVersion: bar.version, workOrderId: bar.workOrderId, operationId: bar.workOrderOperationId, from: place(bar.startAt, bar.endAt), to: place(startAt, endAt) }
+          })
       const scenario = { companyId: companyA, siteId: siteA, ownerId: actorId, basePlanVersionId: schedule.workingPlanId, basedAt: T.whatIf, createdAt: T.whatIf, updatedAt: T.whatIf, createdById: actorId }
       await tx.whatIfScenario.createMany({
         data: [
@@ -386,9 +395,9 @@ export async function seed(context: SeedContext): Promise<PlanningDepthSeed> {
             id: W.draft,
             ...scenario,
             name: 'WO-0002 a day later',
-            moves: [{ slotId: slot.draftSew, workOrderId: production.draftWorkOrderId, to: { lineId: lineL1, startAt: at(20, 8).toISOString(), endAt: at(20, 10).toISOString() } }],
+            moves: tried(slot.draftSew, at(20, 8), at(20, 10)),
           },
-          { id: W.discarded, ...scenario, name: 'Packing first', moves: [{ slotId: slot.sew, workOrderId: production.workOrderId, to: { lineId: lineL1, startAt: at(18, 8).toISOString(), endAt: at(18, 16).toISOString() } }] },
+          { id: W.discarded, ...scenario, name: 'Packing first', moves: tried(slot.sew, at(18, 8), at(18, 16)) },
         ],
       })
       await tx.whatIfScenario.update({ where: { id: W.discarded }, data: { status: WhatIfStatus.DISCARDED, discardedAt: T.discarded, discardedById: actorId, version: 2, updatedAt: T.discarded }, select })

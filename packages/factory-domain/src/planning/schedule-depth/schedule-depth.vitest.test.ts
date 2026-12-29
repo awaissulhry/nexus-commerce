@@ -4,7 +4,7 @@ import type { Duration } from '../schedule/backward'
 import type { Span } from '../schedule/time'
 import { firstFit, leftInThePast, planChains, runOrder, type ChainOperation } from './forward'
 import { materialStartOf, shortDay, startInTime } from './material'
-import { deltaWords, hoursWords, mergeMoves, moveKey, touchedLanes, type WhatIfMove } from './whatif'
+import { deltaWords, hoursWords, mergeMoves, moveKey, storedMoves, touchedLanes, type WhatIfMove } from './whatif'
 
 /**
  * Scheduling in depth (B-W2b-312), pure: the earliest start with material (PLN-134), forward scheduling on the lanes' free
@@ -164,6 +164,17 @@ describe('what-if (design planning.board sec:whatif)', () => {
   const lane = { kind: 'LINE' as const, id: 'l1' }
   const other = { kind: 'LINE' as const, id: 'l2' }
   const move = (slotId: string, startAt: string, version = 1, to = lane): WhatIfMove => ({ kind: 'MOVE', slotId, slotVersion: version, workOrderId: 'wo-1', operationId: 'op-1', from: { lane, startAt: '2026-11-16T08:00:00.000Z', endAt: '2026-11-16T09:00:00.000Z' }, to: { lane: to, startAt, endAt: startAt } })
+
+  it('reads the moves it keeps; one in an older form, or a broken one, is left out and counted', () => {
+    const kept = move('s1', '2026-11-17T08:00:00.000Z')
+    const place: WhatIfMove = { ...kept, kind: 'PLACE', slotId: null, slotVersion: null, from: null }
+    const remove: WhatIfMove = { ...kept, kind: 'REMOVE', to: null }
+    expect(storedMoves([kept, place, remove])).toEqual({ moves: [kept, place, remove], unread: 0 })
+    const older = { slotId: 's1', workOrderId: 'wo-1', to: { lineId: 'l1', startAt: kept.to!.startAt, endAt: kept.to!.endAt } }
+    const broken = [older, { ...kept, to: null }, { ...kept, to: { ...kept.to, startAt: 'tomorrow' } }, { ...kept, from: null }, { ...kept, slotVersion: null }, { ...place, operationId: null }, { ...place, to: { ...place.to, lane: { kind: 'ROOM', id: 'l1' } } }, { ...kept, kind: 'SWAP' }, null, 'move', [kept]]
+    expect(storedMoves([...broken.slice(0, 1), kept, ...broken.slice(1)])).toEqual({ moves: [kept], unread: broken.length })
+    for (const nothing of [null, undefined, {}, 'moves']) expect(storedMoves(nothing)).toEqual({ moves: [], unread: 0 })
+  })
 
   it('keeps one entry per bar: tried again with the same target it keeps its first version; a new target reads the bar again', () => {
     const first = [move('s1', '2026-11-17T08:00:00.000Z', 3), move('s3', '2026-11-17T10:00:00.000Z', 2)]
