@@ -191,9 +191,128 @@ export function tickKeyOf(jobKey: string, scheduledAt: Date): string {
   return `${jobKey}@${Math.floor(scheduledAt.getTime() / 1000)}`
 }
 
+// ---- what went wrong, as a run keeps it ----------------------------------------------------------------------------------
+
+/** One piece of a job's work that was not done: the job's own fixed words (no name, no amount) and what the error was. */
+export interface JobFault {
+  readonly words: string
+  readonly error: unknown
+}
+
+const FAULT_KINDS_KEPT = 5
+const oneLine = (text: string): string => text.replace(/[\u0000-\u001f]+/g, ' ').trim()
+
+/** The database client puts the values of a query into its messages: only its name and code are kept. */
+const isDatabaseClient = (error: Error): boolean => error.name.startsWith('Prisma')
+const codeOf = (error: unknown): string => {
+  const code = (error as { code?: unknown } | null)?.code
+  return typeof code === 'string' && /^[A-Za-z0-9_./-]{1,60}$/.test(code) ? code : ''
+}
+
+/** An error by its name and code alone: "PrismaClientKnownRequestError P2028", "Error ECONNREFUSED". */
+const nameOf = (error: unknown): string => typeof error === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{1,60}$/.test(error) ? error : [error instanceof Error ? oneLine(error.name).slice(0, 80) : 'Error', codeOf(error)].filter(Boolean).join(' ')
+
+/**
+ * The error of a run that went on past pieces it could not do: how many, then each kind of piece once, in the job's own words, with the error's name and
+ * code. Never an error's message: a piece is a person's mail or a customer's order, and its message may name them.
+ */
+export function partErrorOf(faults: readonly JobFault[]): string {
+  const kinds = new Map<string, number>()
+  for (const fault of faults) {
+    const line = `${oneLine(fault.words).slice(0, 300)} · ${nameOf(fault.error)}`
+    kinds.set(line, (kinds.get(line) ?? 0) + 1)
+  }
+  const lines = [...kinds].sort((a, b) => b[1] - a[1]).slice(0, FAULT_KINDS_KEPT)
+  return [`Not done: ${faults.length}`, ...lines.map(([line, count]) => `${count}× ${line}`)].join('\n').slice(0, 4000)
+}
+
+export const FAULT_CAUSES = ['DATABASE', 'AWAY', 'REFUSED', 'LOCK', 'OTHER'] as const
+/** Why, as far as the error says: our database, something that did not answer in time, a rule that said no, the scheduler's lock, anything else. */
+export type FaultCause = (typeof FAULT_CAUSES)[number]
+
+const CAUSES: readonly (readonly [FaultCause, RegExp])[] = [
+  ['LOCK', /^The (cluster lock|scheduled runs)/],
+  ['DATABASE', /Prisma|\bP[12]\d{3}\b|DatabaseError|too many clients|deadlock/i],
+  ['AWAY', /E(CONNREFUSED|CONNRESET|TIMEDOUT|NOTFOUND|AI_AGAIN|PIPE|HOSTUNREACH|NETUNREACH)|Timeout|timed out|did not answer|UNAVAILABLE|AbortError|fetch failed|MaxRetriesPerRequest|Connection is closed|(Smtp|Imap)Error/i],
+  ['REFUSED', /^(?:\d+× .* · )?(InvalidState|Validation|Forbidden|NotFound|Conflict|Unauthenticated|Domain|Api)Error/],
+]
+
+/** A failed run in the page's terms: `whole` it stopped before its end, or `count` pieces of its work were not done; and why. */
+export function faultOf(error: string): { readonly whole: boolean; readonly count: number; readonly cause: FaultCause } {
+  const part = /^Not done: (\d+)\n/.exec(error)
+  // Of several kinds of piece the first is the most frequent one.
+  const says = part ? (error.split('\n')[1] ?? '') : error
+  return { whole: !part, count: part ? Number(part[1]) : 1, cause: CAUSES.find(([, pattern]) => pattern.test(says))?.[0] ?? 'OTHER' }
+}
+
+// ---- when a person must be told --------------------------------------------------------------------------------------------
+
+export type JobIllness = 'failing' | 'late' | 'stuck'
+/** Failing for less than this is no failing yet: a job of every minute fails three times while a server starts again. */
+export const ILL_AFTER_MS = 10 * MINUTE
+/** A job of every minute is not late before this. */
+export const LATE_AT_LEAST_MS = 30 * MINUTE
+
+/**
+ * Whether the Owner must hear of a job: it failed `fails` times one after the other (and for ILL_AFTER_MS), it did not run for twice its time (the second
+ * tick after its last run passed too), or its run hangs. Null: it works, or it has not been seen running yet.
+ */
+export function illnessOf(input: {
+  readonly schedule: string
+  readonly timeZone: string
+  readonly last: Pick<RunFacts, 'status' | 'startedAt'> | null
+  readonly lastScheduledAt: Date | null
+  readonly failsInRow: number
+  readonly failingSince: Date | null
+  readonly fails: number
+  readonly now: Date
+}): JobIllness | null {
+  const now = input.now.getTime()
+  if (input.last?.status === 'RUNNING' && now - input.last.startedAt.getTime() > STUCK_AFTER_MS) return 'stuck'
+  if (input.lastScheduledAt) {
+    const first = nextRunOf(input.schedule, input.timeZone, input.lastScheduledAt)
+    const second = first ? nextRunOf(input.schedule, input.timeZone, first) : null
+    if (second && now > Math.max(second.getTime() + MISSED_AFTER_MS, input.lastScheduledAt.getTime() + LATE_AT_LEAST_MS)) return 'late'
+  }
+  if (input.failsInRow >= input.fails && input.failingSince && now - input.failingSince.getTime() >= ILL_AFTER_MS) return 'failing'
+  return null
+}
+
+/** What a job looks after, in the words of who owns the factory: one notice for each, never one for each of eighty jobs. */
+export const JOB_TOPICS = ['MAIL', 'MONEY', 'GOODS', 'WORK', 'CUSTOMERS', 'UPKEEP'] as const
+export type JobTopic = (typeof JOB_TOPICS)[number]
+
+const TOPIC_OF_JOB: Readonly<Record<string, JobTopic>> = Object.freeze({
+  'notifications.viewFollow': 'UPKEEP',
+  'portal.purgeCodes': 'UPKEEP',
+  'insights.factsHourly': 'UPKEEP',
+  'insights.factsNightly': 'UPKEEP',
+  'production.dailyReport': 'MAIL',
+  'production.forgetRings': 'UPKEEP',
+  'purchasing.confirmationReminders': 'MAIL',
+  'purchasing.chaseReminders': 'MAIL',
+  'receivables.ladder': 'MAIL',
+  'quality.capaReminders': 'MAIL',
+  'plant.checkReminders': 'MAIL',
+  'files.remindExpiry': 'MAIL',
+  'sales.fittingReminders': 'MAIL',
+  'shipping.packageReminder': 'MAIL',
+  'partners.accessEnding': 'MAIL',
+  'threads.chatWaitSweep': 'MAIL',
+  'approvals.officeMail': 'MAIL',
+})
+const TOPIC_OF_AREA: Readonly<Record<string, JobTopic>> = Object.freeze({
+  notifications: 'MAIL', email: 'MAIL', emailIn: 'MAIL', portalNotifications: 'MAIL', portalTasks: 'MAIL', tasks: 'MAIL', timers: 'MAIL', alerts: 'MAIL', insights: 'MAIL',
+  invoicing: 'MONEY', payables: 'MONEY', receivables: 'MONEY', costing: 'MONEY', accounting: 'MONEY', currency: 'MONEY',
+  purchasing: 'GOODS', inventory: 'GOODS', planning: 'GOODS', shipping: 'GOODS',
+  production: 'WORK', people: 'WORK', plant: 'WORK', product: 'WORK', quality: 'WORK', safety: 'WORK', compliance: 'WORK',
+  sales: 'CUSTOMERS', approvalsOut: 'CUSTOMERS', portal: 'CUSTOMERS',
+})
+export const topicOfJob = (jobKey: string): JobTopic => TOPIC_OF_JOB[jobKey] ?? TOPIC_OF_AREA[jobKey.split('.')[0]!] ?? 'UPKEEP'
+
 /** A run's error as the database keeps it: one message, 1 to 4000 characters (never empty). */
 export function runErrorOf(error: unknown): string {
-  const text = error instanceof Error ? `${error.name}: ${error.message}` : typeof error === 'string' ? error : 'The job failed without a message.'
+  const text = error instanceof Error ? (isDatabaseClient(error) ? nameOf(error) : `${error.name}: ${error.message}`) : typeof error === 'string' ? error : 'The job failed without a message.'
   const line = text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').trim()
   return (line === '' ? 'The job failed without a message.' : line).slice(0, 4000)
 }

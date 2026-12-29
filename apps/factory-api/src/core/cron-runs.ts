@@ -3,7 +3,7 @@ import { hostname } from 'node:os'
 import type { Redis } from 'ioredis'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { runErrorOf, runNowKeyOf, tickKeyOf } from '@nexus/factory-domain/integration-health/jobs'
+import { partErrorOf, runErrorOf, runNowKeyOf, tickKeyOf, type JobFault } from '@nexus/factory-domain/integration-health/jobs'
 import { activeTenants, asSystem, systemContext } from '../platform/outbox/system'
 import { callerFor, command } from './command'
 import { defineCron, runTick, type CronJob, type CronTick } from './cron'
@@ -17,8 +17,8 @@ import type { Log } from './queue'
  *                            on one replica only) first writes a RUNNING run in every active tenant
  *                            (`<job>@<the tick's epoch seconds>`: unique per tenant, so a doubled tick cannot write twice),
  *                            then runs, then marks each run SUCCEEDED or FAILED with the error in one message. Bookkeeping:
- *                            a SUCCEEDED run is a plain update; a FAILED one is a system command (audited, with the event
- *                            jobs.run_finished, so the Security page sees it at once). A run that cannot be written never
+ *                            a plain update; where the job turned (failed after it worked, works again) a system command
+ *                            (audited, with the event jobs.run_finished, so the Security page sees it at once). A run that cannot be written never
  *                            stops the job. Plus the Run-now poller below (not recorded itself: it is the jobs page's own
  *                            machinery, every 10 seconds).
  *   askRunNow(redis, …)      the API's Run now (platform/admin/jobs): the request on the list `<prefix>:cron:run-now`.
@@ -29,11 +29,36 @@ import type { Log } from './queue'
  *                            the asking tenant there, so a Run now never works for another business. Then one system
  *                            command finishes the run (audited, jobs.run_finished).
  *
+ * A job that goes on past a customer, a mail or a whole business it could not do says so with `log.error` and ends well. Such a run is no good run: the
+ * scheduler's log is `heard` (below), and what a job says of a business makes that business's run FAILED, with the job's own fixed words and the error's
+ * name (never its message: it may name a person). A job's `log.error` therefore names its business (`tenantId`); check: cron-faults.vitest.test.ts.
+ *
  * The run's replica is `<host>:<pid>`. Its error is the thrown message (no secret or personal data is put in an Error on
  * purpose: B-W2a-42's rule), at most 4000 characters.
  */
 
 const scope = new AsyncLocalStorage<{ readonly tenantId: string }>()
+
+interface HeardFault extends JobFault {
+  /** The business it is about; null: the job said none, so it is about every one. */
+  readonly tenantId: string | null
+}
+/** What the job of this tick said it could not do. */
+const ear = new AsyncLocalStorage<HeardFault[]>()
+
+/** The scheduler's log: what a job says it could not do is also kept for its run. */
+export function heard(log: Log): Log {
+  return {
+    info: (fields, message) => log.info(fields, message),
+    warn: (fields, message) => log.warn(fields, message),
+    error: (fields, message) => {
+      ear.getStore()?.push({ tenantId: typeof fields.tenantId === 'string' ? fields.tenantId : null, words: message, error: fields.err ?? fields.problem ?? fields.error })
+      log.error(fields, message)
+    },
+  }
+}
+
+const faultsOf = (said: readonly HeardFault[], tenantId: string): HeardFault[] => said.filter((fault) => fault.tenantId === null || fault.tenantId === tenantId)
 
 /** Inside a Run now: the only tenant the job may work for (activeTenants answers just it); else null. */
 export function onlyTenant(): string | null {
@@ -66,6 +91,17 @@ interface Written {
   readonly id: string
 }
 
+/** The good end of a run a person watches (a Run now, or a job that works again): a system command (audited) with jobs.run_finished. */
+async function finishWell(settings: CronRunSettings, run: Written, input: { jobKey: string; trigger: 'SCHEDULE' | 'RUN_NOW'; requestId: string }): Promise<void> {
+  const caller = callerFor(settings.database, systemContext(run.tenantId, input.requestId))
+  await command(caller, { name: 'jobs.runFinished', input: { runId: run.id, jobKey: input.jobKey } }, async (tools) => {
+    await tools.tx.cronRun.update({ where: { id: run.id }, data: { status: 'SUCCEEDED', finishedAt: tools.now }, select: { id: true } })
+    tools.audit({ recordType: 'CronRun', recordId: run.id, companyId: null, before: { status: 'RUNNING' }, after: { jobKey: input.jobKey, trigger: input.trigger, status: 'SUCCEEDED' } })
+    tools.emit({ type: 'jobs.run_finished', subject: run.id, companyId: null, payload: { runId: run.id, jobKey: input.jobKey, trigger: input.trigger, status: 'SUCCEEDED' } })
+    return { runId: run.id }
+  })
+}
+
 /** The FAILED end of a run: a system command (audited) with jobs.run_finished. */
 async function finishFailed(settings: CronRunSettings, run: Written, input: { jobKey: string; trigger: 'SCHEDULE' | 'RUN_NOW'; error: string; requestId: string }): Promise<void> {
   const caller = callerFor(settings.database, systemContext(run.tenantId, input.requestId))
@@ -75,6 +111,23 @@ async function finishFailed(settings: CronRunSettings, run: Written, input: { jo
     tools.emit({ type: 'jobs.run_finished', subject: run.id, companyId: null, payload: { runId: run.id, jobKey: input.jobKey, trigger: input.trigger, status: 'FAILED' } })
     return { runId: run.id }
   })
+}
+
+/**
+ * The end of a scheduled run. A command (audited, with jobs.run_finished: the page and who watches it see it at once) only where the job turned: it failed
+ * after it worked, or works again. A job of every minute that fails all day is one turn, not fourteen hundred lines of the log.
+ */
+async function finishTick(settings: CronRunSettings, run: Written, input: { jobKey: string; error: string | null; requestId: string }): Promise<void> {
+  const turned = await asSystem(settings.database, run.tenantId, input.requestId, async (client) => {
+    const before = await client.cronRun.findFirst({ where: { jobKey: input.jobKey, status: { not: 'RUNNING' }, id: { not: run.id } }, orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }], select: { status: true } })
+    const failedBefore = before?.status === 'FAILED'
+    if (failedBefore !== (input.error !== null)) return true
+    await client.cronRun.update({ where: { id: run.id }, data: { status: input.error === null ? 'SUCCEEDED' : 'FAILED', finishedAt: new Date(), ...(input.error === null ? {} : { error: input.error }) }, select: { id: true } })
+    return false
+  })
+  if (!turned) return
+  if (input.error !== null) await finishFailed(settings, run, { ...input, error: input.error, trigger: 'SCHEDULE' })
+  else await finishWell(settings, run, { ...input, trigger: 'SCHEDULE' })
 }
 
 /** One tick of a recorded job: the runs written, the job run, the runs finished. The job's own error is thrown again. */
@@ -103,21 +156,19 @@ export async function recordTick(job: CronJob, tick: CronTick, settings: CronRun
       if (!isUniqueViolation(error)) settings.log.warn({ cron: job.name, tenantId, err: error }, 'the run of a cron tick was not written')
     }
   }
+  const said: HeardFault[] = []
+  const finish = async (run: Written, error: string | null) =>
+    finishTick(settings, run, { jobKey: job.name, error, requestId }).catch((failure) => settings.log.warn({ cron: job.name, tenantId: run.tenantId, err: failure }, 'the run of a cron tick was not finished'))
   try {
-    await job.run(tick)
+    await ear.run(said, () => job.run(tick))
   } catch (error) {
     const message = runErrorOf(error)
-    for (const run of written) {
-      await finishFailed(settings, run, { jobKey: job.name, trigger: 'SCHEDULE', error: message, requestId }).catch((failure) =>
-        settings.log.warn({ cron: job.name, tenantId: run.tenantId, err: failure }, 'the failed run of a cron tick was not recorded'),
-      )
-    }
+    for (const run of written) await finish(run, message)
     throw error
   }
   for (const run of written) {
-    await asSystem(settings.database, run.tenantId, requestId, (client) =>
-      client.cronRun.update({ where: { id: run.id }, data: { status: 'SUCCEEDED', finishedAt: new Date() }, select: { id: true } }),
-    ).catch((error) => settings.log.warn({ cron: job.name, tenantId: run.tenantId, err: error }, 'the run of a cron tick was not finished'))
+    const faults = faultsOf(said, run.tenantId)
+    await finish(run, faults.length > 0 ? partErrorOf(faults) : null)
   }
 }
 
@@ -207,7 +258,8 @@ export async function runRequested(jobs: readonly CronJob[], request: RunNowRequ
     throw error
   }
   let thrown: unknown = null
-  const once: CronJob = { ...job, run: (tick) => withOnlyTenant(request.tenantId, () => job.run(tick)).catch((error: unknown) => {
+  const said: HeardFault[] = []
+  const once: CronJob = { ...job, run: (tick) => withOnlyTenant(request.tenantId, () => ear.run(said, () => job.run(tick))).catch((error: unknown) => {
     thrown = error
     throw error
   }) }
@@ -217,18 +269,15 @@ export async function runRequested(jobs: readonly CronJob[], request: RunNowRequ
     await new Promise((resolve) => setTimeout(resolve, 1_000))
     outcome = await runTick(once, new Date(Math.floor(Date.now() / 1000) * 1000), settings)
   }
-  if (outcome === 'ran') {
-    const caller = callerFor(settings.database, systemContext(request.tenantId, requestId))
-    await command(caller, { name: 'jobs.runFinished', input: { runId: run.id, jobKey: job.name } }, async (tools) => {
-      await tools.tx.cronRun.update({ where: { id: run.id }, data: { status: 'SUCCEEDED', finishedAt: tools.now }, select: { id: true } })
-      tools.audit({ recordType: 'CronRun', recordId: run.id, companyId: null, before: { status: 'RUNNING' }, after: { jobKey: job.name, trigger: 'RUN_NOW', status: 'SUCCEEDED' } })
-      tools.emit({ type: 'jobs.run_finished', subject: run.id, companyId: null, payload: { runId: run.id, jobKey: job.name, trigger: 'RUN_NOW', status: 'SUCCEEDED' } })
-      return { runId: run.id }
-    })
+  const faults = faultsOf(said, request.tenantId)
+  if (outcome === 'ran' && faults.length === 0) {
+    await finishWell(settings, run, { jobKey: job.name, trigger: 'RUN_NOW', requestId })
     return 'ran'
   }
   const error =
-    outcome === 'failed'
+    outcome === 'ran'
+      ? partErrorOf(faults)
+      : outcome === 'failed'
       ? runErrorOf(thrown)
       : outcome === 'no_lock'
         ? 'The cluster lock (Redis) did not answer: nothing ran.'

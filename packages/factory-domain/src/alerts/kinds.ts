@@ -30,6 +30,9 @@ const MARGIN_GRAIN = 'money.margin' satisfies Permission
 /** B-W2b-24: seeing a connection (auth/permissions/catalogue INTEGRATIONS_VIEW; named here so the catalogue is not imported). */
 const INTEGRATIONS_VIEW = 'integrations.view' satisfies Permission
 
+/** The jobs and their runs are read under Security & health (named here so the catalogue is not imported). */
+const SECURITY_VIEW = 'security.view' satisfies Permission
+
 /** B-TH-071: reading a project is reading its thread (named here so the catalogue is not imported). */
 const THREADS_READ = 'threads.read' satisfies Permission
 
@@ -67,7 +70,8 @@ const THREADS_READ = 'threads.read' satisfies Permission
 // inquiry addresses in force) with no active INQUIRY series: a request would wait silently.
 // B-TH-071 (threads plan TH-5, PROJ-G14, PROJ.home-F04): PROJECT_STALE, an open project past its target date whose conversation
 // has had no message for 14 days: its LEAD is told "close or update it" (platform/notifications/rules/alerts.ts: the lead only).
-export const RULE_KINDS = ['ORDER_LATE_RISK', 'HOLD_TOO_LONG', 'MATERIAL_SHORT', 'APPROVAL_OVERDUE', 'PO_NOT_CONFIRMED', 'CERTIFICATE_EXPIRING', 'INVOICE_DEADLINE', 'INTEGRATION_FAILING', 'WORKING_TIME_LIMIT', 'LOW_STOCK', 'PO_CONFIRMED_LATE', 'SUPPLIER_STATUS_CHANGED', 'RETURN_ARRIVED_LATE', 'EXIT_PROOF_MISSING', 'MARGIN_BELOW_FLOOR', 'STAMP_DUTY_DUE', 'REQUEST_NUMBERING_MISSING', /* B-TH-071 */ 'PROJECT_STALE'] as const
+// JOB_FAILING: work that runs by itself (the night's and the hour's jobs) failed several times or did not run for twice its time: the Owner is told.
+export const RULE_KINDS = ['ORDER_LATE_RISK', 'HOLD_TOO_LONG', 'MATERIAL_SHORT', 'APPROVAL_OVERDUE', 'PO_NOT_CONFIRMED', 'CERTIFICATE_EXPIRING', 'INVOICE_DEADLINE', 'INTEGRATION_FAILING', 'WORKING_TIME_LIMIT', 'LOW_STOCK', 'PO_CONFIRMED_LATE', 'SUPPLIER_STATUS_CHANGED', 'RETURN_ARRIVED_LATE', 'EXIT_PROOF_MISSING', 'MARGIN_BELOW_FLOOR', 'STAMP_DUTY_DUE', 'REQUEST_NUMBERING_MISSING', /* B-TH-071 */ 'PROJECT_STALE', 'JOB_FAILING'] as const
 export type RuleKind = (typeof RULE_KINDS)[number]
 export const isRuleKind = (value: unknown): value is RuleKind => typeof value === 'string' && (RULE_KINDS as readonly string[]).includes(value)
 
@@ -237,6 +241,19 @@ export const KINDS: Readonly<Record<RuleKind, KindSpec>> = Object.freeze({
     threshold: z.strictObject({ hours: whole(1, 168).default(1) }),
     builtIn: { name: { en: 'Connection failing', it: 'Collegamento in errore' }, threshold: { hours: 1 }, severity: 'CRITICAL', cooldownMinutes: 1440, recipientRole: 'admin' },
     label: { en: 'Connections failing', it: 'Collegamenti in errore' },
+    recheck: [],
+  }),
+  JOB_FAILING: spec({
+    kind: 'JOB_FAILING',
+    trigger: 'CONDITION',
+    // One alert for each topic (integration-health/jobs JOB_TOPICS), of the business as a whole: it names no job's error, no person, no amount.
+    recordType: 'Tenant',
+    view: SECURITY_VIEW,
+    // This many failures one after the other; a job that did not run for twice its time, or hangs, needs no number.
+    threshold: z.strictObject({ fails: whole(2, 20).default(3) }),
+    // An hour, not a day: work that stops again after it ran must be told again.
+    builtIn: { name: { en: 'Work that runs by itself has stopped', it: 'Un lavoro automatico si è fermato' }, threshold: { fails: 3 }, severity: 'CRITICAL', cooldownMinutes: 60, recipientRole: 'owner' },
+    label: { en: 'Work that runs by itself has stopped', it: 'Lavori automatici fermi' },
     recheck: [],
   }),
   WORKING_TIME_LIMIT: spec({

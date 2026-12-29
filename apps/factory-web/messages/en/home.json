@@ -914,7 +914,13 @@
       "REPAIR_TO_CHECK.AGAIN": "{number} was repaired again after its safety check: check it once more ({garment}, {customer}).",
       "REPAIR_TO_CHECK.blocks": "The garment does not go back to the customer before this check is signed.",
       "why.FINAL_INSPECTION.quality_inspections_record": "You check garments at this site, for this customer.",
-      "why.REPAIR_TO_CHECK.sales_repairs_check": "You sign the safety check of repaired garments."
+      "why.REPAIR_TO_CHECK.sales_repairs_check": "You sign the safety check of repaired garments.",
+      "alerts.JOB_FAILING.MAIL": "Mails and reminders that go by themselves: something has stopped. The list of jobs says what and since when.",
+      "alerts.JOB_FAILING.MONEY": "Invoices, payments and costs: something that runs by itself has stopped. The list of jobs says what and since when.",
+      "alerts.JOB_FAILING.GOODS": "Purchases, stock and shipping: something that runs by itself has stopped. The list of jobs says what and since when.",
+      "alerts.JOB_FAILING.WORK": "Production, people and checks: something that runs by itself has stopped. The list of jobs says what and since when.",
+      "alerts.JOB_FAILING.CUSTOMERS": "Customers and their orders: something that runs by itself has stopped. The list of jobs says what and since when.",
+      "alerts.JOB_FAILING.UPKEEP": "The nightly upkeep of Nexus: something has stopped. The list of jobs says what and since when."
     },
     "actions": {
       "menu": "Actions on {record}",

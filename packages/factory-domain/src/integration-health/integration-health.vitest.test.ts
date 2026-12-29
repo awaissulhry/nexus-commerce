@@ -3,7 +3,7 @@ import { FACTORY_PERMISSIONS } from '../auth/permissions/catalogue'
 import { EVENT_CATALOGUE } from '../events/catalogue'
 import { dismissReasonProblem, errorKeyOf, fixPlaceOf, reasonCodeOf, reasonTextOf, retryHeldOf } from './errors'
 import { events } from './events'
-import { CronScheduleError, jobStateOf, missedTickOf, nextRunOf, parseCron, runErrorOf, runNowHeldOf, runNowKeyOf, tickKeyOf, STUCK_AFTER_MS } from './jobs'
+import { CronScheduleError, faultOf, illnessOf, jobStateOf, missedTickOf, nextRunOf, parseCron, partErrorOf, runErrorOf, runNowHeldOf, runNowKeyOf, tickKeyOf, topicOfJob, STUCK_AFTER_MS } from './jobs'
 import { INTEGRATION_HEALTH_PERMISSIONS } from './permissions'
 
 const ROME = 'Europe/Rome'
@@ -97,5 +97,72 @@ describe('a job state', () => {
     expect(runErrorOf(new Error('boom'))).toBe('Error: boom')
     expect(runErrorOf('')).toBe('The job failed without a message.')
     expect(runErrorOf(new Error('x'.repeat(5000))).length).toBe(4000)
+  })
+})
+
+describe('a job that could not do all of its work', () => {
+  const named = (name: string, message: string, code?: string) => Object.assign(new Error(message), { name, ...(code ? { code } : {}) })
+
+  it('keeps how many, the job’s own words and the error’s name: never its message, which may name a person', () => {
+    const words = 'a chase reminder could not be sent'
+    const text = partErrorOf([
+      { words, error: named('SmtpError', 'no such address ada@example.com') },
+      { words, error: named('SmtpError', 'no such address bob@example.com') },
+      { words: 'the orders could not be read', error: named('PrismaClientKnownRequestError', 'where: { name: "Ada" }', 'P2024') },
+    ])
+    expect(text).toBe('Not done: 3\n2× a chase reminder could not be sent · SmtpError\n1× the orders could not be read · PrismaClientKnownRequestError P2024')
+    expect(faultOf(text)).toEqual({ whole: false, count: 3, cause: 'AWAY' })
+    // A code instead of an error, and nothing at all.
+    expect(partErrorOf([{ words, error: 'SCANNER_UNAVAILABLE' }])).toMatch(/· SCANNER_UNAVAILABLE$/)
+    expect(partErrorOf([{ words, error: 'a sentence with Ada in it' }])).toMatch(/· Error$/)
+    // The database client writes the values of a query into its message: a job that stopped keeps its name and code alone.
+    expect(runErrorOf(named('PrismaClientKnownRequestError', 'where: { name: "Ada" }', 'P1001'))).toBe('PrismaClientKnownRequestError P1001')
+  })
+
+  it('says why, as far as the error says', () => {
+    const cause = (text: string) => faultOf(text).cause
+    expect(cause('PrismaClientInitializationError P1001')).toBe('DATABASE')
+    expect(cause('Error: connect ECONNREFUSED 127.0.0.1:25')).toBe('AWAY')
+    expect(cause('InvalidStateError: the period is locked')).toBe('REFUSED')
+    expect(cause('Not done: 1\n1× a quote could not be marked expired · ConflictError')).toBe('REFUSED')
+    expect(cause('The cluster lock (Redis) did not answer: nothing ran.')).toBe('LOCK')
+    expect(cause('TypeError: x is not a function')).toBe('OTHER')
+    expect(faultOf('TypeError: x is not a function')).toMatchObject({ whole: true, count: 1 })
+  })
+})
+
+describe('when the Owner must hear of a job', () => {
+  const now = new Date('2026-11-16T10:00:00Z')
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000)
+  const ask = (over: Partial<Parameters<typeof illnessOf>[0]>) =>
+    illnessOf({ schedule: '*/5 * * * *', timeZone: 'Europe/Rome', last: { status: 'SUCCEEDED', startedAt: ago(3) }, lastScheduledAt: ago(3), failsInRow: 0, failingSince: null, fails: 3, now, ...over })
+
+  it('three failures one after the other, and not in the minutes a server needs to start again', () => {
+    expect(ask({})).toBeNull()
+    expect(ask({ failsInRow: 2, failingSince: ago(60) })).toBeNull()
+    expect(ask({ failsInRow: 3, failingSince: ago(11) })).toBe('failing')
+    expect(ask({ schedule: '* * * * *', failsInRow: 4, failingSince: ago(4) })).toBeNull()
+  })
+
+  it('no run for twice its time: a job of the night after two nights, one of every minute after half an hour', () => {
+    const nightly = { schedule: '20 3 * * *' }
+    expect(ask({ ...nightly, lastScheduledAt: new Date('2026-11-15T02:20:00Z') })).toBeNull()
+    expect(ask({ ...nightly, lastScheduledAt: new Date('2026-11-14T02:20:00Z') })).toBe('late')
+    expect(ask({ schedule: '* * * * *', lastScheduledAt: ago(20) })).toBeNull()
+    expect(ask({ schedule: '* * * * *', lastScheduledAt: ago(31) })).toBe('late')
+    // Friday's rate, asked on Monday morning: the next one is on Monday afternoon.
+    expect(ask({ schedule: '30 16 * * 1-5', lastScheduledAt: new Date('2026-11-13T15:30:00Z') })).toBeNull()
+  })
+
+  it('a run that hangs; a job never seen running says nothing', () => {
+    expect(ask({ last: { status: 'RUNNING', startedAt: ago(31) } })).toBe('stuck')
+    expect(ask({ last: null, lastScheduledAt: null })).toBeNull()
+  })
+
+  it('every job has its topic', () => {
+    expect(topicOfJob('email.mailboxQueue')).toBe('MAIL')
+    expect(topicOfJob('invoicing.sdiPoll')).toBe('MONEY')
+    expect(topicOfJob('receivables.ladder')).toBe('MAIL')
+    expect(topicOfJob('files.sweepDeleted')).toBe('UPKEEP')
   })
 })

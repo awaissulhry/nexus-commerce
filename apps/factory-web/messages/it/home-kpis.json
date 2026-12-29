@@ -341,7 +341,8 @@
       "MARGIN_BELOW_FLOOR": "Ordini sotto il margine minimo",
       "STAMP_DUTY_DUE": "Imposta di bollo in scadenza",
       "REQUEST_NUMBERING_MISSING": "Le richieste non hanno numerazione",
-      "PROJECT_STALE": "Progetto oltre la data obiettivo e fermo"
+      "PROJECT_STALE": "Progetto oltre la data obiettivo e fermo",
+      "JOB_FAILING": "Lavori automatici fermi"
     }
   },
   "history": {

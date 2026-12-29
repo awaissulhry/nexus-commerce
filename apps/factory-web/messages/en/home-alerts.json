@@ -37,7 +37,13 @@
     "alerts.STAMP_DUTY_DUE": "The stamp duty of {label} is due by {dueOn} ({days} days left): pay it by F24 (tax code {f24Code}) and record the payment.",
     "alerts.STAMP_DUTY_DUE.LATE": "The stamp duty of {label} was due by {dueOn}: {days} days late. Pay it by F24 (tax code {f24Code}) and record the payment.",
     "alerts.REQUEST_NUMBERING_MISSING": "{label} receives requests but has no active request numbering (INQUIRY): New order in the portal is held and mail to its inquiry addresses waits. Set up the series under numbering.",
-    "alerts.PROJECT_STALE": "{label} is past its target date ({targetDate}) and has had no message for {days} days: close it or update it."
+    "alerts.PROJECT_STALE": "{label} is past its target date ({targetDate}) and has had no message for {days} days: close it or update it.",
+    "alerts.JOB_FAILING.MAIL": "Mails and reminders that go by themselves: something has stopped. The list of jobs says what and since when.",
+    "alerts.JOB_FAILING.MONEY": "Invoices, payments and costs: something that runs by itself has stopped. The list of jobs says what and since when.",
+    "alerts.JOB_FAILING.GOODS": "Purchases, stock and shipping: something that runs by itself has stopped. The list of jobs says what and since when.",
+    "alerts.JOB_FAILING.WORK": "Production, people and checks: something that runs by itself has stopped. The list of jobs says what and since when.",
+    "alerts.JOB_FAILING.CUSTOMERS": "Customers and their orders: something that runs by itself has stopped. The list of jobs says what and since when.",
+    "alerts.JOB_FAILING.UPKEEP": "The nightly upkeep of Nexus: something has stopped. The list of jobs says what and since when."
   },
   "refused": {
     "title": "Not yours to open",
@@ -188,7 +194,8 @@
       "MARGIN_BELOW_FLOOR": "{record} below its margin floor",
       "STAMP_DUTY_DUE": "{record}: stamp duty due",
       "REQUEST_NUMBERING_MISSING": "{record}: requests have no numbering",
-      "PROJECT_STALE": "{record}: past its target date and quiet"
+      "PROJECT_STALE": "{record}: past its target date and quiet",
+      "JOB_FAILING": "Work that runs by itself has stopped"
     },
     "snooze": "Snooze",
     "assign": "Assign",

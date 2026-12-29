@@ -9,7 +9,7 @@ import { serverClock } from '../../../core/time'
 import { groupToday } from '../../../core/today'
 import { companyLegalIn } from '../../../platform/documents/documents'
 import { processFiles } from '../../../platform/files/service'
-import { activeTenants, systemContext } from '../../../platform/outbox/system'
+import { activeTenants, systemContext, tenantOf } from '../../../platform/outbox/system'
 import { depositInvoiceAfterPayment } from '../../payments/deposit-invoice'
 import { depositPlacesOf } from '../../payments/deposit-waiting'
 import { depositsThatWait } from '../../payments/deposit-waits'
@@ -56,7 +56,7 @@ async function sweepPresses(runtime: PressRuntime, caller: CommandCaller, option
       const late = now - row.goesAt.getTime()
       if (row.status === 'WAITING' && late > HOPELESS_MS) await giveUp(runtime, caller, row.id, cause)
       else if (row.status === 'ACTED' && late > PAPERLESS_MS) await letGo(runtime, caller, row.id, cause)
-      else options.log.error({ err: error, pressId: row.id }, 'a money press that was late could not go')
+      else options.log.error({ err: error, tenantId: tenantOf(caller), pressId: row.id }, 'a money press that was late could not go')
     }
   }
   return { gone, failed }
@@ -88,7 +88,7 @@ async function sweepDeposits(runtime: PressRuntime, caller: CommandCaller, optio
         const outcome = await depositInvoiceAfterPayment(caller, { paymentId: money.paymentId, depositRequestId, paidOn: money.paidOn, through: { kind: 'ALLOCATION', allocationId: allocation.id, placedBy: 'invoicing.moneySweep' } }, newId())
         if (outcome === 'issued' || outcome === 'moved') made++
       } catch (error) {
-        options.log.error({ err: error, depositRequestId }, 'the invoice of a paid deposit that was late could not be made')
+        options.log.error({ err: error, tenantId: tenantOf(caller), depositRequestId }, 'the invoice of a paid deposit that was late could not be made')
       }
     }
   }
@@ -109,7 +109,7 @@ async function askAgain(runtime: PressRuntime, caller: CommandCaller, options: S
       try {
         if ((await depositInvoiceAfterPayment(caller, { paymentId: money.paymentId, depositRequestId, paidOn: money.paidOn, through: { kind: 'ALLOCATION', allocationId: allocation.id, placedBy: 'invoicing.moneySweep' } }, newId())) === 'issued') made++
       } catch (error) {
-        options.log.error({ err: error, depositRequestId }, 'the invoice of a paid deposit that was refused could not be asked again')
+        options.log.error({ err: error, tenantId: tenantOf(caller), depositRequestId }, 'the invoice of a paid deposit that was refused could not be asked again')
       }
     }
   }
@@ -135,7 +135,7 @@ async function sweepPapers(runtime: PressRuntime, caller: CommandCaller, options
       await makeInvoiceFiles(runtime.files, caller, id, newId())
       made++
     } catch (error) {
-      options.log.error({ err: error, invoiceId: id }, 'the paper of an issued invoice could not be made')
+      options.log.error({ err: error, tenantId: tenantOf(caller), invoiceId: id }, 'the paper of an issued invoice could not be made')
     }
   }
   return made

@@ -229,6 +229,9 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   (`openQueues`). `add` needs a deterministic `jobId`; a job that fails its last attempt is copied to `dead-letter`.
 - `cron.ts`: `defineCron({ name, schedule, run })` + `startCrons` (scheduler only): each tick claims
   `<prefix>:cron:<job>:<second>` in Redis (SET NX PX); fails closed when Redis is down.
+  A job that goes on past what it could not do says so with `log.error({ err, tenantId, … }, '<fixed words>')`: `cron-runs.ts heard` makes that business's run
+  FAILED (words and the error's name, never its message). `platform/admin/jobs/{health,watch}.ts`: the last good and failed run, and the rule JOB_FAILING (the
+  Owner: three failures in a row, late by twice its time, hanging), asked by the scheduler and by the worker.
 - `sse.ts`: live screens. One Redis subscriber per process (`LiveFeed`), `GET /live` (platform/outbox) streams what
   `liveViewFor` lets each office or floor viewer see; heartbeat 20 s.
 
