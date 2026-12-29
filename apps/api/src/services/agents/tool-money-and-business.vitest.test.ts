@@ -1442,7 +1442,7 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
     const traceId = `${mark}-TRACE-1`
     await db.outboundApiCallLog.create({ data: { channel: 'EBAY', operation: `${mark}-getItem`, success: true, latencyMs: 90, traceId } })
     // Integration (P4 + 07 O14): one company row — the name P4 reads and the identity an invoice needs (invented).
-    await db.brandSettings.create({ data: { companyName: `${mark} company`, piva: 'IT00000000000', addressLines: ['Via Test 1', '00100 Testborgo'] } as never })
+    await db.brandSettings.create({ data: { companyName: `${mark} company`, contactEmail: 'office@example.test', piva: 'IT00000000000', addressLines: ['Via Test 1', '00100 Testborgo'] } as never })
     await db.role.create({ data: { workspaceId, key: `business_${randomUUID()}`, name: `${mark} role`, permissions: [FEATURES.productsView] } })
     // MCP full control P6 — an audit row with money inside its before/after, a queued change, an AI call.
     await db.auditLog.create({

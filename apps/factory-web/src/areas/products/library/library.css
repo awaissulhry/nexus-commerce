@@ -362,3 +362,12 @@
     grid-template-columns: minmax(0, 1fr) minmax(80px, 1fr) auto;
   }
 }
+
+/* On a phone there is no hover: the whole of it stands there. */
+@media (max-width: 719px) {
+  .fw-lib-sub {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

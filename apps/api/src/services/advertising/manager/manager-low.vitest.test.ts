@@ -51,6 +51,13 @@ describe('the sign of a line', () => {
     expect(await lows()).toEqual({ campaigns: {}, groups: {}, keywords: {}, ads: {} })
   })
 
+  it('🔴 Brands and Display with the mark of a stop that never lowered a bid: nothing is low, they are on; once a bid really is low, they are not', async () => {
+    for (const [type, adProduct] of [['SB', 'SPONSORED_BRANDS'], ['SD', 'SPONSORED_DISPLAY']] as const) {
+      await campaign({ type, adProduct, bidsSuppressedAt: AT, bidsSuppressedBy: 'user:u-1', bidsSuppressedFloorCents: 2 }); await target('t1', { bidCents: 35, suppressedFromBidCents: 35 })
+      expect(await lows()).toEqual({ campaigns: {}, groups: {}, keywords: {}, ads: {} }); expect((await list('campaigns'))['Test campaign']!.status).toBe('on')
+    }
+    await target('t1', { bidCents: 2 }); expect((await list('campaigns'))['Test campaign']).toMatchObject({ status: 'sleeping', low: { by: PERSON } })
+  })
   it('a stop in force: the campaign, its ad groups and ads, and each keyword whose own bid is low', async () => {
     await campaign({ bidsSuppressedAt: AT, bidsSuppressedBy: 'user:u-1', bidsSuppressedFloorCents: 2 })
     await target('t1', { bidCents: 2, suppressedFromBidCents: 35 })

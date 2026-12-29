@@ -1,0 +1,33 @@
+/* Publish on a day — layout only; every control is the design system's. */
+
+/* "Now | On a day", then either the sentence of "Now" or the day and the hour: both lie in the same place, so the row keeps its height. */
+.when { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8) var(--nds-space-12); min-width: 0; font-size: var(--nds-font-size-base); }
+.whenLabel { font-weight: var(--nds-font-weight-semibold); }
+.place { display: grid; align-items: center; min-width: 0; }
+.place > span { grid-area: 1 / 1; min-width: 0; }
+.here { color: var(--nds-text-muted); overflow-wrap: anywhere; }
+.away { visibility: hidden; }
+.fields { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-width: 0; color: var(--nds-text); }
+.day { flex: 0 0 136px; }
+.zone { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+
+/* The plans of the business, over the list of what went out. */
+.plans { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; font-size: var(--nds-font-size-base); color: var(--nds-text); }
+.plans p, .window p, .notice p { margin: 0; overflow-wrap: anywhere; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--nds-space-4) var(--nds-space-12); min-width: 0; }
+.head h2 { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-semibold); }
+.muted { color: var(--nds-text-muted); overflow-wrap: anywhere; }
+.cell { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-2); min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.row { cursor: pointer; }
+.why { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); overflow-wrap: break-word; min-width: 0; }
+.sku { font-weight: var(--nds-font-weight-semibold); }
+.window { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; font-size: var(--nds-font-size-base); }
+.reasons { margin: 0; padding-left: var(--nds-space-18); display: grid; gap: var(--nds-space-6); overflow-wrap: anywhere; }
+.move { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; }
+.notice { display: flex; flex-direction: column; gap: var(--nds-space-4); min-width: 0; }
+
+@media (max-width: 639px) {
+  .when { flex-direction: column; align-items: stretch; }
+  /* The reason on a line of its own over the buttons (`.nds-modal-f .grow` is one step less specific). */
+  :global(.nds-modal-f) .why:global(.grow) { flex: 1 1 100%; }
+}

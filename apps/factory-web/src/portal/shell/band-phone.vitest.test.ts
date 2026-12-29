@@ -130,9 +130,9 @@ describe('L1 row 3 — the portal band from 720 to 1279 px: the title never shri
     // an order's band keeps its own two rows (its title never cut), the phone its own rules, 1280 px its never-shrinking title
     expect(block).not.toContain('.fw-pband.is-two-rows')
     expect(css).toMatch(/@media \(min-width: 1280px\) \{\s*\.fw-pband \.nds-detailhdr\.dense \.nds-detailhdr-meta \{/)
-    // the DS rule this answers: from 720 px the identity keeps its width at up to half the room
+    // the DS rule this answers: from 720 px the identity keeps its width, up to half the room or all but 180 px of it
     const ds = readFileSync(new URL('../../../../../packages/ui/src/styles/patterns.css', import.meta.url), 'utf8')
-    expect(ds).toContain('.nds-detailhdr.dense .nds-detailhdr-meta { flex-shrink: 0; max-width: 50%; }')
+    expect(ds).toContain('.nds-detailhdr.dense .nds-detailhdr-meta { flex-shrink: 0; max-width: max(50%, calc(100% - 180px)); }')
     expect(ds).toMatch(/\.nds-detailhdr\.dense \.nds-detailhdr-title h1 \{[^}]*text-overflow: ellipsis;/)
   })
 })

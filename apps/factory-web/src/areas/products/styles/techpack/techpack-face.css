@@ -139,7 +139,6 @@
 .fw-tpface-f2 { grid-column: span 2; min-width: 0; }
 .fw-tpface-logoadd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8) var(--nds-space-12); }
 @container tfw (max-width: 719px) {
-  .fw-tpface-logobody { grid-template-columns: minmax(0, 1fr); }
   .fw-tpface-logopics { grid-template-columns: repeat(2, 104px); justify-content: center; }
   .fw-tpface-logof { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -159,6 +158,10 @@
 }
 /* owr-s4-11 (TP-9-a): the window's Reader and Language pills as the design's `.mfield .pchip` (v2.css:854): 34 high, round */
 .fw-tpface-win .fw-tpface-pills .nds-fchip { height: 34px; padding: 0 13px; border-radius: 17px; font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-semibold); }
+/* A container never answers a question about itself: the window's two columns ask the page. On a phone the pictures ran off its edge. */
+@media (max-width: 767px) {
+  .fw-tpface-logobody { grid-template-columns: minmax(0, 1fr); }
+}
 /* a phone: everything to tap in these windows is 44 px or more (q-tech.css:100: a pill 44 high, corner 22) */
 @media (max-width: 719px) {
   .fw-tpface-win button, .fw-tpface-win input, .fw-tpface-win select { min-height: 44px; }

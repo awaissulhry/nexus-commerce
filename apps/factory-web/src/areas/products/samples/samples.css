@@ -211,3 +211,12 @@
 .fw-smp-cell-failed {
   box-shadow: inset 0 -2px 0 var(--nds-danger);
 }
+
+/* On a phone there is no hover: the whole of it stands there. */
+@media (max-width: 719px) {
+  .nds-cardlist-card .fw-smp-hint {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

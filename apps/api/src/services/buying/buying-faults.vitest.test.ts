@@ -19,7 +19,7 @@ vi.mock('../../lib/queue.js', () => {
   }
 })
 const mail = vi.hoisted(() => ({ out: [] as Array<{ to: string }> }))
-vi.mock('../email/transport.js', () => ({ sendEmail: vi.fn(async (m: { to: string }) => { mail.out.push(m); return { ok: true, provider: 'mock', dryRun: true } }), defaultFrom: () => 'Test <test@example.test>' }))
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: vi.fn(async (m: { to: string }) => { mail.out.push(m); return { ok: true, provider: 'mock', dryRun: true } }), defaultFrom: () => 'Test <test@example.test>' }))
 vi.mock('../supply/factory-po-document.service.js', () => ({ buildFactoryPoPdf: vi.fn(async () => ({ buffer: Buffer.from('%PDF-test'), filename: 'order.pdf' })) }))
 
 const BUSINESS = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
@@ -47,7 +47,7 @@ beforeAll(async () => {
   database = await formulaDatabase()
   await inside(async () => {
     await db().warehouse.create({ data: { code: 'TST', name: 'Test warehouse', isDefault: true } as never })
-    await db().brandSettings.create({ data: { companyName: 'Test Racing', poApprovalThresholdCents: 500_000 } as never })
+    await db().brandSettings.create({ data: { companyName: 'Test Racing', contactEmail: 'office@racing.test', poApprovalThresholdCents: 500_000 } as never })
     await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'USD', rate: 1.25, asOf: new Date('2026-12-01'), source: 'manual' } as never })
   })
   app = Fastify()

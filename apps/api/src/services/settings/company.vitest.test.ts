@@ -8,7 +8,7 @@ vi.mock('@nexus/database', async (importOriginal) => {
   return { ...await importOriginal<any>(), default: state.db.client, prisma: state.db.client }
 })
 vi.mock('../../lib/queue.js', async () => (await import('../../test-support/fake-queue-module.js')).fakeQueueModule())
-vi.mock('../email/transport.js', () => ({ sendEmail: async ({ to }: { to: string }) => { state.mails.push(to); return { ok: true, dryRun: false } } }))
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: async ({ to }: { to: string }) => { state.mails.push(to); return { ok: true, dryRun: false } } }))
 
 import prisma from '../../db.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
@@ -49,6 +49,25 @@ describe('one form over two tables', () => {
     expect(await prisma.accountSettings.findFirst()).toMatchObject({ businessName: 'Test Moto Srl', addressLine1: 'Via Nuova 14' })
     expect((await prisma.brandSettings.findFirst())!.addressLines).toEqual(['Via Nuova 14', '36100 Vicenza (VI)', 'Italia'])
     expect((await prisma.auditLog.findMany({ where: { entityType: 'Settings' } })).map((a) => a.entityId)).toEqual(['company'])
+  }))
+  it('🔴 a name and an address that stood in Nexus alone reach the documents with the next save, also when nobody touched them', () => inShop(async () => {
+    const [account, brand] = [(await prisma.accountSettings.findFirst())!, (await prisma.brandSettings.findFirst())!]
+    await prisma.brandSettings.updateMany({ data: { companyName: null, addressLines: [] } })
+    expect((await readCompany(false)).values).toMatchObject({ name: 'Test Moto Srl', street: 'Via Nuova 14' })
+    expect(await save({ email: 'office@moto.example' })).toMatchObject({ ok: true })
+    expect(await prisma.brandSettings.findFirst()).toMatchObject({ companyName: 'Test Moto Srl', addressLines: ['Via Nuova 14', '36100 Vicenza (VI)', 'Italia'], contactEmail: 'office@moto.example' })
+    // A press on Save that changes nothing writes nothing.
+    await prisma.brandSettings.updateMany({ data: { companyName: null } })
+    expect(await save({ email: 'office@moto.example' })).toMatchObject({ ok: true })
+    expect((await prisma.brandSettings.findFirst())!.companyName).toBeNull()
+    // The name that the first business was born with is no name: the box is empty, and it never reaches a paper.
+    await prisma.accountSettings.updateMany({ data: { businessName: 'Existing business' } })
+    expect((await readCompany(false)).values.name).toBe('')
+    expect(await save({ phone: '0444 000000' })).toMatchObject({ ok: true })
+    expect((await prisma.brandSettings.findFirst())!.companyName).toBeNull()
+    expect(await save({ name: 'Test Moto Srl', phone: '' })).toMatchObject({ ok: true, view: { values: { name: 'Test Moto Srl' }, documentName: null } })
+    await prisma.accountSettings.updateMany({ data: { businessName: account.businessName } })
+    await prisma.brandSettings.updateMany({ data: { companyName: brand.companyName, addressLines: brand.addressLines, contactEmail: brand.contactEmail, contactPhone: brand.contactPhone } })
   }))
   it('a wrong tax number is refused beside its field, and nothing is saved', () => inShop(async () => {
     const answer = await save({ vat: '123', city: 'Padova' })

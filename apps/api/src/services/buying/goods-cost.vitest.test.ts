@@ -19,7 +19,7 @@ vi.mock('../../lib/queue.js', () => {
     queueEvents: { on: vi.fn() }, channelSyncQueueEvents: { on: vi.fn() }, redis: { connection: null },
   }
 })
-vi.mock('../email/transport.js', () => ({ sendEmail: vi.fn(async () => ({ ok: true, provider: 'resend', dryRun: false, messageId: 'm-1' })), defaultFrom: () => 'Test <test@example.test>' }))
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: vi.fn(async () => ({ ok: true, provider: 'resend', dryRun: false, messageId: 'm-1' })), defaultFrom: () => 'Test <test@example.test>' }))
 vi.mock('../supply/factory-po-document.service.js', () => ({ buildFactoryPoPdf: vi.fn(async () => ({ buffer: Buffer.from('%PDF-test'), filename: 'order.pdf' })) }))
 
 const BUSINESS = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
@@ -59,12 +59,12 @@ const costs = (made: Made) => good('GET', `${ORDERS}/${made.order}/costs`)
 const TODAY = new Date(new Date().toISOString().slice(0, 10))
 
 beforeAll(async () => {
-  vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '1'); vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('NEXUS_PUBLIC_WEB_URL', 'https://shop.test')
+  vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '1'); vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('RESEND_API_KEY', 're_test_key_0000'); vi.stubEnv('NEXUS_PUBLIC_WEB_URL', 'https://shop.test')
   database = await formulaDatabase()
   await inside(async () => {
     warehouseId = (await db().warehouse.create({ data: { code: 'TST', name: 'Main', city: 'Testville', country: 'IT', isDefault: true } as never })).id
     await db().stockLocation.create({ data: { code: 'TST', name: 'Main', type: 'WAREHOUSE', warehouseId } as never }).catch(() => undefined)
-    await db().brandSettings.create({ data: { companyName: 'Test Racing' } as never })
+    await db().brandSettings.create({ data: { companyName: 'Test Racing', contactEmail: 'office@racing.test' } as never })
     await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'USD', rate: 1.25, asOf: new Date(TODAY.getTime() - 3 * 86_400_000) } })
   })
   app = Fastify()

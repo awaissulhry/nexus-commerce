@@ -107,7 +107,7 @@ export function problemOf(error: unknown, locale: string): Problem {
   if (!isApiError(error)) return { key: 'problem.failed' }
   if (changedSince(error)) return { key: 'problem.changed' }
   if (error.kind === 'forbidden') return { key: 'problem.forbidden' }
-  if (isShapeSentence(error.issues[0]?.message ?? error.message)) return { key: 'problem.shape' }
+  if (error.issues[0]?.raw || isShapeSentence(error.issues[0]?.message ?? error.message)) return { key: 'problem.shape' }
   if (error.kind === 'conflict' || error.kind === 'invalid') return { words: priceRefusalWords(error.issues[0]?.message ?? error.message, locale) }
   return { key: 'problem.failed' }
 }

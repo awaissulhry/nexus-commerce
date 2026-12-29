@@ -49,6 +49,8 @@ export interface BidRow {
   heldLow?: boolean
   /** The stop is over and the old bid is on its way back. */
   goingBack?: boolean
+  /** Low, and no stop says so: `left`: nobody brings the old bid back; `brain`, `brain_stopped`: the Brain does, when the reason is over. */
+  lowWhy?: 'left' | 'brain' | 'brain_stopped' | null
   /** A bid you set now waits for the end of the stop. */
   bidWaits?: boolean
   nightFloor: boolean
@@ -392,6 +394,8 @@ export function normalBid(row: Pick<BidRow, 'bidNow' | 'bidNormal'>): number | n
 }
 /** A stop holds the bid low now: a change of it is sent when the bids come back. */
 export const isLowNow = (row: Pick<BidRow, 'bidNormal' | 'heldLow'>): boolean => row.heldLow ?? typeof row.bidNormal === 'number'
+/** The old bid did not come back, and nobody brings it: the person can send that very number again. */
+export const isLeftLow = (row: Pick<BidRow, 'bidNormal' | 'heldLow' | 'lowWhy'>): boolean => isLowNow(row) && row.lowWhy === 'left'
 /**
  * Would a bid that a person sets now wait? Not when the stop is over, and not where the Brain holds it low itself. A bid that is not held low waits too while a
  * stop is on; only a lower one (`next`) goes at once.

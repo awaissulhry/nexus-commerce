@@ -41,7 +41,7 @@ export interface EmailMessage {
   replyTo?: string
   /** The provider sends one mail per key, also when the same request arrives twice. */
   idempotencyKey?: string
-  /** Sender override; defaults to NEXUS_EMAIL_FROM. */
+  /** The sender a business asks for; `sendsAs` makes the one that can really go of it. Left out: NEXUS_EMAIL_FROM. */
   from?: string
   attachments?: EmailAttachment[]
   /** Identifier surfaced in dryRun logs (e.g. 'shipment-shipped',
@@ -67,8 +67,26 @@ export interface SendResult {
 function isReal(): boolean {
   return process.env.NEXUS_ENABLE_OUTBOUND_EMAILS === 'true'
 }
-/** May a mail leave this server? A page that promises a mail asks here first. */
-export const mailsLeave = (): boolean => isReal()
+/**
+ * May a mail go to a BUYER although nobody pressed for it (the parcel is on its way, the request for a review)? Off without the line
+ * NEXUS_ENABLE_AUTO_BUYER_MAILS=1. It is a switch of its own on purpose: while the key of the mail service was a stand-in none of these
+ * mails ever went, and a real key alone must not start them.
+ */
+export const autoBuyerMailsOn = (): boolean => ['1', 'true'].includes(process.env.NEXUS_ENABLE_AUTO_BUYER_MAILS?.trim().toLowerCase() ?? '')
+/** A key that the mail service can have given: not empty, not a shortened stand-in ("re_…"). */
+function keyLooksReal(key = process.env.RESEND_API_KEY?.trim() ?? ''): boolean {
+  return key.length >= 10 && isHeaderSafe(key)
+}
+/**
+ * Can a mail leave this server? The switch alone is not enough: without a real key every mail fails, and a page that promised it told an
+ * untruth (live until 28 December 2026: the switch was on and the key a stand-in, so not one mail went). A page asks here first.
+ */
+export const mailsLeave = (): boolean => isReal() && keyLooksReal()
+/** Why no mail can leave, in words for a person; null: it can. */
+export function mailsHeldWords(): string | null {
+  if (!isReal()) return 'Sending mails is switched off on this server.'
+  return keyLooksReal() ? null : 'The mail service is not set up on this server yet, so no mail can leave.'
+}
 
 /** Whether a value can go in an HTTP header as is: printable ASCII only (fetch refuses anything above 255). */
 function isHeaderSafe(value: string): boolean {
@@ -129,10 +147,33 @@ function mailHeaders(headers: Record<string, string>): { headers: Record<string,
   return { headers: out }
 }
 
-/** The sender when a message names none (Xavia's; every other business names its own, O3). */
+/** The one address of this server that the mail service knows ("Nexus <mail@example.com>", NEXUS_EMAIL_FROM); '' while none is set. */
 export function defaultFrom(): string {
-  return process.env.NEXUS_EMAIL_FROM ?? 'Xavia <ship@xavia.it>'
+  const set = process.env.NEXUS_EMAIL_FROM?.trim() ?? ''
+  return set && !set.includes('<') ? `Nexus <${set}>` : set
 }
+
+const addressIn = (from: string): string => /<([^<>\s]+)>/.exec(from)?.[1] ?? from.trim()
+const nameIn = (from: string): string => (/^\s*"?([^"<]*?)"?\s*</.exec(from)?.[1] ?? '').trim()
+const domainOf = (address: string): string => address.split('@')[1]?.toLowerCase() ?? ''
+
+/**
+ * Who a mail really comes from, and where an answer goes. The mail service sends only for a domain that is set up there: the one of
+ * NEXUS_EMAIL_FROM (more of them, with commas, in NEXUS_EMAIL_DOMAINS). A business that writes from another address (its mailbox at a
+ * free provider) keeps its NAME in front of the server's address, and answers go to its own one. Without this every such mail was refused.
+ */
+export function sendsAs(from?: string, replyTo?: string): { from: string; replyTo?: string } {
+  const server = defaultFrom(), wanted = from?.trim() || server
+  if (!server || wanted === server) return { from: wanted, ...(replyTo ? { replyTo } : {}) }
+  const own = addressIn(wanted), known = [domainOf(addressIn(server)), ...(process.env.NEXUS_EMAIL_DOMAINS ?? '').split(',').map((d) => d.trim().toLowerCase())].filter(Boolean)
+  if (known.includes(domainOf(own))) return { from: wanted, ...(replyTo ? { replyTo } : {}) }
+  const name = nameIn(wanted) || nameIn(server)
+  return { from: name ? `"${name}" <${addressIn(server)}>` : addressIn(server), replyTo: replyTo ?? own }
+}
+
+/** The addresses that stood in the first version as an example. The domain belongs to nobody here: no mail may ever go to it. */
+const STAND_IN = /@(?:[\w-]+\.)*xavia\.it$/i
+export const isStandInAddress = (address: string): boolean => STAND_IN.test(addressIn(address))
 
 function encodeAttachment(att: EmailAttachment): {
   filename: string
@@ -150,8 +191,9 @@ function encodeAttachment(att: EmailAttachment): {
 }
 
 export async function sendEmail(msg: EmailMessage): Promise<SendResult> {
-  const from = msg.from ?? defaultFrom()
-  const to = Array.isArray(msg.to) ? msg.to : [msg.to]
+  const { from, replyTo } = sendsAs(msg.from, msg.replyTo)
+  const to = (Array.isArray(msg.to) ? msg.to : [msg.to]).filter((address) => !isStandInAddress(address))
+  if (!to.length) return { ok: false, provider: isReal() ? 'resend' : 'mock', dryRun: !isReal(), error: 'the address is an example of an older version and belongs to nobody here' }
 
   if (!isReal()) {
     const tag = msg.tag ?? 'untagged'
@@ -182,6 +224,8 @@ export async function sendEmail(msg: EmailMessage): Promise<SendResult> {
     }
   }
 
+  if (!from) return { ok: false, provider: 'resend', dryRun: false, error: 'NEXUS_EMAIL_FROM is not set: the mail has no sender' }
+
   const payload: Record<string, unknown> = {
     from,
     to,
@@ -189,7 +233,7 @@ export async function sendEmail(msg: EmailMessage): Promise<SendResult> {
   }
   if (msg.html) payload.html = msg.html
   if (msg.text) payload.text = msg.text
-  if (msg.replyTo) payload.reply_to = msg.replyTo
+  if (replyTo) payload.reply_to = replyTo
   if (msg.attachments?.length) {
     payload.attachments = msg.attachments.map(encodeAttachment)
   }
@@ -249,9 +293,10 @@ export function mailRefusedWords(result: SendResult, from?: string): string {
   if (result.noAnswer) return 'The mail service gave no answer. The mail may have arrived: look before you send it again.'
   const why = result.error ?? ''
   if (/verif/i.test(why)) {
-    const domain = /@([^>\s]+)/.exec(from ?? defaultFrom())?.[1]
+    const domain = domainOf(addressIn(sendsAs(from).from))
     return `The mail service does not send for ${domain ? `“${domain}”` : 'our address'} yet. This domain must be set up at the mail service first. No mail went out.`
   }
+  if (/NEXUS_EMAIL_FROM/.test(why)) return 'Nexus has no sender address on this server yet. The person who looks after the server must set it. No mail went out.'
   if (/api.?key|restricted|unauthori[sz]ed/i.test(why)) return 'The mail service did not take our key. The person who looks after the server must put it right. No mail went out.'
   return 'The mail service did not take the mail. Look at the address, then try again.'
 }

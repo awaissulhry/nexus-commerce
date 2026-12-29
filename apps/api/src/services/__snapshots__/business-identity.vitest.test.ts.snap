@@ -3,6 +3,7 @@
 exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > return e-mails, every kind, Italian and English 1`] = `
 [
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html>
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -13,7 +14,7 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > r
         <p style="font-size:16px;margin:0 0 12px 0;">Buongiorno Mario,</p>
         <p style="font-size:16px;margin:0 0 20px 0;">Il suo reso è stato approvato. Spedisca l’articolo al nostro magazzino il prima possibile. Una volta ricevuto, lo controlleremo e procederemo al rimborso entro 14 giorni.</p>
         <p style="font-size:13px;color:#64748b;font-family:monospace;">Ordine SHOPIFY · TEST-ORDER-1001</p>
-        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">E-mail inviata per il suo reso TEST-RMA-1. Per dubbi: <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">E-mail inviata per il suo reso TEST-RMA-1. Per dubbi: <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
       </td></tr>
     </table>
   </td></tr>
@@ -31,6 +32,7 @@ RMA: TEST-RMA-1
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html>
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -41,7 +43,7 @@ RMA: TEST-RMA-1
         <p style="font-size:16px;margin:0 0 12px 0;">Buongiorno Mario,</p>
         <p style="font-size:16px;margin:0 0 20px 0;">La sua etichetta di reso è pronta. La applichi al pacco e lo consegni al corriere. Le scriveremo appena il pacco arriva al nostro magazzino.</p>
         <p style="font-size:13px;color:#64748b;font-family:monospace;">Ordine SHOPIFY · TEST-ORDER-1001</p>
-        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">E-mail inviata per il suo reso TEST-RMA-1. Per dubbi: <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">E-mail inviata per il suo reso TEST-RMA-1. Per dubbi: <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
       </td></tr>
     </table>
   </td></tr>
@@ -59,6 +61,7 @@ RMA: TEST-RMA-1
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html>
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -69,7 +72,7 @@ RMA: TEST-RMA-1
         <p style="font-size:16px;margin:0 0 12px 0;">Buongiorno Mario,</p>
         <p style="font-size:16px;margin:0 0 20px 0;">Abbiamo ricevuto il suo reso nel nostro magazzino. Lo controlliamo e le rimborsiamo l’importo entro 14 giorni dalla ricezione.</p>
         <p style="font-size:13px;color:#64748b;font-family:monospace;">Ordine SHOPIFY · TEST-ORDER-1001</p>
-        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">E-mail inviata per il suo reso TEST-RMA-1. Per dubbi: <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">E-mail inviata per il suo reso TEST-RMA-1. Per dubbi: <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
       </td></tr>
     </table>
   </td></tr>
@@ -87,6 +90,7 @@ RMA: TEST-RMA-1
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html>
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -97,7 +101,7 @@ RMA: TEST-RMA-1
         <p style="font-size:16px;margin:0 0 12px 0;">Buongiorno Mario,</p>
         <p style="font-size:16px;margin:0 0 20px 0;">Abbiamo emesso il suo rimborso di 48,80 €. Il rimborso comparirà sul metodo di pagamento usato per l’acquisto entro 5 giorni lavorativi.</p>
         <p style="font-size:13px;color:#64748b;font-family:monospace;">Ordine SHOPIFY · TEST-ORDER-1001</p>
-        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">E-mail inviata per il suo reso TEST-RMA-1. Per dubbi: <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">E-mail inviata per il suo reso TEST-RMA-1. Per dubbi: <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
       </td></tr>
     </table>
   </td></tr>
@@ -115,6 +119,7 @@ RMA: TEST-RMA-1
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html>
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -125,7 +130,7 @@ RMA: TEST-RMA-1
         <p style="font-size:16px;margin:0 0 12px 0;">Buongiorno Mario,</p>
         <p style="font-size:16px;margin:0 0 20px 0;">Dopo aver esaminato il suo reso, non possiamo accettarlo. Motivo: Item used. Le scriveremo per spiegare i prossimi passi e il reinvio dell’articolo.</p>
         <p style="font-size:13px;color:#64748b;font-family:monospace;">Ordine SHOPIFY · TEST-ORDER-1001</p>
-        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">E-mail inviata per il suo reso TEST-RMA-1. Per dubbi: <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">E-mail inviata per il suo reso TEST-RMA-1. Per dubbi: <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
       </td></tr>
     </table>
   </td></tr>
@@ -143,6 +148,7 @@ RMA: TEST-RMA-1
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html>
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -153,7 +159,7 @@ RMA: TEST-RMA-1
         <p style="font-size:16px;margin:0 0 12px 0;">Hello Mario,</p>
         <p style="font-size:16px;margin:0 0 20px 0;">Your return has been approved. Please ship the item back to our warehouse as soon as you can. Once it arrives we'll inspect it and process your refund within 14 days.</p>
         <p style="font-size:13px;color:#64748b;font-family:monospace;">SHOPIFY order · TEST-ORDER-1001</p>
-        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">Email sent for your return TEST-RMA-1. Questions? <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">Email sent for your return TEST-RMA-1. Questions? <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
       </td></tr>
     </table>
   </td></tr>
@@ -171,6 +177,7 @@ RMA: TEST-RMA-1
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html>
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -181,7 +188,7 @@ RMA: TEST-RMA-1
         <p style="font-size:16px;margin:0 0 12px 0;">Hello Mario,</p>
         <p style="font-size:16px;margin:0 0 20px 0;">Your return label is ready. Attach it to the parcel and drop it off with the carrier. We'll let you know as soon as it reaches our warehouse.</p>
         <p style="font-size:13px;color:#64748b;font-family:monospace;">SHOPIFY order · TEST-ORDER-1001</p>
-        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">Email sent for your return TEST-RMA-1. Questions? <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">Email sent for your return TEST-RMA-1. Questions? <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
       </td></tr>
     </table>
   </td></tr>
@@ -199,6 +206,7 @@ RMA: TEST-RMA-1
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html>
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -209,7 +217,7 @@ RMA: TEST-RMA-1
         <p style="font-size:16px;margin:0 0 12px 0;">Hello Mario,</p>
         <p style="font-size:16px;margin:0 0 20px 0;">We have received your return at our warehouse. We check it and pay you back within 14 days of receipt.</p>
         <p style="font-size:13px;color:#64748b;font-family:monospace;">SHOPIFY order · TEST-ORDER-1001</p>
-        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">Email sent for your return TEST-RMA-1. Questions? <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">Email sent for your return TEST-RMA-1. Questions? <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
       </td></tr>
     </table>
   </td></tr>
@@ -227,6 +235,7 @@ RMA: TEST-RMA-1
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html>
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -237,7 +246,7 @@ RMA: TEST-RMA-1
         <p style="font-size:16px;margin:0 0 12px 0;">Hello Mario,</p>
         <p style="font-size:16px;margin:0 0 20px 0;">We've issued your refund of €48.80. The refund will appear on your original payment method within 5 business days.</p>
         <p style="font-size:13px;color:#64748b;font-family:monospace;">SHOPIFY order · TEST-ORDER-1001</p>
-        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">Email sent for your return TEST-RMA-1. Questions? <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">Email sent for your return TEST-RMA-1. Questions? <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
       </td></tr>
     </table>
   </td></tr>
@@ -255,6 +264,7 @@ RMA: TEST-RMA-1
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html>
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -265,7 +275,7 @@ RMA: TEST-RMA-1
         <p style="font-size:16px;margin:0 0 12px 0;">Hello Mario,</p>
         <p style="font-size:16px;margin:0 0 20px 0;">After reviewing your return, we're unable to accept it. Reason: Item used. We will write to you to explain the next steps and the return of your item.</p>
         <p style="font-size:13px;color:#64748b;font-family:monospace;">SHOPIFY order · TEST-ORDER-1001</p>
-        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">Email sent for your return TEST-RMA-1. Questions? <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">Email sent for your return TEST-RMA-1. Questions? <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
       </td></tr>
     </table>
   </td></tr>
@@ -288,8 +298,9 @@ RMA: TEST-RMA-1
 exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > review request e-mails, Italian and English 1`] = `
 [
   {
+    "from": ""Xavia" <shop@example.test>",
     "headers": {
-      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-request&lang=it>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
+      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-request&lang=it>, <mailto:shop@example.test?subject=unsubscribe>",
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
     "html": "<!DOCTYPE html>
@@ -319,7 +330,7 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > r
     <p style="color:#666;font-size:12px;line-height:1.5;margin:0 0 8px">Non vuole più ricevere queste e-mail? <a href="https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&amp;channel=review-request&amp;lang=it" style="color:#666">Annulli l’iscrizione</a></p>
     <p style="color:#666;font-size:12px;line-height:1.5;margin:24px 0 0;border-top:1px solid #eee;padding-top:16px">
       Ha ricevuto questa e-mail perché ha acquistato da Xavia (ordine TEST-ORDER-1001).
-      Per domande sul suo ordine scriva a <a href="mailto:assistenza@xavia.it" style="color:#c62828">assistenza@xavia.it</a>.
+      Per domande sul suo ordine scriva a <a href="mailto:shop@example.test" style="color:#c62828">shop@example.test</a>.
     </p>
   </td></tr>
 </table>
@@ -338,12 +349,13 @@ Lasci una recensione: https://shop.example.test/review
 
 Non vuole più ricevere queste e-mail? Annulli l’iscrizione: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-request&lang=it
 
-Ha ricevuto questa e-mail perché ha acquistato da Xavia (ordine TEST-ORDER-1001). Per domande sul suo ordine scriva a assistenza@xavia.it.",
+Ha ricevuto questa e-mail perché ha acquistato da Xavia (ordine TEST-ORDER-1001). Per domande sul suo ordine scriva a shop@example.test.",
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "headers": {
-      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-request&lang=en>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
+      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-request&lang=en>, <mailto:shop@example.test?subject=unsubscribe>",
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
     "html": "<!DOCTYPE html>
@@ -373,7 +385,7 @@ Ha ricevuto questa e-mail perché ha acquistato da Xavia (ordine TEST-ORDER-1001
     <p style="color:#666;font-size:12px;line-height:1.5;margin:0 0 8px">Don’t want these e-mails? <a href="https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&amp;channel=review-request&amp;lang=en" style="color:#666">Unsubscribe</a></p>
     <p style="color:#666;font-size:12px;line-height:1.5;margin:24px 0 0;border-top:1px solid #eee;padding-top:16px">
       You received this e-mail because you bought from Xavia (order TEST-ORDER-1001).
-      Questions about your order? Write to <a href="mailto:support@xavia.it" style="color:#c62828">support@xavia.it</a>.
+      Questions about your order? Write to <a href="mailto:shop@example.test" style="color:#c62828">shop@example.test</a>.
     </p>
   </td></tr>
 </table>
@@ -392,7 +404,7 @@ Leave a review: https://shop.example.test/review
 
 Don’t want these e-mails? Unsubscribe: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-request&lang=en
 
-You received this e-mail because you bought from Xavia (order TEST-ORDER-1001). Questions about your order? Write to support@xavia.it.",
+You received this e-mail because you bought from Xavia (order TEST-ORDER-1001). Questions about your order? Write to shop@example.test.",
     "to": "buyer@example.test",
   },
 ]
@@ -401,13 +413,14 @@ You received this e-mail because you bought from Xavia (order TEST-ORDER-1001). 
 exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > send-customer-message 1`] = `
 [
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html><html lang="it"><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;"><tr><td align="center">
 <table cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;"><tr><td>
 <div style="font-size:22px;font-weight:700;margin-bottom:24px;">Xavia</div>
 <p style="font-size:16px;margin:0 0 12px 0;">Buongiorno Mario,</p>
 <p style="font-size:16px;margin:0 0 20px 0;white-space:pre-wrap;">Your parcel ships today.</p>
-<p style="font-size:11px;color:#94a3b8;margin-top:24px;">Per domande scriva a <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+<p style="font-size:11px;color:#94a3b8;margin-top:24px;">Per domande scriva a <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
 </td></tr></table></td></tr></table></body></html>",
     "subject": "Un messaggio sul suo ordine Xavia",
     "tag": "agent-customer-message",
@@ -424,8 +437,9 @@ Your parcel ships today.
 exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > sentiment check e-mails, every language, and the in-app preview 1`] = `
 [
   {
+    "from": ""Xavia" <shop@example.test>",
     "headers": {
-      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=it>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
+      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=it>, <mailto:shop@example.test?subject=unsubscribe>",
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
     "html": "<!doctype html>
@@ -517,8 +531,9 @@ Annulli l’iscrizione: https://nexus-commerce-web.up.railway.app/api/email/unsu
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "headers": {
-      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=de>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
+      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=de>, <mailto:shop@example.test?subject=unsubscribe>",
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
     "html": "<!doctype html>
@@ -610,8 +625,9 @@ Abmelden: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "headers": {
-      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=fr>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
+      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=fr>, <mailto:shop@example.test?subject=unsubscribe>",
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
     "html": "<!doctype html>
@@ -703,8 +719,9 @@ Se désinscrire: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "headers": {
-      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=es>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
+      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=es>, <mailto:shop@example.test?subject=unsubscribe>",
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
     "html": "<!doctype html>
@@ -796,8 +813,9 @@ Darse de baja: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?t
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "headers": {
-      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=en>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
+      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=en>, <mailto:shop@example.test?subject=unsubscribe>",
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
     "html": "<!doctype html>
@@ -952,6 +970,7 @@ Questa è un’e-mail automatica: non risponda, usi i pulsanti qui sopra.</p>
 exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > shipment e-mails, every kind, Italian and English 1`] = `
 [
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html>
 <html lang="it"><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -964,7 +983,7 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > s
         <p style="font-size:14px;color:#475569;">Consegna prevista: domenica 10 maggio</p>
         <p style="font-size:13px;color:#64748b;font-family:monospace;">BRT · TEST-TRACK-1</p>
         <div style="margin:24px 0;"><a href="https://web.example.test/track/TEST-TRACK-1" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-family:Inter,-apple-system,sans-serif;">Segua il pacco</a></div>
-        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">Questa e-mail riguarda il suo ordine TEST-ORDER-1001. Domande? Scriva a <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">Questa e-mail riguarda il suo ordine TEST-ORDER-1001. Domande? Scriva a <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
       </td></tr>
     </table>
   </td></tr>
@@ -983,6 +1002,7 @@ https://web.example.test/track/TEST-TRACK-1
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html>
 <html lang="it"><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -995,7 +1015,7 @@ https://web.example.test/track/TEST-TRACK-1
         
         <p style="font-size:13px;color:#64748b;font-family:monospace;">BRT · TEST-TRACK-1</p>
         <div style="margin:24px 0;"><a href="https://web.example.test/track/TEST-TRACK-1" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-family:Inter,-apple-system,sans-serif;">Segua il pacco</a></div>
-        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">Questa e-mail riguarda il suo ordine TEST-ORDER-1001. Domande? Scriva a <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">Questa e-mail riguarda il suo ordine TEST-ORDER-1001. Domande? Scriva a <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
       </td></tr>
     </table>
   </td></tr>
@@ -1014,6 +1034,7 @@ https://web.example.test/track/TEST-TRACK-1
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html>
 <html lang="it"><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -1026,7 +1047,7 @@ https://web.example.test/track/TEST-TRACK-1
         
         <p style="font-size:13px;color:#64748b;font-family:monospace;">BRT · TEST-TRACK-1</p>
         <div style="margin:24px 0;"><a href="https://web.example.test/track/TEST-TRACK-1" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-family:Inter,-apple-system,sans-serif;">Segua il pacco</a></div>
-        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">Questa e-mail riguarda il suo ordine TEST-ORDER-1001. Domande? Scriva a <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">Questa e-mail riguarda il suo ordine TEST-ORDER-1001. Domande? Scriva a <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
       </td></tr>
     </table>
   </td></tr>
@@ -1045,6 +1066,7 @@ https://web.example.test/track/TEST-TRACK-1
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html>
 <html lang="en"><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -1057,7 +1079,7 @@ https://web.example.test/track/TEST-TRACK-1
         <p style="font-size:14px;color:#475569;">Expected delivery: Sunday 10 May</p>
         <p style="font-size:13px;color:#64748b;font-family:monospace;">BRT · TEST-TRACK-1</p>
         <div style="margin:24px 0;"><a href="https://web.example.test/track/TEST-TRACK-1" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-family:Inter,-apple-system,sans-serif;">Track your parcel</a></div>
-        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">This e-mail is about your order TEST-ORDER-1001. Questions? Write to <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">This e-mail is about your order TEST-ORDER-1001. Questions? Write to <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
       </td></tr>
     </table>
   </td></tr>
@@ -1076,6 +1098,7 @@ https://web.example.test/track/TEST-TRACK-1
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html>
 <html lang="en"><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -1088,7 +1111,7 @@ https://web.example.test/track/TEST-TRACK-1
         
         <p style="font-size:13px;color:#64748b;font-family:monospace;">BRT · TEST-TRACK-1</p>
         <div style="margin:24px 0;"><a href="https://web.example.test/track/TEST-TRACK-1" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-family:Inter,-apple-system,sans-serif;">Track your parcel</a></div>
-        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">This e-mail is about your order TEST-ORDER-1001. Questions? Write to <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">This e-mail is about your order TEST-ORDER-1001. Questions? Write to <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
       </td></tr>
     </table>
   </td></tr>
@@ -1107,6 +1130,7 @@ https://web.example.test/track/TEST-TRACK-1
     "to": "buyer@example.test",
   },
   {
+    "from": ""Xavia" <shop@example.test>",
     "html": "<!doctype html>
 <html lang="en"><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -1119,7 +1143,7 @@ https://web.example.test/track/TEST-TRACK-1
         
         <p style="font-size:13px;color:#64748b;font-family:monospace;">BRT · TEST-TRACK-1</p>
         <div style="margin:24px 0;"><a href="https://web.example.test/track/TEST-TRACK-1" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-family:Inter,-apple-system,sans-serif;">Track your parcel</a></div>
-        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">This e-mail is about your order TEST-ORDER-1001. Questions? Write to <a href="mailto:support@xavia.it" style="color:#2563eb;">support@xavia.it</a>.</p>
+        <p style="font-size:11px;color:#94a3b8;margin-top:24px;">This e-mail is about your order TEST-ORDER-1001. Questions? Write to <a href="mailto:shop@example.test" style="color:#2563eb;">shop@example.test</a>.</p>
       </td></tr>
     </table>
   </td></tr>

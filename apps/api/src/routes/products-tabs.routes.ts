@@ -15,6 +15,7 @@ import { FACTS, unfinishedPage, type FactId } from '../services/products-tabs/fa
 import { FactError, saveFact, undoFact, type FactUndo } from '../services/products-tabs/facts-write.js'
 import { TEXT_KINDS, type TextKind } from '../services/products-tabs/places.js'
 import { tabCounts } from '../services/products-tabs/counts.js'
+import { copyManyPlan, copyManyStart } from '../services/products-tabs/copy-many.js'
 import { copyDo, CopyError, copyPlan, copyUndo, proposeWords, type CopyUndo, type CopyWrite, type WordAsk } from '../services/products-tabs/copy-markets.js'
 import { REPAIR_KINDS, repairDo, RepairError, repairPlan, repairUndo, type RepairKind } from '../services/products-tabs/ebay-repairs.js'
 import { marketsOf } from '../services/products-tabs/markets.js'
@@ -157,11 +158,17 @@ export default async function productsTabsRoutes(fastify: FastifyInstance) {
   // ── One product in all its markets ─────────────────────────────────────────────────────────────
   fastify.get<{ Params: { id: string } }>('/products-tabs/markets/:id', async (request, reply) => { try { return await marketsOf(request.params.id) } catch (error) { return answer(reply, error) } })
 
-  // ── Copy to other markets (a window of the studio's sheet) ─────────────────────────────────────
-  fastify.post<{ Params: { id: string } }>('/products-tabs/copy/:id/plan', async (request, reply) => { const b = body(request); try { return await copyPlan(request.params.id, { from: text(b.from), account: text(b.account) || undefined, to: texts(b.to, 30), facts: Array.isArray(b.facts) ? texts(b.facts, 300) : undefined, onlyEmpty: b.onlyEmpty !== false, productIds: texts(b.productIds) }) } catch (error) { return answer(reply, error) } })
+  // ── Copy to other markets (a window of the studio's sheet; and of Products, for many) ──────────
+  /** A press on many products names itself: its copies are taken back together, also after the page was closed. */
+  const runOf = (value: unknown) => (/^[\w-]{8,60}$/.test(text(value)) ? text(value) : undefined)
+  fastify.post('/products-tabs/copy/many/plan', async (request, reply) => { try { return await copyManyStart(texts(body(request).ids), actor(request)) } catch (error) { return answer(reply, error) } })
+  fastify.post<{ Params: { id: string } }>('/products-tabs/copy/:id/plan', async (request, reply) => {
+    const b = body(request), want = { from: text(b.from), account: text(b.account) || undefined, to: texts(b.to, 30), onlyEmpty: b.onlyEmpty !== false, productIds: texts(b.productIds) }
+    try { return b.many === true ? await copyManyPlan(request.params.id, { ...want, texts: b.texts === true }) : await copyPlan(request.params.id, { ...want, facts: Array.isArray(b.facts) ? texts(b.facts, 300) : undefined }) } catch (error) { return answer(reply, error) }
+  })
   fastify.post<{ Params: { id: string } }>('/products-tabs/copy/:id/words', async (request, reply) => { try { return { words: await proposeWords(request.params.id, (Array.isArray(body(request).items) ? body(request).items : []) as WordAsk[]) } } catch (error) { return answer(reply, error) } })
-  fastify.post<{ Params: { id: string } }>('/products-tabs/copy/:id/do', async (request, reply) => { try { return await copyDo(request.params.id, ((Array.isArray(body(request).writes) ? body(request).writes : []) as CopyWrite[]).map((w) => ({ spot: text(w?.spot), fact: text(w?.fact), productIds: texts(w?.productIds), value: typeof w?.value === 'string' ? w.value : '', was: typeof w?.was === 'string' ? w.was : '' })), person(request)) } catch (error) { return answer(reply, error) } })
-  fastify.post('/products-tabs/copy/undo', async (request, reply) => { try { await copyUndo(body(request).undo as CopyUndo, person(request)); return { ok: true } } catch (error) { return answer(reply, error) } })
+  fastify.post<{ Params: { id: string } }>('/products-tabs/copy/:id/do', async (request, reply) => { try { return await copyDo(request.params.id, ((Array.isArray(body(request).writes) ? body(request).writes : []) as CopyWrite[]).map((w) => ({ spot: text(w?.spot), fact: text(w?.fact), productIds: texts(w?.productIds), value: typeof w?.value === 'string' ? w.value : '', was: typeof w?.was === 'string' ? w.was : '' })), person(request), runOf(body(request).run)) } catch (error) { return answer(reply, error) } })
+  fastify.post('/products-tabs/copy/undo', async (request, reply) => { const { undo } = body(request); try { return { ok: true, ...(await copyUndo(Array.isArray(undo) ? texts(undo, 200) : (undo as CopyUndo), person(request))) } } catch (error) { return answer(reply, error) } })
 
   // ── The eBay item: three repairs (the window of one listing). Looking reads eBay; sending is off behind a switch ──
   const kindOf = (value: unknown): RepairKind => { const kind = REPAIR_KINDS.find((k) => k === value); if (!kind) throw new RepairError('Nexus does not know this repair.', 400); return kind }

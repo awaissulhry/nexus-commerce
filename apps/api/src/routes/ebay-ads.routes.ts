@@ -67,7 +67,7 @@ const accountHealthCache = new WorkspaceCache<string, { at: number; value: Recor
 /** Money of these answers that the shared list does not name. What a product costs and what a sale leaves have rights of their own. */
 export const EBAY_ADS_MONEY: MoneyKeys = {
   ...Object.fromEntries(
-    ['adFeesCents', 'adFeesPct', 'acosPct', 'dailyBudgetCents', 'monthlyCapCents', 'capCents', 'mtdCents', 'projectedCents', 'ydayFeesCents', 'monthlyCents', 'feesDeltaCentsPerWeek', 'forecastMonthlyFeeCents',
+    ['adFeesCents', 'adFeesPct', 'acosPct', 'dailyBudgetCents', 'monthlyCapCents', 'capCents', 'mtdCents', 'newCents', 'projectedCents', 'ydayFeesCents', 'monthlyCents', 'feesDeltaCentsPerWeek', 'forecastMonthlyFeeCents',
       'bidFloorCents', 'bidCapCents', 'fromBidCents', 'toBidCents', 'suggestedCents', 'avgCostPerClickCents', 'feesCents'].map((k) => [k, FIELDS.financialsAdspendView]),
   ),
   trailingSales30dCents: FIELDS.financialsRevenueView, salesAtRiskCentsPerWeek: FIELDS.financialsRevenueView,

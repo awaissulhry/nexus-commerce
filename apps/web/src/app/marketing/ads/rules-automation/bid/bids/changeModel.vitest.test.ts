@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { gridRowOf, type BidGridRow, type BidRow } from './bidsModel'
-import { brainSaid, changePlan, goesSaid, nextHow, sentLine, sentSaid, startDraft } from './changeModel'
+import { brainSaid, changePlan, goesSaid, nextHow, nowOf, sentLine, sentSaid, startDraft } from './changeModel'
 import type { SuggestedCell } from './suggestedModel'
 
 const row = (id: string, over: Partial<BidRow> = {}): BidGridRow => gridRowOf({
@@ -20,6 +20,10 @@ describe('change many bids in one window', () => {
   })
   it('🔴 a link brings the bid with it: it stands in the box, and nothing is sent by that', () => {
     const rows = [row('a')], d = startDraft(rows, undefined, 142); expect(d).toEqual({ how: 'set', amount: '1.42', limit: '' }); expect(changePlan(rows, d, idea(null)).send.map((l) => l.next)).toEqual([142])
+  })
+  it('🔴 "Now" is the bid that is in force where the old one did not come back: "€0.35, new €0.35" would say that nothing changes', () => {
+    const low = (lowWhy: 'left' | 'brain') => changePlan([row('a', { bidNow: 2, bidNormal: 35, heldLow: true, lowWhy })], { how: 'set', amount: '0.35', limit: '' }, idea(null)).lines[0]!
+    expect([nowOf(low('left')), low('left').next, nowOf(low('brain'))]).toEqual([2, 35, 35])
   })
   it('a bid held low counts from the normal bid, and the window says that yours waits', () => {
     const low = row('low', { bidNow: 2, bidNormal: 40, heldLow: true }), p = changePlan([row('a'), low], { how: 'raisePct', amount: '20', limit: '' }, idea(null))

@@ -11,7 +11,8 @@
  *   1. some stylesheet has a rule for that class alone (`.fw-x`, `.fw-x:hover`, `.nds-btn.fw-x`): that file is its home, and
  *   2. the page, with its layouts, imports no home of it, and
  *   3. another page behind the same door (the office, the floor, the portal …) does, so the look comes and goes with a visit.
- * A class with no rule of its own is a mark: free. A name in a selector text ('.fw-x'), in an id, a name or an aria attribute is no class worn.
+ * A part that is loaded later (`import('…')`: a window that comes when it opens) brings its stylesheets for itself and what it holds, not for the
+ * page under it. A class with no rule of its own is a mark: free. A name in a selector text ('.fw-x'), in an id, a name or an aria attribute is no class worn.
  *
  * To repair: import the home in the file that wears the class. (A stylesheet changes nothing but its own names: lib/css-owners.vitest.test.ts.)
  *
@@ -91,10 +92,7 @@ for (const file of files.filter((one) => !one.endsWith('.css'))) {
       if (ts.isIdentifier(node)) part.uses.add(node.text)
       if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
         const to = target(file, node.arguments[0].text)
-        if (to) {
-          part.later.add(to)
-          imports.add(to)
-        }
+        if (to) part.later.add(to)
       }
       ts.forEachChild(node, visit)
     }
@@ -168,45 +166,57 @@ function stylesOf(file) {
   }
   return stylesMemo.get(file)
 }
-function wornBy(roots) {
-  const seen = new Set()
-  const next = []
-  const add = (file, part) => {
-    const key = `${file}\n${part}`
-    if (seen.has(key)) return
-    seen.add(key)
-    next.push([file, part])
-  }
-  const whole = (file, done = new Set()) => {
-    if (done.has(file) || !parsed.has(file)) return
-    done.add(file)
-    for (const name of parsed.get(file).given.keys()) {
-      const at = origin(file, name)
-      if (at) add(...at)
-    }
-    for (const other of parsed.get(file).passedOn) whole(other, done)
-  }
-  roots.forEach((root) => whole(root))
+/** What the page wears: [file, line, class, the stylesheets that are there with it]. What comes later is followed with its own stylesheets on top. */
+function wornBy(roots, styles) {
   const worn = []
-  while (next.length > 0) {
-    const [file, name] = next.pop()
-    const from = parsed.get(file)
-    const part = name === '' ? from.top : from.parts.get(name)
-    if (!part) continue
-    if (name !== '') add(file, '')
-    for (const [one, line] of part.worn) worn.push([file, line, one])
-    for (const use of part.uses) {
-      if (use !== name && from.parts.has(use)) add(file, use)
-      else if (from.taken.has(use)) {
-        const [to, there] = from.taken.get(use)
-        if (there === '*') whole(to)
-        else {
-          const at = origin(to, there)
-          if (at) add(...at)
+  const begun = new Set()
+  const waiting = [{ starts: roots, there: styles }]
+  while (waiting.length > 0) {
+    const { starts, there } = waiting.pop()
+    const seen = new Set()
+    const next = []
+    const add = (file, part) => {
+      const key = `${file}\n${part}`
+      if (seen.has(key)) return
+      seen.add(key)
+      next.push([file, part])
+    }
+    const whole = (file, done = new Set()) => {
+      if (done.has(file) || !parsed.has(file)) return
+      done.add(file)
+      for (const name of parsed.get(file).given.keys()) {
+        const at = origin(file, name)
+        if (at) add(...at)
+      }
+      for (const other of parsed.get(file).passedOn) whole(other, done)
+    }
+    starts.forEach((start) => whole(start))
+    while (next.length > 0) {
+      const [file, name] = next.pop()
+      const from = parsed.get(file)
+      const part = name === '' ? from.top : from.parts.get(name)
+      if (!part) continue
+      if (name !== '') add(file, '')
+      for (const [one, line] of part.worn) worn.push([file, line, one, there])
+      for (const use of part.uses) {
+        if (use !== name && from.parts.has(use)) add(file, use)
+        else if (from.taken.has(use)) {
+          const [to, inside] = from.taken.get(use)
+          if (inside === '*') whole(to)
+          else {
+            const at = origin(to, inside)
+            if (at) add(...at)
+          }
         }
       }
+      for (const to of part.later) {
+        const more = new Set([...there, ...stylesOf(to)])
+        const key = `${to}\n${[...more].sort().join(' ')}`
+        if (begun.has(key)) continue
+        begun.add(key)
+        waiting.push({ starts: [to], there: more })
+      }
     }
-    for (const to of part.later) whole(to)
   }
   return worn
 }
@@ -219,12 +229,16 @@ const pages = files
     const roots = [page, ...steps.map((_, at) => `${steps.slice(0, at + 1).join('/')}/layout.tsx`).filter((layout) => known.has(layout))]
     return { page, roots, door: doorOf(page), styles: new Set(roots.flatMap(stylesOf)) }
   })
-const behind = new Map() // a door → every stylesheet that some page of it loads
-for (const { door, styles } of pages) for (const style of styles) behind.set(door, (behind.get(door) ?? new Set()).add(style))
+for (const one of pages) one.worn = wornBy(one.roots, one.styles)
+const behind = new Map() // a door → every stylesheet that some page of it loads, sooner or later
+for (const { door, styles, worn } of pages) {
+  const all = behind.get(door) ?? behind.set(door, new Set()).get(door)
+  for (const there of new Set([styles, ...worn.map(([, , , with_]) => with_)])) for (const style of there) all.add(style)
+}
 
 const faults = new Map()
-for (const { page, roots, door, styles } of pages)
-  for (const [file, line, name] of wornBy(roots)) {
+for (const { page, door, worn } of pages)
+  for (const [file, line, name, styles] of worn) {
     const home = homes.get(name)
     if (!home || [...home].some((style) => styles.has(style)) || ![...home].some((style) => behind.get(door).has(style))) continue
     const key = `${file}\n${name}`

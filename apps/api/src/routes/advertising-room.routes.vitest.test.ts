@@ -11,6 +11,7 @@ import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 import { formulaDatabase } from '../test-support/formula-database.js'
+import { withoutTimes } from '../test-support/without-times.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../db.js', () => ({ default: new Proxy({}, { get: (_t, property) => Reflect.get(database.client, property) }) }))
@@ -109,7 +110,7 @@ it('another business sees none of it', async () => {
   here = 'other'; const r = await room(); expect(r.helpers.filter((h) => h.madeBy === 'person')).toEqual([]); expect(r.campaigns).toBe(0); expect((await get('helper?id=rule:ready')).status).toBe(404); expect((await get('helper?id=ebay:eb')).status).toBe(404); here = 'own'
 })
 it('who may not see the money of the ads gets the list without the amounts of a rule', async () => {
-  vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1'); who = NO_MONEY; const r = await get('helpers'); expect(JSON.stringify(r.body)).not.toContain('713'); expect(one(r.body, 'rule:ready')).toMatchObject({ name: 'Rule ready', rule: { conditions: null } })
-  who = { isOwner: false, permissions: new Set<string>([FEATURES.adsView, FIELDS.financialsAdspendView]) }; expect(JSON.stringify((await get('helpers')).body)).toContain('713'); who = OWNER; vi.unstubAllEnvs()
+  vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1'); who = NO_MONEY; const r = await get('helpers'); expect(withoutTimes(JSON.stringify(r.body))).not.toContain('713'); expect(one(r.body, 'rule:ready')).toMatchObject({ name: 'Rule ready', rule: { conditions: null } })
+  who = { isOwner: false, permissions: new Set<string>([FEATURES.adsView, FIELDS.financialsAdspendView]) }; expect(withoutTimes(JSON.stringify((await get('helpers')).body))).toContain('713'); who = OWNER; vi.unstubAllEnvs()
   for (const p of ['helpers', 'helper', 'campaigns', 'next']) expect(permissionForRoute('GET', `/api/advertising/room/${p}`)).toBe(FEATURES.adsView)
 })

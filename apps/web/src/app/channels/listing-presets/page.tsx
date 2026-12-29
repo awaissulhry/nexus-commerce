@@ -43,7 +43,7 @@ function ListingPresetsWorkspace() {
   const channelOptions = platforms.map(p => ({ value: p.platform, label: `${p.platform}${p.connected ? '' : ' · not connected'}` }))
   if (channel && !channelOptions.some(p => p.value === channel)) channelOptions.push({ value: channel, label: channel })
   return <div style={{ display: 'grid', gap: 'var(--nds-space-16)' }}>
-    <PageHeader title="Listing presets" subtitle={channel ? `Presets for ${channel}${market ? ` ${market}` : ''}` : 'What the listing wizard fills in for you'} />
+    <PageHeader title="Listing presets" subtitle={channel ? `Presets for ${channel}${market ? ` ${market}` : ''}` : 'What a new listing is filled with for you'} />
     {scopeError && <Banner tone="warning">The channels could not be read ({scopeError}). The presets stand below.</Banner>}
     <div style={{ display: 'flex', gap: 'var(--nds-space-12)', flexWrap: 'wrap' }}>
       <Field label="Channel"><Listbox width="auto" value={channel} options={[{ value: '', label: 'All channels' }, ...channelOptions]} onChange={value => setScope(value, '')} /></Field>

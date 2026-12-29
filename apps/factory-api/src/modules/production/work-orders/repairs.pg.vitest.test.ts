@@ -150,6 +150,12 @@ describe('MES-019: a repair work order from a repair order', () => {
       // B-W2a-46 (MES-004): a repair takes the hold check like any work order.
       HOLDS: 'OK',
     })
+    // Its garment is made and has its label: a label too narrow for a number of today does not stop the repair.
+    const [label] = await admin<{ id: string; w: string }>(`SELECT l.id::text, l."widthMm"::text AS w FROM "WorkOrder" o JOIN "StyleRevision" r ON r.id = o."styleRevisionId" JOIN "LabelTemplate" l ON l.id = r."labelTemplateId" WHERE o.id = $1`, [workOrderId])
+    const width = (mm: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "LabelTemplate" SET "widthMm" = ${mm} WHERE id = '${label!.id}'; COMMIT;`)
+    await width('12')
+    expect((await ok('planner', 'GET', `/production/work-orders/${workOrderId}/release-check`)).releasable).toBe(true)
+    await width(label!.w)
     const sizeRun = (await admin<{ id: string }>(`SELECT id FROM "WorkOrder" WHERE kind = 'SIZE_GRID' AND status = 'DRAFT' LIMIT 1`))[0]!.id
     expect((await refused('planner', 'PUT', `/production/work-orders/${sizeRun}/repair-steps`, { routingSeqs: [20] }, 409)).message).toContain("it takes its version's whole routing at the release; only a repair chooses its steps.")
   })
