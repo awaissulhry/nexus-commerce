@@ -5,11 +5,16 @@
  *   another packer   a part that was packed in a way the scanner does not know
  *
  * Looked for in the whole file, not by its list.
+ *
+ * Some programs write small files in the long form, too. Such a one is not refused: the scanner gets it in the ordinary form (`ordinaryForm`), with the same
+ * packed bytes under short headings.
  */
 
 const PART = Buffer.from('PK\u0003\u0004', 'latin1')
 const ENTRY = Buffer.from('PK\u0001\u0002', 'latin1')
 const LONG_END = Buffer.from('PK\u0006\u0006', 'latin1')
+const LONG_WHERE = Buffer.from('PK\u0006\u0007', 'latin1')
+const END = Buffer.from('PK\u0005\u0006', 'latin1')
 const LONG = 0xffffffff
 /** Stored, deflate and bzip2 (tried with ClamAV 1.4), and deflate64 (its own list says so). */
 const READS = new Set([0, 8, 9, 12])
@@ -29,4 +34,122 @@ export function unreadForm(bytes: Uint8Array): boolean {
     some(ENTRY, 46, (at) => [20, 24, 42].some((field) => view.readUInt32LE(at + field) === LONG) || packedOtherwise(view.readUInt16LE(at + 6), view.readUInt16LE(at + 10))) ||
     some(LONG_END, 56, (at) => view.readUInt32LE(at + 8) === 0 && view.readUInt32LE(at + 4) >= 44)
   )
+}
+
+interface Part {
+  readonly at: number
+  readonly flags: number
+  readonly method: number
+  readonly crc: number
+  readonly packed: number
+  readonly whole: number
+  readonly name: Buffer
+}
+
+const AFTERWARDS = 8
+/** What may stand after a part whose sizes are said afterwards: its sum and two sizes, short or long, with or without a mark before them. */
+const SAID_AFTER = [12, 16, 20, 24]
+
+/**
+ * The same packed file in the ordinary form; null when it cannot be told without a doubt. Every byte must have its place: part after part from the first
+ * byte on, then the list, then the end, and each part must be called the same in both places. So nothing stays behind that the scanner would not see.
+ */
+export function ordinaryForm(bytes: Uint8Array): Uint8Array | null {
+  const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const is = (mark: Buffer, at: number) => at >= 0 && at + 4 <= view.length && view.subarray(at, at + 4).equals(mark)
+  try {
+    const end = view.length - 22
+    if (!is(END, end) || view.readUInt16LE(end + 20) !== 0) return null
+    let [count, size, list, after] = [view.readUInt16LE(end + 10), view.readUInt32LE(end + 12), view.readUInt32LE(end + 16), end]
+    if (is(LONG_WHERE, end - 20)) {
+      after = long(view, end - 12)
+      if (!is(LONG_END, after) || after + 12 + long(view, after + 4) !== end - 20) return null
+      ;[count, size, list] = [long(view, after + 32), long(view, after + 40), long(view, after + 48)]
+    }
+    if (list + size !== after) return null
+
+    const parts: Part[] = []
+    let at = list
+    while (at < after) {
+      if (!is(ENTRY, at)) return null
+      const [nameLength, extraLength, wordsLength] = [view.readUInt16LE(at + 28), view.readUInt16LE(at + 30), view.readUInt16LE(at + 32)]
+      const extra = at + 46 + nameLength
+      const next = extra + extraLength + wordsLength
+      if (next > after) return null
+      const longOnes = longSizes(view.subarray(extra, extra + extraLength))
+      const said = (field: number) => (view.readUInt32LE(at + field) === LONG ? longOnes() : view.readUInt32LE(at + field))
+      const [whole, packed, place] = [said(24), said(20), said(42)]
+      parts.push({ at: place, flags: view.readUInt16LE(at + 8), method: view.readUInt16LE(at + 10), crc: view.readUInt32LE(at + 16), packed, whole, name: view.subarray(at + 46, extra) })
+      at = next
+    }
+    if (parts.length !== count || count > 0xffff - 1) return null
+    parts.sort((one, other) => one.at - other.at)
+
+    const heads: Buffer[] = []
+    const lines: Buffer[] = []
+    let [here, written] = [0, 0]
+    for (const [index, part] of parts.entries()) {
+      if (part.at !== here || !is(PART, here) || view.readUInt16LE(here + 8) !== part.method || part.whole >= LONG) return null
+      // Locked in one place and open in the other, or stored as it is but of two sizes: somebody plays with it.
+      const flags = view.readUInt16LE(here + 6)
+      if ((flags ^ part.flags) & 1 || (part.method === 0 && part.packed !== part.whole)) return null
+      const name = here + 30
+      const data = name + view.readUInt16LE(here + 26) + view.readUInt16LE(here + 28)
+      if (!view.subarray(name, name + view.readUInt16LE(here + 26)).equals(part.name)) return null
+      const dataEnd = data + part.packed
+      const next = parts[index + 1]?.at ?? list
+      const left = next - dataEnd
+      if (flags & AFTERWARDS ? !SAID_AFTER.includes(left) || view.readUInt32LE(dataEnd + (left % 8 === 0 ? 4 : 0)) !== part.crc : left !== 0) return null
+
+      const common = Buffer.alloc(26)
+      common.writeUInt16LE(20, 0)
+      common.writeUInt16LE(part.flags & ~AFTERWARDS, 2)
+      common.writeUInt16LE(part.method, 4)
+      common.writeUInt32LE(part.crc, 10)
+      common.writeUInt32LE(part.packed, 14)
+      common.writeUInt32LE(part.whole, 18)
+      common.writeUInt16LE(part.name.length, 22)
+      const place = Buffer.alloc(14)
+      place.writeUInt32LE(written, 10)
+      heads.push(PART, common, part.name, view.subarray(data, dataEnd))
+      lines.push(ENTRY, Buffer.from([20, 0]), common, place, part.name)
+      written += 30 + part.name.length + part.packed
+      here = next
+    }
+    if (here !== list) return null
+    const last = Buffer.alloc(18)
+    last.writeUInt16LE(parts.length, 4)
+    last.writeUInt16LE(parts.length, 6)
+    last.writeUInt32LE(lines.reduce((sum, line) => sum + line.length, 0), 8)
+    last.writeUInt32LE(written, 12)
+    return Buffer.concat([...heads, ...lines, END, last])
+  } catch (error) {
+    // A number that points outside the file.
+    if (error instanceof RangeError) return null
+    throw error
+  }
+}
+
+/** A number of 64 bits; one that no file here can have is refused. */
+function long(view: Buffer, at: number): number {
+  const value = view.readBigUInt64LE(at)
+  if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError('too large')
+  return Number(value)
+}
+
+/** The long sizes of one line of the list, in the order in which it leaves them out. */
+function longSizes(extra: Buffer): () => number {
+  let [at, until] = [0, 0]
+  for (let here = 0; here + 4 <= extra.length; here += 4 + extra.readUInt16LE(here + 2)) {
+    if (extra.readUInt16LE(here) === 1) {
+      at = here + 4
+      until = at + extra.readUInt16LE(here + 2)
+      break
+    }
+  }
+  return () => {
+    if (at + 8 > until) throw new RangeError('not said')
+    at += 8
+    return long(extra, at - 8)
+  }
 }
