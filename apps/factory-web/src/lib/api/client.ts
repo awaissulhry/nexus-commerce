@@ -1,7 +1,7 @@
 import type { ZodType } from 'zod'
 import { ApiError, apiErrorFrom, networkError } from './errors'
 import { rememberAct } from './recent-acts'
-import { ASKED_AGAIN_HEADER, askDone } from './ask-done'
+import { ASKED_AGAIN_HEADER, askDone, isOurs } from './ask-done'
 import { isBusy, readAgain } from './read-again'
 import { noteMade, SIGNS, type SamePress } from './same-press'
 import { tellFileRefused } from '../file-refused/refused'
@@ -168,15 +168,17 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       cause = error
     }
     const leaves = (cause as { name?: string } | null)?.name === 'AbortError'
-    // Nobody knows whether it was done. Remembered at once: a press in the next second is the same press.
-    if (answer === null || answer.status >= 500) press?.lost()
-    else press?.answered(answer.status)
-    if (options.askDone && press && (answer === null || (answer.status >= 500 && !isBusy(answer))) && !request.reread && !request.keepalive && !SIGNS.test(path)) {
+    // Nobody knows whether it was done: no answer, a server that fell over, or a "200" that is not the server's.
+    const unsure = answer === null || answer.status >= 500 || (answer.response.ok && !isOurs(answer.text))
+    // Remembered at once: a press in the next second is the same press.
+    if (unsure) press?.lost()
+    else press?.answered(answer!.status)
+    if (options.askDone && press && unsure && !(answer && isBusy(answer)) && !request.reread && !request.keepalive && !SIGNS.test(path)) {
       const done = await askDone(() => ask(true), request.signal)
       if (done) {
         answer = done
         press.answered(done.status)
-      }
+      } else press.stillLost()
     }
     if (answer === null) {
       if (leaves) throw cause

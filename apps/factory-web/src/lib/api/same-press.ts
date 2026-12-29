@@ -53,6 +53,8 @@ export interface Press {
   readonly key: string
   /** No answer came, or a server in trouble gave one: nobody knows. */
   readonly lost: () => void
+  /** The program asked what was done (./ask-done.ts), and still nobody knows. The page hears of the loss only now. */
+  readonly stillLost: () => void
   readonly answered: (status: number) => void
 }
 
@@ -117,9 +119,13 @@ export class SamePress {
     return {
       key,
       lost: () => keep({ press: whole, record, key, since: mine?.since ?? pressed, at: this.now() }),
+      // Its breath begins now: a page that takes a new id after every error takes it now. Not lost once more: who pressed meanwhile has taken it.
+      stillLost: () => {
+        this.open = this.open.map((one) => (one.key === key && one.press === whole ? { ...one, at: this.now() } : one))
+      },
       answered: (status) => {
-        // Asked a second later what was done (./ask-done.ts), it was lost only for that second.
-        this.open = this.open.filter((one) => one.key !== key)
+        // Asked a second later what was done, it was lost only for that second.
+        this.open = this.open.filter((one) => one.key !== key || one.press !== whole)
         if (WAITS.has(status)) return void (mine && keep(mine))
         if (status >= 400) return
         if (record !== null) this.open = this.open.filter((one) => one.record !== record)

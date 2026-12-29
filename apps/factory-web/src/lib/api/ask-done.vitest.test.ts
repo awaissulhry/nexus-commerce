@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ASK_DONE_MS, ASKED_AGAIN_HEADER } from './ask-done'
+import { ASK_AT_MOST_MS, ASK_DONE_MS, ASKED_AGAIN_HEADER, isOurs } from './ask-done'
 import { createApiClient, newIdempotencyKey, requestHeaders, type ApiClient, type HttpMethod } from './client'
 import { onSamePress, SamePress } from './same-press'
 
 /** The answer of an act was lost: the program asks the server once whether it was done. The server here does what apps/factory-api core/only-tell.ts does. Made-up data. */
 
-type Way = 'ok' | 'lost' | 'cut' | 'web' | 'fell over' | 'never' | 'busy' | number
+type Way = 'ok' | 'lost' | 'cut' | 'web' | 'fell over' | 'never' | 'busy' | 'swallowed' | 'hotel' | number
 
 function office(ways: Way[], options: { readonly askDone?: boolean } = { askDone: true }) {
   /** What was asked for: the id, and whether the program asked. */
@@ -20,6 +20,8 @@ function office(ways: Way[], options: { readonly askDone?: boolean } = { askDone
     const way = ways.shift() ?? 'ok'
     const json = (body: unknown, status: number) => new Response(JSON.stringify(body), { status })
     if (way === 'never') throw new TypeError('network')
+    if (way === 'swallowed') return new Promise<Response>(() => undefined)
+    if (way === 'hotel') return new Response('<html>Welcome! Please sign in.</html>', { status: 200 })
     if (way === 'busy') return json({ error: { code: 'not_ready', message: 'The factory is busy.' } }, 503)
     if (typeof way === 'number') return json({ error: { code: 'conflict', message: 'made-up' } }, way)
     // With the sign it tells and never acts.
@@ -94,6 +96,57 @@ describe('did you do it?', () => {
     expect([await act(api), await end(first), done.size]).toEqual(['act 1', 'act 1', 1])
     expect(new Set(heard.map((one) => one.id)).size).toBe(1)
     expect([await end(act(api)), done.size]).toEqual(['act 2', 2])
+  })
+
+  it('a page that takes a new id after every error hears of the loss only now: its next press is the same press all the same', async () => {
+    // The question was lost too; the server does not know yet, for the first is still at work; nobody answered at all.
+    for (const way of ['lost', 425, 'swallowed'] as const) {
+      const { api, done } = office(['lost', way])
+      let id = newIdempotencyKey()
+      const page = () => api.request('POST', '/reminders', { body: { to: 'made-up' }, idempotencyKey: id }).then(() => 'there', () => (id = newIdempotencyKey()) && 'try again')
+      expect(await end(page()), String(way)).toBe('try again')
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect([await end(page()), done.size], String(way)).toEqual(['there', 1])
+    }
+  })
+
+  it('who pressed in that second has the answer: a question that finds nothing after it does not bring the loss back', async () => {
+    const { api, done } = office(['lost', 'ok', 'lost'])
+    const first = act(api)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(await act(api)).toBe('act 1')
+    await end(first)
+    expect([await end(act(api)), done.size]).toEqual(['act 2', 2])
+  })
+
+  it('the question waits five seconds at most: the person reads something, on a network that swallows everything too', async () => {
+    const { api } = office(['lost', 'swallowed'])
+    let read = ''
+    void act(api).then((words) => (read = String(words)))
+    await vi.advanceTimersByTimeAsync(ASK_DONE_MS + ASK_AT_MOST_MS - 1)
+    expect(read).toBe('')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(read).toBe('unavailable')
+  })
+
+  it('a "200" that is not the server’s says nothing: the sign-in page of a hotel, for the press and for the question', async () => {
+    const press = office(['hotel'])
+    expect([await end(act(press.api)), press.done.size, press.heard.length]).toEqual(['contract', 0, 2])
+    expect([await end(act(press.api)), new Set(press.heard.map((one) => one.id)).size]).toEqual(['act 1', 1])
+    const question = office(['lost', 'hotel'])
+    expect(await end(act(question.api))).toBe('unavailable')
+    expect([await end(act(question.api)), question.done.size]).toEqual(['act 1', 1])
+    expect(['', '{"a":1}', 'null', '<html>', 'OK'].map(isOurs)).toEqual([true, true, true, false, false])
+  })
+
+  it('one id for two different acts side by side: the good answer of one takes nothing from the other', async () => {
+    const samePress = new SamePress()
+    const one = { method: 'POST', path: '/a', whole: 'a', given: 'made-up-id' }
+    const lost = samePress.of(one)!
+    lost.lost()
+    samePress.of({ ...one, path: '/b', whole: 'b' })!.answered(201)
+    expect(samePress.of({ ...one, given: undefined as never })).toBeNull()
+    expect(samePress.of({ ...one, given: 'another-id' })!.key).toBe('made-up-id')
   })
 
   it('nothing is asked after an answer in words, for a question, for what has no id, for a way in or out, without a network, and by a client that was not told to', async () => {

@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { Clock } from '@nexus/factory-domain/ports/clock'
 import { errorBodyFor } from './errors'
+import { REQUEST_ID_HEADER } from './ids'
 import { behindClosedDoors, type Asking } from './only-tell'
 import { isUnsafeMethod } from './security'
 
@@ -19,8 +20,8 @@ declare module 'fastify' {
 
 const notKnown = (request: FastifyRequest): string => JSON.stringify(errorBodyFor('not_ready', String(request.id), 'It is not known whether this was done.'))
 
-/** `wasDone`: whether this request's id has a receipt of this person of the last minutes (command.ts). */
-export function installOnlyTell(app: FastifyInstance, clock: Clock, wasDone: (request: FastifyRequest, since: Date) => Promise<boolean>): void {
+/** `wasDone`: the number of the request that left a receipt of this id, of this person, in the last minutes (command.ts); null: none. */
+export function installOnlyTell(app: FastifyInstance, clock: Clock, wasDone: (request: FastifyRequest, since: Date) => Promise<string | null>): void {
   app.decorateRequest('onlyAsks', null)
   // With a callback: what runs inside it, the handler too, keeps the sign.
   app.addHook('preHandler', (request: FastifyRequest, reply: FastifyReply, done) => {
@@ -29,8 +30,12 @@ export function installOnlyTell(app: FastifyInstance, clock: Clock, wasDone: (re
     request.onlyAsks = now
     behindClosedDoors(now, () => {
       wasDone(request, new Date(clock.now().getTime() - ASKED_WITHIN_MS)).then(
-        (yes) => {
-          if (yes) return done()
+        (requestId) => {
+          if (requestId !== null) {
+            // The history has the first request's number, and "Undo" goes by it (platform/shell/undo-keep.ts).
+            void reply.header(REQUEST_ID_HEADER, requestId)
+            return done()
+          }
           now.refused = true
           void reply.code(NOT_KNOWN).type('application/json; charset=utf-8').send(notKnown(request))
         },
@@ -40,7 +45,7 @@ export function installOnlyTell(app: FastifyInstance, clock: Clock, wasDone: (re
   })
   app.addHook('onSend', async (request, reply, payload) => {
     if (!request.onlyAsks?.refused) return payload
-    void reply.code(NOT_KNOWN).type('application/json; charset=utf-8').removeHeader('content-length')
+    void reply.code(NOT_KNOWN).type('application/json; charset=utf-8').header(REQUEST_ID_HEADER, String(request.id)).removeHeader('content-length')
     return notKnown(request)
   })
 }

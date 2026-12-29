@@ -455,14 +455,14 @@ const findReceipt = (client: Pick<CommandTx, 'idempotencyReceipt'>, scope: strin
  */
 export const answeredBefore = async (caller: CommandCaller, scope: string, key: string | undefined): Promise<boolean> => key !== undefined && (await caller.withClient((client) => findReceipt(client, scope, key))) !== null
 
-/** Whether this request's id was used by this person for something that was done since then (./only-tell.ts). A handler may give its second command `<id>:part`. */
-export async function wasDoneSince(caller: CommandCaller, key: string | undefined, since: Date): Promise<boolean> {
+/** The number of the request with which this person did something under this request's id since then (./only-tell.ts); null: nothing. A handler may give its second command `<id>:part`. */
+export async function wasDoneSince(caller: CommandCaller, key: string | undefined, since: Date): Promise<string | null> {
   const context = caller.factoryContext
-  if (!context || context.audience === 'platform' || key === undefined) return false
+  if (!context || context.audience === 'platform' || key === undefined) return null
   const { actorId } = writerOf(context)
   // By its end, not by its beginning: that is what the index knows ([tenantId, expiresAt]). Without it every receipt of a month would be looked through.
   const where = { key: { startsWith: key }, actorId, expiresAt: { gte: new Date(since.getTime() + RECEIPT_TTL_MS) } }
-  return (await caller.withClient((client) => client.idempotencyReceipt.findFirst({ where, select: { id: true } }))) !== null
+  return (await caller.withClient((client) => client.idempotencyReceipt.findFirst({ where, orderBy: { createdAt: 'desc' }, select: { requestId: true } })))?.requestId ?? null
 }
 
 function answerFrom<Result>(stored: StoredReceipt, hash: string): CommandOutcome<Result> {

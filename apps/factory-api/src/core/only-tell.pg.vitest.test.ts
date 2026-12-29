@@ -129,9 +129,12 @@ const NOT_KNOWN = { error: { code: 'not_ready', message: 'It is not known whethe
 describe('the program asks what was done', () => {
   it.each(['office', 'portal', 'link'])('%s: the answer was lost: the first answer again, and nothing twice. Never arrived: "not known", the handler does not even run, and the next press does it', async (who) => {
     const [arrived, lost] = [newId(), newId()]
-    expect((await press(who, 'one', arrived)).json()).toEqual({ did: 'test.tellOne', read: 1 })
+    const first = await press(who, 'one', arrived)
+    expect(first.json()).toEqual({ did: 'test.tellOne', read: 1 })
     const told = await ask(who, 'one', arrived)
     expect([told.statusCode, told.json()]).toEqual([200, { did: 'test.tellOne', read: 1 }])
+    // With the number of the request that did it: the history has that one, and "Undo" goes by it.
+    expect(told.headers['x-request-id']).toBe(first.headers['x-request-id'])
     expect([await doneWith(arrived), world.ran]).toEqual([['test.tellOne'], 2])
 
     const unknown = await ask(who, 'one', lost)
@@ -175,6 +178,7 @@ describe('the program asks what was done', () => {
     const unknown = await ask('office', 'ship', key)
     // The handler caught the refusal and answered { sent: false }: that is not true, and nobody reads it.
     expect([unknown.statusCode, unknown.json(), unknown.body.includes('sent')]).toMatchObject([425, NOT_KNOWN, false])
+    expect(unknown.headers['x-request-id']).toBe(unknown.json().error.requestId)
     expect(Number(unknown.headers['content-length'])).toBe(Buffer.byteLength(unknown.body))
     goes()
     expect((await first).json()).toEqual({ done: true, sent: true })
