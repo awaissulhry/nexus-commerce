@@ -131,6 +131,7 @@
       "title_other": "{count} ordini sono promessi per un giorno in cui siete chiusi.",
       "all": "{orders}. Non è stato spostato niente: guardateli, oppure aprite quel giorno.",
       "some": "{orders} e altri. Non è stato spostato niente: guardateli, oppure aprite quel giorno."
-    }
+    },
+    "siteAbroad": "in un altro paese: i giorni nazionali caricati da soli non lo chiudono; aggiungi i suoi"
   }
 }

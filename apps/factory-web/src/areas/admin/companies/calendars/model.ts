@@ -16,7 +16,7 @@ export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const
 
 /** A site and its own calendar's days of the year (null calendar: it has none and follows the company). */
 export interface SiteDays {
-  site: { id: string; code: string; name: string }
+  site: { id: string; code: string; name: string; /** Outside Italy. */ abroad?: boolean }
   calendar: Pick<Calendar, 'id' | 'version'> | null
   days: readonly Pick<CalendarDayRow, 'date' | 'kind' | 'name'>[]
 }
@@ -70,10 +70,13 @@ export function loadedWords(days: readonly Pick<CalendarDayRow, 'date' | 'holida
   const mine = days.filter((day) => day.holidaySet === 'IT' && day.date.startsWith(`${year}-`))
   if (mine.length === 0) return null
   const who = mine.find((day) => day.loadedBy)?.loadedBy
-  return { key: mine.every((day) => day.byItself) ? 'acal.loadedByItself' : who ? 'acal.loadedBy' : 'acal.loadedAlready', params: { count: mine.length, year, name: who ?? '' } }
+  return { key: mine.some((day) => day.byItself) ? 'acal.loadedByItself' : who ? 'acal.loadedBy' : 'acal.loadedAlready', params: { count: mine.length, year, name: who ?? '' } }
 }
 /** The town's own day is on no list: asked for while the year has no holiday that a person added. */
 export const townDayMissing = (days: readonly Pick<CalendarDayRow, 'date' | 'kind' | 'holidaySet'>[], year: number): boolean => !days.some((day) => day.kind === 'HOLIDAY' && day.holidaySet === null && day.date.startsWith(`${year}-`))
+
+/** A plant in another country than its company (its address; without one, its clock): the national days the app loads by itself do not close it (calendars/service isAbroad). */
+export const siteAbroad = (site: { readonly timezone: string; readonly address?: { readonly country?: string | null } | null }, company: { readonly timezone: string }): boolean => (site.address?.country ? site.address.country !== 'IT' : site.timezone !== company.timezone)
 
 type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string
 

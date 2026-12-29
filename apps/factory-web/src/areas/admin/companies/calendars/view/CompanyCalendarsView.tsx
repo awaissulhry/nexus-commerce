@@ -134,7 +134,7 @@ function Body({ model, actions }: { model: CompanyCalendarsModel; actions?: Comp
           {model.sites.map((entry) => (
             <li key={entry.site.id}>
               <Link href={`${model.prefix}/planning/settings?site=${encodeURIComponent(entry.site.id)}&tab=calendars`}>{t('acal.siteLink', { code: entry.site.code, name: entry.site.name })}</Link>
-              <span className="fw-acal-hint"> · {entry.calendar ? t('acal.siteOwn', { count: entry.days.length }) : t('acal.siteFollows')}</span>
+              <span className="fw-acal-hint"> · {entry.calendar ? t('acal.siteOwn', { count: entry.days.length }) : t('acal.siteFollows')}{entry.site.abroad && model.days.some((day) => day.byItself) ? ` · ${t('acal.siteAbroad')}` : ''}</span>
             </li>
           ))}
         </ul>

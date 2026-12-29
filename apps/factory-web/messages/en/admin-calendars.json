@@ -131,6 +131,7 @@
       "title_other": "{count} orders are promised for a day you are closed.",
       "all": "{orders}. Nothing was moved: look at them, or open the day.",
       "some": "{orders} and more. Nothing was moved: look at them, or open the day."
-    }
+    },
+    "siteAbroad": "in another country: the national days loaded by itself do not close it; add its own"
   }
 }

@@ -8,7 +8,7 @@ import { createCalendar, editCalendar, getCalendar, listCalendars, listPatterns,
 import { yearRange } from '../../../planning/settings/calendars/kinds'
 import { readProblem } from '../../../planning/settings/model'
 import type { Site } from '../../shared/api'
-import { companyWriteProblem, conflictDates, dayIn, type CompanyCalendarsModel, type HolidayDraft, type SiteDays, type WriteOutcome } from './model'
+import { companyWriteProblem, conflictDates, dayIn, type CompanyCalendarsModel, type HolidayDraft, type SiteDays, type WriteOutcome, siteAbroad } from './model'
 import { CompanyCalendarsView } from './view/CompanyCalendarsView'
 
 /** Our own write's live echo is not "someone else" (ms). */
@@ -62,7 +62,7 @@ export function CompanyCalendarsTab({ company, sites, prefix, canManage }: { com
         setPromises(detail?.promises)
         setWorking(resolved)
         setPatterns(shifts)
-        setSiteDays(perSite.map((entry) => ({ site: { id: entry.site.id, code: entry.site.code, name: entry.site.name }, calendar: entry.calendar ? { id: entry.calendar.id, version: entry.calendar.version } : null, days: entry.days })))
+        setSiteDays(perSite.map((entry) => ({ site: { id: entry.site.id, code: entry.site.code, name: entry.site.name, abroad: siteAbroad(entry.site, company) }, calendar: entry.calendar ? { id: entry.calendar.id, version: entry.calendar.version } : null, days: entry.days })))
         setLoad({ status: 'ready' })
         setChangedElsewhere(false)
       } catch (error) {
