@@ -292,5 +292,5 @@ export function recordReceipt(api: ApiClient, body: ReceiptBody, idempotencyKey:
 }
 
 export function reverseReceipt(api: ApiClient, id: string, version: number, reason: string, idempotencyKey: string) {
-  return api.post(`/inventory/receipts/${encodeURIComponent(id)}/reverse`, { body: { version, reason }, schema: z.object({ receipt: receiptSchema }), idempotencyKey })
+  return api.post(`/inventory/receipts/${encodeURIComponent(id)}/reverse`, { body: { version, reason }, schema: z.object({ receipt: receiptSchema, waitsAgain: z.string().nullable() }), idempotencyKey })
 }

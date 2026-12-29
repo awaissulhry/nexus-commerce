@@ -528,6 +528,7 @@
       "title": "Files",
       "info": "Every file of this order that you can open. Press a file to see it. Point at a file to download it. “Download all” makes one zip file.",
       "empty": "No files yet: ask someone for one, or add it.",
+      "emptyAsk": "No files yet. You can ask someone for one.",
       "picture": "The picture of the order…",
       "downloadAll": "Download all",
       "add": "Add a file…",

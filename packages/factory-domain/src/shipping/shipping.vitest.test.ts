@@ -139,7 +139,7 @@ describe('the shipment machine (PLT-097: a move says what is missing)', () => {
       { seq: 1, grossWeightKg: '2.5' },
       { seq: 3, grossWeightKg: null },
     ]
-    expect(weightsCheck(parcels, 'SENDER')).toEqual({ code: 'PACK_WITHOUT_WEIGHTS', words: 'Parcel 2, 3 not weighed: packed for our van without every parcel weighed. A DDT still needs every parcel weighed.', overridable: true })
+    expect(weightsCheck(parcels, 'SENDER')).toEqual({ code: 'PACK_WITHOUT_WEIGHTS', words: 'Parcel 2, 3 not weighed: packed for our van without every parcel weighed. A DDT still needs every parcel weighed.', said: { en: 'Parcel 2, 3 not weighed: packed for our van without every parcel weighed. A DDT still needs every parcel weighed.', it: 'I colli 2, 3 non sono pesati: si imballa per il nostro furgone senza il peso di ogni collo. Per il DDT serve ancora il peso di ogni collo.' }, overridable: true })
     expect(weightsCheck(parcels, 'RECIPIENT')?.words).toContain("the customer's own collection")
     expect(weightsCheck(parcels, 'CARRIER')).toBeNull()
     expect(weightsCheck([{ seq: 1, grossWeightKg: '1' }], 'SENDER')).toBeNull()

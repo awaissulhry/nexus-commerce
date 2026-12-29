@@ -259,6 +259,8 @@ export interface ListFrameProps<T> {
    */
   gridKey?: string
   // ── end vid-8 ──
+  /** Each row holds boxes that can be changed at once, and nobody fills in the whole list: Tab walks one row and then leaves the list (lib/one-stop). */
+  tabInRow?: boolean
 }
 
 /** owr-s2-10c: one group of the column-group header row (see ListFrameProps.columnGroups). */
@@ -339,7 +341,7 @@ export function ListFrame<T>(props: ListFrameProps<T>) {
   )
 }
 
-function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, search, firstActs, tools, right, selection, isRowSelectable, updates, more, foot /* cq fx2 W-14 */, keys, onHelp, onOpen, state: ownState, rowKind = 'two-line', endless, listKey, title, focusRow, keysOpen, modes, cards, edit, quick, withheld, today, design, exportAbout, onRowClick, onSortChanged, custom, groups, builtInViews, viewName, onShownColumns, active /* F-SA-279 */, customiseAbout /* F-CL-301 */, toolsShown /* owr-s2-10b */, inCard /* owb-pd-wf1 */, columnGroups /* owr-s2-10c */, filter /* N33 */, gridKey /* vid-8 */ }: ListFrameProps<T>) {
+function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, search, firstActs, tools, right, selection, isRowSelectable, updates, more, foot /* cq fx2 W-14 */, keys, onHelp, onOpen, state: ownState, rowKind = 'two-line', endless, listKey, title, focusRow, keysOpen, modes, cards, edit, quick, withheld, today, design, exportAbout, onRowClick, onSortChanged, custom, groups, builtInViews, viewName, onShownColumns, active /* F-SA-279 */, customiseAbout /* F-CL-301 */, toolsShown /* owr-s2-10b */, inCard /* owb-pd-wf1 */, columnGroups /* owr-s2-10c */, filter /* N33 */, gridKey /* vid-8 */, tabInRow = false }: ListFrameProps<T>) {
   const t = useT('lists')
   const locale = useLocale()
   const ds = useDsLabels()
@@ -884,6 +886,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
           domLayout={layout.domLayout}
           {...(long ? { onBodyScroll, onModelUpdated: onBodyScroll } : {})}
           rows={rowKind}
+          tabInRow={tabInRow}
           rowData={gridRows as T[]}
           columnDefs={drawnColumns /* owr-s2-10c: gridColumns, with the column-group row when the list names groups */}
           {...(listTools.layout.density ? { density: listTools.layout.density } : {})}

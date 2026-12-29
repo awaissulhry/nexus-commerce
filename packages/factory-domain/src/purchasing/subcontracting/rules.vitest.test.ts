@@ -122,8 +122,8 @@ describe('issue, back to draft, cancel, close: in words', () => {
     expect(issueChecks(gaps, { supplierOverride: false })).toEqual({
       hard: [],
       warnings: [
-        { code: ISSUE_OVERRIDE_CODES.fee, words: 'Line 10 (CUC), Line 20 have no fee per piece: the fee follows (the workshop’s invoice is booked as its fee).', overridable: true },
-        { code: ISSUE_OVERRIDE_CODES.date, words: expect.stringContaining('no return date'), overridable: true },
+        { code: ISSUE_OVERRIDE_CODES.fee, words: 'Line 10 (CUC), Line 20 have no fee per piece: the fee follows (the workshop’s invoice is booked as its fee).', said: { en: 'Line 10 (CUC), Line 20 have no fee per piece: the fee follows (the workshop’s invoice is booked as its fee).', it: 'Riga 10 (CUC), Riga 20 non hanno un prezzo per capo: arriva dopo (la fattura del laboratorio si registra come suo prezzo).' }, overridable: true },
+        { code: ISSUE_OVERRIDE_CODES.date, words: expect.stringContaining('no return date'), said: { en: expect.stringContaining('no return date'), it: 'L’ordine non ha un giorno di rientro: si decide dopo (scrivilo nell’ordine, o lo propone il laboratorio).' }, overridable: true },
       ],
     })
     // On hold as a supplier: a warning for the holder of purchasing.supplier.override, a stop for everyone else.

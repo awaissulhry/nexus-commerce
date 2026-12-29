@@ -6,6 +6,7 @@ import { ExternalLink } from 'lucide-react'
 import { CalendarGrid, type CalendarKind } from '@nexus/ui/components/CalendarGrid/index'
 import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
+import { useIntoSight } from '../../../../lib/into-sight/use-into-sight'
 import { useModeWords } from '../../../../list-frame/w2b/words'
 import { usePageKeys } from '../../../_shared/buying/hooks'
 import { dayText, lateWords, milestoneName, rowsOf, stateTone, stateWords, visibleRows, type MilestoneRow, type Words } from '../model'
@@ -42,6 +43,7 @@ export function CalendarSection({ model, actions, words }: { model: MilestonesMo
   const today = world?.today ?? pageDayOf(new Date())
   const [month, setMonth] = useState(() => (model.day ?? today).slice(0, 7))
   const [day, setDay] = useState<string | null>(model.day ?? null)
+  const [agenda, showAgenda] = useIntoSight<HTMLElement>()
   useEffect(() => {
     if (world && !model.day) setMonth(world.today.slice(0, 7))
     // Only when the read's day first arrives.
@@ -140,12 +142,15 @@ export function CalendarSection({ model, actions, words }: { model: MilestonesMo
           onMonthChange={setMonth}
           views={['month']}
           today={today}
-          onDayOpen={(iso) => setDay(iso)}
+          onDayOpen={(iso) => {
+            setDay(iso)
+            showAgenda()
+          }}
           words={{ ...modeWords.calendar, layoutGrid: t('calendar.layoutGrid'), layoutList: t('calendar.layoutList') }}
           locale={INTL_LOCALE[locale]}
         />
       </div>
-      <section className="fw-tna-agenda" aria-live="polite" aria-label={t('calendar.dayLabel')}>
+      <section ref={agenda} className="fw-tna-agenda" aria-live="polite" aria-label={t('calendar.dayLabel')}>
         {day ? (
           <>
             <h3 className="fw-tna-h3">{t('calendar.dayTitle', { day: dayText(day, locale), count: shown.length })}</h3>

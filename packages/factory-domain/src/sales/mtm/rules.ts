@@ -236,6 +236,8 @@ export interface UnitFacts extends StartFacts {
   readonly profile: { readonly riderName: string; readonly garmentType: string; readonly revision: number; readonly latestRevision: number; readonly reviewStatus: ReviewStatus; readonly takenOn: BusinessDate }
   /** The one check's (B-W2b-248) blocking findings other than the style's: rules, alterations, the certificate. */
   readonly blocks: readonly string[]
+  /** The same in Italian, in the same order. */
+  readonly blocksIt?: readonly string[] | undefined
   /** What of the measures was not compared with the certificate, in words; null: everything was. */
   readonly notCompared?: string | null | undefined
   readonly today: BusinessDate
@@ -245,6 +247,8 @@ export interface UnitFinding {
   readonly code: MtmLineCode
   readonly severity: 'BLOCKS' | 'WARNING'
   readonly message: string
+  /** What is outside the certified measures, in Italian (MTM_OUTSIDE_RANGE). */
+  readonly it?: string
   /** owr-s4-ov6a (A32): MTM_NOT_STARTED's own start rule. */
   readonly notStarted?: NotStartedCode
 }
@@ -254,7 +258,7 @@ export function unitFindings(unit: UnitFacts): UnitFinding[] {
   const out: UnitFinding[] = []
   const notStarted = notStartedProblem({ ...unit, garmentType: unit.profile.garmentType })
   if (notStarted) out.push({ code: 'MTM_NOT_STARTED', severity: 'BLOCKS', message: `${unit.label}: ${notStarted}`, notStarted: notStartedCode({ ...unit, garmentType: unit.profile.garmentType })! })
-  if (unit.blocks.length > 0) out.push({ code: 'MTM_OUTSIDE_RANGE', severity: 'BLOCKS', message: `${unit.label}: outside the certified range of the basic model, a pattern maker reviews it (${unit.blocks.join(' ')})` })
+  if (unit.blocks.length > 0) out.push({ code: 'MTM_OUTSIDE_RANGE', severity: 'BLOCKS', message: `${unit.label}: outside the certified range of the basic model, a pattern maker reviews it (${unit.blocks.join(' ')})`, ...(unit.blocksIt ? { it: unit.blocksIt.join(' ') } : {}) })
   const { profile } = unit
   if (profile.reviewStatus !== 'CONFIRMED') {
     const order = unit.kind === 'QUOTE' ? 'its order waits for the review' : 'the order waits for the review'

@@ -27,7 +27,7 @@ export type { LeatherActions, LeatherModel } from '../view-model'
  */
 export function LeatherView({ model, actions }: { model: LeatherModel; actions?: LeatherActions }) {
   return (
-    <WithMessages namespaces={[NAMESPACE, 'buying', 'lists']}>
+    <WithMessages namespaces={[NAMESPACE, 'buying', 'lists', 'ds-words']}>
       <LeatherScreen model={model} actions={actions} />
     </WithMessages>
   )

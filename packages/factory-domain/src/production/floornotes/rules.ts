@@ -1,4 +1,4 @@
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 
 /**
  * A comment or a photo from the floor (B-W2b-47; MES-101, COL-017; design floor.operation "Photo or comment": "Photo or a
@@ -84,4 +84,4 @@ export function noteProblem(input: { readonly tileCode: FloorNoteTileCode; reado
  * the floor (floor.work: the act's own) posts anyway with a reason: the note reopens the thread and the office is told (apps/factory-api
  * floornotes/notes.ts; event production.floor_thread_reopened). Without floor.work it stays a stop (`check/THREAD_CLOSED`).
  */
-export const threadClosedCheck = (mayPass: boolean): CheckResult => ({ code: 'THREAD_CLOSED', words: "This work order's thread is closed in the office. Post anyway: the note opens it again and the office is told.", overridable: mayPass })
+export const threadClosedCheck = (mayPass: boolean): CheckResult => ({ code: 'THREAD_CLOSED', ...inBoth("This work order's thread is closed in the office. Post anyway: the note opens it again and the office is told.", 'La chat di questo ordine di lavoro è chiusa in ufficio. Se scrivi lo stesso, la nota la riapre e l’ufficio lo sa.'), overridable: mayPass })

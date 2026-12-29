@@ -1,4 +1,4 @@
-import type { CheckResult } from '@nexus/factory-domain/core/overrides'
+import { inBoth, type CheckResult } from '@nexus/factory-domain/core/overrides'
 import { pieceKey } from '@nexus/factory-domain/shipping-packages/rules'
 import { changeWaitsWords, PACKAGE_CHANGE_WAITS } from '@nexus/factory-domain/shipping-packages/words'
 import type { CommandTools } from '../../../core/command'
@@ -23,7 +23,8 @@ export async function changeWaitsCheck(tools: CommandTools, shipment: { readonly
   if (agreed?.toState !== 'CONFIRMED') return null
   const lines = await tools.tx.shipmentLine.findMany({ where: { shipmentId: shipment.id }, select: { salesOrderLineId: true, size: true } })
   if (!changeTouches(pack, agreed, new Set(lines.map(pieceKey)))) return null
-  return { code: PACKAGE_CHANGE_WAITS, words: changeWaitsWords(pack.customerSeq).en, overridable: true }
+  const { en, it } = changeWaitsWords(pack.customerSeq)
+  return { code: PACKAGE_CHANGE_WAITS, ...inBoth(en, it), overridable: true }
 }
 
 /** The stop was passed: the package is as agreed last, for all its shipments. */

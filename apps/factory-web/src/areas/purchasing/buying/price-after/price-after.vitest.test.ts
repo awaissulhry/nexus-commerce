@@ -7,7 +7,7 @@ import { I18nProvider } from '../../../../lib/i18n/provider'
 import { orderedRow, priceFacts, priceWaits } from '../fixtures'
 import { buyingRights } from '../model'
 import { OrderedView, type OrderedModel } from '../view/OrderedView'
-import { missing, priceRefusal, priceTyped, sumOf, total, typedFrom } from './model'
+import { missing, priceRefusal, priceTyped, saidOf, sumOf, total, typedFrom, unpaidFrom } from './model'
 import { PriceAfterWindow } from './PriceAfterWindow'
 
 // A window draws itself over the page only in a browser: here its name, its body and its button stand in the page, so their words are read.
@@ -28,9 +28,9 @@ describe('a price typed for goods that are here', () => {
     const typed = typedFrom(facts, true)
     // What is on record stands there as a person writes it; three decimals get a fourth, so that nobody reads thousands.
     expect(typed).toEqual({ 'grl-1': '1,4850', 'grl-2': '' })
-    expect(missing(facts, typed)).toBe(1)
+    expect(missing(facts, typed, {})).toBe(1)
     const all = { ...typed, 'grl-2': '2,5' }
-    expect([missing(facts, all), sumOf(facts.lines[0]!, all, 'EUR'), total(facts, all)]).toEqual([0, 29_700, 39_700])
+    expect([missing(facts, all, {}), sumOf(facts.lines[0]!, all, {}, 'EUR'), total(facts, all, {})]).toEqual([0, 29_700, 39_700])
   })
   it('says in small words why it did not go', () => {
     const refused = (kind: 'conflict' | 'forbidden', path?: string) => new ApiError(kind, 409, kind, 'words of the server', null, path ? [{ path, message: 'x' }] : [])
@@ -77,8 +77,45 @@ describe('the page "Ordered"', () => {
 })
 
 describe('the window', () => {
-  const model = (over = {}) => ({ of: { receiptId: 'gr-7' }, facts: priceFacts(), failed: false, typed: typedFrom(priceFacts(), false), busy: false, problem: null, ...over })
-  const actions = { onType: nothing, onPress: nothing, onRetry: nothing, onClose: nothing }
+  const model = (over = {}) => ({ of: { receiptId: 'gr-7' }, facts: priceFacts(), failed: false, typed: typedFrom(priceFacts(), false), unpaid: {}, busy: false, problem: null, ...over })
+  const actions = { onType: nothing, onUnpaid: nothing, onPress: nothing, onRetry: nothing, onClose: nothing }
+  const claim = { id: 'sc-1', number: 'SEED-SC-0012' }
+  const lineOf = (over: object) => priceFacts({ lines: [{ ...priceFacts().lines[1]!, ...over }] })
+  const draw = (facts: ReturnType<typeof priceFacts>, over = {}, locale: 'en' | 'it' = 'en') => render(createElement(PriceAfterWindow, { model: model({ facts, typed: typedFrom(facts, false), unpaid: unpaidFrom(facts, false), ...over }), ...actions }), locale)
+
+  it('"It cost nothing" is one press beside the price; then nothing is to pay and the button says so', () => {
+    const facts = lineOf({})
+    const open = draw(facts)
+    expect(open).toContain('It cost nothing')
+    expect(open).not.toContain('New goods for claim')
+    const free = draw(facts, { unpaid: { 'grl-2': 'GIFT' } })
+    for (const text of ['It costs nothing.', 'It has a price', 'nothing to pay', 'Write it down', 'No invoice is expected']) expect(free, text).toContain(text)
+    expect(free).not.toContain('inputMode="decimal"')
+    expect(draw(facts, { unpaid: { 'grl-2': 'GIFT' } }, 'it')).toContain('Non costa niente.')
+    expect([missing(facts, {}, { 'grl-2': 'GIFT' }), saidOf(facts, {}, { 'grl-2': 'GIFT' })]).toEqual([0, [{ id: 'grl-2', noInvoice: 'GIFT' }]])
+  })
+
+  it('new goods for bad ones are known by their claim: chosen already, at the old price; an invoice that is here says the opposite', () => {
+    const facts = lineOf({ replaces: { claim, owed: '40.0000', owedUom: 'M', not: null, worth: '3.000000' } })
+    const html = draw(facts).replace(/\u00a0/g, ' ')
+    for (const text of ['New goods for claim SEED-SC-0012. No invoice comes.', 'In the stock at the old price: € 120', 'It has a price']) expect(html, text).toContain(text)
+    expect(saidOf(facts, {}, unpaidFrom(facts, false))).toEqual([{ id: 'grl-2', noInvoice: 'REPLACEMENT', claimId: 'sc-1' }])
+    expect(unpaidFrom(facts, true)).toEqual({})
+    // More came than the claim asks: it says so, and a price is typed.
+    const more = lineOf({ replaces: { claim, owed: '4.0000', owedUom: 'M', not: 'MORE', worth: null } })
+    expect(draw(more)).toContain('Claim SEED-SC-0012 still waits for 4 m: more came. Write a price.')
+    expect(unpaidFrom(more, false)).toEqual({})
+  })
+
+  it('goods that stand as new ones get a price only when somebody types it: nothing is guessed, and nothing sent without it', () => {
+    const facts = lineOf({ stands: true, unitPrice: '2.500000', priceFrom: 'LAST' })
+    expect(typedFrom(facts, false)).toEqual({ 'grl-2': '' })
+    expect([missing(facts, { 'grl-2': '' }, {}), missing(facts, { 'grl-2': '3.10' }, {})]).toEqual([1, 0])
+    expect(draw(facts)).toContain('Write a price only if you pay for them after all.')
+    expect(draw(facts)).not.toContain('It cost nothing')
+    expect(typedFrom(lineOf({ stands: true, unitPrice: '3.100000', priceFrom: 'INVOICE' }), false)).toEqual({ 'grl-2': '3.10' })
+  })
+
   it('says what is missing, then the sum on the button; that nobody is told; and where the prices come from', () => {
     const open = render(createElement(PriceAfterWindow, { model: model(), ...actions }))
     for (const text of ['The price of these goods', 'Seed Zips · SEED-GR-0007', '1 price is missing.', 'Nothing is sent to Seed Zips', 'These are the prices of last time.', '/ pcs']) expect(open, text).toContain(text)

@@ -590,7 +590,7 @@ const KNOWN_REFUSALS = new Set([
  */
 export function correctionWarningsOf(error: unknown, say: (key: string) => string): OverrideWarning[] | null {
   const warnings = overrideWarningsOf(error)
-  return warnings ? warnings.map((warning) => ({ code: warning.code, words: KNOWN_REFUSALS.has(warning.code) ? say(`refusal.${warning.code}`) : warning.words })) : null
+  return warnings ? warnings.map((warning) => (KNOWN_REFUSALS.has(warning.code) ? { code: warning.code, words: say(`refusal.${warning.code}`) } : warning)) : null
 }
 
 /** A refused write in this page's words: the rule's refusal, a version moved, no right, offline. */

@@ -289,6 +289,7 @@ export function DispositionsTable({
   const keys: ListKey[] = [{ keys: ['c'], does: t('keys.addDisposition') }]
   return (
     <ListFrame<Disposition>
+      tabInRow
       label={t('disp.table')}
       title={t('disp.title')}
       listKey="quality.defects.dispositions"

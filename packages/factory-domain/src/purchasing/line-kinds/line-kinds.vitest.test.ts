@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PartCoverage } from '../../compliance/certificates-depth/bought-in'
 import { lineText } from '../document'
 import { SEND_CHECK_CODES } from '../orders'
-import { certificateWords, defaultCertificateOf, endsBefore, isPpeLine, lineCertificateCheck, receiptHoldWords } from './certificates'
+import { certificateWords, defaultCertificateOf, endsBefore, isPpeLine, lineCertificateCheck, receiptHoldWords, receiptHoldWordsIt } from './certificates'
 import { lineKindChecks, lineKindWords, type KindCheckLine } from './checks'
 import { LINE_KIND_SEND_CHECK_CODES } from './codes'
 import { buysByRolls, materialWidthOf, normalRolls, rollsMatch, rollsOf, rollsProblems, rollsQuantity, rollsWords, widthNote } from './rolls'
@@ -74,6 +74,7 @@ describe('a protector line names its certificate (SCM-077)', () => {
     expect(lineCertificateCheck([coverage('a', c1, null, 'ARCHIVED')], 'c1', 'P1', DAY).state).toBe('NOT_COVERING')
     expect(lineCertificateCheck([coverage('a', c1)], 'c2', 'P1', DAY).state).toBe('NOT_COVERING')
     expect(receiptHoldWords(gone, expired, 'PRO-1')).toMatch(/expired .* check them against a certificate that holds/)
+    expect(receiptHoldWordsIt(gone, expired, 'PRO-1')).toMatch(/^Il certificato .* è scaduto \(valeva fino al \d{2}\/\d{2}\/\d{4}\)\. L’ordine lo indicava per queste protezioni: controllale con un certificato valido prima di rilasciarle\.$/)
     expect(receiptHoldWords({ state: 'HOLDS', why: null, coverageId: 'a' }, c1, 'PRO-1')).toBeNull()
     expect(endsBefore(c2, '2027-01-02') && !endsBefore(c2, '2027-01-01')).toBe(true)
   })

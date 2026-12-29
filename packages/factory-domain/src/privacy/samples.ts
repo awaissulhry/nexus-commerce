@@ -1,4 +1,5 @@
 import type { NoticeKind } from './notices'
+import { nameIn } from '../core/names'
 
 /**
  * A first text for each notice of a company that has none yet, so the window never opens empty: short, plain, and a SAMPLE. Its first line
@@ -117,7 +118,7 @@ export function sampleTexts(kind: NoticeKind, company: string): { readonly local
   if (!texts) return []
   return (Object.keys(SAMPLE_LINES) as (keyof typeof SAMPLE_LINES)[]).flatMap((locale) => {
     const lines = texts[locale]
-    return lines ? [{ locale, body: [SAMPLE_LINES[locale], ...lines].join('\n\n').replaceAll('{company}', company) }] : []
+    return lines ? [{ locale, body: nameIn([SAMPLE_LINES[locale], ...lines].join('\n\n'), 'company', company) }] : []
   })
 }
 
@@ -193,7 +194,7 @@ export interface SamplePaper {
 
 /** The sample of that paper with the company's name in it. */
 export function sampleDpiaPaper(locale: 'it' | 'en', company: string): SamplePaper {
-  const named = (text: string) => text.replaceAll('{company}', company)
+  const named = (text: string) => nameIn(text, 'company', company)
   const paper = DPIA_PAPER[locale]
   return { locale, line: SAMPLE_LINES[locale], title: named(paper.title), parts: paper.parts.map(([title, text]) => ({ title, text: named(text) })), sign: paper.sign.map(named) }
 }

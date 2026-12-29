@@ -30,6 +30,7 @@ import {
 } from '../model'
 import { useDay, useDepthSay } from './words'
 import { counted } from '@nexus/factory-domain/product/units/words'
+import { useIntoSight } from '../../../../../lib/into-sight/use-into-sight'
 
 const STATE_TONE = { DRAFT: 'neutral', ASKED: 'info', CONFIRMED: 'success', LATER: 'danger' } as const
 
@@ -184,6 +185,7 @@ function ScheduleCalendar({ order, model, actions, rows }: { order: PurchaseOrde
   const closed = closedDays(closures)
   const first = rows.map((row) => row.confirmedDate ?? row.needDate).sort()[0] ?? model.today
   const [opened, setOpened] = useState<string | null>(null)
+  const [openedDay, showDay] = useIntoSight<HTMLDivElement>()
   const month = model.month ?? first.slice(0, 7)
 
   const kinds: CalendarKind[] = [
@@ -227,14 +229,17 @@ function ScheduleCalendar({ order, model, actions, rows }: { order: PurchaseOrde
           month={month}
           onMonthChange={(next) => actions?.onMonth?.(next)}
           today={model.today}
-          onDayOpen={(date) => setOpened(date)}
+          onDayOpen={(date) => {
+            setOpened(date)
+            showDay()
+          }}
           loading={model.closures !== null && model.closures.value === null && model.closures.problem === null}
           listBelow={420}
           words={words}
           locale={INTL_LOCALE[locale]}
         />
         {opened && (
-          <div className="fw-by-stack" role="status">
+          <div ref={openedDay} className="fw-by-stack" role="status">
             <p className="fw-by-hint">
               <b>{day(opened)}</b> · {closed.days[opened] ? t('calendar.closedFor', { name: closed.days[opened]! }) : openedRows.length === 0 ? t('calendar.nothing') : t('calendar.deliveries', { count: openedRows.length })}
             </p>

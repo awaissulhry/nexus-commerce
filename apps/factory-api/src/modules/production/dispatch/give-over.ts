@@ -1,4 +1,4 @@
-import type { CheckResult } from '@nexus/factory-domain/core/overrides'
+import { inBoth, type CheckResult } from '@nexus/factory-domain/core/overrides'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { GIVE_OVER_REASON, giveOverClientId, HAND_REFUSALS } from '@nexus/factory-domain/production/dispatch/hand'
@@ -60,7 +60,7 @@ export async function openOfOthers(tools: Pick<CommandTools, 'tx' | 'context'>, 
 
 /** The warnings of running work (one per basket, the kit's code TAKE_OVER_RUNNING); paused work needs none. */
 export function giveOverChecks(open: readonly OpenOfOther[]): CheckResult[] {
-  return open.filter((entry) => entry.stretch.open === 'RUNNING').map((entry) => ({ code: TAKE_OVER_RUNNING, words: `Another person works on ${entry.code} now: it runs. Pause it for them and give it?`, overridable: true }))
+  return open.filter((entry) => entry.stretch.open === 'RUNNING').map((entry) => ({ code: TAKE_OVER_RUNNING, ...inBoth(`Another person works on ${entry.code} now: it runs. Pause it for them and give it?`, `Adesso un’altra persona lavora su ${entry.code}: è in corso. Lo metti in pausa per lei e lo dai?`), overridable: true }))
 }
 
 /** Closes each open stretch (see the file's head), after the give's checks passed; answers the people whose work was closed, by basket. */

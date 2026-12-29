@@ -108,7 +108,7 @@ export async function readTemplateFor(caller: CommandCaller, templateId: string)
 
 /** The points as the domain's rules read them. */
 export const templatePointsOf = (points: readonly PointRow[]): TemplatePoint[] =>
-  points.map((point) => ({ id: point.id, code: point.code, name: point.name, uom: point.uom, status: point.status, alterationMinus: text(point.alterationMinus), alterationPlus: text(point.alterationPlus) }))
+  points.map((point) => ({ id: point.id, code: point.code, name: point.name, ...(typeof (point.nameI18n as { it?: unknown } | null)?.it === 'string' ? { nameIt: (point.nameI18n as { it: string }).it } : {}), uom: point.uom, status: point.status, alterationMinus: text(point.alterationMinus), alterationPlus: text(point.alterationPlus) }))
 
 /** The rules by their points' codes, as the domain reads them. */
 export function ruleFieldsOf(rules: readonly RuleRow[], points: readonly PointRow[]): RuleFields[] {

@@ -32,7 +32,7 @@ import { editKindOfFields } from '@nexus/factory-domain/product/lifecycle/rules'
 import { fillFromType } from '@nexus/factory-domain/product/types/rules'
 import { assertMayOverrideEditRule, editRuleCheck, requireEditRule } from '../lifecycle/edit-rule'
 import { passChecks } from '../../../platform/overrides/overrides'
-import type { CheckResult } from '@nexus/factory-domain/core/overrides'
+import { inBoth, type CheckResult } from '@nexus/factory-domain/core/overrides'
 import { styleRowRefusal } from '../lifecycle/style-guards'
 import { typeDefaultsForNewStyle } from '../types/types'
 import { afterCursor, decodeCursor, encodeCursor } from './cursor'
@@ -418,7 +418,7 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       // The answer to "does it protect its rider?" changes nothing that somebody had said: it needs no change order.
       const answers = !current.protectionSaid && changed.includes('protectionSaid') && changed.every((field) => PROTECTION_FIELDS.has(field))
       const rule = answers ? null : await editRuleCheck(tx, styleId, editKindOfFields(changed))
-      const checks: CheckResult[] = [...(!frozenSizes ? [] : onlyMoreSizes(current, next, changed) ? [sizeAdded(current, next)] : [{ code: 'SIZES_FROZEN', words: SIZES_FROZEN, overridable: true }]), ...(rule ? [rule] : [])]
+      const checks: CheckResult[] = [...(!frozenSizes ? [] : onlyMoreSizes(current, next, changed) ? [sizeAdded(current, next)] : [{ code: 'SIZES_FROZEN', ...inBoth(SIZES_FROZEN, 'La sua versione è rilasciata: le taglie del prodotto sono fissate. Inizia la versione nuova, oppure cambiale comunque con un motivo.'), overridable: true }]), ...(rule ? [rule] : [])]
       // A product whose pieces are out there does not stop being protective by an edit: the right for declarations, and a reason that is kept.
       // Asked only when this edit says something about it: a new name on a product nobody spoke about yet takes nothing away.
       // Other goods that become riding clothing, or get the name of something that protects, with an answer in the same edit: a first answer, about

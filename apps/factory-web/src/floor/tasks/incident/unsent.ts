@@ -1,10 +1,10 @@
 import type { IncidentKind } from '@nexus/factory-domain/safety/incidents/rules'
 import type { QueueSnapshot } from '../../queue/queue'
-import { AGAIN_MS, HANGS_MS, KEEPS_VERSION_MS } from '../shared/goes-later'
+import { AGAIN_MS, HANGS_MS, KEEPS_VERSION_MS, photoPauseMs, type PhotoWay } from '../shared/goes-later'
 import { queuedView } from '../shared/queued'
 import type { TaskOutcome, TaskProblem } from '../shared/task-api'
 import type { TickState } from '../shared/view/TaskParts'
-import type { PhotoWay, ReportAnswer, ReportState } from './api'
+import type { ReportAnswer, ReportState } from './api'
 import { isKnownRefusal, nextUpload, photoName, type IncidentDraft, type PhotoUpload, type ReportBody, type WherePick } from './model'
 
 /**
@@ -91,6 +91,8 @@ export class UnsentReports {
   private readonly photos = new Map<string, { readonly blob: Blob; readonly way: PhotoWay }>()
   private readonly working = new Set<string>()
   private readonly resting = new Map<string, ReturnType<typeof setTimeout>>()
+  /** How often in a row a report's photo did not go. The report itself is small, and is tried every time. */
+  private readonly fails = new Map<string, number>()
   /** Without a name, and its person has just signed in again: it goes from this moment on. */
   private readonly quietUntil = new Map<string, number>()
   private readonly listeners = new Set<() => void>()
@@ -120,6 +122,7 @@ export class UnsentReports {
     this.online = online
     for (const timer of this.resting.values()) clearTimeout(timer)
     this.resting.clear()
+    this.fails.clear()
     this.run()
   }
 
@@ -195,6 +198,7 @@ export class UnsentReports {
   /** The person's own "Try again": of the report, or of one photo. */
   readonly again = (id: string, photoId?: string): void => {
     this.quietUntil.delete(id)
+    this.fails.delete(id)
     clearTimeout(this.resting.get(id))
     this.resting.delete(id)
     if (photoId !== undefined) this.changePhoto(id, photoId, { state: 'waiting', refusal: null })
@@ -252,14 +256,17 @@ export class UnsentReports {
       this.working.add(report.id)
       void step().then((went) => {
         this.working.delete(report.id)
-        if (!went && this.of(report.id)) {
+        const now = this.of(report.id)
+        if (went) this.fails.delete(report.id)
+        if (!went && now) {
+          if (!now.unnamed) this.fails.set(report.id, (this.fails.get(report.id) ?? 0) + 1)
           clearTimeout(this.resting.get(report.id))
           this.resting.set(
             report.id,
             setTimeout(() => {
               this.resting.delete(report.id)
               this.run()
-            }, AGAIN_MS),
+            }, now.unnamed ? AGAIN_MS : photoPauseMs(this.fails.get(report.id) ?? 1)),
           )
         }
         this.run()

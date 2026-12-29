@@ -41,6 +41,8 @@ export function splitOpenWords(parent: Pick<SplitParent, 'number' | 'status'>): 
   return `Work order ${parent.number} is ${parent.status}: its sizes were frozen at its release (MES-005). The split lowers it (never below what is already cut) and makes a new DRAFT with the pieces moved.`
 }
 
+export const splitOpenWordsIt = (parent: Pick<SplitParent, 'number'>): string => `L’ordine di lavoro ${parent.number} è già partito: le sue taglie si sono fissate al rilascio. Dividerlo lo abbassa (mai sotto ciò che è già tagliato) e crea una nuova BOZZA con i pezzi spostati.`
+
 /** The work order to split, as the rules read it. */
 export interface SplitParent {
   readonly number: string

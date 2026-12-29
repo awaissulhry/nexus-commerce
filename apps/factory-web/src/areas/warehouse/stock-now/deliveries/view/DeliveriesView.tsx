@@ -7,7 +7,7 @@ import { Button, FilterChip, InfoTip, Input, Skeleton, Tag } from '@nexus/ui/pri
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { dayAt, quantity } from '../../../../_shared/buying/model'
-import type { Came, Coming, Deliveries, FromCustomer, StockCounts, Thing } from '../api'
+import type { Came, Coming, Deliveries, FromCustomer, StockCounts, Thing, DoorNote } from '../api'
 import { DELIVERY_SHOWS, groupsOf, isEmptyList, nothingComes, type DeliveryShow } from '../model'
 import type { StockRights } from '../../model'
 import { KindTile } from '../../view/KindTile'
@@ -26,10 +26,12 @@ export interface DeliveriesModel {
   readonly rights: StockRights
   readonly counts: StockCounts | null
   readonly list: Deliveries | null
+  /** What was written at the door and still waits. */
+  readonly notes: readonly DoorNote[]
   readonly failed: boolean
   readonly q: string
   readonly show: DeliveryShow
-  readonly notice: { readonly tone: 'success' | 'danger' | 'warning' | 'info'; readonly key: string; readonly params?: Record<string, string | number>; readonly href?: string } | null
+  readonly notice: { readonly tone: 'success' | 'danger' | 'warning' | 'info'; readonly key: string; readonly params?: Record<string, string | number>; readonly href?: string; /** It is read, not only heard. */ readonly stays?: boolean } | null
 }
 export type DeliveriesAction =
   | { readonly type: 'find'; readonly q: string }
@@ -39,6 +41,9 @@ export type DeliveriesAction =
   | { readonly type: 'moreComes'; readonly row: FromCustomer }
   | { readonly type: 'pick' }
   | { readonly type: 'loose' }
+  | { readonly type: 'openNote'; readonly note: DoorNote }
+  | { readonly type: 'notOurs'; readonly note: DoorNote }
+  | { readonly type: 'noteBack'; readonly note: DoorNote }
   | { readonly type: 'askThem'; readonly row: Coming }
   | { readonly type: 'tellBuyer'; readonly row: Coming }
   | { readonly type: 'takeBack'; readonly row: Came }
@@ -55,7 +60,8 @@ export function DeliveriesView({ model, onAction }: { readonly model: Deliveries
   const t = useStockWords()
   const { list, rights } = model
   const groups = list ? groupsOf(list, model.show) : null
-  const shown = groups ? [groups.late, groups.today, groups.next, groups.customers, groups.waits, groups.came].reduce((sum, rows) => sum + rows.length, 0) : 0
+  const notes = model.show === 'all' && model.q.trim() === '' ? model.notes : []
+  const shown = notes.length + (groups ? [groups.late, groups.today, groups.next, groups.customers, groups.waits, groups.came].reduce((sum, rows) => sum + rows.length, 0) : 0)
   const loose = rights.receive ? (
     <Button size="sm" onClick={() => onAction({ type: 'loose' })}>
       <Plus size={14} aria-hidden /> {t('deliveries.loose')}
@@ -68,7 +74,7 @@ export function DeliveriesView({ model, onAction }: { readonly model: Deliveries
           said={model.notice}
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
-          onSaid={model.notice.href || staysOpen(STAYS, model.notice) ? undefined : () => onAction({ type: 'dismiss' })}
+          onSaid={model.notice.href || model.notice.stays || staysOpen(STAYS, model.notice) ? undefined : () => onAction({ type: 'dismiss' })}
           action={
             <>
               {model.notice.href ? (
@@ -132,7 +138,8 @@ export function DeliveriesView({ model, onAction }: { readonly model: Deliveries
                       <th scope="col" aria-label={t('acts')} />
                     </tr>
                   </thead>
-                  <ComingRows title={t('deliveries.group.late', { count: groups.late.length })} rows={groups.late} model={model} onAction={onAction} />
+                  <NoteRows notes={notes} onAction={onAction} />
+                <ComingRows title={t('deliveries.group.late', { count: groups.late.length })} rows={groups.late} model={model} onAction={onAction} />
                   <ComingRows title={t('deliveries.group.today', { count: groups.today.length })} rows={groups.today} model={model} onAction={onAction} />
                   <CustomerRows rows={groups.customers} onAction={onAction} />
                   <CameRows title={t('deliveries.group.waits', { count: groups.waits.length })} rows={groups.waits} model={model} onAction={onAction} />
@@ -191,6 +198,55 @@ function useThings(): (first: readonly Thing[], things: number) => string {
     if (things === 1 && one) return `${[one.name, one.colour].filter(Boolean).join(', ')}, ${one.hides ? t('hides', { count: one.hides }) : `${counted(quantity(one.quantity, locale), t(`uom.${one.uom}`))}`}`
     return `${[...new Set(first.map((thing) => thing.name))].join(', ')} · ${t('things', { count: things })}`
   }
+}
+
+/** Words from the door: goods that stand here and that nobody could write down as ours. */
+function NoteRows({ notes, onAction }: { readonly notes: readonly DoorNote[]; readonly onAction: Act }) {
+  const t = useStockWords()
+  const locale = useLocale()
+  if (notes.length === 0) return null
+  return (
+    <tbody>
+      <GroupHead title={t('notes.group', { count: notes.length })} />
+      {notes.map((note) => (
+        <tr key={note.id}>
+          <td>
+            <span className="fw-sn-what">
+              <KindTile kind={note.lines[0]?.kind ?? ''} tone="yellow" />
+              <span>
+                <b>{note.supplier.name}</b>
+                <span className="fw-bn-hint">{[note.lines.map((line) => `${line.name}, ${line.hides ? t('hides', { count: line.hides }) : `${quantity(line.quantity, locale)}${line.uom ? ` ${t(`uom.${line.uom}`)}` : ''}`}`).join(' · '), note.word].filter(Boolean).join(' · ')}</span>
+              </span>
+            </span>
+          </td>
+          <td data-label={t('deliveries.col.when')}>
+            <span>{formatDateTime(note.writtenAt, { locale })}</span>
+            <span className="fw-bn-hint">{note.by ?? t('notes.byWarehouse')}</span>
+          </td>
+          <td data-label={t('deliveries.col.state')}>
+            <Tag tone="warning">{t('notes.state')}</Tag>
+          </td>
+          <td className="fw-bn-end">
+            {note.may.close ? (
+              <Button size="sm" onClick={() => onAction({ type: 'notOurs', note })}>
+                {t('notes.notOurs')}
+              </Button>
+            ) : null}
+            {note.mine && !note.may.use ? (
+              <Button size="sm" onClick={() => onAction({ type: 'noteBack', note })}>
+                <Undo2 size={14} aria-hidden /> {t('notes.takeBack')}
+              </Button>
+            ) : null}
+            {note.may.use ? (
+              <Button size="sm" variant="primary" onClick={() => onAction({ type: 'openNote', note })}>
+                <PackageCheck size={14} aria-hidden /> {t('notes.open')}
+              </Button>
+            ) : null}
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  )
 }
 
 function ComingRows({ title, rows, model, onAction }: { readonly title: string; readonly rows: readonly Coming[]; readonly model: DeliveriesModel; readonly onAction: Act }) {

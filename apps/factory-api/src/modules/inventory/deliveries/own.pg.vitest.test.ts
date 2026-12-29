@@ -10,8 +10,10 @@ import { seed as seedNumbering } from '../../../../../../packages/factory-db/see
 import { seed as seedProduction } from '../../../../../../packages/factory-db/seed/production'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
+import { callerFor, command } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { systemContext } from '../../../platform/outbox/system'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 
 /**
@@ -263,13 +265,36 @@ describe('goods that wait aside', () => {
     expect(again).toMatchObject({ state: 'NO_ORDER', things: 1 })
   })
 
+  it('an order written afterwards with their price changes nothing: taken back, they still wait aside; a usual cost is no price', async () => {
+    const lining = await itemOf('Fodera rete')
+    const supplierId = (await admin(`SELECT id FROM "Party" WHERE code = 'CONCERIA-DEL-FIUME'`))[0]!.id
+    await admin(`UPDATE "Item" SET "standardCost" = 2 WHERE id = $1`, [lining.id])
+    const came = await ok('operator', 'POST', WITHOUT, { siteId: A.siteA1, supplierId, lines: [{ itemId: lining.id, quantity: '5', uom: 'M' }] }, 201)
+    await ok('warehouse', 'POST', `/inventory/unplanned/${came.receipt.id}/keep`, { version: (await ok('warehouse', 'GET', `/inventory/unplanned/${came.receipt.id}`)).receipt.version })
+    expect((await ok('owner', 'GET', '/inventory/deliveries')).came.find((row: Json) => row.receiptId === came.receipt.id).asksWorth).toBe(true)
+    // As the later price does it: the receipt names an order that did not exist when the goods came.
+    const orderId = newId()
+    await admin(`INSERT INTO "PurchaseOrder" (id, "tenantId", "companyId", "siteId", number, "partyId", "orderDate") VALUES ($1, $2, $3, $4, $5, $6, current_date)`, [orderId, A.tenant, A.companyA, A.siteA1, `T-LATER-${run}`, supplierId])
+    await admin('BEGIN')
+    await admin(`SET LOCAL session_replication_role = replica`)
+    await admin(`UPDATE "GoodsReceipt" SET "purchaseOrderId" = $2 WHERE id = $1`, [came.receipt.id, orderId])
+    await admin('COMMIT')
+    expect((await ok('owner', 'GET', '/inventory/deliveries')).came.find((row: Json) => row.receiptId === came.receipt.id).asksWorth).toBe(false)
+    const { waitAgain } = await import('../unplanned/again')
+    const caller = callerFor(h.database, systemContext(A.tenant, 'own-later'))
+    const { result } = await command(caller, { name: 'inventory.testWaitAgain', idempotencyKey: `own-later-${run}`, input: {} }, async (tools) => ({ again: await waitAgain(tools, { id: came.receipt.id, kind: 'UNPLANNED', purchaseOrderId: orderId }, null) }))
+    expect(result.again).toEqual(expect.any(String))
+    await admin(`UPDATE "Item" SET "standardCost" = NULL WHERE id = $1`, [lining.id])
+  })
+
   it('"Reverse" on the paper puts them aside again too, and the new one names the old one', async () => {
     const lining = await itemOf('Fodera rete')
     const supplierId = (await admin(`SELECT id FROM "Party" WHERE code = 'CONCERIA-DEL-FIUME'`))[0]!.id
     const came = await ok('operator', 'POST', WITHOUT, { siteId: A.siteA1, supplierId, lines: [{ itemId: lining.id, quantity: '3', uom: 'M' }] }, 201)
     await ok('warehouse', 'POST', `/inventory/unplanned/${came.receipt.id}/keep`, { version: (await ok('warehouse', 'GET', `/inventory/unplanned/${came.receipt.id}`)).receipt.version })
     const { version } = (await ok('warehouse', 'GET', `/inventory/unplanned/${came.receipt.id}`)).receipt
-    await ok('warehouse', 'POST', `/inventory/receipts/${came.receipt.id}/reverse`, { version, reason: 'Made-up.' }, 201)
+    const said = await ok('warehouse', 'POST', `/inventory/receipts/${came.receipt.id}/reverse`, { version, reason: 'Made-up.' }, 201)
+    expect(said.waitsAgain).toBe((await historyOf(came.receipt.id, 'inventory.waitsAgain'))[0]!.after.number)
     const [again] = await admin(`SELECT status::text AS status, note FROM "GoodsReceipt" WHERE number = $1`, [(await historyOf(came.receipt.id, 'inventory.waitsAgain'))[0]!.after.number])
     expect(again).toEqual({ status: 'OPEN', note: `↩ ${came.receipt.number}` })
   })

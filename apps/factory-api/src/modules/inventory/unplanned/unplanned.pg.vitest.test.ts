@@ -174,6 +174,17 @@ describe('the floor takes goods without a PO in: a holding place, no stock, a bu
     } finally {
       await admin('ROLLBACK')
     }
+    // The office's own goods without an order are an ordinary receipt: the floor posts none of that kind either.
+    const plain = newId()
+    await admin('BEGIN')
+    try {
+      await admin(`INSERT INTO "GoodsReceipt" (id, "tenantId", "companyId", "siteId", number, "supplierId", kind, "receivedAt") SELECT $1, "tenantId", "companyId", "siteId", number || '-S', "supplierId", 'STANDARD', "receivedAt" FROM "GoodsReceipt" WHERE id = $2`, [plain, receiptId])
+      await admin(`SELECT set_config('factory.tenant_id', $1, true), set_config('factory.site_id', $2, true)`, [A.tenant, A.siteA1])
+      await admin('SET LOCAL ROLE factory_floor_runtime')
+      await expect(admin(post, [plain])).rejects.toThrow(/posted once a purchase order names them/)
+    } finally {
+      await admin('ROLLBACK')
+    }
     await expect(admin(post, [receiptId])).rejects.toThrow(/inventory: /)
   })
 

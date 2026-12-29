@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pairedLines, pricedAs, priceIsKnown } from './price-after'
+import { allReplaced, pairedLines, paysReplacedGoods, pricedAs, priceIsKnown, priceIsSaid, replaces, worthPerBaseOf } from './price-after'
 
 const metres = { baseUom: 'M', purchaseUom: 'ROLL', purchaseFactor: '50', consumptionUom: 'M', consumptionFactor: '1' } as const
 
@@ -32,5 +32,48 @@ describe('the lines of an invoice that came first', () => {
     expect([...pairedLines([line('1', 'Zip black'), line('2', 'Tessuto', '40.00')], [zip, lining])]).toEqual([['zip', '1'], ['lining', '2']])
     expect([...pairedLines([line('1', 'Zip black'), line('2', 'Transport', '1')], [zip, lining])]).toEqual([['zip', '1']])
     expect(pairedLines([line('1', 'Tessuto', null)], [lining]).size).toBe(0)
+  })
+})
+
+describe('goods no invoice comes for', () => {
+  const line = { unitPrice: '0', quantity: '10', baseQuantity: '10', noInvoice: null, worthPerBase: null } as const
+  it('a present is worth 0 and waits for nothing; "as agreed" waits; a price is the worth, in the currency of the material alone', () => {
+    expect([priceIsSaid(line), priceIsSaid({ ...line, noInvoice: 'GIFT' }), priceIsSaid({ ...line, unitPrice: '2' })]).toEqual([false, true, true])
+    expect(worthPerBaseOf({ ...line, noInvoice: 'GIFT', worthPerBase: '0' }, 'EUR', 'EUR')).toBe('0')
+    expect(worthPerBaseOf(line, 'EUR', 'EUR')).toBeNull()
+    expect(Number(worthPerBaseOf({ ...line, unitPrice: '3', quantity: '5' }, 'EUR', 'EUR'))).toBe(1.5)
+    expect(worthPerBaseOf({ ...line, unitPrice: '3' }, 'USD', 'EUR')).toBeNull()
+    expect(worthPerBaseOf({ ...line, noInvoice: 'REPLACEMENT', worthPerBase: '4.2' }, 'USD', 'EUR')).toBe('4.2')
+  })
+})
+
+describe('new goods for bad ones', () => {
+  const claimed = { quantity: '100', hides: 0, replaced: '0', replacedHides: 0, worthPerBase: '4.2' }
+  it('are worth what the bad ones were: all, a part, and the rest later', () => {
+    expect(replaces(claimed, { quantity: '100', hides: 0 })).toEqual({ fits: true, owed: '100.0000', worthPerBase: '4.200000' })
+    expect(replaces(claimed, { quantity: '60', hides: 0 })).toEqual({ fits: true, owed: '100.0000', worthPerBase: '4.200000' })
+    expect(replaces({ ...claimed, replaced: '60' }, { quantity: '40', hides: 0 })).toEqual({ fits: true, owed: '40.0000', worthPerBase: '4.200000' })
+  })
+  it('a little more came: the same money lies in more goods, never more money; much more is something else', () => {
+    const little = replaces(claimed, { quantity: '105', hides: 0 })
+    expect(little).toEqual({ fits: true, owed: '100.0000', worthPerBase: '4.000000' })
+    expect(replaces(claimed, { quantity: '120', hides: 0 })).toEqual({ fits: false, owed: '100.0000', why: 'MORE' })
+    expect(replaces({ ...claimed, worthPerBase: null }, { quantity: '10', hides: 0 })).toEqual({ fits: false, owed: '100.0000', why: 'NO_WORTH' })
+  })
+  it('hides are counted: as many as were bad, of whatever area', () => {
+    const hides = { ...claimed, hides: 2 }
+    expect(replaces(hides, { quantity: '125', hides: 2 })).toMatchObject({ fits: true, worthPerBase: '3.360000' })
+    expect(replaces(hides, { quantity: '125', hides: 3 })).toMatchObject({ fits: false, why: 'MORE' })
+    expect(allReplaced({ ...hides, replaced: '90', replacedHides: 2 })).toBe(true)
+  })
+  it('a claim that got all of it waits for none any more', () => {
+    expect(allReplaced({ ...claimed, replaced: '98' })).toBe(true)
+    expect(allReplaced({ ...claimed, replaced: '97' })).toBe(false)
+    expect(replaces({ ...claimed, replaced: '99' }, { quantity: '1', hides: 0 })).toBeNull()
+  })
+  it('a credit note pays back the rest, or the bad goods too: then the new ones are paid after all', () => {
+    expect(paysReplacedGoods(16_800, 16_800)).toBe(false)
+    expect(paysReplacedGoods(42_000, 16_800)).toBe(true)
+    expect(paysReplacedGoods(42_000, 0)).toBe(true)
   })
 })

@@ -5,14 +5,14 @@
  * S10ValuationPhone, S10sValuationStates). Replaces the money half of the old Analytics page (KPIs, sales by channel,
  * per-product turnover, year-end "rimanenze finali"); EOQ / reorder points and ABC live in Replenishment (linked).
  *
- *   Header   "Updated 10:42 · live" + Refresh · Year-end snapshot (opens the Year-end view)
+ *   Header   "Updated 10:42 · live" + Refresh · Year-end files (opens the Year-end view)
  *   Tabs     Value now · Turnover (the S10 page) · As of a date · Cost layers · Year-end (the S10b "History" page);
  *            `?view=` picks the tab and scrolls to its section; on a phone a View select (S10P).
  *   Value    tiles (value at cost own warehouses, turnover 365 d, days on hand, COGS 365 d, Amazon FBA apart — never
  *            added), the sheet (search, Warehouse, Brand; Views · Columns · Export CSV; the one grid footer;
  *            biggest value first), By warehouse, By brand (of the picked warehouse; a bar picks the brand); "N products have no cost yet" (they are listed, never silently €0)
  *   Turnover period 7–365 d (`?days=`), per product (fastest first, sort by any column), sales by channel
- *   History  HistorySections.tsx (as of a date, cost layers + Recompute WAC, year-end + Save a snapshot now)
+ *   History  HistorySections.tsx (as of a date, cost layers + Recompute WAC, year-end + Download all year-end files)
  *
  * Every read and write address is in valuationApi.ts. Money words: fulfillment/_lib/money (moneyWords).
  */
@@ -352,7 +352,7 @@ export function ValuationScreen() {
   const actions = (
     <span className={s.headerEnd}>
       {live}
-      <Button size="sm" onClick={() => pickView('year-end')}><CalendarDays size={14} aria-hidden /> Year-end snapshot</Button>
+      <Button size="sm" onClick={() => pickView('year-end')}><CalendarDays size={14} aria-hidden /> Year-end files</Button>
     </span>
   )
   const tabs = (

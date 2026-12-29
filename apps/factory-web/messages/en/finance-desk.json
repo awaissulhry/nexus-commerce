@@ -177,7 +177,8 @@
     "said": "They say: I paid · {count}",
     "unsent": "Has its number, the mail did not go · {count}",
     "notSent": "Not at the tax office yet · {count}",
-    "vat": "The VAT of a deposit is not clear · {count}"
+    "vat": "The VAT of a deposit is not clear · {count}",
+    "deposit": "Deposit paid, its invoice waits · {count}"
   },
   "held": {
     "answer": "Your role does not book payments. Ask Finance.",
@@ -452,5 +453,10 @@
     "AGREES": "the VAT is right",
     "waits": "waits for you",
     "order": "Open the order"
+  },
+  "deposit": {
+    "notMade": "nobody has made its invoice yet",
+    "closed": "the month is closed",
+    "order": "Open the order’s money"
   }
 }

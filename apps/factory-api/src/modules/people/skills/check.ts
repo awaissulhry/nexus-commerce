@@ -274,9 +274,11 @@ export class QualificationRefusedError extends ConflictError {
   constructor(
     readonly refusal: string,
     message: string,
+    /** The same in Italian, of a refusal somebody may pass with a reason. */
+    it?: string,
   ) {
     super(message)
-    this.issues = [{ path: `refusal/${refusal}`, message }]
+    this.issues = [{ path: `refusal/${refusal}`, message, ...(it ? { words: { en: message, it } } : {}) }]
   }
 }
 
@@ -286,7 +288,7 @@ export class QualificationRefusedError extends ConflictError {
  */
 export function assertAssignable(check: QualificationCheck, overrideReason: string | null | undefined): { readonly reason: string; readonly codes: readonly string[] } | null {
   const outcome = assignmentOutcome(check, overrideReason)
-  if (!outcome.assignable) throw new QualificationRefusedError(outcome.refusal, outcome.message)
+  if (!outcome.assignable) throw new QualificationRefusedError(outcome.refusal, outcome.message, outcome.it)
   return outcome.override
 }
 

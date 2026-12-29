@@ -1,5 +1,5 @@
 import type { Issue } from '../../core/errors'
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import type { FloorLook } from './literacy'
 import { sessionState } from './session'
 
@@ -46,7 +46,7 @@ export function crewSizeProblems(size: number): Issue[] {
  */
 export const crewFullCheck = (size: number, lead: boolean): CheckResult => ({
   code: 'CREW_FULL',
-  words: lead ? `The crew is full (${size}, the site's crew size): add one more person with a reason?` : crewFullWords(size),
+  ...(lead ? inBoth(`The crew is full (${size}, the site's crew size): add one more person with a reason?`, `Il gruppo è pieno (${size}, il massimo di questa sede): aggiungi un’altra persona con un motivo?`) : { words: crewFullWords(size) }),
   overridable: lead,
 })
 

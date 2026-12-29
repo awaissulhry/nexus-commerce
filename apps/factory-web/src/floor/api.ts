@@ -6,6 +6,7 @@ import { DEVICE_MODES } from '@nexus/factory-domain/auth/floor/modes'
 import type { KioskReport } from '@nexus/factory-domain/auth/floor/kiosk'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { WORK_CENTRE_KINDS } from './model'
+import { owe, owed, owedAfter, settleSignOut, type OwedSignOut } from './owed-sign-out'
 import type { SessionPing } from './session-heartbeat'
 import type { HideCard, LocationCard, WorkOrderCard } from './scan/scan-model'
 
@@ -95,7 +96,7 @@ const csrf = (api: ApiClient, signal?: AbortSignal) => (signal ? api.get('/auth/
 /**
  * FR-24 (review B2 of FR-8b): how long a sign-out waits for the API. A lapsed screen stops every tap until its sign-out returns
  * (session-heartbeat.ts `listenForTouches`), so an API that hangs must not leave it dead: given up, the screen signs out all the
- * same, and the server ends the session by itself at its own idle end.
+ * same, and says it again later (owed-sign-out.ts).
  */
 export const SIGN_OUT_GIVE_UP_MS = 5_000
 
@@ -118,6 +119,27 @@ async function withinGiveUp<T>(run: (signal: AbortSignal) => Promise<T>): Promis
     clearTimeout(timer)
   }
 }
+
+const OWED: Readonly<Record<OwedSignOut, { readonly path: string; readonly body?: object }>> = { 'sign-out': { path: '/floor/sign-out' }, leave: { path: '/floor/crew/leave', body: {} }, end: { path: '/floor/crew/end', body: {} } }
+/** Says the sign-out that the server has not heard yet, if there is one (owed-sign-out.ts); it throws when it is still not heard. */
+const settle = (api: ApiClient): Promise<void> =>
+  settleSignOut((what) =>
+    withinGiveUp(async (signal) => {
+      await csrf(api, signal)
+      const { path, body } = OWED[what]
+      await api.post(path, { ...(body ? { body } : {}), signal })
+    }),
+  )
+const notOwed = <T>(answer: T): T => (owe(null), answer)
+const stillOwed = (what: OwedSignOut) => (error: unknown): never => {
+  owe(owedAfter(what, error))
+  throw error
+}
+/** True: nothing is owed any more. */
+export const payOwedSignOut = (api: ApiClient): Promise<boolean> => settle(api).then(
+  () => true,
+  () => false,
+)
 
 /** A refusal in the screen's words. */
 export type FloorProblem =
@@ -237,12 +259,16 @@ export async function setStaySignedIn(api: ApiClient, on: boolean): Promise<'don
 
 /**
  * B-W2b-F56: what the app knows at its start: the device, then its operator ONLY when the device says someone is signed in
- * on it (`operatorSignedIn`): before a sign-in nothing answers 401 for the browser to log.
+ * on it (`operatorSignedIn`): before a sign-in nothing answers 401 for the browser to log. Who signed out while the server did not hear it is not signed in,
+ * whatever the server still believes.
  */
 export async function fetchFloorState(api: ApiClient): Promise<Outcome<{ device: DeviceInfo | null; me: FloorMe | null }>> {
+  // Not waited for: the page, and its red button, stand there at once.
+  const wentOut = owed() !== null
+  if (wentOut) void payOwedSignOut(api)
   const device = await fetchDevice(api)
   if (!device.ok) return device
-  if (!device.value?.operatorSignedIn) return { ok: true, value: { device: device.value, me: null } }
+  if (wentOut || !device.value?.operatorSignedIn) return { ok: true, value: { device: device.value, me: null } }
   const me = await fetchMe(api)
   return me.ok ? { ok: true, value: { device: device.value, me: me.value } } : me
 }
@@ -271,6 +297,8 @@ const signedOut = (error: unknown): boolean => isApiError(error) && error.kind =
  */
 export function signIn(api: ApiClient, credentials: Credentials, mode: SignInRoute = 'sign-in', override?: OverrideInput): Promise<Outcome<FloorMe>> {
   return attempt(async () => {
+    // The one before is still in for the server: first out, then in.
+    await settle(api)
     await csrf(api)
     const send = (route: SignInRoute) => api.post(SIGN_IN_ROUTES[route], { body: override ? { ...credentials, override } : credentials, schema: signedIn })
     await send(mode).catch(async (error: unknown) => {
@@ -291,24 +319,30 @@ export function signIn(api: ApiClient, credentials: Credentials, mode: SignInRou
  * `SIGN_OUT_GIVE_UP_MS` (`unavailable`: the screen signs out all the same, with no strip).
  */
 export function leaveCrew(api: ApiClient): Promise<Outcome<CrewView | null>> {
+  owe('leave')
   return attempt(
     () =>
       withinGiveUp(async (signal) => {
         await csrf(api, signal)
         const answer = await api.post('/floor/crew/leave', { body: {}, schema: z.object({ status: z.literal('left'), crew: crewView.nullable() }), signal })
         return answer.crew
-      }),
+      }).then(notOwed, stillOwed('leave')),
     { conflict: 'unavailable' },
   )
 }
 
 /** Everyone on the crew signs out. */
 export function endCrew(api: ApiClient): Promise<Outcome<true>> {
-  return attempt(async () => {
-    await csrf(api)
-    await api.post('/floor/crew/end', { body: {}, schema: z.object({ status: z.literal('ended') }) })
-    return true as const
-  }, { conflict: 'unavailable' })
+  owe('end')
+  return attempt(
+    () =>
+      withinGiveUp(async (signal) => {
+        await csrf(api, signal)
+        await api.post('/floor/crew/end', { body: {}, schema: z.object({ status: z.literal('ended') }), signal })
+        return true as const
+      }).then(notOwed, stillOwed('end')),
+    { conflict: 'unavailable' },
+  )
 }
 
 // ---- the kiosk lock guide's honest check (B-W2b-52; PLT-227; signed in or not) ----
@@ -325,14 +359,9 @@ export function reportKioskCheck(api: ApiClient, report: KioskReport): Promise<O
 
 /** FR-24: given up after `SIGN_OUT_GIVE_UP_MS` (the CSRF read and the POST together); never throws. */
 export async function signOut(api: ApiClient): Promise<void> {
-  try {
-    await withinGiveUp(async (signal) => {
-      await csrf(api, signal)
-      await api.post('/floor/sign-out', { signal })
-    })
-  } catch {
-    // Signed out anyway (refused, or no answer in time): the session ends at its idle end; the screen goes back to sign-in.
-  }
+  owe('sign-out')
+  // Not heard, or no answer in time: signed out all the same, and it is said again (owed-sign-out.ts).
+  await payOwedSignOut(api)
 }
 
 /** The worker's own new PIN (after an administrator's reset): the current one (the office's), then the new one. */

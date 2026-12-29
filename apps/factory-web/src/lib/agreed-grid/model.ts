@@ -483,7 +483,7 @@ export const AGREED_ADD_ROW_PX = 50
 export const AGREED_WAITS_ROW_PX = 66
 
 /** The same in the office on a phone: the name on two lines over its material, and in a step what is agreed over its price. */
-export const AGREED_PHONE_PX = Object.freeze({ row: 64, add: 76, waits: 108 })
+export const AGREED_PHONE_PX = Object.freeze({ row: 76, add: 100, waits: 124 })
 
 /** A row's height by its kind (the grid's `getRowHeight`; the agreed grid has no pinned row). The customer's new price has its word over its price and two buttons. */
 export const agreedRowHeightOf = (row: (Pick<GridRow, 'kind'> & Partial<Pick<GridRow, 'row'>>) | undefined, door: 'office' | 'portal' | 'phone' = 'office'): number => {

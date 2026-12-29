@@ -309,7 +309,7 @@ function KitTab({ model, job, actions }: { model: JobRecordViewModel; job: Job; 
                     </ul>
                   ) : null}
                   {line.status === 'SENT' ? (
-                    <Button size="sm" variant="quiet" heldReason={photoHeld} onClick={() => actions?.onPhoto?.(line)}>
+                    <Button className="fw-own-width" size="sm" variant="quiet" heldReason={photoHeld} onClick={() => actions?.onPhoto?.(line)}>
                       <Camera size={14} aria-hidden /> {t('kit.addPhoto')}
                     </Button>
                   ) : null}

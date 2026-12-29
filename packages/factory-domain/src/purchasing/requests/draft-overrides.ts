@@ -1,5 +1,5 @@
-import type { CheckResult } from '../../core/overrides'
-import { notApprovedWords, type RequestHold, type RequestHoldCode } from './requests'
+import { inBoth, joinedCheck, type CheckResult } from '../../core/overrides'
+import { notApprovedWords, notApprovedWordsIt, type RequestHold, type RequestHoldCode } from './requests'
 
 /**
  * owr-ov-f2 — the holds of a Draft PO a person passes with a reason (design/finish-audit-2026-12-03 BLOCKS F1 and F9's draft
@@ -38,21 +38,23 @@ export const passableHold = (facts: Pick<DraftHoldFacts, 'hold' | 'supplierOverr
 export function draftChecksOf(facts: DraftHoldFacts): CheckResult[] {
   if (!passableHold(facts)) return []
   const checks: CheckResult[] = []
-  if (facts.hold!.code === 'SUPPLIER_BLOCKED') checks.push({ code: SUPPLIER_NOT_ACTIVE, words: facts.hold!.message, overridable: true })
-  if (facts.hold!.code === 'NOT_APPROVED') checks.push({ code: SOURCE_NOT_APPROVED, words: facts.hold!.message, overridable: true })
-  else if (facts.notApproved && facts.supplierName !== null) checks.push({ code: SOURCE_NOT_APPROVED, words: notApprovedWords(facts.supplierName, facts.materialCode), overridable: true })
+  if (facts.hold!.code === 'SUPPLIER_BLOCKED') checks.push({ code: SUPPLIER_NOT_ACTIVE, ...inBoth(facts.hold!.message, facts.hold!.it ?? facts.hold!.message), overridable: true })
+  if (facts.hold!.code === 'NOT_APPROVED') checks.push({ code: SOURCE_NOT_APPROVED, ...inBoth(facts.hold!.message, facts.hold!.it ?? facts.hold!.message), overridable: true })
+  else if (facts.notApproved && facts.supplierName !== null) checks.push({ code: SOURCE_NOT_APPROVED, ...inBoth(notApprovedWords(facts.supplierName, facts.materialCode), notApprovedWordsIt(facts.supplierName, facts.materialCode)), overridable: true })
   return checks
 }
 
 /** One warning per code, the words of its requests together (each once): the "Do it anyway…" window lists each code once. */
 export function oneCheckPerCode(checks: readonly CheckResult[]): CheckResult[] {
-  const byCode = new Map<string, string[]>()
+  const byCode = new Map<string, CheckResult>()
+  const said = new Set<string>()
   for (const check of checks) {
-    const words = byCode.get(check.code) ?? []
-    if (!words.includes(check.words)) words.push(check.words)
-    byCode.set(check.code, words)
+    const seen = byCode.get(check.code)
+    if (said.has(`${check.code} ${check.words}`)) continue
+    said.add(`${check.code} ${check.words}`)
+    byCode.set(check.code, { ...(seen ? joinedCheck(seen, check) : check), overridable: true })
   }
-  return [...byCode].map(([code, words]) => ({ code, words: words.join(' '), overridable: true }))
+  return [...byCode.values()]
 }
 
 /** The holds the passed checks stand for (what the draft then takes). */

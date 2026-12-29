@@ -625,6 +625,7 @@ model Site {
   // Session 5 chat.prisma (Owner round 2026-12-17, N23/N24): the floor people of its in brand chats; its teams' rooms.
   chatFloorMembers      ChatFloorMember[]      @relation("ChatFloorMemberSite")
   teamRooms             TeamRoom[]             @relation("TeamRoomSite")
+  doorNotes       DoorNote[] @relation("DoorNoteSite")
 
   @@unique([tenantId, code])
   @@unique([tenantId, companyId, id])

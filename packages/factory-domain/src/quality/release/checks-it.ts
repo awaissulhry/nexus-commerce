@@ -4,7 +4,7 @@ import { lotHolds, quantityWhy, type QuantityWhy, type ReleaseCheck, type Releas
  * The open checks of a release in Italian, for the person at the bench: ONE short sentence each, what is missing and how much. The English message
  * stays the record's (rules.ts releaseChecks). Null: the check is not open, or its facts say nothing to a person. Pure.
  */
-const PAPERS: Readonly<Record<string, string>> = Object.freeze({ DECLARATION_OF_CONFORMITY: 'la dichiarazione di conformità UE firmata', USER_INFORMATION: 'le istruzioni per chi lo usa' })
+const PAPERS: Readonly<Record<string, string>> = Object.freeze({ DECLARATION_OF_CONFORMITY: 'la dichiarazione di conformità UE firmata', USER_INFORMATION: 'la nota informativa' })
 const LOT_STATES: Readonly<Record<string, string>> = Object.freeze({ QUARANTINE: 'in quarantena', BLOCKED: 'bloccato', REJECTED: 'scartato' })
 
 /** The papers of the law that are missing, each in the languages it is missing in. */

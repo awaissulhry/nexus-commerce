@@ -246,7 +246,7 @@ export function afterRefusal(error: unknown, customer: string): { readonly anywa
 }
 
 /** owr-b-68 (BLOCKS D45): the preview's warnings — shown as warnings above the lines (never a refusal: Record asks the reason). */
-export const previewWarnings = (preview: Pick<ElsewherePreview, 'warnings'> | null): readonly { readonly code: string; readonly words: string }[] => preview?.warnings ?? []
+export const previewWarnings = (preview: Pick<ElsewherePreview, 'warnings'> | null): readonly OverrideWarning[] => preview?.warnings ?? []
 
 /** The "Made elsewhere" chip of a shipment row (its paper DDT, or the immediate invoice that travelled instead); null: made here. */
 export function madeElsewhereChip(row: { readonly origin?: 'NEXUS' | 'ELSEWHERE' | undefined; readonly externalDdt?: { readonly number: string } | null | undefined }): Phrase | null {

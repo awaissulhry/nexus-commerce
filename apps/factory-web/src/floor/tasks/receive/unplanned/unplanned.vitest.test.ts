@@ -10,7 +10,7 @@ import { I18nProvider } from '../../../../lib/i18n/provider'
 import { FLOOR_NAMESPACES } from '../../routes'
 import type { Material } from './api'
 import { designScreen } from './fixtures'
-import { addLine, emptyDraft, lineOf, lineProblem, removeLine, sendHeld, suppliersMatching, unplannedBody, type Draft } from './model'
+import { addLine, emptyDraft, lineOf, lineProblem, removeLine, sendHeld, suppliersMatching, unplannedBody, type Draft, isWords, mayWrite, saidKind, saidUnit, wordsBody, writtenLine, writtenSupplier } from './model'
 import { problemCodeOf } from './view/UnplannedView'
 
 /** SCR-378 — goods without a PO on the goods-in tablet (B-W2b-300; SCM-122): the screen's rules and its cases. Made-up data. */
@@ -110,4 +110,25 @@ describe('SCR-378 speaks both languages, with no key left and no money', () => {
       }
     })
   }
+})
+
+describe('written at the door, on the phone', () => {
+  const line = { ...writtenLine('Pelle  rossa', 'a'), quantity: 90, hideCount: 2 }
+  const words = { ...emptyDraft(), supplier: writtenSupplier(' Demo  lake '), lines: [line], ddtNumber: '12' }
+  it('takes a name as it is typed when no list has it; what it is and its unit follow from the name and can be changed', () => {
+    expect([mayWrite('demo lake', [{ name: 'Demo Lake', code: 'X' }]), mayWrite('Demo', [{ name: 'Demo Lake', code: 'X' }]), mayWrite(' ', [])]).toEqual([false, true, false])
+    expect(line.material).toMatchObject({ code: 'Pelle rossa', tracking: 'HIDE', baseUom: 'FT2' })
+    const thing = writtenLine('Thing 9', 'b')
+    expect(lineProblem({ ...thing, quantity: 4 })).toBe('NO_KIND')
+    expect(lineProblem({ ...saidKind(thing, 'LINING'), quantity: 4 })).toBeNull()
+    expect(saidUnit(saidKind(thing, 'LINING'), 'KG').material.baseUom).toBe('KG')
+    expect(saidKind(line, 'TRIM').hideCount).toBeNull()
+  })
+  it('is words when one name is in no list; then it needs neither a place nor a network', () => {
+    const known = { ...words, supplier: { id: 's', code: 'S', name: 'Known' }, lines: [] }
+    expect([isWords(words), isWords(known), isWords({ ...known, lines: [line] })]).toEqual([true, false, true])
+    expect(sendHeld(words, { online: false, holding: null, busy: false })).toBeNull()
+    expect(sendHeld({ ...words, lines: [] }, { online: true, holding: null, busy: false })).toBe('NO_LINES')
+    expect(wordsBody(words)).toEqual({ supplierName: 'Demo lake', supplierId: null, paper: '12', lines: [{ name: 'Pelle rossa', itemId: null, itemColourId: null, kind: 'LEATHER', uom: 'FT2', quantity: '90', hides: 2 }] })
+  })
 })

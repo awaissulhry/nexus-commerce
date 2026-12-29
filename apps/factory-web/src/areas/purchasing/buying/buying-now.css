@@ -171,6 +171,34 @@
   gap: var(--nds-space-6);
 }
 
+/* The price of a thing and all that is said of it: one column at the end of the cell, also beside its name on a phone. */
+.fw-bn-said {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--nds-space-4);
+  text-align: end;
+}
+
+/* Room for the ring of the field above it, and for a finger. */
+.fw-bn-said .fw-bn-free {
+  padding-block-start: var(--nds-space-2);
+}
+
+@media (pointer: coarse) {
+  .fw-bn-said .fw-bn-free button {
+    padding-block: var(--nds-space-10);
+  }
+}
+
+/* Under a price: that nothing is paid for the thing, and the way back. */
+.fw-bn-free {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--nds-space-4) var(--nds-space-10);
+}
+
 .fw-bn-amount input {
   width: 72px;
   text-align: end;

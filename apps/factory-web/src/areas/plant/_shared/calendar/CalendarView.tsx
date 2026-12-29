@@ -13,6 +13,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { DAY_KINDS, dayKinds, defaultDay, itemsByDay, monthCounts, type CalendarState, type CalendarViewItem, type DayKind } from './model'
 import './calendar-view.css'
+import { useIntoSight } from '../../../../lib/into-sight/use-into-sight'
 
 /**
  * CalendarView — the Plant area part on the DS CalendarGrid (B-W2b-120; B-W2b-142's machine check plans read it): a month
@@ -141,6 +142,7 @@ function Calendar({ label, items, month, onMonth, today, selectedDay, onDay, onO
     [byDay, t],
   )
   const day = selectedDay ?? defaultDay(month, today, byDay)
+  const [agendaPart, showAgenda] = useIntoSight<HTMLElement>()
   const agenda = day ? (byDay.get(day) ?? []) : []
   const counts = monthCounts(items ?? [], month)
   const dayText = (iso: string) => formatDate(`${iso}T12:00:00Z`, { locale })
@@ -159,13 +161,16 @@ function Calendar({ label, items, month, onMonth, today, selectedDay, onDay, onO
           month={month}
           onMonthChange={onMonth}
           today={today}
-          onDayOpen={(iso) => onDay(iso)}
+          onDayOpen={(iso) => {
+            onDay(iso)
+            showAgenda()
+          }}
           loading={loading && items === null}
           words={words}
           locale={INTL_LOCALE[locale]}
         />
       </div>
-      <section className="fw-cv-agenda" aria-live="polite" aria-label={t('agenda.label')}>
+      <section ref={agendaPart} className="fw-cv-agenda" aria-live="polite" aria-label={t('agenda.label')}>
         {items !== null && (
           <p className="fw-cv-note">
             {t('month.summary', { overdue: counts.OVERDUE, dueSoon: counts.DUE_SOON, planned: counts.PLANNED + counts.TO_CONFIRM, done: counts.DONE })}

@@ -794,5 +794,11 @@
       "type": "Only a picture can be added (JPEG, PNG, WebP or HEIC).",
       "store": "The photo couldn’t reach the file store: try again."
     }
+  },
+  "newGoods": {
+    "all": "The new goods for this claim are here: {deliveries}. Close the claim.",
+    "part": "New goods for this claim came: {deliveries}. Not all of them yet.",
+    "close": "Close claim…",
+    "note": "The new goods came: {deliveries}."
   }
 }

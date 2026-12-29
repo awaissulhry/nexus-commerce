@@ -13,6 +13,7 @@ import { STYLE_DRAFTS_MAX } from '@nexus/factory-domain/sales/inquiries/rules'
 import { decisionProblem, refuseReasonProblem, type AcceptAs, type DraftLaterPart } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { readThisPrice, draftTotals, headerProblems, lineAmount, lineProblems, piecesOfSizes, priceShown, REQUEST_STATUS_WORDS, type RequestSource, type RequestStatus } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
+import { samePrice } from '@nexus/factory-domain/pricing/agreed'
 import type { PriceFrom } from '@nexus/factory-domain/sales/order-price/rules'
 import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { command, COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
@@ -21,6 +22,7 @@ import { serverClock, type Clock } from '../../../core/time'
 import type { AboutOrder } from '../confirm/will-wait'
 import { kitCheckOf, makeManualOrderInCommand, planManualOrder, shapeOfPlan, type ManualOrderBody } from '../orders/manual'
 import { whatItWaitsFor } from '../orders-depth/approval'
+import { pricesAskedOf } from '../order-price/facts'
 import { PRICE_TO_FOLLOW } from '../orders/pricing'
 import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
 import { lineAddressFor, personHidden, refFor, typedFor } from '../../brand-privacy/mask' // N22
@@ -77,7 +79,7 @@ import type { CommandTools } from '../../../core/command'
 import { carryOwnColumns } from '../own-columns/carry'
 import { requestMadeInCommand } from '../inquiries/order' // owr-s2-ov1c (BLOCKS A3): the request a draft came from, ORDERED (or QUOTED) at Confirm
 // owr-s2-ov2a (BLOCKS A8, A9, A12 + S4's A20 / A21; the override kit): the Confirm's checks, asked in ONE 409 before anything is written.
-import { overrideIssues, overrideOutcome, OVERRIDE_REASON, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { joinedCheck, overrideIssues, overrideOutcome, OVERRIDE_REASON, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { addressesUnread, addressInFull, type AddressRead, type AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import { lineShipToOf, type LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import { confirmSendChecks, dateClearedWords, MTM_AS_ORDER, mtmAsOrderCheck } from '@nexus/factory-domain/sales/portal-ordering/office'
@@ -1181,7 +1183,7 @@ function oneByCode(checks: readonly CheckResult[]): CheckResult[] {
   const out = new Map<string, CheckResult>()
   for (const check of checks) {
     const seen = out.get(check.code)
-    out.set(check.code, seen ? { code: check.code, words: seen.words.includes(check.words) ? seen.words : `${seen.words} ${check.words}`, overridable: seen.overridable && check.overridable } : check)
+    out.set(check.code, !seen ? check : seen.words.includes(check.words) ? { ...seen, overridable: seen.overridable && check.overridable } : joinedCheck(seen, check))
   }
   return [...out.values()]
 }
@@ -1343,12 +1345,14 @@ async function aboutOrderOf(tools: CommandTools, current: RequestRow, body: Acce
   const order = await planManualOrder(tools.tx, { ...(await orderBodyOf(tools.tx, current, plan, read, body, tools.now)), override: { reason: 'A look before the press.', codes } }, tools.now, null, tools.context)
   if (isIssueList(order)) return { about: null, prices: null }
   const asked = new Map(read.map((line) => [line.seq, line]))
+  // A price we asked them about before the Confirm: they read it there.
+  const shown = await pricesAskedOf(tools.tx, 'REQUEST', current.id, tools.now)
   const lines = order.priced.lines.flatMap((line, place): ConfirmPrices['lines'][number][] => {
     const seq = plan.lines[place]?.requestSeq
     if (seq === undefined) return []
     const from: PriceFrom = line.priceToFollow === true ? 'NONE' : line.yearPrice === 'OFFER' ? 'OFFER' : (line.priceSource ?? 'LIST')
     const own = asked.get(seq)
-    const read = readThisPrice(priceText(line.unitPrice), { unitPriceShown: priceOrNull(own?.unitPriceShown ?? null), brandUnitPrice: priceOrNull(own?.brandUnitPrice ?? null) })
+    const read = (own !== undefined && samePrice(shown.get(own.id) ?? null, priceText(line.unitPrice))) || readThisPrice(priceText(line.unitPrice), { unitPriceShown: priceOrNull(own?.unitPriceShown ?? null), brandUnitPrice: priceOrNull(own?.brandUnitPrice ?? null) })
     return [{ seq, from, price: from === 'NONE' ? null : priceText(line.unitPrice), pieces: line.quantity, seen: from === 'NONE' || from === 'AGREED' || read }]
   })
   return {

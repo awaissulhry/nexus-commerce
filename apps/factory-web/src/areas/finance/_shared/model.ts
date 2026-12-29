@@ -488,6 +488,19 @@ export function checkOf(problem: { code: string; path: string; message?: string 
   return { key: `check.${code}`, fix }
 }
 
+/** The place that repairs a problem, and the word of its link; null: not this person's to open. */
+export function fixLink(fix: ReturnType<typeof checkOf>['fix'], to: { readonly prefix: string; readonly partyId: string; readonly companyId: string; readonly draft: string | null; readonly can: Pick<FinanceAbilities, 'viewParties' | 'manageCompanies'> }): { readonly href: string; readonly key: string } | null {
+  if (fix === 'party') return to.can.viewParties ? { href: `${to.prefix}/sales/customers/${to.partyId}?tab=terms`, key: 'fix.party' } : null
+  if (fix === 'partyTax') return to.can.viewParties ? { href: `${to.prefix}/sales/customers/${to.partyId}?tab=terms&new=identity`, key: 'fix.partyTax' } : null
+  // The card of the paper stands on the invoice's own page.
+  if (fix === 'paper') return { href: `${to.draft ?? ''}#paper`, key: 'fix.paper' }
+  if (fix === 'terms') return { href: `${to.prefix}/finance/settings?topic=terms`, key: 'fix.terms' }
+  if (fix === 'bank') return { href: `${to.prefix}/finance/settings?topic=bank`, key: 'fix.bank' }
+  if (fix === 'companyPage' && to.can.manageCompanies) return { href: `${to.prefix}/admin/companies/${to.companyId}`, key: 'fix.companyPage' }
+  if (fix === 'company' || fix === 'companyPage' || fix === 'series') return { href: `${to.prefix}/finance/settings`, key: 'fix.company' }
+  return to.draft ? { href: to.draft, key: 'fix.draft' } : null
+}
+
 // ---- VAT in words -------------------------------------------------------------------------------------------------------------
 
 /** The Natura codes this app explains (the ones the VAT rules use; others show their code and the law). */

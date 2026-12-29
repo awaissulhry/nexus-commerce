@@ -661,7 +661,7 @@ function StepExport({ model, wizard, answer, actions }: { model: AccountingModel
                 )
               })}
             </ul>
-            <Button asChild size="sm">
+            <Button className="fw-own-width" asChild size="sm">
               <a href={filesHref(model.prefix, [done.id])} target="_blank" rel="noopener noreferrer">
                 <ExternalLink size={13} aria-hidden /> {t('export.openFiles')}
               </a>

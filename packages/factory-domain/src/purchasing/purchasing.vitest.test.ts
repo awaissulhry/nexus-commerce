@@ -262,6 +262,12 @@ describe('the document and the mails (SCM-054, SCM-055)', () => {
     )
   })
 
+  it('a line that nobody pays says so; one without a price says that the price is as agreed: never the one for the other', () => {
+    const free = { ...leatherLine, unitPrice: '0.000000', netAmount: 0, free: true }
+    expect([lineText(free, 'it'), lineText(free, 'en')].map((text) => /senza addebito|free of charge/.test(text) && !/concordato|as agreed/.test(text))).toEqual([true, true])
+    expect(lineText({ ...free, free: false }, 'en')).toContain('price as agreed')
+  })
+
   it('composes the PURCHASE_ORDER layout with prices, need dates and the net total (no VAT on an order)', () => {
     const composed = composeDocument({ ...purchaseOrderDocument(order), company: COMPANY, sample: false })
     expect(composed.layout).toBe('PURCHASE_ORDER/1')

@@ -57,6 +57,8 @@ export type RecutRefusalCode = (typeof RECUT_REFUSALS)[number]
 export interface RecutRefusal {
   readonly code: RecutRefusalCode
   readonly message: string
+  /** The same in Italian, of a refusal somebody may pass. */
+  readonly it?: string
 }
 
 export const RECUT_WARNINGS = ['SHADE_UNKNOWN'] as const
@@ -178,7 +180,7 @@ export function recutMakeRefusal(facts: RecutMakeFacts): RecutRefusal | null {
   if (facts.lot) {
     if (!ofMaterial(facts.lot, facts.materials)) return { code: 'LOT_OTHER_MATERIAL', message: `Lot ${facts.lot.code} is not of a material ${facts.cell.label} is made of.` }
     if (!sameShade(facts.lot, facts.shadeLots)) {
-      return { code: 'LOT_NOT_SAME_SHADE', message: `Lot ${facts.lot.code} is not the shade of the bundle (${facts.shadeLots.map((lot) => lot.code).join(', ')}): cut from the same shade lot or from end bits.` }
+      return { code: 'LOT_NOT_SAME_SHADE', message: `Lot ${facts.lot.code} is not the shade of the bundle (${facts.shadeLots.map((lot) => lot.code).join(', ')}): cut from the same shade lot or from end bits.`, it: `Il lotto ${facts.lot.code} non ha la tonalità del cesto (${facts.shadeLots.map((lot) => lot.code).join(', ')}): taglia dallo stesso lotto di tonalità o dai ritagli.` }
     }
   }
   return null

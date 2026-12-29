@@ -50,5 +50,5 @@ export const stoppedBasketsOf = (error: unknown): StoppedBasket[] | null =>
 export const namedWarnings = (error: unknown, warnings: readonly OverrideWarning[]): OverrideWarning[] =>
   warnings.map((warning, index) => {
     const who = isApiError(error) ? error.issues[index]?.label : undefined
-    return who ? { code: warning.code, words: `${who}: ${warning.words}` } : warning
+    return who ? { code: warning.code, words: `${who}: ${warning.words}`, ...(warning.said ? { said: { en: `${who}: ${warning.said.en}`, it: `${who}: ${warning.said.it}` } } : {}) } : warning
   })

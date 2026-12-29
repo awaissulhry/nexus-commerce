@@ -1,4 +1,4 @@
-import type { CheckResult } from '../core/overrides'
+import { inBoth, joinedCheck, type CheckResult } from '../core/overrides'
 import type { SendCheck, SendCheckCode } from './orders'
 
 /**
@@ -27,6 +27,9 @@ export const SEND_OVERRIDABLE: readonly SendCheckCode[] = Object.freeze(['LINE_N
 export const SENT_OUTSIDE = 'SENT_OUTSIDE'
 export const SENT_OUTSIDE_WORDS =
   "Nothing goes to the supplier from here: no e-mail and no confirm link. The order is marked sent as you placed it outside the app: say how in the reason (by phone, WhatsApp, the supplier's own PDF)."
+
+const SENT_OUTSIDE_WORDS_IT =
+  'Da qui non parte niente per il fornitore: nessuna e-mail e nessun link di conferma. L’ordine è segnato come inviato, perché l’hai fatto fuori dall’app: scrivi nel motivo come (telefono, WhatsApp, il PDF del fornitore).'
 
 /** The checks of the e-mail: an order marked sent outside the app does not need them. */
 export const MAIL_CHECKS: readonly SendCheckCode[] = Object.freeze(['NO_CONTACT', 'CONTACT_NOT_ORDERS', 'NO_CONTACT_EMAIL'])
@@ -60,8 +63,13 @@ export interface SendOverrides {
 export function sendOverrides(checks: readonly SendCheck[], facts: SendOverrideFacts): SendOverrides {
   const kept = facts.outside ? checks.filter((check) => !MAIL_CHECKS.includes(check.code)) : checks
   const marked = kept.map((check): SendCheck => (check.severity === 'BLOCKS' ? { ...check, overridable: overridableSendCheck(check, facts) } : check))
-  const words = new Map<string, string[]>()
-  for (const check of marked) if (check.overridable) words.set(check.code, [...(words.get(check.code) ?? []), check.message])
-  const warnings: CheckResult[] = [...(facts.outside ? [{ code: SENT_OUTSIDE, words: SENT_OUTSIDE_WORDS, overridable: true }] : []), ...[...words].map(([code, list]) => ({ code, words: list.join(' '), overridable: true }))]
+  const stops = new Map<string, CheckResult>()
+  for (const check of marked) {
+    if (!check.overridable) continue
+    const stop: CheckResult = { code: check.code, ...inBoth(check.message, check.it ?? check.message), overridable: true }
+    const seen = stops.get(check.code)
+    stops.set(check.code, seen ? joinedCheck(seen, stop) : stop)
+  }
+  const warnings: CheckResult[] = [...(facts.outside ? [{ code: SENT_OUTSIDE, ...inBoth(SENT_OUTSIDE_WORDS, SENT_OUTSIDE_WORDS_IT), overridable: true }] : []), ...stops.values()]
   return { checks: marked, hard: marked.filter((check) => check.severity === 'BLOCKS' && !check.overridable), warnings }
 }

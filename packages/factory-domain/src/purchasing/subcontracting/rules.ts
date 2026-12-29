@@ -1,4 +1,4 @@
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import type { Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode, toMinorUnits, UNIT_PRICE, type CurrencyCode, type MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
@@ -195,12 +195,12 @@ export function issueChecks(facts: OrderFacts, options: { readonly supplierOverr
   const noFee = facts.operations.filter((operation) => decimalOf(operation.pricePerPiece, 'pricePerPiece').isZero())
   if (noFee.length > 0) {
     const lines = noFee.map((operation) => `Line ${operation.seq}${operation.code ? ` (${operation.code})` : ''}`).join(', ')
-    warnings.push({ code: ISSUE_OVERRIDE_CODES.fee, words: `${lines} ${noFee.length === 1 ? 'has' : 'have'} no fee per piece: the fee follows (the workshop’s invoice is booked as its fee).`, overridable: true })
+    warnings.push({ code: ISSUE_OVERRIDE_CODES.fee, ...inBoth(`${lines} ${noFee.length === 1 ? 'has' : 'have'} no fee per piece: the fee follows (the workshop’s invoice is booked as its fee).`, `${lines.replace(/\bLine /g, 'Riga ')} ${noFee.length === 1 ? 'non ha' : 'non hanno'} un prezzo per capo: arriva dopo (la fattura del laboratorio si registra come suo prezzo).`), overridable: true })
   }
-  if (facts.expectedBackDate === null) warnings.push({ code: ISSUE_OVERRIDE_CODES.date, words: 'The order has no return date: the date is agreed later (set it on the order, or the workshop proposes one).', overridable: true })
+  if (facts.expectedBackDate === null) warnings.push({ code: ISSUE_OVERRIDE_CODES.date, ...inBoth('The order has no return date: the date is agreed later (set it on the order, or the workshop proposes one).', 'L’ordine non ha un giorno di rientro: si decide dopo (scrivilo nell’ordine, o lo propone il laboratorio).'), overridable: true })
   if (!isCurrencyCode(facts.currency)) hard.push('The order has no valid currency.')
   if (!facts.workshopActive) {
-    if (facts.workshopOnHold && options.supplierOverride) warnings.push({ code: ISSUE_OVERRIDE_CODES.standing, words: 'The workshop is on hold, blocked or inactive as a supplier: no work goes to it without a reason.', overridable: true })
+    if (facts.workshopOnHold && options.supplierOverride) warnings.push({ code: ISSUE_OVERRIDE_CODES.standing, ...inBoth('The workshop is on hold, blocked or inactive as a supplier: no work goes to it without a reason.', 'Il laboratorio come fornitore è sospeso, bloccato o non attivo: senza un motivo non riceve lavoro.'), overridable: true })
     else hard.push('The workshop is not active (blocked or archived): no work is sent to it.')
   }
   if (!facts.locationActive) hard.push('The workshop’s stock location is archived: choose its active one.')

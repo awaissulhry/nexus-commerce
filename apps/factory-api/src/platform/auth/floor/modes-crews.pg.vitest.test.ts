@@ -599,7 +599,7 @@ describe('owr-s5-ov-c3b (BLOCKS.md C23): the crew size is a site setting; a team
     expect((await station.browser.post('/floor/crew/switch', { workerId: lead.id, pin: PIN })).status).toBe(200)
     const warned = await join(station, dino)
     expect(warned.status).toBe(409)
-    expect(warned.body.error.issues).toEqual([{ path: 'override/CREW_FULL', message: expect.stringContaining('add one more person with a reason') }])
+    expect(warned.body.error.issues).toEqual([{ path: 'override/CREW_FULL', message: expect.stringContaining('add one more person with a reason'), words: { en: "The crew is full (4, the site's crew size): add one more person with a reason?", it: 'Il gruppo è pieno (4, il massimo di questa sede): aggiungi un’altra persona con un motivo?' } }])
     const joined = await join(station, dino, { override: { reason: REASON, codes: ['CREW_FULL'] } })
     expect(joined.status, JSON.stringify(joined.body)).toBe(200)
     expect(joined.body).toMatchObject({ worker: { id: dino.id }, crew: { max: 4 } })

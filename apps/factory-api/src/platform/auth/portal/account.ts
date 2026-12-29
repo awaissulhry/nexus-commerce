@@ -7,6 +7,8 @@ import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
 import { BUSINESS_TIME_ZONE, toUtcIso } from '@nexus/factory-domain/core/time'
 import { ACKNOWLEDGE_MEANS } from '@nexus/factory-domain/privacy/notices'
 import { requireContext } from '../../../core/context'
+import { mailCanLeave } from '../../email-out/mailbox/now'
+import { outsideUploadsWords } from '../../files/multipart/outside'
 import { noticeTextFor } from '../../privacy/read'
 import { packagesOn } from '../../../modules/shipping/packages/rule'
 import { acknowledgeTermsInCommand, termsAsShown } from './accept'
@@ -71,8 +73,9 @@ async function frameFacts(app: FastifyInstance, session: ReturnType<typeof porta
     const kinds = partnerKindsOf(party?.roles ?? [])
     // Packages are open to customers only where the company switched them on: the frame draws their menu row by it.
     const packages = kinds.includes('CUSTOMER') && (await packagesOn(client, session.company.id))
+    const mailGoes = await mailCanLeave(client)
     const block = (language: 'it' | 'en') => (legal ? { name: legalName(legal, language), lines: legalLines(legal, language) } : { name: session.company.name, lines: [] })
-    return { code: party?.code ?? session.partyId, kinds, packages, timeZone: company?.timezone ?? BUSINESS_TIME_ZONE, legal: { it: block('it'), en: block('en') } }
+    return { code: party?.code ?? session.partyId, kinds, packages, mailGoes, timeZone: company?.timezone ?? BUSINESS_TIME_ZONE, legal: { it: block('it'), en: block('en') } }
   })
 }
 
@@ -100,6 +103,8 @@ export async function me(app: FastifyInstance, request: FastifyRequest) {
     termsDue: session.terms !== null && !session.terms.acknowledged,
     permissions: [...new Set(context.grants.flatMap((grant) => grant.permissions))].sort(),
     packages: facts.packages,
+    filesOpen: outsideUploadsWords() === null,
+    mailGoes: facts.mailGoes,
   }
 }
 

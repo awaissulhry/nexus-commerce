@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Hourglass, Lock, TriangleAlert } from 'lucide-react'
-import { Banner, EmptyState, MetricStrip, Tabs } from '@nexus/ui/components'
+import { Banner, EmptyState, MetricStrip, Tabs, useToast } from '@nexus/ui/components'
 import {
   GridFooterSpacer,
   GridFooterStrip,
@@ -51,6 +51,7 @@ import {
   askOf,
   cellValueOf,
   commitOf,
+  placeWords,
   groupsOf,
   hasTwoButtons,
   heldWhyOf,
@@ -97,6 +98,8 @@ const ACCENT: Readonly<Record<GridTone, string>> = Object.freeze({ neutral: 'var
 
 /** The totals row, pinned under the rows (one array, so the grid never draws it again for nothing). */
 const PINNED_BOTTOM: SheetRow[] = [TOTALS_ROW]
+/** Why something was not taken stands long enough to be read and done. */
+const SAID_LONG_MS = 12_000
 
 const DEFAULT_COLUMN: ColDef<SheetRow> = { sortable: false, resizable: true, suppressMovable: true, filter: false, suppressHeaderMenuButton: true, suppressHeaderContextMenu: true }
 
@@ -201,7 +204,10 @@ function Sheet(props: OrdersSheetProps) {
   // cell's editor until it is saved or Esc lets it go.
   const begun = useRef(begunCells()).current
   const hand = useHand()
+  const { toast } = useToast()
   const typedRef = useRef(new Map<string, string>())
+  /** The text that waited in the cell when its editor opened: Enter without a change sends that one, never one that this very Enter just put there. */
+  const waitedRef = useRef<string | undefined>(undefined)
   /** The value comes from a list (a product, a leather), not from the keys: it is picked again, no text waits in the cell. */
   const isPicked = useCallback((row: SheetRow, column: SheetColumnId, raw: string) => {
     if (row.kind !== 'C' || !row.line || !row.order) return false
@@ -228,6 +234,22 @@ function Sheet(props: OrdersSheetProps) {
     },
     [redraw],
   )
+  // Why something was not taken is said at the foot of the page, where every message stands: a sentence in the bar broke it into two lines, and the rows
+  // slipped down under the hand. The bar says "Not saved" as long as a text waits in a cell.
+  const refused = useRef('')
+  const refuse = useCallback(
+    (words: string) => {
+      refused.current = words
+      setSave({ kind: 'refused', words })
+      toast(words, 'warning', { duration: SAID_LONG_MS })
+    },
+    [toast],
+  )
+  /** The saves that are on their way: "Saved" is said when the last one is. */
+  const flying = useRef(0)
+  const settle = useCallback((state: SaveState) => {
+    setSave(typedRef.current.size > 0 ? { kind: 'refused', words: refused.current } : flying.current > 1 ? { kind: 'saving' } : state)
+  }, [])
   const commit = useCallback(
     async (row: SheetRow, column: SheetColumnId, raw: string) => {
       const current = propsRef.current
@@ -243,36 +265,33 @@ function Sheet(props: OrdersSheetProps) {
       }
       const plan = commitOf(row, column, raw, current.kind, !!current.onNewOrder)
       if (plan.kind === 'none') return
-      if (plan.kind === 'refused') {
-        setSave({ kind: 'refused', words: t(`part.refused.${plan.why}`) })
-        return
-      }
-      // Somebody else changed this very cell while it was typed in: their words are never written over unseen.
+      // What was typed and not taken stays: the cell opens on it again, or it waits there, marked, when the person does something else already.
       const keep = (words: string, more: boolean) => {
         const picked = isPicked(row, column, raw)
         const open = !picked && still()
         const next = picked ? 'pick' : open ? 'enter' : 'waits'
-        const place = `${t(`part.col.${column}`)}${row.kind === 'C' ? `, ${t('part.refused.line', { n: row.index + 1 })}` : ''}`
-        setSave({ kind: 'refused', words: more || next === 'waits' ? `${words} ${t(`part.refused.${next}`, { place })}` : words })
         if (!picked) keepTyped(row, column, raw, still)
+        refuse(more || next === 'waits' ? `${words} ${t(`part.refused.${next}`, { place: placeWords(row, t(`part.col.${column}`), (n) => t('part.refused.line', { n })) })}` : words)
       }
+      if (plan.kind === 'refused') return keep(t(`part.refused.${plan.why}`), false)
+      // Somebody else changed this very cell while it was typed in: their words are never written over unseen.
       const theirs = (now: string) => {
         begun.knows(cell, now)
         keep(now.trim() === '' ? t('part.refused.emptied') : t('part.refused.changed', { now: column === 'wanted' ? dayWords(now, locale) : now }), true)
       }
       if (plan.kind === 'commit' && changed) return theirs(says)
+      flying.current += 1
       setSave({ kind: 'saving' })
       try {
         if (plan.kind === 'new') {
           await current.onNewOrder?.(plan.seed)
-          setSave({ kind: 'saved' })
-          return
+          return settle({ kind: 'saved' })
         }
         begun.knows(cell, plan.commit.value)
         const answer = await current.onCommit({ ...plan.commit, seen })
         if (answer.kind === 'CHANGED') return theirs(answer.says)
-        if (answer.kind === 'REFUSED' && answer.stale) return keep(answer.words, false)
-        setSave(saveStateOf(answer))
+        if (answer.kind === 'REFUSED') return keep(answer.words, false)
+        settle(saveStateOf(answer))
         // The save is in the row at the next drawing: the cell says it in the row's own words (a picked product, sizes put in order). A row that is read
         // again later still says the old words: then what was typed stays known.
         if (answer.kind === 'SAVED')
@@ -281,15 +300,21 @@ function Sheet(props: OrdersSheetProps) {
             if (now && cellValueOf(now, column) !== says) begun.knows(cell, cellValueOf(now, column))
           }, 0)
       } catch {
-        setSave({ kind: 'refused', words: t('part.refused.failed') })
+        if (plan.kind === 'new') refuse(t('part.refused.failed'))
+        else keep(t('part.refused.failed'), false)
+      } finally {
+        flying.current -= 1
       }
     },
-    [t, locale, typeWords, begun, hand, isPicked, keepTyped, redraw],
+    [t, locale, typeWords, begun, hand, isPicked, keepTyped, redraw, refuse, settle],
   )
   const onCellEditingStarted = useCallback(
     (event: { data?: SheetRow; column?: { getColId(): string } }) => {
       const id = event.column?.getColId() as SheetColumnId | undefined
-      if (event.data && id && id in COLUMN_GROUP) begun.began(`${event.data.key}|${id}`, cellValueOf(event.data, id))
+      if (!event.data || !id || !(id in COLUMN_GROUP)) return
+      const cell = `${event.data.key}|${id}`
+      begun.began(cell, cellValueOf(event.data, id))
+      waitedRef.current = typedRef.current.get(cell)
     },
     [begun],
   )
@@ -299,7 +324,7 @@ function Sheet(props: OrdersSheetProps) {
       const id = event.column?.getColId() as SheetColumnId | undefined
       if (!event.data || !id || event.valueChanged) return
       const cell = `${event.data.key}|${id}`
-      const text = (event.event as KeyboardEvent | null | undefined)?.key === 'Enter' ? typedRef.current.get(cell) : undefined
+      const text = (event.event as KeyboardEvent | null | undefined)?.key === 'Enter' ? waitedRef.current : undefined
       if (text !== undefined) void commit(event.data, id, text)
       else begun.closed(cell)
     },
@@ -690,14 +715,13 @@ function ExtraCell(params: ICellRendererParams<SheetRow, unknown, SheetContext>)
   )
 }
 
-/** The autosave's words: "Autosave on" · "Saving…" · "Saved" · "Asked" · a refusal in words (said to a screen reader too). */
+/** The autosave's words: "Autosave on" · "Saving…" · "Saved" · "Asked" · "Not saved" (why: at the foot of the page, and in its tip). */
 function SaveWords({ save, t }: { save: SaveState; t: (key: string) => string }) {
   const icon = save.kind === 'saving' ? <Hourglass size={12} aria-hidden /> : save.kind === 'refused' ? <TriangleAlert size={12} aria-hidden /> : <Check size={12} aria-hidden />
-  const words = save.kind === 'refused' ? save.words : t(`part.save.${save.kind}`)
   return (
-    <span className={`fw-osh-save is-${save.kind}`} role="status" aria-live="polite">
+    <span className={`fw-osh-save is-${save.kind}`} role="status" aria-live="polite" title={save.kind === 'refused' ? save.words : undefined}>
       {icon}
-      {words}
+      {t(`part.save.${save.kind}`)}
     </span>
   )
 }

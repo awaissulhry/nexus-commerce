@@ -1,4 +1,5 @@
 import { consumption, giveBack, issueConflict, type HeldReservation, type ReservationChange } from '@nexus/factory-domain/inventory/reservations/rules'
+import { demandIt } from '@nexus/factory-domain/inventory/reservations/shade'
 import { yieldToIssue, type YieldChange } from '@nexus/factory-domain/inventory/reservations/yield'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import type { CommandTools } from '../../../core/command'
@@ -80,6 +81,8 @@ async function apply(tools: CommandTools, facts: KeyFacts, changes: readonly Res
 export interface TakenFromOthers {
   /** The refusal's words: the stock is held for another demand. */
   readonly words: string
+  /** The same in Italian. */
+  readonly it: string
   /** Lowers or releases the other demands' reservations with the reason (after passChecks: the database reads the code). */
   apply(reason: string, moveIds: readonly string[]): Promise<void>
 }
@@ -104,7 +107,8 @@ export async function reservedForIssue(
   if (conflict) {
     const plan = options.yields ? yieldToIssue(facts.stock, facts.reservations, mine, issued, options) : null
     if (!plan || plan.length === 0) throw new ReservedForOtherError(conflict)
-    taken = { words: conflict, apply: (reason, moveIds) => yieldReservations(tools, facts, plan, reason, moveIds) }
+    const it = issueConflict(facts.stock, facts.reservations, mine, issued, { ...words, holderOf: (reservation) => demandIt(words.holderOf(reservation)) }, { ...options, locale: 'it' }) ?? conflict
+    taken = { words: conflict, it, apply: (reason, moveIds) => yieldReservations(tools, facts, plan, reason, moveIds) }
   }
   return {
     taken,

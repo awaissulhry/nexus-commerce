@@ -3,7 +3,7 @@
 import { Mail } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { FileDropzone, FileRow } from '../../i18n/ds-parts'
-import { fileHeldKey, fileKindOf } from '../model'
+import { fileHeldKey, fileKindOf, filesClosedWords } from '../model'
 import type { DraftFile, DraftFilePart } from '../schema'
 import { useDraftWords } from '../words'
 
@@ -113,7 +113,7 @@ export function FilesBox({ model, actions, logo = false }: { model: FilesBoxMode
       ) : (
         // D14: on live, until the virus scanner runs — the e-mail way, naming the draft.
         <p className="fw-od-mailway" role="note">
-          <Mail size={16} aria-hidden /> <span>{t('draftPage.files.closed', { draft: model.draftName })}</span>
+          <Mail size={16} aria-hidden /> <span>{filesClosedWords(model.draftName, t)}</span>
         </p>
       )}
     </div>
