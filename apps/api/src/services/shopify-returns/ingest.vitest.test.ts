@@ -17,6 +17,7 @@ vi.mock('../connection-resolver.service.js', async (importOriginal) => ({ ...(aw
 vi.mock('../credit-note.service.js', () => ({ assignCreditNoteNumber: vi.fn(async () => null) }))
 const carrier = vi.hoisted(() => ({ parcels: [] as any[], voided: [] as number[], methods: [{ id: 7, name: 'Way back', carrier: 'brt', price: 6.9, minWeightKg: 0, maxWeightKg: 30 }, { id: 9, name: 'Way back fast', carrier: 'dhl', price: 9.4, minWeightKg: 0, maxWeightKg: 30 }], asked: [] as any[], voidAnswer: { ok: true, status: 'Cancelled' } as any }))
 vi.mock('../sendcloud/index.js', () => ({
+  findParcelsByReference: async () => [],
   SendcloudError: class extends Error {}, resolveCredentials: async () => ({ publicKey: 'a', privateKey: 'b' }), listShippingMethods: async (_c: unknown, f: unknown) => { carrier.asked.push(f); return carrier.methods },
   createParcel: async (_c: unknown, input: unknown) => { carrier.parcels.push(input); return { id: 4711, tracking_number: 'WAYBACK4711', label: { normal_printer: ['https://label.example.test/4711.pdf'] }, carrier: { code: 'brt' } } }, voidParcel: async (_c: unknown, id: number) => { carrier.voided.push(id); return carrier.voidAnswer },
 }))

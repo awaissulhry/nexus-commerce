@@ -35,6 +35,7 @@ import {
   type SubmissionEntry,
 } from '../services/listing-wizard/channel-publish.service.js'
 import { normalizeChannels } from '../services/listing-wizard/channels.js'
+import { LATE_MS } from '../services/publish-plan/old-plans.js'
 
 const submissionService = new SubmissionService(prisma as any)
 const channelPublishService = new ChannelPublishService()
@@ -51,7 +52,8 @@ let cronTimer: NodeJS.Timeout | null = null
 export async function runScheduledWizardPublishOnce(): Promise<string> {
   const now = new Date()
   const due = await prisma.scheduledWizardPublish.findMany({
-    where: { status: 'PENDING', firedAt: null, scheduledFor: { lte: now } },
+    // Not one whose hour is long over (the server was away, or the line was switched on later): its words and prices are old, and a person decides.
+    where: { status: 'PENDING', firedAt: null, scheduledFor: { lte: now, gte: new Date(now.getTime() - LATE_MS) } },
     orderBy: [{ scheduledFor: 'asc' }],
     take: 25, // cap one tick at 25 rows so a backlog doesn't pin the worker
   })

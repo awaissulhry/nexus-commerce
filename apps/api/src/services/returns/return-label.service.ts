@@ -14,6 +14,10 @@
  *
  * 29 December 2026: a label needs no line on the server any more, but a yes that names its price (label-lock.ts). `quoteReturnLabels` asks
  * the carrier for that price and buys nothing; the purchase asks again, and buys nothing when it became dearer.
+ *
+ * A PAID LABEL IS NEVER LOST AND NEVER BOUGHT TWICE. Before each purchase the carrier is asked whether a label with our name for this return
+ * stands there already (`referenceOf`); that one is taken over. No answer to a purchase = nobody knows: the mark stays, the page says it, and
+ * the next press looks first.
  */
 
 import type { Prisma } from '@prisma/client'
@@ -24,6 +28,7 @@ import { shipToOf } from '../orders/ship-to.js'
 import type { ReturnWho } from './return-actions.service.js'
 import { worthOfPieces } from '../orders/line-money.js'
 import { labelIsTest } from './return-facts.js'
+import { isDefiniteSendcloudRefusal, SENDCLOUD_NO_LABEL_STATUSES } from '../fulfillment/label-attempt.js'
 import { centsOf, euros, labelsAreReal, priceFirst, returnLabelsHeld, SELF_LABEL_MAX_CENTS, type LabelYes } from './label-lock.js'
 
 export { returnLabelsHeld } from './label-lock.js'
@@ -57,7 +62,16 @@ export async function removeReturnLabel(id: string, options: { onlyHere?: boolea
   return reply.send({ success: true, return: updated, cancelled })
 }
 
+/** So long a mark holds others off. A call of the carrier ends before (sendcloud/client.ts). */
 const ASKING_MS = 3 * 60_000
+const NOT_SURE = 'The carrier did not answer, so the label may be bought. Press again in 3 minutes: Nexus looks at the carrier first and never buys a second one.'
+const NOT_READY = 'The label is bought, but the carrier is still making it. Press again in a minute: Nexus takes this one and buys no other.'
+
+/** The name of this return's label at the carrier, which takes one label for a name. After a label was taken away the next one has a new name. */
+async function referenceOf(id: string): Promise<string> {
+  const before = await prisma.auditLog.count({ where: { entityType: 'Return', entityId: id, action: 'remove-label' } })
+  return before ? `return-${id}-${before + 1}` : `return-${id}`
+}
 
 const FOR_LABEL = {
   items: { select: { sku: true, quantity: true, orderItemId: true } },
@@ -188,23 +202,27 @@ export async function generateReturnLabel(id: string, log: RouteLog, who: Return
       where: { id, returnLabelUrl: null, OR: [{ returnLabelGeneratedAt: null }, { returnLabelGeneratedAt: { lt: new Date(asked.getTime() - ASKING_MS) } }] }, data: { returnLabelGeneratedAt: asked },
     })
     if (!mine) return reply.code(409).send({ error: 'Somebody asked for this label a moment ago. Look at the return again.', code: 'LABEL_IN_PROGRESS' })
-    let made = false
+    let made = false, called = false, unsure = false
     try {
+      const reference = await referenceOf(id)
+      // Somebody pressed before and no answer came: the label that was paid then is the one.
+      const standing = isTest ? undefined : (await sendcloud.findParcelsByReference(creds, reference)).find((one) => !SENDCLOUD_NO_LABEL_STATUSES.has(Number(one.status?.id)))
       // The cheapest way back that carries this weight. Without one Sendcloud would take a method for the way there.
-      const all = isTest ? [] : await sendcloud.listShippingMethods(creds, { weightKg, toCountry: ours.country, fromCountry: buyerCountry, isReturn: true }), ways = cheapest(all)
-      if (!isTest && !ways.length) return reply.code(409).send({ error: all.length ? NO_PRICE : noWay(buyerCountry, weightKg), code: 'NO_RETURN_METHOD' })
+      const all = isTest || standing ? [] : await sendcloud.listShippingMethods(creds, { weightKg, toCountry: ours.country, fromCountry: buyerCountry, isReturn: true }), ways = cheapest(all)
+      if (!isTest && !standing && !ways.length) return reply.code(409).send({ error: all.length ? NO_PRICE : noWay(buyerCountry, weightKg), code: 'NO_RETURN_METHOD' })
       const price = ways[0] ? centsFor(ways[0].price) : 0
-      if (!isTest && most !== null && price > most) {
+      if (!isTest && !standing && most !== null && price > most) {
         return reply.code(409).send(yes.byRule ? { error: `This label costs ${euros(price)}, and Nexus buys none over ${euros(most)} by itself. No label was made.`, code: 'TOO_DEAR' } : { error: `The label costs ${euros(price)} now, not ${euros(most)}. Look again. No label was made.`, code: 'PRICE_CHANGED' })
       }
-      const parcel = await sendcloud.createParcel(creds, {
+      called = !standing && !isTest
+      const parcel = standing ?? await sendcloud.createParcel(creds, {
         name: ours.name, address: ours.address, ...(ours.address2 ? { address_2: ours.address2 } : {}), city: ours.city, postal_code: ours.postalCode, country: ours.country,
         ...from, ...(ways.length ? { shipment: { id: ways[0].id } } : {}),
         weight: weightKg.toFixed(3),
         order_number: ret.rmaNumber ?? ret.id,
         total_order_value: totalValue.toFixed(2),
         total_order_value_currency: ret.currencyCode ?? 'EUR',
-        external_reference: `return-${ret.id}`,
+        external_reference: reference,
         is_return: true,
         // Customs items only matter for international returns;
         // Sendcloud silently ignores them domestically.
@@ -221,18 +239,18 @@ export async function generateReturnLabel(id: string, log: RouteLog, who: Return
 
       const labelUrl = parcel.label?.normal_printer?.[0] ?? null
       if (!labelUrl) {
-        return reply.code(502).send({
-          error: 'Sendcloud accepted parcel but returned no label URL',
-          parcelId: parcel.id,
-        })
+        // Paid all the same: its number is kept, and the next press finds it by its name.
+        if (!isTest && parcel.id != null) await prisma.return.updateMany({ where: { id, returnLabelUrl: null }, data: { sendcloudParcelId: String(parcel.id) } })
+        return reply.code(502).send({ error: NOT_READY, code: 'LABEL_NOT_READY', parcelId: parcel.id })
       }
 
       const updated = await prisma.return.update({
         where: { id },
         data: {
           returnLabelUrl: labelUrl,
-          returnLabelCarrier: ways[0]?.carrier ? ways[0].carrier.toUpperCase() : 'SENDCLOUD',
-          labelCostCents: ways[0] && ways[0].price > 0 ? Math.round(ways[0].price * 100) : null,
+          returnLabelCarrier: (standing?.carrier?.code ?? ways[0]?.carrier)?.toUpperCase() ?? 'SENDCLOUD',
+          // One that is taken over: the price that was said yes to is the nearest that is known.
+          labelCostCents: standing ? centsOf(yes.cents) : ways[0] && ways[0].price > 0 ? Math.round(ways[0].price * 100) : null,
           returnTrackingNumber: parcel.tracking_number ?? null,
           returnLabelGeneratedAt: new Date(),
           returnLabelIsTest: isTest,
@@ -258,6 +276,7 @@ export async function generateReturnLabel(id: string, log: RouteLog, who: Return
               tracking: parcel.tracking_number,
               parcelId: parcel.id,
               dryRun: isTest,
+              ...(standing ? { takenOver: true } : {}),
             } as any,
           },
         })
@@ -270,12 +289,19 @@ export async function generateReturnLabel(id: string, log: RouteLog, who: Return
         dryRun: isTest,
       })
     } catch (e: any) {
+      // The purchase was called and no clear no came back (no answer, a fault of the carrier): the mark stays, so nobody presses at once.
+      if (called && !made && !isDefiniteSendcloudRefusal(e)) {
+        unsure = true
+        log.error({ err: e, returnId: id }, '[returns/generate-label] Sendcloud outcome unknown; mark kept')
+        return reply.code(502).send({ error: NOT_SURE, code: 'LABEL_NOT_SURE' })
+      }
       if (e instanceof sendcloud.SendcloudError) {
         return reply.code(e.status).send({ error: e.message, code: e.code })
       }
+      if (e?.name === 'TimeoutError' || /fetch failed/.test(e?.message ?? '')) return reply.code(502).send({ error: 'The carrier did not answer. No label was made. Try again in a minute.', code: 'CARRIER_AWAY' })
       throw e
     } finally {
-      if (!made) await prisma.return.updateMany({ where: { id, returnLabelUrl: null, returnLabelGeneratedAt: asked }, data: { returnLabelGeneratedAt: null } }).catch(() => undefined)
+      if (!made && !unsure) await prisma.return.updateMany({ where: { id, returnLabelUrl: null, returnLabelGeneratedAt: asked }, data: { returnLabelGeneratedAt: null } }).catch(() => undefined)
     }
   })())
 }

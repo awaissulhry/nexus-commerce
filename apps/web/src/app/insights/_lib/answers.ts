@@ -135,6 +135,8 @@ export interface TaxAnswer extends Tab {
   /** Paid back before Nexus could prove it, without a credit note number. `amazonCents` can be without the VAT: never subtract the two. */
   paidBefore: { refundId: string; rmaNumber: string | null; orderId: string | null; orderNumber: string | null; channel: string; day: string; amountCents: number; currencyCode: string; amazonCents: number | null }[]
   newPapers: { on: boolean; takingsFrom: string | null; goodsOnly: number }
+  /** Amazon's older days are read again now, and some of these days are not done yet; null = nothing to say. */
+  amazonAgain?: ProfitAnswer['amazonAgain']
   mail: { on: boolean; why: string | null }
 }
 

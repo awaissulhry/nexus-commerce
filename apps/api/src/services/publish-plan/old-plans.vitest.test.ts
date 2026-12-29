@@ -71,6 +71,12 @@ describe('plans of the old list wizard', () => {
     expect([fixture.sent, said]).toEqual([[`${family.root} EBAY:DE`], 'It went out already. Look at the shop.'])
     expect((await list()).plans).toMatchObject([{ status: 'SENT', result: 'OK' }])
   })
+  it('🔴 one whose hour is long over never goes by itself, as the list says: its words and prices are old', async () => {
+    process.env.NEXUS_ENABLE_SCHEDULED_WIZARD_PUBLISH = '1'
+    await scoped(() => plan(new Date(Date.now() - 3 * HOUR)))
+    await scoped(() => runScheduledWizardPublishOnce())
+    expect([fixture.sent, (await list()).plans]).toMatchObject([[], [{ status: 'ASKED', why: [expect.stringContaining('was not sent')] }]])
+  })
   it('🔴 a new plan for the same place is refused while the old one waits: the product would go out twice', async () => {
     await scoped(() => plan(new Date(Date.UTC(2030, 0, 2, 7, 0))))
     const beside = (marketplace: string) => scoped(() => refuseBesideOld(family.root, { places: [{ key: 'k', label: `eBay · ${marketplace}`, scope: { channel: 'EBAY', marketplace, accountId: 'a' }, ticks: [] }] } as never, 'Europe/Rome', new Date()))

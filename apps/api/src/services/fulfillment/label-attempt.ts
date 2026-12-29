@@ -34,7 +34,7 @@ import { PRINTABLE_STATUSES, printLabelRefusal, shipmentStateRefusal } from './s
 export const LABEL_ATTEMPT_STALE_MS = 15 * 60_000
 
 /** Sendcloud parcel statuses that mean no label stands: 1002 announcement failed, 1999 cancellation requested, 2000 cancelled. */
-const SENDCLOUD_NO_LABEL_STATUSES = new Set([1002, 1999, 2000])
+export const SENDCLOUD_NO_LABEL_STATUSES = new Set([1002, 1999, 2000])
 
 export interface LabelAttemptRefusal {
   error: string

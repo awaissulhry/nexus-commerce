@@ -142,10 +142,10 @@ export function ebayTakingsText(days: ReadonlyArray<{ day: string; ebay: { order
   return [['Day', 'eBay orders', 'VAT %', 'Without VAT', 'VAT', 'With VAT'], ...days.flatMap((d) => d.ebay.byRate.map((r) => [d.day, String(d.ebay.orders), String(r.rate), money(r.net), money(r.vat), money(r.net + r.vat)]))].map((row) => row.join('\t')).join('\n')
 }
 
-/** What the page of Profit says while Nexus reads the older days of Amazon's money again: what is not done yet, and what that does to the numbers. */
-export function amazonAgainWords({ doneFrom, nightsLeft, lastStop }: NonNullable<ProfitAnswer['amazonAgain']>): string {
+/** What Profit and Tax say while Nexus reads the older days of Amazon's money again: what is not done yet, and what that does to the numbers. */
+export function amazonAgainWords({ doneFrom, nightsLeft, lastStop }: NonNullable<ProfitAnswer['amazonAgain']>, page: 'profit' | 'tax' = 'profit'): string {
   return [
-    `It does so by itself, 30 days each night. Days before ${dayWords(doneFrom)} are not done yet: some refunds and fees can be missing there, so the profit can be too high.`,
+    `It does so by itself, 30 days each night. Days before ${dayWords(doneFrom)} are not done yet: some refunds and fees can be missing there, so ${page === 'tax' ? 'the VAT to pay can be too high. Download the files for the accountant when this is done' : 'the profit can be too high'}.`,
     `You have nothing to do. ${nightsLeft === 1 ? 'One more night.' : `${nightsLeft} more nights.`}`,
     lastStop === 'TOO_OFTEN' ? 'Last night Amazon said “too many calls”. Nexus goes on tonight.' : lastStop === 'NO_ANSWER' ? 'Last night Amazon did not answer. Nexus tries again tonight.' : '',
   ].filter(Boolean).join(' ')

@@ -2126,7 +2126,7 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
                 market: mp,
                 status: 'ERROR',
                 message: own
-                  ? `Missing required item specific${own.missing.length > 1 ? 's' : ''}: ${own.missing.join(', ')} — fill in the flat-file before pushing`
+                  ? `Missing required item specific${own.missing.length > 1 ? 's' : ''}: ${own.missing.join(', ')} — fill them in the product sheet, then publish again`
                   : `Blocked: another variant in this group is missing required item specifics (${detail})`,
               });
             }
@@ -2841,7 +2841,7 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
 
           // No category_id: inventory_item was updated but no offer was created — item is
           // not live on eBay. Surface as an error so the operator can see the gap.
-          perRowResults.push({ sku, market: mp, status: 'ERROR', message: 'category_id is required — set a category in the flat-file before pushing (offer not created, item not live)' });
+          perRowResults.push({ sku, market: mp, status: 'ERROR', message: 'category_id is required — choose a category for the product, then publish again (offer not created, item not live)' });
         } catch (err: unknown) {
           perRowResults.push({
             sku,

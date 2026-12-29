@@ -125,6 +125,16 @@ describe('the older days of Amazon’s money', () => {
     expect([(await money()).length, (await money(other)).length]).toEqual([1, 1])
   })
 
+  it('🔴 the Tax page says it too, and no file with Amazon’s money is "Ready" before it is done', async () => {
+    await night()
+    const { taxTab } = await import('./insights/tabs.js'), { periodOf } = await import('./numbers/period.js')
+    const ask = (channels: string[]) => inside(() => taxTab({ period: periodOf({ key: 'custom', first: '2026-10-01', last: '2026-10-31', compare: 'none' }, 'Europe/Rome', NIGHT(0)), filter: { channels, markets: [] }, fresh: false }))
+    const [all, shop] = [await ask([]), await ask(['SHOPIFY'])]
+    expect(all.amazonAgain).toMatchObject({ nightsLeft: expect.any(Number) })
+    expect(all.papers.filter((p) => ['vat', 'oss', 'orders'].includes(p.file ?? '')).map((p) => [p.state, p.ready])).toEqual(Array(3).fill(['Amazon is read again', false]))
+    expect(shop.amazonAgain).toBeNull()
+  })
+
   it('runs only where the daily read runs, and a line stops it', async () => {
     const job = async (env: Record<string, string>) => { for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v); amazon.asks = []; await inside(() => runAmazonMoneyAgain()); vi.unstubAllEnvs(); return amazon.asks.length > 0 }
     Object.assign(amazon, { failAt: 1, error: new Error('stop here') })

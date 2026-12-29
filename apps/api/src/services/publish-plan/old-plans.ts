@@ -18,7 +18,8 @@ export const isOldPlan = (id: string) => id.startsWith(OLD)
 /** So long after it was taken by the job a plan without an answer is no plan that "goes out now" any more. */
 const STUCK_MS = 15 * 60_000
 /** The job looks each minute: two hours after its hour nobody sent it. */
-const LATE_MS = 2 * 3_600_000
+/** Older than this it does not go any more: the list says so, and the job (jobs/scheduled-wizard-publish.job.ts) keeps to it. */
+export const LATE_MS = 2 * 3_600_000
 const MOST = 200
 export const oldPlansGoOut = () => process.env.NEXUS_ENABLE_SCHEDULED_WIZARD_PUBLISH === '1'
 

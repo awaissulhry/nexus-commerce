@@ -120,6 +120,7 @@ describe('the older days of Amazon are read again', () => {
   it('🔴 says what is not done yet, what it does to the profit, and that nobody has to do anything', () => {
     const state = { doneFrom: '2026-10-30', goal: '2026-07-02', nightsLeft: 4, lastStop: null }
     expect(amazonAgainWords(state)).toBe('It does so by itself, 30 days each night. Days before 30 Oct are not done yet: some refunds and fees can be missing there, so the profit can be too high. You have nothing to do. 4 more nights.')
+    expect(amazonAgainWords(state, 'tax')).toContain('the VAT to pay can be too high. Download the files for the accountant when this is done.')
     expect(amazonAgainWords({ ...state, nightsLeft: 1, lastStop: 'TOO_OFTEN' })).toMatch(/One more night\. Last night Amazon said “too many calls”\. Nexus goes on tonight\.$/)
     expect(amazonAgainWords({ ...state, lastStop: 'NO_ANSWER' })).toMatch(/Nexus tries again tonight\.$/)
   })

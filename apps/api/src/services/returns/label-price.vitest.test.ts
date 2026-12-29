@@ -10,10 +10,23 @@ import { inside, noQueue, PERSON, returnsApp, returnsShop } from '../../test-sup
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_t, property) => Reflect.get(database.client, property) }) }))
 vi.mock('../../lib/queue.js', () => noQueue(() => vi.fn()))
-const carrier = vi.hoisted(() => ({ bought: [] as number[], price: 4.9, asked: 0, ways: null as null | object[] }))
+interface Standing { id: number; external_reference?: string; status: { id: number } }
+const carrier = vi.hoisted(() => ({ bought: [] as number[], price: 4.9, asked: 0, ways: null as null | object[], stand: [] as Standing[], looked: [] as string[], says: 'yes' as 'yes' | 'no' | 'lost' | 'slow' }))
 vi.mock('../sendcloud/index.js', async (original) => ({ ...(await original<object>()),
   resolveCredentials: async () => ({}), listShippingMethods: async () => { carrier.asked++; return carrier.ways ?? [{ id: 8, price: carrier.price + 3, carrier: 'dear' }, { id: 7, price: carrier.price, carrier: 'gls' }] },
-  createParcel: async (_creds: unknown, parcel: { shipment?: { id: number } }) => { carrier.bought.push(parcel.shipment?.id ?? 0); return { id: 100 + carrier.bought.length, tracking_number: `TEST${carrier.bought.length}`, label: { normal_printer: [`https://labels.example.test/${carrier.bought.length}.pdf`] } } },
+  findParcelsByReference: async (_creds: unknown, name: string) => { carrier.looked.push(name); return carrier.stand.filter((one) => one.external_reference === name) },
+  createParcel: async (_creds: unknown, parcel: { external_reference?: string; shipment?: { id: number } }) => {
+    const { SendcloudError } = await original<typeof import('../sendcloud/index.js')>()
+    if (carrier.says === 'no') throw new SendcloudError('No street.', 400, 'BAD_ADDRESS', null)
+    // The carrier takes a name once: a second parcel with it is refused.
+    if (carrier.stand.some((one) => one.external_reference === parcel.external_reference)) throw new SendcloudError('This reference is used.', 400, 'USED', null)
+    carrier.bought.push(parcel.shipment?.id ?? 0)
+    const k = carrier.bought.length, whole = { id: 100 + k, external_reference: parcel.external_reference, tracking_number: `TEST${k}`, status: { id: 1000 }, carrier: { code: 'gls' }, label: { normal_printer: [`https://labels.example.test/${k}.pdf`] } }
+    carrier.stand.push(whole)
+    if (carrier.says === 'lost') throw new TypeError('fetch failed')
+    return carrier.says === 'slow' ? { ...whole, label: null } : whole
+  },
+  voidParcel: async (_creds: unknown, id: number) => { const one = carrier.stand.find((p) => p.id === id); if (one) one.status = { id: 2000 }; return { ok: true, status: 'Cancelled' } },
 }))
 vi.mock('./desk/address.js', () => ({ returnAddressFor: async () => ({ name: 'Test shop', address: 'Test street 1', address2: null, city: 'Testville', postalCode: '00000', country: 'IT' }), addressList: async () => [] }))
 const { deliverStep } = await import('./desk/channel-steps.js')
@@ -35,7 +48,7 @@ beforeAll(async () => { database = await formulaDatabase(); shop = await returns
 afterAll(async () => { vi.unstubAllEnvs(); await desk?.app.close(); await database?.close() }, 60_000)
 beforeEach(async () => {
   vi.unstubAllEnvs(); vi.stubEnv('NEXUS_ENABLE_SENDCLOUD_REAL', 'true'); vi.stubEnv('NEXUS_ENABLE_RETURN_LABELS', '')
-  Object.assign(carrier, { bought: [], price: 4.9, asked: 0, ways: null })
+  Object.assign(carrier, { bought: [], price: 4.9, asked: 0, ways: null, stand: [], looked: [], says: 'yes' })
   await inside(() => shop.db.returnPolicy.deleteMany())
 })
 
@@ -74,6 +87,46 @@ describe('one label, one named price', () => {
     expect((await desk.get(`${D}/${id}/label-price`)).body.held).toContain('no way back')
     carrier.ways = [{ id: 1, price: 0, carrier: 'x' }, { id: 2, price: 5, carrier: 'y' }]
     expect((await desk.get(`${D}/${id}/label-price`)).body).toMatchObject({ held: null, cents: 500, carrier: 'y' })
+  })
+})
+
+describe('a label that was paid is never lost, and never bought twice', () => {
+  const press = (id: string, cents = 490) => desk.send('POST', `/fulfillment/returns/${id}/generate-label`, { cents })
+  const later = (id: string) => inside(() => shop.db.return.update({ where: { id }, data: { returnLabelGeneratedAt: new Date(Date.now() - 4 * 60_000) } }))
+  it('🔴 no answer to the purchase: the page says that nobody knows, nobody can press at once, and the next press takes over the one that stands', async () => {
+    const id = await asked({ status: 'AUTHORIZED' })
+    carrier.says = 'lost'
+    expect(await press(id)).toMatchObject({ status: 502, body: { code: 'LABEL_NOT_SURE', error: expect.stringContaining('Press again in 3 minutes') } })
+    carrier.says = 'yes'
+    expect(await press(id)).toMatchObject({ status: 409, body: { code: 'LABEL_IN_PROGRESS' } })
+    await later(id)
+    // It may be dearer by now: this one is paid already.
+    carrier.price = 9
+    expect(await press(id)).toMatchObject({ status: 200 })
+    expect([carrier.bought, await shop.row(id)]).toMatchObject([[7], { returnLabelUrl: 'https://labels.example.test/1.pdf', sendcloudParcelId: '101', returnLabelCarrier: 'GLS', labelCostCents: 490 }])
+  })
+  it('🔴 bought, but the file is not ready: its number is kept, and the next press gets the file', async () => {
+    const id = await asked({ status: 'AUTHORIZED' })
+    carrier.says = 'slow'
+    expect(await press(id)).toMatchObject({ status: 502, body: { code: 'LABEL_NOT_READY' } })
+    expect(await shop.row(id)).toMatchObject({ sendcloudParcelId: '101', returnLabelUrl: null, returnLabelGeneratedAt: null })
+    expect(await press(id)).toMatchObject({ status: 200 })
+    expect(carrier.bought).toEqual([7])
+  })
+  it('🔴 taken away and made new: a new name at the carrier, so it is a new label and not the cancelled one', async () => {
+    const id = await asked({ status: 'AUTHORIZED' })
+    expect((await press(id)).status).toBe(200)
+    const { removeReturnLabel } = await import('./return-label.service.js')
+    expect(await inside(() => removeReturnLabel(id, {}, who))).toMatchObject({ ok: true })
+    expect((await press(id)).status).toBe(200)
+    expect([carrier.looked, carrier.stand.map((one) => [one.external_reference, one.status.id])]).toEqual([[`return-${id}`, `return-${id}-2`], [[`return-${id}`, 2000], [`return-${id}-2`, 1000]]])
+  })
+  it('a clear no buys nothing and lets the next press try at once', async () => {
+    const id = await asked({ status: 'AUTHORIZED' })
+    carrier.says = 'no'
+    expect(await press(id)).toMatchObject({ status: 400, body: { code: 'BAD_ADDRESS' } })
+    carrier.says = 'yes'
+    expect((await press(id)).status).toBe(200)
   })
 })
 
