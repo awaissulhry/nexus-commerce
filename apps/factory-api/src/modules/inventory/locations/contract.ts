@@ -59,6 +59,12 @@ export const listLocationsContract = defineContract({
   response: { 200: output({ sites: z.array(siteLocations) }) },
 })
 
+/** The usual places a site lacks, made in one press. */
+export const startPlacesContract = defineContract({
+  body: input({ siteId: id() }),
+  response: { 200: output({ made: z.array(output({ id: id(), code: z.string(), name: z.string() })) }) },
+})
+
 export const createLocationContract = defineContract({
   body: input({
     siteId: id(),

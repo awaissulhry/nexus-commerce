@@ -169,4 +169,17 @@ describe('SCR-065 draws every design case in both languages with no key left', (
     expect(draw(LocationRecordView, recordScreen.cases.find((item) => item.id === 'archived')!.model.model)).not.toContain('<input')
     expect(draw(LocationsView, listScreen.cases.find((item) => item.id === 'read-only')!.model.model)).not.toContain('New location')
   })
+
+  it('a plant without a place says so and offers the usual ones in one press; who only looks is told, and no press is there', () => {
+    const { model } = listScreen.cases.find((item) => item.id === 'w2b-status')!.model as never as { model: { sites: { items: { id: string }[] }; site: object } }
+    const bare = (over: object = {}) => ({ ...model, site: { ...model.site, id: 'new', code: 'A9', name: 'A new plant', locations: [] }, ...over })
+    const html = draw(LocationsView, bare())
+    for (const text of ['No locations yet', 'Start with the usual places: Goods in, On hold, Store, Finished goods.', 'Make the usual places', 'New location']) expect(html, text).toContain(text)
+    expect(draw(LocationsView, bare(), 'it')).toContain('Comincia con i posti di sempre: Arrivo merci, In attesa, Magazzino, Prodotti finiti.')
+    const looks = draw(LocationsView, bare({ can: { ...(model as never as { can: object }).can, manage: false } }))
+    expect(looks).toContain('Nobody has added the places of this site yet.')
+    expect(looks).not.toContain('Make the usual places')
+    // No plant at all: it says where one is added, not that a role is missing.
+    expect(draw(LocationsView, { ...model, sites: { status: 'ready', items: [] }, site: null })).toContain('A plant is added under Admin')
+  })
 })

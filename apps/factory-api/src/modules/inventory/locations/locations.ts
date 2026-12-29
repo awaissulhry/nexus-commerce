@@ -14,7 +14,7 @@ import { protectiveGarments } from '../locations-depth/good-garments'
 import { blockViewOf } from '../locations-depth/places'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { mayAt, officeContextOf, postedBy, siteFor, stockContextOf, type SiteRow, assertWholeWarehouse, assertWholeAnywhere, placeOf, assertWholeWarehouseList } from '../ledger/access'
+import { mayAt, officeContextOf, postedBy, siteFor, stockContextOf, type SiteRow, assertWholeWarehouse, assertWholeAnywhere, placeOf, assertWholeWarehouseList, reachesWholeWarehouse } from '../ledger/access'
 import type { LocationView, SiteLocations } from './contract'
 
 /**
@@ -109,8 +109,16 @@ export async function listLocations(caller: CommandCaller, query: ListQuery): Pr
   }
   const { rows, sites } = await caller.withClient(async (client) => {
     const rows = await client.location.findMany({ where, select: LOCATION_SELECT, orderBy: [{ siteId: 'asc' }, { code: 'asc' }], take: 10_000 })
-    const sites = await client.site.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.siteId))] } }, select: { id: true, companyId: true, code: true, name: true } })
-    return { rows, sites }
+    // Every plant and warehouse the person reads, with or without a place: a new one is where the first place is made. And what else has places.
+    const own = [...new Set(rows.map((row) => row.siteId))]
+    const bare: Prisma.SiteWhereInput = {
+      AND: [
+        scopeWhere(actorOf(context), INVENTORY_LOCATIONS_VIEW, { company: 'companyId', site: 'id' }) as Prisma.SiteWhereInput,
+        { status: 'ACTIVE', kind: { in: ['PLANT', 'WAREHOUSE'] }, ...(query.siteId ? { id: query.siteId } : {}) },
+      ],
+    }
+    const sites = await client.site.findMany({ where: { OR: [{ id: { in: own } }, bare] }, select: { id: true, companyId: true, code: true, name: true } })
+    return { rows, sites: sites.filter((site) => own.includes(site.id) || reachesWholeWarehouse(actorOf(context), INVENTORY_LOCATIONS_VIEW, { companyId: site.companyId, siteId: site.id })) }
   })
   return {
     sites: sites
