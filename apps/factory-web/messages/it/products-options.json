@@ -188,8 +188,8 @@
     "minPicks": "Almeno",
     "minHint": "Quante opzioni un prodotto chiede almeno (0: nessuna è obbligatoria).",
     "maxPicks": "Al massimo",
-    "maxHint": "Vuoto: nessun massimo.",
-    "noMax": "Nessun massimo",
+    "maxHint": "Vuoto: senza limite.",
+    "noMax": "Senza limite",
     "description": "Descrizione",
     "descriptionHint": "A cosa serve il gruppo (facoltativa).",
     "problem": {

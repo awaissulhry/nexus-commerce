@@ -360,7 +360,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
       colId: 'lines',
       headerName: t('head.lines'),
       width: WIDTHS.lines,
-      minWidth: 96,
+      minWidth: WIDTHS.lines,
       cellRenderer: LinesCell,
       cellClass: 'fw-agr-cell fw-agr-cell-num',
       headerClass: 'fw-agr-head-num',
