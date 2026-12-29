@@ -1,11 +1,12 @@
 import { expect } from '@playwright/test'
+import { approveFirstPiece } from './_harness/first-piece'
 import { drained, quiet, scanUntil, signIn, tablet, tile, waiting, worker, type TABLETS, type WORKERS } from './_harness/floor'
 import { defineStage } from './_harness/stages'
 import { press } from './_harness/ui'
 import { words } from './_harness/words'
 
 export default defineStage({
-  proves: 'worker notice acknowledged; bundles (made with the network off, recorded when it is back); scans per operation at the table and at sewing, with the network off, then on; then the baskets wait for the final inspection',
+  proves: 'worker notice acknowledged; bundles (made with the network off, recorded when it is back); scans per operation at the table and at sewing: the first basket, its first piece approved by the inspector, then the others with the network off, then on; then the baskets wait for the final inspection',
   async run(flow) {
     const workOrder = flow.state.workOrder as { id: string; number: string }
 
@@ -38,12 +39,21 @@ export default defineStage({
     })
     flow.state.bundles = bundles
 
-    const stations: [keyof typeof TABLETS, keyof typeof WORKERS, string, boolean][] = [
-      ['CUT', 'cutter', 'Op 10', false],
-      ['SEW', 'sewer', 'Op 20', true],
+    // Once the first basket is sewn the factory asks for its first piece, and no other basket of the run is worked there before the inspector approved it.
+    const [first, ...rest] = [...bundles].reverse() as [string, ...string[]]
+    const stations: [keyof typeof TABLETS, keyof typeof WORKERS, string, boolean, readonly string[]][] = [
+      ['CUT', 'cutter', 'Op 10', false, bundles],
+      ['SEW', 'sewer', 'Op 20', false, [first]],
+      ['SEW', 'sewer', 'Op 20', true, rest],
     ]
-    for (const [key, who, op, offline] of stations) {
-      await flow.step(`${op} at ${key}: every bundle reported${offline ? ' with the network OFF (two ticks: saved here, then recorded once it is back ON)' : ''}`, async () => {
+    for (const [key, who, op, offline, codes] of stations) {
+      if (codes === rest)
+        await flow.step('the first basket is sewn: the inspector approves its first piece, and the run is free', async () => {
+          await flow.settle()
+          await approveFirstPiece(flow, { workOrder: workOrder.number, bundle: first })
+          await flow.settle()
+        })
+      await flow.step(`${op} at ${key}: ${codes === bundles ? 'every bundle' : codes === rest ? 'the other bundles' : 'the first bundle'} reported${offline ? ' with the network OFF (two ticks: saved here, then recorded once it is back ON)' : ''}`, async () => {
         const device = await tablet(flow, key)
         const { page, context } = device
         await signIn(flow, device, await worker(flow, who))
@@ -54,14 +64,14 @@ export default defineStage({
           // once the card's answer is in and the card is open: the screen names the code while it reads, and a read cut short
           // by the next scan is not kept.
           const card = (code: string) => page.getByText(code, { exact: true })
-          for (const code of bundles) {
+          for (const code of codes) {
             const answered = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/production/scans/card' && new URL(response.url()).searchParams.get('code') === code, { timeout: 60_000 })
             await scanUntil(page, code, card(code), { field: 'Scan the bundle ticket', orWedge: true })
             expect((await answered).ok(), `the card of ${code}`).toBe(true)
             await expect(finish).toBeVisible()
           }
           await context.setOffline(true)
-          for (const [before, code] of [...bundles].reverse().entries()) {
+          for (const [before, code] of codes.entries()) {
             if (!(await card(code).isVisible())) await scanUntil(page, code, card(code), { field: 'Scan the bundle ticket', orWedge: true })
             // A quick hand scans the next ticket while the one before is still being saved: that one is kept, and this card stays open.
             await expect.poll(() => waiting(page), { timeout: 15_000 }).toBe(before)
@@ -71,7 +81,7 @@ export default defineStage({
           }
           await expect(page.getByText('Saved on this tablet', { exact: true }).first()).toBeVisible()
           // The tablet's queue counts the last one a moment after its "Saved on this tablet" (end check: read until it settles).
-          await expect.poll(() => waiting(page), { timeout: 15_000 }).toBe(bundles.length)
+          await expect.poll(() => waiting(page), { timeout: 15_000 }).toBe(codes.length)
           // owr-s5-34: the floor's offline line as the app says it since owr-s5-16 (#2378; messages/en/floor-offline.json `line`, + the count).
           // FR-4 (fix round 2026-12-21, R3 #11): the line names the device by its own mode and kind — a station tablet (enrolled as a
           // TABLET) says "saved on this tablet", never "this phone" (lib/floor-offline floorDeviceOf). Read from the catalogue.
@@ -89,7 +99,7 @@ export default defineStage({
           await flow.shot(page, `scans-${key}-after-the-network`)
           return
         } else {
-          for (const code of bundles) {
+          for (const code of codes) {
             await scanUntil(page, code, finish, { field: 'Scan the bundle ticket' })
             await press(finish)
             await drained(page)
@@ -97,7 +107,7 @@ export default defineStage({
         }
         await drained(page)
         await expect(page.getByText('Sent and saved').first()).toBeVisible()
-        await flow.shot(page, `scans-${key}`)
+        await flow.shot(page, `scans-${key}${codes.length === 1 ? '-first' : ''}`)
       })
     }
 
