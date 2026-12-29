@@ -34,8 +34,13 @@ describe('a paid deposit whose invoice waits', () => {
     expect(waitSaid({ ...WAIT, problems: [{ code: 'SERIES', path: 'numbering', message: '' }] }, { prefix: '/w/PROVA', can }).cure?.href).toBe('/w/PROVA/finance/settings')
   })
   it('a closed month is no missing thing: a person makes it', () => {
-    const html = draw({ ...WAIT, byItself: false, daysLeft: -2, problems: [{ code: 'issueDate', path: 'issueDate', message: '' }] })
-    expect(html).toContain('The month is closed')
+    const closed = { ...WAIT, byItself: false, daysLeft: -2, problems: [{ code: 'SOFT_LOCKED', path: 'period/SOFT_LOCKED', message: '' }, { code: 'issueDate', path: 'issueDate', message: '' }] }
+    const html = draw(closed)
+    expect(html).toContain('The month was closed that day')
+    // The month is one thing, though the check says it twice.
+    expect(html).not.toContain('more thing')
+    expect(waitSaid(closed, { prefix: '', can }).more).toBe(0)
+    expect(waitSaid({ ...closed, problems: [...closed.problems, { code: 'SERIES', path: 'numbering', message: '' }] }, { prefix: '', can }).more).toBe(1)
     expect(html).toContain('Make the invoice')
     expect(html).toContain('Tell your adviser')
   })

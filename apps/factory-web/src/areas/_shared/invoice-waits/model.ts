@@ -24,7 +24,8 @@ export function waitSaid(wait: DepositWait, to: { readonly prefix: string; reado
   const cure = check ? fixLink(check.fix, { prefix: to.prefix, partyId: wait.party.id, companyId: wait.companyId, draft: null, can: to.can }) : null
   return {
     why: check ? { key: check.key, ...(check.params ? { params: check.params } : {}) } : null,
-    more: Math.max(0, wait.problems.length - 1),
+    // A closed month is said twice (that it is closed, and on which day): it is one thing.
+    more: monthClosed(wait) ? wait.problems.filter((problem) => !stoppedByMonth([problem])).length : Math.max(0, wait.problems.length - 1),
     cure,
     next: wait.byItself ? (cure ? 'byItself' : 'ask') : wait.mayMake ? 'press' : 'ask',
     late: wait.daysLeft < 0,

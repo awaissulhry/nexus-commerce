@@ -2,7 +2,7 @@
   "title": "L’acconto è pagato, {amount}, e la sua fattura aspetta",
   "titlePlain": "L’acconto è pagato, e la sua fattura aspetta",
   "notMade": "Nessuno ha ancora fatto la fattura di questi soldi.",
-  "closed": "Il mese è chiuso. In che giorno va questa fattura lo decide una persona.",
+  "closed": "Quel giorno il mese era chiuso, perciò da sola non parte più. Se la fai tu, prende il giorno di oggi.",
   "more_one": "E manca un’altra cosa. Si vede quando questa è a posto.",
   "more_other": "E mancano altre {count} cose. Si vedono quando questa è a posto.",
   "until_one": "La legge dà 12 giorni dal pagamento: entro il {day}, manca un giorno.",

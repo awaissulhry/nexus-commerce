@@ -6,7 +6,8 @@ import { Button } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { dayInstant, money, type FinanceAbilities } from '../../../finance/_shared/model'
-import type { VatSaid } from '../../vat-check/model'
+import { reasonHeld, type VatSaid } from '../../vat-check/model'
+import { MonthReason } from '../../vat-check/view/MonthReason'
 import type { DepositWait } from '../api'
 import { monthClosed, untilWords, waitSaid } from '../model'
 
@@ -17,10 +18,12 @@ export interface InvoiceWaitsModel {
   readonly busy: boolean
   /** What the last press brought, or why it did not go. */
   readonly said: VatSaid | null
+  /** The month of today is closed: why it goes there all the same; null: nobody asked. */
+  readonly reason?: string | null
 }
 
 /** A paid deposit whose invoice is not made: why, by which day it must go, and the one place that cures it. Fetches nothing. */
-export function InvoiceWaitsView({ model, onMake, children }: { readonly model: InvoiceWaitsModel; readonly onMake?: () => void; readonly children?: ReactNode }) {
+export function InvoiceWaitsView({ model, onMake, onReason, children }: { readonly model: InvoiceWaitsModel; readonly onMake?: () => void; readonly onReason?: (reason: string) => void; readonly children?: ReactNode }) {
   const t = useT('invoice-waits')
   const f = useT('finance')
   const d = useT('finance-desk')
@@ -35,6 +38,7 @@ export function InvoiceWaitsView({ model, onMake, children }: { readonly model: 
       <p>{words.why ? f(words.why.key, words.why.params) : t(monthClosed(wait) ? 'closed' : 'notMade')}</p>
       {words.more > 0 && <p>{t('more', { count: words.more })}</p>}
       <p>{t(until.key, until.params)}</p>
+      {words.next === 'press' && typeof model.reason === 'string' && <MonthReason value={model.reason} busy={model.busy} onChange={onReason} onEnter={onMake} />}
       <div className="fw-fin-inline">
         {words.cure && (
           <Button size="sm" variant="primary" asChild>
@@ -42,7 +46,7 @@ export function InvoiceWaitsView({ model, onMake, children }: { readonly model: 
           </Button>
         )}
         {words.next === 'press' && (
-          <Button size="sm" variant={words.cure ? undefined : 'primary'} disabled={model.busy} aria-busy={model.busy || undefined} onClick={onMake}>
+          <Button size="sm" variant={words.cure ? undefined : 'primary'} disabled={model.busy} heldReason={reasonHeld(model.reason ?? null) ? v('reason.need') : null} aria-busy={model.busy || undefined} onClick={onMake}>
             {t('make')}
           </Button>
         )}
