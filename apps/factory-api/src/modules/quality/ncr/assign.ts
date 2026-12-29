@@ -70,7 +70,7 @@ export async function assignNcrs(caller: CommandCaller, body: AssignBody, idempo
     body.ncrs.forEach((entry, index) => {
       const row = rows.get(entry.id)
       const lock = locked.get(entry.id)
-      if (!row || !lock || !may(context, QUALITY_NCR_VIEW, row)) return void problems.push({ path: `ncrs/${index}/NOT_FOUND`, ...inWords('NCR not found.', 'Non conformità non trovata.') })
+      if (!row || !lock || !may(context, QUALITY_NCR_VIEW, row)) return void problems.push({ path: `ncrs/${index}/NOT_FOUND`, ...inWords('NCR not found.', 'NC non trovata.') })
       const label = row.number
       if (!may(context, QUALITY_NCR_MANAGE, row)) return void problems.push({ path: `ncrs/${index}/NO_RIGHT`, ...inWords(`${label}: assigning an owner needs the right to follow up NCRs at its site.`, `${label}: per assegnare un responsabile serve il permesso di seguire le NC del suo stabilimento.`) })
       const frozen = frozenWords(lock.stage)
