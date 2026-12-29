@@ -39,6 +39,8 @@ import { MATERIAL_PREVIEW_FIELDS } from '../agent-fleet/approval-inbox.service.j
 import { actionOfTool, PLACES } from '../advertising/ads-strategy/claude.js'
 import { CLAUDE_TRUST_LEVELS, type AgentTool } from './tool-types.js'
 import { PERSON_LOCKS } from './person-locks.js'
+import { isBrake } from './approval-gate.service.js'
+import { givesOutsideWords, OUTSIDE_WORDS_ELSEWHERE, waitsAfterOutsideWords } from './outside-words.js'
 
 const MAX_LIST = 250
 const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)+$/
@@ -204,7 +206,40 @@ const ALWAYS_PERSON: readonly string[] = [
   'send-fba-shipment', // a send, its boxes or its cancel goes to Amazon
   'confirm-fba-placement', // the placement is final at Amazon, and the carrier is paid
   'ship-fba-shipment', // the own stock goes down for good
+  'message-buyers', // Round 36 — one text to many buyers, and no way back
+  'request-reviews', // many buyers are asked at once; a request cannot be taken back
 ]
+
+/**
+ * Round 36 — who gives Claude words that somebody outside wrote (AgentTool.givesOutsideWords, or outside-words.ts
+ * OUTSIDE_WORDS_ELSEWHERE for the tools of another team). Exact: a new read of chats, reviews or comments goes on it.
+ */
+const GIVES_OUTSIDE_WORDS: Readonly<Record<string, string>> = {
+  'buyer-chats': 'the last words of each chat', 'buyer-chat': 'a whole chat', 'buyer-chat-photo': 'a picture a buyer sent can hold words too',
+  'review-search': 'reviews', 'return-search': 'why the buyer sends it back',
+  ...OUTSIDE_WORDS_ELSEWHERE,
+}
+/**
+ * Round 36 — the changes of money and orders that wait for a person for 60 minutes after such words, each with why. Exact both
+ * ways: taking one off is the Owner's decision. NOT on it, on purpose: answers to a buyer (that is what the words are for);
+ * create-return, update-return (a record in Nexus: the money and the goods are issue-refund and dispose-return-items, which wait);
+ * update-order (a note, a tag); what ALWAYS_PERSON or PERSON_LOCKS holds already; and every ads tool.
+ */
+const AFTER_OUTSIDE_WORDS: Readonly<Record<string, string>> = {
+  'issue-refund': 'money goes to the buyer', 'cancel-order': 'the order ends and the money goes back', 'change-order-size': 'other goods leave than were bought',
+  'issue-fiscal-document': 'a credit note', 'dispose-return-items': 'goods are written off, or go up for sale', 'set-stock': 'units can be written off', 'reconcile-stock-count': 'units can be written off',
+  'set-price': 'a price', 'bulk-price-change': 'prices', 'set-master-prices': 'prices', 'schedule-price-change': 'a price, later', 'set-price-bounds': 'how low a price may go',
+  'set-listing-price': 'a price', 'bulk-listing-price-change': 'prices', 'revert-listing-change': 'an old price or stock number comes back', 'set-promotion': 'a discount', 'set-ebay-price-promotion': 'a discount',
+  'set-pricing-rule': 'prices, by a rule', 'save-price-rule': 'prices, by a rule', 'import-catalog': 'a file can hold prices', 'rollback-bulk-operation': 'old prices come back',
+  'update-customer': 'only the risk review: "check this buyer before you ship" would go away',
+  'update-buyer-chats': 'only a size answer that takes the warning away from a parcel',
+}
+/** Round 36 — the calls that run at once, also while Claude is paused (AgentTool.brakeFor): each only stops something that writes to buyers. */
+const BRAKES: Readonly<Record<string, { runs: Record<string, unknown>[]; waits: Record<string, unknown>[] }>> = {
+  'stop-automatic-messages': { runs: [{ action: 'pause' }, { action: 'off' }, { action: 'drafts-first' }], waits: [] },
+  'set-message-settings': { runs: [{ action: 'channel-off', channel: 'EBAY' }], waits: [{}, { action: 'channel-on', channel: 'EBAY' }, { action: 'settings' }, { action: 'channel-off', channel: 'EBAY', signature: 'x' }] },
+  'set-review-requests': { runs: [{ action: 'pause' }], waits: [{}, { action: 'go-on' }, { action: 'change-rule' }, { action: 'delete-rule' }] },
+}
 
 interface ContractLists {
   alwaysPerson: readonly string[]
@@ -446,6 +481,9 @@ describe('C1 — every registered tool keeps the contract', () => {
       'set-shopify-content': 'full',
       'publish-listing': 'partial',
       'send-customer-message': 'none',
+      'answer-buyer': 'none',
+      'message-buyers': 'none',
+      'save-answer-draft': 'full',
       'end-listing': 'partial',
       'relist-listing': 'partial',
       'delete-listing': 'none',
@@ -718,6 +756,24 @@ describe('C1 — every registered tool keeps the contract', () => {
         after: { kind: 'amazon-ads', ruleId: 'r1', name: 'Rule', description: null, trigger: 'KEYWORD_HIGH_ACOS', conditions: [{ field: 'adTarget.acos', op: 'gt', value: 0.5 }], actions: [{ type: 'bid_down', percent: 5 }], scope: { marketplace: 'IT' }, caps: { maxExecutionsPerDay: 5, maxWritesPerDay: 5, maxValueCentsEur: 100, maxDailyAdSpendCentsEur: null } },
       },
       // 07 O7 — the order desk's changes.
+      // Messages — a draft in the box: the older one comes back, or the box is empty again.
+      'save-answer-draft': { before: { chatId: 't1', draft: null }, after: { chatId: 't1', draft: { text: 'Buongiorno.', english: 'Good day.', language: 'it' } } },
+      // Messages (29 December 2026) — chats go back through put-back, a saved answer and the settings through their own tool.
+      'update-buyer-chats': { before: { chats: [{ chatId: 't1', state: 'TO_ANSWER', doneAt: null }] }, after: { chats: [{ chatId: 't1', state: 'DONE', doneAt: '2026-12-29T10:00:00.000Z' }] } },
+      'set-saved-answer': {
+        before: { answerId: 'a1', deleted: false, name: 'Old', topic: null, shortWord: null, channels: [], texts: { en: 'Old words' } },
+        after: { answerId: 'a1', deleted: false, name: 'New', topic: null, shortWord: null, channels: [], texts: { en: 'New words', it: 'Parole' } },
+      },
+      // Review requests — a rule goes back whole through change-rule.
+      'set-review-requests': {
+        before: { what: 'rule', ruleId: 'r1', rule: { name: 'Shop', on: false, channel: 'SHOPIFY', productTypes: [], firstTryDay: 14, countsFrom: 'delivery', windowFrom: 7, windowTo: 25, leaveOut: ['refunded'], note: null, text: { it: null, en: null } } },
+        after: { what: 'rule', ruleId: 'r1', rule: { name: 'Shop', on: true, channel: 'SHOPIFY', productTypes: [], firstTryDay: 10, countsFrom: 'delivery', windowFrom: 7, windowTo: 25, leaveOut: ['refunded'], note: null, text: { it: null, en: null } } },
+      },
+      // An automatic message goes back through its own tool, the start through the brake, and one message that was stopped is switched on again.
+      'set-automatic-message': { before: { messageId: 'r1', settings: { on: true, perDay: 20 }, texts: [] }, after: { messageId: 'r1', settings: { on: true, perDay: 5 }, texts: [], places: [] } },
+      'run-automatic-messages': { before: { mode: 'off', perDay: 10 }, after: { mode: 'drafts first', perDay: 10 } },
+      'stop-automatic-messages': { before: { mode: 'drafts first', perDay: 10, message: 'r1', on: true }, after: { mode: 'drafts first', perDay: 10, message: 'r1', on: false } },
+      'set-message-settings': { before: { kind: 'settings', goals: { EBAY: null }, whoAnswers: {} }, after: { kind: 'settings', goals: { EBAY: 12 }, whoAnswers: {} } },
       'update-order': { before: { orderId: 'o1', tags: ['a'] }, after: { orderId: 'o1', noteId: 'n1', tags: ['a', 'b'] } },
       'update-customer': { before: { customerId: 'c1', tags: [], manualReview: 'NONE' }, after: { customerId: 'c1', tags: ['x'], manualReview: 'APPROVED' } },
       'triage-reviews': {
@@ -1421,6 +1477,30 @@ describe('C1 — every registered tool keeps the contract', () => {
 
   it('Owner 2A — the tools that always wait for a person, the no-approval switch on or off, are exactly ALWAYS_PERSON', () => {
     expect(listTools().filter((tool) => tool.alwaysPerson).map((tool) => tool.name).sort()).toEqual([...ALWAYS_PERSON].sort())
+  })
+
+  it('Round 36 — who gives words from outside, and what waits after them, are exactly the two lists; nobody is on both', () => {
+    expect(listTools().filter(givesOutsideWords).map((tool) => tool.name).sort()).toEqual(Object.keys(GIVES_OUTSIDE_WORDS).sort())
+    expect(listTools().filter((tool) => tool.afterOutsideWords).map((tool) => tool.name).sort()).toEqual(Object.keys(AFTER_OUTSIDE_WORDS).sort())
+    for (const tool of listTools()) if (tool.afterOutsideWords) expect(tool.readOnly || givesOutsideWords(tool), tool.name).toBe(false)
+    // An answer to a buyer goes on: the flag must never make that harder.
+    for (const name of ['answer-buyer', 'save-answer-draft', 'send-customer-message', 'reply-to-review']) expect(AFTER_OUTSIDE_WORDS, name).not.toHaveProperty(name)
+  })
+
+  it('Round 36 — a brake: exactly BRAKES; such a call reaches nobody outside, waits for nobody, and nothing that goes on again is one', () => {
+    expect(listTools().filter((tool) => tool.brakeFor).map((tool) => tool.name).sort()).toEqual(Object.keys(BRAKES).sort())
+    for (const [name, { runs, waits }] of Object.entries(BRAKES)) {
+      const tool = listTools().find((one) => one.name === name)!
+      expect(tool.execute, name).toBeTypeOf('function')
+      expect(tool.control ?? tool.journal ?? false, name).toBe(false)
+      for (const args of runs) {
+        expect(isBrake(tool, args), `${name} ${JSON.stringify(args)}`).toBe(true)
+        expect((tool.consequencesFor?.(args)?.openWorld ?? tool.openWorld), `${name} ${JSON.stringify(args)} reaches nobody`).toBe(false)
+        expect(tool.alwaysPerson ?? tool.alwaysPersonFor?.(args) ?? false, `${name} ${JSON.stringify(args)} has no person lock`).toBe(false)
+        expect(waitsAfterOutsideWords(tool, args), name).toBe(false)
+      }
+      for (const args of waits) expect(isBrake(tool, args), `${name} ${JSON.stringify(args)}`).toBe(false)
+    }
   })
 
   it('plan mcp-tools PR 5 — the tools that lock single actions are exactly PERSON_LOCKS', () => {

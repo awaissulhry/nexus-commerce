@@ -625,7 +625,7 @@ function stopTool(direction: 'stop' | 'resume'): AgentTool {
     category: 'automation',
     description: stop
       ? 'Stop an area at once: Amazon ads automation (the account halt), eBay ads automation (its dial halt), the agent fleet, the ' +
-        'review request mailer (pause), the automatic messages to buyers (pause), or every switched-on rule of one domain (area rules, with domain). Waits for a person to ' +
+        'review request mailer (pause), the automatic messages to buyers (pause; stop-automatic-messages does it at once, without an approval), or every switched-on rule of one domain (area rules, with domain). Waits for a person to ' +
         'approve it in Nexus — a business may let Claude run it by itself, since it only stops. Resumed only by resume-automation: ' +
         'a person approves every resume in Nexus.'
       : 'Resume an area stopped by stop-automation or the breaker: Amazon ads, eBay ads, the agent fleet, the review mailer, the automatic messages to buyers, or ' +
@@ -1074,6 +1074,8 @@ const savePriceRule: AgentTool = {
   riskTier: 'high',
   alwaysAsk: true,
   readOnly: false,
+  // Round 36 — prices, by a rule: after Claude read words of a buyer, a person decides (outside-words.ts).
+  afterOutsideWords: 'person',
   requiresApprovalDefault: true,
   // Once switched on, a rule writes suggestions in Pricing › Auto-pricing; a person's "Use this price" sends one.
   openWorld: true,

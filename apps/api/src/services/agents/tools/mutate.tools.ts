@@ -22,12 +22,14 @@ import {
   MESSAGE_LANGUAGES,
   MESSAGE_TEMPLATE_IDS,
   MESSAGE_TEMPLATES,
+  openQuestionOf,
   prepareBuyerMessage,
   publicPlan,
   sendBuyerMessage,
   type MessageRequest,
 } from '../../comms/buyer-message.service.js'
 import { readAsks } from './ask-first.js'
+import { leakIn } from './leak-check.js'
 import { staleRefusal } from './stale-preview.js'
 import { z } from 'zod'
 import { FEATURES as F } from '@nexus/shared/permissions'
@@ -98,6 +100,8 @@ const setPrice: AgentTool = {
   category: 'pricing',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — a price: after Claude read words of a buyer, a person decides (outside-words.ts).
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   // C1 — the previous master price is recorded (AgentChange) and undo sets it again, through the same gate.
@@ -193,6 +197,23 @@ async function askedOf({ order }: { order: { id: string; channelOrderId: string 
   return asks.fields()
 }
 
+/** What would be sent, with our words checked for what belongs to somebody else (leak-check.ts), and a question of the buyer that nobody answered yet. */
+async function readyMessage(args: MessageRequest) {
+  const prepared = await prepareBuyerMessage(args)
+  if (prepared.ok === false) return { error: prepared.error }
+  const { plan } = prepared
+  const leak = await leakIn([args.message], { orderId: plan.order.id })
+  if (leak) return { error: leak }
+  const openChat = await openQuestionOf(plan.order.id)
+  return {
+    plan,
+    preview: {
+      action: 'send-customer-message', ...publicPlan(plan), ...(await askedOf(plan)), openChat,
+      ...(openChat ? { warning: `The buyer of this order wrote and waits for an answer since ${openChat.since}. To answer them use answer-buyer (chatId ${openChat.chatId}, read it with buyer-chat first). This request sends a new message beside their question.` } : {}),
+    },
+  }
+}
+
 const sendCustomerMessage: AgentTool = {
   name: 'send-customer-message',
   title: 'Email a customer',
@@ -219,32 +240,40 @@ const sendCustomerMessage: AgentTool = {
     + 'message kind for: address-check in Europe; no links, and nothing for a review, on either). An opted-out buyer is refused an e-mail. The '
     + 'preview shows the message, its copy checks and whether the route is live or a dry run. Requires approval; a sent '
     + 'message cannot be recalled. askFirst in the preview: what the buyer still wants (another size, a cancel). An answer alone does not change the '
-    + 'order: do that first, or tell the person.',
+    + 'order: do that first, or tell the person. openChat in the preview: the buyer wrote and nobody answered yet; then use answer-buyer in that chat. For many '
+    + 'orders use message-buyers.',
   // 07 O11 — the one buyer-message door (services/comms/buyer-message.service.ts).
   async handler(args) {
-    const prepared = await prepareBuyerMessage(args as unknown as MessageRequest)
-    if (prepared.ok === false) return { ok: false, error: prepared.error }
-    return { ok: true, preview: { action: 'send-customer-message', ...publicPlan(prepared.plan), ...(await askedOf(prepared.plan)), note: `${prepared.plan.route === 'EMAIL' ? 'Sends one e-mail to the buyer' : `Sends one message to the buyer in ${prepared.plan.route === 'AMAZON' ? 'Amazon' : 'eBay'}’s own messages`} as this business; it cannot be recalled.` } }
+    const ready = await readyMessage(args as unknown as MessageRequest)
+    if ('error' in ready) return { ok: false, error: ready.error }
+    const { route } = ready.plan
+    return { ok: true, preview: { ...ready.preview, note: `${route === 'EMAIL' ? 'Sends one e-mail to the buyer' : `Sends one message to the buyer in ${route === 'AMAZON' ? 'Amazon' : 'eBay'}’s own messages`} as this business; it cannot be recalled.` } }
   },
   async execute(args, ctx) {
-    const prepared = await prepareBuyerMessage(args as unknown as MessageRequest)
-    if (prepared.ok === false) return { ok: false, error: prepared.error }
-    const fresh = { action: 'send-customer-message', ...publicPlan(prepared.plan), ...(await askedOf(prepared.plan)) }
-    const stale = staleRefusal(ctx.approvedPreview, fresh, ['to', 'route', 'mode', 'sendsAs', 'subject', 'body'], 'the message')
+    const ready = await readyMessage(args as unknown as MessageRequest)
+    if ('error' in ready) return { ok: false, error: ready.error }
+    // A request of before this release says nothing about an open question: then there was none that anybody read.
+    const approved = ctx.approvedPreview && typeof ctx.approvedPreview === 'object' ? { openChat: null, ...ctx.approvedPreview } : ctx.approvedPreview
+    const stale = staleRefusal(approved, ready.preview, ['to', 'route', 'mode', 'sendsAs', 'subject', 'body', 'openChat'], 'the message')
     if (stale) return { ok: false, error: stale }
-    const sent = await sendBuyerMessage(prepared.plan, { sentByUserId: ctx.userId ?? null, via: ctx.via, approvalId: ctx.approvalId ?? null })
+    const { plan } = ready
+    const sent = await sendBuyerMessage(plan, { sentByUserId: ctx.userId ?? null, via: ctx.via, approvalId: ctx.approvalId ?? null })
+    if (sent.outcome === 'NOT_AGAIN') return { ok: false, error: `${sent.error} Nothing was sent.` }
     // UNKNOWN: the call left and no answer came. Saying "failed" would invite a second message to the buyer.
-    if (sent.outcome === 'UNKNOWN') return { ok: false, error: `Nexus is not sure whether the message went out (${sent.error ?? 'no answer'}). Do not send it again: a person looks at the chat in Messages first.` }
+    // It counts as a run (`change`), so the request does not wait for a second yes.
+    const change = { before: null, after: { orderId: plan.order.id, messageId: sent.messageId, outcome: sent.outcome } }
+    if (sent.outcome === 'UNKNOWN') return { ok: false, change, error: `Nexus is not sure whether the message went out (${sent.error ?? 'no answer'}). Do not send it again: a person looks at the chat in Messages first.` }
     if (sent.outcome === 'FAILED' || sent.outcome === 'SUPPRESSED') return { ok: false, error: sent.error ?? sent.outcome }
     return {
       ok: true,
       data: {
         messageId: sent.messageId,
-        to: prepared.plan.to,
+        to: plan.to,
         delivered: sent.outcome === 'SENT',
         dryRun: sent.outcome === 'DRY_RUN',
         providerRef: sent.providerRef,
       },
+      change,
     }
   },
 }

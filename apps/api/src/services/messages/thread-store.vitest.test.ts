@@ -14,7 +14,9 @@ vi.mock('../../db.js', async () => {
   return { default: new Proxy({}, { get: (_target, property) => Reflect.get((wrapped ??= contextualDatabase(database.client as never)), property) }) }
 })
 vi.mock('../message-events.service.js', () => ({ publishMessageEvent: vi.fn(), threadChanged: vi.fn() }))
+vi.mock('../agents/buyer-text.js', async (original) => { const real = await original<typeof import('../agents/buyer-text.js')>(); return { ...real, forgetWordsOf: vi.fn(real.forgetWordsOf) } })
 
+import { forgetWordsOf } from '../agents/buyer-text.js'
 import { threadFacts, type FactMessage } from './thread-facts.js'
 import { buyerKeyOf, firstWords, marketOf, purgeTimeOf, shownName, threadKeys, topicOf } from './thread-rules.js'
 import { loadPanelOrder, orderPanel } from './order-panel.js'
@@ -175,9 +177,9 @@ describe('this buyer', () => {
     const mine = { customerId: 'two-ways', fulfillmentMethod: null, customerEmail: 'two-ways@example.test' }
     const shop = await order({ ...mine, channel: 'SHOPIFY', channelOrderId: 'w-1' })
     const ebay = await order({ ...mine, channel: 'EBAY', channelOrderId: 'w-2', ebayMetadata: { buyer: { username: 'two_ways' } } })
-    const amazon = await order({ ...mine, channel: 'AMAZON', channelOrderId: '405-0000000-0000031' })
+    const amazon = await order({ ...mine, channel: 'AMAZON', channelOrderId: '405-0000000-0000091' })
     const chat = async (channel: string, orderNumber: string, body: string) => (await incoming({ channel, route: channel === 'EBAY' ? 'EBAY' : channel === 'AMAZON' ? 'AMAZON_MAIL' : 'EMAIL', threadKey: `mail:two:${orderNumber}`, orderNumber, body, replyTo: channel === 'EBAY' ? 'two_ways' : `${channel}@example.test` })).threadId
-    const ids = { shop: await chat('SHOPIFY', 'w-1', 'Quando parte?'), ebay: await chat('EBAY', 'w-2', 'Sono sempre io.'), amazon: await chat('AMAZON', '405-0000000-0000031', 'Buongiorno.') }
+    const ids = { shop: await chat('SHOPIFY', 'w-1', 'Quando parte?'), ebay: await chat('EBAY', 'w-2', 'Sono sempre io.'), amazon: await chat('AMAZON', '405-0000000-0000091', 'Buongiorno.') }
     const chats = async (id: string, orderId: string) => inside(async () => (await orderPanel(await thread(id), await loadPanelOrder(orderId))).buyer.earlier.filter((e) => e.kind === 'CHAT').map((e) => [e.id, e.words]))
     expect(await chats(ids.shop, shop)).toEqual([[ids.ebay, 'eBay: Sono sempre io.']])
     expect(await chats(ids.ebay, ebay)).toEqual([[ids.shop, expect.stringContaining('Quando parte?')]])
@@ -256,6 +258,22 @@ describe('how long the person stays', () => {
     expect((await inside(() => purgeDue(new Date(first.getTime() + 30 * DAY + 1)))).purged).toBeGreaterThanOrEqual(1)
     expect(await thread(threadId)).toMatchObject({ buyerName: null, replyTo: null, purgeAt: null })
     expect((await inside(() => purgeDue(new Date(first.getTime() + 31 * DAY)))).purged).toBe(0)
+  })
+
+  it('our words in the requests of Claude: a search that fails once is made again; when it fails twice the chat is cleaned all the same', async () => {
+    const old = async (number: string) => {
+      await order({ channelOrderId: number, status: 'DELIVERED', deliveredAt: new Date(Date.now() - 31 * DAY) })
+      return (await incoming({ threadKey: threadKeys.mail('src', MASKED, number), orderNumber: number, replyTo: MASKED, at: new Date(Date.now() - 20 * DAY), body: 'Grazie, Marta Prova' })).threadId
+    }
+    const search = vi.mocked(forgetWordsOf)
+    for (const [number, failures] of [['405-0000000-0007771', 1], ['405-0000000-0007772', 2]] as const) {
+      const threadId = await old(number)
+      search.mockClear()
+      for (let i = 0; i < failures; i++) search.mockRejectedValueOnce(new Error('the database did not answer'))
+      await inside(() => purgeDue())
+      expect(search.mock.calls.map(([ids]) => ids.includes(threadId))).toEqual([true, true])
+      expect(await thread(threadId)).toMatchObject({ buyerName: null, purgedAt: expect.any(Date) })
+    }
   })
 
   it('🔴 the buyer writes 40 days after the delivery: the next night takes the name, the mail can still be answered', async () => {

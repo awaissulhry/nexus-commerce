@@ -105,6 +105,8 @@ const returnSearch: AgentTool = {
   category: 'fulfillment',
   riskTier: 'low',
   readOnly: true,
+  // Round 36 — why the buyer sends it back (outside-words.ts).
+  givesOutsideWords: true,
   description:
     'Find the returns of this business, newest first: by status, channel, marketplace, refund status, FBA, dates or a '
     + 'search text (RMA, channel return id, order number, SKU). Each return gives its lines, its refunds, its label and '
@@ -181,6 +183,7 @@ const customerLookup: AgentTool = {
   name: 'customer-lookup',
   title: 'Look up customers',
   input: customerLookupInput,
+  personalArgs: ['search'],
   requires: [F.customersView],
   category: 'orders',
   riskTier: 'low',
@@ -284,9 +287,11 @@ const reviewSearch: AgentTool = {
   category: 'comms',
   riskTier: 'low',
   readOnly: true,
+  // Round 36 — what buyers wrote in their reviews (outside-words.ts).
+  givesOutsideWords: true,
   description:
     'Find the reviews this business received, newest first: by channel, marketplace, product or SKU, rating, triage '
-    + 'status, unanswered, dates or words. Each gives its rating, title and text (cut to 600 characters), the '
+    + 'status, unanswered, dates or words. Each gives its rating, title and text (buyerWrote, cut to 600 characters), the '
     + "reviewer's first name only, the sentiment Nexus read, and its replies' status. Also the count and the average "
     + 'rating of all that match. Paged: follow nextCursor.',
   handler: (args) =>
@@ -329,10 +334,10 @@ const reviewSearch: AgentTool = {
           averageRating: summary._avg.rating == null ? null : Math.round(summary._avg.rating * 100) / 100,
           count: page.items.length,
           nextCursor: page.nextCursor,
-          reviews: page.items.map(({ authorName, body, postedAt, responses, ...r }) => ({
+          reviews: page.items.map(({ authorName, title, body, postedAt, responses, ...r }) => ({
             ...r,
             reviewer: firstNameOf(authorName),
-            body: body.length > REVIEW_BODY_CHARS ? `${body.slice(0, REVIEW_BODY_CHARS)}…` : body,
+            buyerWrote: { title, text: body.length > REVIEW_BODY_CHARS ? `${body.slice(0, REVIEW_BODY_CHARS)}…` : body },
             postedAt: iso(postedAt),
             replies: responses.map((reply) => ({ status: reply.status, sentAt: iso(reply.sentAt) })),
           })),

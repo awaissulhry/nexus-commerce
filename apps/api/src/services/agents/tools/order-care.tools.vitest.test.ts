@@ -212,7 +212,8 @@ describe('review-search', () => {
     expect((await read('review-search', { maxRating: 2, unanswered: true })).reviews.map((r: { id: string }) => r.id)).toEqual([ids.ONE])
     expect((await read('review-search', { search: 'zipper' })).total).toBe(2)
     const long = (await read('review-search', { maxRating: 1 })).reviews[0]
-    expect(long.body).toHaveLength(601)
+    expect(long.buyerWrote.text).toHaveLength(601)
+    expect(long.body).toBeUndefined()
     expect(JSON.stringify(all)).not.toContain('Bianchi')
   })
 

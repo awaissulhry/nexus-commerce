@@ -28,7 +28,8 @@ const h = vi.hoisted(() => ({
 
 vi.mock('../db.js', () => {
   // 07 O11 — send-customer-message writes one BuyerMessage row per send and its event (the outbox).
-  const buyerMessage = { create: vi.fn(async () => ({ id: 'test-message-1' })), update: vi.fn(async () => ({})) }
+  // Nothing was said in its chat before, and nobody waits for an answer there.
+  const buyerMessage = { create: vi.fn(async () => ({ id: 'test-message-1' })), update: vi.fn(async () => ({})), findMany: vi.fn(async () => []), count: vi.fn(async () => 0) }
   const eventOutbox = { create: vi.fn(async () => ({})), createMany: vi.fn(async () => ({})) }
   return {
     default: {
@@ -44,13 +45,14 @@ vi.mock('../db.js', () => {
         findFirst: vi.fn(async () => h.order),
       },
       buyerMessage,
+      buyerThread: { findFirst: vi.fn(async () => null) },
       eventOutbox,
-      $transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work({ buyerMessage, eventOutbox })),
+      $transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work({ buyerMessage, eventOutbox, $queryRaw: vi.fn(async () => []) })),
     },
   }
 })
 // The chat the message stands in and how a send ends (services/messages) have their own tests on a real database.
-vi.mock('./messages/thread-store.js', () => ({ ensureThreadForOrder: vi.fn(async () => 'test-thread-1'), recount: vi.fn(async () => undefined) }))
+vi.mock('./messages/thread-store.js', async (original) => ({ ...(await original<object>()), ensureThreadForOrder: vi.fn(async () => 'test-thread-1'), recount: vi.fn(async () => undefined) }))
 vi.mock('./messages/send-outcome.js', () => ({ finishSend: vi.fn(async () => true) }))
 // Nor has this order a reason why a person must look at it first (agents/tools/ask-first.vitest.test.ts).
 vi.mock('./fulfillment/ask-first.js', () => ({ asksOf: vi.fn(async () => new Map()) }))

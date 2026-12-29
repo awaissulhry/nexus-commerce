@@ -339,6 +339,8 @@ const bulkListingPriceChange: AgentTool = {
   category: 'pricing',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — prices: after Claude read words of a buyer, a person decides (outside-words.ts).
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   reversibility: 'full',
@@ -523,6 +525,8 @@ const setPriceBounds: AgentTool = {
   category: 'pricing',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — how low a price may go: after Claude read words of a buyer, a person decides (outside-words.ts).
+  afterOutsideWords: 'person',
   requiresApprovalDefault: true,
   openWorld: false,
   reversibility: 'full',

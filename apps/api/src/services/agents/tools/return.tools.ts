@@ -415,6 +415,8 @@ const disposeTool: AgentTool = {
   category: 'fulfillment',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — goods are written off, or go up for sale again: after Claude read words of a buyer, a person decides (outside-words.ts).
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   reversibility: 'none',
@@ -518,6 +520,8 @@ const issueRefundTool: AgentTool = {
   category: 'fulfillment',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — money goes to the buyer: after Claude read words of a buyer, a person decides (outside-words.ts).
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   reversibility: 'none',

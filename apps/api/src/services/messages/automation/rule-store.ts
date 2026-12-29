@@ -33,6 +33,11 @@ export const settingsOf = (rule: Omit<StoredRule, 'texts'>): RuleSettings => ({
   waitHours: rule.waitHours, onSilence: rule.onSilence as RuleSettings['onSilence'], skipWhen: rule.skipWhen, sendFrom: rule.sendFrom, sendTo: rule.sendTo, dailyCap: rule.dailyCap,
 })
 export interface EngineRule extends RuleFacts { name: string; isOn: boolean; mode: string; dailyCap: number; onSilence: string; version: number; /** An owner said yes to this message going by itself; null = drafts. */ sendYesAt: Date | null }
+/** The settings of a message that was read, without its texts, its version and the owner's yes. */
+export function settingsIn(rule: EngineRule): RuleSettings {
+  const { id: _id, version: _version, sendYesAt: _yes, texts: _texts, ...settings } = rule
+  return settings as unknown as RuleSettings
+}
 const textRows = (texts: readonly { level: string; targetId: string; texts: unknown; never: boolean }[]) => texts.map((t) => ({ level: t.level, targetId: t.targetId, texts: (t.texts ?? {}) as SavedTexts, never: t.never }))
 export const engineRule = (rule: StoredRule): EngineRule => ({ ...settingsOf(rule), id: rule.id, version: rule.version, sendYesAt: rule.sendYesAt, texts: textRows(rule.texts) })
 /** The rule behind an id, also one that stands only in defaults.ts. */
@@ -82,6 +87,14 @@ const problemOf = (rule: RuleSettings): string | null =>
     : rule.isOn && !rule.channels.length ? 'Tick at least one channel first.'
       : rule.isOn && !rule.scope.all && !rule.scope.types.length && !rule.scope.familyIds.length && !rule.scope.lineIds.length && !rule.scope.productIds.length && !rule.twoSizes ? 'Choose the products first.' : null
 
+/** What a save would make of this message; nothing is written. Refuses what the save would refuse. */
+export function plannedRule(rule: EngineRule, input: Record<string, unknown>): RuleSettings {
+  const after = { ...settingsIn(rule), ...readRuleInput(rule.kind, input), kind: rule.kind }
+  const problem = problemOf(after)
+  if (problem) refuse('CHECK', problem)
+  return after
+}
+
 const data = (rule: RuleSettings) => ({ ...rule, scope: rule.scope as unknown as Prisma.InputJsonValue })
 async function nameIsFree(tx: Tx, name: string, id: string | null): Promise<void> {
   const other = await tx.messageRule.findFirst({ where: { name, ...(id ? { id: { not: id } } : {}) }, select: { id: true, deletedAt: true } })
@@ -90,6 +103,8 @@ async function nameIsFree(tx: Tx, name: string, id: string | null): Promise<void
   // The name of a deleted rule is free again; the row stays for the log.
   await tx.messageRule.update({ where: { id: other.id }, data: { name: `${name} (deleted ${other.id.slice(-6)})` } })
 }
+/** Has another message this name? (The save asks once more, in its transaction.) */
+export const nameTaken = async (name: string, id: string | null): Promise<boolean> => (await prisma.messageRule.count({ where: { name, deletedAt: null, ...(id ? { id: { not: id } } : {}) } })) > 0
 const history = (tx: Tx, actor: string, entityId: string, action: string, before: unknown, after: unknown) => tx.auditLog.create({ data: { userId: actor, entityType: 'MessageRule', entityId, action, before: before as never, after: after as never } })
 
 /** Writes a rule that stands only in defaults.ts, or a new one, with the general texts of its kind. */
@@ -105,44 +120,55 @@ async function create(tx: Tx, rule: RuleSettings, actor: string): Promise<string
 }
 
 export async function createRule(input: Record<string, unknown>, actor: string): Promise<string> {
-  const kind = RULE_KINDS.find((k) => k === input.kind) ?? refuse('BAD_INPUT', 'Choose what the message is about.')
-  const rule = { ...DEFAULT_RULES[kind], ...readRuleInput(kind, input), kind }
-  return prisma.$transaction((tx) => create(tx, rule, actor))
+  return prisma.$transaction((tx) => createRuleIn(tx, input, actor))
 }
 
-/** Changes a rule; `version` is the one the page read. The first change of a default rule writes it. Answers its id. */
-export async function saveRule(id: string, input: Record<string, unknown>, actor: string): Promise<string> {
+/** A new message in the transaction of the caller. */
+export function createRuleIn(tx: Tx, input: Record<string, unknown>, actor: string): Promise<string> {
+  const kind = RULE_KINDS.find((k) => k === input.kind) ?? refuse('BAD_INPUT', 'Choose what the message is about.')
+  return create(tx, { ...DEFAULT_RULES[kind], ...readRuleInput(kind, input), kind }, actor)
+}
+/** The save in the transaction of the caller. `off` = it was switched off by this save: the caller stops its runs afterwards (`stopOff`). */
+export async function saveRuleIn(tx: Tx, id: string, input: Record<string, unknown>, actor: string): Promise<{ id: string; off: boolean }> {
   const kind = kindOfNew(id)
   if (kind) {
     // Two people change the same default at once: the second finds the stored one, and its version is an old one.
-    if (await prisma.messageRule.findFirst({ where: { kind, deletedAt: null }, select: { id: true } })) refuse('VERSION')
-    return prisma.$transaction((tx) => create(tx, { ...DEFAULT_RULES[kind], ...readRuleInput(kind, input), kind }, actor))
+    if (await tx.messageRule.findFirst({ where: { kind, deletedAt: null }, select: { id: true } })) refuse('VERSION')
+    return { id: await create(tx, { ...DEFAULT_RULES[kind], ...readRuleInput(kind, input), kind }, actor), off: false }
   }
-  const off = await prisma.$transaction(async (tx) => {
-    const row = await tx.messageRule.findFirst({ where: { id, deletedAt: null } })
-    if (!row) return refuse('NOT_FOUND', 'This message is not here any more.')
-    if (row.version !== input.version) refuse('VERSION')
-    const before = settingsOf(row)
-    const after = { ...before, ...readRuleInput(before.kind, input) }
-    const problem = problemOf(after)
-    if (problem) refuse('CHECK', problem)
-    if (after.name !== before.name) await nameIsFree(tx, after.name, id)
-    // What an owner said yes to is not what stands there any more: it makes drafts until the next yes.
-    const same = JSON.stringify({ ...before, name: '' }) === JSON.stringify({ ...after, name: '' })
-    const { count } = await tx.messageRule.updateMany({ where: { id, version: row.version }, data: { ...data(after), ...(same ? {} : { sendYesAt: null }), version: row.version + 1, updatedBy: actor } as never })
-    if (count === 0) refuse('VERSION')
-    await history(tx, actor, id, 'message-rule.save', before, after)
-    return before.isOn && !after.isOn
-  })
-  if (off) await stopRuns({ ruleId: id }, { reason: 'RULE_OFF', words: 'This message was switched off. It ships as ordered.', actor })
-  return id
+  const row = await tx.messageRule.findFirst({ where: { id, deletedAt: null } })
+  if (!row) return refuse('NOT_FOUND', 'This message is not here any more.')
+  if (row.version !== input.version) refuse('VERSION')
+  const before = settingsOf(row)
+  const after = { ...before, ...readRuleInput(before.kind, input) }
+  const problem = problemOf(after)
+  if (problem) refuse('CHECK', problem)
+  if (after.name !== before.name) await nameIsFree(tx, after.name, id)
+  // What an owner said yes to is not what stands there any more: it makes drafts until the next yes.
+  const same = JSON.stringify({ ...before, name: '' }) === JSON.stringify({ ...after, name: '' })
+  const { count } = await tx.messageRule.updateMany({ where: { id, version: row.version }, data: { ...data(after), ...(same ? {} : { sendYesAt: null }), version: row.version + 1, updatedBy: actor } as never })
+  if (count === 0) refuse('VERSION')
+  await history(tx, actor, id, 'message-rule.save', before, after)
+  return { id, off: before.isOn && !after.isOn }
+}
+/** What a message that was switched off leaves behind: planned ones stop, untouched drafts go. */
+export const stopOff = (id: string, actor: string): Promise<number> => stopRuns({ ruleId: id }, { reason: 'RULE_OFF', words: 'This message was switched off. It ships as ordered.', actor })
+
+/** Changes a rule; `version` is the one the page read. The first change of a default rule writes it. Answers its id. */
+export async function saveRule(id: string, input: Record<string, unknown>, actor: string): Promise<string> {
+  const saved = await prisma.$transaction((tx) => saveRuleIn(tx, id, input, actor))
+  if (saved.off) await stopOff(id, actor)
+  return saved.id
 }
 
 /** Puts the values before the last change back, as a new version. */
 export async function goBack(id: string, input: Record<string, unknown>, actor: string): Promise<string> {
+  return saveRule(id, { ...await beforeLast(id), version: input.version }, actor)
+}
+/** The values before the last change, as "Go back" writes them. */
+export async function beforeLast(id: string): Promise<Record<string, unknown>> {
   const last = await prisma.auditLog.findFirst({ where: { entityType: 'MessageRule', entityId: id, action: 'message-rule.save' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { before: true } })
-  if (!last?.before) return refuse('NOT_FOUND', 'There is no older version.')
-  return saveRule(id, { ...(last.before as Record<string, unknown>), version: input.version }, actor)
+  return (last?.before as Record<string, unknown> | null) ?? refuse('NOT_FOUND', 'There is no older version.')
 }
 
 export async function deleteRule(id: string, actor: string): Promise<void> {
@@ -209,6 +235,23 @@ export async function setMode(input: Record<string, unknown>, actor: string): Pr
   if (mode === 'OFF') await stopRuns({}, { reason: 'PAUSED', words: 'Automatic messages were switched off. It ships as ordered.', actor })
   else await takeBack(actor)
   return readState()
+}
+
+/**
+ * The brake "drafts first": from "Sends by itself" to drafts, and nothing else. It can never START anything: when nothing goes by itself now (Off,
+ * paused, drafts already), it changes nothing. False = there was nothing to brake.
+ */
+export async function brakeToDrafts(actor: string): Promise<boolean> {
+  const braked = await prisma.$transaction(async (tx) => {
+    await holdSettings(tx, actor)
+    const now = await readState(tx)
+    if (now.automation !== 'SEND' || now.pausedAt) return false
+    await writeStateIn(tx, { automation: 'DRAFT', automationSetAt: new Date(), ...NO_YES, ...NO_PAUSE }, 'message-automation.mode', actor)
+    await takeYesAway(tx)
+    return true
+  })
+  if (braked) await takeBack(actor)
+  return braked
 }
 
 /** From "Sends by itself" to drafts: a message in its 10 seconds is a draft again. One that has left cannot be called back. */

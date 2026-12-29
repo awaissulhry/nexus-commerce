@@ -4,9 +4,9 @@
  * (`@nexus/shared/message-check`). Pure.
  */
 import { blockOf, checkMessage, cleanPaste, ROUTE_RULES, type CheckIssue } from '@nexus/shared/message-check'
-import { guessLanguage, languageName, type MessageLanguage } from '@nexus/shared/message-language'
-import { channelName, type ComposerState, type MessageTopic, type SizeStockView, type TemplateView, type ThreadDetail } from '@nexus/shared/messages'
-import { calledAs, calledFirst, firstName } from './chatModel'
+import { guessLanguage, languageName } from '@nexus/shared/message-language'
+import { channelName, type ComposerState } from '@nexus/shared/messages'
+import { calledAs, calledFirst } from './chatModel'
 
 export interface Box { text: string; textEn: string }
 export const EMPTY_BOX: Box = { text: '', textEn: '' }
@@ -76,63 +76,9 @@ export const pasteFillsBox = (value: string, from: number, to: number): boolean 
 
 // ── Saved answers ───────────────────────────────────────────────────
 
-const BODY_WORDS: Record<string, Record<MessageLanguage, string>> = {
-  chest: { it: 'petto', de: 'Brust', fr: 'poitrine', es: 'pecho', en: 'chest' },
-  waist: { it: 'vita', de: 'Taille', fr: 'tour de taille', es: 'cintura', en: 'waist' },
-  hips: { it: 'fianchi', de: 'Hüfte', fr: 'hanches', es: 'cadera', en: 'hips' },
-  height: { it: 'altezza', de: 'Körpergröße', fr: 'hauteur', es: 'altura', en: 'height' },
-  hand: { it: 'mano', de: 'Hand', fr: 'main', es: 'mano', en: 'hand' },
-  foot: { it: 'piede', de: 'Fuß', fr: 'pied', es: 'pie', en: 'foot' },
-  head: { it: 'testa', de: 'Kopf', fr: 'tête', es: 'cabeza', en: 'head' },
-  back: { it: 'schiena', de: 'Rücken', fr: 'dos', es: 'espalda', en: 'back' },
-  weight: { it: 'peso', de: 'Gewicht', fr: 'poids', es: 'peso', en: 'weight' },
-}
-const isLanguage = (code: string): code is MessageLanguage => ['it', 'de', 'fr', 'es', 'en'].includes(code)
-/** "S: petto 92–96 cm, M: petto 97–102 cm": the size table in the buyer's language; null = there is none. */
-export function sizeHelp(sizes: SizeStockView | null, language: MessageLanguage): string | null {
-  if (!sizes || sizes.measures.length === 0) return null
-  const rows = sizes.cells.map((cell, i) => {
-    const parts = sizes.measures.flatMap((measure) => {
-      const span = measure.values[i]
-      if (!span) return []
-      const name = BODY_WORDS[measure.key]?.[language] ?? measure.label.replace(/ (cm|kg)$/, '').toLowerCase()
-      return [`${name} ${span[0] === span[1] ? span[0] : `${span[0]}–${span[1]}`} ${measure.key === 'weight' ? 'kg' : 'cm'}`]
-    })
-    return parts.length ? `${cell.size}: ${parts.join(', ')}` : null
-  }).filter(Boolean)
-  return rows.length ? rows.join('; ') : null
-}
+// A saved answer with the facts of this chat stands in @nexus/shared/saved-answer: Claude's answers are filled by the same rule.
+export { fillText, sizeHelp, templateBox, templatesFor } from '@nexus/shared/saved-answer'
 
-/** A saved text with the facts of this chat. A fact Nexus does not know stays as {gap}: the check then asks for it. */
-export function fillText(text: string, detail: Pick<ThreadDetail, 'thread' | 'panel'>, language: MessageLanguage): string {
-  const line = detail.panel.order?.lines[0]
-  const sizes = detail.panel.sizes
-  const facts: Record<string, string | null> = {
-    product: line?.name ?? sizes?.name ?? detail.thread.productName, colour: line?.colour ?? sizes?.colour ?? null, size: line?.size ?? null, 'new size': sizes?.cells.find((cell) => cell.wanted)?.size ?? null,
-    'size help': sizeHelp(sizes, language), 'order number': detail.panel.order?.buyerNumber ?? detail.panel.order?.number ?? null, tracking: detail.panel.order?.tracking?.number ?? null,
-  }
-  const name = firstName(detail.thread.buyer)
-  // No name: "Buongiorno {first name}, il suo …" becomes "Buongiorno, il suo …"; at the start the comma goes too.
-  const named = name ? text.replace(/\{first name\}/g, name) : text.replace(/^\{first name\}[,!]?\s*(\p{L})/u, (_, letter: string) => letter.toUpperCase()).replace(/\s*\{first name\}/g, '')
-  return named.replace(/\{([a-z][a-z ]*)\}/g, (gap, key: string) => facts[key] ?? gap)
-}
-/** The two sides of the box from a saved answer; null = it has no text in the buyer's language. */
-export function templateBox(template: TemplateView, detail: Pick<ThreadDetail, 'thread' | 'panel' | 'composer'>): Box | null {
-  const { language, english } = detail.composer
-  const own = isLanguage(language) ? template.texts[language]?.text : undefined
-  const en = template.texts.en?.text
-  if (!own?.trim()) return en && !english ? { text: '', textEn: fillText(en, detail, 'en') } : null
-  return { text: fillText(own, detail, language as MessageLanguage), textEn: english || !en ? '' : fillText(en, detail, 'en') }
-}
-/** Saved answers in the order they help: the topic of this chat first, then what is used most. `q` = the word after "/". */
-export function templatesFor(templates: readonly TemplateView[], topic: MessageTopic | null, channel: string, q = ''): TemplateView[] {
-  const words = q.trim().toLowerCase()
-  const rank = (t: TemplateView) => (words && t.shortcut?.toLowerCase().startsWith(words) ? 0 : words && t.name.toLowerCase().startsWith(words) ? 1 : t.topic && t.topic === topic ? 2 : 3)
-  return templates
-    .filter((t) => (t.channels.length === 0 || t.channels.includes(channel)) && !t.refusedBy.some((r) => r.channel === channel))
-    .filter((t) => !words || `${t.shortcut ?? ''} ${t.name} ${t.topic ?? ''}`.toLowerCase().includes(words))
-    .sort((a, b) => rank(a) - rank(b) || b.usedCount - a.usedCount || a.name.localeCompare(b.name))
-}
 /** "/size" at the caret: a "/" at the start or after a space, and the word behind it. Never inside "24/12" or a link. */
 export function slashAt(text: string, caret: number): { from: number; q: string } | null {
   const match = /(?:^|\s)\/([\p{L}\d-]{0,24})$/u.exec(text.slice(0, caret))

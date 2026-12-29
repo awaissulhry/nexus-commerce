@@ -128,7 +128,7 @@ describe('“Claude’s changes need no approval”', () => {
 
   it('on: what it lets run and what still holds; off: the levels decide', () => {
     expect(noApprovalSentence({ on: true })).toBe(
-      'Every change you ask Claude for runs about 20 seconds later, without the Approvals page. This includes refunds, buyer messages, deletes and Google Ads. Buying or voiding a shipping label and booking a pickup still wait for a person. A kind set to Off stays off. Pause still stops everything.',
+      'Every change you ask Claude for runs about 20 seconds later, without the Approvals page. This includes an answer to a buyer, deletes and Google Ads. A person still says yes to: shipping labels and pickups; a message to many buyers, and more than 50 messages a day; what lets Nexus write to buyers by itself; and refunds, prices and order changes in the hour after Claude read messages of buyers. A kind set to Off stays off. Pause still stops everything.',
     )
     expect(noApprovalSentence({ on: false })).toBe('Each kind below follows its own level.')
   })
@@ -172,6 +172,8 @@ describe('activity', () => {
     expect(outcomeLabel(row({ outcome: 'undone', approval: approval('no-approval') }))).toBe('Undone')
     expect(outcomeLabel(row({ outcome: 'confirmed', approval: approval('claude-confirm') }))).toBe('Confirmed in Claude')
     expect(outcomeLabel(row({ outcome: 'auto', approval: approval('auto') }))).toBe('Ran by your rule')
+    // A brake has no request at all: it only stopped something.
+    expect(outcomeLabel(row({ outcome: 'auto' }))).toBe('Stopped at once')
   })
 
   it('a connection by its app, else the start of its id', () => {

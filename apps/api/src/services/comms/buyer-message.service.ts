@@ -37,6 +37,8 @@ import { firstNameOf } from '../messages/automation/rule-text.js'
 import { claudeMayWrite, isStopped, readSwitches } from '../messages/message-ways.js'
 import { ensureThreadForOrder, recount } from '../messages/thread-store.js'
 import { finishSend } from '../messages/send-outcome.js'
+import { saidAlready, SAID_ALREADY } from '../messages/send.service.js'
+import { REFUSAL_WORDS } from '@nexus/shared/messages'
 import { threadChanged } from '../message-events.service.js'
 
 export { MESSAGE_LANGUAGES, type MessageLanguage }
@@ -270,10 +272,18 @@ async function mailShut(): Promise<boolean> {
  * then the send (an e-mail is refused again if the buyer opted out meanwhile), then the outcome on the row, the chat and
  * the event (`finishSend`). A crash in between leaves SENDING, which the minute tick turns into "Not sure it went out":
  * never a second send. Returns the row's outcome.
+ *
+ * NOT_AGAIN: the same words went to this buyer in the last 24 hours (or perhaps went), or another message to them is on its way at this moment.
+ * Asked with the chat locked, so of two runs at once one sends: a request that was asked for twice, or approved again after "not sure", writes once.
  */
 export async function sendBuyerMessage(plan: MessagePlan, context: SendContext) {
   const row = await prisma.$transaction(async (tx) => {
     const threadId = await ensureThreadForOrder(plan.order.id, tx)
+    if (threadId) {
+      await tx.$queryRaw`SELECT id FROM "BuyerThread" WHERE id = ${threadId} FOR UPDATE`
+      if (await saidAlready(threadId, plan.body, tx)) return { again: SAID_ALREADY }
+      if (await tx.buyerMessage.count({ where: { threadId, direction: 'OUT', status: { in: ['QUEUED', 'SENDING'] } } })) return { again: REFUSAL_WORDS.SENDING_ALREADY }
+    }
     return tx.buyerMessage.create({
       data: {
         orderId: plan.order.id,
@@ -295,6 +305,7 @@ export async function sendBuyerMessage(plan: MessagePlan, context: SendContext) 
       select: { id: true },
     })
   })
+  if ('again' in row) return { messageId: null, outcome: 'NOT_AGAIN' as const, providerRef: null, error: row.again }
   let outcome: 'SENT' | 'DRY_RUN' | 'SUPPRESSED' | 'FAILED' | 'UNKNOWN'
   let providerRef: string | null = null
   let error: string | null = null
@@ -328,6 +339,15 @@ export async function sendBuyerMessage(plan: MessagePlan, context: SendContext) 
   }
   await finishSend(row.id, { outcome, providerRef, words: error })
   return { messageId: row.id, outcome, providerRef, error }
+}
+
+/**
+ * Does the buyer of this order wait for an answer in a chat? Then a new message about the order talks past them: `answer-buyer` is the way.
+ * Ids and the time only, no word of the buyer.
+ */
+export async function openQuestionOf(orderId: string): Promise<{ chatId: string; since: string } | null> {
+  const chat = await prisma.buyerThread.findFirst({ where: { orderId, kind: 'BUYER', deletedAt: null, state: 'TO_ANSWER', answerSince: { not: null } }, orderBy: [{ answerSince: 'asc' }, { id: 'asc' }], select: { id: true, answerSince: true } })
+  return chat ? { chatId: chat.id, since: chat.answerSince!.toISOString() } : null
 }
 
 /** The preview a person reads (no address, no full name). */

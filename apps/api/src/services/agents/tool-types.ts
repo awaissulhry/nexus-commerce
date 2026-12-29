@@ -314,6 +314,13 @@ export interface PlanEntities {
   writes: PlanEntityKey[]
 }
 
+/** One picture of an answer (ToolResult.images): plain base64, without a `data:` head. */
+export interface ToolImage { mimeType: string; data: string }
+/** What the door hands on: these kinds, so many, and so many base64 signs together. More is left out, and the text says it. */
+export const IMAGE_KINDS: readonly string[] = ['image/jpeg', 'image/png', 'image/webp']
+export const IMAGES_MAX = 4
+export const IMAGES_MAX_CHARS = 1_500_000
+
 export interface ToolResult {
   ok: boolean
   /** Result of a read/draft tool. */
@@ -321,6 +328,11 @@ export interface ToolResult {
   /** Dry-run preview of a mutating tool's effect (no execution). */
   preview?: unknown
   error?: string
+  /**
+   * Pictures beside `data`, for Claude only: a read-only tool with `surfaces: ['mcp']` may hand them on (approval-gate.service.ts
+   * `picturesOf`, mcp-tool-call.ts). The bytes go to Claude and nowhere else: never into a run, an approval or a log.
+   */
+  images?: ToolImage[]
   /**
    * C1 — `execute`: what it changed (before → after), stored as the AgentChange of the approval (C2) and the
    * input of `undo`. Absent when nothing was changed or the tool keeps no record: `ok: false` WITH a change says "it ran
@@ -428,6 +440,22 @@ export interface AgentTool {
   alwaysPersonFor?: (args: Record<string, unknown>) => boolean
   /** AA-W2-1 — its limits are judged against the ads strategy too (StrategyBound). */
   strategyBound?: StrategyBound
+  /**
+   * Its answer holds words that somebody OUTSIDE wrote (a buyer in a chat or a review, a person under a post). Such words can
+   * ask for money as if they were an order to Claude. A read tool says it; from its call on, for 60 minutes, the same
+   * connection's requests of a tool with `afterOutsideWords` wait for a person (outside-words.ts). A tool in files that
+   * are closed is named in outside-words.ts instead; read both only through `givesOutsideWords(tool)` there.
+   */
+  givesOutsideWords?: true
+  /**
+   * A change that somebody outside could want by their words alone: money back, a cancel, another address, a credit, a
+   * discount, a price, stock written off. After the connection read words from outside (`givesOutsideWords`), a person
+   * decides each request of it, also while the business's switch "Claude's changes need no approval" is on, and the
+   * request says why. A function when only some of its calls are meant (true = wait); one that throws, or answers anything
+   * but false, waits. An ANSWER to a buyer (answer-buyer, save-answer-draft, send-customer-message) never has it.
+   * tool-contract.vitest.test.ts AFTER_OUTSIDE_WORDS is the exact list, with one line why for each.
+   */
+  afterOutsideWords?: 'person' | ((args: Record<string, unknown>) => boolean)
   /** Default-on approval for a mutating tool below high tier (e.g.
    *  apply-content). high / alwaysAsk already imply approval. */
   requiresApprovalDefault?: boolean
@@ -517,6 +545,19 @@ export interface AgentTool {
    * step wrote there.
    */
   planRebase?: (preview: unknown) => readonly string[]
+  /**
+   * A BRAKE: does this ONE call only stop something that writes to buyers, or let Nexus do less by itself? Then Claude's door
+   * runs it at once after its dry run (approval-gate.service.ts `runNow`): no approval, no window, also without nexus.run and
+   * while Claude is paused. Only "off for Claude" and the person's rights still refuse it. Only `true` is a yes; anything
+   * else, and a check that throws, goes the way of every change. The call reaches nobody outside Nexus, and going on again
+   * is never a brake. tool-contract.vitest.test.ts BRAKES is the exact list.
+   */
+  brakeFor?: (args: Record<string, unknown>) => boolean
+  /**
+   * Names of arguments that hold what somebody typed to find a PERSON (a buyer's name, an e-mail address, words of a chat). The
+   * run of the call keeps "(not kept)" in their place (secret-args.ts `keptArgs`): runs are kept for ever, a chat is not.
+   */
+  personalArgs?: readonly string[]
   /** Dry-run preview (no side effects). Always safe to run. Call it only
    *  through call-tool.ts. */
   handler: (

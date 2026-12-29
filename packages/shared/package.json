@@ -42,6 +42,10 @@
       "types": "./dist/publish-plan.d.ts",
       "default": "./dist/publish-plan.js"
     },
+    "./saved-answer": {
+      "types": "./dist/saved-answer.d.ts",
+      "default": "./dist/saved-answer.js"
+    },
     "./live-read": {
       "types": "./dist/live-read.d.ts",
       "default": "./dist/live-read.js"

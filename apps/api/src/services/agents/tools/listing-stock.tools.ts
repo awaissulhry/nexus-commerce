@@ -683,6 +683,8 @@ const setListingPrice: AgentTool = {
   category: 'pricing',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — a price: after Claude read words of a buyer, a person decides (outside-words.ts).
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   // C1 — partly: the prices come back, but orders taken at the new price stay.
@@ -784,6 +786,8 @@ const revertListingChange: AgentTool = {
   category: 'listings',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — a price or a stock number goes back to an old one: after Claude read words of a buyer, a person decides (outside-words.ts).
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   // C1 — a Matrix operation is reverted once; the revert itself is not reverted (set the values again instead).

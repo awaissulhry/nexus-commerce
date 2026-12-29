@@ -211,6 +211,25 @@ export function executedMeaning(toolName: string, queue: ChannelQueue | null): s
   return `${head} ${next}: ${plural(queue.queued, kind.what)} ${queue.queued === 1 ? 'was' : 'were'} queued for ${kind.products} since it was approved — ${states}.`
 }
 
+// ── Messages (round 36): what became of the words to buyers ───────────────────────────────────────────
+
+/** The tools whose run writes messages to buyers; each message carries the approval (BuyerMessage.approvalId). */
+const MESSAGE_TOOLS = new Set(['send-customer-message', 'answer-buyer', 'message-buyers'])
+const MESSAGE_WORDS: Record<string, string> = {
+  SENT: 'sent', QUEUED: 'on its way', SENDING: 'on its way', UNKNOWN: 'not sure it went out: a person looks at the chat in Messages', PENDING: 'not sure it went out: a person looks at the chat in Messages',
+  DRAFT: 'not sent: it is a draft in the chat', DRY_RUN: 'not sent: answers from Nexus are off for this channel', SUPPRESSED: 'not sent: the buyer wants no mails', FAILED: 'not sent: the channel did not take it',
+}
+/** By the rows as they stand NOW: a person may have pressed “Send again”, and a message may have left with the minute tick. Ids and states, no words. */
+export async function buyerMessagesOf(approvalId: string, toolName: string): Promise<{ meaning: string; messages: { chatId: string | null; orderId: string | null; state: string }[] } | null> {
+  if (!MESSAGE_TOOLS.has(toolName)) return null
+  const rows = await prisma.buyerMessage.findMany({ where: { approvalId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 50, select: { threadId: true, orderId: true, status: true } })
+  if (!rows.length) return null
+  const messages = rows.map((row) => ({ chatId: row.threadId, orderId: row.orderId, state: MESSAGE_WORDS[row.status] ?? row.status.toLowerCase() }))
+  const count = (state: string) => messages.filter((message) => message.state === state).length
+  const states = [...new Set(messages.map((message) => message.state))]
+  return { meaning: `Approved, and it ran. ${messages.length === 1 ? `The message: ${messages[0].state}.` : `${messages.length} messages: ${states.map((state) => `${count(state)} ${state}`).join('; ')}.`}`, messages }
+}
+
 // ── MCP full control A9 — what an approved ad change did at Amazon (and eBay) ─────────────────────────
 
 /** The Amazon ad tools whose writes carry their approval as change set (changeSetId = approvalId). */
@@ -519,6 +538,7 @@ const approvalStatus: AgentTool = {
     + 'it made: waiting to be sent, sent, failed. For an approved ad change, ads counts its writes at Amazon: waiting, '
     + 'sent, refused by the write gate, failed (or says it ran in sandbox), and ebay counts eBay ad writes. For an approved '
     + 'publish, publication names its studio publication and its status (publication-status reads it in full). For an approved '
+    + 'message to buyers, messages says of each one whether it was sent, is on its way, was not sent or is not sure. For an approved '
     + 'run-ad-engine-now, engineRun says how the engine\'s run went (running, its summary, or why it failed). partlyRun: it ran, '
     + 'but not all of it, and this names what did not: ask for that again as a new request. Once it ran, '
     + 'change.changeId names the change for undo-change. For a change plan, plan says what became of each step (done, '
@@ -553,6 +573,7 @@ const approvalStatus: AgentTool = {
     // A9 — an ad change's writes at Amazon, by its change set; eBay ad writes by theirs.
     const ads = ap.status === 'executed' ? await adDeliveryOf(ap.id, ap.toolName, ap.preview) : null
     const ebay = ap.status === 'executed' ? await ebayDeliveryOf(ap.id) : null
+    const written = ap.status === 'executed' ? await buyerMessagesOf(ap.id, ap.toolName) : null
     // C2 — the change it made, once it ran: undo-change takes its changeId.
     // C6 — a plan: each step's fate (the first 20), and the counts.
     const plan = ap.toolName === PLAN_TOOL ? await planView(ap.id, { limit: 20 }) : null
@@ -582,6 +603,7 @@ const approvalStatus: AgentTool = {
         status: ap.status,
         meaning: outcome ? outcome.meaning
           : ap.status !== 'executed' ? (MEANING[ap.status] ?? null)
+          : written ? written.meaning
           : publication ? publishedMeaning(publication.status)
           : engineRun ? engineRunMeaning(engineRun.run)
           : ads ? adMeaning(ads, { byRule: ap.decisionVia === 'auto' }) : EBAY_AD_TOOLS.has(ap.toolName) ? ebayMeaning(ebay) : executedMeaning(ap.toolName, channels),
@@ -593,6 +615,7 @@ const approvalStatus: AgentTool = {
         ...(channels ? { channels } : {}),
         ...(ads ? { ads } : {}),
         ...(ebay ? { ebay } : {}),
+        ...(written ? { messages: written.messages } : {}),
         ...(publication ? { publication } : {}),
         ...(engineRun ? { engineRun } : {}),
         ...(plan

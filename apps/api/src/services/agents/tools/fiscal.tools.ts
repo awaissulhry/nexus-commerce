@@ -112,6 +112,8 @@ const issueFiscalDocument: AgentTool = {
   category: 'orders',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — a credit note gives money back on paper, and its number cannot be taken back: after Claude read words of a buyer, a person decides (outside-words.ts).
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: false,
   reversibility: 'none',

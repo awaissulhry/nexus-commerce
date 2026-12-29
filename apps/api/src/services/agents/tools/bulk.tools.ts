@@ -593,6 +593,8 @@ const bulkPriceChange: AgentTool = {
   category: 'pricing',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — prices: after Claude read words of a buyer, a person decides (outside-words.ts).
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   // C1 — every previous master price is recorded (AgentChange); undo sets each one again, through the same gate.
@@ -673,6 +675,8 @@ const setMasterPrices: AgentTool = {
   category: 'pricing',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — prices: after Claude read words of a buyer, a person decides (outside-words.ts).
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   reversibility: 'full',

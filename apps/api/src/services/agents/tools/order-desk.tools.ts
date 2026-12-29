@@ -275,6 +275,8 @@ const updateCustomer: AgentTool = {
   category: 'orders',
   riskTier: 'medium',
   readOnly: false,
+  // Round 36 — "check this buyer before you ship" would go away; a note or a tag does not wait: after Claude read words of a buyer, a person decides (outside-words.ts).
+  afterOutsideWords: (args) => args.manualReview !== undefined,
   requiresApprovalDefault: true,
   openWorld: false,
   reversibility: 'full',

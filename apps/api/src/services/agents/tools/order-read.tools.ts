@@ -123,6 +123,7 @@ const orderSearch: AgentTool = {
   name: 'order-search',
   title: 'Search orders',
   input: orderSearchInput,
+  personalArgs: ['search', 'buyer'],
   requires: [F.ordersView],
   category: 'orders',
   riskTier: 'low',

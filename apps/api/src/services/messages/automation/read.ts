@@ -2,6 +2,7 @@
  * Messages › Automatic — the whole page in one read: the big switch and what holds it, the rules with their numbers of 30
  * days, and the log: what goes out next, what was sent, what was not sent and why. READ ONLY.
  */
+import type { Prisma } from '@prisma/client'
 import { MESSAGE_LANGUAGES } from '@nexus/shared/message-language'
 import { channelName, RULE_KIND_WORDS, type AutomationView, type RuleKind, type MessageRoute, type RuleView, type RunView } from '@nexus/shared/messages'
 import prisma from '../../../db.js'
@@ -22,7 +23,7 @@ import { runAfter } from './run-store.js'
 
 const DAY = 86_400_000
 /** The way a FIRST message takes on a channel a rule can be ticked for. Etsy has none. */
-const FIRST_WAY: Record<string, MessageRoute> = { AMAZON: 'AMAZON', EBAY: 'EBAY', SHOPIFY: 'EMAIL' }
+export const FIRST_WAY: Record<string, MessageRoute> = { AMAZON: 'AMAZON', EBAY: 'EBAY', SHOPIFY: 'EMAIL' }
 const PRODUCT = { select: { id: true, sku: true, name: true, parentId: true, familyId: true, productType: true, categoryAttributes: true, variantAttributes: true, parent: { select: { id: true, name: true, familyId: true, productType: true } } } } as const
 const RUN_SELECT = {
   id: true, kind: true, orderId: true, threadId: true, state: true, plannedFor: true, lastMoment: true, waitUntil: true, reason: true, reasonWords: true, answer: true, answerSize: true, answeredAt: true, updatedAt: true, orderItemId: true, rule: { select: { name: true } },
@@ -64,7 +65,7 @@ function viewOf(run: RunRow, now: Date): RunView {
 }
 
 /** "Outerwear, Boots" · "All products" · "Orders with 2 sizes": what a rule is about, by name. */
-function coversOf(rule: EngineRule, lines: readonly Line[]): string[] {
+export function coversOf(rule: Pick<EngineRule, 'scope'>, lines: readonly Line[]): string[] {
   if (rule.scope.all) return ['All products']
   const { types, familyIds, lineIds, productIds } = rule.scope
   const families = new Map(lines.flatMap((l) => (l.familyId && l.family ? [[l.familyId, l.family] as const] : [])))
@@ -78,6 +79,45 @@ function aloneOf(rule: EngineRule, state: Pick<AutomationState, 'automation' | '
   const at = rule.sendYesAt?.toISOString() ?? null
   if (!shut.length) return { yes: true, at, words: 'Goes by itself' }
   return { yes: false, at: null, words: rule.mode === 'DRAFT' ? 'Drafts first' : state.pausedAt ? 'Paused' : shut.includes('YES') ? 'Drafts: no owner said yes yet' : 'Drafts' }
+}
+
+const RUN_LISTS = { waiting: ['PLANNED', 'DRAFT'], sent: ['SENT'], 'not-sent': ['SKIPPED', 'REFUSED'] } as const
+export type RunList = keyof typeof RUN_LISTS
+/** One page of the log for a reader that turns pages (Claude). The same lines as the page; `chat` = the chat's draft can be opened. */
+export async function readRunPage(input: { list: RunList; ruleId?: string | null; take: number; cursor?: string | null }, now = new Date()): Promise<{ runs: RunView[]; next: string | null; total: number }> {
+  const waiting = input.list === 'waiting'
+  const where = { state: { in: [...RUN_LISTS[input.list]] }, ...(input.ruleId ? { ruleId: input.ruleId } : {}), ...(waiting ? {} : { updatedAt: { gte: new Date(now.getTime() - 30 * DAY) } }) }
+  const at = input.cursor ? await prisma.messageRuleRun.findFirst({ where: { id: input.cursor }, select: { id: true } }) : null
+  const [rows, total] = await Promise.all([
+    prisma.messageRuleRun.findMany({ where, orderBy: waiting ? [{ createdAt: 'asc' }, { id: 'asc' }] : [{ createdAt: 'desc' }, { id: 'desc' }], take: input.take + 1, ...(at ? { cursor: { id: at.id }, skip: 1 } : {}), select: RUN_SELECT }),
+    prisma.messageRuleRun.count({ where }),
+  ])
+  return { runs: rows.slice(0, input.take).map((run) => viewOf(run, now)), next: rows.length > input.take ? rows[input.take - 1].id : null, total }
+}
+
+/** What became of each message in the last 30 days: written, sent as it was, sent after a person changed it, stopped by a person, not sent for another reason, answered. */
+export interface RuleNumbers { written: number; sent: number; sentChanged: number; stopped: number; notSent: number; answered: number }
+export async function readNumbers(now = new Date()): Promise<(ruleId: string) => RuleNumbers> {
+  const since = new Date(now.getTime() - 30 * DAY)
+  const count = (where: Prisma.MessageRuleRunWhereInput) => prisma.messageRuleRun.groupBy({ by: ['ruleId'], where, _count: { _all: true } })
+  const sent = { status: 'SENT', sentAt: { gte: since } }
+  const [written, asWritten, changed, stopped, others, answered] = await Promise.all([
+    count({ messages: { some: { createdAt: { gte: since } } } }), count({ messages: { some: { ...sent, savedByUserId: null } } }), count({ messages: { some: { ...sent, savedByUserId: { not: null } } } }),
+    count({ state: 'SKIPPED', reason: 'STOPPED', updatedAt: { gte: since } }), count({ state: { in: ['SKIPPED', 'REFUSED'] }, updatedAt: { gte: since }, NOT: { reason: 'STOPPED' } }), count({ answeredAt: { not: null }, messages: { some: sent } }),
+  ])
+  const of = (rows: Awaited<ReturnType<typeof count>>, id: string) => rows.find((row) => row.ruleId === id)?._count._all ?? 0
+  return (id) => ({ written: of(written, id), sent: of(asWritten, id), sentChanged: of(changed, id), stopped: of(stopped, id), notSent: of(others, id), answered: of(answered, id) })
+}
+
+/** What a brake would take away now, of all messages or of one: planned and not written, drafts nobody touched, drafts a person wrote in (they stay in their chat), on their way by themselves, parcels that wait for one of them. */
+export async function whatWaits(ruleId?: string): Promise<{ planned: number; drafts: number; touched: number; leaving: number; parcels: number }> {
+  const mine = ruleId ? { ruleId } : {}
+  const message = (where: Prisma.BuyerMessageWhereInput) => ({ ...mine, state: 'DRAFT', messages: { some: { deletedAt: null, ...where } } })
+  const [planned, drafts, touched, leaving, ids] = await Promise.all([
+    prisma.messageRuleRun.count({ where: { ...mine, state: 'PLANNED' } }), prisma.messageRuleRun.count({ where: message({ status: 'DRAFT', savedByUserId: null }) }), prisma.messageRuleRun.count({ where: message({ status: 'DRAFT', savedByUserId: { not: null } }) }),
+    prisma.messageRuleRun.count({ where: message({ status: { in: ['QUEUED', 'SENDING'] }, sentByUserId: null }) }), prisma.messageRuleRun.findMany({ where: { ...mine, state: { in: ['PLANNED', 'DRAFT'] }, waitUntil: { not: null } }, select: { id: true } }),
+  ])
+  return { planned, drafts, touched, leaving, parcels: ids.length ? await prisma.order.count({ where: { shipSnoozeRunId: { in: ids.map((run) => run.id) } } }) : 0 }
 }
 
 export async function readAutomation(options: { all?: boolean } = {}, now = new Date()): Promise<AutomationView> {
