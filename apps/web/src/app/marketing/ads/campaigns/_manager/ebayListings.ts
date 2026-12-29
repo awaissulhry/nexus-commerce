@@ -32,7 +32,10 @@ export interface EbayListing {
 export interface ListingGroup { key: string; name: string; market: string; imageUrl: string | null; stock: number | null; listings: EbayListing[]; /** The one with the most orders, when there is more than one to compare. */ best: EbayListing | null }
 
 /** Why nobody can say what a sale of it leaves, though its cost is known. */
-export const NO_RATE = 'Nexus has no exchange rate for the money of this listing, so it cannot take the cost off its price'
+export const NO_RATE = 'Nexus has no exchange rate for the money of this listing, so it does not know what a sale of it leaves for ads'
+/** The page cannot say if a rate is too high, and the server may still refuse it: this person may not see what a sale earns, or there is no exchange rate. */
+export const mayNeedWhy = (l: Pick<EbayListing, 'losesOver' | 'noRate'>): boolean => l.losesOver === undefined || (l.losesOver === null && !!l.noRate)
+
 export const marketOf = (marketplace: string): string => marketplace.replace(/^EBAY_/, '').replace(/^GB$/, 'UK')
 
 /** Rates stand with the ads of a campaign, by the listing's number. */

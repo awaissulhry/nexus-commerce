@@ -9,7 +9,7 @@ import { Banner, Field, Listbox, Modal, SummaryTable, Thumbnail } from '@/design
 import { Button, Checkbox, Input, RadioCard, SegmentedControl, Tag, Textarea, Toggle } from '@/design-system/primitives'
 import { PercentStepper } from '../../../_parts/PercentStepper'
 import type { Step } from '../changes'
-import { NO_RATE, generalRate, homeOf, type EbayListing, type ListingGroup } from '../ebayListings'
+import { NO_RATE, generalRate, homeOf, mayNeedWhy, type EbayListing, type ListingGroup } from '../ebayListings'
 import { count, money, ordersWords, percent, readNumber } from '../format'
 import { Go, GoesTo, NotRead, Reading, Table } from '../parts'
 import { getJson, noteChange } from '../read'
@@ -113,8 +113,8 @@ export function keptWhy(ls: ReadonlyArray<Pick<EbayListing, 'losesOver' | 'noRat
   if (ls.every((l) => l.noRate)) return `Nexus has no exchange rate for ${ls.length === 1 ? 'its' : 'their'} money.`
   return ls.some((l) => l.noRate) ? 'Nexus does not know the cost, or has no exchange rate for the money of the listing.' : 'Nexus does not know the cost. Add it first.'
 }
-/** This person may not see what a sale earns, but may set a rate: the reason that a rate over it needs can be given at once. */
-export const BlindReason = ({ list, why, onChange }: { list: ReadonlyArray<Pick<EbayListing, 'losesOver'>>; why: string; onChange: (v: string) => void }) => (list.some((l) => l.losesOver === undefined)
+/** Where a rate may need a reason (`mayNeedWhy`), it can be given at once. */
+export const BlindReason = ({ list, why, onChange }: { list: ReadonlyArray<Pick<EbayListing, 'losesOver' | 'noRate'>>; why: string; onChange: (v: string) => void }) => (list.some(mayNeedWhy)
   ? <Field label="If the rate is over what a sale earns: why do you want this?" hint="Without a reason Nexus does not send such a rate"><Input value={why} onChange={(e) => onChange(e.target.value)} placeholder="For example: a push of two weeks" /></Field> : null)
 /** Rates of the ticked listings in their General campaigns. */
 export function RateWindow({ list, testMode, onClose, onChanged }: { list: EbayListing[]; testMode: boolean; onClose: () => void; onChanged: Changed }) {
