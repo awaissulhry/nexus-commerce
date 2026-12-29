@@ -113,7 +113,7 @@
     "letters": "Give it a name with letters or numbers.",
     "kind": "Choose its kind first.",
     "protects": "Say if it protects the rider first.",
-    "scale": "There is no size list yet: make one in Sizes & measurements first.",
+    "scale": "There is no size list yet: make one in Products › Product set-up › Sizes & measurements first.",
     "design": "Pick the design first.",
     "like": "Pick the product it is like first."
   },
@@ -230,9 +230,9 @@
   "coloursPlaceholder": "For example: Black, Red",
   "usual": {
     "none": "There is no size list yet",
-    "note": "The usual two: 44 to 60, and S to XXL. They can be changed afterwards, in Products › Sizes & measurements.",
+    "note": "The usual two: 44 to 60, and S to XXL. They can be changed afterwards, in Products › Product set-up › Sizes & measurements.",
     "make": "Add the usual sizes",
-    "who": "A person who manages the products of every company adds them, in Products › Sizes & measurements.",
+    "who": "A person who manages the products of every company adds them, in Products › Product set-up › Sizes & measurements.",
     "failed": "The sizes are not there yet. Try again."
   }
 }

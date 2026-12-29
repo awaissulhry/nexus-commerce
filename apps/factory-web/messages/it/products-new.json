@@ -113,7 +113,7 @@
     "letters": "Dagli un nome con lettere o numeri.",
     "kind": "Prima scegli il suo tipo.",
     "protects": "Prima di’ se protegge chi lo indossa.",
-    "scale": "Non c’è ancora una lista di taglie: creane una in Taglie e misure.",
+    "scale": "Non c’è ancora una lista di taglie: creane una in Prodotti › Impostazione prodotti › Taglie e misure.",
     "design": "Prima scegli il disegno.",
     "like": "Prima scegli il prodotto a cui assomiglia."
   },
@@ -230,9 +230,9 @@
   "coloursPlaceholder": "Per esempio: Nero, Rosso",
   "usual": {
     "none": "Non c’è ancora una lista di taglie",
-    "note": "Le due di sempre: da 44 a 60 e da S a XXL. Si cambiano anche dopo, in Prodotti › Taglie e misure.",
+    "note": "Le due di sempre: da 44 a 60 e da S a XXL. Si cambiano anche dopo, in Prodotti › Impostazione prodotti › Taglie e misure.",
     "make": "Metti le taglie di sempre",
-    "who": "Le mette chi gestisce i prodotti di tutte le aziende, in Prodotti › Taglie e misure.",
+    "who": "Le mette chi gestisce i prodotti di tutte le aziende, in Prodotti › Impostazione prodotti › Taglie e misure.",
     "failed": "Le taglie non ci sono ancora. Riprova."
   }
 }
