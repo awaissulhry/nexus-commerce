@@ -147,12 +147,11 @@ export function defaultTo(contacts: readonly Contact[], partyName: string | null
 
 /**
  * The subject a mail starts with: "Re: " and the thread's latest mail's, else the record as its customer calls it (`about`, from the server), else its
- * title. Until the server said it, a title of the office's own series is not proposed: the customer would read it.
+ * title. A title of the office's own series is never proposed: whoever gets the mail would read it.
  */
 export function defaultSubject(lastSubject: string | null, about: string | null | undefined, recordLabel: string): string {
   if (lastSubject) return /^re:/i.test(lastSubject) ? lastSubject : `Re: ${lastSubject}`
-  if (about === undefined) return ourSeriesIn(recordLabel) ? '' : recordLabel
-  return about ?? recordLabel
+  return about ?? (ourSeriesIn(recordLabel) ? '' : recordLabel)
 }
 
 // ---- F-CP-147 (customer page plan C4, the money wall: L3, Owner O5 "warn our people before they send a price"; design 11-money

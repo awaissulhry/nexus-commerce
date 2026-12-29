@@ -30,6 +30,12 @@ const named = (kind: CustomerNumberKind, row: { readonly customerSeq: number | n
 const NUMBERED: Readonly<Record<string, (db: Db, id: string) => Promise<Named | string | null>>> = {
   Inquiry: async (db, id) => named('REQUEST', await db.inquiry.findUnique({ where: { id }, select: OWN })),
   Quote: async (db, id) => named('QUOTE', await db.quote.findUnique({ where: { id }, select: OWN })),
+  // What a customer ordered from the catalogue: "your order 7" from the day they sent it, and as the order it became.
+  PortalOrderRequest: async (db, id) => {
+    const request = await db.portalOrderRequest.findUnique({ where: { id }, select: { ...OWN, salesOrderId: true } })
+    const order = request?.salesOrderId ? await db.salesOrder.findUnique({ where: { id: request.salesOrderId }, select: OWN }) : null
+    return named('ORDER', order ?? request)
+  },
   SalesOrder: async (db, id) => named('ORDER', await db.salesOrder.findUnique({ where: { id }, select: OWN })),
   ReturnAuthorisation: async (db, id) => named('RETURN', await db.returnAuthorisation.findUnique({ where: { id }, select: OWN })),
   Complaint: async (db, id) => named('COMPLAINT', await db.complaint.findUnique({ where: { id }, select: OWN })),

@@ -92,6 +92,8 @@ describe('each chip with its organisation', () => {
     expect(defaultSubject(null, undefined, 'SO-1')).toBe('')
     expect(defaultSubject(null, undefined, 'Made-up brand')).toBe('Made-up brand')
     expect(defaultSubject(null, null, 'PO-1')).toBe('PO-1')
+    // A record that the server has no word on: our number does not stand in for it.
+    expect(defaultSubject(null, null, 'RQ-2026-00001')).toBe('')
   })
 
   it('a reply needs a recipient, at most 50 addresses and a subject under 200 characters', () => {

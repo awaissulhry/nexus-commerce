@@ -58,7 +58,7 @@ import { messageLinkProblems } from '../threads/threads'
 // B-SA-061: what a mail from the thread is about (a part of its order; never a work order: office only).
 import { aboutProblems, aboutShapeProblems, type About } from '../threads/about'
 import type { EmailView } from './contract'
-import { processEmail, type EmailRuntime } from './service'
+import { processEmail, wordWatch, type EmailRuntime } from './service'
 // B-W2b-371: a record type's thread gate (a rider's profile: sales.measurements.view).
 import { designerStepOf } from '../threads/records'
 import { answersTalkBefore } from '../threads/talk-before'
@@ -328,6 +328,8 @@ export interface ThreadMailInput {
    * held until then. Only the thread composer's Send (sendFromThread); a module's document mail leaves at once.
    */
   readonly undoWindow?: boolean | undefined
+  /** A person wrote these words before, and they go once more as they were (delivery/again.ts). */
+  readonly asBefore?: boolean | undefined
   /**
    * The company the writer works in now, for a conversation that belongs to none (a customer all companies share): the mail leaves from
    * there, as the page says before the press. Only the thread composer's Send; a paper names its own company's sender (`identityId`).
@@ -395,6 +397,9 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
   // B-SA-061: what it is about — a part of this order (one neutral sentence otherwise), never a work order.
   if (input.about) problems.push(...(await aboutProblems(tx, actorOf(context), thread, input.about, 'PARTNER')))
   if (problems.length > 0) throw new ValidationError('The mail is not valid.', problems)
+  // What the program writes itself: in a test, never our own number to a customer.
+  const watch = input.undoWindow || input.asBefore ? null : wordWatch()
+  if (watch && thread.partyId !== null && (await tx.party.findUnique({ where: { id: thread.partyId }, select: { roles: true } }))?.roles.includes('CUSTOMER')) watch.ownWords(`${thread.recordType}`, `${subject}\n${bodyText}`)
   if (thread.companyId === null) await assertOwnPapers(tx, attachments, identity.companyId)
   // B-TH-004: one recipient rule for every mail on a party's record (the thread's party is the record's).
   const showsPrices = input.showsPrices === true || textWithSums !== null || (attachments.length > 0 && (await tx.storedFile.count({ where: { id: { in: attachments }, priced: true } })) > 0)
