@@ -421,8 +421,9 @@ function Sheet(props: PricesSheetProps) {
       return
     }
     if (key !== 'Escape' || !event.data) return
-    typedRef.current.delete(`${event.data.key}|${event.column?.getColId() ?? ''}`)
-  }, [])
+    const id = event.column?.getColId()
+    if (id && typedRef.current.delete(`${event.data.key}|${id}`)) redraw(event.data.key, id as PriceColumn)
+  }, [redraw])
 
   // ---- the columns: the strip's bands, the pinned order column, one renderer per data column -----------------------------------------
   const columns = useMemo(() => columnsOf(door), [door])
