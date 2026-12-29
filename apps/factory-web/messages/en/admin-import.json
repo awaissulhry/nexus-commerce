@@ -567,17 +567,20 @@
       "changedTitle": "Changed by hand after the import",
       "part_one": "{count} SKU that the import added",
       "part_other": "{count} SKUs that the import added",
-      "first": "The products it added to are away too. Bring those back first: the import that made them, or the product’s own page.",
+      "first": "A part of it waits: what it was added to is away with another import. Bring that one back first, then the rest comes too.",
       "thereAgain": "All of it is there again already.",
       "lostWhy": {
         "CODE_TAKEN": "another product has its code, an SKU or a barcode now",
         "IN_USE": "it is in use now; switch the colours and sizes on there",
-        "PRODUCT_AWAY": "it is away itself"
+        "PRODUCT_AWAY": "it is away itself",
+        "PART_AWAY": "its colour or its size is away with another import"
       },
       "rest": "These stayed, and nobody uses them any more: {what}.",
       "takeRest": "Take these back too",
       "restComes": "These could not come back then, and can now: {what}.",
       "bringRest": "Bring these back too",
+      "options_one": "{count} colour or size that it added",
+      "options_other": "{count} colours or sizes that it added",
       "why": {
         "IN_USE": "it is in use",
         "ORDER": "it is on an order, a quote or a request",

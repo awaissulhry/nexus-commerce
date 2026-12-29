@@ -460,9 +460,15 @@ describe('"Take this import back"', () => {
     const { version } = (await call('product', 'GET', `/imports/${job.id}`)).json().job
     return call(session, 'POST', `/imports/${job.id}/${way}`, { version })
   }
+  /** After every press: no SKU is on whose colour is away or whose size is not of the product, and no product is here with a list that is away. */
+  const whole = async () => {
+    expect(await admin(`SELECT v.sku FROM "Variant" v JOIN "Style" s ON s.id = v."styleId" JOIN "Colourway" c ON c.id = v."colourwayId" WHERE v.status = 'ACTIVE' AND s.status <> 'ARCHIVED' AND s.name LIKE 'Calze %' AND (c.status <> 'ACTIVE' OR NOT v.size = ANY(s.sizes))`)).toEqual([])
+    expect(await admin(`SELECT s.code FROM "Style" s JOIN "SizeScale" z ON z.id = s."sizeScaleId" WHERE s.status <> 'ARCHIVED' AND z.status <> 'ACTIVE' AND s.name LIKE 'Calze %'`)).toEqual([])
+  }
   const done = async (way: 'take-back' | 'bring-back', job: Json): Promise<Json> => {
     const response = await press(way, job)
     expect(response.statusCode, response.body).toBe(200)
+    await whole()
     return response.json()
   }
   const force = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
@@ -478,7 +484,7 @@ describe('"Take this import back"', () => {
     expect(first).toMatchObject({ status: 'APPLIED', canTakeBack: true, takenBackAt: null })
     const [a, b] = await styles()
     ;[one, two] = [a!.id, b!.id]
-    expect(await look(first)).toEqual({ state: 'READY', may: true, at: null, products: 2, lists: 1, skus: 0, names: [{ id: one, code: 'TB-ONE', name: 'Calze Uno Demo' }, { id: two, code: 'TB-TWO', name: 'Calze Due Demo' }], changed: [], changedCount: 0, stays: [], staysCount: 0, lost: [], rest: null })
+    expect(await look(first)).toEqual({ state: 'READY', may: true, at: null, products: 2, lists: 1, skus: 0, options: 0, names: [{ id: one, code: 'TB-ONE', name: 'Calze Uno Demo' }, { id: two, code: 'TB-TWO', name: 'Calze Due Demo' }], changed: [], changedCount: 0, stays: [], staysCount: 0, lost: [], rest: null })
     expect((await call('viewer', 'GET', `/imports/${first.id}/take-back`)).statusCode).toBe(403)
     expect((await press('take-back', first, 'viewer')).statusCode).toBe(403)
     expect((await press('take-back', first, 'oneCustomer')).statusCode).toBe(404)
@@ -615,6 +621,7 @@ describe('"Take this import back"', () => {
         for (const name of left) {
           const response = await press(way, jobs[name]!)
           expect([200, 409], response.body).toContain(response.statusCode)
+          await whole()
           const now = await look(jobs[name]!)
           const open = way === 'take-back' ? now.state !== 'TAKEN' || now.rest !== null || now.staysCount > 0 : now.state === 'TAKEN' || now.rest !== null || now.lost.length > 0
           if (open) waits.push(name)
@@ -648,14 +655,46 @@ describe('"Take this import back"', () => {
       }
     })
 
-    it('a product that is away itself comes first: said, and refused until then', async () => {
-      await done('take-back', jobs['B']!)
-      await done('take-back', jobs['C']!)
-      await done('take-back', jobs['A']!)
+    it('a part whose product is away waits and is said; what can come does not wait for it, and the part comes later with one press', async () => {
+      for (const name of ['B', 'C', 'A']) await done('take-back', jobs[name]!)
+      // Only a part: nothing can come.
       expect(await look(jobs['C']!)).toMatchObject({ state: 'TAKEN', products: 0, skus: 0, lost: [{ code: 'TC-ONE', why: 'PRODUCT_AWAY' }] })
       expect((await press('bring-back', jobs['C']!)).statusCode).toBe(409)
-      for (const name of ['A', 'C', 'B']) await done('bring-back', jobs[name]!)
+      // A product of its own beside it: that one comes at once.
+      expect(await look(jobs['B']!)).toMatchObject({ state: 'TAKEN', products: 1, names: [{ code: 'TC-SIX' }], lost: [{ code: 'TC-ONE', why: 'PRODUCT_AWAY' }] })
+      expect(await done('bring-back', jobs['B']!)).toMatchObject({ job: { takenBackAt: null }, takeBack: { state: 'READY', products: 1, rest: null, lost: [{ code: 'TC-ONE', why: 'PRODUCT_AWAY' }] } })
+      await done('bring-back', jobs['A']!)
+      expect(await look(jobs['B']!)).toMatchObject({ state: 'READY', rest: { products: 0, skus: 2 }, lost: [] })
+      for (const name of ['B', 'C']) await done('bring-back', jobs[name]!)
+      expect(await look(jobs['B']!)).toMatchObject({ rest: null, lost: [] })
       expect(await rowsNow()).toEqual(start)
+    })
+
+    it('a cell waits for its colour and its size, where another import added these', async () => {
+      const bring = async (...lines: string[]) => apply('product', await upload('product', csv([KEYS, ...lines]), { companyId: companyA }))
+      const [name, other] = ['Calze Nove Rete', 'Calze Dieci Rete']
+      await bring(head('TD-ONE', name), line('TD-ONE', name, 'Nero', '23-26'), head('TD-TWO', other), ...['23-26', '27-30', '31-34'].map((size) => line('TD-TWO', other, 'Nero', size)))
+      const colours = await bring(head('TD-ONE', name), line('TD-ONE', name, 'Rosso', '31-34'))
+      const cells = await bring(head('TD-ONE', name), line('TD-ONE', name, 'Rosso', '23-26'), line('TD-ONE', name, 'Nero', '31-34'), line('TD-ONE', name, 'Blu', '23-26'))
+      expect([colours.appliedCount, cells.appliedCount]).toEqual([1, 3])
+      const now = () => admin(`SELECT v.sku, v.status::text, v.gtin, c.code, c.status::text AS colour, s.sizes FROM "Variant" v JOIN "Style" s ON s.id = v."styleId" JOIN "Colourway" c ON c.id = v."colourwayId" WHERE s.name = '${name}' ORDER BY v.id`)
+      const before = await now()
+      await done('take-back', cells)
+      await done('take-back', colours)
+      expect(await done('bring-back', cells)).toMatchObject({ takeBack: { state: 'READY', skus: 1, lost: [{ code: 'TD-ONE', why: 'PART_AWAY' }] } })
+      await done('bring-back', colours)
+      expect(await look(cells)).toMatchObject({ rest: { skus: 2 }, lost: [] })
+      await done('bring-back', cells)
+      expect(await now()).toEqual(before)
+
+      // The other way round: the red one stays while a cell of the other import is in it, and goes when that is gone.
+      expect(await done('take-back', colours)).toMatchObject({ takeBack: { state: 'TAKEN', rest: null } })
+      await done('take-back', cells)
+      expect(await look(colours)).toMatchObject({ state: 'TAKEN', rest: { products: 0, skus: 0, options: 2 } })
+      await done('take-back', colours)
+      expect((await admin(`SELECT c.name, s.sizes FROM "Colourway" c JOIN "Style" s ON s.id = c."styleId" WHERE s.name = '${name}' AND c.status = 'ACTIVE'`))).toEqual([{ name: 'Nero', sizes: ['23_26'] }])
+      for (const job of [cells, colours, cells]) await done('bring-back', job)
+      expect(await now()).toEqual(before)
     })
 
     it('of a product that was there, what a paper, a pattern or a file names stays, and is said', async () => {

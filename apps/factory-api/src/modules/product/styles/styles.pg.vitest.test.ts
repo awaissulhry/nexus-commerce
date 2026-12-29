@@ -906,6 +906,45 @@ describe('garment numbering per style (Q31): PUT /product/styles/:styleId/garmen
     expect(said).toMatchObject({ ppeCategory: 'NOT_PPE', protectionSaid: true })
   })
 
+  it('a "no" from before the rule, without a reason, about what can protect: one list of them, answered once more; a reason or a "yes" ends it', async () => {
+    const tenantId = (SESSIONS.numbered! as Extract<SessionContext, { audience: 'office' }>).tenantId
+    const [scale] = await admin(`SELECT id FROM "SizeScale" WHERE "tenantId" = $1 LIMIT 1`, [tenantId])
+    const made = async (code: string, name: string) => ((await ok('editor', 'POST', '/product/styles', { code, name, productType: 'OTHER', sizeScaleId: scale!.id, sizes: [] }, 201)).style as Json).id as string
+    const [boots, estate, mug] = [await made('OLD-01', 'Race Boots (made up)'), await made('OLD-02', 'Estate Forte (made up)'), await made('OLD-03', 'Mug (made up)')]
+    // As such an answer stands in an old database: said, and no reason anywhere.
+    const quickNo = (ids: string[]) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Style" SET "ppeCategory" = 'NOT_PPE', "ppeStandard" = NULL, "ppeClass" = NULL, "protectionSaid" = true WHERE id IN (${ids.map((id) => `'${id}'`).join()}); END $$`)
+    await quickNo([boots, estate, mug])
+    const list = async () => ((await ok('editor', 'GET', '/product/styles?status=OPEN&f=ppe%3ANO_CAN_PROTECT&limit=200')).styles as Json[]).filter((row) => row.code.startsWith('OLD-')).map((row) => [row.code, row.unsureNo])
+    const all = async () => new Map(((await ok('editor', 'GET', '/product/styles?q=OLD-0&limit=200')).styles as Json[]).map((row) => [row.code, row.unsureNo]))
+    // The mug is harmless by its name: nobody looks at it again. The row says it too, so the list can ask.
+    expect(await list()).toEqual([['OLD-01', true], ['OLD-02', true]])
+    expect(await all()).toEqual(new Map([['OLD-01', true], ['OLD-02', true], ['OLD-03', undefined]]))
+    const say = (session: string, styleIds: string[], protects: boolean, more: object = {}) => call(session, 'POST', '/product/styles/say-protection', { styleIds, protects, ...more })
+    const body = (response: { body: string }): Json => JSON.parse(response.body) as Json
+    // The "no" is a declaration now: its right, and a reason. A sure "no" is answered already.
+    expect(body(await say('editor', [boots], false)).error.issues.map((issue: Json) => issue.path)).toEqual(['check/PROTECTION_GOES'])
+    expect(body(await say('declarer', [boots], false)).error.issues.map((issue: Json) => issue.path)).toEqual(['override/PROTECTION_GOES'])
+    expect(body(await say('declarer', [mug], true))).toMatchObject({ said: [], left: [{ because: 'SAID' }] })
+    const reason = { override: { reason: 'Rain boots for the garden (made up).', codes: ['PROTECTION_GOES'] } }
+    const no = body(await say('declarer', [boots], false, reason))
+    expect(no).toMatchObject({ said: [{ code: 'OLD-01' }], left: [] })
+    expect(await list()).toEqual([['OLD-02', true]])
+    // Undo: the first "no" stands again, without its reason, and it is on the list again.
+    await ok('declarer', 'POST', '/product/styles/say-protection/undo', { styles: no.said.map(({ id, version }: Json) => ({ id, version })) })
+    expect(await list()).toEqual([['OLD-01', true], ['OLD-02', true]])
+    // "Yes": who edits says it. Its Undo opens the question; it never goes back to "not protective" by itself.
+    const yes = body(await say('editor', [estate], true))
+    expect(yes).toMatchObject({ said: [{ code: 'OLD-02' }], left: [] })
+    expect((await ok('editor', 'GET', `/product/styles/${estate}`)).style).toMatchObject({ ppeCategory: 'CATEGORY_II', protectionSaid: true })
+    await ok('editor', 'POST', '/product/styles/say-protection/undo', { styles: yes.said.map(({ id, version }: Json) => ({ id, version })) })
+    expect((await ok('editor', 'GET', `/product/styles/${estate}`)).style).toMatchObject({ ppeCategory: 'CATEGORY_II', protectionSaid: false })
+    expect(await list()).toEqual([['OLD-01', true]])
+    // A reason that was kept on the product's own page counts as well.
+    const { version } = (await ok('declarer', 'GET', `/product/styles/${estate}`)).style as Json
+    await ok('declarer', 'PATCH', `/product/styles/${estate}`, { version, ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null, ...reason })
+    expect(await list()).toEqual([['OLD-01', true]])
+  })
+
   it('"does it protect the rider?" is answered for many in one press: running work needs who keeps the declarations and a reason; "Undo" opens the question again', async () => {
     const tenantId = (SESSIONS.numbered! as Extract<SessionContext, { audience: 'office' }>).tenantId
     const [scale] = await admin(`SELECT id FROM "SizeScale" WHERE "tenantId" = $1 LIMIT 1`, [tenantId])

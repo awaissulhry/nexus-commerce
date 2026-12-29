@@ -35,6 +35,8 @@ const base: StylesListViewModel = {
 
 const NOT_SAID = open.slice(0, 3).map((row, index) => ({ ...row, ppeCategory: index === 2 ? ('NOT_PPE' as const) : ('CATEGORY_II' as const), protectionSaid: false, ppeStandard: null, ppeClass: null }))
 
+const SAID_NO = open.slice(0, 2).map((row) => ({ ...row, ppeCategory: 'NOT_PPE' as const, protectionSaid: true, unsureNo: true as const, ppeStandard: null, ppeClass: null }))
+
 export const designScreen = defineDesignScreen<StylesListViewModel>({
   screen: 'SCR-040',
   title: 'Products',
@@ -51,6 +53,7 @@ export const designScreen = defineDesignScreen<StylesListViewModel>({
     { id: 'phone-error', label: 'W2a: phone, could not load', model: { ...base, phone: true, rows: { items: null, more: false, count: null, problem: 'problem.read.unavailable' } } },
     { id: 'selected', label: 'Two rows selected', model: { ...base, selected: [ROWS[1]!.id, ROWS[3]!.id] }, note: 'owb-pd-wf1: the bulk bar comes above the table; owr-s4-11: Export the list (CSV) and Archive as the design, then Set season and Add to project (kept); the header box is mixed.' },
     { id: 'not-said', label: 'Nobody said yet if they protect: three ticked', model: { ...base, filters: { ...base.filters, f: 'ppe:NOT_SAID' }, rows: { items: NOT_SAID, more: false, count: NOT_SAID.length, problem: null }, selected: NOT_SAID.map((row) => row.id) }, note: '"Do these 3 protect the rider?" opens the window with their names: one answer for all that are ticked.' },
+    { id: 'said-no', label: 'Said no without a reason, but it can protect: two ticked', model: { ...base, filters: { ...base.filters, f: 'ppe:NO_CAN_PROTECT' }, rows: { items: SAID_NO, more: false, count: SAID_NO.length, problem: null }, selected: SAID_NO.map((row) => row.id) }, note: 'The same press as for the ones nobody spoke about: a "no" asks its reason now, a "yes" asks nothing.' },
     { id: 'selected-held', label: 'Selection with an archived style', model: { ...base, filters: { ...base.filters, view: 'all' }, rows: { items: ROWS, more: false, count: ROWS.length, problem: null }, selected: [ROWS[2]!.id, ROWS[8]!.id] }, note: 'Archive is held: one of them is archived already.' },
     { id: 'tile-waiting', label: 'Chip: ready for release', model: { ...base, filters: { ...base.filters, view: 'waiting' }, rows: { items: ROWS.filter((row) => row.draftRevision !== null && row.status !== 'ARCHIVED'), more: false, count: 3, problem: null } }, note: 'The pressed tile is the saved filter; its chip shows in the filter row.' },
     { id: 'filtered', label: 'Filtered: gloves', model: { ...base, filters: { view: 'open', q: '', type: TYPES[2]!.id, ppe: '', f: '' }, rows: { items: open.filter((row) => row.productType === 'GLOVES'), more: false, count: open.filter((row) => row.productType === 'GLOVES').length, problem: null } } },
