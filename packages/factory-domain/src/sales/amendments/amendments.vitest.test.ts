@@ -144,10 +144,19 @@ describe('what an amendment may do (SAL-209)', () => {
     expect(nextRevision([1, 3, 2])).toBe(4)
   })
 
-  it('B-SA-042: a made-to-measure unit is cancel only — an amendment never changes it, under work orders or not', () => {
+  it('B-SA-042: one made to measure keeps its size and its piece, under work orders or not; its price alone may change', () => {
     const unit: AmendableLine = { id: 'U1', seq: 40, kind: 'MADE_TO_MEASURE', closedShort: false, sizes: [{ size: '52', quantity: 1 }], inWorkOrders: new Map([['', 1]]) }
     const problems = amendmentProblems({ status: 'IN_PRODUCTION', reason: 'Fewer', current: [unit], lines: [{ id: 'U1', sizes: [{ size: '52', quantity: 0 }] }] })
-    expect(problems.map((issue) => issue.message)).toEqual(['A made-to-measure unit does not change through an amendment.'])
+    const stays = 'This line is made to measure for one person: its size and its piece stay. Its price may change.'
+    expect(problems.map((issue) => issue.message)).toEqual([stays])
+    const of = (line: object, over: Partial<AmendableLine> = {}) => amendmentProblems({ status: 'IN_PRODUCTION', reason: 'Made-up: another price', current: [{ ...unit, ...over }], lines: [{ id: 'U1', ...line }] }).map((issue) => issue.message)
+    expect(of({ unitPrice: '480' })).toEqual([])
+    expect(of({ unitPrice: '480', sizes: [{ size: '52', quantity: 1 }] })).toEqual([])
+    // Put back as it was: named with no sizes, when it has none.
+    expect(of({ unitPrice: '480', sizes: [] }, { sizes: [] })).toEqual([])
+    expect(of({ unitPrice: '480', sizes: [{ size: '54', quantity: 1 }] })).toEqual([stays])
+    expect(of({ sizes: [{ size: '52', quantity: 1, unitPrice: '480' }] })).toEqual([stays])
+    expect(of({ unitPrice: '480' }, { closedShort: true })).toEqual(['This line is closed short: reopen it first.'])
   })
 })
 
@@ -169,7 +178,7 @@ describe('B-OP-014: a line left out of an amendment', () => {
   it('a made-to-measure unit is never left out (cancel it instead), in work orders or not', () => {
     const unit: AmendableLine = { id: 'U1', seq: 50, kind: 'MADE_TO_MEASURE', closedShort: false, sizes: [{ size: '52', quantity: 1 }], inWorkOrders: new Map([['', 1]]) }
     expect(amendmentProblems({ status: 'IN_PRODUCTION', reason: 'Fewer', current: [...current, unit], lines: [{ id: 'L1' }, { id: 'L2' }, { id: 'L4' }] }).map((issue) => issue.message)).toEqual([
-      'Line 50 is a made-to-measure unit: it does not change through an amendment.',
+      'Line 50 is made to measure for one person: a change never leaves it out. Close the line instead.',
     ])
   })
 

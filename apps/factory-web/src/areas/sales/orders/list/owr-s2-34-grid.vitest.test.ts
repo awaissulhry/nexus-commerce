@@ -119,7 +119,7 @@ describe('owr-s2-34 the sheet draws the design\'s grid only for a host that asks
   })
   it('every new word in en AND it (the design block of the sheet\'s words); no "⋯" in a message value', () => {
     for (const locale of LOCALES) {
-      for (const key of ['design.col.pictureOrder', 'design.col.urgency', 'design.col.urgencyHint', 'design.restricted', 'design.restrictedHint', 'design.rows_one', 'design.rows_other', 'office.chip.late', 'office.chip.new', 'office.chip.newHint_one', 'office.chip.newHint_other']) {
+      for (const key of ['design.col.pictureOrder', 'design.col.urgency', 'design.col.urgencyHint', 'design.restricted', 'design.restrictedHint', 'design.rows_one', 'design.rows_other', 'office.chip.late', 'office.chip.new_one', 'office.chip.new_other', 'office.chip.newHint_one', 'office.chip.newHint_other']) {
         const value = CATALOGUE[locale][SHEET_NS]?.[key]
         expect(value, `${locale} ${key}`).toBeTruthy()
         expect(String(value)).not.toContain('⋯')

@@ -1,3 +1,5 @@
+import { AGREED_WORDS } from '@nexus/factory-domain/pricing/agreed'
+import { PRICES_WRITE_WORDS } from '@nexus/factory-domain/pricing/write-words'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -5,11 +7,12 @@ import { countsOf as countsWhile, wayBackOf } from '../../../lib/agreed-grid/mod
 import type { AgreedCell, AgreedSheet } from '../../../lib/agreed-grid/schema'
 import { SEED_SHEET } from '../../../lib/agreed-grid/fixtures'
 import type { ApiClient } from '../../../lib/api/client'
+import { ApiError } from '../../../lib/api/errors'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { designScreen, ORDERS } from './agree/demo/fixtures'
-import { allEqual, countsOf, fromOf, mayTake, partsOf, putBack, rowsOf, setPrice, shownRows, showOf, wasOf } from './agree/model'
+import { allEqual, countsOf, fromOf, mayTake, noOf, partsOf, putBack, rowsOf, setPrice, shownRows, showOf, wasOf } from './agree/model'
 
 /** Finance › Prices: do we agree, our price and its way back, what counts while a new agreed price waits. Everything is made up. */
 const rows = rowsOf({ orders: ORDERS })
@@ -89,5 +92,22 @@ describe('a new agreed price', () => {
     const yes = { kind: 'accept', askIds: ['a'], bulk: false } as const
     expect(wayBackOf(yes, sheet(cell({ ask: asked })), sheet(cell({ state: 'AGREED' })))).toEqual({ kind: 'undoAccept', askIds: ['a'] })
     expect(wayBackOf(yes, sheet(cell({ price: null, state: null, ask: asked })), sheet(cell({ state: 'AGREED' })))).toBeNull()
+  })
+})
+
+describe('a price that does not go says why; "try again" only where another try can help', () => {
+  const rule = (message: string) => new ApiError('invalid', 400, 'validation_failed', 'The order cannot be amended like this.', null, [{ path: 'body/lines/0/sizes', message }])
+  it('the order\'s own reason in the reader\'s language; one that is not translated points to the order', () => {
+    expect(noOf(new ApiError('conflict', 409, 'conflict', PRICES_WRITE_WORDS.frozenLine.en), 'it')).toEqual({ words: PRICES_WRITE_WORDS.frozenLine.it })
+    expect(noOf(rule(PRICES_WRITE_WORDS.closedShort.en), 'it')).toEqual({ words: PRICES_WRITE_WORDS.closedShort.it })
+    expect(noOf(rule('Made-up: a rule nobody translated.'), 'en')).toEqual({ words: 'Made-up: a rule nobody translated.' })
+    expect(noOf(rule('Made-up: a rule nobody translated.'), 'it')).toEqual({ key: 'no.order' })
+  })
+  it('changed meanwhile, no right, no connection, and what nobody knows', () => {
+    expect(noOf(new ApiError('conflict', 409, 'conflict', AGREED_WORDS.stale.en), 'it')).toEqual({ key: 'no.moved' })
+    expect(noOf(new ApiError('forbidden', 403, 'forbidden', 'no'), 'en')).toEqual({ sheet: 'refused.forbidden.office' })
+    expect(noOf(new ApiError('unavailable', 0, 'network', 'gone'), 'en')).toEqual({ sheet: 'refused.offline' })
+    expect(noOf(new ApiError('internal', 500, 'internal', 'boom'), 'en')).toEqual({ key: 'no.failed' })
+    for (const locale of LOCALES) for (const key of ['no.moved', 'no.failed', 'no.order']) expect((messagesFor(locale, ['finance-prices'])['finance-prices'] as Record<string, string>)[key], `${locale} ${key}`).toBeTruthy()
   })
 })

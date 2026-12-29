@@ -164,7 +164,7 @@ describe('O8 cells: the round letter, the date with "Late", the header in words,
 
 describe('O8 words: every new word in en and it, the same placeholders, no "⋯"', () => {
   it('lean.strip.*, lean.needs.*, lean.work.*, lean.noWork, lean.late, lean.cardInWork, lean.cardPromise', () => {
-    const keys = ['strip.customer', 'strip.needs', 'strip.work', 'strip.talk', 'needs.waitsForYes', 'needs.replies', 'needs.urgent', 'needs.top', 'needs.high', 'needs.deposit', 'work.NOT_SENT', 'work.NOT_STARTED', 'work.IN_PRODUCTION', 'work.READY', 'work.SHIPPED', 'work.DONE', 'noWork', 'late', 'cardInWork_one', 'cardInWork_other', 'cardPromise']
+    const keys = ['strip.customer', 'strip.needs', 'strip.work', 'strip.talk', 'needs.waitsForYes', 'needs.replies', 'needs.urgent_one', 'needs.urgent_other', 'needs.top', 'needs.high', 'needs.deposit', 'work.NOT_SENT', 'work.NOT_STARTED_one', 'work.NOT_STARTED_other', 'work.IN_PRODUCTION', 'work.READY_one', 'work.READY_other', 'work.SHIPPED_one', 'work.SHIPPED_other', 'work.DONE_one', 'work.DONE_other', 'noWork', 'late', 'cardInWork_one', 'cardInWork_other', 'cardPromise']
     for (const locale of LOCALES) {
       const list = CATALOGUE[locale]['customers-list'] as Record<string, string>
       for (const key of keys) {
@@ -247,8 +247,9 @@ describe('owr-s2-29 — the customers list: no column menu on the design face; N
   })
 
   it('the words in en and it: "{count} new" and its hint', () => {
-    expect((CATALOGUE.en['customers-list'] as Record<string, string>)['lean.newMessages']).toBe('{count} new')
-    expect((CATALOGUE.it['customers-list'] as Record<string, string>)['lean.newMessages']).toBe('{count} nuovi')
-    for (const locale of LOCALES) expect((CATALOGUE[locale]['customers-list'] as Record<string, string>)['lean.newMessagesHint'], locale).toMatch(/\{count\}.*\{record\}/)
+    expect((CATALOGUE.en['customers-list'] as Record<string, string>)['lean.newMessages_other']).toBe('{count} new')
+    expect((CATALOGUE.it['customers-list'] as Record<string, string>)['lean.newMessages_other']).toBe('{count} nuovi')
+    expect((CATALOGUE.it['customers-list'] as Record<string, string>)['lean.newMessages_one']).toBe('{count} nuovo')
+    for (const locale of LOCALES) expect((CATALOGUE[locale]['customers-list'] as Record<string, string>)['lean.newMessagesHint_other'], locale).toMatch(/\{count\}.*\{record\}/)
   })
 })

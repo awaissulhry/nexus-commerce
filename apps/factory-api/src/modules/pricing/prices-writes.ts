@@ -293,6 +293,7 @@ async function officeLineView(caller: CommandCaller, orderId: string, lineId: st
  */
 async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<typeof orderLineFor>>, input: { readonly price: string; readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null; readonly reason: string; readonly freeReason?: string | undefined }, idempotencyKey?: string): Promise<void> {
   const { order, goods, line } = found
+  if (!LINES_CHANGE.has(order.status)) throw new ConflictError(PRICES_WRITE_WORDS.frozenLine.en)
   const customerSaidYes = (await caller.withClient((client) => theirOwnPrices(client, order, [{ ...line, unitPrice: input.price }]))).has(line.id)
   await applyAmendment(
     caller,
