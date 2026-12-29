@@ -213,7 +213,7 @@ function Newcomers({ of, model, actions }: { readonly of: NewSuppliers; readonly
             <span className="fw-mtp-tick" />
             <span className="fw-mtp-who">
               <span className="fw-mtp-newname">
-                <b>{row.sender?.name ?? t('new.noName')}</b> <Pill tone="warning">{t('new.who')}</Pill>
+                <b>{row.sender?.name ?? t('new.noName')}</b> <Pill tone="warning">{t(row.maybe ? 'ours.maybe' : 'new.who')}</Pill>
               </span>
               <span className="fw-fin-hint fw-mtp-for">
                 {[...row.invoices.map((invoice) => t(invoice.kind === 'CREDIT_NOTE' ? 'new.credit' : 'new.invoice', { number: invoice.number, day: day(invoice.day) })), row.sender?.taxNumber, t('new.came', { day: day(row.receivedOn) })].filter(Boolean).join(' · ')}

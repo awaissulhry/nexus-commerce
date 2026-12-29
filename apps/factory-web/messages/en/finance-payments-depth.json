@@ -464,7 +464,7 @@
       "BANK_SAYS_PAID": "The bank has a payment for one of these already. Take it out, or tick that this is another one.",
       "CREDITS_CHANGED": "A credit note changed what is to be paid: open the lines and save them again.",
       "CREDITS_COVER": "Its credit notes are as much as the invoice, or more: nothing is transferred. Settle it under We must pay.",
-      "CREDIT_NOTE_WAITS": "A credit note of one of these suppliers has no yes yet, or names no invoice: settle that first, or tick that they are paid whole.",
+      "CREDIT_NOTE_WAITS": "A credit note of one of these suppliers has no yes yet, names no invoice, or the tax office says something else: settle that first, or tick that they are paid whole.",
       "CURRENCY": "A proposal pays in one currency.",
       "EMPTY": "The proposal holds no invoice.",
       "HELD": "No usable bank account for a supplier: payments to it are held until its account is verified.",

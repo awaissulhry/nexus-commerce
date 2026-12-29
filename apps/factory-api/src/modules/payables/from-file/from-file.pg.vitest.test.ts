@@ -481,6 +481,31 @@ describe('the way back, and the tax office later', () => {
       expect((await call('second', 'POST', `/payables/invoices/${waits}/approve`, { version: await version(waits) })).invoice.status).toBe('APPROVED')
     })
 
+    it('contradicts a CREDIT NOTE that has its yes: it takes nothing off until that is settled, and the invoice can be paid whole', async () => {
+      const lines = (price: string) => ({ lines: [{ description: 'Trasporto di prova', quantity: '1', unitPrice: price }] })
+      const service = async (id: string) => {
+        await admin(`UPDATE "SupplierInvoiceLine" SET kind = 'SERVICE' WHERE "invoiceId" = $1`, [id])
+        await admin(`UPDATE "SupplierInvoice" SET "matchStatus" = 'NO_PO' WHERE id = $1`, [id])
+      }
+      const version = async (id: string) => (await call('owner', 'GET', `/payables/invoices/${id}`)).invoice.version as number
+      const wrong = xmlOf('CN/1', { documentType: 'TD04', ...lines('50.00'), relatedInvoices: [{ number: 'CNI/1', date: addDays(TODAY, -3) }] })
+      const [bill, credit] = [(await take('owner', [file('cni.xml', xmlOf('CNI/1', lines('100.00')))])).rows[0].invoices[0].id as string, (await take('owner', [file('cn.xml', wrong)])).rows[0].invoices[0].id as string]
+      for (const id of [bill, credit]) {
+        await service(id)
+        await call('second', 'POST', `/payables/invoices/${id}/approve`, { version: await version(id) })
+      }
+      const row = async () => ((await call('owner', 'GET', '/payables/to-pay')).rows as Json[]).find((entry) => entry.id === bill)!
+      expect((await row()).creditNotes).toMatchObject([{ number: 'CN/1', hasYes: true }])
+
+      deliver(xmlOf('CN/1', { documentType: 'TD04', ...lines('5.00'), relatedInvoices: [{ number: 'CNI/1', date: addDays(TODAY, -3) }] }), 'CN1')
+      await pickup()
+      expect((await row()).creditNotes).toMatchObject([{ number: 'CN/1', hasYes: false }])
+      const refused = await call('owner', 'POST', `/payables/invoices/${bill}/pay`, { version: await version(bill), paidOn: TODAY }, 409)
+      expect(refused.error.issues[0].path).toBe('refusal/CREDIT_NOTE_WAITS')
+      expect((await call('owner', 'POST', `/payables/invoices/${bill}/pay`, { version: await version(bill), paidOn: TODAY, whole: true })).invoice.status).toBe('PAID')
+      expect((await call('owner', 'GET', `/payables/invoices/${credit}`)).invoice.status).toBe('APPROVED')
+    })
+
     it('says another bank account: that too is told, and which one counts', async () => {
       const real = xmlOf('IB/1', { dueDate: addDays(TODAY, 30) })
       expect(real).toContain('IT47X9999999999000000000001')
