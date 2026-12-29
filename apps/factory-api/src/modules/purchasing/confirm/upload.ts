@@ -66,10 +66,10 @@ async function answerableOrder(request: FastifyRequest) {
 
 const fileOf = (file: { id: string; originalName: string; sizeBytes: number; status: 'PENDING_UPLOAD' | 'AVAILABLE' | 'QUARANTINED' | 'DELETED' | 'REMOVED' /* s3-files */ }) => ({ id: file.id, originalName: file.originalName, sizeBytes: file.sizeBytes, status: file.status })
 
-/** The documents that a supplier may put at one order. */
-const roomOf = (orderId: string): Room => ({
-  at: orderId,
-  where: { recordType: 'PurchaseOrder', recordId: orderId, kind: 'DOCUMENT' },
+/** The documents that a supplier may put at one order: theirs alone. What our people put there, shared with them or not, takes none of their places. */
+const roomOf = (order: { readonly id: string; readonly partyId: string }): Room => ({
+  at: order.id,
+  where: { recordType: 'PurchaseOrder', recordId: order.id, kind: 'DOCUMENT', partyId: order.partyId, createdById: null },
   most: MAX_SUPPLIER_FILES,
   full: () => new InvalidStateError(`This order holds ${MAX_SUPPLIER_FILES} of your documents already: send your answer, or reply to our e-mail.`),
 })
@@ -89,7 +89,7 @@ export async function announceConfirmation(request: FastifyRequest, body: Confir
     supplierUploader(request, link.tenantId, order.companyId, order.partyId),
     { companyId: order.companyId, recordType: 'PurchaseOrder', recordId: order.id, kind: 'DOCUMENT', originalName: body.originalName, contentType: PDF, sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: ['OFFICE', 'LINK'], partyId: order.partyId },
     idempotencyKeyFrom(request),
-    { room: roomOf(order.id) },
+    { room: roomOf(order) },
   )
   return { file: fileOf(answer.file), upload: answer.upload }
 }
@@ -101,7 +101,7 @@ export async function completeConfirmation(request: FastifyRequest, fileId: stri
     ? await request.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'PurchaseOrder', recordId: order.id, kind: 'DOCUMENT' }, select: { id: true } }))
     : null
   if (!file) throw new NotFoundError('File not found.')
-  const view = await completeUpload(processFiles(), supplierUploader(request, link.tenantId, order.companyId, order.partyId), fileId, idempotencyKeyFrom(request), { room: roomOf(order.id) })
+  const view = await completeUpload(processFiles(), supplierUploader(request, link.tenantId, order.companyId, order.partyId), fileId, idempotencyKeyFrom(request), { room: roomOf(order) })
   return { file: fileOf(view) }
 }
 

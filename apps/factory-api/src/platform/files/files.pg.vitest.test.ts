@@ -317,6 +317,9 @@ describe('upload → confirm → download (COL-045)', () => {
     expect(new Set(ids).size).toBe(6)
     expect(said(await Promise.allSettled(ids.map((id) => completeUpload(files, office, id, undefined, { room }))))).toEqual(['It holds 3 already.', 'It holds 3 already.', 'It holds 3 already.', 'goes', 'goes', 'goes'])
     expect(await admin('SELECT status::text AS status, count(*)::int AS n FROM "StoredFile" WHERE id = ANY($1::uuid[]) GROUP BY 1 ORDER BY 1', [ids])).toEqual([{ status: 'AVAILABLE', n: 3 }, { status: 'DELETED', n: 3 }])
+    // Asked again, for the answer never came: the same is said.
+    const [gone] = await admin<{ id: string }>(`SELECT id FROM "StoredFile" WHERE id = ANY($1::uuid[]) AND status = 'DELETED'`, [ids])
+    await expect(completeUpload(files, office, gone!.id, undefined, { room })).rejects.toThrow('It holds 3 already.')
     // One that stands there and is confirmed once more is no other one.
     const [there] = await admin<{ id: string }>(`SELECT id FROM "StoredFile" WHERE id = ANY($1::uuid[]) AND status = 'AVAILABLE'`, [ids])
     expect((await completeUpload(files, office, there!.id, undefined, { room })).status).toBe('AVAILABLE')

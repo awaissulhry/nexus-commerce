@@ -12,7 +12,6 @@ import { normaliseContentType } from '../../../platform/files/rules'
 import type { Room } from '../../../platform/files/room'
 import { processFiles } from '../../../platform/files/service'
 import { held, officeReport } from './access'
-import { } from './store'
 
 /**
  * A report's photos (B-W2b-351; SAL-415 "photos"; design links.claim "Damage and fit photos"). A photo may show an injury: every

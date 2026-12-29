@@ -272,7 +272,8 @@ describe('the dock: find, receive with photos, grade (LOG-114, QHS-117)', () => 
     // One of them pressed again: the same file with a fresh address, though every place is taken.
     const again = await announce('last', key)
     expect([again.statusCode, again.json().file.id]).toEqual([201, first.json().file.id])
-    h.clock.advance(16 * 60_000)
+    // A quarter of an hour later.
+    await force(`UPDATE "StoredFile" SET "createdAt" = "createdAt" - interval '16 minutes' WHERE "recordId" = $1 AND status = 'PENDING_UPLOAD'`, [receiptId])
     expect((await announce('one-more')).statusCode).toBe(201)
     // Late, and it still comes: once.
     const body = madeUpJpeg('made-up last')

@@ -29,7 +29,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { removeContent } from './gone'
 import type { FileView } from './contract'
 import type { PresignedRequest, StoredObject } from './port'
-import { askRoomForArrived, askRoomForNew, NoRoomError } from './room'
+import { askRoomForArrived, askRoomForNew, isFull, NoRoomError } from './room'
 import { bytesToLookAt, doesNotOpen, fileOpens, turns } from './opens'
 import {
   attachmentDisposition,
@@ -998,6 +998,9 @@ export async function completeUpload(runtime: FilesRuntime, caller: CommandCalle
   if (before.status === 'AVAILABLE') return viewOf(before)
   // Refused below, and asked again because that answer never arrived.
   if ((before.status === 'DELETED' || before.status === 'QUARANTINED') && before.quarantineReason === UNREADABLE && doesNotOpenWords(before.contentType)) throw doesNotOpen(before.contentType)
+  // It went for want of room: the same is said while there is none.
+  const { room } = path
+  if (before.status === 'DELETED' && room && (await caller.withClient((client) => isFull(client, room, fileId)))) throw room.full()
   // B-W2a-42 (PLT-245): a file held for its virus scan is scanned again (the person's Try again).
   const scanner = processScanner()
   if (scanner && waitsForScan(before)) return (await scanFile(runtime, scanner, caller, fileId)).file

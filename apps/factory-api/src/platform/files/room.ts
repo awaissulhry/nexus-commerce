@@ -43,8 +43,13 @@ export class NoRoomError extends Error {
   }
 }
 
+/** Whether the others that stand there leave no place for this one. */
+export async function isFull(db: Pick<CommandTx, 'storedFile'>, room: Room, fileId: string): Promise<boolean> {
+  const there = await db.storedFile.count({ where: { AND: [room.where, { id: { not: fileId } }, { status: room.forGood ? { not: 'PENDING_UPLOAD' } : { in: ['AVAILABLE', 'QUARANTINED'] } }] } })
+  return there >= room.most
+}
+
 export async function askRoomForArrived(tx: CommandTx, room: Room, fileId: string): Promise<void> {
   await hold(tx, room)
-  const there = await tx.storedFile.count({ where: { AND: [room.where, { id: { not: fileId } }, { status: room.forGood ? { not: 'PENDING_UPLOAD' } : { in: ['AVAILABLE', 'QUARANTINED'] } }] } })
-  if (there >= room.most) throw new NoRoomError(room.full())
+  if (await isFull(tx, room, fileId)) throw new NoRoomError(room.full())
 }
