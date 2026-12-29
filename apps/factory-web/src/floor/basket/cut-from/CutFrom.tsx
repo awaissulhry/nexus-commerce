@@ -43,12 +43,15 @@ export function CutStop({ materials, locale }: { readonly materials: readonly Cu
     <p className="fw-bk-dock-note fw-bk-cut-stop" data-tone="warning" role="status">
       <TriangleAlert aria-hidden="true" />
       <span>
-        {dotted([first.name, t(`cutFrom.why.${first.why!}`)], locale)}
+        {dotted([nameOf(first), t(`cutFrom.why.${first.why!}`)], locale)}
         {others.length > 0 ? <> {t('cutFrom.more', { count: others.length })}</> : null}
       </span>
     </p>
   )
 }
+
+/** The material as one says it: the same leather lies here in another colour too. */
+const nameOf = (row: CutFromLine): string => [row.name, row.colour].filter(Boolean).join(', ')
 
 export function CutFrom({ materials, locale }: { readonly materials: readonly CutFromLine[]; readonly locale: string }) {
   const t = useT(BASKET_NS)
@@ -65,7 +68,7 @@ export function CutFrom({ materials, locale }: { readonly materials: readonly Cu
           return (
             <li key={`${row.itemId}|${row.itemColourId ?? ''}`}>
               <div className="fw-bk-cut-what">
-                <b>{own([row.name, row.colour].filter(Boolean).join(', '), locale)}</b>
+                <b>{own(nameOf(row), locale)}</b>
                 <span className="fw-bk-cut-much">{row.hides > 0 ? t('cutFrom.much', { count: row.hides, quantity }) : quantity}</span>
               </div>
               {row.why ? (

@@ -43,9 +43,11 @@ describe('what a basket is cut from', () => {
   it('the worst of it stands above Start: first what must not be cut; the others are counted', () => {
     const LINING: CutFromLine = { ...LEATHER, itemId: 'i-2', name: 'Lining', colour: null, why: 'NONE_HERE' }
     const stop = (materials: readonly CutFromLine[], locale: 'en' | 'it' | 'ur' = 'en') => plain(createElement(CutStop, { materials, locale }), locale).trim()
-    expect(stop([LINING, { ...LEATHER, why: 'ON_HOLD' }])).toBe('Cow leather 1.2 mm · It is on hold: do not cut it. Ask the warehouse. One more below.')
+    expect(stop([LINING, { ...LEATHER, why: 'ON_HOLD' }])).toBe('Cow leather 1.2 mm, Black · It is on hold: do not cut it. Ask the warehouse. One more below.')
     expect(stop([LINING, LEATHER], 'it')).toBe('Lining · Qui non ce n’è. Dillo al magazzino.')
     expect(stop([LEATHER])).toBe('')
+    // The same leather in two colours: which one is on hold.
+    expect(stop([{ ...LEATHER, why: 'ON_HOLD' }, { ...LEATHER, itemColourId: 'c-2', colour: 'Red' }])).toMatch(/^Cow leather 1\.2 mm, Black · It is on hold/)
     for (const locale of ['en', 'it', 'ur'] as const) for (const why of CUT_WHY) expect(stop([LINING, LINING, { ...LEATHER, why }], locale)).not.toContain('cutFrom.')
   })
   it('it is said before Start and beside Done, and not where the basket is not worked', () => {
