@@ -9,6 +9,7 @@ import type { Choices } from '../api'
 import { atField, badStatement, CHEMICAL_USES, draftProblems, QUANTITY_UNITS, SHEET_LANGUAGES, sheetHeld, type ChemicalDraft, type Problem, type SheetDraft } from '../model'
 import type { AddState, ChemicalsPageActions, ChemicalsPageModel, Read } from '../view-model'
 import { GhsMark, useWords } from './parts'
+import { dayAtPlant } from '../../../../lib/i18n/clock'
 
 /** The PDF a sheet takes (the API refuses anything else; 25 MB as every document). */
 const PDF_ACCEPT = '.pdf,application/pdf'
@@ -246,7 +247,8 @@ export function AddChemicalDialog({ model, state, actions }: { model: ChemicalsP
   const site = model.scope.sites.find((entry) => entry.id === state.draft.siteId)
   const problems = draftProblems(state.draft, !!sites || !state.draft.siteId)
   const withSheet = state.sheet.file !== null
-  const sheetProblem = withSheet ? sheetHeld(state.sheet, model.today, state.busy) : null
+  const today = dayAtPlant(state.draft.siteId, model.today)
+  const sheetProblem = withSheet ? sheetHeld(state.sheet, today, state.busy) : null
   const held = state.busy ? t('held.busy') : problems[0] ? t(problems[0].key) : sheetProblem ? t(sheetProblem) : null
   const close = () => actions?.onAddress?.({ add: false })
   return (
@@ -278,7 +280,7 @@ export function AddChemicalDialog({ model, state, actions }: { model: ChemicalsP
         <fieldset className="fw-ch-fieldset">
           <legend className="fw-ch-h3">{t('add.sheetTitle')}</legend>
           <span className="fw-ch-muted">{t('add.sheetHint')}</span>
-          <SheetFields draft={state.sheet} problem={state.addedWithoutSheet ? state.problem : null} today={model.today} onDraft={(sheet, file) => actions?.onAddSheet?.(sheet, file)} />
+          <SheetFields draft={state.sheet} problem={state.addedWithoutSheet ? state.problem : null} today={today} onDraft={(sheet, file) => actions?.onAddSheet?.(sheet, file)} />
         </fieldset>
       </div>
     </Modal>

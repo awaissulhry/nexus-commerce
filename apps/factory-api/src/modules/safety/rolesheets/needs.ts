@@ -2,6 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { coursesMet, kitHeld, type Holdings, type RoleAsks, type RoleSheetItemKind, type RoleSheetStatus } from '@nexus/factory-domain/safety/rolesheets/rules'
 import type { CommandTx } from '../../../core/command'
+import type { GroupToday } from '../../../core/today'
 import { dayOf, dayOrNull } from '../organisation/access'
 
 /**
@@ -110,7 +111,8 @@ export async function peopleOfRoles(client: Client, roleSheetIds: readonly strin
 }
 
 /** What the people hold today: the courses (a standing PASSED record still valid) and the units of each PPE item. */
-export async function holdingsOf(client: Client, employeeIds: readonly string[], courseIds: readonly string[], ppeItemIds: readonly string[], today: BusinessDate): Promise<Holdings> {
+export async function holdingsOf(client: Client, employeeIds: readonly string[], courseIds: readonly string[], ppeItemIds: readonly string[], /** The day, or each person's own (their plants may have two). */ today: BusinessDate | ((employeeId: string) => BusinessDate)): Promise<Holdings> {
+  const dayOfPerson = typeof today === 'function' ? today : () => today
   const people = [...new Set(employeeIds)]
   const courses = [...new Set(courseIds)]
   const items = [...new Set(ppeItemIds)]
@@ -128,13 +130,13 @@ export async function holdingsOf(client: Client, employeeIds: readonly string[],
       ? await client.ppeIssue.findMany({ where: { employeeId: { in: people }, ppeItemId: { in: items } }, select: { id: true, kind: true, employeeId: true, ppeItemId: true, quantity: true, voidsId: true } })
       : []
   return {
-    met: coursesMet(standing.map((record) => ({ employeeId: record.employeeId, courseId: record.courseId, validUntil: dayOrNull(record.validUntil) })), today),
+    met: coursesMet(standing.map((record) => ({ employeeId: record.employeeId, courseId: record.courseId, validUntil: dayOrNull(record.validUntil) })), dayOfPerson),
     held: kitHeld(issues.map((issue) => ({ id: issue.id, kind: issue.kind as 'ISSUE' | 'VOID', employeeId: issue.employeeId, ppeItemId: issue.ppeItemId, quantity: issue.quantity, voidsId: issue.voidsId }))),
   }
 }
 
 /** The day each person took the role they are in now: their newest role change, else their start date. */
-export async function roleSinceOf(client: Client, people: readonly { readonly employeeId: string; readonly startDate: BusinessDate }[]): Promise<Map<string, BusinessDate>> {
+export async function roleSinceOf(client: Client, people: readonly { readonly employeeId: string; readonly siteId: string; readonly startDate: BusinessDate }[], sites: GroupToday): Promise<Map<string, BusinessDate>> {
   if (people.length === 0) return new Map()
   const rows = await client.auditLog.findMany({
     where: { recordType: 'Employee', action: ROLE_SET_ACTION, recordId: { in: [...new Set(people.map((person) => person.employeeId))] } },
@@ -142,7 +144,8 @@ export async function roleSinceOf(client: Client, people: readonly { readonly em
     select: { recordId: true, at: true },
   })
   const answer = new Map<string, BusinessDate>()
-  for (const row of rows) if (!answer.has(row.recordId)) answer.set(row.recordId, businessDate(row.at))
+  const siteOf = new Map(people.map((person) => [person.employeeId, person.siteId]))
+  for (const row of rows) if (!answer.has(row.recordId)) answer.set(row.recordId, businessDate(row.at, sites.zone(siteOf.get(row.recordId))))
   for (const person of people) if (!answer.has(person.employeeId)) answer.set(person.employeeId, person.startDate)
   return answer
 }

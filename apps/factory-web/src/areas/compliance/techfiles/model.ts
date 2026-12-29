@@ -35,7 +35,8 @@ import { addressBar, termOfAddress, withOlder } from '../../../list-frame/filter
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Tone } from '../../quality/_shared/model'
 import { LIST_TILES, type Assessment, type EvidenceState, type FileSummary, type Item, type ListTile, type Pack, type Report, type RiskRow, type Tiles } from './api'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../lib/i18n/clock'
+import { businessDayRange } from '@nexus/factory-domain/core/time'
 
 /**
  * Compliance › Technical files (SCR-120, B-W2b-269): the pure rules of the list, the record and its pop-ups, so the tests hold
@@ -87,7 +88,7 @@ export function problemOf(error: unknown): string {
  */
 export function refusalDetail(error: unknown): string[] {
   if (!isApiError(error)) return []
-  return error.issues.map((entry) => entry.message ?? '').filter((message) => message.trim() !== '' && message !== error.message)
+  return error.issues.map((entry) => entry.message ?? '').filter((message) => message.trim() !== '' && message !== error.english)
 }
 
 /** The API's issue paths of a 400 (which fields it refused). */
@@ -460,8 +461,8 @@ export function daysUntil(day: string, today: string): number {
   return Math.round((b - a) / 86_400_000)
 }
 
-/** A day (YYYY-MM-DD) as the instant the DS Countdown runs to: the end of that day in Rome (≈ 22:00 UTC). */
-export const dueInstant = (day: string): string => `${day}T22:00:00.000Z`
+/** A day (YYYY-MM-DD) as the instant the DS Countdown runs to: the end of that day at the company, its last minute. */
+export const dueInstant = (day: string): string => new Date(businessDayRange(day, pageTimeZone()).end.getTime() - 60_000).toISOString()
 
 // ---- evidence packs ----------------------------------------------------------------------------------------------------------------
 
@@ -635,9 +636,9 @@ export function csvRows(rows: readonly FileSummary[], t: (key: string, params?: 
   ])
 }
 
-/** Today in Rome (YYYY-MM-DD): the API's days are the site's. */
-export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+/** Today at the company of the page (YYYY-MM-DD), as the API counts it. */
+export function todayHere(now: Date = new Date()): string {
+  return pageDayOf(now)
 }
 
 /** Which Annex III points a record type usually proves (the evidence finder's own grouping). */

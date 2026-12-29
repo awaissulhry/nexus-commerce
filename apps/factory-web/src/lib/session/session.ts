@@ -34,6 +34,8 @@ export interface SiteRef {
   name: string
   /** Short code (B-W2b-05: the API lists it; design data may leave it out). */
   code?: string
+  /** Its clock (IANA): the day of its people and its goods (lib/i18n/clock `plantDayOf`); absent: not answered. */
+  timeZone?: string
 }
 
 export interface OfficeSession {
@@ -73,7 +75,7 @@ export function sessionFromMe(me: OfficeMe): OfficeSession {
     tenant: me.tenant,
     company: me.company,
     companies: me.companies.length > 0 ? me.companies : me.company ? [me.company] : [],
-    sites: (me.sites ?? []).map((site) => ({ id: site.id, code: site.code, name: site.name })),
+    sites: (me.sites ?? []).map((site) => ({ id: site.id, code: site.code, name: site.name, ...(site.timeZone ? { timeZone: site.timeZone } : {}) })),
     allSites: me.allSites ?? false,
     permissions: me.permissions,
     mfa: { enabled: me.mfa.enabled, required: me.mfa.required, satisfied: me.mfa.satisfied },

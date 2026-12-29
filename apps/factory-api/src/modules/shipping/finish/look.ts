@@ -1,5 +1,4 @@
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
 import { SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_PACK, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { serialNeeds, serialPlan, type FinishTransport } from '@nexus/factory-domain/shipping/finish/rules'
@@ -8,6 +7,7 @@ import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { serverClock } from '../../../core/time'
+import { siteDay } from '../../../core/zones'
 import { printsByItself } from '../../../platform/print/rules'
 import { billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
 import { asTenantSystem } from '../../production/bundles/codes'
@@ -129,7 +129,7 @@ async function readFacts(db: CommandTx, caller: CommandCaller, shipment: Shipmen
     couriers,
     note: {
       state: live ? 'THERE' : !shipment.ddtRequired ? 'NOT_NEEDED' : mayNote ? 'MADE' : 'OFFICE',
-      number: live?.number ?? (shipment.ddtRequired && mayNote ? await expectedDdtNumber(db, shipment.companyId, businessDate(serverClock.now())) : null),
+      number: live?.number ?? (shipment.ddtRequired && mayNote ? await expectedDdtNumber(db, shipment.companyId, await siteDay(db, shipment.siteId, serverClock.now())) : null),
     },
     invoiceTravels: !shipment.ddtRequired && (await billedWithoutDdt(db, shipment.id)),
     leavingAsks: due,

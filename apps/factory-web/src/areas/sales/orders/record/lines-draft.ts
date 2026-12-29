@@ -5,7 +5,7 @@ import { LINE_HAS_OPEN_ASK, lineHasOpenAskWords } from '@nexus/factory-domain/sa
 import { bringWordLists } from '../../../../lib/i18n/bring'
 import { catalogueFor, createTranslator, OUTSIDE_WORDS } from '../../../../lib/i18n/messages' // F-OL-08: the customer's own words
 import type { Locale } from '../../../../lib/i18n/locales'
-import type { OverrideWarning } from '../../../../lib/window-shell/override'
+import { warningWordsIn, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { readsLists } from '../../../../lib/i18n/program-lists'
 
 readsLists('orders')
@@ -92,7 +92,7 @@ export const feeProblem = (fee: string): boolean => fee.trim() !== '' && !/^\d{1
  */
 export function openAskWordsOf(warning: OverrideWarning, locale: Locale): string {
   const lines = warning.code === LINE_HAS_OPEN_ASK ? (/^Lines? ([\d, ]+):/.exec(warning.words)?.[1]?.split(',') ?? []) : []
-  return lines.length > 0 ? lineHasOpenAskWords(lines.map(Number))[locale] : warning.words
+  return lines.length > 0 ? lineHasOpenAskWords(lines.map(Number))[locale] : warningWordsIn(warning, locale)
 }
 
 // ---- F-OL-03 (ol-s1, B-OL-004): a reason nobody typed is the server's automatic words, stored in English: said in the reader's words ----

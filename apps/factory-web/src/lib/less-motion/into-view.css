@@ -1,0 +1,5 @@
+/* It stops above the save bar of the page. */
+.fw-into-view {
+  min-width: 0;
+  scroll-margin-block-end: 7rem;
+}

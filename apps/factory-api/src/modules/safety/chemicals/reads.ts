@@ -3,7 +3,6 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { can, holds, scopeWhere, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
 import { SAFETY_CHEMICALS_MANAGE } from '@nexus/factory-domain/safety/chemicals/permissions'
 import { cabinetCodeOf, CHEMICAL_LIMITS, REGISTER_LAW, SDS_LAW, type ChemicalStatus, type ChemicalUse, type GhsPictogram } from '@nexus/factory-domain/safety/chemicals/rules'
@@ -12,10 +11,12 @@ import { EXPORT_LIMITS } from '@nexus/factory-domain/views/exports'
 import { CHEMICAL_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext, type SystemContext } from '../../../core/context'
+import { onItsDay } from '../../../core/today'
+import { dayAt, placeDay, type SafetyClock, safetyClock } from '../clock'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { downloadFile, systemCallerOf } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
-import { officeOf, todayOf } from '../../people/employees/access'
+import { officeOf } from '../../people/employees/access'
 import { CHEMICAL_SELECT, chemicalScope, chemicalViews, mayManage, newestFirst, quantityText, SHEET_SELECT, sheetViews, type ChemicalRow, type SheetRow } from './store'
 
 /**
@@ -84,14 +85,14 @@ const sheetIs = (state: SheetAsk, companies: Languages): Prisma.ChemicalWhereInp
       }
 
 /** N33 — the register's filter bar; `without` = the fields a tile sets itself. */
-export function chemicalBar(context: OfficeContext, term: string | undefined, companies: Languages, today: BusinessDate, ...without: readonly string[]): Prisma.ChemicalWhereInput {
+export function chemicalBar(context: OfficeContext, term: string | undefined, companies: Languages, clock: SafetyClock, ...without: readonly string[]): Prisma.ChemicalWhereInput {
   const asks = new Map([...asksOf(actorOf(context), CHEMICAL_FILTERS, term)].filter(([key]) => !without.includes(key)))
   return filterWhere<typeof CHEMICAL_FILTERS, Prisma.ChemicalWhereInput>(CHEMICAL_FILTERS, asks, {
     status: (ask) => ({ status: { in: ask.values as ChemicalStatus[] } }),
     use: (ask) => ({ use: { in: ask.values as ChemicalUse[] } }),
     hazard: (ask) => ({ ghsPictograms: { hasSome: ask.values as GhsPictogram[] } }),
     sheet: (ask) => ({ OR: ask.values.map((value) => sheetIs(value as SheetAsk, companies)) }),
-    revised: (ask) => dayWhere<Prisma.ChemicalWhereInput>(ask, { today, column: (value) => (value ? { dataSheets: { some: { status: 'CURRENT', revisedOn: value } } } : { id: { in: [] } }) }),
+    revised: (ask) => onItsDay<Prisma.ChemicalWhereInput>(clock.sites, (today) => dayWhere<Prisma.ChemicalWhereInput>(ask, { today, column: (value) => (value ? { dataSheets: { some: { status: 'CURRENT', revisedOn: value } } } : { id: { in: [] } }) })),
     cabinet: (ask) => ({ cabinetCode: { in: ask.values.flatMap((value) => cabinetCodeOf(value) ?? []) } }),
     place: (ask) => ({ storagePlace: { in: [...ask.values] } }),
     site: (ask) => ({ siteId: { in: [...ask.values] } }),
@@ -122,6 +123,7 @@ export async function listChemicals(caller: CommandCaller, query: ListQuery, now
   return caller.withClient(async (client) => {
     const status = query.status ?? 'ACTIVE'
     const companies = await languagesOf(client)
+    const clock = await safetyClock(client, now)
     const where: Prisma.ChemicalWhereInput = {
       AND: [
         asked(query),
@@ -129,7 +131,7 @@ export async function listChemicals(caller: CommandCaller, query: ListQuery, now
         query.use ? { use: query.use } : {},
         query.cabinet ? { cabinetCode: cabinetCodeOf(query.cabinet) } : {},
         query.tile ? { AND: [{ status: 'ACTIVE' }, sheetIs(query.tile === 'withoutSds' ? 'MISSING' : 'OTHER_LANGUAGE', companies)] } : {},
-        chemicalBar(context, query.f, companies, todayOf(now)),
+        chemicalBar(context, query.f, companies, clock),
         wordsWhere(query.q),
       ],
     }
@@ -140,7 +142,7 @@ export async function listChemicals(caller: CommandCaller, query: ListQuery, now
       companies: await placesOf(client, context, query),
       canManage: holdsHere(context, SAFETY_CHEMICALS_MANAGE),
       law: LAW,
-      today: todayOf(now),
+      today: dayAt(clock, query),
     }
   })
 }
@@ -153,8 +155,9 @@ export async function chemicalCounts(caller: CommandCaller, query: ScopeQuery & 
   const context = officeOf(caller)
   return caller.withClient(async (client) => {
     const companies = await languagesOf(client)
+    const clock = await safetyClock(client, now)
     const all: Prisma.ChemicalWhereInput = { AND: [chemicalScope(context, SAFETY_VIEW), asked(query), { status: 'ACTIVE' }] }
-    const under: Prisma.ChemicalWhereInput = { AND: [all, chemicalBar(context, query.f, companies, todayOf(now), 'status', 'sheet'), wordsWhere(query.q)] }
+    const under: Prisma.ChemicalWhereInput = { AND: [all, chemicalBar(context, query.f, companies, clock, 'status', 'sheet'), wordsWhere(query.q)] }
     const [active, withoutSds, toRequest, cabinets] = await Promise.all([
       client.chemical.count({ where: under }),
       client.chemical.count({ where: { AND: [under, sheetIs('MISSING', companies)] } }),
@@ -179,7 +182,7 @@ export async function chemicalRecord(caller: CommandCaller, chemicalId: string, 
     const row = await readChemical(client, context, chemicalId)
     const [chemical] = await chemicalViews(client, context, [row])
     const sheets = (await client.safetyDataSheet.findMany({ where: { chemicalId: row.id }, select: SHEET_SELECT })) as SheetRow[]
-    return { chemical: chemical!, sheets: await sheetViews(client, [...sheets].sort((a, b) => (a.status === b.status ? newestFirst(a, b) : a.status === 'CURRENT' ? -1 : 1))), today: todayOf(now) }
+    return { chemical: chemical!, sheets: await sheetViews(client, [...sheets].sort((a, b) => (a.status === b.status ? newestFirst(a, b) : a.status === 'CURRENT' ? -1 : 1))), today: await placeDay(client, row, now) }
   })
 }
 
@@ -265,7 +268,7 @@ export async function cabinetSheet(caller: CommandCaller, siteId: string, code: 
         current: view.current.map((sheet) => ({ id: sheet.id, versionLabel: sheet.versionLabel, revisedOn: sheet.revisedOn, language: sheet.language })),
       })),
       law: LAW,
-      today: todayOf(now),
+      today: await placeDay(client, { siteId: site.id }, now),
     }
   })
 }

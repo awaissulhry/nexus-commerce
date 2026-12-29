@@ -9,6 +9,7 @@ import { DISPUTE_REASONS_FOR } from '@nexus/factory-domain/production/labour/rul
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { sitesToday } from '../../../core/today'
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { inprocessBar } from '../inspections-bar' // N33
 import { endOfLineDhu } from '../../production/boards/quality'
@@ -91,7 +92,7 @@ export async function listChecks(caller: CommandCaller, query: ListQuery, file?:
         ...(query.kind ? [{ kind: query.kind }] : []),
         ...(query.status ? [{ status: query.status }] : []),
         ...(range ? [{ createdAt: { gte: range.start, lt: range.end } }] : []),
-        inprocessBar(context, query.f),
+        inprocessBar(context, query.f, await sitesToday(db, now())),
       ],
     }
     const rows = await db.inProcessCheck.findMany({ where, select: CHECK_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1 })

@@ -55,7 +55,7 @@ async function previewRequest(a: RequestArgs): Promise<ToolResult> {
   if (asked.plan.kind === 'held') return { ok: false, error: `${which}: ${asked.plan.words.replace(/\.$/, '')}. Nothing was queued.` }
   const amazon = order.channel === 'AMAZON'
   const existing = asked.order.reviewRequests.find((r) => r.channel === order.channel) ?? null
-  const live = amazon ? amazonSolicitationMode() === 'live' : reviewEmailMode() === 'live'
+  const live = amazon ? amazonSolicitationMode() === 'live' : (await reviewEmailMode()) === 'live'
   const check = asked.rule?.useSentimentDiversion
     ? `The rule “${asked.rule.name}” asks “How was it?” first: the buyer gets that e-mail now, and the review request after their answer (or after 5 days).`
     : null

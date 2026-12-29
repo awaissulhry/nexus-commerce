@@ -110,7 +110,7 @@
     "needed_other": "Agli ordini {orders} serve il {day}.",
     "askThem": "Chiedi di nuovo…",
     "ourDay": "Cambia il nostro giorno…",
-    "more_one": "Altra {count} cosa arriva troppo tardi",
+    "more_one": "Un’altra cosa arriva troppo tardi",
     "more_other": "Altre {count} cose arrivano troppo tardi",
     "asked": "L’e-mail è partita per {address}.",
     "wordsBuyer": "Per favore chiedi a {supplier} dell’ordine {order}: {thing} arriva troppo tardi. Ci serve il {day}.",
@@ -451,7 +451,8 @@
     },
     "what": {
       "NO_ORDER": "Questo scrive l’ordine per questa merce, come già ricevuta. A {supplier} non si invia nulla. La fattura lo trova.",
-      "NO_PRICE": "Questo scrive il prezzo sull’ordine. A {supplier} non si invia nulla. La fattura lo trova."
+      "NO_PRICE": "Questo scrive il prezzo sull’ordine. A {supplier} non si invia nulla. La fattura lo trova.",
+      "FREE": "Così resta scritto che per questa merce non si paga niente. Non si aspetta nessuna fattura. A {supplier} non arriva nulla."
     },
     "standing": "{supplier} è sospeso o bloccato. La merce è qui, quindi puoi scrivere il prezzo.",
     "problem": {
@@ -461,14 +462,16 @@
       "letterhead": "I dati della tua azienda non sono completi: apri Impostazioni › Azienda.",
       "supplier": "Questo fornitore non può avere un ordine: apri prima il fornitore.",
       "changed": "Qualcuno l’ha cambiato proprio ora. Chiudi e riapri.",
-      "other": "Non è riuscito. Riprova."
+      "other": "Non è riuscito. Riprova.",
+      "claim": "Quel reclamo non aspetta più merce come questa. Chiudi e riapri."
     },
     "done": {
       "NO_ORDER": "Il prezzo è scritto sull’ordine {number}.",
       "NO_PRICE": "Il prezzo è scritto sull’ordine {number}.",
       "yes": "L’ordine {number} attende un sì. Poi il prezzo vale.",
       "yesOf": "L’ordine {number} attende il sì di {person}. Poi il prezzo vale.",
-      "back": "Annullato. La merce aspetta di nuovo il prezzo."
+      "back": "Annullato. La merce aspetta di nuovo il prezzo.",
+      "FREE": "L’ordine {number} lo dice: per questa merce non si paga niente."
     },
     "notWritten": "prezzo non scritto",
     "again": "Scrivilo di nuovo",
@@ -476,7 +479,26 @@
     "twoWays": "Scrivi {small} oppure {large}.",
     "invoice": {
       "NO_ORDER": "È qui merce di {supplier} senza ordine: {number}. Scrivi il prezzo, poi questa fattura la trova.",
-      "NO_PRICE": "L’ordine {number} è partito «prezzo come concordato». Scrivi il prezzo, poi questa fattura combacia."
+      "NO_PRICE": "L’ordine {number} è partito «prezzo come concordato». Scrivi il prezzo, poi questa fattura combacia.",
+      "REPLACEMENT": "L’ordine {number} contiene merce nuova per il reclamo {claim}: non si aspettava nessuna fattura. Se questa fattura è per lei, scrivi il prezzo.",
+      "GIFT": "L’ordine {number} contiene merce che era stata detta un regalo, e non si aspettava nessuna fattura. Se questa fattura è per quella merce, scrivi il prezzo."
+    },
+    "pressFree": "Scrivilo",
+    "free": {
+      "nothing": "niente da pagare",
+      "GIFT": "Non costa niente.",
+      "REPLACEMENT": "Merce nuova per il reclamo {claim}. Non arriva nessuna fattura.",
+      "worth": "In magazzino al prezzo di prima: {sum}",
+      "priced": "Ha un prezzo",
+      "itIsFree": "Non è costata niente",
+      "itReplaces": "Merce nuova per il reclamo {claim}",
+      "stands": "È arrivata come merce nuova al posto di quella difettosa, senza fattura. Scrivi un prezzo solo se alla fine la paghi.",
+      "not": {
+        "MORE": "Il reclamo {claim} aspetta ancora {owed}: ne è arrivata di più. Scrivi un prezzo.",
+        "NO_WORTH": "Il reclamo {claim} aspetta merce come questa, ma nessuno ha scritto quanto costava quella difettosa. Scrivi un prezzo."
+      },
+      "wasPresent": "Era stata detta un regalo, e in magazzino vale 0. Scrivi un prezzo solo se la paghi davvero.",
+      "staysAtNothing": "In magazzino vale 0 e resta così: {sum} non entreranno nel suo valore. Non è ancora stata usata? Riprendi la consegna e registrala di nuovo: allora prende il prezzo."
     }
   }
 }

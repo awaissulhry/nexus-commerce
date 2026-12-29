@@ -37,7 +37,8 @@ import { dayOf, decimal, ITEM_COLUMNS, quantityText, unitsOf, type Reader } from
 import { activeSourcesOf } from '../supplier-items/store'
 import { ASKED_COLUMNS, namesOf, type AskedRow } from '../ask-to-buy/store'
 import { productionOrderWhere } from '../sample-orders/store'
-import { newOrderProblem } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
+import { newGoodsOf } from '../price-after/replacement'
+import { newOrderProblem, newOrderProblemIt } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
 import { standingOf } from '../suppliers-depth/store'
 import { companyZones } from '../../../core/zones'
 import { type GroupToday } from '../../../core/today'
@@ -450,10 +451,12 @@ async function replacementsAsked(db: Reader, raws: readonly Raw[]): Promise<Map<
   if (raws.length === 0) return new Map()
   const lines = await db.supplierClaimLine.findMany({
     where: { siteId: { in: [...new Set(raws.map(siteOf))] }, itemId: { in: [...new Set(raws.map(itemOf))] }, claim: { remedy: 'REPLACEMENT', status: { in: [...RETURN_STATUSES] } } },
-    select: { siteId: true, itemId: true, itemColourId: true, claim: { select: { party: { select: { legalName: true, tradeName: true } } } } },
+    select: { claimId: true, siteId: true, itemId: true, itemColourId: true, claim: { select: { party: { select: { legalName: true, tradeName: true } } } } },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
-  return new Map(lines.map((line) => [`${line.siteId}|${line.itemId}|${line.itemColourId ?? ''}`, line.claim.party.tradeName ?? line.claim.party.legalName]))
+  // All of them here: nobody is asked for any more, also while the claim is still open.
+  const came = await newGoodsOf(db, [...new Set(lines.map((line) => line.claimId))])
+  return new Map(lines.filter((line) => !came.get(line.claimId)?.complete).map((line) => [`${line.siteId}|${line.itemId}|${line.itemColourId ?? ''}`, line.claim.party.tradeName ?? line.claim.party.legalName]))
 }
 
 /** The day a plan line is needed: the planner's own, else the first day of those it is still to buy for (never before the plan's). */
@@ -637,7 +640,7 @@ export async function buildRequests(db: Reader, raws: readonly Raw[], options: B
       needed: reorder === null ? !nothingLeft(raw) : reorder.need.triggered,
       planned: raw.kind === 'PLAN',
       material: { code: item.code, active: item.status === 'ACTIVE' },
-      supplier: party ? { name: party.tradeName ?? party.legalName, roles: party.roles as PartyRole[], status: party.status as PartyStatus, newOrderProblem: newOrderProblem(standingOf(party, zone)) } : null,
+      supplier: party ? { name: party.tradeName ?? party.legalName, roles: party.roles as PartyRole[], status: party.status as PartyStatus, newOrderProblem: newOrderProblem(standingOf(party, zone)), newOrderProblemIt: newOrderProblemIt(standingOf(party, zone)) } : null,
       approved,
     })
     // What the buyer should know before drafting: only for what is still to buy.

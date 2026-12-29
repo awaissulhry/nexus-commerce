@@ -1,5 +1,5 @@
 import { isApiError, issuePath, namesAnotherAccount, accountSaid } from '../../../lib/api/errors'
-import { formatLegalMoney, formatNumber } from '../../../lib/i18n/format'
+import { formatLegalMoney, formatNumber, plainBlanks } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { type AheadOrder,
   INVOICE_DOC_TYPES,
@@ -444,6 +444,8 @@ export const CHECK_CODES = [
 const NAMED_CHECKS: Readonly<Record<string, { readonly key: string; readonly fix: CheckFix }>> = {
   'party/taxIdentity/vatNumber': { key: 'check.PARTY_NUMBER', fix: 'party' },
   'company/taxNumber': { key: 'check.COMPANY_NUMBER', fix: 'companyPage' },
+  'company/rea': { key: 'check.COMPANY_REA', fix: 'companyPage' },
+  'company/fiscalCode': { key: 'check.COMPANY_FISCAL', fix: 'companyPage' },
   'company/country/REGIME': { key: 'check.COMPANY_REGIME', fix: 'companyPage' },
   'company/country/VAT_NUMBER': { key: 'check.COMPANY_VAT_NUMBER', fix: 'companyPage' },
   'company/homeTaxRatePct/CHANGED': { key: 'check.HOME_TAX_CHANGED', fix: 'lines' },
@@ -486,6 +488,19 @@ export function checkOf(problem: { code: string; path: string; message?: string 
   else if (/causale|documentRefs|payment/.test(path)) fix = 'text'
   else if (code === 'LINE' || code === 'TOTALS' || code === 'NO_LINES' || /lines/.test(path)) fix = 'lines'
   return { key: `check.${code}`, fix }
+}
+
+/** The place that repairs a problem, and the word of its link; null: not this person's to open. */
+export function fixLink(fix: ReturnType<typeof checkOf>['fix'], to: { readonly prefix: string; readonly partyId: string; readonly companyId: string; readonly draft: string | null; readonly can: Pick<FinanceAbilities, 'viewParties' | 'manageCompanies'> }): { readonly href: string; readonly key: string } | null {
+  if (fix === 'party') return to.can.viewParties ? { href: `${to.prefix}/sales/customers/${to.partyId}?tab=terms`, key: 'fix.party' } : null
+  if (fix === 'partyTax') return to.can.viewParties ? { href: `${to.prefix}/sales/customers/${to.partyId}?tab=terms&new=identity`, key: 'fix.partyTax' } : null
+  // The card of the paper stands on the invoice's own page.
+  if (fix === 'paper') return { href: `${to.draft ?? ''}#paper`, key: 'fix.paper' }
+  if (fix === 'terms') return { href: `${to.prefix}/finance/settings?topic=terms`, key: 'fix.terms' }
+  if (fix === 'bank') return { href: `${to.prefix}/finance/settings?topic=bank`, key: 'fix.bank' }
+  if (fix === 'companyPage' && to.can.manageCompanies) return { href: `${to.prefix}/admin/companies/${to.companyId}`, key: 'fix.companyPage' }
+  if (fix === 'company' || fix === 'companyPage' || fix === 'series') return { href: `${to.prefix}/finance/settings`, key: 'fix.company' }
+  return to.draft ? { href: to.draft, key: 'fix.draft' } : null
 }
 
 // ---- VAT in words -------------------------------------------------------------------------------------------------------------
@@ -740,7 +755,7 @@ export const standing = (payment: Pick<Payment, 'allocations'>) => payment.alloc
 // ---- CSV ------------------------------------------------------------------------------------------------------------------------
 
 const cell = (value: string | number | null | undefined): string => {
-  const text = value === null || value === undefined ? '' : String(value)
+  const text = value === null || value === undefined ? '' : plainBlanks(String(value))
   return /[",;\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 

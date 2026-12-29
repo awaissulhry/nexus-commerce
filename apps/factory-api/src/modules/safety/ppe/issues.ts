@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { BUSINESS_TIME_ZONE, businessDayRange, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDayRange, toUtcIso } from '@nexus/factory-domain/core/time'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { SAFETY_PPE_ISSUE } from '@nexus/factory-domain/safety/ppe/permissions'
 import { lineProblems, paperDateRefusal, PPE_LAW, PPE_LIMITS, PPE_REFUSALS, RECEIPT_STATEMENT, type IssueLineDraft, type PpeIssueReason, type StatementLanguage } from '@nexus/factory-domain/safety/ppe/rules'
@@ -9,8 +9,9 @@ import { signedLanguageOf } from '@nexus/factory-domain/safety/ppe/receipt-hash'
 import { PPE_ISSUE_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { type GroupToday, onItsClock, sitesToday } from '../../../core/today'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
-import { actorIdOf, asked, assertMayAt, assertMayWriteAt, officeOf, problemsError, refuse, siteScope, todayOf } from '../organisation/access'
+import { actorIdOf, asked, assertMayAt, assertMayWriteAt, officeOf, problemsError, refuse, siteScope } from '../organisation/access'
 import { ISSUE_SELECT, lockPerson, personSays, receiptRowsOf, receiptViews, RECORD_ISSUE, wholeReceipts, wordsOf, type IssueLineView, type IssueRow, type ReceiptView } from './store'
 
 /**
@@ -63,7 +64,7 @@ const CAN_SAY: Readonly<Record<string, Prisma.PpeIssueWhereInput>> = {
 }
 
 /** N33 — the filter bar of the issues, the words typed, and the older terms of the address. Without "Signed", which is finished in the rows (`saidIn`). */
-export function issueWhere(context: OfficeContext, query: Omit<IssueQuery, 'view' | 'limit'>, today = todayOf(new Date())): { readonly where: Prisma.PpeIssueWhereInput; readonly signed: readonly string[] | null } {
+export function issueWhere(context: OfficeContext, query: Omit<IssueQuery, 'view' | 'limit'>, sites: GroupToday): { readonly where: Prisma.PpeIssueWhereInput; readonly signed: readonly string[] | null } {
   const asks = asksOf(actorOf(context), PPE_ISSUE_FILTERS, query.f)
   const signed = asks.get('signed')
   return {
@@ -75,8 +76,8 @@ export function issueWhere(context: OfficeContext, query: Omit<IssueQuery, 'view
         { kind: 'ISSUE' },
         ...(query.employeeId ? [{ employeeId: query.employeeId }] : []),
         ...(query.ppeItemId ? [{ ppeItemId: query.ppeItemId }] : []),
-        ...(query.from ? [{ issuedAt: { gte: businessDayRange(query.from).start } }] : []),
-        ...(query.to ? [{ issuedAt: { lt: businessDayRange(query.to).end } }] : []),
+        ...(query.from ? [onItsClock<Prisma.PpeIssueWhereInput>(sites, (_day, zone) => ({ issuedAt: { gte: businessDayRange(query.from!, zone).start } }))] : []),
+        ...(query.to ? [onItsClock<Prisma.PpeIssueWhereInput>(sites, (_day, zone) => ({ issuedAt: { lt: businessDayRange(query.to!, zone).end } }))] : []),
         ...wordsOf(query.q).map((word): Prisma.PpeIssueWhereInput => ({
           OR: [
             { employee: { is: personSays(word) } },
@@ -88,7 +89,7 @@ export function issueWhere(context: OfficeContext, query: Omit<IssueQuery, 'view
           signed: null,
           ppe: (ask) => ({ ppeItemId: { in: [...ask.values] } }),
           reason: (ask) => ({ reason: { in: ask.values as PpeIssueReason[] } }),
-          date: (ask) => dayWhere<Prisma.PpeIssueWhereInput>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (value) => (value ? { issuedAt: value } : { id: { in: [] } }) }),
+          date: (ask) => onItsClock<Prisma.PpeIssueWhereInput>(sites, (today, zone) => dayWhere<Prisma.PpeIssueWhereInput>(ask, { today, zone, column: (value) => (value ? { issuedAt: value } : { id: { in: [] } }) })),
           site: (ask) => ({ siteId: { in: [...ask.values] } }),
         }),
       ],
@@ -100,13 +101,13 @@ export function issueWhere(context: OfficeContext, query: Omit<IssueQuery, 'view
 export async function listIssues(caller: CommandCaller, query: IssueQuery, now: Date = new Date()) {
   const context = officeOf(caller)
   const limit = query.limit ?? PPE_LIMITS.list
-  const { where: under, signed: picked } = issueWhere(context, query, todayOf(now))
   const viewSays = query.view === 'voided' ? 'VOIDED' : query.view === 'notSigned' ? 'NOT_SIGNED' : null
-  // What "Signed" may say: the view and the bar together (the page never asks two that contradict).
-  const says = viewSays ? (picked && !picked.includes(viewSays) ? [] : [viewSays]) : picked
-  const where: Prisma.PpeIssueWhereInput = says ? { AND: [under, { OR: says.map((value) => CAN_SAY[value]!) }] } : under
   const batch = limit + PPE_LIMITS.lines
   return caller.withClient(async (client) => {
+    const { where: under, signed: picked } = issueWhere(context, query, await sitesToday(client, now))
+    // What "Signed" may say: the view and the bar together (the page never asks two that contradict).
+    const says = viewSays ? (picked && !picked.includes(viewSays) ? [] : [viewSays]) : picked
+    const where: Prisma.PpeIssueWhereInput = says ? { AND: [under, { OR: says.map((value) => CAN_SAY[value]!) }] } : under
     const lines: IssueLineView[] = []
     // A paper receipt with its scan is told from one without only with its files: the rows are read on until the list is full, never cut first.
     for (let skip = 0; lines.length <= limit; skip += batch) {

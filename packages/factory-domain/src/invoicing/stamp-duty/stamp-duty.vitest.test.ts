@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { nonTaxable, taxable } from '../../tax/vat-treatment'
 import { computeInvoiceTotals, type CoreLine } from '../invoices'
-import { decideStampDuty, paymentDueOf, quarterEndOf, quarterLabel, quarterStartOf, quarterStateOf, stampDutyIssueProblems, stampDutyLine, stampDutyWords } from './stamp-duty'
+import { decideStampDuty, paymentDueOf, quarterEndOf, quarterLabel, quarterStartOf, quarterStateOf, stampDutyIssueProblems, stampDutyLine, stampDutyWords, owedFromBefore } from './stamp-duty'
 
 // B-W2b-392 (FIN-101): every amount here is made up.
 const goods = (unitPrice: string, vat = nonTaxable('N3.5', 'Art. 8 c.1 lett. c) DPR 633/1972')): CoreLine => ({ kind: 'GOODS', description: 'Giacca', quantity: '1', unitPrice, vat })
@@ -67,5 +67,20 @@ describe("the quarter's total for payment", () => {
     expect(quarterStateOf('2026-07-01', false, '2026-11-30', '2026-11-14')).toBe('TO_PAY')
     expect(quarterStateOf('2026-07-01', false, '2026-11-30', '2026-12-01')).toBe('LATE')
     expect(quarterStateOf('2026-07-01', true, '2026-11-30', '2026-12-01')).toBe('PAID')
+  })
+})
+
+describe('the turn of the year hides no quarter that is still to pay', () => {
+  it('the fourth quarter stays until it is paid; its day is the end of February', () => {
+    expect(paymentDueOf('2026-10-01').dueOn).toBe('2027-02-28')
+    const on = (today: string, paid = false) => ({ state: quarterStateOf('2026-10-01', paid, '2027-02-28', today), liveCount: 3 })
+    for (const today of ['2027-01-01', '2027-02-28']) expect(owedFromBefore(on(today), true), today).toBe(true)
+    expect(owedFromBefore(on('2027-03-01'), true)).toBe(true)
+    expect(owedFromBefore(on('2027-01-15', true), true)).toBe(false)
+    expect(owedFromBefore({ ...on('2027-01-15'), liveCount: 0 }, true)).toBe(false)
+  })
+  it('without the switch nobody can write its payment down: it goes when its day has passed', () => {
+    const on = (today: string) => ({ state: quarterStateOf('2026-10-01', false, '2027-02-28', today), liveCount: 3 })
+    expect([owedFromBefore(on('2027-02-28'), false), owedFromBefore(on('2027-03-01'), false)]).toEqual([true, false])
   })
 })

@@ -11,6 +11,7 @@ import { PriceCheckSection } from './PriceCheckSection' // F-CP-142 → F-OM-301
 import { TotalsSection } from './TotalsSection'
 import { PaidTooMuch } from './FlowMoney' // owb-of6 step 3: "Paid too much" (owr-s4-f9: the notices are in Payments)
 import { moneyTotalOf, paidTooMuchOf } from '../../band/model'
+import { InvoiceWaitsSlot } from '../../../../../_shared/invoice-waits/slot'
 import { VatCheckSlot } from '../../../../../_shared/vat-check/slot'
 import './money.css'
 
@@ -31,6 +32,8 @@ export function MoneyTab({ order, model, actions }: { order: Order; model: Order
       <MoneyHead order={order} model={model} doors={model.flow ? <MoneyMore order={order} model={model} actions={actions} /> : undefined} />
       {/* VAT 0 holds only while the customer's number is proven: said before anything is paid, with both ways on. */}
       <VatCheckSlot orderId={order.id} version={order.version} />
+      {/* A paid deposit whose invoice cannot be made: why, and the place that cures it. */}
+      <InvoiceWaitsSlot orderId={order.id} version={order.version} />
       {/* owr-s2-4 step 4 (O15): "Taking out… · Undo" — gh-s1-money-tab (C9): drawn in the page's notices (OrderRecordView), on every tab. */}
       <TotalsSection order={order} model={model} actions={actions} />
       {/* owb-of6 step 3 (design § 5m): the total went below what is paid — the price grain only. */}

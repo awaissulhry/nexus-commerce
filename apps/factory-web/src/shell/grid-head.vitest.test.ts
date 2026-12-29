@@ -100,10 +100,10 @@ describe('owr-b-32 32.8 — a list’s header row takes the grid’s own ground,
     expect(WHITE).not.toContain('floor')
     // each kept root draws ONE grid of the design's sheet kind (its own source names the root)
     const src = (path: string): string => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
-    expect(src('lib/orders-sheet/view/OrdersSheet.tsx')).toContain('<div className="fw-osh" ref={ref}>')
+    expect(src('lib/orders-sheet/view/OrdersSheet.tsx')).toContain('<div className="fw-osh" ref={ref}')
     expect(src('areas/sales/orders/list/office-sheet/OfficeListView.tsx')).toContain('<div className="fw-osl" ref={ref}>')
     expect(src('portal/customer/orders/view/PortalListView.tsx')).toContain('<div className="fw-pol" ref={ref}>')
-    expect(src('lib/prices-sheet/view/PricesSheet.tsx')).toContain('<div className="fw-prs" ref={ref}>')
+    expect(src('lib/prices-sheet/view/PricesSheet.tsx')).toContain('<div className="fw-prs" ref={ref}')
     expect(src('lib/agreed-grid/view/AgreedGrid.tsx')).toContain("<div className={phone ? 'fw-agr is-phone' : 'fw-agr'} ref={ref}>")
     expect(src('portal/customer/book/view/CustomersGrid.tsx')).toContain('<div ref={ref} className="fw-book-room">')
     expect(src('areas/people/by-customer/PeopleByCustomerPage.tsx')).toContain('<div className="fw-pbc">')
@@ -185,7 +185,7 @@ describe('owr-b-35 35.1 — the orders sheet draws the design’s lines (office 
 
   it('the sheet’s root is the ONE orders sheet of both doors; DS tokens only (the lift is the DS shadow colour)', () => {
     const view = readFileSync(new URL('../lib/orders-sheet/view/OrdersSheet.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('<div className="fw-osh" ref={ref}>')
+    expect(view).toContain('<div className="fw-osh" ref={ref}')
     for (const door of ['../areas/sales/orders/list/office-sheet/OfficeSheetPage.tsx', '../portal/customer/orders/OrdersPage.tsx']) expect(readFileSync(new URL(door, import.meta.url), 'utf8'), door).toContain('<OrdersSheet')
     const sheetRules = rules.split('}').filter((rule) => rule.trim().startsWith('.fw-osh '))
     // the words, the cell lines, the head lines, the order column's edge, its lift, the strip's line, its four tones

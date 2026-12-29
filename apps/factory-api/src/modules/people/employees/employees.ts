@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { BUSINESS_TIME_ZONE, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { isPinLocked } from '@nexus/factory-domain/auth/floor/pin'
 import { EMPLOYEES_IMPORTER_KEY } from '@nexus/factory-domain/people/employees/importer'
 import { FIELDS_PERSONAL_VIEW } from '@nexus/factory-domain/fields/permissions'
@@ -13,10 +13,12 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { EMPLOYEE_FILTERS, UNLINKED_WORKER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { dayToSay, type GroupToday, onItsClock, onItsDay, sitesToday } from '../../../core/today'
+import { siteDay } from '../../../core/zones'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { countingAcks, workerNoticeGate, workerNoticeRule } from '../../../platform/privacy/read'
 import { getImport } from '../../../platform/imports/jobs'
-import { assertMay, dateOf, dayOf, dayOrNull, may, officeOf, scopeOf, todayOf, wallOf } from './access'
+import { assertMay, dateOf, dayOf, dayOrNull, may, officeOf, scopeOf, wallOf } from './access'
 import { caseViewOf, CASE_SELECT } from './cases'
 import { EMPLOYEE_SELECT, employeeView, employeeViews, nameOf, noticesOf, noticeStateOf, readEmployee, type EmployeeRow, type NoticeState } from './store'
 
@@ -110,7 +112,7 @@ function lifecycleWhere(lifecycle: string, today: BusinessDate): Prisma.Employee
 }
 
 /** N33: the filter bar of the list and its tiles. The notice is worked out from each floor sign-in and its site's rule: its people first. */
-async function barWhere(client: Client, actor: Actor, term: string | undefined, today: BusinessDate): Promise<Prisma.EmployeeWhereInput> {
+async function barWhere(client: Client, actor: Actor, term: string | undefined, clock: GroupToday): Promise<Prisma.EmployeeWhereInput> {
   const asks = asksOf(actor, EMPLOYEE_FILTERS, term)
   const bar = filterWhere<typeof EMPLOYEE_FILTERS, Prisma.EmployeeWhereInput>(EMPLOYEE_FILTERS, asks, {
     department: ({ values }) => ({ department: { in: [...values] } }),
@@ -119,10 +121,10 @@ async function barWhere(client: Client, actor: Actor, term: string | undefined, 
     role: ({ values }) => ({ jobRole: { in: [...values] } }),
     kind: ({ values }) => ({ kind: { in: [...values] as EmployeeKind[] } }),
     contract: ({ values }) => ({ contract: { in: [...values] as ('FULL_TIME' | 'PART_TIME')[] } }),
-    status: ({ values }) => ({ OR: values.map((lifecycle) => lifecycleWhere(lifecycle, today)) }),
+    status: ({ values }) => onItsDay<Prisma.EmployeeWhereInput>(clock, (today) => ({ OR: values.map((lifecycle) => lifecycleWhere(lifecycle, today)) })),
     company: ({ values }) => ({ companyId: { in: [...values] } }),
     site: ({ values }) => ({ siteId: { in: [...values] } }),
-    start: (ask) => dayWhere<Prisma.EmployeeWhereInput>(ask, { today, column: (startDate) => (startDate ? { startDate } : { id: { in: [] } }) }),
+    start: (ask) => onItsDay<Prisma.EmployeeWhereInput>(clock, (today) => dayWhere<Prisma.EmployeeWhereInput>(ask, { today, column: (startDate) => (startDate ? { startDate } : { id: { in: [] } }) })),
     notice: null,
   })
   const notice = choiceOf(asks, 'notice')
@@ -137,7 +139,7 @@ async function barWhere(client: Client, actor: Actor, term: string | undefined, 
 /** GET /people/employees: last name order; a cursor is the last row's id. */
 export async function listEmployees(caller: CommandCaller, query: ListQuery, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
+  const clock = await caller.withClient((client) => sitesToday(client, now))
   const where: Prisma.EmployeeWhereInput = {
     AND: [
       employeeWall(actorOf(context)),
@@ -145,7 +147,7 @@ export async function listEmployees(caller: CommandCaller, query: ListQuery, now
       { addedByMistakeAt: null },
       query.siteId ? { siteId: query.siteId } : {},
       query.companyId ? { companyId: query.companyId } : {},
-      query.tile ? tileWhere(query.tile, today) : rowsWhere(query.rows),
+      query.tile ? onItsDay<Prisma.EmployeeWhereInput>(clock, (today) => tileWhere(query.tile as Exclude<EmployeeTile, 'UNLINKED_WORKERS'>, today)) : rowsWhere(query.rows),
       query.kind && query.kind.length > 0 ? { kind: { in: [...query.kind] } } : {},
       query.teamId ? { teamMemberships: { some: { teamId: query.teamId, until: null } } } : {},
       query.lineId ? { homeLineId: query.lineId } : {},
@@ -153,7 +155,7 @@ export async function listEmployees(caller: CommandCaller, query: ListQuery, now
     ],
   }
   return caller.withClient(async (client) => {
-    const bar = await barWhere(client, actorOf(context), query.f, today)
+    const bar = await barWhere(client, actorOf(context), query.f, clock)
     let after: Prisma.EmployeeWhereInput = {}
     if (query.cursor) {
       const last = await client.employee.findUnique({ where: { id: query.cursor }, select: { lastName: true, firstName: true, id: true } })
@@ -169,7 +171,7 @@ export async function listEmployees(caller: CommandCaller, query: ListQuery, now
     }
     const rows = await client.employee.findMany({ where: { AND: [where, bar, after] }, orderBy: SORT, take: query.limit + 1, select: EMPLOYEE_SELECT })
     const page = rows.slice(0, query.limit)
-    return { employees: await employeeViews(client, page, today), nextCursor: rows.length > query.limit ? page.at(-1)!.id : null, today }
+    return { employees: await employeeViews(client, page, now), nextCursor: rows.length > query.limit ? page.at(-1)!.id : null, today: dayToSay(clock, query.siteId) }
   })
 }
 
@@ -177,12 +179,12 @@ export async function listEmployees(caller: CommandCaller, query: ListQuery, now
 export const unlinkedWall = (actor: Actor): Prisma.WorkerWhereInput => ({ AND: [wallOf(actor, PEOPLE_VIEW) as Prisma.WorkerWhereInput, { employeeId: null, status: 'ACTIVE' }] })
 
 /** Those of one read. `f`: the list's own filter bar (N33). */
-function unlinkedWhere(context: ReturnType<typeof officeOf>, query: { readonly siteId?: string | undefined; readonly companyId?: string | undefined; readonly f?: string | undefined }, today: BusinessDate): Prisma.WorkerWhereInput {
+function unlinkedWhere(context: ReturnType<typeof officeOf>, query: { readonly siteId?: string | undefined; readonly companyId?: string | undefined; readonly f?: string | undefined }, clock: GroupToday): Prisma.WorkerWhereInput {
   const actor = actorOf(context)
   const bar = filterWhere<typeof UNLINKED_WORKER_FILTERS, Prisma.WorkerWhereInput>(UNLINKED_WORKER_FILTERS, asksOf(actor, UNLINKED_WORKER_FILTERS, query.f), {
     site: ({ values }) => ({ siteId: { in: [...values] } }),
     language: ({ values }) => ({ locale: { in: [...values] } }),
-    added: (ask) => dayWhere<Prisma.WorkerWhereInput>(ask, { today, column: (createdAt) => (createdAt ? { createdAt } : { id: { in: [] } }), zone: BUSINESS_TIME_ZONE }),
+    added: (ask) => onItsClock<Prisma.WorkerWhereInput>(clock, (today, zone) => dayWhere<Prisma.WorkerWhereInput>(ask, { today, column: (createdAt) => (createdAt ? { createdAt } : { id: { in: [] } }), zone })),
   })
   return { AND: [unlinkedWall(actor), query.siteId ? { siteId: query.siteId } : {}, query.companyId ? { companyId: query.companyId } : {}, bar] }
 }
@@ -205,20 +207,21 @@ async function noticeMissingCount(client: Client, where: Prisma.EmployeeWhereInp
 /** GET /people/employees/counts: the tiles under the search and the bar (N33: each number is its press); the data problems are every one of the site. */
 export async function employeeCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly companyId?: string | undefined; readonly q?: string | undefined; readonly f?: string | undefined; readonly f3?: string | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   const base: Prisma.EmployeeWhereInput = { AND: [scopeOf(context, PEOPLE_VIEW) as Prisma.EmployeeWhereInput, query.siteId ? { siteId: query.siteId } : {}, query.companyId ? { companyId: query.companyId } : {}] }
   return caller.withClient(async (client) => {
-    const bar = await barWhere(client, actorOf(context), query.f, today)
+    const clock = await sitesToday(client, now)
+    const tileOf = (tile: Exclude<EmployeeTile, 'UNLINKED_WORKERS'>) => onItsDay<Prisma.EmployeeWhereInput>(clock, (today) => tileWhere(tile, today))
+    const bar = await barWhere(client, actorOf(context), query.f, clock)
     const count = (where: Prisma.EmployeeWhereInput) => client.employee.count({ where: { AND: [base, searchWhere(query.q), bar, where] } })
     const place = { siteId: query.siteId, companyId: query.companyId }
     const tiles = {
-      ACTIVE: await count(tileWhere('ACTIVE', today)),
-      STARTING: await count(tileWhere('STARTING', today)),
-      LEAVING: await count(tileWhere('LEAVING', today)),
-      AGENCY_ENDING: await count(tileWhere('AGENCY_ENDING', today)),
-      UNLINKED_WORKERS: await client.worker.count({ where: unlinkedWhere(context, { ...place, f: query.f3 }, today) }),
+      ACTIVE: await count(tileOf('ACTIVE')),
+      STARTING: await count(tileOf('STARTING')),
+      LEAVING: await count(tileOf('LEAVING')),
+      AGENCY_ENDING: await count(tileOf('AGENCY_ENDING')),
+      UNLINKED_WORKERS: await client.worker.count({ where: unlinkedWhere(context, { ...place, f: query.f3 }, clock) }),
     }
-    const unlinked = query.f3 ? await client.worker.count({ where: unlinkedWhere(context, place, today) }) : tiles.UNLINKED_WORKERS
+    const unlinked = query.f3 ? await client.worker.count({ where: unlinkedWhere(context, place, clock) }) : tiles.UNLINKED_WORKERS
     const noCode = await client.employee.count({ where: { AND: [base, { status: 'ACTIVE', employeeCode: null, kind: { not: 'AGENCY' } }] } })
     const noticeMissing = await noticeMissingCount(client, base)
     const problems = [
@@ -237,7 +240,7 @@ export async function unlinkedWorkers(caller: CommandCaller, query: { readonly s
   const context = officeOf(caller)
   return caller.withClient(async (client) => {
     const rows = await client.worker.findMany({
-      where: unlinkedWhere(context, query, todayOf(now)),
+      where: unlinkedWhere(context, query, await sitesToday(client, now)),
       orderBy: [{ siteId: 'asc' }, { displayName: 'asc' }, { id: 'asc' }],
       take: UNLINKED_LIMIT + 1,
       select: { id: true, siteId: true, displayName: true, employeeCode: true, locale: true, status: true, createdAt: true, site: { select: { code: true, name: true } } },
@@ -307,13 +310,13 @@ async function floorSignInsOf(client: Client, employeeId: string, now: Date) {
 /** GET /people/employees/:employeeId. */
 export async function employeeRecord(caller: CommandCaller, employeeId: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
     const row = isUuid(employeeId) ? await readEmployee(client, employeeId) : null
     if (!row) throw new NotFoundError('Employee not found.')
     assertMay(context, PEOPLE_VIEW, row, 'Employee')
+    const today = await siteDay(client, row.siteId, now)
     // owr-b-47: the phone is personal — in this one read only for a reader with fields.personal.view on the person.
-    const employee = await employeeView(client, row, today, { phone: may(context, FIELDS_PERSONAL_VIEW, row) })
+    const employee = await employeeView(client, row, now, { phone: may(context, FIELDS_PERSONAL_VIEW, row) })
     const floorSignIns = await floorSignInsOf(client, row.id, now)
     const account = row.userId ? await client.user.findUnique({ where: { id: row.userId }, select: { id: true, status: true } }) : null
     const loans = await client.lineLoan.findMany({

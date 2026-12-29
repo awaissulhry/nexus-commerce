@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation'
 import { FloorProblem } from '../floor/problem/FloorProblem'
-import { codeMissing, isFloorPath } from '../floor/problem/here'
+import { answersNow, codeMissing, isFloorPath } from '../floor/problem/here'
 import { PageProblem } from '../shell/problem/PageProblem'
 import { startOf } from '../shell/problem/model'
 
@@ -11,5 +11,7 @@ export default function PageError({ error, reset }: { error: Error & { digest?: 
   const path = usePathname()
   // The floor's own app threw (its pages have (floor)/error.tsx): the device still shows the red Help and the number.
   if (isFloorPath(path)) return <FloorProblem kind={codeMissing(error) ? 'away' : 'broken'} onRetry={reset} />
-  return <PageProblem kind="error" startHref={startOf(path)} onRetry={reset} />
+  // A program that did not come stays missing for as long as this tab lives (React keeps it so): only the whole page anew brings it, when the
+  // server answers (else the browser's own error page would stand here).
+  return <PageProblem kind="error" startHref={startOf(path)} onRetry={codeMissing(error) ? () => void answersNow().then((yes) => (yes ? window.location.reload() : reset())) : reset} />
 }

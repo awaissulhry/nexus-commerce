@@ -1,7 +1,6 @@
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
-import { priceIsKnown } from '@nexus/factory-domain/purchasing/price-after/price-after'
-import { unitCostPerBase } from '@nexus/factory-domain/inventory/receipts/rules'
+import { priceIsKnown, worthPerBaseOf } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { command, type CommandCaller } from '../../../core/command'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { valueMove } from '../../inventory/ledger/valuation'
@@ -37,8 +36,8 @@ export async function valueGoodsOf(system: CommandCaller, purchaseOrderId: strin
     const order = await db.purchaseOrder.findUnique({ where: { id: purchaseOrderId }, select: { id: true, companyId: true, siteId: true, currency: true } })
     if (!order) return null
     const lines = await db.goodsReceiptLine.findMany({
-      where: { purchaseOrderLine: { is: { purchaseOrderId, unitPrice: { gt: 0 } } }, receipt: { is: { status: 'POSTED' } } },
-      select: { id: true, itemId: true, receipt: { select: { id: true, number: true } }, lots: { select: { id: true } }, item: { select: { tracking: true, standardCost: true, currency: true } }, purchaseOrderLine: { select: { unitPrice: true, quantity: true, baseQuantity: true } } },
+      where: { purchaseOrderLine: { is: { purchaseOrderId, OR: [{ unitPrice: { gt: 0 } }, { noInvoice: { not: null } }] } }, receipt: { is: { status: 'POSTED' } } },
+      select: { id: true, itemId: true, receipt: { select: { id: true, number: true } }, lots: { select: { id: true } }, item: { select: { tracking: true, standardCost: true, currency: true } }, purchaseOrderLine: { select: { unitPrice: true, quantity: true, baseQuantity: true, noInvoice: true, worthPerBase: true } } },
       orderBy: [{ receiptId: 'asc' }, { seq: 'asc' }],
     })
     return { order, lines, lotIds: await lotsSentOn(db, lines.flatMap((line) => line.lots.map((lot) => lot.id))) }
@@ -48,8 +47,10 @@ export async function valueGoodsOf(system: CommandCaller, purchaseOrderId: strin
   const find = () => system.withClient((db) => waitingMoves(db, { companyId: order.companyId, lotIds, receiptLineIds: lines.map((line) => line.id), itemIds: lines.filter((line) => line.lots.length === 0).map((line) => line.itemId) }))
   const waiting = await find()
   for (const line of waiting.length === 0 ? [] : lines) {
-    if (line.lots.length > 0 || line.item.standardCost !== null || line.item.currency !== order.currency) continue
-    const first = unitCostPerBase({ unitPrice: line.purchaseOrderLine!.unitPrice.toString(), quantity: line.purchaseOrderLine!.quantity.toString(), baseQuantity: line.purchaseOrderLine!.baseQuantity.toString() })
+    if (line.lots.length > 0 || line.item.standardCost !== null) continue
+    const first = worthPerBaseOf(line.purchaseOrderLine!, order.currency, line.item.currency)
+    // A present says nothing of what the thing costs.
+    if (first === null || !priceIsKnown(first)) continue
     await command(system, { name: 'purchasing.firstCost', idempotencyKey: `first-cost-${order.id}-${line.itemId}`, input: { itemId: line.itemId, purchaseOrderId: order.id }, causationId }, async (tools) => {
       const { count } = await tools.tx.item.updateMany({ where: { id: line.itemId, standardCost: null }, data: { standardCost: first, version: { increment: 1 } } })
       if (count === 0) {

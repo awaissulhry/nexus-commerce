@@ -39,7 +39,7 @@ import {
   raisesSafety,
   recordHref,
   refusalKey,
-  romeToday,
+  todayHere,
   triageDraftOf,
   triageProblems,
   type ComplaintsAddress,
@@ -94,7 +94,7 @@ function ComplaintsContainer() {
   const me = session.user.id
   const address = useMemo(() => addressOf(params), [params])
   const offline = !useOnline()
-  const today = romeToday()
+  const today = todayHere()
 
   const go = useCallback((patch: Partial<ComplaintsAddress>) => router.replace(`${pathname}${addressText({ ...address, ...patch })}`, { scroll: false }), [router, pathname, address])
 

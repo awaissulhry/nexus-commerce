@@ -18,11 +18,12 @@ import { clampGarments, NOTHING_SEEN, problemShown, recordHeldWords, stepperEnds
 // owr-b-68 (BLOCKS D45; the override kit): garments before their release (each size up to its cap, marked), the preview's warnings, and
 // "Do it anyway…" at Record. A view may draw the kit's window; it fetches nothing.
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import type { OverrideWarning } from '../../../../../../../lib/window-shell/override'
+import { warningWordsIn, type OverrideWarning } from '../../../../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../../../../lib/window-shell/view/DoItAnywayWindow'
 import { notReleasedYet } from '../../../../../../warehouse/shipments/new/before-release'
 import { previewWarnings, recordableCap } from '../model'
 import { sized } from '../../../../../../../lib/size'
+import { pageTimeZone } from '../../../../../../../lib/i18n/clock'
 
 /** F-OP-123 — the dialog's view model (RecordElsewhere fills it; this view fetches nothing). */
 export interface ElsewhereDialogModel {
@@ -170,7 +171,7 @@ export function ElsewhereDialog({ model, actions }: { model: ElsewhereDialogMode
             <Banner tone="warning" title={t('elsewhere.ahead')}>
               <ul>
                 {warnings.map((warning) => (
-                  <li key={warning.code}>{warning.words}</li>
+                  <li key={warning.code}>{warningWordsIn(warning, locale)}</li>
                 ))}
               </ul>
             </Banner>
@@ -250,7 +251,7 @@ export function ElsewhereDialog({ model, actions }: { model: ElsewhereDialogMode
                 <Input size="sm" maxLength={ELSEWHERE_LIMITS.ddtNumber} value={form.ddtNumber} onChange={(event) => change({ ddtNumber: event.target.value })} onBlur={() => actions?.onLeave?.('ddt')} />
               </Field>
               <Field label={t('elsewhere.ddtDate')}>
-                <DateField value={form.ddtDate} max={zonedToday(new Date(model.now))} onChange={(value) => change({ ddtDate: value })} />
+                <DateField value={form.ddtDate} max={zonedToday(new Date(model.now), pageTimeZone())} onChange={(value) => change({ ddtDate: value })} />
               </Field>
             </div>
             {preview?.ddtUsed && <p className="fw-so-hint">{t('elsewhere.ddtUsed')}</p>}

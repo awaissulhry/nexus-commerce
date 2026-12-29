@@ -1,6 +1,7 @@
 import type { NumberFieldActions, NumberFieldModel } from '../../admin/documents/override/model'
 import type { Tone } from '@nexus/ui/primitives'
 import { decimalValue, phrase, type BuyingCan, type Loaded, type Part, type Phrase } from '../../_shared/buying/model'
+import { asTyped } from '../buying/model'
 import type { MaterialDetail, MaterialOption, SiteOption, SupplierOption } from '../../_shared/buying/api'
 import type { LiveState } from '../../_shared/buying/hooks'
 import type { DocumentSendModel } from '../../_shared/document-send/model'
@@ -15,6 +16,7 @@ import type { UnreadMap } from '../../../lib/last-message-cell/model'
 // N33: the filter bar above the list.
 import { PURCHASE_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
+import { readQuantity, twoWaysPhrase } from '../../../lib/typed-quantity'
 
 /**
  * Purchase orders (SCR-058) and the PO studio (SCR-059) — the screens' rules, pure: the saved views (the tiles are
@@ -511,15 +513,20 @@ export interface ConfirmationDraft {
 /** The open lines the supplier confirms (a cancelled or closed-short line is not answered). */
 export const confirmableLines = (order: Pick<PurchaseOrder, 'lines'>): PoLine[] => order.lines.filter((line) => !line.ended)
 
-/** A new draft: every open line as asked. */
-export function confirmationDraftOf(order: Pick<PurchaseOrder, 'lines'>): ConfirmationDraft {
-  return { byName: '', supplierRef: '', note: '', lines: Object.fromEntries(confirmableLines(order).map((line) => [line.id, { quantity: line.quantity, date: line.needDate }])) }
+/** A new draft: every open line as asked, its quantity as a person writes it (`comma`: in Italian). */
+export function confirmationDraftOf(order: Pick<PurchaseOrder, 'lines'>, comma: boolean): ConfirmationDraft {
+  return { byName: '', supplierRef: '', note: '', lines: Object.fromEntries(confirmableLines(order).map((line) => [line.id, { quantity: asTyped(line.quantity, comma), date: line.needDate }])) }
 }
 
 const sameQuantity = (a: string, b: string): boolean => {
-  const x = Number(a.trim().replace(',', '.'))
-  const y = Number(b)
-  return Number.isFinite(x) && x === y
+  const x = readQuantity(a)
+  return x !== null && Number(x) === Number(b)
+}
+
+/** Why what the supplier wrote cannot go yet: a quantity that is none, or could be two; null: it can. */
+export function confirmationHeld(order: Pick<PurchaseOrder, 'lines'>, draft: ConfirmationDraft): Phrase | null {
+  const wrong = confirmableLines(order).find((line) => !(Number(readQuantity(draft.lines[line.id]?.quantity ?? line.quantity)) > 0))
+  return wrong ? (twoWaysPhrase(draft.lines[wrong.id]!.quantity) ?? phrase('po.lineForm.quantityNeeded')) : null
 }
 
 /** What the draft sends: every line as asked, or line by line with the supplier's own quantity or date where it changed. */
@@ -530,7 +537,7 @@ export function confirmationBodyOf(order: Pick<PurchaseOrder, 'lines' | 'version
     const quantityChanged = !sameQuantity(given.quantity, line.quantity)
     const dateChanged = given.date !== line.needDate
     return quantityChanged || dateChanged
-      ? { lineId: line.id, answer: 'OTHER' as const, ...(quantityChanged ? { quantity: given.quantity.trim().replace(',', '.') } : {}), ...(dateChanged ? { date: given.date } : {}) }
+      ? { lineId: line.id, answer: 'OTHER' as const, ...(quantityChanged ? { quantity: readQuantity(given.quantity) ?? given.quantity.trim() } : {}), ...(dateChanged ? { date: given.date } : {}) }
       : { lineId: line.id, answer: 'AS_ASKED' as const }
   })
   const asAsked = lines.every((line) => line.answer === 'AS_ASKED')

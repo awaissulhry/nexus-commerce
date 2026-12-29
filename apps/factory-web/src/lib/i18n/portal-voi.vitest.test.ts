@@ -249,6 +249,21 @@ describe('P6 and P2: the samples\' fit, the grid\'s Status column', () => {
   })
 })
 
+describe('the lines of an order, as a customer reads them', () => {
+  /** A phrase that speaks to one friend. One word alone on a button ("Cerca", "Scarica") is the same everywhere. */
+  const TU =
+    /\b(usa|torna|scegli|sceglilo|sceglin[eo]|scrivi|scrivilo|apri|chiudi|premi|aggiungi|carica|invia|riprova|controlla|metti|togli|(?<!si )salva|scarica|manda|chiedi|tieni|trascina|incolla|puoi|vuoi|devi|tuo|tua|tuoi|tue)\b/i
+  /** Only the office reads these. */
+  const OFFICE = /^(bar\.confirmAll|foot\.(others|office|colours|sent)|order\.newFromList|keep\.|changes\.reviewSave|notes\.how)/
+
+  it('"voi" in every phrase of the grid, its product cell and its files', () => {
+    const wrong = ['lines-grid', 'product-cell', 'files-cell'].flatMap((namespace) =>
+      Object.entries(catalogueFor('it', namespace, 'outside')).flatMap(([key, text]) => (text.trim().split(/\s+/).filter((part) => /\p{L}/u.test(part)).length > 1 && TU.test(text) && !OFFICE.test(key) ? [`${namespace}:${key} ${text}`] : [])),
+    )
+    expect(wrong).toEqual([])
+  })
+})
+
 describe('key parity', () => {
   it('every catalogue this voice touches has the same keys in Italian and English', () => {
     const touched = [

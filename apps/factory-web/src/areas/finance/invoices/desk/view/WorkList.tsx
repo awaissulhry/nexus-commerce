@@ -5,6 +5,7 @@ import { Banner, EmptyState, PressableRow } from '@nexus/ui/components'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { dayInstant, daysBetween, decimal, money, companyToday, sdiErrorKey } from '../../../_shared/model'
+import { monthClosed, waitSaid } from '../../../../_shared/invoice-waits/model'
 import { mailProblemKey, type Group, type Row, type RowKind } from '../model'
 
 /** What waits, in groups: a row opens on the side; goods and reminders can be ticked and go together. Fetches nothing. */
@@ -136,6 +137,10 @@ function lineOf(row: Row, { t, f, day, today, pieces }: { t: Say; f: Say; day: (
       return { title: join(row.row.number, row.row.party.name), line: t(mailProblemKey(row.row.mail.problem)), currency: 'EUR', until: t('unsent.state'), late: true }
     case 'goods':
       return { title: row.row.party.name, line: join(orders(row.row.orders), t('pieces', { count: Number(row.row.pieces), shown: pieces(row.row.pieces) }), t('goods.left', { day: ago(row.row.leftOn) })), amount: row.row.amount, currency: row.row.currency, until: row.row.until === null ? '' : (row.row.daysLeft ?? 0) < 0 ? t('until.over', { day: day(row.row.until) }) : t(row.row.monthly ? 'until.month' : 'until.day', { day: day(row.row.until) }), late: (row.row.daysLeft ?? 0) < 0 }
+    case 'deposit': {
+      const why = waitSaid(row.row, { prefix: '', can: { viewParties: false, manageCompanies: false } }).why
+      return { title: join(row.row.order?.number ?? null, row.row.party.name), line: why ? f(why.key, why.params) : t(monthClosed(row.row) ? 'deposit.closed' : 'deposit.notMade'), amount: row.row.amount, currency: row.row.currency, until: t(row.row.daysLeft < 0 ? 'until.over' : 'until.day', { day: day(row.row.until) }), late: row.row.daysLeft < 0 }
+    }
     case 'vat':
       return { title: join(row.row.order.number, row.row.party.name), line: t(`vat.${row.row.stand}`), amount: row.row.waiting.every((money) => money.amount !== undefined) ? row.row.waiting.reduce((sum, money) => sum + money.amount!, 0) : undefined, currency: row.row.waiting[0]?.currency ?? 'EUR', until: t('vat.waits'), late: true }
     case 'refused':

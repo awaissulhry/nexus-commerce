@@ -13,6 +13,7 @@ import { designScreen } from './fixtures'
 import { designScreen as warehouseScreen } from '../../../../../warehouse/shipments/record/fixtures'
 import { bandOf, chipsOf } from '../../../../../_shared/record-frame/band-testing' // owr-b-22b: the ONE band test kit
 import { changed, defaultLeaving, elsewhereBody, elsewhereDoor, emptyForm, liveProblems, madeElsewhereChip, problemPlaces, recordHeld, refusalOf, serialsOf, waitingForQuality } from './model'
+import { setPageTimeZone, setPlantTimeZone } from '../../../../../../lib/i18n/clock'
 
 /**
  * F-OP-123 (order page N5; 10-order-page §8.5; review R-9, R-10, R-23) — "Record a shipment made elsewhere…" on the order page: the
@@ -75,6 +76,24 @@ describe('the form and the request it sends', () => {
     expect(moved.shippedAt).toBe('2026-11-17T08:00:00.000Z')
     const touched = changed(moved, { shippedAt: '2026-11-17T15:30:00.000Z' }, NOW)
     expect(changed(touched, { ddtDate: '2026-11-16' }, NOW).shippedAt).toBe('2026-11-17T15:30:00.000Z')
+  })
+
+  it('proposes the day and the hour of the company, also with a plant on another clock chosen at the top', () => {
+    const browser = globalThis as unknown as { window?: unknown }
+    const before = browser.window
+    browser.window = {}
+    try {
+      setPageTimeZone('Europe/Rome')
+      setPlantTimeZone('Asia/Karachi')
+      // 20:30 in Italy: tomorrow in Lahore. The paper is of today, and its goods left at nine of this morning, here.
+      const form = emptyForm(new Date('2026-11-10T19:30:00.000Z'))
+      expect([form.ddtDate, form.shippedAt]).toEqual(['2026-11-10', '2026-11-10T08:00:00.000Z'])
+    } finally {
+      setPlantTimeZone(null)
+      setPageTimeZone(null)
+      if (before === undefined) delete browser.window
+      else browser.window = before
+    }
   })
 
   it('sends the sizes with garments only, the serials of a serial-tracked style, the carrier only for a carrier, no paper DDT when none is typed', () => {

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { canonicalJson } from '../../accounting/manifest'
 import type { Issue } from '../../core/errors'
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import type { PlanStage } from '../plans/rules'
 
 /**
@@ -322,6 +322,8 @@ export function undecidedFirstPieces<Row extends FirstPieceRow>(rows: readonly R
 export interface FirstPieceRefusal {
   readonly code: 'FIRST_PIECE'
   readonly message: string
+  /** The same in Italian, for the window that asks "go on anyway?". */
+  readonly messageIt: string
   readonly fix: string
   readonly final: false
 }
@@ -332,6 +334,7 @@ export function firstPieceRefusal(facts: { readonly workOrderNumber: string; rea
   return {
     code: 'FIRST_PIECE',
     message: `Waiting for first-piece approval: work order ${facts.workOrderNumber} runs at this operation once a first piece is approved, and ${status}.`,
+    messageIt: `Si aspetta il sì sul primo pezzo: l’ordine di lavoro ${facts.workOrderNumber} va avanti in questa fase dopo quel sì, e il suo primo pezzo ${facts.rejected ? 'è stato scartato' : 'non è ancora approvato'}.`,
     fix: facts.firstBundleCode
       ? `Work on the first bundle ${facts.firstBundleCode}, or ask the inspector or your team leader to approve its first piece.`
       : 'Ask the inspector or your team leader to approve the first piece.',
@@ -439,6 +442,6 @@ export function firstPieceMakerRefusal(workOrderNumber: string): { readonly code
 export const CRITICAL_FAILED = 'CRITICAL_FAILED'
 export const criticalFailedCheck = (check: { readonly code: string; readonly label: string }): CheckResult => ({
   code: CRITICAL_FAILED,
-  words: `Critical check ${check.code} (${check.label}) failed: the check passes only with concession. Say why.`,
+  ...inBoth(`Critical check ${check.code} (${check.label}) failed: the check passes only with concession. Say why.`, `Il controllo critico ${check.code} (${check.label}) non è superato: passa solo in concessione. Di’ perché.`),
   overridable: true,
 })

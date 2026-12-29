@@ -14,6 +14,7 @@ import { atField, measureChanged, measureProblems, moveAsks, moveHeld, MEASURE_S
 import type { CellState, MeasureActions, MeasureDialogState, MoveState, Read, RiskFrame } from '../view-model'
 import { CellMark, problemText, StatusPill, useCost, useDay, useWhen, useWords } from './parts'
 import { MultiSelect } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
+import { notTaken } from '../../../../lib/typed-cell/not-taken'
 
 /** What the measure columns need from the page or the record. */
 export interface MeasureColumnsInput {
@@ -106,7 +107,7 @@ export function useMeasureColumns({ frame, cells, owners, site, evidence, hrefOf
               type="date"
               aria-label={t('cell.due', { measure: data.title })}
               defaultValue={data.dueOn ?? ''}
-              key={`${data.id}:${data.version}`}
+              key={`${data.id}:${data.version}${notTaken(cells[`${data.id}:due`])}`}
               onBlur={(event) => {
                 const next = event.target.value || null
                 if (next !== (data.dueOn ?? null)) act.current?.onMeasureEdit?.(data, { dueOn: next }, 'due')

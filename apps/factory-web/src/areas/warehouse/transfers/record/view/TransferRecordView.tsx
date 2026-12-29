@@ -60,7 +60,7 @@ function Problem({ title, body, back, onRetry, icon }: { title: string; body: st
 }
 
 function Body({ model, actions }: { model: TransferRecordModel; actions?: TransferRecordActions }) {
-  const { t, say, day } = useWords()
+  const { t, say, day, locale } = useWords()
   const list = listHref(model.prefix)
   const back = (
     <Button size="sm" asChild>
@@ -79,7 +79,7 @@ function Body({ model, actions }: { model: TransferRecordModel; actions?: Transf
         actions?.onDialog?.({ kind: 'ship', draft: emptyShipDraft(transfer), busy: false, notice: null, lines: [] })
       } else if (event.key === 'r' && !actionHeld(transfer.actions.receive, offline)) {
         event.preventDefault()
-        actions?.onDialog?.({ kind: 'receive', draft: receiveDraftOf(transfer), scan: '', scanNote: null, busy: false, notice: null, lines: [] })
+        actions?.onDialog?.({ kind: 'receive', draft: receiveDraftOf(transfer, locale), scan: '', scanNote: null, busy: false, notice: null, lines: [] })
       } else if (event.key === 'p' && transfer.ddt?.fileId) {
         event.preventDefault()
         actions?.onOpenDdt?.()
@@ -156,7 +156,7 @@ function Body({ model, actions }: { model: TransferRecordModel; actions?: Transf
         <Truck size={14} aria-hidden /> {t('record.ship')}
       </Button>
     ) : r.status === 'SHIPPED' || r.status === 'PARTLY_RECEIVED' ? (
-      <Button size="sm" variant="primary" heldReason={busy ?? say(actionHeld(r.actions.receive, offline))} onClick={() => actions?.onDialog?.({ kind: 'receive', draft: receiveDraftOf(r), scan: '', scanNote: null, busy: false, notice: null, lines: [] })} aria-keyshortcuts="r">
+      <Button size="sm" variant="primary" heldReason={busy ?? say(actionHeld(r.actions.receive, offline))} onClick={() => actions?.onDialog?.({ kind: 'receive', draft: receiveDraftOf(r, locale), scan: '', scanNote: null, busy: false, notice: null, lines: [] })} aria-keyshortcuts="r">
         {t('record.receive')}
       </Button>
     ) : undefined

@@ -128,6 +128,7 @@ function facts(over: Partial<PublicDocFacts> = {}): PublicDocFacts {
     cited: new Map([[CERT.id, CERT]]),
     covering: [CERT],
     today: '2026-11-09',
+    zone: 'Europe/Rome',
     ...over,
   }
 }

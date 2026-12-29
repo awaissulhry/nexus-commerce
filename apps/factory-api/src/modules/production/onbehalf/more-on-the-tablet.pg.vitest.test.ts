@@ -451,7 +451,7 @@ describe('a comment or a photo from the floor (MES-101, COL-017)', () => {
     const statusOf = async () => (await admin<{ status: string; version: number }>('SELECT status::text AS status, version FROM "Thread" WHERE id = $1', [thread.id]))[0]
     const body = note({ tileCode: 'DAMAGED', note: 'Made-up scuff on the left sleeve.' })
     const held = await no('op', 'POST', base(), body, 409)
-    expect(held.issues).toEqual([{ path: 'override/THREAD_CLOSED', message: "This work order's thread is closed in the office. Post anyway: the note opens it again and the office is told." }])
+    expect(held.issues).toEqual([{ path: 'override/THREAD_CLOSED', message: "This work order's thread is closed in the office. Post anyway: the note opens it again and the office is told.", words: { en: "This work order's thread is closed in the office. Post anyway: the note opens it again and the office is told.", it: 'La chat di questo ordine di lavoro è chiusa in ufficio. Se scrivi lo stesso, la nota la riapre e l’ufficio lo sa.' } }])
     const closed = (await statusOf())!
     expect(closed.status).toBe('CLOSED')
     const posted = await ok('op', 'POST', base(), { ...body, override: { reason, codes: ['THREAD_CLOSED'] } }, 201)

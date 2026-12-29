@@ -17,8 +17,10 @@ import {
 } from '@nexus/factory-domain/safety/rolesheets/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
+import { siteDay } from '../../../core/zones'
+import { sitesToday } from '../../../core/today'
 import { holdingsOf, roleNeedsOf, roleSinceOf, ROLE_SET_ACTION, type RoleNeeds } from '../../safety/rolesheets/needs'
-import { assertMay, assertMayWrite, assertVersion, dayOf, may, officeOf, refuse, todayOf } from './access'
+import { assertMay, assertMayWrite, assertVersion, dayOf, may, officeOf, refuse } from './access'
 import { lockEmployee, nameOf, readEmployee, type EmployeeRow } from './store'
 
 /**
@@ -71,12 +73,12 @@ async function readablePerson(client: Client, context: OfficeContext, employeeId
 /** GET /people/employees/:employeeId/role-sheet. */
 export async function personRoleSheet(caller: CommandCaller, employeeId: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
     const row = await readablePerson(client, context, employeeId)
+    const today = await siteDay(client, row.siteId, now)
     const roleSheetId = await roleSheetIdOf(client, row.id)
     const needs = roleSheetId ? ((await roleNeedsOf(client, [roleSheetId])).get(roleSheetId) ?? null) : null
-    const since = needs ? ((await roleSinceOf(client, [{ employeeId: row.id, startDate: dayOf(row.startDate) }])).get(row.id) ?? null) : null
+    const since = needs ? ((await roleSinceOf(client, [{ employeeId: row.id, siteId: row.siteId, startDate: dayOf(row.startDate) }], await sitesToday(client, now))).get(row.id) ?? null) : null
     const holdings = needs ? await holdingsOf(client, [row.id], needs.content.requirements.map((entry) => entry.courseId), needs.content.kit.map((entry) => entry.ppeItemId), today) : null
     const names = needs ? await namesOf(client, needs.content.requirements.map((entry) => entry.courseId), needs.content.kit.map((entry) => entry.ppeItemId)) : null
     const choices = await client.roleSheet.findMany({ where: { siteId: row.siteId, status: 'ACTIVE' }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true, code: true, name: true } })
@@ -141,9 +143,9 @@ async function impactFor(client: Client, context: OfficeContext, row: EmployeeRo
 /** POST /people/employees/:employeeId/role-sheet/preview. */
 export async function previewRoleChange(caller: CommandCaller, employeeId: string, body: { readonly roleSheetId: string | null }, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
     const row = await readablePerson(client, context, employeeId)
+    const today = await siteDay(client, row.siteId, now)
     assertMayWrite(context, PEOPLE_EMPLOYEES_MANAGE, placeOf(row), MANAGE_WORDS)
     if (row.status === 'LEFT') refuse('LEFT', 'This person has left: the record no longer changes.')
     await targetSheet(client, row, body.roleSheetId)
@@ -159,8 +161,8 @@ export async function setRoleSheet(caller: CommandCaller, employeeId: string, bo
   assertMayWrite(context, PEOPLE_EMPLOYEES_MANAGE, placeOf(seen), MANAGE_WORDS)
   const { result } = await command(caller, { name: 'people.setRoleSheet', idempotencyKey, input: { employeeId, ...body } }, async (tools) => {
     const { tx, now } = tools
-    const today = todayOf(now)
     const row = (await lockEmployee(tx, employeeId))!
+    const today = await siteDay(tx, row.siteId, now)
     if (row.status === 'LEFT') refuse('LEFT', 'This person has left: the record no longer changes.')
     assertVersion('employee', row.version, body.version)
     await targetSheet(tx, row, body.roleSheetId)

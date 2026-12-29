@@ -47,6 +47,12 @@ describe('two calls at once', () => {
     expect(cardToShow(open, [one('h', true, 'CALLER'), one('a'), one('b')], true, 1)).toBeNull()
     expect(cardToShow({ all: false, ids: ['a', 'b'] }, [one('a'), one('b')], true, 1)).toBe(1)
   })
+  it('a person hurt: where, perhaps where else, and the other call stand before the time and the number to call', () => {
+    const words = draw('two-hurt').replace(/<[^>]+>/g, '|')
+    const at = ['Inspection bench 1', 'Perhaps at the stairs', 'Another call: Cutting table 1', '1 min ago', '112'].map((word) => words.indexOf(word))
+    expect(at.every((place) => place > -1)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+  })
   it("a basket's number is one word on its button", () => {
     expect(draw('one')).toMatch(/<button[^>]*class="[^"]*fw-call-basket[^"]*"/)
     expect(css('./calls.css')).toMatch(/\.fw-call-basket \{[^}]*white-space: nowrap/)

@@ -3,7 +3,7 @@ import { businessDate, defineContract, id, input, instant, output, unitPrice } f
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { MAX_LINES, PURCHASE_ORDER_STATUSES } from '@nexus/factory-domain/purchasing/orders'
-import { GOODS_ARE_HERE, PRICE_AFTER_WHY } from '@nexus/factory-domain/purchasing/price-after/price-after'
+import { GOODS_ARE_HERE, NO_INVOICE, PRICE_AFTER_WHY } from '@nexus/factory-domain/purchasing/price-after/price-after'
 
 /**
  * Goods whose price is not known yet (factory-domain purchasing/price-after says the rules): the list, the window's facts, the press and its Undo.
@@ -31,6 +31,10 @@ export const priceAfterListContract = defineContract({
           first,
           /** NO_PRICE: its prices are typed and wait, for the seconds of the Undo or (forYes) for the yes of the person or role a rule names. */
           typed: output({ pressId: id(), forYes: z.boolean(), approver: z.string().nullable() }).nullable(),
+          /** Asked for one supplier (beside an invoice of theirs): new goods for this claim, for which no invoice was expected. */
+          replaces: z.string().nullable(),
+          /** All of it was said to be a present. */
+          present: z.boolean(),
         }),
       ),
       /** There are more than these, the newest. */
@@ -66,6 +70,18 @@ export const priceAfterWindowContract = defineContract({
           /** Per `uom`; null: nothing is on record. */
           unitPrice: money.cost(z.string().nullable()),
           priceFrom: notMoney(z.enum(['INVOICE', 'AGREED', 'LAST', 'USUAL'])).nullable(),
+          /** The claim of this supplier that waits for goods like these. Its new goods cost nothing more: they are worth what the bad ones were, per `uom`. */
+          replaces: output({
+            claim: output({ id: id(), number: z.string() }),
+            /** Still to come for it, in the material's own unit. */
+            owed: z.string(),
+            owedUom: z.enum(UOMS),
+            /** null: these answer it. MORE: much more came than it asks. NO_WORTH: nobody knows what the bad goods were worth. */
+            not: z.enum(['MORE', 'NO_WORTH']).nullable(),
+            worth: money.cost(z.string().nullable()),
+          }).nullable(),
+          /** Why nothing is paid for it, when that is said already: it gets a price only from an invoice that came after all. */
+          stands: z.enum(NO_INVOICE).nullable(),
         }),
       ),
     }),
@@ -77,7 +93,8 @@ export const priceAfterContract = defineContract({
     ...which,
     /** The receipt's or the order's version the person read. */
     version: z.number().int().min(1),
-    lines: z.array(input({ id: id(), unitPrice: money.cost(unitPrice()) })).min(1).max(MAX_LINES),
+    /** Each thing with its price, or why nothing is paid for it: a present, or new goods for the bad ones of a claim. */
+    lines: z.array(input({ id: id(), unitPrice: money.cost(unitPrice().optional()), noInvoice: z.enum(NO_INVOICE).optional(), claimId: id().optional() })).min(1).max(MAX_LINES),
   }),
   response: {
     201: output({

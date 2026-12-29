@@ -15,7 +15,8 @@
       }
     },
     "files": {
-      "closed": "Per ora qui non si caricano file: inviateli per e-mail al vostro referente in fabbrica citando «{draft}». Li aggiungiamo alla richiesta quando la inviate.",
+      "closed": "Per ora qui non si possono aggiungere foto o file. Mandateli al vostro contatto in fabbrica e scrivete «{draft}».",
+      "closedNew": "Per ora qui non si possono aggiungere foto o file. Mandateli al vostro contatto in fabbrica.",
       "failed": "Non caricato: {reason}",
       "full": "Questa bozza ha già 50 file: toglietene uno o scriveteci nei messaggi per il resto.",
       "scanning": "in attesa del controllo antivirus: arriva alla fabbrica quando è pulito",
@@ -119,6 +120,7 @@
     "shipToWaiting": "Verifichiamo questo nuovo indirizzo prima della prima consegna. Potete comunque inviare la richiesta: lo verifichiamo quando confermiamo.",
     "waiting": "in attesa della nostra verifica",
     "untitled": "Bozza d’ordine del {date}",
+    "untitledSent": "Ordine del {date}",
     "title": "Bozza d’ordine · {title}",
     "at": "alle {time}",
     "on": "il {day} alle {time}"
@@ -436,6 +438,8 @@
     "closeSmall": "Chiudete. Resta tra le vostre bozze.",
     "draftsTip": "Le vostre altre bozze",
     "sentText": "Inviato come messaggio",
+    "notArrived_one": "{names}: questo file non è arrivato. Mandatelo al vostro contatto in fabbrica.",
+    "notArrived_other": "{names}: questi file non sono arrivati. Mandateli al vostro contatto in fabbrica.",
     "sent1Lead": "Ora:",
     "sent2Lead": "Poi:",
     "sent3Lead": "Fino ad allora",
@@ -460,8 +464,8 @@
     "deleted": "La bozza è eliminata.",
     "broughtBack": "La bozza è di nuovo qui.",
     "subjectFrom": "Dal primo prodotto. Scrivete un altro nome, se volete.",
-    "topMore": "Giorno, riferimento, messaggio, file (se volete)",
-    "topLess": "Chiudi giorno, riferimento, messaggio, file",
+    "topMore": "Oggetto, giorno, messaggio, file",
+    "topLess": "Chiudete oggetto, giorno, messaggio, file",
     "readyToSend": "Pronto da inviare. Potete riprenderlo finché la fabbrica non conferma."
   },
   "review": {
@@ -475,6 +479,7 @@
     "pricePart": "Concordato per una parte: {amount}",
     "lines": "{lines} · {pieces}",
     "noLines": "Nessuna riga: parte come messaggio.",
+    "nothingInIt": "Non c’è ancora niente: nessuna riga, nessun messaggio, nessun file.",
     "wanted": "Vi serve per il {day}",
     "noWanted": "Nessuna data. Potete darla dopo.",
     "open_one": "{count} dettaglio ancora aperto. Può arrivare dopo.",
@@ -513,7 +518,7 @@
     "label": "L’ordine",
     "to": "A",
     "deliver": "Consegna a (tutto l’ordine)",
-    "attach": "Allega",
+    "attach": "Allegate",
     "usePicture": "Usa come immagine dell’ordine",
     "isLogo": "È un logo",
     "takeOut": "Togli",

@@ -372,5 +372,6 @@
       "invalid": "Il motivo non è stato accettato (da 1 a 500 caratteri).",
       "write": "Non è stato registrato. Riprova."
     }
-  }
+  },
+  "twoWays": "Potrebbero essere due numeri. Scrivi {small} oppure {large}."
 }

@@ -20,7 +20,7 @@ import {
   LIST_MAX,
   PAGE,
   registerCsv,
-  romeToday,
+  todayHere,
   viewQuery,
   type ListDialog,
   type NewEntryDraft,
@@ -232,7 +232,7 @@ function RegisterContainer() {
           serials: draft.serials,
           kind: draft.kind,
           partyId: draft.partyId || null,
-          reportedAt: dayInstant(draft.reportedOn, romeToday()) ?? null,
+          reportedAt: dayInstant(draft.reportedOn, todayHere()) ?? null,
           description: draft.description.trim(),
           risk: draft.risk,
           actionTaken: draft.actionTaken.trim() || null,
@@ -290,7 +290,7 @@ function RegisterContainer() {
           busy,
           problem: dialogProblem,
           showProblems,
-          today: romeToday(),
+          today: todayHere(),
         },
       }}
       actions={{

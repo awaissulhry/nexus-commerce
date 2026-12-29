@@ -29,6 +29,7 @@ import { PortalListView } from './view/PortalListView'
 // pg-w2 (D4): the customer's own orders' pictures (the walled partner read; one batch per page).
 import { pictureReader } from '../../../lib/record-picture/api'
 import type { ReadPictures } from '../../../lib/record-picture/cache' // owb-po-f4b
+import { Closed } from './Closed'
 import { NotInAccess, ReadFailed } from './view/parts'
 import { useOrderWords } from './words'
 // ---- owb-po7.2 + po7.3: the drafts bar, Send… (Review and send), Take it back, Delete the drafts, Withdrawn, the picture window.
@@ -64,6 +65,7 @@ import { BookBulkSelect } from './view/BookBulk' // owr-s2-7 step 1
 import { OrdersSheet } from '../../../lib/orders-sheet/view/OrdersSheet'
 import { SheetPicturesProvider } from '../../../lib/orders-sheet/pictures'
 import { askCellsOf, lastChangeOf, markPlanOf, onePieceCellOf, parseTarget, piecesOf, saysOf, sizesFromText } from '../../../lib/orders-sheet/rows'
+import { inTurns } from '../../../lib/typed-cell/model'
 import type { SeenCommit, SheetColumnId, SheetCommit, SheetCommitAnswer, SheetTabTone } from '../../../lib/orders-sheet/model'
 import { fileChipOf, inquiryIdOfKey, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_COLUMNS_KEY, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, sheetOrdersOfInquiries, tabHolds, withdrawnInquiries, type PortalSheetFilter } from './sheet/adapter'
 import { requestHref } from '../requests/model' // owb-po-f4b: a request row's page
@@ -123,12 +125,6 @@ function OrdersRoute() {
   const { t } = useOrderWords()
   if (!allowed) return <Closed title={t('list.title')} />
   return <ListContainer />
-}
-
-export function Closed({ title }: { title: string }) {
-  const frame = usePortalFrame()
-  usePortalBand({ title })
-  return <NotInAccess admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} homeHref={frame.prefix} />
 }
 
 /** owb-po-lm2 (prototype `P_FILTERS`): the tabs' count tints — In work orange, Shipped blue, Delivered emerald. */
@@ -506,6 +502,9 @@ function ListContainer() {
   // nothing, every number / chip / picture / bin a door, the bulk bar. A draft deleted comes back with Undo.
   // owr-s2-3 (P5): the "x" of a sent order asks first, then withdraws it (taken back, then withdrawn: kept under "Withdrawn").
   const [askWithdraw, setAskWithdraw] = useState<string | null>(null)
+  const turns = useRef(inTurns()).current
+  /** This person's own last save on the sheet: the draft's version it made, and its cell. */
+  const lastSave = useRef<{ readonly order: string; readonly cell: string; readonly version: number } | null>(null)
   const draftOf = (key: string) => rows.find((row) => row.id === key && row.kind === 'DRAFT')
   const refused = (key: string): SheetCommitAnswer => ({ kind: 'REFUSED', words: ts(key) })
   /**
@@ -540,9 +539,7 @@ function ListContainer() {
       return { kind: 'REFUSED', words: refusalWords(error) }
     }
   }
-  const commitSheet = async (commit: SeenCommit): Promise<SheetCommitAnswer> => {
-    const row = rows.find((entry) => entry.id === commit.orderKey)
-    if (row?.kind === 'ORDER') return askFromSheet(row, commit)
+  const saveInDraft = async (commit: SeenCommit): Promise<SheetCommitAnswer> => {
     const order = draftOf(commit.orderKey)
     if (!order) return refused('ordersSheet.typeDraftOnly')
     try {
@@ -550,8 +547,10 @@ function ListContainer() {
       const version = record.request.version
       const value = commit.value.trim()
       // Somebody else wrote in this draft since the list was read (the factory helps with it, a colleague too): the list is read again, and what was typed
-      // goes only while its cell still says what this person saw.
-      if (version !== order.version) {
+      // goes only while its cell still says what this person saw. (Nobody wrote since this person's own last save, and it was in this cell: then it says that.)
+      const cell = `${commit.lineKey ?? commit.orderKey}|${commit.column}`
+      const mine = lastSave.current
+      if (version !== order.version && !(mine?.cell === cell && mine.order === order.id && mine.version === version)) {
         const item = (await readList()).items.find((entry) => entry.id === order.id)
         const says = item ? saysOf(sheetOrdersOf([item], sheetCtx, true), commit) : null
         if (says === null || !commit.seen.includes(says)) void load()
@@ -595,11 +594,17 @@ function ListContainer() {
           } else return refused('ordersSheet.typeInWindow')
         }
       }
+      lastSave.current = { order: order.id, cell, version: version + 1 } // each write of a draft counts its version up by one
       void load()
       return { kind: 'SAVED' }
     } catch (error) {
       return { kind: 'REFUSED', words: refusalWords(error), ...(isApiError(error) && error.kind === 'conflict' ? { stale: true } : {}) }
     }
+  }
+  /** An order takes an ask; the saves of one draft go one after the other, so a quick hand is never refused by its own save before. */
+  const commitSheet = async (commit: SeenCommit): Promise<SheetCommitAnswer> => {
+    const row = rows.find((entry) => entry.id === commit.orderKey)
+    return row?.kind === 'ORDER' ? askFromSheet(row, commit) : turns(commit.orderKey, () => saveInDraft(commit))
   }
   /** owr-s2-3 (P5): withdraw a sent order the factory has not decided — today's Withdraw (kept under "Withdrawn"). */
   const withdrawOne = async (id: string) => {
@@ -1143,6 +1148,7 @@ function ListContainer() {
           choices={picture.choices}
           save={orderPictureSaver(api, orderPicturePath('portal', picture.page.kind, picture.page.id))}
           upload={pictureUpload(picture.page)}
+          closed={frame.me.filesOpen === false}
           onSaved={() => void load()}
         />
       ) : null}

@@ -56,6 +56,8 @@ import { plainNumber } from '../numbers'
 import { pastePlan, writesOfPaste, type PasteColumn } from '../paste'
 import { createGridWriter } from '../writer'
 import { controlBeside } from '../leave-grid'
+import { useRowLeaves } from '../../typed-cell/use-row-leaves'
+import { cellKey, heldBack, waitingCells, writtenMeanwhile, type OpenedCell } from '../opened-cell'
 import { GridCell, markOf, refusalOf, typedNumberOf, typedText, type GridCellContext } from './cells'
 import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
 import { quickStepsOf } from '../quick'
@@ -198,10 +200,16 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
 
   // ---- writing: one write per tick (a typed cell, a range cleared or filled), one per paste; in order (lib/lines-grid/writer.ts) ------
   const [save, setSave] = useState<SaveState>({ kind: 'idle' })
+  const phoneRef = useRef(false)
   // What is typed and not saved yet, by row.
   const [unsaved, setUnsaved] = useState<Unsaved>(() => new Map())
   const tRef = useRef(t)
   tRef.current = t
+  const savedIn = useCallback((row: Pick<GridRow<R>, 'line'> | undefined, colId: string): string => {
+    const column = byIdRef.current.get(colId)
+    return row?.line && column ? (column.editText ?? column.text)(row.line) : ''
+  }, [])
+  const [waiting] = useState(waitingCells)
   const [writer] = useState(() =>
     createGridWriter({
       write: () => propsRef.current.onWrite,
@@ -209,6 +217,14 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       words: (key, params) => tRef.current(key, params),
       onUnsaved: setUnsaved,
       onSaving: () => setSave({ kind: 'saving' }),
+      // Refused before, it goes again with its row: not over what somebody else wrote there since.
+      again: (key, columnId, input) => {
+        const cell = cellKey(key, columnId)
+        const now = savedIn(rowsRef.current.find((row) => row.key === key), columnId)
+        const typed = typedText(input)
+        return waiting.again(cell, now, typed) ? heldBack(typed, now, phoneRef.current ? 'again' : 'enter') : null
+      },
+      onHeld: (key, columnId, input) => waiting.holds(cellKey(key, columnId), input, savedIn(rowsRef.current.find((row) => row.key === key), columnId)),
       onAnswers: () => setSave({ kind: 'idle' }), // the rows refused are in `unsaved`: the bar says them (SaveWords)
     }),
   )
@@ -217,8 +233,82 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   useEffect(() => () => writer.flush(), [writer])
   const cellsOf = useCallback((key: string) => writer.unsaved().get(key)?.cells ?? {}, [writer])
 
+  // ---- a cell that somebody else writes while it is open here, or while a value waits in it (../opened-cell.ts) ----------------------
+  const opened = useRef<OpenedCell | null>(null)
+  /** The last key pressed in the open editor: how it was left (the grid says it for Enter, not for Esc). */
+  const lastKey = useRef<string | null>(null)
+  /** The cell as its editor, or a phone's field on this row, is opened. */
+  const opens = useCallback(
+    (row: GridRow<R>, colId: string): OpenedCell => waiting.opens(cellKey(row.key, colId), savedIn(row, colId), cellsOf(row.key)[colId] === undefined ? 'saved' : writer.going(row.key) ? 'going' : 'waits'),
+    [cellsOf, savedIn, waiting, writer],
+  )
+  // This person's own value came home, or was refused, while the cell is open again: from now on what comes in is somebody else's.
+  useEffect(() => {
+    const open = opened.current
+    if (!open?.mine) return
+    const row = rows.find((entry) => open.cell.startsWith(`${entry.key}|`))
+    const now = row ? opens(row, open.cell.slice(row.key.length + 1)) : null
+    if (now && !now.mine) opened.current = now
+  }, [opens, rows, unsaved])
+  /** What this person knows a cell to say as they write over it: what is saved, and their own value that is on its way. */
+  const knownIn = useCallback(
+    (key: string, colId: string): readonly string[] => {
+      const before = cellsOf(key)[colId]
+      return [savedIn(rowsRef.current.find((row) => row.key === key), colId), ...(before && before.kind !== 'unclear' ? [typedText(before)] : [])]
+    },
+    [cellsOf, savedIn],
+  )
+  /** Every typed value goes through here. `start`: the cell as it was opened; null: nothing was opened (a range filled or cleared). */
+  const put = useCallback(
+    (key: string, colId: string, value: CellInput, start: OpenedCell | null, keep: 'enter' | 'again' = 'enter') => {
+      const cell = cellKey(key, colId)
+      const now = savedIn(rowsRef.current.find((row) => row.key === key), colId)
+      const typed = typedText(value)
+      if (value.kind !== 'unclear' && writtenMeanwhile(start, cell, now, typed)) {
+        waiting.holds(cell, value, now)
+        return writer.queue(key, colId, heldBack(typed, now, keep))
+      }
+      waiting.goes(cell, knownIn(key, colId))
+      writer.queue(key, colId, value)
+    },
+    [knownIn, savedIn, waiting, writer],
+  )
+  /** A phone's card: the row as its field or window was opened. */
+  const putFromCard = useCallback((row: GridRow<R>, colId: string, value: CellInput) => put(row.key, colId, value, opens(row, colId), 'again'), [opens, put])
+  const rowGone = useRowLeaves(
+    useCallback((key: string) => rows.some((row) => row.key === key), [rows]),
+    useCallback((words: string) => setSave({ kind: 'refused', words }), []),
+  )
+  const onCellEditingStarted = useCallback(
+    (event: { data?: GridRow<R>; column?: { getColId(): string }; event?: Event | null }) => {
+      const colId = event.column?.getColId()
+      const row = rowsRef.current.find((entry) => entry.key === event.data?.key)
+      lastKey.current = null // a key of the cell before says nothing about this one
+      opened.current = row && colId ? opens(row, colId) : null
+      if (row) rowGone.began(row.key, event.event)
+    },
+    [opens, rowGone],
+  )
+  // The grid sees no change in a value that was held back and asks nothing: Enter once more sends it from here, Esc lets it go. Any other way out leaves it.
+  const onCellEditingStopped = useCallback(
+    (event: { data?: GridRow<R>; column?: { getColId(): string }; valueChanged?: boolean }) => {
+      // Closed: what is written in it later without an editor (a range cleared) is no answer to what it said then.
+      rowGone.closed()
+      const start = opened.current
+      setTimeout(() => {
+        if (opened.current === start) opened.current = null
+      }, 0)
+      const colId = event.column?.getColId()
+      if (!event.data || !colId || event.valueChanged || !start?.held || start.cell !== cellKey(event.data.key, colId)) return
+      if (lastKey.current === 'Enter') return put(event.data.key, colId, start.held, start)
+      if (lastKey.current !== 'Escape') return
+      waiting.letGo(start.cell)
+      writer.drop(event.data.key, colId)
+    },
+    [put, rowGone, waiting, writer],
+  )
+
   // ---- the short way: what fills itself, and the cell that opens next (lib/lines-grid/quick.ts) --------------------------------------
-  const phoneRef = useRef(false)
   const openCell = useCallback((key: string, colId: string) => {
     const api = apiRef.current
     if (!api || api.isDestroyed() || api.getEditingCells().length > 0) return // a key (Tab) opened a cell itself: that one is meant
@@ -238,11 +328,11 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
         const row = rowsRef.current.find((entry) => entry.key === key)
         if (!row) return
         const { fills, open } = quickStepsOf(order, byIdRef.current, row.line, cellsOf(key), from)
-        for (const fill of fills) writer.queue(key, fill.colId, fill.input)
+        for (const fill of fills) put(key, fill.colId, fill.input, null)
         if (open !== null && !phoneRef.current) openCell(key, open)
       }, 0)
     },
-    [cellsOf, openCell, writer],
+    [cellsOf, openCell, put],
   )
   /** Tab on a row with nothing on it, and nothing typed in it, leaves the grid (../leave-grid.ts); true: it did. Asked as the key is pressed. */
   const passOn = useCallback(
@@ -261,6 +351,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   )
   const suppressKeyboardEvent = useCallback(
     (event: { data?: GridRow<R>; editing: boolean; event: KeyboardEvent }) => {
+      if (event.event.type === 'keydown') lastKey.current = event.editing ? event.event.key : null
       if (event.event.key !== 'Tab' || event.event.type !== 'keydown') return false
       if (event.editing && ((event.event.target as HTMLInputElement | null)?.value ?? '').trim() !== '') return false
       if (!passOn(event.data?.key, event.event.shiftKey)) return false
@@ -299,21 +390,22 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       const column = event.column ? byIdRef.current.get(event.column.getColId()) : undefined
       if (!row || !column?.edit) return
       const edit = column.edit
+      const start = opened.current
       const take = () => {
         const input = inputOfEdit(event.newValue, edit, edit.kind === 'list' ? choicesOf(edit, row.line, cellsOf(row.key)) : [])
-        const put = (value: CellInput) => {
-          writer.queue(row.key, column.colId, value)
+        const goes = (value: CellInput) => {
+          put(row.key, column.colId, value, start)
           if (edit.kind === 'list') followOn(row.key, column.colId)
         }
-        if (input.kind !== 'new') return put(input)
-        if (edit.kind === 'list') void edit.onNew?.(row, input.typed).then((made) => made && put(made))
+        if (input.kind !== 'new') return goes(input)
+        if (edit.kind === 'list') void edit.onNew?.(row, input.typed).then((made) => made && goes(made))
       }
       // A plain word (the fill handle's) meets the choices once they are read.
       const waits = edit.kind === 'list' && typeof event.newValue === 'string' && !/^(pick|words|new):/.test(event.newValue) ? edit.ready?.(row.line, cellsOf(row.key)) : null
       if (waits) writer.after(() => waits.then(take, take))
       else take()
     },
-    [cellsOf, writer, followOn],
+    [cellsOf, writer, followOn, put],
   )
 
   // ---- paste from Excel: the whole block is ONE write (rows past the end become new rows) -------------------------------------
@@ -332,6 +424,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       const first = writesOfPaste(plan, rowsNow, allowedNow, mint, cellsOf)
       if (first.added.length > 0) setEmpties((before) => [...before, ...first.added])
       const write = ({ writes: batch, leftOut }: Pick<typeof first, 'writes' | 'leftOut'>) => {
+        for (const { key, cells } of batch) for (const id of Object.keys(cells)) waiting.goes(cellKey(key, id), knownIn(key, id))
         writer.send(batch)
         const names = [...plan.leftOut, ...new Set(leftOut.map((entry) => { const column = byIdRef.current.get(entry.column); return column ? labelOf(column, current.layout) : entry.column }))]
         if (names.length > 0) writer.after(() => setSave({ kind: 'note', words: t('paste.leftOut', { columns: names.join(', ') }) }))
@@ -348,7 +441,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       }
       return null
     },
-    [pasteColumn, cellsOf, writer, t],
+    [pasteColumn, cellsOf, knownIn, waiting, writer, t],
   )
 
   // ---- keys: ⌘D copies the row, F2 / Enter opens a cell's window (Files) ---------------------------------------------------------
@@ -685,17 +778,17 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
 
   return (
     // As high as its rows, and no higher than the room it is given (lines-grid.css): its foot stands right under the last row.
-    <div className="fw-lg" ref={ref} role="region" aria-label={props.name} onFocus={onFocus} onBlur={onBlur} style={{ '--fw-lg-rows': Math.max(rows.length, 3) } as CSSProperties}>
+    <div className="fw-lg" ref={ref} onInput={rowGone.typing} role="region" aria-label={props.name} onFocus={onFocus} onBlur={onBlur} style={{ '--fw-lg-rows': Math.max(rows.length, 3) } as CSSProperties}>
       {phone ? (
         <>
           <LineCards rows={rows} columns={shown} labels={Object.fromEntries(shown.map((column) => [column.colId, labelOf(column, layout)]))} writes={writes} onInput={(row, columnId, input) => {
-            writer.queue(row.key, columnId, input)
+            putFromCard(row, columnId, input)
             followOn(row.key, columnId)
           }} onNew={(row, column, typedWords) => {
             if (column.edit?.kind !== 'list') return
             void column.edit.onNew?.(row, typedWords).then((made) => {
               if (!made) return
-              writer.queue(row.key, column.colId, made)
+              putFromCard(row, column.colId, made)
               followOn(row.key, column.colId)
             })
           }} quick={props.quick ?? null} quickAside={props.quickAside} quickLike={props.quickLike} opens={cardOpens} actions={props.actions} {...(takesOut ? { ticks } : {})} context={context} wordsOfList={(column) => listWordsOf(editorWords, column.edit?.kind === 'list' ? column.edit : {})} title={props.title} count={tickedBar ? t('bar.ticked', { count: tickedRows.length }) : props.count} barAside={tickedBar ?? (props.barActs ? <>{props.barAside}{props.barActs}</> : props.barAside)} toolbarRight={cardsRight} foot={foot} rowTone={props.rowTone} />
@@ -753,6 +846,8 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
             emptyState={<EmptyState title={t('empty')} />}
             onGridReady={onGridReady}
             onCellEditRequest={onCellEditRequest}
+            onCellEditingStarted={onCellEditingStarted}
+            onCellEditingStopped={onCellEditingStopped}
             {...(props.quick ? { onCellClicked } : {})}
             onCellKeyDown={onCellKeyDown}
             onSelectionChanged={onSelectionChanged}

@@ -166,6 +166,8 @@ describe('model ownership', () => {
       'DistributorNotice',
       'DocumentLook', // how a company's papers look (config.json)
       'DocumentTemplate',
+      // Words of the warehouse about goods whose supplier or material nobody there may add (door-notes.json).
+      'DoorNote',
       'DueTimer',
       'EarningsEntry',
       'EconomicOperatorRole',

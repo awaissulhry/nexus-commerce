@@ -123,6 +123,8 @@ export interface TemplatePoint {
   readonly id: string
   readonly code: string
   readonly name: string
+  /** Its Italian name, where the template has one. */
+  readonly nameIt?: string | undefined
   readonly uom: string
   readonly status: string
   /** How far under and over the base size's measure a unit may be (null: no limit that side), in the point's unit. */
@@ -538,6 +540,8 @@ export interface Alteration {
   readonly alterationMinus: string | null
   readonly alterationPlus: string | null
   readonly detail: string
+  /** The same in Italian, of one beyond its limits. */
+  readonly detailIt?: string
 }
 
 /**
@@ -569,6 +573,7 @@ export function alterationsOf(points: readonly TemplatePoint[], baseSize: SizeFa
         difference: plain(difference),
         outcome: under || over ? 'BEYOND' : 'WITHIN',
         detail: `${point.name} ${shown(read.value, point.uom)} is ${signed} ${point.uom.toLowerCase()} from size ${sizeShown(baseSize.code)} (${plain(base)}): ${under || over ? 'beyond' : 'within'} its limits ${limit}.`,
+        ...(under || over ? { detailIt: `${point.nameIt ?? point.name} ${shown(read.value, point.uom)}: ${signed} ${point.uom.toLowerCase()} dalla taglia ${sizeShown(baseSize.code)} (${plain(base)}), oltre i limiti ${limit}.` } : {}),
       }
     })
 }
@@ -663,6 +668,8 @@ export interface Finding {
   readonly message: string
   /** The rule's own words per language (RULE findings). */
   readonly words: Words | null
+  /** `message` in Italian, of a finding that blocks: a window that asks says no less than the English one. */
+  readonly it?: string
 }
 
 /**
@@ -689,7 +696,7 @@ export const notComparedWords = (compared: Compared | null | undefined): string 
 export interface CertificateFacts {
   readonly allowed: boolean
   readonly outcome: string
-  readonly reasons: readonly { readonly code: string; readonly message: string; readonly point?: string | undefined }[]
+  readonly reasons: readonly { readonly code: string; readonly message: string; readonly it?: string | undefined; readonly point?: string | undefined }[]
   /** What of the measures was compared with the covered sizes (cert-gate Compared). */
   readonly compared?: Compared | null | undefined
 }
@@ -755,7 +762,7 @@ export function mtmCheck(input: MtmCheckInput): MtmCheck {
   if (!template.rulesOn) notes.push(OFF_NOTE)
   for (const result of rules) {
     if (result.outcome !== 'BROKEN') continue
-    const finding: Finding = { kind: 'RULE', ref: result.code, message: `${wordsIn(result.words, 'en') ?? result.code} (${result.detail})`, words: result.words }
+    const finding: Finding = { kind: 'RULE', ref: result.code, message: `${wordsIn(result.words, 'en') ?? result.code} (${result.detail})`, words: result.words, ...(result.severity === 'BLOCK' ? { it: `${wordsIn(result.words, 'it') ?? result.code} (${result.detail})` } : {}) }
     ;(result.severity === 'BLOCK' ? blocks : warnings).push(finding)
   }
   const skipped = rules.filter((result) => result.outcome === 'NOT_CHECKED')
@@ -773,7 +780,7 @@ export function mtmCheck(input: MtmCheckInput): MtmCheck {
   const alterations = template.rulesOn && baseFacts ? alterationsOf(template.points, baseFacts, measures) : []
   for (const alteration of alterations) {
     if (alteration.outcome === 'BEYOND') {
-      blocks.push({ kind: 'ALTERATION', ref: alteration.code, message: `${alteration.detail} A pattern maker reviews the unit: it is outside the certified range of the basic model.`, words: null })
+      blocks.push({ kind: 'ALTERATION', ref: alteration.code, message: `${alteration.detail} A pattern maker reviews the unit: it is outside the certified range of the basic model.`, words: null, ...(alteration.detailIt ? { it: `${alteration.detailIt} Prima lo guarda un modellista: è fuori dalle misure certificate del modello base.` } : {}) })
     }
   }
   if (template.rulesOn && style && !baseFacts) notes.push('No base size: the alteration limits are not checked.')
@@ -781,7 +788,7 @@ export function mtmCheck(input: MtmCheckInput): MtmCheck {
   if (input.certificate && !input.certificate.allowed) {
     // The gate's own "not made to measure" is the style's finding above (PRD-017): said once.
     for (const reason of input.certificate.reasons) {
-      if (reason.code !== 'style_not_made_to_measure') blocks.push({ kind: 'CERTIFICATE', ref: reason.point ?? reason.code, message: reason.message, words: null })
+      if (reason.code !== 'style_not_made_to_measure') blocks.push({ kind: 'CERTIFICATE', ref: reason.point ?? reason.code, message: reason.message, words: null, ...(reason.it ? { it: reason.it } : {}) })
     }
   }
 

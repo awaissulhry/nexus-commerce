@@ -179,6 +179,12 @@ const OWNERS_OF_MIXED: Readonly<Record<string, (client: Reader, id: string) => P
     const owners = moves.filter((move) => writeOffGroupOf(move.idempotencyKey) === group).flatMap((move) => [move.lot?.ownerPartyId, move.item.variant?.colourway.style.brandPartyId])
     return { found: true, partyIds: [...new Set(owners.filter((owner): owner is string => typeof owner === 'string'))], nobodyIsOpen: true }
   },
+  /** The photo of a paper on a note at the door: who brought the goods, as the note or the delivery made from it says. A name that is only typed may be anybody's: for who reaches everybody. */
+  DoorNote: async (client, id) => {
+    const note = await client.doorNote.findUnique({ where: { id }, select: { supplierId: true, receipt: { select: { supplierId: true } } } })
+    const supplierId = note?.receipt?.supplierId ?? note?.supplierId
+    return { found: note !== null, partyIds: supplierId ? [supplierId] : [] }
+  },
   /** A mail: whose its text is too (platform/email-in/whose.ts). A stranger's: nobody's. */
   InboundEmail: async (client, id) => {
     const party = (await partiesOfMails(client, [id])).get(id)

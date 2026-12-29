@@ -13,6 +13,7 @@ import { isHideLot, newClaimHeld, plain, returnHeld, say, type ClaimsCan, type R
 import { DdtFields } from '../../parts/DdtFields'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../lib/i18n/rights'
+import { useDoubt } from '../../../../../lib/use-doubt'
 import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 
 const QUALITY_TONE = { QUARANTINE: 'warning', RELEASED: 'success', BLOCKED: 'danger', REJECTED: 'danger' } as const
@@ -38,6 +39,7 @@ export interface ReturnDialogActions {
  */
 export function ReturnDialog({ model, can, prefix, actions }: { model: ReturnDialogModel; can: ClaimsCan; prefix: string; actions?: ReturnDialogActions }) {
   const t = useT('purchasing-claims')
+  const doubt = useDoubt()
   const locale = useLocale()
   const draft = model.draft
   const set = (next: Partial<ReturnDraft>) => actions?.onDraft?.({ ...draft, ...next })
@@ -248,7 +250,7 @@ export function ReturnDialog({ model, can, prefix, actions }: { model: ReturnDia
                 {draft.stock.value
                   .filter((row) => Number(row.onHand) > 0)
                   .map((row) => (
-                    <Field key={row.location.id} label={t('ret.fromPlace', { place: row.location.code })} hint={t('ret.placeOnHand', { quantity: quantity(row.onHand, locale, 4), unit: wordFor(quantity(row.onHand, locale, 4), t(`uom.${lot.item.baseUom}`)) })}>
+                    <Field key={row.location.id} label={t('ret.fromPlace', { place: row.location.code })} hint={t('ret.placeOnHand', { quantity: quantity(row.onHand, locale, 4), unit: wordFor(quantity(row.onHand, locale, 4), t(`uom.${lot.item.baseUom}`)) })} error={doubt(draft.quantities[row.location.id] ?? '')}>
                       <Input size="sm" inputMode="decimal" value={draft.quantities[row.location.id] ?? ''} onChange={(event) => set({ quantities: { ...draft.quantities, [row.location.id]: event.target.value } })} suffix={t(`uom.${lot.item.baseUom}`)} />
                     </Field>
                   ))}

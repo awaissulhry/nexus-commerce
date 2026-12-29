@@ -4,7 +4,8 @@ import { PEOPLE_LEAVERS_MANAGE } from '@nexus/factory-domain/people/leavers/perm
 import { SAFETY_HEALTH_VIEW } from '@nexus/factory-domain/safety/health/permissions'
 import { healthRefusalOf, visitStateOf, type VisitStatus } from '@nexus/factory-domain/safety/health/rules'
 import type { CommandCaller } from '../../../core/command'
-import { assertMayWrite as assertHealth, dayOf, officeOf, refuse, todayOf, VIEW_WORDS } from '../../safety/health/access'
+import { siteDay } from '../../../core/zones'
+import { assertMayWrite as assertHealth, dayOf, officeOf, refuse, VIEW_WORDS } from '../../safety/health/access'
 import { recordViews } from '../../safety/health/protected'
 import { plansOfRoles, readPerson } from '../../safety/health/store'
 import { assertMayWrite } from '../employees/access'
@@ -31,9 +32,9 @@ import { leaverRecord, moveStep } from './leavers'
 /** POST /people/leavers/:caseId/exit-visit/open. */
 export async function exitVisit(caller: CommandCaller, caseId: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   const { leaver } = await leaverRecord(caller, caseId)
   const place = { companyId: leaver.employee.companyId, siteId: leaver.employee.site.id }
+  const today = await caller.withClient((client) => siteDay(client, place.siteId, now))
   assertHealth(context, SAFETY_HEALTH_VIEW, place, VIEW_WORDS)
   const ids = await caller.withClient((client) => client.healthVisit.findMany({ where: { employeeId: leaver.employeeId, type: 'END_OF_EMPLOYMENT' }, select: { id: true, companyId: true } }))
   await recordViews(caller, context, 'safety.openExitVisit', ids.map((row) => ({ recordType: 'HEALTH_VISIT', recordId: row.id, employeeId: leaver.employeeId, companyId: row.companyId, what: 'OPEN' })))

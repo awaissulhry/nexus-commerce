@@ -108,9 +108,9 @@ export function yearProblems(year: number, today: BusinessDate): Issue[] {
   return []
 }
 
-/** The instants of a period in Rome: from the start of its first day to the end of its last. */
-export function spanOf(period: Period): { readonly start: Date; readonly end: Date } {
-  return { start: businessDayRange(period.from).start, end: businessDayRange(period.to).end }
+/** The instants of a period on a clock (the company's): from the start of its first day to the end of its last. */
+export function spanOf(period: Period, zone?: string): { readonly start: Date; readonly end: Date } {
+  return { start: businessDayRange(period.from, zone).start, end: businessDayRange(period.to, zone).end }
 }
 
 /** The months (YYYY-MM) a period touches, oldest first. */
@@ -397,7 +397,7 @@ const DAY_MS = 86_400_000
 /** Days from report to close, as a decimal. */
 export const daysToClose = (fact: Pick<RegisterFact, 'reportedAt' | 'closedAt'>): number | null => (fact.closedAt === null ? null : Math.max(0, (fact.closedAt.getTime() - fact.reportedAt.getTime()) / DAY_MS))
 
-/** The month (YYYY-MM) an instant falls in, in Rome. */
+/** The month (YYYY-MM) an instant falls in, by the day `toDay` gives it. */
 export const monthOf = (instant: Date, toDay: (instant: Date) => BusinessDate): string => toDay(instant).slice(0, 7)
 
 /** The register summary per kind (every kind, in the register's order) and its total. */
@@ -420,5 +420,5 @@ export function registerSummary(facts: readonly RegisterFact[], span: { readonly
   return { rows: REPORT_REGISTER_KINDS.map((kind) => ({ kind, ...rowOf(facts.filter((fact) => fact.kind === kind)) })), total: rowOf(facts) }
 }
 
-/** An authority request answered on time: by the end of its due day in Rome. */
-export const answeredOnTime = (request: { readonly answeredAt: Date | null; readonly dueOn: BusinessDate }): boolean => request.answeredAt !== null && request.answeredAt.getTime() < businessDayRange(request.dueOn).end.getTime()
+/** An authority request answered on time: by the end of its due day at its company. */
+export const answeredOnTime = (request: { readonly answeredAt: Date | null; readonly dueOn: BusinessDate }, zone?: string): boolean => request.answeredAt !== null && request.answeredAt.getTime() < businessDayRange(request.dueOn, zone).end.getTime()

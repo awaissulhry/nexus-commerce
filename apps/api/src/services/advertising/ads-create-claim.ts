@@ -22,7 +22,7 @@ import { logger } from '../../utils/logger.js'
 
 const SCOPE = 'ads-create-claim'
 /** Longer than any create with its read-backs; a holder that died lets go after this. */
-const HOLD_MS = 5 * 60_000
+export const CREATE_HOLD_MS = 5 * 60_000
 /** How long a second create of the same thing waits for the first before giving up. */
 const WAIT_MS = 30_000
 const POLL_MS = 250
@@ -49,7 +49,7 @@ export async function withCreateClaim<T>(identity: string, work: () => Promise<T
     let claimed: boolean
     try {
       const made = await prisma.commandReceipt.createMany({
-        data: [{ id, scope: SCOPE, keyHash, requestHash: keyHash, actorUserId: null, expiresAt: new Date(Date.now() + HOLD_MS) }],
+        data: [{ id, scope: SCOPE, keyHash, requestHash: keyHash, actorUserId: null, expiresAt: new Date(Date.now() + CREATE_HOLD_MS) }],
         skipDuplicates: true,
       })
       claimed = made.count === 1

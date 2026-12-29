@@ -817,7 +817,11 @@
       "fromPlan": "dal piano",
       "menu": "Azioni per la riga {seq}",
       "edit": "Modifica la riga…",
-      "remove": "Togli la riga…"
+      "remove": "Togli la riga…",
+      "free": {
+        "GIFT": "gratis: un regalo",
+        "REPLACEMENT": "gratis: merce nuova al posto di quella difettosa"
+      }
     },
     "lines": {
       "add": "Aggiungi riga",
@@ -1333,7 +1337,8 @@
       "noDdtNumber": "Manca il numero del DDT del fornitore (si registra, con una nota).",
       "noDdtDate": "Manca la data del DDT del fornitore (si registra senza).",
       "ddt": "Numero e data del DDT del fornitore inseriti.",
-      "noDdt": "Manca numero e data del DDT del fornitore (si registra, con una nota)."
+      "noDdt": "Manca numero e data del DDT del fornitore (si registra, con una nota).",
+      "twoWays": "Riga {seq}: potrebbero essere due numeri. Scrivi {small} oppure {large}."
     },
     "refusal": {
       "over": "Su una riga è arrivato più di quanto consente la tolleranza: scrivi perché si accetta.",
@@ -1496,7 +1501,8 @@
       "OTHER": "magazzino"
     },
     "notice": {
-      "reversed": "Stornato {number}: la merce ha lasciato la banchina, i suoi lotti sono respinti."
+      "reversed": "Stornato {number}: la merce ha lasciato la banchina, i suoi lotti sono respinti.",
+      "reversedWaits": "{number} è stornato. La merce è ancora qui: resta di nuovo da parte, come {again}."
     }
   }
 }

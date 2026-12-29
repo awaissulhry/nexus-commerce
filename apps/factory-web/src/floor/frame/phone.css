@@ -347,8 +347,8 @@
     --fw-ppic-letters: 11px;
   }
 }
-/* a 360 px phone: the ▾ gives its room to the department's name; Help keeps its word */
-@container nds-floor-frame (max-width: 379.98px) {
+/* a 360 px phone, up to 389: the ▾ gives its room to the department's name; Help keeps its word */
+@container nds-floor-frame (max-width: 389.98px) {
   /* the face stands at the phone's edge: the team mark stays inside */
   .fw-fhead .fw-fhead-face > .fw-fhead-team {
     inset-inline-end: -4px;
@@ -361,6 +361,14 @@
     gap: var(--nds-space-6);
     font-size: 15px;
   }
+  /* Beside ‹ a name of two words stood against Help, 0 px between them on a phone of 360: letters one size smaller, and the empty middle gives back only
+     the 4 px it has here. */
+  .fw-fhead .fw-fhead-btn + .fw-fhead-dept {
+    font-size: 14px;
+  }
+  .fw-fhead .fw-fhead-grow {
+    margin-inline-start: calc(-1 * var(--nds-space-4));
+  }
   .fw-fhead-chev {
     display: none;
   }
@@ -372,9 +380,9 @@
     padding: 0 var(--nds-space-6);
   }
 }
-/* a 320 px phone, up to 344: the arrow and the gaps give their room to the department's name, and beside the arrow Help keeps its word without the triangle:
+/* a 320 px phone, up to 355: the arrow and the gaps give their room to the department's name, and beside the arrow Help keeps its word without the triangle:
    the longest name ("Assemblaggio") stays whole, two words take two lines, and none runs under Help */
-@container nds-floor-frame (max-width: 351.98px) {
+@container nds-floor-frame (max-width: 355.98px) {
   .fw-fhead {
     gap: var(--nds-space-4);
     padding-inline: var(--nds-space-6);
@@ -384,7 +392,6 @@
     padding: 0 var(--nds-space-6);
   }
   .fw-fhead .fw-fhead-dept {
-    flex-shrink: 0;
     padding-inline: var(--nds-space-6);
   }
   .fw-fhead .fw-fhead-btn + .fw-fhead-dept .nds-floor-icon,
@@ -392,7 +399,8 @@
     display: none;
   }
   .fw-fhead .fw-fhead-btn + .fw-fhead-dept {
-    max-width: 8.125rem;
+    flex-shrink: 0;
+    max-width: 9rem;
     font-size: 14px;
   }
   .fw-fhead .fw-fhead-btn + .fw-fhead-dept .nds-floor-btn-label {

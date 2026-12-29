@@ -177,5 +177,5 @@ export function pickedLabel(state: CustomerFilterState): string | null {
  * the page then says so in its own words instead of an empty table or a generic "no right".
  */
 export function isEveryCustomerRefusal(error: unknown): boolean {
-  return isApiError(error) && error.status === 403 && (error.message === EVERY_PARTY_WORDS.en || error.message === EVERY_PARTY_WORDS.it)
+  return isApiError(error) && error.status === 403 && (error.english === EVERY_PARTY_WORDS.en || error.english === EVERY_PARTY_WORDS.it)
 }

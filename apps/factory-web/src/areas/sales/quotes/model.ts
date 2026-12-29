@@ -583,6 +583,10 @@ export function gridValueOf(lines: readonly QuoteLine[]): Record<string, Record<
   return value
 }
 
+/** The sizes a colour of a product is offered in: those with a SKU that is on; of a new product that has none yet, every size it was made with. */
+export const sizesOffered = (style: { readonly sizes: readonly string[]; readonly matrix?: { readonly generated?: boolean | undefined } }, colourway: { readonly offeredSizes: readonly string[] }): string[] =>
+  style.matrix?.generated === false ? [...style.sizes] : [...colourway.offeredSizes]
+
 /** A block's columns and rows: the style's sizes and colourways when known (offered cells), else what the lines hold. */
 export function gridShapeOf(lines: readonly QuoteLine[], style: StyleDetail | null, extraColourways: readonly string[] = []): { sizes: SizeGridSize[]; colours: SizeGridColour[] } {
   if (style) {
@@ -591,7 +595,7 @@ export function gridShapeOf(lines: readonly QuoteLine[], style: StyleDetail | nu
     const wanted = new Set([...lines.map((line) => line.colourwayId), ...extraColourways])
     const colours = style.colourways
       .filter((colourway) => wanted.has(colourway.id))
-      .map((colourway) => ({ key: colourway.id, label: `${colourway.code} · ${colourway.name}`, swatch: colourway.colour?.hex ?? null, offered: colourway.offeredSizes }))
+      .map((colourway) => ({ key: colourway.id, label: `${colourway.code} · ${colourway.name}`, swatch: colourway.colour?.hex ?? null, offered: sizesOffered(style, colourway) }))
     return { sizes, colours }
   }
   const sizeKeys: string[] = []

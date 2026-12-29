@@ -89,3 +89,12 @@ describe('a plan in words', () => {
     expect(plannedTitle({ plans: [plan(), plan()], left: [] })).toBe('2 products are planned for Sat 2 Jan 2027, 08:00')
   })
 })
+
+describe('a plan of the old list wizard', () => {
+  it('🔴 never says that Nexus looks again before it goes: the old job does not', () => {
+    const old = plan({ old: true, canMove: false, why: ['It was planned in the old list wizard.'] })
+    expect(sentenceOf(old)).toBe('Its hour is Sat 2 Jan 2027, 08:00.')
+    expect([stateOf(old).label, needsYou(old), countWords([old])]).toEqual(['Planned', false, '1 planned'])
+    expect(sentenceOf(plan({ old: true, status: 'SENT', result: 'OK', resultWords: 'It went out.' }))).toBe('It went out.')
+  })
+})

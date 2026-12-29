@@ -69,6 +69,10 @@ export interface RevisionFacts {
   readonly releasedAt?: Date | null | undefined
 }
 
+/** What the check of a DRAFT version says, in Italian: the window that asks "go on anyway?" says the reader's own. */
+export const draftVersionIt = (revision: number, current: number | null): string =>
+  `La versione ${revision} è ancora una bozza: un ordine di lavoro parte solo con una versione rilasciata. ${current === null ? 'Il prodotto non ha una versione rilasciata: prima rilasciane una.' : `La versione rilasciata del prodotto ora è la ${current}: sceglila nell’ordine di lavoro.`}`
+
 export function revisionCheck(styleId: string, revision: RevisionFacts | null, current: Pick<RevisionFacts, 'id' | 'revision'> | null): ReleaseCheck {
   const hint = current ? ` The style's released version now is ${current.revision}: choose it on the work order.` : ' The style has no released version: release one in Product › Styles first.'
   if (!revision) return blocked('REVISION', `No released version of the style is chosen.${hint}`)

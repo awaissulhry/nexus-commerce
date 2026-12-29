@@ -30,6 +30,8 @@ export interface FailedNoteProps {
   onAnswer: (went: boolean) => void
 }
 
+/** Meta says no to this app until it has checked it: sending again ends the same way, so the other button is the main one. */
+const UNTIL_CHECKED = ['HUMAN_AGENT', 'APP_REVIEW']
 const REFUSED_SENDER = /permitted sender|approved sender|sender address/i
 
 export function FailedNote({ message, buyer, channel, clock, composer, address, busy, canSend, onAgain, onOutside, onEdit, onCopyAddress, onAnswer }: FailedNoteProps) {
@@ -55,10 +57,14 @@ export function FailedNote({ message, buyer, channel, clock, composer, address, 
   const off = message.status === 'DRY_RUN'
   const sender = REFUSED_SENDER.test(failed.channelWords ?? '')
   const held = wait ?? composer.held
+  const refused = failed.code === 'REFUSED' || failed.code === 'REFUSED_LATER'
+  // Words of our own that carry the channel's words in quotation marks: no second pair round them, and not "Messenger's words".
+  const ours = !!failed.channelWords?.includes('“')
+  const outside = !!composer.held || UNTIL_CHECKED.includes(failed.code ?? '')
   return (
     <section className={s.box} data-tone={off ? 'warning' : 'danger'} aria-label="This answer was not sent">
-      <div className={s.head}><h3 className={s.title}><TriangleAlert size={16} aria-hidden />{off ? `Sending is off. ${calledFirst(buyer)} did not get it.` : failed.code === 'REFUSED' || failed.code === 'REFUSED_LATER' ? `${name} refused this answer. ${calledFirst(buyer)} did not get it.` : `This did not go out. ${calledFirst(buyer)} did not get it.`}</h3>{clock && <span className={s.left}>The clock goes on: <b>{clock}</b></span>}</div>
-      {failed.channelWords && <p className={s.words}><span>{failed.code === 'REFUSED' || failed.code === 'REFUSED_LATER' ? `${name}’s words:` : 'Why:'}</span> <q lang="en">{failed.channelWords}</q></p>}
+      <div className={s.head}><h3 className={s.title}><TriangleAlert size={16} aria-hidden />{off ? `Sending is off. ${calledFirst(buyer)} did not get it.` : refused ? `${name} refused this answer. ${calledFirst(buyer)} did not get it.` : `This did not go out. ${calledFirst(buyer)} did not get it.`}</h3>{clock && <span className={s.left}>The clock goes on: <b>{clock}</b></span>}</div>
+      {failed.channelWords && <p className={s.words}><span>{refused && !ours ? `${name}’s words:` : 'Why:'}</span> {ours ? failed.channelWords : <q lang="en">{failed.channelWords}</q>}</p>}
       {sender && address && (
         <div className={s.fix}>
           <span><b>One time:</b> add our address on {name}.</span>
@@ -68,8 +74,8 @@ export function FailedNote({ message, buyer, channel, clock, composer, address, 
       )}
       {composer.held && !wait && <p className={s.held}>{composer.held}</p>}
       <div className={s.acts}>
-        {failed.canSendAgain && <Button variant={composer.held ? 'secondary' : 'primary'} heldReason={held} onClick={onAgain}><Send size={14} aria-hidden />Send again</Button>}
-        {composer.open && <Button variant={composer.held ? 'primary' : 'secondary'} heldReason={busy ? 'One moment…' : null} onClick={onOutside}>Copy and answer on {name}<ExternalLink size={14} aria-hidden /></Button>}
+        {failed.canSendAgain && <Button variant={outside ? 'secondary' : 'primary'} heldReason={held} onClick={onAgain}><Send size={14} aria-hidden />Send again</Button>}
+        {composer.open && <Button variant={outside ? 'primary' : 'secondary'} heldReason={busy ? 'One moment…' : null} onClick={onOutside}>Copy and answer on {name}<ExternalLink size={14} aria-hidden /></Button>}
         <Button variant="quiet" onClick={onEdit}>Change the text</Button>
       </div>
     </section>

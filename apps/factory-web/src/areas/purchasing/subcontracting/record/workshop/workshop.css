@@ -33,6 +33,15 @@
   color: var(--nds-text-strong);
 }
 
+/* What a card is about, and its one press at the end of the same line. */
+.fw-ws-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+}
+
 .fw-ws-ops,
 .fw-ws-rows {
   margin: 0;

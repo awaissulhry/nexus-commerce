@@ -257,7 +257,7 @@ function Container() {
       router.push(`${prefix}/purchasing/subcontracting/${order.id}?tab=ops`)
     } catch (error) {
       const name = workshopOf(current)?.name ?? ''
-      const problem: Words = writeProblem(error, (paths, info) => newOrderRefusal(paths, info.kind, isApiError(error) ? error.message : '', name))
+      const problem: Words = writeProblem(error, (paths, info) => newOrderRefusal(paths, info.kind, isApiError(error) ? error.english : '', name))
       // A refused create used no number: the next try is a new request.
       createKey.current = newIdempotencyKey()
       setDraft((latest) => (latest ? { ...latest, busy: false, problem } : latest))

@@ -53,6 +53,7 @@ const RECEIPT_REGISTRY: Record<string, Record<string, () => Promise<InboundRecei
 const SHOPIFY_WEBHOOKS = '../../../routes/shopify-webhooks.js'
 const ETSY_WEBHOOKS = '../../../routes/etsy-webhooks.routes.js'
 const MAIL_HANDLER = '../../messages/sources/mail/handle-mail.js'
+const WHATSAPP_HANDLER = '../../messages/sources/whatsapp/handle-whatsapp.js'
 const SENDCLOUD_WEBHOOKS = '../../../routes/sendcloud-webhooks.routes.js'
 const META_WEBHOOKS = '../../marketing/meta-ads/webhook-receiver.js'
 
@@ -99,6 +100,10 @@ const REGISTRY: Record<string, Record<string, Loader>> = {
   // Messages — a mail to a reading address. The row holds ids only; the handler asks the mail service for the mail itself.
   MAIL: {
     'email.received': async () => (await import(MAIL_HANDLER)).handleInboundMail,
+  },
+  // Messages — one WhatsApp message, as Meta told us of it once. Nothing can be read back there: the row is all there is until it stands in its chat.
+  WHATSAPP: {
+    'message': async () => (await import(WHATSAPP_HANDLER)).handleWhatsAppMessage,
   },
   // Sendcloud — the way of a parcel. The row holds the parcel's number, its states and times, and nothing of the buyer.
   SENDCLOUD: {

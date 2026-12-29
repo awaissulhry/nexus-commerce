@@ -40,7 +40,7 @@
 .fw-pra-head,
 .fw-pra-row {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1.7fr) minmax(0, 1fr) 3.5rem 6rem 7.5rem 8.5rem 8rem;
+  grid-template-columns: 20px minmax(0, 1.7fr) minmax(0, 1fr) 3.5rem 6rem 7.5rem 8.5rem 10.5rem;
   align-items: center;
   gap: var(--nds-space-12);
   padding: var(--nds-space-8) var(--nds-space-12);
@@ -106,6 +106,7 @@
 }
 
 .fw-pra .is-num {
+  white-space: nowrap; /* a sum stands on one line */
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -154,6 +155,38 @@
   border-top: 1px solid var(--nds-border-strong);
 }
 
+/* On a tablet what the line is and what one can do stand in one column, one over the other: side by side they left the piece and the customer so little room that the
+   number of an order broke in two. */
+@container (min-width: 860.02px) and (max-width: 1080px) {
+  .fw-pra-head,
+  .fw-pra-row {
+    grid-template-columns: 20px minmax(0, 1.7fr) minmax(0, 1fr) 3.5rem 6rem 7.5rem 10.5rem;
+    row-gap: var(--nds-space-4);
+  }
+
+  .fw-pra-head > :last-child {
+    display: none;
+  }
+
+  .fw-pra-row > * {
+    grid-row: 1 / span 2;
+  }
+
+  .fw-pra-row:has(> .fw-pra-act > *) > .fw-pra-state {
+    grid-row: 1;
+  }
+
+  .fw-pra-row > .fw-pra-act {
+    grid-row: 2;
+    grid-column: 7;
+    justify-content: flex-start;
+  }
+
+  .fw-pra-row > .fw-pra-act:empty {
+    display: none;
+  }
+}
+
 @container (max-width: 860px) {
   .fw-pra-head {
     display: none;
@@ -169,8 +202,8 @@
   }
 
   .fw-pra-row {
-    /* The last one holds the state: it is never narrower than its words, so it lies on no name. */
-    grid-template-columns: 20px repeat(3, minmax(0, auto)) minmax(min-content, 1fr);
+    /* The pieces and the two prices whole; the state stands above our price and what is left beside it, the customer above the rest. */
+    grid-template-columns: 20px repeat(3, minmax(min-content, auto)) minmax(0, 1fr);
     gap: var(--nds-space-6) var(--nds-space-12);
   }
 
@@ -179,11 +212,11 @@
   }
 
   .fw-pra-who {
-    grid-column: 2 / span 3;
+    grid-column: 2 / span 2;
   }
 
   .fw-pra-state {
-    grid-column: 5;
+    grid-column: 4 / -1;
     grid-row: 2;
     justify-self: end;
   }

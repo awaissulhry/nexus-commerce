@@ -38,7 +38,7 @@ const splitSide = z.object({
 })
 const splitPreviewSchema = z.object({
   refusal: z.string().nullable(),
-  problems: z.array(z.object({ path: z.string(), message: z.string() })),
+  problems: z.array(z.object({ path: z.string(), message: z.string(), words: z.object({ en: z.string(), it: z.string() }).optional() })),
   numberPreview: z.string().nullable(),
   parent: splitSide.nullable(),
   child: splitSide.nullable(),

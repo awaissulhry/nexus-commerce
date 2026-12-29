@@ -131,6 +131,8 @@ export const POD_PARTS = ['SIGNER', 'TIME', 'IMAGE'] as const
 export type PodPart = (typeof POD_PARTS)[number]
 const POD_PART_WORDS: Readonly<Record<PodPart, string>> = Object.freeze({ SIGNER: 'who signed', TIME: 'when', IMAGE: 'the image' })
 
+const POD_PART_WORDS_IT: Readonly<Record<PodPart, string>> = Object.freeze({ SIGNER: 'chi ha firmato', TIME: 'quando', IMAGE: 'l’immagine' })
+
 /** The parts kept that the record would replace (a part sent again unchanged, or not sent, is not one). */
 export function podReplaced(input: PodInput, facts: Pick<PodFacts, 'kept'>): PodPart[] {
   const signer = signerOf(input.signedBy)
@@ -145,5 +147,6 @@ export function podReplaced(input: PodInput, facts: Pick<PodFacts, 'kept'>): Pod
 export function podReplaceCheck(input: PodInput, facts: Pick<PodFacts, 'kept'>): CheckResult | null {
   const parts = podReplaced(input, facts)
   if (parts.length === 0) return null
-  return { code: POD_REPLACE, words: `The proof of delivery is kept as it was first recorded: replacing ${parts.map((part) => POD_PART_WORDS[part]).join(', ')}.`, overridable: true }
+  const words = `The proof of delivery is kept as it was first recorded: replacing ${parts.map((part) => POD_PART_WORDS[part]).join(', ')}.`
+  return { code: POD_REPLACE, words, said: { en: words, it: `La prova di consegna resta come fu registrata la prima volta. Ora cambi: ${parts.map((part) => POD_PART_WORDS_IT[part]).join(', ')}.` }, overridable: true }
 }

@@ -135,6 +135,13 @@ export const quartersOf = (year: number): BusinessDate[] => [`${year}-01-01`, `$
 /** "Q4 2026". */
 export const quarterLabel = (start: BusinessDate): string => `Q${quarterNumberOf(start)} ${start.slice(0, 4)}`
 
+/**
+ * Whether an ended quarter of a year before this one is still shown as to pay: the fourth is paid by the end of February, so the turn of the year
+ * must not hide it. It carries stamp duty and is not paid; without the accountant's switch no payment can be written down, so it goes when its
+ * day has passed.
+ */
+export const owedFromBefore = (quarter: { readonly state: QuarterState; readonly liveCount: number }, switchOn: boolean): boolean => quarter.liveCount > 0 && (quarter.state === 'TO_PAY' || (quarter.state === 'LATE' && switchOn))
+
 /** The F24 tax code (codice tributo) of each quarter's virtual stamp duty on e-invoices (Ris. AdE 42/E/2019; UNVERIFIED). */
 export const F24_CODES: Readonly<Record<1 | 2 | 3 | 4, string>> = Object.freeze({ 1: '2521', 2: '2522', 3: '2523', 4: '2524' })
 

@@ -21,30 +21,12 @@ import {
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { siteDay } from '../../../core/zones'
 import { officeOf, payGuarded, PieceRateRefusedError, refuseProblems, refuseVersion } from './access'
 // B-W2b-215: piece rates take the approved SMV of the version's first day.
 import { copiedWithSmvOfDay, withSmvOfDay } from './smv-source'
 import type { VersionDetail } from './contract'
-import {
-  audienceOf,
-  dateOf,
-  day,
-  inForcePlanFor,
-  RATE_SELECT,
-  siteOf,
-  TABLE_SELECT,
-  tableDetailOf,
-  tableOf,
-  todayOf,
-  toldOf,
-  VERSION_SELECT,
-  versionDetailOf,
-  versionOf,
-  versionRowOf,
-  type Db,
-  type TableRow,
-  type VersionRecord,
-} from './store'
+import { audienceOf, dateOf, day, inForcePlanFor, RATE_SELECT, siteOf, TABLE_SELECT, tableDetailOf, tableOf, toldOf, VERSION_SELECT, versionDetailOf, versionOf, versionRowOf, type Db, type TableRow, type VersionRecord } from './store'
 
 /**
  * The writes of piece rates (B-W2b-34; MES-254, MES-255, MES-262; design people.piecerates "Rate table", pop-ups "New
@@ -366,8 +348,7 @@ export async function cancelVersion(caller: CommandCaller, versionId: string, bo
 
 /** Puts a DRAFT in force inside the caller's command (under the table's lock): supersedes the open version before it. */
 async function putInForceInCommand(tools: CommandTools, version: VersionRecord, table: TableRow): Promise<void> {
-  const today = todayOf(tools.now)
-  const { plan, refusal } = await inForcePlanFor(tools.tx, version, table, today)
+  const { plan, refusal } = await inForcePlanFor(tools.tx, version, table, tools.now)
   if (!plan) throw new PieceRateRefusedError(refusal!)
   for (const closed of plan.supersedes) {
     const before = (await tools.tx.pieceRateVersion.findUnique({ where: { id: closed.id }, select: VERSION_SELECT }))!
@@ -457,7 +438,7 @@ export async function putInForce(caller: CommandCaller, versionId: string, body:
 }
 
 async function confirmInCommand(tools: CommandTools, context: OfficeContext, row: VersionRecord, table: Pick<TableRow, 'companyId' | 'siteId'>): Promise<void> {
-  refuseVersion(confirmRefusal(versionRowOf(row), todayOf(tools.now)))
+  refuseVersion(confirmRefusal(versionRowOf(row), await siteDay(tools.tx, table.siteId, tools.now)))
   await payGuarded(() => tools.tx.pieceRateVersion.update({ where: { id: row.id }, data: { status: 'PUBLISHED', confirmedAt: tools.now, confirmedById: context.actorId }, select: { id: true } }))
   const after = (await tools.tx.pieceRateVersion.findUnique({ where: { id: row.id }, select: VERSION_SELECT }))!
   tools.audit({ action: 'people.confirmRateVersion', recordType: 'PieceRateVersion', recordId: row.id, companyId: table.companyId, siteId: table.siteId, before: versionAudit(row), after: versionAudit(after) })
@@ -467,7 +448,7 @@ async function confirmInCommand(tools: CommandTools, context: OfficeContext, row
 /** Confirms a provisional rate after its trial (MES-262): PROVISIONAL → PUBLISHED, who and when. */
 export async function confirm(caller: CommandCaller, versionId: string, body: { readonly version: number }, idempotencyKey?: string): Promise<VersionDetail> {
   const { context, version: current, table } = await versionOf(caller, versionId, PEOPLE_PIECERATES_MANAGE)
-  refuseVersion(confirmRefusal(versionRowOf(current), todayOf(serverClock.now())))
+  refuseVersion(confirmRefusal(versionRowOf(current), await caller.withClient((db) => siteDay(db, table.siteId, serverClock.now()))))
   const { result } = await command(caller, { name: 'people.confirmRateVersion', idempotencyKey, input: body, record: { type: 'PieceRateVersion', id: current.id, expectedVersion: body.version } }, async (tools) => {
     const state = (await tools.tx.pieceRateVersion.findUnique({ where: { id: current.id }, select: VERSION_SELECT }))!
     await confirmInCommand(tools, context, state, table)
@@ -482,7 +463,7 @@ async function confirmRows(caller: CommandCaller, ids: readonly string[]) {
   for (const id of ids) {
     try {
       const { version: row, table } = await versionOf(caller, id, PEOPLE_PIECERATES_MANAGE)
-      rows.push({ id, row, table, refusal: confirmRefusal(versionRowOf(row), todayOf(serverClock.now())), missing: false })
+      rows.push({ id, row, table, refusal: confirmRefusal(versionRowOf(row), await caller.withClient((db) => siteDay(db, table.siteId, serverClock.now()))), missing: false })
     } catch (error) {
       if (!(error instanceof NotFoundError)) throw error
       rows.push({ id, row: null, table: null, refusal: null, missing: true })

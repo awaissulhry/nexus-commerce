@@ -327,7 +327,7 @@ describe('the open checks in Italian, for the bench', () => {
       QUANTITY: 'Il collaudo vale per un lotto di 6. Ne restano da rilasciare: 4. Richiesti: 5.',
       LABELS: 'BLK 52: manca l’etichetta di 4 capi.',
       CERTIFICATE: 'Nessun certificato valido copre BLK 52 oggi.',
-      DOCUMENTS: 'Un DPI parte solo con le sue carte. Manca: la dichiarazione di conformità UE firmata (it, en); le istruzioni per chi lo usa.',
+      DOCUMENTS: 'Un DPI parte solo con le sue carte. Manca: la dichiarazione di conformità UE firmata (it, en); la nota informativa.',
       LOTS: 'Materiale fermo: L-1 in quarantena.',
       MAKER: 'Hai lavorato su questo ordine: lo rilascia un altro ispettore.',
       SECOND_PERSON: 'Il risultato l’hai firmato tu: lo rilascia una seconda persona.',

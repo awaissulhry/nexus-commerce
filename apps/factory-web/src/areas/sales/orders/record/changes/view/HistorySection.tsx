@@ -149,7 +149,7 @@ function History({ order, model, actions }: { order: Order; model: OrderRecordMo
             </ol>
           )}
           {!all && shown.length > HISTORY_OPEN && (
-            <Button size="sm" variant="quiet" onClick={() => setAll(true)}>
+            <Button className="fw-own-width" size="sm" variant="quiet" onClick={() => setAll(true)}>
               {t('changesTab.history.earlier', { count: shown.length - HISTORY_OPEN })}
             </Button>
           )}

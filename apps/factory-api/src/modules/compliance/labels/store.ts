@@ -17,13 +17,14 @@ import {
 import { ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { PpeCategory, ProductType } from '@nexus/factory-domain/product/styles/rules'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSpec, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import { serverClock, type Clock } from '../../../core/time'
+import { ownDay } from '../../../core/today'
 import { mayWrite } from '../../product/materials/store'
 import type { TemplateDetail, TemplateView } from './contract'
 
@@ -47,8 +48,9 @@ let clock: Clock = serverClock
 export function useLabelsClock(next: Clock | undefined): void {
   clock = next ?? serverClock
 }
-/** The business date now (Europe/Rome). */
-export const todayOf = (): BusinessDate => businessDate(clock.now())
+export const labelsClock = (): Clock => clock
+/** Today for a label: at its company; one of every company, the day they share. */
+export const labelDay = (db: Pick<Reader, 'company'>, companyId: string | null | undefined, now: Date = clock.now()): Promise<BusinessDate> => ownDay(db, companyId, now)
 
 /** command() on the module's clock. */
 export function labelCommand<Result, State extends string = string, Facts = undefined>(caller: CommandCaller, spec: CommandSpec<State, Facts>, work: (tools: CommandTools) => Promise<Result>) {
@@ -280,13 +282,13 @@ export function templateView(row: TemplateRow, style: StyleRow | null, today: Bu
 }
 
 /** The template with its other revisions and who uses it (SCR-053's record). */
-export async function templateDetail(client: Reader, context: RequestContext, templateId: string, today: BusinessDate): Promise<TemplateDetail> {
+export async function templateDetail(client: Reader, context: RequestContext, templateId: string, now: Date = clock.now()): Promise<TemplateDetail> {
   const row = await client.labelTemplate.findUnique({ where: { id: templateId }, select: TEMPLATE_SELECT })
   if (!row) throw new NotFoundError('Label not found.')
   const style = await findStyle(client, row.styleId)
   const revisions = await client.labelTemplate.findMany({ where: { code: row.code }, select: { id: true, revision: true, status: true, version: true, updatedAt: true }, orderBy: { revision: 'asc' } })
   return {
-    ...templateView(row, style, today),
+    ...templateView(row, style, await labelDay(client, row.companyId, now)),
     revisions: revisions.map((entry) => ({ id: entry.id, revision: entry.revision, status: entry.status as LabelTemplateStatus, version: entry.version, updatedAt: toUtcIso(entry.updatedAt) })),
     usage: await usageOf(client, context, templateId),
   }

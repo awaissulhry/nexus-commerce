@@ -34,8 +34,8 @@ describe('owr-ov-f1: the send stops a person passes with a reason (BLOCKS F6–F
     ])
     expect(sorted.hard.map((check) => check.code)).toEqual(['COMPANY_LEGAL'])
     expect(sorted.warnings).toEqual([
-      { code: 'LINE_NOT_PRICED', words: 'Line 10 has no price. Line 20 has no price.', overridable: true },
-      { code: 'NEED_DATE_PAST', words: 'Line 10 is past.', overridable: true },
+      { code: 'LINE_NOT_PRICED', words: 'Line 10 has no price. Line 20 has no price.', said: { en: 'Line 10 has no price. Line 20 has no price.', it: 'Line 10 has no price. Line 20 has no price.' }, overridable: true },
+      { code: 'NEED_DATE_PAST', words: 'Line 10 is past.', said: { en: 'Line 10 is past.', it: 'Line 10 is past.' }, overridable: true },
     ])
     // The kit: without a reason both refuse; with one naming both, nothing does.
     expect(overrideOutcome(sorted.warnings, null).refused).toHaveLength(2)
@@ -48,7 +48,7 @@ describe('owr-ov-f1: the send stops a person passes with a reason (BLOCKS F6–F
     expect(outside.checks.map((check) => check.code)).toEqual(['LINE_NOT_PRICED'])
     expect(outside.hard).toEqual([])
     expect(outside.warnings.map((entry) => entry.code)).toEqual([SENT_OUTSIDE, 'LINE_NOT_PRICED'])
-    expect(outside.warnings[0]).toEqual({ code: SENT_OUTSIDE, words: SENT_OUTSIDE_WORDS, overridable: true })
+    expect(outside.warnings[0]).toEqual({ code: SENT_OUTSIDE, words: SENT_OUTSIDE_WORDS, said: { en: SENT_OUTSIDE_WORDS, it: 'Da qui non parte niente per il fornitore: nessuna e-mail e nessun link di conferma. L’ordine è segnato come inviato, perché l’hai fatto fuori dall’app: scrivi nel motivo come (telefono, WhatsApp, il PDF del fornitore).' }, overridable: true })
     // By e-mail, the contact's checks stay hard.
     expect(sendOverrides(checks, FACTS).hard.map((check) => check.code)).toEqual(['NO_CONTACT', 'NO_CONTACT_EMAIL', 'CONTACT_NOT_ORDERS'])
     expect([...MAIL_CHECKS].sort()).toEqual(['CONTACT_NOT_ORDERS', 'NO_CONTACT', 'NO_CONTACT_EMAIL'])

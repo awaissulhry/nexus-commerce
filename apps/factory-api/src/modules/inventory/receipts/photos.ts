@@ -44,8 +44,8 @@ export interface PhotoUpload {
 
 const RECEIPT_RECORD = 'GoodsReceipt'
 
-/** The tenant's system caller with files.upload and files.manage over this receipt's company and site only. */
-function siteUploader(request: FastifyRequest, tenantId: string, receipt: ReceiptRow): CommandCaller {
+/** The tenant's system caller with files.upload and files.manage over this record's company and site only (the note at the door uses it too). */
+export function siteUploader(request: FastifyRequest, tenantId: string, receipt: Pick<ReceiptRow, 'companyId' | 'siteId'>): CommandCaller {
   const view = Object.create(request) as FastifyRequest
   const grant: Grant = { permissions: [FILES_UPLOAD, FILES_MANAGE], companies: [receipt.companyId], sites: [receipt.siteId], parties: 'all' }
   const context: SystemContext = Object.freeze({ audience: 'system', tenantId, actorId: SYSTEM_ACTOR_ID, requestId: String(request.id), grants: [grant] })

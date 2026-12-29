@@ -37,6 +37,7 @@ import {
   valueText,
   workingTime,
 } from './model'
+import { sums } from '../../../lib/testing/sums'
 
 const leaf = (tree: object, path: string): unknown => path.split('.').reduce<unknown>((node, part) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined), tree)
 
@@ -75,7 +76,7 @@ describe('Sales reports — rights and the address', () => {
 
 describe('Sales reports — words and charts', () => {
   it('amounts per currency, never added; working time and elapsed time', () => {
-    expect(valueText({ byCurrency: [{ currency: 'EUR', value: 123_450 }], value: 123_450, currency: 'EUR', mixedCurrencies: false }, 'en')).toBe('€ 1,234.50') // owr-b-10 (pin moved in owr-b-20): the design's eur(), a space after €
+    expect(valueText({ byCurrency: [{ currency: 'EUR', value: 123_450 }], value: 123_450, currency: 'EUR', mixedCurrencies: false }, 'en')).toBe(sums('€ 1,234.50')) // owr-b-10 (pin moved in owr-b-20): the design's eur(), a space after €
     expect(valueText({ byCurrency: [{ currency: 'EUR', value: 100 }, { currency: 'CHF', value: 200 }], value: null, currency: null, mixedCurrencies: true }, 'en')).toContain(' · ')
     expect(valueText({ byCurrency: [], currency: 'EUR', mixedCurrencies: false }, 'en')).toBe('—')
     expect(workingTime(45, 'en')).toEqual({ unit: 'minutes', value: '45' })

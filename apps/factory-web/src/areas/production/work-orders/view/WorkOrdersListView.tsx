@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { MoreHorizontal, PauseCircle, Plus, Printer, Rocket, Search, Zap } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, ProgressBar } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { useCardList } from '@nexus/ui/grid/card-list/index'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -474,6 +475,34 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
   const tiles = listTiles(terms, model.counts)
   const groups = useCustomerGroups(model, actions, terms, names)
 
+  // The page's own presses. On a phone they stand in the list's first line, beside its search (Release with what sorts and groups).
+  const phone = useCardList()
+  const release = (
+    <Button size="sm" heldReason={releaseWaitWords} onClick={() => actions?.onReleaseMany?.(picked.map((row) => row.id))}>
+      <Rocket size={14} aria-hidden /> {picked.length > 0 ? t('bulk.release', { count: picked.length }) : ts('release.open')}
+    </Button>
+  )
+  const fresh = (
+    <Button size="sm" variant="primary" {...(phone ? { 'aria-label': t('list.new'), title: t('list.new') } : {})} heldReason={model.can.manage ? null : t('held.noManage')} onClick={() => actions?.onNew?.(true)} aria-keyshortcuts="c">
+      <Plus size={phone ? 18 : 14} aria-hidden /> {phone ? null : t('list.new')}
+    </Button>
+  )
+  const more = (
+    <Menu
+      label={<MoreHorizontal size={16} aria-hidden />}
+      align="right"
+      triggerProps={{ 'aria-label': ts('list.more') }}
+      items={[
+        {
+          id: 'travellers',
+          label: picked.length > 0 ? ts('travellers.printSelected', { count: picked.length }) : ts('travellers.printShown', { count: travellerIds.length }),
+          icon: <Printer size={14} aria-hidden />,
+          ...(travellerWaitWords ? { disabled: true, description: travellerWaitWords } : { href: travellersHref(model.prefix, travellerIds), target: '_blank' as const }),
+        },
+      ]}
+    />
+  )
+
   return (
     <div className="fw-pr">
       <div className="fw-pr-head">
@@ -484,27 +513,13 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
             {t(`live.${model.live}`)}
           </span>
         </div>
-        <span className="fw-pr-actions">
-          <Button size="sm" heldReason={releaseWaitWords} onClick={() => actions?.onReleaseMany?.(picked.map((row) => row.id))}>
-            <Rocket size={14} aria-hidden /> {picked.length > 0 ? t('bulk.release', { count: picked.length }) : ts('release.open')}
-          </Button>
-          <Button size="sm" variant="primary" heldReason={model.can.manage ? null : t('held.noManage')} onClick={() => actions?.onNew?.(true)} aria-keyshortcuts="c">
-            <Plus size={14} aria-hidden /> {t('list.new')}
-          </Button>
-          <Menu
-            label={<MoreHorizontal size={16} aria-hidden />}
-            align="right"
-            triggerProps={{ 'aria-label': ts('list.more') }}
-            items={[
-              {
-                id: 'travellers',
-                label: picked.length > 0 ? ts('travellers.printSelected', { count: picked.length }) : ts('travellers.printShown', { count: travellerIds.length }),
-                icon: <Printer size={14} aria-hidden />,
-                ...(travellerWaitWords ? { disabled: true, description: travellerWaitWords } : { href: travellersHref(model.prefix, travellerIds), target: '_blank' as const }),
-              },
-            ]}
-          />
-        </span>
+        {phone ? null : (
+          <span className="fw-pr-actions">
+            {release}
+            {fresh}
+            {more}
+          </span>
+        )}
       </div>
 
       {model.notice && (
@@ -533,6 +548,12 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
       <ListFrame<WorkOrderRow>
         label={t('list.tableLabel')}
         filter={bar /* N33 */}
+        firstActs={
+          <>
+            {fresh}
+            {more}
+          </>
+        }
         rows={state ? [] : items}
         rowId={(row) => row.id}
         columns={columns}
@@ -554,6 +575,7 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
         }
         tools={
           <>
+            {phone ? release : null}
             <Select size="sm" aria-label={t('list.viewLabel')} value={model.view} onChange={(event) => actions?.onView?.(event.target.value as ListView)}>
               {/* N33: the states are the filter bar's Status; the view of one state (a tile) is named here while it is on. */}
               {LIST_VIEWS.filter((view) => view === 'open' || view === 'late' || view === 'all' || view === model.view).map((view) => (

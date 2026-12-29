@@ -99,6 +99,8 @@ export async function createParcel(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ parcel: { ...input, request_label: input.request_label ?? true } }),
+    // No answer after a minute is an unknown outcome (each caller treats it so); it never waits longer than the caller's mark holds.
+    signal: AbortSignal.timeout(60_000),
   })
   const text = await res.text()
   let body: any = null
@@ -212,6 +214,7 @@ export async function findParcelsByReference(
   if (!isReal()) return []
   const res = await fetch(`${baseUrl()}/parcels?external_reference=${encodeURIComponent(externalReference)}`, {
     headers: { Authorization: authHeader(creds) },
+    signal: AbortSignal.timeout(20_000),
   })
   const text = await res.text()
   let body: any = null
@@ -261,6 +264,8 @@ export async function listShippingMethods(
   // we keep it simple and filter client-side once we have the list.
   const res = await fetch(`${baseUrl()}/shipping_methods?to_country=${filter.toCountry}${filter.isReturn ? `&is_return=true${filter.fromCountry ? `&from_country=${filter.fromCountry}` : ''}` : ''}`, {
     headers: { Authorization: authHeader(creds) },
+    // A window waits for these prices: a carrier that hangs must not hold it.
+    signal: AbortSignal.timeout(filter.isReturn ? 8_000 : 20_000),
   })
   if (!res.ok) {
     throw new SendcloudError(`HTTP ${res.status}`, res.status, null)

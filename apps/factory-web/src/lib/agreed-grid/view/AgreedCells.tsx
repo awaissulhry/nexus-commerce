@@ -1,15 +1,19 @@
 'use client'
 
 import { StoreThumbnail } from '../../store-address/StoreThumbnail' // PR-14 (OFF-08 fix 1): never an expired file address
-import { memo, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { Check, Hourglass, Lock, MessageSquare, Plus, Send, Undo2, X } from 'lucide-react'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 
 import type { ICellRendererParams } from '@nexus/ui/grid'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
+import { useLocale } from '../../i18n/provider'
+import { typedPlain, typedShown } from '../../i18n/typed-decimal'
 import { euroWords, plainAmount } from '../../prices-sheet/decimal-sum'
-import { cellChipsOf, cellKey, countsOf, mayAccept, materialChoicesOf, mayTakeOut, productChoicesOf, stepWordsOf, type AgreedDoor, type AgreedMay, type Chip, type GridRow } from '../model'
+import type { HalfTyped } from '../../typed-cell/field'
+import { useTypedField } from '../../typed-cell/use-typed-field'
+import { cellChipsOf, cellKey, countsOf, mayAccept, materialChoicesOf, mayTakeOut, priceTyped, productChoicesOf, stepWordsOf, type AgreedDoor, type AgreedMay, type Chip, type GridRow } from '../model'
 import type { AgreedCell, AgreedRef, AgreedRow, AgreedSheet, AgreedStep } from '../schema'
 
 /**
@@ -23,7 +27,7 @@ import type { AgreedCell, AgreedRef, AgreedRow, AgreedSheet, AgreedStep } from '
 /** What every cell reads (AG's grid context, set again when it changes). */
 export interface AgreedContext {
   /** What is typed in a price and not saved yet, by its cell: a field that the table draws anew (a phone is turned) takes it over. */
-  readonly typed?: Map<string, string>
+  readonly typed?: Map<string, HalfTyped>
   readonly door: AgreedDoor
   readonly may: AgreedMay
   readonly sheet: AgreedSheet
@@ -317,70 +321,45 @@ function WishField({ ctx, row, cell, busy }: { ctx: AgreedContext; row: AgreedRo
   )
 }
 
+/** A typed price as the server says it ("540,5" → "540.50"), so that the same price is known as the same; what is no price stays as it was typed. */
+const pricePlain = (text: string): string => {
+  const typed = priceTyped(text)
+  return typed.kind === 'value' ? plainAmount(typed.value) : typed.kind === 'empty' ? '' : text.trim()
+}
+
+export interface MoneyFieldProps {
+  readonly typed?: Map<string, HalfTyped>
+  readonly id?: string
+  readonly value: string | null
+  readonly placeholder: string
+  readonly label: string
+  readonly busy: boolean
+  readonly onCommit: (text: string) => Promise<boolean>
+  /** A hand is at the field: its list keeps the row where it is. */
+  readonly onHeld?: (held: boolean) => void
+}
+
 /**
- * A money field that saves itself: Tab or leaving the field saves, Enter leaves it (so it saves), Esc puts the price back. A refused
- * value stays typed and the field says so (aria-invalid); a new price from the server replaces what is shown.
+ * A money field that saves itself, its cents after the reader's own mark ("540,5" in Italian, as the page writes it beside it): Tab or leaving the field saves, Enter leaves it (so it saves), Esc puts the price back. A refused value stays
+ * typed and the field says so (aria-invalid). A price that comes from the server meanwhile never replaces what is typed (lib/typed-cell).
  */
-export function MoneyField({ typed, id = '', value, placeholder, label, busy, onCommit }: { typed?: Map<string, string>; id?: string; value: string | null; placeholder: string; label: string; busy: boolean; onCommit: (text: string) => Promise<boolean> }) {
-  // Half typed when the table drew the field anew: it goes on with it, and has the cursor again. Never saved by itself: "77" may be on its way to "770".
-  const [halfTyped] = useState(() => typed?.get(id))
-  const [text, setText] = useState(() => halfTyped ?? plainAmount(value))
-  const field = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    if (halfTyped !== undefined) field.current?.focus({ preventScroll: true })
-  }, [halfTyped])
-  const [refused, setRefused] = useState(false)
-  const shown = useRef(value)
-  useEffect(() => {
-    if (shown.current === value) return
-    shown.current = value
-    typed?.delete(id)
-    setText(plainAmount(value))
-    setRefused(false)
-  }, [value, typed, id])
-  const commit = async () => {
-    typed?.delete(id)
-    if (text.trim() === plainAmount(value)) {
-      setRefused(false)
-      return
-    }
-    const ok = await onCommit(text)
-    // Refused, it stays typed: also for a field that is drawn anew.
-    if (!ok) typed?.set(id, text)
-    setRefused(!ok)
-  }
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      event.currentTarget.blur()
-    } else if (event.key === 'Escape') {
-      event.preventDefault()
-      typed?.delete(id)
-      setText(plainAmount(value))
-      setRefused(false)
-    }
-  }
+export function MoneyField({ typed, id = '', value, placeholder, label, busy, onCommit, onHeld }: MoneyFieldProps) {
+  const locale = useLocale()
+  const field = useTypedField({ what: label, says: typedShown(plainAmount(value), locale), onWrite: onCommit, plain: (text) => typedShown(pricePlain(text), locale), named: (says) => euroWords(typedPlain(says), locale), kept: typed, id, onHeld })
   return (
     <Input
       size="xs"
       affix="outside"
       prefix="€"
       className="fw-agr-num fw-money-input"
-      fieldClassName="fw-agr-field"
-      value={text}
+      fieldClassName={field.open ? 'fw-agr-field fw-typed-open' : 'fw-agr-field'}
       placeholder={placeholder}
       inputMode="decimal"
       aria-label={label}
-      aria-invalid={refused || undefined}
+      aria-invalid={field.open || undefined}
       aria-busy={busy || undefined}
-      ref={field}
-      onChange={(event) => {
-        typed?.set(id, event.target.value)
-        setText(event.target.value)
-        setRefused(false)
-      }}
-      onBlur={() => void commit()}
-      onKeyDown={onKeyDown}
+      ref={field.ref}
+      {...field.props}
     />
   )
 }
@@ -427,6 +406,8 @@ export interface StepHeadParams {
   readonly mayPrice: boolean
   readonly t: Translate
   readonly busy: boolean
+  /** Half typed ends of steps, for a head that the table draws anew. */
+  readonly typed?: Map<string, HalfTyped>
   readonly onUpTo: (step: AgreedStep, index: number, text: string) => Promise<boolean>
   readonly onOut: (step: AgreedStep) => void
 }
@@ -435,52 +416,23 @@ export interface StepHeadParams {
  * A step's head: the office types where a step ends ("1 –" [50] "pieces", Tab or Enter saves; × "Take this quantity step out" while
  * more than two steps remain); the last (open) step and the portal read "101 and more pieces" / "1 – 50 pieces".
  */
-export function StepHead({ step, index, steps, rows, door, mayPrice, t, busy, onUpTo, onOut }: StepHeadParams) {
+export function StepHead({ step, index, steps, rows, door, mayPrice, t, busy, typed, onUpTo, onOut }: StepHeadParams) {
   const words = stepWordsOf(step)
-  const [text, setText] = useState(step.upTo === null ? '' : String(step.upTo))
-  const [refused, setRefused] = useState(false)
-  const shown = useRef(step.upTo)
-  useEffect(() => {
-    if (shown.current === step.upTo) return
-    shown.current = step.upTo
-    setText(step.upTo === null ? '' : String(step.upTo))
-    setRefused(false)
-  }, [step.upTo])
+  const field = useTypedField({ what: t('head.upTo'), says: step.upTo === null ? '' : String(step.upTo), onWrite: (text) => onUpTo(step, index, text), kept: typed, id: `step:${step.id}` })
   if (door !== 'office' || !mayPrice || step.upTo === null) return <span className="fw-agr-head">{t('head.pieces', { step: t(words.key, words.params) })}</span>
-  const commit = async () => {
-    if (text.trim() === String(step.upTo)) {
-      setRefused(false)
-      return
-    }
-    setRefused(!(await onUpTo(step, index, text)))
-  }
   return (
     <span className="fw-agr-head">
       <span>{t('head.from', { from: step.from })}</span>
       <Input
         size="xs"
         className="fw-agr-brk"
-        fieldClassName="fw-agr-brkfield"
-        value={text}
+        fieldClassName={field.open ? 'fw-agr-brkfield fw-typed-open' : 'fw-agr-brkfield'}
         inputMode="numeric"
         aria-label={t('head.upTo')}
-        aria-invalid={refused || undefined}
+        aria-invalid={field.open || undefined}
         aria-busy={busy || undefined}
-        onChange={(event) => {
-          setText(event.target.value)
-          setRefused(false)
-        }}
-        onBlur={() => void commit()}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            event.currentTarget.blur()
-          } else if (event.key === 'Escape') {
-            event.preventDefault()
-            setText(String(step.upTo))
-            setRefused(false)
-          }
-        }}
+        ref={field.ref}
+        {...field.props}
       />
       <span>{t('head.piecesWord')}</span>
       {mayTakeOut(steps, step, rows) && (

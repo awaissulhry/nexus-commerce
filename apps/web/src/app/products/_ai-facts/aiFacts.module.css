@@ -1,0 +1,25 @@
+/* AI fills the facts: what to look for, then each fact old → new. */
+.body { display: flex; flex-direction: column; gap: var(--nds-space-14); min-block-size: 300px; color: var(--nds-text); font-size: var(--nds-font-size-base); }
+.body h3 { margin: 0; font-size: var(--nds-font-size-base-plus); font-weight: var(--nds-font-weight-semibold); }
+.body p { margin: 0; }
+.quiet { color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; overflow-wrap: anywhere; }
+.cards, .lines { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: 0; padding: 0; border: 0; list-style: none; }
+.row { display: grid; grid-template-columns: 20px minmax(110px, 0.8fr) minmax(0, 0.8fr) 14px minmax(0, 1.6fr); align-items: center; gap: var(--nds-space-10); min-block-size: 52px; padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
+.row[data-on] { border-color: var(--nds-primary); }
+.row > * { min-inline-size: 0; overflow-wrap: anywhere; }
+.row > svg { color: var(--nds-text-2); }
+.fact b, .fact small, .new small { display: block; }
+.fact b { font-weight: var(--nds-font-weight-semibold); }
+.fact small, .new small { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+/* The new value takes the room of its column: a long word is read whole. */
+.new > :first-child { inline-size: 100%; }
+.new small { margin-block-start: var(--nds-space-4); }
+.new small[data-unsure] { color: var(--nds-warning-text); }
+.old { color: var(--nds-text-2); }
+.wait { display: flex; flex-direction: column; gap: var(--nds-space-10); }
+@media (max-width: 760px) {
+  .row { grid-template-columns: 24px minmax(0, 1fr); align-items: start; }
+  .row > svg { display: none; }
+  .old, .new { grid-column: 2; }
+  .old::before { content: 'Now: '; }
+}

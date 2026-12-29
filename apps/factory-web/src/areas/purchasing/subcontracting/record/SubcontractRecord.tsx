@@ -80,6 +80,7 @@ import { TermsLink } from '../depth/TermsLink'
 // ---- B-TH-263: the docked thread on the subcontract order (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { readQuantity } from '../../../../lib/typed-quantity'
 
 
 /**
@@ -368,7 +369,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     const open = dialogRef.current
     if (open?.kind !== 'kitLine' || !open.draft.material) return
     const { material, itemColourId, quantity, uom } = open.draft
-    void write((key) => addKitLines(api, orderId, version(), [{ itemId: material.id, itemColourId: itemColourId || null, quantity: quantity.trim().replace(',', '.'), uom: uom || material.units.base.uom }], key), words('notice.kitLineAdded'))
+    void write((key) => addKitLines(api, orderId, version(), [{ itemId: material.id, itemColourId: itemColourId || null, quantity: readQuantity(quantity) ?? '', uom: uom || material.units.base.uom }], key), words('notice.kitLineAdded'))
   }, [api, orderId, write])
 
   const planKitNow = useCallback(() => void write((key) => planKit(api, orderId, version(), key), words('notice.kitPlanned')), [api, orderId, write])

@@ -1,4 +1,4 @@
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import type { WorkCentreKind } from '../../product/routing/operations'
 import { stepAfter, stepBefore } from '../../product/routing/parallel'
 import { NO_DPIA_NOTE, NO_WORKER_NOTICE_NOTE, type FloorReadiness } from '../../privacy/readiness'
@@ -797,7 +797,9 @@ export interface CorrectionAskFacts extends CorrectionCountFacts {
 /** owr-s5-ov-c3 (C37): the team leader's ask for another person's report — a warning passed with a reason; four eyes stay (another decides). */
 export const notYoursCheck = (viewer: Pick<Viewer, 'scanSubject'>): CheckResult => ({
   code: 'NOT_YOURS',
-  words: viewer.scanSubject === 'STATION' ? "This report is another station's: you ask its correction for it; another person decides it." : 'This report is not yours: you ask its correction for the person who took it; another person decides it.',
+  ...(viewer.scanSubject === 'STATION'
+    ? inBoth("This report is another station's: you ask its correction for it; another person decides it.", 'Questo rapporto è di un’altra postazione: chiedi la correzione per lei; decide un’altra persona.')
+    : inBoth('This report is not yours: you ask its correction for the person who took it; another person decides it.', 'Questo rapporto non è tuo: chiedi la correzione per chi l’ha fatto; decide un’altra persona.')),
   overridable: true,
 })
 

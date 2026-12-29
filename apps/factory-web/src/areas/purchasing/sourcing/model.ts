@@ -6,6 +6,7 @@ import { SAMPLE_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/
 import { addressBar, termOfAddress, withOlder } from '../../../list-frame/filters/model'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Choices, CreateBody, MaterialChoice, SampleRow } from './api'
+import { readQuantity } from '../../../lib/typed-quantity'
 
 /**
  * The rules of Purchasing › Sourcing & claims › RFQs & sourcing (SCR-222; B-W2b-347; design purchasing.sourcing), pure: what
@@ -152,9 +153,8 @@ export const materialsFor = (choices: Choices | null, what: SampleLineKind): rea
 const QUANTITY = /^\d{1,10}(?:\.\d{1,4})?$/
 /** A quantity as typed ("1,5" or "1.5") in the API's form, or null when it is not one above 0. */
 export function quantityOf(text: string): string | null {
-  const value = text.trim().replace(',', '.')
-  if (!QUANTITY.test(value) || Number(value) <= 0) return null
-  return value
+  const value = readQuantity(text)
+  return value !== null && QUANTITY.test(value) && Number(value) > 0 ? value : null
 }
 
 /** Why a line cannot go yet (a key of the page's words), or null. */

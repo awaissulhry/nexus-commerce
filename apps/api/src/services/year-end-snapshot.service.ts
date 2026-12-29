@@ -1,211 +1,79 @@
-import { workspaceContext, workspaceKey } from '@nexus/database/workspace-context'
 /**
- * T.8 part 2 — Year-end inventory valuation snapshot service.
+ * T.8 part 2 — the stock of a year at its end, kept for the accountant (Stock › Valuation › Year-end).
  *
- * Three exports:
- *   computeYearEndValuation(opts)
- *     Pure aggregation over open StockCostLayer rows (unitsRemaining > 0).
- *     Returns totals + breakdowns by location/method/currency/VAT.
- *     Used by the live GET endpoint AND the snapshot writer.
+ *   snapshotYearEndValuation(year)   reads the moment (year-end/year-end-moment.ts: the value, the check of the layers against the
+ *                                    shelves, the goods at Amazon and everything behind the files, all of ONE view of the database)
+ *                                    and keeps it in one row per year
+ *   fillYearEndFiles(year)           a year that has its sum but not the rest gets the rest
+ *   keepAmazonOwn(year)              Amazon's own numbers of that night, asked some minutes later
+ *   readYearEndSnapshot(year)        the kept year; the caller decides what to show when there is none
  *
- *   snapshotYearEndValuation(year, opts?)
- *     Computes + persists into YearEndSnapshot. Idempotent: re-running
- *     for the same year upserts the row.
- *
- *   readYearEndSnapshot(year)
- *     Returns the persisted snapshot if one exists, else null.
- *
- * Why the split: the GET endpoint needs to either read the snapshot
- * (when the operator queries a closed year) or compute live (when
- * the operator queries the current year and no snapshot yet exists).
- * Same shape either way so the UI doesn't branch.
+ * The layers of a past moment cannot be read again. So what was kept when a year ended is never replaced by a later state: `once`
+ * refuses it (YearKeptError), for the machine and for a person who presses "Save a snapshot now" in January.
  */
-
+import { workspaceContext, workspaceKey } from '@nexus/database/workspace-context'
+import { Prisma } from '@prisma/client'
 import prisma from '../db.js'
+import { workspaceIdForQuery } from '../lib/workspace-context.js'
+import { logger } from '../utils/logger.js'
 import { namesOf } from './channel-desk/people.js'
-import { saveYearEndNotes, yearEndSummary, yearEndSummaryNow, type AmazonGoods, type LayerCheck, type YearEndSummary } from './year-end-check.js'
+import { businessPlace, startOf } from './numbers/period.js'
+import { askAmazonOwn } from './year-end/amazon-own.js'
+import { homeRow, type AmazonOwn } from './year-end/amazon-own-rows.js'
+import { readYearEndMoment, type YearEdge, type YearEndMoment } from './year-end/year-end-moment.js'
+import { computeYearEndValuation, type SavedYear, type YearEndValuation } from './year-end/year-end-sum.js'
+import { yearEndSummary, yearEndSummaryNow, type AmazonGoods, type LayerCheck, type YearEndSummary } from './year-end-check.js'
 
-export interface YearEndValuation {
-  year: number
-  asOf: string
-  scope: { locationId: string } | { all: true }
-  total: { units: number; valueEurCents: number }
-  /** What came on top of the price of these pieces (transport, duty, insurance, broker). NOT in the sum: the accountant decides.
-   *  null = a year saved before it was kept. */
-  onTopEurCents: number | null
-  byLocation: Array<{
-    locationId: string | null
-    locationCode: string
-    locationName: string
-    units: number
-    valueEurCents: number
-  }>
-  byMethod: Record<'FIFO' | 'LIFO' | 'WAC', { units: number; valueEurCents: number }>
-  byCurrency: Array<{
-    currency: string
-    units: number
-    originalValueCents: number
-    valueEurCents: number
-  }>
-  vatTreatment: {
-    netCapitalised: { units: number; valueEurCents: number }
-    grossCapitalised: { units: number; valueEurCents: number }
-    unknownVat: { units: number; valueEurCents: number }
-  }
-  layerCount: number
-  /** Provenance disclosure. Live = computed from current StockCostLayer
-   *  state. Snapshot = read from YearEndSnapshot. */
-  source: 'live' | 'snapshot'
-  /** When source=snapshot, the operator who triggered the snapshot
-   *  may have left a note (e.g. "manually replayed 2024 after late
-   *  ECB rate update"). */
-  notes?: string | null
-  /** When this year was saved last, and the sum it kept; null = never. A sum saved in January holds the stock of January. */
-  saved?: SavedYear | null
-}
-/** `by`: the person's name, or SAVED_BY_NEXUS for the last night of the year; null = nobody kept it (saved before 28 December 2026). */
-export interface SavedYear { at: string; valueEurCents: number; by: string | null }
+export { computeYearEndValuation, type SavedYear, type YearEndValuation } from './year-end/year-end-sum.js'
+
 /** What stands in `savedBy` when no person pressed. */
 export const SAVED_BY_NEXUS = 'system'
 const savedByOf = async (by: string | null): Promise<string | null> => (!by || by === SAVED_BY_NEXUS ? by : (await namesOf([by])).get(by) ?? 'A team member')
 
-export interface ComputeOpts {
-  /** Label only — informational. Calculation uses asOf. */
-  year: number
-  /** Cutoff timestamp the snapshot represents. Today, "live"
-   *  computes use new Date() — historical asOf reconstruction is a
-   *  follow-up (would need to replay StockMovement consumes back from
-   *  now to asOf). */
-  asOf: Date
-  locationId?: string | null
+/** A clock may ring a blink too early, and the database has its own: this much before the end of the year is the end. */
+export const BLINK_MS = 60_000
+/** Up to here it was saved in time. */
+export const IN_TIME_MS = 10 * 60_000
+
+/** When the year ends, by the clock of the place where the business is. */
+export async function yearEdge(year: number): Promise<YearEdge> {
+  const { timeZone } = await businessPlace()
+  return { yearEnds: startOf(`${year + 1}-01-01`, timeZone), timeZone }
 }
 
-/**
- * Pure aggregation — no DB writes. Caller decides whether to persist.
- */
-export async function computeYearEndValuation(opts: ComputeOpts): Promise<YearEndValuation> {
-  const { year, asOf, locationId } = opts
-
-  const layers = await prisma.stockCostLayer.findMany({
-    where: {
-      unitsRemaining: { gt: 0 },
-      ...(locationId ? { locationId } : {}),
-    },
-    select: {
-      id: true, productId: true, locationId: true,
-      unitsRemaining: true, unitCost: true, freightCents: true, dutyCents: true, insuranceCents: true, brokerCents: true,
-      costCurrency: true, exchangeRateOnReceive: true,
-      unitCostVatExcluded: true, vatRate: true,
-      product: { select: { id: true, sku: true, name: true, costingMethod: true } },
-      location: { select: { id: true, code: true, name: true, type: true } },
-    },
-  })
-
-  let totalValueEurCents = 0
-  let onTopEurCents = 0
-  let totalUnits = 0
-  const byLocation = new Map<string, {
-    locationId: string | null
-    locationCode: string
-    locationName: string
-    units: number
-    valueEurCents: number
-  }>()
-  const byMethod: YearEndValuation['byMethod'] = {
-    FIFO: { units: 0, valueEurCents: 0 },
-    LIFO: { units: 0, valueEurCents: 0 },
-    WAC: { units: 0, valueEurCents: 0 },
-  }
-  const byCurrency = new Map<string, { units: number; originalValueCents: number; valueEurCents: number }>()
-  const vatBuckets = {
-    netCapitalised: { units: 0, valueEurCents: 0 },
-    grossCapitalised: { units: 0, valueEurCents: 0 },
-    unknownVat: { units: 0, valueEurCents: 0 },
-  }
-
-  for (const layer of layers) {
-    // The price only, as every year saved so far. The cost of a product, the margins and the price floor count what came on top
-    // as well (cost-layers.service.ts layerCents); whether the year-end does is for the accountant to say.
-    const unitCostNum = Number(layer.unitCost)
-    onTopEurCents += layer.unitsRemaining * ((layer.freightCents ?? 0) + (layer.dutyCents ?? 0) + (layer.insuranceCents ?? 0) + (layer.brokerCents ?? 0))
-    const valueEurNum = unitCostNum * layer.unitsRemaining
-    const valueEurCents = Math.round(valueEurNum * 100)
-    totalUnits += layer.unitsRemaining
-    totalValueEurCents += valueEurCents
-
-    const locId = layer.locationId ?? '__unassigned__'
-    const cur = byLocation.get(locId) ?? {
-      locationId: layer.locationId,
-      locationCode: layer.location?.code ?? '(unassigned)',
-      locationName: layer.location?.name ?? 'Unassigned',
-      units: 0,
-      valueEurCents: 0,
-    }
-    cur.units += layer.unitsRemaining
-    cur.valueEurCents += valueEurCents
-    byLocation.set(locId, cur)
-
-    const method = (layer.product?.costingMethod ?? 'WAC') as 'FIFO' | 'LIFO' | 'WAC'
-    const m = byMethod[method] ?? byMethod.WAC
-    m.units += layer.unitsRemaining
-    m.valueEurCents += valueEurCents
-
-    const ccy = layer.costCurrency ?? 'EUR'
-    const c = byCurrency.get(ccy) ?? { units: 0, originalValueCents: 0, valueEurCents: 0 }
-    c.units += layer.unitsRemaining
-    const rate = layer.exchangeRateOnReceive ? Number(layer.exchangeRateOnReceive) : null
-    const originalCents = rate && rate > 0
-      ? Math.round((unitCostNum / rate) * layer.unitsRemaining * 100)
-      : valueEurCents
-    c.originalValueCents += originalCents
-    c.valueEurCents += valueEurCents
-    byCurrency.set(ccy, c)
-
-    if (layer.vatRate == null) {
-      vatBuckets.unknownVat.units += layer.unitsRemaining
-      vatBuckets.unknownVat.valueEurCents += valueEurCents
-    } else if (layer.unitCostVatExcluded) {
-      vatBuckets.netCapitalised.units += layer.unitsRemaining
-      vatBuckets.netCapitalised.valueEurCents += valueEurCents
-    } else {
-      vatBuckets.grossCapitalised.units += layer.unitsRemaining
-      vatBuckets.grossCapitalised.valueEurCents += valueEurCents
-    }
-  }
-
-  return {
-    year,
-    asOf: asOf.toISOString(),
-    scope: locationId ? { locationId } : { all: true },
-    total: { units: totalUnits, valueEurCents: totalValueEurCents },
-    onTopEurCents,
-    byLocation: Array.from(byLocation.values()).sort((a, b) => b.valueEurCents - a.valueEurCents),
-    byMethod,
-    byCurrency: Array.from(byCurrency.entries()).map(([currency, v]) => ({ currency, ...v })),
-    vatTreatment: vatBuckets,
-    layerCount: layers.length,
-    source: 'live',
-  }
+/** The year was kept when it ended: today's stock must not be put over it. */
+export class YearKeptError extends Error {
+  readonly statusCode = 409
+  constructor(year: number) { super(`${year} is kept already, from the end of the year. Today’s stock would go over it, so nothing was saved.`) }
 }
 
+/** The moment, with two more tries: a blink of the database must not cost the year. null = three times no. */
+async function moment(year: number, edge: YearEdge, asOf: Date): Promise<YearEndMoment | null> {
+  for (let tries = 1; ; tries++) {
+    try { return await readYearEndMoment(year, edge, asOf) }
+    catch (err) {
+      logger.error('year-end: the moment could not be read', { year, tries, error: err instanceof Error ? err.message : String(err) })
+      if (tries === 3) return null
+      await new Promise((done) => setTimeout(done, tries * 400))
+    }
+  }
+}
+const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue
+
 /**
- * Compute + persist. asOf defaults to "Dec 31 23:59:59 UTC of `year`"
- * which is the canonical Italian fiscal year-end timestamp. Idempotent
- * upsert on (year).
- *
- * Today the underlying `computeYearEndValuation` reads CURRENT layer
- * state regardless of asOf — so calling this on Jan 1 2026 captures
- * Jan-1-state under the label "year=2025". A future enhancement
- * (replay-style reconstruction) would let the operator backfill a
- * truly point-in-time snapshot for past years.
+ * Keeps the year: one row, written over when it is saved again (what stood there goes into the audit log, whole).
+ * `asOf` is only a label, 31 December: the numbers are those of the moment it runs.
  */
 export async function snapshotYearEndValuation(
   year: number,
-  /** `by`: the person who pressed; left out = Nexus by itself. */
-  opts: { asOf?: Date; notes?: string | null; by?: string | null } = {},
+  /** `by`: the person who pressed; left out = Nexus by itself. `once`: never over a year that was kept at its end or later. */
+  opts: { asOf?: Date; notes?: string | null; by?: string | null; once?: boolean } = {},
 ): Promise<YearEndValuation> {
   const asOf = opts.asOf ?? new Date(Date.UTC(year, 11, 31, 23, 59, 59))
-  const computed = await computeYearEndValuation({ year, asOf })
+  const edge = await yearEdge(year)
+  // The rest fails: the sum is kept all the same, and the next look fills the rest (fillYearEndFiles).
+  const read = await moment(year, edge, asOf)
+  const computed = read?.valuation ?? await computeYearEndValuation({ year, asOf })
 
   const where = { workspace_year: workspaceKey({ year: year }) }
   const saved = {
@@ -219,33 +87,86 @@ export async function snapshotYearEndValuation(
     vatTreatment: computed.vatTreatment as any,
     notes: opts.notes ?? null,
     savedBy: opts.by === undefined ? SAVED_BY_NEXUS : opts.by,
+    // Beside the sum, never instead of it. null when they could not be read: those of an earlier save belong to another sum.
+    layerCheck: read ? json(read.layerCheck) : Prisma.DbNull,
+    amazonFba: read ? json(read.amazonFba) : Prisma.DbNull,
+    files: read ? json(read.files) : Prisma.DbNull,
+    // The moment of the numbers, not of the writing.
+    snapshotAt: read ? new Date(read.files.keptAt) : new Date(),
   }
-  await prisma.$transaction(async (tx) => {
+  const kept = await prisma.$transaction(async (tx) => {
+    // Two at once, for example a second scheduler or a person at midnight: one after the other.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['year-end', workspaceIdForQuery(), year])}, 0))`
     // The layers of a past moment cannot be read again: a second save, for example in January, would lose the right numbers for
     // good. So the row that is replaced goes into the audit log first, whole, and the two writes stand or fall together.
     const before = await tx.yearEndSnapshot.findUnique({ where })
+    if (before && opts.once && before.snapshotAt.getTime() >= edge.yearEnds.getTime() - BLINK_MS) return false
     if (before) {
+      // The words a person wrote for the accountant stay when Nexus saves the year at its end.
+      if (opts.by === undefined && before.savedBy && before.savedBy !== SAVED_BY_NEXUS && before.notes) saved.notes = before.notes
       await tx.auditLog.create({ data: {
         userId: workspaceContext()?.actorUserId ?? null, entityType: 'YearEndSnapshot', entityId: before.id, action: 'replaced',
         before: JSON.parse(JSON.stringify(before)), after: { year, totalUnits: saved.totalUnits, totalValueEurCents: saved.totalValueEurCents, notes: saved.notes },
       } })
     }
-    await tx.yearEndSnapshot.upsert({ where, create: { year, ...saved }, update: { ...saved, snapshotAt: new Date() } })
-  })
-  // Beside the sum, never instead of it: whether the layers are what lies on the shelves, and the goods at Amazon.
-  await saveYearEndNotes(year)
+    await tx.yearEndSnapshot.upsert({ where, create: { year, ...saved }, update: saved })
+    return true
+  }, { maxWait: 10_000, timeout: 30_000 })
+  if (!kept) throw new YearKeptError(year)
+  if (read) {
+    logger.info('year-end: kept', {
+      year, products: read.files.products.length, tooMany: read.layerCheck.tooMany.units, missing: read.layerCheck.missing.units, amazon: read.amazonFba.units, movedSince: read.files.movedSince,
+    })
+  } else logger.error('year-end: only the sum is saved, not what stands beside it', { year })
 
-  return { ...computed, source: 'snapshot', notes: opts.notes ?? null }
+  return { ...computed, source: 'snapshot', notes: saved.notes }
 }
+
+/** What of a year is kept; null = nothing. `files`: everything behind the sum too. `amazonOwn`: Amazon's own numbers of that night too. */
+export interface KeptState { at: Date; files: boolean; amazonOwn: boolean }
+export async function yearEndKept(year: number): Promise<KeptState | null> {
+  const [row] = await prisma.$queryRaw<KeptState[]>`
+    SELECT "snapshotAt" AS at, "files" IS NOT NULL AS files, ("files" -> 'amazonOwn') IS NOT NULL AS "amazonOwn" FROM "YearEndSnapshot" WHERE "year" = ${year}`
+  return row ?? null
+}
+
+/** The sum of this year is kept and the rest is not (the read failed at midnight, or an older version saved it): the rest, of this moment. */
+export async function fillYearEndFiles(year: number): Promise<boolean> {
+  const read = await moment(year, await yearEdge(year), new Date(Date.UTC(year, 11, 31, 23, 59, 59)))
+  if (!read) return false
+  const done = await prisma.$executeRaw`
+    UPDATE "YearEndSnapshot" SET "files" = ${JSON.stringify(read.files)}::jsonb,
+           "layerCheck" = COALESCE("layerCheck", ${JSON.stringify(read.layerCheck)}::jsonb), "amazonFba" = COALESCE("amazonFba", ${JSON.stringify(read.amazonFba)}::jsonb)
+     WHERE "year" = ${year} AND "files" IS NULL`
+  if (done) logger.warn('year-end: the files of the year were filled after its sum', { year, keptAt: read.files.keptAt })
+  return done > 0
+}
+
+/** Asks Amazon for its own numbers and keeps them beside the year. It only reads at Amazon. false = nobody answered, or there is nothing to put them beside. */
+export async function keepAmazonOwn(year: number): Promise<boolean> {
+  const own = await askAmazonOwn()
+  if (!own?.markets.length) return false
+  return (await prisma.$executeRaw`UPDATE "YearEndSnapshot" SET "files" = jsonb_set("files", '{amazonOwn}', ${JSON.stringify(own)}::jsonb) WHERE "year" = ${year} AND "files" IS NOT NULL`) > 0
+}
+
+/** What the page says about the files of a kept year. `withoutCost`: pieces that count as 0 in the value, because nobody knows what they cost. */
+export interface FilesState { keptAt: string; movedSince: number | null; amazonAsked: string | null; withoutCost: number }
 
 /**
  * What stands beside the sum on the page: the layers against the shelves, and the goods at Amazon. Of a saved year what was kept
  * with it (null when nothing was); of the year that runs, this moment.
  */
-export async function yearEndBeside(valuation: YearEndValuation): Promise<YearEndSummary> {
-  if (valuation.source === 'live') return yearEndSummaryNow()
-  const row = await prisma.yearEndSnapshot.findUnique({ where: { workspace_year: workspaceKey({ year: valuation.year }) }, select: { layerCheck: true, amazonFba: true } })
-  return yearEndSummary({ layerCheck: (row?.layerCheck ?? null) as unknown as LayerCheck | null, amazonFba: (row?.amazonFba ?? null) as unknown as AmazonGoods | null })
+export async function yearEndBeside(valuation: YearEndValuation): Promise<YearEndSummary & { files: FilesState | null }> {
+  if (valuation.source === 'live') return { ...await yearEndSummaryNow(), files: null }
+  const [row] = await prisma.$queryRaw<Array<{ layerCheck: unknown; amazonFba: unknown; keptAt: string | null; movedSince: number | null; own: unknown; withoutCost: number }>>`
+    SELECT "layerCheck", "amazonFba", "files" ->> 'keptAt' AS "keptAt", ("files" ->> 'movedSince')::int AS "movedSince", "files" -> 'amazonOwn' AS own,
+           (SELECT COALESCE(SUM((l ->> 'units')::int), 0) FROM jsonb_array_elements("files" -> 'layers') l WHERE (l ->> 'unitEur')::numeric = 0)::int AS "withoutCost"
+      FROM "YearEndSnapshot" WHERE "year" = ${valuation.year}`
+  const own = (row?.own ?? null) as AmazonOwn | null
+  return {
+    ...yearEndSummary({ layerCheck: (row?.layerCheck ?? null) as LayerCheck | null, amazonFba: (row?.amazonFba ?? null) as AmazonGoods | null }, homeRow(own)),
+    files: row?.keptAt ? { keptAt: row.keptAt, movedSince: row.movedSince, amazonAsked: own?.markets[0]?.readAt ?? null, withoutCost: row.withoutCost } : null,
+  }
 }
 
 /** When a year was saved last, and its sum: the page says it beside the numbers of now. */
@@ -260,7 +181,7 @@ export async function yearEndSaved(year: number): Promise<SavedYear | null> {
  * live compute or surface the absence.
  */
 export async function readYearEndSnapshot(year: number): Promise<YearEndValuation | null> {
-  const row = await prisma.yearEndSnapshot.findUnique({ where: { workspace_year: workspaceKey({ year: year }) } })
+  const row = await prisma.yearEndSnapshot.findUnique({ where: { workspace_year: workspaceKey({ year: year }) }, omit: { files: true } })
   if (!row) return null
   return {
     year: row.year,

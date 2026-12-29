@@ -29,7 +29,7 @@ import {
   styleUse,
   svhcSubstances,
   testsOf,
-  todayOf,
+  substanceDay,
   usesOf,
   versionsById,
   type MaterialRow,
@@ -147,7 +147,7 @@ export async function materialEvaluation(request: FastifyRequest, materialId: st
   return request.withClient(async (db) => {
     const material = await readMaterialRow(db, actor, materialId)
     const facts = await factsOf(db)
-    const { evaluation, uses, markets } = (await evaluateAll(db, [material], todayOf(now), { actor, ...(query.marketCode ? { marketCode: query.marketCode } : {}) })).get(material.id)! // fix-pr-8
+    const { evaluation, uses, markets } = (await evaluateAll(db, [material], await substanceDay(db, now), { actor, ...(query.marketCode ? { marketCode: query.marketCode } : {}) })).get(material.id)! // fix-pr-8
     const readable = await readableStyles(db, actor, uses.map((use) => use.styleId))
     const profile = (await profilesOf(db, [material.id])).get(material.id)
     return {
@@ -223,7 +223,7 @@ export async function writeProfilesInCommand(tools: Pick<CommandTools, 'tx' | 'n
   // The profiles FOR UPDATE, in id order (a concurrent evaluation of the same materials waits, never deadlocks).
   const sorted = [...ids].sort()
   await tx.$queryRaw`SELECT "id" FROM "MaterialComplianceProfile" WHERE "id" = ANY(${sorted}::uuid[]) ORDER BY "id" FOR UPDATE`
-  const evaluated = await evaluateAll(tx, materials, todayOf(now))
+  const evaluated = await evaluateAll(tx, materials, await substanceDay(tx, now))
   const before = await profilesOf(tx, ids)
   const profiles = []
   for (const id of ids) {
@@ -321,7 +321,7 @@ export async function styleEvaluation(request: FastifyRequest, styleId: string, 
     const materials = (itemIds.length === 0 ? [] : await db.item.findMany({ where: { id: { in: itemIds } }, select: MATERIAL_SELECT })).filter((material) => material.kind !== 'FINISHED')
     const byId = new Map(materials.map((material) => [material.id, material]))
     const use = styleUse(style)
-    const evaluated = await evaluateAll(db, materials, todayOf(now), { only: use, ...(query.marketCode ? { marketCode: query.marketCode } : {}) })
+    const evaluated = await evaluateAll(db, materials, await substanceDay(db, now), { only: use, ...(query.marketCode ? { marketCode: query.marketCode } : {}) })
     const facts = await factsOf(db)
     const readable = new Set([style.id])
     const components = [

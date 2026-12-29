@@ -3,6 +3,7 @@ import type { Locale } from '../../../../lib/i18n/locales'
 import type { OpenRefunds, Refund, RefundStatus, ToRefund } from './api'
 import { REFUND_FILTERS, REFUND_VALUES, type RefundFacts } from '@nexus/factory-domain/views/filters/lists/finance' // N33
 import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec' // N33
+import { plainBlanks } from '../../../../lib/i18n/format'
 
 /**
  * Refunds and the credit balance, pure (B-W2a-80; design finance.payments): who may (payments.refund records and moves a
@@ -181,7 +182,7 @@ export const refundsTouched = (change: { type: string }): boolean => change.type
 // ---- CSV ---------------------------------------------------------------------------------------------------------------------
 
 const cell = (value: string | number | null | undefined): string => {
-  const text = value === null || value === undefined ? '' : String(value)
+  const text = value === null || value === undefined ? '' : plainBlanks(String(value))
   return /[",;\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 

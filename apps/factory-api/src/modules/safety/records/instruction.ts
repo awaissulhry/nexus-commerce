@@ -8,8 +8,10 @@ import { INSTRUCTION_LAW, INSTRUCTION_STATEMENT, instructionProblems, LANGUAGE_L
 import { INSTRUCTION_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { onItsDay } from '../../../core/today'
+import { dayAt, placeDay, safetyClock } from '../clock'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
-import { actorIdOf, assertMayAt, assertMayWriteAt, assertVersion, dateOf, officeOf, problemsError, refuse, siteScope, todayOf } from '../organisation/access'
+import { actorIdOf, assertMayAt, assertMayWriteAt, assertVersion, dateOf, officeOf, problemsError, refuse, siteScope } from '../organisation/access'
 import { fullName, INSTRUCTION_SELECT, instructionViews, placeOf, readInstruction, RECORD_INSTRUCTION, type InstructionRow } from './store'
 import { recordRights } from './records'
 
@@ -52,6 +54,7 @@ const STATE_WHERE = { unsigned: { signedAt: null, voidedAt: null }, signed: { si
 export async function listInstruction(caller: CommandCaller, query: ListQuery, now: Date = new Date()) {
   const context = officeOf(caller)
   return caller.withClient(async (client) => {
+    const clock = await safetyClock(client, now)
     const view = query.view ?? 'all'
     const words = query.q?.trim()
     const rows = (await client.instructionRecord.findMany({
@@ -64,7 +67,7 @@ export async function listInstruction(caller: CommandCaller, query: ListQuery, n
           ...(query.machineClassId ? [{ machineClassId: query.machineClassId }] : []),
           ...(view === 'all' ? [] : [STATE_WHERE[view]]),
           filterWhere<typeof INSTRUCTION_FILTERS, Prisma.InstructionRecordWhereInput>(INSTRUCTION_FILTERS, asksOf(actorOf(context), INSTRUCTION_FILTERS, query.f), {
-            date: (ask) => dayWhere<Prisma.InstructionRecordWhereInput>(ask, { today: todayOf(now), column: (instructedOn) => (instructedOn ? { instructedOn } : { id: { in: [] } }) }),
+            date: (ask) => onItsDay<Prisma.InstructionRecordWhereInput>(clock.sites, (today) => dayWhere<Prisma.InstructionRecordWhereInput>(ask, { today, column: (instructedOn) => (instructedOn ? { instructedOn } : { id: { in: [] } }) })),
             state: ({ values }) => ({ OR: values.map((value) => STATE_WHERE[value as keyof typeof STATE_WHERE]) }),
             machine: ({ values }) => ({ machineClassId: { in: [...values] } }),
             site: ({ values }) => ({ siteId: { in: [...values] } }),
@@ -87,7 +90,7 @@ export async function listInstruction(caller: CommandCaller, query: ListQuery, n
       canAdd: recordRights(context).canInstruct,
       statement: { ...INSTRUCTION_STATEMENT },
       law: LAW,
-      today: todayOf(now),
+      today: dayAt(clock, query),
     }
   })
 }
@@ -125,7 +128,7 @@ export async function addInstruction(caller: CommandCaller, body: AddBody, idemp
   assertMayWriteAt(context, SAFETY_INSTRUCTION_RECORD, { companyId: person.companyId, siteId }, WORDS)
   const { result, replayed } = await command(caller, { name: 'safety.addInstruction', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    const today = todayOf(now)
+    const today = await placeDay(tx, { companyId: person.companyId, siteId }, now)
     const draft: InstructionDraft = {
       instructedOn: body.instructedOn ?? today,
       task: body.task,

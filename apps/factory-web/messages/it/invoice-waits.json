@@ -1,0 +1,18 @@
+{
+  "title": "L’acconto è pagato, {amount}, e la sua fattura aspetta",
+  "titlePlain": "L’acconto è pagato, e la sua fattura aspetta",
+  "notMade": "Nessuno ha ancora fatto la fattura di questi soldi.",
+  "closed": "Il mese è chiuso. In che giorno va questa fattura lo decide una persona.",
+  "more_one": "E manca un’altra cosa. Si vede quando questa è a posto.",
+  "more_other": "E mancano altre {count} cose. Si vedono quando questa è a posto.",
+  "until_one": "La legge dà 12 giorni dal pagamento: entro il {day}, manca un giorno.",
+  "until_other": "La legge dà 12 giorni dal pagamento: entro il {day}, mancano {count} giorni.",
+  "today": "La legge dà 12 giorni dal pagamento: oggi, {day}, è l’ultimo.",
+  "late": "La legge dà 12 giorni dal pagamento: l’ultimo era il {day}. Avvisa il commercialista.",
+  "make": "Fai la fattura…",
+  "next": {
+    "byItself": "Quando questo è a posto, la fattura si fa da sola entro qualche minuto.",
+    "press": "Prende il suo numero per sempre: solo una nota di credito la corregge.",
+    "ask": "Chiedi all’amministrazione o al titolare. Quando è a posto, la fattura può partire."
+  }
+}

@@ -101,7 +101,7 @@ import {
   type CancelDraft,
   type ReconfirmDecision,
 } from './model'
-import { Closed } from './OrdersPage'
+import { Closed } from './Closed'
 import { OrderRecordView, type OrderDialog, type OrderRecordViewModel } from './view/OrderRecordView'
 // ---- F-PR-12a: the order's production (B-PR-18) on the Overview (was Status & progress), part 1
 import { fetchProductionOrder } from '../production/api'
@@ -145,7 +145,9 @@ import { OwnColumnsWindow } from '../../../lib/order-lines/own-columns/OwnColumn
 import type { OwnColumn, OwnColumnKind } from '../../../lib/order-lines/schema'
 // Session 2 PR 4: the Lines tab on THE grid; what is typed there is the page's, so another tab does not lose it.
 import type { Typed } from '../../../lib/lines-grid/order/typed'
-import { PortalLines } from './lines/PortalLines'
+import { laterPart } from '../../../lib/ahead/later-part'
+import { useLater } from '../../../lib/ahead/use-later'
+import { Loading } from './view/parts'
 // ---- end owb-po6.1
 // ---- owr-s2-19 step 2 ("Open big"): a line's design file in the ONE file viewer (S1's: called, never copied)
 import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
@@ -194,6 +196,9 @@ import { useReportProblem } from '../production/problem/useReportProblem'
 import { useProductionPageWords } from '../production/words'
 import { pageDayOf } from '../../../lib/i18n/clock'
 // ---- end F-PR-24
+
+/** The Lines tab's table is the largest program of this page; whoever opens an order from a mail begins on its Overview. */
+const lines = laterPart(() => import('./lines/PortalLines').then((module) => module.PortalLines), () => createElement(Loading, { rows: 4 }))
 
 /**
  * `/p/<party>/orders/<id>?tab=overview|lines|shipments|files&line=` for a customer (B-W2b-191; design portal.customer.orders rec
@@ -530,7 +535,7 @@ function OrderContainer({ id }: { id: string }) {
     },
   })
   const designOn = useCallback(async (lineId: string) => (await fetchOrder(api, id)).lines.find((line) => line.id === lineId)?.mockup?.fileId ?? null, [api, id])
-  const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload, asked: frameTasks, onDesign, designOn })
+  const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, filesOpen: frame.me.filesOpen !== false, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload, asked: frameTasks, onDesign, designOn })
   // s3-files (N11, N31): the ONE list's own doors — tick boxes, "Removed (n)" and Put back, Remove with Undo, Rename… / Replace… on your
   // own files (the read's `canChange`), the tiles' previews.
   const fileTiles = usePortalFileTiles({ api, orderId: id, read: orderFiles.model.read, reload: orderFiles.reload, held: preview ? t('held.preview') : offline ? t('held.offline') : null })
@@ -1053,6 +1058,7 @@ function OrderContainer({ id }: { id: string }) {
       .catch((error: unknown) => setNotice({ tone: 'danger', key: isApiError(error) && error.kind === 'conflict' ? 'shipments.copyLinkTooMany' : isApiError(error) && error.kind === 'forbidden' ? 'shipments.copyLinkHidden' : 'shipments.copyLinkFailed' }))
   }
 
+  useLater(lines.bring)
   // ── the Lines tab's own (Session 2 PR 4): lines/PortalLines.tsx ────────────────────────────────────────────────────────
   const claimT = useClaimWords() // owr-s2-33 (W-14f): the ONE claim window's words
   // owr-s2-31 (look M-40; P/rec.js waitingOf): the frame's open tasks of THIS order (its own link, or its own number in the label) — one row
@@ -1300,7 +1306,7 @@ function OrderContainer({ id }: { id: string }) {
           text: claim.text,
           photos: mayUpload && claim.read.read?.mayUpload !== false ? (
             <PhotoAdd
-              model={{ held: claimPhotos.held, leftOut: claimPhotos.leftOut, closed: null, heldReason: preview ? t('held.preview') : offline ? t('held.offline') : claim.busy ? t('held.busy') : null }}
+              model={{ held: claimPhotos.held, leftOut: claimPhotos.leftOut, closed: frame.me.filesOpen === false ? true : null, heldReason: preview ? t('held.preview') : offline ? t('held.offline') : claim.busy ? t('held.busy') : null }}
               onAdd={claimPhotos.add}
               onRemove={claimPhotos.remove}
             />
@@ -1669,7 +1675,7 @@ function OrderContainer({ id }: { id: string }) {
         fileHeld,
         // Session 2 PR 4 (N10, O1): the order's lines on THE grid.
         lines: record
-          ? createElement(PortalLines, {
+          ? createElement(lines.Part, {
               api,
               orderId: id,
               record,
@@ -1826,7 +1832,7 @@ function OrderContainer({ id }: { id: string }) {
         // owb-po-lm4: Files › "The picture of the order…" opens the same window; the Files tab's doors (Add a file…, Download all).
         ...(mayPicture ? { onOpenPicture: () => setPictureOpen(true) } : {}),
         ...filesActs.actions,
-        ...(mayPicture ? { onPicture: () => setPictureOpen(true) } : {}), // owb-po-lm3: the Overview's design without a picture
+        ...(mayPicture && frame.me.filesOpen !== false ? { onPicture: () => setPictureOpen(true) } : {}), // owb-po-lm3: the Overview's design without a picture
         // ---- F-PR-12a
         onRetryProduction: () => {
           setProduction({ state: 'loading', read: null })
@@ -1997,6 +2003,7 @@ function OrderContainer({ id }: { id: string }) {
         save={orderPictureSaver(api, orderPicturePath('portal', 'order', record.order.id))}
         // owr-s2-11 (walk 109): "Choose an image or a PDF…" on a confirmed order too — today's upload of an order file, then used.
         upload={mayUploadPicture ? uploadPicture : null}
+        closed={frame.me.filesOpen === false}
         onSaved={() => void load()}
         changed={pictureChangeOutside(record)}
       />

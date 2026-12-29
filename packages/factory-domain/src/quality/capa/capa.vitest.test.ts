@@ -76,6 +76,17 @@ describe('reminders and escalation (QHS-096)', () => {
     expect(reminderDue(once, at7('2026-11-20'))).toEqual(at7('2026-11-20'))
   })
 
+  it('counts on the clock of the company the action is of', () => {
+    // 07:00 in Lahore is four hours before 07:00 in Rome, and the day after the due day begins four hours earlier too.
+    const seven = new Date('2026-11-17T02:00:00.000Z')
+    expect(reminderDue(action, new Date(seven.getTime() - 1), 'Asia/Karachi')).toBeNull()
+    expect(reminderDue(action, seven, 'Asia/Karachi')).toEqual(seven)
+    expect(reminderDue(action, seven)).toBeNull()
+    expect(overdueFrom('2026-11-20', 'Asia/Karachi')).toEqual(new Date('2026-11-20T19:00:00.000Z'))
+    expect(escalationDue({ status: 'OPEN', dueOn: '2026-11-20', escalatedAt: null }, 0, new Date('2026-11-20T19:00:00.000Z'), 'Asia/Karachi')).not.toBeNull()
+    expect(escalationDue({ status: 'OPEN', dueOn: '2026-11-20', escalatedAt: null }, 0, new Date('2026-11-20T19:00:00.000Z'))).toBeNull()
+  })
+
   it('a reminder after a moment covers it: an action added late gets one, not two', () => {
     const late = new Date(at7('2026-11-20').getTime() + 3 * 3_600_000)
     expect(reminderDue(action, late)).toEqual(at7('2026-11-20'))

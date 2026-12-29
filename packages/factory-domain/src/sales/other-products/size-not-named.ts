@@ -58,7 +58,7 @@ export function sizeNotNamedWords(rows: readonly SizeNotNamed[]): Words {
 }
 
 /** The check of new lines asked after Confirm; null: every size is one of the product, or is named by its words. */
-export const sizeNotNamedCheck = (rows: readonly SizeNotNamed[]): CheckResult | null => (rows.length === 0 ? null : { code: SIZE_NOT_NAMED, words: sizeNotNamedWords(rows).en, overridable: true })
+export const sizeNotNamedCheck = (rows: readonly SizeNotNamed[]): CheckResult | null => (rows.length === 0 ? null : { code: SIZE_NOT_NAMED, words: sizeNotNamedWords(rows).en, said: sizeNotNamedWords(rows), overridable: true })
 
 /** "Line 2: “M” is not one of our sizes. Pick the size." — the Confirm of an order never guesses: nobody passes it, the size is picked. */
 export function sizeToPickWords(rows: readonly SizeNotNamed[]): Words {

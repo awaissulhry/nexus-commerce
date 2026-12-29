@@ -13,6 +13,7 @@ import { finishedInStockByCell } from './stock'
 // B-W2b-386 (LOG-018, LOG-110): each cell's ship-by day, each order's site cut-off today and its risk.
 import { earliestDay, riskOf, type QueueRisk } from '@nexus/factory-domain/shipping/queue/risk'
 import { serverClock } from '../../../core/time'
+import { sitesToday } from '../../../core/today'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { shipByLookup } from '../queue/promise'
 import { pieceKey } from '@nexus/factory-domain/shipping-packages/rules'
@@ -23,7 +24,6 @@ import { joinProblems, joinShipmentOf, joinVerdict, type JoinVerdict } from '@ne
 import { joinOrderOf, joinOrdersOf, type JoinOrderRow } from './orders-of'
 import type { FactoryClient } from '@nexus/factory-db'
 // N33: the page's filter bar.
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { READY_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { dayPasses, type DayAsk } from '@nexus/factory-domain/views/filters/spec'
 import { asksOf, choiceOf } from '../../../platform/list-filters/where'
@@ -88,13 +88,13 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
   const bar: ReadyBar = { customers: choiceOf(asks, 'customer') ?? null, orders: choiceOf(asks, 'order') ?? null, sites: choiceOf(asks, 'site') ?? null }
   const due = asks.get('shipBy') as DayAsk | undefined
   if (!due) return readyPage(caller, query, bar)
-  const today = businessDate(serverClock.now())
+  const clock = await caller.withClient((client) => sitesToday(client, serverClock.now()))
   const limit = query.limit ?? READY_PAGE
   const orders: Awaited<ReturnType<typeof readyPage>>['orders'] = []
   let cursor = query.cursor
   for (;;) {
     const page = await readyPage(caller, { ...query, cursor }, bar)
-    orders.push(...page.orders.filter((order) => dayPasses(due, order.shipBy?.day ?? null, today)))
+    orders.push(...page.orders.filter((order) => dayPasses(due, order.shipBy?.day ?? null, clock.of(order.shipBy?.siteId))))
     if (orders.length > limit) return { orders: orders.slice(0, limit), nextCursor: orders[limit - 1]!.salesOrderId }
     if (!page.nextCursor) return { orders, nextCursor: null }
     cursor = page.nextCursor

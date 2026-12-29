@@ -1,4 +1,4 @@
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import type { BusinessDate } from '../../core/time'
 import { sideBySide } from '../../product/routing/parallel'
 import type { FloorRuleMode } from '../settings/floor-rules'
@@ -64,7 +64,7 @@ export const DISPATCH_REFUSALS = Object.freeze({
  */
 export const WRONG_WORK_CENTRE_CODE = 'WRONG_WORK_CENTRE'
 
-export const wrongWorkCentreCheck = (stationCode: string): CheckResult => ({ code: WRONG_WORK_CENTRE_CODE, words: `${DISPATCH_REFUSALS.WRONG_WORK_CENTRE.message} (${stationCode})`, overridable: true })
+export const wrongWorkCentreCheck = (stationCode: string): CheckResult => ({ code: WRONG_WORK_CENTRE_CODE, ...inBoth(`${DISPATCH_REFUSALS.WRONG_WORK_CENTRE.message} (${stationCode})`, `Questa postazione non fa il lavoro di questa operazione. (${stationCode})`), overridable: true })
 
 /** A row of the day, as the rules read it. */
 export interface AssignmentFacts {

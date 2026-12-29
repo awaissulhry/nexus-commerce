@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import Link from 'next/link'
 import { Banner, EmptyState, KeyValue } from '@nexus/ui/components'
-import { type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Spinner, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListFilter } from '../../../../../list-frame/filters/model' // N33

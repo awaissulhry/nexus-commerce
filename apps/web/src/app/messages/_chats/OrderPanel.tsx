@@ -23,6 +23,8 @@ import s from './orderPanel.module.css'
 export interface OrderPanelProps {
   panel: OrderPanelView
   buyer: string
+  /** The channel of the chat: Meta names no order, so the words are others there. */
+  channel: string
   now: Date
   /** A chat without an order: a person may pick one. */
   canLink: boolean
@@ -115,8 +117,10 @@ function OrderBlock({ order, now, busy, onCopy, onHold, onRelease, onCancel, onA
 }
 
 interface Found { id: string; number: string; words: string }
+/** Meta names no order, and an order's own chat is where its mails leave: here an order is only looked up and opened, never tied to the chat. */
+const AT_META: Record<string, string> = { INSTAGRAM: 'Instagram', MESSENGER: 'Messenger', WHATSAPP: 'WhatsApp' }
 /** A chat Nexus could not tie to an order: the likely ones first, else a search. */
-function NoOrder({ panel, buyer, canLink, busy, onLink }: Pick<OrderPanelProps, 'panel' | 'buyer' | 'canLink' | 'busy' | 'onLink'>) {
+function NoOrder({ panel, buyer, channel, canLink, busy, onLink, onOpenOrder }: Pick<OrderPanelProps, 'panel' | 'buyer' | 'channel' | 'canLink' | 'busy' | 'onLink' | 'onOpenOrder'>) {
   const [q, setQ] = useState('')
   const [found, setFound] = useState<{ q: string; rows: Found[]; error: string | null } | null>(null)
   useEffect(() => {
@@ -134,7 +138,8 @@ function NoOrder({ panel, buyer, canLink, busy, onLink }: Pick<OrderPanelProps, 
   const pick = (id: string, number: string, words: string) => (
     <li key={id} className={s.pick}>
       <span className={s.earlierWords}><b>{number}</b><span title={words}>{words}</span></span>
-      <Button size="xs" heldReason={busy ?? (canLink ? null : 'You can read. Ask an owner for the right to change chats.')} onClick={() => onLink(id, number)}><Link2 size={12} aria-hidden />Link</Button>
+      {AT_META[channel] ? <Button size="xs" onClick={() => onOpenOrder(id)}><PanelTopOpen size={12} aria-hidden />Open</Button>
+        : <Button size="xs" heldReason={busy ?? (canLink ? null : 'You can read. Ask an owner for the right to change chats.')} onClick={() => onLink(id, number)}><Link2 size={12} aria-hidden />Link</Button>}
     </li>
   )
   return (
@@ -144,7 +149,8 @@ function NoOrder({ panel, buyer, canLink, busy, onLink }: Pick<OrderPanelProps, 
           <p className={s.quiet}>This chat can be about {panel.candidates.length === 1 ? 'this order' : 'one of these orders'}. Pick the right one.</p>
           <ul className={s.picks}>{panel.candidates.map((one) => pick(one.orderId, one.number, [one.words, one.at && dateWords(one.at)].filter(Boolean).join(' · ')))}</ul>
         </>
-      ) : <p className={s.quiet}>Nexus knows no order of {calledAs(buyer) === 'the buyer' ? 'this buyer' : calledAs(buyer)}. Search one to link it to this chat.</p>}
+      ) : AT_META[channel] ? <p className={s.quiet}>{AT_META[channel]} does not say which order a chat is about. Ask for the order number, then search it here to open it.</p>
+        : <p className={s.quiet}>Nexus knows no order of {calledAs(buyer) === 'the buyer' ? 'this buyer' : calledAs(buyer)}. Search one to link it to this chat.</p>}
       <Input size="sm" leadingIcon={<Search size={14} />} placeholder="Order number, name or e-mail" aria-label="Find an order" value={q} onChange={(event) => setQ(event.target.value)} />
       {found && (found.error ? <p className={s.quiet} role="alert">{found.error}</p> : found.rows.length === 0 ? <p className={s.quiet} role="status">No order matches “{found.q}”.</p> : <ul className={s.picks} aria-label="Orders found">{found.rows.map((row) => pick(row.id, row.number, row.words))}</ul>)}
     </section>
@@ -209,7 +215,7 @@ export function OrderPanel(props: OrderPanelProps) {
     <div className={s.panel}>
       <Head title={order ? 'Order' : 'No order yet'} order={order} onCopy={onCopy} onOpenOrder={onOpenOrder} onHide={onHide} />
       <div className={s.scroll}>
-        {order ? <OrderBlock order={order} now={now} busy={busy} onCopy={onCopy} onHold={props.onHold} onRelease={props.onRelease} onCancel={props.onCancel} onAddress={props.onAddress} /> : <NoOrder panel={panel} buyer={buyer} canLink={canLink} busy={busy} onLink={onLink} />}
+        {order ? <OrderBlock order={order} now={now} busy={busy} onCopy={onCopy} onHold={props.onHold} onRelease={props.onRelease} onCancel={props.onCancel} onAddress={props.onAddress} /> : <NoOrder panel={panel} buyer={buyer} channel={props.channel} canLink={canLink} busy={busy} onLink={onLink} onOpenOrder={onOpenOrder} />}
         {sizes && sizes.cells.length > 0 && (
           <Block title="All sizes" end={sizes.kept}>
             <SizeStockTable sizes={sizes} />

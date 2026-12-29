@@ -425,7 +425,8 @@ export const styleRowSchema = z.object({
 export type StyleRow = z.infer<typeof styleRowSchema>
 const styleDetailSchema = styleRowSchema.extend({
   colourways: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), colour: z.object({ hex: z.string().nullable() }).nullable(), status: z.string(), offeredSizes: z.array(z.string()) })),
-  matrix: z.object({ sizes: z.array(z.object({ code: z.string(), label: z.string() })) }),
+  /** `generated` false: nobody made a SKU of it yet, so it is offered in every size it was made with. */
+  matrix: z.object({ sizes: z.array(z.object({ code: z.string(), label: z.string() })), generated: z.boolean().optional() }),
 })
 export type StyleDetail = z.infer<typeof styleDetailSchema>
 

@@ -9,12 +9,14 @@ import { inspectionHold, judgedAgain } from '@nexus/factory-domain/quality/relea
 import { inspectedNow } from '@nexus/factory-domain/quality/final/plan'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { sitesToday } from '../../../core/today'
 import { officeOf } from './access'
 // B-PR-06: the brand wall (an inspection follows its work order's customer).
 import { workOrderWhere } from '../../production/work-orders/scope'
 import { finalBar } from '../inspections-bar' // N33
 import { assignedView, assigneeNames } from './assign'
 import { decidedChecksOf, INSPECTION_COLUMNS, type InspectionRow, type Reader } from './store'
+import { serverClock } from '../../../core/time'
 
 /**
  * The Inspections list (B-W1-45; A2 SCR-075; design quality.inspections qi-grid; Owner answer Q3 (a): goods on hold are
@@ -69,7 +71,7 @@ export async function listInspections(caller: CommandCaller, query: InspectionQu
     ...(query.overdue ? { status: 'OPEN', dueAt: { lt: new Date() } } : {}),
     ...(query.amended ? { amendments: { some: { kind: 'SIGNED' } } } : {}),
   }
-  const where: Prisma.InspectionWhereInput = { AND: [scope, filter, finalBar(context, query.f)] }
+  const where: Prisma.InspectionWhereInput = { AND: [scope, filter, finalBar(context, query.f, await caller.withClient((client) => sitesToday(client, serverClock.now())))] }
   // Decided in code, after the read. N33: read 1,000 at a time until the page is full or none is left (it stopped at the newest 1,000
   // before, so an older inspection still waiting for its release was not shown).
   const filtered = Boolean(query.onHold || query.waitingRelease || query.failedUndecided)

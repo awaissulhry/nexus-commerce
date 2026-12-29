@@ -33,7 +33,7 @@ import { BellList } from './bell/BellList'
 import { useOwnMenu } from './use-own-menu'
 import { useRecordSearch } from '../palette/use-record-search'
 import { OfficeScopeProvider, type OfficeScopeValue } from '../scope/scope-context'
-import { scopeOf } from '../scope/scope-model'
+import { plantClockOf, scopeOf } from '../scope/scope-model'
 import { lastInMenu, SHORT_MENU, shortMenuOf } from '../nav/short-menu'
 import { lastPageOf, readLastPages, writeLastPages, type LastPages } from './phone-bar'
 import { useBell } from './use-bell'
@@ -53,7 +53,7 @@ import { MoneyMask } from '../../lib/money-privacy/MoneyMask'
 import { readsLists } from '../../lib/i18n/program-lists'
 import { DoorMark } from '../../lib/door-mark/DoorMark'
 import { personToneOf } from '../../lib/people-picture/model'
-import { setPageTimeZone } from '../../lib/i18n/clock'
+import { setPageTimeZone, setPlants, setPlantTimeZone } from '../../lib/i18n/clock'
 
 // A refusal says the right it asks for by its name (lib/i18n/rights.ts), from the words of Admin › Roles.
 readsLists('admin')
@@ -135,6 +135,9 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
     () => ({ ...scopeOf({ company: session.company, sites: session.sites, everySite: session.allSites, chosen: site }), setSite }),
     [session.company, session.sites, session.allSites, site],
   )
+  // The day a window about people or goods offers is their plant's.
+  setPlantTimeZone(plantClockOf(scope))
+  setPlants(session.sites)
 
   // B-W2b-F58: while the person's roles wait for two-factor, one row in words opens Me › Authenticator (mfa-hint.ts).
   // F-SA-210: the counted rows name their count in words for a screen reader (the design system draws the badge from `counts`).

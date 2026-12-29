@@ -407,7 +407,7 @@ export function typedRefusalOf(typed: PriceTyped): RefusalWhy | null {
 }
 
 /** Somebody else changed the order or the line since it was read; every other 409 has its own reason. */
-export const changedSince = (error: unknown): boolean => isApiError(error) && error.kind === 'conflict' && (isStalePrice(error.message) || error.issues.some((issue) => issuePath(issue) === 'version'))
+export const changedSince = (error: unknown): boolean => isApiError(error) && error.kind === 'conflict' && (isStalePrice(error.english) || error.issues.some((issue) => issuePath(issue) === 'version'))
 
 /** The rule of the order that said no to this line; null: what was typed is no price. */
 const ruleOf = (error: ApiError): ApiIssue | null => error.issues.find((issue) => /^body[/.](lines|freeReason)/.test(issuePath(issue)) && !!issue.message) ?? null

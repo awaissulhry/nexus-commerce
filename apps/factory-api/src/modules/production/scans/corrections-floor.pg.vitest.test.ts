@@ -417,7 +417,7 @@ describe('C37: the team leader asks a correction for the person who took the rep
     expect(refusalOf(plain.json().error)).toBe('refusal/NOT_YOURS')
     const warned = await askAs('leadAsks', scanId)
     expect(warned.statusCode, warned.body).toBe(409)
-    expect(warned.json().error.issues).toEqual([{ path: 'override/NOT_YOURS', message: expect.stringContaining('another person decides it') }])
+    expect(warned.json().error.issues).toEqual([{ path: 'override/NOT_YOURS', message: expect.stringContaining('another person decides it'), words: { en: 'This report is not yours: you ask its correction for the person who took it; another person decides it.', it: 'Questo rapporto non è tuo: chiedi la correzione per chi l’ha fatto; decide un’altra persona.' } }])
     expect(await admin('SELECT id FROM "ScanCorrectionRequest" WHERE "scanId" = $1', [scanId])).toEqual([])
     const short = await askAs('leadAsks', scanId, { override: { reason: 'no', codes: ['NOT_YOURS'] } })
     expect(short.statusCode, short.body).toBe(400)

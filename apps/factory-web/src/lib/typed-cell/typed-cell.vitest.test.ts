@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { begunCells, OWN_SAVE_MS } from './model'
+import { describe, expect, it, vi } from 'vitest'
+import { begunCells, inTurns, OWN_SAVE_MS, TURN_MS } from './model'
 
 describe('what a cell said when a person began to type in it', () => {
   const at = (start = 0) => {
@@ -62,5 +62,52 @@ describe('what a cell said when a person began to type in it', () => {
     cells.began('d', 'other')
     wait(OWN_SAVE_MS)
     expect(cells.ended('d', 'b').changed).toBe(true)
+  })
+})
+
+describe('the saves of one record go one after the other', () => {
+  const later = () => {
+    let done!: (value: string) => void
+    let fail!: (error: Error) => void
+    const promise = new Promise<string>((yes, no) => ((done = yes), (fail = no)))
+    return { promise, done, fail }
+  }
+  const tick = () => new Promise((next) => setTimeout(next, 0))
+  it('each starts when the one before it is answered, and knows that it waited; another record waits for nobody', async () => {
+    const turns = inTurns()
+    const first = later()
+    const started: string[] = []
+    const one = turns('a', (waited) => (started.push(`a1 ${waited}`), first.promise))
+    const two = turns('a', async (waited) => (started.push(`a2 ${waited}`), 'two'))
+    void turns('b', async (waited) => (started.push(`b1 ${waited}`), 'b'))
+    await tick()
+    expect(started).toEqual(['a1 false', 'b1 false'])
+    first.done('one')
+    expect([await one, await two]).toEqual(['one', 'two'])
+    expect(started).toEqual(['a1 false', 'b1 false', 'a2 true'])
+    await tick()
+    await turns('a', async (waited) => (started.push(`a3 ${waited}`), 'three'))
+    expect(started.at(-1)).toBe('a3 false')
+  })
+  it('one that fails tells its own caller, and the next goes on', async () => {
+    const turns = inTurns()
+    const first = later()
+    const one = turns('a', () => first.promise)
+    const two = turns('a', async () => 'two')
+    first.fail(new Error('no connection'))
+    await expect(one).rejects.toThrow('no connection')
+    expect(await two).toBe('two')
+  })
+  it('one that is never answered holds the next back for a while only', async () => {
+    vi.useFakeTimers()
+    try {
+      const turns = inTurns()
+      void turns('a', () => new Promise<string>(() => undefined))
+      const next = turns('a', async (waited) => `went ${waited}`)
+      await vi.advanceTimersByTimeAsync(TURN_MS)
+      expect(await next).toBe('went true')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

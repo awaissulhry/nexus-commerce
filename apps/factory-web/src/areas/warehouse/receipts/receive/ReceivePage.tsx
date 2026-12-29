@@ -6,7 +6,7 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { buyingCan, phrase, readProblem, todayIn, writeProblem, type Loaded, type Phrase } from '../../../_shared/buying/model'
+import { buyingCan, phrase, readProblem, writeProblem, type Loaded, type Phrase } from '../../../_shared/buying/model'
 import { expectedLines, getReceipt, recordReceipt, type ExpectedLine, type Receipt, type Recorded } from '../api'
 import { receiptBody, receiptWarningsInWords, receiveDraft, type ReceiveDraft } from '../model'
 import { ReceiveView } from './view/ReceiveView'
@@ -22,7 +22,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useT } from '../../../../lib/i18n/provider'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
-import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { pageTimeZone, plantDayOf } from '../../../../lib/i18n/clock'
 
 
 /**
@@ -126,7 +126,7 @@ function ReceiveContainer() {
           if (paths.some((path) => path.includes('/hides'))) return phrase('rc.refusal.hides')
           if (paths.some((path) => path.includes('/lots'))) return phrase('rc.refusal.lots')
           if (paths.some((path) => path.includes('receivedAt'))) return phrase('rc.refusal.receivedAt')
-          if (info.kind === 'conflict' && isApiError(error) && /series/i.test(error.message)) return phrase('rc.refusal.series')
+          if (info.kind === 'conflict' && isApiError(error) && /series/i.test(error.english)) return phrase('rc.refusal.series')
           if (info.kind === 'conflict') return phrase('rc.refusal.order')
           return null
         }),
@@ -175,7 +175,7 @@ function ReceiveContainer() {
   return (
     <>
       <ReceiveView
-        model={{ prefix, can, orders, draft, posting, problem, result, timeZone: pageTimeZone(), today: todayIn(pageTimeZone()), held: held.model }}
+        model={{ prefix, can, orders, draft, posting, problem, result, timeZone: pageTimeZone(), today: plantDayOf(), held: held.model }}
         actions={{
           onPickOrder: (id) => router.push(`${prefix}/warehouse/receipts/new?order=${encodeURIComponent(id)}`),
           onChange: (next) => {

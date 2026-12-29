@@ -42,6 +42,7 @@ import { createTranslator } from '../../../lib/i18n/messages'
 import { fetchIncomingCounts } from './incoming/api'
 import { catalogueOrderHref, countText, incomingLinesOf, incomingWants, mayReadIncoming } from './incoming/model'
 import { firstUnreadHref, unreadRowsOf, withUnread, type FollowingRow } from './following/model'
+import { sums } from '../../../lib/testing/sums'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
@@ -488,7 +489,7 @@ describe('the rows in the person’s language: the API’s phrases drawn with to
     expect(sentenceText({ ...quote, sentenceFigure: 'marginPct' }, it_, 'it')).toBe("L'offerta Q-1 per Club aspetta un'approvazione: margine sotto il minimo (margine 18,3 %).")
     expect(sentenceText({ ...quote, sentenceFigure: null }, en, 'en')).toBe('Quote Q-1 for Club waits for an approval: margin under the floor.')
     const po = { words: { sentence: { key: 'PO_NOT_CONFIRMED.DAYS', params: { number: 'PO-1', supplier: 'Tannery', count: 3 } } }, figures: { currency: 'EUR', purchaseAmount: 482000 } }
-    expect(sentenceText({ ...po, sentenceFigure: 'purchaseAmount' }, en, 'en')).toBe('Purchase order PO-1 to Tannery is not confirmed 3 days after it was sent (€ 4,820).')
+    expect(sentenceText({ ...po, sentenceFigure: 'purchaseAmount' }, en, 'en')).toBe(sums('Purchase order PO-1 to Tannery is not confirmed 3 days after it was sent (€ 4,820).'))
     // The API names no figure without the grain, and sends no figures: nothing is drawn.
     expect(sentenceText({ ...po, sentenceFigure: null, figures: null }, it_, 'it')).toBe("L'ordine d'acquisto PO-1 a Tannery non è confermato 3 giorni dopo l'invio.")
   })

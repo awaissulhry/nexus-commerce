@@ -339,7 +339,7 @@ describe('F-SA-246: step 2 — the lines, what to change (required), up to ten f
 
   it('closed uploads say so in the API’s own sentence; a refusal at refusal/<CODE> in its words; else ours', () => {
     const words = { network: 'the connection dropped', store: 'the file store did not take it', refused: 'it was refused as it is' }
-    const closed = 'Uploads from outside are closed for now: the virus scanner is not running here yet. Please send the file to your contact by e-mail.'
+    const closed = 'Photos and files cannot be added here yet. Please send them to your contact at the factory.'
     expect(uploadFailureOf(new ApiError('unavailable', 503, 'not_ready', closed), words)).toBe(closed)
     expect(uploadFailureOf(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/TOO_MANY_FILES', message: 'This already holds 50 of your files.' }]), words)).toBe('This already holds 50 of your files.')
     expect(uploadFailureOf(new ApiError('unavailable', 0, 'network', 'The factory API could not be reached.'), words)).toBe(words.network)

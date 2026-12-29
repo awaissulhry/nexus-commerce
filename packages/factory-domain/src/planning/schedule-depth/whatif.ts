@@ -1,6 +1,7 @@
+import { parseInstant } from '../../core/time'
 import { Dec, type Decimal } from '../../tax/decimal'
 import type { LaneRef } from '../schedule/slots'
-import { laneKey } from '../schedule/slots'
+import { laneKey, SCHEDULE_LANE_KINDS } from '../schedule/slots'
 
 /**
  * What-if on the planning board (B-W2b-312; design planning.board sec:whatif "Try moves privately and see what they change
@@ -45,6 +46,29 @@ export interface WhatIfMove {
   readonly from: WhatIfPlace | null
   /** MOVE, PLACE: where it goes. */
   readonly to: WhatIfPlace | null
+}
+
+type Stored = Readonly<Record<string, unknown>>
+const isStored = (value: unknown): value is Stored => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isPlace = (value: unknown): value is WhatIfPlace =>
+  isStored(value) && isStored(value.lane) && typeof value.lane.id === 'string' && (SCHEDULE_LANE_KINDS as readonly unknown[]).includes(value.lane.kind) && parseInstant(value.startAt) !== null && parseInstant(value.endAt) !== null
+
+/** A stored entry the board can draw and apply: its bar (or, a placement, its operation) and every place it names. */
+function isMove(value: unknown): value is WhatIfMove {
+  if (!isStored(value) || typeof value.workOrderId !== 'string' || !(value.operationId === null || typeof value.operationId === 'string')) return false
+  if (value.kind === 'PLACE') return typeof value.operationId === 'string' && value.from === null && isPlace(value.to)
+  if (typeof value.slotId !== 'string' || typeof value.slotVersion !== 'number' || !isPlace(value.from)) return false
+  return value.kind === 'REMOVE' ? value.to === null : value.kind === 'MOVE' && isPlace(value.to)
+}
+
+/**
+ * The moves of a scenario as it keeps them. One kept in an older form (a place without its lane) cannot be drawn: it is left out and counted,
+ * so the planner is told to try it again and the rest still opens.
+ */
+export function storedMoves(json: unknown): { readonly moves: WhatIfMove[]; readonly unread: number } {
+  const entries: readonly unknown[] = Array.isArray(json) ? json : []
+  const moves = entries.filter(isMove)
+  return { moves, unread: entries.length - moves.length }
 }
 
 /** The key of a move: its bar, or (a placement) its operation. */

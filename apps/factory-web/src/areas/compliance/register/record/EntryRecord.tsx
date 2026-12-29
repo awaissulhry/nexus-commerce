@@ -8,7 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { liveMatches, useLive } from '../../../quality/_shared/hooks'
 import { problemKey, qualityCan, refusalLines, type Notice } from '../../../quality/_shared/model'
 import { closeEntry, completeAction, getEntry, informDistributors, listReporters, listReversedReleases, notifyAuthority, updateEntry, type EntryDetail, type PartyOption, type ReversedRelease } from '../api'
-import { dayInstant, romeToday, tabOf, type EntryAction } from '../model'
+import { dayInstant, todayHere, tabOf, type EntryAction } from '../model'
 import { RegisterMessages } from '../view/parts'
 import { EntryRecordState, EntryRecordView, type EntryDepth } from './view/EntryRecordView'
 // ---- B-TH-267: the docked thread on the register entry (RecordFrame; Activity's tools in its "⋯") ----
@@ -135,7 +135,7 @@ function EntryContainer({ entryId }: { entryId: string }) {
     }
   }
 
-  const today = romeToday()
+  const today = todayHere()
   const instant = (day: string) => dayInstant(day, today)
 
   // B-TH-267: while it is read, or when it cannot be: inside the frame (the band stays, no thread).

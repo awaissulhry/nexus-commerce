@@ -14,7 +14,6 @@ Xavia operates ~3,200 SKUs primarily on Amazon IT, with auxiliary FBM/FBA exposu
 | `UpcomingEventsBanner` | `/api/fulfillment/replenishment/upcoming-events` | R.13 — saldi / Black Friday prep |
 | `ForecastHealthCard` | `/api/fulfillment/replenishment/forecast-health` | R.1 — MAPE buckets |
 | `StockoutImpactCard` | `/api/fulfillment/replenishment/stockouts/summary` | R.12 — lost-margin ledger |
-| `ForecastModelsCard` | `/api/fulfillment/replenishment/forecast-models/active` | R.16 — model A/B status |
 | `ContainerFillCard` | embedded in main list response | R.19 — per-supplier fill % + top-up |
 | `CashFlowCard` | `/api/fulfillment/replenishment/cash-flow/projection` | R.20 — 13-week outflow vs inflow |
 | `FbaRestockHealthCard` | `/api/fulfillment/replenishment/fba-restock/status` | R.8 — Amazon Restock ingestion |
@@ -119,13 +118,6 @@ GET    /api/fulfillment/replenishment/stockouts/events
 POST   /api/fulfillment/replenishment/stockouts/sweep
 GET    /api/fulfillment/replenishment/stockouts/status
 
-# R.16
-GET    /api/fulfillment/replenishment/forecast-models/active
-POST   /api/fulfillment/replenishment/forecast-models/rollout
-POST   /api/fulfillment/replenishment/forecast-models/pin
-POST   /api/fulfillment/replenishment/forecast-models/promote
-POST   /api/fulfillment/replenishment/forecast-models/seed-champions
-
 # R.17
 GET    /api/fulfillment/replenishment/substitutions/:productId
 POST   /api/fulfillment/replenishment/substitutions
@@ -174,7 +166,6 @@ cd apps/api && npx tsx src/services/<name>.service.test.ts
 | Service | Tests |
 |---|---|
 | `replenishment-math.service.test.ts` | EOQ, MOQ, case-pack, safety-stock with σ_LT |
-| `forecast-routing.service.test.ts` | hash distribution, cohort assignment |
 | `substitution.service.test.ts` | demand crediting, multi-primary sums, clamping |
 | `container-pack.service.test.ts` | volumetric weight, FCL allocation, top-up gating |
 | `cash-flow.service.test.ts` | term parsing, week math, FX-normalized buckets |
@@ -185,6 +176,5 @@ cd apps/api && npx tsx src/services/<name>.service.test.ts
 
 - **TECH_DEBT #50** — FBA inbound v0 still uses deprecated `putTransportDetails`; v2024-03-20 rewrite pending.
 - **TECH_DEBT #51** — no transactional email infra; auto-PO + approval workflow notifications are stubbed.
-- **R.16 cohort persistence** — challenger assignments live in `ForecastModelAssignment` but the forecast worker still hardcodes `HOLT_WINTERS_V1`; alternate-model registration is the next step before A/B is meaningful.
 - **R.20 inflow proxy** — uses trailing-30d revenue × 7. Future: tie to per-marketplace forecasts so cash-flow and forecast share the same demand model.
 - **R.8 SP-API end-to-end** — service is wired but ingestion against live Amazon needs the AMAZON_LWA_* env vars in production. Without them the cron logs FATAL and the page card shows "stale" tiles per marketplace.

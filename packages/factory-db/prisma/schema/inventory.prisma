@@ -240,6 +240,8 @@ model GoodsReceipt {
   // W2a claims.prisma: what was wrong with the delivery, and the claims about its goods.
   discrepancies  ReceiptDiscrepancy[]
   supplierClaims SupplierClaim[]
+  /// The note at the door these goods were taken in from.
+  doorNotes      DoorNote[]
 
   @@unique([tenantId, companyId, number])
   // The target of the lines' reference: on the receipt's own site.

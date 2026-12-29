@@ -1,7 +1,8 @@
 /**
  * MCP full control 07 O15 — writing to an Amazon or eBay buyer through the marketplace's own messaging (decision OD2 =
  * A: those buyers are never e-mailed directly). Both calls go through the channel gateway (hard rule 4) on the order's
- * own seller account; each has its own switch, and while it is off nothing is sent (a dry run, said in the preview).
+ * own seller account; each has its own switch, and while it is off nothing is sent (a dry run, said in the preview). The switch is
+ * "Answers from Nexus go out" on Messages › Settings (messages/message-ways.ts); where nobody pressed it, the line below counts as before.
  *
  *   - Amazon: SP-API Messaging. Amazon allows only its own message kinds per order; Nexus maps its templates to one
  *     (address-check → confirmDeliveryDetails; delay-apology → unexpectedProblem, which Amazon offers only in America and
@@ -21,6 +22,7 @@ import { tryResolveConnection } from '../connection-resolver.service.js'
 import { amazonSellerFetch } from '../gateway/amazon-sdk.js'
 import { ebayTradingSend } from '../gateway/ebay.js'
 import { GatewayNoAnswer } from '../gateway/gateway.js'
+import { claudeMayWrite } from '../messages/message-ways.js'
 
 export type MarketplaceSendOutcome = { outcome: 'SENT' | 'DRY_RUN' | 'FAILED' | 'UNKNOWN'; providerRef: string | null; error: string | null }
 
@@ -44,16 +46,16 @@ export function amazonKindFor(template: string | undefined, market: string | nul
   return { refusal: `Amazon allows only its own message kinds, so name a template (${Object.keys(AMAZON_MESSAGE_KINDS).join(', ')}); a message of your own is added below it.` }
 }
 
-export function amazonMessagingMode(): string {
-  return process.env.NEXUS_ENABLE_AMAZON_MESSAGING === 'true'
+export async function amazonMessagingMode(): Promise<string> {
+  return await claudeMayWrite('AMAZON')
     ? 'live: Amazon delivers it through Buyer-Seller Messaging'
-    : 'dry run: Amazon is not called (NEXUS_ENABLE_AMAZON_MESSAGING off)'
+    : 'dry run: Amazon is not called (answers from Nexus are off for Amazon: Messages › Settings)'
 }
 
-export function ebayMessagingMode(): string {
-  return process.env.NEXUS_ENABLE_EBAY_MESSAGING === 'true'
+export async function ebayMessagingMode(): Promise<string> {
+  return await claudeMayWrite('EBAY')
     ? 'live: eBay delivers it to the buyer\'s eBay Messages'
-    : 'dry run: eBay is not called (NEXUS_ENABLE_EBAY_MESSAGING off)'
+    : 'dry run: eBay is not called (answers from Nexus are off for eBay: Messages › Settings)'
 }
 
 const dryRun = (): MarketplaceSendOutcome => ({ outcome: 'DRY_RUN', providerRef: null, error: null })
@@ -70,7 +72,7 @@ const thrown = (error: unknown, called: boolean): MarketplaceSendOutcome => {
  * message (Amazon adds its own frame).
  */
 export async function sendAmazonMessage(input: { orderId: string; amazonOrderId: string; marketplaceId: string; kind: string; text: string }): Promise<MarketplaceSendOutcome> {
-  if (process.env.NEXUS_ENABLE_AMAZON_MESSAGING !== 'true') return dryRun()
+  if (!(await claudeMayWrite('AMAZON'))) return dryRun()
   let called = false
   try {
     const account = await tryResolveConnection({ orderId: input.orderId })
@@ -99,7 +101,7 @@ export async function sendAmazonMessage(input: { orderId: string; amazonOrderId:
 
 /** The language the buyer reads, as Amazon knows it ("it" of "it-IT"); null when Amazon does not say. Reads only. */
 export async function amazonBuyerLanguage(input: { orderId: string; amazonOrderId: string; marketplaceId: string }): Promise<string | null> {
-  if (process.env.NEXUS_ENABLE_AMAZON_MESSAGING !== 'true') return null
+  if (!(await claudeMayWrite('AMAZON'))) return null
   try {
     const account = await tryResolveConnection({ orderId: input.orderId })
     if (!account) return null
@@ -117,7 +119,7 @@ const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 /** One eBay member message to the buyer of the order's item (eBay Messages). */
 export async function sendEbayMemberMessage(input: { orderId: string; itemId: string; buyerUserId: string; subject: string; body: string; siteId: string }): Promise<MarketplaceSendOutcome> {
-  if (process.env.NEXUS_ENABLE_EBAY_MESSAGING !== 'true') return dryRun()
+  if (!(await claudeMayWrite('EBAY'))) return dryRun()
   let called = false
   try {
     const account = await tryResolveConnection({ orderId: input.orderId })

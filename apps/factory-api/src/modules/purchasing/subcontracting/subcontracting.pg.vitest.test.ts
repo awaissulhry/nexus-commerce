@@ -265,7 +265,7 @@ describe('a subcontract order from an outside operation (SCM-138)', () => {
     expect(order.actions.issue).toBeNull()
     const noFee = await refused('buyer', 'POST', url(order.id, '/issue'), { version: order.version }, 409)
     expect(noFee.message).toContain('Line 10 (')
-    expect(noFee.issues).toEqual([{ path: 'override/SUBCONTRACT_NO_FEE', message: noFee.message }])
+    expect(noFee.issues).toEqual([{ path: 'override/SUBCONTRACT_NO_FEE', message: noFee.message, words: { en: 'Line 10 (SEED-SEW-ASM) has no fee per piece: the fee follows (the workshop’s invoice is booked as its fee).', it: 'Riga 10 (SEED-SEW-ASM) non ha un prezzo per capo: arriva dopo (la fattura del laboratorio si registra come suo prezzo).' } }])
     order = (await ok('buyer', 'PATCH', url(order.id, `/operations/${order.operations[0].id}`), { version: order.version, pricePerPiece: '5.25' })).order
     const dueBack = order.expectedBackDate
     order = (await ok('buyer', 'PATCH', url(order.id), { version: order.version, expectedBackDate: null })).order

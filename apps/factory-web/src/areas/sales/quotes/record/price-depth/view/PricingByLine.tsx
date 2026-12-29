@@ -12,10 +12,11 @@ import type { ListKey } from '../../../../../../list-frame/model'
 import type { QuoteDetail, QuoteLine } from '../../../api'
 import { money, percent, unitPrice, type Grains } from '../../../model'
 import type { PriceReason, PricingLine, QuoteListPrices, QuotePricing } from '../api'
-import { breakOf, lineFlag, lineHeld, manualOf, optionsOf, pricingRows, reasonLabel, startOf, type Tone, type Words } from '../model'
+import { breakOf, lineFlag, lineHeld, manualOf, optionsOf, pricingRows, reasonLabel, startOf, typedNetOf, type Tone, type Words } from '../model'
 import { PriceDepthMessages, usePriceWords } from '../words'
 import { ManualChange, type ManualModel } from './ManualChange'
 import { signedPrice } from './signed'
+import { notTaken } from '../../../../../../lib/typed-cell/not-taken'
 import '../price-depth.css'
 // B-W2b-380 (XF6:02)
 import { CostChangedMark } from '../../../../_shared/cost-changed/view/CostChangedMark'
@@ -124,11 +125,12 @@ function Pricing({ model, actions }: { model: PricingByLineModel; actions?: Pric
           </span>
         )
       }
-      if (start?.kind === 'MANUAL') {
+      const typed = start?.kind === 'MANUAL' ? start : typedNetOf(data.pricing.steps)
+      if (typed) {
         return (
           <span className="fw-qpd-cell end">
             <span>{t('col.typedStart')}</span>
-            {start.reasonCode ? <span className="fw-qpd-sub">{reasonLabel(reasons, start.reasonCode, lang)}</span> : null}
+            {typed.reasonCode ? <span className="fw-qpd-sub">{reasonLabel(reasons, typed.reasonCode, lang)}</span> : null}
           </span>
         )
       }
@@ -144,7 +146,7 @@ function Pricing({ model, actions }: { model: PricingByLineModel; actions?: Pric
       return (
         <span className="fw-qpd-net">
           <Input
-            key={`n-${data.pricing.lineId}-${now}-${live.current.resetKey}`}
+            key={`n-${data.pricing.lineId}-${now}-${live.current.resetKey}${notTaken(mark)}`}
             size="sm"
             fieldClassName="fw-qpd-net-input"
             inputMode="decimal"
@@ -160,7 +162,8 @@ function Pricing({ model, actions }: { model: PricingByLineModel; actions?: Pric
             }}
             onBlur={(event) => {
               const next = event.target.value.trim()
-              if (next !== now && next !== '') live.current.actions?.onNet?.(data.pricing.lineId, next)
+              if (next === '') event.target.value = now
+              else if (next !== now) live.current.actions?.onNet?.(data.pricing.lineId, next)
             }}
           />
           {mark && (

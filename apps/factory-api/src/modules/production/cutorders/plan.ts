@@ -5,7 +5,7 @@ import { isLengthUom } from '@nexus/factory-domain/inventory/rolls/rolls'
 import { PRODUCTION_CUT_OVERRIDE, PRODUCTION_CUTTING_VIEW } from '@nexus/factory-domain/production/cutting/permissions'
 import { PRODUCTION_CUTORDERS_MANAGE } from '@nexus/factory-domain/production/cutorders/permissions'
 import {
-  cellFullRefusal,
+  cellFullRefusal, type CutOrderRefusal,
   cellLeft,
   fabricGarments,
   planProblems,
@@ -22,7 +22,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf, type OfficeContext } from '../../../core/context'
 // owr-ov-c6b (BLOCKS C58; the override kit)
 import { can } from '@nexus/factory-domain/core/permissions'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { inBoth, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { invalid, may, notFound, officeOf, partiesOf, refuse } from './access'
@@ -100,7 +100,7 @@ async function checkedLines(tools: CommandTools, context: OfficeContext, materia
   const { tx } = tools
   // owr-ov-c6b (BLOCKS C58): the cells asked beyond what they have left — "Cut extra" (spares, samples) with production.cut.override and a
   // reason; the cut-order line guard reads the same code (CELL_FULL). Anyone else: `check/CELL_FULL`.
-  const full: string[] = []
+  const full: CutOrderRefusal[] = []
   const cellIds = body.lines.map((line) => line.workOrderSizeId)
   await lockCells(tx, context.tenantId, cellIds)
   const cells = new Map((await readCells(tx, cellIds, material)).map((cell) => [cell.id, cell]))
@@ -120,7 +120,7 @@ async function checkedLines(tools: CommandTools, context: OfficeContext, materia
     }
     const quantity = body.plies !== undefined && line.ratio !== undefined ? fabricGarments(line.ratio, body.plies) : (line.quantity ?? 0)
     const others = elsewhere.get(cell.id) ?? 0
-    if (quantity > cellLeft(cell.quantity, others)) full.push(cellFullRefusal({ workOrderNumber: cell.workOrder.number, size: cell.size, colourway: cell.colourway.code, quantity: cell.quantity, elsewhere: others }, quantity).message)
+    if (quantity > cellLeft(cell.quantity, others)) full.push(cellFullRefusal({ workOrderNumber: cell.workOrder.number, size: cell.size, colourway: cell.colourway.code, quantity: cell.quantity, elsewhere: others }, quantity))
     return {
       seq: (index + 1) * 10,
       workOrderId: cell.workOrderId,
@@ -133,7 +133,7 @@ async function checkedLines(tools: CommandTools, context: OfficeContext, materia
   if (problems.length > 0) invalid(problems, 'Some cells are not found.')
   if (full.length > 0) {
     const mayPass = can(actorOf(context), PRODUCTION_CUT_OVERRIDE, { companyId: material.companyId, siteId: material.siteId })
-    await passChecks(tools, [{ code: 'CELL_FULL', words: full.join(' '), overridable: mayPass }], body.override)
+    await passChecks(tools, [{ code: 'CELL_FULL', ...inBoth(full.map((one) => one.message).join(' '), full.map((one) => one.it ?? one.message).join(' ')), overridable: mayPass }], body.override)
   }
   return rows.filter((row): row is NonNullable<typeof row> => row !== null)
 }

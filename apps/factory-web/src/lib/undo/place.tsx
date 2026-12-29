@@ -3,17 +3,22 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
 import { ToastProvider, useToast } from '@nexus/ui/components'
 import { pageLanguage } from '../api/shape-sentence'
+import { onSamePress } from '../api/same-press'
 import { onFileRefused } from '../file-refused/refused'
 import { useSaidAbove } from '../into-sight/said-above'
+import { formatTime } from '../i18n/format'
+import { useLocale } from '../i18n/provider'
 import { keepClear } from './foot'
 import { watchReach } from './reach'
+import { useUndoWords } from './words'
 
 /**
  * Where the short messages at the foot of the page stand: ONE place for each shell. Two places draw at the same spot, one over the other, and
  * a message with a button under another cannot be pressed.
  *
  *   ToastPlace   in a shell, inside its own ToastProvider: says that a place stands above, and how a record is opened from here. It keeps the
- *                messages clear of the bars, the open chat and a window's buttons (./foot.ts), and says when a file that was sent cannot be opened
+ *                messages clear of the bars, the open chat and a window's buttons (./foot.ts), and says when a file that was sent cannot be opened, and
+ *                when a press counted as the one before it, whose answer was lost (lib/api/same-press.ts)
  *   OwnToasts    around a page or part that is also drawn with no shell (the design pages, a test): mounts a place only when none stands above
  */
 export interface ToastPlaceValue {
@@ -33,6 +38,9 @@ export function ToastPlace({ hrefOf, children }: { readonly hrefOf: ToastPlaceVa
   useEffect(() => watchReach(), [])
   const { toast } = useToast()
   useEffect(() => onFileRefused((words) => toast(words[pageLanguage()], 'danger', { duration: READ_MS })), [toast])
+  const locale = useLocale()
+  const t = useUndoWords()
+  useEffect(() => onSamePress((since) => toast(t('samePress', { time: formatTime(since, { locale }) }), 'info', { duration: READ_MS })), [toast, t, locale])
   return <Place.Provider value={value}>{children}</Place.Provider>
 }
 

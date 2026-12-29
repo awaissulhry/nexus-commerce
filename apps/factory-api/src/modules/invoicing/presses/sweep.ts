@@ -1,13 +1,19 @@
 import type { FactoryDatabase } from '@nexus/factory-db'
+import { legalProblems } from '@nexus/factory-domain/documents/legal'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { DEPOSIT_INVOICE_WAIT_MINUTES, ownInvoicesDue } from '@nexus/factory-domain/invoicing/deposit'
+import { askedAgain, turnOf } from '@nexus/factory-domain/invoicing/deposit-waits'
 import { callerFor, type CommandCaller } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import { serverClock } from '../../../core/time'
+import { groupToday } from '../../../core/today'
+import { companyLegalIn } from '../../../platform/documents/documents'
 import { processFiles } from '../../../platform/files/service'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
 import { depositInvoiceAfterPayment } from '../../payments/deposit-invoice'
 import { depositPlacesOf } from '../../payments/deposit-waiting'
+import { depositsThatWait } from '../../payments/deposit-waits'
+import { makeInvoiceFiles } from '../invoice-files'
 import { processSdi } from '../sdi/runtime'
 import { giveUp, goPress, letGo, type PressRuntime } from './go'
 
@@ -19,6 +25,9 @@ import { giveUp, goPress, letGo, type PressRuntime } from './go'
  *                 half a day is let go with "the mail did not go", where a person finds it.
  *   a deposit     paid more than fifteen minutes ago whose own invoice nobody made (and nobody refused): it is made now, by the one rule; or
  *                   its money goes onto the invoice of the goods, when they were invoiced without it.
+ *   a refusal     a deposit whose invoice was refused (no tax details, no number series, a closed month) is asked again every minute, however
+ *                 old it is: when what was missing is there, it is made, once, with nobody's press. Stopped by the same thing it writes nothing. Not one
+ *                 whose VAT needs a person's word, and not one that a closed month stopped: those are a person's.
  */
 const LATE_MS = 60_000
 const HOPELESS_MS = 30 * 60_000
@@ -72,7 +81,7 @@ async function sweepDeposits(runtime: PressRuntime, caller: CommandCaller, optio
     for (const money of due) {
       const allocation = placed.find((row) => row.paymentId === money.paymentId && row.depositRequestId === depositRequestId)
       if (!allocation || now - money.writtenAt.getTime() < DEPOSIT_LATE_MS) continue
-      // Refused once with why: the office does it, the sweep does not ask again every minute.
+      // Refused once with why: `askAgain` below has it.
       const held = await caller.withClient((db) => db.auditLog.findFirst({ where: { recordType: 'DepositRequest', recordId: depositRequestId, ...(money.own ? { action: { endsWith: 'DepositInvoiceHeld' }, after: { path: ['paymentId'], equals: money.paymentId } } : { action: 'payments.depositOntoInvoiceHeld' }) }, select: { id: true } }))
       if (held) continue
       try {
@@ -81,6 +90,52 @@ async function sweepDeposits(runtime: PressRuntime, caller: CommandCaller, optio
       } catch (error) {
         options.log.error({ err: error, depositRequestId }, 'the invoice of a paid deposit that was late could not be made')
       }
+    }
+  }
+  return made
+}
+
+/** The refused ones, asked again. The money's lock and what is owed under it keep it at one invoice, whoever is faster. */
+async function askAgain(runtime: PressRuntime, caller: CommandCaller, options: SweepOptions): Promise<number> {
+  const now = runtime.clock.now()
+  const waits = await caller.withClient(async (db) => (await depositsThatWait(db, {}, await groupToday(db, now), now)).filter((row) => row.refused && !row.vatFirst && askedAgain(row.problems)))
+  let made = 0
+  for (const { depositRequestId } of turnOf(waits, Math.floor(now.getTime() / 60_000), MOST)) {
+    const { due, placed } = await caller.withClient(async (db) => ({ due: ownInvoicesDue(await depositPlacesOf(db, depositRequestId)), placed: await db.paymentAllocation.findMany({ where: { depositRequestId, amount: { gt: 0 } }, select: { id: true, paymentId: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }) }))
+    for (const money of due) {
+      const allocation = placed.find((row) => row.paymentId === money.paymentId)
+      // The ten minutes of a payment that came since are its own.
+      if (!allocation || now.getTime() - money.writtenAt.getTime() < DEPOSIT_LATE_MS) continue
+      try {
+        if ((await depositInvoiceAfterPayment(caller, { paymentId: money.paymentId, depositRequestId, paidOn: money.paidOn, through: { kind: 'ALLOCATION', allocationId: allocation.id, placedBy: 'invoicing.moneySweep' } }, newId())) === 'issued') made++
+      } catch (error) {
+        options.log.error({ err: error, depositRequestId }, 'the invoice of a paid deposit that was refused could not be asked again')
+      }
+    }
+  }
+  return made
+}
+
+/**
+ * Issued invoices whose paper or file is not made: the company lacked something its paper must print, or the file store did not answer for as long
+ * as the job tried. Asked again every five minutes, once nothing is missing at the company any more.
+ */
+async function sweepPapers(runtime: PressRuntime, caller: CommandCaller, options: SweepOptions): Promise<number> {
+  const now = runtime.clock.now()
+  if (Math.floor(now.getTime() / 60_000) % 5 !== 0) return 0
+  const rows = await caller.withClient(async (db) => {
+    const pending = await db.invoice.findMany({ where: { status: { not: 'DRAFT' }, issuedAt: { lt: new Date(now.getTime() - DEPOSIT_LATE_MS) }, OR: [{ pdfFileId: null }, { xmlFileId: null, seller: { path: ['taxRegime'], string_starts_with: 'RF' } }] }, select: { id: true, companyId: true }, orderBy: [{ issuedAt: 'asc' }, { id: 'asc' }], take: MOST })
+    const whole = new Map<string, boolean>()
+    for (const { companyId } of pending) if (!whole.has(companyId)) whole.set(companyId, legalProblems((await companyLegalIn(db as never, companyId))!).length === 0)
+    return pending.filter((row) => whole.get(row.companyId))
+  })
+  let made = 0
+  for (const { id } of rows) {
+    try {
+      await makeInvoiceFiles(runtime.files, caller, id, newId())
+      made++
+    } catch (error) {
+      options.log.error({ err: error, invoiceId: id }, 'the paper of an issued invoice could not be made')
     }
   }
   return made
@@ -97,6 +152,8 @@ export async function runMoneySweep(options: SweepOptions): Promise<{ readonly p
     sum.presses += presses.gone
     sum.failed += presses.failed
     sum.deposits += await sweepDeposits(runtime, caller, options)
+    sum.deposits += await askAgain(runtime, caller, options)
+    await sweepPapers(runtime, caller, options)
   }
   if (sum.presses + sum.failed + sum.deposits > 0) options.log.info(sum, 'money acts that were late are done')
   return sum

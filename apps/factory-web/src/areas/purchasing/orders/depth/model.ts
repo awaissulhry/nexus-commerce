@@ -6,6 +6,7 @@ import { phrase, type Loaded, type Part, type Phrase } from '../../../_shared/bu
 import type { PoLine, PoStatus, PurchaseOrder, SendCheck } from '../api'
 import type { Blocked, ChasePreview, Compliance, DateSource, Delivery, DepthLine, KindLine, LineKinds, OrderApproval, OrderDemand, OrderDepth, Requirement, SupplierClosures, WorklistRow } from './api'
 import { MAX_CHASE_MESSAGE, OVERRIDE_REASON } from './api'
+import { quantityInField, readQuantity, twoWaysPhrase } from '../../../../lib/typed-quantity'
 
 /**
  * B-W2b-333 — purchase orders in depth on screen, the rules without a screen (pure, held by depth.vitest.test.ts): who may
@@ -57,8 +58,10 @@ export interface DeliveryDraft {
   note: string
 }
 
-/** A typed quantity as the API reads it: a comma is a decimal point. */
-export const typedDecimal = (text: string): string => text.trim().replace(',', '.')
+/** A typed exchange rate as the API reads it: its one mark is always the decimal one. */
+export const typedRate = (text: string): string => text.trim().replace(',', '.')
+/** A typed quantity or measure as the API reads it; '': none, or one that could be two. */
+const typedNumber = (text: string): string => readQuantity(text) ?? ''
 const plain = (text: string): string => {
   const value = parseDecimal(text)
   return value ? value.toString() : text
@@ -76,7 +79,7 @@ export function dayPlus(day: string, days: number): string {
  * two, the first on its need date, the second a week later (the buyer changes both).
  */
 export function scheduleDraftOf(line: Pick<DepthLine, 'quantity' | 'needDate' | 'deliveries'>): DeliveryDraft[] {
-  if (line.deliveries.length > 0) return line.deliveries.map((delivery) => ({ quantity: plain(delivery.quantity), needDate: delivery.needDate, note: delivery.note ?? '' }))
+  if (line.deliveries.length > 0) return line.deliveries.map((delivery) => ({ quantity: quantityInField(delivery.quantity, 'en'), needDate: delivery.needDate, note: delivery.note ?? '' }))
   return splitEvenly(line.quantity, 2, line.needDate, 7)
 }
 
@@ -85,12 +88,12 @@ export function scheduleDraftOf(line: Pick<DepthLine, 'quantity' | 'needDate' | 
  * places, the last one takes the rest (so they add up to the line exactly).
  */
 export function splitEvenly(quantity: string, count: number, firstDay: string, everyDays: number): DeliveryDraft[] {
-  const total = parseDecimal(typedDecimal(quantity))
+  const total = parseDecimal(quantity)
   const n = Math.max(2, Math.min(MAX_DELIVERIES, Math.floor(count)))
   if (!total || !total.greaterThan(0)) return Array.from({ length: n }, (_, index) => ({ quantity: '', needDate: dayPlus(firstDay, index * everyDays), note: '' }))
   const share = total.dividedBy(n).toDecimalPlaces(4, Dec.ROUND_DOWN)
   return Array.from({ length: n }, (_, index) => ({
-    quantity: (index === n - 1 ? total.minus(share.times(n - 1)) : share).toString(),
+    quantity: quantityInField((index === n - 1 ? total.minus(share.times(n - 1)) : share).toString(), 'en'),
     needDate: dayPlus(firstDay, index * everyDays),
     note: '',
   }))
@@ -100,7 +103,7 @@ export function splitEvenly(quantity: string, count: number, firstDay: string, e
 export function scheduleTotal(rows: readonly DeliveryDraft[]): string | null {
   let total = new Dec(0)
   for (const row of rows) {
-    const value = parseDecimal(typedDecimal(row.quantity))
+    const value = parseDecimal(typedNumber(row.quantity))
     if (!value) return null
     total = total.plus(value)
   }
@@ -113,8 +116,8 @@ export function scheduleHeld(line: Pick<DepthLine, 'quantity'>, rows: readonly D
   if (rows.length > MAX_DELIVERIES) return phrase('schedule.held.many', { count: MAX_DELIVERIES })
   const days = new Set<string>()
   for (const [index, row] of rows.entries()) {
-    const value = parseDecimal(typedDecimal(row.quantity))
-    if (!value || !value.greaterThan(0) || value.decimalPlaces() > 4) return phrase('schedule.held.quantity', { n: index + 1 })
+    const value = parseDecimal(typedNumber(row.quantity))
+    if (!value || !value.greaterThan(0) || value.decimalPlaces() > 4) return twoWaysPhrase(row.quantity) ?? phrase('schedule.held.quantity', { n: index + 1 })
     if (!/^\d{4}-\d{2}-\d{2}$/.test(row.needDate)) return phrase('schedule.held.day', { n: index + 1 })
     if (row.needDate < today) return phrase('schedule.held.past', { n: index + 1 })
     if (days.has(row.needDate)) return phrase('schedule.held.sameDay', { n: index + 1 })
@@ -127,7 +130,7 @@ export function scheduleHeld(line: Pick<DepthLine, 'quantity'>, rows: readonly D
 }
 
 /** The schedule as the API takes it (by day). */
-export const scheduleBody = (rows: readonly DeliveryDraft[]) => [...rows].sort((a, b) => (a.needDate < b.needDate ? -1 : a.needDate > b.needDate ? 1 : 0)).map((row) => ({ quantity: typedDecimal(row.quantity), needDate: row.needDate, ...(row.note.trim() ? { note: row.note.trim() } : {}) }))
+export const scheduleBody = (rows: readonly DeliveryDraft[]) => [...rows].sort((a, b) => (a.needDate < b.needDate ? -1 : a.needDate > b.needDate ? 1 : 0)).map((row) => ({ quantity: typedNumber(row.quantity), needDate: row.needDate, ...(row.note.trim() ? { note: row.note.trim() } : {}) }))
 
 /** Why a line's schedule cannot change now: a draft only, purchasing.manage, a live line. */
 export function scheduleEditHeld(status: PoStatus, line: Pick<DepthLine, 'ended'>, can: Pick<DepthCan, 'manage'>): Phrase | null {
@@ -254,7 +257,7 @@ export function rateEditHeld(order: Pick<PurchaseOrder, 'status'>, depth: Pick<O
 }
 
 /** Why the typed rate is not one (a plain decimal above 0, eight places at most). */
-export const rateDraftHeld = (rate: string): Phrase | null => (rate.trim() === '' ? phrase('rate.held.empty') : rateProblem(typedDecimal(rate)) ? phrase('rate.held.bad') : null)
+export const rateDraftHeld = (rate: string): Phrase | null => (rate.trim() === '' ? phrase('rate.held.empty') : rateProblem(typedRate(rate)) ? phrase('rate.held.bad') : null)
 
 // ---- lines by kind (SCM-076, SCM-077, SCM-186) ------------------------------------------------------------------------------
 
@@ -320,7 +323,7 @@ export function kindEditHeld(kinds: Pick<LineKinds, 'mayChange' | 'status'>, lin
 }
 
 const positive = (text: string, places: number, max: number) => {
-  const value = parseDecimal(typedDecimal(text))
+  const value = parseDecimal(typedNumber(text))
   return !!value && value.greaterThan(0) && value.decimalPlaces() <= places && value.lessThanOrEqualTo(max)
 }
 
@@ -338,7 +341,7 @@ export function kindDraftHeld(line: KindLine, draft: KindDraft): Phrase | null {
 export function kindBody(line: KindLine, draft: KindDraft, version: number) {
   const fields = kindFields(line)
   const before = kindDraftOf(line)
-  const rolls = draft.byRolls ? { count: Number(draft.count), lengthM: draft.lengthM.trim() ? typedDecimal(draft.lengthM) : null, widthCm: draft.widthCm.trim() ? typedDecimal(draft.widthCm) : null } : null
+  const rolls = draft.byRolls ? { count: Number(draft.count), lengthM: draft.lengthM.trim() ? typedNumber(draft.lengthM) : null, widthCm: draft.widthCm.trim() ? typedNumber(draft.widthCm) : null } : null
   const rollsChanged = draft.byRolls !== before.byRolls || (draft.byRolls && (draft.count !== before.count || draft.lengthM !== before.lengthM || draft.widthCm !== before.widthCm))
   return {
     version,

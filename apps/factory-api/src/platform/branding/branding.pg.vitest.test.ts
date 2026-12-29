@@ -388,6 +388,25 @@ describe('B-W2b-164: the portal sign-in page reads whose portal it is before any
     expect(only.json().head).toMatchObject({ tenant: 'brand-b', company: { id: tenantB.companies[0]!.id, code: 'C1' } })
   })
 
+
+  it('with neither (the bare address on a new device): the only company of a server that has one; with more nobody is named', async () => {
+    // Two tenants, more companies: it must be said which.
+    const none = await head('')
+    expect(none.statusCode, none.body).toBe(400)
+    expect(none.body).not.toContain('Esempio Moto')
+    const all = await h.db.admin.query<{ id: string; status: string; tenant: string }>('SELECT c.id, c.status::text AS status, t.id AS tenant FROM "Company" c JOIN "Tenant" t ON t.id = c."tenantId"')
+    const mine = all.rows.find((row) => row.id === companyA)!
+    try {
+      await h.db.admin.query(`UPDATE "Tenant" SET status = 'SUSPENDED' WHERE id <> $1`, [mine.tenant])
+      await h.db.admin.query(`UPDATE "Company" SET status = 'ARCHIVED' WHERE "tenantId" = $1 AND id <> $2`, [mine.tenant, companyA])
+      const only = await head('')
+      expect(only.statusCode, only.body).toBe(200)
+      expect(only.json().head).toEqual((await head('tenant=brand-a&company=C1')).json().head)
+    } finally {
+      await h.db.admin.query(`UPDATE "Tenant" SET status = 'ACTIVE' WHERE id <> $1`, [mine.tenant])
+      for (const row of all.rows) await h.db.admin.query('UPDATE "Company" SET status = $2::"MasterStatus" WHERE id = $1', [row.id, row.status])
+    }
+  })
   it('glitch hunt V13-P40#3: a real conversation address is whom to ask; a no-reply one in any spelling is none', async () => {
     const setAddress = (address: string) => admin(`UPDATE "EmailIdentity" SET "fromAddress" = $1 WHERE "companyId" = $2 AND kind = 'CONVERSATION' AND "isDefault"`, [address, companyA])
     try {

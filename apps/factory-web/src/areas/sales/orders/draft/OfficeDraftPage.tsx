@@ -13,7 +13,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { COMPOSE_NS } from '../../../../lib/request-compose/model'
 import { sendDraftFiles } from '../../../../lib/order-draft/send-files'
 import { StoreError } from '../../../../record-panels/store'
-import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFilesOf, draftMailName, draftTitleOf, headerChanges, headerDirty, headerDraftOf, headerProblem, HEADER_FIELDS, filesAddHeld, officeLineWarningsOf, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, shipToOptions, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft, saysNothing } from '../../../../lib/order-draft/model'
+import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFilesOf, draftMailName, draftTitleOf, filesClosedWords, headerChanges, headerDirty, headerDraftOf, headerProblem, HEADER_FIELDS, filesAddHeld, officeLineWarningsOf, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, shipToOptions, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft, saysNothing } from '../../../../lib/order-draft/model'
 import type { CustomLineFields, DraftChoice, DraftFile, DraftFilePart, DraftRecord, RowVerdict, SavedBy } from '../../../../lib/order-draft/schema'
 import type { ModelStyle } from '../../../../lib/order-lines/model'
 import type { SaveFactoryPrice, SaveGridRows } from '../../../../lib/lines-grid/draft/model'
@@ -793,7 +793,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
         try {
           return await makeDraftStyle(api, current.request.id, { version: recordRef.current!.request.version, ...tried }, keyFor('style', tried))
         } catch (error) {
-          if (fromName && attempt < CODE_TRIES && isApiError(error) && error.kind === 'conflict' && /taken/i.test(error.message)) return make(attempt + 1)
+          if (fromName && attempt < CODE_TRIES && isApiError(error) && error.kind === 'conflict' && /taken/i.test(error.english)) return make(attempt + 1)
           throw error
         }
       }
@@ -958,7 +958,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
   // "Before the work starts": the four things of an order that is not confirmed yet, each with who has it.
   const piecesNow = useMemo(() => (record ? requestPiecesOf(record.request, t, mayStyles) : null), [record, t, mayStyles])
   /** A sent order is named by its number wherever something is said about it. */
-  const sentNumber = (of: DraftRecord): string => requestHeadOf(band, of.request).number ?? draftMailName(of.request, t)
+  const sentNumber = (of: DraftRecord): string => requestHeadOf(band, of.request).number ?? (of.request.customerRef ?? draftTitleOf(of.request, t))
   const beforeWork =
     record && requestId && piecesNow && (record.request.status === 'DRAFT' || record.request.status === 'SENT') ? (
       <BeforeWorkCard
@@ -1100,7 +1100,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
             each: gridFiles,
             uploads,
             sheetsOnly: record?.request.status === 'SENT' ? t('draftPage.files.sentSheets') : null,
-            addHeld: held ?? (record && !uploadsOpenOf(record.request) ? t('draftPage.files.closed', { draft: draftMailName(record.request, t) }) : fileCap ? t(fileCap) : null),
+            addHeld: held ?? (record && !uploadsOpenOf(record.request) ? filesClosedWords(draftMailName(record.request, t), t) : fileCap ? t(fileCap) : null),
           },
           // New…: the office's own way to make a product for this customer — its "Make style draft" window (the styles right).
           ...(mayStyles ? { newProduct: { open: newStyleFor } } : {}),

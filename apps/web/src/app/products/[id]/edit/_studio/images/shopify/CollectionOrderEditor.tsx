@@ -5,7 +5,7 @@ import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Checkbox, Input, Select, ToolbarButton } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { mediaRequest } from '../ebay/transport'
-import { usePresentationNavigationGuard } from '@/app/products/ebay-flat-file/Presentation/usePresentationNavigationGuard'
+import { usePresentationNavigationGuard } from '@/app/products/[id]/edit/_studio/ebay-look/Presentation/usePresentationNavigationGuard'
 import styles from './content.module.css'
 
 interface Collection { id: string; title: string }

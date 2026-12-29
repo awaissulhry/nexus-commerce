@@ -14,16 +14,23 @@ export function useOnePress<Body, Value>(options: {
   /** Whose press it would be, and of what; null: nothing can be pressed yet. */
   readonly of: Pick<WaitingPress, 'person' | 'what' | 'id' | 'path' | 'name'> | null
   readonly typed: unknown
+  /** What was photographed with it: kept while the app is open, `presses.photosOf` gives it to the page that is opened again. */
+  readonly photos?: readonly Blob[]
   readonly kept: (press: WaitingPress) => void
   readonly send: (body: Body, key: string) => Promise<TaskOutcome<Value>>
-  readonly done: (value: Value) => void
+  /** `first`: false when another page of the very same press heard the yes before, and did what follows it. */
+  readonly done: (value: Value, first: boolean) => void
   /** The words the page says it with. */
   readonly failed: (problem: TaskProblem) => string | null
   readonly noAnswer: () => void
 }) {
   const [waits, setWaits] = useState(false)
   const [busy, setBusy] = useState(false)
-  const press = useRef<{ readonly body: Body; readonly key: string; open: boolean } | null>(null)
+  /**
+   * The press with all that is kept of it (whose, what was typed, what was photographed), as it was when it was made or found again. Never what
+   * the page shows now: a page that was just opened again shows nothing yet, and would keep that in its place.
+   */
+  const press = useRef<{ readonly body: Body; readonly key: string; readonly of: Pick<WaitingPress, 'person' | 'what' | 'id' | 'path' | 'name'>; readonly typed: unknown; readonly photos: readonly Blob[]; open: boolean } | null>(null)
   const going = useRef(false)
   const open = useRef(true)
   const now = useRef(options)
@@ -35,20 +42,22 @@ export function useOnePress<Body, Value>(options: {
 
   const go = useCallback(async () => {
     const sent = press.current
-    const { presses, of, typed } = now.current
-    if (!sent || !of || going.current) return
+    const { presses } = now.current
+    // Only while its own person is there.
+    if (!sent || now.current.of?.person !== sent.of.person || going.current) return
+    const { of, typed, photos } = sent
     going.current = true
     setBusy(true)
     const kept = { ...of, key: sent.key, body: sent.body, typed, at: new Date().toISOString() }
-    presses.keep({ ...kept, onItsWay: true }, () => void go())
+    presses.keep({ ...kept, onItsWay: true }, () => void go(), photos)
     const answer = await now.current.send(sent.body, sent.key)
     going.current = false
     setBusy(false)
     if (answer.ok) {
       press.current = null
       setWaits(false)
-      presses.done(sent.key, open.current)
-      return now.current.done(answer.value)
+      const first = presses.done(sent.key, open.current)
+      return now.current.done(answer.value, first)
     }
     const again = sent.open
     const ended = answer.problem.kind === 'signedOut'
@@ -57,7 +66,7 @@ export function useOnePress<Body, Value>(options: {
     setWaits(sent.open)
     if (!sent.open) return presses.refused(sent.key, open.current, now.current.failed(answer.problem) ?? '')
     // Another page of this press heard the yes: this one asks no more, and reads what is there now.
-    if (!presses.keep(kept, () => void go())) {
+    if (!presses.keep(kept, () => void go(), photos)) {
       press.current = null
       setWaits(false)
     }
@@ -68,7 +77,9 @@ export function useOnePress<Body, Value>(options: {
   const say = useCallback(
     (body: Body) => {
       if (going.current) return
-      if (!press.current?.open) press.current = { body, key: press.current && JSON.stringify(press.current.body) === JSON.stringify(body) ? press.current.key : newIdempotencyKey(), open: false }
+      const { of, typed, photos = [] } = now.current
+      if (!of) return
+      if (!press.current?.open) press.current = { body, of, typed, photos, key: press.current && JSON.stringify(press.current.body) === JSON.stringify(body) ? press.current.key : newIdempotencyKey(), open: false }
       void go()
     },
     [go],
@@ -80,9 +91,10 @@ export function useOnePress<Body, Value>(options: {
   useEffect(() => {
     const kept = person === null || what === null || id === null || press.current ? null : presses.of(person, what, id)
     if (!kept) return
+    const photos = presses.photosOf(kept.key)
     now.current.kept(kept)
     if (kept.refused !== undefined) return presses.refused(kept.key, true, kept.refused)
-    press.current = { body: kept.body as Body, key: kept.key, open: true }
+    press.current = { body: kept.body as Body, key: kept.key, of: { person: kept.person, what: kept.what, id: kept.id, path: kept.path, name: kept.name }, typed: kept.typed, photos, open: true }
     setWaits(true)
     void go()
   }, [presses, person, what, id, go])

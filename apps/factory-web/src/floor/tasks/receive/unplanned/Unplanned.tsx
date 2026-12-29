@@ -9,10 +9,11 @@ import { useFloor } from '../../../FloorApp'
 import { useFloorKeys } from '../../../keys'
 import type { FrameAction, FrameModel } from '../../../frame/view/FloorFrameView'
 import type { TaskProblem } from '../../shared/task-api'
-import { uploadDdtPhoto } from '../api'
+import { uploadDdtPhoto, uploadPaperPhoto } from '../api'
 import { ddtFromPad, ddtNumberOf } from '../model'
-import { fetchMaterials, fetchStart, fetchUnplanned, postUnplanned, type Material, type UnplannedReceipt, type UnplannedStart } from './api'
-import { addLine, emptyDraft, firstStage, lineOf, removeLine, sendHeld, unplannedBody, type Draft, type UnplannedStage } from './model'
+import { fetchMaterials, fetchStart, fetchUnplanned, postUnplanned, takeWordsBack, writeWords, type WordsBody, type Written, type Material, type UnplannedReceipt, type UnplannedStart } from './api'
+import { useOnePress } from '../../../warehouse/one-press'
+import { addLine, emptyDraft, firstStage, isWords, lineOf, removeLine, saidKind, saidUnit, sendHeld, unplannedBody, wordsBody, writtenLine, writtenSupplier, type Draft, type UnplannedStage } from './model'
 import { UnplannedView, type UnplannedAction } from './view/UnplannedView'
 import { heldByNotice } from '../../../model'
 
@@ -26,7 +27,7 @@ import { heldByNotice } from '../../../model'
 export function FloorUnplanned({ frame, onFrame, ddtCode, onBack }: { frame: FrameModel; onFrame: (action: FrameAction) => void; ddtCode: string | null; onBack: () => void }) {
   const store = useFloor()
   const feedback = useConfirmFeedback()
-  const { me, api, online, sessionEnded } = store
+  const { me, api, online, presses, sessionEnded } = store
   const may = Boolean(me?.permissions.includes('inventory.receive'))
 
   const [stage, setStage] = useState<UnplannedStage>('supplier')
@@ -41,6 +42,10 @@ export function FloorUnplanned({ frame, onFrame, ddtCode, onBack }: { frame: Fra
   const [busy, setBusy] = useState<'post' | 'read' | null>(null)
   const [problem, setProblem] = useState<{ problem: TaskProblem; code: string | null } | null>(null)
   const [done, setDone] = useState<{ receipt: UnplannedReceipt; photo: 'sending' | 'sent' | 'failed' | null } | null>(null)
+  const [written, setWritten] = useState<{ readonly value: Written; readonly photo: 'sending' | 'sent' | 'failed' | null; readonly back: 'going' | 'done' | null } | null>(null)
+  /** Pressed before this page was loaded anew, with a photo: a device keeps the press, and no photo. */
+  const [photoGone, setPhotoGone] = useState(false)
+  const backKey = useRef<string | null>(null)
   const postKey = useRef<{ body: string; key: string } | null>(null)
   const lineKeys = useRef(0)
 
@@ -52,6 +57,45 @@ export function FloorUnplanned({ frame, onFrame, ddtCode, onBack }: { frame: Fra
     },
     [feedback, sessionEnded],
   )
+
+  // Words from the door: no number is needed, so without a network the press is kept on this phone and goes by itself.
+  const words = useOnePress<WordsBody, Written>({
+    presses,
+    of: me && draft.supplier ? { person: me.worker.id, what: 'words', id: 'door', path: '/floor/receive?new=1', name: draft.supplier.name } : me ? { person: me.worker.id, what: 'words', id: 'door', path: '/floor/receive?new=1', name: '' } : null,
+    typed: { draft, photo: photo !== null },
+    photos: photo ? [photo.blob] : [],
+    kept: (kept) => {
+      const was = kept.typed as { readonly draft: Draft; readonly photo: boolean }
+      const shot = presses.photosOf(kept.key)[0]
+      setDraft(was.draft)
+      if (shot) setPhoto({ blob: shot, url: URL.createObjectURL(shot) })
+      setPhotoGone(was.photo && !shot)
+      setStage('lines')
+      if (kept.refused !== undefined) setProblem({ problem: { kind: 'conflict', message: kept.refused }, code: null })
+    },
+    send: (body, key) => writeWords(api, body, key),
+    done: (value, first) => {
+      feedback('success')
+      setWritten({ value, photo: photo ? (first ? 'sending' : 'sent') : photoGone ? 'failed' : null, back: null })
+      setStage('written')
+      if (photo && first) void uploadPaperPhoto(api, `/inventory/door-notes/${encodeURIComponent(value.note.id)}/photos`, photo.blob, 'paper.jpg').then((sent) => setWritten((now) => (now ? { ...now, photo: sent.ok ? 'sent' : 'failed' } : now)))
+    },
+    failed: (found) => {
+      fail(found)
+      return null
+    },
+    noAnswer: () => void feedback('warning'),
+  })
+  const takeBack = async () => {
+    if (!written || written.back !== null) return
+    setWritten({ ...written, back: 'going' })
+    backKey.current ??= newIdempotencyKey()
+    const answer = await takeWordsBack(api, written.value.note, backKey.current)
+    if (answer.ok) feedback('success')
+    setWritten((now) => (now ? { ...now, back: answer.ok ? 'done' : null } : now))
+    if (answer.ok) return
+    fail(answer.problem)
+  }
 
   const load = useCallback(async () => {
     const answer = await fetchStart(api)
@@ -100,6 +144,7 @@ export function FloorUnplanned({ frame, onFrame, ddtCode, onBack }: { frame: Fra
   const post = async () => {
     const holding = start?.holding ?? null
     if (sendHeld(draft, { online: navigator.onLine && online, holding, busy: busy === 'post' }) !== null) return void feedback('warning')
+    if (isWords(draft)) return words.say(wordsBody(draft))
     const body = unplannedBody(draft, holding)
     const text = JSON.stringify(body)
     if (!postKey.current || postKey.current.body !== text) postKey.current = { body: text, key: newIdempotencyKey() }
@@ -119,6 +164,9 @@ export function FloorUnplanned({ frame, onFrame, ddtCode, onBack }: { frame: Fra
     setPhoto(null)
     setDraft(emptyDraft())
     setDone(null)
+    setWritten(null)
+    setPhotoGone(false)
+    backKey.current = null
     setMaterials(null)
     setMaterialQuery(null)
     setStage('supplier')
@@ -138,6 +186,21 @@ export function FloorUnplanned({ frame, onFrame, ddtCode, onBack }: { frame: Fra
         setDraft((current) => ({ ...current, supplier: row }))
         return setStage(draft.lines.length > 0 ? 'lines' : 'material')
       }
+      case 'writeSupplier':
+        feedback('success')
+        setDraft((current) => ({ ...current, supplier: writtenSupplier(supplierQuery) }))
+        return setStage(draft.lines.length > 0 ? 'lines' : 'material')
+      case 'writeMaterial':
+        if (!materialQuery) return
+        feedback('success')
+        setDraft((current) => ({ ...current, editing: writtenLine(materialQuery, `l-${++lineKeys.current}`) }))
+        return setStage('quantity')
+      case 'kind':
+        return setDraft((current) => (current.editing ? { ...current, editing: saidKind(current.editing, action.kind) } : current))
+      case 'unit':
+        return setDraft((current) => (current.editing ? { ...current, editing: saidUnit(current.editing, action.uom) } : current))
+      case 'takeBack':
+        return void takeBack()
       case 'materialScan':
         return void findMaterial(action.code)
       case 'material': {
@@ -187,6 +250,7 @@ export function FloorUnplanned({ frame, onFrame, ddtCode, onBack }: { frame: Fra
       case 'ddtPhoto':
         feedback('success')
         setCamera(false)
+        setPhotoGone(false)
         return setPhoto((current) => {
           if (current) URL.revokeObjectURL(current.url)
           return { blob: action.photo.photo, url: URL.createObjectURL(action.photo.photo) }
@@ -212,7 +276,7 @@ export function FloorUnplanned({ frame, onFrame, ddtCode, onBack }: { frame: Fra
       case 'dismiss':
         setProblem(null)
         if (!start) return void load()
-        return setStage(stage === 'done' ? 'done' : firstStage(draft) === 'supplier' ? 'supplier' : stage)
+        return setStage(stage === 'done' || stage === 'written' ? stage : firstStage(draft) === 'supplier' ? 'supplier' : stage)
       case 'retry':
         setProblem(null)
         return void (start ? post() : load())
@@ -220,7 +284,7 @@ export function FloorUnplanned({ frame, onFrame, ddtCode, onBack }: { frame: Fra
   }
 
   useFloorKeys({
-    enter: problem ? () => onAction({ type: 'dismiss' }) : stage === 'quantity' ? () => onAction({ type: 'addLine' }) : stage === 'lines' ? () => void post() : stage === 'done' ? next : null,
+    enter: problem ? () => onAction({ type: 'dismiss' }) : stage === 'quantity' ? () => onAction({ type: 'addLine' }) : stage === 'lines' ? () => void post() : stage === 'done' || stage === 'written' ? next : null,
     escape: problem ? () => onAction({ type: 'dismiss' }) : stage === 'quantity' || stage === 'ddt' || stage === 'place' ? () => onAction({ type: 'toStage', stage: draft.lines.length > 0 ? 'lines' : 'material' }) : stage === 'done' ? next : onBack,
   })
 
@@ -238,9 +302,12 @@ export function FloorUnplanned({ frame, onFrame, ddtCode, onBack }: { frame: Fra
         materialQuery,
         draft,
         ddt: { today: businessDate(new Date()), moreDays, camera, photo: photo ? { url: photo.url } : null },
-        busy,
+        busy: words.busy ? 'post' : busy,
+        wordsWait: words.waits,
+        photoGone,
         problem,
         done,
+        written,
       }}
       onFrame={onFrame}
       onAction={onAction}

@@ -118,6 +118,8 @@ const scenarioSchema = z.object({
   planChanged: z.boolean(),
   planVersion: z.number().nullable(),
   moves: z.array(whatIfMove),
+  /** Moves kept in an older form: left out of `moves`. */
+  unread: z.number().default(0),
   conflicts: z.number(),
   effect: z.object({
     lateOrders: z.object({ before: z.number(), after: z.number() }),

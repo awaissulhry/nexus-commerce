@@ -12,6 +12,7 @@ import { dayAt } from '../../../_shared/buying/model'
 import type { OrderedRow } from '../api'
 import { typedQuantity } from '../model'
 import { useBuyingWords } from '../words'
+import { twoWaysPhrase } from '../../../../lib/typed-quantity'
 import '../buying-now.css'
 
 export interface SaidLine {
@@ -38,7 +39,8 @@ export function TheySaidYesWindow({ model, onMode, onLine, onWho, onSend, onClos
   const t = useBuyingWords()
   const locale = useLocale()
   const wrong = model.mode === 'OTHER' ? model.lines?.find((line) => typedQuantity(line.quantity) === null || line.day === '') : undefined
-  const held = model.lines === null ? t('window.reading') : wrong ? t('window.held.quantity', { thing: wrong.name }) : null
+  const doubt = wrong ? twoWaysPhrase(wrong.quantity) : null
+  const held = model.lines === null ? t('window.reading') : wrong ? (doubt ? t(doubt.key, doubt.params) : t('window.held.quantity', { thing: wrong.name })) : null
   return (
     <WindowShell open onClose={onClose} width={model.mode === 'OTHER' ? 760 : 520} icon={Check} tone="emerald" title={t('yes.title')} subtitle={`${model.row.supplier.name} · ${model.row.number}`} act={{ words: t('yes.write'), onAct: onSend, held, busy: model.busy }}>
       <div className="fw-bn-stack">

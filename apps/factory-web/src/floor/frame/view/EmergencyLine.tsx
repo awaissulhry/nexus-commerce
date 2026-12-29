@@ -2,8 +2,8 @@
 
 import { createContext, useContext, type ReactNode } from 'react'
 import { PhoneCall } from 'lucide-react'
-import { emergencyLink } from '@nexus/factory-domain/safety/incidents/emergency'
 import { useT } from '../../../lib/i18n/provider'
+import { RingLine } from './RingLine'
 import './emergency-line.css'
 
 /**
@@ -32,14 +32,13 @@ export function EmergencyLine({ number: read }: { readonly number?: string | nul
       </p>
     )
   return (
-    <a className="fw-emergency-line" href={emergencyLink(number)} aria-label={t('emergency.lineInjury', { number })}>
-      <PhoneCall aria-hidden />
+    <RingLine number={number} label={t('emergency.lineInjury', { number })}>
       <span className="fw-emergency-words">
         <span>{t('emergency.title')}</span> <span>{t('emergency.callFirst')}</span>
       </span>
       <strong className="fw-emergency-number" dir="ltr">
         {number}
       </strong>
-    </a>
+    </RingLine>
   )
 }

@@ -3,6 +3,7 @@ import { businessDate, defineContract, id, input, instant, output } from '@nexus
 import { INVOICE_DOC_TYPES } from '@nexus/factory-domain/invoicing/invoices'
 import { NOT_AT_TAX_OFFICE } from '@nexus/factory-domain/invoicing/sdi/transmit'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
+import { depositWaitView } from './deposit-waits'
 import { orderVatView } from '../order-vat/contract'
 
 /** What waits on the page Invoices, the four numbers on top of the money pages, and the search by number (./work.ts, ./numbers.ts, ./find.ts). */
@@ -45,6 +46,8 @@ export const workContract = defineContract({
           monthly: z.boolean(),
         }),
       ),
+      /** Paid deposits whose own invoice is due and not made, the first day of the law first (../../payments/deposit-waits.ts). Those that wait for a word on the VAT are in `vat`. */
+      deposits: group(depositWaitView),
       /** Deposits whose invoice would have another VAT than their order says: a person checks the number, or makes it (../order-vat). */
       vat: group(orderVatView),
       /** The tax office said no, or the file did not get there. */

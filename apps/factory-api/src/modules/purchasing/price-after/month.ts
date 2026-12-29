@@ -23,7 +23,7 @@ export const withoutPriceWhere = (until: Date): Prisma.GoodsReceiptWhereInput =>
     { purchaseOrderId: null, lines: { some: cameIn({ occurredAt: { lt: until } }) } },
     // Written, and on its way: the seconds of the Undo, or somebody's yes.
     { purchaseOrder: { is: { revision: 1, status: { in: ['DRAFT', 'PENDING_APPROVAL'] } } }, lines: { some: cameIn({ occurredAt: { lt: until } }) } },
-    { lines: { some: { ...cameIn({ occurredAt: { lt: until } }), purchaseOrderLine: { is: { unitPrice: 0, cancelledAt: null } } } } },
+    { lines: { some: { ...cameIn({ occurredAt: { lt: until } }), purchaseOrderLine: { is: { unitPrice: 0, noInvoice: null, cancelledAt: null } } } } },
   ],
 })
 

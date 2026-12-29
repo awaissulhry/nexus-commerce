@@ -26,6 +26,8 @@ export interface OrderPictureWindowModel {
   readonly changed?: { readonly name: string; readonly when: string; readonly factory?: true } | null
   /** The host gave an upload port: "A picture from your computer or phone" shows. */
   readonly canUpload: boolean
+  /** No file can come from outside now: said in the place of the upload. */
+  readonly closed?: boolean
 }
 
 export interface OrderPictureWindowActions {
@@ -135,6 +137,8 @@ export function OrderPictureWindowBody({ model, actions }: { model: OrderPicture
             </p>
           ) : null}
         </section>
+      ) : model.closed ? (
+        <p className="fw-opic-status">{t('window.closed')}</p>
       ) : null}
 
       <section className="fw-opic-files" aria-label={t('window.choose')}>

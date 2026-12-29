@@ -11,7 +11,7 @@ import { failedAgain, failedRead, problemKey, reading, ready, type Notice, type 
 import { checkGarment, createCertificate, getStyleFacts, listBrands, listCertificates, pickedFile, searchStyles, uploadPdf, type BrandOption, type Certificate, type PickedFile, type StyleOption } from './api'
 import { listReviews } from './renewals/api'
 import { waitingByCertificate } from './renewals/model'
-import { addressOf, blankCheck, blankDraft, certCan, certificatesCsv, draftFieldOf, filtersFromAddress, holderOf, inputOf, kindOf, todayInRome, type AddModel, type CertFilters, type CheckModel, type ListDialog } from './model'
+import { addressOf, blankCheck, blankDraft, certCan, certificatesCsv, draftFieldOf, filtersFromAddress, holderOf, inputOf, kindOf, todayHere, type AddModel, type CertFilters, type CheckModel, type ListDialog } from './model'
 import { CertMessages } from './view/parts'
 import { certificateHref, CertificatesListView } from './view/CertificatesListView'
 import { listBodies, setNotifiedBody, type NotifiedBody } from './depth/api'
@@ -145,7 +145,7 @@ function CertificatesContainer() {
           .then((answer) => setDirectory(answer.bodies))
           .catch(() => setDirectory([]))
     }
-    if (next?.kind === 'check') setCheck(blankCheck(today ?? todayInRome()))
+    if (next?.kind === 'check') setCheck(blankCheck(today ?? todayHere()))
     if (!next && params?.get('new') === '1') router.replace(`${pathname}${addressOf(filters)}`, { scroll: false })
   }
 

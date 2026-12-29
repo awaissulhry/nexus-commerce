@@ -9,8 +9,8 @@ import { Menu } from '@nexus/ui/components'
 import type { Locale } from '../../i18n/locales'
 import { Listbox, Modal, Textarea } from '../../i18n/ds-parts'
 import type { Translate } from '../../i18n/messages'
-import { WISHES, amountDraft, linePicture, ownColumn, sameOf, say, takeOf, type ColumnId, type Door, type ReasonOption, type SheetCase, type SheetLine } from '../model'
-import { AmountValue, NOTE_MAX, Photos, SameValue, caseNameOf, editKindOf, heldOf, lineFullWords, rowItemsOf, takeWords, wishWordsOf, RowPhotos, type EditKind, type OpenPhotos, type RowHands } from './ReturnsGridCells'
+import { WISHES, linePicture, ownColumn, sameOf, say, takeOf, type ColumnId, type Door, type ReasonOption, type SheetCase, type SheetLine } from '../model'
+import { AmountValue, NOTE_MAX, Photos, SameValue, caseNameOf, draftOf, draftWords, reasonSays, editKindOf, heldOf, lineFullWords, rowItemsOf, takeWords, wishWordsOf, RowPhotos, type EditKind, type OpenPhotos, type RowHands } from './ReturnsGridCells'
 import { sized } from '../../size'
 
 /**
@@ -202,13 +202,30 @@ export interface EditRowWindowProps {
 }
 
 export function EditRowWindow({ door, kind, what, line, reasons, t, locale, onSave, onClose }: EditRowWindowProps) {
-  const [text, setText] = useState(() => (kind === 'words' ? line.item.description : kind === 'pieces' ? String(line.pieces) : kind === 'reason' ? line.reason.code : kind === 'wish' ? (line.wish.code ?? '') : amountDraft(line.money?.[ownColumn(door)] ?? null)))
+  // What the row says now, and what this person knows it to say: somebody else may write the same field while the window is open.
+  const draft = draftOf(kind, line, door)
+  const [text, setText] = useState(draft)
   const [note, setNote] = useState(line.reasonNote ?? '')
+  const both = (value: string, words: string | null): string => (kind === 'reason' ? reasonSays(value, words) : value)
+  const says = both(draft, line.reasonNote)
+  const [known, setKnown] = useState(says)
+  if (says !== known && both(text, note) === known) {
+    // Nothing is typed yet: the window says what the row says.
+    setKnown(says)
+    setText(draft)
+    setNote(line.reasonNote ?? '')
+  }
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
   const needsNote = kind === 'reason' && (reasons.find((option) => option.code === text)?.needsNote ?? false)
   const held = busy ? t('busy') : needsNote && (note.trim() === '' || note.trim().length > NOTE_MAX) ? t('refused.note') : null
   const save = async () => {
+    // Theirs is never written over unseen: said once, then Save writes what stands here.
+    if (says !== known && says !== both(text, needsNote ? note : null)) {
+      setKnown(says)
+      setRefusal(t(draft === '' && kind !== 'wish' ? 'refused.emptiedHere' : 'refused.changedHere', { now: draftWords(kind, line, { door, t, locale }), go: t('edit.save') }))
+      return
+    }
     setBusy(true)
     setRefusal(null)
     const words = await onSave(text, needsNote ? note.trim() : null)

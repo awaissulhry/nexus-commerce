@@ -1,0 +1,9 @@
+{
+  "changed": "{what}: non ancora scritto. Qualcun altro l'ha appena cambiato: ora è {now}.",
+  "emptied": "{what}: non ancora scritto. Qualcun altro l'ha appena svuotato.",
+  "mine": "Scrivi il mio",
+  "theirs": "Lascia il suo",
+  "form": "Non ancora salvato. Qualcun altro l'ha appena cambiato. Ora è: {list}.",
+  "empty": "vuoto",
+  "left": "Quello che hai scritto non è stato salvato: la riga è uscita da questo elenco mentre scrivevi."
+}

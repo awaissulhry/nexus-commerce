@@ -6,7 +6,7 @@ import { opensStockList, stockRights, stockTabsFor } from '../model'
 import { cameRow, comingRow, customerRow, deliveries, deliveryFacts, dueLine, leatherLine } from './fixtures'
 import { cannotGo, asJpegs } from './photos'
 import { CustomerWindow, type CustomerState } from './view/CustomerWindow'
-import { bodyOf, cameHeld, comesOver, comesShort, draftOf, groupsOf, hidesFromList, leatherOpen, newHide, numberOf, stateOf, staysAsked, supplierReads, troubleOf, type CameDraft } from './model'
+import { bodyOf, cameHeld, comesOver, comesShort, draftOf, groupsOf, hidesFromList, leatherOpen, newHide, numberOf, stateOf, staysAsked, supplierReads, troubleOf, type CameDraft, typed, unread } from './model'
 import { compareDecimals, multiplyDecimals, subtractDecimals, sumDecimals } from './numbers'
 import { CameWindow } from './view/CameWindow'
 import { DeliveriesView, type DeliveriesModel } from './view/DeliveriesView'
@@ -41,6 +41,9 @@ describe('exact numbers', () => {
     expect(compareDecimals('9.9999', '10')).toBe(-1)
     expect(multiplyDecimals('12', '5', 100)).toBe('0.6')
     expect([numberOf('4,12'), numberOf(' 60 '), numberOf('0'), numberOf(''), numberOf('-1'), numberOf('1.23456')]).toEqual(['4.12', '60', '0', null, null, null])
+    // A thousand and more, or one and a bit: asked, and the field shows a number so that it comes back.
+    expect([numberOf('1,250'), numberOf('1.250'), numberOf('1.250,5'), numberOf(typed('12.1250', true)), numberOf(typed('1250.0000', false))]).toEqual([null, null, '1250.5', '12.125', '1250'])
+    expect([unread('1,250', { key: 'x' }), unread('1,250', { key: 'x' }, 'Lining'), unread('y', { key: 'x' })]).toEqual([{ key: 'twoWays', params: { small: '1,2500', large: '1250' } }, { key: 'twoWaysOf', params: { thing: 'Lining', small: '1,2500', large: '1250' } }, { key: 'x' }])
   })
 })
 
@@ -59,7 +62,7 @@ describe('the list', () => {
     expect(groupsOf(list, 'customers').customers).toHaveLength(1)
   })
 
-  const model = (permissions: readonly string[], over: Partial<DeliveriesModel> = {}): DeliveriesModel => ({ prefix: '/w/SCA', permissions, rights: stockRights(permissions), counts: { deliveries: 2, counts: 0 }, list, failed: false, q: '', show: 'all', notice: null, ...over })
+  const model = (permissions: readonly string[], over: Partial<DeliveriesModel> = {}): DeliveriesModel => ({ prefix: '/w/SCA', permissions, rights: stockRights(permissions), counts: { deliveries: 2, counts: 0 }, list, failed: false, q: '', show: 'all', notice: null, notes: [], ...over })
   it('gives each person the button they may press', () => {
     const html = render(createElement(DeliveriesView, { model: model(WAREHOUSE), onAction: nothing }))
     for (const text of ['Seed Zips', '2 days late', 'comes today', 'order SEED-SO-0112 waits for it', 'they wrote: 2 boxes on the way', 'It came…', 'Tell the buyer…', 'Seed Racing, a customer', '1 thing not good', 'Bad delivery', 'Take back…', 'Goods without an order…', 'place A4-1']) expect(html).toContain(text)

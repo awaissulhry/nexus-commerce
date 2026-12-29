@@ -30,6 +30,10 @@ describe('Waiting as the design (M-48)', () => {
     expect(section).toContain("className={item.mine && !quiet && model.flow ? 'fw-oc-crow is-mine' : 'fw-oc-crow'}")
     expect(css).toContain('.fw-oc-groups.is-flow .fw-oc-grp-t { display: inline-flex; align-items: center; gap: var(--nds-space-8); font-size: 11.5px; font-weight: var(--nds-font-weight-bold); letter-spacing: 0.06em; text-transform: uppercase;')
     expect(css).toContain('.fw-oc-groups.is-flow .fw-oc-crow-x { display: none; }')
+    // A press that names a customer with a long name takes two lines in its row; as high as any small press, under a finger as high as it needs.
+    expect(css).toMatch(/\.fw-oc-crow-d > \.nds-btn \{ min-height: 44px; height: auto; min-width: 0; max-width: 100%;[^}]*white-space: normal;/)
+    expect(css).toContain('.fw-oc-groups.is-flow .fw-oc-crow-d > .nds-btn { min-height: var(--nds-control-h-sm); flex: none; }')
+    expect(css).toMatch(/@media \(pointer: coarse\) \{[^}]*\.is-flow \.fw-oc-crow-d > \.nds-btn \{ min-height: 44px; \}/)
     expect(css).toContain('.fw-oc-groups.is-flow .fw-oc-crow.is-mine { border-color: var(--nds-primary); background: var(--nds-primary-soft); }')
     expect(css.slice(css.indexOf('owr-s2-16 (look round 2 M-48'))).not.toMatch(/#[0-9a-f]{3,6}\b/i)
   })

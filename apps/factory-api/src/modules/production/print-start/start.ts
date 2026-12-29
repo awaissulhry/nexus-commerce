@@ -8,7 +8,7 @@ import { MAX_BLOCK_SIZE } from '@nexus/factory-domain/numbering/blocks'
 import { sizeFitsStyle } from '@nexus/factory-domain/product/styles/to-measure'
 import { basketsAtPrint, MAX_BASKET_BLOCK, tooManyBasketsWords } from '@nexus/factory-domain/production/baskets/at-print'
 // owr-ov-b1 (BLOCKS B13, B14, B16; the override kit): the release's passable stops, named with one reason.
-import { OverrideNeededError, overrideOutcome, TICKED_WORDS, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { inBoth, OverrideNeededError, overrideOutcome, TICKED_WORDS, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { REST_WITHOUT_YES } from '@nexus/factory-domain/production/one-first/rules'
 import { passChecks } from '../../../platform/overrides/overrides' // owr-ov-bmig (B4)
 import { LABEL_NUMBER_PATH, LABEL_ROOM_PATH } from '@nexus/factory-domain/production/work-orders/release'
@@ -191,7 +191,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
           throw new DomainError('conflict', RELEASE_OVERRIDE_WORDS.en, issuesOf(answer.problems))
         }
         // What the whole order asks (the yes to its first piece, its certificate): passed here, once; each release passes its own below.
-        const asked = await passChecks(tools, refusals.flatMap((problem) => (problem.override ? [{ code: problem.override, words: problem.words, overridable: true }] : [])), body.override)
+        const asked = await passChecks(tools, refusals.flatMap((problem) => (problem.override ? [{ code: problem.override, words: problem.words, ...(problem.said ? { said: problem.said } : {}), overridable: true }] : [])), body.override)
         // Which product started without its page, or with an older one: by name, in both languages, for the order's history.
         const passed = refusals.flatMap(({ override, said }) => (override && said && isAboutDrawing(override) && asked.some((check) => check.code === override) ? [{ code: override, said }] : []))
         if (asked.some((check) => check.code === REST_WITHOUT_YES)) keepWithoutYes(tools, at.ask.map(({ piece }) => piece))
@@ -342,7 +342,7 @@ export async function printChecksInCommand(
   if (bare.length > 0) {
     const words = `Line ${bare.map((line) => line.seq).join(', ')}: a made-to-measure unit with no measurement profile is made with its measures in the order's files.`
     if (override === undefined) await tx.$queryRaw`SELECT "factory_override_allow"(ARRAY['MEASUREMENTS']::text[], 'the print preview (rolled back)') AS ok`
-    else await passChecks(tools, [{ code: 'MEASUREMENTS', words, overridable: true }], override)
+    else await passChecks(tools, [{ code: 'MEASUREMENTS', ...inBoth(words, `${bare.length === 1 ? 'Riga' : 'Righe'} ${bare.map((line) => line.seq).join(', ')}: un capo su misura senza scheda delle misure si fa con le misure che sono nei file dell’ordine.`), overridable: true }], override)
   }
   for (const group of groups) {
     // vid PR-17: each cause its own words; the work orders that can be made are made (and checked) all the same, so every one is said.

@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const files = vi.hoisted(() => new Map<string, { name: string; sourceRef: string }>())
-vi.mock('../../../db.js', () => ({ default: { buyerMessageFile: { findFirst: async ({ where }: { where: { id: string } }) => files.get(where.id) ?? null } } }))
+const own = vi.hoisted(() => ({ blob: null as string | null }))
+vi.mock('../../../db.js', () => ({ default: { businessMail: { findFirst: async () => (own.blob ? { credentials: own.blob } : null) }, buyerMessageFile: { findFirst: async ({ where }: { where: { id: string } }) => files.get(where.id) ?? null } } }))
 import { openBuyerFile } from './open-file.js'
 
 const asked: [string, Record<string, string> | undefined, string | undefined][] = []
@@ -34,6 +35,22 @@ describe('from eBay', () => {
     await expect(openBuyerFile('f')).rejects.toMatchObject({ code: 'NOT_FOUND' })
     expect(asked).toEqual([])
   })
+})
+
+it('🔴 from a mail: the key of the business first (Settings › Mail); a mail that came in by the mailbox of the server is read with that key', async () => {
+  vi.stubEnv('NEXUS_CREDENTIAL_ENC_KEY', Buffer.alloc(32, 7).toString('base64')); vi.stubEnv('NEXUS_KMS_KEY_ID', '')
+  // The door knows its business; here the one of a server with one business.
+  vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '')
+  own.blob = (await (await import('../../../lib/crypto.js')).encryptCredentials({ apiKey: 're_own_key' })).blob
+  files.set('f', { name: 'foto.jpg', sourceRef: 'resend:email-1:file-1' })
+  const at = 'https://api.resend.com/emails/receiving/email-1/attachments/file-1'
+  answers['https://files.example.test/signed'] = () => new Response(JPG)
+  let n = 0
+  answers[at] = () => (n++ === 0 ? new Response('{}', { status: 404 }) : Response.json({ download_url: 'https://files.example.test/signed' }))
+  try {
+    expect((await openBuyerFile('f')).headers['Content-Type']).toBe('image/jpeg')
+    expect(asked.map(([url, headers]) => [url, headers?.Authorization])).toEqual([[at, 'Bearer re_own_key'], [at, 'Bearer test-key'], ['https://files.example.test/signed', undefined]])
+  } finally { own.blob = null }
 })
 
 it('from a mail: the key goes to the mail service only, never to the address of the file', async () => {

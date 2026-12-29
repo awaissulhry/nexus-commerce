@@ -11,6 +11,8 @@ export const PACK_WITHOUT_WEIGHTS = 'PACK_WITHOUT_WEIGHTS'
 
 const HOW: Readonly<Partial<Record<TransportBy, string>>> = Object.freeze({ SENDER: 'our van', RECIPIENT: "the customer's own collection" })
 
+const HOW_IT: Readonly<Partial<Record<TransportBy, string>>> = Object.freeze({ SENDER: 'il nostro furgone', RECIPIENT: 'il ritiro del cliente' })
+
 /** The warning (null: every parcel weighed, or a carrier's shipment: then packingProblems keeps the stop). */
 export function weightsCheck(parcels: readonly Pick<PackParcel, 'seq' | 'grossWeightKg'>[], transportBy: TransportBy): CheckResult | null {
   const how = HOW[transportBy]
@@ -19,6 +21,10 @@ export function weightsCheck(parcels: readonly Pick<PackParcel, 'seq' | 'grossWe
   return {
     code: PACK_WITHOUT_WEIGHTS,
     words: `Parcel ${unweighed.join(', ')} not weighed: packed for ${how} without every parcel weighed. A DDT still needs every parcel weighed.`,
+    said: {
+      en: `Parcel ${unweighed.join(', ')} not weighed: packed for ${how} without every parcel weighed. A DDT still needs every parcel weighed.`,
+      it: `${unweighed.length === 1 ? 'Il collo' : 'I colli'} ${unweighed.join(', ')} non ${unweighed.length === 1 ? 'è pesato' : 'sono pesati'}: si imballa per ${HOW_IT[transportBy]} senza il peso di ogni collo. Per il DDT serve ancora il peso di ogni collo.`,
+    },
     overridable: true,
   }
 }

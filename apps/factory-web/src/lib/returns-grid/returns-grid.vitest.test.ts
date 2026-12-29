@@ -33,7 +33,7 @@ import {
 } from './model'
 import { HistoryList, ownTake, whyHeld } from './view/AmountsWindow'
 import { ReturnsCards } from './view/ReturnsCards'
-import { AmountValue, CaseCell, SameValue, ValueCell, actColumnOf, caseNameOf, cellSaysOf, columnChangesOf, columnChoicesOf, mayType, preferencesOf, rowItemsOf, typedOf, wishWordsOf, type CellContext, type RowHands } from './view/ReturnsGridCells'
+import { AmountValue, CaseCell, SameValue, ValueCell, actColumnOf, caseNameOf, cellSaysOf, columnChangesOf, columnChoicesOf, mayType, preferencesOf, rowItemsOf, cellSays, draftOf, draftWords, reasonSays, typedOf, wishWordsOf, type CellContext, type RowHands } from './view/ReturnsGridCells'
 import { ReturnsGridView, TakenOutList, momentWords, portalRoomOf, roomOf, type ReturnsGridViewProps } from './view/ReturnsGridView'
 import { returnsWordsFor } from './words'
 
@@ -264,6 +264,35 @@ describe('s4 N28 — typing in a cell', () => {
     expect(typedOf('amount', line, '440', [], { ...say, door: 'office' })).toEqual({ kind: 'none' }) // the office's own amount is the factory's
     expect(typedOf('amount', line, '', [], say)).toEqual({ kind: 'amount', amount: null })
     expect(typedOf('amount', line, 'x', [], say)).toEqual({ kind: 'refused', words: 'Type a number, or a sum like =40+15.' })
+  })
+
+  it('what somebody else wrote in a cell while it is typed in is said in words, never written over unseen; a late "no" opens no cell under the hand', () => {
+    const line = row(PORTAL_READ, 'l3').line
+    expect([draftOf('pieces', line, 'portal'), draftWords('pieces', line, say)]).toEqual([String(line.pieces), String(line.pieces)])
+    for (const kind of ['words', 'pieces', 'reason', 'wish', 'amount'] as const) for (const door of ['portal', 'office'] as const) expect(typedOf(kind, line, draftOf(kind, line, door), REASONS, { ...say, door }), `${kind} ${door}`).toEqual({ kind: 'none' })
+    expect(draftWords('amount', row(PORTAL_READ, 'l1').line, say)).toMatch(/€/)
+    expect(draftWords('reason', line, say)).not.toBe(draftOf('reason', line, 'portal'))
+    expect(draftWords('wish', { ...line, wish: { ...line.wish, code: null } }, say)).toBeTruthy()
+    const view = readFileSync(new URL('./view/ReturnsGridView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('onCellEditingStarted={onCellEditingStarted}')
+    expect(view).toMatch(/const \{ changed \} = begun\.ended\(cell, says\)[\s\S]*?if \(changed && typed\.kind !== 'refused'\)[\s\S]*?const refusal = await write\(/)
+    expect(view).toContain('if (still()) return reopen(row.key, column)')
+    // The phone's window: it follows the row while nothing is typed; else it says theirs once, and Save writes what stands in it.
+    const cards = readFileSync(new URL('./view/ReturnsCards.tsx', import.meta.url), 'utf8')
+    expect(cards).toContain('if (says !== known && both(text, note) === known)')
+    expect(cards).toMatch(/if \(says !== known && says !== both\(text, needsNote \? note : null\)\) \{\s*setKnown\(says\)\s*setRefusal\(/)
+    // One Enter is one act: words kept while an editor closes wait for the NEXT Enter, whatever order the grid tells its events in.
+    expect(view).toContain("waited.current = text === undefined ? null : { cell, text }")
+    expect(view).toContain("before?.cell === cell ? before.text : undefined")
+    // A reason and its words are one answer: a colleague's new words under the same reason are said too.
+    expect(reasonSays('OTHER', ' Made-up. ')).toBe(reasonSays('OTHER', 'Made-up.'))
+    expect(reasonSays('OTHER', 'Made-up.')).not.toBe(reasonSays('OTHER', null))
+    expect(draftWords('reason', { ...line, reasonNote: 'Made-up words.' }, say)).toMatch(/: Made-up words\.$/)
+    expect(view).toContain('says={reasonSays(line.reason.code, line.reasonNote)}')
+    expect(cellSays('reason', { ...line, reasonNote: 'Made-up words.' }, 'office')).not.toBe(cellSays('reason', { ...line, reasonNote: null }, 'office'))
+    expect(cellSays('pieces', line, 'office')).toBe(draftOf('pieces', line, 'office'))
+    expect(view).toMatch(/begun\.began\(cell, cellSays\(kind, row\.line, door\)\)[\s\S]*/)
+    expect(view).toContain('const says = cellSays(kind, line, door)')
   })
 
   it('the five wishes and "Let us decide" in the domain’s words', () => {

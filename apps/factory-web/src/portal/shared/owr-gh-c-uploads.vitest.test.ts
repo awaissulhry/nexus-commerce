@@ -9,11 +9,11 @@ import { writeProblem } from '../supplier/jobs/model'
 /**
  * Glitch hunt C5–C8 (2026-12-07): with no virus scanner on the server, every upload from outside answers 503 with the issue
  * `refusal/UPLOADS_CLOSED`. The portal said "We cannot be reached right now", "Check your connection" or "No connection" —
- * untrue, and it never comes back by trying again. Now each screen says the gate and the way round (by e-mail), in the
+ * untrue, and it never comes back by trying again. Now each screen says the gate and the way round (their contact at the factory), in the
  * person's language. Made-up words only.
  */
 
-const API_EN = 'Uploads from outside are closed for now: the virus scanner is not running here yet. Please send the file to your contact by e-mail.'
+const API_EN = 'Photos and files cannot be added here yet. Please send them to your contact at the factory.'
 const closed = new ApiError('unavailable', 503, 'not_ready', API_EN, null, [{ path: 'refusal/UPLOADS_CLOSED', message: API_EN }])
 const busy = new ApiError('unavailable', 503, 'not_ready', 'The database is busy. Try again in a moment.', null, [], 2000)
 const lost = new ApiError('unavailable', 0, 'network', 'The factory API could not be reached.')
@@ -48,12 +48,12 @@ describe('a refused upload is known by its issue, never by the status alone', ()
 })
 
 describe('the words, en + it', () => {
-  it('true, with the way round by e-mail', () => {
+  it('true, with where the file goes instead, and no word of a virus: a customer would think their file is ill', () => {
     for (const locale of ['en', 'it'] as const) {
-      expect(words(locale, 'portal-returns').photos.problem.closed, `${locale} returns`).toMatch(/e-mail/)
-      expect(words(locale, 'portal-supplier-profile').upload.failed.closed, `${locale} documents`).toMatch(/e-mail/)
-      expect(words(locale, 'portal-jobs').problem.uploadsClosed, `${locale} jobs`).toMatch(/e-mail/)
-      expect(words(locale, 'request-compose').files.failed.closed, `${locale} compose`).toMatch(/e-mail/)
+      expect(words(locale, 'portal-returns').photos.problem.closed, `${locale} returns`).toMatch(/^(?!.*virus).*(at the factory|in fabbrica)/is)
+      expect(words(locale, 'portal-supplier-profile').upload.failed.closed, `${locale} documents`).toMatch(/^(?!.*virus).*(at the factory|in fabbrica)/is)
+      expect(words(locale, 'portal-jobs').problem.uploadsClosed, `${locale} jobs`).toMatch(/^(?!.*virus).*(at the factory|in fabbrica)/is)
+      expect(words(locale, 'request-compose').files.failed.closed, `${locale} compose`).toMatch(/^(?!.*virus).*(at the factory|in fabbrica)/is)
     }
   })
 })

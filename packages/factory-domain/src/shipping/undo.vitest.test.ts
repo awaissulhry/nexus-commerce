@@ -9,7 +9,7 @@ const shipped = { number: 'SH-26-0042', status: 'SHIPPED', origin: 'NEXUS', invo
 describe('owr-ov-dundo (BLOCKS D44): "Undo shipped…"', () => {
   it('may be done on any day, made in Nexus, with nothing invoiced, scanned or handed over: a warning passed with a reason, that says an earlier day', () => {
     expect(shipUndoStops(shipped)).toEqual([])
-    expect(shipUndoCheck('SH-26-0042')).toEqual({ code: SHIP_UNDO, words: expect.stringMatching(/^Take shipment SH-26-0042 back to packed: .*cost of sales is reversed; the DDT stays live\.$/), overridable: true })
+    expect(shipUndoCheck('SH-26-0042')).toEqual({ code: SHIP_UNDO, words: expect.stringMatching(/^Take shipment SH-26-0042 back to packed: .*cost of sales is reversed; the DDT stays live\.$/), said: { en: 'Take shipment SH-26-0042 back to packed: its garments come back into finished goods and the cost of sales is reversed; the DDT stays live.', it: 'La spedizione SH-26-0042 torna a «imballata»: i suoi capi tornano tra i prodotti finiti e il costo del venduto si storna. Il DDT resta valido.' }, overridable: true })
     expect(shipUndoCheck('SH-26-0042', day('2026-12-02')).words).toMatch(/^Take shipment SH-26-0042 back to packed: it left on 2026-12-02; its garments come back/)
   })
 
@@ -30,7 +30,7 @@ describe('owr-ov-dundo (BLOCKS D47): "Undo delivered / returned…"', () => {
   it('a delivery or a return not received back: a warning passed with a reason', () => {
     expect(deliveryUndoStops({ number: 'SH-1', status: 'DELIVERED', returnReceived: false, ddtMissing: false })).toEqual([])
     expect(deliveryUndoStops({ number: 'SH-1', status: 'RETURNED', returnReceived: false, ddtMissing: false })).toEqual([])
-    expect(deliveryUndoCheck('SH-1', 'DELIVERED')).toEqual({ code: DELIVERY_UNDO, words: 'Take shipment SH-1 back to shipped: it is no longer delivered, and its proof of delivery is cleared.', overridable: true })
+    expect(deliveryUndoCheck('SH-1', 'DELIVERED')).toEqual({ code: DELIVERY_UNDO, words: 'Take shipment SH-1 back to shipped: it is no longer delivered, and its proof of delivery is cleared.', said: { en: 'Take shipment SH-1 back to shipped: it is no longer delivered, and its proof of delivery is cleared.', it: 'La spedizione SH-1 torna a «spedita»: non è più consegnata e la sua prova di consegna si cancella.' }, overridable: true })
     expect(deliveryUndoCheck('SH-1', 'RETURNED').words).toBe('Take shipment SH-1 back to shipped: it is no longer returned.')
   })
 

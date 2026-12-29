@@ -6,7 +6,7 @@ const asSample = (line: string): SizeNotNamed => ({ line, words: 'as the sample'
 describe('a size in own words that names no size of the product, asked before the line is made', () => {
   it('says the line, the words, the size it is made in and why; a warning a person may pass', () => {
     const check = sizeNotNamedCheck([asSample('Line 2')])
-    expect(check).toEqual({ code: SIZE_NOT_NAMED, words: 'Line 2: “as the sample” names no size. Going on makes it in 50 (the base size) and keeps the words on the line.', overridable: true })
+    expect(check).toEqual({ code: SIZE_NOT_NAMED, words: 'Line 2: “as the sample” names no size. Going on makes it in 50 (the base size) and keeps the words on the line.', said: sizeNotNamedWords([asSample('Line 2')]), overridable: true })
     expect(sizeNotNamedWords([asSample('Line 2')]).it).toBe('Riga 2: “as the sample” non indica nessuna taglia. Andando avanti si fa in 50 (la taglia base) e le parole restano sulla riga.')
     expect(sizeNotNamedCheck([])).toBeNull()
   })

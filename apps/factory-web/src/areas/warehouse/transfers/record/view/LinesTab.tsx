@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Check, PackagePlus, Trash2 } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
@@ -9,9 +9,12 @@ import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import { Qty, QualityPill } from '../../../../_shared/stock/parts'
 import type { QualityStatus } from '../../../../_shared/stock/api'
-import { actionHeld, quantityWords, type LineView, type TransferView } from '../../model'
+import type { HalfTyped } from '../../../../../lib/typed-cell/field'
+import { useTypedField } from '../../../../../lib/typed-cell/use-typed-field'
+import { actionHeld, decimalText, type LineView, type TransferView } from '../../model'
 import { LineStatePill, useWords } from '../../parts'
 import type { CellSave, TransferRecordActions, TransferRecordModel } from '../view-model'
+import { quantityInField } from '../../../../../lib/typed-quantity'
 
 /**
  * Transfer › Lines (design warehouse.transfers/rec:Transfer/lines, tr-lines): what moves — material, colour, lot, hide,
@@ -26,51 +29,49 @@ interface CellContext {
   held: string | null
   cells: Readonly<Record<string, CellSave>>
   onQuantity?: (lineId: string, text: string) => void
+  /** What is typed and not written, by line. */
+  halves?: Map<string, HalfTyped>
 }
 const QtyContext = createContext<CellContext>({ editable: false, held: null, cells: {} })
 
-function QuantityCell({ data }: ICellRendererParams<LineView>) {
+function QuantityCell(params: ICellRendererParams<LineView>) {
+  return <QuantityField key={params.data?.id} {...params} />
+}
+
+function QuantityField({ data }: ICellRendererParams<LineView>) {
   const context = useContext(QtyContext)
   const { t, say, locale } = useWords()
-  const shown = data ? quantityWords(data.quantity, locale) : ''
-  const [text, setText] = useState(shown)
-  const focused = useRef(false)
-  useEffect(() => {
-    if (!focused.current) setText(shown)
-  }, [shown])
+  const shown = data ? quantityInField(data.quantity, locale) : ''
+  const save = data ? context.cells[data.id] : undefined
+  const field = useTypedField({
+    what: data ? t('lines.quantityOf', { seq: data.seq, item: data.item.code }) : '',
+    says: shown,
+    onWrite: (text) => void (data && context.onQuantity?.(data.id, text)),
+    kept: context.halves,
+    id: data?.id ?? '',
+    failed: save?.state === 'failed',
+    plain: (text) => {
+      const quantity = decimalText(text)
+      return quantity === null ? text.trim() : quantityInField(quantity, locale)
+    },
+  })
   if (!data) return null
   if (!context.editable || data.hide) return <Qty value={data.quantity} uom={data.uom} decimals={4} />
-  const save = context.cells[data.id]
-  const commit = () => {
-    if (text.trim() === shown.trim()) return
-    context.onQuantity?.(data.id, text)
-  }
   return (
     <span className="fw-trf-qty">
       <Input
         size="sm"
         inputMode="decimal"
         aria-label={t('lines.quantityOf', { seq: data.seq, item: data.item.code })}
-        value={text}
+        aria-invalid={field.open || undefined}
+        fieldClassName={field.open ? 'fw-typed-open' : undefined}
         disabled={!!context.held}
         title={context.held ?? undefined}
+        ref={field.ref}
+        {...field.props}
         onFocus={(event) => {
-          focused.current = true
+          field.props.onFocus()
           event.currentTarget.select()
-        }}
-        onBlur={() => {
-          focused.current = false
-          commit()
-        }}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            commit()
-          } else if (event.key === 'Escape') {
-            event.preventDefault()
-            setText(shown)
-          }
         }}
       />
       <span className={`fw-trf-qty-state ${save?.state ?? ''}`} aria-live="polite">
@@ -89,7 +90,9 @@ export function LinesTab({ transfer, model, actions }: { transfer: TransferView;
   const [selected, setSelected] = useState<readonly string[]>([])
   const latest = useRef(actions)
   latest.current = actions
-  const context = useMemo<CellContext>(() => ({ editable, held: offline ? t('held.offline') : model.busy ? t('common.working') : null, cells: model.cells, onQuantity: (lineId, text) => latest.current?.onQuantity?.(lineId, text) }), [editable, offline, model.busy, model.cells, t])
+  // Typed and not written: a line scrolled away and back has it still.
+  const [halves] = useState(() => new Map<string, HalfTyped>())
+  const context = useMemo<CellContext>(() => ({ editable, held: offline ? t('held.offline') : model.busy ? t('common.working') : null, cells: model.cells, halves, onQuantity: (lineId, text) => latest.current?.onQuantity?.(lineId, text) }), [editable, offline, model.busy, model.cells, halves, t])
 
   const columns = useMemo<ColDef<LineView>[]>(() => {
     const Material = ({ data }: ICellRendererParams<LineView>) =>

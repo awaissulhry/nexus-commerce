@@ -9,6 +9,7 @@ import {
   ADD_ROW_KEY,
   AGREED_ADD_ROW_PX,
   AGREED_ROW_PX,
+  AGREED_PHONE_PX,
   AGREED_WAITS_ROW_PX,
   NO_CHOICE_TOAST,
   NS,
@@ -48,10 +49,12 @@ import {
   stepWidthOf,
 } from './model'
 import type { AgreedSheet } from './schema'
+import type { HalfTyped } from '../typed-cell/field'
 import { AgreedChip, MoneyField, PriceCell, ProductCell, type AgreedContext } from './view/AgreedCells'
 import { PricesShut } from './view/PricesShut'
 import { CustomerChips } from './view/CustomerChips'
 import { AgreedNote } from './view/AgreedNote'
+import { sums } from '../testing/sums'
 
 /**
  * owr-s4-3 step 3.1 — THE AGREED GRID (one part, two doors): the step words, the chips, what a person types, what a bulk act reaches, every
@@ -136,7 +139,7 @@ describe('owr-s4-3 3.1 — the steps', () => {
 describe('owr-s4-3 3.1 — the chips', () => {
   it('the card bar: "n agreed" always; offers and asks in each door’s words, only when there are some', () => {
     const words = (door: AgreedDoor, sheet: AgreedSheet) => barChipsOf(sheet.counts, door).map((chip) => en(chip.key, chip.params))
-    expect(words('office', SEED_SHEET)).toEqual(['10 agreed', '1 wait for the customer’s yes', '1 asked — your answer?'])
+    expect(words('office', SEED_SHEET)).toEqual(['10 agreed', '1 waits for the customer’s yes', '1 asked — your answer?'])
     expect(words('portal', SEED_SHEET)).toEqual(['10 agreed', '1 new — your yes?', '1 asked — the factory answers'])
     expect(words('office', EMPTY_SHEET)).toEqual(['0 agreed'])
     expect(barChipsOf(SEED_SHEET.counts, 'office').map((chip) => chip.tone)).toEqual(['success', 'info', 'warning'])
@@ -321,7 +324,7 @@ describe('owr-s4-3 3.1 — what each door may do in a cell', () => {
 
   it('the office tick agrees to an asked price, only where the customer wished one (A4)', () => {
     const gloves = rowOf(SEED_SHEET, 3)
-    expect(priceCell(context('office', OFFICE), gloves, 'c1-s3')).toContain('Agree to the asked price (€ 38)')
+    expect(priceCell(context('office', OFFICE), gloves, 'c1-s3')).toContain(sums('Agree to the asked price (€ 38)'))
     expect(priceCell(context('office', OFFICE), gloves, 'c1-s1')).not.toContain('Agree to the asked price')
     expect(priceCell(context('office', OFFICE_READS), gloves, 'c1-s3')).not.toContain('Agree to the asked price')
   })
@@ -371,9 +374,9 @@ describe('owr-s4-3 3.1 — what each door may do in a cell', () => {
 describe('owr-s4-3 3.1 — a refused value stays typed; the shut page; the chips', () => {
   it('a refused price, wish or step keeps what was typed (the field only says it was refused)', () => {
     const source = readFileSync(new URL('./view/AgreedCells.tsx', import.meta.url), 'utf8')
-    expect(source).toMatch(/const ok = await onCommit\(text\)\n[^}]*setRefused\(!ok\)/)
     expect(source).toMatch(/const ok = await ctx\.onAskSend\(row, cell, text\)\n\s+setRefused\(!ok\)/)
-    expect(source).toMatch(/setRefused\(!\(await onUpTo\(step, index, text\)\)\)/)
+    expect(source).toMatch(/onWrite: onCommit,/)
+    expect(source).toMatch(/onWrite: \(text\) => onUpTo\(step, index, text\)/)
   })
 
   it('the grid checks what was typed before it asks its door (a bad price, wish, step or percent never reaches the API)', () => {
@@ -603,7 +606,12 @@ describe('owr-s4-15a — look round 3 (K12 shut card, K13 lines and heads, K14 f
   })
 
   it('K13: the heads row 40 px and the strip 30 px (v2.css:436, :438), as the Prices sheet', () => {
-    expect(grid).toContain('headerHeight={SHEET_HEAD_PX}')
+    // On a phone the field of a step is 44 px high: its row has the room for it.
+    expect(grid).toContain('headerHeight={phone ? AGREED_PHONE_PX.head : SHEET_HEAD_PX}')
+    expect(AGREED_PHONE_PX.head).toBeGreaterThanOrEqual(44 + 8)
+    // Word, field, which price counts (two lines for a long sum), and the yes: 142 px, measured at 390 and 320.
+    expect(AGREED_PHONE_PX.waits).toBeGreaterThanOrEqual(142 + 4)
+    expect(ruleOf('.fw-agr.is-phone .fw-agr-counts .fw-agr-small')).toContain('white-space: normal;')
     expect(grid).toContain('groupHeaderHeight={SHEET_STRIP_PX}')
   })
 
@@ -825,15 +833,27 @@ describe('owr-s4-ns-16b — two products of one name are told apart in the add r
 })
 
 describe('a price that is half typed', () => {
-  it('is taken over by the field that the table draws anew, with the cursor, and is never saved by itself', () => {
+  const field = (typed: Map<string, HalfTyped>, value = '560.0000') => render(createElement(MoneyField, { typed, id: 'a', value, placeholder: '—', label: 'Price', busy: false, onCommit: async () => true }))
+
+  it('is taken over by the field that the table draws anew; the rule itself: lib/typed-cell/field', () => {
+    expect(field(new Map([['a', { text: '77', began: '560', inside: true, waits: false }]]))).toContain('value="77"')
+    expect(field(new Map())).toContain('value="560')
+    // What waits for an answer is marked.
+    expect(field(new Map([['a', { text: '77', began: '530', inside: false, waits: true }]]))).toContain('aria-invalid="true"')
+    expect(field(new Map())).not.toContain('aria-invalid')
+  })
+
+  it('shows its cents after the reader\'s own mark, as the page writes the price beside it', () => {
+    expect(field(new Map(), '1240.5000')).toContain('value="1240.5"')
+    expect(render(createElement(MoneyField, { id: 'a', value: '1240.5000', placeholder: '—', label: 'Prezzo', busy: false, onCommit: async () => true }), 'it')).toContain('value="1240,5"')
+    // What is typed with either mark is known as the same price: leaving the field writes nothing.
+    const source = readFileSync(new URL('./view/AgreedCells.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('says: typedShown(plainAmount(value), locale), onWrite: onCommit, plain: (text) => typedShown(pricePlain(text), locale)')
+  })
+
+  it('no field of the grid takes over what the server says by itself: both ask the one rule', () => {
     const cells = readFileSync(new URL('./view/AgreedCells.tsx', import.meta.url), 'utf8')
-    const field = cells.slice(cells.indexOf('export function MoneyField('), cells.indexOf('\nexport function AddButton('))
-    const html = render(createElement(MoneyField, { typed: new Map([['a', '77']]), id: 'a', value: '560.0000', placeholder: '—', label: 'Price', busy: false, onCommit: async () => true }))
-    expect(html).toContain('value="77"')
-    expect(render(createElement(MoneyField, { typed: new Map(), id: 'a', value: '560.0000', placeholder: '—', label: 'Price', busy: false, onCommit: async () => true }))).toContain('value="560')
-    expect(field).toContain('if (halfTyped !== undefined) field.current?.focus({ preventScroll: true })')
-    // Saved, put back, or another price came: nothing is kept. Refused: it stays.
-    expect(field.match(/typed\?\.delete\(id\)/g)).toHaveLength(3)
-    expect(field).toContain('if (!ok) typed?.set(id, text)')
+    expect(cells.match(/useTypedField\(/g)).toHaveLength(2)
+    expect(cells).not.toMatch(/setText\((plainAmount|step)/)
   })
 })

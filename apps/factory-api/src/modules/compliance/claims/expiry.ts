@@ -1,11 +1,11 @@
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { blockedSince } from '@nexus/factory-domain/compliance/claims/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { callerFor, COMMAND_SETTINGS, runCommand, type CommandSettings } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
+import { dayToSay, groupToday } from '../../../core/today'
 import { activeTenants, asSystem, systemContext } from '../../../platform/outbox/system'
 import { CLAIM_SELECT, evidenceFiles, stateOf, type ClaimRow } from './store'
 
@@ -32,7 +32,8 @@ export interface ClaimExpiryOptions {
 
 export interface ClaimExpiryRun {
   readonly tenants: number
-  readonly today: BusinessDate
+  /** The moment of the run. */
+  readonly at: string
   readonly flagged: number
   readonly failed: number
 }
@@ -41,7 +42,7 @@ export interface ClaimExpiryRun {
 export async function runClaimEvidenceExpiry(options: ClaimExpiryOptions): Promise<ClaimExpiryRun> {
   const clock = options.clock ?? serverClock
   const settings: CommandSettings = { ...COMMAND_SETTINGS, clock }
-  const today = businessDate(clock.now())
+  const now = clock.now()
   const requestId = `claim-expiry-${newId()}`
   let flagged = 0
   let failed = 0
@@ -52,11 +53,12 @@ export async function runClaimEvidenceExpiry(options: ClaimExpiryOptions): Promi
       const due = await asSystem(options.database, tenantId, requestId, async (client) => {
         const claims = (await client.sustainabilityClaim.findMany({ where: { status: 'APPROVED' }, orderBy: [{ id: 'asc' }], select: CLAIM_SELECT })) as ClaimRow[]
         const files = await evidenceFiles(client, claims.flatMap((claim) => claim.evidenceFileIds))
-        const blocked = claims.map((claim) => ({ claim, ...stateOf(claim, files, today) })).filter((entry) => entry.state === 'BLOCKED')
+        const days = await groupToday(client, now)
+        const blocked = claims.map((claim) => ({ claim, today: dayToSay(days, claim.companyId), ...stateOf(claim, files, dayToSay(days, claim.companyId)) })).filter((entry) => entry.state === 'BLOCKED')
         const uses = blocked.length > 0 ? await client.claimUse.groupBy({ by: ['claimId'], where: { claimId: { in: blocked.map((entry) => entry.claim.id) }, endedAt: null }, _count: { _all: true } }) : []
         return blocked.map((entry) => ({ ...entry, liveUses: uses.find((row) => row.claimId === entry.claim.id)?._count._all ?? 0 }))
       })
-      for (const { claim, reasons, liveUses } of due) {
+      for (const { claim, today, reasons, liveUses } of due) {
         const since = blockedSince(reasons) ?? today
         const causes = [...new Set(reasons.map((reason) => reason.cause))]
         try {
@@ -81,7 +83,7 @@ export async function runClaimEvidenceExpiry(options: ClaimExpiryOptions): Promi
       options.log.error({ err: error, tenantId }, 'the claims of a tenant could not be checked for expired evidence')
     }
   }
-  const result = { tenants: tenants.length, today, flagged, failed }
+  const result = { tenants: tenants.length, at: now.toISOString(), flagged, failed }
   options.log.info({ ...result }, 'claim evidence checked')
   return result
 }

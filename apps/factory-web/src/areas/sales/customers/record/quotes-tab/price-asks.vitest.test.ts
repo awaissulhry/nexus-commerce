@@ -86,7 +86,7 @@ describe('owr-s2-7 step 2 — Price asks: the rows as the design (rec.js:209)', 
     expect(text).toContain('Price asks')
     expect(text).toContain('Agreed prices')
     expect(html).toContain('href="/w/demo/finance/agreed-prices"')
-    expect(text).toContain(`Race suit Kangaroo · 1 – 50 pieces — asks ${euroWords('480.00', 'en')}`)
+    expect(text).toContain(`Race suit Kangaroo · 1 – 50 pieces — asks ${euroWords('480.00', 'en').replace(/\s/g, ' ')}`)
     expect(text).toContain('Race suit Kangaroo · 101 and more pieces — what is your price?')
     expect(text.match(/Accept/g)).toHaveLength(1) // only the wished price
   })

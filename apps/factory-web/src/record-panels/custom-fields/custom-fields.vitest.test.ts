@@ -15,6 +15,7 @@ import { CustomFieldsPanel, type CustomFieldsModel } from './view/CustomFieldsPa
 import type { ApiClient } from '../../lib/api/client' // F-OO-213
 import { writeValues, type ValueEntry } from './api' // F-OO-213
 import { saveAgainOf, sentRecordVersion } from './model' // F-OO-213
+import { sums } from '../../lib/testing/sums'
 
 /**
  * The custom-fields section of a record (B-W2b-431, SCR-520), pure: which panels have one, a typed number in either
@@ -91,8 +92,8 @@ describe('a value in words', () => {
     expect(valueWords(field('carton_weight'), row('carton_weight', 4.25), 'en').text).toBe('4.25 kg')
     // owr-s3-13: money in the kit's ONE money words (owr-b-10 #2274, design sheet.js:8 eur()): the cents only when the amount has them —
     // a field's value is not a legal amount (formatLegalMoney keeps the cents only on invoices, payments, DDTs and printed papers)
-    expect(valueWords(field('agreed_discount'), row('agreed_discount', { amount: 12500, currency: 'EUR' }), 'en').text).toBe('€ 125')
-    expect(valueWords(field('agreed_discount'), row('agreed_discount', { amount: 12550, currency: 'EUR' }), 'en').text).toBe('€ 125.50')
+    expect(valueWords(field('agreed_discount'), row('agreed_discount', { amount: 12500, currency: 'EUR' }), 'en').text).toBe(sums('€ 125'))
+    expect(valueWords(field('agreed_discount'), row('agreed_discount', { amount: 12550, currency: 'EUR' }), 'en').text).toBe(sums('€ 125.50'))
     expect(valueWords(field('agreed_discount'), row('agreed_discount', { amount: 12500, currency: 'EUR' }), 'it').text?.replace(/[\u00a0\u202f]/g, ' ')).toBe('125 €')
     expect(valueWords(field('gift_note'), undefined, 'en')).toEqual({ text: null })
   })

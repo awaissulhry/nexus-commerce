@@ -2,7 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { SAFETY_RISK_MANAGE, SAFETY_RISK_SIGN } from '@nexus/factory-domain/safety/risk/permissions'
 import {
@@ -24,11 +24,12 @@ import {
 } from '@nexus/factory-domain/safety/risk/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
+import { dayAt, type SafetyClock, safetyClock, zoneAt } from '../clock'
 import type { FilesRuntime } from '../../../platform/files/service'
-import { assertMayAt, assertMayWriteAt, assertVersion, dateOf, dayOf, officeOf, problemsError, refuse, todayOf } from '../organisation/access'
+import { assertMayAt, assertMayWriteAt, assertVersion, dateOf, dayOf, officeOf, problemsError, refuse } from '../organisation/access'
 import { writableAssessment } from './assessments'
 import { keepSeal } from './seal'
-import { isHolder, meOf, organisationOf, personsOfMe, readAssessment, readVersion, RECORD_SIGNATURE, romeDay, signedPersons, versionViews, type VersionRow } from './store'
+import { isHolder, meOf, organisationOf, personsOfMe, readAssessment, readVersion, RECORD_SIGNATURE, signedPersons, versionViews, type VersionRow } from './store'
 
 /**
  * The versions of a risk assessment and their signatures (B-W2b-122; QHS-230; design plant.risk pop-ups New DVR version and
@@ -62,9 +63,9 @@ const refuseWith = (refusal: RiskRefusal | null): void => {
   if (refusal) refuse(refusal.code, refusal.message, refusal.field)
 }
 
-async function versionAnswer(client: Reader, context: OfficeContext, versionId: string, today: BusinessDate) {
+async function versionAnswer(client: Reader, context: OfficeContext, versionId: string, clock: SafetyClock) {
   const row = (await readVersion(client, versionId))!
-  return (await versionViews(client, context, [row], today))[0]!
+  return (await versionViews(client, context, [row], clock))[0]!
 }
 
 export interface FreezeBody {
@@ -84,11 +85,12 @@ export async function freezeVersion(caller: CommandCaller, assessmentId: string,
   const id = newId()
   const { result, replayed } = await command(caller, { name: 'safety.freezeDvrVersion', idempotencyKey, input: { assessmentId, ...body } }, async (tools) => {
     const { tx, now } = tools
-    const today = todayOf(now)
     const context = tools.context as OfficeContext
     // One version at a time per assessment.
     await tx.$queryRaw`SELECT "id" FROM "RiskAssessment" WHERE "id" = ${assessmentId}::uuid FOR UPDATE`
     const assessment = (await readAssessment(tx, assessmentId))!
+    const clock = await safetyClock(tx, now)
+    const today = dayAt(clock, assessment)
     const versions = await tx.riskAssessmentVersion.findMany({ where: { assessmentId }, select: { id: true, versionNo: true, label: true, status: true, sha256: true } })
     const file = isUuid(body.fileId)
       ? await tx.storedFile.findFirst({ where: { id: body.fileId, recordType: 'RiskAssessment', recordId: assessmentId, companyId: assessment.companyId, status: { not: 'DELETED' } }, select: { status: true, contentType: true, sha256: true } })
@@ -141,7 +143,7 @@ export async function freezeVersion(caller: CommandCaller, assessmentId: string,
       after: { versionId: id, versionNo, label, effectiveOn: body.effectiveOn, authorKind: body.authorKind, fileId: body.fileId, sha256, frozenAt: now.toISOString(), signersRequired, sameAs: plan.sameAs.map((entry) => `${entry.role}=${entry.as}`) },
     })
     tools.emit({ type: 'risk_assessment_version.changed', subject: assessmentId, companyId: assessment.companyId, siteId: assessment.siteId, payload: { assessmentId, versionId: id, versionNo, change: 'FROZEN', certainDateOn: null } })
-    return { version: await versionAnswer(tx, context, id, today) }
+    return { version: await versionAnswer(tx, context, id, clock) }
   })
   return { ...result, replayed }
 }
@@ -173,7 +175,7 @@ export async function withdrawVersion(caller: CommandCaller, versionId: string, 
     await tx.riskAssessmentVersion.update({ where: { id: versionId }, data: { status: 'WITHDRAWN', withdrawnAt: now, withdrawnReason: reason, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: 'safety.withdrawDvrVersion', recordType: 'RiskAssessmentVersion', recordId: versionId, companyId: row.companyId, siteId: row.siteId, before: { status: row.status }, after: { status: 'WITHDRAWN' }, reason })
     tools.emit({ type: 'risk_assessment_version.changed', subject: row.assessmentId, companyId: row.companyId, siteId: row.siteId, payload: { assessmentId: row.assessmentId, versionId, versionNo: row.versionNo, change: 'WITHDRAWN', certainDateOn: null } })
-    return { version: await versionAnswer(tx, tools.context as OfficeContext, versionId, todayOf(now)) }
+    return { version: await versionAnswer(tx, tools.context as OfficeContext, versionId, await safetyClock(tx, now)) }
   })
   return result
 }
@@ -188,7 +190,8 @@ export interface SignatureBody {
 
 /** Why this signature cannot be recorded now (null: it can), with the appointment it is given under. */
 async function signatureCheck(client: Reader, context: OfficeContext, row: VersionRow, method: 'OFFICE' | 'PAPER', body: SignatureBody, now: Date) {
-  const today = todayOf(now)
+  const clock = await safetyClock(client, now)
+  const today = dayAt(clock, row)
   const signedOn = method === 'OFFICE' ? today : (body.signedOn ?? today)
   const organisation = await organisationOf(client, row.companyId)
   const holders = holdersOf(organisation.appointments, body.role, row.siteId, signedOn)
@@ -205,7 +208,7 @@ async function signatureCheck(client: Reader, context: OfficeContext, row: Versi
     signerName: body.signerName,
     signedOn,
     today,
-    frozenOn: romeDay(row.frozenAt),
+    frozenOn: businessDate(row.frozenAt, zoneAt(clock, row)),
     appointment: holder ? { name: holder.name, persons: [personKeyOf(holder), ...(me ? personsOfMe(me) : [])] } : null,
     isTheSigner: me !== null && holder !== null && isHolder(me, holder, organisation),
     scanOnFile,
@@ -287,7 +290,7 @@ async function collect(request: FastifyRequest, versionId: string, method: 'OFFI
       }
     }
   }
-  return { version: await request.withClient((client) => versionAnswer(client, context, versionId, todayOf(new Date()))), complete: result.complete, sealed, replayed }
+  return { version: await request.withClient(async (client) => versionAnswer(client, context, versionId, await safetyClock(client, new Date()))), complete: result.complete, sealed, replayed }
 }
 
 /** POST /safety/risk/versions/:versionId/sign: the signer's own signature in the office (a fresh code). */

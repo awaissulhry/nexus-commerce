@@ -78,9 +78,9 @@ export function amazonSolicitationMode(): 'live' | 'dry run' {
   return process.env.NEXUS_ENABLE_AMAZON_SOLICITATIONS === 'true' ? 'live' : 'dry run'
 }
 
-/** Live or a dry run, as our review e-mail goes from this server. */
-export function reviewEmailMode(): 'live' | 'dry run' {
-  return mailsLeave() ? 'live' : 'dry run'
+/** Live or a dry run, as our review e-mail goes for this business. */
+export async function reviewEmailMode(): Promise<'live' | 'dry run'> {
+  return (await mailsLeave()) ? 'live' : 'dry run'
 }
 
 // ── The plan for one order (pure) ───────────────────────────────────────────────────────────────────────────────

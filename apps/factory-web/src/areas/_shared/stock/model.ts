@@ -1,5 +1,5 @@
 import { isApiError, issuePath } from '../../../lib/api/errors'
-import { formatNumber } from '../../../lib/i18n/format'
+import { formatNumber, plainBlanks } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { CrViStatus, HideState, LedgerRow, LocationKind, MoveReason, PerUnit, QualityStatus, Uom } from './api'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
@@ -82,7 +82,7 @@ export const MOVE_OVERRIDE_CODES: readonly string[] = ['LOCATION_BLOCKED', 'HOLD
 export function movesWarnings(warnings: readonly OverrideWarning[], say: (key: string) => string): OverrideWarning[] {
   const once = new Map<string, OverrideWarning>()
   for (const warning of warnings) {
-    if (!once.has(warning.code)) once.set(warning.code, { code: warning.code, words: MOVE_OVERRIDE_CODES.includes(warning.code) ? say(`override.${warning.code}`) : warning.words })
+    if (!once.has(warning.code)) once.set(warning.code, MOVE_OVERRIDE_CODES.includes(warning.code) ? { code: warning.code, words: say(`override.${warning.code}`) } : warning)
   }
   return [...once.values()]
 }
@@ -297,7 +297,8 @@ export function daysSince(iso: string | null | undefined, now: Date = new Date()
 /** CSV with a header (Excel-safe: quotes doubled, a cell that starts like a formula prefixed). */
 export function csvOf(header: readonly string[], rows: readonly (readonly (string | number | null | undefined)[])[]): string {
   const cell = (value: string | number | null | undefined) => {
-    const text = value === null || value === undefined ? '' : String(value)
+    // A file is read by a program: the blank that keeps "€ 1,250" together on a page is a plain one here.
+    const text = value === null || value === undefined ? '' : plainBlanks(String(value))
     const safe = /^[=+\-@]/.test(text) ? `'${text}` : text
     return /[",;\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
   }

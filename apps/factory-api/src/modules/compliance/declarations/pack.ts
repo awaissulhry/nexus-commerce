@@ -20,10 +20,11 @@ import { DECLARATIONS_PACK } from '@nexus/factory-domain/compliance/declarations
 import { formatPublicDocCode, publicDocAddress, publicDocCodeOf } from '@nexus/factory-domain/compliance/public-doc/code'
 import { ConflictError, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { certificateFor, certificateValidOn } from '@nexus/factory-domain/sales/portal-documents/conformity'
 import { DOCUMENT_RETENTION_YEARS } from '@nexus/factory-domain/product/compliance/rules'
 import type { CommandCaller } from '../../../core/command'
+import { companyDay, companyZone } from '../../../core/zones'
 import { processEmail } from '../../../platform/email-out/service'
 import { putGeneratedFile, readStoredFile, recordGeneratedFile, retainFilesInCommand, tenantOf } from '../../../platform/files/files'
 import { addYears } from '../../../platform/files/rules'
@@ -34,7 +35,7 @@ import { officeShipment } from '../../shipping/shipments/shipments'
 import type { ShipmentHeader } from '../../shipping/store'
 import { liveNoteNumberOf } from '../../shipping/shipments/orders-of'
 import { insertRecords, lockShipmentRecords, travelledRecords } from './batches'
-import { declarationsClock, declarationsCommand, namesFor, officeOf, refused, todayOf, type Reader } from './common'
+import { declarationsClock, declarationsCommand, namesFor, officeOf, refused, type Reader } from './common'
 import { certificateFactsOf, coveringCertificates } from './facts'
 import { renderPack } from './pdf'
 
@@ -70,13 +71,11 @@ const PAGE_WORDS = { it: 'pagina {page} di {pages}', en: 'page {page} of {pages}
 
 const sha = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex')
 
-/** The day a pack is of: the one the goods left, before that today. */
-const dayAt = (at: Date): BusinessDate => businessDate(at)
-
 /** Every fact of a shipment's pack, as the domain's rules read them, and what blocks it. */
-export async function readPackFacts(db: Reader, shipment: ShipmentHeader): Promise<{ facts: PackFacts; blockers: string[] }> {
+export async function readPackFacts(db: Reader, shipment: ShipmentHeader): Promise<{ facts: PackFacts; zone: string; blockers: string[] }> {
   const { facts: shipping, documents, order } = await readDocuments(db, shipment)
-  const day = shipment.shippedAt ? dayAt(shipment.shippedAt) : todayOf()
+  const zone = await companyZone(db, shipment.companyId)
+  const day = await companyDay(db, shipment.companyId, shipment.shippedAt ?? declarationsClock().now())
   const lines = await db.shipmentLine.findMany({ where: { shipmentId: shipment.id }, select: { workOrderId: true, quantity: true } })
   const orders = await db.workOrder.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.workOrderId))] } }, select: { id: true, styleId: true, styleRevisionId: true, batchNumber: true } })
   const revisionNumbers = new Map((await db.styleRevision.findMany({ where: { id: { in: orders.map((entry) => entry.styleRevisionId).filter((id): id is string => id !== null) } }, select: { id: true, revision: true } })).map((row) => [row.id, row.revision]))
@@ -101,9 +100,9 @@ export async function readPackFacts(db: Reader, shipment: ShipmentHeader): Promi
     // The certificate: the one the DoC cites when valid on the day, else one covering the style.
     const doc = packDocuments.find((document) => document.kind === 'DECLARATION_OF_CONFORMITY')
     const citedId = doc ? (await db.complianceDocument.findUnique({ where: { id: doc.documentId }, select: { certificateId: true } }))?.certificateId ?? null : null
-    const covering = (await coveringCertificates(db, style.styleId)).map(certificateFactsOf)
+    const covering = (await coveringCertificates(db, style.styleId)).map((row) => certificateFactsOf(row, zone))
     const citedRow = citedId ? (covering.find((entry) => entry.id === citedId) ?? null) : null
-    const cited = citedRow ?? (citedId ? await db.certificate.findUnique({ where: { id: citedId }, select: { id: true, number: true, standard: true, ppeClass: true, notifiedBodyName: true, notifiedBodyNumber: true, notifiedBodyId: true, validFrom: true, validTo: true, status: true, statusChangedAt: true } }).then((row) => (row ? certificateFactsOf(row) : null)) : null)
+    const cited = citedRow ?? (citedId ? await db.certificate.findUnique({ where: { id: citedId }, select: { id: true, number: true, standard: true, ppeClass: true, notifiedBodyName: true, notifiedBodyNumber: true, notifiedBodyId: true, validFrom: true, validTo: true, status: true, statusChangedAt: true } }).then((row) => (row ? certificateFactsOf(row, zone) : null)) : null)
     const chosen = certificateFor(cited, covering, day)
     const batches = new Map<string, PackBatch>()
     for (const order of orders.filter((entry) => entry.styleId === style.styleId && (entry.styleRevisionId ? (revisionNumbers.get(entry.styleRevisionId) ?? null) : null) === style.revision)) {
@@ -130,7 +129,7 @@ export async function readPackFacts(db: Reader, shipment: ShipmentHeader): Promi
   const party = await db.party.findUnique({ where: { id: shipment.partyId }, select: { legalName: true, tradeName: true } })
   const company = await db.company.findUnique({ where: { id: shipment.companyId }, select: { legalName: true } })
   const facts: PackFacts = {
-    shipment: { id: shipment.id, number: shipment.number, status: shipment.status, shippedOn: shipment.shippedAt ? dayAt(shipment.shippedAt) : null },
+    shipment: { id: shipment.id, number: shipment.number, status: shipment.status, shippedOn: shipment.shippedAt ? day : null },
     customer: party ? { name: party.tradeName ?? party.legalName } : null,
     order: order ? { number: order.number, customerRef: order.customerRef, customerSeq: (await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { customerSeq: true } }))?.customerSeq ?? null } : null,
     noteNumber: await liveNoteNumberOf(db, shipment.id),
@@ -139,7 +138,7 @@ export async function readPackFacts(db: Reader, shipment: ShipmentHeader): Promi
     styles,
     sender: company?.legalName ?? '',
   }
-  return { facts, blockers: documents.blockers.flatMap((check) => check.problems.map((problem) => problem.message)) }
+  return { facts, zone, blockers: documents.blockers.flatMap((check) => check.problems.map((problem) => problem.message)) }
 }
 
 const VERSION_COLUMNS = { id: true, version: true, language: true, layout: true, number: true, fingerprint: true, fileId: true, companyId: true, createdAt: true, createdById: true } as const
@@ -185,8 +184,8 @@ const packPrint = (facts: PackFacts, locale: PackLocale, shared: boolean, layout
  * Whether a version still says what is true now: its delivery note, its order, its documents, a certificate that ran out. Not because a day went by: the
  * print holds the day, so the day it was made is as good as today's. Nor because its file is shared or no longer shared since.
  */
-const stillTrue = (facts: PackFacts, locale: PackLocale, row: VersionRow): boolean =>
-  [facts.day, dayAt(row.createdAt)].some((day) => [true, false].some((shared) => row.fingerprint === packPrint({ ...facts, day }, locale, shared, row.layout)))
+const stillTrue = (facts: PackFacts, zone: string, locale: PackLocale, row: VersionRow): boolean =>
+  [facts.day, businessDate(row.createdAt, zone)].some((day) => [true, false].some((shared) => row.fingerprint === packPrint({ ...facts, day }, locale, shared, row.layout)))
 
 const viewOfFacts = (facts: PackFacts) => ({
   shipment: { ...facts.shipment },
@@ -201,7 +200,7 @@ const viewOfFacts = (facts: PackFacts) => ({
 export async function packView(caller: CommandCaller, shipmentId: string) {
   const shipment = await officeShipment(caller, shipmentId)
   return caller.withClient(async (db) => {
-    const { facts, blockers } = await readPackFacts(db, shipment)
+    const { facts, zone, blockers } = await readPackFacts(db, shipment)
     const locale = packLocaleOf(facts.wantedLanguage)
     const rows = await readVersions(db, shipment.id)
     return {
@@ -212,7 +211,7 @@ export async function packView(caller: CommandCaller, shipmentId: string) {
         refusals: packRefusals(facts, blockers).map((problem) => ({ ...problem })),
         warnings: packWarnings(facts).map((problem) => ({ ...problem })),
         versions: await versionViews(db, shipment.id, rows),
-        current: rows[0] ? stillTrue(facts, locale, rows[0]) : null,
+        current: rows[0] ? stillTrue(facts, zone, locale, rows[0]) : null,
       },
     }
   })

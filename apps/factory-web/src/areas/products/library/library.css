@@ -226,6 +226,10 @@
   flex-direction: column;
   gap: var(--nds-space-8);
 }
+/* A press in this column is as wide as its words, also while it waits. */
+.fw-lib-rows > :is(.nds-btn, .nds-tooltip) {
+  align-self: flex-start;
+}
 
 .fw-lib-row {
   display: grid;

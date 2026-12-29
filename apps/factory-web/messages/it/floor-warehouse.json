@@ -408,7 +408,8 @@
       "delivery": "Consegna",
       "customer": "Materiale del cliente",
       "return": "Reso",
-      "pallet": "Pallet"
+      "pallet": "Pallet",
+      "words": "Scritto alla porta"
     },
     "opens": "Aprilo: allora parte."
   }

@@ -28,7 +28,7 @@ import {
   reviewAddressOf,
   reviewYears,
   reviewYearsAll,
-  romeToday,
+  todayHere,
   supplierHref,
   tileHeld,
   tileHref,
@@ -75,7 +75,7 @@ describe('compliance reports: the address', () => {
     expect(yearRange(2025, '2026-11-10')).toEqual({ from: '2025-01-01', to: '2025-12-31' })
     expect(reviewYears('2026-11-10')).toEqual([2026, 2025])
     expect(reviewYearsAll('2026-11-10')).toEqual([2026, 2025, 2024, 2023, 2022, 2021, 2020])
-    expect(romeToday(new Date('2026-11-10T23:30:00Z'))).toBe('2026-11-11')
+    expect(todayHere(new Date('2026-11-10T23:30:00Z'))).toBe('2026-11-11')
   })
 })
 

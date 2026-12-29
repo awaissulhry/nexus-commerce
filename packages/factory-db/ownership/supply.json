@@ -21,8 +21,8 @@
       "keyColumns": { "tenant": "tenantId", "site": "siteId", "party": "partyId" },
       "access": {
         "factory_runtime": { "privileges": ["select", "insert", "update", "delete"] },
-        "factory_floor_runtime": { "privileges": ["select"], "scopedBy": ["site"], "hiddenColumns": ["unitPrice", "netAmount"] },
-        "factory_partner_runtime": { "privileges": ["select", "update"], "scopedBy": ["party"], "hiddenColumns": ["unitPrice", "netAmount", "createdById", "cancelledById", "closedShortById"] }
+        "factory_floor_runtime": { "privileges": ["select"], "scopedBy": ["site"], "hiddenColumns": ["unitPrice", "netAmount", "noInvoice", "worthPerBase", "replacesClaimId"] },
+        "factory_partner_runtime": { "privileges": ["select", "update"], "scopedBy": ["party"], "hiddenColumns": ["unitPrice", "netAmount", "noInvoice", "worthPerBase", "replacesClaimId", "createdById", "cancelledById", "closedShortById"] }
       }
     },
     "PlanningRun": {

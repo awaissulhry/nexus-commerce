@@ -60,7 +60,7 @@ export const meContract = defineContract({
        * B-W2b-05 (PLT-008): the active sites of the screen's company that the person's live roles reach (the top bar's
        * switcher offers them), by code; empty without a company.
        */
-      sites: z.array(output({ id: id(), code: z.string(), name: z.string() })),
+      sites: z.array(output({ id: id(), code: z.string(), name: z.string(), /** The clock of the plant: its people's and its goods' day. */ timeZone: z.string() })),
       /** The person reaches every site of the screen's company (a role that reaches it has no site limit). */
       allSites: z.boolean(),
       session: sessionTimes.extend({

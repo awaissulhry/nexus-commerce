@@ -372,5 +372,6 @@
       "invalid": "The reason was not accepted (1 to 500 characters).",
       "write": "It was not posted. Try again."
     }
-  }
+  },
+  "twoWays": "This could be two numbers. Write {small} or {large}."
 }

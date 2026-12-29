@@ -15,7 +15,8 @@ import type {
   RequestDueState,
   Surveillance,
 } from './api'
-import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../../lib/i18n/clock'
+import { businessDayRange } from '@nexus/factory-domain/core/time'
 
 /**
  * The register in depth without React or the API (B-W2b-271; design compliance.register W2b parts: Register entry ›
@@ -133,14 +134,14 @@ export function pickLanguage(languages: readonly string[], chain: readonly strin
 /** The reader's languages: the page's first, then English and Italian. */
 export const readerChain = (locale: string): string[] => [...new Set([locale, 'en', 'it'])]
 
-/** Today's business day in Rome as `YYYY-MM-DD`. */
-export function romeDay(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+/** Today at the company of the page as `YYYY-MM-DD`. */
+export function dayHere(now: Date = new Date()): string {
+  return pageDayOf(now)
 }
 
 /**
  * A day picked in a dialog as the instant the API takes: today → now (a later hour would be "in the future"), another day →
- * 10:00 UTC of that day (inside the business day in Rome). Empty: nothing (the API's own now).
+ * 10:00 UTC of that day (inside that day everywhere we work). Empty: nothing (the API's own now).
  */
 export function dayInstant(day: string, today: string, now: Date = new Date()): string | undefined {
   if (!day) return undefined
@@ -200,8 +201,8 @@ export function requestsInOrder(requests: readonly AuthorityRequest[]): Authorit
   })
 }
 
-/** The end of a request's due day in Rome (the Countdown's target): 23:59 local ≈ 22:00 UTC (summer) — the day's last hour. */
-export const dueInstant = (dueOn: string): string => `${dueOn}T21:59:00.000Z`
+/** The end of a request's due day at the company (the Countdown's target): its last minute. */
+export const dueInstant = (dueOn: string): string => new Date(businessDayRange(dueOn, pageTimeZone()).end.getTime() - 60_000).toISOString()
 
 export interface RequestForm {
   readonly authorityName: string

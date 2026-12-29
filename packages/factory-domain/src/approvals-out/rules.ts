@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { Issue } from '../core/errors'
-import type { CheckResult } from '../core/overrides'
+import { inBoth, type CheckResult } from '../core/overrides'
 import { inQuoteMarks } from '../core/quotes'
 import { PURPOSE_RULES } from '../links/purposes'
 import { asMoney, type Money } from '../money/marked'
@@ -153,9 +153,13 @@ export const approvalLinkExpiresAt = (now: Date): Date => new Date(now.getTime()
 export const REPLACES_WAITING = 'REPLACES_WAITING'
 export function replacesWaitingCheck(kind: ApprovalKind, waiting: number): CheckResult {
   const name = KIND_RULES[kind].name.en.toLowerCase()
+  const nameIt = KIND_RULES[kind].name.it.toLowerCase()
   return {
     code: REPLACES_WAITING,
-    words: waiting === 1 ? `An open ${name} request waits on this record already: sending this one withdraws it.` : `${waiting} open ${name} requests wait on this record already: sending this one withdraws them.`,
+    ...inBoth(
+      waiting === 1 ? `An open ${name} request waits on this record already: sending this one withdraws it.` : `${waiting} open ${name} requests wait on this record already: sending this one withdraws them.`,
+      waiting === 1 ? `Qui aspetta già una richiesta aperta (${nameIt}): se mandi questa, quella si ritira.` : `Qui aspettano già ${waiting} richieste aperte (${nameIt}): se mandi questa, quelle si ritirano.`,
+    ),
     overridable: true,
   }
 }
@@ -302,7 +306,10 @@ const ownWordWords = (kind: ApprovalKind): string =>
  */
 export function decideForChecks(kind: ApprovalKind): CheckResult[] {
   if (!isOwnWordKind(kind) || !mayDecideForParty(kind)) return []
-  return [{ code: OWN_WORD, words: `A ${kindName(kind)} is the customer's own word: record only the answer they gave you themselves (by mail, on a PDF), and say why.`, overridable: true }]
+  return [{ code: OWN_WORD, words: `A ${kindName(kind)} is the customer's own word: record only the answer they gave you themselves (by mail, on a PDF), and say why.`, said: {
+    en: `A ${kindName(kind)} is the customer's own word: record only the answer they gave you themselves (by mail, on a PDF), and say why.`,
+    it: `${KIND_RULES[kind].name.it}: qui parla il cliente. Registra solo la risposta che ti ha dato di persona (per e-mail, su un PDF), e di’ perché.`,
+  }, overridable: true }]
 }
 
 function reasonIssue(reason: string | null | undefined, path = 'body/reason'): Issue | null {

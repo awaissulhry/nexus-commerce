@@ -4,6 +4,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { SeenSums } from '@nexus/factory-domain/invoicing/presses/rules'
 import { paperDesign } from '@nexus/factory-domain/documents/look/design'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
+import { depositWaitSchema } from '../../../_shared/invoice-waits/api'
 import { orderVatSchema } from '../../../_shared/vat-check/api'
 
 /**
@@ -27,13 +28,13 @@ export type SaidRow = z.infer<typeof saidRow>
 export type LateRow = z.infer<typeof lateRow>
 export type DraftRow = z.infer<typeof draftRow>
 
-export const workSchema = z.object({ asOf: z.string(), goods: group(goodsRow), /** Deposits whose VAT is not the one their order says: a person's word first. */ vat: group(orderVatSchema), refused: group(refusedRow), notSent: group(notSentRow), said: group(saidRow), late: group(lateRow), remindersOn: z.array(z.string()), drafts: group(draftRow) })
+export const workSchema = z.object({ asOf: z.string(), goods: group(goodsRow), /** Paid deposits whose invoice waits, and why. */ deposits: group(depositWaitSchema).default(null), /** Deposits whose VAT is not the one their order says: a person's word first. */ vat: group(orderVatSchema), refused: group(refusedRow), notSent: group(notSentRow), said: group(saidRow), late: group(lateRow), remindersOn: z.array(z.string()), drafts: group(draftRow) })
 export type Work = z.infer<typeof workSchema>
 export const getWork = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<Work> => api.get('/invoicing/work', { query: { companyId }, schema: workSchema, signal })
 
 // ── the presses ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const problem = z.object({ code: z.string(), path: z.string(), message: z.string() })
+const problem = z.object({ code: z.string(), path: z.string(), message: z.string(), said: z.object({ en: z.string(), it: z.string() }).optional() })
 export type PressProblem = z.infer<typeof problem>
 export const pressSchema = z.object({
   id: z.string(),

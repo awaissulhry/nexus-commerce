@@ -37,13 +37,32 @@ function goOnFromTheEdge(grid: HTMLElement, back: boolean): void {
   setTimeout(() => edge.remove())
 }
 
+/** The cells of the row a cell stands in, from the first to the last, also those of the pinned sides. */
+const cellsOfRow = (grid: HTMLElement, cell: HTMLElement): HTMLElement[] => {
+  const at = cell.closest('[row-index]')?.getAttribute('row-index')
+  return [...grid.querySelectorAll<HTMLElement>(`.ag-row[row-index="${at}"] .ag-cell`)].sort((a, b) => Number(a.getAttribute('aria-colindex')) - Number(b.getAttribute('aria-colindex')))
+}
+
+/**
+ * The next thing of a row that takes the keyboard, from a cell or from one of them; null: the row has no more. `counts`: how many each cell holds, `cell`: where
+ * the focus is, `inside`: which one of that cell (-1: the cell itself).
+ */
+export function nextInRow(counts: readonly number[], cell: number, inside: number, back: boolean): number | null {
+  const before = counts.slice(0, cell).reduce((sum, count) => sum + count, 0)
+  const to = inside < 0 ? (back ? before - 1 : before) : before + inside + (back ? -1 : 1)
+  return to >= 0 && to < counts.reduce((sum, count) => sum + count, 0) ? to : null
+}
+
 const kept = new WeakSet<Element>()
 
 /**
  * Makes the grids inside `root` one stop of Tab, for as long as `root` is on the page. `editing`: a cell is being typed in at this moment. A grid
  * that only reads has the design system's own keys, which come first; a grid whose cells hold fields is a form, and Tab walks its fields.
+ *
+ * `inRow`: a long list where each row can be changed at once (a class to pick, a tick), and nobody fills in the whole of it. Tab walks what one row holds and
+ * then goes on: it took 131 presses to get past the defects of a factory, one for every box of every row.
  */
-export function oneStop(root: HTMLElement | null | undefined, editing: () => boolean): void {
+export function oneStop(root: HTMLElement | null | undefined, editing: () => boolean, inRow = false): void {
   if (!root || kept.has(root)) return
   kept.add(root)
   root.addEventListener('keydown', (event) => {
@@ -53,6 +72,16 @@ export function oneStop(root: HTMLElement | null | undefined, editing: () => boo
     // A list without a row shows words and a button in its place: Tab goes there as on any page.
     if (!target || !grid || target.closest('.ag-popup') || !grid.querySelector('.ag-row')) return
     const cell = target.closest<HTMLElement>('.ag-cell, .ag-full-width-row')
+    if (inRow && cell && !editing()) {
+      const cells = cellsOfRow(grid, cell).map((one) => ({ one, holds: [...one.querySelectorAll<HTMLElement>(CELL_CONTROL)].filter(seen) }))
+      const at = cells.findIndex(({ one }) => one === cell)
+      const next = nextInRow(cells.map(({ holds }) => holds.length), at, cells[at]?.holds.findIndex((control) => control === target || control.contains(target)) ?? -1, event.shiftKey)
+      const to = next === null ? controlBeside(grid, event.shiftKey) : cells.flatMap(({ holds }) => holds)[next]
+      event.stopPropagation()
+      if (!to) return goOnFromTheEdge(grid, event.shiftKey)
+      event.preventDefault()
+      return to.focus()
+    }
     const controls = cell ? [...cell.querySelectorAll<HTMLElement>(CELL_CONTROL)].filter(seen) : []
     const action = tabOn({
       shift: event.shiftKey,

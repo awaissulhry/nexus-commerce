@@ -19,6 +19,8 @@ export const threadKeys = {
   /** A mail names no chat: the source, the sender and the order it is about make one. The address itself is never in a key. */
   mail: (sourceId: string, sender: string, orderNumber?: string | null) => `mail:${sourceId}:${sha256(sender.trim().toLowerCase()).slice(0, 32)}:${orderNumber || '-'}`,
   meta: (conversationId: string) => `meta:${conversationId}`,
+  /** WhatsApp names no chat: one of our numbers and one person make one. The person's number is never in a key. */
+  whatsapp: (sourceId: string, ourNumberId: string, person: string) => `wa:${sourceId}:${ourNumberId}:${sha256(person.trim()).slice(0, 32)}`,
 }
 
 /** Finds "this buyer" again without keeping the name: business + channel + the name or address, hashed. */
@@ -127,6 +129,25 @@ const PLACES: Record<string, [string, string]> = {
   IT: ['Italy', 'Europe/Rome'], DE: ['Germany', 'Europe/Berlin'], FR: ['France', 'Europe/Paris'], ES: ['Spain', 'Europe/Madrid'], UK: ['the United Kingdom', 'Europe/London'],
   NL: ['the Netherlands', 'Europe/Amsterdam'], BE: ['Belgium', 'Europe/Brussels'], PL: ['Poland', 'Europe/Warsaw'], SE: ['Sweden', 'Europe/Stockholm'], AT: ['Austria', 'Europe/Vienna'],
   CH: ['Switzerland', 'Europe/Zurich'], IE: ['Ireland', 'Europe/Dublin'], PT: ['Portugal', 'Europe/Lisbon'], US: ['the United States', 'America/New_York'],
+}
+/** Countries with ONE clock, beside those above. */
+const ONE_CLOCK: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(PLACES).filter(([code]) => code !== 'US').map(([code, [, zone]]) => [code, zone])), GB: 'Europe/London',
+  LU: 'Europe/Luxembourg', DK: 'Europe/Copenhagen', NO: 'Europe/Oslo', FI: 'Europe/Helsinki', CZ: 'Europe/Prague', SK: 'Europe/Bratislava', HU: 'Europe/Budapest', SI: 'Europe/Ljubljana', HR: 'Europe/Zagreb', RO: 'Europe/Bucharest',
+  BG: 'Europe/Sofia', GR: 'Europe/Athens', CY: 'Asia/Nicosia', MT: 'Europe/Malta', EE: 'Europe/Tallinn', LV: 'Europe/Riga', LT: 'Europe/Vilnius', SM: 'Europe/San_Marino', VA: 'Europe/Vatican', MC: 'Europe/Monaco', LI: 'Europe/Vaduz', AD: 'Europe/Andorra',
+}
+/** Islands of a country with another clock: the first signs of the postcode say it. */
+const ISLANDS: Record<string, RegExp> = { ES: /^(?:35|38)/, PT: /^9/, FR: /^9[78]/ }
+/**
+ * The clock where the parcel goes, when it is SURE; null = not sure (no country, a country with more clocks, islands). A message goes by itself
+ * only on a sure clock: the market where somebody bought says nothing about the hour at their home.
+ */
+export function sureClock(to: { countryCode: string | null; postalCode: string | null }): string | null {
+  const country = to.countryCode ?? ''
+  const zone = ONE_CLOCK[country]
+  if (!zone) return null
+  const islands = ISLANDS[country], postcode = (to.postalCode ?? '').replace(/[^0-9A-Z]/gi, '')
+  return islands && (!postcode || islands.test(postcode)) ? null : zone
 }
 /** "Italy" and its clock, from the market or the country of the parcel; null = not known. Never the buyer's town. */
 export function placeOf(market: string | null, country: string | null): { words: string; timeZone: string } | null {

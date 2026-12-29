@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, CheckboxCard, Input, RadioCard, Select } from '@nexus/ui/primitives'
 import { DateField, Modal } from '../../../../../lib/i18n/ds-parts'
@@ -14,6 +14,7 @@ import {
   addDays,
   blankInvite,
   capabilitiesFor,
+  answerLost,
   inviteProblems,
   opensPortal,
   personBody,
@@ -119,7 +120,9 @@ export function InviteDialog({ model, actions }: { model: PortalAccessModel; act
     }
     // A new dialog starts blank; the read behind it does not reset what is typed.
   }, [open])
-  const problems = inviteProblems(draft, access, model.today)
+  // Sent, the answer was lost, nothing typed since: pressed again it is the same invitation. The list behind may show the person already.
+  const sent = useRef<PartnerInviteDraft | null>(null)
+  const problems = inviteProblems(draft, access, model.today, sent.current === draft && answerLost(model.dialogProblem))
   const shown = tried ? problems : {}
   const roles = roleChoices(access.roles, draft.kind)
   const role = roles.find((entry) => entry.key === draft.roleKey)
@@ -127,6 +130,7 @@ export function InviteDialog({ model, actions }: { model: PortalAccessModel; act
   const go = () => {
     setTried(true)
     if (Object.keys(problems).length > 0 || model.busy) return
+    sent.current = draft
     void actions?.onInvite?.(draft)
   }
   const set = (patch: Partial<PartnerInviteDraft>) => setDraft((current) => ({ ...current, ...patch }))
@@ -154,7 +158,7 @@ export function InviteDialog({ model, actions }: { model: PortalAccessModel; act
         {opens && <Banner tone={opens.back > 0 ? 'warning' : 'info'} title={opens.back > 0 ? t('invite.opensBack', { count: opens.back, name: access.party.name }) : t('invite.opens', { name: access.party.name })} />}
         <div className="fw-pa-two">
           <Field label={t('invite.name')} required error={shown.name ? t(shown.name) : undefined}>
-            <Input value={draft.name} onChange={(event) => set({ name: event.target.value })} autoComplete="off" />
+            <Input value={draft.name} data-autofocus onChange={(event) => set({ name: event.target.value })} autoComplete="off" />
           </Field>
           <Field label={t('invite.email')} required error={shown.email ? t(shown.email) : undefined}>
             <Input type="email" value={draft.email} onChange={(event) => set({ email: event.target.value })} autoComplete="off" />

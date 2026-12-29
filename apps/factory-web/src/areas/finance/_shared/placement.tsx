@@ -91,7 +91,7 @@ export function Placement({
                 label={
                   <span className="fw-fin-stack-tight">
                     <span>{t(label.key, label.params)}</span>
-                    <span className="fw-fin-cell-sub">
+                    <span className="fw-fin-cell-sub fw-sum-line">
                       {t(`${item.target === 'INVOICE' ? 'match.invoiceSub' : 'match.depositSub'}${item.dueDate ? '' : 'NoDue'}`, { date: formatDate(dayInstant(item.date), { locale }), due: item.dueDate ? formatDate(dayInstant(item.dueDate), { locale }) : '', open: price ? money(item.openAmount, item.currency, locale) : '—' })}
                     </span>
                   </span>

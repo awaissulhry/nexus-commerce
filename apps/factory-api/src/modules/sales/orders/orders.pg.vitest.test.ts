@@ -157,11 +157,12 @@ const PROMISE = addDays(TODAY, 60)
 /** A quote for P1 (8 × 450 + 6 × 440 = 6240.00 net, 7612.80 gross, deposit 30 % = 2283.84), sent and accepted by link. */
 // B-CP-011: made, priced and sent by the Owner (a Sales worker may not send unitPrice any more).
 // B-OO-013: `terms` (the quote's delivery terms, PUT …/terms on the draft) go with the quote before it is sent.
-// `asked`: the customer's sent order that the office answered with this quote.
-async function acceptedQuote(terms?: Json, deposit?: { depositPct: string | null; depositKind: string | null }, asked?: string): Promise<{ quoteId: string; versionId: string; number: string }> {
+// `asked`: the customer's sent order that the office answered with this quote. `also`: one more product, one piece in 50.
+async function acceptedQuote(terms?: Json, deposit?: { depositPct: string | null; depositKind: string | null }, asked?: string, also?: { styleId: string; colourwayId: string }): Promise<{ quoteId: string; versionId: string; number: string }> {
   let quote = (await as(owner, 'POST', '/sales/quotes', { companyId: companyA, partyId: P1, customerRef: 'RFQ-0077', promiseDate: PROMISE, ...deposit }, 201)).quote
   quote = (await as(owner, 'POST', `/sales/quotes/${quote.id}/lines`, { version: quote.version, styleId: jacket, colourwayId: BLK, sizes: BLK_GRID, unitPrice: '450' }, 201)).quote
   quote = (await as(owner, 'POST', `/sales/quotes/${quote.id}/lines`, { version: quote.version, styleId: jacket, colourwayId: RED, sizes: RED_GRID, unitPrice: '440' }, 201)).quote
+  if (also) quote = (await as(owner, 'POST', `/sales/quotes/${quote.id}/lines`, { version: quote.version, ...also, sizes: grid([['50', 1]]), unitPrice: '450' }, 201)).quote
   let sendVersion: number = quote.version
   if (terms) {
     const answer = await owner.send('PUT', `/sales/quotes/${quote.id}/terms`, { version: quote.version, ...terms }, { headers: { 'idempotency-key': key('terms') } })
@@ -465,6 +466,19 @@ describe('the order from the accepted quote (SAL-200, SAL-203; Owner answer S1: 
     expect(created.payload.depositRequestIds).toHaveLength(1)
     const made = (await auditsOf(order.id)).find((row) => row.action === 'orders.make')!
     expect(made.after).toMatchObject({ number: order.number, status: 'CONFIRMED', originalPromiseDate: PROMISE, pieces: 14, netAmount: { $money: 'price', value: 624000 } })
+  })
+
+  it('of a new product that nobody made a SKU of: the yes makes its SKUs, all of its own sizes', async () => {
+    const fresh = { id: newId(), black: newId(), profile: newId() }
+    // Its kind says a rough cost, so the offer needs nobody's yes.
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      INSERT INTO "ProductTypeProfile" (id, "tenantId", code, name, "productType", "roughStandardCost") SELECT '${fresh.profile}', "tenantId", 'SEED-ROUGH', 'Made-up jackets', "productType", 20000 FROM "Style" WHERE id = '${jacket}';
+      INSERT INTO "Style" SELECT (jsonb_populate_record(s, jsonb_build_object('id', '${fresh.id}', 'code', 'SEED-NEW-2', 'status', 'DRAFT', 'productTypeProfileId', '${fresh.profile}', 'sizes', '["50","52","54"]'::jsonb))).* FROM "Style" s WHERE s.id = '${jacket}';
+      INSERT INTO "Colourway" SELECT (jsonb_populate_record(c, jsonb_build_object('id', '${fresh.black}', 'styleId', '${fresh.id}'))).* FROM "Colourway" c WHERE c.id = '${BLK}'; END $$`)
+    const made = await acceptedQuote(undefined, undefined, undefined, { styleId: fresh.id, colourwayId: fresh.black })
+    const [line] = await admin<{ size: string; orderId: string }>(`SELECT s.size, l."orderId" FROM "SalesOrderLineSize" s JOIN "SalesOrderLine" l ON l.id = s."lineId" JOIN "SalesOrder" o ON o.id = l."orderId" WHERE o."quoteVersionId" = $1 AND l."styleId" = $2`, [made.versionId, fresh.id])
+    expect(line!.size).toBe('50')
+    expect((await admin<{ size: string }>(`SELECT size FROM "Variant" WHERE "styleId" = $1 AND status = 'ACTIVE' ORDER BY size`, [fresh.id])).map((row) => row.size)).toEqual(['50', '52', '54'])
   })
 
   it('a second run of the step after the acceptance (the worker backstop, a replay, the office) makes no second order', async () => {

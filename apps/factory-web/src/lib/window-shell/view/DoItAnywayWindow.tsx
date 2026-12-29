@@ -7,7 +7,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
 import { Textarea } from '../../i18n/ds-parts'
 import { useLocale } from '../../i18n/provider'
-import { anywayHeld, anywayOf, needsWords, stopSaid, stopsOf, tickKeyOf, type OverrideWarning, type StopTicks } from '../override'
+import { anywayHeld, anywayOf, needsWords, sameWord, stopSaid, stopsOf, tickKeyOf, type OverrideWarning, type StopTicks } from '../override'
 import { useWindowWords } from '../words'
 import { StopAnswer } from './StopAnswer'
 import { WindowShell } from './WindowShell'
@@ -57,6 +57,7 @@ export function DoItAnywayWindow({ open, onClose, warnings, act, reason: known =
       icon={AlertTriangle}
       tone="orange"
       title={t('override.title')}
+      leave={sameWord(act.words, t('cancel')) ? t('override.back') : undefined}
       act={{ words: act.words, onAct: () => (held === null ? go() : undefined), held: held === null ? null : t(held), busy: act.busy ?? false }}
     >
       <p className="fw-stop-lead">{t('override.lead')}</p>

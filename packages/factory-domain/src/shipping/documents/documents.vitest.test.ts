@@ -94,7 +94,7 @@ describe('the documents of a shipment', () => {
         code: 'DECLARATION_OF_CONFORMITY',
         state: 'BLOCKED',
         blocks: ['SHIPPING'],
-        message: 'The EU Declaration of Conformity is not on file for JKT version 1 (Reg. (EU) 2016/425 art. 8(8), art. 15): PPE is shipped only with it.',
+        message: 'The EU Declaration of Conformity is not on file for JKT version 1 (Reg. (EU) 2016/425 art. 8(8), art. 15): PPE is shipped only with it.', messageIt: 'La dichiarazione di conformità UE non c’è per JKT versione 1 (Reg. (UE) 2016/425 art. 8(8), art. 15): un DPI si spedisce solo con questa carta.',
         problems: [
           {
             path: 'documents/DECLARATION_OF_CONFORMITY/JKT',

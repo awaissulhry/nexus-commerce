@@ -1,8 +1,8 @@
 'use client'
 
 import { PhoneCall } from 'lucide-react'
-import { emergencyLink } from '@nexus/factory-domain/safety/incidents/emergency'
 import { useT } from '../../../lib/i18n/provider'
+import { RingLine } from '../../frame/view/RingLine'
 import '../../frame/view/emergency-line.css'
 
 /** The emergency number of the site, on every card of a person hurt: who called and who comes both may need it. One press rings it on a phone. */
@@ -16,9 +16,8 @@ export function NumberLine({ number }: { readonly number: string | null }) {
       </p>
     )
   return (
-    <a className="fw-emergency-line" href={emergencyLink(number)}>
-      <PhoneCall aria-hidden />
+    <RingLine number={number}>
       <span className="fw-emergency-words">{t('numberToo', { number })}</span>
-    </a>
+    </RingLine>
   )
 }

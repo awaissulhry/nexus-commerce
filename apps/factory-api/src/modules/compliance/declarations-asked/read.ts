@@ -4,9 +4,10 @@ import { SUPPLIER_DECLARATIONS_MANAGE, SUPPLIER_DECLARATIONS_VIEW } from '@nexus
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { OPEN, SHOWN_STATUSES, type ShownStatus } from '@nexus/factory-domain/compliance/declarations-asked/rules'
 import type { DeclarationKind } from '@nexus/factory-domain/compliance/substances/rules'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ASKED_DECLARATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { actorOf } from '../../../core/context'
+import { groupToday, type GroupToday, onItsDay } from '../../../core/today'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { officeOf } from '../register-of-rules/common'
 import { substancesClock } from '../substances/common'
@@ -59,13 +60,13 @@ export function shownWhere(shown: ShownStatus, today: string, newestListId: stri
 }
 
 /** N33: the bar of the list. */
-function barWhere(actor: Actor, f: string | undefined, today: string, newestListId: string | null): Where {
+function barWhere(actor: Actor, f: string | undefined, days: GroupToday, newestListId: string | null): Where {
   return filterWhere<typeof ASKED_DECLARATION_FILTERS, Where>(ASKED_DECLARATION_FILTERS, asksOf(actor, ASKED_DECLARATION_FILTERS, f), {
     supplier: (ask) => ({ partyId: { in: [...ask.values] } }),
     material: (ask) => ({ lines: { some: { itemId: { in: [...ask.values] } } } }),
     kind: (ask) => ({ kind: { in: [...ask.values] as never } }),
-    status: (ask) => ({ OR: SHOWN_STATUSES.filter((shown) => ask.values.includes(shown)).map((shown) => shownWhere(shown, today, newestListId)) }),
-    due: (ask) => dayWhere<Where>(ask, { today, column: (dueOn) => ({ dueOn: dueOn as never }), open: { status: { in: ['SENT', 'OVERDUE'] } } }),
+    status: (ask) => onItsDay<Where>(days, (today) => ({ OR: SHOWN_STATUSES.filter((shown) => ask.values.includes(shown)).map((shown) => shownWhere(shown, today, newestListId)) })),
+    due: (ask) => onItsDay<Where>(days, (today) => dayWhere<Where>(ask, { today, column: (dueOn) => ({ dueOn: dueOn as never }), open: { status: { in: ['SENT', 'OVERDUE'] } } })),
   })
 }
 
@@ -73,8 +74,8 @@ function barWhere(actor: Actor, f: string | undefined, today: string, newestList
 export async function listRequests(request: FastifyRequest, query: ListQuery) {
   const actor = actorOf(officeOf(request))
   const now = substancesClock().now()
-  const today = businessDate(now)
   return request.withClient(async (db) => {
+    const days = await groupToday(db, now)
     const reach = requestWall(actor)
     const newest = await newestListVersion(db)
     const statuses = query.status ? query.status.split(',').filter(Boolean) : null
@@ -82,8 +83,8 @@ export async function listRequests(request: FastifyRequest, query: ListQuery) {
       AND: [
         reach,
         ...(statuses ? [{ status: { in: statuses as never } }] : []),
-        ...(query.shown ? [shownWhere(query.shown, today, newest?.id ?? null)] : []),
-        barWhere(actor, query.f, today, newest?.id ?? null),
+        ...(query.shown ? [onItsDay<Prisma.SupplierDeclarationRequestWhereInput>(days, (today) => shownWhere(query.shown!, today, newest?.id ?? null))] : []),
+        barWhere(actor, query.f, days, newest?.id ?? null),
         ...(query.kind ? [{ kind: query.kind }] : []),
         ...(query.partyId ? [{ partyId: query.partyId }] : []),
         ...(query.itemId ? [{ lines: { some: { itemId: query.itemId } } }] : []),
@@ -93,11 +94,11 @@ export async function listRequests(request: FastifyRequest, query: ListQuery) {
     const rows = await db.supplierDeclarationRequest.findMany({ where, select: REQUEST_SELECT, orderBy: [{ sentAt: 'desc' }, { number: 'desc' }], take: LIST_LIMIT + 1 })
     const views = await requestViews(db, rows.slice(0, LIST_LIMIT), now)
     // The tiles (design ts-metrics): overdue, to decide, to ask again because the Candidate List grew, expired.
-    const overdue = await db.supplierDeclarationRequest.count({ where: { AND: [reach, { OR: [{ status: 'OVERDUE' }, { status: 'SENT', dueOn: { lt: dayValue(today) } }] }] } })
+    const overdue = await db.supplierDeclarationRequest.count({ where: { AND: [reach, onItsDay<Prisma.SupplierDeclarationRequestWhereInput>(days, (today) => ({ OR: [{ status: 'OVERDUE' }, { status: 'SENT', dueOn: { lt: dayValue(today) } }] }))] } })
     const answered = await db.supplierDeclarationRequest.count({ where: { AND: [reach, { status: 'ANSWERED' }] } })
-    const accepted = await db.supplierDeclarationRequest.findMany({ where: { AND: [reach, { status: 'ACCEPTED' }] }, select: { kind: true, validTo: true, svhcListVersionId: true, answeredListVersionId: true } })
-    const expired = accepted.filter((row) => row.validTo !== null && dayOf(row.validTo) < today).length
-    const rerequest = accepted.filter((row) => row.kind === 'REACH_SVHC' && newest !== null && (row.answeredListVersionId ?? row.svhcListVersionId) !== newest.id && (row.validTo === null || dayOf(row.validTo) >= today)).length
+    const accepted = await db.supplierDeclarationRequest.findMany({ where: { AND: [reach, { status: 'ACCEPTED' }] }, select: { companyId: true, kind: true, validTo: true, svhcListVersionId: true, answeredListVersionId: true } })
+    const expired = accepted.filter((row) => row.validTo !== null && dayOf(row.validTo) < days.of(row.companyId)).length
+    const rerequest = accepted.filter((row) => row.kind === 'REACH_SVHC' && newest !== null && (row.answeredListVersionId ?? row.svhcListVersionId) !== newest.id && (row.validTo === null || dayOf(row.validTo) >= days.of(row.companyId))).length
     const open = await db.supplierDeclarationRequest.count({ where: { AND: [reach, { status: { in: [...OPEN] } }] } })
     return {
       requests: views,

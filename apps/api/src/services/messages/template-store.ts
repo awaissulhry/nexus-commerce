@@ -6,7 +6,7 @@ import { changedTexts } from './automation/text-store.js'
 import { refuse } from './refusal.js'
 
 const MAX_TEXT = 5_000
-const CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'INSTAGRAM', 'MESSENGER']
+const CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'INSTAGRAM', 'MESSENGER', 'WHATSAPP']
 type Tx = Prisma.TransactionClient
 type Fields = { name?: string; topic?: string | null; shortcut?: string | null; channels?: string[]; texts?: SavedTexts }
 

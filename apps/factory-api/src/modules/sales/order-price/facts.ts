@@ -452,6 +452,13 @@ async function agreedOn(db: Reader, record: PriceRecord, answeredAt: Date | null
 
 const SAID: Partial<Record<string, GivenOnce['said']>> = { APPROVED: 'YES', APPROVED_WITH_CHANGES: 'YES', REFUSED: 'NO' }
 
+/** The prices our question for this order's price showed the customer, by the line of today: read, whatever they answered. None asked, or taken back by us (they may never have opened it): empty. */
+export async function pricesAskedOf(db: Reader, kind: OrderPriceKind, id: string, now: Date): Promise<ReadonlyMap<string, string>> {
+  const record = await priceRecordOf(db, kind, id)
+  const ask = record ? (await priceFactsOf(db, record, now, { holds: false })).ask : null
+  return new Map((ask && ask.status !== 'WITHDRAWN' ? ask.lines : []).map((line) => [line.lineId, line.price]))
+}
+
 /** `holds` off: the customer's own page needs the lines and the ask alone. */
 export async function priceFactsOf(db: Reader, record: PriceRecord, now: Date, options: { readonly holds?: boolean; /** a customer reads them: the products in their language */ readonly locale?: ReaderLocale } = {}): Promise<PriceFacts> {
   const lines = record.kind === 'REQUEST' ? await requestPriceLines(db, record, now, options.locale) : await orderPriceLines(db, record, options.locale)

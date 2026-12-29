@@ -3,13 +3,14 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { BUYER, fill, REASONS, WISHES } from './buyerWords'
 import { clockWords, dayOf, daysBetween, dayWords, stampWords } from './days'
 import { buyerLang, BUYER_LANGS, teamLang } from './languages'
 import { firstPage, pageName, rightOf, rightWords } from './rightWords'
 import { fits } from './resetFor'
 import { afterWrong, answerOf, TRIES, waitMinutes } from './signIn'
+import { mayLoadAgain, partIsGone } from './newVersion'
 import { TEAM } from './teamWords'
 import { parcelSays, type ParcelPage } from '../track/[trackingNumber]/parcelSays'
 import { OutsideFrame } from './OutsideFrame'
@@ -152,6 +153,23 @@ describe('a closed page', () => {
   })
   it('leads on to a page the person may open; Today is open to everybody', () => {
     expect(firstPage(['pages.fulfillment', 'outbound.manage'])).toBe('/fulfillment/outbound'); expect(firstPage(['pages.fulfillment', 'pages.orders']), 'who may not ship is not sent to the ship queue').toBe('/orders'); expect(firstPage(['pages.orders', 'pages.products'])).toBe('/orders'); expect(firstPage([])).toBe('/'); expect(firstPage(['*'])).toBe('/fulfillment/outbound')
+  })
+})
+
+describe('a page that was open while a new version went live', () => {
+  it('🔴 knows the words of the browsers for a part that is not there any more, and no other fault', () => {
+    for (const message of ['Failed to load chunk /_next/static/chunks/1jc2mie7uzdji.js from module 964893', 'Loading chunk 123 failed.', 'Loading CSS chunk 9 failed.', 'Failed to fetch dynamically imported module: https://x.test/a.js', 'Importing a module script failed.']) expect(partIsGone({ message }), message).toBe(true)
+    expect(partIsGone({ name: 'ChunkLoadError', message: '' })).toBe(true)
+    for (const message of ['Failed to fetch', "Cannot read properties of undefined (reading 'length')", 'The chunk of text is too long']) expect(partIsGone({ message }), message).toBe(false)
+  })
+  it('🔴 loads itself again once a minute at most, and never where that cannot be noted', () => {
+    const kept = new Map<string, string>()
+    vi.stubGlobal('sessionStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => { kept.set(key, value) } })
+    const at = Date.UTC(2026, 11, 29, 15)
+    expect([mayLoadAgain(at), mayLoadAgain(at + 5_000), mayLoadAgain(at + 59_000), mayLoadAgain(at + 61_000)]).toEqual([true, false, false, true])
+    vi.stubGlobal('sessionStorage', { getItem: () => { throw new Error('private window') }, setItem: () => undefined })
+    expect(mayLoadAgain(at + 200_000)).toBe(false)
+    vi.unstubAllGlobals()
   })
 })
 

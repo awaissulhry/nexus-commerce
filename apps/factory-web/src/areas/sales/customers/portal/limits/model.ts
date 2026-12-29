@@ -218,7 +218,7 @@ export function supervisorProblemOf(error: unknown): { readonly key: string; rea
     }
     return { key: 'problem.invalid', ns: 'portal-access' }
   }
-  if (error.kind === 'forbidden' && error.message === EVERY_COMPANY_SENTENCE) return { key: 'limits.supervisor.heldEveryCompany', ns: 'portal-access' }
+  if (error.kind === 'forbidden' && error.english === EVERY_COMPANY_SENTENCE) return { key: 'limits.supervisor.heldEveryCompany', ns: 'portal-access' }
   return { key: partnerProblem(error), ns: 'portal-access' }
 }
 
@@ -234,9 +234,9 @@ export const LIMITS_SENTENCES = Object.freeze({ onlyCustomers: 'Production limit
 /** A refused Apply of the limits, as a key of `portal-access`. */
 export function limitsProblemOf(error: unknown): string {
   if (isApiError(error)) {
-    if (error.message === LIMITS_SENTENCES.onlyCustomers) return 'limits.problem.onlyCustomers'
-    if (error.message === LIMITS_SENTENCES.approver || error.issues.some((issue) => /productionApproverId/.test(issuePath(issue)))) return 'limits.problem.approver'
-    if (error.kind === 'conflict' && error.message.startsWith('Nothing changes')) return 'limits.problem.nothing'
+    if (error.english === LIMITS_SENTENCES.onlyCustomers) return 'limits.problem.onlyCustomers'
+    if (error.english === LIMITS_SENTENCES.approver || error.issues.some((issue) => /productionApproverId/.test(issuePath(issue)))) return 'limits.problem.approver'
+    if (error.kind === 'conflict' && error.english.startsWith('Nothing changes')) return 'limits.problem.nothing'
   }
   return partnerProblem(error)
 }
@@ -360,8 +360,8 @@ export const freezeBody = (scope: { readonly companyId: string; readonly partyId
 /** A refused freeze write, as a key of `portal-access` (the API's English: a twin, a loosening, else the kind). */
 export function freezeProblemOf(error: unknown): string {
   if (isApiError(error)) {
-    if (/has an active rule for the .* already/.test(error.message)) return 'limits.freeze.problem.twin'
-    if (/cannot be opened again|cannot open them again/.test(error.message)) return 'limits.freeze.problem.loosens'
+    if (/has an active rule for the .* already/.test(error.english)) return 'limits.freeze.problem.twin'
+    if (/cannot be opened again|cannot open them again/.test(error.english)) return 'limits.freeze.problem.loosens'
     if (error.issues.some((issue) => /note/.test(issuePath(issue)))) return 'limits.freeze.problem.note'
   }
   return partnerProblem(error)

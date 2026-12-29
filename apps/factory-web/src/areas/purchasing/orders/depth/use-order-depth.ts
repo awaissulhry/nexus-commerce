@@ -32,7 +32,7 @@ import {
   type SupplierClosures,
   OVERRIDE_REASON,
 } from './api'
-import { depthCanOf, kindBody, scheduleBody, supplierDateBody, typedDecimal, type DepthDialog, type OrderDepthActions, type OrderDepthModel } from './model'
+import { depthCanOf, kindBody, scheduleBody, supplierDateBody, typedRate, type DepthDialog, type OrderDepthActions, type OrderDepthModel } from './model'
 import { useChase } from './use-chase'
 
 /**
@@ -159,7 +159,7 @@ export function useOrderDepth(input: { api: ApiClient; orderId: string; order: P
     },
     onRate: () => {
       if (dialog?.kind !== 'rate') return
-      const rate = dialog.rate.trim() ? typedDecimal(dialog.rate) : null
+      const rate = dialog.rate.trim() ? typedRate(dialog.rate) : null
       void write(() => putRate(api, orderId, v(), rate, key.current), phrase(`${DEPTH_PREFIX}notice.rate`), words)
     },
     onLineKind: () => {

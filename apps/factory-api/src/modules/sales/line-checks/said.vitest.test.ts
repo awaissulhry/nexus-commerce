@@ -19,7 +19,10 @@ describe('a line rule’s stop in both languages', () => {
   it('an option says which rule it breaks', () => {
     expect(findingSaid(finding('OPTIONS_REFUSED', { codes: ['EXCLUDES'], it: 'Il cappuccio non va con il collo alto.' }))?.it).toBe('Riga 10: le opzioni scelte non rispettano le regole del prodotto: Il cappuccio non va con il collo alto.')
   })
-  it('measures outside a certificate keep the rule’s own words: which one, and by how much', () => {
+  it('measures outside a certificate say which one and by how much; without that, the rule’s own words stand', () => {
+    expect(findingSaid(finding('MTM_OUTSIDE_RANGE', { it: 'La misura della persona (petto 128 cm) è fuori da quelle delle taglie coperte (52: 100–104 cm).' }))?.it).toBe(
+      'Riga 10: fuori dalle misure certificate del modello base; prima lo guarda un modellista (La misura della persona (petto 128 cm) è fuori da quelle delle taglie coperte (52: 100–104 cm).)',
+    )
     expect(findingSaid(finding('MTM_OUTSIDE_RANGE'))).toBeNull()
   })
   it('a rule without an Italian sentence keeps its own, and a stop nobody passes is no question', () => {

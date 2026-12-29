@@ -413,7 +413,7 @@ describe('a blocked place passed with a reason (owr-ov-f, F33)', () => {
     expect((await refused(call('mover', 'POST', '/inventory/transfers', into), 409)).issues).toEqual([{ path: 'warehouse/LOCATION_BLOCKED', message: words }])
     expect((await refused(call('floor-a1', 'POST', '/inventory/transfers', { ...into, override: { reason, codes: ['LOCATION_BLOCKED'] } }), 409)).issues).toEqual([{ path: 'warehouse/LOCATION_BLOCKED', message: words }])
     // With the right: the warning; with the reason, the move.
-    expect((await refused(call('manager', 'POST', '/inventory/transfers', into), 409)).issues).toEqual([{ path: 'override/LOCATION_BLOCKED', message: words }])
+    expect((await refused(call('manager', 'POST', '/inventory/transfers', into), 409)).issues).toEqual([{ path: 'override/LOCATION_BLOCKED', message: words, words: { en: 'Location A1-CUT is blocked (damage): nothing moves in or out of it until it is unblocked.', it: 'Il posto A1-CUT è bloccato (danno): niente entra e niente esce finché non si sblocca.' } }])
     const moved = (await ok(call('manager', 'POST', '/inventory/transfers', { ...into, override: { reason, codes: ['LOCATION_BLOCKED'] } }), 201)).move
     expect(moved).toMatchObject({ toLocationId: shelf, baseQuantity: '1.0000' })
     const audit = await f.admin<Json>(`SELECT after->'overridden' AS overridden, reason FROM "AuditLog" WHERE "recordId" = $1`, [moved.id])

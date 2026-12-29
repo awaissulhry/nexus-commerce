@@ -1,9 +1,9 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { GRAINS, grainPermission } from '@nexus/factory-domain/auth/grains/grains'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../core/command'
 import { serverClock } from '../../core/time'
+import { companyDay } from '../../core/zones'
 import { liveAssignment } from '../auth/roles/access'
 import { createTask, mayBeAssigned, officeOf } from './tasks'
 
@@ -92,8 +92,8 @@ export async function askHolder(caller: CommandCaller, ask: HolderAsk, idempoten
     }
     return null
   })
-  const site = await caller.withClient((db) => db.site.findFirst({ where: { companyId }, orderBy: { code: 'asc' }, select: { timezone: true } }))
-  const { task } = await createTask(caller, { title: ask.title, description: ask.note ?? null, ...(ask.record ? { record: ask.record } : { companyId }), assigneeId: answerer, dueDate: businessDate(now, site?.timezone ?? undefined) }, idempotencyKey)
+  const today = await caller.withClient((db) => companyDay(db, companyId, now))
+  const { task } = await createTask(caller, { title: ask.title, description: ask.note ?? null, ...(ask.record ? { record: ask.record } : { companyId }), assigneeId: answerer, dueDate: today }, idempotencyKey)
   const asked = answerer ? ((await caller.withClient((db) => db.user.findUnique({ where: { id: answerer }, select: { displayName: true } })))?.displayName ?? null) : null
   return { task: { id: task.id, version: task.version }, asked }
 }

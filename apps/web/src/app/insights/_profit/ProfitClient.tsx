@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Search } from 'lucide-react'
-import { EmptyState, SummaryTable } from '@/design-system/components'
+import { Banner, EmptyState, SummaryTable } from '@/design-system/components'
 import { Waterfall, type WaterfallStep } from '@/design-system/charts/waterfall'
 import { GridCard, GridSheetFooter, NexusGrid, type ColDef } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
@@ -16,7 +16,7 @@ import { useChildRows } from '../../fulfillment/_ui/table/useChildRows'
 import type { How, ProfitAnswer, ProfitNumbers, ProfitProduct } from '../_lib/answers'
 import { tabPath } from '../_lib/api'
 import { askedFor } from '../_lib/choice'
-import { matches } from '../_lib/model'
+import { amazonAgainWords, matches } from '../_lib/model'
 import { useAnswer } from '../_lib/useAnswer'
 import { euros, IN_GRID, NO_RATE, NOT_KNOWN, pct, plural, px, roomFor, shortTitle } from '../_lib/words'
 import { About } from '../_parts/About'
@@ -146,6 +146,8 @@ export function ProfitClient() {
         )
         const foot = `${plural(rows.length, 'product')} · the ones that need you are on top${whole && a.adsWithoutProduct ? ` · ${euros(a.adsWithoutProduct)} of ads belong to no product` : ''}`
         return (
+          <>
+          {a.amazonAgain && <Banner tone="info" title="Nexus reads older days of Amazon again">{amazonAgainWords(a.amazonAgain)}</Banner>}
           <div className={s.grid}>
             <div className={s.left}>
               <Box title="From sales to profit" action={narrow ? undefined : <About about={a.about} period={a.period} />}>
@@ -168,6 +170,7 @@ export function ProfitClient() {
             </div>
             {cost && <CostWindow product={cost} onClose={() => setCost(null)} onChanged={refresh} />}
           </div>
+          </>
         )
       }}
     </InsightsPage>

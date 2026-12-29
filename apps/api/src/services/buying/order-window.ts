@@ -84,7 +84,7 @@ export async function readOrderWindow(id: string, options: { mayApprove: boolean
       /** Who gives the second yes sees the total of this one order, also without the money right (the lead, 25 December 2026). */
       ...(options.mayApprove && po.status === 'REVIEW' ? { approveCents: shownTotal(po.totalCents, po.items) } : {}) },
     /** The link itself reads every price and answers in the supplier's name: only for people who may do both. Others see until when it works. */
-    link: linkWorks && options.mayLink ? { href: linkOf(po.supplierAckToken!), until: po.supplierAckExpiresAt } : null, linkUntil: linkWorks ? po.supplierAckExpiresAt : null, newLinkAsked: po.supplierLinkAskedAt, mailOn: supplierMailOn(),
+    link: linkWorks && options.mayLink ? { href: linkOf(po.supplierAckToken!), until: po.supplierAckExpiresAt } : null, linkUntil: linkWorks ? po.supplierAckExpiresAt : null, newLinkAsked: po.supplierLinkAskedAt, mailOn: await supplierMailOn(),
     pdfHref: `/api/fulfillment/purchase-orders/${id}/factory.pdf`,
     // ── Arrivals and costs
     costs,

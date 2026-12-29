@@ -1,5 +1,5 @@
 import type { Issue } from '../../core/errors'
-import type { CheckResult, OverrideInput } from '../../core/overrides'
+import { inBoth, type CheckResult, type OverrideInput } from '../../core/overrides'
 import { isAreaUom } from '../../inventory/hides/area'
 import { Dec, type Decimal } from '../../tax/decimal'
 import type { AqlDefectClass } from '../aql/sampling'
@@ -338,7 +338,10 @@ export function concessionChecks(draft: Pick<DecisionDraft, 'accepted' | 'reject
   if (facts.mandatoryMissing.length > 0) {
     checks.push({
       code: INCOMING_MANDATORY_MISSING,
-      words: `Answer the mandatory checks before accepting the whole lot: ${facts.mandatoryMissing.join(', ')}. Under concession, with your reason, it is accepted without them; they stay unanswered on the inspection.`,
+      ...inBoth(
+        `Answer the mandatory checks before accepting the whole lot: ${facts.mandatoryMissing.join(', ')}. Under concession, with your reason, it is accepted without them; they stay unanswered on the inspection.`,
+        `Rispondi ai controlli obbligatori prima di accettare tutto il lotto: ${facts.mandatoryMissing.join(', ')}. In concessione, con il tuo motivo, si accetta senza; restano senza risposta nell’ispezione.`,
+      ),
       overridable: true,
     })
   }
@@ -347,9 +350,16 @@ export function concessionChecks(draft: Pick<DecisionDraft, 'accepted' | 'reject
       ...(facts.critical > 0 ? [`${units(facts.critical)} of the sample with a critical defect`] : []),
       ...(facts.failedCritical.length > 0 ? [`the failed critical ${facts.failedCritical.length === 1 ? 'check' : 'checks'} ${facts.failedCritical.join(', ')}`] : []),
     ]
+    const foundIt = [
+      ...(facts.critical > 0 ? [`${facts.critical === 1 ? '1 unità' : `${facts.critical} unità`} del campione con un difetto critico`] : []),
+      ...(facts.failedCritical.length > 0 ? [`${facts.failedCritical.length === 1 ? 'il controllo critico non superato' : 'i controlli critici non superati'} ${facts.failedCritical.join(', ')}`] : []),
+    ]
     checks.push({
       code: INCOMING_CRITICAL,
-      words: `The whole lot is accepted over ${found.length > 0 ? found.join(' and ') : facts.computed.hard.join(' ')} only under concession, with your reason; the finding stays on the inspection.`,
+      ...inBoth(
+        `The whole lot is accepted over ${found.length > 0 ? found.join(' and ') : facts.computed.hard.join(' ')} only under concession, with your reason; the finding stays on the inspection.`,
+        `Tutto il lotto si accetta nonostante ${foundIt.length > 0 ? foundIt.join(' e ') : facts.computed.hard.join(' ')} solo in concessione, con il tuo motivo; il difetto resta nell’ispezione.`,
+      ),
       overridable: true,
     })
   }

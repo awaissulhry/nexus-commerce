@@ -98,8 +98,13 @@ export function WhatIfSection({ model, depth, board, actions, words }: { model: 
         />
       ) : scenario ? (
         <>
+          {scenario.unread > 0 ? (
+            <Banner tone="warning" title={t('whatif.unread', { count: scenario.unread, moves: String(scenario.unread) })}>
+              {t('whatif.unreadBody', { count: scenario.unread })}
+            </Banner>
+          ) : null}
           {scenario.moves.length === 0 ? (
-            <p className="fw-pb-hint">{t('whatif.empty')}</p>
+            scenario.unread > 0 ? null : <p className="fw-pb-hint">{t('whatif.empty')}</p>
           ) : (
             <ul className="fw-pbd-deltas" aria-label={t('whatif.deltas')}>
               {effectParts(scenario, words).map((part) => (

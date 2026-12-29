@@ -7,7 +7,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { completeUpload, requestUpload, retainFilesInCommand } from '../../../platform/files/files'
 import { addYears } from '../../../platform/files/rules'
 import { processFiles } from '../../../platform/files/service'
-import { checklistOf, documentsOf, today } from './read'
+import { checklistOf, documentsOf, lotDay } from './read'
 import { processLotDocuments, type LotDocumentRow } from './documents-store'
 import { lotFor, officeOf, readLot } from './store'
 import type { ReportUpload } from './results'
@@ -50,7 +50,7 @@ export interface AttachDocumentBody {
 export async function attachDocument(caller: CommandCaller, lotId: string, body: AttachDocumentBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const lot = await lotFor(caller, lotId, QUALITY_LOTS_DOCUMENTS)
-  const problems = documentProblems(body, today())
+  const problems = documentProblems(body, await caller.withClient((client) => lotDay(client, lot)))
   if (problems.length > 0) throw new ValidationError('The document is not valid.', problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })))
   const file = isUuid(body.fileId)
     ? await caller.withClient((client) => client.storedFile.findFirst({ where: { id: body.fileId, recordType: 'Lot', recordId: lot.id, kind: 'CERTIFICATE', status: { not: 'DELETED' } }, select: { id: true } }))
@@ -89,7 +89,7 @@ export async function attachDocument(caller: CommandCaller, lotId: string, body:
   })
   // Read after the commit: the seam's row is written with the command's audit rows, at its end.
   return caller.withClient(async (client) => {
-    const day = today()
+    const day = await lotDay(client, lot)
     const updated = (await readLot(client, lot.id))!
     return { document: result.document, documents: await documentsOf(client, lot.id, day), checklist: await checklistOf(client, context.tenantId, updated, day, context.actorId) }
   })

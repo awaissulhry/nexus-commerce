@@ -229,7 +229,7 @@ export async function receiptDetail(db: Reader, context: RequestContext, receipt
   const values = withCost ? await valueOf(db, moves.map((move) => move.id)) : new Map()
   const blockers = receipt.status === 'POSTED' ? await blockersOf(db, moves, actorOf(context)) : null
   // B-W2a-31: the delivery note's photos and the discrepancies by state.
-  const ddtPhotos = await ddtPhotosOf(db, receipt.id)
+  const ddtPhotos = await ddtPhotosOf(db, receipt.id, context.audience === 'office')
   const discrepancies = (await discrepancyCounts(db, [receipt.id])).get(receipt.id) ?? { count: 0, open: 0, unsent: 0 }
 
   const lotBase = (lotId: string) => sumOf(moves.filter((move) => move.lotId === lotId).map((move) => dec(move.baseQuantity)))

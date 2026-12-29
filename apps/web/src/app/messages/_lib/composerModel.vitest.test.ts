@@ -13,6 +13,9 @@ describe('the check line', () => {
   it('says OK with the language, the length and the rule', () => {
     expect(line(IT)).toEqual({ tone: 'ok', words: `Italian · ${IT.length} of 2,000 · no links, no phone, no e-mail`, short: `Italian · ${IT.length} of 2,000 · rules OK`, block: null })
   })
+  it('says the rule of this moment: after 24 hours Meta takes only a person’s own words', () => {
+    expect(line(IT, { route: 'INSTAGRAM', max: 999, rule: 'more than 24 h: only your own words about their question, no offers' }).words).toBe(`Italian · ${IT.length} of 999 · more than 24 h: only your own words about their question, no offers`)
+  })
   it('stops what the channel refuses, and warns for the wrong language', () => {
     expect(line(`${IT} www.example.test`)).toMatchObject({ tone: 'bad', block: 'Amazon refuses links. Take the link out.' })
     expect(line('Buongiorno [name], la taglia è giusta.')).toMatchObject({ tone: 'bad', block: 'Fill in [name] first.' })
@@ -34,6 +37,7 @@ describe('Send', () => {
   })
   it('on Etsy it copies and opens Etsy', () => {
     expect(sendButton(composer({ route: 'ETSY', copyOnly: true }), line(IT, { route: 'ETSY' }), null, true)).toMatchObject({ words: 'Copy and open Etsy', held: null, copies: true })
+    expect(sendButton(composer({ route: 'WHATSAPP', copyOnly: true }), line(IT, { route: 'WHATSAPP' }), null, true)).toMatchObject({ words: 'Copy and open WhatsApp', copies: true })
     expect([answerThere('AMAZON'), answerThere('SHOPIFY')]).toEqual(['Copy and answer on Amazon', 'Copy and open the order'])
   })
   it('counts the seconds by the server’s clock', () => {

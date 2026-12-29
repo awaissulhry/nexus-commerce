@@ -60,7 +60,7 @@ export function ChangeTeamBody({ dialog, actions }: ChangeTeamProps) {
       {dialog.choice === 'move' && !dialog.busy ? (
         <div className="fw-ca-search">
           <Field label={say(said('team.find'))} error={dialog.tried && teamProblem(dialog) ? say(said('team.problem.pick')) : undefined}>
-            <Input type="search" value={dialog.search} onChange={(event) => draft({ search: event.target.value })} autoComplete="off" />
+            <Input type="search" value={dialog.search} data-autofocus onChange={(event) => draft({ search: event.target.value })} autoComplete="off" />
           </Field>
           {found?.status === 'loading' ? <p className="fw-ca-sub">{say(said('rider.searching'))}</p> : null}
           {found?.status === 'error' ? <p className="fw-ca-sub is-warning">{say(said(`parties:${found.problem}`))}</p> : null}

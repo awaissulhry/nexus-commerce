@@ -169,7 +169,7 @@ export function usePreventiveDialogs(deps: DialogDeps): { state: DialogState; ac
     } else if (recordPlanId) {
       setResultNew({ ...base, plan: { status: 'loading' } })
       readPlan(api, recordPlanId).then(
-        (record) => patch((current) => ({ plan: { status: 'ready', value: record.plan }, draft: { ...current.draft, performedBy: current.draft.performedBy || (record.plan.outsideBody?.name ?? ''), outsideBodyPartyId: current.draft.outsideBodyPartyId || (record.plan.outsideBody?.id ?? '') } })),
+        (record) => patch((current) => ({ plan: { status: 'ready', value: record.plan }, draft: { ...current.draft, performedOn: current.draft.performedOn === today ? record.plan.today : current.draft.performedOn, performedBy: current.draft.performedBy || (record.plan.outsideBody?.name ?? ''), outsideBodyPartyId: current.draft.outsideBodyPartyId || (record.plan.outsideBody?.id ?? '') } })),
         (error: unknown) => patch({ plan: { status: 'error', problem: readProblemOf(error) } }),
       )
     } else {
@@ -205,7 +205,7 @@ export function usePreventiveDialogs(deps: DialogDeps): { state: DialogState; ac
     if ((open.plan && !plan) || (open.corrects && !corrects)) return
     const picked = open.machines?.status === 'ready' ? (open.machines.value.find((entry) => entry.id === open.draft.machineId) ?? null) : null
     const context = { planId: plan?.id ?? null, correctsId: corrects?.id ?? null, machineLocked: plan?.machine.locked ?? picked?.locked ?? false, can }
-    if (resultHeld(open.draft, context, today)) return
+    if (resultHeld(open.draft, context, plan?.today ?? today)) return
     setResultNew({ ...open, busy: true, problem: null })
     const files = open.draft.files
     recordResult(api, resultBody(open.draft, context), key()).then(

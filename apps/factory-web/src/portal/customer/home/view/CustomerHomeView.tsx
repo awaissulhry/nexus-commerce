@@ -37,7 +37,8 @@ export interface CustomerHomeViewModel {
    * The first day (no order ever, nothing waits): what to do first, in place of four tiles that say 0. Each door only where it opens for
    * this person. Null or absent: an ordinary day.
    */
-  start?: { readonly newOrderHref: string | null; readonly peopleHref: string | null } | null
+  /** `files` false: photos and files cannot be added here, so the first-day card does not ask for them. */
+  start?: { readonly newOrderHref: string | null; readonly peopleHref: string | null; readonly files?: boolean } | null
   /** The three tiles; null: the person does not see orders. */
   tiles: { readonly state: Async; readonly items: readonly HomeTile[] } | null
   /** The orders in work (six at most) and how many there are; how many drafts; where Orders is (null: no such page for this person). */
@@ -95,7 +96,7 @@ function Start({ model, onChat }: { model: NonNullable<CustomerHomeViewModel['st
       </span>
       <span className="fw-pch-start-words">
         <b>{t(`start.${id}`)}</b>
-        <span className="fw-pch-sub">{t(`start.${id}Hint`)}</span>
+        <span className="fw-pch-sub">{t(id === 'order' && model.files === false ? 'start.orderHintNoFiles' : `start.${id}Hint`)}</span>
       </span>
       <ChevronRight size={16} aria-hidden />
     </>

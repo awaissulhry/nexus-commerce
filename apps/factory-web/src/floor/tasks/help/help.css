@@ -126,7 +126,7 @@
   inline-size: 100%;
 }
 .fw-hp-where .nds-floor-tiles {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); /* "Cartamodello" and "Assemblaggio" stand whole beside their picture */
   gap: var(--nds-space-8);
 }
 .fw-hp-where .nds-floor-tiles .nds-floor-tile {

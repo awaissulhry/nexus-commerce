@@ -17,29 +17,12 @@ import {
 import { ConflictError, DomainError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { dayToSay, groupToday } from '../../../core/today'
 import { readMaker } from '../../product/compliance/read'
 import type { TemplateDetail, TemplateView } from './contract'
-import {
-  assertMayManage,
-  draftProblems,
-  factsOf,
-  findStyle,
-  labelCommand,
-  labelStyleOf,
-  LABEL_SCOPE,
-  officeOf,
-  readTemplate,
-  readVisibleStyle,
-  TEMPLATE_SELECT,
-  templateDetail,
-  templateView,
-  todayOf,
-  type StyleRow,
-  type TemplateRow,
-} from './store'
+import { assertMayManage, draftProblems, factsOf, findStyle, labelCommand, labelStyleOf, LABEL_SCOPE, officeOf, readTemplate, readVisibleStyle, TEMPLATE_SELECT, templateDetail, templateView, type StyleRow, type TemplateRow, labelDay, labelsClock } from './store'
 import { usualNumberOf } from './usual-number'
 import { optionalStyleWall } from '../../product/styles/store'
 
@@ -78,7 +61,6 @@ export interface ListQuery {
 /** SCR-053's list: the templates the caller may view, by code and revision, all of them (N33: the page counts, searches and filters what it read). */
 export async function listTemplates(caller: CommandCaller, query: ListQuery): Promise<{ templates: TemplateView[]; today: string }> {
   const context = officeOf(caller)
-  const today = todayOf()
   const where: Prisma.LabelTemplateWhereInput = {
     AND: [
       scopeWhere(actorOf(context), LABELS_VIEW, LABEL_SCOPE) as Prisma.LabelTemplateWhereInput,
@@ -96,14 +78,15 @@ export async function listTemplates(caller: CommandCaller, query: ListQuery): Pr
       const style = await findStyle(client, styleId)
       if (style) styles.set(styleId, style)
     }
-    return { templates: rows.map((row) => templateView(row, row.styleId ? (styles.get(row.styleId) ?? null) : null, today)), today }
+    const days = await groupToday(client, labelsClock().now())
+    return { templates: rows.map((row) => templateView(row, row.styleId ? (styles.get(row.styleId) ?? null) : null, dayToSay(days, row.companyId))), today: dayToSay(days) }
   })
 }
 
 export async function getTemplate(caller: CommandCaller, templateId: string): Promise<TemplateDetail> {
   const context = officeOf(caller)
   await readTemplate(caller, templateId)
-  return caller.withClient((client) => templateDetail(client, context, templateId, todayOf()))
+  return caller.withClient((client) => templateDetail(client, context, templateId))
 }
 
 // ---- the content a body sends ------------------------------------------------------------------------------------------------
@@ -284,7 +267,7 @@ export async function createTemplate(caller: CommandCaller, input: CreateInput, 
       })
       audit({ recordType: 'LabelTemplate', recordId: id, companyId, after: { ...audited(row), ...(source ? { from: { id: source.id, code: source.code, revision: source.revision } } : {}) } })
       emit({ type: 'compliance.label_template_saved', subject: id, companyId, payload: { templateId: id, code, revision: 1, styleId: row.styleId, change: 'CREATED', problems: draftProblems(row).length } })
-      return templateDetail(tx, context, id, businessDate(now))
+      return templateDetail(tx, context, id, now)
     })
     return result
   } catch (error) {
@@ -320,7 +303,7 @@ export async function updateTemplate(caller: CommandCaller, templateId: string, 
       const row = await tx.labelTemplate.update({ where: { id: templateId }, data: { ...columns(content), styleId: style?.id ?? null, updatedAt: now }, select: TEMPLATE_SELECT })
       audit({ recordType: 'LabelTemplate', recordId: templateId, companyId: row.companyId, before: audited(before), after: audited(row) })
       emit({ type: 'compliance.label_template_saved', subject: templateId, companyId: row.companyId, payload: { templateId, code: row.code, revision: row.revision, styleId: row.styleId, change: 'UPDATED', problems: draftProblems(row).length } })
-      return templateDetail(tx, context, templateId, businessDate(now))
+      return templateDetail(tx, context, templateId, now)
     },
   )
   return result
@@ -351,13 +334,13 @@ export async function activateTemplate(caller: CommandCaller, templateId: string
       if (row.styleId) await tx.$queryRaw`SELECT "id" FROM "Style" WHERE "id" = ${row.styleId}::uuid FOR SHARE`
       const style = await findStyle(tx, row.styleId)
       const numberLike = await usualNumberOf(tx, style, row.companyId)
-      const problems = activationProblems(factsOf(row), style ? labelStyleOf(style, numberLike) : null, businessDate(now), numberLike)
+      const problems = activationProblems(factsOf(row), style ? labelStyleOf(style, numberLike) : null, await labelDay(tx, row.companyId, now), numberLike)
       if (problems.length > 0) {
         throw new DomainError('invalid_state', `Label ${row.code} r${row.revision} cannot be activated yet: ${problems.length} problem(s) to fix first.`, problems)
       }
       audit({ recordType: 'LabelTemplate', recordId: templateId, companyId: row.companyId, before: { status: 'DRAFT' }, after: { status: row.status } })
       emit({ type: 'compliance.label_template_activated', subject: templateId, companyId: row.companyId, payload: { templateId, code: row.code, revision: row.revision, styleId: row.styleId } })
-      return templateDetail(tx, context, templateId, businessDate(now))
+      return templateDetail(tx, context, templateId, now)
     },
   )
   return result
@@ -387,7 +370,7 @@ export async function retireTemplate(caller: CommandCaller, templateId: string, 
       const previousStatus = record!.from as 'DRAFT' | 'ACTIVE'
       audit({ recordType: 'LabelTemplate', recordId: templateId, companyId: row.companyId, before: { status: previousStatus }, after: { status: row.status, releasedRevisions }, ...(reason ? { reason } : {}) })
       emit({ type: 'compliance.label_template_retired', subject: templateId, companyId: row.companyId, payload: { templateId, code: row.code, revision: row.revision, styleId: row.styleId, previousStatus, releasedRevisions } })
-      return templateDetail(tx, context, templateId, businessDate(now))
+      return templateDetail(tx, context, templateId, now)
     },
   )
   return result
@@ -416,7 +399,7 @@ export async function reviseTemplate(caller: CommandCaller, templateId: string, 
       })
       audit({ recordType: 'LabelTemplate', recordId: id, companyId: row.companyId, after: { ...audited(row), from: { id: source.id, revision: source.revision } } })
       emit({ type: 'compliance.label_template_saved', subject: id, companyId: row.companyId, payload: { templateId: id, code: row.code, revision, styleId: row.styleId, change: 'NEW_REVISION', problems: draftProblems(row).length } })
-      return templateDetail(tx, context, id, businessDate(now))
+      return templateDetail(tx, context, id, now)
     })
     return result
   } catch (error) {

@@ -44,6 +44,8 @@ export const INBOUND_SCRUB_MAX_BATCHES = 20
  * be gone first. Every other topic is unchanged.
  */
 export const SHORT_LIVED_INBOUND = { channel: 'SHOPIFY', eventType: 'customers_email_marketing_consent/update', days: 7 } as const
+/** The same for a WhatsApp message that never came into a chat: it holds a person's words, and Meta sends it again for at most 7 days. */
+export const SHORT_LIVED_CHAT = { channel: 'WHATSAPP', eventType: 'message' } as const
 
 /**
  * Bounded retention for retained inbound history. Rows are never deleted (the DELETE/TRUNCATE
@@ -78,7 +80,8 @@ export async function scrubExpiredInbound(days: number): Promise<{ scrubbed: num
               AND (e."archivedAt" IS NOT NULL
                 OR NOT (e."signatureOk" IS TRUE OR (e."signatureOk" IS NULL AND e."verifiedBy"='sqs_iam' AND e.channel IN ('AMAZON','AMAZON_ADS')))
                 OR (e.channel='EBAY' AND e."verifiedBy" IS DISTINCT FROM 'ebay_ecdsa')))
-            OR (e.channel=${SHORT_LIVED_INBOUND.channel} AND e."eventType"=${SHORT_LIVED_INBOUND.eventType}
+            OR (((e.channel=${SHORT_LIVED_INBOUND.channel} AND e."eventType"=${SHORT_LIVED_INBOUND.eventType})
+                OR (e.channel=${SHORT_LIVED_CHAT.channel} AND e."eventType"=${SHORT_LIVED_CHAT.eventType}))
               AND e."createdAt" < (${shortCutoff}::timestamptz AT TIME ZONE 'UTC')))
           AND NOT EXISTS (SELECT 1 FROM "EbayNoticeQuarantine" q WHERE q."resolvedReceiptId"=e.id)
         ORDER BY e."createdAt", e.id LIMIT ${INBOUND_SCRUB_BATCH} FOR UPDATE OF e SKIP LOCKED`

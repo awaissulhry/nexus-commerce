@@ -1,5 +1,6 @@
 import { secondFirstOf } from '@nexus/factory-domain/sales/order-price/second-first'
 import type { ApiClient } from '../../../../lib/api/client'
+import { isApiError } from '../../../../lib/api/errors'
 import { readNoPrices } from '../../../../lib/no-prices/api'
 import { noPricesFor } from '../../../../lib/no-prices/model'
 import { askApproval, type AskBody } from '../../../../record-panels/approvals/api'
@@ -82,7 +83,7 @@ export async function askRecipientOf(api: ApiClient, order: Pick<Order, 'partyId
 export async function askRevisedOrder(api: ApiClient, order: Pick<Order, 'language' | 'partyId' | 'companyId' | 'chain'>, amendmentId: string, question: string, read: { readonly quotes: boolean }, known?: { readonly name: string; readonly email: string } | null): Promise<AskReach> {
   const recipient = known !== undefined ? known : await askRecipientOf(api, order, { ...read, prices: true })
   const answer = await askApproval(api, revisedOrderAskBody(order, amendmentId, question, recipient)).catch((error: unknown) => {
-    if (error instanceof Error && secondFirstOf(error.message) === 'WAITS') return null
+    if (isApiError(error) && secondFirstOf(error.english) === 'WAITS') return null
     throw error
   })
   if (answer === null) return { reach: 'afterYes' }

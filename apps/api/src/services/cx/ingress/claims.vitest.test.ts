@@ -190,6 +190,22 @@ describe('durable inbound claim ownership', () => {
     expect((await row(otherTopic.id)).rawBody).not.toBeNull()
   })
 
+  it('a WhatsApp message leaves the ledger when it stands in its chat; one that never came in is emptied after 7 days', async () => {
+    const { scrubExpiredInbound } = await import('./archive.js')
+    const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000)
+    const said = { channel: 'WHATSAPP', eventType: 'message', verifiedBy: 'meta_hmac', connectionId: null, payload: { message: { phone: '390000000001', name: 'Test Rider', words: 'Hello there' } } }
+    const inChat = await event(said)
+    const claim = await inWorkspace(() => claims.claimInbound(inChat.id, NOW))
+    expect(await inWorkspace(() => claims.finishInboundClaim(claim!, true, undefined, NOW))).toBe(true)
+    expect(await row(inChat.id)).toMatchObject({ status: 'done', payload: null, rawBody: null })
+
+    const stuck = await event({ ...said, status: 'dlq', attempts: 5, createdAt: daysAgo(8) })
+    const recent = await event({ ...said, status: 'dlq', attempts: 5, createdAt: daysAgo(6) })
+    await inWorkspace(() => scrubExpiredInbound(90))
+    expect(await row(stuck.id)).toMatchObject({ status: 'dlq', payload: null })
+    expect((await row(recent.id)).payload).toMatchObject({ message: { words: 'Hello there' } })
+  })
+
   it('schedules a failed claim without counting completion as another attempt', async () => {
     const pending = await event()
     const claim = await inWorkspace(() => claims.claimInbound(pending.id, NOW))

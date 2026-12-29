@@ -1,12 +1,12 @@
 /**
- * Settings — the ONE route table: the list at the left, the page titles, the tabs of a page and the Cmd+K commands. Eleven lines
+ * Settings — the ONE route table: the list at the left, the page titles, the tabs of a page and the Cmd+K commands. Twelve lines
  * in place of twenty-one; a page with tabs keeps an address for each tab, so every old address still opens its page.
  * Framework-free: Node tests import it.
  */
-import { Bell, Bot, Building2, History, KeyRound, ListTree, Megaphone, ShieldCheck, Store, User, Users } from 'lucide-react'
+import { Bell, Bot, Building2, History, KeyRound, ListTree, Mail, Megaphone, ShieldCheck, Store, User, Users } from 'lucide-react'
 import { areaTable, type AreaDef } from '../../fulfillment/_area/areaRoutes'
 
-export type SettingsPageId = 'account' | 'company' | 'team' | 'businesses' | 'catalog' | 'ai' | 'alerts' | 'advertising' | 'developer' | 'history' | 'privacy'
+export type SettingsPageId = 'account' | 'company' | 'mail' | 'team' | 'businesses' | 'catalog' | 'ai' | 'alerts' | 'advertising' | 'developer' | 'history' | 'privacy'
 export type SettingsGroupId = 'me' | 'business' | 'work' | 'system'
 export const HOME = '/settings/my-account'
 /** The same page without a business in the address: for somebody who has no business yet, or no right to open Settings. */
@@ -18,6 +18,7 @@ export const SETTINGS_AREA: AreaDef<SettingsPageId, SettingsGroupId> = {
   routes: [
     { id: 'account', label: 'My account', path: HOME, group: 'me', icon: User, frame: 'sheet', permission: 'pages.settings', live: true, palette: { label: 'Settings: my account', keywords: 'profile name photo password two-step 2fa recovery codes sessions sign out logout alerts notifications browser quiet hours connected apps security' } },
     { id: 'company', label: 'Company', path: '/settings/company', group: 'business', icon: Building2, frame: 'sheet', permission: 'settings.workspace.edit', live: true, palette: { label: 'Settings: company', keywords: 'business name address vat p.iva partita iva codice fiscale sdi pec logo signature purchase order approval primary market' } },
+    { id: 'mail', label: 'Mail', path: '/settings/mail', group: 'business', icon: Mail, frame: 'sheet', permission: 'settings.workspace.edit', live: true, palette: { label: 'Settings: mail', keywords: 'mail e-mail send resend key domain dns lines sender mailbox chats buyers parcel review smtp' } },
     { id: 'team', label: 'Team and access', path: '/settings/team', group: 'business', icon: Users, frame: 'sheet', permission: 'users.manage', live: true, palette: { label: 'Settings: team and access', keywords: 'members invite roles rights permissions staff' } },
     { id: 'businesses', label: 'Businesses', path: '/settings/businesses', group: 'business', icon: Store, frame: 'sheet', permission: '', live: true, palette: { label: 'Settings: businesses', keywords: 'profiles workspace new business rename archive' } },
     { id: 'catalog', label: 'Catalog set-up', path: '/settings/pim/families', group: 'work', icon: ListTree, frame: 'sheet', permission: 'pim.manage', live: true, subPages: [{ match: '/[id]', label: 'Family' }], palette: { label: 'Settings: catalog set-up', keywords: 'families attributes workflows terminology word list pim' } },

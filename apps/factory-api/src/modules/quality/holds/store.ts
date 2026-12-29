@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import {
   ageDays,
@@ -16,6 +16,7 @@ import {
 import type { HoldNextStep } from '@nexus/factory-domain/quality/holds/depth'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
+import { type GroupToday, sitesToday } from '../../../core/today'
 import { reasonWords } from '../../../platform/reasons/service'
 import { readSiteStock } from '../../inventory/issue/store'
 
@@ -192,6 +193,8 @@ export interface HoldViewFacts {
   /** B-W2b-114: the holds by genealogy the holds are part of (the suspect record they started from). */
   readonly groups?: ReadonlyMap<string, HoldGroupFact>
   readonly now: Date
+  /** Late or not: on the day of the hold's plant. */
+  readonly clock: GroupToday
 }
 
 /** B-W2b-114: a hold by genealogy as a hold's view names it: the suspect record it started from. */
@@ -221,7 +224,7 @@ export async function groupFactsOf(db: Reader, groupIds: readonly (string | null
 export function holdView(row: HoldRow, facts: HoldViewFacts) {
   const subjects = row.subjectIds.map((id) => facts.subjects.get(id) ?? null)
   const known = subjects.filter((subject): subject is Subject => subject !== null)
-  const today = businessDate(facts.now)
+  const today = facts.clock.of(row.siteId)
   const type = row.subjectType as HoldSubjectType
   return {
     id: row.id,
@@ -285,5 +288,5 @@ export async function viewFactsOf(db: Reader, rows: readonly HoldRow[], now: Dat
   const owners = new Map((ownerIds.length > 0 ? await db.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName]))
   const siteIds = [...new Set(rows.map((row) => row.siteId))]
   const sites = new Map((siteIds.length > 0 ? await db.site.findMany({ where: { id: { in: siteIds } }, select: { id: true, code: true, name: true } }) : []).map((site) => [site.id, site]))
-  return { subjects, reasons: await holdReasonWords(db), locations, owners, sites, groups: await groupFactsOf(db, rows.map((row) => row.groupId)), now }
+  return { subjects, reasons: await holdReasonWords(db), locations, owners, sites, groups: await groupFactsOf(db, rows.map((row) => row.groupId)), now, clock: await sitesToday(db, now) }
 }
