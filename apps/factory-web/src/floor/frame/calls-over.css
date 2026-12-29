@@ -258,6 +258,10 @@
   .fw-floor-dialog .nds-floor-pin-keys {
     gap: var(--nds-space-16);
   }
+  /* The frame of the keys never touches the dots or the line about a wrong PIN over it (as on the sign-in page). */
+  html[data-density='floor'] .fw-floor-dialog .nds-floor-pin-keys:focus-visible {
+    outline-offset: var(--nds-space-4);
+  }
   /* "Large words" draws the window a fifth larger: 60 is 72 on the glass. */
   [data-floor-large] .fw-floor-dialog .nds-floor-pin-keys {
     grid-auto-rows: calc(var(--nds-density-target-min) * 1.25);
@@ -281,6 +285,9 @@
   .fw-floor-dialog .nds-floor-pin-keys {
     grid-template-rows: repeat(4, calc(var(--nds-density-target-min) * 1.2));
     row-gap: var(--nds-space-8);
+  }
+  html[data-density='floor'] .fw-floor-dialog .nds-floor-pin-keys:focus-visible {
+    outline-offset: var(--nds-space-4);
   }
   .fw-floor-dialog .nds-floor-pin-key {
     height: 100%;
