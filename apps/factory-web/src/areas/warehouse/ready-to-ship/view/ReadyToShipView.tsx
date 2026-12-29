@@ -250,18 +250,20 @@ function CustomerGroupRows({ group, model, actions }: { group: CustomerGroup; mo
   return (
     <section className="fw-rts-group" aria-label={group.name}>
       <div className="fw-rts-gh">
-        {model.plan ? (
-          <Checkbox
-            checked={all}
-            ref={(box) => {
-              if (box) box.indeterminate = some && !all
-            }}
-            onChange={() => actions.onTickCustomer?.(group)}
-            aria-label={t('ready.tickCustomer', { name: group.name })}
-          />
-        ) : null}
-        <span className="fw-rts-gname">{group.name}</span>
-        <span className="fw-rts-n">{group.orders.length}</span>
+        <span className="fw-rts-gwho">
+          {model.plan ? (
+            <Checkbox
+              checked={all}
+              ref={(box) => {
+                if (box) box.indeterminate = some && !all
+              }}
+              onChange={() => actions.onTickCustomer?.(group)}
+              aria-label={t('ready.tickCustomer', { name: group.name })}
+            />
+          ) : null}
+          <span className="fw-rts-gname">{group.name}</span>
+          <span className="fw-rts-n">{group.orders.length}</span>
+        </span>
         {group.orders.length > 1 ? <span className="fw-rts-gnote">{t('ready.together')}</span> : null}
       </div>
       {group.orders.map((row) => (
