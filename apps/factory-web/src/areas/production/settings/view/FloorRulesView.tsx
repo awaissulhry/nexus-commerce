@@ -556,7 +556,7 @@ function BundleCard({ model, actions, detail }: { model: FloorRulesModel; action
         <p className="fw-fr-sub">{t('fr.bundle.intro')}</p>
         {model.can.manage ? (
           <div className="fw-fr-row">
-            <NumberStepper value={value} min={1} max={MAX_BUNDLE} size="sm" onChange={(next) => setValue(next)} suffix={t('fr.bundle.suffix')} decrementLabel={t('fr.bundle.less')} incrementLabel={t('fr.bundle.more')} />
+            <NumberStepper aria-label={t('fr.bundle.title')} value={value} min={1} max={MAX_BUNDLE} size="sm" onChange={(next) => setValue(next)} suffix={t('fr.bundle.suffix')} decrementLabel={t('fr.bundle.less')} incrementLabel={t('fr.bundle.more')} />
             <Button size="sm" variant={value !== saved ? 'primary' : 'secondary'} heldReason={busy ? t('fr.busy') : held ? t(held) : null} onClick={() => typeof value === 'number' && actions?.onBundle?.(value)}>
               {busy ? <Spinner size={13} /> : null} {t('fr.bundle.save')}
             </Button>
