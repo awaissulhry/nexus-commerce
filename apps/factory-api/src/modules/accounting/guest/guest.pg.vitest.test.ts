@@ -549,7 +549,7 @@ describe('while no mail can go', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     // A second person of the same firm, named the same way: the same firm.
     await ok(give({ email: 'dario@studio-nuovo.example', displayName: 'Dario Prova', firmName: 'studio nuovo di prova' }), 201)
     expect(await rolesOf('Studio Nuovo di Prova')).toHaveLength(1)
-    const { firms } = (await ok(asOwner('GET', `/accounting/accountants?companyId=${companyA}`))) as { firms: { party: { id: string }; portalOn: boolean; people: unknown[] }[] }
+    const { firms } = (await ok(owner.get(`/accounting/accountants?companyId=${companyA}`))) as { firms: { party: { id: string }; portalOn: boolean; people: unknown[] }[] }
     expect(firms.find((firm) => firm.party.id === made!.id)).toMatchObject({ portalOn: true, people: [expect.anything(), expect.anything()] })
     // One that sends us bills already stays a supplier.
     const supplier = '00000000-0000-4000-8000-00000000c0de'
