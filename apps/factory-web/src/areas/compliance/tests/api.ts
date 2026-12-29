@@ -1,3 +1,4 @@
+import { readersOwnWords } from '../../../lib/api/readers-own'
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { CHECK_CODES, CR_VI_EVIDENCE, CR_VI_METHODS, EVIDENCE_RULES, LOT_DOCUMENT_KINDS, SETTING_SOURCES, type CrViEvidence, type EvidenceRule, type LotDocumentKind } from '@nexus/factory-domain/quality/lab/rules'
@@ -97,7 +98,7 @@ export const workOrderUseSchema = z.object({
 })
 export type WorkOrderUse = z.infer<typeof workOrderUseSchema>
 
-export const registerAnswerSchema = z.object({ opened: z.boolean(), entryId: z.string().nullable(), reference: z.string().nullable(), shippedGoods: z.boolean().nullable(), words: z.string() })
+export const registerAnswerSchema = z.object({ opened: z.boolean(), entryId: z.string().nullable(), reference: z.string().nullable(), shippedGoods: z.boolean().nullable(), words: z.string(), wordsIt: z.string().optional() }).transform(readersOwnWords)
 export type RegisterAnswer = z.infer<typeof registerAnswerSchema>
 
 export const recordAnswerSchema = z.object({

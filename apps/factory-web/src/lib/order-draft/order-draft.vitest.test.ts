@@ -641,6 +641,11 @@ describe('owb-po3.4: Review and send', () => {
     // Of many, those that nothing stops do go; of one there are no others.
     expect(review({ drafts: [...stopped.drafts, { ...one, id: 'r-2' }] }, 'it')).toContain('Gli ordini che niente ferma partono comunque.')
     expect(review(stopped, 'it')).not.toContain('Gli ordini che niente ferma')
+    // Many were sent and this one stayed: why, with its line, not how many things.
+    const results = { sent: 2, refused: [{ id: one.id, title: 'Race team kit', words: '1 problem holds the send: fix it first.' }, { id: 'r-9', title: 'Gloves', words: 'Un altro motivo.' }] }
+    expect(review({ ...stopped, results }, 'it')).toContain(`: Riga ${first!.seq}: ${first!.style.code} non è più in vendita per voi: togliete la riga.`)
+    expect(review({ ...stopped, results }, 'it')).toContain(': Un altro motivo.')
+    expect(review({ ...stopped, results }, 'it')).not.toContain('problem holds')
     // Today's prices refused: said, though the price goes on stopping it; offline the button waits and says why.
     const no = new ApiError('conflict', 409, 'conflict', 'Marta l’ha appena cambiato.', null, [], null, 'Marta changed it a moment ago.')
     expect(review({ ...price, pricesRefused: no }, 'it')).toContain('Marta l’ha appena cambiato.')

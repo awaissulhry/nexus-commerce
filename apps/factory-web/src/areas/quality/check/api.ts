@@ -95,6 +95,8 @@ const waitSchema = z.object({
   code: z.string(),
   message: z.string(),
   fix: z.string(),
+  messageIt: z.string().optional(),
+  fixIt: z.string().optional(),
   paper: z.boolean(),
   people: z.array(personSchema),
   toldAt: z.string().nullable(),
@@ -111,7 +113,7 @@ const waitSchema = z.object({
   /** Why no label can be printed. */
   label: z.string().nullable().optional(),
   labelWhy: labelWhySchema.nullable().optional(),
-})
+}).transform(readersOwnFix)
 export type Wait = z.infer<typeof waitSchema>
 
 const standingSchema = z.object({

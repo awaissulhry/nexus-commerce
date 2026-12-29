@@ -237,7 +237,7 @@ export const recordResultContract = defineContract({
         law: z.string(),
         workOrders: z.array(workOrderUse),
         /** The PPE register entry of the garments made from it (when its stock went to work orders), or why none. */
-        register: output({ opened: z.boolean(), entryId: id().nullable(), reference: z.string().nullable(), shippedGoods: z.boolean().nullable(), words: z.string() }).nullable(),
+        register: output({ opened: z.boolean(), entryId: id().nullable(), reference: z.string().nullable(), shippedGoods: z.boolean().nullable(), words: z.string(), wordsIt: z.string().optional() }).nullable(),
         /** FR-1f: it also went to work orders of customers the person does not reach (not named, not counted). */
         otherCustomers: z.boolean(),
       }).nullable(),

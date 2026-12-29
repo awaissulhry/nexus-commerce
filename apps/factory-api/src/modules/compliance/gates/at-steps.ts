@@ -1,3 +1,4 @@
+import { bothOf, said } from '@nexus/factory-domain/core/errors'
 import { refusalIssues } from '@nexus/factory-domain/compliance/gates/gate'
 import { isCertificateCoverage, notApplying, PROTECTION_SAID_REQUIREMENT, type ComplianceGate } from '@nexus/factory-domain/compliance/requirements/rules'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -119,7 +120,7 @@ export async function labelPrintGate(caller: CommandCaller, workOrder: GatedWork
   return {
     refusalFor(cellId) {
       const refusal = mine.get(cellId)
-      return refusal ? { code: 'LABEL_NOT_PRINTABLE', message: refusal.words, fix: refusal.line.fix ? `Tell the office: ${refusal.line.fix}` : 'Tell the office.', cellId, why: { cause: 'RULE' } } : null
+      return refusal ? { code: 'LABEL_NOT_PRINTABLE', message: said(refusal.words, refusal.italian), fix: refusal.line.fix ? said(`Tell the office: ${refusal.line.fix}`, `Avvisa l’ufficio: ${bothOf(refusal.line.fix)?.it ?? refusal.line.fix}`) : said('Tell the office.', 'Avvisa l’ufficio.'), cellId, why: { cause: 'RULE' } } : null
     },
     pendingFor(refusals) {
       return refusals.flatMap((refusal) => {

@@ -1,6 +1,6 @@
 import type { RenderedLabel } from '@nexus/factory-domain/compliance/labels/render'
 import { garmentLabelZpl, onPrinter } from '@nexus/factory-domain/compliance/labels/zpl'
-import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, said } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { basketsOfLook } from '@nexus/factory-domain/production/serials/looks'
@@ -304,7 +304,7 @@ export const gatedLabel = (header: LabelHeader) => ({ id: header.id, number: hea
  */
 async function refuseHeldLabels(tools: CommandTools, workOrderId: string): Promise<void> {
   const held = await holdOnLabels(tools.tx, tools.context, { workOrderId })
-  if (held) refuse({ code: 'WORK_ORDER_NOT_OPEN', message: held, fix: 'Quality lifts the hold in the office (Quality › Holds); then print the labels.', cellId: null })
+  if (held) refuse({ code: 'WORK_ORDER_NOT_OPEN', message: held, fix: said('Quality lifts the hold in the office (Quality › Holds); then print the labels.', 'La qualità toglie il blocco in ufficio (Qualità › Blocchi); poi stampa le etichette.'), cellId: null })
 }
 
 /**

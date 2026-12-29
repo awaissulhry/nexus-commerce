@@ -14,7 +14,7 @@ import {
 } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import type { LabelBodyMeasures } from '@nexus/factory-domain/compliance/labels/render'
 import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
-import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError, bothOf } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { BodyMeasures as SizeMeasures } from '@nexus/factory-domain/product/sizes/rules'
@@ -206,6 +206,7 @@ export function answerOf(question: GateQuestion, date: BusinessDate, result: Gat
     certificate: result.outcome === 'covered' ? result.certificate : null,
     coverageId: result.outcome === 'covered' ? result.coverageId : null,
     message: result.outcome === 'not_required' ? result.message : null,
+    ...(result.outcome === 'not_required' && bothOf(result.message) ? { messageIt: bothOf(result.message)!.it } : {}),
     reasons: result.outcome === 'refused' ? [...result.reasons] : [],
     ...(result.outcome === 'covered' && result.compared ? { compared: result.compared } : {}),
   }

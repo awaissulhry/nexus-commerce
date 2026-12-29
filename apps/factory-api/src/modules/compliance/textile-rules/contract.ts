@@ -21,6 +21,8 @@ const resultView = output({
   switchable: z.boolean(),
   outcome: z.enum(['PASS', 'FAIL', 'WARN', 'UNKNOWN', 'NOT_APPLICABLE', 'OFF']),
   words: z.string(),
+  /** The same in Italian, where it is known. */
+  wordsIt: z.string().optional(),
   law: z.array(lawRef),
   findings: z.array(finding),
 })

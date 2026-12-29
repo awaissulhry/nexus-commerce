@@ -1,4 +1,4 @@
-import { inWords } from '../../core/errors'
+import { inWords, said } from '../../core/errors'
 import type { Decimal } from 'decimal.js'
 import { isToMeasureOnly } from '../../product/styles/to-measure'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
@@ -324,8 +324,8 @@ export function certificateGate(request: GateRequest): GateResult {
   if (!CERTIFIED_CATEGORIES.includes(style.ppeCategory)) {
     const message =
       style.ppeCategory === 'NOT_PPE'
-        ? `Style ${style.code} is not PPE: no certificate is needed.`
-        : `Style ${style.code} is category I PPE: it is self-certified, no notified body certificate is needed (Reg. (EU) 2016/425 Annex I).`
+        ? said(`Style ${style.code} is not PPE: no certificate is needed.`, `Il modello ${style.code} non è un DPI: non serve nessun certificato.`)
+        : said(`Style ${style.code} is category I PPE: it is self-certified, no notified body certificate is needed (Reg. (EU) 2016/425 Annex I).`, `Il modello ${style.code} è un DPI di categoria I: si autocertifica, non serve il certificato di un organismo notificato (Reg. (EU) 2016/425, allegato I).`)
     return { allowed: true, outcome: 'not_required', route, message }
   }
 

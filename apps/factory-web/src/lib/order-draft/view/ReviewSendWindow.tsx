@@ -135,6 +135,12 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
     return t(point.key, point.key === 'review.wanted' && params ? { ...params, day: words.day(String(params.day)) } : params)
   }
   if (model.results) {
+    // The draft's own reasons, each with its line; else what the server said of it.
+    const whyNot = (row: { readonly id: string; readonly words: string }): string => {
+      const draft = model.drafts.find((one) => one.id === row.id)
+      const own = draft ? stopsOf(draft, words, money).words : []
+      return own.length > 0 ? own.join(' ') : row.words
+    }
     return (
       <div className="fw-odw">
         {model.results.sent > 0 ? <Banner tone="success" icon={<CircleCheck size={16} aria-hidden />} title={t('review.sentMany', { count: model.results.sent })} /> : null}
@@ -143,7 +149,7 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
             <ul className="fw-od-notes">
               {model.results.refused.map((row) => (
                 <li key={row.id}>
-                  <strong>{row.title}</strong>: {row.words}
+                  <strong>{row.title}</strong>: {whyNot(row)}
                 </li>
               ))}
             </ul>

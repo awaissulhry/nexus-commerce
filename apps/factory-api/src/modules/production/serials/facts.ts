@@ -5,7 +5,7 @@ import type { PersonMeasures } from '@nexus/factory-domain/compliance/labels/per
 import type { Identification, RenderedLabel } from '@nexus/factory-domain/compliance/labels/render'
 import { hundredthsOf, mmText } from '@nexus/factory-domain/compliance/labels/rules'
 import { onPrinter } from '@nexus/factory-domain/compliance/labels/zpl'
-import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue, saidOf, said, saidAlways } from '@nexus/factory-domain/core/errors'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { MAX_SHORT_SCAN_REF, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
@@ -249,7 +249,7 @@ export const probeIdentification = (header: Pick<LabelHeader, 'number'>, tenantI
 })
 
 /** owr-ov-b2 (BLOCKS B10): the words of a work order started without a garment label, whose product has none of its own since. */
-export const noLabelWords = (number: string): string => `Work order ${number} was started without a garment label: its labels print once its product has one.`
+export const noLabelWords = (number: string): string => said(`Work order ${number} was started without a garment label: its labels print once its product has one.`, `L’ordine di lavoro ${number} è partito senza un’etichetta per i capi: le etichette si stampano quando il prodotto ne ha una.`)
 
 /** The real garment label of a cell on the day, the certificate gate included (B-W1-19's garmentLabelFor; no permission checked there). */
 export async function renderCell(db: Reader, header: LabelHeader, cell: Pick<CellFacts, 'colourwayId' | 'size' | 'partyId' | 'madeToMeasure' | 'measurementProfileId'>, identification: Identification, date: BusinessDate, forWhom: ForWhom): Promise<RenderedLabel> {
@@ -337,7 +337,7 @@ const tenantOf = (caller: CommandCaller): string => workerOf(caller).tenantId
 async function typeChangeStop(db: Reader, header: LabelHeader, cell: CellRow, forWhom: ForWhom): Promise<LabelRefusal | null> {
   const answer = forWhom.certificates.get(garmentKey(cell)) ?? (await certificateOfCell(db, { ...cell, styleId: header.styleId }, printDay(serverClock.now())))
   const words = answer.outcome === 'covered' && answer.certificate ? await classLabelHoldFor(db, header.styleRevisionId, answer.certificate.id) : null
-  return words ? { code: 'CERTIFICATE', message: words, fix: 'Tell quality: the change to the approved type waits for its answer.', cellId: cell.id } : null
+  return words ? { code: 'CERTIFICATE', message: words, fix: said('Tell quality: the change to the approved type waits for its answer.', 'Avvisa la qualità: la modifica al tipo approvato aspetta la sua risposta.'), cellId: cell.id } : null
 }
 
 // ---- the label printer ---------------------------------------------------------------------------------------------------------
@@ -345,7 +345,7 @@ async function typeChangeStop(db: Reader, header: LabelHeader, cell: CellRow, fo
 const NO_PRINTER: LabelRefusal = {
   code: 'NO_PRINTER',
   ...inWords('This site has no active label printer: garment labels print only on a label printer, so that every label is logged.', 'Questo stabilimento non ha una stampante di etichette attiva: le etichette dei capi si stampano solo lì, così ognuna resta registrata.'),
-  fix: "Ask the office to add or resume the site's label printer.",
+  fix: saidAlways("Ask the office to add or resume the site's label printer.", 'Chiedi all’ufficio di aggiungere o riattivare la stampante di etichette dello stabilimento.'),
   cellId: null,
 }
 
@@ -433,7 +433,7 @@ export async function labelPrinter(caller: CommandCaller, header: LabelHeader, p
  * one; else, of the printers that hold the label and whose dots can print it, the one that printed this site's garment labels last. None: the refusal's words.
  */
 export async function pressPrinter(caller: CommandCaller, header: LabelHeader, printerId: string | undefined): Promise<{ readonly printer: LabelTarget; readonly refusal: null } | { readonly printer: null; readonly refusal: LabelRefusal }> {
-  if (!header.labelTemplateId) return { printer: null, refusal: { code: 'LABEL_NOT_PRINTABLE', message: noLabelWords(header.number), fix: "Tell the office: Make the standard label (Quality check), or make the product's label in Compliance › Labels & marking.", cellId: null } }
+  if (!header.labelTemplateId) return { printer: null, refusal: { code: 'LABEL_NOT_PRINTABLE', message: noLabelWords(header.number), fix: said("Tell the office: Make the standard label (Quality check), or make the product's label in Compliance › Labels & marking.", 'Avvisa l’ufficio: fa l’etichetta standard (Controllo qualità), o l’etichetta del prodotto in Conformità › Etichette e marcature.'), cellId: null } }
   if (printerId !== undefined) return { printer: await labelPrinter(caller, header, printerId), refusal: null }
   const template = header.labelTemplateId ? await caller.withClient((client) => readTemplateSize(client, header.labelTemplateId!)) : null
   const size = template ? labelSize(template) : null
