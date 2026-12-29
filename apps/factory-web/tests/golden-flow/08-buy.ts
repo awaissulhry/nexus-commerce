@@ -120,6 +120,22 @@ export default defineStage({
       await expect(buyer.page.getByRole('heading', { name: /^Confirmed as asked by Mario Fornitore on the link/ })).toBeVisible()
       expect((await flow.read(buyer.page, `/purchasing/orders/${po.id}`)).order.status).toBe('CONFIRMED')
     })
+
+    await flow.step('the bell says who answered, and what; it opens at the answer; Today asks nothing of the buyer', async () => {
+      const buyer = await flow.desk('buyer')
+      const { page } = buyer
+      await buyer.go('/home/notifications')
+      const told = page.getByRole('link').filter({ hasText: new RegExp(`^.+ confirmed ${po.number}: everything as asked`) }).first()
+      await expect(told).toBeVisible({ timeout: 60_000 })
+      await flow.shot(page, 'buyer-bell')
+      await press(told)
+      await expect(page.getByRole('heading', { name: /^Confirmed as asked by Mario Fornitore on the link/ })).toBeVisible({ timeout: 60_000 })
+      await buyer.go('/home/today')
+      const needs = page.getByRole('region', { name: 'Needs you' })
+      await expect(needs).toBeVisible()
+      await expect(needs.getByText('Reading…')).toHaveCount(0, { timeout: 30_000 })
+      await expect(needs.locator(`a[href*="${po.id}"]`)).toHaveCount(0)
+    })
     await flow.settle()
   },
 })
