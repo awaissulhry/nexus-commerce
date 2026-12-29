@@ -37,8 +37,11 @@
     "parcelHint": "Photograph the parcel and the products only: keep people out of the picture.",
     "lineHint": "Photograph the garment only; mark the damage with an arrow or a circle.",
     "full": "{count} photos is the most here",
-    "failed_one": "{count} photo did not reach the office: the record stands; the office can add it.",
-    "failed_other": "{count} photos did not reach the office: the record stands; the office can add them."
+    "failed_one": "{count} photo has not reached the office. It is kept on this tablet: send it again.",
+    "failed_other": "{count} photos have not reached the office. They are kept on this tablet: send them again.",
+    "again_one": "Send the photo again",
+    "again_other": "Send the photos again",
+    "sending": "Sending…"
   },
   "offline": {
     "short": "Needs the network",

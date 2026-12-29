@@ -57,6 +57,11 @@
         "title": "Una foto non è ancora partita",
         "body": "Se lasci adesso questa pagina, la foto si perde. La segnalazione parte lo stesso.",
         "leave": "Esci senza la foto"
+      },
+      "returnPhoto": {
+        "title": "Una foto non è ancora partita",
+        "body": "Se lasci adesso questa pagina, la foto si perde. Il reso è già registrato.",
+        "leave": "Esci senza la foto"
       }
     },
     "leftHere": {

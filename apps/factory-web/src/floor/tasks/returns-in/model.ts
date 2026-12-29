@@ -150,3 +150,21 @@ export function garmentOf(line: DockLine): string {
   const parts = [line.style?.code, line.colourway?.code, sized(line.size)].filter((part): part is string => Boolean(part))
   return parts.length > 0 ? parts.join(' · ') : (line.description ?? '')
 }
+
+// ---- the photos that wait here for the office ------------------------------------------------------------------------------
+
+/** A photo of a parcel or of a garment that is recorded already; it stays on the tablet until the office has it. */
+export interface KeptPhoto {
+  readonly key: string
+  readonly returnId: string
+  readonly target: { readonly kind: 'receipt' | 'line'; readonly id: string }
+  readonly blob: Blob
+  readonly name: string
+}
+
+/** Sends each of them, one after the other; the ones that could not go, in their order. */
+export async function sendEach(photos: readonly KeptPhoto[], send: (photo: KeptPhoto) => Promise<boolean>): Promise<KeptPhoto[]> {
+  const kept: KeptPhoto[] = []
+  for (const photo of photos) if (!(await send(photo).catch(() => false))) kept.push(photo)
+  return kept
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DockLine, DockReturn } from './api'
-import { countAll, countLine, emptyArrival, lineToGrade, matchScan, placeConfirmed, placeOf, receiptBody, receiveHeld, restockHeldOf, roomOf, suggestionOf, takes, toGrade } from './model'
+import { countAll, countLine, emptyArrival, lineToGrade, matchScan, placeConfirmed, placeOf, receiptBody, receiveHeld, restockHeldOf, roomOf, sendEach, suggestionOf, takes, toGrade, type KeptPhoto } from './model'
 
 /** SCR-180's rules: what a label matches, what a parcel may bring, the receipt, grading and the place (made-up data). */
 
@@ -113,5 +113,24 @@ describe('grading and the place', () => {
     expect(placeConfirmed(placeOf(rma), ' a1-qua ')).toBe(true)
     expect(placeConfirmed(placeOf(rma), 'A1-FG')).toBe(false)
     expect(placeOf({ ...rma, places: { inspection: null, quarantine: null, finishedGoods: null }, lines: [line(10, { receivedQuantity: 1 })] })).toBeNull()
+  })
+})
+
+describe('a photo that did not reach the office', () => {
+  const photo = (key: string): KeptPhoto => ({ key, returnId: 'r1', target: { kind: 'line', id: 'l1' }, blob: new Blob(['made-up']), name: `${key}.jpg` })
+
+  it('stays, in its order; the others go, also behind it, and also when the line broke in the middle', async () => {
+    const sent: string[] = []
+    const left = await sendEach([photo('a'), photo('b'), photo('c'), photo('d')], async ({ key }) => {
+      if (key === 'c') throw new Error('the network went')
+      if (key === 'b') return false
+      sent.push(key)
+      return true
+    })
+    expect(sent).toEqual(['a', 'd'])
+    expect(left.map(({ key }) => key)).toEqual(['b', 'c'])
+    // Sent again: nothing is left, and nothing goes twice.
+    expect(await sendEach(left, async ({ key }) => sent.push(key) > 0)).toEqual([])
+    expect(sent).toEqual(['a', 'd', 'b', 'c'])
   })
 })
