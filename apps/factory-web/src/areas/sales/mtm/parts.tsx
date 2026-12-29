@@ -11,7 +11,11 @@ import { QualityMessages } from '../../quality/_shared/parts'
 import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5b: the design's flag (the band's chips)
 import { NS, REVIEW_TONE, type Notice, type Phrase } from './model'
 import { ActLine } from '../../../lib/undo/ActLine'
+import { staysOpen } from '../../../lib/undo/stays'
 import './mtm.css'
+
+/** It says what is still to do (the garment's day did not move): it stays until the person closes it. */
+const STAYS = ['result.altered.notMoved']
 
 /** The page's catalogues: `sales-mtm`, the shared `quality` (the record frame's words), `lists`, `records` and `ds-words`. */
 export function MtmMessages({ children }: { children?: ReactNode }) {
@@ -91,7 +95,7 @@ export function NoticeLine({ notice, onDismiss, after = false }: { notice: Notic
   // The answer of a press, on the page itself: done, it is said at the foot; all else stays there until it is closed, and comes into sight. News of somebody else
   // (a rider answered the link) is no answer: it never moves the page under a hand.
   return after && !notice.key.startsWith('live.') ? (
-    <ActLine tone={notice.tone} title={say(notice) ?? ''} onSaid={notice.link ? undefined : onDismiss} action={action}>
+    <ActLine said={notice} tone={notice.tone} title={say(notice) ?? ''} onSaid={notice.link || staysOpen(STAYS, notice) ? undefined : onDismiss} action={action}>
       {under}
     </ActLine>
   ) : (

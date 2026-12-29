@@ -359,6 +359,7 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
 
       {model.notice && (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
           onSaid={actions?.onDismissNotice}

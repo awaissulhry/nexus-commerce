@@ -240,6 +240,7 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
 
       {model.notice && (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t.say(model.notice.words)}
           onSaid={actions?.onDismissNotice}

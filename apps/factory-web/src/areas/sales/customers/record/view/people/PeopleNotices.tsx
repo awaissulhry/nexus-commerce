@@ -43,6 +43,7 @@ function OwnNotice({ notice, onDismiss }: { notice: PeopleNotice; onDismiss?: ((
   const say = usePeopleSay()
   return (
     <ActLine
+      said={notice}
       tone={notice.tone}
       title={say(notice.words)}
       onSaid={notice.link ? undefined : onDismiss}

@@ -1211,10 +1211,10 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
               setWentOut(before)
               setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
             }, { key: 'notice.uploaded', tone: 'success' }),
-          onTellCompliance: (draft) =>
+          onTellCompliance: (draft, key) =>
             run(async () => {
               const checklist = checklistLines(draft.checklist).map((text) => ({ text }))
-              await createTask(api, { title: draft.title, description: draft.description.trim() || null, record: { type: 'Style', id: styleId }, assigneeId: draft.assigneeId, dueDate: draft.dueDate || null, checklist })
+              await createTask(api, { title: draft.title, description: draft.description.trim() || null, record: { type: 'Style', id: styleId }, assigneeId: draft.assigneeId, dueDate: draft.dueDate || null, checklist }, key)
               setDialog(null)
             }, { key: 'notice.toldCompliance', tone: 'success' }),
           onTakeBackPaper: (documentId, fileId) => {

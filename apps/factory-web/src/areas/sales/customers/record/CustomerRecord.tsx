@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 // F-SA-271: the band's ⋯ "Add task for <customer>…" — the record's ONE New task dialog (the Party record's task).
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import type { PanelRead } from '../../../../record-panels/model'
-import { createTask, listAssignees, setTaskStatus, taskReadProblem } from '../../../../record-panels/tasks/api'
+import { createTask, listAssignees, setTaskStatus, taskMakeProblem, taskReadProblem } from '../../../../record-panels/tasks/api'
 import { createBody, type Assignable, type TaskDraft } from '../../../../record-panels/tasks/model'
 import { TaskNewDialog } from '../../../../record-panels/tasks/view/TaskNewDialog'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -330,6 +330,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
 function useCustomerTask(partyId: string, label: string | null, customer: string, prefix: string) {
   const api = useOfficeApi()
   const t = useT('parties')
+  const r = useT('records')
   const { doneWithUndo } = useUndo()
   const { toast } = useToast()
   const session = useOfficeSession()
@@ -348,10 +349,10 @@ function useCustomerTask(partyId: string, label: string | null, customer: string
     setState({ people: { status: 'loading' }, busy: false })
     void readPeople()
   }
-  const onCreate = async (draft: TaskDraft): Promise<boolean> => {
+  const onCreate = async (draft: TaskDraft, key: string): Promise<boolean> => {
     setState((now) => (now ? { ...now, busy: true } : now))
     try {
-      const made = await createTask(api, createBody(draft, record))
+      const made = await createTask(api, createBody(draft, record), key)
       setState(null)
       // The window is gone and nothing on this page shows the task: it is said, with the way to it and the way back.
       doneWithUndo({
@@ -363,11 +364,11 @@ function useCustomerTask(partyId: string, label: string | null, customer: string
             </Link>
           </>
         ),
-        undo: async () => void (await setTaskStatus(api, made, 'CANCELLED')),
+        undo: async (undoKey) => void (await setTaskStatus(api, made, 'CANCELLED', undoKey)),
       })
       return true
-    } catch {
-      toast(t('customers.band.taskFailed'), 'danger')
+    } catch (error) {
+      toast(r(taskMakeProblem(error).key), 'danger')
       setState((now) => (now ? { ...now, busy: false } : now))
       return false
     }

@@ -116,7 +116,7 @@ export function NoticeLine({ notice, onDismiss, after = false }: { notice: Notic
     ) : null
   // The answer of a press, on the page itself: done, it is said at the foot; all else stays there until it is closed, and comes into sight.
   return after ? (
-    <ActLine tone={notice.tone} title={say(notice) ?? ''} onSaid={notice.link || staysOpen(STAYS, notice) ? undefined : onDismiss} action={action}>
+    <ActLine said={notice} tone={notice.tone} title={say(notice) ?? ''} onSaid={notice.link || staysOpen(STAYS, notice) ? undefined : onDismiss} action={action}>
       {under}
     </ActLine>
   ) : (

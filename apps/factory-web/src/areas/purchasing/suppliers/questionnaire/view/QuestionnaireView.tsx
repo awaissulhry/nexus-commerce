@@ -72,6 +72,7 @@ function Questionnaire({ model, actions }: { model: QuestionnaireViewModel; acti
     <div className="fw-qn-stack">
       {model.notice && (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
           onSaid={staysOpen(STAYS, model.notice) ? undefined : actions?.onDismissNotice}

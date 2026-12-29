@@ -239,6 +239,7 @@ function PriceLists({ model, actions, top }: { model: PriceListsViewModel; actio
 
       {model.notice && (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={say(t, model.notice.words) ?? ''}
           onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}

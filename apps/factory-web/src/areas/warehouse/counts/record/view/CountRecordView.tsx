@@ -240,6 +240,7 @@ function CountRecordBody({ model, actions, thread }: { model: CountRecordModel; 
         <RecordNotices>
           {model.notice && (
             <ActLine
+              said={model.notice}
               tone={model.notice.tone}
               title={say(t, model.notice.words) ?? ''}
               onSaid={model.notice.undo || staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}

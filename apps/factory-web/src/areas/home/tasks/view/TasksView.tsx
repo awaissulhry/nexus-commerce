@@ -53,7 +53,7 @@ export interface TasksActions {
   onComplete?: (id: string) => void
   onReopen?: (id: string) => void
   onUndo?: () => void
-  onCreate?: (draft: TaskDraft) => Promise<boolean>
+  onCreate?: (draft: TaskDraft, key: string) => Promise<boolean>
   onBulkDone?: () => void
   onReassign?: (assigneeId: string | null) => Promise<boolean>
   onSetDue?: (dueDate: string | null) => Promise<boolean>

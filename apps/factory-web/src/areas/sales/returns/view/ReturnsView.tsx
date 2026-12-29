@@ -124,6 +124,7 @@ function ReturnsList({ model, actions }: { model: ReturnsListModel; actions?: Re
       )}
       {model.receipt && (
         <ActLine
+          said={model.receipt}
           tone={model.receipt.tone}
           title={say(t, model.receipt.words) ?? ''}
           onSaid={staysOpen(STAYS, model.receipt.words) ? undefined : actions?.onDismissReceipt}

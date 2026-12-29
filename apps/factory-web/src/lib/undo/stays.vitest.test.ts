@@ -20,9 +20,9 @@ function wordKeys(): Set<string> {
   return keys
 }
 
-/** The lists of the pages: `const STAYS = [...]` in every view that uses this rule. */
+/** The lists of the pages: `const STAYS = [...]` in every file that uses this rule. */
 const lists = (readdirSync(join(SRC, 'areas'), { recursive: true }) as string[])
-  .filter((file) => file.endsWith('.tsx'))
+  .filter((file) => /\.tsx?$/.test(file) && !file.includes('.test.'))
   .flatMap((file) => {
     const list = /const STAYS = \[([^\]]*)\]/.exec(readFileSync(join(SRC, 'areas', file), 'utf8'))
     return list ? [{ file, keys: [...list[1]!.matchAll(/'([^']+)'/g)].map((key) => key[1]!) }] : []

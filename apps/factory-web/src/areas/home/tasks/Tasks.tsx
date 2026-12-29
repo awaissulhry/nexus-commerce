@@ -9,7 +9,7 @@ import { recordAddress } from '../../../lib/records/record-links'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import type { PanelRead } from '../../../record-panels/model'
-import { assignTask, bulkTasks, createTask, getTask, listAssignees, listTasks, setTaskStatus, snoozeTask, taskReadProblem, taskWriteProblem, updateTask } from '../../../record-panels/tasks/api'
+import { assignTask, bulkTasks, createTask, getTask, listAssignees, listTasks, setTaskStatus, snoozeTask, taskMakeProblem, taskReadProblem, taskWriteProblem, updateTask } from '../../../record-panels/tasks/api'
 import { createBody, doneLocally, TASK_EVENTS, type Assignable, type BulkAction, type TaskItem, type TaskList, type TaskStatus } from '../../../record-panels/tasks/model'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { useTodayLive } from '../today/live'
@@ -221,8 +221,8 @@ export function Tasks() {
 
   // ---- writes --------------------------------------------------------------------------------------------------------
   const taskOf = (id: string): TaskItem | null => items.find((item) => item.id === id) ?? (shownOpen?.id === id ? shownOpen : null)
-  const failed = (error: unknown) => {
-    const problem = taskWriteProblem(error)
+  const failed = (error: unknown, read = taskWriteProblem) => {
+    const problem = read(error)
     setNotice({ key: problem.key, tone: problem.tone })
     if (problem.reload) {
       void load()
@@ -230,7 +230,7 @@ export function Tasks() {
     }
   }
   /** One change: busy, the API, the answer kept for the popup, the list read again. */
-  const change = async (run: () => Promise<TaskItem | TaskItem[]>, done: TasksNotice | null): Promise<boolean> => {
+  const change = async (run: () => Promise<TaskItem | TaskItem[]>, done: TasksNotice | null, read = taskWriteProblem): Promise<boolean> => {
     setBusy(true)
     setNotice(null)
     try {
@@ -241,7 +241,7 @@ export function Tasks() {
       await load()
       return true
     } catch (error) {
-      failed(error)
+      failed(error, read)
       return false
     } finally {
       setBusy(false)
@@ -371,8 +371,8 @@ export function Tasks() {
           setUndoTask(null)
           void change(() => setTaskStatus(api, task, 'OPEN'), { key: 'notice.undone', tone: 'success', params: { title: task.title } })
         },
-        onCreate: async (draft) => {
-          const ok = await change(() => createTask(api, createBody(draft, null)), { key: 'notice.created', tone: 'success', params: { title: draft.title.trim() } })
+        onCreate: async (draft, key) => {
+          const ok = await change(() => createTask(api, createBody(draft, null), key), { key: 'notice.created', tone: 'success', params: { title: draft.title.trim() } }, taskMakeProblem)
           if (ok) setDialog(null)
           return ok
         },

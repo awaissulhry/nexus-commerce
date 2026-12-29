@@ -329,6 +329,7 @@ function ReadyRecord({ quote, model, actions, thread, mailState, fields, sendAct
         <RecordNotices>
           {model.notice && (
             <ActLine
+              said={model.notice}
               tone={model.notice.tone}
               title={t(model.notice.key, model.notice.params)}
               onSaid={model.notice.linkOnce || staysOpen(STAYS, model.notice) ? undefined : actions?.onDismissNotice}

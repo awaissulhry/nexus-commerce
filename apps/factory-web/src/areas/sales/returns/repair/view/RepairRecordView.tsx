@@ -154,6 +154,7 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
           )}
           {model.receipt && (
             <ActLine
+              said={model.receipt}
               tone={model.receipt.tone}
               title={say(t, model.receipt.words) ?? ''}
               onSaid={model.receipt.href || staysOpen(STAYS, model.receipt.words) ? undefined : actions?.onDismissReceipt}

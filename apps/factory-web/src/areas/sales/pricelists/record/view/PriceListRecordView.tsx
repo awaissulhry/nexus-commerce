@@ -170,6 +170,7 @@ function PriceListRecord({ model, actions, thread }: PriceListRecordProps) {
         <RecordNotices>
           {model.notice && (
             <ActLine
+              said={model.notice}
               tone={model.notice.tone}
               title={sayAny(model.notice.words) ?? ''}
               onSaid={actions?.onDismissNotice}

@@ -122,6 +122,7 @@ function Page({ model, actions }: { model: SubcontractingModel; actions?: Subcon
 
       {model.notice && (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={say(t, model.notice.words)}
           onSaid={actions?.onDismissNotice}

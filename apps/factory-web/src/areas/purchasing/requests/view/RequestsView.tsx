@@ -320,6 +320,7 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
 
       {model.notice && (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={say(t, model.notice.words)}
           onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}

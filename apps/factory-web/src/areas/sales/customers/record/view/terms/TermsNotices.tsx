@@ -44,6 +44,6 @@ function OwnNotice({ notice, onDismiss }: { notice: TermsNotice; onDismiss?: (()
   const say = useTermsSay()
   const words = say(notice.words)
   return (
-    <ActLine tone={notice.tone} title={words} onSaid={onDismiss} onDismiss={onDismiss} />
+    <ActLine said={notice} tone={notice.tone} title={words} onSaid={onDismiss} onDismiss={onDismiss} />
   )
 }

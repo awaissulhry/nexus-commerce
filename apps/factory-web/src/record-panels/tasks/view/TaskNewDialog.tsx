@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { useStateOf } from '../../../lib/use-state-of'
+import { newIdempotencyKey } from '../../../lib/api/client'
 import { DateField, Modal, Textarea } from '../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
@@ -37,7 +38,8 @@ export interface TaskNewDialogProps {
   /** Design fixtures: the fields filled at once. */
   initial?: Partial<TaskDraft>
   /** Resolves true when it was made (the dialog closes itself then). */
-  onCreate?: (draft: TaskDraft) => Promise<boolean> | void
+  /** `key`: this window's own, the same at every press. Give it to createTask: a task whose answer was lost is never made twice. */
+  onCreate?: (draft: TaskDraft, key: string) => Promise<boolean> | void
   onRetryPeople?: () => void
   onClose: () => void
   /**
@@ -99,6 +101,7 @@ function Dialog({ recordLabel, people, me, held = null, busy = false, initial, o
   const t = useT('records')
   const locale = useLocale()
   const [draft, setDraft] = useState<TaskDraft>({ ...emptyDraft(me), ...initial })
+  const [key] = useState(newIdempotencyKey)
   const titleId = useId()
   useEffect(() => setDraft((current) => (current.assigneeId === null && current.title === '' && me ? { ...current, assigneeId: me } : current)), [me])
   const set = (change: Partial<TaskDraft>) => setDraft((current) => ({ ...current, ...change }))
@@ -106,7 +109,7 @@ function Dialog({ recordLabel, people, me, held = null, busy = false, initial, o
   const heldText = held ? held : busy ? t('tasks.held.busy') : problem ? t(problem.key, problem.params) : null
   const create = () => {
     if (heldText || !onCreate) return
-    void Promise.resolve(onCreate(draft)).then((made) => {
+    void Promise.resolve(onCreate(draft, key)).then((made) => {
       if (made !== false) onClose()
     })
   }

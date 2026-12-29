@@ -186,6 +186,7 @@ function ReadyReceipt({ receipt, model, actions, thread, depth }: { receipt: Rec
       <RecordNotices>
         {model.notice && (
           <ActLine
+            said={model.notice}
             tone={model.notice.tone}
             title={t(model.notice.words.key, model.notice.words.params)}
             onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}

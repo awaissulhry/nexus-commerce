@@ -10,7 +10,11 @@ import type { LiveState } from '../../../shell/live/use-live'
 import { DECISION_TONE, NAMESPACES, NS, STAGE_TONE, type Notice, type Phrase, type SampleDecision, type SampleKind, type SampleStage } from './model'
 import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5c: `flag` — the record band's chip as the design's flag
 import { ActLine } from '../../../lib/undo/ActLine'
+import { staysOpen } from '../../../lib/undo/stays'
 import './samples.css'
+
+/** It asks something more (mark it sent when it leaves): it stays until the person closes it. */
+const STAYS = ['swatch.add.done']
 
 /** The page's catalogues (`products-samples`, the list frame's `lists`) around a view. */
 export function SamplesMessages({ children }: { children?: ReactNode }) {
@@ -86,7 +90,7 @@ export function NoticeLine({ notice, lines, onDismiss, after = false }: { notice
     ) : null
   // The answer of a press, on the page itself: done, it is said at the foot; all else stays there until it is closed, and comes into sight.
   return after ? (
-    <ActLine tone={notice.tone} title={say(notice) ?? ''} onSaid={onDismiss} action={action}>
+    <ActLine said={notice} tone={notice.tone} title={say(notice) ?? ''} onSaid={staysOpen(STAYS, notice) ? undefined : onDismiss} action={action}>
       {under}
     </ActLine>
   ) : (
