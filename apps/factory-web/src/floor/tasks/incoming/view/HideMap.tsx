@@ -4,8 +4,8 @@ import { useRef, type KeyboardEvent, type MouseEvent } from 'react'
 import { Info, Minus, Plus, Trash2, Undo2 } from 'lucide-react'
 import { DetailPopover } from '@nexus/ui/components'
 import { FloorButton, type FloorTone } from '@nexus/ui/floor'
-import { Kbd } from '@nexus/ui/primitives'
 import { viewBoxOf, ZOOMS, type MapTool } from '../model'
+import { Kbd } from '../../../../lib/keys/keys'
 import '../incoming.css'
 
 /**

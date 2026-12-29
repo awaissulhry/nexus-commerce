@@ -61,6 +61,7 @@ import {
   type StockViewKey,
 } from '../model'
 import { ActLine } from '../../../../lib/undo/ActLine'
+import { counted } from '@nexus/factory-domain/product/units/words'
 import '../../../_shared/stock/stock.css'
 import '../stock-pages.css'
 
@@ -112,7 +113,7 @@ function OnHandCell({ data }: ICellRendererParams<StockLine>) {
   if (!data) return null
   const open = context.why?.lineId === data.id
   const figure = data.item.tracking === 'HIDE' && !data.hide ? <Dual hides={data.hides} area={data.onHand} uom={data.item.baseUom} /> : <Qty value={data.onHand} uom={data.item.baseUom} strong />
-  const words = `${quantity(data.onHand, locale)} ${s(`uom.${data.item.baseUom}`)}`
+  const words = `${counted(quantity(data.onHand, locale), s(`uom.${data.item.baseUom}`))}`
   return (
     <DetailPopover
       trigger={<span className="fw-wd-why-trigger">{figure}</span>}

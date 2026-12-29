@@ -12,6 +12,7 @@ import { quantity } from '../../../_shared/stock/model'
 import { ApprovalBanner, PostingNote } from '../depth/view/AdjustParts'
 import { DEPTH_NAMESPACE, postingHeldOf } from '../depth/model'
 import { adjustChecks, adjustPreview, type AdjustActions, type AdjustDialogModel } from './model'
+import { KeyHint } from '../../../../lib/keys/keys'
 
 /**
  * Adjust stock (design st-adjust, mv-adjust — the ONE dialog of Stock and Movements): what it adjusts (material, colour,
@@ -80,7 +81,7 @@ export function AdjustDialog({ model, actions }: { model: AdjustDialogModel; act
       subtitle={what}
       footer={
         <>
-          <span className="fw-stk-hint">{t('adj.keys')}</span>
+          <KeyHint className="fw-stk-hint">{t('adj.keys')}</KeyHint>
           <span className="grow" />
           <Button size="sm" onClick={() => actions?.onClose?.()}>
             {s('common.cancel')}

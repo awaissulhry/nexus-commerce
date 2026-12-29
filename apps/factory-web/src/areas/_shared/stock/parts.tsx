@@ -12,6 +12,7 @@ import './stock.css'
 import { chipClassOf } from '../record-frame/band-chip' // owr-b-6a: the record band's chips (owr-b-16)
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
  * View parts every warehouse stock screen draws the same way (Stock, Movements, Locations, Hides, Lots): the state pills
@@ -87,8 +88,8 @@ export function Qty({ value, uom, decimals = 2, strong }: { value: string | numb
   const number = typeof value === 'number' ? value : decimalValue(value)
   const other = number !== null && isArea(uom) ? otherAreaUnit(uom) : null
   const converted = other && number !== null ? convertArea(number, uom, other) : null
-  const text = `${quantity(number, locale, decimals)} ${t(`uom.${uom}`)}`
-  const title = converted !== null && other ? `${quantity(converted, locale, decimals)} ${t(`uom.${other}`)}` : undefined
+  const text = `${counted(quantity(number, locale, decimals), t(`uom.${uom}`))}`
+  const title = converted !== null && other ? `${counted(quantity(converted, locale, decimals), t(`uom.${other}`))}` : undefined
   return (
     <span className={strong ? 'fw-stock-num strong' : 'fw-stock-num'} title={title}>
       {text}
@@ -107,8 +108,8 @@ export function Dual({ hides, area, uom, both = false }: { hides: number | null;
   const other = isArea(uom) ? otherAreaUnit(uom) : null
   const converted = other && number !== null ? convertArea(number, uom, other) : null
   const count = hides === null ? '—' : t('hides', { count: hides })
-  const first = `${quantity(number, locale)} ${t(`uom.${uom}`)}`
-  const second = converted !== null && other ? `${quantity(converted, locale)} ${t(`uom.${other}`)}` : null
+  const first = `${counted(quantity(number, locale), t(`uom.${uom}`))}`
+  const second = converted !== null && other ? `${counted(quantity(converted, locale), t(`uom.${other}`))}` : null
   return (
     <span className="fw-stock-dual" title={second ?? undefined}>
       <span className="fw-stock-num">{t('dual', { count, area: first })}</span>

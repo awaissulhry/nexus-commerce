@@ -12,6 +12,7 @@ import { cameAsks, comesToday, isLate, ORDERED_SHOWS, orderedShown, orderedTag, 
 import { useBuyingWords } from '../words'
 import { BuyingTabs } from './BuyingTabs'
 import { Reading } from './ToBuyView'
+import { counted } from '@nexus/factory-domain/product/units/words'
 import { ActLine } from '../../../../lib/undo/ActLine'
 import { staysOpen } from '../../../../lib/undo/stays'
 
@@ -160,7 +161,7 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
 /** One order in words: "Zip black, 200 pcs", or "3 things: …". */
 function thingsSaid(row: Pick<OrderedRow, 'things' | 'first'>, t: ReturnType<typeof useBuyingWords>, locale: 'en' | 'it'): string {
   const first = row.first[0]
-  if (row.things === 1 && first) return `${[first.name, first.colour].filter(Boolean).join(', ')}, ${quantity(first.quantity, locale)} ${t(`uom.${first.uom}`)}`
+  if (row.things === 1 && first) return `${[first.name, first.colour].filter(Boolean).join(', ')}, ${counted(quantity(first.quantity, locale), t(`uom.${first.uom}`))}`
   return [t('things', { count: row.things }), row.first.map((thing) => thing.name).join(', ')].filter(Boolean).join(': ')
 }
 

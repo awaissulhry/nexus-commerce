@@ -1,11 +1,12 @@
 'use client'
 
 import { Banner, Card } from '@nexus/ui/components'
-import { Button, CheckboxCard, Kbd, Skeleton, Tag } from '@nexus/ui/primitives'
+import { Button, CheckboxCard, Skeleton, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../../../lib/i18n/provider'
 import type { MarketChoice, StyleMarketsView } from '../api'
 import { marketMarks, marketName, marketsHeld, NS, pickChoices, saveHeld, type MarketsActions, type MarketsModel } from '../model'
+import { Kbd } from '../../../../../../../lib/keys/keys'
 import '../markets.css'
 
 /**

@@ -2,6 +2,8 @@
 
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { DEFAULT_LOCALE, type Locale } from './locales'
+import { useIsMac } from '../keys/keys'
+import { keyWords } from '../keys/model'
 import { createScopedTranslator, createTranslator, dictionaryFor, type LocaleMessages, type Reader, type Translate } from './messages'
 
 /**
@@ -48,11 +50,15 @@ export function useReader(): Reader {
   return useContext(ReaderContext)
 }
 
+/** The words name a Mac's keys ("⌘S"): on another machine they say its own. */
+const withKeys = (t: Translate, mac: boolean): Translate => (mac ? t : (key, params) => keyWords(t(key, params), mac))
+
 /** A translator for one namespace (`useT('shell')('nav.admin.users')`), in the words its reader reads. */
 export function useT(namespace: string): Translate {
   const { locale, messages } = useContext(I18nContext)
   const reader = useReader()
-  return useMemo(() => createTranslator(locale, dictionaryFor(locale, namespace, messages[namespace] ?? {}, reader)), [locale, messages, namespace, reader])
+  const mac = useIsMac()
+  return useMemo(() => withKeys(createTranslator(locale, dictionaryFor(locale, namespace, messages[namespace] ?? {}, reader)), mac), [locale, messages, namespace, reader, mac])
 }
 
 const LocaleSwitchContext = createContext<((locale: Locale) => void) | null>(null)
@@ -74,5 +80,6 @@ export function useLocaleSwitch(): ((locale: Locale) => void) | null {
 export function useScopedT(fallbackNamespace: string): Translate {
   const { locale, messages } = useContext(I18nContext)
   const reader = useReader()
-  return useMemo(() => createScopedTranslator(locale, messages, fallbackNamespace, reader), [locale, messages, fallbackNamespace, reader])
+  const mac = useIsMac()
+  return useMemo(() => withKeys(createScopedTranslator(locale, messages, fallbackNamespace, reader), mac), [locale, messages, fallbackNamespace, reader, mac])
 }

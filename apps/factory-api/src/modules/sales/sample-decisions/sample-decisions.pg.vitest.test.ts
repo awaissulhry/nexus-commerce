@@ -293,7 +293,10 @@ describe('owr-s4-ov7a (BLOCKS A53): "Make the next round anyway" and "Sent and d
     const view = await as(sales, 'GET', `/sales/samples/rounds/${round.id}/approval`)
     expect(view.actions.nextRound.refusal.code).toBe('NOT_REJECTED')
     const url = `/sales/samples/rounds/${round.id}/next-round`
-    expect(refusalOf(await as(manager, 'POST', url, { version: view.round.version }, 409))).toBe('override/NOT_REJECTED')
+    const asks = await as(manager, 'POST', url, { version: view.round.version }, 409)
+    expect(refusalOf(asks)).toBe('override/NOT_REJECTED')
+    // The window says it in the person's language.
+    expect(asks.error.issues[0].words).toMatchObject({ en: expect.stringContaining('is not decided'), it: expect.stringContaining('non è ancora deciso: il giro successivo segue un giro respinto') })
     const reason = 'The brand wants one more fit before this one is decided (made up).'
     const next = (await as(manager, 'POST', url, { version: view.round.version, override: { reason, codes: ['NOT_REJECTED'] } }, 201)).round
     expect(next).toMatchObject({ kind: 'FIT', stage: 'REQUESTED', party: { id: P1 }, instructions: expect.stringContaining(`not rejected: ${reason}`) })

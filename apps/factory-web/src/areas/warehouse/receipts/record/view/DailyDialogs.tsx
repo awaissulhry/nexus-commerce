@@ -39,6 +39,7 @@ import {
 import type { DailyDialog, ReceiptDailyActions, ReceiptDailyModel } from '../../daily-state'
 import { lineWords, reasonWords } from './DailyTabs'
 import { pageTimeZone } from '../../../../../lib/i18n/clock'
+import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 
 /**
  * The receipt's W2a dialogs (B-W2a-63; design warehouse.receipts pop rc-disc-new "New discrepancy" and rc-disc-send
@@ -253,7 +254,7 @@ function DiscrepancyDialog({ receipt, daily, actions, draft }: Props & { draft: 
         )}
       </section>
       <p className="fw-by-hint">{receipt.status === 'POSTED' ? t('new.postedHint') : t('new.openHint')}</p>
-      {draft.quantity && draft.uom && <p className="fw-by-hint">{t('new.quantityWords', { quantity: quantity(draft.quantity.replace(',', '.'), locale, 4), unit: t(`uom.${draft.uom}`) })}</p>}
+      {draft.quantity && draft.uom && <p className="fw-by-hint">{t('new.quantityWords', { quantity: quantity(draft.quantity.replace(',', '.'), locale, 4), unit: wordFor(quantity(draft.quantity.replace(',', '.'), locale, 4), t(`uom.${draft.uom}`)) })}</p>}
     </Frame>
   )
 }
@@ -371,7 +372,7 @@ function ReportDialog({ receipt, daily, actions, dialog, timeZone }: Props & { d
               {rows.map((row) => (
                 <li key={row.id}>
                   {t('disc.number', { seq: row.seq })} · {reasonWords(row, t, locale)} · {lineWords(row, t)}
-                  {row.quantity && row.uom ? ` · ${quantity(row.quantity, locale, 4)} ${t(`uom.${row.uom}`)}` : ''}
+                  {row.quantity && row.uom ? ` · ${counted(quantity(row.quantity, locale, 4), t(`uom.${row.uom}`))}` : ''}
                   {row.status === 'SENT' ? ` · ${t('report.reminder')}` : ''}
                 </li>
               ))}
@@ -468,7 +469,7 @@ function ClaimDialog({ receipt, daily, actions, dialog }: Props & { dialog: Extr
         {rows.map((row) => (
           <li key={row.id}>
             {t('disc.number', { seq: row.seq })} · {reasonWords(row, t, locale)} · {lineWords(row, t)}
-            {row.quantity && row.uom ? ` · ${quantity(row.quantity, locale, 4)} ${t(`uom.${row.uom}`)}` : ''}
+            {row.quantity && row.uom ? ` · ${counted(quantity(row.quantity, locale, 4), t(`uom.${row.uom}`))}` : ''}
           </li>
         ))}
       </ul>

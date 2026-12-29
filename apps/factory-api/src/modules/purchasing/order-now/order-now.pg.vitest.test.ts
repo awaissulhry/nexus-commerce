@@ -606,6 +606,9 @@ describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
     const after = await stock()
     expect(after.numbers).toMatchObject({ onHold: '4.0000', missing: before.numbers.missing })
     expect(after.cover).toEqual(before.cover)
+    // The plan's list of the stock it may not use names them: a material without lots, so no lot and no hold of one.
+    const blocked = async () => ((await wall('always', 'GET', `/planning/unusable-stock?siteId=${siteA1}`)).lines as Json[]).filter((line) => line.item.id === ZIP)
+    expect(await blocked()).toMatchObject([{ quantity: '4.0000', reason: 'QUALITY_HOLD', held: true, lot: null, hide: null, hold: null }])
     // Five good ones: these five are not missing any more, and the four stay what they are.
     await comes(await place('BIN'), '5')
     const less = (Number(before.numbers.missing) - 5).toFixed(4)

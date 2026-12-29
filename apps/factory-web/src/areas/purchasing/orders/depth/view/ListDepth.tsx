@@ -13,6 +13,7 @@ import { quantity } from '../../../../_shared/buying/model'
 import type { WorklistRow } from '../api'
 import { blocksOf, chaseVerbHeld, DEPTH, laterDays, laterPhrase, type DepthCan, type LineBlocks, type WorklistPart } from '../model'
 import { useDay, useDepthSay } from './words'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /** The "Confirmed later than needed" tile (design sec:tiles W2b): the count, "at least" when not every open line was read, '—' when unknown. */
 export function confirmedLateTile(part: WorklistPart | null | undefined, words: (key: string, params?: Record<string, string | number>) => string): string {
@@ -95,7 +96,7 @@ export function ConfirmedLateSection({ part, more, can, prefix, selected: initia
           </span>
         </span>
       ) : null
-    const OpenCell = ({ data }: ICellRendererParams<WorklistRow>) => (data ? <span className="fw-by-num">{data.baseUom ? `${quantity(data.outstandingBase, locale)} ${tb(`uom.${data.baseUom}`)}` : quantity(data.outstandingBase, locale)}</span> : null)
+    const OpenCell = ({ data }: ICellRendererParams<WorklistRow>) => (data ? <span className="fw-by-num">{data.baseUom ? `${counted(quantity(data.outstandingBase, locale), tb(`uom.${data.baseUom}`))}` : quantity(data.outstandingBase, locale)}</span> : null)
     const BlocksCell = ({ data }: ICellRendererParams<WorklistRow>) => (data ? <OrderBlocksCell blocks={blocksOf(data.blocks.entries.filter((entry) => entry.lateBy > 0))} known prefix={prefix} /> : null)
     return [
       { colId: 'order', headerName: t('late.col.order'), minWidth: 170, flex: 1.1, cellRenderer: OrderCell },

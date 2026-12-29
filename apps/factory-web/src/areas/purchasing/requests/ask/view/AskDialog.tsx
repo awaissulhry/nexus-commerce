@@ -10,6 +10,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { dayAt, quantity } from '../../../../_shared/buying/model'
 import { ASK_NAMESPACE, FREE_UNITS, materialOf, say, sendHeld, withMaterial, withoutMaterial, type AskActions, type AskModel } from '../model'
+import { counted } from '@nexus/factory-domain/product/units/words'
 import '../../../../_shared/buying/buying.css'
 
 /**
@@ -85,7 +86,7 @@ function Ask({ model, actions }: { model: AskModel; actions?: AskActions }) {
           <KeyValue
             items={[
               { label: t('field.material'), value: request.item ? `${request.item.code} ${request.item.name}${request.colour ? ` · ${request.colour.name}` : ''}` : (request.description ?? '') },
-              { label: t('field.quantity'), value: `${quantity(request.quantity, locale, 4)} ${t(`uom.${request.uom}`)}` },
+              { label: t('field.quantity'), value: `${counted(quantity(request.quantity, locale, 4), t(`uom.${request.uom}`))}` },
               { label: t('field.needDate'), value: formatDate(dayAt(request.needDate), place) },
               ...(request.workOrder ? [{ label: t('field.workOrder'), value: request.workOrder.number }] : []),
             ]}
@@ -149,7 +150,7 @@ function Ask({ model, actions }: { model: AskModel; actions?: AskActions }) {
               items={[
                 { label: t('field.workOrder'), value: shortage.workOrder.number },
                 { label: t('field.material'), value: shortage.material.label },
-                { label: t('shortage.short'), value: `${quantity(shortage.short, locale, 4)} ${t(`uom.${shortage.material.uom}`)}` },
+                { label: t('shortage.short'), value: `${counted(quantity(shortage.short, locale, 4), t(`uom.${shortage.material.uom}`))}` },
                 { label: t('shortage.neededBy'), value: formatDate(dayAt(shortage.neededBy), place) },
               ]}
             />

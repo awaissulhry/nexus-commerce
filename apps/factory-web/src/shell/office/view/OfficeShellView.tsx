@@ -8,7 +8,7 @@ import { BottomBar } from '@nexus/ui/components/BottomBar/index'
 import { DetailHeader, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
 import { AppRail, areaSubNavGroups, findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
 import '@nexus/ui/patterns/shell/app-rail.css'
-import { Button, Kbd, ToolbarButton, TooltipPortalProvider } from '@nexus/ui/primitives'
+import { Button, ToolbarButton, TooltipPortalProvider } from '@nexus/ui/primitives'
 import { useScopedT, useT } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
 import { useHeadRoom } from '../../../lib/head-room/head-room'
@@ -52,6 +52,7 @@ import { OfficeChatButton } from '../chat/OfficeChatButton'
 import { OfficeChatPanel, OfficeChatPanelHost } from '../chat/OfficeChatPanel'
 import { useRememberPlace } from '../../../lib/record-frame/place-names' // owr-b-59
 import { readsLists } from '../../../lib/i18n/program-lists'
+import { Kbd } from '../../../lib/keys/keys'
 
 readsLists('ds-words')
 // ---- end owr-b-3
@@ -249,7 +250,6 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   const [paletteOpen, setPaletteOpen] = useState(model.paletteOpen ?? false)
   const [areaNavOpen, setAreaNavOpen] = useState(false)
   const [phoneFinder, setPhoneFinder] = useState(false) // owr-b-3: the company finder opened from the phone's person menu
-  const [isMac, setIsMac] = useState(true)
   // The overlay sits under the top bar and beside the rail: the subheader measures them (as Commerce's Settings).
   const topBar = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -318,7 +318,6 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   useEffect(() => setAreaNavOpen(model.areaNavOpen ?? false), [model.areaNavOpen])
 
   useEffect(() => {
-    setIsMac(/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent))
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
         event.preventDefault()
@@ -510,7 +509,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
               onOpen={() => setPaletteOpen(true)}
               adornment={
                 <>
-                  <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
+                  <Kbd>⌘</Kbd>
                   <Kbd>K</Kbd>
                 </>
               }
@@ -618,7 +617,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
                 tabs={pageTabs}
                 footer={
                   <button type="button" className="fw-nav-another" onClick={() => { setAreaNavOpen(false); setPaletteOpen(true) }}>
-                    <Search size={14} aria-hidden /> <span>{t('short.another')}</span> <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd> <Kbd>K</Kbd>
+                    <Search size={14} aria-hidden /> <span>{t('short.another')}</span> <Kbd>⌘</Kbd> <Kbd>K</Kbd>
                   </button>
                 }
                 header={
