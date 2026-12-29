@@ -40,12 +40,13 @@ export function ShipmentPack({ shipmentId }: { shipmentId: string }) {
     try {
       const value = await getShipment(api, shipmentId)
       setShipment({ status: 'ready', value })
-      const [rows, versions, travel] = await Promise.all([listDdts(api, value.id), listPackingLists(api, value.id).catch(() => null), getDocuments(api, value.id).catch(() => null)])
+      // Every paper is read, or nothing is shown to print: a declaration of conformity that could not be read must not be left out without a word.
+      const [rows, versions, travel] = await Promise.all([listDdts(api, value.id), listPackingLists(api, value.id), getDocuments(api, value.id)])
       const liveRow = rows.find((row) => row.status === 'LIVE') ?? null
       const live = liveRow ? await getDdt(api, liveRow.id) : null
       setDdt(live ? { number: live.number, documentDate: live.documentDate, startAt: live.startAt, fileId: live.fileId } : null)
       setSender(live?.sender.name ?? '')
-      const pack = packDocuments({ ddt: live ? { number: live.number, fileId: live.fileId } : null, ddtRequired: value.ddtRequired, packingList: packingListToPrint(versions), travel: travel?.documents ?? null })
+      const pack = packDocuments({ ddt: live ? { number: live.number, fileId: live.fileId } : null, ddtRequired: value.ddtRequired, packingList: packingListToPrint(versions), travel: travel.documents })
       setDocuments(pack)
       setIncluded(pack.filter((entry) => entry.fileId).map((entry) => entry.key))
       setReadAt(new Date().toISOString())
