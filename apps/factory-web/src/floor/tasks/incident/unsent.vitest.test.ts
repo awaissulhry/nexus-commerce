@@ -345,8 +345,10 @@ describe('what would lose them', () => {
     ])
       expect(app, wired).toContain(wired)
     // What the device tells the office, and its own page to whoever is signed in, counts none of them: a number that falls in that second names the device.
-    expect(app).toMatch(/const queued = [^\n]*needsPage\)\.length\n/)
-    expect(app).toContain('queuedNow.current = queued\n')
+    const counted = [/const queued = ([^\n]*)/, /queuedNow = useRef\(([^\n]*)\)/, /queuedNow\.current = ([^\n]*)/, /queuedActions: ([^,]*),/, /const queueEmpty = ([^\n]*)/].map((where) => where.exec(app)?.[1])
+    expect(counted.slice(1)).toEqual(['queued', 'queued', 'queuedNow.current', 'queued === 0'])
+    expect(counted[0]).toMatch(/^queuedCount\(/)
+    expect(counted[0]).not.toMatch(/unsent|keepsVersion|lostBy/i)
     expect(app).toContain('step: saidStep }')
     expect(app).toContain('const saidStep = updateStep({ ...versionNow, queued })')
     // On a shared tablet the page of the PIN says nothing: the next one would read that somebody reported.
