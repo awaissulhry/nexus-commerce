@@ -345,7 +345,7 @@ button.fw-dy-item-head:focus-visible {
 }
 .fw-dy-person-text > small {
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
+  font-size: 0.9375rem;
   font-weight: var(--nds-font-weight-normal, 400);
 }
 .fw-dy-note {
