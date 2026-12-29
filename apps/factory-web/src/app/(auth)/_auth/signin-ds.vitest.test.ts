@@ -32,6 +32,8 @@ const words = (locale: Locale, namespace: string, key: string): string => {
   return text
 }
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+/** The form's button as the server draws it: full width, and it waits until the page is awake (in whatever order the DS writes this down). */
+const WAITING_BUTTON = /<button(?=[^>]* type="submit")(?=[^>]* disabled="")[^>]* class="nds-btn primary block"/
 /** One CSS rule's body (the first rule whose selector list ends with `selector`). */
 const rule = (css: string, selector: string): string => {
   const at = css.indexOf(`${selector} {`)
@@ -87,7 +89,7 @@ describe('the office sign-in behaves like the portal\'s', () => {
 
   it('the main button fills the column, held or not (the DS block, its words centred as on the portal)', () => {
     // As the server draws it: it waits until the page is awake (lib/forms/SubmitButton).
-    expect(draw(authScreen, 'sign-in')).toContain('<button type="submit" class="nds-btn primary block" disabled="">')
+    expect(draw(authScreen, 'sign-in')).toMatch(WAITING_BUTTON)
     expect(draw(authScreen, 'sign-in-busy')).toContain('class="nds-btn primary block"')
     expect(rule(read('./auth.css'), '.fw-auth-actions .nds-btn.block')).toMatch(/justify-content: center;\s*text-align: center;/)
   })
@@ -153,7 +155,7 @@ describe('My profile › Authenticator set-up (SCR-007): the same six boxes', ()
 describe('the sign-in inside the approval mail looks like /sign-in (SCR-198-office)', () => {
   it('the main button full width, "Forgot your password?" a centred link button, no required marks', () => {
     const html = draw(approvalScreen, 'sign-in')
-    expect(html).toContain('<button type="submit" class="nds-btn primary block" disabled="">')
+    expect(html).toMatch(WAITING_BUTTON)
     const links = html.slice(html.indexOf('class="fw-ap-signin-links"'))
     expect(links).toMatch(/^class="fw-ap-signin-links"><a (href="\/forgot-password" class="nds-btn link"|class="nds-btn link" href="\/forgot-password")>/)
     expect(html).not.toContain('class="req"')
