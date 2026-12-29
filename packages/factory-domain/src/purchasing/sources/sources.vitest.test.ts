@@ -184,6 +184,10 @@ describe('another unit for a source that stands', () => {
     const metres = countedOver(by({}), 'M2', LEATHER)!
     expect(countedOver(by({ purchaseUom: 'M2', ...metres }), 'HIDE', LEATHER)!.minOrderQty).toBe('2.0000')
     expect(countedOver(by({}), 'KG', LEATHER)).toBeNull()
+    // The material counts no hides any more: the row's own size of one says it.
+    const feetOnly = { ...LEATHER, purchaseUom: 'FT2', purchaseFactor: '1' } as const
+    expect(countedOver(by({}), 'FT2', feetOnly)).toBeNull()
+    expect(countedOver({ ...by({}), purchaseFactor: '52.50000000' }, 'FT2', feetOnly)).toEqual({ unitPrice: '4.000000', minOrderQty: '105.0000', orderMultiple: null })
   })
 })
 

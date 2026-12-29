@@ -269,11 +269,11 @@ export function inUnit(draft: AddDraft, purchaseUom: string): AddDraft {
   const to = priceUnit(next)
   if (!draft.material || !from || !to || from === to) return next
   const typed = { unitPrice: readQuantity(draft.unitPrice, 6), minOrderQty: readQuantity(draft.minOrderQty), orderMultiple: readQuantity(draft.orderMultiple) }
-  const over = countedOver({ ...typed, purchaseUom: from, currency: draft.currency }, to, unitsOf(draft.material))
+  const over = countedOver({ ...typed, purchaseUom: from }, to, unitsOf(draft.material))
   if (!over) return next
-  // As the person writes: with their own decimal mark, no zeros behind.
+  // As the person writes: with their own decimal mark, four places at most, no zeros behind.
   const comma = [draft.unitPrice, draft.minOrderQty, draft.orderMultiple].some((text) => text.includes(','))
-  const shown = (key: keyof typeof typed) => (typed[key] === null || over[key] === null ? draft[key] : quantityInField(over[key], comma ? 'it' : 'en'))
+  const shown = (key: keyof typeof typed) => (typed[key] === null || over[key] === null ? draft[key] : quantityInField(String(Number(Number(over[key]).toFixed(4))), comma ? 'it' : 'en'))
   return { ...next, unitPrice: shown('unitPrice'), minOrderQty: shown('minOrderQty'), orderMultiple: shown('orderMultiple') }
 }
 /** A line that stands got another unit and its figures were counted over: the way back sends the old ones themselves. null: the same unit. */

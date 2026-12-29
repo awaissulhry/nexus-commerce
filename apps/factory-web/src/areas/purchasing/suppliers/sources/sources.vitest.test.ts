@@ -86,6 +86,8 @@ describe('approved sources: who may do what, the views', () => {
     expect(inUnit({ ...draft, unitPrice: '160', minOrderQty: '2' }, 'FT2')).toMatchObject({ purchaseUom: 'FT2', unitPrice: '3.2', minOrderQty: '100', orderMultiple: '' })
     expect(inUnit({ ...feet, unitPrice: '3,2' }, 'HIDE').unitPrice).toBe('160')
     expect(inUnit({ ...draft, unitPrice: '1.600' }, 'FT2').unitPrice).toBe('1.600')
+    const metres = inUnit({ ...feet, unitPrice: '200' }, 'M2')
+    expect([metres.unitPrice, inUnit(metres, 'FT2').unitPrice]).toEqual(['2152.7821', '200'])
     expect(priceUnit(newAddDraft('EUR'))).toBeNull()
   })
 

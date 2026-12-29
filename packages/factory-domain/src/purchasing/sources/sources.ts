@@ -215,11 +215,15 @@ export function priceIn(source: Pick<SourceFacts, 'unitPrice' | 'currency' | 'pu
 
 /**
  * A source's figures when its unit changes: the same goods for the same money, counted in the new unit. 210.00 for a hide of 52.5 ft² is 4.00 for
- * one ft²; a minimum of 2 hides is 105 ft², and a unit that comes whole takes the next whole one. Null: the material does not convert one of the
- * units (`sourceProblems` says so).
+ * one ft²; a minimum of 2 hides is 105 ft², and a unit that comes whole takes the next whole one. `purchaseFactor`: what the row keeps of its old
+ * unit, for a material that does not convert it any more. Null: nobody can say how big one of the units is (`sourceProblems` refuses the new one).
  */
-export function countedOver(source: Pick<SourceFacts, 'purchaseUom' | 'unitPrice' | 'currency' | 'minOrderQty' | 'orderMultiple'>, uom: Uom, units: ItemUnits): Pick<SourceFacts, 'unitPrice' | 'minOrderQty' | 'orderMultiple'> | null {
-  const from = baseFactor(source.purchaseUom, units)
+export function countedOver(
+  source: Pick<SourceFacts, 'purchaseUom' | 'unitPrice' | 'minOrderQty' | 'orderMultiple'> & { readonly purchaseFactor?: string | null | undefined },
+  uom: Uom,
+  units: ItemUnits,
+): Pick<SourceFacts, 'unitPrice' | 'minOrderQty' | 'orderMultiple'> | null {
+  const from = baseFactor(source.purchaseUom, units) ?? (source.purchaseFactor ? decimalOf(source.purchaseFactor) : null)
   const to = baseFactor(uom, units)
   if (from === null || to === null || from.lte(0) || to.lte(0)) return null
   const quantity = (value: string | null): string | null => {
@@ -229,5 +233,6 @@ export function countedOver(source: Pick<SourceFacts, 'purchaseUom' | 'unitPrice
     const whole = counted.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toDecimalPlaces(0, Decimal.ROUND_UP)
     return comesWhole(uom) ? Decimal.max(whole, 1).toFixed(QUANTITY.scale) : counted.toDecimalPlaces(QUANTITY.scale, Decimal.ROUND_UP).toFixed(QUANTITY.scale)
   }
-  return { unitPrice: priceIn(source, uom, units, source.currency), minOrderQty: quantity(source.minOrderQty), orderMultiple: quantity(source.orderMultiple) }
+  const unitPrice = source.unitPrice === null ? null : roundTo(decimalOf(source.unitPrice, 'unitPrice').div(from).times(to), { scale: COST_SCALE, rounding: 'HALF_UP' }).toFixed(COST_SCALE)
+  return { unitPrice, minOrderQty: quantity(source.minOrderQty), orderMultiple: quantity(source.orderMultiple) }
 }
