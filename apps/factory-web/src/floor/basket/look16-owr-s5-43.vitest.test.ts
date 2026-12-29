@@ -163,7 +163,7 @@ describe('step 3 (F2 (2)(3)) — another team\'s card as P', () => {
   })
 
   it('the big button\'s glow in its own colour (34 %) and its thin light top line (20 %), DS tokens only (P v2.css:629)', () => {
-    const rule = ruleOf(css, '.fw-bk-big.nds-floor-btn')
+    const rule = ruleOf(css, '.nds-floor-btn.nds-floor-btn.fw-bk-big')
     expect(rule).toContain('0 8px 22px color-mix(in srgb, var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-grid-tone-purple-fg))) 34%, transparent)')
     expect(rule).toContain('inset 0 1px 0 color-mix(in srgb, var(--fw-dept-on, var(--nds-white)) 20%, transparent)')
     expect(rule).not.toMatch(RAW)

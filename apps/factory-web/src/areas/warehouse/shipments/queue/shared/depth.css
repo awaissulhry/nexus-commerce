@@ -141,7 +141,7 @@
   min-width: 0;
 }
 
-.fw-shd-serials {
+.fw-sh-mono.fw-shd-serials {
   gap: var(--nds-space-2);
   font-size: var(--nds-font-size-sm);
   padding-left: var(--nds-space-10);

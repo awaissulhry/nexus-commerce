@@ -33,11 +33,11 @@
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-cmp-due-danger {
+.fw-q-hint.fw-cmp-due-danger {
   color: var(--nds-danger-text);
 }
 
-.fw-cmp-due-warning {
+.fw-q-hint.fw-cmp-due-warning {
   color: var(--nds-warning-text);
 }
 
