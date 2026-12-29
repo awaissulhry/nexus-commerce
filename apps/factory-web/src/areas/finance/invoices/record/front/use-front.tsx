@@ -5,6 +5,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client'
+import { isApiError } from '../../../../../lib/api/errors'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { useOfficeSession } from '../../../../../lib/session/context'
 import { useCameIn } from '../../../money/came-in/use-came-in'
@@ -87,6 +88,8 @@ export function useInvoiceFront({
   const [language, setLanguage] = useState<InvoiceLanguage | null>(null)
   const [link, setLink] = useState<string | null>(null)
   const [prices, setPrices] = useState<PriceCheck | null>(null)
+  /** It could not be asked: that is not "the customer agrees", and the page says so. */
+  const [pricesUnread, setPricesUnread] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<Phrase | null>(null)
   const [open, setOpen] = useState<FrontWindow | null>(null)
@@ -138,9 +141,10 @@ export function useInvoiceFront({
   const orderId = draft && can.price && can.viewOrders ? (related?.orders[0]?.id ?? null) : null
   useEffect(() => {
     setPrices(null)
+    setPricesUnread(false)
     if (!orderId) return
     let gone = false
-    readPriceCheck(api, orderId).then((check) => !gone && setPrices(check)).catch(() => undefined)
+    readPriceCheck(api, orderId).then((check) => !gone && setPrices(check)).catch((error: unknown) => !gone && setPricesUnread(!(isApiError(error) && error.kind === 'forbidden')))
     return () => {
       gone = true
     }
@@ -243,6 +247,7 @@ export function useInvoiceFront({
         paperHidden: paper === 'hidden',
         checks: draft ? checkRows(invoice, checks) : [],
         checksRead: checks !== null,
+        pricesUnread,
         theirPrices: theirPricesOf(invoice, prices, (amount) => money(amount, invoice.currency, locale)),
         look,
         before,

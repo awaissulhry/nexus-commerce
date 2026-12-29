@@ -90,6 +90,7 @@ export const designScreen = defineDesignScreen<FrontCase>({
   cases: [
     { id: 'draft', label: 'Finance · A draft that is right: "Invoice and send"', model: { role: 'finance', record: 'draft-ready', taxOffice: 'linked' } },
     { id: 'draft-price', label: 'Finance · The customer says another price: a yellow row, no stop', model: { role: 'finance', record: 'draft-ready', taxOffice: 'linked', front: { theirPrices: [{ lineId: 'l1', label: 'Demo gloves', theirs: '€ 85.00', ours: '€ 90.00' }] } } },
+    { id: 'draft-price-unread', label: 'Finance · What the customer says it costs could not be asked', model: { role: 'finance', record: 'draft-ready', taxOffice: 'linked', front: { pricesUnread: true } } },
     { id: 'draft-stopped', label: 'Finance · Something is missing: each with the place that repairs it', model: { role: 'finance', record: 'draft-checks-fail', taxOffice: 'none' } },
     { id: 'draft-late', label: 'Finance · A collective draft past its last day: one press makes a normal invoice of today', model: { role: 'finance', record: 'draft-collective', taxOffice: 'linked', front: { checks: [{ key: 'ok', state: 'ok', words: { key: 'front.ok.party', from: 'finance-desk' }, fix: 'none' }, { key: 'late', state: 'stop', words: { key: 'check.COLLECTIVE_LATE', from: 'finance' }, fix: 'late' }] } } },
     { id: 'draft-reading', label: 'Finance · The checks are read', model: { role: 'finance', record: 'draft-checks-loading', taxOffice: 'linked' } },

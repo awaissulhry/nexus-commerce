@@ -152,7 +152,7 @@ export function PrintsTab({ model, actions }: { model: LabelRecordModel; actions
                   )}
                 </span>,
                 job.status === 'FAILED' ? (
-                  <Button key="r" size="sm" onClick={() => actions?.onRetryJob?.(job.id)} heldReason={model.can.printView ? null : t('held.noPrint')}>
+                  <Button key="r" size="sm" onClick={() => actions?.onRetryJob?.(job)} heldReason={model.can.printView ? null : t('held.noPrint')}>
                     {t('test.retry')}
                   </Button>
                 ) : (

@@ -111,6 +111,9 @@ describe('charge lines on a draft', () => {
     expect(inputs.filter((line) => line.kind === 'CHARGE').map((line) => (line as { chargeKind?: string }).chargeKind)).toEqual(['FREIGHT', 'PACKAGING'])
     expect(inputs.some((line) => (line.kind as string) === 'DEPOSIT_DEDUCTION')).toBe(false)
     expect(lineInputsOf(TD01_LINES, []).every((line) => !('chargeKind' in line))).toBe(true)
+    // The stamp duty is decided by the server at every save: its line never goes back.
+    const stamp = { ...DRAFT_WITH_CHARGES.lines.find((line) => line.kind === 'CHARGE')!, id: 'stamp', chargeKind: 'STAMP_DUTY' as const }
+    expect(lineInputsOf([...DRAFT_WITH_CHARGES.lines, stamp], [])).toEqual(inputs)
   })
   it('adds one charge after the stored lines, naming the invoice’s only DDT; removes one and keeps the rest', () => {
     const added = withCharge(DRAFT_WITH_CHARGES, { kind: 'SAMPLES', description: ' Campionatura ', quantity: '2', unitPrice: '17,50', ddtId: '' })
