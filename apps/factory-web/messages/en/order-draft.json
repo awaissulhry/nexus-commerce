@@ -479,6 +479,7 @@
     "pricePart": "Agreed for a part: {amount}",
     "lines": "{lines} · {pieces}",
     "noLines": "No line: it goes as a message.",
+    "nothingInIt": "Nothing is in it yet: no line, no message, no file.",
     "wanted": "Wanted for {day}",
     "noWanted": "No wanted date. You can give it later.",
     "open_one": "{count} detail still open. It can come later.",

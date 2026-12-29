@@ -1,5 +1,5 @@
 import type { Locale } from '../i18n/locales'
-import { customLinesOf, lineCountOf } from './model'
+import { customLinesOf, holdsNothing, lineCountOf } from './model'
 import type { DraftRecord } from './schema'
 
 /**
@@ -18,6 +18,8 @@ export interface ReviewDraft {
   readonly title: string
   readonly lines: number
   readonly pieces: number
+  /** No line, no word and no file: said as it is (never a stop). Absent: something is in it. */
+  readonly nothing?: boolean
   /** The day wanted (YYYY-MM-DD), or null. */
   readonly wanted: string | null
   /** Details still open (the server's Still open count). */
@@ -85,6 +87,7 @@ export function reviewDraftOf(record: DraftRecord, title: string, locale: Locale
     title,
     lines: lineCountOf(request),
     pieces: request.summary.pieces,
+    nothing: holdsNothing(request),
     wanted: request.requestedDate,
     open: request.stillOpen?.openCount ?? 0,
     price,
@@ -109,7 +112,7 @@ export function reviewSendHeldOf(model: { readonly held: string | null; readonly
 /** A card's list: what is there (ok) and what is open (a warning, never a stop), as word keys with their figures. */
 export function reviewPointsOf(draft: ReviewDraft): readonly { readonly ok: boolean; readonly key: string; readonly params?: Readonly<Record<string, string | number>> }[] {
   return [
-    draft.lines > 0 ? { ok: true, key: 'review.lines', params: { lines: draft.lines, pieces: draft.pieces } } : { ok: false, key: 'review.noLines' },
+    draft.lines > 0 ? { ok: true, key: 'review.lines', params: { lines: draft.lines, pieces: draft.pieces } } : { ok: false, key: draft.nothing ? 'review.nothingInIt' : 'review.noLines' },
     draft.wanted ? { ok: true, key: 'review.wanted', params: { day: draft.wanted } } : { ok: false, key: 'review.noWanted' },
     draft.open > 0 ? { ok: false, key: 'review.open', params: { count: draft.open } } : { ok: true, key: 'review.nothingOpen' },
     // owr-portal-fa (L6; prototype sheet.js:139 `cc ? ok('For your customer: …')`): the brand's customer, when the draft is for one.
