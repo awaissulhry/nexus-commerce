@@ -181,12 +181,14 @@ renew() { # renew COMMIT
     fi
     if cmp -s "$new" "$target"; then rm -f "$new"; continue; fi
     says=''
-    if [ "$name" = auto.sh ]; then says=$(FACTORY_SETTINGS="$settings" FACTORY_AUTO_PROJECT="$project" FACTORY_UPDATE_SOURCE="$files" bash "$new" status 2>/dev/null) || says=''; fi
+    # It gets five minutes, and not the lock of this look: what it leaves behind would keep every later look out.
+    if [ "$name" = auto.sh ]; then says=$(FACTORY_SETTINGS="$settings" FACTORY_AUTO_PROJECT="$project" FACTORY_UPDATE_SOURCE="$files" timeout 300 bash "$new" status 2>/dev/null 9>&-) || says=''; fi
     if [ "$name" = auto.sh ] && [[ $says != *"runs:  $(running)"* ]]; then
       rm -f "$new"; say "the new auto.sh does not work here: the old one works on"; all=no; continue
     fi
     # Moved, not written over: a script that runs now reads its old file to the end.
-    if cp -p "$target" "$target.before" && chmod 755 "$new" && mv "$new" "$target"; then say "$name is now the one of this build (the one before: $target.before)"
+    # What stood here before the first renewal can hold the words of a person: it is kept for good.
+    if { [ -e "$target.first" ] || cp -p "$target" "$target.first"; } && cp -p "$target" "$target.before" && chmod 755 "$new" && mv "$new" "$target"; then say "$name is now the one of this build (the one before: $target.before)"
     else rm -f "$new"; say "this user may not renew $target: the old one works on"; all=no; fi
   done
   if [ "$all" = yes ]; then echo "${1:0:10}, since $(date -u '+%Y-%m-%d %H:%M UTC')" >"$place/helpers"; fi
@@ -309,7 +311,8 @@ on() {
   echo "      Each time: a copy of your data, the update tried on the copy, then the live factory. It stands still for some minutes."
   echo "      When a new build does not open, the old one comes back by itself, with its data."
   echo "      With each build it also exchanges the scripts on this machine itself: this one, and those of the nightly copy."
-  echo "      The one before stays beside it as NAME.before: to go back, copy that one over the new one."
+  echo "      The one before stays beside it as NAME.before, the one of today as NAME.first: to go back, copy that one over the new one."
+  echo "      So whoever can merge into main on GitHub decides what runs on this machine, your data included."
   echo "      To stop it one day: bash $place/auto.sh off"
   (: >/dev/tty) 2>/dev/null || die "nobody can answer here: run it in a terminal"
   printf '%s' "       Type YES and press Enter (anything else stops): " >/dev/tty

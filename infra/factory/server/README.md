@@ -108,7 +108,8 @@ It deletes no file: the folders `update-…` with the copies of the data stay un
 keeps the build that runs and the one before it. `update.sh` by hand works as before.
 
 After a build went in well, `auto.sh`, `repo/backup.sh` and `repo/restore-test.sh` are renewed from the same whole commit that `LIVE`
-named, never from a branch or a tag; the one before stays beside it as `….before`. A script that does not arrive whole, or a new `auto.sh`
+named, never from a branch or a tag; the one before stays beside it as `….before`, the one from before the first renewal as `….first`: to go back, copy that one over
+the new one. So whoever can merge into main decides what runs on this machine. A script that does not arrive whole, or a new `auto.sh`
 that cannot say its `status` here, is not taken. An `auto.sh` from before this can not renew itself: a person switches the new one on
 once, with a YES. `update.sh` by hand renews nothing.
 

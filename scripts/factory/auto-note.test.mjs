@@ -173,6 +173,13 @@ test('a renewal that was cut before the move leaves the old one; one that may no
   assert.deepEqual([note.status, note.build, note.trouble, read('repo', 'backup.sh')], [0, `sha-${NEW.slice(0, 10)}`, null, `${COPY}# new\n`])
 })
 
+test('what stood there before the first renewal is kept for good: a person can have changed it', () => {
+  start()
+  writeFileSync(at('new', 'backup.sh'), `${COPY}# newest\n`)
+  look('well')
+  assert.deepEqual([read('repo', 'backup.sh'), read('repo', 'backup.sh.before'), read('repo', 'backup.sh.first')], [`${COPY}# newest\n`, `${COPY}# new\n`, `${COPY}# old\n`])
+})
+
 test('a helper that is cut, is something else or does not work here is not taken', () => {
   const [auto, backup] = [read('auto', 'auto.sh'), read('repo', 'backup.sh')]
   for (const [name, text] of [['auto.sh', `${REAL.slice(0, 9000)}\nif`], ['auto.sh', REAL.replace('status() {', 'status() { return 1\n')], ['backup.sh', '404: Not Found\n'], ['backup.sh', '']]) {
