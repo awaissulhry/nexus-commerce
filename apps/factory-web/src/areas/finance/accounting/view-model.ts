@@ -37,6 +37,8 @@ export interface LockPanelModel {
   readonly closeProblems: readonly string[]
   /** What still waits before this month is locked (it stops nothing); not there: not read yet, or not for this month. */
   readonly waiting?: { readonly prefix: string; readonly rows: readonly WaitingRow[] }
+  /** Of a locked month: what got its price after the lock. */
+  readonly pricedAfter?: readonly Phrase[]
 }
 
 export interface LockDialogModel extends LockPanelModel {
