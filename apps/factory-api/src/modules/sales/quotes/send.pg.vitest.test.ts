@@ -604,7 +604,7 @@ describe('the acceptance confirmation and an archived contact (R-B11)', () => {
 // ── F-CA-S3 end ──
 
 describe("the customer's answer, written down by the office", () => {
-  const today = () => businessDate(h.clock.now())
+  const today = () => businessDate(new Date())
   const dayAfter = (day: string, days: number) => new Date(Date.parse(`${day}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
   const answerUrl = (quote: Json) => `${quoteUrl(quote.id)}/their-answer`
   const yes = (quote: Json, extra: Json = {}): Json => ({ version: quote.version, versionId: quote.current.id, answer: 'ACCEPTED', way: 'PHONE', name: 'Made-up Buyer', on: today(), ...extra })
@@ -652,27 +652,17 @@ describe("the customer's answer, written down by the office", () => {
   })
 
   it('the day: not before the offer went out, not to come; a yes of its last day counts one day later, a later one does not', async () => {
-    const { quote } = await sentQuote({ customerRef: 'RFQ-DAY', validUntil: dayAfter(today(), 2) })
-    let by = owner
-    const said = async (body: Json, status: number) => (await as(by, 'POST', answerUrl(quote), yes(quote, body), status)).error?.issues?.[0]
+    const { quote } = await sentQuote({ customerRef: 'RFQ-DAY' })
+    const said = async (body: Json, status: number) => (await as(owner, 'POST', answerUrl(quote), yes(quote, body), status)).error?.issues?.[0]
     expect(await said({ on: dayAfter(today(), -1) }, 400)).toMatchObject({ path: 'body/on', words: { it: expect.stringContaining('prima non può aver risposto') } })
     expect(await said({ on: dayAfter(today(), 1) }, 400)).toMatchObject({ path: 'body/on', words: { it: 'Questo giorno deve ancora venire.' } })
     expect(await said({ name: '  ' }, 400)).toMatchObject({ path: 'body/name' })
-    const now = h.clock.now()
-    h.clock.set(new Date(now.getTime() + 3 * 86_400_000))
-    try {
-      // Three days later: nobody is signed in any more.
-      const user = await addUser(h, { id: tenant, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }, { email: 'otto.owner@seed-a.example.com', role: 'owner' })
-      by = new Browser(h.app)
-      expect((await by.signIn(NS, user.email, user.password)).status).toBe(200)
-      await enrolTotp(h, by)
-      expect(await said({ on: today() }, 400)).toMatchObject({ path: 'body/on', words: { it: expect.stringContaining('questo sì è arrivato dopo') } })
-      await as(by, 'POST', answerUrl(quote), yes(quote, { on: dayAfter(today(), -1) }))
-      const { acceptedAt } = await one<{ acceptedAt: Date }>('SELECT "acceptedAt" FROM "QuoteAcceptance" WHERE "versionId" = $1', [quote.current.id])
-      expect(businessDate(acceptedAt)).toBe(dayAfter(today(), -1))
-    } finally {
-      h.clock.set(now)
-    }
+    // The same offer three days old, whose last day was yesterday (a sent version's days never change: its guards are off for this one write).
+    await admin(`SET session_replication_role = replica; UPDATE "QuoteVersion" SET "sentAt" = "sentAt" - interval '3 days', "validUntil" = '${dayAfter(today(), -1)}' WHERE id = '${quote.current.id}'; SET session_replication_role = DEFAULT`)
+    expect(await said({ on: today() }, 400)).toMatchObject({ path: 'body/on', words: { it: expect.stringContaining('questo sì è arrivato dopo') } })
+    await as(owner, 'POST', answerUrl(quote), yes(quote, { on: dayAfter(today(), -1) }))
+    const { acceptedAt } = await one<{ acceptedAt: Date }>('SELECT "acceptedAt" FROM "QuoteAcceptance" WHERE "versionId" = $1', [quote.current.id])
+    expect(businessDate(acceptedAt)).toBe(dayAfter(today(), -1))
   })
 
   it('a private person is bound by a yes in writing or signed, never by a call; a no counts however it is said', async () => {
