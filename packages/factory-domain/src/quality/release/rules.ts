@@ -346,7 +346,7 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   checks.push(
     facts.lotsOnHold.length === 0
       ? ok('LOTS', said('No material lot the work order took is on hold.', 'Nessun lotto di materiale usato dall’ordine è bloccato.'))
-      : open('LOTS', `Material lot(s) on hold: ${facts.lotsOnHold.map(lotWords).join('; ')}. Garments made from them are not released.`, saidAlways('Ask quality to decide the lot (release it, or reject it and rework the garments).', 'Chiedi alla qualità di decidere il lotto (rilasciarlo, o rifiutarlo e rilavorare i capi).')),
+      : open('LOTS', `Material lot(s) on hold: ${facts.lotsOnHold.map(lotWords).join('; ')}. Garments made from them are not released.`, saidAlways('Ask quality to decide the lot (release it, or reject it and rework the garments).', 'Chiedi alla qualità di decidere il lotto (rilasciarlo, o scartarlo e rilavorare i capi).')),
   )
   checks.push(
     facts.maker === null

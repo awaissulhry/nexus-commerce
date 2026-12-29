@@ -440,7 +440,7 @@ function incomingCheck(incoming: IncomingReleaseFacts | null, mode: ChecklistMod
   if (incoming.status === 'OPEN') return { ...open('INCOMING', said(`Incoming inspection ${n} is still open: the lot waits for its decision.`, `L’ispezione in ingresso ${n} è ancora aperta: il lotto aspetta la sua decisione.`), said('Finish and sign the incoming inspection first (Quality › Inspections).', 'Prima finisci e firma l’ispezione in ingresso (Qualità › Ispezioni).')), overridable: true, ...(incoming.id ? { inspection: { id: incoming.id, number: n } } : {}) }
   switch (incoming.step) {
     case 'REJECT':
-      return open('INCOMING', said(`Incoming inspection ${n} rejected the whole lot: it is never released.`, `L’ispezione in ingresso ${n} ha rifiutato tutto il lotto: non si rilascia mai.`), mode === 'RELEASE' ? said('Reject the lot: it goes back to the supplier.', 'Rifiuta il lotto: torna al fornitore.') : said('Reject the lot.', 'Rifiuta il lotto.'))
+      return open('INCOMING', said(`Incoming inspection ${n} rejected the whole lot: it is never released.`, `L’ispezione in ingresso ${n} ha respinto tutto il lotto: non si rilascia mai.`), mode === 'RELEASE' ? said('Reject the lot: it goes back to the supplier.', 'Scarta il lotto: torna al fornitore.') : said('Reject the lot.', 'Scarta il lotto.'))
     case 'SORT':
     case 'RELEASE_PART': {
       const notAccepted = new Dec(incoming.rejected ?? '0').plus(incoming.toSort ?? '0').toFixed()
@@ -457,7 +457,7 @@ function incomingCheck(incoming: IncomingReleaseFacts | null, mode: ChecklistMod
         return open(
           'INCOMING',
           said(`Incoming inspection ${n} did not accept ${notAccepted} ${unitOf(notAccepted, incoming.uom)} of the lot: ${left} ${unitOf(left, incoming.uom)} of it ${left === '1' ? 'is' : 'are'} still in the lot.`, `L’ispezione in ingresso ${n} non ha accettato ${notAccepted} ${unitItOf(notAccepted, incoming.uom)} del lotto: nel lotto ci sono ancora ${left} ${unitItOf(left, incoming.uom)}.`),
-          said('Return what was not accepted to the supplier (Purchasing › Claims), or reject the lot; a new inspection that accepts it clears this.', 'Rendi al fornitore quello che non è stato accettato (Acquisti › Contestazioni), o rifiuta il lotto; va bene anche una nuova ispezione che lo accetta.'),
+          said('Return what was not accepted to the supplier (Purchasing › Claims), or reject the lot; a new inspection that accepts it clears this.', 'Rendi al fornitore quello che non è stato accettato (Acquisti › Contestazioni), o scarta il lotto; va bene anche una nuova ispezione che lo accetta.'),
         )
       }
       const accepted = amountOf(incoming.accepted)
@@ -490,7 +490,7 @@ function stateCheck(lot: LotFacts, mode: ChecklistMode): Check {
     case 'RELEASED':
       return open('STATE', said(`Lot ${lot.code} is released already: usable stock.`, `Il lotto ${lot.code} è già rilasciato: si può usare.`), null)
     case 'REJECTED':
-      return open('STATE', said(`Lot ${lot.code} is rejected: that is final, it is never used.`, `Il lotto ${lot.code} è rifiutato: è definitivo, non si usa mai.`), null)
+      return open('STATE', said(`Lot ${lot.code} is rejected: that is final, it is never used.`, `Il lotto ${lot.code} è scartato: è definitivo, non si usa mai.`), null)
     case 'BLOCKED':
       return open('STATE', said(`Lot ${lot.code} is blocked after its release.`, `Il lotto ${lot.code} è stato bloccato dopo il rilascio.`), said('Release it again with Unblock, once the finding is cleared.', 'Quando il problema è risolto, rilascialo di nuovo con Sblocca.'))
     default:
@@ -533,7 +533,7 @@ function crViCheck(lot: LotFacts, rule: EvidenceRule): Check {
       return ok('CR_VI', said(`Chromium VI PASS: ${measured}, below the limit of ${limit} mg/kg (${EVIDENCE_WORDS[evidence]}).`, `Cromo VI superato: ${lot.crViMgKg === null ? 'non rilevato' : measured}, sotto il limite di ${limit} mg/kg (${EVIDENCE_WORDS_IT[evidence]}).`))
     }
     case 'FAIL':
-      return open('CR_VI', said(`Failed its chromium VI test (at or above ${limit} mg/kg): it is never released (${LAB_LAW}).`, `Non ha superato la prova del cromo VI (${limit} mg/kg o più): non si rilascia mai (REACH, allegato XVII, voce 47).`), said('Reject the lot: back to the supplier or scrap.', 'Rifiuta il lotto: torna al fornitore o si scarta.'))
+      return open('CR_VI', said(`Failed its chromium VI test (at or above ${limit} mg/kg): it is never released (${LAB_LAW}).`, `Non ha superato la prova del cromo VI (${limit} mg/kg o più): non si rilascia mai (REACH, allegato XVII, voce 47).`), said('Reject the lot: back to the supplier or scrap.', 'Scarta il lotto: torna al fornitore o si smaltisce.'))
     default:
       return open(
         'CR_VI',

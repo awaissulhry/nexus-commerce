@@ -50,11 +50,11 @@ export interface ReportUpload {
 /** `resultEffect`'s refusals in Italian. */
 const noResultIt = (lot: { readonly code: string; readonly qualityStatus: string; readonly requiresCrViTest: boolean; readonly crViStatus: string }): string =>
   lot.qualityStatus === 'REJECTED'
-    ? `Il lotto ${lot.code} è rifiutato: non prende altri risultati.`
+    ? `Il lotto ${lot.code} è scartato: non prende altri risultati.`
     : !lot.requiresCrViTest || lot.crViStatus === 'NOT_REQUIRED'
       ? `Il lotto ${lot.code} non ha bisogno della prova del cromo VI: il suo materiale non la chiede.`
       : lot.crViStatus === 'FAIL'
-        ? `Il lotto ${lot.code} non ha superato la prova del cromo VI, e il risultato è definitivo: rifiutalo.`
+        ? `Il lotto ${lot.code} non ha superato la prova del cromo VI, e il risultato è definitivo: scartalo.`
         : `Il lotto ${lot.code} ha già superato la prova del cromo VI: lo cambia solo un risultato negativo più recente.`
 
 /** Refuses a lot that can take no result at all (whatever its verdict). */
