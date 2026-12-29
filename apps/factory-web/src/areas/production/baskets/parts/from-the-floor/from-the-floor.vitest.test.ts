@@ -343,3 +343,11 @@ describe('owr-s5-32 step 4 — Share / Keep inside follow the server\'s `mayDeci
     expect(new Set(sent.map((request) => request.key)).size).toBe(3)
   })
 })
+
+describe('"Change the promise…"', () => {
+  it('opens while the order is still read: the date has the focus, not the cross that is another one a moment later', () => {
+    const source = readFileSync(new URL('./PromiseWindow.tsx', import.meta.url), 'utf8')
+    expect(source).toContain("useEffect(() => fields.current?.querySelector('button')?.focus(), [])")
+    expect(source.indexOf('ref={fields}')).toBeLessThan(source.indexOf('<DateField'))
+  })
+})
