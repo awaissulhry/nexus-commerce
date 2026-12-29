@@ -45,6 +45,12 @@ export interface NewShipmentActions {
 
 const CLOSED: NewShipmentModel = { step: 1, orders: null, problem: null, salesOrderId: null, quantities: {}, transportBy: 'CARRIER', carrierCode: '', serviceCode: '', busy: false, refused: null }
 
+/** Step 2 starts with everything that is released: who sends less takes it off. A number a person typed stays, a 0 too. */
+export const withReleased = (model: NewShipmentModel): NewShipmentModel => ({
+  ...model,
+  quantities: { ...Object.fromEntries(ordersOfNew(model).flatMap((order) => order.cells.map((cell) => [cell.workOrderSizeId, cell.shippable]))), ...model.quantities },
+})
+
 /** What the write made: a new DRAFT, or this order's garments added to a DRAFT already there (F-OP-122). */
 export type NewShipmentDone = { readonly kind: 'created' | 'joined'; readonly garments: number }
 
@@ -117,7 +123,10 @@ export function useNewShipment(input: { readonly api: ApiClient; readonly defaul
           setModel((current) => {
             if (!current) return current
             const chosen = salesOrderId && orders.some((order) => order.salesOrderId === salesOrderId) ? salesOrderId : orders.length === 1 && !together ? orders[0]!.salesOrderId : current.salesOrderId
-            return { ...current, orders, salesOrderId: chosen ?? null, step: chosen && salesOrderId && !together ? 2 : 1 }
+            const read: NewShipmentModel = { ...current, orders, salesOrderId: chosen ?? null }
+            // From the order's own page: with no other order to add, the garments stand there at once (Back shows who carries them).
+            const straight = chosen && salesOrderId && (!together || (chosen === salesOrderId && togetherRows(read).every((row) => row.held)))
+            return straight ? withReleased({ ...read, step: 2 }) : { ...read, step: 1 }
           })
         })
         .catch((error: unknown) => setModel((current) => (current ? { ...current, problem: readProblem(error) } : current)))
@@ -135,7 +144,7 @@ export function useNewShipment(input: { readonly api: ApiClient; readonly defaul
       key.current = newIdempotencyKey()
       setModel({ ...CLOSED, salesOrderId, step: 2, join: { shipmentId: shipment.id, number: shipment.number } })
       readyToShip(api, { salesOrderId, unreleased })
-        .then((orders) => setModel((current) => (current ? { ...current, orders: orders.filter((order) => order.salesOrderId === salesOrderId) } : current)))
+        .then((orders) => setModel((current) => (current ? withReleased({ ...current, orders: orders.filter((order) => order.salesOrderId === salesOrderId) }) : current)))
         .catch((error: unknown) => setModel((current) => (current ? { ...current, problem: readProblem(error) } : current)))
     },
     [api, unreleased],
@@ -199,7 +208,7 @@ export function useNewShipment(input: { readonly api: ApiClient; readonly defaul
           const quantities = Object.fromEntries(Object.entries(current.quantities).filter(([cellId]) => !dropped.includes(cellId)))
           return { ...current, others: on ? [...others, salesOrderId] : others, quantities, refused: null }
         }),
-      onNewStep: (step) => setModel((current) => (current ? { ...current, step, refused: null } : current)),
+      onNewStep: (step) => setModel((current) => (current ? (step === 2 ? withReleased : (same: NewShipmentModel) => same)({ ...current, step, refused: null }) : current)),
       onNewQuantity: (cellId, quantity) => setModel((current) => (current ? { ...current, quantities: { ...current.quantities, [cellId]: quantity } } : current)),
       onNewAll: () =>
         setModel((current) => {

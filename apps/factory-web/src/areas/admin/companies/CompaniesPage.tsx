@@ -4,10 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { createSite, listCompanies, type CompanyWithSites } from '../shared/api'
+import { createSite, editCompany, listCompanies, type CompanyWithSites } from '../shared/api'
 import { adminHref, adminReads, failed, loaded, loading, problemKey, type Loaded, type Notice } from '../shared/model'
 import { useNewParam } from '../shared/record-hooks'
-import { siteAddress, type OrgDialog } from './model'
+import { asksCompanyToo, siteAddress, type OrgDialog } from './model'
 import { NewCompany } from '../new-company/NewCompany'
 import { useAwayFromHere } from '../new-company/PutAway'
 import { CompaniesView } from './view/CompaniesView'
@@ -111,7 +111,13 @@ export function CompaniesPage() {
           onNewCompany: () => setMaking(true),
           onCreateSite: (draft) =>
             run(
-              () => createSite(api, { companyId: draft.companyId, code: draft.code, name: draft.name.trim(), kind: draft.kind, timezone: draft.timezone, address: siteAddress(draft) }),
+              async () => {
+                const site = await createSite(api, { companyId: draft.companyId, code: draft.code, name: draft.name.trim(), kind: draft.kind, timezone: draft.timezone, address: siteAddress(draft) })
+                // The site stands, whatever becomes of this: an address that did not arrive is the next point of "Get the factory ready".
+                const company = companies.items?.find((entry) => entry.id === draft.companyId)
+                if (draft.companyToo && held.has('companies.manage') && company && asksCompanyToo(draft, company)) await editCompany(api, company.id, { version: company.version, address: siteAddress(draft) }).catch(() => undefined)
+                return site
+              },
               (site) => adminHref(prefix, `/companies/${site.companyId}/sites/${site.id}`),
             ),
           onDismissNotice: () => setNotice(null),

@@ -22,7 +22,7 @@ import { useDoor } from '../leaving/use-door'
 import { newLabelsCame, noteCame } from '../leaving/labels-came'
 import { useNoteLate } from '../leaving/use-note-late'
 import { addLabelFile, finishNewPack, finishPack, leaveBox, openBox, papersOf, readNewPack, readPack, takeBackPack, type Finished, type PackFacts } from './api'
-import { bodyOf, createsOf, draftKept, draftOf, eachBody, labelsCame, labelWaits, leavesWith, noSaid, packHeld, packProblem, PACK_NS, paperLabels, papersSaid, printsItself, printsNext, waitsSaid, type PackDraft, type PackFor, type PackProblem, overSaid } from './model'
+import { bodyOf, companyNeedHref, createsOf, draftKept, draftOf, eachBody, labelsCame, labelWaits, leavesWith, noSaid, packHeld, packProblem, PACK_NS, paperLabels, papersSaid, printsItself, printsNext, waitsSaid, type PackDraft, type PackFor, type PackProblem, overSaid } from './model'
 import { notMade, packRound, type PackWork, type Stopped } from './round'
 import { packVersion } from './version-now'
 import { PackWindowView } from './view/PackWindowView'
@@ -322,7 +322,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   return (
     <>
       <PackWindowView
-        model={{ target, facts, readFailed, draft, other, held, busy, problem, file: file?.name ?? null, prefix: session.company ? companyPrefix(session.company.code) : '', asking: asking.busy }}
+        model={{ target, facts, readFailed, draft, other, held, busy, problem, file: file?.name ?? null, prefix: session.company ? companyPrefix(session.company.code) : '', ...(session.company && session.permissions.includes('companies.manage') ? { companyHref: (needs) => companyNeedHref(companyPrefix(session.company!.code), session.company!.id, needs) } : {}), asking: asking.busy }}
         actions={{
           onClose: () => (busy ? undefined : onClose()),
           onRetry: () => void read(draft?.way ?? 'TOGETHER', draft?.warehouseId ?? null, draft),

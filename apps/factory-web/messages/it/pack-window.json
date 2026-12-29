@@ -105,11 +105,24 @@
     "unpaid": "Spunta che parte senza il pagamento.",
     "open": "Spunta che parte lo stesso."
   },
+  "company": {
+    "write": "Scrivilo ora…",
+    "then": "Si apre in un’altra scheda. Lo scrivi una volta sola, per ogni documento. Poi premi di nuovo qui.",
+    "ask": "Lo scrive chi cura i dati dell’azienda. Poi premi di nuovo qui.",
+    "legalName": "la ragione sociale",
+    "address": "l’indirizzo",
+    "vatNumber": "la partita IVA",
+    "fiscalCode": "il codice fiscale",
+    "rea": "il numero del Registro Imprese (REA)",
+    "shareCapital": "il capitale sociale",
+    "currency": "la valuta"
+  },
   "problem": {
     "lost": "Non è arrivata risposta. Premi di nuovo: nulla si fa due volte.",
     "moved": "Nel frattempo qualcuno l'ha cambiata. Viene letta di nuovo.",
     "gone": "Non è più qui.",
     "forbidden": "Il tuo ruolo non lo fa. Chiedi al magazzino.",
+    "company": "Al documento di trasporto serve ancora questo, della tua azienda: {what}.",
     "said": "Non è ancora imballata.",
     "PACKED_BY_OTHER": "Ora la prepara qualcun altro.",
     "WEIGHT_NEEDED": "Scrivi il peso di ogni scatola.",

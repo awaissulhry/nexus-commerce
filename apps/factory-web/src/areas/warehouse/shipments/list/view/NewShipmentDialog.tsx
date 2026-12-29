@@ -190,6 +190,9 @@ function TogetherStep({ order, model, actions, customer = null }: { order: Ready
 
 function DeliveryFields({ model, actions }: { model: NewShipmentModel; actions?: ShipmentsListActions }) {
   const t = useT('shipments')
+  // A site with a carrier of its own shows its code; else nobody needs one here: the carrier is picked when it is packed.
+  const [asked, setCoded] = useState(false)
+  const coded = asked || model.carrierCode !== '' || model.serviceCode !== ''
   return (
     <div className="fw-sh-fields">
       <Field label={t('new.transportBy')}>
@@ -201,7 +204,15 @@ function DeliveryFields({ model, actions }: { model: NewShipmentModel; actions?:
           ))}
         </Select>
       </Field>
-      {model.transportBy === 'CARRIER' && (
+      {model.transportBy === 'CARRIER' && !coded && (
+        <p className="fw-sh-hint">
+          {t('new.carrierLater')}{' '}
+          <Button size="sm" variant="quiet" onClick={() => setCoded(true)}>
+            {t('new.carrierNow')}
+          </Button>
+        </p>
+      )}
+      {model.transportBy === 'CARRIER' && coded && (
         <>
           <Field label={t('new.carrierCode')} hint={t('new.carrierHint')}>
             <Input size="sm" value={model.carrierCode} onChange={(event) => actions?.onNewDelivery?.({ carrierCode: event.target.value })} />

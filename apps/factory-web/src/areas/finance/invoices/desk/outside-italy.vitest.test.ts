@@ -21,6 +21,8 @@ describe('what an invoice still needs', () => {
     ['words/account', 'check.ACCOUNT_ON_PAPER', '#paper'],
     ['look/account', 'check.ACCOUNT_IN_LOOK', '#paper'],
     ['terms/account', 'check.ACCOUNT_IN_TERMS', '/w/SEED/finance/settings?topic=terms'],
+    // The customer's tax details are missing: their window opens at once.
+    ['party/taxIdentity', 'check.PARTY_TAX', '/w/SEED/sales/customers/p1?tab=terms&new=identity'],
   ])('%s', (path, key, href) => {
     const said = checkOf({ code: '', path })
     expect(said.key).toBe(key)
@@ -49,6 +51,9 @@ describe('what an invoice still needs', () => {
     expect([writeProblem(typed).key, termsWriteProblem(typed, false).key, salesProblem(typed).key, adminProblem(typed)]).toEqual(['problem.write.account', 'terms.problem.account', 'problem.write.account', 'problem.account'])
   })
 
+  it('a check that names its own code stays that check, though it stands at the tax details too', () => {
+    expect(checkOf({ code: 'VAT_DIFFERS', path: 'party/taxIdentity' }).key).not.toBe('check.PARTY_TAX')
+  })
   it('leads nobody to a page they may not open', () => {
     expect(fixLink('party', { ...to, can: { viewParties: false, manageCompanies: false } })).toBeNull()
     expect(fixLink('companyPage', { ...to, can: { viewParties: false, manageCompanies: false } })?.href).toBe('/w/SEED/finance/settings')

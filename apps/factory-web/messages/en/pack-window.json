@@ -105,11 +105,24 @@
     "unpaid": "Tick that it goes without the payment.",
     "open": "Tick that it leaves all the same."
   },
+  "company": {
+    "write": "Write it now…",
+    "then": "It opens in another tab. You type it once, for every paper. Then press here again.",
+    "ask": "Whoever looks after the company’s data types it. Then press here again.",
+    "legalName": "the legal name",
+    "address": "the address",
+    "vatNumber": "the VAT number",
+    "fiscalCode": "the fiscal code",
+    "rea": "the company register number (REA)",
+    "shareCapital": "the share capital",
+    "currency": "the currency"
+  },
   "problem": {
     "lost": "No answer came. Press again: nothing is made twice.",
     "moved": "Somebody changed it meanwhile. It is read again.",
     "gone": "It is not here any more.",
     "forbidden": "Your role does not do this. Ask the warehouse.",
+    "company": "The transport paper still needs {what}: of your own company.",
     "said": "It is not packed yet.",
     "PACKED_BY_OTHER": "Somebody else packs it now.",
     "WEIGHT_NEEDED": "Type the weight of every box.",

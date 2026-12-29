@@ -190,8 +190,16 @@ export const eachBody = (facts: PackFacts, draft: PackDraft, orderId: string): F
 /** The words of a refusal the window knows by its code; `detail`: the server's own sentence where the code says too little. */
 const KNOWN = ['NOTE_NOT_READY', 'INVOICED', 'PACKED_BY_OTHER', 'WEIGHT_NEEDED', 'NOTHING_TO_DO', 'LEFT', 'NOTE_RIGHT', 'LABEL_RIGHT'] as const
 const WITH_DETAIL = ['SERIALS_NEEDED', 'NOT_IN_A_BOX', 'TOO_MANY', 'EMPTY_BOX', 'PHONE_BEGAN'] as const
+/** What the company's own data still lacks for its papers: by the paths of the refusal (factory-domain documents/legal), each with the field of the company's page. */
+const COMPANY_NEEDS = { legalName: 'legalName', address: 'address', vatNumber: 'vatNumber', fiscalCode: 'fiscalCode', rea: 'reaNumber', shareCapital: 'shareCapital', currency: 'currency' } as const
+export type CompanyNeed = keyof typeof COMPANY_NEEDS
+const companyNeeds = (paths: readonly string[]): CompanyNeed[] => (Object.keys(COMPANY_NEEDS) as CompanyNeed[]).filter((need) => paths.includes(`company/${need}`))
+export const companyNeedHref = (prefix: string, companyId: string, needs: readonly CompanyNeed[]): string => `${prefix}/admin/companies/${encodeURIComponent(companyId)}?tab=legal&field=${COMPANY_NEEDS[needs[0]!]}`
+
 export interface PackProblem {
   readonly key: string
+  /** The company's data that the paper waits for: the window names each, and leads to where they are typed. */
+  readonly company?: readonly CompanyNeed[]
   readonly detail: string | null
   /** Read it again: somebody changed it meanwhile. */
   readonly reload: boolean
@@ -203,6 +211,8 @@ export function packProblem(error: unknown, locale: 'en' | 'it' = 'en'): PackPro
   const code = paths.find((path) => path.startsWith('refusal/'))?.slice('refusal/'.length) ?? ''
   if ((KNOWN as readonly string[]).includes(code)) return { key: `problem.${code}`, detail: null, reload: code === 'NOTHING_TO_DO' || code === 'LEFT' }
   if ((WITH_DETAIL as readonly string[]).includes(code)) return { key: `problem.${code}`, detail: error.issues.find((issue) => issue.words)?.words?.[locale] ?? (error.message || null), reload: false }
+  const company = companyNeeds(paths)
+  if (company.length > 0) return { key: 'problem.company', detail: null, reload: false, company }
   if (error.kind === 'forbidden') return { key: 'problem.forbidden', detail: null, reload: false }
   if (error.kind === 'not_found') return { key: 'problem.gone', detail: null, reload: true }
   if (error.kind === 'conflict' || error.kind === 'invalid') return { key: 'problem.said', detail: error.message || error.issues[0]?.message || null, reload: false }
