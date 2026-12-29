@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LiveSource } from './bus'
 import { createLiveBus } from './bus'
-import { LIVE_PLACES, placedLine, placesDoor, type LiveKind, type PlacesDoor } from './places'
+import { LIVE_PLACES, placedLine, placesDoor, staffKind, type LiveKind, type PlacesDoor } from './places'
 
 /** The browser's locks, for all tabs together, as the Web Locks standard says them: who waits stands in a queue, `ifAvailable`, `steal`, `shared`, `signal`, `query`. */
 class FakeLocks {
@@ -140,19 +140,21 @@ describe('the places of the live line, where a browser has six lines for all tab
     return { locks, tabs }
   }
 
-  it('ten tabs of the office and three of the portal hold four lines, never more: two are left for what the pages ask', async () => {
+  it('ten tabs of the office, three of the floor and three of the portal hold four lines, never more: two are left for what the pages ask', async () => {
     const { locks, tabs } = await browser(10)
-    expect(LIVE_PLACES.office + LIVE_PLACES.portal).toBe(4)
-    expect(FakeLine.open).toBe(3)
-    expect(tabs.filter((tab) => tab.has())).toHaveLength(3)
-    const portal = []
-    for (let i = 0; i < 3; i += 1) {
-      portal.at(-1)?.look(false)
-      portal.push(tabOf(locks, true, 'portal'))
-      await soon()
+    expect(LIVE_PLACES.office + LIVE_PLACES.floor + LIVE_PLACES.portal).toBe(4)
+    expect(FakeLine.open).toBe(2)
+    expect(tabs.filter((tab) => tab.has())).toHaveLength(2)
+    for (const kind of ['floor', 'portal'] as const) {
+      const others = []
+      for (let i = 0; i < 3; i += 1) {
+        others.at(-1)?.look(false)
+        others.push(tabOf(locks, true, kind))
+        await soon()
+      }
+      expect(others.map((tab) => tab.has())).toEqual([false, false, true])
     }
-    expect(portal.map((tab) => tab.has())).toEqual([false, false, true])
-    expect(tabs.filter((tab) => tab.has())).toHaveLength(3) // a portal tab takes nothing from the office
+    expect(tabs.filter((tab) => tab.has())).toHaveLength(2) // the floor and the portal take nothing from the office
     expect(FakeLine.most).toBe(4)
   })
 
@@ -160,6 +162,7 @@ describe('the places of the live line, where a browser has six lines for all tab
     const { locks, tabs } = await browser(6)
     tabs[5]!.look(false) // the person works in another program
     tabOf(locks, true, 'portal')
+    for (let i = 0; i < 4; i += 1) tabOf(locks, true, 'floor')
     await soon()
     for (const tab of tabs.filter((one) => one.has())) tab.leave()
     await soon(20)
@@ -185,21 +188,21 @@ describe('the places of the live line, where a browser has six lines for all tab
     await soon()
     expect(tabs[poor]!.has()).toBe(true)
     expect(tabs[poor]!.bus.state()).toBe('live')
-    expect(FakeLine.open).toBe(3)
+    expect(FakeLine.open).toBe(2)
   })
 
   it('also when the browser tells the new tab first and the old one after it', async () => {
     const locks = new FakeLocks()
-    const three = Array.from({ length: 3 }, () => tabOf(locks, true))
+    const two = Array.from({ length: 2 }, () => tabOf(locks, true))
     await soon()
-    expect(three.every((tab) => tab.has())).toBe(true)
+    expect(two.every((tab) => tab.has())).toBe(true)
     const late = tabOf(locks, true)
     await soon(100)
-    expect(late.has()).toBe(false) // three windows side by side: all are looked at
-    three[0]!.look(false)
+    expect(late.has()).toBe(false) // two windows side by side: all are looked at
+    two[0]!.look(false)
     await soon(700)
     expect(late.has()).toBe(true)
-    expect(three[0]!.has()).toBe(false)
+    expect(two[0]!.has()).toBe(false)
   })
 
   it('a tab without a place reads every 30 seconds, says no trouble, and reads again when it gets its line', async () => {
@@ -221,8 +224,8 @@ describe('the places of the live line, where a browser has six lines for all tab
     const { tabs } = await browser(5)
     tabs[4]!.leave() // the tab in front is closed; nobody looks at the others
     await soon(31_000)
-    expect(tabs.filter((tab) => tab.has())).toHaveLength(3)
-    expect(FakeLine.open).toBe(3)
+    expect(tabs.filter((tab) => tab.has())).toHaveLength(2)
+    expect(FakeLine.open).toBe(2)
   })
 
   it('what the server says reaches a tab with a place at once, and a tab that lost its place hears nothing twice', async () => {
@@ -233,6 +236,11 @@ describe('the places of the live line, where a browser has six lines for all tab
     const poor = tabs.find((tab) => !tab.has())!
     for (const line of poor.lines) line.say('change', JSON.stringify({ type: 'call.raised' }))
     expect(poor.heard).toEqual([])
+  })
+
+  it('the address says whether a tab is of the floor or of the office', () => {
+    for (const path of ['/floor', '/floor/calls', '/floor/']) expect(staffKind(path)).toBe('floor')
+    for (const path of ['/w/SCA/production/floor', '/floors', '/', '/w/SCA/home/today']) expect(staffKind(path)).toBe('office')
   })
 
   it('only where lines are few: over HTTP/2, or in a browser without locks, a tab opens its line as ever', () => {
