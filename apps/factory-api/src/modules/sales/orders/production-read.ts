@@ -69,6 +69,8 @@ import { defectTotalsOf } from '@nexus/factory-domain/production-brand/quality-r
 // owr-s2-f3b: a design or a revised order we asked says the customer-waits read's words (ONE source), the design's kinds the portal sheet's.
 import { DESIGN_APPROVAL_KINDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 import { CUSTOMER_WAIT_WORDS } from './customer-waits'
+import { companyZone } from '../../../core/zones'
+import { sitesToday } from '../../../core/today'
 
 /**
  * B-SA-031 / B-SA-032 (Sales page plan P2, P3, P4, P15, P16; 13-backend B1, B12; 10-order-page OR1, OR2; review WP-3): the office's
@@ -212,14 +214,14 @@ export interface WorkshopJob {
  * was issued, `expectedBack` the latest day a job there is due back (null: not given) — "out at a workshop, back on 4 Dec". A work
  * order shared with other customers keeps the names only (both null), as before.
  */
-export function workshopsOf(jobs: readonly WorkshopJob[], names: ReadonlyMap<string, string>, shared: boolean): { name: string; since: BusinessDate | null; expectedBack: BusinessDate | null }[] {
+export function workshopsOf(jobs: readonly WorkshopJob[], names: ReadonlyMap<string, string>, shared: boolean, /** The clock of the order's company. */ zone: string): { name: string; since: BusinessDate | null; expectedBack: BusinessDate | null }[] {
   return [...new Set(jobs.map((job) => job.partyId))].map((partyId) => {
     const mine = jobs.filter((job) => job.partyId === partyId)
     const issued = mine.flatMap((job) => (job.issuedAt ? [job.issuedAt.getTime()] : []))
     const back = mine.flatMap((job) => (job.expectedBackDate ? [dayOf(job.expectedBackDate)] : [])).sort()
     return {
       name: names.get(partyId) ?? '',
-      since: shared || issued.length === 0 ? null : businessDate(new Date(Math.min(...issued))),
+      since: shared || issued.length === 0 ? null : businessDate(new Date(Math.min(...issued)), zone),
       expectedBack: shared || back.length === 0 ? null : back[back.length - 1]!,
     }
   })
@@ -254,10 +256,10 @@ export interface SpecRevision {
  * with its day (only when NEWER_RELEASED) and what a change order decided for it (only then). Never the rule's `message` (English
  * only): the screen's words come from `state`.
  */
-export function workOrderSpecOf(pinned: SpecRevision | null, released: SpecRevision | null, decision: Decision | null) {
+export function workOrderSpecOf(pinned: SpecRevision | null, released: SpecRevision | null, decision: Decision | null, /** The clock of the order's company. */ zone: string) {
   const ref = (row: SpecRevision) => ({ id: row.id, revision: row.revision, status: row.status })
   const spec = newerSpecOf({ pinned: pinned ? ref(pinned) : null, released: released ? ref(released) : null, decision })
-  const newer = spec.state === 'NEWER_RELEASED' && released ? { revision: released.revision, releasedOn: released.releasedAt ? businessDate(released.releasedAt) : null } : null
+  const newer = spec.state === 'NEWER_RELEASED' && released ? { revision: released.revision, releasedOn: released.releasedAt ? businessDate(released.releasedAt, zone) : null } : null
   return {
     revision: pinned ? { revision: pinned.revision, status: pinned.status as RevisionStatus } : null,
     state: spec.state,
@@ -500,7 +502,7 @@ export interface HeadlinePerson {
  * B-SC-004 (stage control B): `byHand.floorAtSet` — the floor's stage when it was set or changed (keeper readHandFloor; null: not
  * known), office only like the rest: the web says when a stage set back clears by itself ("… or pass {floorAtSet}").
  */
-export function headlineStageOf(input: { readonly row: HeadlineStageRow | null; readonly live: OrderStage | null; readonly partlyShipped: boolean; readonly notes: boolean; readonly setBy: HeadlinePerson | null; readonly notice?: HandNotice | null; readonly floorAtSet?: BrandStage | null }) {
+export function headlineStageOf(input: { /** The clock of the order's company. */ readonly zone: string; readonly row: HeadlineStageRow | null; readonly live: OrderStage | null; readonly partlyShipped: boolean; readonly notes: boolean; readonly setBy: HeadlinePerson | null; readonly notice?: HandNotice | null; readonly floorAtSet?: BrandStage | null }) {
   const { row, live, notes } = input
   const code: BrandStage | null = row ? (row.stage as BrandStage) : (live?.stage ?? null)
   if (code === null) return null
@@ -510,7 +512,7 @@ export function headlineStageOf(input: { readonly row: HeadlineStageRow | null; 
   return {
     code,
     words: STAGE_WORDS[code],
-    since: row ? businessDate(row.stageAt) : null,
+    since: row ? businessDate(row.stageAt, input.zone) : null,
     ahead: agreeing?.ahead ?? 0,
     aheadWords: aheadWords(agreeing?.ahead ?? 0),
     sewingNotCounted: agreeing?.sewingNotCounted ?? false,
@@ -592,7 +594,8 @@ async function peopleById(db: Db, ids: readonly (string | null | undefined)[]) {
 
 async function headlinePart(db: Db, context: OfficeContext, order: OrderRow, load: Loaders, now: Date, notes: boolean) {
   const actor = actorOf(context)
-  const today = businessDate(now)
+  const zone = await companyZone(db, order.companyId)
+  const today = businessDate(now, zone)
   const facts = await readOrderProductionFacts(db, context, order.id, now, { health: false, orderFacts: load.orderFacts }) // gh-s4-speed-order-read
   const row = await db.brandOrderProduction.findFirst({
     where: { key: brandProductionKey(order.id) },
@@ -626,7 +629,7 @@ async function headlinePart(db: Db, context: OfficeContext, order: OrderRow, loa
   const notice = row && row.stageSet !== null ? await readHandNotice(db, row.id, order.id, row.stageSet as BrandStage, now) : null
   // B-SC-004: the floor's stage when it was set or changed (the set's own audit row; only while one stands).
   const floorAtSet = row && row.stageSet !== null ? await readHandFloor(db, row.id) : null
-  const stage = headlineStageOf({ row, live, partlyShipped: order.status === 'PARTLY_SHIPPED', notes, setBy: handBy, notice, floorAtSet })
+  const stage = headlineStageOf({ zone, row, live, partlyShipped: order.status === 'PARTLY_SHIPPED', notes, setBy: handBy, notice, floorAtSet })
 
   // What is in work: the order's ACTIVE bundles of work orders past their draft, and its pieces between the steps.
   const cells = await load.cells()
@@ -689,7 +692,7 @@ async function headlinePart(db: Db, context: OfficeContext, order: OrderRow, loa
 
   // The holds in plain words (the customer's own reader: a hold of a work order of several customers reads its reason's words).
   const lines = await load.lines()
-  const work = workOf(await readWork(db, order.partyId, lines, { words: true }), order.id)
+  const work = workOf(await readWork(db, order.partyId, lines, { words: true, zone: await companyZone(db, order.companyId) }), order.id)
   const holdRows = notes && reached.length > 0 ? await db.workOrderHold.findMany({ where: { workOrderId: { in: reached.map((workOrder) => workOrder.id) }, status: 'ACTIVE', note: { not: null } }, select: { workOrderId: true, kind: true, note: true, placedAt: true }, orderBy: [{ placedAt: 'asc' }, { id: 'asc' }] }) : []
   const numberOf = new Map(workOrders.map((workOrder) => [workOrder.id, workOrder.number]))
 
@@ -769,7 +772,7 @@ const SPEC_REVISION = { id: true, styleId: true, revision: true, status: true, r
  * B-PT-004: the spec of each work order (one read of the pinned revisions, one of the styles' RELEASED ones; the change order's
  * decision only for a work order a newer released revision exists for — what GET …/spec/versions shows under workorders.view).
  */
-async function specsOf(db: Db, rows: readonly { readonly id: string; readonly styleId: string; readonly styleRevisionId: string | null }[]): Promise<Map<string, ReturnType<typeof workOrderSpecOf>>> {
+async function specsOf(db: Db, rows: readonly { readonly id: string; readonly styleId: string; readonly styleRevisionId: string | null }[], zone: string): Promise<Map<string, ReturnType<typeof workOrderSpecOf>>> {
   const out = new Map<string, ReturnType<typeof workOrderSpecOf>>()
   if (rows.length === 0) return out
   const pinnedIds = [...new Set(rows.flatMap((row) => (row.styleRevisionId ? [row.styleRevisionId] : [])))]
@@ -781,15 +784,17 @@ async function specsOf(db: Db, rows: readonly { readonly id: string; readonly st
   for (const row of rows) {
     const pin = row.styleRevisionId ? (pinned.get(row.styleRevisionId) ?? null) : null
     const now = released.get(row.styleId) ?? null
-    const newer = workOrderSpecOf(pin, now, null).state === 'NEWER_RELEASED'
-    out.set(row.id, workOrderSpecOf(pin, now, newer ? await decisionFor(db, row.id) : null))
+    const newer = workOrderSpecOf(pin, now, null, zone).state === 'NEWER_RELEASED'
+    out.set(row.id, workOrderSpecOf(pin, now, newer ? await decisionFor(db, row.id) : null, zone))
   }
   return out
 }
 // ── end B-PT-004 ──
 
-async function workPart(db: Db, context: OfficeContext, order: OrderRow, load: Loaders, today: BusinessDate) {
+async function workPart(db: Db, context: OfficeContext, order: OrderRow, load: Loaders, now: Date) {
   const actor = actorOf(context)
+  const zone = await companyZone(db, order.companyId)
+  const plants = await sitesToday(db, now) // work is late on the clock of the plant it is made at
   const cells = await load.cells()
   const counts = await load.counts()
   const lines = await load.lines()
@@ -834,10 +839,10 @@ async function workPart(db: Db, context: OfficeContext, order: OrderRow, load: L
     const site = sites.get(row.siteId)
     return row.partyId !== null && row.kind !== 'MADE_TO_MEASURE' && site ? [{ id: row.id, status: row.status as WorkOrderStatus, dueDate: dayOrNull(row.dueDate), siteId: row.siteId, timezone: site.timezone }] : []
   })
-  const risks = await riskFactsOf(db, riskRows, today)
+  const risks = await riskFactsOf(db, riskRows, plants)
   // ── end B-PT-001 ──
   // B-PT-004 (R4): the spec each one is made to; none for one shared with other customers (no plan or spec detail of shared work).
-  const specs = await specsOf(db, reached.filter((row) => row.partyId !== null && row.kind !== 'MADE_TO_MEASURE'))
+  const specs = await specsOf(db, reached.filter((row) => row.partyId !== null && row.kind !== 'MADE_TO_MEASURE'), zone)
 
   const ownOf = (workOrderId: string) => cells.filter((cell) => cell.workOrderId === workOrderId)
   const rows = reached.map((workOrder) => {
@@ -857,14 +862,14 @@ async function workPart(db: Db, context: OfficeContext, order: OrderRow, load: L
       site: named(sites.get(workOrder.siteId)),
       line: named(workOrder.lineId ? floorLines.get(workOrder.lineId) : undefined),
       // B-PT-001: + since and expected back (a shared work order: the names only).
-      workshops: workshopsOf(outside.filter((row) => row.workOrderId === workOrder.id), workshopNames, workOrder.partyId === null),
+      workshops: workshopsOf(outside.filter((row) => row.workOrderId === workOrder.id), workshopNames, workOrder.partyId === null, zone),
       own: ownShareOf(own, counts),
       alsoMakes: alsoMakesOf(othersOf(workOrder.id), order.partyId, (other) => can(actor, ORDERS_VIEW, { companyId: other.companyId, partyId: other.partyId })),
       sharedWithOtherCustomers: workOrder.partyId === null,
       cutWithOtherWork: cutLines.some((line) => line.workOrderId === workOrder.id && sharedCuts.has(line.cutOrderId)),
       due: dayOrNull(workOrder.dueDate),
       // The same "late" as its risk (the customer's promised day first); a work order whose risk is not read here goes by its own day.
-      daysLate: risks.has(workOrder.id) ? rowDaysLate(risks.get(workOrder.id)!.risk, dayOrNull(workOrder.dueDate)) : daysLate(workOrder.status as WorkOrderStatus, dayOrNull(workOrder.dueDate), today),
+      daysLate: risks.has(workOrder.id) ? rowDaysLate(risks.get(workOrder.id)!.risk, dayOrNull(workOrder.dueDate)) : daysLate(workOrder.status as WorkOrderStatus, dayOrNull(workOrder.dueDate), plants.of(workOrder.siteId)),
       // ── B-OP-021 (B6; review R-11): its version, release and priority; its cells of this order's lines; the reader's rights ──
       version: workOrder.version,
       releasedAt: workOrder.releasedAt ? toUtcIso(workOrder.releasedAt) : null,
@@ -983,7 +988,8 @@ async function datesPart(db: Db, context: OfficeContext, order: OrderRow, load: 
 }
 
 // B-PT-018: the order's issues are the ONE issues list's (GET /production/issues?salesOrderId=), no longer a block of this part.
-async function qualityPart(db: Db, context: OfficeContext, load: Loaders, may: { readonly ncrs: boolean; readonly final: boolean }) {
+async function qualityPart(db: Db, context: OfficeContext, order: OrderRow, load: Loaders, may: { readonly ncrs: boolean; readonly final: boolean }) {
+  const zone = await companyZone(db, order.companyId)
   const actor = actorOf(context)
   const filter = await load.filter()
   const ncrsRead = async () => {
@@ -1009,7 +1015,7 @@ async function qualityPart(db: Db, context: OfficeContext, load: Loaders, may: {
       number: row.number,
       status: row.status as string,
       sampleSize: row.sampleSize,
-      on: row.decidedAt ? businessDate(row.decidedAt) : null,
+      on: row.decidedAt ? businessDate(row.decidedAt, zone) : null,
       // ── B-PT-008 ──
       id: row.id,
       lotSize: row.lotSize,
@@ -1027,6 +1033,7 @@ async function qualityPart(db: Db, context: OfficeContext, load: Loaders, may: {
 }
 
 async function peoplePart(db: Db, context: OfficeContext, order: OrderRow, load: Loaders) {
+  const zone = await companyZone(db, order.companyId)
   const actor = actorOf(context)
   const supervisor = await supervisorOfOrder(db, order.id)
   const thread = await db.thread.findFirst({ where: { recordType: 'SalesOrder', recordId: order.id }, select: { ownerId: true } })
@@ -1061,7 +1068,7 @@ async function peoplePart(db: Db, context: OfficeContext, order: OrderRow, load:
     // B-OO-008: since the day its first job still out there was issued (null: one not marked issued).
     const issued = outside.flatMap((row) => (row.partyId === workshop.id && row.issuedAt ? [row.issuedAt.getTime()] : []))
     const name = workshop.tradeName ?? workshop.legalName
-    places.set(`workshop|${name}`, { kind: 'WORKSHOP', site: null, line: null, team: null, workshop: { name }, since: issued.length > 0 ? businessDate(new Date(Math.min(...issued))) : null })
+    places.set(`workshop|${name}`, { kind: 'WORKSHOP', site: null, line: null, team: null, workshop: { name }, since: issued.length > 0 ? businessDate(new Date(Math.min(...issued)), zone) : null })
   }
   const supervisorPerson = supervisor?.userId ? people.get(supervisor.userId) : undefined
   return {
@@ -1085,15 +1092,14 @@ export async function readOrderProduction(caller: CommandCaller, context: Office
   const may = (permission: Permission): boolean => can(actor, permission, { companyId: order.companyId, partyId: order.partyId })
   const withheld = withheldOf(parts, may)
   const kept = (key: WithheldKey) => !withheld.includes(key)
-  const today = businessDate(now)
   const read = await caller.withClient(async (db) => {
     const load = loaders(db, context, order, now)
     // One after another: a scoped client is one transaction (no Promise.all on it).
     const headline = parts.includes('headline') ? await headlinePart(db, context, order, load, now, kept('headline.notes')) : undefined
     const lines = parts.includes('lines') ? await linesPart(db, load, context, order) : undefined
-    const work = parts.includes('work') ? (kept('work') ? await workPart(db, context, order, load, today) : null) : undefined
+    const work = parts.includes('work') ? (kept('work') ? await workPart(db, context, order, load, now) : null) : undefined
     const dates = parts.includes('dates') ? await datesPart(db, context, order, load, now) : undefined
-    const quality = parts.includes('quality') ? await qualityPart(db, context, load, { ncrs: kept('quality.ncrs'), final: kept('quality.final') }) : undefined
+    const quality = parts.includes('quality') ? await qualityPart(db, context, order, load, { ncrs: kept('quality.ncrs'), final: kept('quality.final') }) : undefined
     const people = parts.includes('people') ? (kept('people') ? await peoplePart(db, context, order, load) : null) : undefined
     const changes = parts.includes('changes') ? await changesPart(db, order, context) : undefined
     const progress = parts.includes('lines') || parts.includes('headline') ? await load.progress() : null

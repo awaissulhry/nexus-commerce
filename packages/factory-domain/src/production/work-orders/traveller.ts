@@ -4,6 +4,7 @@ import type { DocumentLanguage } from '../../documents/model'
 import type { WorkOrderKind, WorkOrderStatus } from './machine'
 // B-W2b-374: the options table of the traveller.
 import { travellerOptionsTable, type TravellerOptionRow } from '../../documents/options-block'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The work order traveller (B-W2b-51; MES-014 "Printable traveller (paper fallback)"; design production.workorders tab
@@ -256,7 +257,7 @@ function sizeTable(facts: TravellerFacts, language: DocumentLanguage): Traveller
   const colourways = [...new Set(facts.cells.map((cell) => cell.colourway))].sort((a, b) => a.localeCompare(b))
   const quantity = (colourway: string, size: string) => facts.cells.filter((cell) => cell.colourway === colourway && cell.size === size).reduce((sum, cell) => sum + cell.quantity, 0)
   const width = sizes.length === 0 ? 0 : Math.floor(700 / (sizes.length + 1))
-  const columns: TravellerColumn[] = [{ label: words.colourway, width: 1000 - width * (sizes.length + 1), align: 'left' }, ...sizes.map((size) => ({ label: size, width, align: 'right' as const })), { label: words.total, width, align: 'right' }]
+  const columns: TravellerColumn[] = [{ label: words.colourway, width: 1000 - width * (sizes.length + 1), align: 'left' }, ...sizes.map((size) => ({ label: sizeShown(size), width, align: 'right' as const })), { label: words.total, width, align: 'right' }]
   const rows = colourways.map((colourway) => {
     const counts = sizes.map((size) => quantity(colourway, size))
     return [colourway, ...counts.map((count) => (count === 0 ? '' : pieces(count, language))), pieces(counts.reduce((sum, count) => sum + count, 0), language)]

@@ -16,6 +16,7 @@ import { getDock, receiveInCommand } from './dock'
 import { namedBy, openAtDock } from './find'
 import { lockReturn, touchReturn } from './rma'
 import { FLOOR_LINE_COLUMNS, FLOOR_RMA_COLUMNS } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * "THE GOODS ARE HERE", on the warehouse's phone (sales.returns.receive at the device's own site): which returns are waited for, found by what
@@ -52,7 +53,7 @@ export async function returnsComing(caller: CommandCaller, day: BusinessDate, co
       id: row.id,
       number: customerRefOf('RETURN', row.customerSeq) ?? row.number,
       customerRef: row.customerRef,
-      first: first ? [first.description, first.size].filter(Boolean).join(' · ') : '',
+      first: first ? [first.description, sizeShown(first.size)].filter(Boolean).join(' · ') : '',
       things: waits.length,
       pieces: waits.reduce((sum, entry) => sum + entry.pieces, 0),
       due,

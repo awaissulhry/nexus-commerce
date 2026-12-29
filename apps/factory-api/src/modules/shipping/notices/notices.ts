@@ -19,6 +19,7 @@ import { readContents, readShipment, type ShipmentHeader } from '../store'
 import { recipientsOf } from '../tracking-link/office'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries.
 import { orderRefsOfShipment, orderWordsOf } from '../shipments/orders-of'
+import { liveDdts } from '../../sales/portal-orders/store'
 
 /**
  * The shipping notice to the customer (B-W2b-398; LOG-061; factory-domain shipping/notices). ONE command per send: the
@@ -158,9 +159,8 @@ export async function sendNotice(request: NoticeRequest): Promise<NoticeOutcome>
     const order = await client.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { language: true } })
     // B-OP-042 (order page N6): the mail names every order it carries as the customer does (the first first; the language stays the first's).
     const orders = await orderRefsOfShipment(client, shipment)
-    const company = await client.company.findUnique({ where: { id: shipment.companyId }, select: { legalName: true, tradeName: true } })
     const party = await client.party.findUnique({ where: { id: shipment.partyId }, select: { language: true } })
-    return { order, customerRef: orderWordsOf(orders), companyName: company?.tradeName ?? company?.legalName ?? '', partyLanguage: party?.language ?? null }
+    return { order, customerRef: orderWordsOf(orders), deliveryNote: (await liveDdts(client, [shipment.id])).get(shipment.id)?.number ?? null, partyLanguage: party?.language ?? null }
   })
 
   let outcome
@@ -185,13 +185,12 @@ export async function sendNotice(request: NoticeRequest): Promise<NoticeOutcome>
           identity = await sendingIdentity(tx, current.companyId, null, 'CONVERSATION')
         }
         const from = fromLine(identity, request.sender ? { name: request.sender.name, email: request.sender.email } : null)
-        const mails: Array<{ readonly outboundId: string; readonly email: string; readonly text: string }> = []
+        const mails: Array<{ readonly outboundId: string; readonly email: string; readonly text: string; readonly follow: string | null }> = []
         for (const recipient of going) {
           const locale = noticeLocaleOf(recipient.language, words.partyLanguage, words.order?.language)
           const mail = noticeMail({
             locale,
-            companyName: words.companyName,
-            shipmentNumber: current.number,
+            deliveryNote: words.deliveryNote,
             customerRef: words.customerRef, // B-OP-042
             carrierName: current.carrierName,
             manualTrackingNumber: facts.manualTrackingNumber,
@@ -222,7 +221,7 @@ export async function sendNotice(request: NoticeRequest): Promise<NoticeOutcome>
             select: { id: true },
           })
           tools.audit({ recordType: 'EmailOutbound', recordId: outboundId, companyId: identity.companyId, after: { templateKey: NOTICE_TEMPLATE, shipmentId: current.id, identityId: identity.id, recipients: 1, automatic: request.automatic, status: 'QUEUED' } })
-          mails.push({ outboundId, email: recipient.email, text: mail.text })
+          mails.push({ outboundId, email: recipient.email, text: mail.text, follow: mail.follow })
         }
         tools.audit({ action: 'shipping.customerNotice', recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { mails: mails.length, skipped: [...suppressed], automatic: request.automatic } })
         tools.emit(eventFor(sentEvent, { subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, mails: mails.length, automatic: request.automatic, partyId: current.partyId /* B-SA-004 */ } }))
@@ -238,7 +237,7 @@ export async function sendNotice(request: NoticeRequest): Promise<NoticeOutcome>
   let sent = 0
   let failed = 0
   for (const mail of outcome.result.mails) {
-    const delivery = await deliverLinkMail(request.email, request.delivery, mail.outboundId, { body: mail.text, link: null }, request.sender?.name ?? null, clock)
+    const delivery = await deliverLinkMail(request.email, request.delivery, mail.outboundId, { body: mail.text, link: mail.follow }, request.sender?.name ?? null, clock)
     if (delivery === 'SENT') sent++
     else if (delivery === 'FAILED') failed++
   }

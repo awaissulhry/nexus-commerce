@@ -12,6 +12,7 @@ import { officeOf } from '../ncr/ncr'
 import { listNcrs } from '../ncr/reads'
 import { NCR_RECORD, type NcrSummaryView, type Reader } from '../ncr/store'
 import { holdersReader, mayAt } from './access'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * GET /quality/problems (quality.ncr.view): every problem of the factory in three lists — to decide, in work, done — with what a person needs
@@ -79,7 +80,7 @@ function rowOf(item: NcrSummaryView, facts: NonNullable<Facts>, readerId: string
     title: item.title,
     description: row?.description ?? null,
     critical: item.severity === 'CRITICAL',
-    what: [goods, item.size, item.lot?.code].filter(Boolean).join(' · ') || null,
+    what: [goods, sizeShown(item.size), item.lot?.code].filter(Boolean).join(' · ') || null,
     styleId: item.style?.id ?? null,
     quantity: item.quantityAffected,
     uom: item.uom,

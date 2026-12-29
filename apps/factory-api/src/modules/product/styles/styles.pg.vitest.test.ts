@@ -930,13 +930,13 @@ describe('garment numbering per style (Q31): PUT /product/styles/:styleId/garmen
     expect(no).toMatchObject({ said: [{ code: 'OLD-01' }], left: [] })
     expect(await list()).toEqual([['OLD-02', true]])
     // Undo: the first "no" stands again, without its reason, and it is on the list again.
-    await ok('declarer', 'POST', '/product/styles/say-protection/undo', { styles: no.said.map(({ id, version }: Json) => ({ id, version })) })
+    expect(await ok('declarer', 'POST', '/product/styles/say-protection/undo', { styles: no.said.map(({ id, version }: Json) => ({ id, version })) })).toMatchObject({ open: [], stands: [{ code: 'OLD-01' }], kept: [] })
     expect(await list()).toEqual([['OLD-01', true], ['OLD-02', true]])
     // "Yes": who edits says it. Its Undo opens the question; it never goes back to "not protective" by itself.
     const yes = body(await say('editor', [estate], true))
     expect(yes).toMatchObject({ said: [{ code: 'OLD-02' }], left: [] })
     expect((await ok('editor', 'GET', `/product/styles/${estate}`)).style).toMatchObject({ ppeCategory: 'CATEGORY_II', protectionSaid: true })
-    await ok('editor', 'POST', '/product/styles/say-protection/undo', { styles: yes.said.map(({ id, version }: Json) => ({ id, version })) })
+    expect(await ok('editor', 'POST', '/product/styles/say-protection/undo', { styles: yes.said.map(({ id, version }: Json) => ({ id, version })) })).toMatchObject({ open: [{ code: 'OLD-02' }], stands: [], kept: [] })
     expect((await ok('editor', 'GET', `/product/styles/${estate}`)).style).toMatchObject({ ppeCategory: 'CATEGORY_II', protectionSaid: false })
     expect(await list()).toEqual([['OLD-01', true]])
     // A reason that was kept on the product's own page counts as well.

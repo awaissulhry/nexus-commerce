@@ -16,6 +16,7 @@ import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywa
 import type { OrderDepthActions, OrderDepthModel } from '../use-order-depth'
 import { ASK_DAYS } from '../../record/revised-order-ask' // F-OC-203: the ask's own answer-by
 import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
+import { NoPricesStop } from '../../../../../lib/no-prices/NoPrices'
 
 /**
  * The depth's dialogs on the order studio (B-W2b-323): Set priority (URGENT asks its reason), Set season (the company's open
@@ -275,6 +276,7 @@ function SendDialog({ order, model, actions, prefix }: { order: Order; model: Or
         canSend: model.can.manage,
         outside: send?.outside ?? null, // TH-0 follow-up (B-TH-004): "Send outside this customer"
       }}
+      parts={send?.noPrices ? { who: <NoPricesStop person={send.noPrices.person} noPrices={send.noPrices.answer} others={send.noPrices.others} onPick={actions?.onSendTo} />, held: d('problem.write.noPrices') } : undefined}
       actions={{
         onField: (field, value) => actions?.onDialog?.({ ...dialog, [field]: value }),
         onSend: () => actions?.onSend?.(),

@@ -51,6 +51,7 @@ import { MADE_PAPERS, madePapersOf } from '../../../platform/files/made'
 import { mayKeepAsks } from '../file-asks/file-asks'
 import { LIVE_FILE_STATUS } from '../../../platform/files/live' // s3-files (N11)
 import { NO_CHANGE, officeCanChange, ownersOf, removedFactsOf, THE_FACTORY, type CanChange, type RemovedFacts, type SenderFace } from '../file-acts/acts' // s3-files (N11)
+import { companyZone } from '../../../core/zones'
 
 /**
  * B-SA-036 (Sales page plan N9, P14, R7; 13-backend B11; review BW-1): EVERY file of one sales order for the office, by where it
@@ -365,10 +366,11 @@ async function readFiles(db: Db, tenantId: string, actor: Actor, order: OrderRow
   }
   const seesShipping = may(SHIPPING_VIEW)
   const shipmentOf = new Map(shipments.map((row) => [row.id, row]))
+  const zone = await companyZone(db, order.companyId)
   const fromShipment = (shipmentId: string | null): FromShipment | null => {
     const row = shipmentId ? shipmentOf.get(shipmentId) : undefined
     if (!row) return null
-    return { id: row.id, label: row.number, shippedOn: row.shippedAt ? businessDate(row.shippedAt) : null, ddtNumber: seesShipping ? (liveDdtOf.get(row.id)?.number ?? null) : null }
+    return { id: row.id, label: row.number, shippedOn: row.shippedAt ? businessDate(row.shippedAt, zone) : null, ddtNumber: seesShipping ? (liveDdtOf.get(row.id)?.number ?? null) : null }
   }
   // ---- end of-fx5s
   for (const ddt of ddts) {

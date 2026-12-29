@@ -35,7 +35,7 @@ export function HurtHere({ model, onPress }: { readonly model: HurtHereModel; re
       {waits ? (
         waits.ticks === 'saved' ? <AnotherPerson waits sentAt={waits.pressedAt} onPress={() => onPress(true)} /> : null
       ) : (
-        <FloorButton size="lg" variant="danger" block icon={<ShieldAlert />} onClick={() => onPress(false)}>
+        <FloorButton size="lg" variant="danger" block data-hurt-button="true" icon={<ShieldAlert />} onClick={() => onPress(false)}>
           {th('hurt')}
         </FloorButton>
       )}

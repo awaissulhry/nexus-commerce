@@ -13,6 +13,7 @@ import type { StyleRecordActions, StyleRecordViewModel } from '../../record/reco
 // owb-pd5b (S4, step 5.3): the tab in the design's order reads for itself; today's sheet is its depth under "More".
 import { costTabOpen } from '../now/model'
 import { CostPage } from '../page/CostPage'
+import { sized } from '../../../../../lib/size'
 
 /**
  * owb-pd5b step 5.3 (design plan § 5zh): the product tab "Cost". With the cost grain, in the office, the tab in the design's order
@@ -89,7 +90,7 @@ function SheetInDepth({ style, model, actions }: { style: StyleView; model: Styl
           <Select size="sm" value={at.size} onChange={(event) => actions?.onCostCell?.({ colourwayId: at.colourwayId, size: event.target.value })} aria-label={t('cost.size')}>
             {sheet.sizes.map((size) => (
               <option key={size} value={size}>
-                {size}
+                {sized(size)}
                 {size === sheet.style.baseSize ? ` · ${t('range.baseMark')}` : ''}
               </option>
             ))}
@@ -291,7 +292,7 @@ function BySizeCard({ sheet, colourwayId, money, grain }: { sheet: CostSheetView
       <div className="fw-st-scroll">
         <SummaryTable
           label={t('cost.bySize.title')}
-          columns={[t('cost.bySize.what'), ...sheet.sizes.map((size) => (size === sheet.style.baseSize ? `${size} ·` : size))]}
+          columns={[t('cost.bySize.what'), ...sheet.sizes.map((size) => (size === sheet.style.baseSize ? `${sized(size)} ·` : sized(size)))]}
           align={[undefined, ...sheet.sizes.map(() => 'right' as const)]}
           widths={['16%']}
           rows={[

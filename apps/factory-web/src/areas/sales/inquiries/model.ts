@@ -47,7 +47,9 @@ import type { MakeCustomerBody } from '@nexus/factory-domain/sales/inquiries/con
 import { formatMoney } from '../../../lib/i18n/format'
 import { DEFAULT_LOCALE, localeOf } from '../../../lib/i18n/locales'
 import { parsePrice } from '../../../lib/typed-price'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
+import { sized } from '../../../lib/size'
+import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * Sales › Inquiries (SCR-105, B-W2b-322 on B-W2b-295's API), pure: who may do what, the page's address (the tiles = the API's
@@ -712,7 +714,7 @@ export const emptyLine = (key: string = newLineKey()): LineDraft => ({ key, styl
 
 export const sizesText = (sizes: Readonly<Record<string, number>>): string =>
   Object.entries(sizes)
-    .map(([code, pieces]) => `${code}:${pieces}`)
+    .map(([code, pieces]) => `${sized(code)}:${pieces}`)
     .join(' ')
 
 /** `50:5 52:10` (or with `=` / `x`, commas) → pieces per size; null when it does not read as sizes. */
@@ -720,8 +722,20 @@ export function parseSizes(text: string): Record<string, number> | null {
   const trimmed = text.trim()
   if (trimmed === '') return {}
   const sizes: Record<string, number> = {}
+  // What the page writes itself holds a blank too ("W32 L34:5", "6-8 anni:5", "US 8:5"): the size stands before the sign, whole.
+  const written = [...trimmed.matchAll(/([^:=,;]+?)\s*[:=]\s*(\d{1,6})(?=[\s,;]|$)/g)]
+  if (written.some(([, size]) => /\S\s+\S/.test(size!)) && trimmed.replace(/([^:=,;]+?)\s*[:=]\s*(\d{1,6})(?=[\s,;]|$)/g, '').replace(/[\s,;]/g, '') === '') {
+    for (const [, size, pieces] of written) {
+      const code = sizeKept(size!)
+      const n = Number(pieces)
+      // "XL 50:5": a number was forgotten. Words with a blank are a size only where the rule knows them; else it is asked, as ever.
+      if (/\s/.test(code) || !SIZE_CODE.test(code) || n < 1 || n > INQUIRY_LIMITS.sizePieces) return null
+      sizes[code] = (sizes[code] ?? 0) + n
+    }
+    return sizes
+  }
   for (const part of trimmed.split(/[\s,;]+/).filter(Boolean)) {
-    const match = /^([A-Za-z0-9][A-Za-z0-9./+-]{0,19})[:=x×]([0-9]{1,6})$/.exec(part)
+    const match = /^([A-Za-z0-9][A-Za-z0-9._/+-]{0,19})[:=x×]([0-9]{1,6})$/.exec(part)
     if (!match) return null
     const [, code, pieces] = match
     const n = Number(pieces)
@@ -1132,7 +1146,7 @@ export const fieldLines = (paths: readonly string[]): Phrase[] => {
 }
 
 /** A day in the business calendar (YYYY-MM-DD) in the site's zone. */
-export const todayOf = (iso: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso))
+export const todayOf = (iso: string): string => pageDayOf(new Date(iso))
 
 /** The list's ids in the order shown (J / K walks them). B-TH-233: the rows that open beside the list (a change request opens Home › Approvals). */
 export const navIdsOf = (list: Pick<IncomingList, 'rows'> | null): string[] => (list ? list.rows.filter((row) => row.opens.place === 'INCOMING').map((row) => row.id) : [])

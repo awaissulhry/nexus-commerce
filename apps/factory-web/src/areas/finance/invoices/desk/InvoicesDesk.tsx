@@ -32,8 +32,11 @@ import { StatementDialog, type StatementState } from '../../receivables/view/Sta
 import type { InvoicesPageParts } from '../list/InvoicesPage'
 import { answerNotice, type Asked, askInvoices, askReminders, findPapers, getMailState, getPaperFrame, getWork, type Goods, listPresses, lookBefore, mailInvoice, type MailState, paperLink, type Press, saySentElsewhere, sendNow, undoPresses, type Work } from './api'
 import { answerOf, beforeOf, deskAddressOf, failedAt, fixLink, goodsOf, groupsOf, holdKey, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Before, type DeskTab, type PanelModel, type Row, type RowKind } from './model'
+import { sendInvoices } from './send'
 import { DeskView } from './view/DeskView'
 import { InvoicePanel } from './view/InvoicePanel'
+import { NoPricesWhy } from '../../../../lib/no-prices/NoPricesWhy'
+import { useNoPrices } from '../../../../lib/no-prices/use-no-prices'
 import { VatPanel, LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from './view/OtherPanels'
 import { OwingList } from './view/OwingList'
 import { PapersView, type OrderPaper, type PapersModel } from './view/PapersView'
@@ -128,6 +131,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
   }, [address.tab, tab, can.price, go])
   // The first row stands open where there is room for it; a row that is gone leaves the side empty.
   const picked: Row | null = groups && tab === 'todo' ? rowOf(groups, address.pick) : null
+  const noPrices = useNoPrices(picked?.row.party.id, picked?.row.companyId)
   const wide = typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
   useEffect(() => {
     if (tab !== 'todo' || !groups || picked || address.q || !wide) return
@@ -321,8 +325,9 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
       const [forInvoices, forReminders] = [newIdempotencyKey(), newIdempotencyKey()]
       if (invoices.length > 0) {
         await ensureFresh('stepUp.sentence.issue')
-        const linked = work ? await lookBefore(api, invoices[0]!).then((seen) => seen.taxOffice === 'linked' || seen.taxOffice === 'practice').catch(() => false) : false
-        settled(await guard('stepUp.sentence.issue', () => askInvoices(api, { items: invoices, mail: true, taxOffice: linked }, forInvoices)), names)
+        const asked = await sendInvoices(api, invoices, (body) => guard('stepUp.sentence.issue', () => askInvoices(api, body, forInvoices)))
+        if (asked === 'UNASKED') return setNotice({ tone: 'danger', words: { key: 'notice.unasked' } })
+        settled(asked, names)
       }
       if (reminders.length > 0) settled(await askReminders(api, reminders, forReminders), reminders.map((reminder) => rows.find((row) => row.kind === 'late' && row.row.reminder?.id === reminder.id)).map((row) => (row?.kind === 'late' ? row.row.party.name : '')))
       setTicked(NO_TICKS)
@@ -427,6 +432,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
         return (
           <InvoicePanel
             model={panel}
+            noPrices={noPrices}
             busy={busy !== null}
             mayIssue={can.issueInvoices}
             problem={sideProblem}
@@ -447,6 +453,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
         return (
           <LatePanel
             row={row}
+            noPrices={noPrices}
             abroad={sellsAbroad(session.company)}
             reminder={side?.reminder ?? null}
             reading={side?.reading ?? true}
@@ -551,6 +558,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
         return (
           <UnsentPanel
             press={row}
+            noPrices={noPrices}
             mail={side?.mail ?? null}
             link={side?.link ?? null}
             busy={busy}
@@ -706,6 +714,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
           prefix={prefix}
           busy={busy !== null}
           onClose={() => setStatement(null)}
+          why={<NoPricesWhy partyId={statement.ref.partyId} companyId={statement.ref.companyId} />}
           onRetry={() => openStatement(statement.ref)}
           onSend={async (message) => {
             let sent = false

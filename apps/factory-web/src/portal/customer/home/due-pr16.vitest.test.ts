@@ -39,6 +39,22 @@ const dueText = (markup: string) => {
   return { part, text: part.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() }
 }
 
+describe('a file with prices that this reader does not see', () => {
+  it('is said, in both languages, and never "no files"; with none hidden the window says what it said', () => {
+    for (const [locale, said, none] of [['en', 'A file with prices is not shown here. Your buyer sees it.', 'No files come with this request.'], ['it', 'Un file con prezzi non è mostrato qui. Lo vede il vostro buyer.', 'Nessun file accompagna questa richiesta.']] as const) {
+      const model = dialog(new Date(NOW + 30 * HOUR).toISOString(), locale)
+      const hidden = html({ ...model, page: { ...model.page!, moreFiles: 1 } }, locale)
+      expect(hidden).toContain(said)
+      const nobody = html({ ...model, page: { ...model.page!, moreFiles: 1, moreFilesSeen: false } }, locale)
+      expect(nobody).toContain(`${said.split('.')[0]}.`)
+      expect(nobody).not.toMatch(/buyer/i)
+      expect(hidden).not.toContain(none)
+      expect(html(model, locale)).toContain(none)
+      expect(html(model, locale)).not.toContain(said)
+    }
+  })
+})
+
 describe('PR-16 · the Approve pop-up’s answer window: the date and the time left are two things (CUS-02 "18:00Due now")', () => {
   it('past due: "<date> Due now" with a space, "Due now" in a red DS Pill of its own — in English and Italian', () => {
     for (const locale of ['en', 'it'] as const) {

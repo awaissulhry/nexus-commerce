@@ -16,6 +16,7 @@ import type { ProductType } from '../../settings/api'
 import type { ScaleRow } from '../../sizes/api'
 import { PpeFields, settlePpe } from '../../styles/forms'
 import { classOf, FIRST, heldOf, hexOf, kindForm, SETUP_NS, type Form } from '../model'
+import { sized } from '../../../../lib/size'
 import '../../library/library.css'
 import '../set-up.css'
 
@@ -144,11 +145,11 @@ function SizesCard({ model, actions }: { model: SetUpModel; actions: SetUpAction
                     {scale.codes.map((code) =>
                       may ? (
                         <button key={code} type="button" className="fw-su-chip" aria-label={t('sizes.open', { size: code, name: scale.name })} onClick={() => actions.onOpenSize(scale, code)}>
-                          {code}
+                          {sized(code)}
                         </button>
                       ) : (
                         <span key={code} className="fw-su-chip">
-                          {code}
+                          {sized(code)}
                         </span>
                       ),
                     )}
@@ -367,7 +368,7 @@ function SetUpWindow({ form, model, actions }: { form: Form; model: SetUpModel; 
       {model.problem && <Banner tone="danger" title={model.problem} />}
       {form.kind === 'SIZE' ? (
         <Field label={t('window.label')} hint={t('window.labelHint')}>
-          <Input maxLength={40} value={form.label} placeholder={form.size.code} onChange={(event) => change({ label: event.target.value })} />
+          <Input maxLength={40} value={form.label} placeholder={sized(form.size.code)} onChange={(event) => change({ label: event.target.value })} />
         </Field>
       ) : (
         <Field label={t('window.name')}>

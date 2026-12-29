@@ -1,6 +1,7 @@
 import type { Words } from '../../approvals/rules'
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * What freezes on an order at each production stage (B-W2b-309; SAL-218 "field freeze by production stage"; design
@@ -223,7 +224,7 @@ export function frozenProblems(changes: readonly FrozenChange[], priced: boolean
   for (const change of changes) {
     if (change.verdict.state === 'OPEN') continue
     if (change.verdict.state === 'CHANGE_REQUEST' && priced) continue
-    const where = change.lineId === null ? 'The order' : change.size !== null ? `Line ${change.seq}, size ${change.size}` : `Line ${change.seq}`
+    const where = change.lineId === null ? 'The order' : change.size !== null ? `Line ${change.seq}, size ${sizeShown(change.size)}` : `Line ${change.seq}`
     const path = change.lineId === null ? `body/${change.field}` : `body/lines/${change.seq}/${change.field}`
     const what =
       change.verdict.state === 'BLOCKED'

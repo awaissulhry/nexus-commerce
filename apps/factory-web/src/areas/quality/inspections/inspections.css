@@ -29,7 +29,7 @@
   cursor: default;
 }
 
-.fw-q-photo-cell {
+.fw-q-cell-row.fw-q-photo-cell {
   flex-wrap: nowrap;
 }
 
@@ -81,7 +81,7 @@
 }
 
 @media (min-width: 720px) {
-  .fw-q-kinds {
+  .fw-q-choices.fw-q-kinds {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

@@ -288,7 +288,7 @@ export async function returnsOf(db: Reader, place: Place): Promise<{ rows: Retur
       number: line.rma.number,
       status: line.rma.status,
       seq: line.seq,
-      requestedOn: businessDate(line.rma.requestedAt),
+      requestedOn: businessDate(line.rma.requestedAt, place.zone),
       styleRef: orderLine ? orderLine.style : null,
       colourRef: orderLine ? { code: orderLine.colourway.code, name: orderLine.colourway.name } : null,
       sizeOf: size,
@@ -338,7 +338,7 @@ export async function quoteSpeedOf(db: Reader, place: Place): Promise<{ answers:
   const answers: { minutes: number | null; fromInquiry: boolean }[] = []
   if (starts.length > 0) {
     const today = place.today
-    const oldest = starts.map((entry) => businessDate(entry.start)).reduce((a, b) => (a < b ? a : b))
+    const oldest = starts.map((entry) => businessDate(entry.start, place.zone)).reduce((a, b) => (a < b ? a : b))
     const from = daysFrom(oldest, today) > SPEED_REACH_DAYS ? plusDays(today, -SPEED_REACH_DAYS) : plusDays(oldest, -2)
     const calendars = await workingCalendarsFor(db as Prisma.TransactionClient, unique(starts.map((entry) => entry.quote.companyId)).map((id) => ({ scope: 'COMPANY' as const, id })), { from, to: plusDays(today, 1) })
     const reach = new Date(`${plusDays(from, 1)}T00:00:00.000Z`)
@@ -406,7 +406,7 @@ export async function requestsOf(db: Reader, place: Place): Promise<RequestRead>
   const entries = shown.map(
     (row): RequestEntry => ({
       partyId: row.partyId,
-      receivedOn: businessDate(row.receivedAt),
+      receivedOn: businessDate(row.receivedAt, place.zone),
       status: row.status,
       declineReason: row.declineReason,
       quoted: row.quoteId !== null,

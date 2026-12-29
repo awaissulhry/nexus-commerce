@@ -10,13 +10,12 @@ import type { Locale } from '../../email/rules'
 
 export interface DocumentsLinkMail {
   readonly locale: Locale
-  readonly shipmentNumber: string
+  /** The delivery note's legal number (DDT), when there is one. Never the office's number of the shipment. */
+  readonly deliveryNote: string | null
   /** The order as the party names it (its PO, its own number), when known. Never the office's number. */
   readonly customerRef: string | null
   /** The documents the link shows now, by title. */
   readonly titles: readonly string[]
-  /** Whether a declaration of conformity is among them. */
-  readonly declaration: boolean
   readonly expiresAt: Date
   /** Sent because the party asked for a new link. */
   readonly renewal: boolean
@@ -24,23 +23,23 @@ export interface DocumentsLinkMail {
 
 const TEXT = {
   it: {
-    subject: (shipment: string, declaration: boolean) => `Spedizione ${shipment}: documenti${declaration ? ' e dichiarazione di conformità' : ''}`,
+    subject: (order: string) => `Documenti del vostro ordine${order}`,
     hello: 'Buongiorno,',
-    left: (shipment: string, order: string) => `ecco i documenti della spedizione ${shipment}${order}. Potete leggerli e scaricarli da questa pagina:`,
-    renewal: (shipment: string, order: string) => `come richiesto, ecco un nuovo link ai documenti della spedizione ${shipment}${order}:`,
-    order: (ref: string | null) => (ref ? ` (vostro ordine ${ref})` : ''),
+    left: (order: string, note: string) => `ecco i documenti del vostro ordine${order}${note}. Potete leggerli e scaricarli da questa pagina:`,
+    renewal: (order: string, note: string) => `come richiesto, ecco un nuovo link ai documenti del vostro ordine${order}${note}:`,
+    note: (number: string) => ` (DDT ${number})`,
     kept: 'Link personale inviato solo per e-mail: non è conservato qui.',
     list: 'Documenti:',
     expires: (when: string) => `Il link funziona fino al ${when}. Quando non si apre più, dalla stessa pagina potete chiederne uno nuovo: lo inviamo a questo indirizzo.`,
   },
   en: {
-    subject: (shipment: string, declaration: boolean) => `Shipment ${shipment}: documents${declaration ? ' and declaration of conformity' : ''}`,
+    subject: (order: string) => `The papers of your order${order}`,
     hello: 'Hello,',
-    left: (shipment: string, order: string) => `here are the documents of shipment ${shipment}${order}. You can read and download them on this page:`,
-    renewal: (shipment: string, order: string) => `as you asked, here is a new link to the documents of shipment ${shipment}${order}:`,
-    order: (ref: string | null) => (ref ? ` (your order ${ref})` : ''),
+    left: (order: string, note: string) => `here are the papers of your order${order}${note}. You can read and download them on this page:`,
+    renewal: (order: string, note: string) => `as you asked, here is a new link to the papers of your order${order}${note}:`,
+    note: (number: string) => ` (delivery note ${number})`,
     kept: 'A personal link, sent by e-mail only: it is not kept here.',
-    list: 'Documents:',
+    list: 'Papers:',
     expires: (when: string) => `The link works until ${when}. When it no longer opens, you can ask for a new one on the same page: we send it to this address.`,
   },
 } as const
@@ -62,9 +61,10 @@ export function countsNoMore(title: string, entry: { readonly annulled: boolean;
 /** The subject and text; `url` null gives the text the thread keeps (no link). */
 export function documentsLinkMail(input: DocumentsLinkMail, url: string | null): { readonly subject: string; readonly body: string } {
   const words = TEXT[input.locale]
-  const order = words.order(input.customerRef)
-  const opening = input.renewal ? words.renewal(input.shipmentNumber, order) : words.left(input.shipmentNumber, order)
+  const order = input.customerRef ? ` ${input.customerRef}` : ''
+  const note = input.deliveryNote ? words.note(input.deliveryNote) : ''
+  const opening = input.renewal ? words.renewal(order, note) : words.left(order, note)
   const list = input.titles.length > 0 ? [words.list, ...input.titles.map((title) => `- ${title}`)].join('\n') : ''
   const body = [words.hello, `${opening}\n${url ?? `[${words.kept}]`}`, list, words.expires(lastDay(input.expiresAt, input.locale))].filter((part) => part !== '').join('\n\n')
-  return { subject: words.subject(input.shipmentNumber, input.declaration), body }
+  return { subject: words.subject(order), body }
 }

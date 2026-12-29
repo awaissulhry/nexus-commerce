@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalOf } from '@nexus/factory-domain/product/units/units'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { AGE_BUCKETS, ageingOf, layersOf, lineDaysOut, LONG_OUT_DAYS, type AgeBucket } from '@nexus/factory-domain/purchasing/subcontract-depth/ageing'
@@ -14,6 +14,7 @@ import { nameOf } from '../subcontracting/store'
 import { OPEN_BALANCE_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { subcontractSearch, subcontractWall } from '../subcontracting/orders'
+import { dayToSay, groupToday } from '../../../core/today'
 
 /**
  * Days out of our material at each workshop (B-W2b-331; SCM-150; design purchasing.subcontracting "Stock at subcontractors"
@@ -33,7 +34,6 @@ import { subcontractSearch, subcontractWall } from '../subcontracting/orders'
 const ROW_LIMIT = 5_000
 const MOVE_LIMIT = 50_000
 const unique = <T>(values: readonly (T | null | undefined)[]): T[] => [...new Set(values.filter((value): value is T => value !== null && value !== undefined))]
-const today = (): BusinessDate => businessDate(new Date())
 
 export interface AgeingQuery {
   readonly siteId?: string | undefined
@@ -45,8 +45,9 @@ export interface AgeingQuery {
 /** GET /purchasing/subcontracting/ageing */
 export async function subcontractorAgeing(caller: CommandCaller, query: AgeingQuery) {
   const context = officeContextOf(caller)
-  const day = today()
   return caller.withClient(async (client) => {
+    const days = await groupToday(client, new Date()) // what lies at a workshop is counted on the clock of the company it belongs to
+    const day = dayToSay(days)
     const locations = await client.location.findMany({
       where: {
         AND: [
@@ -57,7 +58,7 @@ export async function subcontractorAgeing(caller: CommandCaller, query: AgeingQu
           query.locationId ? { id: query.locationId } : {},
         ],
       },
-      select: { id: true, siteId: true, code: true, name: true, partyId: true },
+      select: { id: true, companyId: true, siteId: true, code: true, name: true, partyId: true },
       orderBy: { code: 'asc' },
     })
     const ids = locations.map((location) => location.id)
@@ -83,11 +84,12 @@ export async function subcontractorAgeing(caller: CommandCaller, query: AgeingQu
       const entry = grouped.get(keyOf(out.fromLocationId!, out))
       if (entry) entry.out = out._sum.baseQuantity?.toString() ?? '0'
     }
+    const ownerOf = (locationId: string): string | undefined => locations.find((row) => row.id === locationId)?.companyId
     const lines = [...grouped.values()]
       .map((entry) => {
         const layers = layersOf(entry.ins, entry.out)
         const onHand = layers.reduce((sum, layer) => sum.plus(layer.quantity), new Dec(0))
-        return { ...entry, onHand, ageing: ageingOf(layers, day) }
+        return { ...entry, onHand, ageing: ageingOf(layers, days.of(ownerOf(entry.locationId)), days.zone(ownerOf(entry.locationId))) }
       })
       .filter((entry) => entry.onHand.greaterThan(0))
       .sort((a, b) => (b.ageing.daysOut ?? 0) - (a.ageing.daysOut ?? 0))
@@ -163,8 +165,9 @@ export const balanceWall = (actor: Actor, back = false): Prisma.SubcontractOrder
 /** GET /purchasing/subcontracting/balances */
 export async function openBalances(caller: CommandCaller, query: BalancesQuery) {
   const context = officeContextOf(caller)
-  const day = today()
   return caller.withClient(async (client) => {
+    const days = await groupToday(client, new Date()) // what lies at a workshop is counted on the clock of the company it belongs to
+    const day = dayToSay(days)
     const orders = await client.subcontractOrder.findMany({
       where: {
         AND: [
@@ -197,8 +200,8 @@ export async function openBalances(caller: CommandCaller, query: BalancesQuery) 
         const perUnit = new Map<(typeof mine)[number]['uom'], Decimal>()
         for (const line of mine) perUnit.set(line.uom, (perUnit.get(line.uom) ?? new Dec(0)).plus(line.open))
         const daysOut = mine.reduce<number | null>((top, line) => {
-          const days = lineDaysOut(line.sentAt, line.open.toFixed(4), day)
-          return days === null ? top : top === null ? days : Math.max(top, days)
+          const out = lineDaysOut(line.sentAt, line.open.toFixed(4), days.of(order.companyId), days.zone(order.companyId))
+          return out === null ? top : top === null ? out : Math.max(top, out)
         }, null)
         return {
           order: { id: order.id, number: order.number, status: order.status, version: order.version, workshop: parties.get(order.partyId) ?? { id: order.partyId, code: '', name: '' }, workOrder: workOrders.get(order.workOrderId) ?? { id: order.workOrderId, number: '' } },

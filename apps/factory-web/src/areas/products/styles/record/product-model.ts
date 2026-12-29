@@ -10,6 +10,7 @@ import { departmentToneOf, type Department } from '../../../../lib/department/mo
 import { pictureSrc, ordered } from './gallery/gallery-model'
 import { isOneSize } from '@nexus/factory-domain/product/sheet/paper'
 import type { StyleAbilities } from '../model'
+import { sized } from '../../../../lib/size'
 
 /**
  * owb-pd4 (steps 4.2–4.4; design § 5q, § 5r, prototype prod.js prodBand / prodBody / prodSizesTab) — the product page's own rules,
@@ -207,9 +208,9 @@ export function pieceChipsOf(pieces: readonly { id: string; seq: number; name: s
 export function sizesAnswerOf(style: Pick<StyleView, 'sizes' | 'baseSize' | 'mtmAllowed'>): { key: string; params?: Record<string, string> } {
   if (style.sizes.length === 0) return style.mtmAllowed ? { key: 'sizes.answer.mtm' } : { key: 'sizes.answer.none' }
   if (style.sizes.length === 1 && isOneSize(style.sizes[0]!)) return { key: 'sizes.answer.oneSize' }
-  const range = { from: style.sizes[0]!, to: style.sizes[style.sizes.length - 1]! }
+  const range = { from: sized(style.sizes[0]!), to: sized(style.sizes[style.sizes.length - 1]!) }
   if (!style.baseSize) return { key: style.mtmAllowed ? 'sizes.answer.rangeMtmNoBase' : 'sizes.answer.rangeNoBase', params: range }
-  return { key: style.mtmAllowed ? 'sizes.answer.rangeMtm' : 'sizes.answer.range', params: { ...range, base: style.baseSize } }
+  return { key: style.mtmAllowed ? 'sizes.answer.rangeMtm' : 'sizes.answer.range', params: { ...range, base: sized(style.baseSize) } }
 }
 
 // ---- owr-s4-14b (look C4; design prod.js:84 Before release) ----------------------------------------------------------------------

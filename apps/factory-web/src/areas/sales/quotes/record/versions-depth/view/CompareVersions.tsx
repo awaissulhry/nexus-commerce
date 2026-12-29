@@ -16,6 +16,7 @@ import { useDepthWords } from '../../lines-depth/words'
 import type { VersionsCompared } from '../api'
 import { fullChangeNote, sectionDiffers, sectionsOf, sectionShape, type CompareWords } from '../model'
 import '../../lines-depth/depth.css'
+import { sizedLines, sizedList } from '../../../../../../lib/size-columns'
 
 export interface CompareVersionsModel {
   from: number
@@ -147,7 +148,7 @@ function Compare({ model, actions }: { model: CompareVersionsModel; actions?: Co
               return (
                 <section key={section.id} className="fw-qd-compare-part" aria-label={t(`compare.section.${section.id}`)}>
                   <h3 className="fw-quo-h3">{t(`compare.section.${section.id}`)}</h3>
-                  <VersionCompare before={before} after={after} lines={shape.lines} fields={shape.fields} sizes={shape.sizes} totals={shape.totals} locale={INTL_LOCALE[locale]} labels={ds.versionCompare} />
+                  <VersionCompare before={before} after={after} lines={sizedLines(shape.lines)} fields={shape.fields} sizes={sizedList(shape.sizes)} totals={shape.totals} locale={INTL_LOCALE[locale]} labels={ds.versionCompare} />
                 </section>
               )
             })}

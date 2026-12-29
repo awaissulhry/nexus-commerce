@@ -18,6 +18,7 @@ import { SettingsCard } from '../../test-mode/settings-card'
 import '../../../shipments/queue/shared/depth.css'
 import '../../shipping-setup.css'
 import { formatMoney } from '../../../../../lib/i18n/format'
+import { sized } from '../../../../../lib/size'
 import '../../../shipments/shipments.css'
 
 /**
@@ -253,7 +254,7 @@ function PackagingDialogView({ model, dialog, actions }: { model: PackagingModel
               ))}
             </Select>
           </Field>
-          <Field label={t('packaging.dialog.name')} error={error('name')} required>
+          <Field label={t('packaging.dialog.name')} error={error('name')} required className="fw-shd-whole">
             <Input value={dialog.form.name} maxLength={PACKAGING_NAME_MAX} onChange={(event) => set({ name: event.target.value })} />
           </Field>
           {(['length', 'width', 'height'] as const).map((field) => (
@@ -329,10 +330,10 @@ function PackagingDialogView({ model, dialog, actions }: { model: PackagingModel
               </Select>
             </Field>
             <Field label={t('packaging.dialog.fromSize')} hint={t('packaging.dialog.runHint')}>
-              <Input value={dialog.form.fromSize} maxLength={20} onChange={(event) => set({ fromSize: event.target.value })} />
+              <Input value={sized(dialog.form.fromSize)} maxLength={20} onChange={(event) => set({ fromSize: event.target.value })} />
             </Field>
             <Field label={t('packaging.dialog.toSize')}>
-              <Input value={dialog.form.toSize} maxLength={20} onChange={(event) => set({ toSize: event.target.value })} />
+              <Input value={sized(dialog.form.toSize)} maxLength={20} onChange={(event) => set({ toSize: event.target.value })} />
             </Field>
           </div>
           {model.picks?.state === 'loading' && (

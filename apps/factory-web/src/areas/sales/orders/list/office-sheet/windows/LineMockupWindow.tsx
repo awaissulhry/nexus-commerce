@@ -1,11 +1,11 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useOfficeApi } from '../../../../../../lib/session/context'
+import { useOfficeApi, useOfficeSession } from '../../../../../../lib/session/context'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { getOrder, type Order } from '../../../api'
 import { ORDER_FLOW_NS } from '../../../record/flow-words'
-import { useMockupPages } from '../../../record/overview/use-mockup-pages'
+import { mayReadPlaces, useMockupPages } from '../../../record/overview/use-mockup-pages'
 import { ZoomPage } from '../../../record/view/overview/ZoomPage'
 
 /**
@@ -18,6 +18,7 @@ import { ZoomPage } from '../../../record/view/overview/ZoomPage'
  */
 export function LineMockupWindow({ orderId, lineId, onClose, onFallback }: { readonly orderId: string; readonly lineId: string; readonly onClose: () => void; readonly onFallback: () => void }) {
   const api = useOfficeApi()
+  const { permissions } = useOfficeSession()
   // The host's callback may change each render: read it through a ref, so the reads below run once per order.
   const fallback = useRef(onFallback)
   fallback.current = onFallback
@@ -31,7 +32,7 @@ export function LineMockupWindow({ orderId, lineId, onClose, onFallback }: { rea
       })
     return () => control.abort()
   }, [api, orderId])
-  const pagesRead = useMockupPages(api, order, order !== null)
+  const pagesRead = useMockupPages(api, order, order !== null, mayReadPlaces(permissions))
   const page = useMemo(() => pagesRead.pages.find((entry) => entry.salesOrderLineId === lineId) ?? null, [pagesRead.pages, lineId])
   const settled = order !== null && pagesRead.answer !== null
   useEffect(() => {

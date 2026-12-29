@@ -1,6 +1,5 @@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { fromMinorUnits, toMinorUnits, type CurrencyCode } from '@nexus/factory-domain/core/money'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { depositRequestFor } from '@nexus/factory-domain/sales/deposits/deposits'
 import { CONFIRM_AGAIN_ACTION, CONFIRM_ASKED_ACTION, CONFIRM_BACK_ACTION } from '@nexus/factory-domain/sales/orders/confirm-back'
@@ -12,6 +11,7 @@ import { Dec, HUNDRED } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTools } from '../../../core/command'
 import { insertSteps, instalmentsOfOrder, profileNow } from './schedule'
 import { asDay, dayOrNull, type Reader } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * "CONFIRMED AGAIN": the ONE move of a waiting order to CONFIRMED. Every command that says the yes calls it — the approver's yes, a rule that
@@ -127,7 +127,7 @@ export async function askDepositInCommand(tools: CommandTools, order: DepositOrd
   const amount = pct === null ? Math.min(ask.amount, order.grossAmount) : toMinorUnits(fromMinorUnits(order.grossAmount, currency).times(new Dec(pct)).dividedBy(HUNDRED), currency)
   // A deposit with no share says its share of today's total (the rule of a request asks one).
   const shown = pct ?? (order.grossAmount > 0 ? new Dec(amount).dividedBy(order.grossAmount).times(HUNDRED).toDecimalPlaces(4).toFixed() : null)
-  const draft = depositRequestFor({ depositPct: shown, depositKind: ask.kind, depositAmount: amount, currency }, businessDate(now), await profileNow(tx, order.partyId, now, order.companyId), dueDays)
+  const draft = depositRequestFor({ depositPct: shown, depositKind: ask.kind, depositAmount: amount, currency }, await companyDay(tx, order.companyId, now), await profileNow(tx, order.partyId, now, order.companyId), dueDays)
   if (!draft) return null
   const id = newId()
   const createdById = tools.context.audience === 'office' ? tools.context.actorId : null

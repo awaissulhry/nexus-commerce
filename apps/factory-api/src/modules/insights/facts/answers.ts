@@ -15,7 +15,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { workingCalendarFor } from '../../../platform/calendars/service'
-import { officeContextOf } from '../viewer'
+import { officeContextOf, placeToday } from '../viewer'
 import { MIXES_CUSTOMERS } from './reads'
 import { checkRange, REBUILD_MAX_DAYS, rebuildFacts } from './rebuild'
 
@@ -185,7 +185,7 @@ export async function factsAnswer(caller: CommandCaller, query: FactsQuery) {
 /** POST /insights/facts/rebuild: the companies my manage grant reaches (or the one named). */
 export async function rebuildAnswer(caller: CommandCaller, body: { readonly from: BusinessDate; readonly to: BusinessDate; readonly companyId?: string | undefined }, idempotencyKey: string | null | undefined) {
   const actor = actorOf(officeContextOf(caller))
-  checkRange(body.from, body.to, businessDate(serverClock.now()))
+  checkRange(body.from, body.to, await placeToday(caller, { companyId: body.companyId }))
   const grants = grantsFor(actor, HOME_KPIS_MANAGE)
   let companyIds: string[] | undefined
   if (body.companyId) {

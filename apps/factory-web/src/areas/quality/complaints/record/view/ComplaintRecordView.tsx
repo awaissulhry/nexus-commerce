@@ -20,6 +20,7 @@ import { AnswerTab, InvestigationTab, SendBody, sendReviewHeld } from './AnswerT
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6b (D12): the band's chips
+import { sized } from '../../../../../lib/size'
 
 /**
  * A complaint's record (SCR-113; design quality.complaints › Complaint, `?tab=complaint|investigation|answer|linked`), on RecordFrame
@@ -487,7 +488,7 @@ function FactsForm({ model, actions }: { model: ComplaintRecordModel; actions?: 
           </Select>
         </Field>
         <Field label={t('field.size')} htmlFor={ids.size}>
-          <Input id={ids.size} value={draft.size} onChange={(event) => set({ size: event.target.value })} />
+          <Input id={ids.size} value={sized(draft.size)} onChange={(event) => set({ size: event.target.value })} />
         </Field>
         <Field label={t('log.serial')} htmlFor={ids.serial}>
           <Input id={ids.serial} value={draft.serial} onChange={(event) => set({ serial: event.target.value })} />

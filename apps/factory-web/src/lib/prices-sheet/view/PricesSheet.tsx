@@ -31,6 +31,7 @@ import type { ListKey } from '../../../list-frame/model'
 import { useLocale, useT } from '../../i18n/provider'
 import { formatNumber, formatTime } from '../../i18n/format'
 import { useRoomWidth } from '../../order-cells/use-room-width'
+import { useOneStop } from '../../one-stop/one-stop'
 import { ScrollHint } from '../../scroll-hint/ScrollHint'
 import { departmentToneClass, fixedDepartments, type Department } from '../../department/model'
 import '../../department/department.css'
@@ -213,6 +214,7 @@ function Sheet(props: PricesSheetProps) {
   const propsRef = useRef(props)
   propsRef.current = props
   const apiRef = useRef<GridApi<GridRow> | null>(null)
+  useOneStop(ref, () => !!apiRef.current && !apiRef.current.isDestroyed() && apiRef.current.getEditingCells().length > 0)
   /** What a person typed and the sheet refused, by cell: the editor opens on it again (the typed value stays). */
   const typedRef = useRef(new Map<string, string>())
 

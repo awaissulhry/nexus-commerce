@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { LandedAllocationView, LandedChargeView, LandedQuery } from '@nexus/factory-domain/costing/landed/contracts'
 import { COSTING_LANDED_MANAGE } from '@nexus/factory-domain/costing/landed/permissions'
 import { LANDED_BASIS_WORDS, type LandedBasis, type LandedStatus } from '@nexus/factory-domain/costing/landed/rules'
@@ -16,6 +16,7 @@ import { peopleNames } from '../../accounting/store'
 import { contextOf } from '../../product/materials/store'
 import { unique, type Reader } from '../actual/store'
 import { actualSettingsOf, waitsOf } from '../ppv/settings'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Landed cost reads (B-W2b-407; FIN-044), costing.view over the invoice's company and supplier: the supplier invoices'
@@ -88,7 +89,7 @@ export async function allocationView(db: Reader, context: RequestContext, alloca
     }),
     words:
       status === 'POSTED'
-        ? `Posted: each lot's cost carries its share from ${businessDate(row.postedAt!)} (what leaves a lot is valued with it).`
+        ? `Posted: each lot's cost carries its share from ${await companyDay(db, row.companyId, row.postedAt!)} (what leaves a lot is valued with it).`
         : status === 'REVERSED'
           ? `Reversed${row.reverseReason ? `: ${row.reverseReason}` : '.'} The shares no longer count in the lots' cost.`
           : `A draft over ${shares.length} lot(s)${total === row.amount ? '' : ' (its shares do not add up to the charge yet)'}: nothing moves until it is posted.`,

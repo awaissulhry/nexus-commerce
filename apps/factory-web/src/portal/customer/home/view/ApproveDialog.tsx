@@ -323,15 +323,16 @@ function lineItem(
 
 function Files({ page, model, actions, pdfLabels }: { page: ApprovalRead; model: ApproveDialogModel; actions?: ApproveActions; pdfLabels: ReturnType<typeof pdfViewerLabels> }) {
   const { t } = useHomeWords()
-  if (page.content.revisedOrder && page.files.length === 0) return null
+  if (page.content.revisedOrder && page.files.length === 0 && !page.moreFiles) return null
   const open = model.file
   return (
     <section className="fw-pch-dsection" aria-labelledby="fw-pch-ask-files">
       <h3 id="fw-pch-ask-files" className="fw-pch-dtitle">
         {t('approve.files')}
       </h3>
+      {page.moreFiles ? <p className="fw-pch-sub">{t(page.moreFilesSeen === false ? 'approve.filesPricedOnly' : 'approve.filesPriced', { count: page.moreFiles })}</p> : null}
       {page.files.length === 0 ? (
-        <p className="fw-pch-sub">{t('approve.filesNone')}</p>
+        page.moreFiles ? null : <p className="fw-pch-sub">{t('approve.filesNone')}</p>
       ) : (
         <ul className="fw-pch-askfiles">
           {page.files.map((file) => (

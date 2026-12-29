@@ -35,6 +35,9 @@ describe('RE-1 Sales restricts the order on the floor, and opens it again', () =
     const restricted = await w.post('sales', `/sales/orders/${w.ids.so1}/restrict`, { version: await versionOf(w.ids.so1), restricted: true })
     expect(restricted.statusCode, restricted.body.slice(0, 300)).toBe(200)
     expect(restricted.json().order.restricted).toEqual({ by: 'Made-up sales', at: expect.any(String) })
+    expect(restricted.json().changed).toBe(true)
+    // A page that did not know it yet asks for the same: it is answered, and told that it was not this press.
+    expect((await w.post('sales', `/sales/orders/${w.ids.so1}/restrict`, { version: restricted.json().order.version - 1, restricted: true })).json()).toMatchObject({ changed: false, order: { version: restricted.json().order.version } })
     const row = (await w.admin<{ floorRestricted: boolean; floorRestrictedById: string; floorRestrictedAt: Date | null }>('SELECT "floorRestricted", "floorRestrictedById", "floorRestrictedAt" FROM "SalesOrder" WHERE id = $1', [w.ids.so1]))[0]!
     expect(row).toMatchObject({ floorRestricted: true, floorRestrictedById: w.people.sales })
     expect(row.floorRestrictedAt).not.toBeNull()

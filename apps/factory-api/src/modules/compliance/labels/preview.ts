@@ -25,6 +25,7 @@ import { factsOf, findStyle, labelStyleOf, officeOf, readTemplate, readVisibleSt
 import { usualNumberOf } from './usual-number'
 // B-W2b-GF2 (G032): the origin claim's words come from the phrase library.
 import { approvedTexts } from '../phrases/store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The garment label of one cell (B-W1-19; PRD-331; design 02 `lb-builder`, `lb-test`): a template rendered for a style
@@ -87,10 +88,10 @@ async function readCell(client: Reader, style: StyleRow, templateId: string, ask
     const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, code: true } })
     size = { code: sizeCode, label: null, scaleId: style.sizeScaleId, scaleCode: scale?.code ?? '', bodyMeasures: null, toMeasure: true, person: ask.person ?? [] }
   } else if (sizeCode !== null) {
-    if (!ask.made && !style.sizes.includes(sizeCode)) throw invalid('querystring/size', `Size ${sizeCode} is not in the size range of style ${style.code} (${style.sizes.join(', ') || 'none'}).`)
+    if (!ask.made && !style.sizes.includes(sizeCode)) throw invalid('querystring/size', `Size ${sizeShown(sizeCode)} is not in the size range of style ${style.code} (${sizeShown(style.sizes.join(', ')) || 'none'}).`)
     const row = await client.size.findFirst({ where: { scaleId: style.sizeScaleId, code: sizeCode }, select: { code: true, label: true, bodyMeasures: true } })
     const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, code: true, usualMeasures: true } })
-    if (!scale || (!row && !ask.made)) throw invalid('querystring/size', `Size ${sizeCode} is not in the size scale of style ${style.code}.`)
+    if (!scale || (!row && !ask.made)) throw invalid('querystring/size', `Size ${sizeShown(sizeCode)} is not in the size scale of style ${style.code}.`)
     // A garment that is made and whose size is on no list any more: the label waits for the size's body measures, in words, and no page breaks.
     if (!row) size = { code: sizeCode, label: null, scaleId: scale.id, scaleCode: scale.code, bodyMeasures: null }
     else size = { code: row.code, label: row.label, scaleId: scale.id, scaleCode: scale.code, bodyMeasures: labelMeasuresOf(row.bodyMeasures), waitsForALook: waitsForALook(scale, { code: row.code, bodyMeasures: labelMeasuresOf(row.bodyMeasures) as BodyMeasures | null }) }

@@ -16,6 +16,7 @@ import { LibrarySection } from './LibrarySection'
 import { CHEMICALS_NAMESPACES, KeysModal, NoChemicalsAccess, useWords } from './parts'
 import { QrDialog } from './QrDialog'
 import { ArchiveManyDialog, RegisterSection } from './RegisterSection'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
 
 export type { ChemicalsPageActions, ChemicalsPageModel } from '../view-model'
 
@@ -47,7 +48,7 @@ function Page({ model, actions }: { model: ChemicalsPageModel; actions?: Chemica
   const goTo = (ref: { current: HTMLElement | null }) => {
     const section = ref.current
     if (!section) return
-    section.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    section.scrollIntoView({ behavior: scrollWay(), block: 'start' })
     section.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
   }
 

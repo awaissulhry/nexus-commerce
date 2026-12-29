@@ -9,6 +9,7 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { refused, versionRefusalOf } from './refusals'
 import { readSheetFor, SHEET_COLUMNS, textOrNull, type SheetRow } from './store'
 import { assertDraft, assertManage, emitChanged, sendBack, versionRowOf } from './versions'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Lines typed on a draft version (B-W2b-GB02, G054; B-W2b-430 gap 1 "no route types a line on a version", B-W2b-418 gap 6;
@@ -46,7 +47,7 @@ export async function addTypedLine(caller: CommandCaller, sheetId: string, body:
     assertDraft(sheet)
     if (body.size) {
       const style = await tx.style.findUniqueOrThrow({ where: { id: sheet.styleId }, select: { sizes: true } })
-      if (!style.sizes.includes(body.size)) throw new ValidationError("The size is not in the style's range.", [{ path: 'body/size', message: `Expected one of ${style.sizes.join(', ')}.` }])
+      if (!style.sizes.includes(body.size)) throw new ValidationError("The size is not in the style's range.", [{ path: 'body/size', message: `Expected one of ${sizeShown(style.sizes.join(', '))}.` }])
     }
     const target = textOrNull(sheet.targetPrice)
     if (body.pct !== undefined && target === null) throw refused('NEEDS_TARGET')

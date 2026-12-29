@@ -2,13 +2,14 @@ import type { PayerChoice } from '@nexus/factory-domain/shipping-packages/rules'
 import { PACKAGE_REFUSALS } from '@nexus/factory-domain/shipping-packages/words'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { LineInput, NewPackage, OfficeAddress, OfficeFull, OfficeLine, OfficePackage, OfficePiece, OfficePieces, Proposal, WayInput } from './api'
+import { sized } from '../../../lib/size'
 
 /** The office's card of a package, its rules: what is missing, which ways go to the customer, and what the main button does. Pure. */
 
 export const NS = 'office-packages'
 export type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string
 
-export const pieceName = (piece: Pick<OfficePiece, 'name' | 'colour' | 'size'>): string => [`${piece.name} ${piece.colour}`.trim(), piece.size].filter(Boolean).join(', ')
+export const pieceName = (piece: Pick<OfficePiece, 'name' | 'colour' | 'size'>): string => [`${piece.name} ${piece.colour}`.trim(), sized(piece.size)].filter(Boolean).join(', ')
 export const packName = (t: Translate, pack: Pick<OfficePackage, 'seq'>): string => (pack.seq === null ? t('card.noNumber') : t('card.name', { seq: pack.seq }))
 export const missingLines = (pack: Pick<OfficePackage, 'lines' | 'state'>): OfficeLine[] => (pack.state === 'ASKED' ? pack.lines.filter((line) => line.ready < line.quantity) : [])
 

@@ -1,7 +1,8 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { anyOf, scopeWhere, type WhereClause } from '@nexus/factory-domain/core/permissions'
+import { anyOf, can, scopeWhere, type WhereClause } from '@nexus/factory-domain/core/permissions'
+import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { colourwayListProblems, normaliseColourway } from '@nexus/factory-domain/product/styles/colourways'
 import type { CreateStyleBody, GarmentTrackingBody, ListStylesQuery, StyleRow, StyleView, UpdateStyleBody } from '@nexus/factory-domain/product/styles/contracts'
 import { followPlan, generatePlan } from '@nexus/factory-domain/product/styles/matrix'
@@ -498,10 +499,11 @@ export async function setGarmentTracking(caller: CommandCaller, styleId: string,
       if (refusal) throw new ConflictError(refusal)
       // Work that runs already keeps the label it froze: a number that has no room on it would never print.
       if (body.tracking === 'SERIAL') {
-        const running = await tx.workOrder.findMany({ where: { styleId, labelTemplateId: { not: null }, status: { in: ['RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'] } }, select: { number: true, labelTemplateId: true, companyId: true }, distinct: ['labelTemplateId'], orderBy: { number: 'asc' } })
+        const running = await tx.workOrder.findMany({ where: { styleId, labelTemplateId: { not: null }, status: { in: ['RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'] } }, select: { number: true, labelTemplateId: true, companyId: true, partyId: true }, distinct: ['labelTemplateId'], orderBy: { number: 'asc' } })
         for (const work of running) {
           const words = await labelRoomOf(tx, styleId, work.labelTemplateId, { tracking: 'SERIAL', companyId: work.companyId, frozen: 'work' })
-          if (words) throw new ConflictError(`Work order ${work.number} runs already with its label. ${words.en}`)
+          // Which work order it is, is for who may open it.
+          if (words) throw new ConflictError(`${can(actorOf(context), WORKORDERS_VIEW, { companyId: work.companyId, partyId: work.partyId }) ? `Work order ${work.number}` : 'A work order'} runs already with its label. ${words.en}`)
         }
       }
       await tx.style.update({ where: { id: styleId }, data: { garmentTracking: body.tracking }, select: { id: true } })

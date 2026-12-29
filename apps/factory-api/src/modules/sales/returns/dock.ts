@@ -1,6 +1,6 @@
 import { DomainError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { SALES_RETURNS_INSPECT, SALES_RETURNS_RECEIVE } from '@nexus/factory-domain/sales/returns/permissions'
 import {
@@ -34,6 +34,7 @@ import { actorIdOf, dockReturn, dockSight } from './access'
 import { namedBy, openAtDock } from './find'
 import { lockReturn, touchReturn } from './rma'
 import { asDay, FLOOR_LINE_COLUMNS, FLOOR_RMA_COLUMNS, gradedOf, judgedOf, lineKeyOf, lineMoves, LINE_RECORD, photoCounts, RECEIPT_COLUMNS, RECEIPT_RECORD, soldFactsOf, w2aDispositionOf, type FloorRmaRow, type Reader, type SoldFacts } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The dock (B-W2a-43; LOG-114 "Receive a return at the dock", QHS-117 "Return inspection and grading"; design
@@ -304,7 +305,7 @@ export async function receiveReturn(caller: CommandCaller, returnId: string, bod
   if (tooLong(body.trackingNumber, RETURN_LIMITS.trackingNumber)) problems.push({ path: 'body/trackingNumber', message: `At most ${RETURN_LIMITS.trackingNumber} characters.` })
   if (tooLong(body.customerDdtNumber, RETURN_LIMITS.ddtNumber)) problems.push({ path: 'body/customerDdtNumber', message: `At most ${RETURN_LIMITS.ddtNumber} characters.` })
   if (tooLong(body.note, RETURN_LIMITS.receiptNote)) problems.push({ path: 'body/note', message: `At most ${RETURN_LIMITS.receiptNote} characters.` })
-  if (body.customerDdtDate && body.customerDdtDate > businessDate(serverClock.now())) problems.push({ path: 'body/customerDdtDate', message: 'The DDT is dated today or earlier.' })
+  if (body.customerDdtDate && body.customerDdtDate > (await caller.withClient((client) => companyDay(client, seen.companyId, serverClock.now())))) problems.push({ path: 'body/customerDdtDate', message: 'The DDT is dated today or earlier.' })
   if (body.customerDdtDate && !blank(body.customerDdtNumber)) problems.push({ path: 'body/customerDdtNumber', message: "The customer's DDT number, with its date." })
   if (body.lines.length === 0) problems.push({ path: 'body/lines', message: 'Receive at least one piece: scan or pick the lines that came.' })
   if (problems.length > 0) refuse(problems, 'The receipt is not valid.')

@@ -345,10 +345,34 @@ button.fw-lg-chipsline {
 }
 
 /* the Columns window's names */
+/* the own names over both lists, side by side, and under them the two lists beside each other: in the left column alone they pushed the lists down and
+   left an empty hole over the right one. The parts of the window's left column stand in the window's own grid for that. */
 .fw-lg-names {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  grid-column: 1 / -1;
+  gap: var(--nds-space-8) var(--nds-space-24);
+  margin-bottom: var(--nds-space-20);
+}
+.fw-lg-names > :is(.fw-lg-quiet, .nds-btn) {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.nds-prefs-paired:has(.fw-lg-names) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.nds-prefs-pair:has(.fw-lg-names),
+.nds-prefs-head:has(> .fw-lg-names) {
+  display: contents;
+}
+.nds-prefs-pair:has(.fw-lg-names) + .nds-prefs-pair {
+  grid-row: span 2;
+}
+@media (min-width: 721px) {
+  .nds-prefs-pair:has(.fw-lg-names) + .nds-prefs-pair {
+    grid-row: 2 / span 2;
+    grid-column: 2;
+  }
 }
 .fw-lg-name {
   display: grid;
@@ -523,7 +547,7 @@ button.fw-lg-chipsline {
 /* the dark bar over the page's foot while something typed has not gone (design 3 and 4) */
 .fw-lg-changes {
   position: sticky;
-  bottom: var(--nds-space-12);
+  bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-12) + var(--fw-foot-safe, env(safe-area-inset-bottom)));
   z-index: 5;
   display: flex;
   flex-wrap: wrap;

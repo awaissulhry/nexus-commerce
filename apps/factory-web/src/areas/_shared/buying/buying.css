@@ -506,6 +506,12 @@ p.fw-by-hint[role='status'] {
   }
 }
 
+/* Only a grid's row has one height: in a window or a card of the page a second line is read whole, on the desk, too. */
+.fw-by-cell-sub:not(.ag-cell *) {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
 /* On a phone a row is a card and grows: its lines say all of themselves ("202.16 − 0 − 0 = 202.16 ft²": the number that counts stands last). */
 @media (max-width: 760px) {
   .fw-by-ellipsis,

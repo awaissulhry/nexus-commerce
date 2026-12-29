@@ -12,6 +12,7 @@ import { Money, say, useDayWords, useWords } from '../../view/parts'
 import type { ReturnDepth } from '../api'
 import { approverWords, arrivalTone, arrivalWords, creditHeldKey, creditStateOf, feeWords, policyWords, remakePhotoWords, splitHeldKey, windowWords } from '../model'
 import type { RmaDepthActions, RmaDepthModel } from '../view-model'
+import { sized } from '../../../../../lib/size'
 
 /**
  * The W2b parts of a return's record (B-W2b-352; design sales.returns › Return (RMA)), each drawn from `RmaDepthModel`:
@@ -88,7 +89,7 @@ export function LineDepth({ lineId, model, depthModel, actions }: { lineId: stri
   const fee = depthModel.fees?.lines.find((entry) => entry.lineId === lineId) ?? null
   const seqOf = (id: string) => outcomes?.lines.find((entry) => entry.id === id)?.seq ?? '—'
   const notes: string[] = []
-  if (line?.exchangeSize) notes.push(t('depth:exchange.decided', { from: line.size ?? '—', to: line.exchangeSize }))
+  if (line?.exchangeSize) notes.push(t('depth:exchange.decided', { from: sized(line.size) ?? '—', to: sized(line.exchangeSize) }))
   if (line?.parentLineId) notes.push(t('depth:split.child', { seq: seqOf(line.parentLineId) }))
   if (line && line.splitLineIds.length > 0) notes.push(t('depth:split.parent', { seqs: line.splitLineIds.map(seqOf).join(', ') }))
   if (line?.creditWithoutReturn) notes.push(t('depth:credit.state.credited'))

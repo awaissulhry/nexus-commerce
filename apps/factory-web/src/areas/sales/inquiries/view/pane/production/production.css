@@ -63,6 +63,6 @@
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-prod-office {
+.fw-inq-hint.fw-prod-office {
   font-size: var(--nds-font-size-xs);
 }

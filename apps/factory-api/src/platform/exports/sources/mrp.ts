@@ -8,7 +8,8 @@ import { shortages } from '../../../modules/planning/readiness/readiness'
 import { latestPlan } from '../../../modules/planning/requirements'
 import { MRP_FILTERS, MRP_SHORT_FILTERS, MRP_SHORT_VALUES, MRP_VALUES } from '@nexus/factory-domain/views/filters/lists/planning'
 import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
-import { barTerm, defineExportSource, /* B-PR-09 */ everyCustomerRefusal } from '../source'
+import { barTerm, defineExportSource, /* B-PR-09 */ everyCustomerRefusal, dayOfRow } from '../source'
+import { siteZone } from '../../../core/zones'
 
 /**
  * Planning › What to buy & make (SCR-055, `/planning/mrp`): the export of the list as the screen shows it. The page
@@ -29,7 +30,7 @@ type PlanView = (typeof PLAN_VIEWS)[number]
 const viewOf = (value: string | null): PlanView => ((PLAN_VIEWS as readonly string[]).includes(value ?? '') ? (value as PlanView) : 'open')
 
 type Shortage = Awaited<ReturnType<typeof shortages>>['rows'][number]
-type Row = { readonly kind: 'line'; readonly line: LineView; readonly locale: ExportLocale } | { readonly kind: 'short'; readonly short: Shortage; readonly locale: ExportLocale }
+type Row = { readonly kind: 'line'; readonly line: LineView; readonly locale: ExportLocale } | { readonly kind: 'short'; readonly short: Shortage; readonly locale: ExportLocale; readonly siteId: string }
 
 interface Query {
   readonly site: string | null
@@ -116,13 +117,13 @@ export const mrp = defineExportSource<Query, Row>({
     const sites = (await listLocations(caller, {})).sites.filter((site) => !context.companyId || site.companyId === context.companyId)
     const siteId = sites.find((site) => site.id === query.site)?.id ?? sites[0]?.id ?? null
     if (!siteId) return { rows: [], next: null }
-    const today = businessDate(new Date())
+    const today = await caller.withClient(async (db) => businessDate(new Date(), await siteZone(db, siteId)))
     if (query.view === 'shortWo') {
       const inside = rowTest<typeof MRP_SHORT_FILTERS, Shortage>(MRP_SHORT_FILTERS, readTerm(MRP_SHORT_FILTERS, query.f, () => true).asks, MRP_SHORT_VALUES, today)
       const answer = await shortages(caller, { siteId })
       const q = query.q.toLowerCase()
       const rows = answer.rows.filter((row) => inside(row)).filter((row) => !q || [row.workOrder.number, row.workOrder.style.code, row.workOrder.style.name, row.material.label, row.expected?.purchaseOrderNumber].some((text) => !!text && text.toLowerCase().includes(q)))
-      return { rows: rows.map((short) => ({ kind: 'short' as const, short, locale })), next: null }
+      return { rows: rows.map((short) => ({ kind: 'short' as const, short, locale, siteId })), next: null }
     }
     const plan = await latestPlan(caller, { siteId })
     const all: readonly LineView[] = plan.lines
@@ -148,10 +149,10 @@ export const mrp = defineExportSource<Query, Row>({
       },
     },
     dates: {
-      value: (row, words) => {
+      value: (row, words, clock) => {
         if (row.kind === 'short') {
           const { workOrder } = row.short
-          const started = workOrder.startedAt ? fill(words('short.started'), { date: businessDate(new Date(workOrder.startedAt)) }) : words('short.notStarted')
+          const started = workOrder.startedAt ? fill(words('short.started'), { date: dayOfRow(clock, workOrder.startedAt, { siteId: row.siteId }) }) : words('short.notStarted')
           const due = workOrder.dueDate ? fill(words('short.due'), { date: workOrder.dueDate }) : words('short.noDue')
           return `${started} · ${due}`
         }

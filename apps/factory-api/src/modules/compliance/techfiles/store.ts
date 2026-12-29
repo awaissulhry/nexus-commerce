@@ -8,6 +8,7 @@ import { companyReach, dayOf, seen, type Reader } from './common'
 import { styleWorkWall } from '../wall' // B-PR-10
 import { documentsInForce } from '../../product/compliance/read'
 import { TECHFILES_VIEW } from '@nexus/factory-domain/compliance/techfiles/permissions' // B-PR-10
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The technical files' reads (B-W2b-251): the rows as selected, the style and certificate facts a file shows, and the
@@ -151,7 +152,7 @@ const RESOLVERS: Readonly<Record<string, Resolver>> = {
     const rows = await db.measurementSpec.findMany({ where: { id: { in: [...ids] } }, select: { id: true, styleId: true, baseSize: true, status: true, revision: { select: { revision: true } } } })
     return new Map(rows.map((row) => {
       const state: EvidenceState = row.status === 'APPROVED' ? 'CURRENT' : row.status === 'DRAFT' ? 'DRAFT' : 'SUPERSEDED'
-      return [row.id, { label: `Measurement spec of revision ${row.revision.revision} (base size ${row.baseSize})`, state, words: stateWords(state, 'measurement spec'), styles: [row.styleId], companyId: null }]
+      return [row.id, { label: `Measurement spec of revision ${row.revision.revision} (base size ${sizeShown(row.baseSize)})`, state, words: stateWords(state, 'measurement spec'), styles: [row.styleId], companyId: null }]
     }))
   },
   async Certificate(db, ids) {

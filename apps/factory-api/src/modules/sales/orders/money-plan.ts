@@ -2,7 +2,7 @@ import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { linkState } from '@nexus/factory-domain/links/purposes'
 import { asMoney, markMoney, type Money } from '@nexus/factory-domain/money/marked'
 import { depositFiscalOf } from '@nexus/factory-domain/sales/deposits/deposits'
@@ -36,6 +36,7 @@ import { officeOrder } from './moves'
 import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { followDepositInCommand, handStepIdsOf, planAfterAct, planMarksOf, profileNow, readMilestones, remakeScheduleInCommand } from './schedule'
 import { asDay, dayOf, dayOrNull, lockOrder, readOrder, type OrderRow, type Reader } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * B-OM-011 … 016 (order money tab; 13-backend §3): an order's money plan changed BY HAND — ONE route, ONE pure planner
@@ -84,13 +85,13 @@ export type MoneyPlanBody = Common &
 const PRICED_ACTS: readonly MoneyPlanBody['act'][] = ['REPLACE_DEPOSIT', 'ASK_AGAIN', 'ADD_STEP', 'CHANGE_STEP', 'REMOVE_STEP', 'CHANGE_TERMS', 'ACCEPT_SHORT']
 export const NO_PRICE_WORDS = 'Shown to people who see prices: someone who sees prices changes the money plan.'
 
-const refused = (code: MoneyPlanRefusal): DomainError => new DomainError('conflict', MONEY_PLAN_REFUSAL_WORDS[code].en, [{ path: `moneyPlan/${code}`, message: MONEY_PLAN_REFUSAL_WORDS[code].en }])
+export const refused = (code: MoneyPlanRefusal): DomainError => new DomainError('conflict', MONEY_PLAN_REFUSAL_WORDS[code].en, [{ path: `moneyPlan/${code}`, message: MONEY_PLAN_REFUSAL_WORDS[code].en }])
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
 
 const REQUEST_SELECT = { id: true, kind: true, status: true, amount: true, dueDate: true, version: true } as const
 
 /** The plan as the planner reads it: every step, the order's deposit requests with what is paid on each, whether goods left. */
-async function plannerFactsOf(db: Reader, order: OrderRow, now: Date) {
+export async function plannerFactsOf(db: Reader, order: OrderRow, now: Date) {
   const rows = await readMilestones(db, order.id)
   const requests = await db.depositRequest.findMany({ where: { OR: [{ orderId: order.id }, ...(order.quoteVersionId ? [{ quoteVersionId: order.quoteVersionId }] : [])] }, select: REQUEST_SELECT, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const paidOf = await paidOnDeposits(db, requests.map((row) => row.id))
@@ -100,7 +101,7 @@ async function plannerFactsOf(db: Reader, order: OrderRow, now: Date) {
     order: { status: order.status, gross: order.grossAmount, goodsLeft: left !== null, paymentTermsId: order.paymentTermsId },
     steps: rows.map((row) => ({ id: row.id, seq: row.seq, kind: row.kind, status: row.status, amount: row.amount, sharePct: row.sharePct === null ? null : row.sharePct.toFixed(4), dueDate: dayOrNull(row.dueDate), label: row.label, depositRequestId: row.depositRequestId, byHand: marks.some((mark) => mark.milestoneIds.includes(row.id)), insteadOf: marks.flatMap((mark) => (mark.milestoneIds.includes(row.id) ? mark.insteadOf : [])) })),
     requests: requests.map((row) => ({ id: row.id, kind: row.kind, status: row.status, amount: row.amount, paid: paidOf.get(row.id) ?? 0, dueDate: dayOf(row.dueDate) })),
-    today: businessDate(now),
+    today: await companyDay(db, order.companyId, now),
   }
   return { facts, rows, requests }
 }
@@ -276,7 +277,7 @@ async function revokeLinksOf(tools: CommandTools, requestId: string, companyId: 
 }
 
 /** Inside the command: the plan written (see the file's head). Answers the steps and requests it touched. */
-async function applyInCommand(tools: CommandTools, order: OrderRow, read: PlanRead, plan: MoneyPlanResult, body: MoneyPlanBody, reason: string, terms: TermsRow | null) {
+export async function applyInCommand(tools: CommandTools, order: OrderRow, read: PlanRead, plan: MoneyPlanResult, body: Pick<MoneyPlanBody, 'act'> & { readonly why?: AcceptShortWhy }, reason: string, terms: TermsRow | null, /** Said in the history beside the act. */ also: Readonly<Record<string, string>> = {}) {
   const { tx, now } = tools
   const actorId = actorIdOf(tools)
   const made = new Map<string, string>()
@@ -357,6 +358,7 @@ async function applyInCommand(tools: CommandTools, order: OrderRow, read: PlanRe
     before: { steps: markMoney('price', beforeSteps), requests: markMoney('price', beforeRequests), depositRequired: order.depositRequired, ...(terms ? { paymentTermsId: order.paymentTermsId, paymentTerms: order.paymentTerms } : {}) },
     after: {
       act: plan.act,
+      ...also,
       milestoneIds: stepIds,
       depositRequestIds,
       replacements: plan.replacements.map((pair) => ({ from: pair.from, to: resolve(pair.to) })),

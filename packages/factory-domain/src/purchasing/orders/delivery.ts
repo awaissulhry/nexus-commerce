@@ -111,13 +111,13 @@ export const AUTOMATIC_REMINDERS_DEFAULT = false
 
 const MAIL = {
   it: {
-    subject: (number: string) => `Promemoria: conferma dell'ordine di acquisto ${number}`,
+    subject: (number: string) => `Da confermare: ordine ${number}`,
     hello: (name: string | null) => (name ? `Gentile ${name},` : 'Buongiorno,'),
     body: (number: string, sent: string, by: string) => `vi ricordiamo il nostro ordine di acquisto ${number}, inviato il ${sent}: vi avevamo chiesto di confermarlo entro ${by}. Il documento è di nuovo in allegato.`,
     link: "Per confermarlo, proporre altre quantità o date, o rifiutarlo, usate il link personale dell'e-mail con cui vi abbiamo inviato l'ordine. Se non lo trovate più, rispondete a questa e-mail: ve ne invieremo uno nuovo.",
   },
   en: {
-    subject: (number: string) => `Reminder: please confirm purchase order ${number}`,
+    subject: (number: string) => `Please confirm: order ${number}`,
     hello: (name: string | null) => (name ? `Dear ${name},` : 'Hello,'),
     body: (number: string, sent: string, by: string) => `a reminder of our purchase order ${number}, sent on ${sent}: we asked you to confirm it by ${by}. The document is attached again.`,
     link: 'To confirm it, propose other quantities or dates, or decline it, use the personal link in the e-mail that brought you the order. If you cannot find it, reply to this e-mail and we will send a new one.',

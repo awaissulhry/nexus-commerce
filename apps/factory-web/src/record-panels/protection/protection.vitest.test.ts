@@ -27,8 +27,12 @@ describe('"does it protect the rider?"', () => {
     expect(saidWords({ said: named('Tee'), left: [] }, false, t)).toBe('Tee does not protect the rider.')
     expect(saidWords({ said: named('Tee', 'Cap'), left: [{ id: 'x', code: 'X', name: 'Polo', because: 'DECLARATIONS' }] }, false, t)).toMatch(/^2 products do not protect the rider\. Who keeps the declarations of conformity answers for: Polo\.$/)
     expect(saidWords({ said: [], left: named('A', 'B', 'C', 'D', 'E').map((row) => ({ ...row, because: 'SAID' as const })) }, true, t)).toBe('Answered already: A, B, C and 2 more.')
-    expect(undoneWords({ open: named('Tee'), kept: [] }, t)).toBe('The question is open again.')
-    expect(undoneWords({ open: named('Tee'), kept: named('Cap') }, t)).toContain('Cap')
+    expect(undoneWords({ open: named('Tee'), stands: [], kept: [] }, t)).toBe('The question is open again.')
+    expect(undoneWords({ open: named('Tee'), stands: [], kept: named('Cap') }, t)).toContain('Cap')
+    // The Undo of a second "no": no question is open, the product counts as not protective again.
+    expect(undoneWords({ open: [], stands: named('Boots'), kept: [] }, t)).toBe('The first answer stands again: “Boots” does not protect. Please look at it once more.')
+    expect(undoneWords({ open: named('Tee'), stands: named('Boots', 'Hat'), kept: [] }, t)).toBe('The question is open again. The first answers stand again: these 2 do not protect: Boots, Hat. Please look at them once more.')
+    expect(undoneWords({ open: [], stands: [], kept: named('Cap') }, t)).toBe('Not taken back: Cap. Answer there again.')
   })
 
   it('no tick stands by itself on what sounds like protection; one product alone is the question itself', () => {

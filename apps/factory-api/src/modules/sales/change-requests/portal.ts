@@ -108,6 +108,9 @@ import {
   type Reader, // B-SA-046
   type RequestRow,
 } from './store'
+import { portalTimeZone } from '../../../platform/portal/clock'
+import { companyZone } from '../../../core/zones'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The customer's side (B-W2b-183; SAL-077, SAL-078; design portal.customer.orders "Ask for a change", "Ask to cancel"): a
@@ -202,6 +205,7 @@ async function linesTheyKnow(request: FastifyRequest, reader: PortalReader, orde
 
 async function askFacts(request: FastifyRequest, reader: PortalReader, orderId: string, now: Date): Promise<AskFacts> {
   const order = await partnerOrder(request, reader, orderId)
+  const zone = await portalTimeZone(request)
   const lines = await linesTheyKnow(request, reader, order)
   // B-PR-23: the change or cancel that waits (OPEN, or COUNTERED for the customer's answer); a production ask never holds them.
   // B-SA-046: a design change waits on its own (one per order), never holding a change or a cancel.
@@ -228,7 +232,7 @@ async function askFacts(request: FastifyRequest, reader: PortalReader, orderId: 
     reasons: await readCancelReasons(client),
     // B-PR-25: the customer's limits (office-only settings, its own row) and whether a pause holds its work.
     limits: await client.portalSettings.findUnique({ where: { id: order.partyId }, select: { partyId: true, productionUrgencyOn: true, productionAskKinds: true } }),
-    work: await readWork(client, order.partyId, lines, { words: false }),
+    work: await readWork(client, order.partyId, lines, { words: false, zone: await companyZone(client, order.companyId) }),
     // B-PR-27a: the other colourways of each line's style (the catalogue is the tenant's).
     colourways: await readOtherColourways(client, order.partyId, lines),
   }))
@@ -236,12 +240,12 @@ async function askFacts(request: FastifyRequest, reader: PortalReader, orderId: 
     status: order.status,
     promiseDate: dayOrNull(order.promiseDate),
     lines: ruleLinesOf(lines, tenant.cuts).map((line) => (tenant.shippedInFull.has(line.id) ? { ...line, shippedInFull: true } : line)),
-    openRequestDay: open ? businessDate(open.createdAt) : null,
+    openRequestDay: open ? businessDate(open.createdAt, zone) : null,
     openTakesChange: waitingChange !== null, // s2-lines-tabs
   }
   // B-PR-25
   const waiting = new Map<string, { id: string; day: BusinessDate }>()
-  for (const row of own.waiting) if (!waiting.has(row.kind)) waiting.set(row.kind, { id: row.id, day: businessDate(row.createdAt) })
+  for (const row of own.waiting) if (!waiting.has(row.kind)) waiting.set(row.kind, { id: row.id, day: businessDate(row.createdAt, zone) })
   const limits = tenant.limits && tenant.limits.partyId === order.partyId ? { productionUrgencyOn: tenant.limits.productionUrgencyOn, productionAskKinds: [...tenant.limits.productionAskKinds] } : NO_LIMITS
   const production: ProductionFacts = {
     limits,
@@ -251,7 +255,7 @@ async function askFacts(request: FastifyRequest, reader: PortalReader, orderId: 
     urgency: own.production ? { urgency: own.production.urgency as BrandUrgency, locked: own.production.urgencyLocked, lockReason: own.production.urgencyLockReason } : null,
     shipComplete: own.shipping?.shipComplete ?? false,
   }
-  return { order, lines, rule, cutoffs: tenant.settings.cutoffs, cancelFeePct: tenant.settings.cancelFeePct, catalogue: tenant.catalogue, reasons: tenant.reasons, addresses, openRequestId: open?.id ?? null, today: businessDate(now), production, colourways: tenant.colourways, /* s2-lines-tabs */ lineFields, waitingChange }
+  return { order, lines, rule, cutoffs: tenant.settings.cutoffs, cancelFeePct: tenant.settings.cancelFeePct, catalogue: tenant.catalogue, reasons: tenant.reasons, addresses, openRequestId: open?.id ?? null, today: businessDate(now, zone), production, colourways: tenant.colourways, /* s2-lines-tabs */ lineFields, waitingChange }
 }
 
 /** B-PR-25: a production kind's facts as the domain's rules read them. */
@@ -634,7 +638,7 @@ export function askMessageText(kind: OrderRequestKind, cells: readonly AskedCell
   if (kind === 'CANCEL' && cells.length === 0) parts.push(it ? "l'intero ordine" : 'the whole order')
   for (const [lineId, own] of lines) {
     const sized = own.filter((cell) => cell.size !== null && (kind === 'CHANGE' ? cell.quantity !== cell.quantityBefore : kind === 'SPLIT_SHIPMENT'))
-    const what = sized.map((cell) => (kind === 'CHANGE' ? `${cell.size} ${cell.quantityBefore} → ${cell.quantity}` : `${cell.size} ${cell.quantity}`))
+    const what = sized.map((cell) => (kind === 'CHANGE' ? `${sizeShown(cell.size)} ${cell.quantityBefore} → ${cell.quantity}` : `${sizeShown(cell.size)} ${cell.quantity}`))
     const coloured = own.some((cell) => (cell.colourwayId ?? null) !== null)
     // s2-lines-tabs: the line as a whole — its note, its material, where it goes (the order's conversation is the customer's own).
     const asked = lineFieldAsksOf(own).flatMap((ask) => [

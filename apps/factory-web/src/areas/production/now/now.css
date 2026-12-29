@@ -464,8 +464,9 @@ span.fw-pn-act {
     display: none;
   }
 
+  /* The page scrolls now, not the panel: over the phone's menu. */
   .fw-pn-foot {
-    bottom: 0;
+    bottom: calc(var(--fw-foot-bar, 0px) + env(safe-area-inset-bottom));
   }
 }
 

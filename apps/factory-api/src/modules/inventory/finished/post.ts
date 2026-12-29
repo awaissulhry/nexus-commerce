@@ -2,7 +2,6 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { placesWithArea } from '../locations-depth/areas'
 import { ConflictError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { availabilityOf } from '@nexus/factory-domain/inventory/reservations/rules'
 import { finishedItemDraft, standardCostOn, type SkuFacts } from '@nexus/factory-domain/production/completion/rules'
@@ -10,6 +9,7 @@ import type { CommandTools, CommandTx } from '../../../core/command'
 import { postMoves, type LedgerRow, type MoveDraft, type PostedMove } from '../ledger/post-moves'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { lockReservations, readKeyFacts } from '../reservations/store'
+import { groupToday } from '../../../core/today'
 
 /**
  * Finished goods in the stock ledger (B-W2a-12; GAP-003, MES-011; factory-db wave 5): the stock side of "Report finished
@@ -149,10 +149,10 @@ export async function standardCostFor(tx: CommandTx, companyId: string, itemId: 
 
 /** One PRODUCTION_RECEIPT per draft, in order, valued at the standard cost; key `<key>:<n>` (postMoves). */
 export async function postFinishedReceipts(tools: CommandTools, drafts: readonly FinishedDraft[], key: string, periodLockOverride?: PeriodLockOverride): Promise<PostedMove[]> {
-  const day = businessDate(tools.now)
+  const days = await groupToday(tools.tx, tools.now)
   const moves: MoveDraft[] = []
   for (const draft of drafts) {
-    const cost = await standardCostFor(tools.tx, draft.companyId, draft.itemId, day)
+    const cost = await standardCostFor(tools.tx, draft.companyId, draft.itemId, days.of(draft.companyId))
     moves.push({
       siteId: draft.siteId,
       reason: PRODUCTION_RECEIPT,

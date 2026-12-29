@@ -1,4 +1,5 @@
 import { defineIndexer, idWhere } from '../indexer'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Grade rules (B-W2b-224; modules/product/grading; product.styles.view as the library list; opens in Products › Sizes &
@@ -26,7 +27,7 @@ export default defineIndexer({
       partyId: null,
       number: row.code,
       title: row.name,
-      subtitle: `${row.sizeScale.code} · base ${row.baseSize}`,
+      subtitle: `${row.sizeScale.code} · base ${sizeShown(row.baseSize)}`,
       status: row.status,
       words: [row.sizeScale.code],
     }))

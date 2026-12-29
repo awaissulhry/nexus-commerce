@@ -101,6 +101,7 @@ import {
   type SessionStop,
   type Signer,
 } from "../model";
+import { sized } from "../../../../lib/size";
 import "../training.css";
 
 /**
@@ -1364,7 +1365,7 @@ function lineMeta(
         ? t("line.sizeValue", { size: line.size })
         : t("line.sizeMissing");
   return [
-    size,
+    sized(size),
     t(`reason.${line.reason}`),
     line.fromKit ? t("line.fromKit") : null,
   ]
@@ -1494,7 +1495,7 @@ function PickSize({
     >
       <SizeButtons
         label={label}
-        sizes={sizes.map((size) => ({ id: size, label: size }))}
+        sizes={sizes.map((size) => ({ id: size, label: sized(size) }))}
         value={value}
         onChange={(size) => onPick(size, last.current !== "arrow")}
       />

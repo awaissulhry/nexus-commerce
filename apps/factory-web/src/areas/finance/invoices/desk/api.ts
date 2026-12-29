@@ -110,7 +110,9 @@ export const lookSchema = z.object({
   paper: z.object({ document: z.record(z.string(), z.unknown()), language: z.enum(['it', 'en']), lookId: z.string().nullable() }).nullable().optional(),
 })
 export type Look = z.infer<typeof lookSchema>
-export const lookBefore = (api: ApiClient, goods: Goods, signal?: AbortSignal): Promise<Look> => api.post('/invoicing/presses/check', { body: goods, schema: lookSchema, idempotencyKey: newIdempotencyKey(), signal })
+/** Only what is invoiced goes with the question: the sum somebody saw belongs to the press, and the server refuses a word it does not know. */
+export const lookBefore = (api: ApiClient, { ddtIds, shipmentId, salesOrderId, invoiceId, version }: Goods, signal?: AbortSignal): Promise<Look> =>
+  api.post('/invoicing/presses/check', { body: { ddtIds, shipmentId, salesOrderId, invoiceId, version }, schema: lookSchema, idempotencyKey: newIdempotencyKey(), signal })
 
 export const frameSchema = z.object({ basics: paperBasics, design: paperDesign.nullable() })
 export type PaperFrame = z.infer<typeof frameSchema>

@@ -193,10 +193,10 @@ describe("Request from supplier: the receipt's missing documents through one nar
       recipients: [{ contactId: A.orderDesk, email: 'orders.p2@example.com', suggested: true }],
       language: 'it',
     })
-    expect(check.subject).toBe(`Documenti mancanti — vostro DDT ${receipt.supplierDdtNumber}, nostro ricevimento ${receipt.number}`)
+    expect(check.subject).toBe(`Documenti mancanti: vostro DDT ${receipt.supplierDdtNumber}`)
     expect(check.body).toContain('cromo esavalente')
     expect(check.body).toContain('del 29/10/2026')
-    expect((await ok('warehouse', 'GET', `${url()}?language=en`)).subject).toBe(`Missing documents — your delivery note ${receipt.supplierDdtNumber}, our receipt ${receipt.number}`)
+    expect((await ok('warehouse', 'GET', `${url()}?language=en`)).subject).toBe(`Papers missing: your delivery note ${receipt.supplierDdtNumber}`)
   })
 
   it('the warehouse (no email.send) sends it to the supplier’s contact: the mail is on the receipt’s thread, QUEUED on the FAKE provider; a repeat sends nothing more', async () => {

@@ -312,6 +312,8 @@
     flex: 0 1 auto;
     min-width: 0;
     max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .fw-rp-state {

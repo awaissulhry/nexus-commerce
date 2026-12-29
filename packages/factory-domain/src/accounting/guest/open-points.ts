@@ -62,12 +62,12 @@ const FILE = {
 } as const
 
 /** The day a word was written, as the accountant's page writes days (31/10/2026). */
-const dayOf = (at: string): string => businessDate(new Date(at)).split('-').reverse().join('/')
+const dayOf = (at: string, timeZone: string): string => businessDate(new Date(at), timeZone).split('-').reverse().join('/')
 
 /** The same words as a text file of the period's zip, or null: nothing is open. */
-export function openPointsFile(months: readonly { readonly month: Month; readonly points: readonly OpenPoint[] }[], company: string, language: PeriodLanguage): { readonly name: string; readonly text: string } | null {
+export function openPointsFile(months: readonly { readonly month: Month; readonly points: readonly OpenPoint[] }[], from: { readonly company: string; /** Its clock: the day a word was written. */ readonly timeZone: string }, language: PeriodLanguage): { readonly name: string; readonly text: string } | null {
   const open = months.filter((entry) => entry.points.length > 0)
   if (open.length === 0) return null
-  const lines = open.flatMap((entry) => ['', monthLabel(entry.month, language), ...entry.points.flatMap((point) => [`- ${openPointWords(point, language)} (${point.number}, ${dayOf(point.writtenAt)})`, ...point.explanation.split(/\r?\n/).map((line) => `  ${line}`)])])
-  return { name: FILE[language].name, text: `\uFEFF${[FILE[language].title(company), ...lines].join('\r\n')}\r\n` }
+  const lines = open.flatMap((entry) => ['', monthLabel(entry.month, language), ...entry.points.flatMap((point) => [`- ${openPointWords(point, language)} (${point.number}, ${dayOf(point.writtenAt, from.timeZone)})`, ...point.explanation.split(/\r?\n/).map((line) => `  ${line}`)])])
+  return { name: FILE[language].name, text: `\uFEFF${[FILE[language].title(from.company), ...lines].join('\r\n')}\r\n` }
 }

@@ -4,7 +4,7 @@ import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { askAsGridLine, askMoveProblem, askRowWords, gridLineAsAsk, MAX_WAITING_ASKS, newLineVerdict, type LineAskCells, type LineAskRowCode } from '@nexus/factory-domain/sales/line-asks/rules'
 import { isUseOn, ownValueFields, OWN_COLUMN_WORDS, type OwnColumnKind } from '@nexus/factory-domain/sales/own-columns/rules'
 import { choiceProblems } from '@nexus/factory-domain/sales/portal-ordering/choices'
@@ -33,6 +33,8 @@ import type { PortalOrderRow } from '../portal-orders/store'
 import { askFilesOf } from './files'
 import { answerOf, NothingWritten } from './nothing-written'
 import { ASK_FILE_COLUMNS, ASK_FILE_RECORD, ASK_FILES_MAX, askFileView, askView, cellsOfAsk, ownValuesOf, readAsk, readAskFiles, readAskNames, readAsks, type AskRow, type OwnValues } from './store'
+import { companyDay } from '../../../core/zones'
+import { portalDay } from '../../../platform/portal/clock'
 
 /**
  * s2-lines-tabs (session 2 PR 3, the Owner's plan 2026-12-17 O1, N10, D9): the customer's side of the new lines after Confirm.
@@ -100,8 +102,8 @@ async function askPlace(app: FastifyInstance, request: FastifyRequest, orderId: 
   return place
 }
 async function verdictOf(place: AskPlace, now: Date) {
-  const { cutoffs } = await place.reader.inTenant((db) => readCutoffs(db, place.reader.session.tenantId, place.order.companyId))
-  return newLineVerdict({ status: place.order.status, promiseDate: dayOrNull(place.order.promiseDate) }, cutoffs, businessDate(now))
+  const { cutoffs, today } = await place.reader.inTenant(async (db) => ({ ...(await readCutoffs(db, place.reader.session.tenantId, place.order.companyId)), today: await companyDay(db, place.order.companyId, now) }))
+  return newLineVerdict({ status: place.order.status, promiseDate: dayOrNull(place.order.promiseDate) }, cutoffs, today)
 }
 async function assertTakesLines(place: AskPlace, now: Date): Promise<void> {
   const verdict = await verdictOf(place, now)
@@ -150,7 +152,7 @@ async function writeFactsOf(app: FastifyInstance, request: FastifyRequest, place
   const { order, reader } = place
   const asks = await request.withClient((client) => readAsks(client, order.id))
   const styleIds = [...new Set([...asks.filter((ask) => ask.status === 'ASKED').map((ask) => ask.styleId), ...rows.map((asked) => asked.styleId)].filter((id): id is string => typeof id === 'string'))]
-  const day = businessDate(appClock(app).now())
+  const day = await portalDay(request, appClock(app).now())
   const { catalogue, mtm } = await reader.inTenant(async (db) => ({ catalogue: await readCatalogue(db, { companyId: order.companyId, partyId: order.partyId, day, styleIds }), mtm: await madeToMeasureOf(db, order.companyId, order.partyId) }))
   const addressIds = [...new Set(rows.map((asked) => asked.shipToAddressId).filter((id): id is string => typeof id === 'string'))]
   const addresses = addressIds.length === 0 ? [] : await request.withClient((client) => client.partyAddress.findMany({ where: { id: { in: addressIds }, partyId: order.partyId, status: 'ACTIVE', kinds: { has: 'SHIP_TO' } }, select: ADDRESS_SELECT }))

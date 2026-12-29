@@ -29,7 +29,7 @@ import {
   type Reader,
   type TaskRow,
 } from './store'
-import { requestLinesFor } from './money-words'
+import { requestLinesFor, withoutTypedChanges } from './money-words'
 import { historyLineView, taskDetailOf, taskRows, type TaskDetailView, type ViewContext } from './views'
 
 /**
@@ -153,7 +153,7 @@ async function detail(db: Reader, context: OfficeContext, taskId: string): Promi
   const history = (await historyOf(db, historySourceOf(task.recordType) ?? { recordType: task.recordType, place: async () => null, may: () => false }, task.recordId)).filter((line) => line.taskId === task.id)
   const read = await requestLinesFor(db, context, view.roles, task, history)
   const held = read.held.has(task.id)
-  return taskDetailOf(db, held ? { ...task, rejectReason: null, comment: null } : task, view, read.lines)
+  return taskDetailOf(db, held ? { ...task, rejectReason: null, comment: null, preview: withoutTypedChanges(task.preview) } : task, view, read.lines)
 }
 
 /** GET /approvals/tasks/:id: one request as the review popup reads it. */

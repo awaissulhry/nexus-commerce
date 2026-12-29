@@ -15,6 +15,7 @@ import { aheadGroups, aheadOf, allGood, CHECK_NS, customerName, faulted, faultsO
 import type { OnAction, QualityCheckModel } from './model'
 import { WaitLine } from './Outcome'
 import { WithoutLabel } from './WithoutLabel'
+import { sized } from '../../../../lib/size'
 
 /** A point in the reader's words: the step's own, or the final check's. */
 export function usePointWords(): (point: Pick<Point, 'key' | 'words'>) => string {
@@ -164,7 +165,7 @@ export function CheckPane({ model, rows, onAction }: { readonly model: QualityCh
             return (
               <div key={`${fault.bundleId}:${fault.key}`} className="fw-qc-fault">
                 <label>
-                  <b>{t('faultLine', { piece: rows.length > 1 ? `${basketNameOf(row.code)} · ${row.size}` : row.size, point: wordsOf(point) })}</b>
+                  <b>{t('faultLine', { piece: rows.length > 1 ? `${basketNameOf(row.code)} · ${sized(row.size)}` : row.size, point: wordsOf(point) })}</b>
                   <Input value={fault.note} maxLength={NOTE_MAX} data-autofocus placeholder={t('faultPlaceholder')} onChange={(event) => onAction({ type: 'draft', draft: faulted(draft, fault.bundleId, fault.key, event.target.value) })} />
                 </label>
                 <Button size="sm" variant="quiet" aria-label={t('faultAwayFor', { point: wordsOf(point) })} onClick={() => onAction({ type: 'draft', draft: faulted(draft, fault.bundleId, fault.key, null) })}>

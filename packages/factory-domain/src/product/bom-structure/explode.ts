@@ -4,6 +4,7 @@ import { colourIn, lineNeed } from '../bom/requirements'
 import { decimalOf, decimalText, roundTo, type ItemUnits, type RoundTo, type Uom } from '../units/units'
 import { MAX_BOM_LEVELS, outputBatches, subAssemblyColourway, subAssemblySize, type SubAssemblyTarget } from './rules'
 import { unitShort, withUnit } from '../units/words'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * The multi-level BOM explosion (B-W2b-223; PRD-078), pure: what one output batch of a revision (its lines as written: per
@@ -122,7 +123,7 @@ export function explodeExact(input: ExplodeInput, at: { readonly size: string; r
       }
       const need = lineNeed(line, size, units)
       if (need === null) {
-        if (line.sizeDependent && !line.sizes.some((row) => row.size === size)) problem('QUANTITY', `${name}: no quantity for size ${size}.`)
+        if (line.sizeDependent && !line.sizes.some((row) => row.size === size)) problem('QUANTITY', `${name}: no quantity for size ${sizeShown(size)}.`)
         else problem('UNIT', `${name}: ${input.codeOf(line.itemId)} does not convert ${unitShort(line.uom, 'en')} to its base unit.`)
         continue
       }
@@ -164,7 +165,7 @@ export function explodeExact(input: ExplodeInput, at: { readonly size: string; r
         batches,
       })
       const part = `${target.code} version ${target.revision}`
-      if (subSize === null) problem('SIZE', `${name}: ${part} has no size ${size}.`)
+      if (subSize === null) problem('SIZE', `${name}: ${part} has no size ${sizeShown(size)}.`)
       if (subColourway === null) problem('COLOURWAY', `${name}: ${part} has no colourway for ${colourway.code}.`)
       if (batches === null) problem('UNIT', `${name}: ${unitShort(line.uom, 'en')} does not convert to what ${part} makes (${withUnit(target.outputQuantity, target.outputUom, 'en')}).`)
       if (subSize === null || subColourway === null || batches === null) continue

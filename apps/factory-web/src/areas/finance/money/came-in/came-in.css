@@ -73,3 +73,14 @@
   border: 1px solid var(--nds-border);
   border-radius: var(--nds-radius-md);
 }
+
+/* The question stands inside its frame, also on two lines, never on the line of it. */
+.fw-mci-which > legend {
+  float: inline-start;
+  padding: 0;
+}
+
+.fw-mci-list .fw-mci-what > .fw-mci-not {
+  justify-self: start;
+  padding-inline: 0;
+}

@@ -4,6 +4,7 @@ import type { ReadyOrder, Shipment, ShipmentStatus } from '../api'
 import type { Transport } from '../booking/api'
 import type { CreditYes, Holds } from '../holds/api'
 import type { MoveTargets } from '../queue/move/api'
+import { sized } from '../../../../lib/size'
 
 /**
  * owr-s3-5 step 2 (plan.md § 1 "the design's shipment window as a second door"; PL-review OVR B4; R6 B4; prototype `ship.js:173-187`
@@ -100,7 +101,7 @@ const sum = (values: readonly number[]): number => values.reduce((total, value) 
 /** Each parcel with its pieces, by its number; the pieces in no parcel yet last (the design: every piece sits in a parcel). */
 export function parcelsOf(shipment: Pick<Shipment, 'parcels' | 'lines' | 'salesOrders' | 'salesOrder' | 'salesOrderId'>, transport: Pick<Transport, 'parcels'> | null): ParcelBox[] {
   const numbers = new Map<string, string>([[shipment.salesOrderId, shipment.salesOrder.number], ...(shipment.salesOrders ?? []).map((order): [string, string] => [order.id, order.number])])
-  const rowOf = (line: Shipment['lines'][number]): PieceRow => ({ lineId: line.id, order: numbers.get(line.salesOrderId ?? '') ?? null, label: [line.styleCode, line.colourwayName, line.size].filter(Boolean).join(' · '), quantity: line.quantity })
+  const rowOf = (line: Shipment['lines'][number]): PieceRow => ({ lineId: line.id, order: numbers.get(line.salesOrderId ?? '') ?? null, label: [line.styleCode, line.colourwayName, sized(line.size)].filter(Boolean).join(' · '), quantity: line.quantity })
   const box = (id: string | null, seq: number | null, lines: Shipment['lines'], tracking: string, trackingMay: boolean): ParcelBox => ({
     id,
     seq,

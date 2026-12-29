@@ -10,6 +10,7 @@ import type { Appointment, AppointmentRow, FittingResult, FittingsTab, MtmCheck,
 import type { TemplateOption } from './api' // F-SA-222
 import { partyOfAddress } from '../_shared/customer-switcher/model' // F-SA-224
 import { momentAt, wallAt } from '../../../lib/i18n/moment'
+import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * Sales › Made-to-measure (SCR-036, the rider profile, the worksheet tab; B-W2b-362), pure: who may do what, the list's
@@ -412,7 +413,7 @@ function measuredBody(draft: FormDraft, points: readonly FormPoint[], me: string
   return {
     measurements: measurementsOf(draft, points),
     ...(outside.length > 0 ? { confirmedOutside: outside } : {}),
-    baseSize: trimmed(draft.baseSize),
+    baseSize: trimmed(sizeKept(draft.baseSize)),
     fitNotes: trimmed(draft.fitNotes),
     internalNote: trimmed(draft.internalNote),
     takenAt: new Date(draft.takenAt).toISOString(),

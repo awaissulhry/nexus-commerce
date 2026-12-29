@@ -9,7 +9,7 @@ import { createQuote, duplicateQuote, findCustomers, getParty, listQuotes, nextN
 // F-SA-212: the Picture cell is the ONE picture part (its batch read; #1649's browserAddress kept there).
 import { pictureReader } from '../../../../lib/record-picture/api'
 import { useDuplicate } from '../duplicate/use-duplicate'
-import { abilitiesOf, grainsOf, NO_FILTERS, quotesMoved, romeToday, tileBarTerm, tileCount, tileFilters, type ListFilters, type QuoteTile, type TileCount } from '../model'
+import { abilitiesOf, grainsOf, NO_FILTERS, quotesMoved, companyToday, tileBarTerm, tileCount, tileFilters, type ListFilters, type QuoteTile, type TileCount } from '../model'
 // F-CQ-102: the group and the order of the list (the band's doors, Most urgent first), and the urgent read's 2,000 refusal.
 import { isQuoteGroupTerm, isQuoteListSort, serverSortOf, URGENT_TOO_MANY, type QuoteGroupTerm, type QuoteListSort } from '../model'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
@@ -277,7 +277,7 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
   const loadTiles = useCallback(async () => {
     if (noTiles) return // F-CQ-102: a host that draws no tiles reads none
     const id = ++tilesId.current // N33: the numbers of the newest filter only
-    const today = romeToday()
+    const today = companyToday()
     const entries = await Promise.all(
       (Object.keys(TILE_READS) as QuoteTile[]).map(async (tile): Promise<[QuoteTile, TileCount]> => {
         try {
@@ -496,7 +496,7 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
     rows,
     tiles,
     asOf,
-    today: romeToday(),
+    today: companyToday(),
     updates,
     newQuote: newQuote ? { ...newQuote, newFrom: newFrom.model, newFromHeld: newFrom.held } : null,
     notice,

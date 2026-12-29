@@ -29,6 +29,7 @@ import { ApiError } from '../../../core/errors'
 import { findRevision, lockStyleRow, revisionViewOf, STYLE_COLUMNS, type BomStyleRow, type LockedStyle, type RevisionRow } from '../bom/store'
 import { requireEditRule } from '../lifecycle/edit-rule'
 import { contextOf, mayWrite } from '../materials/store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The points of measure and the measurement spec's rows (factory-db `PointOfMeasure`, `MeasurementSpec`,
@@ -284,7 +285,7 @@ export function specViewOf(loaded: LoadedSpec): MeasurementSpecView {
     spec === null
       ? 'No measurement spec yet: start one, then add points of measure from the library.'
       : [
-          `${order.length} point(s) × ${range.length} size(s), base size ${spec.baseSize}`,
+          `${order.length} point(s) × ${range.length} size(s), base size ${sizeShown(spec.baseSize)}`,
           missing.length > 0 ? `${missing.reduce((sum, gap) => sum + gap.sizes.length, 0)} value(s) missing` : 'nothing missing',
           outside > 0 ? `${outside} value(s) of sizes no longer in the range` : null,
           spec.status === 'APPROVED' ? 'approved' : spec.status === 'DRAFT' ? 'draft' : 'archived',

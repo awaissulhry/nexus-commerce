@@ -22,6 +22,7 @@ import { officeContextOf } from '../viewer'
 import type { ReportDefinition } from './report'
 import { subscribableReport, subscribableReports } from './registry'
 import { sitesReached } from './run'
+import { runClock } from './kit'
 
 /**
  * "E-mail me this" for any report of the library (B-W2b-435; follow-up DG1:01; design home.reports rec:Report › Schedule): ONE
@@ -269,7 +270,7 @@ export async function sendReportMail(system: CommandCaller, tenantId: string, ro
   const sites = siteFilter ? await sitesReached(person.caller, person.actor, report.permission) : []
   const site = siteId ? sites.find((entry) => entry.id === siteId) : null
   if (siteId && !site) return (await finish('not_allowed', { why: 'the person no longer reaches its site' })).result
-  const read = await report.read({ caller: person.caller, filters: applied.values, today, now, limit: REPORT_ROW_LIMIT, locale })
+  const read = await report.read({ caller: person.caller, filters: applied.values, ...(await runClock(person.caller, now, { companyId: row.companyId, siteId })), today, zone: timeZone, now, limit: REPORT_ROW_LIMIT, locale })
   const rows = read.rows.slice(0, REPORT_ROW_LIMIT)
   const sight = columnsFor(person.actor, report.columns)
   const companies = row.company ? [row.company] : await system.withClient((db) => companiesReached(db, person.actor))
@@ -278,6 +279,7 @@ export async function sendReportMail(system: CommandCaller, tenantId: string, ro
   const link = `${prefix}/home/reports/${encodeURIComponent(report.key)}${query.size > 0 ? `?${query.toString()}` : ''}`
   const periodFilter = report.filters.find((filter) => filter.kind === 'period')
   const period = periodFilter ? applied.values[periodFilter.key] : null
+  const settings = `${prefix}/home/reports/${encodeURIComponent(report.key)}?tab=schedule`
   const mail = reportMail(
     {
       title: reportTitleIn(report.key, report.title, locale),
@@ -290,11 +292,11 @@ export async function sendReportMail(system: CommandCaller, tenantId: string, ro
       records: [...new Set(rows.flatMap((entry) => (entry.record ? [entry.record.label] : [])))],
       leftOut: sight.leftOutColumns.length,
       link,
-      settings: `${prefix}/home/reports/${encodeURIComponent(report.key)}?tab=schedule`,
+      settings,
     },
     locale,
   )
-  const outcome = await mailPerson(system, runtime, { userId: row.userId, to: row.user.email, name: row.user.displayName, locale, templateKey: REPORT_MAIL_TEMPLATE_KEY, subject: mail.subject, lines: mail.lines }, now, clock)
+  const outcome = await mailPerson(system, runtime, { userId: row.userId, to: row.user.email, name: row.user.displayName, locale, templateKey: REPORT_MAIL_TEMPLATE_KEY, subject: mail.subject, lines: mail.lines, door: link, stop: settings }, now, clock)
   if (outcome.sent) return (await finish('sent', { rows: rows.length, outboundId: outcome.outboundId })).result
   return (await finish('failed', { why: outcome.why })).result
 }

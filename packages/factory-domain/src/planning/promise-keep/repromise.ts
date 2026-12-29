@@ -2,6 +2,7 @@ import { daysFrom } from '../../calendars/dates'
 import type { BusinessDate } from '../../core/time'
 import { LINE_CHANGE_STATUSES, promiseDayChecksAt, type SalesOrderStatus } from '../../sales/orders/orders' // owr-s4-f7b
 import { PROMISE_REASON_CODES, PROMISE_REASON_WORDS, reasonProblem, type PromiseReasonCode } from '../promise/rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The re-promise workflow (B-W2b-317; PLN-175; design planning.promise › repromise "Proposed date per size from the plan ·
@@ -65,20 +66,20 @@ export function repromiseProblems(input: { readonly sizes: readonly ProposalSize
     if (unknown) problems.push({ path: 'body/reasonCode', message: unknown })
   }
   input.sizes.forEach((entry, index) => {
-    if (entry.from === null) problems.push({ path: `body/sizes/${index}/size`, message: `${entry.size === null ? 'The unit' : `Size ${entry.size}`} has no promise yet: record its first promise instead.` })
-    else if (entry.from === entry.to) problems.push({ path: `body/sizes/${index}/date`, message: `${entry.size === null ? 'The unit' : `Size ${entry.size}`} is promised for ${entry.to} already.` })
+    if (entry.from === null) problems.push({ path: `body/sizes/${index}/size`, message: `${entry.size === null ? 'The unit' : `Size ${sizeShown(entry.size)}`} has no promise yet: record its first promise instead.` })
+    else if (entry.from === entry.to) problems.push({ path: `body/sizes/${index}/date`, message: `${entry.size === null ? 'The unit' : `Size ${sizeShown(entry.size)}`} is promised for ${entry.to} already.` })
   })
   return problems
 }
 
 /**
  * owr-s4-f7b (the lead's pick A): whether an accepted re-promise moves the line's date (W1) to its latest open size — a new day, not in
- * the past by the promise command's OWN rule (promiseDayChecksAt: the order's business day on the command's clock, never the site's
+ * the past by the promise command's OWN rule (promiseDayChecksAt: the day at the order's company on the command's clock, never the site's
  * day), and a line whose order still takes line changes. A past day keeps the line's date (the rows are written all the same).
  */
-export function lineDateFollows(input: { readonly lineDate: BusinessDate | null; readonly typed: BusinessDate | null; readonly status: SalesOrderStatus; readonly now: Date }): boolean {
+export function lineDateFollows(input: { readonly lineDate: BusinessDate | null; readonly typed: BusinessDate | null; readonly status: SalesOrderStatus; readonly now: Date; /** The clock of the order's company. */ readonly zone: string }): boolean {
   const { lineDate } = input
-  return lineDate !== null && lineDate !== input.typed && promiseDayChecksAt(input.now, lineDate).length === 0 && LINE_CHANGE_STATUSES.includes(input.status)
+  return lineDate !== null && lineDate !== input.typed && promiseDayChecksAt(input.now, lineDate, input.zone).length === 0 && LINE_CHANGE_STATUSES.includes(input.status)
 }
 
 /** The reasons offered (the Listbox), in both languages. */
@@ -144,7 +145,7 @@ export function customerMessageOf(input: MessageInput): { subject: string; body:
   const ref = referenceWordsOf(input, language)
   const what = productWordsOf(input, language)
   const lines = input.sizes.map((entry) => {
-    const label = entry.size === null ? (it ? 'capo' : 'garment') : it ? `taglia ${entry.size}` : `size ${entry.size}`
+    const label = entry.size === null ? (it ? 'capo' : 'garment') : it ? `taglia ${sizeShown(entry.size)}` : `size ${sizeShown(entry.size)}`
     return `- ${label}: ${entry.from ? `${longDay(entry.from, language)} → ` : ''}${longDay(entry.to, language)}`
   })
   return it
@@ -164,4 +165,4 @@ export const forCustomer = (text: string, officeNumber: string, order: OwnOrder)
 
 /** "52: 4 Dec → 11 Dec; 54: 4 Dec → 18 Dec" (office words, English). */
 export const proposalWords = (sizes: readonly ProposalSize[], dayWords: (date: BusinessDate) => string): string =>
-  sizes.map((entry) => `${entry.size === null ? 'every size' : entry.size}: ${entry.from ? `${dayWords(entry.from)} → ` : ''}${dayWords(entry.to)}`).join('; ')
+  sizes.map((entry) => `${entry.size === null ? 'every size' : sizeShown(entry.size)}: ${entry.from ? `${dayWords(entry.from)} → ` : ''}${dayWords(entry.to)}`).join('; ')

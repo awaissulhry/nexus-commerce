@@ -1,3 +1,4 @@
+import { formatDate } from '../../documents/format'
 import type { MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import type { LadderStep } from '../ladder'
@@ -42,7 +43,7 @@ const money = (amount: MinorUnits, currency: string, language: 'it' | 'en'): str
   const grouped = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, language === 'it' ? '.' : ',')
   return `${amount < 0 ? '-' : ''}${grouped}${language === 'it' ? ',' : '.'}${cents} ${currency}`
 }
-const dayWords = (day: BusinessDate, language: 'it' | 'en'): string => (language === 'it' ? `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}` : day)
+const dayWords = (day: BusinessDate, language: 'it' | 'en'): string => formatDate(day, language)
 
 /** The customer's notice in its language (it, else en). */
 export function paymentNoticeMail(input: PaymentNoticeInput): { readonly subject: string; readonly body: string } {
@@ -51,7 +52,7 @@ export function paymentNoticeMail(input: PaymentNoticeInput): { readonly subject
   const lines = input.placed.map((line) => `- ${line.number}: ${money(line.amount, input.currency, language)}`)
   if (language === 'it') {
     return {
-      subject: `Pagamento ricevuto - ${input.companyName}`,
+      subject: 'Abbiamo ricevuto il vostro pagamento',
       body: [
         `Gentile ${input.customerName},`,
         '',
@@ -65,7 +66,7 @@ export function paymentNoticeMail(input: PaymentNoticeInput): { readonly subject
     }
   }
   return {
-    subject: `Payment received - ${input.companyName}`,
+    subject: 'We received your payment',
     body: [
       `Dear ${input.customerName},`,
       '',
@@ -84,7 +85,7 @@ export const NOTICE_HELD = {
   SWITCHED_OFF: "The company's payment received notice to customers is switched off (the Owner's switch).",
   NOT_A_TRANSFER: 'Only a bank transfer (typed, matched from the bank or a Ri.Ba. paid) is told this way: the card provider tells its own.',
   VOIDED: 'The payment was voided before the notice went.',
-  NO_CONTACT: 'No active contact of the customer receives invoices with an e-mail address.',
+  NO_CONTACT: 'Nobody of the customer who sees prices gets invoices by e-mail.',
 } as const
 export type NoticeHeld = keyof typeof NOTICE_HELD
 

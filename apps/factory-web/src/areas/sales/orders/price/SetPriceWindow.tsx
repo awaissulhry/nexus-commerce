@@ -17,7 +17,8 @@ import { agreePrice, readPrice, setPrice, takeAgreedBack, takePriceBack, type Pr
 import { askStartsOn, bodyOf, fieldOf, fieldProblem, goesFree, heldOf, keepable, lineTotal, mayAgree, priceStays, problemOf, REASON_MIN, someFixed, sumOf, type Problem, type TypedPrices } from './model'
 import { usePriceWords } from './words'
 import './set-price.css'
-import { serverYear } from '../../../../lib/i18n/clock'
+import { pageYear } from '../../../../lib/i18n/clock'
+import { sized } from '../../../../lib/size'
 
 /**
  * "Set the price" of one order, for who sees prices: every line with its field, the sum, and two ticks — the customer must say yes (asked on its
@@ -54,7 +55,7 @@ export function SetPriceWindow({ of, onClose, onDone }: { readonly of: PriceOf; 
   const held = heldOf(view, typed, asks, busy, why)
   const kept = view ? keepable(view, typed) : []
   const mayKeep = session.permissions.includes('pricelists.manage') && view?.currency === 'EUR' && kept.length > 0
-  const year = serverYear()
+  const year = pageYear()
   const number = view?.number ?? p('noNumber')
   const money = (value: number | null) => (value === null || !view ? '—' : formatMoney(value, view.currency, locale))
 
@@ -163,7 +164,7 @@ export function SetPriceWindow({ of, onClose, onDone }: { readonly of: PriceOf; 
                   cells: [
                     <span key="what">
                       <b>{line.what}</b>
-                      <span className="nds-summary-sub">{[line.material, line.agreed ? p('agreed') : line.from === 'LIST' ? p('fromList') : null, line.listed ? p('listed', { price: money(Number(line.listed)) }) : null, line.bySize && typed[line.lineId] === undefined ? p('bySize', { sizes: line.bySize.map((size) => `${size.size} ${money(Number(size.price))}`).join(', ') }) : null].filter(Boolean).join(' · ')}</span>
+                      <span className="nds-summary-sub">{[line.material, line.agreed ? p('agreed') : line.from === 'LIST' ? p('fromList') : null, line.listed ? p('listed', { price: money(Number(line.listed)) }) : null, line.bySize && typed[line.lineId] === undefined ? p('bySize', { sizes: line.bySize.map((size) => `${sized(size.size)} ${money(Number(size.price))}`).join(', ') }) : null].filter(Boolean).join(' · ')}</span>
                     </span>,
                     String(line.pieces),
                     <span key="each" className="fw-sp-each">

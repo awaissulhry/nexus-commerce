@@ -6,7 +6,7 @@ import { LOCALES } from '../../../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../../lib/record-thread/parts/testing'
 import { order } from '../../_demo/fixtures'
-import { abilitiesOf, dayInstant, romeToday } from '../../model'
+import { abilitiesOf, dayInstant, companyToday } from '../../model'
 import { base } from '../fixtures'
 import type { OrderRecordModel } from '../record-model'
 import { DatesCard } from '../view/overview/DatesCard'
@@ -471,7 +471,7 @@ describe('F-OO-145: gate rows and More ▾ — Planning’s own dialogs from a o
       return null
     }
     render(createElement(Harness, { permissions: ['orders.view', 'planning.view'] }), 'en')
-    expect(got!.model?.world).toEqual({ status: 'ready', value: gateWorldOf(value, DATES, romeToday()) })
+    expect(got!.model?.world).toEqual({ status: 'ready', value: gateWorldOf(value, DATES, companyToday()) })
     expect(got!.model).toMatchObject({ prefix: '/w/DEMO', me: 'me', can: { view: true, manage: false, override: false }, dialog: null, live: 'live' })
     for (const act of ['onEdit', 'onDraft', 'onSaveGate', 'onPass', 'onPassDay', 'onPassConfirm', 'onStartBefore', 'onReason', 'onStartConfirm', 'onCloseDialog'] as const) expect(typeof got!.actions[act], act).toBe('function')
     // No page (a design case): no model.

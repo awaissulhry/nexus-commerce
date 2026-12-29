@@ -158,7 +158,8 @@ jobs:
     needs: setup
     if: inputs.parts == 'all' || inputs.parts == 'fast'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # check-web-asks alone reads the whole web for five minutes.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:

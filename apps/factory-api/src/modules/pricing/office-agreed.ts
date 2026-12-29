@@ -1,8 +1,7 @@
-import type { Prisma } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, NO_ROWS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { isMarkedJson, markMoney } from '@nexus/factory-domain/money/marked'
 import {
   AGREED_CURRENCY,
@@ -36,6 +35,7 @@ import { asksOf, choiceOf, filterWhere } from '../../platform/list-filters/where
 import { contextOf } from '../parties/store'
 import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
 import { defaultStepId, ensureSteps, isChoiceOf, readSheet, readSheets, refKey, sellingCompaniesOf, sellingCompanyOf, sheetPartiesOf, sheetYearsOf, stepsOf, type SheetParty, type StepRow } from './sheet'
+import { ownDay } from '../../core/today'
 
 /**
  * owr-s4-2 step 2.1 — FINANCE › AGREED PRICES, the office's read and commands (§ Shape; design § 5e "Owner: types every price, changes
@@ -76,7 +76,8 @@ function officeOf(caller: CommandCaller): OfficeContext {
   return context
 }
 
-export const todayYear = (): number => yearOf(businessDate(serverClock.now()))
+/** The year that holds today: at this company, else the one all of them share. */
+export const todayYear = async (db: FactoryClient | CommandTx, companyId: string | null | undefined): Promise<number> => yearOf(await ownDay(db, companyId, serverClock.now()))
 
 /** gh-s4 (glitch hunt AP-8): the customers one office read holds (the first by legal name); `truncated` says there are more. */
 export const AGREED_CUSTOMERS_PAGE = 500
@@ -121,7 +122,7 @@ export async function readOfficeAgreed(caller: CommandCaller, query: OfficeAgree
   const context = officeOf(caller)
   const actor = actorOf(context)
   if (query.year !== undefined && !isAgreedYear(query.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'querystring/year', message: 'A year from 2000 to 2999.' }])
-  const today = todayYear()
+  const today = await caller.withClient((client) => todayYear(client, context.companyId))
   const asks = asksOf(actor, AGREED_PRICE_FILTERS, query.f) // N33
   const picked = choiceOf(asks, 'year')?.map(Number).filter(isAgreedYear)
   const products = choiceOf(asks, 'product')
@@ -386,7 +387,7 @@ async function stepOwner(caller: CommandCaller, stepId: string, sheet: { readonl
   const context = officeOf(caller)
   const actor = actorOf(context)
   const { customers } = await reachedCustomers(caller, actor, {}) // gh-s4 (AP-8): the first 500 by legal name, as the read shows them
-  const today = todayYear()
+  const today = await caller.withClient((client) => todayYear(client, context.companyId))
   const years = await caller.withClient((client) => sheetYearsOf(client, customers.map((party) => party.id), undefined, today))
   for (const party of customers) {
     const year = years.yearOf.get(party.id) ?? today
@@ -486,7 +487,7 @@ export async function changeAgreedByPercent(caller: CommandCaller, body: Percent
 export async function acceptAgreedAsks(caller: CommandCaller, body: AcceptAsksBody, idempotencyKey?: string): Promise<{ agreed: number; sheet: AgreedSheetView }> {
   // The year of the asks: they name it; a list of asks of several years is answered year by year (the sheet: the first one's).
   const asks = await caller.withClient((client) => client.agreedPriceAsk.findMany({ where: { id: { in: [...new Set(body.askIds)] }, partyId: body.partyId }, select: { year: true } }))
-  const year = asks[0]?.year ?? todayYear()
+  const year = asks[0]?.year ?? (await caller.withClient((client) => todayYear(client, officeOf(caller).companyId)))
   const { result, sheet } = await onSheet({ caller, name: 'pricing.acceptAsks', partyId: body.partyId, year, input: body, idempotencyKey }, async (tools, scope) => {
     const open = await tools.tx.agreedPriceAsk.findMany({
       where: { id: { in: [...new Set(body.askIds)] }, partyId: scope.party.id, year: scope.year, state: 'OPEN', styleId: { not: null }, materialValueId: { not: null }, stepId: { not: null }, wish: { not: null } },
@@ -528,7 +529,7 @@ export async function takeBackAgreedCell(caller: CommandCaller, body: TakeBackCe
 export async function undoAcceptedAsks(caller: CommandCaller, body: AcceptAsksBody, idempotencyKey?: string): Promise<{ undone: number; sheet: AgreedSheetView }> {
   const ids = [...new Set(body.askIds)]
   const known = await caller.withClient((client) => client.agreedPriceAsk.findMany({ where: { id: { in: ids }, partyId: body.partyId }, select: { year: true } }))
-  const { result, sheet } = await onSheet({ caller, name: 'pricing.undoAsks', partyId: body.partyId, year: known[0]?.year ?? todayYear(), input: body, idempotencyKey }, async (tools, scope) => {
+  const { result, sheet } = await onSheet({ caller, name: 'pricing.undoAsks', partyId: body.partyId, year: known[0]?.year ?? (await caller.withClient((client) => todayYear(client, officeOf(caller).companyId))), input: body, idempotencyKey }, async (tools, scope) => {
     const asks = await tools.tx.agreedPriceAsk.findMany({ where: { id: { in: ids }, partyId: scope.party.id, year: scope.year, state: 'DONE' }, select: { id: true, version: true, answeredAt: true }, orderBy: { id: 'asc' } })
     if (asks.some((ask) => !yesMayBeUndone(ask.answeredAt, tools.now))) throw new ConflictError(AGREED_WORDS.tooLate.en)
     const put = new Set<string>()

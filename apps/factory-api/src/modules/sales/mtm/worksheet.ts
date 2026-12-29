@@ -18,6 +18,7 @@ import { processFiles, type FilesRuntime } from '../../../platform/files/service
 import { renderEightD } from '../../quality/capa/report-pdf'
 import { assertMayProfile, measurementsOf, namesOf, officeOf, PROFILE_RECORD, profileNotFound, profileOf, templateOfGarment, unitsOf, type ProfileRow, type Reader } from './store'
 import { oncePerRevision } from './fingerprint'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The made-to-measure worksheet and order form (B-W2b-358; SAL-303; design sales.mtm row verb "Print worksheet", new tab
@@ -59,7 +60,7 @@ const VERSION_COLUMNS = { id: true, recordId: true, version: true, companyId: tr
 const refusal = (issues: readonly { path: string; message: string }[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : "The company's letterhead is not complete: the worksheet cannot be printed.", [...issues])
 
 /** The worksheet's facts for a revision (read with the caller's client). */
-async function worksheetInputOf(db: Reader, row: ProfileRow, company: Awaited<ReturnType<typeof companyLegalOf>>, language: DocumentLanguage, version: number, now: Date): Promise<WorksheetInput> {
+async function worksheetInputOf(db: Reader, row: ProfileRow, company: Awaited<ReturnType<typeof companyLegalOf>>, /** Its clock: the paper's. */ zone: string, language: DocumentLanguage, version: number, now: Date): Promise<WorksheetInput> {
   const party = await db.party.findUnique({ where: { id: row.partyId }, select: { code: true, legalName: true } })
   const template = await templateOfGarment(db, row.garmentType)
   const names = await namesOf(db, [row.measuredByUserId, row.reviewedById])
@@ -79,19 +80,19 @@ async function worksheetInputOf(db: Reader, row: ProfileRow, company: Awaited<Re
   const garmentName = template ? ((((template.nameI18n ?? {}) as Record<string, unknown>)[language] as string | undefined) ?? template.name) : row.garmentType
   return {
     language,
-    date: businessDate(now),
+    date: businessDate(now, zone),
     version,
     company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
     customer: party ? `${party.legalName} (${party.code})` : '',
     rider: row.riderName,
     garment: { code: row.garmentType, name: garmentName },
     revision: row.revision,
-    takenOn: businessDate(row.takenAt),
+    takenOn: businessDate(row.takenAt, zone),
     takenBy: row.takenBy,
     measuredBy: row.measuredByUserId ? (names.get(row.measuredByUserId) ?? null) : null,
     measuredPlace: row.measuredPlace,
     baseSize: row.baseSize,
-    review: { status: row.reviewStatus as WorksheetInput['review']['status'], by: row.reviewedById ? (names.get(row.reviewedById) ?? null) : null, on: row.reviewedAt ? businessDate(row.reviewedAt) : null, note: row.reviewNote },
+    review: { status: row.reviewStatus as WorksheetInput['review']['status'], by: row.reviewedById ? (names.get(row.reviewedById) ?? null) : null, on: row.reviewedAt ? businessDate(row.reviewedAt, zone) : null, note: row.reviewNote },
     points: [...rows, ...extra],
     fitNotes: row.fitNotes,
     units,
@@ -142,7 +143,7 @@ async function prepare(files: FilesRuntime, caller: CommandCaller, row: ProfileR
   const { input, versions } = await caller.withClient(async (db) => {
     const language = await languageOf(db, row, asked)
     const rows = await versionsOf(db, row.id)
-    return { versions: rows, input: await worksheetInputOf(db, row, company, language, (rows[0]?.version ?? 0) + 1, now) }
+    return { versions: rows, input: await worksheetInputOf(db, row, company, await companyZone(db, companyId), language, (rows[0]?.version ?? 0) + 1, now) }
   })
   const fingerprint = worksheetFingerprint(input)
   const newest = versions[0]

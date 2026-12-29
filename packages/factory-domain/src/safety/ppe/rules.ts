@@ -1,6 +1,7 @@
 import type { Issue } from '../../core/errors'
 import { businessDate, type BusinessDate } from '../../core/time'
 import { addMonths } from '../calendar/rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * PPE for workers (B-W2b-134; QHS-259 PPE catalogue, QHS-260 PPE kit per role, QHS-261 issue PPE to a worker with receipt;
@@ -200,7 +201,7 @@ export function lineProblems(lines: readonly IssueLineDraft[], items: ReadonlyMa
       return
     }
     const size = line.size?.trim() || null
-    if (item.sizes.length === 0 ? size !== null : size === null || !item.sizes.includes(size)) problems.push({ path: `${at}/size`, message: `${PPE_REFUSALS.SIZE_UNKNOWN} (${item.sizes.length > 0 ? item.sizes.join(', ') : 'one size'})` })
+    if (item.sizes.length === 0 ? size !== null : size === null || !item.sizes.includes(size)) problems.push({ path: `${at}/size`, message: `${PPE_REFUSALS.SIZE_UNKNOWN} (${item.sizes.length > 0 ? sizeShown(item.sizes.join(', ')) : 'one size'})` })
     if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > PPE_LIMITS.quantity) problems.push({ path: `${at}/quantity`, message: `1 to ${PPE_LIMITS.quantity}.` })
     const key = `${line.ppeItemId}|${size ?? ''}`
     if (seen.has(key)) problems.push({ path: at, message: 'One line per item and size.' })

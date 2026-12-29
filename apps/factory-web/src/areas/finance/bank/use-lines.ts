@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { BankLineAside } from '@nexus/factory-domain/payments/bank/import'
 import type { ApiClient } from '../../../lib/api/client'
-import { findCustomers, openItems } from '../_shared/api'
-import { allocationsOf, knownName } from '../_shared/model'
+import { findCustomers, openItemsRead } from '../_shared/api'
+import { allocationsOf, knownName, leftToPlace, takesAhead } from '../_shared/model'
 import { planOf } from '../_shared/placement'
 import { acceptMany, acceptMatch, chooseMatch, getLine, getStatement, lineCounts, listLines, putAway, refreshSuggestions, reverseMatch, type Accepted, type LeftOut, type BankLine, type BankStatement, type LineCounts } from './api'
 import { usePaidInvoices } from './suppliers/use-paid-invoices'
@@ -186,6 +186,26 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     }
   }
 
+  /** "It is its deposit": the order the bank's words name takes the whole line, in one press. */
+  const acceptAhead = async () => {
+    const line = current.value
+    if (!line?.paidAhead || line.amount === undefined || busy) return
+    setBusy(true)
+    setMatch((state) => ({ ...state, busy: true, problems: null }))
+    try {
+      const answer = await chooseMatch(api, line.id, { partyId: line.paidAhead.partyId, forOrder: { orderId: line.paidAhead.orderId, amount: line.amount }, ...(match.lockAsked && match.lockReason.trim() ? { periodLockOverride: { reason: match.lockReason.trim() } } : {}) })
+      setMatch({ ...MATCH_IDLE, accepted: { lineId: line.id, paymentId: answer.paymentId, recorded: answer.recorded } })
+      saidAccepted([answer])
+      await afterWrite(line.id)
+    } catch (error) {
+      setMatch((state) => ({ ...state, busy: false, problems: writeProblem(error), lockAsked: state.lockAsked || softLocked(error) }))
+      // Somebody asked for a deposit meanwhile, or the goods left: the line is read again and says what is true now.
+      if (!softLocked(error)) void reload()
+    } finally {
+      setBusy(false)
+    }
+  }
+
   // ---- Money out: which invoices of a supplier it paid -----------------------------------------------------------------------
   const paidInvoices = usePaidInvoices(api, companyId, async (line, answer) => {
     setMatch({ ...MATCH_IDLE, accepted: { lineId: line.id, paymentId: answer.paymentId, recorded: answer.recorded } })
@@ -209,8 +229,8 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     async (partyId: string) => {
       if (!companyId) return
       try {
-        const items = await openItems(api, companyId, partyId)
-        setChoose((state) => (state && state.customer?.id === partyId ? { ...state, items, itemsProblem: null } : state))
+        const { items, orders } = await openItemsRead(api, companyId, partyId)
+        setChoose((state) => (state && state.customer?.id === partyId ? { ...state, items, orders, itemsProblem: null } : state))
       } catch (error) {
         setChoose((state) => (state && state.customer?.id === partyId ? { ...state, items: [], itemsProblem: readProblem(error) } : state))
       }
@@ -230,14 +250,17 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
   const submitChoose = async () => {
     if (!choose || !choose.customer || !choose.items || busy) return
     const allocations = allocationsOf(choose.items, planOf(choose.typed))
-    if (allocations.length === 0) return
+    const left = leftToPlace(choose.line.amount ?? 0, planOf(choose.typed))
+    const ahead = takesAhead(choose.orders ?? [], left).find((order) => order.id === choose.order)
+    if (allocations.length === 0 && !ahead) return
     setBusy(true)
     setChoose((state) => (state ? { ...state, busy: true, problems: null } : state))
     try {
       const answer = await chooseMatch(api, choose.line.id, {
         partyId: choose.customer.id,
-        items: allocations.map((entry) => ({ ...(entry.invoiceId ? { invoiceId: entry.invoiceId } : { depositRequestId: entry.depositRequestId }), amount: entry.amount })),
-        ...(choose.writeOff.on ? { writeOff: { reason: choose.writeOff.reason, ...(choose.writeOff.note.trim() ? { note: choose.writeOff.note.trim() } : {}) } } : {}),
+        ...(allocations.length > 0 ? { items: allocations.map((entry) => ({ ...(entry.invoiceId ? { invoiceId: entry.invoiceId } : { depositRequestId: entry.depositRequestId }), amount: entry.amount })) } : {}),
+        ...(ahead ? { forOrder: { orderId: ahead.id, amount: left } } : {}),
+        ...(choose.writeOff.on && !ahead ? { writeOff: { reason: choose.writeOff.reason, ...(choose.writeOff.note.trim() ? { note: choose.writeOff.note.trim() } : {}) } } : {}),
         ...(choose.lockAsked && choose.lockReason.trim() ? { periodLockOverride: { reason: choose.lockReason.trim() } } : {}),
       })
       const lineId = choose.line.id
@@ -345,6 +368,7 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     more,
     step,
     accept,
+    acceptAhead,
     refresh,
     setNotice,
     setMatch,

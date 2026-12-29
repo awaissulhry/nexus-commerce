@@ -2,7 +2,6 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { choiceProblems, type DraftChoice } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import {
@@ -24,7 +23,6 @@ import { lineShapeProblems, ORDERING_LIMITS, type LineKind, type SizeAsk, type W
 import { isUseOn, ownValueFields, OWN_COLUMN_WORDS, type OwnColumnKind, type ValueFields } from '@nexus/factory-domain/sales/own-columns/rules'
 import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_ADDED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_PEOPLE_CHANGED_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandTools } from '../../../core/command'
-import { appClock } from '../../../platform/portal/tasks/clock'
 import { requestLinePricesOf } from '../../pricing/portal'
 import { writeOwnValueInCommand } from '../own-columns/commands'
 import { COLUMN_SELECT, lockParty, readRecordUses } from '../own-columns/store'
@@ -33,7 +31,7 @@ import { choiceLeatherOf } from './choice-leather'
 import { checkCustomLine, choicesData, customLineData, madeToMeasureOf, writeChoices, type MadeToMeasure } from './people'
 import { editableRequest, onEdit, ownRequest, requestView, staleDraftError } from './requests'
 import { nextLineSeq, priceOrNull, readLines, readPeople, type LineRow, type PersonRow, type RequestRow } from './store'
-import { officeAddLineWriter, portalWriter, refuseOwnPrice, type DraftWriter } from './writer'
+import { officeAddLineWriter, portalWriter, refuseOwnPrice, type DraftWriter, draftDay } from './writer'
 
 /**
  * s2-grid (session 2 PR 1, the Owner's plan of 2026-12-17 N3/N4/N8, D1): MANY grid rows in ONE write.
@@ -175,7 +173,7 @@ async function writeFactsOf(writer: DraftWriter, row: RequestRow, body: RowsBody
   const people = new Map<string, PersonRow[]>()
   for (const person of await writer.scoped((client) => readPeople(client, [row.id]))) people.set(person.lineId, [...(people.get(person.lineId) ?? []), person])
   const styleIds = [...new Set([...lines.map((line) => line.styleId), ...body.rows.map((asked) => asked.styleId)].filter((id): id is string => typeof id === 'string'))]
-  const day = businessDate(appClock(writer.app).now())
+  const day = await draftDay(writer)
   const { catalogue, mtm } = await writer.inTenant(async (db) => ({ catalogue: await readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day, styleIds }), mtm: await madeToMeasureOf(db, row.companyId, row.partyId) }))
   const addressIds = [...new Set(body.rows.map((asked) => asked.shipToAddressId).filter((id): id is string => typeof id === 'string'))]
   // The customer's own addresses only (the office scope reads every customer's: by its party by name).
@@ -354,7 +352,7 @@ export async function saveRows(writer: DraftWriter, requestId: string, body: Row
     const all = after.flatMap(({ id, plan, cells, leather, handUnitPrice }) =>
       cells.kind === 'CATALOGUE' && cells.styleId !== null && cells.colourwayId !== null ? [{ id, styleId: cells.styleId, colourwayId: cells.colourwayId, materialValueId: keep(plan?.leather, leather), sizes: cells.sizes, handUnitPrice }] : [],
     )
-    const day = businessDate(appClock(writer.app).now())
+    const day = await draftDay(writer)
     const ofLines = writer.stampsPrices && changed.size > 0 ? await writer.inTenant((db) => requestLinePricesOf(db, row, day, facts.catalogue.chain.levels, all)) : new Map<string, string | null>()
     for (const plan of plans) {
       const { kind, styleId, colourwayId } = plan.cells

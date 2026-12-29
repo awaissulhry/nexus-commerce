@@ -3,7 +3,7 @@ import { FILES_UPLOAD, THREADS_POST } from '@nexus/factory-domain/auth/permissio
 import { ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { askLocaleOf, askTextProblem, chaseNoteText, checkTaskTitle, FILE_ASK_LIMITS, floorAskProblem, isFloorAddressee, uploadTaskTitle, type FileAskStatus, type FileAskTarget } from '@nexus/factory-domain/files/asks'
 import { seesPrices } from '@nexus/factory-domain/files/priced'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -26,6 +26,7 @@ import type { AnswerAskBody, AskAgainBody, ChangeAskBody, MakeAskBody, ReasonBod
 import { badField, refused, resolveWho, type AskOrder, type WorkOrderState } from './people'
 import { followAskTasks, moveAskTasks, writeAskTask } from './tasks'
 import { isLiveFile } from '../../../platform/files/live' // s3-files (N11)
+import { companyDay } from '../../../core/zones'
 
 /**
  * B-OF-031 (order files tab; 13-backend §2; Owner D2, D3) — "Ask for a file" on one sales order, office only:
@@ -197,8 +198,8 @@ export function reasonOf(text: string, path = 'reason'): string {
 }
 
 /** A due day: today (the company's day) or later. */
-function dueOf(day: BusinessDate): BusinessDate {
-  if (day < businessDate(serverClock.now())) throw badField('dueOn', 'A due day is today or later.')
+async function dueOf(caller: CommandCaller, companyId: string, day: BusinessDate): Promise<BusinessDate> {
+  if (day < (await caller.withClient((db) => companyDay(db, companyId, serverClock.now())))) throw badField('dueOn', 'A due day is today or later.')
   return day
 }
 
@@ -267,7 +268,7 @@ export async function makeAsk(caller: CommandCaller, orderId: string, body: Make
   assertMarks(actor, order, marks)
   if (CLOSED_ORDERS.has(order.status)) throw refused('ORDER_CLOSED')
   const words = wordsOf(body.words)
-  const dueOn = dueOf(body.dueOn)
+  const dueOn = await dueOf(caller, order.companyId, body.dueOn)
   const { result } = await command(caller, { name: 'files.fileAsk.make', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const fresh = await readOrder(tx, order.id)
@@ -329,8 +330,8 @@ export async function askForCommand(caller: CommandCaller, orderId: string, askI
 export async function changeAsk(caller: CommandCaller, orderId: string, askId: string, body: ChangeAskBody, idempotencyKey?: string): Promise<AskAnswer> {
   if (body.words === undefined && body.dueOn === undefined) throw badField('words', 'Send the new words or the new due day.')
   const words = body.words === undefined ? undefined : wordsOf(body.words)
-  const due = body.dueOn === undefined ? undefined : dueOf(body.dueOn)
-  const { ask } = await askForCommand(caller, orderId, askId)
+  const { ask, order } = await askForCommand(caller, orderId, askId)
+  const due = body.dueOn === undefined ? undefined : await dueOf(caller, order.companyId, body.dueOn)
   if (ask.status !== 'OPEN') throw refused('NOT_OPEN')
   const { result } = await command(caller, { name: 'files.fileAsk.change', idempotencyKey, input: { orderId, askId, ...body } }, async (tools) => {
     const { tx, now } = tools
@@ -450,7 +451,7 @@ export async function answerAsk(caller: CommandCaller, orderId: string, askId: s
 export async function writeCheckTask(tools: Pick<CommandTools, 'tx' | 'now' | 'audit' | 'emit'>, row: AskRow, by: string | null): Promise<string> {
   const order = await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: row.salesOrderId }, select: { id: true, number: true, companyId: true, partyId: true } })
   const asker = await tools.tx.user.findUnique({ where: { id: row.askedById }, select: { locale: true } })
-  return writeAskTask(tools, { order: askOrderOf(order), title: checkTaskTitle(row.words, row.priced, askLocaleOf(asker?.locale)), description: row.priced ? null : row.words, assigneeId: row.askedById, by, dueOn: businessDate(tools.now), askId: row.id })
+  return writeAskTask(tools, { order: askOrderOf(order), title: checkTaskTitle(row.words, row.priced, askLocaleOf(asker?.locale)), description: row.priced ? null : row.words, assigneeId: row.askedById, by, dueOn: await companyDay(tools.tx, order.companyId, tools.now), askId: row.id })
 }
 
 // ---- S2.2: accept, ask again ----------------------------------------------------------------------------------------------------

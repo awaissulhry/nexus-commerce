@@ -22,6 +22,7 @@ import { command, StaleVersionError, type CommandCaller, type CommandTx } from '
 import type { OfficeContext } from '../../../core/context'
 import { databaseRefusal, may, officeRound, readRoundRow, type Reader, type RoundData } from '../samples/store'
 import { namesOf, refuse, stale } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The fit of a sample round (B-W2b-252; PRD-070 "sample measurement entry", PRD-152 fit comments with photos; design
@@ -216,7 +217,7 @@ export async function saveFit(caller: CommandCaller, roundId: string, body: FitS
   body.cells.forEach((cell, index) => {
     if (cell.measured !== null) problems.push(...measuredProblems(cell.measured, `body/cells/${index}/measured`))
     const key = `${cell.pointOfMeasureId}/${cell.size}`
-    if (seenCells.has(key)) problems.push({ path: `body/cells/${index}`, message: `Size ${cell.size} of this point is named twice.` })
+    if (seenCells.has(key)) problems.push({ path: `body/cells/${index}`, message: `Size ${sizeShown(cell.size)} of this point is named twice.` })
     seenCells.add(key)
   })
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These cells cannot be saved.', problems)
@@ -242,7 +243,7 @@ export async function saveFit(caller: CommandCaller, roundId: string, body: FitS
       if (!point || !value) refuse(await offSpecRefusal(tx, cell.pointOfMeasureId, point, cell.size, revision))
       if (!point) continue
       const existing = await tx.sampleMeasurement.findFirst({ where: { roundId, size: cell.size, OR: [{ pointOfMeasureId: point.id }, { pomCode: point.code }] }, select: MEASUREMENT })
-      if (existing && cell.version === undefined) throw stale(`${point.code} ${cell.size}`, existing.version)
+      if (existing && cell.version === undefined) throw stale(`${point.code} ${sizeShown(cell.size)}`, existing.version)
       if (existing && cell.version !== existing.version) throw new StaleVersionError('SampleMeasurement', existing.id, existing.version, cell.version!)
       if (!existing && cell.version !== undefined) throw new NotFoundError(`${point.code} ${cell.size} was cleared meanwhile: read the grid again.`)
       const measured = cell.measured === null ? null : plain(cell.measured.trim())

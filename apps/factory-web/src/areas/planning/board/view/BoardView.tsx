@@ -42,6 +42,7 @@ import { ChangesSection, DepthProblems, WhatIfSection } from '../depth/view/Dept
 import { DepthDialogs } from '../depth/view/DepthDialogs'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
 import '../depth/depth.css'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
 
 /**
  * SCR-122 — the planning board (design planning.board: Board controls, Load per lane, Schedule, Not on the board,
@@ -164,7 +165,7 @@ function BoardBody({ model, actions }: { model: BoardViewModel; actions?: BoardA
     const card = target.cardId ? root.querySelector<HTMLElement>(`[data-pb-card="${escape(target.cardId)}"]`) : null
     const first = !card && target.laneId ? cards.find((entry) => entry.laneId === target.laneId) : undefined
     const element = card ?? (first ? root.querySelector<HTMLElement>(`[data-pb-card="${escape(first.id)}"]`) : null) ?? root.querySelector<HTMLElement>('.fw-pb-board')
-    element?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' })
+    element?.scrollIntoView({ block: 'center', inline: 'center', behavior: scrollWay() })
     element?.focus({ preventScroll: true })
   }, [model.focus, cards])
 

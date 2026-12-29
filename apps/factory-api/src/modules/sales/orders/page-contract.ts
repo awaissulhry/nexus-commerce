@@ -31,6 +31,8 @@ export const requestFile = output({
   locked: z.boolean(),
   from: sideFace.optional(),
   canChange: output({ rename: z.boolean(), replace: z.boolean(), remove: z.boolean() }).optional(),
+  /** After its confirm: the virus check still looks at it (else a file that is not there did not arrive whole, or is not safe). */
+  held: z.boolean().optional(),
 })
 
 /**

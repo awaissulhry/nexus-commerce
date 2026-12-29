@@ -1,5 +1,6 @@
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import type { ShadeRule } from '../../inventory/reservations/shade'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Can this order be cut from one shade? (B-W2b-132; PLN-108; design planning.leather "Leather need per order", pop-up "Can
@@ -140,8 +141,8 @@ export function shadeFeasibility(input: FeasibilityInput): FeasibilityAnswer {
 /** "46–50" for consecutive sizes of the scale, else "46, 50, 54". */
 export function sizesText(sizes: readonly string[], scale: readonly string[]): string {
   if (sizes.length === 0) return ''
-  if (sizes.length === 1) return sizes[0]!
+  if (sizes.length === 1) return sizeShown(sizes[0]!)
   const at = sizes.map((size) => scale.indexOf(size))
   const consecutive = at.every((place, index) => place >= 0 && (index === 0 || place === at[index - 1]! + 1))
-  return consecutive ? `${sizes[0]}–${sizes[sizes.length - 1]}` : sizes.join(', ')
+  return sizeShown(consecutive ? `${sizes[0]}–${sizes[sizes.length - 1]}` : sizes.join(', '))
 }

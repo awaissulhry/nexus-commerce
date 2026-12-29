@@ -71,6 +71,7 @@ import type { OwnColumn } from '../../../../lib/order-lines/schema'
 // ---- end owb-of5
 import { backToAgreed, setOurPrice } from '../../../finance/prices-by-customer/api'
 import { useRequestDesign } from './use-request-design' // owr-s1-r5-3: the design of a Draft / Sent order (state, send, Decide for <customer>…)
+import { isThrownAway } from './thrown-away'
 import { CustomerOverrideProvider } from '../../../_shared/customer-override/CustomerOverride' // owr-s1-r5-3: the confirmed order's ONE part
 import { DesignLook } from '../../../_shared/design-look/DesignLook' // one way for a design to the customer: the look, then the send
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow' // owr-s1-r5-3: a design already waits (REPLACES_WAITING)
@@ -812,7 +813,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
   const dirty = headerDirty(headerDraftOf(recordRef.current?.request ?? null), header) || piecesWin?.typed === true || person?.typed === true || uploads.some((row) => row.state === 'uploading')
   const recheck = useCallback(() => {
     const current = recordRef.current
-    if (!current || current.request.status !== 'DRAFT') return
+    if (!current || current.request.status !== 'DRAFT' || isThrownAway(current.request.id)) return
     port
       .read(current.request.id)
       .then((next) => {

@@ -1,4 +1,4 @@
-import { escapeHtml } from '../../email/footer'
+import { mailLink, mailSmall, mailText } from '../../email/page'
 import type { ExportLocale } from '../exports'
 
 /**
@@ -85,21 +85,15 @@ const rowsWords = (rows: number, locale: ExportLocale): string => {
 export function exportMailText(input: MailInput): { readonly subject: string; readonly text: string; readonly html: string } {
   const it = input.locale === 'it'
   const what = input.viewName ? `${input.title} · ${input.viewName}` : input.title
-  const subject = it ? `La tua esportazione è pronta: ${what}` : `Your export is ready: ${what}`
+  const subject = it ? `Il file è pronto: ${what}` : `Your file is ready: ${what}`
   const greeting = it ? `Ciao ${input.name},` : `Hello ${input.name},`
   const ready = it
     ? `il file di "${what}" (${FORMAT_WORDS.it[input.format]}, ${rowsWords(input.rows, 'it')}) è pronto.`
     : `the file of "${what}" (${FORMAT_WORDS.en[input.format]}, ${rowsWords(input.rows, 'en')}) is ready.`
-  const open = it ? 'Aprilo nella fabbrica (dopo l’accesso):' : 'Open it in the factory (after you sign in):'
+  const open = it ? 'Apri il file' : 'Open the file'
   const kept = it ? `Il file resta disponibile fino al ${dayWords(input.deletedOn, 'it')}, poi viene cancellato.` : `The file stays there until ${dayWords(input.deletedOn, 'en')}, then it is deleted.`
   const why = it ? 'Ricevi questa e-mail perché hai chiesto questa esportazione.' : 'You receive this e-mail because you asked for this export.'
-  const text = [greeting, ready, '', open, input.link, '', kept, why].join('\n')
-  const html = [
-    `<p>${escapeHtml(greeting)}</p>`,
-    `<p>${escapeHtml(ready)}</p>`,
-    `<p>${escapeHtml(open)}<br><a href="${escapeHtml(input.link)}">${escapeHtml(input.link)}</a></p>`,
-    `<p>${escapeHtml(kept)}</p>`,
-    `<p style="color:#666666">${escapeHtml(why)}</p>`,
-  ].join('')
+  const text = [greeting, ready, '', `${open}: ${input.link}`, '', kept, why].join('\n')
+  const html = mailText(greeting) + mailText(ready) + mailLink(input.link, open) + mailText(kept) + mailSmall(why)
   return { subject, text, html }
 }

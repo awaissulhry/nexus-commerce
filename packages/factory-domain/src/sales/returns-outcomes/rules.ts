@@ -2,6 +2,7 @@ import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { CAUSE_FIRST_WORDS, isFinal, type GoodsOutcome, type ReturnDisposition, type ReturnStatus } from '../returns/rules'
 import { dayWords } from '../change-requests/rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Remakes, exchanges and closing a return (B-W2b-346; SAL-298 a remake asked with photos, SAL-350 split lines on a partial
@@ -93,7 +94,7 @@ export const exchangeSizesOf = (facts: Pick<ExchangeFacts, 'size' | 'sizes'>): s
 /** Why a size exchange does not fit the line (null: it may be one), in words. */
 export function exchangeHeld(facts: ExchangeFacts): string | null {
   if (!facts.sizes || !facts.size) return `Line ${facts.seq} names no style and size: replace it instead.`
-  if (exchangeSizesOf(facts).length === 0) return `The style has no other size than ${facts.size}: replace or credit it instead.`
+  if (exchangeSizesOf(facts).length === 0) return `The style has no other size than ${sizeShown(facts.size)}: replace or credit it instead.`
   return null
 }
 
@@ -102,10 +103,10 @@ export function exchangeSizeProblems(facts: ExchangeFacts, exchangeSize: string 
   const held = exchangeHeld(facts)
   if (held) return [{ path, message: held }]
   const size = (exchangeSize ?? '').trim()
-  if (size === '') return [{ path, message: `Name the size the customer gets instead of ${facts.size}.` }]
+  if (size === '') return [{ path, message: `Name the size the customer gets instead of ${sizeShown(facts.size)}.` }]
   if (size.length > EXCHANGE_SIZE_MAX) return [{ path, message: `At most ${EXCHANGE_SIZE_MAX} characters.` }]
-  if (size === facts.size) return [{ path, message: `Another size than the one that came back (${facts.size}).` }]
-  if (!facts.sizes!.includes(size)) return [{ path, message: `Size ${size} is not one of the style's sizes (${facts.sizes!.join(', ')}).` }]
+  if (size === facts.size) return [{ path, message: `Another size than the one that came back (${sizeShown(facts.size)}).` }]
+  if (!facts.sizes!.includes(size)) return [{ path, message: `Size ${sizeShown(size)} is not one of the style's sizes (${sizeShown(facts.sizes!.join(', '))}).` }]
   return []
 }
 

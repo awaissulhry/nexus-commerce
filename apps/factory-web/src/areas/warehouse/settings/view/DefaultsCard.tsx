@@ -122,6 +122,9 @@ export function DefaultsCard({ model, actions, shortcut }: { model: WarehouseSet
   )
 }
 
+/** As many letters of a place (its code and its name) fit into the field of a cell. */
+const SHORT_PLACE = 22
+
 /** The table: the kinds as rows (the fallback first), the purposes as columns, a place per cell. */
 function DefaultsTable({ model, actions, site, defaults, editable }: { model: WarehouseSettingsModel; actions?: WarehouseSettingsActions; site: SitePlaces; defaults: readonly DefaultRow[]; editable: boolean }) {
   const t = useT(NS)
@@ -158,6 +161,8 @@ function DefaultsTable({ model, actions, site, defaults, editable }: { model: Wa
         ) : (
           <span className="fw-whs-value">{place ? placeWords(place) : '—'}</span>
         )}
+        {/* The field shows the beginning of a long name: the whole one stands under it. */}
+        {editable && options.length > 0 && place && placeWords(place).length > SHORT_PLACE && <span className="fw-whs-sub">{place.name}</span>}
         {place && place.status !== 'ACTIVE' && <span className="fw-whs-warn small">{t('defaults.archivedPlace')}</span>}
         {!value && <span className="fw-whs-sub">{empty()}</span>}
         {editable && options.length === 0 && <span className="fw-whs-sub">{t('defaults.noneServes', { kinds: kindsServing(purpose).map((entry) => t(`locationKind.${entry}`)).join(', ') })}</span>}

@@ -1,7 +1,7 @@
 import { productNamesIn, type ReaderLocale, wordsSaidFor } from '../../../platform/portal/product-name'
 import { DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { customerNumberOf, customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // follow-up (th9-web-b)
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { COMPLAINT_NUMBER_KIND, COMPLAINT_RECORD } from '@nexus/factory-domain/quality/complaints/rules'
@@ -15,6 +15,7 @@ import { lockSold, returnableRows, soldKeyOf, type ReturnableRow } from '../retu
 import { freeLineData, freeRowsSiteOf, inBodyOrder, planLines, rowAudit, type PlannedLine } from '../returns/rma'
 import { rowRemakeInCommand } from '../returns/row-remake'
 import { RETURN_RECORD, type Place, type Reader } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Making a case from outside (B-W2b-192; SAL-334 "Return request from the portal", SAL-424; design portal.customer.returns
@@ -59,7 +60,7 @@ const tenantOf = (tools: Pick<CommandTools, 'context'>): string => {
 
 /** The day the factory answers by: the company's calendar, ANSWER_WORKING_DAYS after today. */
 export async function answerByFor(db: Reader, companyId: string, now: Date): Promise<BusinessDate | null> {
-  return (await addWorkingDaysFor(db, { scope: 'COMPANY', id: companyId }, businessDate(now), ANSWER_WORKING_DAYS)).date
+  return (await addWorkingDaysFor(db, { scope: 'COMPANY', id: companyId }, await companyDay(db, companyId, now), ANSWER_WORKING_DAYS)).date
 }
 
 /** What of the party may come back, kept to a claim link's shipment or order (a shipment: its order lines and sizes). */

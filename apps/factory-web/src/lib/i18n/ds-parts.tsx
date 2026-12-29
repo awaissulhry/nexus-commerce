@@ -5,6 +5,7 @@ import type { LucideIcon } from 'lucide-react'
 import { useBackClosesWindow } from '../window-shell/back-closes'
 import { WindowHelpContext } from '../window-shell/window-help'
 import { windowIconOf } from '../window-shell/window-icons'
+import { useWayBack } from './window-opener'
 import { useStoreAddresses } from '../store-address/StoreImage' // PR-14 (OFF-08 fix 1)
 import {
   ActionConfirm as DsActionConfirm,
@@ -38,6 +39,7 @@ import { TagInput as DsTagInput } from '@nexus/ui/primitives'
 import { ChangeValue as DsChangeValue } from '@nexus/ui/grid'
 import { dsLabels, type DsLabels } from './ds-labels'
 import { pageTimeZone } from './clock'
+import { QUICK_CHOICES } from './picker-day'
 import { ZonedDateTimeField, type ZonedDateTimeFieldProps } from '../zoned-moment/DateTimeField'
 import { useFloorLanguage } from '../floor-words/provider'
 import { catalogueFor, createTranslator, URDU, type Reader } from './messages'
@@ -135,6 +137,7 @@ export const Modal = ({ icon, tone, title, width, help = true, ...props }: Modal
   const Help = useContext(WindowHelpContext)
   // owr-b-60 (FINISH row 3; P nav.js:7): with a window open, the browser's Back (a phone's swipe) closes it first
   useBackClosesWindow(props.open, props.onClose)
+  const wayBack = useWayBack(props.open)
   // owr-b-63 (FINISH row 5; P ui.js:282-285 round 36): a window that names no icon takes the one its title's words give (the design's
   // table, else info); `icon={null}` and a floor window (`fw-floor…`, the design's plain floor head) keep no tile
   const auto = icon === undefined && typeof title === 'string' && !/\bfw-floor/.test(props.className ?? '') ? windowIconOf(title) : null
@@ -142,6 +145,7 @@ export const Modal = ({ icon, tone, title, width, help = true, ...props }: Modal
   return (
   <DsModal
     {...props}
+    returnFocusTo={props.returnFocusTo ?? wayBack}
     className={classWithWidth(props.className, width)}
     {...(Help && help ? { headerActions: <>{props.headerActions}<Help close={props.onClose} /></> } : {})}
     title={tile && title != null ? (
@@ -158,7 +162,8 @@ export const Modal = ({ icon, tone, title, width, help = true, ...props }: Modal
 // owr-b-60 (FINISH row 3): every kind of window closes on the browser's Back first, not only Modal
 export const DetailModal: typeof DsDetailModal = (props) => {
   useBackClosesWindow(props.open, props.onClose)
-  return <DsDetailModal {...props} labels={own(useDsWords().detail, props.labels)} />
+  const wayBack = useWayBack(props.open)
+  return <DsDetailModal {...props} returnFocusTo={props.returnFocusTo ?? wayBack} labels={own(useDsWords().detail, props.labels)} />
 }
 export const StepUpModal: typeof DsStepUpModal = (props) => {
   useBackClosesWindow(props.open, props.onClose)
@@ -166,8 +171,9 @@ export const StepUpModal: typeof DsStepUpModal = (props) => {
 }
 export const ReviewChangesModal: typeof DsReviewChangesModal = (props) => {
   useBackClosesWindow(props.open, props.onClose)
+  const wayBack = useWayBack(props.open)
   const ds = useDsWords()
-  return <DsReviewChangesModal {...props} doneVerb={props.doneVerb ?? ds.reviewDoneVerb} labels={own(ds.review, props.labels)} />
+  return <DsReviewChangesModal {...props} returnFocusTo={props.returnFocusTo ?? wayBack} doneVerb={props.doneVerb ?? ds.reviewDoneVerb} labels={own(ds.review, props.labels)} />
 }
 export const ReviewChangesPanel: typeof DsReviewChangesPanel = (props) => <DsReviewChangesPanel {...props} labels={own(useDsWords().review, props.labels)} />
 export const ActionConfirm: typeof DsActionConfirm = (props) => {
@@ -185,7 +191,9 @@ export const DateTimeField = (props: ZonedDateTimeFieldProps) => {
   const ds = useDsWords()
   return <ZonedDateTimeField {...props} locale={props.locale ?? ds.dateRange.locale} labels={own(ds.dateTimeField, props.labels)} />
 }
-export const DateRangePicker: typeof DsDateRangePicker = (props) => <DsDateRangePicker {...props} labels={own(useDsWords().dateRange, props.labels)} />
+/** The design system's quick choices, with our week: it begins on Monday, as the calendar beside them (ds-labels.ts, fromMonday). */
+const CHOICES = QUICK_CHOICES.map(({ label, of }) => ({ label, get: () => of(new Date()) }))
+export const DateRangePicker: typeof DsDateRangePicker = (props) => <DsDateRangePicker {...props} presets={props.presets ?? CHOICES} labels={own(useDsWords().dateRange, props.labels)} />
 export const AsOf: typeof DsAsOf = (props) => <DsAsOf {...props} labels={own(useDsWords().asOf, props.labels)} />
 /**
  * gh-b-24 (glitch hunt 2026-12-07, S2's look VS16) — a page band's freshness says what it is: "Updated now", "Updated 5 minutes ago"
@@ -233,10 +241,11 @@ export const TagInput: typeof DsTagInput = (props) => <DsTagInput {...props} lab
 // and a photo that fails anyway asks a fresh address once, like StoreImage; the page's own onError hears only a final failure.
 export const Lightbox: typeof DsLightbox = (props) => {
   const { onError } = props
+  const words = useDsWords()
   const { urls, waiting, failed } = useStoreAddresses(props.items.map((item) => item.url), props.open, props.index)
   const items = useMemo(
-    () => props.items.map((item, at) => (urls[at] === item.url && !waiting[at] ? item : { ...item, url: urls[at]!, ...(waiting[at] ? { loading: true } : {}) })),
-    [props.items, urls, waiting],
+    () => props.items.map((item, at) => ({ fallback: words.photo.notShown, ...item, ...(urls[at] === item.url && !waiting[at] ? {} : { url: urls[at]!, ...(waiting[at] ? { loading: true } : {}) }) })),
+    [props.items, urls, waiting, words.photo.notShown],
   )
   return (
     <DsLightbox
@@ -245,7 +254,7 @@ export const Lightbox: typeof DsLightbox = (props) => {
       onError={(at) => {
         if (!failed(at)) onError?.(at)
       }}
-      labels={own(useDsWords().lightbox, props.labels)}
+      labels={own(words.lightbox, props.labels)}
     />
   )
 }

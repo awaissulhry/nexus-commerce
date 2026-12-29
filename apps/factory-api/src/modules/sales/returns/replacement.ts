@@ -1,6 +1,6 @@
 import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: the customer reads the order's reference and lines
 import { ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { SALES_RETURNS_DECIDE } from '@nexus/factory-domain/sales/returns/permissions'
 import { RETURN_LIMITS } from '@nexus/factory-domain/sales/returns/rules'
@@ -9,6 +9,8 @@ import { makeManualOrderInCommand } from '../orders/manual'
 import { mayOn, officeReturn } from './access'
 import { lockReturn, recordOf, touchReturn } from './rma'
 import { lineKeyOf, readLines, soldFactsOf, type ReturnView } from './store'
+import { companyDay } from '../../../core/zones'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The replacement order (B-W2a-43; SAL-352 "Replacement order from the RMA"; design rma.credit "Replacement order (link)
@@ -51,11 +53,11 @@ export async function makeReplacementOrder(caller: CommandCaller, returnId: stri
         return []
       }
       const exchange = line.disposition === 'SIZE_EXCHANGE' && line.exchangeSize ? line.exchangeSize : null
-      const description = exchange ? `Size exchange for return ${ownRef} line ${line.seq}: size ${exchange} instead of ${line.size}, ${line.description}` : `Replacement for return ${ownRef} line ${line.seq}: ${line.description}`
+      const description = exchange ? `Size exchange for return ${ownRef} line ${line.seq}: size ${sizeShown(exchange)} instead of ${sizeShown(line.size)}, ${line.description}` : `Replacement for return ${ownRef} line ${line.seq}: ${line.description}`
       return [{ seq: line.seq, lineId: line.id, input: { styleId: facts.orderLine.styleId, colourwayId: facts.orderLine.colourwayId, sizes: [{ size: exchange ?? line.size, quantity: line.receivedQuantity }], unitPrice: '0', description: description.slice(0, 300) } }]
     })
     if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some lines cannot be replaced on an order.', problems)
-    if (body.promiseDate && body.promiseDate < businessDate(now)) throw new ValidationError('The promise date is today or later.', [{ path: 'body/promiseDate', message: 'Today or later.' }])
+    if (body.promiseDate && body.promiseDate < (await companyDay(tx, rma.companyId, now))) throw new ValidationError('The promise date is today or later.', [{ path: 'body/promiseDate', message: 'Today or later.' }])
     const made = await makeManualOrderInCommand(
       tools,
       {

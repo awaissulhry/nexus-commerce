@@ -148,17 +148,17 @@ export function outstandingBase(line: Pick<EndLineFacts, 'expectedBase' | 'recei
 const MAIL = {
   it: {
     hello: (name: string | null) => (name ? `Gentile ${name},` : 'Buongiorno,'),
-    cancelSubject: (number: string) => `Ordine di acquisto ${number}: righe annullate`,
+    cancelSubject: (number: string) => `Ordine ${number}: righe annullate`,
     cancelled: (number: string) => `queste righe del nostro ordine di acquisto ${number} sono annullate: vi preghiamo di non evaderle.`,
-    shortSubject: (number: string) => `Ordine di acquisto ${number}: righe chiuse`,
+    shortSubject: (number: string) => `Ordine ${number}: righe chiuse`,
     closedShort: (number: string) => `queste righe del nostro ordine di acquisto ${number} sono chiuse con quanto già ricevuto: vi preghiamo di non inviare il resto.`,
     rest: 'Il resto dell’ordine non cambia.',
   },
   en: {
     hello: (name: string | null) => (name ? `Dear ${name},` : 'Hello,'),
-    cancelSubject: (number: string) => `Purchase order ${number}: lines cancelled`,
+    cancelSubject: (number: string) => `Order ${number}: lines cancelled`,
     cancelled: (number: string) => `these lines of our purchase order ${number} are cancelled: please do not deliver them.`,
-    shortSubject: (number: string) => `Purchase order ${number}: lines closed`,
+    shortSubject: (number: string) => `Order ${number}: lines closed`,
     closedShort: (number: string) => `these lines of our purchase order ${number} are closed with what we received already: please do not send the rest.`,
     rest: 'The rest of the order does not change.',
   },

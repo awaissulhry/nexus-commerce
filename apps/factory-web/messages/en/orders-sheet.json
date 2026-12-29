@@ -717,7 +717,7 @@
     "keys": {
       "arrows": "Move from cell to cell",
       "enter": "Type in the cell, or open what it names",
-      "tab": "Save and go to the next cell",
+      "tab": "While you type: save, next cell. Else: leave the sheet",
       "esc": "Leave the cell without saving",
       "select": "Select the order of the row",
       "range": "Select every order between two boxes"
@@ -829,7 +829,6 @@
     "more": "Show more",
     "close": "Close",
     "cancel": "Cancel",
-    "dismiss": "Dismiss",
     "reading": "Reading…",
     "refused": {
       "stale": "Someone changed this order meanwhile. Show the updates and try again.",
@@ -860,6 +859,8 @@
       "refused_other": "{count} refused",
       "restricted_one": "{count} order restricted",
       "restricted_other": "{count} orders restricted",
+      "opened_one": "{count} order open to the department again",
+      "opened_other": "{count} orders open to the department again",
       "skippedNotOrder_one": "{count} skipped: already restricted, withdrawn or decided",
       "skippedNotOrder_other": "{count} skipped: already restricted, withdrawn or decided",
       "designer": "Give the graphics to the designer",

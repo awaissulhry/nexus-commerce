@@ -189,12 +189,12 @@ describe('the daily report by e-mail', () => {
       link: 'https://factory.example/w/A/production/reports?site=s&date=2026-10-29',
     }
     const en = dailyReportMail(report, 'en')
-    expect(en.subject).toBe('Production on Thursday 29 October 2026 · A1')
+    expect(en.subject).toBe('Production of 29/10/2026 · A1')
     expect(en.lines).toContain('In all: 21 good · 4 scrap · 1 rework.')
     expect(en.lines).toContain('• L1 Line 1: 14 good · 3 scrap · 1 rework · efficiency 24.0 %')
     expect(en.lines).toContain('• QC Inspection: 7 good · 1 scrap · 0 rework')
     const it = dailyReportMail(report, 'it')
-    expect(it.subject).toBe('Produzione del giovedì 29 ottobre 2026 · A1')
+    expect(it.subject).toBe('Produzione del 29/10/2026 · A1')
     expect(it.lines).toContain('• L1 Line 1: 14 buoni · 3 scarti · 1 rilavorazioni · efficienza 24,0 %')
     expect(dailyReportMail({ ...report, lanes: [], totals: { good: 0, scrap: 0, rework: 0 } }, 'en').lines).toContain('The floor recorded no work on this day.')
   })

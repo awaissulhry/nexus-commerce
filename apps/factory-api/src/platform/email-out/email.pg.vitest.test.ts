@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { withLoginWithoutPrices } from '../../testing/login-without-prices'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
@@ -704,5 +705,25 @@ describe('the name of an attached file', () => {
     expect(textOf(mail.raw)).toContain('Allegati:\n- Documento 1.pdf')
     expect(mail.raw + textOf(mail.raw)).not.toContain('Beta')
     expect((await first(`SELECT "originalName" FROM "StoredFile" WHERE id = $1`, [uploaded])).originalName).toBe('Seed Brand Beta prezzi.pdf')
+  })
+})
+
+describe('a file with prices and who reads it', () => {
+  it('goes to nobody whose login shows no prices, in To and in copy; without the priced file the same mail goes', async () => {
+    const priced = await file(quote, partyOne, QUOTE_PDF)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET priced = true WHERE id = '${priced}'; COMMIT;`)
+    await withLoginWithoutPrices(h.database, { tenantId: tenant.id, partyId: partyOne, email: 'buyer@example.com' }, async () => {
+      for (const who of [{ to: ['Buyer@example.com'] }, { to: ['made-up.other@example.com'], cc: ['buyer@example.com'] }]) {
+        const refused = await send(owner, quote, { ...who, subject: 'Made-up list', body: 'Made-up.', attachments: [priced] })
+        expect(refused.status, JSON.stringify(refused.body)).toBe(409)
+        expect(refused.body.error.issues).toEqual([{ path: 'refusal/NO_PRICES', message: 'Paolo Esempio' }])
+      }
+      expect((await send(owner, quote, { to: ['buyer@example.com'], subject: 'Made-up words', body: 'Made-up.' })).status).toBe(201)
+    })
+    // Written before, it leaves after: who reads prices is asked again at that moment.
+    const waits = await send(owner, quote, { to: ['buyer@example.com'], subject: 'Made-up list', body: 'Made-up.', attachments: [priced] })
+    expect(waits.status, JSON.stringify(waits.body)).toBe(201)
+    await withLoginWithoutPrices(h.database, { tenantId: tenant.id, partyId: partyOne, email: 'buyer@example.com' }, () => work(waits.body.email.id))
+    expect(await outboundOf(waits.body.email.id)).toMatchObject({ status: 'FAILED', lastError: expect.stringMatching(/one of its readers sees no prices/) })
   })
 })

@@ -111,13 +111,18 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
         if (mine !== turn.current) return
         // Orders that can not travel together still go one by one.
         if (target.kind === 'orders' && target.orders.length > 1 && way === 'TOGETHER') return void read('EACH', warehouseId, keep)
-        setProblem(packProblem(error))
+        setProblem(packProblem(error, locale))
         setReadFailed(true)
       }
     },
     [api, locale, target],
   )
   useEffect(() => void read('TOGETHER', null, null), [read])
+  // The pieces are gone: the list behind the window is read again at once, so what the window says of it is true.
+  const listAgain = useRef(onDone)
+  listAgain.current = onDone
+  const taken = problem?.key === 'problem.TAKEN'
+  useEffect(() => void (taken && listAgain.current?.()), [taken])
   const whoPacks = () => {
     if (shipmentId) readPack(api, shipmentId).then((next) => setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null), () => undefined)
   }
@@ -135,10 +140,10 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
         setOther(null)
       } catch (error) {
         // Somebody has it: the window says who, from what it read; any other problem shows with the press.
-        if (takeOver) setProblem(packProblem(error))
+        if (takeOver) setProblem(packProblem(error, locale))
       }
     },
-    [api, shipmentId],
+    [api, locale, shipmentId],
   )
   useEffect(() => {
     void takeBox(false)
@@ -234,7 +239,9 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     if (finished.current.size === 0) {
       door.close()
       const said = packProblem(failed, locale)
-      setProblem(said)
+      // One by one: only the pieces of the order that stopped the press are gone, so it is named.
+      const gone = said.key === 'problem.TAKEN' && draft.way === 'EACH' ? ([...stays.current].find(([, error]) => error === failed)?.[0] ?? null) : null
+      setProblem(gone === null ? said : { ...said, detail: gone })
       if (said.reload) void read(draft.way, draft.warehouseId, null)
       return
     }
@@ -295,7 +302,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
       },
       undone: t('done.undone', { number: numbersOf(done) }),
       refusal: (error) => {
-        const why = packProblem(error)
+        const why = packProblem(error, locale)
         return why.detail ?? t(why.key)
       },
       onAnswer: () => onDone?.(),
@@ -313,7 +320,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
       onDone?.()
       onClose()
     } catch (error) {
-      setProblem(packProblem(error))
+      setProblem(packProblem(error, locale))
     } finally {
       setBusy(false)
     }

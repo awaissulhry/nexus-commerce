@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * Prepacks (B-W2b-233; PRD-055; design products.styles › Sizes & measurements › Prepacks: "fixed size mixes for B2B",
@@ -82,25 +83,25 @@ export function linesProblems(lines: readonly PrepackLineInput[], context: Prepa
   lines.forEach((line, index) => {
     const at = `lines/${index}`
     const isKept = kept.has(lineKey(line))
-    if (!context.sizes.includes(line.size) && !isKept) problems.push({ path: `${at}/size`, message: `Size ${line.size} is not one of ${context.sizesOf} (${context.sizes.join(', ')}).` })
+    if (!context.sizes.includes(line.size) && !isKept) problems.push({ path: `${at}/size`, message: `Size ${sizeShown(line.size)} is not one of ${context.sizesOf} (${sizeShown(context.sizes.join(', '))}).` })
     if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > PREPACK_LIMITS.quantity) {
-      problems.push({ path: `${at}/quantity`, message: `Size ${line.size} has 1 to ${PREPACK_LIMITS.quantity.toLocaleString('en-GB')} pieces, a whole number.` })
+      problems.push({ path: `${at}/quantity`, message: `Size ${sizeShown(line.size)} has 1 to ${PREPACK_LIMITS.quantity.toLocaleString('en-GB')} pieces, a whole number.` })
     }
     if (line.colourwayId !== null) {
       const colourway = colourways.get(line.colourwayId)
       if (context.scope === 'SCALE') problems.push({ path: `${at}/colourwayId`, message: 'A prepack of every style of a size scale names no colourway: give a style its own prepack for colours.' })
-      else if (!colourway) problems.push({ path: `${at}/colourwayId`, message: `The colourway of size ${line.size} is not one of the style's.` })
+      else if (!colourway) problems.push({ path: `${at}/colourwayId`, message: `The colourway of size ${sizeShown(line.size)} is not one of the style's.` })
       else if (colourway.status !== 'ACTIVE' && !isKept) problems.push({ path: `${at}/colourwayId`, message: `Colourway ${colourway.code} is archived: a new line names an active colourway.` })
     }
     const key = lineKey(line)
-    if (seen.has(key)) problems.push({ path: `${at}/size`, message: `Size ${line.size}${line.colourwayId ? ` in colourway ${colourways.get(line.colourwayId)?.code ?? ''}` : ''} is given twice.` })
+    if (seen.has(key)) problems.push({ path: `${at}/size`, message: `Size ${sizeShown(line.size)}${line.colourwayId ? ` in colourway ${colourways.get(line.colourwayId)?.code ?? ''}` : ''} is given twice.` })
     seen.add(key)
     ;(line.colourwayId === null ? anyColour : perColour).add(line.size)
   })
   for (const size of anyColour) {
     if (perColour.has(size)) {
       const index = lines.findIndex((line) => line.size === size && line.colourwayId !== null)
-      problems.push({ path: `lines/${index}/colourwayId`, message: `Size ${size} is given both for any colourway and per colourway: give it one way.` })
+      problems.push({ path: `lines/${index}/colourwayId`, message: `Size ${sizeShown(size)} is given both for any colourway and per colourway: give it one way.` })
     }
   }
   return problems
@@ -158,7 +159,7 @@ export function prepackWords(lines: readonly (Pick<PrepackLineInput, 'size' | 'q
     const ib = order.indexOf(b.size)
     return (ia < 0 ? Number.MAX_SAFE_INTEGER : ia) - (ib < 0 ? Number.MAX_SAFE_INTEGER : ib) || (a.colourway ?? '').localeCompare(b.colourway ?? '')
   })
-  const parts = sorted.map((line) => `${line.size}${line.colourway ? ` ${line.colourway}` : ''} ×${line.quantity}`)
+  const parts = sorted.map((line) => `${sizeShown(line.size)}${line.colourway ? ` ${line.colourway}` : ''} ×${line.quantity}`)
   const base = `${pieces} piece${pieces === 1 ? '' : 's'} per pack: ${parts.join(', ')}`
   return outside.length > 0 ? `${base} · not for this style: it is not made in ${outside.join(', ')}` : base
 }

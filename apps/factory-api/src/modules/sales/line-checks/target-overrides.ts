@@ -10,6 +10,7 @@ import { actorOf, type RequestContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { applyMatrixPlan, emitSkus, skusAtFirstOrder } from '../../product/styles/skus'
 import type { Reader } from '../quotes/store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * owr-s4-ov4b (design/finish-audit-2026-12-03 BLOCKS A20; lead d3 2026-12-04; the override kit) — "Add this size / colour to the
@@ -68,7 +69,7 @@ async function factsOf(db: Reader, companyId: string, wanted: TargetWanted): Pro
   return { style, colourway, scale, variants, outsideRange, withoutSku }
 }
 
-const listOf = (sizes: readonly string[]): string => (sizes.length === 1 ? `Size ${sizes[0]}` : `Sizes ${sizes.join(', ')}`)
+const listOf = (sizes: readonly string[]): string => (sizes.length === 1 ? `Size ${sizeShown(sizes[0]!)}` : `Sizes ${sizeShown(sizes.join(', '))}`)
 
 /** The person may change a style: its sizes, its SKUs, its state (product.styles.manage over the company). */
 const mayManageStyles = (context: RequestContext, companyId: string): boolean => context.audience === 'office' && can(actorOf(context), PRODUCT_STYLES_MANAGE, { companyId })
@@ -118,7 +119,8 @@ function stopsOf(facts: TargetFacts): CheckResult[] {
  */
 export async function readyForFirstOrder(tools: CommandTools, companyId: string, lines: readonly TargetWanted[]): Promise<void> {
   if (!mayManageStyles(tools.context, companyId)) return
-  for (const wanted of lines) {
+  // In one order for everybody: two orders with the same two products never wait for each other.
+  for (const wanted of [...lines].sort((a, b) => a.styleId.localeCompare(b.styleId))) {
     if (wanted.sizes.length === 0) continue
     const facts = await factsOf(tools.tx, companyId, wanted)
     if (!facts || facts.style.status === 'ARCHIVED' || facts.colourway.status !== 'ACTIVE' || facts.variants.size > 0 || !wanted.sizes.some((size) => facts.style.sizes.includes(size))) continue

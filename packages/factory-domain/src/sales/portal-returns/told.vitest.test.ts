@@ -22,7 +22,7 @@ describe('what a customer hears of their return', () => {
 
   it('our no with our words, a cancel, a credit without the goods', () => {
     expect(said('portal.return.refused', { reason: 'Outside the days we agreed.' })).toContain('We did not accept your return 4')
-    expect(said('portal.return.refused', { reason: 'Outside the days we agreed.' })).toContain('Outside the days we agreed.')
+    expect(said('portal.return.refused', { reason: 'Outside the days we agreed.' }, 'it')).toContain('il vostro reso 4: «Outside the days we agreed.»')
     expect(said('portal.return.refused', { reason: null }, 'it')).toBe('Non abbiamo accettato il vostro reso 4')
     expect(said('portal.return.cancelled')).toBe('We cancelled your return 4: please do not send the goods')
     expect(said('portal.return.keep_it', {}, 'it')).toBe('Per il vostro reso 4 non dovete rispedire nulla: ricevete una nota di credito')

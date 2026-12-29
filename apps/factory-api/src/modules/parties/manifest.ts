@@ -51,6 +51,8 @@ export const manifest = defineManifest({
   'PUT /parties/:partyId/company-terms/:companyId': { audiences: ['office'], permission: 'parties.manage', scope: 'record' },
   'POST /parties/:partyId/company-terms/:companyId/end': { audiences: ['office'], permission: 'parties.manage', scope: 'record' },
   // B-W2b-290 (SAL-022): the contacts' personal data; the erasure also asks a fresh code (risk stepUp).
+  // Which contacts have a login that shows no prices (a paper with prices goes to somebody else).
+  'GET /parties/:partyId/contacts/no-prices': { audiences: ['office'], permission: 'email.send', scope: 'record' },
   'GET /parties/:partyId/contacts/privacy': { audiences: ['office'], permission: 'parties.view', scope: 'record' },
   'PUT /parties/:partyId/contacts/:contactId/lawful-basis': { audiences: ['office'], permission: 'parties.privacy', scope: 'record' },
   'POST /parties/:partyId/contacts/:contactId/objection': { audiences: ['office'], permission: 'parties.privacy', scope: 'record' },

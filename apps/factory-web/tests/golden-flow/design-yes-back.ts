@@ -7,7 +7,7 @@ import { byApi, day, pdf, press } from './_harness/ui'
 import { startsWith, words } from './_harness/words'
 
 /**
- * A CUSTOMER'S YES TO A DESIGN IS TAKEN BACK. The brand's buyer says yes to the design of a confirmed order. The office
+ * A CUSTOMER'S YES TO A DESIGN IS TAKEN BACK. The brand's buyer says yes to the design of a confirmed order, and it stands on their order. The office
  * learns that it was the wrong drawing: "Take back…" beside the yes, a reason with one press, "Take it back". The order says who took it back and
  * why, and that the design is asked again. Undo in time: the yes counts again, as it was, and the customer never hears of it. Taken back once
  * more, the customer reads why in the order's chat; the office asks anew with one press, and the buyer says yes again. The server is asked at
@@ -113,6 +113,13 @@ export default defineStage({
       await page.keyboard.press('Escape')
       const id = await send(F('design.look'))
       await sayYes(buyer, id)
+      // What they said yes to stands on their order, big and under Files, and no picture is asked for any more.
+      await buyer.go(`/orders/${set.id}`)
+      await seen(buyer.page.getByRole('button', { name: PO('look.help.chat'), exact: true }).last(), 60_000)
+      await expect(buyer.page.getByText(PO('look.mock.none'), { exact: true })).toHaveCount(0, { timeout: 60_000 })
+      await flow.shot(buyer.page, 'design-yes-back-their-design')
+      const { groups } = (await flow.read(buyer.page, `/portal/sales-orders/${set.id}/files`)) as Json
+      expect(JSON.stringify(groups), 'and under Files').toContain('The design you said yes to')
       await owner.go(`/sales/orders/${set.id}?tab=changes`)
       await seen(card(owner).getByText(new RegExp(`^${escape(BRAND_ALPHA.portalPerson.name)} · `)).first(), 60_000)
       return { id }

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayRange, fixedClock, type BusinessDate } from '@nexus/factory-domain/core/time'
-import type { Viewer } from '@nexus/factory-domain/insights/attention'
+import { todayOfCompanies } from '../../../core/today'
+import type { OfficeViewer } from '../viewer'
 import { MEASURE_SOURCES, measuresOfSource, type MeasureSource } from '@nexus/factory-domain/insights/kpis/measures'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller } from '../../../core/command'
@@ -209,10 +210,11 @@ describe('FR-13: the rebuild writes the Rome day once the database clock has rea
 
 describe('FR-13 (R4 F4): the attention list judges "sent before today" on the company\'s own clock', () => {
   const grant: Grant = { permissions: [ORDERS_VIEW as Permission], companies: 'all', sites: 'all', parties: 'all' }
-  const viewerAt = (now: string): Viewer => ({ actor: { audience: 'office', tenantId: 'tenant-fr13', grants: [grant] }, personId: 'person-fr13', today: businessDate(new Date(now)), now: new Date(now) })
+  const zones = [{ id: 'company-rome', timezone: ROME }, { id: 'company-ny', timezone: 'America/New_York' }]
+  const viewerAt = (now: string): OfficeViewer => ({ days: todayOfCompanies(zones, new Date(now)), sites: todayOfCompanies([], new Date(now), 'siteId'), zone: ROME, actor: { audience: 'office', tenantId: 'tenant-fr13', grants: [grant] }, personId: 'person-fr13', today: businessDate(new Date(now)), now: new Date(now) })
   const request = (id: string, companyId: string, sentAt: string) => ({ id, number: `PR-${id}`, companyId, partyId: 'party-fr13', sentAt: new Date(sentAt), lines: [{ sizes: [{ quantity: 2 }] }] })
   const severities = async (now: string, rows: readonly ReturnType<typeof request>[]) => {
-    const db = fakeDb({ portalOrderRequest: { findMany: rows }, company: { findMany: [{ id: 'company-rome', timezone: ROME }, { id: 'company-ny', timezone: 'America/New_York' }] } })
+    const db = fakeDb({ portalOrderRequest: { findMany: rows }, company: { findMany: zones } })
     const caller = { withClient: async (run: (db: Reader) => Promise<unknown>) => run(db) } as unknown as CommandCaller
     const answer = await portalOrderRequest({ caller, viewer: viewerAt(now) })
     return Object.fromEntries(answer.candidates.map((candidate) => [candidate.record.id, candidate.severity]))

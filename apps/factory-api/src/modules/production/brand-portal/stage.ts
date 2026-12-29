@@ -7,6 +7,7 @@ import type { Words } from '@nexus/factory-domain/portal/tasks/kinds'
 import type { PortalReader } from '../../sales/portal-orders/access'
 import { keeperPlanningContext, readOrderProductionFacts } from '../brand/facts'
 import { readProductionRows, type PartnerProductionRow } from './access'
+import { portalTimeZone } from '../../../platform/portal/clock'
 
 /** THE stage of a customer's order, for every page that names it (the board, its order page, the orders' list and sheet, Home). */
 
@@ -31,10 +32,10 @@ export async function liveStagesOf(reader: PortalReader, request: FastifyRequest
 }
 
 /** The farthest its pieces reached: the picture never walks back. The kept row, else the live facts. */
-export function customerStageOf(row: PartnerProductionRow | undefined, live: Pick<LiveStage, 'stage'> | undefined): { readonly code: BrandStage; readonly since: BusinessDate | null } | null {
+export function customerStageOf(row: PartnerProductionRow | undefined, live: Pick<LiveStage, 'stage'> | undefined, zone: string): { readonly code: BrandStage; readonly since: BusinessDate | null } | null {
   if (row) {
     const kept = stageForCustomer(row)
-    return { code: kept.stage, since: businessDate(kept.since) }
+    return { code: kept.stage, since: businessDate(kept.since, zone) }
   }
   return live?.stage ? { code: live.stage.stage, since: null } : null
 }
@@ -43,9 +44,10 @@ export function customerStageOf(row: PartnerProductionRow | undefined, live: Pic
 export async function boardStagesOf(reader: PortalReader, request: FastifyRequest, orderIds: readonly string[], now: Date): Promise<Map<string, { readonly code: BrandStage; readonly words: Words }>> {
   const rows = await request.withClient((client) => readProductionRows(client, orderIds))
   const live = await liveStagesOf(reader, request, orderIds.filter((id) => !rows.has(id)), now)
+  const zone = await portalTimeZone(request)
   return new Map(
     orderIds.flatMap((id) => {
-      const stage = customerStageOf(rows.get(id), live.get(id))
+      const stage = customerStageOf(rows.get(id), live.get(id), zone)
       return stage ? [[id, { code: stage.code, words: STAGE_WORDS[stage.code] }] as const] : []
     }),
   )

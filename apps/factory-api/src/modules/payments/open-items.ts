@@ -5,7 +5,7 @@ import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
 import { openOnDeposit, openOnInvoice } from '@nexus/factory-domain/payments/payments'
 import { PAYMENTS_WRITE_OFF } from '@nexus/factory-domain/payments/write-offs/permissions'
 import { suggestOldestFirst, unplacedOf } from '@nexus/factory-domain/payments/refunds'
-import { asMoney } from '@nexus/factory-domain/money/marked'
+import { asMoney, type Money } from '@nexus/factory-domain/money/marked'
 import { depositCode } from '@nexus/factory-domain/sales/deposits/deposits'
 import type { CommandCaller } from '../../core/command'
 import { paymentTermsOf } from '../invoicing/facts'
@@ -16,6 +16,8 @@ import { noDepositInvoiceNow, orderVatOf } from '../invoicing/order-vat/facts'
 import { goodsLeftAt, orderInvoicesOpen } from './deposit-waiting'
 import { refundedOf } from './refunds'
 import { paidOnDeposits } from './paid-on-deposit'
+import { actorOf } from '../../core/context'
+import { aheadOrdersOf } from '../sales/orders/paid-ahead'
 import { allocatedOf, assertMay, mayOn, officeContextOf } from './store'
 import { overpaymentWrittenOff, toleranceOf, underpaymentsWrittenOff } from './write-offs/sums'
 import { companyZone } from '../../core/zones'
@@ -153,6 +155,11 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
     const suggestion = left === null ? null : suggestOldestFirst(left, items.map((item) => ({ id: item.id, open: item.open })))
     const balances = balancesOf(await unplacedPayments(client, { companyId: query.companyId, partyId: query.partyId }))
 
+    const takes = await aheadOrdersOf(client, actorOf(context), { companyId: query.companyId, partyId: query.partyId }, now)
+    const noneAhead = takes.length > 0 && (noneNow || (await noDepositInvoiceNow(client, query, now)))
+    const ahead: (Omit<(typeof takes)[number], 'upTo'> & { upTo: Money<'price', number>; ownInvoice: 'BY_ITSELF' | 'NOT_NEEDED' | 'VAT_FIRST' })[] = []
+    for (const order of takes) ahead.push({ ...order, upTo: asMoney('price', order.upTo), ownInvoice: noneAhead ? 'NOT_NEEDED' : (await orderVatOf(client, order.id, now))?.words ? 'VAT_FIRST' : 'BY_ITSELF' })
+
     return {
       items: items.map(({ open, amount, noInvoiceDeposit, depositToCarry, carriedDeposit, ...item }) => ({
         ...item,
@@ -165,6 +172,7 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
       })),
       left: suggestion ? { amount: asMoney('price', left!), afterSuggestion: asMoney('price', suggestion.left) } : null,
       creditBalance: balances.map((entry) => ({ currency: entry.currency, amount: asMoney('price', entry.amount) })),
+      orders: ahead,
       closeWithin: asMoney('price', mayOn(context, PAYMENTS_WRITE_OFF, { companyId: query.companyId, partyId: query.partyId }) ? (await toleranceOf(client, query.companyId)).amount : null),
     }
   })

@@ -134,7 +134,7 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-base);
 }
-.nds-floor-btn.fw-ld-pw-back {
+button.nds-floor-btn.fw-ld-pw-back {
   color: var(--nds-danger-text);
 }
 .nds-floor-btn.fw-ld-pw-all {

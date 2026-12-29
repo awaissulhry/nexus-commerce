@@ -49,7 +49,7 @@ const later = (ms: number) => h.clock.set(new Date(h.clock.now().getTime() + ms)
 /** An hour ago, by the test's clock. */
 const before = () => new Date(h.clock.now().getTime() - 3_600_000)
 const at = () => `/portal/chat/threads/SalesOrder/${order}/cards`
-type Card = { id: string; kind: string; requests: { id: string; version: number }[]; about: unknown; question: string | null; facts: { label: string; value: string }[]; pictures: unknown[]; files: number; priced: boolean; money?: unknown; answers: string; who: string[]; oneTap: boolean }
+type Card = { id: string; kind: string; requests: { id: string; version: number; files?: string[] }[]; about: unknown; question: string | null; facts: { label: string; value: string }[]; pictures: unknown[]; files: number; priced: boolean; money?: unknown; answers: string; who: string[]; oneTap: boolean }
 const cardsOf = async (browser: Browser): Promise<Card[]> => {
   const answer = await browser.get(at())
   expect(answer.status, JSON.stringify(answer.body)).toBe(200)
@@ -229,6 +229,42 @@ describe('the cards of the customer’s chat', { timeout: SLOW_TEST_TIMEOUT_MS }
     expect((await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "ApprovalAnswerHold" WHERE "requestId" = $1`, [priced]))[0]!.n).toBe(0)
     expect((await statusOf(priced)).status).toBe('OPEN')
     expect(readableText([refused.body, cards])).not.toMatch(/480|48[.,]?000|four hundred/)
+  })
+
+  it('a design with one more file that shows prices: who sees none reads the design and that there is a file more, never its name; no yes in one tap; their yes for what they saw counts', async () => {
+    const id = await askDesign('one with a cost sheet')
+    const drawn = await fileOf(id, 'image/png', 'Made-up seen.png')
+    const sheet = await fileOf(id, 'application/pdf', 'Made-up cost sheet.pdf')
+    await planted(h, [{ sql: `UPDATE "StoredFile" SET priced = true WHERE "recordId" = $1 AND "originalName" = 'Made-up cost sheet.pdf'`, values: [id] }])
+    expect([drawn, sheet].every(Boolean)).toBe(true)
+    const files = await adminOf(h)<{ id: string; priced: boolean }>(`SELECT id::text AS id, priced FROM "StoredFile" WHERE "recordId" = $1`, [id])
+    const [hidden, seen] = [files.find((file) => file.priced)!.id, files.find((file) => !file.priced)!.id]
+    const card = (await cardsOf(designer)).find((one) => one.requests.some((request) => request.id === id))!
+    expect(card.requests.find((request) => request.id === id)).toMatchObject({ files: [seen] })
+    expect(card).toMatchObject({ kind: 'DESIGN', answers: 'YOU', oneTap: false })
+    // No door of theirs names it: the chat's card, the page, the list.
+    const page = (await designer.get(`/portal/approvals/${id}`)).body
+    const list = (await designer.get('/portal/approvals?state=OPEN')).body
+    expect(page).toMatchObject({ moreFiles: 1, moreFilesSeen: true, files: [{ id: seen }] })
+    expect((list.items as { request?: { id: string }; id: string; moreFiles: number }[]).find((item) => item.id === id)).toMatchObject({ moreFiles: 1, moreFilesSeen: true, files: [{ id: seen }] })
+    // With nobody of theirs who sees prices, no buyer is promised.
+    const others = `UPDATE "User" SET status = $3::"UserStatus" WHERE "tenantId" = $1 AND "partyId" = $2 AND id <> $4 AND status = $5::"UserStatus"`
+    await planted(h, [{ sql: others, values: [world.tenantId, world.p1, 'SUSPENDED', world.p1Designer.id, 'ACTIVE'] }])
+    expect((await designer.get(`/portal/approvals/${id}`)).body).toMatchObject({ moreFiles: 1, moreFilesSeen: false })
+    await planted(h, [{ sql: others, values: [world.tenantId, world.p1, 'ACTIVE', world.p1Designer.id, 'SUSPENDED'] }])
+    for (const [door, body] of Object.entries({ card, page, list })) {
+      expect(JSON.stringify(body), door).not.toContain('cost sheet.pdf')
+      expect(JSON.stringify(body), door).not.toContain(hidden)
+    }
+    // The buyer sees both, and nothing is said to be missing.
+    expect((await buyer.get(`/portal/approvals/${id}`)).body).toMatchObject({ moreFiles: 0, files: expect.arrayContaining([expect.objectContaining({ id: hidden }), expect.objectContaining({ id: seen })]) })
+    // The yes for what stood on their screen is taken; then taken back, so the question is open for the next test.
+    const version = card.requests.find((request) => request.id === id)!.version
+    const held = await designer.post('/portal/approvals/hold', { answers: [{ requestId: id, version, decision: 'APPROVED', files: [seen] }] }, { headers: { 'idempotency-key': `yes-${newId()}` } })
+    const rows = held.body.rows as { held: boolean; holdId: string }[]
+    expect(rows[0]!.held).toBe(true)
+    expect((await designer.post('/portal/approvals/holds/undo', { holdIds: [rows[0]!.holdId] }, { headers: { 'idempotency-key': `undo-${newId()}` } })).status).toBe(200)
+    await gone(id)
   })
 
   it('nor anywhere else around the chat: its page, its list line, its search, the bell, the mail', async () => {

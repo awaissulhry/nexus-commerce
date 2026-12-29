@@ -41,6 +41,17 @@
   white-space: nowrap;
 }
 
+/* What a rule is for keeps a narrow column beside its numbers: a name takes the lines it needs, and the row grows. */
+.fw-pld-cell.is-whole {
+  padding-block: var(--nds-space-6);
+}
+
+.ag-cell .fw-pld-cell.is-whole > * {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 /* On a phone the product is the name of its card: all of it stands there. */
 .nds-cardlist-card .fw-pld-cell > strong {
   overflow: visible;
@@ -63,12 +74,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--nds-space-4);
+  flex-wrap: wrap;
+  gap: 0 var(--nds-space-4);
   width: 100%;
 }
 
+/* The number stays whole while it saves: in a narrow column the mark goes under the field. */
 .fw-pld-edit-input {
-  max-width: 120px;
+  min-width: 72px;
+  max-width: 150px;
   text-align: right;
 }
 
@@ -119,11 +133,6 @@
 .fw-pld-print-note {
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
-}
-
-/* On a phone's card "Saving…" goes on below the field: beside it, it stood letter by letter. */
-.nds-cardlist-card .fw-pld-edit {
-  flex-wrap: wrap;
 }
 
 /* On a phone's card the field takes the room there is: its example was cut. */

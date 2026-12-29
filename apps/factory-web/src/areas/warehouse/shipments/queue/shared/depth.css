@@ -14,6 +14,14 @@
   gap: var(--nds-space-12);
   min-width: 0;
 }
+/* A name has the whole row: half of it cuts a long one. */
+.fw-shd-fields > .fw-shd-whole {
+  grid-column: 1 / -1;
+}
+/* A number of pieces is as wide as its two buttons, not a box with an empty rest. */
+.fw-shd-fields .nds-field-w > .nds-nstep {
+  align-self: flex-start;
+}
 
 .fw-shd-choices {
   display: flex;
@@ -133,7 +141,7 @@
   min-width: 0;
 }
 
-.fw-shd-serials {
+.fw-sh-mono.fw-shd-serials {
   gap: var(--nds-space-2);
   font-size: var(--nds-font-size-sm);
   padding-left: var(--nds-space-10);

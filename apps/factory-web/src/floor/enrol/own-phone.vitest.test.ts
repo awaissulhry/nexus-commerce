@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -6,6 +7,7 @@ import { FLOOR_LOCALES } from '../../lib/i18n/locales'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { deviceFrame } from '../frame/fixtures'
+import { signedOutLocale } from '../model'
 import { SignInView, type SignInViewModel } from '../sign-in/view/SignInView'
 import { EnrolView, type Binding, type EnrolStep } from './view/EnrolView'
 
@@ -33,6 +35,11 @@ describe('setting up an own phone', () => {
     const shown = (language: 'en' | 'it', deviceMode: Binding['deviceMode'] = 'STATION') => words('en', EnrolView as never, { model: { step: { kind: 'binding', binding: { ...binding, language, deviceMode } }, frame: { ...frame, locale: 'en' } } })
     expect(shown('it')).toContain('After this set-up it speaks Italiano until somebody signs in.')
     expect(shown('en')).not.toContain('After this set-up')
+    // What it says is what it does: another language pressed on this page, or the one this tablet was used in before, is the one that comes next.
+    const site = ['it', 'en', 'ur']
+    const next = (extra: Parameters<typeof signedOutLocale>[0] | object) => signedOutLocale({ tenant: 'it', site, phone: ['en-GB'], ...extra })
+    expect([next({}), next({ chosen: 'en' }), next({ used: 'en' }), next({ chosen: 'ur', used: 'en' })]).toEqual(['it', 'en', 'en', 'ur'])
+    expect(readFileSync(new URL('./Enrol.tsx', import.meta.url), 'utf8')).toContain('language: store.signedOutIn')
     // An own phone speaks the language of its person.
     expect(shown('it', 'PHONE')).not.toContain('After this set-up')
   })

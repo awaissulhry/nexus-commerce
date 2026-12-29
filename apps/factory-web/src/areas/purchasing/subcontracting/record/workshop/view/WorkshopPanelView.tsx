@@ -30,6 +30,7 @@ import {
 } from '../model'
 import { WorkshopDialogs } from './WorkshopDialogs'
 import { useScrapWords, useUnitWords, useWords } from './words'
+import { sized } from '../../../../../../lib/size'
 import '../workshop.css'
 
 /** The panel's catalogues (its own, and the record's common words for the dialog frame). */
@@ -313,7 +314,7 @@ function ProgressCard({ answer, model, actions }: PartProps) {
               <ProgressBar ariaLabel={t('progress.bar', { line: operation.seq })} value={operation.pieces > 0 ? Math.min(100, Math.round((operation.finished / operation.pieces) * 100)) : null} />
               {operation.sizes.length > 0 && (
                 <p className="fw-by-hint">
-                  {operation.sizes.map((size) => t('progress.size', { cell: `${size.colourway} ${size.size}`, finished: size.finished, pieces: size.pieces })).join(' · ')}
+                  {operation.sizes.map((size) => t('progress.size', { cell: `${size.colourway} ${sized(size.size)}`, finished: size.finished, pieces: size.pieces })).join(' · ')}
                 </p>
               )}
               <p className="fw-by-hint">{t('progress.counts', { sent: operation.piecesSent, back: operation.back.good + operation.back.defective + operation.back.scrapped, announced: operation.announced })}</p>
@@ -329,7 +330,7 @@ function ProgressCard({ answer, model, actions }: PartProps) {
               key: report.id,
               tone: 'info' as const,
               at: report.at,
-              label: t('progress.report', { finished: report.finished, line: report.operationSeq, what: report.bundle ? t('progress.bundle', { code: report.bundle.code }) : report.size ? `${report.colourway} ${report.size}` : t('progress.whole') }),
+              label: t('progress.report', { finished: report.finished, line: report.operationSeq, what: report.bundle ? t('progress.bundle', { code: report.bundle.code }) : report.size ? `${report.colourway} ${sized(report.size)}` : t('progress.whole') }),
               detail: [t(report.byOffice ? 'progress.byOffice' : 'progress.by', { name: report.byName }), report.finishBy ? t('progress.reportFinishBy', { day: formatDate(dayAt(report.finishBy), place) }) : null, report.note].filter(Boolean).join(' · '),
             }))}
           />

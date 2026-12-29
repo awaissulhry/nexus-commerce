@@ -18,7 +18,7 @@ import type { BoardLane } from '../api' // F-SA-214
 import { kindFromAddress } from '../model' // F-SA-221
 import { profileFromAddress } from '../model' // F-SA-222
 import { getProfile } from '../../mtm/api' // F-SA-222: the rider chip's name
-import { abilitiesOf, brandFromAddress, cfFromAddress, companyFromAddress, laneQuery, sortFromAddress, layoutFromAddress, listAddress, listTouches, partyFromAddress, readProblem, romeToday, rowsFromAddress, rowsQuery, type Lane, type Layout, type Narrowing, type RowView } from '../model'
+import { abilitiesOf, brandFromAddress, cfFromAddress, companyFromAddress, laneQuery, sortFromAddress, layoutFromAddress, listAddress, listTouches, partyFromAddress, readProblem, companyToday, rowsFromAddress, rowsQuery, type Lane, type Layout, type Narrowing, type RowView } from '../model'
 import type { OrderSort } from '../api' // B-TH-057
 import type { OrdersListActions, OrdersListModel } from './list-model'
 import { useListMargins } from './margin/use-list-margins'
@@ -822,7 +822,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
   // ---- end B-TH-230
 
   const model: OrdersListModel = {
-    prefix, can, today: romeToday(), layout, rows, q, lanes, board: boardFromHost ? (host.board ?? null) : board /* cw fx5: the host's own read */, asOf, live, updates, notice, margins,
+    prefix, can, today: companyToday(), layout, rows, q, lanes, board: boardFromHost ? (host.board ?? null) : board /* cw fx5: the host's own read */, asOf, live, updates, notice, margins,
     // B-TH-244: the grouped view's rows are its groups' own reads.
     list: grouped ? { items: groupedRows, more: false, problem: summary?.problem ?? null } : list,
     group: grouped ? 'party' : null,

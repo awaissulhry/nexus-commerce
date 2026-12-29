@@ -1,7 +1,6 @@
 import { productNamesIn } from '../../../platform/portal/product-name'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { parsePastedSheet, pastedPriceProblem, piecesOfCell, type PastedRow } from '@nexus/factory-domain/sales/quote-bulk/rules'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { MAX_QUOTE_LINES, piecesOf, priceText, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -17,6 +16,8 @@ import { gridFactsOf, labelsOf, planGrid, previewTarget, schedulesOf, sizesRecor
 import type { LinePick } from '@nexus/factory-domain/sales/configurator/rules'
 import { checkStyleOptions } from '../../product/options/check'
 import { pastedPicks, writePastedPicks } from '../quotes/copy-options'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
+import { sizeRead } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * Paste lines from a sheet (B-W2b-302; SAL-160; design quote.lines.composer "Paste lines (W2b)", quote.lines.blocks "paste a
@@ -88,7 +89,7 @@ async function planPaste(db: Reader, current: QuoteRow, version: VersionRow, row
   const codes = [...new Set(rows.map((row) => row.style).filter(Boolean))]
   const styles = codes.length === 0 ? [] : await db.style.findMany({ where: { code: { in: codes } }, select: { id: true, code: true, name: true, companyId: true, status: true } })
   const colourways = styles.length === 0 ? [] : await db.colourway.findMany({ where: { styleId: { in: styles.map((style) => style.id) } }, select: { id: true, styleId: true, code: true, name: true, status: true } })
-  const party = await quotePartyOf(db, current.partyId, businessDate(now), now, current.companyId)
+  const party = await quotePartyOf(db, current.partyId, now, current.companyId)
   if (!party) throw new NotFoundError('Customer not found.')
   assertQuotable(party, 'party')
   const chain = await chainForQuote(db, current, version, party, now, styles.map((style) => style.id))
@@ -135,11 +136,12 @@ async function planPaste(db: Reader, current: QuoteRow, version: VersionRow, row
     }
     const leftOut: LeftOut[] = []
     const cells: { size: string; quantity: number }[] = []
-    for (const [size, cell] of Object.entries(row.cells)) {
+    for (const [typed, cell] of Object.entries(row.cells)) {
+      const size = sizeRead(typed, facts.range) ?? typed
       const pieces = piecesOfCell(cell)
-      if (pieces === null) leftOut.push({ size, message: `Row ${row.row}, size ${size}: "${cell}" is not whole pieces.` })
-      else if (!facts.range.includes(size)) leftOut.push({ size, message: `Row ${row.row}: ${size} is not a size of ${style.code} (${facts.range.join(', ')}).` })
-      else if (!facts.offeredSet.has(size)) leftOut.push({ size, message: `Row ${row.row}: size ${size} is not offered in ${colourway.code}.` })
+      if (pieces === null) leftOut.push({ size, message: `Row ${row.row}, size ${sizeShown(size)}: "${cell}" is not whole pieces.` })
+      else if (!facts.range.includes(size)) leftOut.push({ size, message: `Row ${row.row}: ${sizeShown(size)} is not a size of ${style.code} (${sizeShown(facts.range.join(', '))}).` })
+      else if (!facts.offeredSet.has(size)) leftOut.push({ size, message: `Row ${row.row}: size ${sizeShown(size)} is not offered in ${colourway.code}.` })
       else cells.push({ size, quantity: pieces })
     }
 

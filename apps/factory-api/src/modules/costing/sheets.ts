@@ -7,6 +7,7 @@ import { costSheet, exactCell, exactCells, missingView, prepareSheet, quantityCo
 import type { CommandCaller } from '../../core/command'
 import { serverClock } from '../../core/time'
 import { companyFor, findRevision, loadCostFacts, readStyleFor, type CostingStyleRow, type RevisionRow } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The cost sheet's reads (B-W1-16): a revision's sheet, two revisions compared, and the cells a quote asks for. Each
@@ -82,7 +83,7 @@ export async function costCells(caller: CommandCaller, body: CostCellsBody): Pro
     const issues: Issue[] = []
     body.cells.forEach((cell, index) => {
       if (!facts.colourwayIds.includes(cell.colourwayId)) issues.push({ path: `body/cells/${index}/colourwayId`, message: 'Not an active colourway of this style.' })
-      if (!facts.sizes.includes(cell.size)) issues.push({ path: `body/cells/${index}/size`, message: `Not a size of this style's range (${facts.sizes.join(', ')}).` })
+      if (!facts.sizes.includes(cell.size)) issues.push({ path: `body/cells/${index}/size`, message: `Not a size of this style's range (${sizeShown(facts.sizes.join(', '))}).` })
     })
     if (issues.length > 0) throw new ValidationError('The cells are not valid.', issues)
     const sheet = prepareSheet(facts)

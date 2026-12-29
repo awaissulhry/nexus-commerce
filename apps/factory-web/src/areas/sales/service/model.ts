@@ -1,6 +1,5 @@
 import { SERVICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model' // N33
-import { businessDate } from '@nexus/factory-domain/core/time'
 import {
   CASE_KINDS,
   CASE_LIMITS,
@@ -22,7 +21,8 @@ import {
 } from '@nexus/factory-domain/sales/service/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { CaseAction, CaseRecord, CaseRow, CaseStatus, ChangeBody, MoveBody, Moved, OpenBody, Person, RepairBody, WarrantyCheck } from './api'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
+import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * Warranty & service (SCR-217 the list, SCR-413 the case; B-W2b-353 on B-W2b-345's API), pure: who may do what, the page's
@@ -46,7 +46,7 @@ export interface Notice extends Phrase {
   readonly lines?: readonly Phrase[]
 }
 
-export const todayOf = (now: string | Date): string => businessDate(typeof now === 'string' ? new Date(now) : now, SERVER_DAY_ZONE)
+export const todayOf = (now: string | Date): string => pageDayOf(now)
 
 // ---- who may do what ------------------------------------------------------------------------------------------------------
 
@@ -581,7 +581,7 @@ export function newBodyOf(draft: NewDraft, companyId: string): OpenBody {
     contactId: orNull(draft.contactId),
     serial: orNull(draft.serial),
     batchNumber: orNull(draft.batchNumber),
-    size: orNull(draft.size),
+    size: orNull(sizeKept(draft.size)),
     problem: draft.problem.trim(),
     customerWants: draft.customerWants || null,
     priority: draft.priority,

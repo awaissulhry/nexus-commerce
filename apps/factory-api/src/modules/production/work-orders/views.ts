@@ -1,4 +1,4 @@
-import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, businessDate } from '@nexus/factory-domain/core/time'
 import { daysLate, nextActions } from '@nexus/factory-domain/production/work-orders/machine'
 import type { PlannedMaterial, PlannedOperation } from '@nexus/factory-domain/production/work-orders/spec'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
@@ -208,8 +208,9 @@ async function genealogyOf(db: Reader, workOrder: Pick<Header, 'id' | 'splitFrom
 }
 
 /** The record of one work order, read with one reader (a request's client, or the command's transaction). */
-export async function workOrderView(db: Reader, workOrder: Header, today: BusinessDate, loaded?: Basics) {
+export async function workOrderView(db: Reader, workOrder: Header, now: Date, loaded?: Basics) {
   const basics = loaded ?? (await readBasics(db, workOrder))
+  const today = businessDate(now, basics.site.timezone) // work is late on the clock of its plant
   const { style, site, cells, orders, revision, label } = basics
   // B-W2a-46: a DRAFT put on hold keeps its draft spec (nothing is frozen before the release).
   const frozen = workOrder.status !== 'DRAFT' && !(workOrder.status === 'ON_HOLD' && workOrder.heldFromStatus === 'DRAFT')

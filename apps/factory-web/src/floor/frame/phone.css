@@ -238,7 +238,7 @@
   background: var(--nds-surface);
   border-top: 1px solid var(--nds-border);
 }
-.fw-fbar .fw-fbar-item {
+.fw-fbar .fw-fbar-item.nds-floor-btn {
   flex: 1 1 0;
   flex-direction: column;
   gap: 2px;

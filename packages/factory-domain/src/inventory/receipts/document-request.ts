@@ -56,7 +56,7 @@ export function wantedDocuments(receipt: { readonly supplierDdtNumber: string | 
 
 const WORDS = {
   it: {
-    subject: (receipt: string, ddt: string | null) => `Documenti mancanti — ${ddt ? `vostro DDT ${ddt}, ` : ''}nostro ricevimento ${receipt}`,
+    subject: (receipt: string, ddt: string | null) => ddt ? `Documenti mancanti: vostro DDT ${ddt}` : `Documenti mancanti: consegna ${receipt}`,
     hello: 'Buongiorno,',
     intro: (receipt: string, ddt: string | null, date: string | null) => `per la merce ricevuta${ddt ? ` con il vostro DDT ${ddt}${date ? ` del ${date}` : ''}` : ''} (nostro ricevimento ${receipt}) ci mancano i seguenti documenti:`,
     CR_VI_REPORT: 'il rapporto di prova del cromo esavalente (Cr VI)',
@@ -68,7 +68,7 @@ const WORDS = {
     thanks: 'Grazie e cordiali saluti',
   },
   en: {
-    subject: (receipt: string, ddt: string | null) => `Missing documents — ${ddt ? `your delivery note ${ddt}, ` : ''}our receipt ${receipt}`,
+    subject: (receipt: string, ddt: string | null) => ddt ? `Papers missing: your delivery note ${ddt}` : `Papers missing: delivery ${receipt}`,
     hello: 'Hello,',
     intro: (receipt: string, ddt: string | null, date: string | null) => `for the goods we received${ddt ? ` with your delivery note ${ddt}${date ? ` of ${date}` : ''}` : ''} (our receipt ${receipt}) we are missing these documents:`,
     CR_VI_REPORT: 'the hexavalent chromium (Cr VI) test report',

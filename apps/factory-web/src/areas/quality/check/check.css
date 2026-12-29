@@ -133,7 +133,7 @@
   padding: var(--nds-space-14);
 }
 
-.fw-qc-pick {
+.fw-q-hint.fw-qc-pick {
   margin: auto;
 }
 

@@ -48,7 +48,7 @@ export default defineReport({
     if (!target) return { complete: true, rows: [] }
     return run.caller.withClient(async (db) => {
       const site = await siteFor(db, actor, PRODUCTION_REPORTS_VIEW, target.id)
-      const day = run.filters.day === 'TODAY' ? run.today : await previousWorkingDayOf(db, site.id, run.today)
+      const day = run.filters.day === 'TODAY' ? run.sites.of(site.id) : await previousWorkingDayOf(db, site.id, run.sites.of(site.id))
       const view = dailyView(await readDaily(db, site, day))
       return {
         complete: true,

@@ -116,7 +116,7 @@
     "level": "Livello {level}",
     "offline": "Non in linea: {count} modifica/e in attesa su questa pagina, inviate al ritorno della connessione.",
     "position": {
-      "placeholder": "es. destra e sinistra, 2 cm sopra la cucitura del gomito"
+      "placeholder": "es. 2 cm sopra la cucitura"
     },
     "col": {
       "pocket": "Tasca",

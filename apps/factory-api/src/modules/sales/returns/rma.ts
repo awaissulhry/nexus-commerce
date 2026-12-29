@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
 import {
@@ -34,6 +34,7 @@ import { rowRemakeInCommand } from './row-remake'
 import { sampleSerialProblems } from './sample-serials'
 import { hiddenLinksOf, SYSTEM_SIGHT, wallLinks, type Sight } from '../service/store'
 import { asDay, closeWarningsFor, dayOf, LINE_COLUMNS, liveRepairsByLine, readLines, readRecordFacts, readRma, returnView, RMA_COLUMNS, type LineRow, type Reader, type ReturnView, type RmaRow } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The RMA itself (B-W2a-43; SAL-333, SAL-335, SAL-340, SAL-362; design returns.new, rma.lines, returns.close): make it
@@ -317,10 +318,10 @@ interface ReturnPlan {
 }
 
 async function planReturn(db: Reader, context: OfficeContext, body: CreateBody, now: Date): Promise<{ plan: ReturnPlan | null; problems: Issue[]; aboveSold: Issue[] }> {
-  const today = businessDate(now)
   const problems: Issue[] = []
   const company = isUuid(body.companyId) ? await db.company.findUnique({ where: { id: body.companyId }, select: { id: true } }) : null
   if (!company) throw new NotFoundError('Company not found.')
+  const today = await companyDay(db, company.id, now)
   const party = isUuid(body.partyId) ? await db.party.findUnique({ where: { id: body.partyId }, select: { id: true, companyId: true, roles: true, status: true, legalName: true } }) : null
   if (!party || (party.companyId !== null && party.companyId !== company.id)) throw new NotFoundError('Customer not found.')
   if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) problems.push({ path: 'body/partyId', message: 'Not a customer: goods come back only from a customer.' })
@@ -534,7 +535,7 @@ export async function recordOf(caller: CommandCaller, returnId: string): Promise
     const facts = await readRecordFacts(client, rma)
     // FR-1h (the brand wall): the lines' links to our garments as the person may see them (service/store wallLinks).
     const hidden = await hiddenLinksOf(client, sight, facts.lines)
-    return returnView({ ...facts, lines: facts.lines.map((line) => ({ ...line, ...wallLinks(line, hidden) })) }, serverClock.now())
+    return returnView({ ...facts, lines: facts.lines.map((line) => ({ ...line, ...wallLinks(line, hidden) })) }, await companyDay(client, rma.companyId, serverClock.now()))
   })
 }
 
@@ -824,7 +825,7 @@ export async function changeHeader(caller: CommandCaller, returnId: string, body
     if (tooLong(body.internalNote, RETURN_LIMITS.internalNote)) problems.push({ path: 'body/internalNote', message: `At most ${RETURN_LIMITS.internalNote} characters.` })
     if (body.goodsDueBy !== undefined) {
       if (!BEFORE_GOODS.includes(rma.status as ReturnStatus)) problems.push({ path: 'body/goodsDueBy', message: 'The goods arrived: the deadline no longer changes.' })
-      else if (body.goodsDueBy !== null && body.goodsDueBy < businessDate(now)) problems.push({ path: 'body/goodsDueBy', message: 'The deadline for the goods is today or later.' })
+      else if (body.goodsDueBy !== null && body.goodsDueBy < (await companyDay(tx, rma.companyId, now))) problems.push({ path: 'body/goodsDueBy', message: 'The deadline for the goods is today or later.' })
     }
     if (body.contactId) {
       const contact = isUuid(body.contactId) ? await tx.partyContact.findUnique({ where: { id: body.contactId }, select: { partyId: true, status: true } }) : null

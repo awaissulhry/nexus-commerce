@@ -3,6 +3,7 @@ import type { ApiClient } from '../../../../../lib/api/client'
 import { isApiError } from '../../../../../lib/api/errors'
 import { holdReasonOf } from '../../../pack/carton/model'
 import { cartonState, type CartonScanCard } from './model'
+import { sized } from '../../../../../lib/size'
 
 /** The carton a marks code names (`GET /shipping/cartons/scan`, shipping.pack), or null when none has it. */
 
@@ -47,7 +48,7 @@ export async function lookupCarton(api: ApiClient, code: string): Promise<Carton
       netKg: carton.netWeightKg,
       garments: carton.garments,
       ...(carton.onlyNamed ? { onlyNamed: true } : {}),
-      contents: carton.contents.map((content) => ({ label: [content.styleCode, content.colourwayCode, content.size].filter(Boolean).join(' '), quantity: content.quantity, batch: content.batchNumber, serials: content.serials })),
+      contents: carton.contents.map((content) => ({ label: [content.styleCode, content.colourwayCode, sized(content.size)].filter(Boolean).join(' '), quantity: content.quantity, batch: content.batchNumber, serials: content.serials })),
     }
   } catch (error) {
     if (isApiError(error) && (error.kind === 'not_found' || error.kind === 'invalid')) return null

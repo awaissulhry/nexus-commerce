@@ -40,7 +40,7 @@ import {
   type ReviewKind,
   type RowResult,
 } from './model'
-import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 
 /**
  * The windows and files of the acts on orders in production, for one order or for the ticked ones (the board's card, a row, the band over
@@ -89,8 +89,8 @@ interface ReviewState {
   readonly undoLine: string | null
 }
 
-/** Today in the site's zone (`YYYY-MM-DD`): the earliest need-by date, and the zip's day. */
-const todayInZone = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+/** Today on the page's clock (`YYYY-MM-DD`): the earliest need-by date, and the zip's day. */
+const todayInZone = (): string => pageDayOf(new Date())
 
 /** One key per thing sent on one channel: the same body again (a retry) is the same request; anything else a new one. */
 function useKeySlot(): { readonly keyFor: (body: unknown) => string; readonly reset: () => void } {

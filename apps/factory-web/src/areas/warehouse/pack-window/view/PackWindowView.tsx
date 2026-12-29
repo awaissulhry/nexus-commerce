@@ -15,6 +15,7 @@ import { PapersList } from '../../papers-needed/view/PapersList'
 import type { PackFacts } from '../api'
 import { OpenPoints } from '../../leaving/view/OpenPoints'
 import { asksOf, leavesNow, leavesWith, anotherBox, contentsOf, isPacked, PACK_NS, piecesOf, putIn, waysFor, weightText, withoutBox, type BoxDraft, type PackDraft, type PackFor, type PackProblem, type Said } from '../model'
+import { sized } from '../../../../lib/size'
 import '../pack-window.css'
 
 /**
@@ -57,6 +58,8 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
   const title = target.kind === 'shipment' ? t('title.shipment', { name: target.name ?? facts?.shipment?.number ?? '' }) : target.orders.length > 1 ? t('title.orders', { count: target.orders.length, customer: facts?.customer.name ?? '' }) : t('title.order', { number: target.orders[0]?.number ?? '' })
   const subtitle = facts ? [facts.customer.name, target.kind === 'orders' && target.orders.length > 1 ? target.orders.map((order) => order.number).join(', ') : null, t('pieces', { count: pieces })].filter(Boolean).join(' · ') : undefined
   const makes = facts?.note.state === 'OFFICE' ? 'act.pack' : facts && draft && leavesWith(facts, draft) ? 'act.leaves' : facts?.note.state === 'NOT_NEEDED' ? 'act.label' : 'act.both'
+  // Nothing to read again and nothing to press here: the pieces are gone from this list.
+  const taken = model.problem?.key === 'problem.TAKEN'
   return (
     <WindowShell
       open
@@ -66,18 +69,18 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
       title={title}
       subtitle={subtitle}
       closeHeld={model.busy ? t('held.busy') : null}
-      act={{ words: t(makes), onAct: actions.onPack, held: !facts || !draft ? t('held.reading') : model.held ? t(model.held.key, model.held.params) : null, busy: model.busy, icon: <Printer size={14} aria-hidden /> }}
+      act={{ words: t(makes), onAct: actions.onPack, held: taken ? t('problem.TAKEN') : !facts || !draft ? t('held.reading') : model.held ? t(model.held.key, model.held.params) : null, busy: model.busy, icon: <Printer size={14} aria-hidden /> }}
       more={facts && facts.note.state === 'MADE' ? <span className="fw-pww-foot">{t('foot.number')}</span> : facts?.note.state === 'OFFICE' ? <span className="fw-pww-foot">{t('foot.office')}</span> : undefined}
       beside={
         target.kind === 'orders' && actions.onDraftOnly ? (
-          <Button size="sm" heldReason={model.busy ? t('held.busy') : null} onClick={actions.onDraftOnly}>
+          <Button size="sm" heldReason={taken ? t('problem.TAKEN') : model.busy ? t('held.busy') : null} onClick={actions.onDraftOnly}>
             {t('act.draft')}
           </Button>
         ) : undefined
       }
     >
       <div className="fw-pww">
-        {model.readFailed ? <Banner tone="danger" title={t('readFailed')} action={<Button size="sm" onClick={actions.onRetry}>{t('retry')}</Button>} /> : null}
+        {model.readFailed && !taken ? <Banner tone="danger" title={t('readFailed')} action={<Button size="sm" onClick={actions.onRetry}>{t('retry')}</Button>} /> : null}
         {!facts && !model.readFailed ? <PartReading rows={4} /> : null}
         {model.other ? (
           <Banner tone="warning" title={model.other.name ? t('other.named', { name: model.other.name }) : t('other.somebody')} action={<Button size="sm" onClick={actions.onTakeOver}><Hand size={14} aria-hidden /> {t('other.take')}</Button>}>
@@ -85,8 +88,12 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
           </Banner>
         ) : null}
         {facts?.hold ? <Banner tone="danger" title={t('hold')} /> : null}
-        {facts && draft ? <Parts {...{ model, actions, facts, draft }} /> : null}
-        {model.problem ? <Banner tone="danger" title={t(model.problem.key)}>{model.problem.detail}</Banner> : null}
+        {facts && draft && !taken ? <Parts {...{ model, actions, facts, draft }} /> : null}
+        {model.problem ? (
+          <Banner tone={taken ? 'warning' : 'danger'} title={t(model.problem.key)}>
+            {!taken ? model.problem.detail : model.problem.detail ? t('problem.takenOne', { number: model.problem.detail }) : t('problem.takenHow')}
+          </Banner>
+        ) : null}
       </div>
     </WindowShell>
   )
@@ -255,7 +262,7 @@ function Boxes({ facts, draft, set }: { readonly facts: PackFacts; readonly draf
                     <li key={piece.cellId}>
                       <span className="fw-pww-pic">{piece.picture ? <StoreImage src={piece.picture.url} alt="" loading="lazy" fallback={<Shirt size={16} aria-hidden />} /> : <Shirt size={16} aria-hidden />}</span>
                       <span className="fw-pww-piece">
-                        {[`${piece.name} ${piece.colour}`.trim(), piece.size].filter(Boolean).join(', ')} <small>{piece.order}</small>
+                        {[`${piece.name} ${piece.colour}`.trim(), sized(piece.size)].filter(Boolean).join(', ')} <small>{piece.order}</small>
                       </span>
                       {last || packed ? (
                         <b>{contents[index]![piece.cellId]}</b>
@@ -267,7 +274,7 @@ function Boxes({ facts, draft, set }: { readonly facts: PackFacts; readonly draf
                           max={piece.quantity}
                           value={contents[index]![piece.cellId] ?? 0}
                           onChange={(quantity) => set({ boxes: putIn(draft.boxes, box.key, piece.cellId, quantity) })}
-                          aria-label={t('boxes.howMany', { piece: `${piece.name} ${piece.colour} ${piece.size}`, box: index + 1 })}
+                          aria-label={t('boxes.howMany', { piece: `${piece.name} ${piece.colour} ${sized(piece.size)}`, box: index + 1 })}
                           decrementLabel={t('boxes.less')}
                           incrementLabel={t('boxes.more')}
                         />
@@ -324,7 +331,7 @@ function Courier({ model, actions, facts, draft, set }: { readonly model: PackWi
       ) : null}
       <div className="fw-pww-two">
         {facts.may.transport ? (
-          <Field label={t('courier.name')}>
+          <Field label={t('courier.name')} className="fw-pww-whole">
             <Input value={draft.courier.name} maxLength={100} onChange={(event) => set({ courier: { code: facts.couriers.find((courier) => courier.name === event.target.value)?.code ?? null, name: event.target.value } })} />
           </Field>
         ) : null}

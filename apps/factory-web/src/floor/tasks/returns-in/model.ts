@@ -1,5 +1,6 @@
 import { asksCause, heldForSafety, restockAsksWhy, restockHeldWords, suggestionFor, wordsBeside, type GoodsOutcome, type GradedLine } from '@nexus/factory-domain/sales/returns/rules'
 import type { DockLine, DockReturn, ParcelCondition, ReceiptBody, ReturnGrade } from './api'
+import { sized } from '../../../lib/size'
 
 /**
  * Receive a return's rules without a screen (SCR-180; design floor.returnsin; LOG-114, QHS-117, SAL-346): which lines a
@@ -146,6 +147,6 @@ export const placeConfirmed = (place: { code: string } | null, code: string): bo
 
 /** The garment a line names, short: style code, colourway, size; else its description. */
 export function garmentOf(line: DockLine): string {
-  const parts = [line.style?.code, line.colourway?.code, line.size].filter((part): part is string => Boolean(part))
+  const parts = [line.style?.code, line.colourway?.code, sized(line.size)].filter((part): part is string => Boolean(part))
   return parts.length > 0 ? parts.join(' · ') : (line.description ?? '')
 }

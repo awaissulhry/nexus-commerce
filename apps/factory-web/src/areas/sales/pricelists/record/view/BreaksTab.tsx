@@ -4,7 +4,6 @@ import { useMemo, useRef, type ReactNode } from 'react'
 import { Archive, ArchiveRestore, Plus, Trash2 } from 'lucide-react'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { sizeColumns } from '@nexus/ui/grid/size-columns/index'
 import { Button, Input, SegmentedControl } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
@@ -20,6 +19,7 @@ import type { BreaksDepthActions, BreaksDepthModel } from '../record-model'
 import '../../depth/depth.css'
 // B-W2b-380 (XF6:03): the minimums edited in place.
 import { MinimumsNotice, useMinimumColumns } from '../../minimums/view/MinimumColumns'
+import { sizeColumns } from '../../../../../lib/size-columns'
 
 /**
  * Breaks & surcharges (design sales.pricelists record tab pricelist.breaks, W2b; SAL-166, SAL-170, SAL-178, SAL-180): the
@@ -52,7 +52,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
     const PriceOf = ({ data }: ICellRendererParams<PriceBreak>) =>
       data ? (
         data.entry ? (
-          <span className="fw-pld-cell">
+          <span className="fw-pld-cell is-whole">
             <strong>
               {data.entry.style.code} · {data.entry.colourway ? data.entry.colourway.code : t('breaks.everyColour')}
             </strong>
@@ -97,7 +97,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
         )
       }
     return [
-      { colId: 'price', headerName: t('breaks.col.price'), minWidth: 220, flex: 1.6, cellRenderer: PriceOf, valueGetter: (params) => params.data?.entry?.style.code ?? '' },
+      { colId: 'price', headerName: t('breaks.col.price'), minWidth: 220, flex: 1.6, autoHeight: true, cellRenderer: PriceOf, valueGetter: (params) => params.data?.entry?.style.code ?? '' },
       { colId: 'from', headerName: t('breaks.col.from'), minWidth: 120, flex: 0.7, type: 'rightAligned', valueGetter: (params) => (params.data ? t('breaks.pieces', { count: params.data.minQuantity }) : '') },
       ...(model.can.price
         ? [
@@ -113,7 +113,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
   const surchargeColumns = useMemo<ColDef<SurchargeGridRow>[]>(() => {
     const WhoCell = ({ data }: ICellRendererParams<SurchargeGridRow>) =>
       data ? (
-        <span className="fw-pld-cell">
+        <span className="fw-pld-cell is-whole">
           <strong>{data.style ? `${data.style.code} · ${data.style.name}` : t('surcharges.everyStyle')}</strong>
           <span className="fw-pld-sub">
             {t(data.kind === 'amount' ? 'surcharges.kindAmount' : 'surcharges.kindPct', { currency })}
@@ -122,7 +122,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
         </span>
       ) : null
     return [
-      { colId: 'who', headerName: t('surcharges.col.who'), minWidth: 220, flex: 1.6, pinned: 'left', cellRenderer: WhoCell, valueGetter: (params) => params.data?.id ?? '' },
+      { colId: 'who', headerName: t('surcharges.col.who'), minWidth: 220, flex: 1.6, pinned: 'left', autoHeight: true, cellRenderer: WhoCell, valueGetter: (params) => params.data?.id ?? '' },
       ...(sizes.length > 0
         ? sizeColumns<SurchargeGridRow>({
             sizes,

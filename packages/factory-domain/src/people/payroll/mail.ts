@@ -29,7 +29,7 @@ export interface PayrollLinkMail {
 
 const TEXT = {
   it: {
-    subject: (month: string, number: string, revision: number) => `Paghe ${month}: file per il consulente del lavoro (${number}${revision > 1 ? `, v${revision}` : ''})`,
+    subject: (month: string, revision: number) => `Il file paghe di ${month}${revision > 1 ? ` (v${revision})` : ''}`,
     hello: 'Buongiorno,',
     left: (company: string, month: string) => `${company} vi invia il file paghe di ${month}. Potete scaricarlo da questa pagina:`,
     replaced: (revision: number) => `Questa versione (v${revision}) sostituisce quella precedente.`,
@@ -41,7 +41,7 @@ const TEXT = {
     private: 'Contiene dati personali: non inoltrate questo messaggio.',
   },
   en: {
-    subject: (month: string, number: string, revision: number) => `Payroll ${month}: file for the labour consultant (${number}${revision > 1 ? `, v${revision}` : ''})`,
+    subject: (month: string, revision: number) => `The payroll file of ${month}${revision > 1 ? ` (v${revision})` : ''}`,
     hello: 'Hello,',
     left: (company: string, month: string) => `${company} sends you the payroll file of ${month}. You can download it on this page:`,
     replaced: (revision: number) => `This version (v${revision}) replaces the one before.`,
@@ -59,7 +59,7 @@ export function payrollLinkMail(mail: PayrollLinkMail, url: string): { readonly 
   const words = TEXT[mail.locale]
   const month = monthLabel(mail.month, mail.locale)
   return {
-    subject: words.subject(month, mail.number, mail.revision),
+    subject: words.subject(month, mail.revision),
     body: [
       words.hello,
       ...(mail.message ? [mail.message] : []),

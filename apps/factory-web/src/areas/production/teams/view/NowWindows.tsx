@@ -16,6 +16,7 @@ import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { TeamFace } from '../api'
 import type { PersonNow, TeamsNow, Waiting } from '../now-api'
 import { choicesOf, dayWords, givesOf, TEAMS_NOW_NS, waitingFor, whenWords, type ShareRow } from '../now-model'
+import { sized } from '../../../../lib/size'
 
 /**
  * The Teams page's three small windows: a basket for one person (one press on a basket is the act), "Share out…" (every person with nothing in
@@ -106,7 +107,7 @@ export function ShareOutWindow({ rows, now, busy, problem, onRow, onShare, onClo
                 <option value="">{t('share.none')}</option>
                 {choicesOf(now, row).map((one) => (
                   <option key={one.bundleId} value={one.bundleId}>
-                    {[basketNameOf(one.code), one.size, one.label].filter(Boolean).join(' · ')}
+                    {[basketNameOf(one.code), sized(one.size), one.label].filter(Boolean).join(' · ')}
                   </option>
                 ))}
               </Select>

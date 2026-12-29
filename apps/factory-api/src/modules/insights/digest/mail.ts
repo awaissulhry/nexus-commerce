@@ -2,7 +2,8 @@ import type { FactoryDatabase } from '@nexus/factory-db'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { escapeHtml, footerOf, privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
+import { footerOf, privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
+import { mailLines, mailPage, mailText } from '@nexus/factory-domain/email/page'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { buildMime } from '@nexus/factory-domain/email/mime'
 import { identityReady } from '@nexus/factory-domain/email/rules'
@@ -52,6 +53,9 @@ export interface PersonMail {
   readonly templateKey: string
   readonly subject: string
   readonly lines: readonly string[]
+  /** The page its one button opens, and the page where the person changes or stops it: the addresses at the end of their lines. */
+  readonly door: string
+  readonly stop: string
 }
 
 /** One mail to one office person of the tenant (no thread, no reply address): 'sent' with its id, or 'failed' with why. */
@@ -65,7 +69,7 @@ export async function mailPerson(caller: CommandCaller, runtime: EmailRuntime, m
   const greeting = mail.locale === 'it' ? `Ciao ${mail.name},` : `Hello ${mail.name},`
   const footer = footerOf(company, privacyNoticeUrl(runtime.webOrigin, identity.companyId), mail.locale)
   const text = [greeting, '', ...mail.lines, '', footer.text].join('\n')
-  const html = `<p>${escapeHtml(greeting)}</p>${mail.lines.map((line) => (line === '' ? '' : `<p>${escapeHtml(line)}</p>`)).join('')}${footer.html}`
+  const html = mailPage(mailText(greeting) + mailLines(mail.lines, mail) + footer.html)
   const from = fromLine(identity, null)
   const outboundId = newId()
   const emailMessageId = messageIdFor(outboundId, identity.domain)
@@ -187,8 +191,9 @@ export async function sendOwnerDigest(system: CommandCaller, tenantId: string, r
   const content = await digestContent(person.caller, person.actor, scope, row.sections.filter(isDigestSection), on.map((company) => company.name), now, (section, error) =>
     options.log.error({ err: error, tenantId, digestId: row.id, section }, 'a section of an owner digest could not be read'),
   )
-  const mail = digestMail(content, locale, digestLinks(runtime.webOrigin, on[0] ?? companies[0]))
-  const outcome = await mailPerson(system, runtime, { userId: row.userId, to: row.user.email, name: row.user.displayName, locale, templateKey: DIGEST_TEMPLATE_KEY, subject: mail.subject, lines: mail.lines }, now, options.clock)
+  const links = digestLinks(runtime.webOrigin, on[0] ?? companies[0])
+  const mail = digestMail(content, locale, links)
+  const outcome = await mailPerson(system, runtime, { userId: row.userId, to: row.user.email, name: row.user.displayName, locale, templateKey: DIGEST_TEMPLATE_KEY, subject: mail.subject, lines: mail.lines, door: links.today, stop: links.settings }, now, options.clock)
   const today = businessDate(now, row.timeZone)
   await command(system, { name: 'insights.digestSent', idempotencyKey: `owner-digest-${row.id}-${today}`, input: { digestId: row.id, today } }, async (tools) => {
     await tools.tx.digestSetting.update({ where: { id: row.id }, data: { lastSentAt: tools.now, updatedAt: tools.now }, select: { id: true } })
@@ -289,8 +294,9 @@ export async function testDigest(caller: CommandCaller, body: { readonly locale?
   if (composed.on.length === 0) throw new DomainError('conflict', "The morning e-mail of this company is switched off: the owner switches it on first, then a test can go out.", [{ path: 'digest/MAIL_OFF', message: 'No company it covers has its morning e-mail switched on.' }])
   if (!composed.user) throw new DomainError('not_found', 'Person not found.')
   const runtime = processEmail()
-  const mail = digestMail(composed.content, composed.locale, digestLinks(runtime.webOrigin, composed.on[0]), true)
-  const outcome = await mailPerson(caller, runtime, { userId: composed.context.actorId, to: composed.user.email, name: composed.user.displayName, locale: composed.locale, templateKey: DIGEST_TEMPLATE_KEY, subject: mail.subject, lines: mail.lines }, now)
+  const links = digestLinks(runtime.webOrigin, composed.on[0])
+  const mail = digestMail(composed.content, composed.locale, links, true)
+  const outcome = await mailPerson(caller, runtime, { userId: composed.context.actorId, to: composed.user.email, name: composed.user.displayName, locale: composed.locale, templateKey: DIGEST_TEMPLATE_KEY, subject: mail.subject, lines: mail.lines, door: links.today, stop: links.settings }, now)
   if (!outcome.sent) throw new DomainError('conflict', 'The test could not be sent: no verified sending address, or the address refuses mail.', [{ path: 'digest/NOT_SENT', message: outcome.why }])
   await command(caller, { name: 'insights.digestTest', input: { locale: composed.locale } }, async (tools) => {
     tools.audit({ action: 'insights.digestTest', recordType: 'User', recordId: composed.context.actorId, companyId: composed.companyId, after: { emailOutboundId: outcome.outboundId, day: composed.content.day, sections: composed.content.sections.length } })

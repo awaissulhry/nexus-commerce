@@ -25,6 +25,20 @@ describe('what is asked', () => {
     expect(asksOf([row({})], 'en')).toMatchObject([{ id: 'a', version: 3, name: 'Seed suit', about: '#14' }])
     for (const over of [{ may: { answer: false, withChanges: false } }, { held: { holdId: 'h', decision: 'APPROVED' } }, { status: 'WITHDRAWN' }, { may: undefined }, { version: undefined }]) expect(asksOf([row(over)], 'en'), JSON.stringify(over)).toEqual([])
   })
+  it('a file with prices that this person does not see: the ask knows of it, and the window says so in both languages; none, and nothing is said', () => {
+    expect(asksOf([row({ moreFiles: 2 })], 'en')[0]).toMatchObject({ moreFiles: 2 })
+    expect(asksOf([row({ moreFiles: 0 })], 'en')[0]).not.toHaveProperty('moreFiles')
+    // Nobody of theirs sees prices: then no buyer is named.
+    expect(asksOf([row({ moreFiles: 1, moreFilesSeen: false })], 'en')[0]).toMatchObject({ moreFiles: 1, moreFilesUnseen: true })
+    expect(asksOf([row({ moreFiles: 1, moreFilesSeen: true })], 'en')[0]).not.toHaveProperty('moreFilesUnseen')
+    expect(asksOf([row({})], 'en')[0]).not.toHaveProperty('moreFiles')
+    for (const [locale, one] of [['en', 'A file with prices is not shown here. Your buyer sees it.'], ['it', 'Un file con prezzi non è mostrato qui. Lo vede il vostro buyer.']] as const) {
+      const words = CATALOGUE[locale]['portal-answers']!
+      expect([words['window.priced_one'], words['window.priced_other']]).toEqual([one, expect.stringContaining('{count}')])
+      expect(words['window.pricedOnly_one']).toBe(`${one.split('.')[0]}.`)
+    }
+  })
+
   it('every kind has its place: together with pictures, one question, or the law’s own window with the typed name (never by one press)', () => {
     for (const kind of APPROVAL_KINDS) expect(isTyped(kind), kind).toBe(!HELD_KINDS.includes(kind))
     expect(APPROVAL_KINDS.filter(isLook)).toEqual(['SAMPLE', 'COLOUR', 'LEATHER', 'ARTWORK', 'PROOF', 'FABRIC', 'TRIM'])

@@ -1,7 +1,6 @@
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { ConflictError, DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { EXPORT_CONTENT_TYPES, EXPORT_LIMITS, exportFileName, omittedNote, type ExportCell } from '@nexus/factory-domain/views/exports'
 import { totalAfter } from '@nexus/factory-domain/views/export/progress'
@@ -19,9 +18,10 @@ import { defineHandler, type EventHandler } from '../outbox/dispatch'
 import { JOB, moveJob, queryOf, sourceOf, type JobRow } from './jobs'
 import { exportMailHandler } from './mail'
 import { reimportAdapterOf, reimportColumns, reimportPage, writeReimport } from './reimport'
-import { rowIdOf, titleText, type AnyExportSource, type ExportReadOptions } from './source'
+import { rowIdOf, titleText, type AnyExportSource, type ExportReadOptions, fileClock } from './source'
 import { lacksColumnRight } from './source' // B-SA-020
 import { writeExport } from './writer'
+import { groupToday, sitesToday } from '../../core/today'
 
 /**
  * The worker's half of an export (B-W2a-23; PLT-179). Handler `exports.run`, on `export.requested`, in the job's tenant's
@@ -224,6 +224,7 @@ export async function runExport(caller: CommandCaller, jobId: string, work: Expo
     const words = source.words?.[query.locale] ?? {}
     const say = (code: string): string => words[code] ?? code
     const options: ExportReadOptions = { locale: query.locale }
+    const fileDays = await caller.withClient(async (db) => fileClock(await groupToday(db, clock.now()), await sitesToday(db, clock.now())))
     // A re-import file: the importer's layout, as asked (its columns the job kept; a grain lost since was refused above).
     const kept = new Set(columns.map((column) => column.key))
     const layout = adapter ? ((full) => ({ ...full, columns: full.columns.filter((column) => kept.has(column.name)) }))(reimportColumns(adapter, heldGrains(actor)).layout) : null
@@ -247,7 +248,7 @@ export async function runExport(caller: CommandCaller, jobId: string, work: Expo
       pending = null
       const wanted = keep(page.rows)
       if (adapter && layout) reimportRows.push(...(await reimportPage(reader, source, adapter, layout, wanted, job.companyId)))
-      else for (const row of wanted) rows.push(columns.map((column) => source.columns[column.key]!.value(row, say)))
+      else for (const row of wanted) rows.push(columns.map((column) => source.columns[column.key]!.value(row, say, fileDays)))
       const written = adapter ? reimportRows.length : rows.length
       if (written > maxRows) throw new Refused(tooMany(maxRows, reimport))
       cursor = page.next
@@ -276,7 +277,7 @@ export async function runExport(caller: CommandCaller, jobId: string, work: Expo
       recordType: 'ExportJob',
       recordId: job.id,
       kind: 'DOCUMENT',
-      originalName: exportFileName(title, job.format as 'CSV', businessDate(now)),
+      originalName: exportFileName(title, job.format as 'CSV', fileDays(now, { companyId: job.companyId })),
       contentType: EXPORT_CONTENT_TYPES[job.format as 'CSV'],
       body,
     })

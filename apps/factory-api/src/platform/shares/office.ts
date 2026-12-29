@@ -218,7 +218,7 @@ export async function inviteToRecord(request: FastifyRequest, body: InviteBody, 
   const token = mintLinkToken({ tenantId: context.tenantId, partyId, linkId })
   const companyName = facts.company?.tradeName ?? facts.company?.legalName ?? ''
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
-  const label = recordLabelOf(body.recordType, facts.record.reference, locale)
+  const label = recordLabelOf(body.recordType, facts.record, locale)
   const mailFacts = { companyName, inviterName: sender?.name ?? null, label, permissions, expiresAt: expiresAt!, timeZone: facts.company?.timezone ?? BUSINESS_TIME_ZONE, note }
 
   const { result, replayed } = await command(request, { name: 'partners.shares.invite', idempotencyKey, input: { ...body, shareId } }, async (tools) => {

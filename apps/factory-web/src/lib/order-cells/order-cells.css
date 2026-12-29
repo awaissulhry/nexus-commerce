@@ -118,6 +118,7 @@
    PO line, "nothing requested", "Waiting on customer" over "· 16 d", "Extra deposit open". The row keeps its height: three lines
    of words at the most. */
 .fw-sheet-wraps,
+.fw-sheet-cell.fw-sheet-wraps,
 .fw-sheet-wraps .fw-sheet-door,
 .fw-sheet-wraps .fw-sheet-held,
 .fw-sheet-wraps .fw-sheet-plain {

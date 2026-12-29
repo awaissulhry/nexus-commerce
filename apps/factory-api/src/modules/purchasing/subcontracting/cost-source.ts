@@ -54,7 +54,7 @@ export async function subcontractCostPlan(
 ): Promise<{ drafts: EntryDraft[]; waiting: WaitingView[] }> {
   const orders = await db.subcontractOrder.findMany({
     where: { workOrderId: workOrder.id, status: { notIn: ['DRAFT', 'CANCELLED'] }, ...(orderIds ? { id: { in: [...orderIds] } } : {}) },
-    select: { id: true, number: true, currency: true, issuedAt: true, orderDate: true },
+    select: { id: true, companyId: true, number: true, currency: true, issuedAt: true, orderDate: true },
     orderBy: { id: 'asc' },
   })
   if (orders.length === 0) return { drafts: [], waiting: [] }

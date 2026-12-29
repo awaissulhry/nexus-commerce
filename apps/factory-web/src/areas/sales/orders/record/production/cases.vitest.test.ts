@@ -104,7 +104,8 @@ describe('T.1: the Production tab’s states, by role', () => {
     const answered = text('pt-asks-answered')
     for (const words of ['Latest update', 'Bea Esempio', 'Made-up: cutting is done', 'Answered for SO-2026-0090 and 1 more']) expect(answered, words).toContain(words)
     const problem = text('pt-customer-problem')
-    for (const words of ['Reported by the customer', 'Reply in the thread']) expect(problem, words).toContain(words)
+    expect(problem).toContain('Reported by the customer')
+    expect(draw('pt-customer-problem', 'en')).toContain('aria-label="Reply in the thread"') // the button's name; its hint is drawn only while it is asked for
   })
 
   it('the promise set then moved twice: the history counts two moves, the first promise is “Date set”, the line moved from its own day', () => {

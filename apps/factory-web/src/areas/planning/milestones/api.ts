@@ -57,6 +57,8 @@ export const orderSchema = z.object({
   id: z.string(),
   number: z.string(),
   companyId: z.string(),
+  /** Today at its company. */
+  today: z.string().optional(),
   customer: z.object({ id: z.string(), code: z.string(), name: z.string() }),
   status: z.string(),
   promiseDate: z.string().nullable(),

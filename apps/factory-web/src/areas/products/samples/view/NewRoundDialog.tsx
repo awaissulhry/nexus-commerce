@@ -10,6 +10,7 @@ import type { PartyOption, StyleDetail, StyleOption } from '../api'
 import { ANY_COLOUR, latestRevision, newDraftHeld, piecesOfGrid, privateStyleNote, SAMPLE_KINDS, type NewDraft, type Notice, type Phrase, type SamplesCan, type SampleKind } from '../model'
 import { NoticeLine, useWords } from '../parts'
 import { useGridCopy } from './grid-copy'
+import { sized } from '../../../../lib/size'
 
 /** New sample request (design pop:samples.new): style, revision (latest by default), type and round, sizes and colours, due day, customer. */
 export interface NewRoundModel {
@@ -62,7 +63,7 @@ export function NewRoundDialog({ model, can, actions }: { model: NewRoundModel; 
     const active = style.colourways.filter((colourway) => colourway.status !== 'ARCHIVED')
     return [{ key: ANY_COLOUR, label: t('grid.anyColour') }, ...active.map((colourway) => ({ key: colourway.id, label: `${colourway.code} · ${colourway.name}`, offered: colourway.offeredSizes.length > 0 ? colourway.offeredSizes : null }))]
   }, [style, t])
-  const sizes = useMemo(() => (style ? style.sizes.map((size) => ({ key: size, label: size })) : []), [style])
+  const sizes = useMemo(() => (style ? style.sizes.map((size) => ({ key: size, label: sized(size) })) : []), [style])
   const pieces = piecesOfGrid(draft.grid)
   const customerOptions = model.customers?.items ?? []
 

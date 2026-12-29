@@ -425,7 +425,7 @@ export const HELD_REASONS = {
   UNPLACED_PAYMENT: 'The customer has money on account that is not allocated to an invoice yet (a payment being processed?): allocate it first, it may pay these invoices.',
   CREDIT_NOTE_DRAFT: 'A credit note is being prepared for one of its invoices.',
   CHANGED: 'Paid or credited since it was prepared: cancel it, the ladder prepares it again.',
-  NO_CONTACT: 'No active contact of the customer receives invoices with an e-mail address.',
+  NO_CONTACT: 'Nobody of the customer who sees prices gets invoices by e-mail.',
   SWITCHED_OFF: "Reminders are switched off for the company (the Owner's switch): it can be approved, not sent. One written by hand still goes.",
   DEPOSIT_TO_CARRY: 'A deposit paid without a deposit invoice (an EU business, no TD02) is not placed on one of its invoices yet: carry it onto the invoice in Payments first, the customer may owe less than this asks.',
   // B-W2b-402 (FIN-112; receivables/stops): a stop a person recorded on one of its invoices (it is not approved or sent while

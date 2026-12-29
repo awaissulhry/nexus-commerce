@@ -82,7 +82,7 @@ export function RegisterSection({ model, actions, onHelp }: { model: ChemicalsPa
 
   const filters = (
     <span className="fw-ch-row">
-      <Input size="sm" type="search" value={address.q} placeholder={t('register.search')} aria-label={t('register.search')} onChange={(event) => actions?.onAddress?.({ q: event.target.value })} />
+      <Input size="sm" type="search" value={address.q} placeholder={t('register.searchShort')} title={t('register.search')} aria-label={t('register.search')} onChange={(event) => actions?.onAddress?.({ q: event.target.value })} />
       <Select size="sm" value={address.status} aria-label={t('register.filterStatus')} onChange={(event) => actions?.onAddress?.(REGISTER_BAR.view(address, event.target.value as RegisterStatus))}>
         <option value="ACTIVE">{t('register.status.ACTIVE')}</option>
         <option value="ARCHIVED">{t('register.status.ARCHIVED')}</option>

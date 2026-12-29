@@ -64,6 +64,8 @@ export const orderView = output({
   id: id(),
   number: z.string(),
   companyId: id(),
+  /** Today at its company: what is late, and what the bar asks of a day, is asked on it. */
+  today: businessDate(),
   customer: output({ id: id(), code: z.string(), name: z.string() }),
   status: z.string(),
   promiseDate: businessDate().nullable(),

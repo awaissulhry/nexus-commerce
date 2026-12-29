@@ -349,7 +349,7 @@
 .fw-ot-fields { display: grid; gap: var(--nds-space-10); min-width: 0; }
 .fw-ot-fields > * { min-width: 0; }
 .fw-ot-fields.is-portal { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr); }
-.fw-ot-fields.is-office { grid-template-columns: minmax(0, 1.4fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr); }
+.fw-ot-fields.is-office { grid-template-columns: minmax(0, 1.8fr) minmax(0, 2fr) minmax(0, 0.9fr) minmax(0, 0.9fr) minmax(0, 1.6fr); }
 /* Session 2 PR 2 (design 1 and 2 `.inp{height:32px}`, design 6 the phone's 40 px — owr-s2-40's 40 px at every width went): one low row of fields. */
 .fw-ot-fields .nds-field-w > .nds-field:not(.sm, .xs),
 .fw-ot-fields .nds-field-w > .nds-field-row > .nds-field:not(.sm, .xs),
@@ -463,7 +463,7 @@
 .fw-odw-bar {
   position: fixed;
   right: var(--nds-space-24);
-  bottom: var(--nds-space-24);
+  bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-24) + env(safe-area-inset-bottom));
   z-index: var(--nds-z-overlay);
   display: flex;
   align-items: center;
@@ -482,7 +482,7 @@
 .fw-odw-bartext strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nds-text-strong); }
 .fw-odw-bartext .fw-odw-saved { font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
 @media (max-width: 719px) {
-  .fw-odw-bar { right: var(--nds-space-16); bottom: calc(var(--nds-space-48) + var(--nds-space-8) + var(--nds-space-16) + env(safe-area-inset-bottom)); }
+  .fw-odw-bar { right: var(--nds-space-16); bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-16) + env(safe-area-inset-bottom)); }
 }
 
 /* ── owr-s2-12 P4 (prototype composeWin `cmp-remake`): "Remake of Your order 13" under the Subject — linked, and where its lines come from ── */

@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib'
 import PDFDocument from 'pdfkit'
 import { describe, expect, it } from 'vitest'
-import { mergePdfs, PdfMergeError, pdfPages } from './pdf-merge'
+import { mergePdfs, PdfMergeError, pdfPages, UNPACKED_MAX } from './pdf-merge'
 
 /** A pdfkit PDF of `pages` A4 pages, each saying its text (compressed streams, a classic cross-reference). */
 async function pdfkitFile(pages: number, text: string): Promise<Buffer> {
@@ -19,7 +19,7 @@ async function pdfkitFile(pages: number, text: string): Promise<Buffer> {
 }
 
 /** A hand-made PDF 1.5: a cross-reference STREAM with a PNG "Up" predictor, its objects inside an object stream, its MediaBox inherited. */
-function xrefStreamFile(): Buffer {
+function xrefStreamFile(padding = 0): Buffer {
   const content = 'BT /F1 12 Tf 20 20 Td (label) Tj ET'
   // Objects 1 (catalog), 2 (pages, with the inherited MediaBox), 3 (the page) and 5 (the font) live in object stream 6.
   const inside: [number, string][] = [
@@ -34,6 +34,7 @@ function xrefStreamFile(): Buffer {
     header += `${number} ${bodies.length} `
     bodies += `${text}\n`
   }
+  bodies += ' '.repeat(padding)
   const objStm = deflateSync(Buffer.from(header + bodies, 'latin1'))
   let file = '%PDF-1.5\n'
   const at: Record<number, number> = {}
@@ -92,6 +93,13 @@ describe('merging PDFs page by page (one PDF per shipment, LOG-031)', () => {
   it('reads a file whose cross-reference points nowhere by its objects', async () => {
     const broken = Buffer.from((await pdfkitFile(1, 'x')).toString('latin1').replace(/startxref\s+\d+/, 'startxref\n999999'), 'latin1')
     expect(pdfPages(broken)).toBe(1)
+  })
+
+  it('unpacks the list of objects of a file up to its limit, and says no to a longer one', () => {
+    expect(pdfPages(xrefStreamFile(1024 * 1024))).toBe(1)
+    const long = xrefStreamFile(UNPACKED_MAX + 1)
+    expect(long.length).toBeLessThan(64 * 1024)
+    expect(() => mergePdfs([long], { title: 't' })).toThrow(PdfMergeError)
   })
 
   it('refuses what is not a PDF, an encrypted file and too many pages, in words', async () => {

@@ -13,6 +13,7 @@ import type { Look, PaperFrame, PressProblem } from '../api'
 import { saidBefore, stopWords, termsMissing, type Before, type PanelModel } from '../model'
 import { GoesTo } from './GoesTo'
 import { PanelFrame } from './PanelFrame'
+import { noPricesFor, type NoPrices } from '../../../../../lib/no-prices/model'
 
 /** The paper as the customer will see it, drawn by the very rules of the PDF. */
 export function PaperBeside({ frame, paper, docType, label }: { readonly frame: PaperFrame; readonly paper: NonNullable<Look['paper']>; readonly docType: string; readonly label: string }) {
@@ -46,6 +47,7 @@ export function InvoicePanel({
   more,
   linkOf,
   lookHref = null,
+  noPrices = null,
   onBefore,
   onGo,
   onOpen,
@@ -64,6 +66,8 @@ export function InvoicePanel({
   readonly linkOf: (fix: ReturnType<typeof stopWords>['fix']) => { readonly href: string; readonly key: string } | null
   /** Where the company gives its papers a look; null: not this person's to do. */
   readonly lookHref?: string | null
+  /** Who of the customer sees no prices. */
+  readonly noPrices?: NoPrices | null
   readonly onBefore?: (next: Before) => void
   readonly onGo?: () => void
   readonly onOpen?: () => void
@@ -104,7 +108,7 @@ export function InvoicePanel({
   const stops = saidBefore(look.problems)
   const credit = look.docType === 'TD04'
   const sends = before.mail || before.taxOffice
-  const held = !mayIssue ? t('held.issue') : !look.ready ? t('held.repair') : null
+  const held = !mayIssue ? t('held.issue') : !look.ready ? t('held.repair') : before.mail && noPricesFor(noPrices, { contactId: before.contactId }) ? t('held.noPrices') : null
   return (
     <PanelFrame
       title={t(credit ? 'side.credit' : 'side.invoice', { customer: look.party.name })}
@@ -125,7 +129,7 @@ export function InvoicePanel({
       onClose={onClose}
       foot={
         <>
-          <GoesTo look={look} before={before} onBefore={onBefore} />
+          <GoesTo look={look} before={before} noPrices={noPrices} onBefore={onBefore} />
           {problem && <Banner tone="danger" title={problem.key.startsWith('finance:') ? f(problem.key.slice(8), problem.params) : t(problem.key, problem.params)} />}
           {!!look.paidBefore && <p className="fw-fin-hint">{t('side.paidBefore', { amount: money(look.paidBefore, look.currency, locale) })}</p>}
           {!!look.depositKept && <p className="fw-fin-hint">{t(look.depositStays === 'OVER' ? 'side.depositOver' : look.depositStays === 'NOT_HERE' ? 'side.depositNotHere' : 'side.depositKept', { amount: money(look.depositKept, look.currency, locale) })}</p>}

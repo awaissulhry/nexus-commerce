@@ -21,6 +21,7 @@ import { RecordDialogs } from './RecordDialogs'
 import { RecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../../_shared/record-frame/band-chip' // owr-b-6b (D12): the band's chips
+import { sized } from '../../../../../../lib/size'
 
 /**
  * SCR-421-record — a product-safety report in the office (B-W2b-357 on B-W2b-351's API; SAL-414, SAL-415, SAL-423), on RecordFrame
@@ -224,7 +225,7 @@ function ReportTab({ model, report, actions }: { model: ReportRecordModel; repor
               { label: t('intake.serial'), value: garment.serial ? <span className="fw-acc-mono">{garment.serial}</span> : '—', hint: report.garmentSerial ? t('garment.serialOurs') : report.serial ? t('garment.serialTyped') : undefined },
               { label: t('intake.batch'), value: garment.batch ? <span className="fw-acc-mono">{garment.batch}</span> : '—', hint: report.garmentBatch ? t('garment.batchOurs') : report.batchNumber ? t('garment.batchTyped') : undefined },
               { label: t('record.style'), value: report.style ? `${report.style.code} · ${report.style.name}` : t('garment.noStyle'), hint: report.colourway ? `${report.colourway.code} · ${report.colourway.name}` : undefined },
-              { label: t('intake.size'), value: report.size ?? '—' },
+              { label: t('intake.size'), value: sized(report.size) ?? '—' },
             ]}
           />
         </Section>

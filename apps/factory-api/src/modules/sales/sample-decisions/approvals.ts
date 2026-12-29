@@ -1,7 +1,7 @@
 import { namedFor } from '../../../platform/portal/product-name'
 import type { Prisma } from '@nexus/factory-db'
 import { SAMPLE_ROUND_RECORD, SAMPLE_SWATCH_RECORD, type ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SALES_SAMPLES_DECIDE } from '@nexus/factory-domain/sales/sample-decisions/permissions'
 import { answerHeldWords, askRefusal, decisionOfAnswer, noCompanyRefusal, swatchAnswerHeldWords, swatchAskRefusal, SWATCH_WORDS, type SwatchKind } from '@nexus/factory-domain/sales/sample-decisions/rules'
 import { SALES_SAMPLES_VIEW } from '@nexus/factory-domain/sales/samples/permissions'
@@ -16,6 +16,8 @@ import { words, type ApprovalRecord, type RecordAdapter, type RecordReverseFacts
 import { readCuts } from '../change-requests/store'
 import { readRoundRow, type Reader } from '../samples/store'
 import { readSwatchRow, swatchCompanyOf, swatchFacts, waitingRequest } from './store'
+import { companyDay } from '../../../core/zones'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The brand decides a sample round or a swatch through the approvals engine (B-W2b-184; B-W2b-252 SAL-312, SAL-314; design
@@ -54,7 +56,7 @@ import { readSwatchRow, swatchCompanyOf, swatchFacts, waitingRequest } from './s
 
 const sizesWords = (cells: unknown, colourways: ReadonlyMap<string, string>): string =>
   cellsOf(cells)
-    .map((cell) => `${cell.colourwayId ? `${colourways.get(cell.colourwayId) ?? ''} ` : ''}${cell.size} ×${cell.quantity}`)
+    .map((cell) => `${cell.colourwayId ? `${colourways.get(cell.colourwayId) ?? ''} ` : ''}${sizeShown(cell.size)} ×${cell.quantity}`)
     .join(', ')
 
 const roundWords = (round: { number: string; kind: string; roundNo: number }) => ({
@@ -320,7 +322,7 @@ export const SAMPLE_SWATCH_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>
   async content(client, request, locale: ApprovalLocale) {
     const basics = await swatchBasics(client, request.recordId)
     if (!basics) return { facts: [], revisedOrder: null }
-    const { swatch, item, colour, lot } = basics
+    const { swatch, companyId, item, colour, lot } = basics
     const [style] = basics.style ? await namedFor(client, [{ ...basics.style, id: swatch.styleId }], locale) : []
     return {
       facts: [
@@ -328,7 +330,7 @@ export const SAMPLE_SWATCH_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>
         { label: words(locale, 'Materiale', 'Material'), value: item ? `${item.code} ${item.name}` : '' },
         ...(colour ? [{ label: words(locale, 'Colore', 'Colour'), value: `${colour.code} ${colour.name}` }] : []),
         ...(lot ? [{ label: words(locale, 'Lotto', 'Lot'), value: lot.code }] : []),
-        ...(swatch.sentAt ? [{ label: words(locale, 'Inviato il', 'Sent on'), value: businessDate(swatch.sentAt) }] : []),
+        ...(swatch.sentAt ? [{ label: words(locale, 'Inviato il', 'Sent on'), value: await companyDay(client, companyId, swatch.sentAt) }] : []),
       ],
       revisedOrder: null,
     }

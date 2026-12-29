@@ -18,6 +18,7 @@ import { IssuesLens } from './IssuesLens'
 import { ItemDialog } from './ItemDialog'
 import { KitsLens } from './KitsLens'
 import { KeysModal, NoPpeAccess, PPE_NAMESPACES, useWords } from './parts'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
 
 export type { PpePageActions, PpePageModel } from '../view-model'
 
@@ -50,7 +51,7 @@ function Page({ model, actions }: { model: PpePageModel; actions?: PpePageAction
   const focusLens = () => {
     const section = lensRef.current
     if (!section) return
-    section.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    section.scrollIntoView({ behavior: scrollWay(), block: 'start' })
     section.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
   }
 

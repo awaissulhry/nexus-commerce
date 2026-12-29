@@ -11,6 +11,7 @@ import { CHOICE_LIMITS, piecesOfCells, rowProductOf, type Cells, type ProductRow
 import type { DraftChoice } from '../schema'
 import { useDraftWords } from '../words'
 import { LineRoster, type PeopleRosterActions } from './PeopleRoster'
+import { sized } from '../../size'
 
 /**
  * A row's details in a CENTRED window (od-w1.2, R3; 10-design-r1 § 3.5–§ 3.6; the Owner's rule "details in a centred modal, never a
@@ -172,12 +173,12 @@ export function PiecesBody({ model, actions }: { model: PiecesWindowModel; actio
             {t('pc.sizesCaption')} · {t('pc.sizesOf', { style: row.style.code })}
           </span>
           {reading ? (
-            <SizeGridView colours={[{ key: row.id, label: row.colour ?? t('state.OPEN'), offered: [...row.offered] }]} sizes={row.offered.map((size) => ({ key: size, label: size }))} value={{ [row.id]: model.cells }} caption={t('pc.sizesOf', { style: row.style.code })} locale={INTL_LOCALE[locale]} copy={copy} />
+            <SizeGridView colours={[{ key: row.id, label: row.colour ?? t('state.OPEN'), offered: [...row.offered] }]} sizes={row.offered.map((size) => ({ key: size, label: sized(size) }))} value={{ [row.id]: model.cells }} caption={t('pc.sizesOf', { style: row.style.code })} locale={INTL_LOCALE[locale]} copy={copy} />
           ) : (
             <SizeGridEditor
               layout="auto"
               colours={[{ key: row.id, label: row.colour ?? t('state.OPEN'), offered: [...row.offered] }]}
-              sizes={row.offered.map((size) => ({ key: size, label: size }))}
+              sizes={row.offered.map((size) => ({ key: size, label: sized(size) }))}
               value={{ [row.id]: model.cells }}
               onChange={(next) => actions?.onCells?.({ ...(next[row.id] ?? {}) })}
               issues={[]}

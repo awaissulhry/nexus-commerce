@@ -26,7 +26,7 @@ import { tenantOf } from '../../shipping/cells'
 import { dayOf, dayValue, officeContextOf, type Reader } from '../store'
 import { nameOf, officeOrder } from '../subcontracting/store'
 import { inWords } from './guarded'
-import { companyDay } from '../../../core/zones'
+import { companyDay, companyZone } from '../../../core/zones'
 import { groupToday } from '../../../core/today'
 
 /**
@@ -71,7 +71,7 @@ export const AGREEMENT_COLUMNS = {
 } as const satisfies Prisma.SubcontractAgreementSelect
 type AgreementRow = Prisma.SubcontractAgreementGetPayload<{ select: typeof AGREEMENT_COLUMNS }>
 
-export const factsOf = (row: AgreementRow): AgreementFacts => ({
+export const factsOf = (row: AgreementRow, zone: string): AgreementFacts => ({
   id: row.id,
   revision: row.revision,
   status: row.status as AgreementStatus,
@@ -81,6 +81,7 @@ export const factsOf = (row: AgreementRow): AgreementFacts => ({
   signedAt: row.signedAt,
   endedAt: row.endedAt,
   termsFileId: row.termsFileId,
+  zone,
 })
 
 /** The company's revisions with the workshop, newest first. */
@@ -104,9 +105,9 @@ async function agreementViews(db: Reader, context: OfficeContext, rows: readonly
   )
   const days = await groupToday(db, new Date())
   const byPair = new Map<string, AgreementFacts[]>()
-  for (const row of rows) byPair.set(`${row.companyId}|${row.partyId}`, [...(byPair.get(`${row.companyId}|${row.partyId}`) ?? []), factsOf(row)])
+  for (const row of rows) byPair.set(`${row.companyId}|${row.partyId}`, [...(byPair.get(`${row.companyId}|${row.partyId}`) ?? []), factsOf(row, days.zone(row.companyId))])
   return rows.map((row) => {
-    const facts = factsOf(row)
+    const facts = factsOf(row, days.zone(row.companyId))
     const inForce = inForceOn(byPair.get(`${row.companyId}|${row.partyId}`) ?? [], days.of(row.companyId))
     const writer = may(context, PURCHASING_SUBCONTRACT_TERMS, row)
     const noWriter = writer ? null : 'You may read these terms; writing them needs the right to write subcontract terms.'
@@ -256,7 +257,7 @@ export async function updateAgreement(caller: CommandCaller, agreementId: string
   await inWords(() =>
     command(caller, { name: 'purchasing.subcontract.terms.edit', idempotencyKey, input: { agreementId, ...input }, record: { type: 'SubcontractAgreement', id: agreementId, expectedVersion: input.version } }, async (tools) => {
       const before = (await tools.tx.subcontractAgreement.findUniqueOrThrow({ where: { id: agreementId }, select: AGREEMENT_COLUMNS }))!
-      const held = draftHeld(factsOf(before))
+      const held = draftHeld(factsOf(before, await companyZone(tools.tx, before.companyId)))
       if (held) throw new ConflictError(held)
       const validFrom = input.validFrom ?? dayOf(before.validFrom)!
       const validUntil = input.validUntil !== undefined ? input.validUntil : dayOf(before.validUntil)
@@ -290,7 +291,7 @@ export async function deleteAgreement(caller: CommandCaller, agreementId: string
   await inWords(() =>
     command(caller, { name: 'purchasing.subcontract.terms.delete', idempotencyKey, input: { agreementId, version: query.version }, record: { type: 'SubcontractAgreement', id: agreementId, expectedVersion: query.version } }, async (tools) => {
       const before = await tools.tx.subcontractAgreement.findUniqueOrThrow({ where: { id: agreementId }, select: AGREEMENT_COLUMNS })
-      const held = draftHeld(factsOf(before))
+      const held = draftHeld(factsOf(before, await companyZone(tools.tx, before.companyId)))
       if (held) throw new ConflictError(held)
       await tools.tx.subcontractAgreement.delete({ where: { id: agreementId }, select: { id: true } })
       tools.audit({ action: 'purchasing.subcontract.terms.delete', recordType: 'SubcontractAgreement', recordId: agreementId, companyId: row.companyId, before: { revision: before.revision, title: before.title, status: before.status } })
@@ -321,7 +322,7 @@ export async function signAgreement(caller: CommandCaller, agreementId: string, 
       const signedAt = input.signedAt ? parseInstant(input.signedAt)! : now
       const fileId = input.termsFileId ?? before.termsFileId
       const file = fileId ? await tx.storedFile.findUnique({ where: { id: fileId }, select: { status: true, companyId: true, recordType: true, recordId: true } }) : null
-      const problems = signProblems(factsOf(before), signedAt, { file, companyId: row.companyId, partyId: row.partyId }, now)
+      const problems = signProblems(factsOf(before, await companyZone(tx, row.companyId)), signedAt, { file, companyId: row.companyId, partyId: row.partyId }, now)
       if (problems[0]?.path === 'body/version') throw new ConflictError(problems[0].message)
       const current = (await agreementsOf(tx, row.companyId, row.partyId)).find((other) => other.status === 'SIGNED' && other.id !== agreementId)
       if (current?.signedAt && signedAt.getTime() < current.signedAt.getTime()) {
@@ -368,7 +369,7 @@ export async function terminateAgreement(caller: CommandCaller, agreementId: str
     command(caller, { name: 'purchasing.subcontract.terms.end', idempotencyKey, input: { agreementId, ...input }, record: { type: 'SubcontractAgreement', id: agreementId, expectedVersion: input.version } }, async (tools) => {
       const before = await tools.tx.subcontractAgreement.findUniqueOrThrow({ where: { id: agreementId }, select: AGREEMENT_COLUMNS })
       const endedAt = input.endedAt ? parseInstant(input.endedAt)! : tools.now
-      const problems = terminateProblems(factsOf(before), endedAt, input.reason, tools.now)
+      const problems = terminateProblems(factsOf(before, await companyZone(tools.tx, before.companyId)), endedAt, input.reason, tools.now)
       if (problems.length > 0) {
         if (problems[0]!.path === 'body/version') throw new ConflictError(problems[0]!.message)
         throw refuse(problems)
@@ -393,7 +394,8 @@ export async function orderTerms(caller: CommandCaller, orderId: string) {
     const party = await client.party.findUnique({ where: { id: order.partyId }, select: { legalName: true, tradeName: true } })
     const rows = may(context, PURCHASING_VIEW, { companyId: order.companyId, partyId: order.partyId }) ? await agreementsOf(client, order.companyId, order.partyId) : []
     const day = dayOf(order.orderDate)!
-    const facts = rows.map(factsOf)
+    const zone = await companyZone(client, order.companyId)
+    const facts = rows.map((row) => factsOf(row, zone))
     const covering = inForceOn(facts, day)
     const views = await agreementViews(client, context, rows)
     return {

@@ -20,6 +20,7 @@ import { GAP_TONE, gapPlace, nodeRecord, onlyAffected, TRACE_OPEN_DEPTH, traceTr
 import './trace.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
+import { sized } from '../../../../lib/size'
 
 export interface TraceTreeProps {
   trace: Trace
@@ -163,7 +164,7 @@ function nodeDetail(node: TraceNode, t: Words, locale: ReturnType<typeof useLoca
       if (node.workOrder) parts.push(node.workOrder.styleCode, node.workOrder.batchNumber ? t('lt.tree.batch', { batch: node.workOrder.batchNumber }) : null, known(WORK_ORDER_STATUSES, node.workOrder.status, `lt.tree.woStatus.${node.workOrder.status}`, t))
       break
     case 'CELL':
-      if (node.cell) parts.push(`${node.cell.colourwayCode} · ${node.cell.size}`, t('lt.tree.garments', { count: node.cell.quantity }))
+      if (node.cell) parts.push(`${node.cell.colourwayCode} · ${sized(node.cell.size)}`, t('lt.tree.garments', { count: node.cell.quantity }))
       break
     case 'BUNDLE':
       if (node.bundle) parts.push(t('lt.tree.garments', { count: node.bundle.quantity }), node.bundle.part)

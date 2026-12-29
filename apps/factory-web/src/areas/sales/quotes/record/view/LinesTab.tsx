@@ -18,6 +18,7 @@ import { lineOfColour } from '../lines/key'
 import type { QuoteDepthSlots } from '../lines-depth/slots'
 import { needsApprovalKey } from '../../model' // B-CP-012
 import { requestWithdrawnOf } from '../../model' // owr-b-22a (22a.5)
+import { sized } from '../../../../../lib/size'
 
 /**
  * The Lines tab (design `quote.lines.*`): "Add a style" (type a style, pick its colours, Add: its grid opens ready for
@@ -146,7 +147,7 @@ function Composer({ model, actions, extra }: { model: QuoteRecordViewModel; acti
                     </Tag>
                   ))}
                   {style.ppeClass && <Tag tone="info">{t('style.ppeClass', { value: style.ppeClass })}</Tag>}
-                  <span className="fw-quo-hint">{style.sizes.join(' · ')}</span>
+                  <span className="fw-quo-hint">{sized(style.sizes.join(' · '))}</span>
                 </span>
               }
             />

@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { splitNotAcceptedWords, splitReasonWords } from '@nexus/factory-domain/sales/amendments/reasons' // s2-lines-tabs
 import { asksItself, linesToAccept } from '@nexus/factory-domain/sales/amendments/waiting' // s2-lines-tabs
@@ -26,6 +26,7 @@ import { carryBrandPricesOnSplit, type SplitCarry } from '../brand-prices/store'
 import { moveFilesInCommand } from '../../../platform/files/move-record' // s2-lines-tabs
 // owr-s2-ov2b (BLOCKS A11, A13): a line's pieces still to follow stay on the order split, never dropped.
 import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Several orders from one quote (B-W2b-303; SAL-201 "splitting one quote into several orders"; plan "Several orders from one
@@ -109,7 +110,7 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
   const askAgain = await askAgainStep(caller, context, order, 'WINDOW') // s2-lines-tabs
   const { result } = await command(caller, { name: 'orders.split', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const { tx, now } = tools
-    const today = businessDate(now)
+    const today = await companyDay(tx, order.companyId, now)
     const locked = await lockOrder(tx, order.id, body.version)
     if (!['CONFIRMED', 'IN_PRODUCTION', 'READY'].includes(locked.status)) throw new ConflictError(`${order.number} is ${locked.status}: an order is split while it is confirmed, in production or ready.`)
     if (!(await hasOrderSeries(tx, order.companyId))) throw new ConflictError('The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be split.')
@@ -166,7 +167,7 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
       })
       const priced = priceLines(priceBasisOf(fresh.taxMode), fresh.currency, treatment, drafts)
       const id = newId()
-      const number = await allocateNumber(tools, { companyId: fresh.companyId, kind: 'SALES_ORDER' }, { type: 'SalesOrder', id, date: today })
+      const number = await allocateNumber(tools, { companyId: fresh.companyId, kind: 'SALES_ORDER' }, { type: 'SalesOrder', id })
       const shipTo = part.shipToAddressId ? await shipToOf(tools, fresh.partyId, part.shipToAddressId, `body/parts/${index}/shipToAddressId`) : fresh.shipTo
       const promise = part.promiseDate === undefined ? fresh.promiseDate : part.promiseDate === null ? null : asDay(part.promiseDate)
       await tx.salesOrder.create({

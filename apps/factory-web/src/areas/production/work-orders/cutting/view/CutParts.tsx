@@ -15,6 +15,7 @@ import { say } from '../../../cutting/view/CutDialogs'
 import { leatherMaterials } from '../../daily/model'
 import type { CutOrderOfWorkOrder } from '../model'
 import type { CutPartsActions, CutPartsModel } from '../use-cut-parts'
+import { sized } from '../../../../../lib/size'
 
 /**
  * F-PR-06 — what only the Cut record drew, now on the work order's Cutting & bundles tab (O-CUT-rec: the same fact once): the
@@ -56,7 +57,7 @@ export function RecutsCard({ log, cut, actions }: { log: CutLog | null; cut: Cut
           {recuts.map((recut) => (
             <li key={recut.id} className="fw-pr-inline">
               <Pill tone={recut.status === 'OPEN' ? 'info' : 'success'}>{t(`recuts.status.${recut.status}`)}</Pill>
-              <span>{t('recuts.what', { quantity: recut.quantity, part: recut.part ?? t('recuts.whole'), cell: `${recut.cell.colourwayCode} ${recut.cell.size}` })}</span>
+              <span>{t('recuts.what', { quantity: recut.quantity, part: recut.part ?? t('recuts.whole'), cell: `${recut.cell.colourwayCode} ${sized(recut.cell.size)}` })}</span>
               <span className="fw-pr-hint">
                 {recut.reason} · {formatDateTime(recut.createdAt, { locale })}
               </span>
@@ -102,7 +103,7 @@ function RecutDialog({ log, cut, recut, actions }: { log: CutLog | null; cut: Cu
     >
       <div className="fw-pr-dialog">
         {cut.problem && <Banner tone="danger" title={say(t, cut.problem)} />}
-        {recut && <p>{t('recuts.what', { quantity: recut.quantity, part: recut.part ?? t('recuts.whole'), cell: `${recut.cell.colourwayCode} ${recut.cell.size}` })}</p>}
+        {recut && <p>{t('recuts.what', { quantity: recut.quantity, part: recut.part ?? t('recuts.whole'), cell: `${recut.cell.colourwayCode} ${sized(recut.cell.size)}` })}</p>}
         <Field label={t('recuts.dialog.entry')} hint={t('recuts.dialog.entryHint')}>
           <Select size="sm" value={entryId} onChange={(event) => setEntryId(event.target.value)}>
             {entries.length === 0 && <option value="">{t('recuts.dialog.noEntry')}</option>}

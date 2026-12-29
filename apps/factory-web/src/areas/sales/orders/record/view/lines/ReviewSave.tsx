@@ -2,8 +2,8 @@
 
 import { ArrowRight, Check, List, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, CheckboxCard, Input, Spinner, Tag, Textarea } from '@nexus/ui/primitives'
-import { Modal } from '../../../../../../lib/i18n/ds-parts'
+import { Button, CheckboxCard, Input, Spinner, Tag } from '@nexus/ui/primitives'
+import { Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { orderTitleWith } from '../../../../../../lib/order-cells/order-title' // owr-s2-42 item 4: the ONE "<number> · <subject>" rule
 import { money } from '../../../../quotes/model'

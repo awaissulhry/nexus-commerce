@@ -26,6 +26,8 @@ export const PROFILE_RECORD = 'MeasurementProfile'
 export const PROFILE_SELECT = {
   id: true,
   partyId: true,
+  /** The clock its days are said on. */
+  party: { select: { companyId: true } },
   contactId: true,
   riderName: true,
   garmentType: true,
@@ -127,7 +129,7 @@ export async function namesOf(db: Reader, ids: readonly (string | null)[]): Prom
 const photoCount = (row: ProfileRow): number => [row.photoFrontFileId, row.photoSideFileId, row.photoBackFileId].filter((id) => id !== null).length
 
 /** A revision as the office reads it (body data: sales.measurements.view). */
-export function revisionViewOf(row: ProfileRow, names: ReadonlyMap<string, string>, now: Date) {
+export function revisionViewOf(row: ProfileRow, names: ReadonlyMap<string, string>, /** The clock of the rider's customer (zoneToSay). */ zone: string, now: Date) {
   return {
     id: row.id,
     revision: row.revision,
@@ -151,7 +153,7 @@ export function revisionViewOf(row: ProfileRow, names: ReadonlyMap<string, strin
       at: row.reviewedAt ? toUtcIso(row.reviewedAt) : null,
       note: row.reviewNote,
     },
-    old: isOld(businessDate(row.takenAt), businessDate(now)),
+    old: isOld(businessDate(row.takenAt, zone), businessDate(now, zone)),
     createdAt: toUtcIso(row.createdAt),
   }
 }

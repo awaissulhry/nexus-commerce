@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName } from 'pdf-lib'
+import { PDFDocument, PDFHexString, PDFName } from 'pdf-lib'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CommandCaller } from '../../../core/command'
 
@@ -7,6 +7,13 @@ const store = vi.hoisted(() => ({ files: new Map<string, Uint8Array | null | Err
 vi.mock('../../../platform/files/service', () => ({ processFiles: () => ({ storage: { read: async (_: unknown, __: unknown, key: string) => { store.reads += 1; const file = store.files.get(key); if (file instanceof Error) throw file; return file ?? null } } }) }))
 vi.mock('../../sales/configurator/line-designs', () => ({ lineDesigns: async () => new Map([...store.files.keys()].map((id) => [`line-${id}`, { fileId: id, contentType: id.endsWith('.png') ? 'image/png' : 'application/pdf' }])) }))
 vi.mock('./store', () => ({ goodsLinesOf: async () => [] }))
+/** The room a PDF gets to open; undefined: as always. */
+const room = vi.hoisted(() => ({ most: undefined as number | undefined }))
+vi.mock('./open-pdf', async (original) => {
+  const real = await original<typeof import('./open-pdf')>()
+  return { ...real, openPdf: (bytes: Uint8Array, options?: Parameters<typeof real.openPdf>[1]) => real.openPdf(bytes, options, room.most) }
+})
+import { opensForCutting } from './cut-page'
 import { countOf, hasSeveral, lookAtDesigns } from './page-counts'
 
 const caller = { withClient: (work: (db: unknown) => unknown) => work({ storedFile: { findMany: async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ id, storeAccountId: 'a', storageKey: id, sizeBytes: 9 })) } }) } as unknown as CommandCaller
@@ -43,6 +50,18 @@ describe('how many pages a design has', () => {
     expect(await countOf(await pdf(2, (made) => { const pages = made.catalog.Pages(); pages.set(PDFName.of('Kids'), made.context.obj([made.catalog.get(PDFName.of('Pages'))!])); pages.delete(PDFName.of('Count')) }))).not.toBe(1)
     // No PDF at all: nobody opens it, and nothing of it prints.
     expect(await countOf(new TextEncoder().encode('%PDF-1.4 made up'))).toBe(1)
+  })
+  it('a file that needs more room than it gets stays closed, and the next one opens', async () => {
+    const packed = await pdf(3, undefined, true)
+    room.most = 10
+    expect([await countOf(packed), await opensForCutting(packed)]).toEqual([null, false])
+    room.most = undefined
+    expect([await countOf(packed), await opensForCutting(packed)]).toEqual([3, true])
+  })
+  it('the room of every PDF: a heavy drawing opens, one that unpacks to more than 16 MB does not', async () => {
+    const unpacksTo = (megabytes: number) => pdf(2, (made) => void made.context.register(PDFHexString.of('0'.repeat(megabytes * 1_048_576))), true)
+    expect([await countOf(await unpacksTo(6)), await countOf(await unpacksTo(17))]).toEqual([2, null])
+    expect(await countOf(await unpacksTo(6))).toBe(2)
   })
   it('one design that can not be counted shuts no door: it is asked about, and the others are counted', async () => {
     store.files.set('locked', locked(await pdf(3, undefined, true), true)).set('one', await pdf(1)).set('three', await pdf(3)).set('gone', null).set('photo.png', new Uint8Array())

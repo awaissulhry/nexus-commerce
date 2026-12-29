@@ -211,7 +211,7 @@ export async function orderProductionColumns(client: Reader, actor: Actor, viewe
     const sees = seenIds.has(order.id)
     out.set(order.id, {
       stage: row ? (row.stage as BrandStage) : null,
-      stageSince: row ? businessDate(row.stageAt) : null,
+      stageSince: row ? businessDate(row.stageAt, today.zone(order.companyId)) : null,
       stageByHand: row && row.stageSet !== null && row.stageSetAt !== null ? { since: toUtcIso(row.stageSetAt) } : null, // B-MS-006
       health: row ? shownHealthOf(row, today.of(order.companyId)) : null,
       waitingOn: (row?.waitingOn as WaitingOn | null | undefined) ?? null,

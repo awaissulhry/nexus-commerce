@@ -14,7 +14,7 @@ import { previewLabel } from '../reply-many' // B-SA-070b
 import { replyKey } from '../reply-many' // F-CQ-304: the records' own words
 // ---- F-CW-203: the to-do tick ("Ask <customer> about N…") ----
 import { addDays } from '../../../../admin/users/partners/model'
-import { romeToday } from '../../model'
+import { companyToday } from '../../model'
 import { todoHeld, todoLeft } from '../reply-many'
 import './reply-todo.css'
 // ---- end F-CW-203
@@ -120,7 +120,7 @@ export function ReplyManyBody({ model, actions }: { model: ReplyManyModel; actio
   const pending = toSend(model.targets, model.results)
   const sent = sentOf(model.targets, model.results)
   // F-CW-203: a to-do a fault stopped is still left to do; the tick's day may hold Send.
-  const today = model.today ?? romeToday()
+  const today = model.today ?? companyToday()
   const held = replySendHeld(model.portal, customer, pending.length + todoLeft(model.targets, model.results).length) ?? todoHeld(model.todo, today)
   // cq fx3 W2-2: no portal yet on quotes and requests — no box (nothing can be posted here), so no to-do tick that follows a post either.
   // cw fx6 (re-walk item 7): on ORDERS too — the window showed its message box with Send held under a banner that says to write by

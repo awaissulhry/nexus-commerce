@@ -353,11 +353,16 @@ button.fw-rt-corrected:hover {
     --fw-rt-corner: 69px;
   }
 
-  .fw-rt-bub > :is(.fw-rt-name, .fw-rt-corr, .fw-rt-bline, .fw-rt-erased):first-child,
+  .fw-rt-bub > :is(.fw-rt-name, .fw-rt-corr, .fw-rt-about, .fw-rt-bline, .fw-rt-erased, .fw-rt-deleted):first-child,
   .fw-rt-bub > .fw-rt-quote:first-child .fw-rt-quote-name,
   .fw-rt-bub > .fw-rt-attach:first-child > .fw-rt-held-file:first-child,
   .fw-rt-bub > .fw-rt-attach:first-child > :first-child :is(.fw-rt-file-name, .fw-rt-voice-sec) {
     padding-inline-end: var(--fw-rt-corner, 0);
+  }
+
+  /* A tag ("Office only") keeps the room outside itself. */
+  .fw-rt-bub > .fw-rt-waud:first-child {
+    margin-inline-end: var(--fw-rt-corner, 0);
   }
 
   .fw-rt-bub > .fw-rt-body:first-child::before {
@@ -1254,4 +1259,17 @@ button.fw-rt-ok:focus-visible {
 .fw-rt-sheet-row.is-bin,
 .fw-rt-sheet-row.is-bin svg {
   color: var(--nds-danger-text);
+}
+
+/* A tablet with a keyboard: the panel's bubble takes the tools' room there, so the tools come into the bubble's corner while the focus (or their open menu)
+   is on them. Beside the bubble they would stand outside the chat, and nobody would see where the focus is. */
+@media (hover: none) {
+  .fw-cp .fw-rt-msg .fw-rt-bub .fw-rt-tools:has(:focus-visible, [aria-expanded='true']) {
+    top: 2px;
+    inset-inline-start: auto;
+    inset-inline-end: 2px;
+    margin-block-start: 0;
+    padding: 0;
+    background: var(--fw-rt-bub-bg);
+  }
 }

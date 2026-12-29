@@ -1,11 +1,10 @@
 import { REGISTER_VIEW } from '@nexus/factory-domain/compliance/register/permissions'
 import { REGISTER_KINDS, REGISTER_RISKS } from '@nexus/factory-domain/compliance/register/rules'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { EXPORT_LIMITS } from '@nexus/factory-domain/views/exports'
 import { REGISTER_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { REGISTER_LIST_VIEWS } from '../../../modules/compliance/register/contract'
 import { listEntries, type ListQuery } from '../../../modules/compliance/register/register'
-import { barTermWith, defineExportSource } from '../source'
+import { barTermWith, defineExportSource, dayOfRow, type FileClock } from '../source'
 
 /**
  * Compliance › PPE register (SCR-113, `/compliance/register`): the export of the register as the screen shows it. The
@@ -27,7 +26,7 @@ const RISK_VIEWS: readonly View[] = ['risk', 'assessing', 'notices']
 /** Every row of the view in one read (no cursor): more than the file holds is refused by the engine. */
 const ALL_ROWS = EXPORT_LIMITS.maxRows + 1
 
-const dayOf = (iso: string | null): { day: string } | null => (iso ? { day: businessDate(new Date(iso)) } : null)
+const dayOf = (iso: string | null, row: Row, clock: FileClock | undefined): { day: string } | null => (iso ? { day: dayOfRow(clock, iso, row) } : null)
 
 export const register = defineExportSource<Query, Row>({
   listKey: 'compliance.register',
@@ -68,8 +67,8 @@ export const register = defineExportSource<Query, Row>({
     risk: { value: (row, words) => words(`risk.${row.risk}`) },
     source: { value: (row, words) => words(row.source ? `source.${row.source.type}` : 'source.none') },
     status: { value: (row, words) => words(`status.${row.status}`) },
-    informed: { value: (row, words) => dayOf(row.distributorsInformedAt) ?? (row.status === 'OPEN' ? words('list.notYet') : null) },
-    authority: { value: (row) => (row.authorityNotifiedAt ? (row.authorityReference ? `${businessDate(new Date(row.authorityNotifiedAt))} · ${row.authorityReference}` : dayOf(row.authorityNotifiedAt)) : null) },
+    informed: { value: (row, words, clock) => dayOf(row.distributorsInformedAt, row, clock) ?? (row.status === 'OPEN' ? words('list.notYet') : null) },
+    authority: { value: (row, _words, clock) => (row.authorityNotifiedAt ? (row.authorityReference ? `${dayOfRow(clock, row.authorityNotifiedAt, row)} · ${row.authorityReference}` : dayOf(row.authorityNotifiedAt, row, clock)) : null) },
   },
   words: {
     it: {

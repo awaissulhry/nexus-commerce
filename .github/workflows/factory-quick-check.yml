@@ -193,7 +193,8 @@ jobs:
     name: Guards — run-guards, check-i18n, check-event-contract
     needs: setup
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # check-web-asks alone reads the whole web for five minutes.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/factory-setup

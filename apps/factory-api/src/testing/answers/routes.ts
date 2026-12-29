@@ -8,6 +8,9 @@ export interface AnsweringRoute {
   readonly method: string
   readonly url: string
   readonly answers: ReadonlyMap<string, z.ZodType>
+  /** What it takes: its query, its body; absent: it says nothing of them. */
+  readonly querystring?: z.ZodType
+  readonly body?: z.ZodType
 }
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete']
@@ -17,7 +20,7 @@ export async function answeringRoutes(root: string): Promise<AnsweringRoute[]> {
   const routes: AnsweringRoute[] = []
   const register = (method: string, url: string, options: Anything): void => {
     const answers = Object.entries((options?.schema?.response ?? {}) as Record<string, z.ZodType>)
-    routes.push({ method, url, answers: new Map(answers.filter(([status]) => Number(status) < 300)) })
+    routes.push({ method, url, answers: new Map(answers.filter(([status]) => Number(status) < 300)), querystring: options?.schema?.querystring, body: options?.schema?.body })
   }
   const app: Anything = new Proxy(
     {},

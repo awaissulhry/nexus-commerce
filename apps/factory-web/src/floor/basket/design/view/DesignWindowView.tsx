@@ -9,6 +9,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { BASKET_NS } from '../../parts'
 import type { DesignPicture } from '../api'
 import { designSheetOf, type DesignLoad, type DesignPages } from '../model'
+import { sized } from '../../../../lib/size'
 import '../design.css'
 
 /**
@@ -29,15 +30,16 @@ export interface DesignWindowModel {
   readonly load: DesignLoad
   /** The floor's language (a point of measure's own words). */
   readonly locale: string
-  /** The design's pages; undefined while the first is drawn, null when it does not open (or there is none). */
-  readonly pages?: DesignPages | null | undefined
+  /** The design's pages; undefined while the first is drawn, 'gone' when the file is not there, null when it does not open (or there is none). */
+  readonly pages?: DesignPages | 'gone' | null | undefined
   /** Every page is shown, one below the other. */
   readonly whole?: boolean
   /** Since when the floor has this design, in words ("10:20"); null: the one the basket was printed with. */
   readonly since?: string | null
 }
 
-export type DesignWindowAction = { readonly type: 'close' } | { readonly type: 'retry' } | { readonly type: 'whole' }
+/** `broken`: a picture (no PDF) could not be drawn, also with a fresh address. */
+export type DesignWindowAction = { readonly type: 'close' } | { readonly type: 'retry' } | { readonly type: 'whole' } | { readonly type: 'broken' }
 
 export function DesignWindowView({ model, onAction }: { model: DesignWindowModel; onAction: (action: DesignWindowAction) => void }) {
   const tb = useT(BASKET_NS)
@@ -89,7 +91,7 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
         <div className="fw-bdesign-make">
           <span>{tb('design.size')}</span>
           <strong>
-            <bdi>{sheet.size}</bdi>
+            <bdi>{sized(sheet.size)}</bdi>
           </strong>
         </div>
       ) : null}
@@ -175,7 +177,15 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
 function Design({ model, from, onAction }: { readonly model: DesignWindowModel; readonly from: 'LINE' | 'ORDER' | 'PRODUCT'; readonly onAction: (action: DesignWindowAction) => void }) {
   const tb = useT(BASKET_NS)
   const { pages, whole } = model
-  if (pages === null) return <p className="fw-bdesign-note">{tb('design.notHere')}</p>
+  if (pages === null || pages === 'gone')
+    return (
+      <div className="fw-bdesign-state" role="alert">
+        <span>{tb(pages === 'gone' ? 'design.gone' : 'design.notHere')}</span>
+        <FloorButton size="md" variant="secondary" onClick={() => onAction({ type: 'retry' })}>
+          {tb('page.retry')}
+        </FloorButton>
+      </div>
+    )
   if (pages === undefined)
     return (
       <p className="fw-bdesign-state" role="status">
@@ -186,7 +196,7 @@ function Design({ model, from, onAction }: { readonly model: DesignWindowModel; 
   return (
     <section className="fw-bdesign-design">
       {shown.map((src, index) => (
-        <Page key={index} src={src} name={tb('design.page', { page: index + 1, count: pages.count })} />
+        <Page key={index} src={src} name={tb('design.page', { page: index + 1, count: pages.count })} onBroken={() => onAction({ type: 'broken' })} />
       ))}
       {from === 'LINE' ? null : <p className="fw-bdesign-note">{tb(from === 'ORDER' ? 'design.ofOrder' : 'design.ofProduct')}</p>}
       {pages.count > 1 ? (
@@ -202,12 +212,12 @@ function Design({ model, from, onAction }: { readonly model: DesignWindowModel; 
 }
 
 /** One page; a tap makes it bigger than the window (it then moves with the finger), another tap makes it fit again. */
-function Page({ src, name }: { readonly src: string; readonly name: string }) {
+function Page({ src, name, onBroken }: { readonly src: string; readonly name: string; readonly onBroken: () => void }) {
   const tb = useT(BASKET_NS)
   const [big, setBig] = useState(false)
   return (
     <button type="button" className="fw-bdesign-page" data-big={big || undefined} aria-pressed={big} aria-label={`${name} · ${tb('design.bigger')}`} onClick={() => setBig(!big)}>
-      <StoreImage src={src} alt={name} decoding="async" />
+      <StoreImage src={src} alt={name} decoding="async" onError={onBroken} />
     </button>
   )
 }

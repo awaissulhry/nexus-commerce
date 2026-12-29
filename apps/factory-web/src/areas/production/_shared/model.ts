@@ -5,6 +5,7 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 // F-PR-01: the one progress rule lives with the shared production parts (office and portal).
 import { percentOf, progressFigure, type ProgressFigure } from '../../../lib/production/model'
 import type { BundleRow, CutEntry, CutLog, ListQuery, ReleaseCheck, ReleaseCheckCode, WorkOrder, WorkOrderRow, WorkOrderStatus, WorkOrderWip } from './api'
+import { sized } from '../../../lib/size'
 
 /**
  * The Production office screens' rules, without a screen (SCR-069 … SCR-073): what a person may do (from the session's
@@ -249,7 +250,7 @@ export interface CheckItem {
 
 const cellLabel = (workOrder: Pick<WorkOrder, 'cells'>, cellId: string): string => {
   const cell = workOrder.cells.find((entry) => entry.id === cellId)
-  return cell ? `${cell.colourwayCode} ${cell.size}` : '—'
+  return cell ? `${cell.colourwayCode} ${sized(cell.size)}` : '—'
 }
 
 /**
@@ -381,7 +382,7 @@ export function sizeRunOf(workOrder: Pick<WorkOrder, 'cells' | 'style'>, layer: 
     if (shown !== null) counted = true
     row[cell.size] = (row[cell.size] ?? 0) + (shown ?? 0)
   }
-  return { colours: [...colours.values()], sizes: order.map((size) => ({ key: size, label: size })), value, uncounted: !counted }
+  return { colours: [...colours.values()], sizes: order.map((size) => ({ key: size, label: sized(size) })), value, uncounted: !counted }
 }
 
 /** The totals the overview shows beside the grid: pieces, and each step summed (null when nothing counts it). */

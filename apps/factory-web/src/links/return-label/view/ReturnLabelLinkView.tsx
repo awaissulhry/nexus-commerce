@@ -5,6 +5,7 @@ import { Banner, Card, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import { Button, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { sizeOnPaper } from '@nexus/factory-domain/product/styles/to-measure'
+import { useDsWords } from '../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -64,6 +65,7 @@ function Page({ model, actions }: { model: ReturnLabelLinkModel; actions?: Retur
 }
 
 function Body({ page, model, actions }: { page: ReturnLabelPage; model: ReturnLabelLinkModel; actions?: ReturnLabelLinkActions | undefined }) {
+  const { endState } = useDsWords()
   const t = useT('shipping-delivery')
   const locale = useLocale()
   const day = (iso: string) => formatDate(`${iso.slice(0, 10)}T12:00:00Z`, { locale, timeZone: 'UTC' })
@@ -75,7 +77,7 @@ function Body({ page, model, actions }: { page: ReturnLabelPage; model: ReturnLa
     <div className="fw-rll">
       {model.offline && <Banner tone="warning" title={t('link.offline')} />}
       {model.problem && <Banner tone="danger" title={t(model.problem)} />}
-      {label.status === 'USED' && <EndState tone="success" focusOnMount={false} title={t('link.used.title')} body={t('link.used.body', { at: label.usedAt ? formatDateTime(label.usedAt, { locale }) : '—' })} />}
+      {label.status === 'USED' && <EndState labels={endState} tone="success" focusOnMount={false} title={t('link.used.title')} body={t('link.used.body', { at: label.usedAt ? formatDateTime(label.usedAt, { locale }) : '—' })} />}
       <Card padded>
         <div className="fw-rll-stack">
           <h2 className="fw-rll-h2">

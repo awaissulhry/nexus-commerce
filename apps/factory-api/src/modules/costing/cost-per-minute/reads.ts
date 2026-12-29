@@ -2,7 +2,6 @@ import type { Prisma } from '@nexus/factory-db'
 import { workingTimeOf } from '@nexus/factory-domain/calendars/working-time'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CalcListQuery, CalcRecordView, CalcView, PrefillQuery, PrefillView } from '@nexus/factory-domain/costing/cost-per-minute/contracts'
 import { availableMinutesOf, CPM_REFUSAL_WORDS, MAX_CALC_MONTHS, MINUTES_FROM_WORDS, monthsProblems, NO_SEATS, OVERHEAD_TWICE } from '@nexus/factory-domain/costing/cost-per-minute/rules'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
@@ -17,6 +16,7 @@ import { contextOf } from '../../product/materials/store'
 import { dayOf } from '../inputs'
 import { rateViewIn } from '../rates'
 import { assertCompany, CALC_COLUMNS, CALC_SCOPE, calcViewOf, centresOf, dateOf, perMinuteRulesOf, readCalc, warningsOf, type CalcRow, type Reader } from './store'
+import { ownDay } from '../../../core/today'
 
 /**
  * The cost-per-minute calculator's reads (B-W2b-419; FIN-005; design finance.settings › Costing): the calculations, one with
@@ -25,7 +25,6 @@ import { assertCompany, CALC_COLUMNS, CALC_SCOPE, calcViewOf, centresOf, dateOf,
  * rules in force. Read with costing.view; figures only with the cost grain. Never a headcount or a figure per person.
  */
 
-const today = (): string => businessDate(serverClock.now())
 
 /** The first day of each applied calculation's labour rate (one read). */
 async function rateDaysOf(db: Reader, rows: readonly CalcRow[]): Promise<Map<string, string>> {
@@ -73,7 +72,7 @@ export async function calcRecordIn(db: Reader, row: CalcRow, on: string): Promis
 /** GET /costing/cost-per-minute/:calcId */
 export async function calcRecord(caller: CommandCaller, calcId: string): Promise<CalcRecordView> {
   const row = await readCalc(caller, calcId)
-  return caller.withClient((db) => calcRecordIn(db, row, today()))
+  return caller.withClient(async (db) => calcRecordIn(db, row, await ownDay(db, row.companyId, serverClock.now())))
 }
 
 /**

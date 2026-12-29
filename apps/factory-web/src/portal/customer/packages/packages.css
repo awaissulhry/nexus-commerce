@@ -116,7 +116,7 @@
 }
 .fw-ppk-group h2 span {
   color: var(--nds-text-2);
-  font-weight: var(--nds-font-weight-regular);
+  font-weight: var(--nds-font-weight-normal);
 }
 .fw-ppk-fold .nds-disclosure-summary { min-height: 44px; padding-inline: var(--nds-space-14); font-size: var(--nds-font-size-md-minus); }
 .fw-ppk-fold .nds-disclosure-body { padding: 0; }
@@ -388,7 +388,7 @@
 .fw-ppk-next {
   position: sticky;
   z-index: 2;
-  bottom: var(--nds-space-8);
+  bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-8) + env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -398,12 +398,6 @@
   border-radius: var(--nds-radius-xl);
   background: var(--nds-surface-raised);
   box-shadow: var(--nds-shadow-pop);
-}
-/* The portal's bottom menu is there: the bar stands above it (portal-shell.css counts 64 px for the menu too). */
-@media (max-width: 719px) {
-  .fw-ppk-next {
-    bottom: calc(64px + env(safe-area-inset-bottom) + var(--nds-space-8));
-  }
 }
 .fw-ppk-next > span {
   display: flex;

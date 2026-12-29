@@ -2,6 +2,7 @@
 
 import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type Ref } from 'react'
 import Link from 'next/link'
+import { useHeadRoom } from '../../../lib/head-room/head-room'
 import { useBackPlace } from '../../../lib/record-frame/use-back'
 import { portalBackOf } from '../back'
 import { useRememberPlace } from '../../../lib/record-frame/place-names'
@@ -35,6 +36,7 @@ import { useActiveTabInView } from './active-tab' // pp-fx7 (re-walk R2-01)
 import '../portal-shell.css'
 import '../../../lib/band/band-row.css' // N17: the header row of both doors
 import '../../../lib/people-picture/person-tone.css' // owr-b-62: the person's own colour
+import { useFootAct } from '../use-foot-act'
 import { useDoorMark } from '../../../lib/door-mark/DoorMark'
 import { personToneClass, personToneOf } from '../../../lib/people-picture/model'
 import { useMoneyHidden } from '../../../lib/money-privacy/use-money-hidden' // N18: the eye
@@ -195,6 +197,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   // The area's pages open under the top bar and beside the rail: the subheader measures them (as the office's does).
   const topBar = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
+  useHeadRoom(body, '.fw-ppage', '.fw-pband', model.path)
   const [chrome, setChrome] = useState<WorkspaceSubheaderProps['chrome']>()
   useEffect(() => {
     setChrome({ header: topBar.current, primaryNavigation: body.current?.querySelector<HTMLElement>('.h10-rail') ?? null })
@@ -206,6 +209,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   // On a phone the primary moves to the action bar above the bottom bar (the band's buttons step aside), unless it stays in the band
   // (`phone: 'band'`, owb-po-lm6b: the design's phone band).
   const barred = actions.find((action) => action.variant === 'primary' && (action.phone ?? 'bar') === 'bar') ?? null
+  useFootAct(barred !== null)
   // On a phone these acts are tabs of the bar below: the band draws them on a wider screen only.
   const phoneAway = actions.length > 0 && actions.every((action) => action.phone === 'none')
   const homeName = brand?.name || model.companyName
@@ -461,6 +465,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         </Banner>
       ) : null}
 
+      {/* The page's own hints too: in the page they were cut at its edge. */}
+      <TooltipPortalProvider>
       <div ref={body} className="fw-pbody">
         <AppRail
           /* owr-s1-7 (P1, prototype `railHTML`): the portal's rail carries no count. */
@@ -521,6 +527,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         </div>
         {chatPanel /* owr-s1-4 (4.4): the ONE chat panel, a column after the page (beside it from 1,240 px; over it below; full on a phone) */}
       </div>
+      </TooltipPortalProvider>
 
       {barred ? (
         <PortalActionBar

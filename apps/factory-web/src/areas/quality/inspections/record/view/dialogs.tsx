@@ -25,6 +25,7 @@ import {
   type ReleaseFrom,
   type SignDraft,
 } from '../../model'
+import { sized } from '../../../../../lib/size'
 
 /** Open checks first (what blocks the release), then the done ones, then the ones not needed. */
 const GATE_ORDER: Record<'OK' | 'OPEN' | 'NOT_NEEDED', number> = { OPEN: 0, OK: 1, NOT_NEEDED: 2 }
@@ -273,7 +274,7 @@ export function ReleaseModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={cell ? t('release.title', { cell: `${cell.colourwayCode} ${cell.size}` }) : t('release.titleNone')}
+      title={cell ? t('release.title', { cell: `${cell.colourwayCode} ${sized(cell.size)}` }) : t('release.titleNone')}
       subtitle={cell ? t('release.subtitle', { releasable: cell.releasable, pieces: cell.pieces, released: cell.released }) : undefined}
       size="lg"
       footer={

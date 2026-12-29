@@ -4,6 +4,7 @@
 import { useEffect, useRef } from 'react'
 import type { GridApi } from '@nexus/ui/grid'
 import { BUTTON_LIKE, CELL_CONTROL, CHECKBOX, readGridKey, SELECTION_COLUMN, type ReadKeyAction, type ReadKeyFacts } from '@nexus/ui/grid/readGridKeys'
+import { rendererOwnsKeyboard } from '@nexus/ui/grid/rendererKeyboard'
 
 /**
  * A list whose cells edit (B-W2b-13 inline edit; the Orders sheet's note and custom values since B-TH-245) is a spreadsheet grid
@@ -51,7 +52,8 @@ export function plainCellKeyDown<T>(event: KeyboardEvent, root: HTMLElement, gri
   // A cell of no row of the list (a pinned total) is left as it is.
   if (!node?.data) return false
   const controls = Array.from(cell.querySelectorAll<HTMLElement>(CELL_CONTROL)).filter(visible)
-  const own = api.getColumn(colId)?.getColDef().suppressKeyboardEvent
+  const column = api.getColumn(colId)
+  const own = column?.getColDef().suppressKeyboardEvent
   const facts: ReadKeyFacts = {
     key: event.key,
     shift: event.shiftKey,
@@ -60,7 +62,8 @@ export function plainCellKeyDown<T>(event: KeyboardEvent, root: HTMLElement, gri
     prevented: event.defaultPrevented,
     on: target === cell ? 'cell' : 'control',
     selectionCell: colId === SELECTION_COLUMN,
-    ownKeys: !!own && own !== api.getGridOption('defaultColDef')?.suppressKeyboardEvent,
+    // A cell with two buttons and a ⋯ says only that a key ON one of them is that button's: the cell itself has no key of its own.
+    ownKeys: !!own && own !== rendererOwnsKeyboard && own !== api.getGridOption('defaultColDef')?.suppressKeyboardEvent,
     controls: controls.length,
     index: controls.findIndex((control) => control === target || control.contains(target)),
     buttonLike: controls.length === 1 && controls[0].matches(BUTTON_LIKE),
@@ -68,7 +71,8 @@ export function plainCellKeyDown<T>(event: KeyboardEvent, root: HTMLElement, gri
     formGrid: false,
     opensRows: false,
   }
-  const action = plainCellKey(facts, grid.edits(node.data, colId))
+  // A list may edit by the grid's own `editable`, without the frame's inline edit.
+  const action = plainCellKey(facts, grid.edits(node.data, colId) || (column?.isCellEditable?.(node) ?? false))
   if (!action) return false
   switch (action.do) {
     case 'press':
@@ -87,30 +91,32 @@ export function plainCellKeyDown<T>(event: KeyboardEvent, root: HTMLElement, gri
 }
 
 /**
- * Applies `plainCellKeyDown` to the list's grid while its cells edit (`on`). Enter, Space and Tab are read in the capture phase,
+ * Applies `plainCellKeyDown` to the grid inside `root`, until the function it gives back is called. Enter, Space and Tab are read in the capture phase,
  * before AG's own handlers (as the design system's reading keys are); Esc on the way back up, so a control that answers Esc itself
  * (a menu closing, a peek) keeps it.
  */
-export function usePlainCellKeys<T>(grid: HTMLElement | null, on: boolean, source: PlainCellGrid<T>): void {
+export function plainCellsPress<T>(root: HTMLElement, source: () => PlainCellGrid<T>): () => void {
+  const onCapture = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' || !plainCellKeyDown(event, root, source())) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  const onBubble = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !plainCellKeyDown(event, root, source())) return
+    event.preventDefault()
+  }
+  root.addEventListener('keydown', onCapture, true)
+  root.addEventListener('keydown', onBubble)
+  return () => {
+    root.removeEventListener('keydown', onCapture, true)
+    root.removeEventListener('keydown', onBubble)
+  }
+}
+
+/** The same for the list frame: `grid` holds its grid. A grid that only reads has these keys from the design system too; they say the same. */
+export function usePlainCellKeys<T>(grid: HTMLElement | null, source: PlainCellGrid<T>): void {
   const latest = useRef(source)
   latest.current = source
-  useEffect(() => {
-    if (!on || !grid) return
-    const onCapture = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' || !plainCellKeyDown(event, grid, latest.current)) return
-      event.preventDefault()
-      event.stopPropagation()
-    }
-    const onBubble = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !plainCellKeyDown(event, grid, latest.current)) return
-      event.preventDefault()
-    }
-    grid.addEventListener('keydown', onCapture, true)
-    grid.addEventListener('keydown', onBubble)
-    return () => {
-      grid.removeEventListener('keydown', onCapture, true)
-      grid.removeEventListener('keydown', onBubble)
-    }
-  }, [grid, on])
+  useEffect(() => (grid ? plainCellsPress<T>(grid, () => latest.current) : undefined), [grid])
 }
 // ---- end B-TH-245 (cp-fx13)

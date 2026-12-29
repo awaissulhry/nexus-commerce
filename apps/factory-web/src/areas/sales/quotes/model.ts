@@ -28,7 +28,8 @@ import { ENDS_SOON_DAYS, QUOTE_GROUP_TERMS, type QuoteGroupTerm } from '@nexus/f
 import { addDays } from '@nexus/factory-domain/sales/quotes/quotes'
 import { QUOTE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
 import { addressBar, olderWindow, valuesIn, withoutField } from '../../../list-frame/filters/model'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
+import { sized } from '../../../lib/size'
 
 /**
  * The quotes screens' pure rules (SCR-034 list, SCR-035 record; B-W1-21, B-W1-24): what a person may see of the money
@@ -151,9 +152,9 @@ export function daysUntil(day: string, today: string): number {
   return Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
 }
 
-/** Today in Rome (the sites' default zone), as YYYY-MM-DD. */
-export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+/** Today at the company (or its day of a moment), as YYYY-MM-DD: an offer ends when its last day ends there. */
+export function companyToday(now: Date = new Date()): string {
+  return pageDayOf(now)
 }
 
 // ---- the list (SCR-034) -------------------------------------------------------------------------------------------------
@@ -189,7 +190,7 @@ export const NO_FILTERS: ListFilters = { status: null, mine: false, expiring: fa
 // read them); `?expiring=1` shows as its days (today to 7 days on) and the server keeps those quotes over the whole list.
 export const QUOTES_BAR = addressBar<typeof QUOTE_FILTERS, ListFilters>(QUOTE_FILTERS, {
   single: { customer: 'party', status: 'status' },
-  older: { validUntil: (filters) => (filters.expiring ? olderWindow(romeToday(), addDays(romeToday(), ENDS_SOON_DAYS)) : null) },
+  older: { validUntil: (filters) => (filters.expiring ? olderWindow(companyToday(), addDays(companyToday(), ENDS_SOON_DAYS)) : null) },
   cleared: { expiring: false },
 })
 
@@ -304,7 +305,7 @@ export const URGENT_TOO_MANY = 'list.sort.tooMany'
 export const serverSortOf = (sort: QuoteListSort | null | undefined): 'urgent' | 'valid' | undefined => (sort === 'urgent' || sort === 'valid' ? sort : undefined)
 
 /** Whole calendar days in Rome from an instant to `today` (0: today; never negative). */
-export const daysSince = (instant: string, today: string): number => Math.max(0, daysUntil(today, romeToday(new Date(instant))))
+export const daysSince = (instant: string, today: string): number => Math.max(0, daysUntil(today, companyToday(new Date(instant))))
 
 /** Words of the list's catalogue (`sales`), with their parameters. */
 export interface ListWords {
@@ -586,7 +587,7 @@ export function gridValueOf(lines: readonly QuoteLine[]): Record<string, Record<
 export function gridShapeOf(lines: readonly QuoteLine[], style: StyleDetail | null, extraColourways: readonly string[] = []): { sizes: SizeGridSize[]; colours: SizeGridColour[] } {
   if (style) {
     const labels = new Map(style.matrix.sizes.map((size) => [size.code, size.label]))
-    const sizes = style.sizes.map((code) => ({ key: code, label: labels.get(code) ?? code }))
+    const sizes = style.sizes.map((code) => ({ key: code, label: sized(labels.get(code) ?? code) }))
     const wanted = new Set([...lines.map((line) => line.colourwayId), ...extraColourways])
     const colours = style.colourways
       .filter((colourway) => wanted.has(colourway.id))
@@ -596,7 +597,7 @@ export function gridShapeOf(lines: readonly QuoteLine[], style: StyleDetail | nu
   const sizeKeys: string[] = []
   for (const line of lines) for (const row of line.sizes) if (!sizeKeys.includes(row.size)) sizeKeys.push(row.size)
   return {
-    sizes: sizeKeys.map((key) => ({ key, label: key })),
+    sizes: sizeKeys.map((key) => ({ key, label: sized(key) })),
     // B-W2b-382 (XF7:05): one row per colourway, also when a fee line shares a goods line's colourway.
     colours: colourRowsOf(lines),
   }

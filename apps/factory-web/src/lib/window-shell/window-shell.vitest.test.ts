@@ -14,7 +14,7 @@ import { WINDOW_SHELL_NS, windowWordsFor } from './words'
 
 const source = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 const uncommented = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, '')
-const key = (over: Partial<{ key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; isComposing: boolean }>) => ({ key: 'Enter', metaKey: false, ctrlKey: false, altKey: false, ...over })
+const key = (over: Partial<{ key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; isComposing: boolean; repeat: boolean }>) => ({ key: 'Enter', metaKey: false, ctrlKey: false, altKey: false, ...over })
 
 describe('owb-b5 w5.3: the window — its foot', () => {
   it('a window that acts: the way out says Cancel, the act is last', () => {
@@ -60,6 +60,7 @@ describe('owb-b5 w5.3: the window — the keys', () => {
   it('⌘ Enter and Ctrl Enter do the act; Enter alone stays the focused control\'s; Alt never', () => {
     expect(windowKeyOf(key({ metaKey: true }), acting)).toBe('act')
     expect(windowKeyOf(key({ ctrlKey: true }), acting)).toBe('act')
+    expect(windowKeyOf(key({ ctrlKey: true, repeat: true }), acting)).toBeNull() // held down: the act was done by its first press
     expect(windowKeyOf(key({}), acting)).toBeNull()
     expect(windowKeyOf(key({ metaKey: true, altKey: true }), acting)).toBeNull()
     expect(windowKeyOf(key({ key: 'a', metaKey: true }), acting)).toBeNull()

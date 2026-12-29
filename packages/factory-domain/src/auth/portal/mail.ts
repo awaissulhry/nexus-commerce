@@ -68,11 +68,11 @@ const WORDS = {
     button: 'Apri il portale',
     signInExpires: (when: string) => `Il codice e il link valgono una sola volta, per 15 minuti, fino al ${when}.`,
     signInIgnore: 'Se non avete chiesto di accedere potete ignorare questa email: nessuno può entrare senza il codice.',
-    stepUpSubject: (portal: string) => `Confermate la vostra identità - portale ${portal}`,
+    stepUpSubject: () => 'Il codice per confermare che siete voi',
     stepUpCode: (portal: string) => `ecco il codice per confermare un'operazione sul portale ${portal}:`,
     stepUpExpires: (when: string) => `Il codice vale una sola volta, fino al ${when}.`,
     stepUpIgnore: 'Se non stavate usando il portale, avvisate subito il vostro contatto: qualcuno potrebbe usare il vostro accesso.',
-    triesSubject: (portal: string) => `Password sbagliata più volte - portale ${portal}`,
+    triesSubject: () => 'Password del portale sbagliata più volte',
     triesWhat: (portal: string, tries: number) => `su un dispositivo già collegato con il vostro accesso al portale ${portal} è stata scritta ${tries} volte di seguito una password sbagliata. Abbiamo scollegato quel dispositivo.`,
     triesYou: 'Eravate voi? Allora accedete di nuovo: la vostra password è sempre la stessa.',
     triesNotYou: 'Non eravate voi? Accedete, aprite «Account», cambiate la password e avvisate il vostro contatto: qualcuno potrebbe avere un vostro telefono o computer.',
@@ -85,11 +85,11 @@ const WORDS = {
     button: 'Open the portal',
     signInExpires: (when: string) => `The code and the link work once, for 15 minutes, until ${when}.`,
     signInIgnore: 'If you did not ask to sign in, you can ignore this e-mail: nobody can sign in without the code.',
-    stepUpSubject: (portal: string) => `Confirm it's you - ${portal} portal`,
+    stepUpSubject: () => "The code to confirm it's you",
     stepUpCode: (portal: string) => `here is your code to confirm an action on the ${portal} portal:`,
     stepUpExpires: (when: string) => `The code works once, until ${when}.`,
     stepUpIgnore: 'If you were not using the portal, tell your contact at once: someone may be using your access.',
-    triesSubject: (portal: string) => `Wrong password many times - ${portal} portal`,
+    triesSubject: () => 'Wrong portal password many times',
     triesWhat: (portal: string, tries: number) => `on a device that was signed in to the ${portal} portal as you, a wrong password was typed ${tries} times in a row. We signed that device out.`,
     triesYou: 'Was it you? Then sign in again: your password is still the same.',
     triesNotYou: 'Was it not you? Sign in, open Account, change the password and tell your contact: somebody may have a phone or computer of yours.',
@@ -106,7 +106,7 @@ export function composePortalMail(input: PortalMailInput, context: PortalMailCon
   const hello = words.hello(input.recipientName)
   if (input.template === 'auth.portal_tries_ended') {
     const said = [hello, words.triesWhat(input.portalName, input.tries), words.triesYou, words.triesNotYou]
-    return { subject: words.triesSubject(input.portalName), text: [...said, footer.text].join('\n\n'), html: page(said.map(paragraph).join('') + footer.html) }
+    return { subject: words.triesSubject(), text: [...said, footer.text].join('\n\n'), html: page(said.map((line) => paragraph(line)).join('') + footer.html) }
   }
   if (!/^\d{6}$/.test(input.code)) throw new Error('A portal mail carries a 6-digit code.')
   const when = formatExpiry(input.expiresAt, context.locale, context.timeZone ?? clockOf(context.company))
@@ -126,5 +126,5 @@ export function composePortalMail(input: PortalMailInput, context: PortalMailCon
   const expires = words.stepUpExpires(when)
   const text = [hello, lead, input.code, expires, words.stepUpIgnore, footer.text].join('\n\n')
   const html = page(paragraph(hello) + paragraph(lead) + codeBlock(input.code) + paragraph(expires) + paragraph(words.stepUpIgnore) + footer.html)
-  return { subject: words.stepUpSubject(input.portalName), text, html }
+  return { subject: words.stepUpSubject(), text, html }
 }

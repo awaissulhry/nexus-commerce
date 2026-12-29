@@ -1,5 +1,5 @@
 import type { Order } from '../../api'
-import { depositStateOf, romeToday } from '../../model'
+import { depositStateOf, companyToday } from '../../model'
 import type { DateMilestone, Dates, Gate, GateAction } from '../overview/api'
 import { daysBetween } from './now'
 
@@ -81,7 +81,7 @@ export function stepsOf(order: Pick<Order, 'depositRequired' | 'chain'>, dates: 
             label: null,
             planned: money.request?.dueDate ?? null,
             // The quick check of b1ccbe2859: paidAt is an instant — the row's `done` is a day (its Rome day), as every other step's.
-            done: money.state === 'PAID' && money.request?.paidAt ? romeToday(new Date(money.request.paidAt)) : null,
+            done: money.state === 'PAID' && money.request?.paidAt ? companyToday(new Date(money.request.paidAt)) : null,
             status: money.state === 'PAID' || money.state === 'WAIVED' ? { kind: 'done' } : { kind: 'waiting' },
             who: { kind: 'customerDeposit' },
             gate: null,

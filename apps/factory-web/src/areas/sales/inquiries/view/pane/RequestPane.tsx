@@ -340,7 +340,7 @@ function PaneHead({ model, view, nav, index, picture, onClose, rights, onErase, 
         {/* B-TH-290 (pane-head-F07): "Production: OK" / "not before week 14" once production answered; a click opens it in Details. */}
         <ProductionChip view={model.production?.current} onOpen={production?.onChip} />
       </span>
-      <span className="fw-rp-owner" title={t('col.owner')}>
+      <span className="fw-rp-owner" title={`${t('col.owner')}: ${owner}`}>
         {owner}
       </span>
       {nav && index >= 0 && nav.ids.length > 1 && (

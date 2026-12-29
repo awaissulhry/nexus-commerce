@@ -3,6 +3,7 @@
 import { PeoplePicture } from '../../lib/people-picture/view/PeoplePicture'
 import { useFloorWords } from '../../lib/floor-words/FloorWords'
 import { useT } from '../../lib/i18n/provider'
+import { sized } from '../../lib/size'
 import './row-words.css'
 
 /**
@@ -69,7 +70,7 @@ export function RowSize({ size, toMeasure = false }: { readonly size: string | n
         tb('design.toMeasure')
       ) : (
         <>
-          {tb('check.size')} <bdi>{size}</bdi>
+          {tb('check.size')} <bdi>{sized(size)}</bdi>
         </>
       )}
     </span>

@@ -52,7 +52,9 @@ describe('the history and priced files', () => {
     const sees = database()
     await readLogPage(sees.db, await requestRecordsOf(sees.db, REQUEST, true), { limit: 2 })
     expect(sees.asked).toHaveLength(1)
-    expect(JSON.stringify(sees.asked[0]!.where)).not.toContain('notIn')
+    // No row is left out by its id; the steps of the machine are left out for everybody, by what they are.
+    expect(sees.asked[0]!.where.AND.filter((part: any) => part.id)).toEqual([])
+    expect(without.asked[1]!.where.AND.filter((part: any) => part.id)).toHaveLength(1)
   })
 
   it('a row names a file by its id, before or after, as the file it is about or as the picture; anything else names none', async () => {
