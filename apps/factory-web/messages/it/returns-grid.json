@@ -462,7 +462,7 @@
     },
     "pick": {
       "title": "Aggiungere dagli ordini",
-      "find": "Cerca un articolo, una taglia o un ordine",
+      "find": "Articolo, taglia o ordine",
       "group": "Tutti gli articoli di {order}",
       "noOrder": "Senza un ordine",
       "left_one": "può tornare {count} pezzo",

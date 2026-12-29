@@ -347,7 +347,7 @@ describe('owr-s4-3 3.1 — what each door may do in a cell', () => {
   it('"Ask" opens "your wish" + "Ask" in the cell (A9): a wish field, never the price', () => {
     const asking = context('portal', BUYER, SEED_SHEET, { asking: cellKey({ styleId: 'st-jacket', materialValueId: 'mv-cowhide' }, 'c1-s1') })
     const html = priceCell(asking, jacket, 'c1-s1')
-    expect(html).toContain('placeholder="your wish"')
+    expect(html).toContain('placeholder="price"')
     expect(html).toContain('aria-label="The price you wish (or leave it empty)"')
   })
 

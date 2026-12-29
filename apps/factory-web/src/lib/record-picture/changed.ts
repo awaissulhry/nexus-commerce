@@ -13,7 +13,9 @@ export interface PictureChange {
   readonly at: string
 }
 
-export const changedWords = (change: PictureChange | null | undefined, locale: Locale): { readonly name: string; readonly when: string } | null => (change ? { name: change.name, when: whenWords(change.at, locale) } : null)
+/** `factory`: the customer's side reads no name of ours (the server says "The factory"): the window says it in the reader's language. */
+export const changedWords = (change: PictureChange | null | undefined, locale: Locale): { readonly name: string; readonly when: string; readonly factory?: true } | null =>
+  change ? { name: change.name, when: whenWords(change.at, locale), ...(change.name === 'The factory' ? { factory: true as const } : {}) } : null
 
 /** The order (or the Draft / Sent order) whose picture changed; null: another event. */
 export function pictureSetOf(change: { readonly type: string; readonly fields: Readonly<Record<string, unknown>> }): { readonly record: 'order' | 'request'; readonly id: string } | null {

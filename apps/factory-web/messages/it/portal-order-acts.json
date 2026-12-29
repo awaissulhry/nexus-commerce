@@ -47,7 +47,14 @@
     "deleted_one": "La bozza è eliminata.",
     "deleted_other": "{count} bozze sono eliminate.",
     "broughtBack": "È di nuovo al suo posto.",
-    "making": "Prepariamo il vostro nuovo ordine…"
+    "making": "Prepariamo il vostro nuovo ordine…",
+    "cannot": {
+      "MADE_TO_MEASURE": "Questo ordine è su misura: non si ordina di nuovo da qui. Chiedetelo alla fabbrica nella chat.",
+      "STYLE_NOT_SOLD": "La fabbrica non fa più questo prodotto. Chiedete nella chat che cosa c’è al suo posto.",
+      "COLOUR_DISCONTINUED": "Questo colore non c’è più. Fate un nuovo ordine e scegliete un altro colore.",
+      "NO_SIZES_LEFT": "Queste taglie non ci sono più. Fate un nuovo ordine e scegliete altre taglie.",
+      "NO_SIZES_RECORDED": "Questo ordine non dice le taglie. Fate un nuovo ordine e scegliete le taglie."
+    }
   },
   "bulk": {
     "sooner": "Ci servono prima",

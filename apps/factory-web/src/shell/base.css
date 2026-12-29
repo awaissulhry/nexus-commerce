@@ -543,6 +543,13 @@ canvas.nds-pdf-canvas {
   direction: ltr;
 }
 
+/* "Fit the width" stops at half size, the viewer's smallest step: a design that lies on its side was cut in the middle on a phone, with "fit" pressed.
+   While it is pressed the page is never wider than its place; a zoom of the reader's own goes on as before. */
+.nds-pdf:has(> .nds-pdf-bar [aria-pressed='true']) canvas.nds-pdf-canvas {
+  max-width: 100%;
+  height: auto !important;
+}
+
 /* A "…" menu that opens towards the left is pinned to its button's right edge. On a phone that button often stands at the left, and half of the menu was
    outside the screen: there the menu starts at the left edge instead. Where it fits it stays where it was. */
 @media (max-width: 719px) {

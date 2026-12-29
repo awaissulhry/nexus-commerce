@@ -462,7 +462,7 @@
     },
     "pick": {
       "title": "Add from orders",
-      "find": "Find an item, a size or an order",
+      "find": "Item, size or order",
       "group": "Every item of {order}",
       "noOrder": "Without an order",
       "left_one": "{count} piece can come back",

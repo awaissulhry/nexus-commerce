@@ -74,7 +74,7 @@ export function ProductGroups({ styles, startWith = '', ...card }: ProductGroups
     <div className="fw-pcat-groups">
       {styles.length > 3 ? (
         <div className="fw-pcat-find" role="search">
-          <Input size="sm" type="search" leadingIcon={<Search size={14} aria-hidden />} value={q} placeholder={t('find.label')} aria-label={t('find.label')} onChange={(event) => setQ(event.target.value)} />
+          <Input size="sm" type="search" leadingIcon={<Search size={14} aria-hidden />} value={q} placeholder={t('find.short')} aria-label={t('find.label')} onChange={(event) => setQ(event.target.value)} />
           {kinds.map((type) => (
             <Button key={type} size="sm" variant="secondary" aria-pressed={kind === type} className={kind === type ? 'is-on' : undefined} onClick={() => setKind(kind === type ? null : type)}>
               {words.t(typeKey(type))}
