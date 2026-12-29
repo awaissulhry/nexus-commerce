@@ -519,6 +519,7 @@
     "AdsBrainHarvest",
     "AdsHarvestSourcePause",
     "AdsBrainStateDecision",
+    "AdsLimitPause",
     "AdsBrainNegative",
     "AdsBrainCycle",
     "AdsBrainStructure",
