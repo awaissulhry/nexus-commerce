@@ -158,6 +158,6 @@
     "packed": "Packed.",
     "unpacked": "Unpacked.",
     "arrived": "It is at the warehouse.",
-    "delivered": "Saved."
+    "delivered": "{number} is delivered."
   }
 }

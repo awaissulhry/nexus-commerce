@@ -141,7 +141,8 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     if (!shipmentId || !Object.values(change.fields).includes(shipmentId)) return
     if (change.type === 'shipment.packer_changed') whoPacks()
     else if (change.type === 'shipment.hold_placed' || change.type === 'shipment.hold_released') again()
-  }, whoPacks)
+    // The line was cut for a while: it may be held, or free, since then.
+  }, again)
 
   // ── it is on hold: why, and the way out ──
   const can = useMemo(() => depthAbilitiesOf(session.permissions), [session.permissions])
@@ -151,7 +152,6 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   const credit = useCreditYes(facts?.shipment ? { id: facts.shipment.id, number: facts.shipment.number, customer: facts.customer.name } : null, forCredit, can.manage, () => {
     holdActs.onRetry?.()
     again()
-    onDone?.()
   })
   const byHand = heldId && holds ? inForce(holds)[0] : undefined
 

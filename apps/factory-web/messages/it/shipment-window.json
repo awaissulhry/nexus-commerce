@@ -158,6 +158,6 @@
     "packed": "Imballata.",
     "unpacked": "Disimballata.",
     "arrived": "È al magazzino.",
-    "delivered": "Salvato."
+    "delivered": "{number} è consegnata."
   }
 }
