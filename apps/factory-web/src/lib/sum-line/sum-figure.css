@@ -1,0 +1,7 @@
+/* A tile's figure, never larger than its strip draws it (1em), and never wider than the tile (SumFigure.tsx; a bold figure is about 0.6 em wide). */
+.nds-metric-body:has(.fw-sum-figure) {
+  container-type: inline-size;
+}
+.fw-sum-figure {
+  font-size: clamp(12px, calc(100cqi / (var(--fw-sum-chars, 1) * 0.6)), 1em);
+}

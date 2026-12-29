@@ -88,7 +88,7 @@ function InvoicesList({ model, actions }: { model: InvoicesListModel; actions?: 
       return (
         <span className="fw-fin-cell">
           <Pill tone={PAY_TONE[pay.state]}>{t(`pay.${pay.state}`, { count: pay.days })}</Pill>
-          {(pay.state === 'PART_PAID' || pay.state === 'OVERDUE') && <span className="fw-fin-cell-sub">{t('list.openAmount', { amount: money(data.openAmount, data.currency, locale) })}</span>}
+          {(pay.state === 'PART_PAID' || pay.state === 'OVERDUE') && <span className="fw-fin-cell-sub fw-sum-line">{t('list.openAmount', { amount: money(data.openAmount, data.currency, locale) })}</span>}
         </span>
       )
     }

@@ -222,7 +222,7 @@ function PickStep({ model, actions }: { model: MonthlyRunModel; actions?: Monthl
                       <span>
                         {knownName(candidate)} <span className="fw-fin-title-sub">· {candidate.code}</span>
                       </span>
-                      <span className="fw-fin-cell-sub">
+                      <span className="fw-fin-cell-sub fw-sum-line">
                         {w('run.pick.ddts', { count: candidate.ddts })}
                         {model.can.price && candidate.valueAmount !== undefined ? ` · ${money(candidate.valueAmount, 'EUR', locale)}` : ''}
                         {candidate.drafts.length > 0 ? ` · ${w('run.pick.drafts', { count: candidate.drafts.length })}` : ''}
@@ -272,7 +272,7 @@ function PreviewStep({ model, run }: { model: MonthlyRunModel; run: Run }) {
               <div className="fw-fin-card-head">
                 <span className="fw-fin-cell">
                   <b>{knownName(customer)}</b>
-                  <span className="fw-fin-cell-sub">
+                  <span className="fw-fin-cell-sub fw-sum-line">
                     {customer.code}
                     {invoice ? ` · ${w('run.pick.ddts', { count: invoice.ddts })}` : ''}
                     {invoice && model.can.price && invoice.netTotal !== undefined ? ` · ${w('run.preview.totals', { net: money(invoice.netTotal, invoice.currency, locale), gross: money(invoice.grossTotal, invoice.currency, locale) })}` : ''}

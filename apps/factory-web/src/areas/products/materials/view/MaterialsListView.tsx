@@ -422,7 +422,7 @@ function CostDialog({ rows, busy, actions, onDone, onClose }: { rows: readonly M
               <div key={row.id} className="fw-lib-row">
                 <span className="fw-lib-cell">
                   <b>{row.code}</b>
-                  <span className="fw-lib-sub">
+                  <span className="fw-lib-sub fw-sum-line">
                     {t('materials.cost.now', { cost: row.standardCost ? moneyText(row.standardCost, row.currency, locale) : t('materials.list.missingCost'), unit: t(`uom.${row.baseUom}`) })}
                   </span>
                 </span>

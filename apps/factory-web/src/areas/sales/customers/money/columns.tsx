@@ -38,7 +38,7 @@ export function useOverdueColumns(model: OverdueListModel | null): ColDef<PartyR
       if (!entry) return <span className="fw-cmo-muted">{t('cell.none')}</span>
       return (
         <span className="fw-cmo-cell">
-          <span className="fw-cmo-num fw-cmo-late fw-cmo-ellipsis" title={entry.amounts.map((amount) => moneyText(amount.amount, amount.currency, locale)).join(' · ')}>
+          <span className="fw-cmo-num fw-cmo-late fw-cmo-ellipsis fw-sum-line" title={entry.amounts.map((amount) => moneyText(amount.amount, amount.currency, locale)).join(' · ')}>
             {entry.amounts.map((amount) => moneyText(amount.amount, amount.currency, locale)).join(' · ')}
           </span>
           <span className="fw-cmo-muted">{entry.daysLate ? t('cell.daysLate', { count: entry.daysLate }) : t('cell.invoices', { count: entry.invoices })}</span>

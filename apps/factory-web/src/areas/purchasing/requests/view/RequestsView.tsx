@@ -224,7 +224,7 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
       { colId: 'supplier', headerName: t('col.supplier'), minWidth: 170, flex: 1.3, autoHeight: true, cellRenderer: SupplierCell },
       { colId: 'by', headerName: t('col.by'), minWidth: 140, flex: 0.9, autoHeight: true, cellRenderer: ByCell },
       { colId: 'status', headerName: t('col.status'), minWidth: 170, flex: 1.1, autoHeight: true, cellRenderer: StatusCell },
-      ...(model.can.cost ? [{ colId: 'value', headerName: t('col.value'), minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<BuyRequest>] : []),
+      ...(model.can.cost ? [{ colId: 'value', headerName: t('col.value'), minWidth: 118, flex: 0.7, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<BuyRequest>] : []),
       actionsColumn<BuyRequest>({
         items: (data) => [
           { id: 'open', label: t('row.open'), href: openHref(data) },
