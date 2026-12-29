@@ -12,7 +12,8 @@ import { sizeShown } from '../../product/sizes/shown'
  *            replace the source behind the same read) and the margin it should earn: net = cost ÷ (1 − margin), rounded
  *            UP to the currency's minor unit so the margin is never under the one asked
  *   SAL-174  the waterfall (factory-db QuoteLine.priceSteps / SalesOrderLine.priceSteps): a start (LIST, SUGGESTED or
- *            MANUAL), the changes (BREAK, OPTION, DISCOUNT, MANUAL; SIZE_SURCHARGE beside the running price) and NET,
+ *            MANUAL), the changes (BREAK, OPTION, DISCOUNT, MANUAL; SIZE_SURCHARGE beside the running price, or, on one piece
+ *            made to measure, a change of it) and NET,
  *            each with its source; `buildWaterfall` makes it, `stepsProblem` checks it as the database does
  *            (`factory_price_steps_problem`), `explainWaterfall` says it in words ("why this price?")
  *   SAL-175  a manual net names its reason code (the PRICE_ADJUSTMENT list; the API checks it is ACTIVE)
@@ -99,8 +100,8 @@ export function stepsProblem(steps: unknown, unitPrice: string | null, listPrice
     if ((['LIST', 'SUGGESTED', 'BREAK', 'SIZE_SURCHARGE', 'OPTION'].includes(kind) && !('source' in step)) || (['MANUAL', 'NET'].includes(kind) && 'source' in step)) {
       return `step ${i} (${kind}): a list price, a suggested price, a break, a size surcharge and an option name their source; a manual change and NET name none`
     }
-    if ('reasonCode' in step && (!['MANUAL', 'DISCOUNT'].includes(kind) || typeof step.reasonCode !== 'string' || !REASON_CODE.test(step.reasonCode))) {
-      return `step ${i} (${kind}): a reason code (capitals, digits and _) belongs to a manual change or a discount`
+    if ('reasonCode' in step && (!['MANUAL', 'DISCOUNT', 'NET'].includes(kind) || typeof step.reasonCode !== 'string' || !REASON_CODE.test(step.reasonCode))) {
+      return `step ${i} (${kind}): a reason code (capitals, digits and _) belongs to a manual change, a discount or a net typed`
     }
     if (kind === 'MANUAL' && !('reasonCode' in step)) return `step ${i}: a manual change of the price names its reason code (SAL-175)`
     if ('sizes' in step && kind !== 'SIZE_SURCHARGE') return `step ${i} (${kind}): sizes belong to a size surcharge`
@@ -120,15 +121,16 @@ export function stepsProblem(steps: unknown, unitPrice: string | null, listPrice
       running = price
     } else if (i === n) {
       if (kind !== 'NET') return `the last step (${kind}) is NET: the unit price the steps reach`
-      if ('delta' in step || 'pct' in step || 'reasonCode' in step) return 'NET is the result: a unit price, no change'
+      // Its reason: the net was typed, and is just what the steps make (`typedNetOf`).
+      if ('delta' in step || 'pct' in step) return 'NET is the result: a unit price, no change'
       const price = decimal6(step.unitPrice)
       if (price === null || !price.eq(running)) return `NET says ${typeof step.unitPrice === 'string' ? step.unitPrice : 'nothing'} but the steps reach ${decimalText(running)}`
       if (unitPrice === null || !price.eq(new Dec(unitPrice))) return `NET ${decimalText(price)} is not the line's unit price ${unitPrice === null ? 'none' : decimalText(unitPrice)}`
     } else {
       if (kind === 'LIST' || kind === 'SUGGESTED' || kind === 'NET') return `step ${i} is ${kind}: only the first step is the start and only the last is NET`
-      if (kind === 'SIZE_SURCHARGE') {
+      if (kind === 'SIZE_SURCHARGE' && !('delta' in step)) {
         const sizes = step.sizes
-        if ('delta' in step || 'unitPrice' in step || !sizes || typeof sizes !== 'object' || Array.isArray(sizes)) return `step ${i} (SIZE_SURCHARGE): what it adds per size, beside the running price (no delta, no unit price)`
+        if ('unitPrice' in step || !sizes || typeof sizes !== 'object' || Array.isArray(sizes)) return `step ${i} (SIZE_SURCHARGE): what it adds per size, beside the running price (no delta, no unit price)`
         const entries = Object.entries(sizes as Record<string, unknown>)
         for (const [size, value] of entries) {
           const change = decimal6(value)
@@ -138,6 +140,12 @@ export function stepsProblem(steps: unknown, unitPrice: string | null, listPrice
       } else {
         const change = decimal6(step.delta)
         const price = decimal6(step.unitPrice)
+        // One piece made to one size of the list: what that size adds is a change of its price, and the step says which size.
+        if (kind === 'SIZE_SURCHARGE') {
+          const own = step.sizes && typeof step.sizes === 'object' && !Array.isArray(step.sizes) ? Object.entries(step.sizes as Record<string, unknown>) : []
+          const added = own.length === 1 && SIZE_CODE.test(own[0]![0]) ? decimal6(own[0]![1]) : null
+          if (change === null || added === null || !added.eq(change)) return `step ${i} (SIZE_SURCHARGE): as a change of the price it names its one size, with the same figure`
+        }
         if (change === null || change.isZero()) return `step ${i} (${kind}): its delta is a decimal string, never 0`
         if (price === null || price.lt(0) || !price.eq(running.plus(change))) {
           return `step ${i} (${kind}): ${decimalText(running)} ${change.isNegative() ? '-' : '+'} ${decimalText(change.abs())} makes ${decimalText(running.plus(change))}, not ${typeof step.unitPrice === 'string' ? step.unitPrice : 'nothing'}`
@@ -184,8 +192,19 @@ export interface WaterfallInput {
   /** A discount off the running price, percent (above 0, at most 100), with its reason when there is one. */
   readonly discount?: { readonly pct: string; readonly reasonCode?: string | null; readonly label?: string } | null
   /** The net the person typed (SAL-175): a MANUAL step brings the running price to it, with its reason code. */
-  readonly net?: { readonly unitPrice: string; readonly reasonCode: string; readonly note?: string | null } | null
+  readonly net?: {
+    readonly unitPrice: string
+    readonly reasonCode: string
+    readonly note?: string | null
+    /** One piece made to measure: the net typed stays the last word also where the steps make just that. Then no change leads to it, and NET says its reason. */
+    readonly stays?: boolean
+  } | null
   readonly sizeCharges?: readonly SizeCharge[]
+  /**
+   * One piece made to measure: the surcharge of the size it is graded from, a change of its price. It comes after the discount, as a size's own price is
+   * the line's net and its surcharge: the piece costs what the same piece in that size costs. A net typed is the last word.
+   */
+  readonly ownSize?: SizeCharge | null
   /** A net figure on the document's basis (identity on a business's quote; VAT added on a consumer's). */
   readonly onBasis?: (net: string) => string
   /** A figure on the document's basis back to its net (identity on a business's quote). */
@@ -206,8 +225,8 @@ export interface BuiltWaterfall {
 const identity = (net: string): string => stepPrice(net)
 
 /**
- * The waterfall of a line (SAL-174): start → BREAK → OPTION… → DISCOUNT → MANUAL (to the net typed) → SIZE_SURCHARGE (per
- * size, beside the running price: a size's own price is NET + what its list adds, B-W2b-325's figure) → NET. On the
+ * The waterfall of a line (SAL-174): start → BREAK → OPTION… → DISCOUNT → its own SIZE_SURCHARGE (one piece made to measure) → MANUAL (to the net typed) →
+ * SIZE_SURCHARGE (per size, beside the running price: a size's own price is NET + what its list adds, B-W2b-325's figure) → NET. On the
  * document's basis: an option's net surcharge adds `onBasis(net + surcharge) − onBasis(net)`, net the running price's;
  * a discount takes its percent of the running price, to 6 places. A change of 0 is left out (the database refuses a
  * delta of 0). Returns the steps, or the problems in words.
@@ -233,6 +252,7 @@ export function buildWaterfall(input: WaterfallInput): BuiltWaterfall | Issue[] 
     },
   ]
   let running = start
+  let typedNet: Pick<WaterfallStep, 'reasonCode' | 'note'> = {}
   // The net of the running price: a surcharge is net, so it is added to the net and both are put on the basis.
   const toNet = input.toNet ?? identity
   const netOf = (price: Decimal): Decimal => new Dec(toNet(stepPrice(price)))
@@ -264,12 +284,21 @@ export function buildWaterfall(input: WaterfallInput): BuiltWaterfall | Issue[] 
     const delta = running.times(pct).dividedBy(HUNDRED).negated()
     change('DISCOUNT', delta, { pct: decimalText(pct), ...(input.discount.reasonCode ? { reasonCode: input.discount.reasonCode } : {}), ...(input.discount.label ? { label: input.discount.label } : {}) })
   }
+  if (input.ownSize) {
+    const added = decimal6(input.ownSize.added)
+    if (added !== null && SIZE_CODE.test(input.ownSize.size)) {
+      change('SIZE_SURCHARGE', added, { sizes: { [input.ownSize.size]: stepPrice(added) }, source: { type: 'SizeSurcharge', id: input.ownSize.surchargeId }, label: `Size ${sizeShown(input.ownSize.size)}`.slice(0, WATERFALL_LIMITS.label) })
+    }
+  }
   if (input.net) {
     const target = decimal6(input.net.unitPrice)
     if (target === null || target.lt(0)) return [{ path: 'body/net/unitPrice', message: 'A net unit price of 0 or more, at most 6 decimals.' }]
     if (!REASON_CODE.test(input.net.reasonCode)) return [{ path: 'body/net/reasonCode', message: 'A manual net names its reason code (SAL-175).' }]
     const note = input.net.note?.trim() ? input.net.note.trim().slice(0, WATERFALL_LIMITS.note) : null
-    change('MANUAL', target.minus(running), { reasonCode: input.net.reasonCode, ...(note ? { note } : {}) })
+    const why = { reasonCode: input.net.reasonCode, ...(note ? { note } : {}) }
+    const before = steps.length
+    change('MANUAL', target.minus(running), why)
+    if (input.net.stays && steps.length === before) typedNet = why
   }
   if (running.lt(0)) return [{ path: 'body', message: 'The steps bring the price under 0.' }]
 
@@ -283,13 +312,60 @@ export function buildWaterfall(input: WaterfallInput): BuiltWaterfall | Issue[] 
     sizePrices[charge.size] = stepPrice(running.plus(exact))
   }
   for (const [id, sizes] of bySource) steps.push({ kind: 'SIZE_SURCHARGE', sizes, source: { type: 'SizeSurcharge', id }, label: `Size ${sizeShown(Object.keys(sizes).join(', '))}`.slice(0, WATERFALL_LIMITS.label) })
-  steps.push({ kind: 'NET', unitPrice: stepPrice(running) })
+  steps.push({ kind: 'NET', unitPrice: stepPrice(running), ...typedNet })
   const problem = stepsProblem(steps, stepPrice(running), input.start.kind === 'LIST' ? stepPrice(start) : null)
   if (problem) return [{ path: 'body', message: `The price steps do not add up: ${problem}.` }]
-  // The reason the price is not its start: the last manual step's (a typed start counts), else the discount's.
-  const reasoned = [...steps].reverse().find((step) => step.kind === 'MANUAL' || (step.kind === 'DISCOUNT' && step.reasonCode !== undefined))
+  // The reason the price is not its start: the net's typed, else the last manual step's (a typed start counts), else the discount's.
+  const reasoned = [...steps].reverse().find((step) => step.kind === 'MANUAL' || (step.kind === 'NET' && step.reasonCode !== undefined) || (step.kind === 'DISCOUNT' && step.reasonCode !== undefined))
   const adjustmentReason = reasoned?.reasonCode ?? null
   return { steps, unitPrice: stepPrice(running), sizePrices, adjustmentReason }
+}
+
+/** The surcharge of the size a piece made to measure is graded from, as its price has it; null: it has none in its price. */
+export function ownSizeOf(steps: readonly WaterfallStep[] | null): SizeCharge | null {
+  const step = steps?.find((entry) => entry.kind === 'SIZE_SURCHARGE' && entry.delta !== undefined)
+  const [size] = Object.keys(step?.sizes ?? {})
+  return step?.source && size !== undefined ? { surchargeId: step.source.id, size, added: step.delta! } : null
+}
+
+/** The net a person typed that is just what the steps make: no change leads to it, NET itself says its reason. Null: NET is only the result. */
+export function typedNetOf(steps: readonly WaterfallStep[] | null): { readonly reasonCode: string; readonly note: string | null } | null {
+  const net = steps?.at(-1)
+  return net?.kind === 'NET' && net.reasonCode !== undefined ? { reasonCode: net.reasonCode, note: net.note ?? null } : null
+}
+
+/**
+ * A stored waterfall with the size surcharge of `own` in place of the one it has (null: with none), for a piece graded from another size now. Every other
+ * change stays the figure it is; a net the person typed stays the net: only the change that leads to it is counted again, and where none is left NET says
+ * its reason, so that the next size does not move it either.
+ */
+export function withOwnSize(steps: readonly WaterfallStep[], own: SizeCharge | null): { readonly steps: readonly WaterfallStep[]; readonly unitPrice: string } {
+  const last = steps.at(-1)
+  const manual = [...steps.slice(1)].reverse().find((step) => step.kind === 'MANUAL')
+  const typed = manual ?? (last?.reasonCode !== undefined ? last : null)
+  const out: WaterfallStep[] = []
+  let running = ZERO
+  const change = (step: WaterfallStep, delta: Decimal) => {
+    if (delta.isZero()) return
+    running = running.plus(delta)
+    out.push({ ...step, delta: stepPrice(delta), unitPrice: stepPrice(running) })
+  }
+  for (const step of steps.slice(0, -1)) {
+    if (step.kind === 'SIZE_SURCHARGE' || (step.kind === 'MANUAL' && step.delta !== undefined)) continue
+    if (step.delta !== undefined) change(step, new Dec(step.delta))
+    else {
+      running = new Dec(step.unitPrice ?? '0')
+      out.push(step)
+    }
+  }
+  // It stands after the discount and before a net typed, and before what other sizes add beside the price.
+  if (own) change({ kind: 'SIZE_SURCHARGE', sizes: { [own.size]: stepPrice(own.added) }, source: { type: 'SizeSurcharge', id: own.surchargeId }, label: `Size ${sizeShown(own.size)}`.slice(0, WATERFALL_LIMITS.label) }, new Dec(own.added))
+  const why = typed ? { reasonCode: typed.reasonCode!, ...(typed.note ? { note: typed.note } : {}) } : null
+  const before = out.length
+  if (why) change({ kind: 'MANUAL', ...why }, new Dec(last?.unitPrice ?? '0').minus(running))
+  const asMade = why !== null && out.length === before
+  out.push(...steps.filter((step) => step.kind === 'SIZE_SURCHARGE' && step.delta === undefined))
+  return { steps: [...out, { kind: 'NET', unitPrice: stepPrice(running), ...(asMade ? why : {}) }], unitPrice: stepPrice(running) }
 }
 
 // ---- a suggested price (SAL-173) ----------------------------------------------------------------------------------------
@@ -365,7 +441,7 @@ export function explainWaterfall(steps: readonly WaterfallStep[], currency: Curr
     const extras = [label, step.pct && step.kind !== 'SIZE_SURCHARGE' ? `${step.pct} %` : null, reason].filter((part): part is string => part !== null && part !== '')
     const tail = extras.length > 0 ? ` (${extras.join(', ')})` : ''
     let text: string
-    if (step.kind === 'SIZE_SURCHARGE') text = `${KIND_WORDS[step.kind]}${tail}: ${Object.entries(step.sizes ?? {}).map(([size, add]) => `size ${sizeShown(size)} ${signed(fixed(add, currency))}`).join(', ')}`
+    if (step.kind === 'SIZE_SURCHARGE' && step.delta === undefined) text = `${KIND_WORDS[step.kind]}${tail}: ${Object.entries(step.sizes ?? {}).map(([size, add]) => `size ${sizeShown(size)} ${signed(fixed(add, currency))}`).join(', ')}`
     else if (step.delta !== undefined) text = `${KIND_WORDS[step.kind]}${tail} ${signed(fixed(step.delta, currency))} = ${fixed(step.unitPrice ?? '0', currency)}`
     else text = `${KIND_WORDS[step.kind]}${tail} ${fixed(step.unitPrice ?? '0', currency)}`
     return {
@@ -503,11 +579,11 @@ export type OrderPriceSource = (typeof ORDER_PRICE_SOURCES)[number]
 
 /**
  * An order line's price source from its stored steps (SalesOrderLine.priceSteps, copied from the accepted quote line): a MANUAL
- * step anywhere (a typed start or a change by hand) → MANUAL; steps without one → LIST; none → UNKNOWN (an amendment that changed
+ * step anywhere (a typed start or a change by hand), or a net typed that is just what the steps make → MANUAL; steps without one → LIST; none → UNKNOWN (an amendment that changed
  * the price drops the steps — "Changed since the quote" — or the line was typed without a waterfall).
  */
-export function orderPriceSourceOf(steps: readonly { readonly kind: string }[] | null): OrderPriceSource {
+export function orderPriceSourceOf(steps: readonly { readonly kind: string; readonly reasonCode?: string }[] | null): OrderPriceSource {
   if (steps === null || steps.length === 0) return 'UNKNOWN'
-  return steps.some((step) => step.kind === 'MANUAL') ? 'MANUAL' : 'LIST'
+  return steps.some((step) => step.kind === 'MANUAL' || (step.kind === 'NET' && step.reasonCode !== undefined)) ? 'MANUAL' : 'LIST'
 }
 // ── end B-OM-006 ──
