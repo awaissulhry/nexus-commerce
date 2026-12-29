@@ -51,6 +51,7 @@ const { runShadowOnce } = await import('./shadow.js')
 const { setEnrollment } = await import('./enrollment.js')
 const { endBrainKill, setBrainKill } = await import('../brain/kill-switch.js')
 const { setAutonomy } = await import('../ads-automation-state.service.js')
+const { suppressCampaignBids } = await import('../ads-bid-suppression.service.js')
 const { drainAdsSyncOnce } = await import('../../../workers/ads-sync.worker.js')
 const { runLowBidWatchOnce } = await import('../../../jobs/ads-low-bid-watch.job.js')
 
@@ -120,6 +121,8 @@ describe.skipIf(!concurrentDatabaseUrl())('a stop of the Brain leaves no bid low
   })
 
   const lowNow = () => Promise.all(ids.map(async (id) => (await row(id)).bid)), HOME = ids.map((id) => OWN[id])
+  /** The newest line in the changes of this keyword: who, which bid, and why. */
+  const lastLine = async (id: string) => (await rows<{ by: string; to: string; why: string }>('SELECT "changedBy" "by", "newValue" "to", reason why FROM "CampaignBidHistory" WHERE "entityId" = $1 ORDER BY "changedAt" DESC LIMIT 1', [id]))[0]
   /** Some hours, as the server lives them: the Brain and the watch look, and the queue is sent. */
   const hours = async (clock?: Date, n = 3) => { for (let i = 0; i < n; i++) { await brain(clock); await send(); await hoursPass(3); await watch() } }
   const soldOut = async () => { stock.out.add('g-c-it'); await brain(); await send(); expect(await lowNow()).toEqual([2, 2]); expect(atAmazon()).toEqual({ 't-it': 2, 't-low': 2 }) }
@@ -158,7 +161,7 @@ describe.skipIf(!concurrentDatabaseUrl())('a stop of the Brain leaves no bid low
     it('🔴 the stock is back in an hour that holds the bid lower: first up to that hour, and after it to its own bid', async () => {
       await soldOut(); await kill(); await hours(EVENING, 1); stock.out.clear(); await brain(EVENING); await send(); expect(atAmazon()).toEqual({ 't-it': 24, 't-low': 24 }); await brain(NOON); await send(); await home()
     })
-    it('the reason for the low bid still holds: nothing goes up', async () => { await soldOut(); await kill(); await hours(); expect(await lowNow()).toEqual([2, 2]); expect(atAmazon()).toEqual({ 't-it': 2, 't-low': 2 }) })
+    it('the reason for the low bid still holds: nothing goes up, and the watch says what is low, why, and when it comes back', async () => { await soldOut(); await kill(); await hours(); expect(await lowNow()).toEqual([2, 2]); expect(atAmazon()).toEqual({ 't-it': 2, 't-low': 2 }); expect(notices.join()).toMatch(/1 campaign with bids still low.*"race jacket" \(€0\.02, before €0\.45\).*The Brain is stopped there.*comes back when the reason for the low bid is over/) })
   })
 
   it('🔴 nobody stops it: sold out at 2 cents, back in stock in a low hour of 3 cents, and the hour ends', async () => {
@@ -179,5 +182,30 @@ describe.skipIf(!concurrentDatabaseUrl())('a stop of the Brain leaves no bid low
       await start('AUTO_FOR_SALES'); await night(); expect(amazon.type).toBe('legacyForSales')
       await stopped('biddingStrategy', async () => { await hours(NOON); expect(amazon.type).toBe('legacyForSales'); await home() })
     })
+  })
+
+  describe('a campaign that the Brain does not run any more', () => {
+    const left = () => rows('UPDATE "BidBrainEnrollment" SET mode = \'SHADOW\' WHERE "campaignId" = \'c-it\'')
+    const waits = async () => { await soldOut(); stock.out.clear(); await brain(); await left() }
+    const shut = (open: boolean) => rows('UPDATE "Campaign" SET "liveBidWritesEnabled" = $1 WHERE id = \'c-it\'', [open])
+    /** Asked again after a day at the latest: every quarter of an hour the watch looks. */
+    const day = async () => { for (let i = 0; i < 8; i++) { await hoursPass(3); await watch() } }
+
+    it('🔴 the write gate said no, and it is open again: Nexus asks for the bid once more, also while its watch only tells', async () => {
+      await waits(); await shut(false); await send(); expect(await row('t-it')).toEqual({ bid: 2, memory: 45 }); await shut(true); await hoursPass(1); await watch(); await home()
+      expect(await lastLine('t-it')).toMatchObject({ by: 'automation:low-bid-finish', to: '45', why: expect.stringMatching(/^Nexus sent it again, because it had not arrived/) })
+    })
+    it('🔴 Amazon was busy until the queue gave up', async () => { await waits(); amazon.says = 'HTTP 503 service busy'; for (let i = 0; i < 4; i++) await send(); expect(await row('t-it')).toEqual({ bid: 2, memory: 45 }); amazon.says = null; await hoursPass(1); await watch(); await home() })
+    it('🔴 Amazon refused the number: asked again after its hours, not before', async () => { await waits(); amazon.says = 'HTTP 400 INVALID_ARGUMENT bid'; await send(); amazon.says = null; await hoursPass(1); await watch(); expect(atAmazon()).toEqual({ 't-it': 2, 't-low': 2 }); await day(); await home() })
+    it.each([
+      ['a person set another bid since', async () => { await rows('UPDATE "AdTarget" SET "suppressedFromBidCents" = NULL, "bidCents" = 7 WHERE id = \'t-it\''); amazon.bids.set('EXT-t-it', 7) }, 7],
+      ['a stop holds the campaign now', async () => { await inside(() => suppressCampaignBids('c-it', { actor: 'automation:budget-manager-cron', reason: 'test' })) }, 2],
+      ['a person has locked its bids', async () => { await rows('UPDATE "Campaign" SET "pinBids" = true WHERE id = \'c-it\'') }, 2],
+      ['the campaign is paused', async () => { await rows('UPDATE "Campaign" SET status = \'PAUSED\' WHERE id = \'c-it\'') }, 2],
+    ] as const)('%s: Nexus leaves it alone', async (_what, then, stays) => {
+      try { await waits(); await shut(false); await send(); await shut(true); await then(); await send(); await day(); expect(atAmazon()['t-it']).toBe(stays) } finally { await rows('UPDATE "Campaign" SET "pinBids" = false, status = \'ENABLED\' WHERE id = \'c-it\'') }
+    })
+    it('nobody asked it back: it stays with a person, as every leftover, and the watch tells', async () => { await soldOut(); await left(); await day(); expect(atAmazon()).toEqual({ 't-it': 2, 't-low': 2 }); expect(notices.join()).toMatch(/bids still low.*does not run the campaign any more/) })
+    it('the Brain runs it: only the Brain asks', async () => { await soldOut(); stock.out.clear(); await brain(); await shut(false); await send(); await shut(true); const n = amazon.sent.length; await day(); expect(amazon.sent).toHaveLength(n); await brain(); await send(); await home() })
   })
 })
