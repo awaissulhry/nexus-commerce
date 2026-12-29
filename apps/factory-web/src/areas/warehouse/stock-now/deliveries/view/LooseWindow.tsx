@@ -101,7 +101,7 @@ export function LooseWindow({ state, actions }: { readonly state: LooseState; re
             ) : null}</Banner> : null}
         {state.note && state.shown?.undrawn ? (
           <Banner tone="warning" title={t('loose.paperUndrawn')}>
-            <a href={state.shown.url} download>
+            <a href={state.shown.url} target="_blank" rel="noreferrer">
               {t('loose.paperFile')}
             </a>
           </Banner>

@@ -102,6 +102,9 @@ export interface WriteBody {
   readonly paper?: string | null | undefined
   readonly word?: string | null | undefined
 }
+/** The office's list reads again (its live message has the supplier's wall). */
+const changed = (tools: CommandTools, note: Pick<NoteRow, 'id' | 'companyId' | 'siteId' | 'supplierId'>): void =>
+  tools.emit({ type: 'inventory.door_note_changed', subject: note.id, companyId: note.companyId, siteId: note.siteId, payload: { noteId: note.id, supplierId: note.supplierId } })
 const plain = (text: string): string => text.trim().replace(/\s+/g, ' ')
 
 export async function writeNote(caller: CommandCaller, body: WriteBody, idempotencyKey?: string) {
@@ -133,6 +136,7 @@ export async function writeNote(caller: CommandCaller, body: WriteBody, idempote
     const note = { id, companyId: site.companyId, siteId: site.id, supplierId: body.supplierId ?? null, supplierName, lines: lines as unknown as Prisma.InputJsonValue, paper: body.paper?.trim() || null, word: body.word?.trim() || null, writtenAt: now, writtenById: person.actorId, onFloor: person.audience === 'floor', createdAt: now, updatedAt: now }
     await tx.doorNote.create({ data: note, select: { id: true } })
     tools.audit({ action: 'inventory.writeDoorNote', recordType: 'DoorNote', recordId: id, companyId: site.companyId, siteId: site.id, after: { supplierName, supplierId: note.supplierId, lines, paper: note.paper, onFloor: note.onFloor } })
+    changed(tools, note)
     const asked = await askInCommand(tools, { ...note, lines })
     return { note: await viewOf(tx, person, await rowOf(tx, id)), asked }
   })
@@ -177,6 +181,7 @@ async function lockWaiting(tools: CommandTools, noteId: string, version: number 
 async function end(tools: CommandTools, note: NoteRow, to: 'USED' | 'SENT_BACK' | 'TAKEN_BACK', by: string | null, more: { readonly receiptId?: string; readonly word?: string } = {}): Promise<void> {
   await tools.tx.doorNote.update({ where: { id: note.id }, data: { status: to, receiptId: more.receiptId ?? null, endedAt: tools.now, endedById: by, endedWord: more.word ?? null, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
   await endTaskInCommand(tools, note, by)
+  changed(tools, note)
   tools.audit({ action: 'inventory.doorNoteEnded', recordType: 'DoorNote', recordId: note.id, ...at(note), before: { status: 'WAITING' }, after: { status: to, receiptId: more.receiptId ?? null }, ...(more.word ? { reason: more.word } : {}) })
 }
 
@@ -228,5 +233,6 @@ export async function noteWaitsAgainInCommand(tools: CommandTools, receiptId: st
   if (!note) return
   await tools.tx.doorNote.update({ where: { id: note.id }, data: { status: 'WAITING', receiptId: null, endedAt: null, endedById: null, endedWord: null, taskId: null, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
   tools.audit({ action: 'inventory.doorNoteWaitsAgain', recordType: 'DoorNote', recordId: note.id, ...at(note), before: { status: 'USED', receiptId }, after: { status: 'WAITING' } })
+  changed(tools, note)
   await askInCommand(tools, { ...note, lines: noteLinesOf(note.lines) })
 }
