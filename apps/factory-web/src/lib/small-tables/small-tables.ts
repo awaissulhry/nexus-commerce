@@ -70,3 +70,26 @@ export function nameShare(line: number, longest: number): number | null {
   const share = Math.max(40, Math.ceil(((longest + 10) / line) * 100))
   return share > 58 ? null : share
 }
+
+/**
+ * The paper on which a table's words fit side by side: A4 upright (718 px between its margins), or only lying (1,047 px). null: on neither; it is printed
+ * as the design system prints it.
+ */
+export const paperOf = (total: number): 'upright' | 'lying' | null => (total <= 718 ? 'upright' : total <= 1047 ? 'lying' : null)
+
+/** A box took this width at this moment (in milliseconds). */
+export interface Turn {
+  readonly width: number
+  readonly at: number
+}
+
+/**
+ * A shape makes the page longer, a scroll bar comes and takes some width, the narrower shape is shorter, the bar goes, and so on for ever. When a box went
+ * from one width to a second one, back and there again within a second, the shape of the narrower one stays: the step to the wider one is not taken.
+ */
+export function goesInCircles(turns: readonly Turn[]): boolean {
+  const [first, second, third, fourth] = turns.slice(-4)
+  if (!first || !second || !third || !fourth || fourth.at - first.at > 1000) return false
+  const same = (a: Turn, b: Turn): boolean => Math.abs(a.width - b.width) < 0.5
+  return same(first, third) && same(second, fourth) && fourth.width > third.width
+}

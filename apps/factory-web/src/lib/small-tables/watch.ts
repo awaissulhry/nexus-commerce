@@ -1,4 +1,4 @@
-import { isOneThing, isStrip, nameShare, shapeOf, stillCrowded, type Shape } from './small-tables'
+import { goesInCircles, isOneThing, isStrip, nameShare, paperOf, shapeOf, stillCrowded, type Shape, type Turn } from './small-tables'
 
 /**
  * Gives every small table on the page its shape (./small-tables.ts), before the eye sees it: a table that a page has just written is measured in the
@@ -13,6 +13,8 @@ const WHOLE = 'data-fits-whole'
 const NAMES = 'data-fits-names'
 const PARTS = 'data-fits-parts'
 const WRAP = 'data-fits-wrap'
+/** On which paper its words fit side by side (./small-tables.css). */
+const PAPER = 'data-fits-paper'
 const SHARE = '--fits-name'
 /** The design system draws cards itself here, where the page asked for them. */
 const PHONE = '(max-width: 760px)'
@@ -22,6 +24,12 @@ const WIDE_FIELD = 180
 
 const widthOf = (box: Element): number => box.getBoundingClientRect().width
 const headsOf = (table: HTMLTableElement): HTMLTableCellElement[] => [...(table.tHead?.rows[0]?.cells ?? [])]
+/** The room inside a box, as the eye sees it: its padding is written as if nothing were zoomed. */
+function roomIn(box: HTMLElement): number {
+  const { paddingLeft, paddingRight } = getComputedStyle(box)
+  const zoom = box.offsetWidth > 0 ? widthOf(box) / box.offsetWidth : 1
+  return (box.clientWidth - (Number.parseFloat(paddingLeft) || 0) - (Number.parseFloat(paddingRight) || 0)) * zoom
+}
 /** Its rows, not those of a table that stands in one of its cells. */
 const rowsOf = (table: HTMLTableElement): HTMLTableRowElement[] => [...table.rows]
 const cellsOf = (table: HTMLTableElement): HTMLTableCellElement[] => rowsOf(table).flatMap((row) => [...row.cells])
@@ -86,8 +94,9 @@ function markParts(table: HTMLTableElement): void {
 function letWrap(cards: readonly HTMLTableElement[]): void {
   const cells = cards.flatMap((table) => cellsOf(table).filter((cell) => cell.tagName === 'TD' && !cell.hasAttribute(WRAP)))
   const cut = cells.filter((cell) => {
-    const edge = cell.getBoundingClientRect().right + 1
-    return [...cell.querySelectorAll<HTMLElement>('*')].some((part) => part.getBoundingClientRect().right > edge || (part.scrollWidth > part.clientWidth + 1 && part.clientWidth > 0 && getComputedStyle(part).textOverflow === 'ellipsis'))
+    const { left, right } = cell.getBoundingClientRect()
+    const isOutside = (part: HTMLElement): boolean => part.getBoundingClientRect().right > right + 1 || (part.offsetWidth > 1 && part.getBoundingClientRect().left < left - 1)
+    return [...cell.querySelectorAll<HTMLElement>('*')].some((part) => isOutside(part) || (part.scrollWidth > part.clientWidth + 1 && part.clientWidth > 0 && getComputedStyle(part).textOverflow === 'ellipsis'))
   })
   for (const cell of cut) cell.setAttribute(WRAP, '')
 }
@@ -149,7 +158,8 @@ function draw(table: HTMLTableElement, shape: Shape): void {
 /** On a card a name has the room of its longest word; when that leaves too little for the values, the names stand above them. */
 function drawNames(cards: readonly HTMLTableElement[], kindOfEach: ReadonlyMap<HTMLTableElement, string>): void {
   const lines = cards.map((table) => {
-    const widths = [...(table.tBodies[0]?.rows[0]?.cells ?? [])].map(widthOf).filter((width) => width > 0)
+    // As a style sheet counts them: not zoomed, as the letters' own size.
+    const widths = [...(table.tBodies[0]?.rows[0]?.cells ?? [])].map((cell) => cell.offsetWidth).filter((width) => width > 0)
     const line = widths.length > 0 ? Math.min(...widths) : 0
     return { table, line, share: nameShare(line, longestName(table)), columns: line > 0 && Math.max(...widths) > line + 1 }
   })
@@ -165,6 +175,8 @@ function fit(tables: readonly HTMLTableElement[]): void {
   for (const table of tables) markWhole(table)
   // The page keeps its height meanwhile: a shorter one would move what the person is looking at. A new table stands plain already: nothing to lay out.
   const kept = tables.map((table) => [table.offsetHeight, table.style.height] as const)
+  /** A chart that was moved sideways stands where it stood. */
+  const moved = tables.map((table) => table.parentElement?.scrollLeft ?? 0)
   const hold = (table: HTMLTableElement, at: number): void => {
     if (kept[at]![0] > 0) table.style.height = `${kept[at]![0]}px`
   }
@@ -185,10 +197,18 @@ function fit(tables: readonly HTMLTableElement[]): void {
     return cell && (cell.hasAttribute(PARTS) || getComputedStyle(cell).display === 'grid') && (hasCutField(table) || hasBrokenWord(table, widthOf(cell) * 0.6))
   })
   // A page may have made its table wider than its place, to be moved sideways: the place counts.
-  const plain = free.map((table) => ({ box: table.parentElement ? Math.min(widthOf(table), contentWidth(table.parentElement)) : widthOf(table), plain: headsOf(table).map(widthOf), crowded: isCrowded(table), rolls: isRolling(table) }))
+  const plain = free.map((table) => ({ box: table.parentElement ? Math.min(widthOf(table), roomIn(table.parentElement) + 1) : widthOf(table), plain: headsOf(table).map(widthOf), crowded: isCrowded(table), rolls: isRolling(table) }))
   tables.forEach(hold)
   for (const table of free) table.setAttribute(SHAPE, 'measured')
   const least = free.map((table) => ({ total: widthOf(table), least: headsOf(table).map(widthOf) }))
+  // Tables of one kind are printed alike: the widest says how.
+  const widest = new Map<string | undefined, number>()
+  free.forEach((table, at) => widest.set(kinds.get(table), Math.max(least[at]!.total, widest.get(kinds.get(table)) ?? 0)))
+  for (const table of free) {
+    const paper = paperOf(widest.get(kinds.get(table)) ?? 0)
+    if (paper === null) table.removeAttribute(PAPER)
+    else if (table.getAttribute(PAPER) !== paper) table.setAttribute(PAPER, paper)
+  }
   const shapes = free.map((_, at) => shapeOf({ ...plain[at]!, ...least[at]! }))
   free.forEach((table, at) => draw(table, shapes[at]!))
   const crowded = free.filter((table, at) => shapes[at] === 'words' && !plain[at]!.rolls && stillCrowded(headsOf(table).map(widthOf), least[at]!.least, isCrowded(table)))
@@ -199,10 +219,15 @@ function fit(tables: readonly HTMLTableElement[]): void {
   if (cards.length > 0) drawNames(cards, kinds)
   letWrap([...cards, ...asked.filter((table) => !tight.includes(table))])
   tables.forEach((table, at) => {
+    const place = table.parentElement
+    if (place && moved[at] !== 0 && place.scrollLeft !== moved[at]) place.scrollLeft = moved[at]!
     table.style.height = kept[at]![1]
     if (table.getAttribute('style') === '') table.removeAttribute('style')
   })
 }
+
+/** A change of words only: no row, no cell and no field came or went. */
+const isText = ({ type, addedNodes, removedNodes }: MutationRecord): boolean => type === 'characterData' || [...addedNodes, ...removedNodes].every((node) => node.nodeType === Node.TEXT_NODE)
 
 /** The table in which a hand types now, if any. */
 function typedIn(): HTMLTableElement | null {
@@ -217,16 +242,28 @@ export function watchSmallTables(): () => void {
   /** They changed while a hand typed in them: looked at when the field is left. */
   const later = new Set<HTMLTableElement>()
   const widths = new WeakMap<Element, number>()
-  let printing = false
+  const turns = new WeakMap<Element, readonly Turn[]>()
+  /** While a page is printed, and after the end. */
+  let resting = false
+  /** While a finger or a button is down: a table that changes now would take away what is being pressed. */
+  let pressing = false
+  let released = 0
+  let quiet = 0
+  let firstWord = 0
   let frame = 0
 
   const boxes = new ResizeObserver((entries) => {
-    if (printing) return
+    if (resting) return
     let moved = false
-    for (const { target, contentRect } of entries) {
+    for (const { target } of entries) {
+      // The same measure as below, for a place may be zoomed (large words on the floor): the observer's own numbers are not.
+      const now = widthOf(target)
       const before = widths.get(target)
-      widths.set(target, contentRect.width)
-      if (before !== undefined && Math.abs(before - contentRect.width) < 0.5) continue
+      widths.set(target, now)
+      if (before !== undefined && Math.abs(before - now) < 0.5) continue
+      const last = [...(turns.get(target) ?? []).slice(-3), { width: now, at: performance.now() }]
+      turns.set(target, last)
+      if (goesInCircles(last)) continue
       if (target instanceof HTMLTableElement && known.has(target)) {
         due.add(target)
         moved = true
@@ -251,7 +288,7 @@ export function watchSmallTables(): () => void {
   }
 
   const look = () => {
-    if (printing) return
+    if (resting || pressing) return
     const now = [...due].filter((table) => isShown(table) && isReady(table))
     const waiting = [...due].filter((table) => isShown(table) && !isReady(table))
     due.clear()
@@ -275,8 +312,8 @@ export function watchSmallTables(): () => void {
       turn = [...known].filter((table) => !seen.has(table) && isShown(table) && (turn.includes(table) || outer.some((other) => other.contains(table))))
     }
     for (const table of seen) {
-      widths.set(table, contentWidth(table))
-      if (table.parentElement) widths.set(table.parentElement, contentWidth(table.parentElement))
+      widths.set(table, widthOf(table))
+      if (table.parentElement) widths.set(table.parentElement, widthOf(table.parentElement))
     }
     if (!frame) frame = requestAnimationFrame(observe)
   }
@@ -296,6 +333,7 @@ export function watchSmallTables(): () => void {
   }
 
   const words = new MutationObserver((records) => {
+    if (records.some(({ removedNodes }) => removedNodes.length > 0)) for (const table of known) if (!table.isConnected) [known, due, later].forEach((tables) => tables.delete(table))
     for (const { target, addedNodes } of records) {
       // A table in a cell changes the room its outer one needs.
       for (let table = (target instanceof Element ? target : target.parentElement)?.closest<HTMLTableElement>(TABLES); table; table = table.parentElement?.closest<HTMLTableElement>(TABLES)) meet(table)
@@ -304,8 +342,38 @@ export function watchSmallTables(): () => void {
         if (node.firstElementChild) meetAll(node)
       }
     }
-    if (due.size > 0) look()
+    if (due.size === 0) return
+    // Only a text changed in tables that have their shape (a sum while somebody types): once it is quiet, not at each letter.
+    if (records.every((record) => isText(record))) lookSoon()
+    else look()
   })
+
+  const lookSoon = () => {
+    const now = performance.now()
+    if (!quiet) firstWord = now
+    clearTimeout(quiet)
+    quiet = window.setTimeout(() => {
+      quiet = 0
+      look()
+    }, now - firstWord > 800 ? 0 : 120)
+  }
+
+  const press = () => {
+    clearTimeout(released)
+    pressing = true
+  }
+  /** The click has found its button (or there will be none): the tables may change again. */
+  const clicked = () => {
+    if (!pressing) return
+    clearTimeout(released)
+    pressing = false
+    if (due.size > 0) setTimeout(look)
+  }
+  /** The click comes right after the finger is up, on a touch screen a moment later; a press that was no click ends by itself. */
+  const up = () => {
+    clearTimeout(released)
+    released = window.setTimeout(clicked, 80)
+  }
 
   const left = ({ target }: FocusEvent) => {
     // What was typed changes no word of the page, only what its field must show.
@@ -326,10 +394,10 @@ export function watchSmallTables(): () => void {
     look()
   }
   const print = () => {
-    printing = true
+    resting = true
   }
   const printed = () => {
-    printing = false
+    resting = false
     letters()
   }
 
@@ -337,23 +405,32 @@ export function watchSmallTables(): () => void {
   look()
   words.observe(document.body, { childList: true, characterData: true, subtree: true })
   document.addEventListener('focusout', left)
+  document.addEventListener('pointerdown', press, true)
+  document.addEventListener('pointerup', up, true)
+  document.addEventListener('pointercancel', clicked, true)
+  document.addEventListener('dragend', clicked, true)
+  document.addEventListener('click', clicked, true)
+  window.addEventListener('blur', clicked)
   document.fonts?.addEventListener('loadingdone', letters)
   window.addEventListener('beforeprint', print)
   window.addEventListener('afterprint', printed)
   return () => {
+    resting = true
     words.disconnect()
     boxes.disconnect()
     cancelAnimationFrame(frame)
+    clearTimeout(quiet)
+    clearTimeout(released)
     document.removeEventListener('focusout', left)
+    document.removeEventListener('pointerdown', press, true)
+    document.removeEventListener('pointerup', up, true)
+    document.removeEventListener('pointercancel', clicked, true)
+    document.removeEventListener('dragend', clicked, true)
+    document.removeEventListener('click', clicked, true)
+    window.removeEventListener('blur', clicked)
     document.fonts?.removeEventListener('loadingdone', letters)
     window.removeEventListener('beforeprint', print)
     window.removeEventListener('afterprint', printed)
     for (const table of known) if (table.isConnected) draw(table, 'plain')
   }
-}
-
-/** The width as the observer says it: without the box's own padding and border. */
-function contentWidth(box: Element): number {
-  const style = getComputedStyle(box)
-  return widthOf(box) - [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth].reduce((sum, part) => sum + (Number.parseFloat(part) || 0), 0)
 }
