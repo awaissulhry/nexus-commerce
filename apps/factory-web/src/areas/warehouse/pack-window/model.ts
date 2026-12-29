@@ -199,13 +199,17 @@ export interface PackProblem {
 export function packProblem(error: unknown, locale: 'en' | 'it' = 'en'): PackProblem {
   if (!isApiError(error)) return { key: 'problem.lost', detail: null, reload: false }
   const paths = error.issues.map(issuePath)
+  /** The server's sentence in the reader's language, where it has one. */
+  const said = error.issues.find((issue) => issue.words)?.words?.[locale]
   if (paths.some((path) => path.split(/[./]/).includes('version'))) return { key: 'problem.moved', detail: null, reload: true }
   const code = paths.find((path) => path.startsWith('refusal/'))?.slice('refusal/'.length) ?? ''
   if ((KNOWN as readonly string[]).includes(code)) return { key: `problem.${code}`, detail: null, reload: code === 'NOTHING_TO_DO' || code === 'LEFT' }
-  if ((WITH_DETAIL as readonly string[]).includes(code)) return { key: `problem.${code}`, detail: error.issues.find((issue) => issue.words)?.words?.[locale] ?? (error.message || null), reload: false }
+  if ((WITH_DETAIL as readonly string[]).includes(code)) return { key: `problem.${code}`, detail: said ?? (error.message || null), reload: false }
+  // Somebody else put these pieces on a shipment meanwhile, or Quality took them back: nothing of them is free.
+  if (paths.includes('override/SHIP_UNRELEASED')) return { key: 'problem.TAKEN', detail: null, reload: false }
   if (error.kind === 'forbidden') return { key: 'problem.forbidden', detail: null, reload: false }
   if (error.kind === 'not_found') return { key: 'problem.gone', detail: null, reload: true }
-  if (error.kind === 'conflict' || error.kind === 'invalid') return { key: 'problem.said', detail: error.message || error.issues[0]?.message || null, reload: false }
+  if (error.kind === 'conflict' || error.kind === 'invalid') return { key: 'problem.said', detail: said ?? (error.message || error.issues[0]?.message || null), reload: false }
   return { key: 'problem.lost', detail: null, reload: false }
 }
 

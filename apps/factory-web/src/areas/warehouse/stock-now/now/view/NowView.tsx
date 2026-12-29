@@ -140,7 +140,8 @@ export function NowView({ model, say, onAction }: { readonly model: NowModel; re
                 className="fw-sn-find"
                 leadingIcon={<Search size={13} aria-hidden />}
                 aria-label={t('now.find')}
-                placeholder={t('now.find')}
+                title={t('now.find')}
+                placeholder={t('now.findShort')}
                 value={model.q}
                 onChange={(event) => onAction({ type: 'find', q: event.target.value })}
                 onBlur={() => onAction({ type: 'found' })}

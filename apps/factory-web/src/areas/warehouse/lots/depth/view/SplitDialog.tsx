@@ -89,7 +89,7 @@ export function SplitDialog({ model, can, prefix, actions }: { model: Dialog; ca
     const SaidCell = ({ data }: ICellRendererParams<SplitHide>) => {
       if (!data) return null
       const refusal = hideRefusalKey(data.refusal)
-      if (refusal) return <span className="fw-stock-sub fw-stock-warning">{t(refusal.key, refusal.params)}</span>
+      if (refusal) return <span className="fw-stock-warning">{t(refusal.key, refusal.params)}</span>
       if (!data.inspection) return <span className="fw-stock-sub">{t('ld.split.noInspection')}</span>
       return (
         <span className="fw-stock-cell">
@@ -103,7 +103,7 @@ export function SplitDialog({ model, can, prefix, actions }: { model: Dialog; ca
       { colId: 'place', headerName: t('ld.split.col.place'), minWidth: 110, flex: 0.8, valueGetter: (params) => params.data?.location?.code ?? '—' },
       { colId: 'area', headerName: t('ld.split.col.area'), minWidth: 100, flex: 0.6, type: 'rightAligned', cellRenderer: AreaCell },
       { colId: 'shade', headerName: t('ld.split.col.shade'), minWidth: 110, flex: 0.7, cellRenderer: ShadeCell },
-      { colId: 'said', headerName: t('ld.split.col.said'), minWidth: 170, flex: 1.2, cellRenderer: SaidCell },
+      { colId: 'said', headerName: t('ld.split.col.said'), minWidth: 170, flex: 1.2, wrapText: true, autoHeight: true, cellRenderer: SaidCell },
       { colId: 'group', headerName: t('ld.split.col.group'), minWidth: 200, flex: 1.2, sortable: false, cellRenderer: GroupCell },
     ]
   }, [t, locale])

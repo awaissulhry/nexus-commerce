@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Combobox } from '@nexus/ui/components'
+import { Combobox } from '../../../../../lib/i18n/ds-parts'
 
 const NEW = 'NEW'
 

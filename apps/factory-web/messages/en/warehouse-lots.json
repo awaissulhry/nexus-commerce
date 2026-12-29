@@ -64,14 +64,14 @@
       "count_other": "{count} hides",
       "countMore_one": "{count} hide shown, more to show",
       "countMore_other": "{count} hides shown, more to show",
-      "search": "Search or scan",
-      "searchAll": "Tag, tannery number or lot — or scan a tag",
+      "search": "Tag, tannery number or lot — or scan a tag",
       "viewLabel": "Which hides",
       "failed": "The hides couldn't be read",
       "noMatch": "No hide matches",
       "empty": "No hides yet",
       "emptyBody": "Hides come in one by one with their receipt, each with its own measured area.",
-      "selectedLeft": "Left: {area}"
+      "selectedLeft": "Left: {area}",
+      "searchShort": "Scan or type: tag, lot"
     },
     "view": {
       "inStock": "In stock",
@@ -549,15 +549,15 @@
       "count_other": "{count} lots",
       "countMore_one": "{count} lot shown, more to show",
       "countMore_other": "{count} lots shown, more to show",
-      "search": "Search or scan",
-      "searchAll": "Lot code, supplier lot or dye batch — or scan a lot label",
+      "search": "Lot code, supplier lot or dye batch — or scan a lot label",
       "viewLabel": "Which lots",
       "failed": "The lots couldn't be read",
       "noMatch": "No lot matches",
       "empty": "No lots yet",
       "emptyBody": "Lots are made when goods are received (or with the opening stock).",
       "receive": "Receive goods",
-      "decideWhere": "Several lots that pass their checks are released here (select them: Release N lots); blocking, rejecting, a single release and the Cr VI result happen in Compliance › Tests & substances (the Actions menu on the lot’s row)."
+      "decideWhere": "Several lots that pass their checks are released here (select them: Release N lots); blocking, rejecting, a single release and the Cr VI result happen in Compliance › Tests & substances (the Actions menu on the lot’s row).",
+      "searchShort": "Scan or type: lot, dye batch"
     },
     "view": {
       "waiting": "Waiting for release (on hold)",

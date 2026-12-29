@@ -85,8 +85,7 @@
     },
     "workOrder": "Work order",
     "reserveFor": "Reserve for the work order",
-    "searchWorkOrders": "Search work orders",
-    "searchWorkOrdersAll": "Search work orders by number or style",
+    "searchWorkOrders": "Search work orders by number or style",
     "workOrdersFailed": "The work orders couldn't be read.",
     "searching": "Searching…",
     "noWorkOrders": "No open work order matches",
@@ -179,7 +178,8 @@
     "leather": "Leather (the work order cuts several)",
     "problem": {
       "whichLeather": "This work order cuts more than one leather by the hide: pick the leather, then press Find."
-    }
+    },
+    "searchShort": "Number or style"
   },
   "move": {
     "title_one": "Move {count} hide",

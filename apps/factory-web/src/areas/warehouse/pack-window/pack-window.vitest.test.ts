@@ -147,6 +147,10 @@ describe('what the server says no to', () => {
     expect(packProblem(refusal('refusal/PACKED_BY_OTHER'))).toEqual({ key: 'problem.PACKED_BY_OTHER', detail: null, reload: false })
     expect(packProblem(refusal('refusal/NOT_IN_A_BOX', '2 pieces are in no box yet.'))).toMatchObject({ detail: '2 pieces are in no box yet.' })
     expect(packProblem(refusal('version')).reload).toBe(true)
+    // Any other refusal: the server's sentence, in the reader's language where it has one.
+    const noNote = new ApiError('conflict', 409, 'conflict', 'This shipment has no delivery note.', null, [{ path: 'papers', message: 'x', words: { en: 'This shipment has no delivery note.', it: 'Questa spedizione non ha un DDT.' } }])
+    expect([packProblem(noNote).detail, packProblem(noNote, 'it').detail]).toEqual(['This shipment has no delivery note.', 'Questa spedizione non ha un DDT.'])
+    expect(packProblem(refusal('override/SHIP_UNRELEASED', 'Only released garments ship: …'))).toEqual({ key: 'problem.TAKEN', detail: null, reload: false })
     expect(packProblem(new Error('offline')).key).toBe('problem.lost')
   })
 })
@@ -169,6 +173,17 @@ describe('the window, drawn', () => {
     for (const words of ['Prepara Package 3', 'Peso', 'Il nostro autista', 'Fai documento ed etichetta']) expect(it, words).toContain(words)
     // No key shows as words.
     expect(en + it).not.toMatch(/\b(boxes|who|where|held|act|foot)\.[a-zA-Z]+/)
+  })
+  it('pieces that somebody else took meanwhile: one sentence with the way out, and nothing to read again', () => {
+    const taken = { facts: null, draft: null, readFailed: true, problem: { key: 'problem.TAKEN', detail: null, reload: false } }
+    for (const [locale, title, how] of [['en', 'not free any more', 'Close this window'], ['it', 'non sono più liberi', 'Chiudi questa finestra']] as const) {
+      const html = draw(taken, locale)
+      expect(html).toContain(title)
+      expect(html).toContain(how)
+      expect(html).not.toMatch(/could not be read|Non è stato possibile/)
+      // What was read before the press is gone, too: nothing of it can be sent.
+      expect(draw({ ...taken, facts: FACTS, draft: weighed(), readFailed: false }, locale)).not.toContain('fw-pww-in')
+    }
   })
   it('says who packs it now, with the way to take it over', () => {
     expect(draw({ other: { name: 'Pia Packer' } })).toContain('Pia Packer packs it now')

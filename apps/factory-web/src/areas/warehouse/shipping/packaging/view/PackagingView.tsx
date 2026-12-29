@@ -253,7 +253,7 @@ function PackagingDialogView({ model, dialog, actions }: { model: PackagingModel
               ))}
             </Select>
           </Field>
-          <Field label={t('packaging.dialog.name')} error={error('name')} required>
+          <Field label={t('packaging.dialog.name')} error={error('name')} required className="fw-shd-whole">
             <Input value={dialog.form.name} maxLength={PACKAGING_NAME_MAX} onChange={(event) => set({ name: event.target.value })} />
           </Field>
           {(['length', 'width', 'height'] as const).map((field) => (

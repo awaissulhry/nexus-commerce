@@ -249,8 +249,9 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
       size="sm"
       type="search"
       leadingIcon={<Search size={13} aria-hidden />}
-      aria-label={t('lt.list.searchAll')} title={t('lt.list.searchAll')}
-      placeholder={t('lt.list.search')}
+      aria-label={t('lt.list.search')}
+      title={t('lt.list.search')}
+      placeholder={t('lt.list.searchShort')}
       value={query}
       onChange={(event) => {
         typed.current = true

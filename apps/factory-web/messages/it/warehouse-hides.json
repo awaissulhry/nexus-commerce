@@ -85,8 +85,7 @@
     },
     "workOrder": "Ordine di lavoro",
     "reserveFor": "Prenota per l'ordine di lavoro",
-    "searchWorkOrders": "Cerca ordini di lavoro",
-    "searchWorkOrdersAll": "Cerca ordini di lavoro per numero o modello",
+    "searchWorkOrders": "Cerca ordini di lavoro per numero o modello",
     "workOrdersFailed": "Non è stato possibile leggere gli ordini di lavoro.",
     "searching": "Ricerca in corso…",
     "noWorkOrders": "Nessun ordine di lavoro aperto corrisponde",
@@ -179,7 +178,8 @@
     "leather": "Pelle (l’ordine di lavoro ne taglia più di una)",
     "problem": {
       "whichLeather": "Questo ordine di lavoro taglia più di una pelle a pezzi: scegli la pelle, poi premi Trova."
-    }
+    },
+    "searchShort": "Numero o modello"
   },
   "move": {
     "title_one": "Sposta {count} pelle",

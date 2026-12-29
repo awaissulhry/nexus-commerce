@@ -4,7 +4,7 @@ import { Check } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
 import { Input, Skeleton } from '@nexus/ui/primitives'
-import { DateField } from '../../../../lib/i18n/ds-parts'
+import { DateField, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
@@ -34,6 +34,7 @@ export interface TheySaidYesState {
 
 /** "They said yes…": everything as ordered in one press, or the lines where the number or the day is another. View only. */
 export function TheySaidYesWindow({ model, onMode, onLine, onWho, onSend, onClose }: { readonly model: TheySaidYesState; readonly onMode: (mode: TheySaidYesState['mode']) => void; readonly onLine: (id: string, next: Partial<Pick<SaidLine, 'quantity' | 'day'>>) => void; readonly onWho: (who: string) => void; readonly onSend: () => void; readonly onClose: () => void }) {
+  const { selectableCard } = useDsWords()
   const t = useBuyingWords()
   const locale = useLocale()
   const wrong = model.mode === 'OTHER' ? model.lines?.find((line) => typedQuantity(line.quantity) === null || line.day === '') : undefined
@@ -43,10 +44,10 @@ export function TheySaidYesWindow({ model, onMode, onLine, onWho, onSend, onClos
       <div className="fw-bn-stack">
         {model.failed ? <Banner tone="danger" title={t(model.failed === 'read' ? 'window.readFailed' : 'window.problem.changed')} /> : null}
         <div className="fw-bn-two" role="radiogroup" aria-label={t('yes.title')}>
-          <SelectableCard role="radio" title={t('yes.all')} selected={model.mode === 'ALL'} onSelect={() => onMode('ALL')}>
+          <SelectableCard labels={selectableCard} role="radio" title={t('yes.all')} selected={model.mode === 'ALL'} onSelect={() => onMode('ALL')}>
             {model.row.comes ? formatDate(dayAt(model.row.comes.day), { locale }) : ''}
           </SelectableCard>
-          <SelectableCard role="radio" title={t('yes.other')} selected={model.mode === 'OTHER'} onSelect={() => onMode('OTHER')}>
+          <SelectableCard labels={selectableCard} role="radio" title={t('yes.other')} selected={model.mode === 'OTHER'} onSelect={() => onMode('OTHER')}>
             {t('yes.otherHint')}
           </SelectableCard>
         </div>

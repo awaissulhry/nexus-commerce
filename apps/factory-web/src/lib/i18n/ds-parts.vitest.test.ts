@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -5,6 +6,7 @@ import { CONFIRM_PHRASE_FIELD_LABELS, DATE_FIELD_LABELS } from '@nexus/ui/compon
 import { EDIT_MODE_BAR_LABELS } from '@nexus/ui/patterns'
 import { ConfirmPhraseField, DateField, dsWordsFor, EditModeBar, Textarea } from './ds-parts'
 import type { Locale } from './locales'
+import { dateOfDay, dayOfDate, QUICK_CHOICES, weekFromMonday } from './picker-day'
 import { I18nProvider } from './provider'
 
 /**
@@ -49,5 +51,35 @@ describe('the DS parts in the page’s language', () => {
     expect(over('it')).toContain(String(dsWordsFor('it').textarea.tooLong(2)))
     expect(over('en')).toContain(String(dsWordsFor('en').textarea.tooLong(2)))
     expect(String(dsWordsFor('it').textarea.tooLong(2))).not.toBe(String(dsWordsFor('en').textarea.tooLong(2)))
+  })
+})
+
+describe('the week begins on Monday', () => {
+  const day = (date: Date) => dayOfDate(date)
+  it('this week and last week, on a Monday, in the week and on a Sunday', () => {
+    const weeks = (now: string) => [0, 1].map((back) => weekFromMonday(back, dateOfDay(now))).map(({ start, end }) => [day(start), day(end)])
+    expect(weeks('2026-12-28')).toEqual([['2026-12-28', '2026-12-28'], ['2026-12-21', '2026-12-27']])
+    expect(weeks('2026-12-31')).toEqual([['2026-12-28', '2026-12-31'], ['2026-12-21', '2026-12-27']])
+    expect(weeks('2027-01-03')).toEqual([['2026-12-28', '2027-01-03'], ['2026-12-21', '2026-12-27']])
+  })
+  it('the other quick choices are the design system’s own, by its names', () => {
+    const spans = (now: string) => Object.fromEntries(QUICK_CHOICES.map(({ label, of }) => [label, [day(of(dateOfDay(now)).start), day(of(dateOfDay(now)).end)].join(' ')]))
+    expect(spans('2027-05-31')).toEqual({
+      Today: '2027-05-31 2027-05-31',
+      Yesterday: '2027-05-30 2027-05-30',
+      'This Week': '2027-05-31 2027-05-31',
+      'Last Week': '2027-05-24 2027-05-30',
+      'This Month': '2027-05-01 2027-05-31',
+      'Last Month': '2027-04-01 2027-04-30',
+      'Last 3 Months': '2027-02-28 2027-05-31',
+      'Last 12 Months': '2026-05-31 2027-05-31',
+    })
+    expect(Object.keys(dsWordsFor('it').dateRange.presets)).toEqual(expect.arrayContaining(QUICK_CHOICES.map((choice) => choice.label)))
+  })
+  it('the letters and the days move together: the one without the other shows a wrong day', () => {
+    const css = readFileSync(new URL('../../shell/base.css', import.meta.url), 'utf8')
+    expect(dsWordsFor('en').dateField.weekdays).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S'])
+    expect(css).toMatch(/\.nds-dp-grid > \.nds-dp-wd \+ \.nds-dp-day\.empty \{\s*display: none;/)
+    expect(css).toMatch(/\.nds-dp-grid > \.nds-dp-wd \+ \.nds-dp-day:not\(\.empty\) \{\s*grid-column: 7;/)
   })
 })

@@ -789,3 +789,35 @@ button.nds-listbox-btn > span {
 :where(td) > .nds-combo {
   min-width: 200px;
 }
+
+/* The window of a span of days: up to a tablet's width one month stands under the quick choices, and the arrows go on by one month. Side by
+   side the last days and the arrow to the next month were out of the screen. */
+@media (max-width: 1199px) {
+  .nds-dp-pop:has(> .nds-dp-presets) {
+    flex-direction: column;
+    max-width: calc(100vw - 2 * var(--nds-space-16));
+  }
+  .nds-dp-pop > .nds-dp-presets {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--nds-border-subtle);
+  }
+  .nds-dp-pop .nds-dp-months > .nds-dp-month + .nds-dp-month {
+    display: none;
+  }
+}
+
+/* Words that only a screen reader hears stand in the last lanes of a board: they stay inside it, else the whole page could be pushed sideways. */
+.nds-bv-frame > .nds-bv-scroll {
+  position: relative;
+}
+
+/* The week begins on Monday. The design system leaves as many empty places as days have gone since Sunday: one of them goes, and a month that
+   begins on a Sunday begins in the last column. The letters over them are turned in lib/i18n/ds-labels.ts (fromMonday). */
+.nds-dp-grid > .nds-dp-wd + .nds-dp-day.empty {
+  display: none;
+}
+.nds-dp-grid > .nds-dp-wd + .nds-dp-day:not(.empty) {
+  grid-column: 7;
+}
