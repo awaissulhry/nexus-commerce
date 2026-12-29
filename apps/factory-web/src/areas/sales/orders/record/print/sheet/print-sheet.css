@@ -129,6 +129,8 @@
   font-size: 9pt;
   color: var(--nds-text-2);
 }
+.fw-psheet-foot > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fw-psheet-foot > b { flex: none; }
 
 /* The basket cards: 2 × 4 on one A4 sheet. */
 .fw-psheet-cards {

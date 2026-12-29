@@ -511,6 +511,10 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
         const now = recordRef.current!
         const left = headerChanges(headerDraftOf(now.request), typed, field)
         return Object.keys(body).some((name) => name in left) ? port.header(current.request.id, { version, ...body }, key) : Promise.resolve(now)
+      }, (error) => {
+        // Refused: it is not saved, and "Try again" stands beside it.
+        setSave({ kind: 'failed', reason: refusalWords(error) })
+        refused(error)
       }).then((next) => {
         // One field went: what the server refused before is sent again with the rest, so a good save never hides it.
         if (next && field) void saveHeaderNow.current()
