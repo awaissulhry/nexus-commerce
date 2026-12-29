@@ -118,7 +118,8 @@ it("takes an approved time into use when its day begins at the operation's compa
   const log = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} } as never
   expect(await runSmvTakeEffect({ database, log, clock: fixedClock(NIGHT) })).toMatchObject({ failed: 0 })
   expect(await minutes()).toEqual([true, false])
-  await runSmvTakeEffect({ database, log, clock: fixedClock('2026-12-01T00:30:00.000Z') })
+  // One at a time: those behind the first are reached too.
+  await runSmvTakeEffect({ database, log, clock: fixedClock('2026-12-01T00:30:00.000Z'), page: 1 })
   expect(await minutes()).toEqual([true, true])
 })
 
