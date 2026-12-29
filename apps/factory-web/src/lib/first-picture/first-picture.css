@@ -1,0 +1,22 @@
+/* A page's first picture. Its address is here and its program is still on the way: the page is empty, for seconds on a slow line. Then its place shows
+   grey lines, as a list that reads shows them, on every page of the office and the portal (their one <main>; no page says anything for it). A page that
+   comes within 300 ms never shows them. They say nothing: the words that a page is on its way are lib/going's. */
+@media screen {
+  main#main-content:not(:has(> :not(template, script, style, link)))::before {
+    content: '';
+    display: block;
+    /* Never so high that an empty page scrolls. */
+    height: min(26rem, 50vh);
+    background:
+      linear-gradient(var(--nds-border-subtle) 0 0) 0 0 / min(20rem, 60%) var(--nds-space-32) no-repeat,
+      repeating-linear-gradient(var(--nds-border-subtle) 0 var(--nds-space-12), transparent 0 var(--nds-space-40)) 0 calc(var(--nds-space-32) + var(--nds-space-24)) / 100% 100% no-repeat;
+    /* They come once and stand still: what moves is lib/going's line at the top. */
+    animation: fw-first-picture 1ms 300ms both;
+  }
+}
+
+@keyframes fw-first-picture {
+  from {
+    opacity: 0;
+  }
+}
