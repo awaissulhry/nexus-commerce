@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askedOf, asksCount, backOf, backParts, backSaid, DROP_SAYS, fileSays, goesCount, goesNow, goesWords, linesOf, noteWords, resultOf, sentLine, tooMuch, valueWords, warningsOf, whatWords, type SentRow, type WireJob, type WireLook, type WireRow } from './look'
+import { askedOf, asksCount, backOf, backParts, backSaid, doneTitle, DROP_SAYS, fileSays, goesCount, goesNow, goesWords, linesOf, noteWords, resultOf, savedOnly, sentLine, tooMuch, valueWords, warningsOf, whatWords, type SentRow, type WireJob, type WireLook, type WireRow } from './look'
 
 const row = (rowIndex: number, p: Partial<WireRow> & { d?: Array<[string, string, string]> }): WireRow => ({ rowIndex, entity: 'Keyword', operation: 'Update', label: 'test jacket', status: 'UPDATE', ...p, diffs: (p.d ?? []).map(([field, current, next]) => ({ field, current, next })) })
 const look = (rows: WireRow[], p: Partial<WireLook> = {}): WireLook => {
@@ -71,6 +71,7 @@ describe('after the send', () => {
   it('each line says what became of it', () => {
     expect(sentLine(sent(31, {}), 'GBP').changes).toMatchObject([{ now: '£0.72', next: '£0.61' }])
     expect(sentLine(sent(31, {}))).toMatchObject({ row: 31, name: 'test jacket', words: 'Arrived', tone: 'positive', says: '', changes: [{ words: 'Bid', now: '0.72', next: '0.61' }] })
+    expect(sentLine(sent(1, { went: { state: 'made', why: 'It is your normal bid now' } }))).toMatchObject({ words: 'Saved', tone: 'positive', says: 'It is your normal bid now' }); expect(sentLine(sent(1, { operation: 'Create', went: { state: 'made' } })).words).toBe('Made')
     expect(sentLine(sent(1, { went: { state: 'refused', why: 'too low' } }))).toMatchObject({ words: 'Refused', says: 'too low' }); expect(sentLine(sent(1, { went: null })).words).toBe('Sent')
     expect(sentLine(sent(1, { status: 'FAILED', before: null, after: null, went: null, errorMessage: 'Bid is no number' }))).toMatchObject({ words: 'Not sent', tone: 'danger', says: 'Bid is no number', changes: [] })
     expect(sentLine(sent(1, { after: { State: 'archived' } })).says).toBe('For ever')
@@ -83,12 +84,18 @@ describe('after the send', () => {
   })
   const at = Date.parse('2026-12-24T12:00:00Z'), job = (p: Partial<WireJob>): WireJob => ({ id: 'j', filename: 'x.xlsx', status: 'COMPLETED', totalRows: 9, successRows: 4, failedRows: 0, skippedRows: 0, errorSummary: null, createdAt: '2026-12-24T10:00:00Z', completedAt: '2026-12-24T10:00:00Z', way: { waits: 0, arrived: 4, refused: 0, stopped: 0, made: 0, back: 0 }, ...p })
   const way = (p: object) => ({ waits: 0, arrived: 0, refused: 0, stopped: 0, made: 0, back: 0, ...p })
+  it('over the file: "Sent" only for what was sent, not for a bid that was in force already', () => {
+    const made = { went: { state: 'made' as const } }, rows = [sent(1, made), sent(2, made), sent(3, { ...made, operation: 'Create' }), sent(4, {})]; expect(savedOnly(rows)).toBe(2)
+    const title = (w: object, saved: number, n = 4) => doneTitle(job({ successRows: n, way: way(w) }), saved)
+    expect([title({ arrived: 4 }, 0), title({ arrived: 1, made: 3 }, 2), title({ made: 1 }, 1, 1), title({ waits: 1, made: 3 }, 2), title({ stopped: 4 }, 0), title({ back: 4 }, 0), title({}, 0, 0)])
+      .toEqual(['Sent: 4 changes', 'Sent: 2 changes, 2 only saved', 'Saved: 1 change', '1 change waits', 'Stopped. Nothing was sent', 'Taken back', 'Nothing was sent'])
+  })
   it('take back: for a day, not while it waits, not when nothing went', () => {
     expect(backOf(job({}), at)).toEqual({ until: Date.parse('2026-12-25T10:00:00Z') }); expect(backOf(job({}), at + 90_000_000)).toEqual({ why: 'Only for 24 hours' })
     expect(backOf(job({ successRows: 0 }), at)).toHaveProperty('why'); expect(backOf(job({ status: 'ROLLED_BACK' }), at)).toHaveProperty('why'); expect(backOf(job({ way: way({ waits: 2 }) }), at)).toHaveProperty('why'); expect(backOf(job({ way: way({ stopped: 4 }) }), at)).toHaveProperty('why')
   })
   it.each([
-    [{}, 'All arrived'], [{ failedRows: 2 }, '4 of 6 arrived'], [{ way: way({ arrived: 3, refused: 1 }) }, '3 of 4 arrived'], [{ way: way({ waits: 4 }) }, '4 wait'], [{ way: way({ stopped: 4 }) }, 'Stopped'], [{ way: way({ back: 4 }) }, 'Taken back'], [{ way: way({ back: 2, arrived: 2 }) }, 'Partly taken back'],
+    [{}, 'All arrived'], [{ failedRows: 2 }, '4 of 6 arrived'], [{ way: way({ arrived: 3, refused: 1 }) }, '3 of 4 arrived'], [{ way: way({ waits: 4 }) }, '4 wait'], [{ way: way({ stopped: 4 }) }, 'Stopped'], [{ way: way({ back: 4 }) }, 'Taken back'], [{ way: way({ made: 4 }) }, 'All done'], [{ way: way({ back: 2, arrived: 2 }) }, 'Partly taken back'],
     [{ way: null }, 'All sent'], [{ successRows: 0, way: null }, 'Nothing to change'], [{ successRows: 0, failedRows: 3, way: null }, 'Nothing sent'], [{ status: 'PENDING_PREVIEW' }, 'Not sent yet'], [{ status: 'FAILED' }, 'Not a file Nexus can read'], [{ status: 'ROLLED_BACK' }, 'Taken back'],
     // Stopped in the middle, and sent again: never "all" while lines were not sent.
     [{ open: 2 }, '4 of 6 arrived'], [{ open: 2, way: way({ waits: 4 }) }, '4 of 6 wait'], [{ open: 2, way: null }, '4 of 6 sent'], [{ successRows: 0, open: 3, way: null }, 'Nothing sent'],

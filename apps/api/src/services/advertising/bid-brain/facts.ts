@@ -163,6 +163,8 @@ export interface RunRows {
   playbook?: ReadonlyMap<string, PlaybookFact>
   /** BB-8 — per keyword: the brain's last decision lowered it by an override; the bid of its last decision before. */
   lowered?: ReadonlyMap<string, { layer: DecisionLayer; heldCents: number; beforeCents: number | null; wrote?: boolean; retryDataDay?: string | null; foundCents?: number | null; /** Bid-page fix 10-10 */ giveBack?: GiveBack | null }>
+  /** The keywords of owned campaigns whose newest bid is the brain's own write: a bid remembered there is the brain's record, not somebody's stop. */
+  brainWroteLast?: ReadonlySet<string>
   /** BB-7 review — the campaigns the brain owns this run: a plan's floor mark on one is the brain's record. */
   owned?: ReadonlySet<string>
   /** BB-8 — per ad group: the revenue-weighted break-even ACoS of its products with usable profit data (a fraction). */
@@ -447,7 +449,9 @@ export function buildFacts(m: MarketRows, run: RunRows): TargetFacts[] {
     // stop, stock, phase) or a give-back on it (a refused one included). Pre-go-live — a give-back that only held does
     // not count: a floor someone else wrote, which the brain only ever held, keeps its stop.
     const low = run.lowered?.get(t.id)
-    const brainMemory = low?.wrote === true
+    // Neither is one where the brain wrote the bid last, whatever became of that write: read as somebody's stop, a way back that Amazon refused after the next
+    // look had counted on it left the bid low for good.
+    const brainMemory = low?.wrote === true || run.brainWroteLast?.has(t.id) === true
     if (!brainMemory && !overrides.stop && !overrides.stock && !overrides.minBidHour && t.suppressedFromBidCents != null) {
       overrides.stop = { bidCents: t.bidCents, by: `a stop (its ${t.suppressedFromBidCents}¢ bid remembered)` }
     }

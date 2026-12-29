@@ -13,6 +13,7 @@ import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import { PLAN_TOOL, type AgentTool } from '../tool-types.js'
 import { planView } from '../change-plan.service.js'
 import { adGroupExternalIds, campaignStructureCounts } from '../../advertising/ads-entity-lookup.service.js'
+import { isNormalEdit, keptEditOf } from '../../advertising/take-back-hour.js'
 
 /** Each stored status, said plainly: the model repeats it to a person. */
 const MEANING: Record<string, string> = {
@@ -261,6 +262,10 @@ export interface AdDelivery {
   notSent: number
   /** W4-5 — of `notSent`: Nexus-only records removed (a retire of a negative Amazon never held) — done in Nexus, nothing to send. */
   nexusOnly?: number
+  /** Bids that were in force already and are the normal bid now: done in Nexus, nothing to send (in none of the counts above). */
+  normalNow?: number
+  /** Bids kept for the end of a stop: Amazon gets them then, with the bids the stop gives back (in none of the counts above). */
+  afterStop?: number
   /** The write gate's own words, for the refused ones (at most 3): money may be named, so it is a money key. */
   gateReasons?: string[]
   /** Negatives and keywords the request created: how many exist at Amazon (they are created at once, not queued). */
@@ -302,7 +307,7 @@ export async function adDeliveryOf(approvalId: string, toolName: string, preview
   const reach = ((preview as { reach?: { reach?: unknown } } | null)?.reach?.reach ?? null) as AdDelivery['reach']
   const logs = await prisma.advertisingActionLog.findMany({
     where: { executionId: approvalId },
-    select: { outboundQueueId: true, amazonResponseStatus: true, payloadAfter: true },
+    select: { entityType: true, entityId: true, outboundQueueId: true, amazonResponseStatus: true, payloadBefore: true, payloadAfter: true },
   })
   const queueIds = logs.map((l) => l.outboundQueueId).filter((id): id is string => !!id)
   const queued = queueIds.length
@@ -312,6 +317,9 @@ export async function adDeliveryOf(approvalId: string, toolName: string, preview
   const out: AdDelivery = { reach, writes: logs.length, waiting: 0, sent: 0, refusedByGate: 0, failed: 0, notSent: 0 }
   const reasons: string[] = []
   for (const log of logs) {
+    const kept = keptEditOf(log)
+    if (kept === 'waits') { out.afterStop = (out.afterStop ?? 0) + 1; continue }
+    if (kept || isNormalEdit(log)) { out.normalNow = (out.normalNow ?? 0) + 1; continue }
     const q = log.outboundQueueId ? byId.get(log.outboundQueueId) : undefined
     const word = deliveryWord(q ? { syncStatus: q.syncStatus, errorCode: q.errorCode } : { amazonResponseStatus: log.amazonResponseStatus })
     out[word]++
@@ -484,6 +492,8 @@ export function adMeaning(d: AdDelivery, decided: { byRule?: boolean } = {}): st
     d.failed ? `${d.failed} failed` : '',
     d.notSent - (d.nexusOnly ?? 0) ? `${d.notSent - (d.nexusOnly ?? 0)} not sent (skipped or cancelled)` : '',
     d.nexusOnly ? `${d.nexusOnly} removed in Nexus only (Amazon never held ${d.nexusOnly === 1 ? 'it' : 'them'}: nothing to send)` : '',
+    d.normalNow ? `${d.normalNow} in force already, the normal bid from now on (nothing to send)` : '',
+    d.afterStop ? `${d.afterStop} kept for the end of a stop (sent when it ends)` : '',
   ].filter(Boolean)
   const created = d.created ? ` Created ${d.created.total}, ${d.created.atAmazon} of them confirmed at Amazon.` : ''
   if (!d.writes) return `Approved and run.${created}`.trim()

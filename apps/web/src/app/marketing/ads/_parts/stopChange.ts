@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { STOP_LOST, type Queued } from './stopTime'
 
-export interface Stopped { ok: boolean; /** The shop has it, or gets it now: only "Take back" helps. */ sent: boolean; words: string; /** Nothing was decided: "Stop" may be pressed again. */ again?: true }
+export interface Stopped { ok: boolean; /** What the press had only saved in Nexus went back with it: their lines in the change log. */ tookBack?: readonly string[]; /** The shop has it, or gets it now: only "Take back" helps. */ sent: boolean; words: string; /** Nothing was decided: "Stop" may be pressed again. */ again?: true }
 
 /** DELETE /advertising/mutations/:id: the change leaves the queue and Nexus has the old value again. Never throws. */
 export async function stopChange(queueId: string): Promise<Stopped> {

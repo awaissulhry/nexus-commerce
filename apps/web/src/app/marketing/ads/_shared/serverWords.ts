@@ -9,6 +9,7 @@
  */
 import { ebayMarketStoppedWords, ebayStoppedWords, START_IN_ROOM } from '@nexus/shared/ads-ebay-stop'
 import { formatMoney } from '../_shell/adsMarkets'
+import { startsLowWords } from './startsLow'
 
 export interface Told { /** The money of the line. None: a number without a sign. */ currency?: string | null; /** The shop this went to. */ shop?: 'Amazon' | 'eBay' }
 type Say = (m: RegExpExecArray, o: Told) => string
@@ -227,7 +228,7 @@ export function serverWords(said: unknown, o: Told & { status?: number } = {}): 
 /** The reason behind "Not taken back": a sentence of the server that begins with "Not put back" says it only once. */
 export const notBackSaid = (words: string): string => `Not taken back: ${words.replace(/^Not put back: /, '')}`
 /** The answer to something new: added, kept in Nexus only (and why), or refused (and why). */
-export const addedWords = (r: { added: boolean; savedOnly?: boolean; reason?: string | null }, o: Told = {}): string => (r.added ? '–' : r.savedOnly ? plainWords(r.reason, o) || `${shopOf(o)} does not have it yet` : serverWords(r.reason, o))
+export const addedWords = (r: { added: boolean; savedOnly?: boolean; reason?: string | null; kept?: { bidCents: number; nowCents: number } }, o: Told = {}): string => (r.added ? (r.kept ? startsLowWords(r.kept.nowCents, r.kept.bidCents, o.currency) : '–') : r.savedOnly ? plainWords(r.reason, o) || `${shopOf(o)} does not have it yet` : serverWords(r.reason, o))
 /** Why the shop shows an ad or not: Amazon gives a list of codes. */
 const CODES: Record<string, string> = {
   CAMPAIGN_STATUS_ENABLED: 'the campaign is on', AD_GROUP_STATUS_ENABLED: 'the ad group is on', AD_STATUS_LIVE: 'the ad runs', TARGET_STATUS_LIVE: 'the keyword runs', CAMPAIGN_PAUSED: 'the campaign is paused', CAMPAIGN_ARCHIVED: 'the campaign is archived', CAMPAIGN_ENDED: 'the campaign has ended', ENDED: 'the campaign has ended',
