@@ -148,6 +148,48 @@ describe('the machines of a plant', () => {
   })
 })
 
+describe('the safety of a plant', () => {
+  const [siteId, companyId] = [ids.site, ids.company]
+  const dueAt = (place: string | null) => call('POST', '/safety/deadlines', { companyId, siteId: place, title: 'A made-up check of the stairs', kind: 'OTHER', dueOn: today(WEST) }, 201)
+
+  it('a deadline is late when the day is over at its plant; one of the whole company on the company’s own day', async () => {
+    const [ofPlant, ofCompany] = [await dueAt(siteId), await dueAt(null)]
+    const state = async (made: Json) => (await call('GET', `/safety/deadlines/${made.deadline.id}`)).deadline.state
+    expect(await inBoth(() => state(ofPlant))).toEqual(['DUE_SOON', 'OVERDUE'])
+    expect(await inBoth(() => state(ofCompany))).toEqual(['DUE_SOON', 'OVERDUE'])
+    // Only the plant is in the east: its own are late, the company's are not. The calendar and its tile say the same.
+    await standIn(WEST)
+    const before = (await call('GET', `/safety/calendar/counts?companyId=${companyId}`)).overdue
+    await admin('UPDATE "Site" SET timezone = $1 WHERE id = $2', [EAST, siteId])
+    expect([await state(ofPlant), await state(ofCompany)]).toEqual(['OVERDUE', 'DUE_SOON'])
+    expect((await call('GET', `/safety/calendar/counts?companyId=${companyId}`)).overdue).toBeGreaterThan(before)
+    const { items } = await call('GET', `/safety/calendar?from=${addDays(today(WEST), -2)}&to=${addDays(today(EAST), 2)}&companyId=${companyId}`)
+    expect(items.filter((row: Json) => [ofPlant, ofCompany].some((made) => made.deadline.id === row.recordId)).map((row: Json) => [row.siteId, row.state]).sort()).toEqual([[siteId, 'OVERDUE'], [null, 'DUE_SOON']].sort())
+  })
+
+  it('an appointment ends when its last day is over there', async () => {
+    const { appointment } = await call('POST', '/safety/appointments', { companyId, siteId, role: 'FIRST_AID', outsideName: 'Made-up Helper', fromDate: addDays(today(WEST), -9), untilDate: today(WEST) }, 201)
+    const listed = async () => (await call('GET', `/safety/organisation?siteId=${siteId}`)).appointments.some((row: Json) => row.id === appointment.id)
+    expect(await inBoth(async () => [(await call('GET', `/safety/appointments/${appointment.id}`)).appointment.inForce, await listed()])).toEqual([[true, true], [false, false]])
+  })
+
+  it('a measure and a review are late there, and a training is of today there at the latest', async () => {
+    const { assessment } = await call('POST', '/safety/risk/assessments', { companyId, siteId, name: 'A made-up hall', nextReviewOn: today(WEST) }, 201)
+    const { measure } = await call('POST', '/safety/risk/measures', { assessmentId: assessment.id, title: 'A made-up rail', dueOn: today(WEST), source: 'OTHER' }, 201)
+    const late = async () => (await call('GET', `/safety/risk/measures?siteId=${siteId}&view=overdue`)).measures.some((row: Json) => row.id === measure.id)
+    expect(await inBoth(late)).toEqual([false, true])
+    const [there, here] = await inBoth(async () => (await call('GET', `/safety/risk/counts?siteId=${siteId}`)).measuresOverdue)
+    expect(here - there).toBeGreaterThan(0)
+    const employeeId = await hire('Trainee', addDays(today(WEST), -40))
+    const [{ id: courseId }] = (await admin<{ id: string }>(`SELECT id FROM "SafetyCourse" WHERE "tenantId" = $1 AND "companyId" IS NULL AND status = 'ACTIVE' ORDER BY code LIMIT 1`, [ids.tenant])) as [{ id: string }]
+    const train = (status: number) => call('POST', '/safety/training/records', { courseId, completedOn: today(EAST), hours: '4', trainerName: 'Made-up Trainer', language: 'it', people: [{ employeeId, result: 'PASSED', languageChecked: true }] }, status)
+    await standIn(WEST)
+    await train(400)
+    await standIn(EAST)
+    await train(201)
+  })
+})
+
 describe('the goods of a plant', () => {
   it('are held up to a day of that plant, and late when it is over there', async () => {
     const [{ code: reasonCode }] = (await admin<{ code: string }>(`SELECT code FROM "ReasonCode" WHERE "tenantId" = $1 AND "list" = 'HOLD' AND active AND NOT "needsDetail" ORDER BY code LIMIT 1`, [ids.tenant])) as [{ code: string }]

@@ -5,9 +5,10 @@ import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissio
 import { dueListDocument } from '@nexus/factory-domain/safety/records/documents'
 import { countDue, dueCellsOf, inView, RECORD_LIMITS, RECORDS_LAW, type DueCell, type DueView } from '@nexus/factory-domain/safety/records/rules'
 import type { CommandCaller } from '../../../core/command'
+import { dayAt, safetyClock } from '../clock'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { renderDocumentPdf } from '../../../platform/documents/pdf'
-import { officeOf, siteScope, todayOf } from '../organisation/access'
+import { officeOf, siteScope } from '../organisation/access'
 import { trainingNeedsOf, trainingPeopleOf } from '../training/needs'
 import { courseRefs } from '../training/store'
 import { recordFactsOf } from './holdings'
@@ -62,13 +63,15 @@ const whyOf = (cell: DueCell, sources: ReadonlyMap<string, readonly ('ROLE_SHEET
 }
 
 async function listOf(caller: CommandCaller, query: DueQuery, now: Date) {
-  const today = todayOf(now)
   const view = query.view ?? 'due'
   return caller.withClient(async (client) => {
+    const clock = await safetyClock(client, now)
+    const today = dayAt(clock, query)
     const scope = scopeOf(caller, query)
     const people = await trainingPeopleOf(client, scope)
-    const { needs } = await trainingNeedsOf(client, people, today)
-    const cells = dueCellsOf({ needs, records: await recordFactsOf(client, people.map((person) => person.employeeId)), today })
+    const { needs } = await trainingNeedsOf(client, people, clock.sites)
+    const siteOf = new Map(people.map((person) => [person.employeeId, person.siteId]))
+    const cells = dueCellsOf({ needs, records: await recordFactsOf(client, people.map((person) => person.employeeId)), today: (employeeId) => clock.sites.of(siteOf.get(employeeId)) })
     const sources = new Map(needs.map((need) => [`${need.employeeId}|${need.courseId}`, need.sources.map((source) => source.kind)] as const))
     const byPerson = new Map(people.map((person) => [person.employeeId, person]))
     const words = query.q?.trim()

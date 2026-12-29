@@ -153,6 +153,7 @@ const plan = (id: string, m: MachineChoice, t: CheckType, over: Partial<CheckPla
   reminderFrom: '2026-12-16',
   lastRemindedAt: null,
   lastDone: null,
+  today: TODAY,
   due: { state: 'PLANNED', days: 73 },
   status: 'ACTIVE',
   endedAt: null,

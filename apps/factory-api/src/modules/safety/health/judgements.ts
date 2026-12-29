@@ -10,10 +10,11 @@ import { JUDGEMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/pla
 import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { dayAt, placeDay, safetyClock } from '../clock'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { asksOf } from '../../../platform/list-filters/where'
-import { askedPeople, assertMay, assertMayWrite, assertVersion, dateOf, MANAGE_WORDS, may, officeOf, peopleScope, placeCaller, problemsError, refuse, todayOf } from './access'
+import { askedPeople, assertMay, assertMayWrite, assertVersion, dateOf, MANAGE_WORDS, may, officeOf, peopleScope, placeCaller, problemsError, refuse } from './access'
 import { currentIdsOf, judgementRow } from './protected'
 import { copiesOf, doctorFor, readPerson, visitChanged } from './store'
 
@@ -41,9 +42,8 @@ const BATCH = 2000
 /** GET /safety/health/judgements. */
 export async function listJudgements(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined; readonly employeeId?: string | undefined; readonly state?: JudgementState | 'current' | 'all' | undefined; /** N33: the filter bar. */ readonly f?: string | undefined; readonly offset?: number | undefined; readonly limit?: number | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   const limit = query.limit ?? HEALTH_LIMITS.list
-  const passes = rowTest<typeof JUDGEMENT_FILTERS, ReturnType<typeof judgementRow>>(
+  const passesOn = (today: BusinessDate) => rowTest<typeof JUDGEMENT_FILTERS, ReturnType<typeof judgementRow>>(
     JUDGEMENT_FILTERS,
     asksOf(actorOf(context), JUDGEMENT_FILTERS, query.f),
     { state: (row) => row.state, expiry: (row) => ({ day: row.expiresOn, open: row.state !== 'SUPERSEDED' && row.state !== 'VOIDED' }) },
@@ -53,12 +53,22 @@ export async function listJudgements(caller: CommandCaller, query: { readonly co
   return caller.withClient(async (client) => {
     const offset = query.offset ?? 0
     const wanted: ReturnType<typeof judgementRow>[] = []
+    const clock = await safetyClock(client, now)
+    const today = dayAt(clock, query)
+    // Asked at once: a filter this list does not know is refused, also where there is no row.
+    const tests = new Map<BusinessDate, ReturnType<typeof passesOn>>([[today, passesOn(today)]])
     for (let skip = 0; wanted.length <= offset + limit; skip += BATCH) {
-      const rows = await client.fitnessJudgement.findMany({ where, orderBy: [{ judgedOn: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], skip, take: BATCH, select: { id: true, companyId: true, employeeId: true, visitId: true, judgedOn: true, expiresOn: true, voidedAt: true, version: true } })
+      const rows = await client.fitnessJudgement.findMany({ where, orderBy: [{ judgedOn: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], skip, take: BATCH, select: { id: true, companyId: true, employeeId: true, visitId: true, judgedOn: true, expiresOn: true, voidedAt: true, version: true, employee: { select: { siteId: true } } } })
       const currentIds = await currentIdsOf(client, rows.map((row) => row.employeeId))
       const copies = new Set((await copiesOf(client, rows.map((row) => row.id))).map((file) => file.recordId))
-      const states = rows.map((row) => judgementRow(row, currentIds, copies, today))
-      wanted.push(...states.filter((row) => passes(row) && (query.state === undefined || query.state === 'all' ? true : query.state === 'current' ? row.state === 'IN_FORCE' || row.state === 'EXPIRING' || row.state === 'EXPIRED' : row.state === query.state)))
+      // In force, or over, on the day it is at the person's plant.
+      const states = rows.flatMap((read) => {
+        const day = clock.sites.of(read.employee.siteId)
+        if (!tests.has(day)) tests.set(day, passesOn(day))
+        const row = judgementRow(read, currentIds, copies, day)
+        return tests.get(day)!(row) ? [row] : []
+      })
+      wanted.push(...states.filter((row) =>  (query.state === undefined || query.state === 'all' ? true : query.state === 'current' ? row.state === 'IN_FORCE' || row.state === 'EXPIRING' || row.state === 'EXPIRED' : row.state === query.state)))
       if (rows.length < BATCH) break
     }
     return { today, judgements: wanted.slice(offset, offset + limit), more: wanted.length > offset + limit }
@@ -79,12 +89,11 @@ export interface JudgementBody {
 /** POST /safety/health/judgements: the judgement, and its visit DONE on the judgement's day when it was due or booked. */
 export async function recordJudgement(caller: CommandCaller, body: JudgementBody, idempotencyKey?: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
-  const problems = judgementProblems({ ...body, today })
-  if (problems.length > 0) throw problemsError(problems, 'The judgement is not as a judgement is: outcome, limits, days.')
   const known = await caller.withClient((client) => readPerson(client, body.employeeId))
   if (!known || !may(context, SAFETY_HEALTH_VIEW, known)) throw new NotFoundError('Employee not found.')
   assertMayWrite(context, SAFETY_HEALTH_MANAGE, known, MANAGE_WORDS)
+  const problems = judgementProblems({ ...body, today: await caller.withClient((client) => placeDay(client, known, now)) })
+  if (problems.length > 0) throw problemsError(problems, 'The judgement is not as a judgement is: outcome, limits, days.')
   const id = newId()
   const { result, replayed } = await command(caller, { name: 'safety.recordFitnessJudgement', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools

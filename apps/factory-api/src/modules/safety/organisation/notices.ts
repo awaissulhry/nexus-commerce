@@ -5,8 +5,9 @@ import { SAFETY_ORGANISATION_MANAGE, SAFETY_VIEW } from '@nexus/factory-domain/s
 import { filingRefusal, type RlsNoticeStatus } from '@nexus/factory-domain/safety/organisation/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
-import { actorIdOf, assertMayAt, assertMayWriteAt, assertVersion, dateOf, dayOf, officeOf, refuse, todayOf } from './access'
+import { actorIdOf, assertMayAt, assertMayWriteAt, assertVersion, dateOf, dayOf, officeOf, refuse } from './access'
 import { NOTICE_SELECT, noticeViews, type NoticeRow } from './store'
+import { placeDay } from '../clock'
 
 /**
  * The RLS notice to INAIL (B-W2b-120; QHS-226; D.Lgs. 81/2008 art. 18 c.1 aa; design plant.calendar panel RLS notice to
@@ -52,7 +53,7 @@ export async function fileNotice(caller: CommandCaller, noticeId: string, body: 
   await writable(caller, noticeId)
   const { result } = await command(caller, { name: 'safety.fileRlsNotice', idempotencyKey, input: { noticeId, ...body } }, async (tools) => {
     const row = await locked(tools, noticeId, body.version)
-    const refusal = filingRefusal({ status: row.status as RlsNoticeStatus, filedOn: body.filedOn, appointedFrom: dayOf(row.appointment.fromDate), today: todayOf(tools.now) })
+    const refusal = filingRefusal({ status: row.status as RlsNoticeStatus, filedOn: body.filedOn, appointedFrom: dayOf(row.appointment.fromDate), today: await placeDay(tools.tx, { companyId: row.companyId, siteId: row.appointment.siteId }, tools.now) })
     if (refusal) refuse(refusal.code, refusal.message, refusal.field)
     const reference = body.reference.trim()
     await tools.tx.rlsNotice.update({

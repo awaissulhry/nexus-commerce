@@ -35,7 +35,7 @@ export function ResultDialog({ model, state, actions }: { model: PreventivePageM
   const planId = plan?.id ?? (state.plan ? 'reading' : null)
   const context = { planId, correctsId: corrects?.id ?? (state.corrects ? 'reading' : null), machineLocked, can: model.can }
   const reading = state.plan?.status === 'loading' || state.corrects?.status === 'loading'
-  const held = reading ? 'held.reading' : resultHeld(draft, context, model.today, state.busy || state.uploading)
+  const held = reading ? 'held.reading' : resultHeld(draft, context, plan?.today ?? model.today, state.busy || state.uploading)
   const set = (change: Partial<ResultDraft>) => actions?.onResultDraft?.({ ...draft, ...change })
   const error = (...fields: string[]) => {
     const key = atField(problem, ...fields)

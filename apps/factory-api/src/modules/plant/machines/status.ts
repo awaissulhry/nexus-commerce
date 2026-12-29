@@ -107,6 +107,7 @@ export async function statusHistory(caller: CommandCaller, machineId: string, qu
     const before = await client.machineStatusEvent.findFirst({ where: { machineId: machine.id, at: { lt: from } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: EVENT_SELECT })
     const latest = await client.machineStatusEvent.findMany({ where: { machineId: machine.id }, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: 20, select: EVENT_SELECT })
     return {
+      timeZone: zone,
       from: toUtcIso(from),
       to: toUtcIso(to),
       now: toUtcIso(serverClock.now()),
