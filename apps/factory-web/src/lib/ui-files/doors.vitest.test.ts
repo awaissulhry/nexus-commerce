@@ -92,6 +92,9 @@ describe('the first page of a door', () => {
     expect(pages.length).toBeGreaterThan(400)
     const { metafile } = await built(pages)
     expect(TABLE.flatMap((program) => wayTo(metafile.inputs, program)?.join(' → ') ?? [])).toEqual([])
+    // The words of "… not found." are the server's: its answers bring them (factory-domain package.json `exports`).
+    const words = Object.keys(metafile.inputs).filter((path) => path.includes('factory-domain/src/core/not-found'))
+    expect(words.map((path) => path.split('/').at(-1))).toEqual(['not-found.browser.ts'])
     // The table's own program is there, for later.
     expect(Object.keys(metafile.inputs).some((path) => path.endsWith('lib/table/table-program.ts'))).toBe(true)
     // Its styles are not only the table's: the cells on a phone's card and the frame of a list have their look there too. They come with the page.
