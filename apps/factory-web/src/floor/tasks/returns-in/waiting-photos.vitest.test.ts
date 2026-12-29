@@ -3,10 +3,11 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiClient } from '../../../lib/api/client'
+import { ApiError } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { AGAIN_MS, HANGS_MS, KEEPS_VERSION_MS, photoPauseMs } from '../shared/goes-later'
+import { AGAIN_MS, HANGS_MS, KEEPS_VERSION_MS, photoPauseMs, type PhotoWay } from '../shared/goes-later'
 import { uploadPhoto } from './api'
 import type { NotSent } from './model'
 import { PhotosLine } from './view/PhotosLine'
@@ -85,6 +86,27 @@ describe('the photos of a return', () => {
     photos.again()
     await settle()
     expect(photos.getSnapshot().photos).toEqual([])
+  })
+
+  it('the store has lost what was sent on an earlier try: the bytes go again; the office that says no right after them means it', async () => {
+    const asked: string[] = []
+    const says: string[] = ['breaks', 'conflict', 'ok', 'conflict']
+    const api = {
+      get: async () => ({}),
+      request: async (_method: string, path: string) => {
+        const answer = path.endsWith('/complete') ? says.shift() : 'ok'
+        asked.push(path.endsWith('/complete') ? 'complete' : 'announce')
+        if (answer === 'breaks') throw new Error('500')
+        if (answer === 'conflict') throw new ApiError('conflict', 409, 'conflict', 'made-up')
+        return { file: { id: 'file-1' }, upload: { method: 'PUT', url: '/local-files?token=made-up', headers: {}, expiresAt: '2030-01-01T00:00:00Z' } }
+      },
+    } as unknown as ApiClient
+    vi.stubGlobal('fetch', async () => (asked.push('bytes'), new Response(null, { status: 200 })))
+    const bring = (way: PhotoWay) => uploadPhoto(api, 'r1', { kind: 'line', id: 'l1' }, new Blob(['made-up']), 'a.jpg', way, () => true)
+    const way: PhotoWay = { key: 'a' }
+    const kinds = [await bring(way), await bring(way), await bring(way), await bring({ key: 'b' })].map((answer) => (answer.ok ? 'there' : answer.problem.kind))
+    expect(kinds).toEqual(['unavailable', 'unavailable', 'there', 'conflict'])
+    expect(asked).toEqual(['announce', 'bytes', 'complete', 'complete', 'bytes', 'complete', 'announce', 'bytes', 'complete'])
   })
 
   it('without a network they wait, and nobody is told in the first seconds; it is back: at once', async () => {
