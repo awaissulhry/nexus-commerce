@@ -79,6 +79,8 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
       event.stopPropagation()
       setText(null)
       setProblem(null)
+      // Marked: what is typed next takes its place.
+      setTimeout(() => input.current?.select())
     }
   }
   const hint = words('hint')
