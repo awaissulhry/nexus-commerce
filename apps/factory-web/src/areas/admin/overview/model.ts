@@ -674,12 +674,15 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
   // A step this person may not read is no step of theirs; one that could not be read leaves the points where they are, with their Try again.
   const orderNow = steps.find((each) => each.id === 'firstOrder' && each.state === 'open')?.action
   const waitsForPaper = (each: Point) => each.id === 'product' && each.action?.label === 'certificate' && orderNow !== undefined
-  // The register's number is on a paper somebody has to look for: the order need not wait for it.
-  const waitsForNumbers = (each: Point) => each.id === 'company' && each.action?.label === 'write' && orderNow !== undefined
-  const road = steps.some((each) => each.state === 'failed' || each.state === 'checking') ? [] : steps.filter((each) => each.state !== 'unknown').map((each) => (waitsForPaper(each) ? { ...each, detail: { ...each.detail, key: 'detail.product.certificateOrder' }, instead: { id: 'firstOrder' as const, href: orderNow!.href } } : waitsForNumbers(each) ? { ...each, instead: { id: 'firstOrder' as const, href: orderNow!.href } } : each))
+  // The register's number is on a paper somebody has to look for: neither the order nor the cards of the basket wait for it.
+  const printNow = steps.find((each) => each.id === 'print' && each.state === 'open')?.action
+  const beside = orderNow ? { id: 'firstOrder' as const, href: orderNow.href } : printNow ? { id: 'print' as const, href: printNow.href } : undefined
+  const waitsForNumbers = (each: Point) => each.id === 'company' && each.action?.label === 'write' && beside !== undefined
+  const road = steps.some((each) => each.state === 'failed' || each.state === 'checking') ? [] : steps.filter((each) => each.state !== 'unknown').map((each) => (waitsForPaper(each) ? { ...each, detail: { ...each.detail, key: 'detail.product.certificateOrder' }, instead: { id: 'firstOrder' as const, href: orderNow!.href } } : waitsForNumbers(each) ? { ...each, instead: beside! } : each))
   const hands = facts.workers.state === 'ok' ? facts.workers.value.filter((entry) => entry.status === 'ACTIVE').length : 0
   const more = admin('/users?audience=floor&new=worker')
-  const needsTwo = first !== null && !first.printed && facts.workers.state !== 'checking' && hands < 2 ? { ...(facts.workers.state === 'ok' && more ? { href: more } : {}) } : undefined
+  // Said only by who can see how many there are: with ten people at work it would look like something that is missing.
+  const needsTwo = first !== null && !first.printed && facts.workers.state === 'ok' && hands < 2 ? { ...(more ? { href: more } : {}) } : undefined
   const onRoad = new Set<PointId>(first?.printed ? [] : road.map((each) => each.id))
 
   const order = [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), product(), price(), duty('portalRules', 'portalTerms', 'notices', 'PORTAL_TERMS'), customer(), ...packages(), mail()]

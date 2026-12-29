@@ -482,7 +482,8 @@
       "open": "Open…",
       "write": "Write them…",
       "print": "Open the order",
-      "orderFirst": "Order first"
+      "orderFirst": "Order first",
+      "printFirst": "Print first"
     }
   },
   "then": "Then"

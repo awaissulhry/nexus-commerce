@@ -50,6 +50,9 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
     return true
   }
 
+  // The page itself put another day in, or allows other days now: what was said of the text before is no longer true.
+  useEffect(() => setProblem(null), [value, min, max])
+
   // A press outside while the text does not count: it waits, the day from before is back, and the field says why.
   const waits = text !== null && problemOf(text, limits) !== null
   const pressed = useRef<(event: PointerEvent) => void>(() => undefined)
@@ -130,7 +133,7 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
       />
       {problem && (
         <span className="fw-date-note" role="alert">
-          {problem.key === 'wrong' ? words('wrong', { text: problem.text }) : problem.key === 'needed' ? words('needed') : words(problem.key, { day: problem.day })}
+          {problem.key === 'wrong' ? words('wrong', { text: problem.text }) : problem.key === 'year' ? words('year', { year: problem.year }) : problem.key === 'needed' ? words('needed') : words(problem.key, { day: problem.day })}
         </span>
       )}
     </div>

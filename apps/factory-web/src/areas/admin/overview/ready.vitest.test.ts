@@ -473,9 +473,10 @@ describe('the short road to the first basket', () => {
     const bare = { companies: ok([{ ...company, vatNumber: null, reaNumber: null }]) }
     expect(step({}, bare)).toMatchObject({ id: 'fill' })
     expect(step(made, bare)).toMatchObject({ id: 'company', state: 'open', detail: { key: 'detail.company.missing', fields: [{ key: 'vatNumber' }, { key: 'register' }] }, action: { label: 'write', href: `${PREFIX}/admin/companies/${company.id}?tab=legal&field=vatNumber` }, instead: { id: 'firstOrder', href: `${PREFIX}/sales/orders/new` } })
-    // With the order taken there is one way on.
-    expect(step({ ...made, ...near('CONFIRMED', 'ORDER') }, bare)).toMatchObject({ id: 'company' })
-    expect(step({ ...made, ...near('CONFIRMED', 'ORDER') }, bare)?.instead).toBeUndefined()
+    // With the order taken, the cards of its basket need no VAT number: the print is not hidden behind a paper that takes days.
+    expect(step({ ...made, ...near('CONFIRMED', 'ORDER') }, bare)).toMatchObject({ id: 'company', action: { label: 'write' }, instead: { id: 'print', href: `${PREFIX}/sales/orders/o1` } })
+    // An order that waits for somebody's yes: nothing stands beside it.
+    expect(step({ ...made, ...near('WAITS', 'ORDER') }, bare)?.instead).toBeUndefined()
     // It stands on the road and not twice; a printed basket ends the road, and the list goes on asking.
     expect(road(made, bare).order.some((each) => each.id === 'company')).toBe(false)
     expect(road({ ...made, firstBasket: PRINTED }, bare).order.find((each) => each.id === 'company')).toMatchObject({ state: 'open' })
@@ -491,8 +492,9 @@ describe('the short road to the first basket', () => {
     expect(two(ok([worker('ACTIVE'), worker('DEACTIVATED')]))).toBeDefined()
     expect(two(ok([worker('ACTIVE'), worker('ACTIVE')]))).toBeUndefined()
     expect(two(ok([]), { firstBasket: PRINTED })).toBeUndefined()
-    // Who may not see the workers reads the sentence without the press.
-    expect(two({ state: 'no-right', need: 'workers.view' })).toEqual({})
+    // Who may not see how many there are is not told that somebody is missing.
+    expect(two({ state: 'no-right', need: 'workers.view' })).toBeUndefined()
+    expect(two({ state: 'failed', problem: 'problem.internal' })).toBeUndefined()
     expect(draw('it', 'road-company')).toContain('Servono almeno due persone: chi riceve la pelle non la rilascia, chi cuce non controlla.')
     expect(draw('en', 'road-company')).toContain('At least two people are needed')
   })
@@ -589,6 +591,8 @@ describe('the words', () => {
       ...ONE_MORE.map((label) => `next.more.${label}`),
       ...[...ROAD_IDS, 'company'].map((id) => `road.step.${id}`),
       ...['site', 'company', 'fill', 'product', 'certificate', 'answer', 'newOrder', 'draft', 'confirm', 'open', 'write', 'print'].map((label) => `road.press.${label}`),
+      'road.press.orderFirst',
+      'road.press.printFirst',
       'road.two',
       'road.twoAdd',
       ...PLAN_PARTS.flatMap((part) => [`fill.part.${part}`, `fill.short.${part}`]),

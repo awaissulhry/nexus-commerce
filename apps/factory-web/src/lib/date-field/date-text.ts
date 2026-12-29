@@ -8,12 +8,16 @@ export type TypedDay =
   | { readonly kind: 'day'; readonly iso: string; readonly whole: boolean }
   /** Not finished, or no day of any calendar ("31/02/2026"). */
   | { readonly kind: 'part' | 'wrong' }
+  /** A year nobody means: "31123026" is a slip of a finger, and the calendar never got there. */
+  | { readonly kind: 'year'; readonly year: string }
+
+const YEARS = [1900, 2099] as const
 
 const two = (value: number): string => String(value).padStart(2, '0')
 
 function dayOf(year: number, month: number, day: number): string | null {
   const at = new Date(Date.UTC(year, month - 1, day))
-  return year >= 1000 && at.getUTCFullYear() === year && at.getUTCMonth() === month - 1 && at.getUTCDate() === day ? `${year}-${two(month)}-${two(day)}` : null
+  return at.getUTCFullYear() === year && at.getUTCMonth() === month - 1 && at.getUTCDate() === day ? `${year}-${two(month)}-${two(day)}` : null
 }
 
 export function readDay(text: string): TypedDay {
@@ -23,7 +27,9 @@ export function readDay(text: string): TypedDay {
   const typed = /^(\d{1,2})[/.\-\s]+(\d{1,2})[/.\-\s]+(\d{4}|\d{2})$/.exec(words) ?? /^(\d{2})(\d{2})(\d{4}|\d{2})$/.exec(words)
   const [year, month, day] = stored ? [stored[1]!, stored[2]!, stored[3]!] : typed ? [typed[3]!, typed[2]!, typed[1]!] : []
   if (year === undefined) return { kind: /^[\d/.\-\s]*$/.test(words) && words.replace(/\D/g, '').length < 8 ? 'part' : 'wrong' }
-  const iso = dayOf(year.length === 2 ? 2000 + Number(year) : Number(year), Number(month), Number(day))
+  const full = year.length === 2 ? 2000 + Number(year) : Number(year)
+  if (full < YEARS[0] || full > YEARS[1]) return { kind: 'year', year }
+  const iso = dayOf(full, Number(month), Number(day))
   return iso === null ? { kind: 'wrong' } : { kind: 'day', iso, whole: year.length === 4 }
 }
 
@@ -38,12 +44,13 @@ export function withSlashes(text: string, before: string): string {
 /** A stored day as the pages show it. */
 export const shownDay = (iso: string): string => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '')
 
-export type DayProblem = { readonly key: 'wrong'; readonly text: string } | { readonly key: 'early' | 'late'; readonly day: string } | { readonly key: 'needed' }
+export type DayProblem = { readonly key: 'wrong'; readonly text: string } | { readonly key: 'year'; readonly year: string } | { readonly key: 'early' | 'late'; readonly day: string } | { readonly key: 'needed' }
 
 /** Why a finished text does not count; null: it does. `last`: the field is left, so nothing more comes. */
 export function problemOf(text: string, { min, max, clearable }: { readonly min?: string | undefined; readonly max?: string | undefined; readonly clearable: boolean }): DayProblem | null {
   const read = readDay(text)
   if (read.kind === 'empty') return clearable ? null : { key: 'needed' }
+  if (read.kind === 'year') return { key: 'year', year: read.year }
   if (read.kind !== 'day') return { key: 'wrong', text: text.trim() }
   if (min && read.iso < min) return { key: 'early', day: shownDay(min) }
   if (max && read.iso > max) return { key: 'late', day: shownDay(max) }

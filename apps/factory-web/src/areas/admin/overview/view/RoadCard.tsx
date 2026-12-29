@@ -60,7 +60,7 @@ export function Road({ road, needsTwo, onFill, onGo }: Parameters<typeof RoadCar
           {next.instead && (
             <Button asChild>
               <Link href={next.instead.href} onClick={() => onGo?.({ ...road.find((point) => point.id === next.instead!.id)! })}>
-                {t('road.press.orderFirst')}
+                {t(next.instead.id === 'print' ? 'road.press.printFirst' : 'road.press.orderFirst')}
               </Link>
             </Button>
           )}

@@ -21,7 +21,7 @@ describe('a day that is typed', () => {
     expect(readDay('29/02/2028')).toMatchObject({ iso: '2028-02-29' })
   })
   it('is no day when no calendar has it, and not finished while figures are missing', () => {
-    for (const text of ['31/02/2026', '29/02/2027', '12/31/2026', '00/01/2026', 'tomorrow', '31/12/0026']) expect(readDay(text).kind, text).toBe('wrong')
+    for (const text of ['31/02/2026', '29/02/2027', '12/31/2026', '00/01/2026', 'tomorrow']) expect(readDay(text).kind, text).toBe('wrong')
     for (const text of ['3', '31/', '31/12', '31/12/2']) expect(readDay(text).kind, text).toBe('part')
     expect(readDay('  ')).toEqual({ kind: 'empty' })
   })
@@ -40,6 +40,10 @@ describe('a day that is typed', () => {
     expect(problemOf('30/12/2026', limits)).toEqual({ key: 'late', day: '29/12/2026' })
     expect(problemOf('31/12/2025', limits)).toEqual({ key: 'early', day: '01/01/2026' })
     expect(problemOf('31/02/2026', limits)).toEqual({ key: 'wrong', text: '31/02/2026' })
+    // A slip of a finger, and a day of birth.
+    expect(problemOf('31/12/3026', { clearable: true })).toEqual({ key: 'year', year: '3026' })
+    expect(problemOf('31/12/0026', { clearable: true })).toEqual({ key: 'year', year: '0026' })
+    expect(problemOf('05/01/1964', { clearable: true })).toBeNull()
     expect(problemOf('', limits)).toEqual({ key: 'needed' })
     expect(problemOf('', { clearable: true })).toBeNull()
     expect([shownDay('2026-12-29'), shownDay('')]).toEqual(['29/12/2026', ''])

@@ -482,7 +482,8 @@
       "open": "Apri…",
       "write": "Scrivi i dati…",
       "print": "Apri l’ordine",
-      "orderFirst": "Prima l’ordine"
+      "orderFirst": "Prima l’ordine",
+      "printFirst": "Prima la stampa"
     }
   },
   "then": "Poi"
