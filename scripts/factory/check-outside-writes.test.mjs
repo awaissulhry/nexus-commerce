@@ -56,6 +56,9 @@ describe('check-outside-writes', () => {
     fault(handler("async (request) => {\n    const mark = (db) => db.note.upsert({})\n    await command(request, {}, async () => null)\n    await request.withClient(mark2)\n    return mark(request)\n  }"), /\(handler\) writes note\.upsert/)
     fault(handler('async (request) => request.withClient((db) => db.$executeRaw`DELETE FROM "Note"`)'), /\(handler\) writes \$executeRaw beside/)
   })
+  it('finds a transaction of its own: what is written in it goes by the name of a command’s', () => {
+    fault(handler('async (request) => request.withClient((client) => client.$transaction(async (tx) => tx.note.create({})))'), /\(handler\) writes \$transaction beside/)
+  })
   it('the gateway has a door of its own', () => {
     const run = guard({ ...handler('async (request) => call(request)', "import { call } from '../../platform/gateway/gateway'\n"), 'platform/gateway/gateway.ts': 'export async function call(client) {\n  await client.integrationCall.create({})\n}\n' })
     assert.equal(run.status, 0, run.said)

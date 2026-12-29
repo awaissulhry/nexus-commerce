@@ -9,7 +9,8 @@
  *
  * Looked at: every handler of `app.post/put/patch/delete` in apps/factory-api/src, and every function of ours that it reaches by name (imports, `import * as`,
  * functions of the same file), but not what is handed to `command()` or `runCommand()`: that runs in the command. A write is
- * `<client>.<model>.create|update|upsert|delete…` or `<client>.$executeRaw…` on a client that is no transaction of a command (`tx`). Read with the TypeScript
+ * `<client>.<model>.create|update|upsert|delete…` or `<client>.$executeRaw…` on a client that is no transaction of a command (`tx`),
+ * and a transaction of its own (`<client>.$transaction`), for what is written in it goes by the name `tx` too. Read with the TypeScript
  * parser alone, so a client with an unusual name is not seen.
  *
  * Run: node scripts/factory/check-outside-writes.mjs [root]. Exit 1 on a write that is not named, or a name that nobody uses any more.
@@ -28,6 +29,9 @@ const NAMED = {
   'platform/threads/partner/service.ts touchThread thread.updateMany': 'the last activity moves only forward, to the same moment',
   'modules/sales/change-requests/portal.ts touchOrderThread thread.updateMany': 'the last activity moves only forward, to the same moment',
   'platform/shares/post.ts touchThread thread.updateMany': 'the last activity moves only forward, to the same moment',
+  'modules/brand-book/access.ts bookWrite $transaction': 'it has a door of its own: mayAct() before it begins',
+  'modules/production/scans/views.ts bundleCard $transaction': 'it only reads, all at one moment',
+  'modules/production/baskets/read.ts readBasket $transaction': 'it only reads, all at one moment',
   'modules/sales/orders/seen.ts writeMarks orderSeen.createMany': 'one mark for each person and order: a second is skipped',
   'modules/sales/orders/seen.ts writeMarks orderSeen.updateMany': 'seen twice is seen',
   'platform/audit/security-events/record.ts insertSecurityEvent securityEvent.createMany': 'one more line in the log of refusals: each try was one',
@@ -40,7 +44,7 @@ const NAMED = {
   'platform/auth/sessions/routes.ts (handler) session.updateMany': 'a signed-in person is still there',
 }
 
-const WRITE = /^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany|\$executeRaw|\$executeRawUnsafe)$/
+const WRITE = /^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany|\$executeRaw|\$executeRawUnsafe|\$transaction)$/
 const CLIENT = /^(client|db|c|reader|prisma|database|inner)$/
 const ROUTE = /^(post|put|patch|delete)$/
 const COMMANDS = new Set(['command', 'runCommand'])

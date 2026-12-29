@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hashPin } from '@nexus/factory-domain/auth/floor/pin'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { ASKED_AGAIN_HEADER } from '../../../core/only-tell-hook'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../sessions/testing/harness'
 import { DEVICE_COOKIE, FLOOR_COOKIE } from './cookies'
 
@@ -736,6 +737,21 @@ describe('revocation ends sessions', () => {
     expect((await device.browser.get('/floor/device')).body.roster.some((entry: { id: string }) => entry.id === ned.id)).toBe(false)
     expect((await office.post(`/auth/floor/workers/${ned.id}/reactivate`, {})).body).toMatchObject({ status: 'ACTIVE' })
     expect((await signIn(device, ned)).status).toBe(200)
+  })
+
+  it('a request that only asks what was done tries no PIN (core/prove.ts): the same answer to each', async () => {
+    const device = await tablet(p1)
+    const uma = await worker(p1, 'Uma Test')
+    expect((await signIn(device, uma)).status).toBe(200)
+    const key = newId()
+    await admin(
+      `INSERT INTO "IdempotencyReceipt" (id, "tenantId", "siteId", scope, key, "requestHash", response, "actorId", "requestId", "expiresAt") VALUES (gen_random_uuid(), $1, $5, 'test.any', $2, $3, '{"result":null}', $4, 'test', now() + interval '40 days')`,
+      [alpha.id, key, 'a'.repeat(64), uma.id, p1.id],
+    )
+    for (const pin of ['100001', uma.pin]) {
+      const answer = await device.browser.post('/floor/pin', { currentPin: pin, newPin: pin }, { headers: { 'idempotency-key': key, [ASKED_AGAIN_HEADER]: '1' } })
+      expect([answer.status, answer.body.error.code]).toEqual([425, 'not_ready'])
+    }
   })
 
   it('a PIN reset: sessions end; the worker holds nothing until they chose their own PIN', async () => {

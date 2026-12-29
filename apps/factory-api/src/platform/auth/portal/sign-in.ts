@@ -1,7 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { portalAccessProblem, portalAccessWords, type PortalAccessProblem } from '@nexus/factory-domain/auth/portal/access'
 import {
-  matchesPortalCode,
   newPortalCode,
   normalizePortalCode,
   PORTAL_CODE,
@@ -14,6 +13,7 @@ import {
 import { hashPassword } from '@nexus/factory-domain/auth/password/password'
 import { matchesPortalToken, mintPortalToken, parsePortalToken, portalTokenHash, type PortalToken } from '@nexus/factory-domain/auth/portal/token'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { matchesPortalCode } from '../../../core/prove'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { isAddress } from '@nexus/factory-domain/email/rules'
 import { sessionPlaceOf } from '../sessions/place'

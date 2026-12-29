@@ -6,6 +6,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Prisma } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
+import { mayAct } from '../../../core/only-tell'
 import type { OfficeAuth } from '../sessions/office-auth'
 import type { AuthSecrets } from '../sessions/secrets'
 
@@ -59,6 +60,8 @@ export function checkSecondFactor(
   now: Date,
   options: { readonly recovery: boolean },
 ): { readonly ok: true; readonly proof: Proof } | { readonly ok: false; readonly failure: ProofFailure } {
+  // A try is an act, as with a password (core/prove.ts).
+  mayAct()
   if (!user.totpSecretEnc) return { ok: false, failure: 'wrong' }
   const recovery = options.recovery ? recoveryCodeOf(code) : null
   if (recovery !== null) {
