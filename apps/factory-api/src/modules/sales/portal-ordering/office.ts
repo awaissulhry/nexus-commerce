@@ -69,7 +69,9 @@ import { ownPriceView } from './people'
 import type { ConfirmTyped, StillOpen } from '@nexus/factory-domain/sales/portal-ordering/still-open'
 import { confirmHeldWords } from '@nexus/factory-domain/sales/portal-ordering/still-open'
 import { agreedOrListPrices } from '../../pricing/agreed-or-list'
-import { agreedOnBasis } from '../../pricing/on-basis'
+import { agreedOnBasis, vatOnTopOf } from '../../pricing/on-basis'
+import { priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
+import type { PriceBasis } from '@nexus/factory-domain/tax/vat-summary'
 import { quotePartyOf } from '../quotes/store'
 import { companyLanguageOf } from '../../product/style-texts/texts'
 import { languageOfParty } from '../../../platform/portal/product-name'
@@ -572,6 +574,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       styles, // od-s s.3: the style drafts made for it (office only)
       restricted, // owr-s2-fl4 (full list row 10): Restrict on the floor (office only)
     },
+    vatOnTop: undecided && seesPrices(actor) ? await caller.withClient(async (client) => vatOnTopOf(await quotePartyOf(client, row.partyId, serverClock.now(), row.companyId))) : null,
     may: { order: open && can(actor, ORDERS_MANAGE, scope), quote: open && can(actor, ORDERS_MANAGE, scope) && can(actor, QUOTES_MANAGE, scope), refuse: open && can(actor, ORDERS_MANAGE, scope), confirm: mayConfirm, styleDraft: mayStyleDraft },
   }
 }
@@ -581,7 +584,7 @@ export interface AcceptBody {
   readonly as: AcceptAs
   /** ORDER: the promise date (today or later), else none yet. */
   readonly promiseDate?: BusinessDate | null | undefined
-  /** ORDER: a unit price per catalogue line typed by the office (else the customer's list price today; a price the grain filter dropped is not typed). */
+  /** A unit price per line typed by the office, without VAT (else the customer's list price today; a price the grain filter dropped is not typed). */
   readonly lines?: readonly { readonly lineId: string; readonly unitPrice?: string | undefined }[] | undefined
   /** B-CP-077: each described or made-to-measure line and the style line(s) it is made into (its sizes, maybe its price). */
   readonly map?: readonly AcceptMapEntry[] | undefined
@@ -807,7 +810,7 @@ function handPricesOf(read: readonly LineRow[], facts: readonly AcceptLineFacts[
   const mapped = new Set((body.map ?? []).map((entry) => entry.lineId))
   const typed = new Set((body.lines ?? []).map((entry) => entry.lineId))
   // owr-s2-ov2b: a counted row taken as it is (its sizes to follow) takes our typed price too.
-  const lines = facts.filter((line) => handOf.has(line.id) && !mapped.has(line.id) && !typed.has(line.id) && (completeLine(line) || ((sizesToFollow || line.kind === 'MADE_TO_MEASURE') && countedRow(line)))).map((line) => ({ lineId: line.id, unitPrice: handOf.get(line.id)! }))
+  const lines = facts.filter((line) => handOf.has(line.id) && !mapped.has(line.id) && !typed.has(line.id) && (completeLine(line) || (body.as === 'ORDER' && (sizesToFollow || line.kind === 'MADE_TO_MEASURE') && countedRow(line)))).map((line) => ({ lineId: line.id, unitPrice: handOf.get(line.id)! }))
   const carried = [...lines]
   const map = (body.map ?? []).map((entry) => {
     const price = handOf.get(entry.lineId)
@@ -841,14 +844,18 @@ const sizesToFollowPassed = (body: AcceptBody): boolean => overrideOutcome([{ co
  * owr-s2-ov2b (BLOCKS A11, A13): the same for a row with its count and not every size — an order line whose sizes follow, its
  * SIZES_TO_FOLLOW passed or asked (the order's own stop: orders/manual planManualOrder names it, the Confirm's 409 by the request's lines).
  */
-async function acceptPlanIn(db: Reader, current: RequestRow, body: AcceptBody, asking: boolean) {
+async function acceptPlanIn(db: Reader, current: RequestRow, body: AcceptBody, asking: boolean, now: Date) {
   const read = await readLines(db, [current.id])
   const facts = acceptFactsOf(read, await readPeople(db, [current.id]), body.madeColours)
   const sizesToFollow = asking || sizesToFollowPassed(body) // owr-s2-ov2b
   const hand = handPricesOf(read, facts, body, body.as === 'ORDER' && sizesToFollow) // our typed prices: an order takes them, and so does an offer
   const mtm = body.as === 'ORDER' ? mtmAsOrderCheck(facts) : null
   const planned = planOf({ number: current.number, as: body.as, lines: facts, map: hand.map, prices: [...(body.lines ?? []), ...hand.lines], madeToMeasureOrder: mtm !== null && (asking || mtmAsOrderPassed(body)), sizesToFollow, language: body.as === 'QUOTE' ? await languageOfParty(db, current.partyId) : await houseLanguage(db, current) })
-  return { read, hand, ...(await onItsScale(db, planned, body.as, body.sizePicks ?? [])), mtm }
+  const scaled = await onItsScale(db, planned, body.as, body.sizePicks ?? [])
+  // A price typed in the draft or in the window is without VAT, like every price beside it: a private customer's order and offer take it with VAT.
+  const basis = await basisOf(db, current, now)
+  const lines = scaled.plan.lines.map((line) => (line.unitPrice === undefined ? line : { ...line, unitPrice: basis.of(line.unitPrice) }))
+  return { read, hand, ...scaled, plan: { ...scaled.plan, lines }, mtm, basis }
 }
 
 /**
@@ -867,6 +874,13 @@ async function onItsScale(db: Reader, plan: Extract<AcceptPlan, { kind: 'PLAN' }
     sizes: sizeToPickCheck(made.flatMap((entry) => entry.notNamed)),
     sizeQuestions: made.flatMap((entry) => entry.questions),
   }
+}
+
+/** How this customer's order and offer write a price that is without VAT: as it is for a business, with their VAT for a private customer. */
+async function basisOf(db: Reader, row: Pick<RequestRow, 'partyId' | 'companyId'>, now: Date): Promise<{ readonly price: PriceBasis; readonly of: (net: string) => string }> {
+  const buyer = await quotePartyOf(db, row.partyId, now, row.companyId)
+  const taxMode = buyer?.profile?.taxMode ?? null
+  return { price: priceBasisOf(taxMode), of: (net) => (buyer ? agreedOnBasis(net, taxMode, buyer) : net) }
 }
 
 /** Each planned line's leather of its product (null: none), in the plan's order: its row's own, else its row's material choice. */
@@ -930,7 +944,7 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
   await dropEmptyRowsInCommand(tools, current, actorId, filledByMap(body)) // s2-grid (N3): a row with no value never becomes an order line (the accept too); one the map fills has its value
   // B-CP-077: the lines as they are now (a sent request's lines never change; read again inside the command), every kind by the map.
   // owr-s2-ov2a (A12): a made-to-measure row made an order only with its MTM_AS_ORDER passed (else held as before), in the audit.
-  const { read, hand, plan, mtm, sizes } = await acceptPlanIn(tx, current, body, false)
+  const { read, hand, plan, mtm, sizes, basis } = await acceptPlanIn(tx, current, body, false, now)
   await passChecks(tools, [mtm, sizes].filter((check) => check !== null), body.override) // s2-lines-tabs: + a size in words that names none
   await checkMapped(tx, current, plan.lines, body.as)
   const byId = new Map(read.map((line) => [line.id, line]))
@@ -1011,19 +1025,13 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
       chain: [], // the list is the quote's own
       lines: plan.lines.map((line, place) => ({ id: String(place), styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: leathers[place] ?? null, pieces: line.sizes.reduce((sum, size) => sum + size.quantity, 0) })),
     })
-    // An agreed price is without VAT: a private customer's offer shows prices with it.
-    const buyer = await quotePartyOf(tx, current.partyId, now, current.companyId)
-    const agreedOf = (place: number): string | undefined => {
-      const price = agreed.get(String(place))
-      return price && buyer ? agreedOnBasis(price.unitPrice, buyer.profile?.taxMode ?? null, buyer) : undefined
-    }
     const outcome = await duplicateInto(
       tools,
       {
         from: { requestId: current.id },
         companyId: current.companyId,
         partyId: current.partyId,
-        basis: 'NET',
+        basis: basis.price, // every price below is written on it
         contactId: null,
         language: party.language,
         billToAddressId: null,
@@ -1041,8 +1049,9 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
         // mapped line has no price shown; each planned line goes by its place in the plan (1, 2, …), and what the copy leaves out is
         // said by the request's own line number below.
         lines: plan.lines.map((line, place) => {
-          const own = line.unitPrice ?? agreedOf(place)
-          const shown = priceText((line.kind === 'CATALOGUE' ? priceOrNull(byId.get(line.requestLineId)!.unitPriceShown) : null) ?? '0')
+          const agreedNow = agreed.get(String(place))
+          const own = line.unitPrice ?? (agreedNow ? basis.of(agreedNow.unitPrice) : undefined)
+          const shown = priceText(basis.of((line.kind === 'CATALOGUE' ? priceOrNull(byId.get(line.requestLineId)!.unitPriceShown) : null) ?? '0'))
           return { seq: place + 1, kind: 'SIZE_GRID' as const, styleId: line.styleId, colourwayId: line.colourwayId, description: line.description, note: line.note, ...(own === undefined ? { unitPrice: shown, listUnitPrice: shown } : { unitPrice: priceText(own), listUnitPrice: null }), sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: null })) }
         }),
       },
@@ -1258,7 +1267,7 @@ async function confirmChecksOf(tools: CommandTools, current: RequestRow, body: A
   // The yes to the order is the yes to an address the customer added for it, so the order is planned with it (a look is rolled back, it approves nothing).
   // The press refuses one that was not read (passConfirmChecks), and nothing of this stays.
   const { waiting: newAddresses } = await approveReadAddresses(tools, { ...(await addressesOf(tx, current)), read: 'LOOK' })
-  const { read, plan, mtm, sizes, sizeQuestions } = await acceptPlanIn(tx, current, body, true)
+  const { read, plan, mtm, sizes, sizeQuestions } = await acceptPlanIn(tx, current, body, true, tools.now)
   if (body.as === 'ORDER') await readyForFirstOrder(tools, current.companyId, plan.lines.filter((line) => line.kind !== 'MADE_TO_MEASURE' && line.madeToMeasure !== true).map((line) => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((row) => row.size) })))
   if (mtm) checks.push(mtm)
   if (sizes) checks.push(sizes) // s2-lines-tabs: "as the sample" names no size
@@ -1371,7 +1380,7 @@ export interface ConfirmPrices {
 }
 /** The order this Confirm would make, as the credit and the rules for a second person read it, every question of it answered, and its prices; null: it cannot be made yet. */
 async function aboutOrderOf(tools: CommandTools, current: RequestRow, body: AcceptBody, checks: readonly CheckResult[]): Promise<{ readonly about: AboutOrder | null; readonly prices: ConfirmPrices | null }> {
-  const { read, plan } = await acceptPlanIn(tools.tx, current, body, true)
+  const { read, plan } = await acceptPlanIn(tools.tx, current, body, true, tools.now)
   const codes = [...new Set(checks.filter((check) => check.overridable).map((check) => check.code))]
   const order = await planManualOrder(tools.tx, { ...(await orderBodyOf(tools.tx, current, plan, read, body, tools.now)), override: { reason: 'A look before the press.', codes } }, tools.now, null, tools.context)
   if (isIssueList(order)) return { about: null, prices: null }

@@ -6,7 +6,7 @@ import type { Locale } from '../../../../lib/i18n/locales'
 import { readStyle, type StyleDetail } from '../../inquiries/api'
 import { useFlowWords } from '../record/flow-words'
 import { readFactoryTypes } from './api'
-import { entriesNowOf, kindOptionsOf, NOTHING_TYPED, pickedWith, withMake, withStyle, type FactoryType, type LineAsk, type LineColour, type LineEntry, type LineFacts, type LinesEntry, type NewProductEntry } from './model'
+import { answered, entriesNowOf, kindOptionsOf, NOTHING_TYPED, pickedWith, withMake, withStyle, type FactoryType, type LineAsk, type LineColour, type LineEntry, type LineFacts, type LinesEntry, type NewProductEntry } from './model'
 
 export interface ConfirmLinesActions {
   readonly onMake: (ask: LineAsk, make: LineEntry['make']) => void
@@ -107,8 +107,8 @@ export function useConfirmLines(input: { readonly api: ApiClient; readonly compa
     (): ConfirmLinesActions => ({
       onMake: (ask, make) => picked(ask, (entry, of) => withMake(entry, of, make)),
       onStyle: (ask, styleId) => picked(ask, (entry) => withStyle(entry, styleId)),
-      onColour: (ask, colour) => line(ask.id, (entry) => ({ ...entry, colour })),
-      onEntry: (ask, patch) => line(ask.id, (entry) => ({ ...entry, ...patch })),
+      onColour: (ask, colour) => line(ask.id, (entry) => answered(entry, { colour })),
+      onEntry: (ask, patch) => line(ask.id, (entry) => answered(entry, patch)),
       onProduct: (group, patch) => setTyped((now) => ({ ...now, products: { ...now.products, [group]: { ...(now.products[group] ?? latest.current.products[group]!), ...patch } } })),
       onReadAgain: read,
     }),

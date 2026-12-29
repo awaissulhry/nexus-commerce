@@ -110,6 +110,7 @@ export function confirmLinesSaidOf(record: DraftRecord, asks: readonly LineAsk[]
         note: line.note,
         choices: choices ? t(quote ? 'cf.travelQuote' : 'cf.travel', { words: choices }) : null,
         priceNow: price === null ? null : formatMoney(Number(price), request.currency, locale),
+        priceNet: price,
         priceTyped: price === null ? null : typedShown(plainNumber(price, 2), locale),
       },
     ]

@@ -172,7 +172,7 @@ export interface AcceptInto {
   readonly styleId: string
   readonly colourwayId: string
   readonly sizes?: readonly SizeRowLike[] | undefined
-  /** ORDER: a unit price typed by the office (else the customer's list price today). */
+  /** A unit price typed by the office, without VAT (else the customer's list price today). */
   readonly unitPrice?: string | undefined
   readonly description?: string | null | undefined
   readonly note?: string | null | undefined

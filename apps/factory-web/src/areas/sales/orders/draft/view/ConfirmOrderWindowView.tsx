@@ -137,7 +137,7 @@ export function ConfirmOrderWindowView({ model, actions, door }: { model: Confir
         {textOrder?.text ? <p className="fw-od-cftext">{textOrder.text}</p> : null}
         {lines.ready ? (
           asking.length > 0 ? (
-            <ConfirmLines model={{ lines: asking, entries: lines.entries, facts: lines.facts, unread: lines.unread, styles: model.styles, customer: model.customer ?? null, seesPrices: record.seesPrices, currency: record.request.currency, why }} actions={actions?.lines} />
+            <ConfirmLines model={{ lines: asking, entries: lines.entries, facts: lines.facts, unread: lines.unread, styles: model.styles, customer: model.customer ?? null, seesPrices: record.seesPrices, currency: record.request.currency, vatOnTop: confirm.look?.vatOnTop ?? null, why }} actions={actions?.lines} />
           ) : null
         ) : (
           <Skeleton height={96} />
