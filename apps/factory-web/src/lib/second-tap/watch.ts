@@ -12,8 +12,9 @@ const HELPS = '[data-hurt-button], [data-to-help], a[href^="tel:"]'
 
 const WINDOW = '[role="dialog"], [role="alertdialog"], [role="menu"]'
 
-/** The place is looked at so often after a press. */
+/** The place is looked at so often after a press; from OFTEN_MS on half as often, for a slow tablet has other work too. */
 const LOOK_EVERY_MS = 50
+const OFTEN_MS = 1_000
 /** A part that moved less than this lies where it lay. */
 const MOVED_PX = 8
 /** A click comes this soon after its finger went up, or not at all. */
@@ -65,14 +66,19 @@ export function watchSecondTaps(page: Window): () => void {
     return known ? known.since : place.changedAt
   }
   const lookOn = (): void => {
-    page.clearInterval(looking)
-    looking = page.setInterval(() => {
-      const at = page.performance.now()
-      if (!place || at - place.from > LOOK_MS) return page.clearInterval(looking)
-      if (look(FINGER, at)) place.changedAt = at
-      // Beside the finger's point too: a button that came a few pixels away is as old as one that came right under it.
-      look(AROUND, at)
-    }, LOOK_EVERY_MS)
+    page.clearTimeout(looking)
+    if (!place) return
+    looking = page.setTimeout(
+      () => {
+        const at = page.performance.now()
+        if (!place || at - place.from > LOOK_MS) return
+        if (look(FINGER, at)) place.changedAt = at
+        // Beside the finger's point too: a button that came a few pixels away is as old as one that came right under it.
+        look(AROUND, at)
+        lookOn()
+      },
+      page.performance.now() - place.from < OFTEN_MS ? LOOK_EVERY_MS : 2 * LOOK_EVERY_MS,
+    )
   }
   const stop = (event: Event): void => {
     event.preventDefault()
@@ -103,7 +109,7 @@ export function watchSecondTaps(page: Window): () => void {
   }
   const another = (): void => {
     // The next press counts whatever lies there: nothing is looked at for it.
-    page.clearInterval(looking)
+    page.clearTimeout(looking)
     tapping = null
     eaten = false
   }
@@ -112,7 +118,7 @@ export function watchSecondTaps(page: Window): () => void {
   for (const kind of ELSE) page.addEventListener(kind, another, { capture: true, passive: true })
   return () => {
     page.clearTimeout(release)
-    page.clearInterval(looking)
+    page.clearTimeout(looking)
     page.removeEventListener('pointerdown', down, { capture: true })
     for (const kind of FOLLOW) page.removeEventListener(kind, follow, { capture: true })
     for (const kind of ELSE) page.removeEventListener(kind, another, { capture: true })
