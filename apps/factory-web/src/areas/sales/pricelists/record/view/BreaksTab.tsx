@@ -20,7 +20,11 @@ import '../../depth/depth.css'
 // B-W2b-380 (XF6:03): the minimums edited in place.
 import { MinimumsNotice, useMinimumColumns } from '../../minimums/view/MinimumColumns'
 import { sizeColumns } from '../../../../../lib/size-columns'
-import { ActNotice, onlyDone } from '../../../../../lib/undo/notice-place'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
+
+/** Done in part: what was left out is said until the person closes it. */
+const STAYS = ['minimums.movedPartly']
 
 /**
  * Breaks & surcharges (design sales.pricelists record tab pricelist.breaks, W2b; SAL-166, SAL-170, SAL-178, SAL-180): the
@@ -169,17 +173,17 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
   return (
     <div className="fw-plist-stack">
       {model.notice && (
-        <ActNotice words={say(t, model.notice.words) ?? ''} done={onlyDone(model.notice) && model.notice.words.key !== 'minimums.movedPartly'} onSaid={actions?.onDismissNotice}>
-          <Banner
-            tone={model.notice.tone}
-            title={say(t, model.notice.words) ?? ''}
-            action={
-              <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
-                {w('common.dismiss')}
-              </Button>
-            }
-          />
-        </ActNotice>
+        <ActLine
+          said={model.notice}
+          tone={model.notice.tone}
+          title={say(t, model.notice.words) ?? ''}
+          onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}
+          action={
+            <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
+              {w('common.dismiss')}
+            </Button>
+          }
+        />
       )}
       {model.version && <p className="fw-plist-hint">{t('breaks.ofVersion', { revision: model.version.revision })}</p>}
       {heldWords && model.held?.key !== 'held.noPrice' && !(model.can.manageHeld && model.held?.key === manageHeldKey(model.can)) && <Banner tone="info" title={heldWords} />}

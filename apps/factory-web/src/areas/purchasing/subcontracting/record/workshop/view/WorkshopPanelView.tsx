@@ -88,7 +88,7 @@ export function WorkshopPanelView({ model, actions }: { model: WorkshopPanelMode
     <section className="fw-ws" aria-label={t('title')}>
       <h2 className="fw-by-h2">{t('title')}</h2>
       {model.notice && (
-        <ActLine tone={model.notice.tone} title={sayWords(model.notice.words)} onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice ? () => actions.onDismissNotice?.() : undefined} onDismiss={() => actions?.onDismissNotice?.()} />
+        <ActLine said={model.notice} tone={model.notice.tone} title={sayWords(model.notice.words)} onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice ? () => actions.onDismissNotice?.() : undefined} onDismiss={() => actions?.onDismissNotice?.()} />
       )}
       <div className="fw-by-cards">
         <AnswerCard answer={answer} model={model} actions={actions} />

@@ -112,6 +112,7 @@ function Balance({ model, actions }: { model: BalanceModel; actions?: BalanceAct
       </div>
       {model.notice && (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={sayWords(model.notice.words)}
           onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}

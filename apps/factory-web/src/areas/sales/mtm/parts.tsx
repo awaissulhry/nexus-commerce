@@ -10,8 +10,12 @@ import { useLocale, useT } from '../../../lib/i18n/provider'
 import { QualityMessages } from '../../quality/_shared/parts'
 import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5b: the design's flag (the band's chips)
 import { NS, REVIEW_TONE, type Notice, type Phrase } from './model'
-import { ActNotice, onlyDone } from '../../../lib/undo/notice-place'
+import { ActLine } from '../../../lib/undo/ActLine'
+import { staysOpen } from '../../../lib/undo/stays'
 import './mtm.css'
+
+/** It says what is still to do (the garment's day did not move): it stays until the person closes it. */
+const STAYS = ['result.altered.notMoved']
 
 /** The page's catalogues: `sales-mtm`, the shared `quality` (the record frame's words), `lists`, `records` and `ds-words`. */
 export function MtmMessages({ children }: { children?: ReactNode }) {
@@ -67,43 +71,37 @@ export function StartedTag({ on }: { on: boolean }) {
 export function NoticeLine({ notice, onDismiss, after = false }: { notice: Notice | null | undefined; onDismiss?: () => void; /** It answers an act of the person, on the page itself (never a standing line, never in a window). */ after?: boolean }) {
   const { t, say } = useWords()
   if (!notice) return null
-  const line = (
-    <Banner
-      tone={notice.tone}
-      title={say(notice)}
-      action={
-        notice.link || onDismiss ? (
-          <span className="fw-mtm-actions">
-            {notice.link && (
-              <Button size="sm" variant="quiet" asChild>
-                <Link href={notice.link.href}>{say(notice.link.label)}</Link>
-              </Button>
-            )}
-            {onDismiss && (
-              <Button size="sm" variant="quiet" onClick={onDismiss}>
-                {t('common.dismiss')}
-              </Button>
-            )}
-          </span>
-        ) : undefined
-      }
-    >
-      {notice.lines && notice.lines.length > 0 ? (
-        <ul className="fw-mtm-lines">
-          {notice.lines.map((line, index) => (
-            <li key={index}>{say(line)}</li>
-          ))}
-        </ul>
-      ) : null}
-    </Banner>
-  )
-  // News of somebody else (a rider answered the link) is no answer of a press: it never moves the page under a hand.
+  const action = notice.link || onDismiss ? (
+      <span className="fw-mtm-actions">
+        {notice.link && (
+          <Button size="sm" variant="quiet" asChild>
+            <Link href={notice.link.href}>{say(notice.link.label)}</Link>
+          </Button>
+        )}
+        {onDismiss && (
+          <Button size="sm" variant="quiet" onClick={onDismiss}>
+            {t('common.dismiss')}
+          </Button>
+        )}
+      </span>
+    ) : undefined
+  const under = notice.lines && notice.lines.length > 0 ? (
+      <ul className="fw-mtm-lines">
+        {notice.lines.map((line, index) => (
+          <li key={index}>{say(line)}</li>
+        ))}
+      </ul>
+    ) : null
+  // The answer of a press, on the page itself: done, it is said at the foot; all else stays there until it is closed, and comes into sight. News of somebody else
+  // (a rider answered the link) is no answer: it never moves the page under a hand.
   return after && !notice.key.startsWith('live.') ? (
-    <ActNotice words={say(notice) ?? ''} done={onlyDone(notice)} onSaid={onDismiss}>
-      {line}
-    </ActNotice>
+    <ActLine said={notice} tone={notice.tone} title={say(notice) ?? ''} onSaid={notice.link || staysOpen(STAYS, notice) ? undefined : onDismiss} action={action}>
+      {under}
+    </ActLine>
   ) : (
-    line
+    <Banner tone={notice.tone} title={say(notice)} action={action}>
+      {under}
+    </Banner>
   )
 }
 

@@ -384,6 +384,7 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
 
       {model.notice && (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={model.notice.key.startsWith('wd.') ? w(model.notice.key, model.notice.params) : t(model.notice.key, model.notice.params)}
           onSaid={actions?.onDismissNotice}

@@ -165,7 +165,6 @@
       },
       "addTask": "Aggiungi attività per {customer}…",
       "taskAdded": "Una nuova attività per {customer}:",
-      "taskFailed": "L’attività non è stata creata. Riprova.",
       "putOnHold": "Metti in blocco…",
       "importOrders": "Importa ordini per {customer}…",
       "workOrders": "Ordini di lavoro di {customer} ›"

@@ -320,6 +320,7 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
 
       {model.notice && (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t(model.notice.words.key, model.notice.words.params)}
           onSaid={actions?.onDismissNotice}

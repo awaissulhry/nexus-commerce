@@ -18,7 +18,11 @@ import { archiveReach, barChange, barTerm, besideBar, filtersOfTile, LIST_ROWS, 
 import { Freshness, KeysModal, KindTag, NoListsAccess, PriceListsMessages, say, StatePill, useValidity, useWords } from '../../parts'
 import type { PriceListsActions, PriceListsViewModel } from '../list-model'
 import { NewPriceListDialog } from './NewPriceListDialog'
-import { ActNotice, onlyDone } from '../../../../../lib/undo/notice-place'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
+
+/** Done in part: what was left out is said until the person closes it. */
+const STAYS = ['list.bulk.archivedPartly']
 
 export type { PriceListsActions, PriceListsViewModel } from '../list-model'
 
@@ -234,19 +238,19 @@ function PriceLists({ model, actions, top }: { model: PriceListsViewModel; actio
       </div>
 
       {model.notice && (
-        <ActNotice words={say(t, model.notice.words) ?? ''} done={onlyDone(model.notice) && model.notice.words.key !== 'list.bulk.archivedPartly'} onSaid={actions?.onDismissNotice}>
-          <Banner
-            tone={model.notice.tone}
-            title={say(t, model.notice.words) ?? ''}
-            action={
-              actions?.onDismissNotice ? (
-                <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>
-                  {t('common.dismiss')}
-                </Button>
-              ) : undefined
-            }
-          />
-        </ActNotice>
+        <ActLine
+          said={model.notice}
+          tone={model.notice.tone}
+          title={say(t, model.notice.words) ?? ''}
+          onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}
+          action={
+            actions?.onDismissNotice ? (
+              <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>
+                {t('common.dismiss')}
+              </Button>
+            ) : undefined
+          }
+        />
       )}
 
       <MetricStrip
