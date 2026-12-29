@@ -1,6 +1,5 @@
 import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { isDocumentLanguage, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { LUL_RETENTION_YEARS } from '@nexus/factory-domain/people/close/rules'
 import type { StatementSummary } from '@nexus/factory-domain/people/earnings/statement'
@@ -8,6 +7,7 @@ import { MYDAY_REFUSALS, type MyDayRefusal } from '@nexus/factory-domain/people/
 import { myStatementDocument } from '@nexus/factory-domain/people/myday/statement-document'
 import { command, type CommandCaller } from '../../../core/command'
 import type { FloorContext } from '../../../core/context'
+import { companyDay } from '../../../core/zones'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { renderDocumentPdf } from '../../../platform/documents/pdf'
 import { putGeneratedFile, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
@@ -72,7 +72,7 @@ async function drawn(system: CommandCaller, found: Awaited<ReturnType<typeof own
     person: { name: fullName(person), code: person.employeeCode },
     month: monthOfPeriod(found.period),
     revision: row.revision,
-    approvedOn: businessDate(found.approvedAt),
+    approvedOn: await system.withClient((db) => companyDay(db, row.companyId, found.approvedAt)),
     summary: found.summary,
     earningsAmount: row.earningsAmount ?? 0,
     makeUpAmount: row.makeUpAmount ?? 0,

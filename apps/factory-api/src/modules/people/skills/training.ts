@@ -1,12 +1,14 @@
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { grantsFor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PEOPLE_AUTHORISATIONS_MANAGE, PEOPLE_SKILLS_VIEW } from '@nexus/factory-domain/people/skills/permissions'
 import { trainingRequirement, type TrainingRequirement } from '@nexus/factory-domain/people/skills/qualification'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { siteDay } from '../../../core/zones'
+import { onTheirDay, sitesToday } from '../../../core/today'
 import { classCoursesOf, courseHoldingsOf } from '../../safety/records/holdings'
 import { assertMay, assertVersion, dateOf, officeOf } from '../employees/access'
 import { assertPersonDecides } from '../privacy/decide'
@@ -66,11 +68,11 @@ export function authorisationWords(label: string, authorisedOn: BusinessDate, to
 /** GET /people/skills/authorisations/prerequisites. */
 export async function authorisationPrerequisites(caller: CommandCaller, query: { readonly employeeId: string; readonly machineClassId: string; readonly authorisedOn?: BusinessDate | undefined }) {
   const context = officeOf(caller)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
     const employee = isUuid(query.employeeId) ? await client.employee.findUnique({ where: { id: query.employeeId }, select: { id: true, companyId: true, siteId: true, status: true } }) : null
     if (!employee) throw new NotFoundError('Employee not found.')
     assertMay(context, PEOPLE_SKILLS_VIEW, employee, 'Employee')
+    const today = await siteDay(client, employee.siteId, serverClock.now())
     const machineClass = isUuid(query.machineClassId) ? await client.machineClass.findUnique({ where: { id: query.machineClassId }, select: { id: true, code: true, labelEn: true, labelIt: true, active: true, authorisationRequired: true } }) : null
     if (!machineClass) throw new NotFoundError('Machine class not found.')
     const authorisedOn = query.authorisedOn ?? today
@@ -103,8 +105,9 @@ export async function setAuthorisationRule(caller: CommandCaller, machineClassId
     if (!locked) throw new NotFoundError('Machine class not found.')
     const before = (await tx.machineClass.findUnique({ where: { id: machineClassId }, select: { id: true, code: true, labelEn: true, labelIt: true, active: true, authorisationRequired: true, version: true } }))!
     assertVersion('machine class', before.version, body.version)
-    const today = businessDate(now)
-    const authorised = await tx.machineAuthorisation.count({ where: { machineClassId, revokedAt: null, authorisedOn: { lte: dateOf(today) }, OR: [{ validUntil: null }, { validUntil: { gte: dateOf(today) } }] } })
+    const authorised = await tx.machineAuthorisation.count({
+      where: { machineClassId, revokedAt: null, AND: [onTheirDay(await sitesToday(tx, now), (ids) => ({ employee: { siteId: { in: ids } } }), (today) => ({ authorisedOn: { lte: dateOf(today) }, OR: [{ validUntil: null }, { validUntil: { gte: dateOf(today) } }] }))] },
+    })
     const changed = before.authorisationRequired !== body.required
     const row = changed
       ? await tx.machineClass.update({ where: { id: machineClassId }, data: { authorisationRequired: body.required, version: { increment: 1 }, updatedAt: now }, select: { id: true, code: true, labelEn: true, labelIt: true, active: true, authorisationRequired: true, version: true } })

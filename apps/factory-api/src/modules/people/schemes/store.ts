@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PEOPLE_PIECERATES_MANAGE, PEOPLE_PIECERATES_VIEW } from '@nexus/factory-domain/people/piecerates/permissions'
 import {
@@ -31,6 +31,8 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { companyDay } from '../../../core/zones'
+import { dayToSay, groupToday, onItsDay } from '../../../core/today'
 import { officeOf, seesPay } from './access'
 import type { SchemeDetail } from './contract'
 
@@ -46,7 +48,8 @@ export type Db = CommandTx
 
 export const day = (value: Date | null): BusinessDate | null => (value ? value.toISOString().slice(0, 10) : null)
 export const dateOf = (value: BusinessDate): Date => new Date(`${value}T00:00:00.000Z`)
-export const todayOf = (now: Date): BusinessDate => businessDate(now)
+/** A scheme is a rule of its company: it begins and ends on that company's day. */
+export const todayOf = (db: Db, companyId: string, now: Date): Promise<BusinessDate> => companyDay(db, companyId, now)
 const decimalOrNull = (value: { toString(): string } | null): string | null => (value === null ? null : new Dec(value.toString()).toFixed())
 
 export const SCHEME_SELECT = {
@@ -212,8 +215,8 @@ const action = (refusal: SchemeRefusal | null) => ({ allowed: refusal === null, 
 
 /** One scheme's record: its rules, the periods it touches, the schemes beside it, the switches naming it, its actions. */
 export async function schemeDetailOf(db: Db, context: OfficeContext, schemeId: string, now: Date): Promise<SchemeDetail> {
-  const today = todayOf(now)
   const record = (await db.incentiveScheme.findUnique({ where: { id: schemeId }, select: SCHEME_SELECT }))!
+  const today = await todayOf(db, record.companyId, now)
   const scheme = schemeRowOf(record)
   const company = (await db.company.findUnique({ where: { id: record.companyId }, select: { id: true, code: true, legalName: true, tradeName: true } }))!
   const site = record.siteId ? await db.site.findUnique({ where: { id: record.siteId }, select: { id: true, code: true, name: true } }) : null
@@ -268,14 +271,15 @@ export async function schemeDetailOf(db: Db, context: OfficeContext, schemeId: s
 
 export async function schemes(caller: CommandCaller, query: { companyId?: string | undefined; lineId?: string | undefined; status?: SchemeStatus | undefined; includeEnded?: 'true' | 'false' | undefined }) {
   const context = officeOf(caller)
-  const today = todayOf(serverClock.now())
+  const clock = await caller.withClient((db) => groupToday(db, serverClock.now()))
+  const today = dayToSay(clock, query.companyId)
   const where: Prisma.IncentiveSchemeWhereInput = {
     AND: [
       scopeWhere(actorOf(context), PEOPLE_PIECERATES_VIEW, VIEW_COLUMNS) as Prisma.IncentiveSchemeWhereInput,
       query.companyId ? { companyId: query.companyId } : {},
       query.lineId ? { OR: [{ lineId: query.lineId }, { lineId: null }] } : {},
       query.status ? { status: query.status } : {},
-      query.includeEnded === 'true' ? {} : { OR: [{ validTo: null }, { validTo: { gte: dateOf(today) } }, { status: 'DRAFT' }] },
+      query.includeEnded === 'true' ? {} : onItsDay<Prisma.IncentiveSchemeWhereInput>(clock, (day) => ({ OR: [{ validTo: null }, { validTo: { gte: dateOf(day) } }, { status: 'DRAFT' }] })),
     ],
   }
   return caller.withClient(async (client) => {

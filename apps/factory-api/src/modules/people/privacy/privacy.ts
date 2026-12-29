@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { LEGAL_GATE_CHANGES } from '@nexus/factory-domain/people/events'
 import { AUTOMATED_DECISIONS, informationPackDue, peopleDataFacts, purposesInOrder } from '@nexus/factory-domain/people/privacy/decisions'
 import { figureRoleKeysProblems, figureRolesChangeOf, sightWords } from '@nexus/factory-domain/people/privacy/figures'
@@ -27,6 +27,7 @@ import { scanSubjectOf, type MonitoringBasis, type ScanSubject } from '@nexus/fa
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { siteDay } from '../../../core/zones'
 import { noticeInForce } from '../../../platform/privacy/read'
 // B-W2b-34: switching PERFORMANCE off stops piece pay at the site in the same command.
 import { stopPiecePayInCommand } from '../piecerates/switch'
@@ -110,7 +111,7 @@ async function gateFactsFor(db: Db, site: SiteRow, purpose: GatePurpose, now: Da
     dpiaRow,
     siteBasis: rules?.monitoringBasis && rules.monitoringReference ? { kind: rules.monitoringBasis as MonitoringBasis, reference: rules.monitoringReference } : null,
     scanSubject: scanSubjectOf(rules as { scanSubject: ScanSubject } | null),
-    today: businessDate(now),
+    today: await siteDay(db, site.id, now),
   }
 }
 

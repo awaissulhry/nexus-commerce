@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { FIELDS_PERSONAL_VIEW } from '@nexus/factory-domain/fields/permissions'
 import { PEOPLE_EMPLOYEES_MANAGE, PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
 import {
@@ -18,7 +18,8 @@ import {
 import { movePlan } from '@nexus/factory-domain/people/teams/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
-import { actorIdOf, assertMay, assertMayWrite, assertVersion, bodyIssue, dateOf, dayOf, dayOrNull, may, officeOf, problemsError, refuse, todayOf } from './access'
+import { siteDay } from '../../../core/zones'
+import { actorIdOf, assertMay, assertMayWrite, assertVersion, bodyIssue, dateOf, dayOf, dayOrNull, may, officeOf, problemsError, refuse } from './access'
 import { auditedEmployee, currentMembership, employeeView, lockEmployee, readEmployee, type EmployeeRow } from './store'
 // B-W2b-128: a role sheet is of one site.
 import { roleSheetBeforeMove, roleSheetClearedByMove } from './role-sheet'
@@ -220,7 +221,7 @@ export async function createEmployee(caller: CommandCaller, body: CreateBody, id
     await checkCode(tools.tx, context, draft.employeeCode, null)
     const saved = await insertEmployee(tools, { companyId: site.companyId, siteId: site.id, draft, homeLineId: body.homeLineId ?? null, defaultShiftPatternId: body.defaultShiftPatternId ?? null, userId: null }, 'people.createEmployee')
     tools.emit({ type: 'employee.created', subject: saved.id, companyId: saved.companyId, siteId: saved.siteId, payload: { employeeId: saved.id, kind: draft.kind, source: 'NEW', workerId: null, linkedUser: false } })
-    return { employee: await employeeView(tools.tx, saved, todayOf(tools.now)) }
+    return { employee: await employeeView(tools.tx, saved, tools.now) }
   })
   return { ...result, replayed }
 }
@@ -256,7 +257,7 @@ export async function employeeFromWorker(caller: CommandCaller, body: FromWorker
   assertMayWrite(context, PEOPLE_EMPLOYEES_MANAGE, known, MANAGE_WORDS)
   const { result, replayed } = await command(caller, { name: 'people.employeeFromWorker', idempotencyKey, input: body }, async (tools) => {
     const saved = await recordOfWorkerInCommand(tools, body)
-    return { employee: await employeeView(tools.tx, saved, todayOf(tools.now)) }
+    return { employee: await employeeView(tools.tx, saved, tools.now) }
   })
   return { ...result, replayed }
 }
@@ -274,7 +275,7 @@ export async function recordOfWorkerInCommand(tools: CommandTools, body: FromWor
   const lastName = body.lastName ?? read?.lastName
   if (!firstName || !lastName) throw bodyIssue(firstName ? 'lastName' : 'firstName', `The floor name "${worker.displayName}" is one word: give the first and last name.`)
   const code = body.employeeCode !== undefined ? body.employeeCode : worker.employeeCode
-  const draft = draftOf({ ...body, firstName, lastName, displayName: worker.displayName.slice(0, 40), employeeCode: code, locale: worker.locale, startDate: body.startDate ?? businessDate(worker.createdAt) })
+  const draft = draftOf({ ...body, firstName, lastName, displayName: worker.displayName.slice(0, 40), employeeCode: code, locale: worker.locale, startDate: body.startDate ?? (await siteDay(tx, site.id, worker.createdAt)) })
   const problems = employeeProblems(draft)
   if (problems.length > 0) throw problemsError(problems, 'The employee is not valid.')
   await checkRefs(tx, site.companyId, site.id, { agencyPartyId: draft.agencyPartyId, homeLineId: body.homeLineId ?? null })
@@ -323,7 +324,7 @@ export async function employeeFromUser(caller: CommandCaller, body: FromUserBody
     await checkCode(tx, context, draft.employeeCode, null)
     const saved = await insertEmployee(tools, { companyId: site.companyId, siteId: site.id, draft, homeLineId: null, defaultShiftPatternId: null, userId: body.userId }, 'people.employeeFromUser')
     tools.emit({ type: 'employee.created', subject: saved.id, companyId: saved.companyId, siteId: saved.siteId, payload: { employeeId: saved.id, kind: draft.kind, source: 'USER', workerId: null, linkedUser: true } })
-    return { employee: await employeeView(tx, saved, todayOf(tools.now)) }
+    return { employee: await employeeView(tx, saved, tools.now) }
   })
   return { ...result, replayed }
 }
@@ -386,7 +387,7 @@ export async function updateEmployee(caller: CommandCaller, employeeId: string, 
   const { result } = await command(caller, { name: 'people.updateEmployee', idempotencyKey, input: { employeeId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await lockedEmployee(tx, employeeId, body.version)
-    const today = todayOf(now)
+    const today = await siteDay(tx, row.siteId, now)
     const moving = body.siteId !== undefined && body.siteId !== row.siteId
     const kind = body.kind ?? (row.kind as EmployeeKind)
     const draft: EmployeeDraft = {
@@ -524,7 +525,7 @@ export async function linkWorker(caller: CommandCaller, employeeId: string, body
     await linkWorkerRow(tools, worker, row.id, null)
     tools.audit({ action: 'people.linkWorker', recordType: 'Employee', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { userId: row.userId }, after: { workerId: worker.id, userId } })
     tools.emit({ type: 'employee.updated', subject: row.id, companyId: row.companyId, siteId: row.siteId, payload: { employeeId: row.id, change: 'WORKER_LINKED', fields: userId !== row.userId ? ['userId'] : [], workerId: worker.id, by: 'OFFICE' } })
-    return { employee: await employeeView(tx, (await readEmployee(tx, row.id))!, todayOf(now)) }
+    return { employee: await employeeView(tx, (await readEmployee(tx, row.id))!, now) }
   })
   return result
 }
@@ -542,7 +543,7 @@ export async function unlinkWorker(caller: CommandCaller, employeeId: string, wo
     await linkWorkerRow(tools, worker, null, row.id)
     tools.audit({ action: 'people.unlinkWorker', recordType: 'Employee', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { workerId }, after: { workerId: null }, reason: body.reason })
     tools.emit({ type: 'employee.updated', subject: row.id, companyId: row.companyId, siteId: row.siteId, payload: { employeeId: row.id, change: 'WORKER_UNLINKED', fields: [], workerId, by: 'OFFICE' } })
-    return { employee: await employeeView(tx, (await readEmployee(tx, row.id))!, todayOf(now)) }
+    return { employee: await employeeView(tx, (await readEmployee(tx, row.id))!, now) }
   })
   return result
 }
@@ -562,12 +563,12 @@ export async function setAccount(caller: CommandCaller, employeeId: string, body
     }
     if (body.userId === row.userId) {
       tools.audit({ action: 'people.setAccount', recordType: 'Employee', recordId: row.id, companyId: row.companyId, siteId: row.siteId, after: { unchanged: true } })
-      return { employee: await employeeView(tx, row, todayOf(now)) }
+      return { employee: await employeeView(tx, row, now) }
     }
     await tx.employee.update({ where: { id: row.id }, data: { userId: body.userId, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: 'people.setAccount', recordType: 'Employee', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { userId: row.userId }, after: { userId: body.userId } })
     tools.emit({ type: 'employee.updated', subject: row.id, companyId: row.companyId, siteId: row.siteId, payload: { employeeId: row.id, change: body.userId === null ? 'ACCOUNT_UNLINKED' : 'ACCOUNT_LINKED', fields: ['userId'], workerId: null, by: 'OFFICE' } })
-    return { employee: await employeeView(tx, (await readEmployee(tx, row.id))!, todayOf(now)) }
+    return { employee: await employeeView(tx, (await readEmployee(tx, row.id))!, now) }
   })
   return result
 }

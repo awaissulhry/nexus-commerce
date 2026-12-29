@@ -1,5 +1,6 @@
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
-import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { lastDayOf, sitesToday } from '../../../core/today'
+import { BUSINESS_TIME_ZONE, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { limitChecks, workOfDays, type LimitCheck, type WorkedDay } from '@nexus/factory-domain/people/limits/checks'
 import { weeklyAverageWindowStart, weeklyRestWindow, type LimitRules, type PlannedWork } from '@nexus/factory-domain/people/shifts/limits'
 import { dateOf, dayOf } from '../employees/access'
@@ -23,7 +24,6 @@ export interface YearOvertime {
 }
 
 export interface LimitFacts {
-  readonly today: BusinessDate
   rules(person: PlannedPerson): LimitRules
   /** The person's latest attendance day read (what a list row opens: it names no person). */
   latestDayOf(employeeId: string): string | null
@@ -39,16 +39,18 @@ const DAY_COLUMNS = { id: true, employeeId: true, date: true, firstInAt: true, l
 export async function limitFacts(client: Client, people: readonly PlannedPerson[], range: { readonly from: BusinessDate; readonly to: BusinessDate }, now: Date): Promise<LimitFacts> {
   const rulesAt = await rulesFor(client)
   const rulesOf = (person: Place) => rulesAt(person)
-  const today = businessDate(now)
+  // Each person's today is the one of their plant: a day in Lahore ends hours before the one in Milan.
+  const clock = await sitesToday(client, now)
+  const [first, last] = [clock.groups[0]?.day ?? clock.of(null), lastDayOf(clock)]
   const ids = people.map((person) => person.id)
   let start = plusDays(range.from, -1)
   const weekly = weeklyRestWindow(range.from, range.to)
   if (weekly.from < start) start = weekly.from
   for (const person of people) {
-    const first = weeklyAverageWindowStart(range.from, rulesOf(person).WEEKLY_AVERAGE)
-    if (first < start) start = first
+    const back = weeklyAverageWindowStart(range.from, rulesOf(person).WEEKLY_AVERAGE)
+    if (back < start) start = back
   }
-  const end = range.to > today ? range.to : today
+  const end = range.to > last ? range.to : last
   const days = ids.length === 0 ? [] : await client.attendanceDay.findMany({ where: { employeeId: { in: ids }, date: { gte: dateOf(start), lte: dateOf(end) } }, select: DAY_COLUMNS, orderBy: [{ date: 'asc' }] })
   const worked = new Map<string, WorkedDay[]>()
   const latest = new Map<string, string>()
@@ -57,8 +59,8 @@ export async function limitFacts(client: Client, people: readonly PlannedPerson[
     latest.set(row.employeeId, row.id)
   }
   // What is planned from today on: only the plan the workers were told.
-  const planEnd = weekly.to > plusDays(today, 1) ? weekly.to : plusDays(today, 1)
-  const planning = ids.length === 0 ? null : await planningFor(client, people, { from: today, to: planEnd }, { publishedOnly: true })
+  const planEnd = weekly.to > plusDays(last, 1) ? weekly.to : plusDays(last, 1)
+  const planning = ids.length === 0 ? null : await planningFor(client, people, { from: first, to: planEnd }, { publishedOnly: true })
   const firstYear = range.from.slice(0, 4)
   const lastYear = end.slice(0, 4)
   const entries = ids.length === 0 ? [] : await client.overtimeEntry.findMany({ where: { employeeId: { in: ids }, date: { gte: dateOf(`${firstYear}-01-01`), lte: dateOf(`${lastYear}-12-31`) }, status: { in: ['APPROVED', 'PENDING'] } }, select: { employeeId: true, date: true, minutes: true, status: true } })
@@ -73,11 +75,11 @@ export async function limitFacts(client: Client, people: readonly PlannedPerson[
   const workOfPerson = (person: PlannedPerson): { work: PlannedWork[]; workedDates: Set<BusinessDate> } => {
     const done = workOfDays(worked.get(person.id) ?? [])
     const workedDates = new Set(done.map((item) => item.date))
+    const today = clock.of(person.siteId)
     const ahead = planning ? workOf(planning, person).filter((item) => item.date > today || (item.date === today && !workedDates.has(today))) : []
     return { work: [...done, ...ahead], workedDates }
   }
   return {
-    today,
     rules: rulesOf,
     latestDayOf: (employeeId) => latest.get(employeeId) ?? null,
     overtimeOf: (employeeId, year) => overtime.get(`${employeeId}|${year}`) ?? { approvedMinutes: 0, pendingMinutes: 0 },

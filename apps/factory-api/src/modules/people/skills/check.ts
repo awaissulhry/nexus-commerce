@@ -2,7 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { PEOPLE_SKILLS_VIEW } from '@nexus/factory-domain/people/skills/permissions'
 import {
   assignmentOutcome,
@@ -20,6 +20,7 @@ import type { SkillLevel } from '@nexus/factory-domain/people/skills/rules'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { siteDay } from '../../../core/zones'
 import { classCoursesOf, courseHoldingsOf } from '../../safety/records/holdings'
 import { assertMay, dayOf, dayOrNull, officeOf } from '../employees/access'
 import { qualificationRuleFor, type QualificationRule } from './rule'
@@ -204,8 +205,9 @@ const needOf = (skill: { id: string; code: string; name: string }, levels: Map<s
 /** The check of one person for one operation on one machine or at one station (either part may be left out). */
 export async function qualificationCheck(db: Reader, input: QualificationInput, options: CheckOptions = {}): Promise<QualificationCheck> {
   const now = options.now ?? serverClock.now()
-  const today = businessDate(now)
   const person = await personOf(db, input, options.names ?? 'FULL')
+  // A training or an authorisation ends with the day at the person's plant.
+  const today = await siteDay(db, person.siteId, now)
   const operation = await operationOf(db, input)
   const machines = await machinesOf(db, input)
   const classIds = [...new Set(machines.map((machine) => machine.classId))]
@@ -363,11 +365,11 @@ export async function floorCheck(caller: CommandCaller, query: { readonly worker
 export async function lineCheck(caller: CommandCaller, query: { readonly employeeId: string; readonly lineId: string }) {
   const context = officeOf(caller)
   const now = serverClock.now()
-  const today = businessDate(now)
   return caller.withClient(async (db) => {
     const employee = isUuid(query.employeeId) ? await db.employee.findUnique({ where: { id: query.employeeId }, select: { id: true, companyId: true, siteId: true, firstName: true, lastName: true } }) : null
     if (!employee) throw new NotFoundError('Employee not found.')
     assertMay(context, PEOPLE_SKILLS_VIEW, employee, 'Employee')
+    const today = await siteDay(db, employee.siteId, now)
     const line = isUuid(query.lineId) ? await db.line.findUnique({ where: { id: query.lineId }, select: { id: true, code: true, name: true, companyId: true, siteId: true } }) : null
     if (!line || line.companyId !== employee.companyId) throw new NotFoundError('Line not found.')
     const operations = await lineOperations(db, line)
