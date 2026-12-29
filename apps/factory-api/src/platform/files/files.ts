@@ -29,7 +29,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { removeContent } from './gone'
 import type { FileView } from './contract'
 import type { PresignedRequest, StoredObject } from './port'
-import { bytesToLookAt, doesNotOpen, fileOpens } from './opens'
+import { bytesToLookAt, doesNotOpen, fileOpens, turns } from './opens'
 import {
   attachmentDisposition,
   audienceSees,
@@ -953,12 +953,25 @@ function mismatchOf(file: OfficeRow, object: StoredObject): QuarantineReason | n
 /** Why a refused upload went: it is not what it says it is. Asked again, the same is said. */
 export const UNREADABLE = 'type_mismatch' satisfies QuarantineReason
 
+/**
+ * A large one is held in memory while it is looked at, so one of them at a time; a photo is judged by its beginning and waits for nobody. Whoever stood in
+ * that row for too long (many at once, a slow store) is taken unasked.
+ */
+const LARGE_LOOK = 1_048_576
+const PATIENCE_MS = 20_000
+const oneLarge = turns()
+
 /** Whether what arrived can be opened (./opens.ts). A store that does not answer now, or gives less than it was asked for, keeps no file from arriving: it is taken unasked. */
 export async function arrivedOpens(runtime: FilesRuntime, caller: CommandCaller, file: OfficeRow): Promise<boolean> {
   const first = bytesToLookAt(file.contentType, file.sizeBytes)
   if (first === null) return true
-  const bytes = await runtime.storage.read(caller, file.storeAccountId, file.storageKey, file.sizeBytes, { first, glance: true }).catch(() => null)
-  return !bytes || bytes.length < first || fileOpens(file.contentType, bytes, file.sizeBytes)
+  const asked = Date.now()
+  const look = async (): Promise<boolean> => {
+    if (Date.now() - asked > PATIENCE_MS) return true
+    const bytes = await runtime.storage.read(caller, file.storeAccountId, file.storageKey, file.sizeBytes, { first, glance: true }).catch(() => null)
+    return !bytes || bytes.length < first || fileOpens(file.contentType, bytes, file.sizeBytes)
+  }
+  return first > LARGE_LOOK ? oneLarge(look) : look()
 }
 
 /**

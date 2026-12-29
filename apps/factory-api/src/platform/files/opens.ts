@@ -61,13 +61,17 @@ export async function fileOpens(contentType: string, bytes: Buffer, sizeBytes: n
   return whole ? inTurn(() => opensToItsEnd(bytes)) : true
 }
 
-/** One after the other: a small file may hold many points, and a few of them opened at once would fill the machine. */
-let last: Promise<unknown> = Promise.resolve()
-function inTurn<Answer>(work: () => Promise<Answer>): Promise<Answer> {
-  const mine = last.then(work, work)
-  last = mine.catch(() => undefined)
-  return mine
+/** A row of work, one after the other; what fails stops nobody behind it. A turn never waits for another turn of its own row. */
+export function turns(): <Answer>(work: () => Promise<Answer>) => Promise<Answer> {
+  let last: Promise<unknown> = Promise.resolve()
+  return (work) => {
+    const mine = last.then(work, work)
+    last = mine.catch(() => undefined)
+    return mine
+  }
 }
+/** A small file may hold many points, and a few of them opened at once would fill the machine. */
+const inTurn = turns()
 
 /** A camera may leave a few letters of its own between the parts of a JPEG: programs pass over them. */
 async function hasSize(bytes: Buffer): Promise<boolean> {

@@ -1,7 +1,7 @@
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { doesNotOpenWords } from '@nexus/factory-domain/files/opens'
-import { bytesToLookAt, doesNotOpen, fileOpens } from './opens'
+import { bytesToLookAt, doesNotOpen, fileOpens, turns } from './opens'
 
 /** What is asked of a file before its upload is confirmed: no only where nobody could use it. */
 
@@ -75,6 +75,20 @@ describe('a file that arrived is what it says', () => {
     const small = await picture().png().toBuffer()
     // A broken one in between stops nobody behind it.
     expect(await Promise.all([small, cut(small), small, small].map((png) => asked('image/png', png)))).toEqual([true, false, true, true])
+  })
+
+  it('a row of work goes one after the other, and one that fails stops nobody behind it', async () => {
+    const inRow = turns()
+    let [now, most] = [0, 0]
+    const work = (answer: number) => async () => {
+      most = Math.max(most, ++now)
+      await new Promise((resolve) => setTimeout(resolve, 2))
+      now--
+      if (answer === 2) throw new Error('made-up')
+      return answer
+    }
+    expect((await Promise.allSettled([1, 2, 3, 4].map((answer) => inRow(work(answer))))).map((done) => (done.status === 'fulfilled' ? done.value : 'failed'))).toEqual([1, 'failed', 3, 4])
+    expect(most).toBe(1)
   })
 
   it('a PDF begins like one, near its start; one with a password is a PDF', async () => {
