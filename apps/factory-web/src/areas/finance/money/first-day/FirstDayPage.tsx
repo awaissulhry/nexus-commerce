@@ -12,7 +12,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { useCoalesced, useLive } from '../../_shared/hooks'
 import { companyToday, readProblem } from '../../_shared/model'
 import { getOldOnes, takeOut, writeOldOnes, type OldList, type OldRow, type Side } from './api'
-import { emptyRow, FIRST_DAY_NAMESPACE, FIRST_DAY_PATH, isEmpty, pasted, readRow, withRoom, type Typed } from './model'
+import { backAgain, emptyRow, FIRST_DAY_NAMESPACE, FIRST_DAY_PATH, isEmpty, pasted, readRow, withRoom, type Typed } from './model'
 import { FirstDayView } from './view/FirstDayView'
 
 /**
@@ -87,6 +87,7 @@ function Container({ side }: { readonly side: Side }) {
       change((current) => current.flatMap((row) => (said.has(row.key) ? (said.get(row.key)!.state === 'NO' ? [{ ...row, said: said.get(row.key)!.why }] : []) : [row])))
       const came = answers.flatMap((answer) => (answer.state === 'IN' && answer.id ? [answer.id] : []))
       const here = answers.filter((answer) => answer.state === 'HERE').length
+      const wrote = ready.filter((_, at) => answers[at]!.state === 'IN')
       if (lines.length === ready.length && answers.every((answer) => answer.state !== 'NO')) setAsked(false)
       if (came.length > 0) {
         doneWithUndo({
@@ -94,12 +95,14 @@ function Container({ side }: { readonly side: Side }) {
           undo: async (key) => {
             const { out, stay } = await takeOut(api, side, came, t('undoReason'), key)
             if (out === 0) throw new Error('refused')
+            // Undone to correct something: nobody types or pastes them a second time.
+            change((current) => backAgain(current, wrote.map((one) => one.row).filter((row) => !stay.includes(row.number.trim()))))
             if (stay.length > 0) {
               toast(t('said.partBack', { numbers: stay.join(', ') }), 'danger')
               return 'said'
             }
           },
-          undone: t('said.undone', { count: came.length }),
+          undone: [t('said.undone', { count: came.length }), ...(wrote.some((one) => one.isNew) ? [t(`said.newStay.${side}`)] : [])].join(' '),
           refusal: () => t('said.noBack'),
           onAnswer: () => void read(),
         })
@@ -139,7 +142,7 @@ function Container({ side }: { readonly side: Side }) {
 
   return (
     <FirstDayView
-      model={{ side, sides, list, rows, asked, today, busy, problem }}
+      model={{ side, sides, list, rows, asked, today, busy, problem, prefix }}
       actions={{
         onSide: (next) => {
           setAsked(false)

@@ -179,6 +179,29 @@ describe('what we owed suppliers on the first day here', () => {
     expect(await find('payables', row!.id)).toMatchObject({ state: 'DONE', openAmount: 0 })
   })
 
+  it('says what it is, and stands still: no line, no order and no sum of it changes; taken out, it is written again', async () => {
+    const [row] = await write('payables', [{ partyId: supplier.id, number: 'S-2025-10', day: back(71), amount: 61_000 }])
+    const read = async () => (await ok('franco', 'GET', `/payables/invoices/${row!.id}`)).invoice as Json
+    const invoice = await read()
+    expect(invoice).toMatchObject({ fromBefore: true, fromFile: false, grossTotal: 61_000 })
+    expect(((await ok('franco', 'GET', '/payables/to-pay')).rows as Json[]).find((entry) => entry.id === row!.id)).toMatchObject({ fromBefore: true, what: null, orders: [] })
+    const line = invoice.lines[0].id as string
+    const version = invoice.version as number
+    const tries: [string, string, Json][] = [
+      ['POST', `/payables/invoices/${row!.id}/lines`, { version, kind: 'SERVICE', description: 'Made up: one more', netAmount: 5_000, vatRatePct: '0' }],
+      ['PATCH', `/payables/invoices/${row!.id}/lines/${line}`, { version, netAmount: 5_000 }],
+      ['PATCH', `/payables/invoices/${row!.id}/lines/${line}`, { version, kind: 'GOODS' }],
+      ['DELETE', `/payables/invoices/${row!.id}/lines/${line}`, { version }],
+      ['PATCH', `/payables/invoices/${row!.id}`, { version, netTotal: 5_000, grossTotal: 5_000 }],
+    ]
+    for (const [method, url, body] of tries) {
+      const answer = await call('franco', method as 'POST', url, body)
+      expect([method, answer.statusCode, (answer.json() as Json).error?.issues?.[0]?.path], answer.body).toEqual([method, 409, 'refusal/FROM_BEFORE'])
+    }
+    expect(await read()).toMatchObject({ version, grossTotal: 61_000, lines: [{ kind: 'SERVICE' }] })
+    expect(await out('payables', [row!.id])).toEqual({ out: 1, stay: [] })
+  })
+
   it('is no purchase of the books here: no register, no accountant’s file, no self-invoice, nothing that holds a month', async () => {
     await admin(`UPDATE "Party" SET country = 'DE' WHERE id = $1`, [supplier.id])
     const waits = async () => (await ok('franco', 'GET', `/accounting/locks/waiting?companyId=${companyId}&month=${back(0).slice(0, 7)}`)).supplierInvoices

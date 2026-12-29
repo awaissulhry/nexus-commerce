@@ -25,7 +25,7 @@ export const ROWS: Typed[] = withRoom([
   typed({ who: 'Demo Racing', number: '2026/152', day: '3/10/2026', due: '3/12/2026', amount: '1.250,50' }),
   typed({ who: 'Demo Nuova Moto', number: '44', day: '12.10.26', amount: '900' }),
 ])
-const MODEL: FirstDayModel = { side: 'CUSTOMER', sides: ['CUSTOMER', 'SUPPLIER'], list: { value: LIST, problem: null }, rows: ROWS, asked: false, today: TODAY, busy: false, problem: null }
+const MODEL: FirstDayModel = { side: 'CUSTOMER', sides: ['CUSTOMER', 'SUPPLIER'], list: { value: LIST, problem: null }, rows: ROWS, asked: false, today: TODAY, prefix: '/w/SCA', busy: false, problem: null }
 
 function FirstDayDesign({ model: { model } }: { readonly model: { readonly model: Partial<FirstDayModel> } }) {
   return inShell(FIRST_DAY_PATH[model.side ?? MODEL.side], createElement(FirstDayView, { model: { ...MODEL, ...model } }))

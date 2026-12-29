@@ -1,7 +1,8 @@
 'use client'
 
 import type { ClipboardEvent, ReactElement, ReactNode } from 'react'
-import { X } from 'lucide-react'
+import Link from 'next/link'
+import { ArrowLeft, X } from 'lucide-react'
 import { Banner, Card, EmptyState, SuggestField, Tabs } from '@nexus/ui/components'
 import { Button, Input, Pill, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -9,7 +10,7 @@ import { useLocale, useScopedT, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { dayInstant, money } from '../../../_shared/model'
 import type { OldList, OldRow, Side } from '../api'
-import { CELLS, FIRST_DAY_NAMESPACE, isEmpty, namesLike, readRow, sumsOf, whyKey, type Cell, type Typed } from '../model'
+import { CELLS, FIRST_DAY_LIST, FIRST_DAY_NAMESPACE, isEmpty, namesLike, readRow, sumsOf, whyKey, type Cell, type Typed } from '../model'
 import '../../../_shared/finance.css'
 import '../first-day.css'
 
@@ -23,6 +24,8 @@ export interface FirstDayModel {
   /** Pressed once: from then on every line says what it still needs. */
   readonly asked: boolean
   readonly today: string
+  /** The company's own part of an address. */
+  readonly prefix: string
   readonly busy: boolean
   readonly problem: string | null
 }
@@ -53,7 +56,13 @@ function Body({ model, actions }: { readonly model: FirstDayModel; readonly acti
   if (!sides.includes(side)) return <div className="fw-fin"><EmptyState title={t('noRight')} /></div>
   return (
     <div className="fw-fin">
-      <p className="fw-fin-hint">{t('intro')}</p>
+      <header className="fw-fd-top">
+        <Link className="fw-fin-link" href={`${model.prefix}${FIRST_DAY_LIST[side]}`}>
+          <ArrowLeft size={14} aria-hidden /> {t(`back.${side}`)}
+        </Link>
+        <h2>{t('title')}</h2>
+        <p className="fw-fin-hint">{t('intro')}</p>
+      </header>
       {sides.length > 1 && <Tabs ariaLabel={t('sides')} active={side} onChange={(id) => actions?.onSide?.(id as Side)} tabs={sides.map((one) => ({ id: one, label: t(`side.${one}`) }))} />}
       {list.problem && <Banner tone="danger" title={f(list.problem)} action={<Button size="sm" onClick={actions?.onRetry}>{f('common.retry')}</Button>} />}
       {!list.value && !list.problem && <p className="fw-fin-hint" role="status"><Spinner size={14} /> {t('reading')}</p>}
@@ -70,7 +79,7 @@ function Lines({ model, list, actions }: { readonly model: FirstDayModel; readon
   const read = new Map(full.map((row) => [row.key, readRow(row, list, model.today)]))
   const news = new Set(full.filter((row) => read.get(row.key)!.isNew).map((row) => row.who.trim().toLocaleLowerCase('it'))).size
   return (
-    <Card>
+    <Card padded>
       <div className="fw-fd-lines">
         <p className="fw-fin-hint">{t('sheet')}</p>
         <div className="fw-fd-head" aria-hidden>
@@ -88,7 +97,7 @@ function Lines({ model, list, actions }: { readonly model: FirstDayModel; readon
               if (actions?.onPaste?.(row.key, event.clipboardData.getData('text/plain'))) event.preventDefault()
             }
             const field = (cell: Exclude<Cell, 'who'>): ReactNode => (
-              <label key={cell} className={cell === 'amount' ? 'fw-fd-cell is-sum' : 'fw-fd-cell'}>
+              <label key={cell} className={['fw-fd-cell', cell === 'amount' ? 'is-sum' : '', why !== null && cellOf === cell ? 'is-wrong' : ''].filter(Boolean).join(' ')}>
                 <span className="fw-fd-name">{t(`cell.${cell}`)}</span>
                 <Input
                   size="sm"
@@ -104,8 +113,8 @@ function Lines({ model, list, actions }: { readonly model: FirstDayModel; readon
               </label>
             )
             return (
-              <li key={row.key} className="fw-fd-row" onPaste={paste}>
-                <div className="fw-fd-cell">
+              <li key={row.key} className={isEmpty(row) ? 'fw-fd-row is-free' : 'fw-fd-row'} onPaste={paste}>
+                <div className={why !== null && cellOf === 'who' ? 'fw-fd-cell is-wrong' : 'fw-fd-cell'}>
                   <span className="fw-fd-name">{t(`who.${side}`)}</span>
                   <SuggestField
                     value={row.who}
@@ -154,7 +163,7 @@ function Here({ list, side, actions, busy }: { readonly list: OldList; readonly 
   const sums = sumsOf(list.items)
   const day = (value: string): string => formatDate(dayInstant(value), { locale })
   return (
-    <Card>
+    <Card padded>
       <section className="fw-fd-here" aria-label={t('here')}>
         <h2>
           {t('here')} · {list.items.length}
@@ -171,7 +180,8 @@ function Here({ list, side, actions, busy }: { readonly list: OldList; readonly 
               <span className="fw-fd-sum">
                 {typeof row.openAmount === 'number' && (
                   <>
-                    <b>{money(row.openAmount, row.currency, locale)}</b>
+                    {/* All of it is paid: then its own sum, not "0,00". */}
+                    <b>{money(row.state === 'DONE' && typeof row.amount === 'number' ? row.amount : row.openAmount, row.currency, locale)}</b>
                     {typeof row.amount === 'number' && row.openAmount !== row.amount && row.openAmount > 0 && <small>{t('ofAll', { sum: money(row.amount, row.currency, locale) })}</small>}
                   </>
                 )}

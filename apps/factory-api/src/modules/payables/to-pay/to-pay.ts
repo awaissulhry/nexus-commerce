@@ -115,7 +115,9 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
       supplier: { id: row.partyId, name: suppliers.get(row.partyId) ?? '?' },
       number: row.number,
       issueDate: dayOf(row.issueDate)!,
-      what: what.get(row.id)?.what ?? null,
+      // An old one has no line of its own: only its number and what was open of it.
+      what: row.fromBefore ? null : (what.get(row.id)?.what ?? null),
+      fromBefore: row.fromBefore,
       orders: what.get(row.id)?.orders ?? [],
       amount: asMoney('cost', payableOf(row)),
       currency: row.currency,

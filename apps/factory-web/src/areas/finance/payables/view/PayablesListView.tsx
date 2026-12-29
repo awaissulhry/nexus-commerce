@@ -155,7 +155,7 @@ function ListPage({ model, actions, selfInvoices, proposal, inbox }: { model: Pa
           <span className="fw-fpy-cell-sub fw-fpy-num">{t('row.net', { amount: money(data.netTotal ?? null, data.currency, locale) })}</span>
         </span>
       ) : null
-    const SourceCell = ({ data }: ICellRendererParams<InvoiceRow>) => (data ? <Tag tone={data.source === 'SDI' ? 'info' : 'neutral'}>{t(`source.${data.fromFile ? 'FILE' : data.source}`)}</Tag> : null)
+    const SourceCell = ({ data }: ICellRendererParams<InvoiceRow>) => (data ? <Tag tone={data.source === 'SDI' ? 'info' : 'neutral'}>{t(`source.${data.fromBefore ? 'BEFORE' : data.fromFile ? 'FILE' : data.source}`)}</Tag> : null)
     const MatchCell = ({ data }: ICellRendererParams<InvoiceRow>) =>
       data ? (
         <span className="fw-fpy-cell">

@@ -1,4 +1,26 @@
 /* Finance › What was open on the first day: the lines typed or pasted, and what is here. DS tokens only. */
+.fw-fd-top {
+  display: grid;
+  gap: var(--nds-space-4);
+}
+
+.fw-fd-top h2 {
+  margin: 0;
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-lg);
+}
+
+.fw-fd-top p {
+  margin: 0;
+}
+
+.fw-fd-top a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  justify-self: start;
+}
+
 .fw-fd-lines {
   display: grid;
   gap: var(--nds-space-12);
@@ -41,6 +63,10 @@
 .fw-fd-cell > span {
   width: 100%;
   min-width: 0;
+}
+
+.fw-fd-cell.is-wrong .nds-field {
+  border-color: var(--nds-danger);
 }
 
 .fw-fd-cell.is-sum input {
@@ -131,9 +157,24 @@
     grid-column: 1 / -1;
   }
 
+  /* The word and the × stand on one line under the cells. */
+  .fw-fd-row {
+    grid-auto-flow: row dense;
+  }
+
+  .fw-fd-word {
+    grid-column: 1;
+  }
+
   .fw-fd-out {
+    grid-column: 2;
     justify-self: end;
-    align-self: end;
+  }
+
+  /* One free line is enough here: the next one comes when it is filled. */
+  .fw-fd-row.is-free + .fw-fd-row.is-free,
+  .fw-fd-row.is-free > .fw-fd-out {
+    display: none;
   }
 
   .fw-fd-one {

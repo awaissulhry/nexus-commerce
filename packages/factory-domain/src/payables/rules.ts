@@ -46,8 +46,11 @@ export const OPEN_STATUSES: readonly InvoiceStatus[] = Object.freeze(['RECEIVED'
 export const APPROVABLE_MATCHES: readonly MatchStatus[] = Object.freeze(['MATCHED', 'DIFFERENCES', 'NO_PO'])
 
 export const isTyped = (source: InvoiceSource): boolean => source !== 'SDI'
-/** Its figures are those of the supplier's own XML (SDI delivered it, or a person brought the file): nobody typed them, and nobody changes them here. */
-export const saysItself = (invoice: { readonly source: InvoiceSource; readonly xmlFileId?: string | null }): boolean => !isTyped(invoice.source) || (invoice.xmlFileId ?? null) !== null
+/**
+ * Its figures are those of the supplier's own XML (SDI delivered it, or a person brought the file), or what was still open of an invoice of the old program: nobody
+ * changes them here.
+ */
+export const saysItself = (invoice: { readonly source: InvoiceSource; readonly xmlFileId?: string | null; readonly fromBefore?: boolean }): boolean => !isTyped(invoice.source) || (invoice.xmlFileId ?? null) !== null || invoice.fromBefore === true
 
 export interface InvoiceFacts {
   /** It came from a file, and the tax office's own copy says something else (./from-file/same). */
@@ -63,6 +66,8 @@ export interface InvoiceFacts {
   /** The office people who accepted one of its differences (preparersOf; left out: nobody). */
   readonly acceptedByIds?: readonly string[]
   readonly xmlFileId: string | null
+  /** Of the old program: only what was still open of it stands here, with no goods and no order. */
+  readonly fromBefore?: boolean
   /** Differences outside the tolerance nobody accepted yet. */
   readonly unaccepted: number
   /** A typed invoice: its lines' net adds up to (minor units); null for one that says itself (SDI checked the file). */
@@ -143,14 +148,17 @@ export function preparersOf(facts: PreparationFacts): { mappedByIds: string[]; a
   return { mappedByIds: [...mapped].sort(), acceptedByIds: [...accepted].sort() }
 }
 
+/** An invoice of the old program stands as it was written: another sum is another one. */
+export const FROM_BEFORE_HELD = 'It is from the old program: only what was still open of it is here. Another sum? Take it out, and write it again.'
+
 /** What may be done to the invoice now, in words for the held actions (the record's band). */
-export function actionProblems(invoice: Pick<InvoiceFacts, 'number' | 'status' | 'source'> & Partial<Pick<InvoiceFacts, 'kind' | 'xmlFileId'>>): Record<'edit' | 'map' | 'dispute' | 'reopen' | 'withdraw' | 'pay' | 'void', string | null> {
+export function actionProblems(invoice: Pick<InvoiceFacts, 'number' | 'status' | 'source'> & Partial<Pick<InvoiceFacts, 'kind' | 'xmlFileId' | 'fromBefore'>>): Record<'edit' | 'map' | 'dispute' | 'reopen' | 'withdraw' | 'pay' | 'void', string | null> {
   const open = OPEN_STATUSES.includes(invoice.status)
   const typed = isTyped(invoice.source)
   const state = invoice.status.toLowerCase()
   return {
-    edit: !typed ? 'It came through SDI: what it says never changes (the supplier’s credit note corrects it).' : saysItself(invoice) ? 'It came from the supplier’s own file: what it says never changes. The wrong file? Cancel it and take the right one.' : open ? null : `It is ${state}: a typed invoice is corrected while received or disputed.`,
-    map: open ? null : `It is ${state}: its lines are mapped while it is received or disputed.`,
+    edit: !typed ? 'It came through SDI: what it says never changes (the supplier’s credit note corrects it).' : invoice.fromBefore ? FROM_BEFORE_HELD : saysItself(invoice) ? 'It came from the supplier’s own file: what it says never changes. The wrong file? Cancel it and take the right one.' : open ? null : `It is ${state}: a typed invoice is corrected while received or disputed.`,
+    map: invoice.fromBefore ? FROM_BEFORE_HELD : open ? null : `It is ${state}: its lines are mapped while it is received or disputed.`,
     dispute: invoice.status === 'RECEIVED' ? null : `It is ${state}: only a received invoice is disputed.`,
     reopen: invoice.status === 'DISPUTED' ? null : 'Only a disputed invoice is reopened.',
     withdraw: invoice.status === 'APPROVED' ? null : 'Only an approved invoice not paid yet has its approval withdrawn.',

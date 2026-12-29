@@ -1,5 +1,9 @@
 {
   "intro": "Le fatture del vecchio programma che aspettano ancora i soldi. Scrivi solo quanto manca da pagare. L’IVA e la merce restano nei vecchi libri: qui non contano più.",
+  "back": {
+    "CUSTOMER": "Torna ad Arrivati",
+    "SUPPLIER": "Torna a Dobbiamo pagare"
+  },
   "reading": "Leggo cosa c’è già…",
   "sides": "Da che parte stanno i soldi",
   "side": {
@@ -38,7 +42,7 @@
   },
   "after": {
     "CUSTOMER": "Poi la banca le trova da sola quando arrivano i soldi.",
-    "SUPPLIER": "Poi stanno in “Dobbiamo pagare”. Come per ogni fattura, dice di sì un’altra persona."
+    "SUPPLIER": "Poi le fatture stanno in “Dobbiamo pagare”. Come per ogni fattura, dice di sì un’altra persona."
   },
   "write_one": "Metti {count} fattura",
   "write_other": "Metti {count} fatture",
@@ -69,6 +73,10 @@
     "here_other": "{count} c’erano già.",
     "undone_one": "Annullato: la fattura non c’è più.",
     "undone_other": "Annullato: le fatture non ci sono più.",
+    "newStay": {
+      "CUSTOMER": "I nomi nuovi restano tra i clienti.",
+      "SUPPLIER": "I nomi nuovi restano tra i fornitori."
+    },
     "partBack": "Restano qui, perché nel frattempo qualcuno le ha pagate o approvate: {numbers}.",
     "noBack": "Non si può più annullare: qualcuno le ha già pagate o approvate.",
     "out": "La fattura {number} non è più qui.",
@@ -80,6 +88,7 @@
     "who": "Scrivi il nome.",
     "number": "Scrivi il numero della fattura.",
     "day": "Scrivi la data, per esempio 3/12/2026.",
+    "dayNone": "Questo giorno non esiste. Scrivilo così: 3/12/2026.",
     "dayLater": "Questa data deve ancora venire. Qui vanno le fatture di prima.",
     "due": "La scadenza non è un giorno, o viene prima della data.",
     "amount": "Scrivi quanto è ancora aperto, per esempio 1250,50.",

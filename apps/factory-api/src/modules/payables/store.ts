@@ -81,6 +81,7 @@ export const INVOICE_COLUMNS = {
   dueDate: true,
   creditOfId: true,
   xmlFileId: true,
+  fromBefore: true,
   pdfFileId: true,
   // B-W2b-21: the file of several invoices it came in (a lotto) and its body; the claim a credit note settles.
   sdiFileId: true,

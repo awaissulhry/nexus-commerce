@@ -325,6 +325,8 @@
     "why": "Perché no",
     "whyNeed": "Scrivi perché, in poche parole.",
     "yes": "Di’ di sì",
+    "fromBefore": "Fattura del vecchio programma",
+    "fromBeforeSum": "solo quanto era ancora aperto",
     "youSaidNo": "Hai detto di no"
   },
   "more": {
@@ -424,6 +426,7 @@
     "menu": "Altro sulla fattura {number}",
     "mine": "L’hai aggiunta tu",
     "noDay": "nessun giorno",
+    "fromBefore": "del vecchio programma",
     "noOrder": "nessun ordine",
     "number": "N. {number}",
     "open": "Apri la fattura"

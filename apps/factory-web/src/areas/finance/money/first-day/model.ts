@@ -33,6 +33,9 @@ export function withRoom(rows: readonly Typed[]): Typed[] {
 /** Each side has its own address, under the list it belongs to. */
 export const FIRST_DAY_PATH: Readonly<Record<Side, string>> = { CUSTOMER: '/finance/payments/first-day', SUPPLIER: '/finance/payables/first-day' }
 
+/** The list it belongs to: the way back. */
+export const FIRST_DAY_LIST: Readonly<Record<Side, string>> = { CUSTOMER: '/finance/payments', SUPPLIER: '/finance/payables' }
+
 const plain = (text: string): string => text.trim().replace(/\s+/g, ' ').toLocaleLowerCase('it')
 export const knownAs = (known: readonly Known[], who: string): Known | null => (plain(who) === '' ? null : (known.find((one) => plain(one.name) === plain(who) || (one.called !== null && plain(one.called) === plain(who))) ?? null))
 /** The names that fit what is typed: those that begin with it first. */
@@ -46,26 +49,33 @@ export function namesLike(known: readonly Known[], who: string, most = 6): Known
 
 export interface Read {
   /** The first thing that stands in its way, by its cell. */
-  readonly problem: { readonly cell: Cell; readonly code: FromBeforeProblem } | null
+  readonly problem: { readonly cell: Cell; readonly code: FromBeforeProblem | 'dayNone' } | null
   readonly known: Known | null
   /** Nobody of this name yet: it is added with the same press. */
   readonly isNew: boolean
   readonly ask: OldAsk | null
 }
 const CELL_OF: Readonly<Record<FromBeforeProblem, Cell>> = { who: 'who', number: 'number', day: 'day', dayLater: 'day', due: 'due', amount: 'amount' }
+/** "2.440": in money three digits after a dot are thousands (a sheet without its cents writes it so); never 2,44. */
+const wholeThousands = (text: string): string => (/^\D*\d{1,3}(\.\d{3})+\D*$/.test(text) ? text.replace(/\./g, '') : text)
+
 export function readRow(row: Typed, list: Pick<OldList, 'known'>, today: string): Read {
   const known = knownAs(list.known, row.who)
   const day = dayTyped(row.day)
   const due = row.due.trim() === '' ? undefined : dayTyped(row.due)
-  const amount = parseAmount(row.amount.replace(/\bEUR\b/i, ''))
+  const amount = parseAmount(wholeThousands(row.amount.replace(/\bEUR\b/i, '').trim()))
   const code = fromBeforeProblems({ who: row.who, number: row.number, day, due, amount }, today)[0] ?? null
   return {
-    problem: code === null ? null : { cell: CELL_OF[code], code },
+    // A day is written, and there is no such day: that is another word than "write the day".
+    problem: code === null ? null : { cell: CELL_OF[code], code: code === 'day' && row.day.trim() !== '' ? 'dayNone' : code },
     known,
     isNew: row.who.trim() !== '' && known === null,
     ask: code !== null ? null : { ...(known ? { partyId: known.id } : { name: row.who.trim().slice(0, FROM_BEFORE_LIMITS.name) }), number: row.number.trim(), day: day!, ...(due ? { due } : {}), amount: amount! },
   }
 }
+
+/** Lines that come back to be corrected (they were written, and undone), before what is typed now. */
+export const backAgain = (rows: readonly Typed[], back: readonly Typed[]): Typed[] => [...back.map((row) => ({ ...row, said: null })), ...rows.filter((row) => !isEmpty(row) && !back.some((one) => one.key === row.key))]
 
 /** Cells of a sheet, put in where the person is: the empty lines first, more lines under them. A single cell is the browser's own to put in. */
 export function pasted(rows: readonly Typed[], at: string, text: string): Typed[] | null {
@@ -78,7 +88,7 @@ export function pasted(rows: readonly Typed[], at: string, text: string): Typed[
 }
 
 /** The refusals the page has its own words for (`why.<code>`). */
-export const WHY = ['who', 'number', 'day', 'dayLater', 'due', 'amount', 'NOT_FOUND', 'OTHER_ROLE', 'NEW_NOT_YOU', 'NAME'] as const
+export const WHY = ['who', 'number', 'day', 'dayNone', 'dayLater', 'due', 'amount', 'NOT_FOUND', 'OTHER_ROLE', 'NEW_NOT_YOU', 'NAME'] as const
 export const whyKey = (code: string | null): string => `why.${code !== null && (WHY as readonly string[]).includes(code) ? code : 'OTHER'}`
 
 export function sumsOf(items: readonly { readonly currency: string; readonly openAmount?: number | null | undefined }[]): { currency: string; amount: number }[] {

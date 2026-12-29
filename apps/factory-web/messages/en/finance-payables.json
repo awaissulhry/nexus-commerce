@@ -41,6 +41,7 @@
     "noneApprovable": "None of the chosen invoices waits for approval.",
     "lastLine": "An invoice keeps at least one line.",
     "edit": "Only a typed invoice that is received or disputed is corrected.",
+    "editBefore": "It is from the old program: only what was still open is here. Another sum? Take it out, and write it again.",
     "editFile": "It comes from the supplier's file: what it says does not change. The wrong file? Cancel it and bring the right one.",
     "editSdi": "It came through SDI: what it says never changes (the supplier's credit note corrects it).",
     "map": "Its lines are mapped while it is received or disputed.",
@@ -122,6 +123,7 @@
   "source": {
     "SDI": "SDI",
     "EMAIL": "E-mail",
+    "BEFORE": "Old program",
     "MANUAL": "Typed",
     "FILE": "From a file"
   },
@@ -317,6 +319,7 @@
     "title": "Lines",
     "count_one": "{count} line",
     "count_other": "{count} lines",
+    "beforeHint": "It is from the old program: only what was still open is here. VAT and goods stay in the old books.",
     "typedHint": "Typed from the supplier's PDF: change, add or remove lines while it is received.",
     "fileHint": "Read from the supplier's file: what it says never changes; choose the order each line bills (saved at once).",
     "sdiHint": "Read from the XML SDI delivered: what it says never changes; choose the order each line bills (saved at once).",
@@ -617,6 +620,7 @@
     "LINES_DO_NOT_ADD_UP": "The lines' net does not add up to the invoice's taxable amount: correct the lines or the totals first.",
     "NOT_APPROVED": "Only an approved invoice not paid yet is paid or has its approval withdrawn.",
     "NOT_OPEN": "Its lines change only while it is received or disputed.",
+    "FROM_BEFORE": "It is from the old program: only what was still open is here. Another sum? Take it out, and write it again.",
     "FROM_FILE": "It comes from the supplier's file: what it says never changes (only how its lines are mapped).",
     "FROM_SDI": "It came through SDI: what it says never changes (only how its lines are mapped).",
     "COMES_THROUGH_SDI": "An Italian supplier's invoice arrives through SDI (the XML is the legal invoice): pick it up from SDI instead of typing it.",

@@ -37,6 +37,8 @@ const summaryShape = {
   source: z.enum(INVOICE_SOURCES),
   /** A person brought the supplier's own XML. */
   fromFile: z.boolean().optional(),
+  /** Of the old program: only what was still open of it is here. */
+  fromBefore: z.boolean().optional(),
   kind: z.enum(INVOICE_KINDS),
   docType: z.string().nullable(),
   number: z.string(),

@@ -29,6 +29,7 @@ export async function approvalFactsOf(db: Reader, invoice: InvoiceRow) {
     mappedByIds,
     acceptedByIds,
     xmlFileId: invoice.xmlFileId,
+    fromBefore: invoice.fromBefore,
     unaccepted: matches.filter((row) => !row.withinTolerance && row.acceptedAt === null).length,
     linesNet: !saysItself(invoice) ? lines.reduce((total, line) => total + line.netAmount, 0) : null,
     netTotal: invoice.netTotal,

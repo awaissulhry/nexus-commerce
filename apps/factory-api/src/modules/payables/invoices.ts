@@ -9,7 +9,7 @@ import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import type { MatchStatus } from '@nexus/factory-domain/payables/match'
 import { PAYABLES_MANAGE, PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
-import { actionProblems, isTyped, OPEN_STATUSES, PAYABLES_LIMITS, saysItself, TILES, typedSupplierProblem, vatSummaryOf, type InvoiceKind, type InvoiceSource, type InvoiceStatus, type Tile } from '@nexus/factory-domain/payables/rules'
+import { actionProblems, FROM_BEFORE_HELD, isTyped, OPEN_STATUSES, PAYABLES_LIMITS, saysItself, TILES, typedSupplierProblem, vatSummaryOf, type InvoiceKind, type InvoiceSource, type InvoiceStatus, type Tile } from '@nexus/factory-domain/payables/rules'
 import { PAYABLE_FILTERS, payableTileTerm } from '@nexus/factory-domain/views/filters/lists/finance'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf } from '../../core/context'
@@ -466,8 +466,8 @@ export async function patchInvoice(caller: CommandCaller, invoiceId: string, inp
   const { invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_MANAGE)
   const typedChange = TYPED_FIELDS.filter((field) => input[field] !== undefined)
   if (typedChange.length > 0) {
-    const held = actionProblems({ number: seen.number, status: seen.status as InvoiceStatus, source: seen.source as InvoiceSource, xmlFileId: seen.xmlFileId }).edit
-    if (held) throw new RefusedError([{ code: seen.source === 'SDI' ? 'FROM_SDI' : 'NOT_OPEN', message: held }])
+    const held = actionProblems({ number: seen.number, status: seen.status as InvoiceStatus, source: seen.source as InvoiceSource, xmlFileId: seen.xmlFileId, fromBefore: seen.fromBefore }).edit
+    if (held) throw new RefusedError([{ code: seen.fromBefore ? 'FROM_BEFORE' : seen.source === 'SDI' ? 'FROM_SDI' : 'NOT_OPEN', message: held }])
   }
   const pdf = input.fileId ? await preparePdf(caller, input.fileId, { companyId: seen.companyId, invoiceId }) : null
   const { result } = await command(
@@ -477,7 +477,7 @@ export async function patchInvoice(caller: CommandCaller, invoiceId: string, inp
       const { tx } = tools
       const before = await invoiceInCommand(tx, invoiceId)
       if (typedChange.length > 0) {
-        const held = actionProblems({ number: before.number, status: before.status as InvoiceStatus, source: before.source as InvoiceSource, xmlFileId: before.xmlFileId }).edit
+        const held = actionProblems({ number: before.number, status: before.status as InvoiceStatus, source: before.source as InvoiceSource, xmlFileId: before.xmlFileId, fromBefore: before.fromBefore }).edit
         if (held) throw new RefusedError([{ code: 'NOT_OPEN', message: held }])
       }
       const issueDate = input.issueDate ?? dayOf(before.issueDate)!
@@ -574,6 +574,7 @@ async function lineCommand(
   work: (tools: CommandTools, invoice: InvoiceRow) => Promise<{ fields: string[]; journal: boolean }>,
 ): Promise<{ invoice: DetailView }> {
   const { invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_MANAGE)
+  if (seen.fromBefore) throw new RefusedError([{ code: 'FROM_BEFORE', message: FROM_BEFORE_HELD }])
   const held = actionProblems({ number: seen.number, status: seen.status as InvoiceStatus, source: seen.source as InvoiceSource }).map
   if (held) throw new RefusedError([{ code: 'NOT_OPEN', message: held }])
   const { result } = await command(caller, { name, idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
@@ -675,6 +676,7 @@ export function markWithoutOrder(caller: CommandCaller, invoiceId: string, input
 /** payables.manage: the match done again now (the goods may have arrived, an order line changed). */
 export async function matchAgain(caller: CommandCaller, invoiceId: string, input: { readonly version: number }, idempotencyKey?: string): Promise<{ invoice: DetailView }> {
   const { invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_MANAGE)
+  if (seen.fromBefore) throw new RefusedError([{ code: 'FROM_BEFORE', message: FROM_BEFORE_HELD }])
   const held = actionProblems({ number: seen.number, status: seen.status as InvoiceStatus, source: seen.source as InvoiceSource }).map
   if (held) throw new RefusedError([{ code: 'NOT_OPEN', message: held }])
   const { result } = await command(caller, { name: 'payables.match', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {

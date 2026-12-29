@@ -321,7 +321,7 @@ function Row({ row, model, actions }: { readonly row: ToPayRow; readonly model: 
               </Link>
             </span>
           ))}
-          {row.orders.length === 0 && ` · ${t('row.noOrder')}`}
+          {row.orders.length === 0 && ` · ${t(row.fromBefore ? 'row.fromBefore' : 'row.noOrder')}`}
           {row.inList && (
             <>
               {' · '}
