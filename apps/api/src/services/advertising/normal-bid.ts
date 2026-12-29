@@ -80,3 +80,11 @@ export interface StopMark { bidsSuppressedAt?: Date | null; bidsGiveBackAt?: Dat
 export const isStopped = (m: StopMark): boolean => m.bidsSuppressedAt != null
 /** The last stop was lifted, and not every bid is back at Amazon yet (low-bid-memory.ts). */
 export const isLifting = (m: StopMark): boolean => m.bidsSuppressedAt == null && m.bidsGiveBackAt != null
+
+/** The bid that the bid brain had lowered and gives back (a queue row's `backTo`, written by bid-brain/live-writer.ts): the bid from before. Null: the row does not say. */
+export const backToOf = (payload: unknown): number | null => {
+  const to = (payload as { backTo?: unknown } | null | undefined)?.backTo
+  return typeof to === 'number' && to > 0 ? to : null
+}
+/** The bid brain ends what it began: this write only gives a bid back that it had lowered itself, and to no more than the bid from before. */
+export const endsBrainFloor = (payload: unknown, cents: number | null | undefined): boolean => { const to = backToOf(payload); return to != null && cents != null && cents <= to }

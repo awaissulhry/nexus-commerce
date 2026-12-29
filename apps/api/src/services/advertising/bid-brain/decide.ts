@@ -641,6 +641,22 @@ export function ownBidOf(f: Pick<TargetFacts, 'currentCents' | 'planHeld'>): num
   return h && (f.currentCents === h.cents || f.currentCents === h.fromCents) && h.beforeCents > 0 ? h.beforeCents : f.currentCents
 }
 
+/** The bid sits at a floor that the brain had set (or at the bid where a give-back that did not land left it). */
+export const atFloor = (f: Pick<TargetFacts, 'currentCents' | 'restore'>): boolean =>
+  !!f.restore && ((LOWERING_LAYERS as readonly string[]).includes(f.restore.layer) || f.restore.layer === 'restore') && f.currentCents <= f.restore.heldCents
+
+/**
+ * The brain's own bid from before what holds the bid low now: a floor (the bid before it, not the lower one of an hour that the floor found; under auto-undo's
+ * pin the bid the floor found, as the give-back takes it), or this hour's plan. Null: the brain holds nothing low here, or does not know the bid before. Pure.
+ */
+export function ownBefore(f: Pick<TargetFacts, 'currentCents' | 'planHeld' | 'restore' | 'savedCents' | 'overrides'>): number | null {
+  const found = [f.restore?.foundCents, f.savedCents].find((c): c is number => c != null && c > 0) ?? null
+  const own = !atFloor(f) ? ownBidOf(f) : f.overrides?.pin?.soft ? found ?? f.restore!.beforeCents : f.restore!.beforeCents ?? found
+  return own != null && own > f.currentCents ? own : null
+}
+
+/** The same keyword without its goal, as the look between two slots sees it: decided from it, a floor gives back the bid before, and nothing that the goal would like. */
+export const withoutGoal = (f: TargetFacts): TargetFacts => ({ ...f, chain: [], share: null, ...(f.restore ? { restore: { ...f.restore, giveBack: null } } : {}) })
 
 /**
  * Owner decision A (10-10) — the hourly plan's CPC ceiling binds PER HOUR. The decision is taken from the brain's own bid

@@ -39,7 +39,7 @@ import { bidCostType, marketLimitsOf, marketLimitsRefusal } from '@nexus/shared/
 import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
 import { BRAIN_STATE_ACTOR, checkAdsWriteGate, entityBoundsDenial, logGateDeny, ownLimitsSentence, sentPastSentence, type EntityBoundsCampaign, type OwnLimit, type OwnLimitKind } from './ads-write-gate.js'
 import { brainLiveCeiling, brainOwnedCampaignIds } from './bid-brain/live.js'
-import { isHeldLow, normalBidCents, type StopMark } from './normal-bid.js'
+import { endsBrainFloor, isHeldLow, normalBidCents, type StopMark } from './normal-bid.js'
 import { queuedWriteLever } from './ads-authority-pins.js'
 import { JOB_AFTER_HOLD_MS, PERSON_STOP_WINDOW_MS, type StopWindow } from './stop-window.js'
 import { inPress, personsWindow, type Press, type Yes } from './person-window.js'
@@ -596,6 +596,8 @@ async function gateRefusedNow(args: {
   letsGo?: boolean
   /** ONE BRAIN AB-5 — the written AD_TARGET is a negative: its status is its retire (the negatives lever), as at dispatch. */
   negative?: boolean
+  /** The bid brain ends a floor of its own (low-bid-memory.ts endsBrainFloor), as at dispatch. */
+  endsFloor?: boolean
 }): Promise<MutationOutcome | null> {
   if (!args.askGate) return null
   const cents = (v: string | null | undefined, euros = false): number | null => {
@@ -622,6 +624,7 @@ async function gateRefusedNow(args: {
     // 1e — what the worker hands the gate too (isPersonEdit off the queue row), so the two answers agree.
     manual: isPersonEdit(args.manual, args.actor),
     confirmOwnLimits: args.confirmOwnLimits === true,
+    ...(args.endsFloor ? { endsFloor: true } : {}),
     ...(args.write ? { write: args.write } : {}),
     // ONE BRAIN AB-5 — the lever no field names (a negative's retire, a portfolio's own write), built as the worker builds it.
     ...queuedWriteLever({ entityType: args.entity, entityId: args.entityId, fields: args.changes.map((c) => c.field), negative: args.negative }),
@@ -760,6 +763,8 @@ interface EnqueueArgs {
    * forgets the remembered bid only when a give-back landed, and keeps asking Amazon while it is busy.
    */
   lowBid?: LowBidWrite | null
+  /** The bid brain ends what it had lowered itself: the bid from before (normal-bid.ts endsBrainFloor). */
+  backTo?: number | null
   /** The person's 20 seconds to stop it (stop-window.ts); who may ask: `leaves`. */
   stopWindow?: StopWindow | null
   /** An Undo: it waits as before, whoever asks. */
@@ -935,6 +940,7 @@ async function createQueueRow(tx: Tx, args: EnqueueArgs, holdUntil: Date, press:
         // A forced write that is nothing to a stop says so (null): a row without the key is from an older release
         // (low-bid-memory.ts keepLostGiveBack).
         ...(args.lowBid || args.force ? { lowBid: args.lowBid ?? null } : {}),
+        ...(args.backTo != null ? { backTo: args.backTo } : {}),
         ...(args.remembered ? { remembered: args.remembered } : {}),
         ...(args.releasedHold ? { releasedHold: args.releasedHold } : {}),
         ...(args.act ? { act: args.act } : {}),
@@ -2403,6 +2409,8 @@ export async function updateAdTargetWithSync(args: {
   asNormalBid?: boolean
   /** What this write is to a stop's low bids (EnqueueArgs.lowBid). Set by ads-bid-suppression.service.ts and its engines, and by a "Take back" after an hour (rollback.service.ts). */
   lowBid?: LowBidWrite | null
+  /** The bid brain ends what it had lowered itself: the bid from before (normal-bid.ts endsBrainFloor). */
+  backTo?: number | null
   /** The bid memory saved in the SAME write as the bid, so no crash or concurrent settle can leave one without the other. */
   remember?: BidMemoryToSave | null
   /** Editing correctness (group 3) — the values this write is judged against (see updateCampaignWithSync `expected`). */
@@ -2620,7 +2628,7 @@ export async function updateAdTargetWithSync(args: {
     campaignId: existing.adGroup?.campaign?.id, marketplace: existing.adGroup?.campaign?.marketplace, changes, force: forcedLowering,
     manual: args.manual, confirmOwnLimits, past, adGroupId: existing.adGroup?.id ?? null, write: sbSdWrite, letsGo: args.letsGo,
     // AB-5 — a negative's status is its retire (the negatives lever), as the worker tells the gate at dispatch.
-    negative: existing.isNegative === true,
+    negative: existing.isNegative === true, endsFloor: args.actor === BID_BRAIN_ACTOR && endsBrainFloor(args, args.patch.bidCents),
   })
   if (atDispatch) return atDispatch
 
@@ -2669,7 +2677,7 @@ export async function updateAdTargetWithSync(args: {
     remembered: memoryMoves(args, existing, data, setsNormalBid(args, person) ? args.patch.bidCents : null),
     // D4 — a stop rides the queue row's lowering-only mark, so the worker's gate judges it as one (isSuppressionWrite).
     force: forcedLowering,
-    lowBid: args.lowBid,
+    lowBid: args.lowBid, backTo: args.backTo,
     releasedHold: releasing ? hold : null,
     manual: person,
     confirmOwnLimits,

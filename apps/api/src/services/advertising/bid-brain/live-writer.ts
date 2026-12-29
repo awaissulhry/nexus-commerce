@@ -43,7 +43,7 @@ import type { LeverLocks } from '../brain/owner-brakes.js'
 import type { Decision } from './decide.js'
 import { BRAIN_ACTOR } from './live.js'
 import { laneOf, placementOf } from './plan-hour.js'
-import { laneWords, placementsFor, type Lane } from './recipe.js'
+import { ENGINE_FLOOR_CENTS, laneWords, placementsFor, type Lane } from './recipe.js'
 import { forgetLanes, forgetStrategy, lanesRefused, lanesRestOf, lanesWait, rememberLanes, rememberStrategy, strategyWaitsForPerson } from './stop-memory.js'
 import type { StrategyStep } from './stop-recipe.js'
 
@@ -51,6 +51,20 @@ export interface BrainWrite {
   campaignId: string
   market: string
   decision: Decision
+  /** The brain's own bid from before what it holds low here (decide.ts ownBefore); null: it holds nothing low. */
+  before?: number | null
+  /** The brain's stop switch holds its bids here, in words: it may only end a floor of its own (endOfFloor). */
+  stopped?: string
+}
+
+/**
+ * What a stopped brain may still write of a decision: a bid that it had lowered itself goes back towards the bid from `before` (decide.ts ownBefore), when the
+ * reason for the low bid is over. Whatever layer says so: sold out is over but the stock is still small, or a low hour begins, and the bid goes up as far as
+ * that one allows. No more than that bid, no lowering, and nothing where the bid from before is not known. Pure.
+ */
+export function endOfFloor(d: Decision, before: number | null | undefined): Decision | null {
+  if (before == null || before <= d.currentCents || d.bidCents <= d.currentCents) return null
+  return d.bidCents <= before ? d : { ...d, bidCents: before }
 }
 
 /** What became of one decision the brain owns. */
@@ -108,7 +122,9 @@ export function writeKind(d: Pick<Decision, 'layer' | 'bidCents' | 'currentCents
 export function isExactWrite(d: Pick<Decision, 'layer' | 'bidCents' | 'currentCents' | 'restoreBeforeCents'> & Partial<Pick<Decision, 'maxCut'>>): boolean {
   // A give-back above the bid before is exact too: decide() took the goal's step from the bid before (≤ the largest change);
   // the mutation layer's step clamp would measure it from the floor (2¢ → 3¢), never the brain's step.
-  return writeKind(d) !== 'forward' || d.layer === 'plan_hour' || d.layer === 'restore'
+  // From one floor to another as well (2¢ of a sold-out product, 3¢ of the low hour): lifted to the engines' 5¢ it was no floor of the brain any more, and
+  // stayed there when both were over. Only to such a very low bid: a brake that allows more (a small stock) goes up in the brain's steps.
+  return writeKind(d) !== 'forward' || d.layer === 'plan_hour' || d.layer === 'restore' || (FLOOR_LAYERS.has(d.layer) && d.bidCents < ENGINE_FLOOR_CENTS)
 }
 
 /** The evidence one write carries: the run, the deciding layer, the data day, the aim and the why. */
@@ -137,9 +153,11 @@ export async function writeOwnedDecisions(writes: readonly BrainWrite[], ctx: { 
     const permit = ctx.guard.permit({ market: list[0].market })
     const held = nothingHeld()
     let changes = 0
-    for (const { decision: asked } of list) {
-      let d = asked
-      let heldAt: { cents: number; why: string } | null = null
+    for (const { decision: asked, before: own, stopped } of list) {
+      const end = stopped == null ? asked : endOfFloor(asked, own)
+      if (!end) { out.deferred++; out.byTarget.set(asked.targetId, { sent: 'deferred', why: stopped! }); continue }
+      let d = end
+      let heldAt: { cents: number; why: string } | null = end.bidCents === asked.bidCents ? null : { cents: end.bidCents, why: stopped! }
       const kind = writeKind(d)
       // KAPI-B — a cut down to a hard limit is safety: it goes wherever a give-back goes (under SUGGEST, past the caps).
       const allowed = isSafetyCut(d) ? permit.restore || permit.floor : allowChange(true, permit, held, kind)
@@ -168,9 +186,11 @@ export async function writeOwnedDecisions(writes: readonly BrainWrite[], ctx: { 
           ...(d.quietRefusal ? { quietRefusal: true } : {}),
           // A floor lands exactly (below the 5¢ engine floor, past the step clamp); the gate sees a forced lowering. A
           // give-back lands exactly too; the gate judges it as a raise (isSuppressionWrite: not every value goes down).
-          ...(isExactWrite(d) ? { force: true } : {}),
+          ...(isExactWrite(d) || stopped != null ? { force: true } : {}),
           // The bid before is forgotten as this is sent (shadow.ts rememberFloors): the queue row says so, for a write that is lost.
           ...(d.layer === 'restore' && d.bidCents > d.currentCents ? { lowBid: 'brain-back' as const } : {}),
+          // Its stop switch lets this one pass, up to the bid from before (normal-bid.ts endsBrainFloor).
+          ...(d.bidCents > d.currentCents && own != null ? { backTo: own } : {}),
         })
         if (r.ok && r.outboundQueueId) { out.queued++; changes++; out.byTarget.set(d.targetId, { sent: 'queued', outboundQueueId: r.outboundQueueId, actionLogId: r.actionLogId, ...(heldAt ? { heldAt } : {}) }) }
         else if (r.ok) { out.unchanged++; out.byTarget.set(d.targetId, { sent: 'unchanged' }) }
@@ -381,6 +401,7 @@ export async function writeOwnedPlacements(list: readonly PlacementWrite[], ctx:
         campaignId: w.campaignId,
         adjustments: plan.adjustments,
         actor: BRAIN_ACTOR,
+        ...(giveBack ? { endsFloor: true } : {}),
         reason: `bid brain — ${w.note}: ${words}`.slice(0, 480),
         targetKey: w.key,
         evidence: { metric: 'placementBidding', note: `${w.note}: ${words}`.slice(0, 1_000), source: { kind: 'bid-brain', id: ctx.runId }, brain: { runId: ctx.runId, layer: w.recipe ?? 'plan', dataDay: w.dataDay, goalBidCents: null } },
