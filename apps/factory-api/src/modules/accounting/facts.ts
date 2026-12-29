@@ -48,6 +48,7 @@ import { endOfDay, stockAsOf } from '../costing/valuation/as-of'
 import { valueStockAsOf } from '../costing/valuation/valuation'
 import { invoicedOf, readDdts, shippedOf } from '../invoicing/from-shipment/store'
 import { sentElsewhere, taxOfficeOf } from '../invoicing/tax-office'
+import { storedSourceOf } from '../invoicing/terms'
 import { NOTES_TO_BILL } from '../shipping/warehouse-parts/store'
 import { bookZone, dateOf, dayOf, type CompanyRow, type Reader } from './store'
 // B-W2b-408: the accountant's bridge (the journals switch and entries, cost of goods sold and variances, VAT registers).
@@ -101,6 +102,26 @@ export interface YearEndFacts {
 
 const inPeriod = (period: Period) => ({ gte: dateOf(period.start), lte: dateOf(period.end) })
 
+/**
+ * The months the VAT of these invoices belongs to: when their goods left (the delivery notes they bill), or when the money of a deposit came.
+ * The invoice's own day says nothing of it: goods of December are invoiced until 15 January.
+ */
+async function vatMonthsOf(db: Reader, invoices: readonly { readonly id: string; readonly docType: string; readonly paymentTerms: unknown }[]): Promise<Map<string, string[]>> {
+  const months = new Map<string, Set<string>>()
+  const add = (id: string, day: BusinessDate) => void months.set(id, (months.get(id) ?? new Set()).add(day.slice(0, 7)))
+  const goods = invoices.filter((invoice) => invoice.docType === 'TD01' || invoice.docType === 'TD24').map((invoice) => invoice.id)
+  if (goods.length > 0) {
+    const lines = await db.invoiceLine.findMany({ where: { invoiceId: { in: goods }, ddtId: { not: null } }, select: { invoiceId: true, ddtId: true }, distinct: ['invoiceId', 'ddtId'] })
+    const ddts = new Map((await db.ddt.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.ddtId!))] } }, select: { id: true, documentDate: true } })).map((ddt) => [ddt.id, dayOf(ddt.documentDate)]))
+    for (const line of lines) if (ddts.has(line.ddtId!)) add(line.invoiceId, ddts.get(line.ddtId!)!)
+  }
+  for (const invoice of invoices) {
+    const source = invoice.docType === 'TD02' ? storedSourceOf(invoice.paymentTerms) : null
+    if (source?.kind === 'ADVANCE') add(invoice.id, source.paidOn)
+  }
+  return new Map([...months].map(([id, found]) => [id, [...found].sort()]))
+}
+
 /** Everything the packages asked for need of the month (the base journals and checks always). B-W2b-408: `options.entries`
  * reads the journal entries' facts whatever the company's switch (the integrity checks). */
 export async function readPeriodFacts(db: Reader, company: CompanyRow, period: Period, packages: readonly AccountingPackage[], options: { readonly entries?: boolean } = {}): Promise<PeriodFacts> {
@@ -120,6 +141,7 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
       grossTotal: true,
       stampDutyAmount: true,
       vatSummary: true,
+      paymentTerms: true,
       billTo: true,
       buyerPartyId: true,
       buyer: { select: { code: true, incoterm: true } },
@@ -128,6 +150,7 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
     orderBy: [{ issueDate: 'asc' }, { number: 'asc' }],
   })
   const issued = invoices.filter((invoice) => invoice.status !== 'REJECTED')
+  const vatMonths = await vatMonthsOf(db, issued)
   const sales: SalesInvoiceFacts[] = issued.map((invoice) => ({
     id: invoice.id,
     number: invoice.number ?? '',
@@ -143,6 +166,7 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
     buyerCode: invoice.buyer.code,
     buyer: buyerOfBillTo(invoice.billTo),
     creditOfNumber: invoice.creditOf?.number ?? null,
+    vatMonths: vatMonths.get(invoice.id) ?? [],
   }))
   const totals: TotalsFacts[] = issued.map((invoice) => ({ id: invoice.id, number: invoice.number ?? '', netTotal: invoice.netTotal, vatTotal: invoice.vatTotal, grossTotal: invoice.grossTotal, stampDutyAmount: invoice.stampDutyAmount, vatSummary: invoice.vatSummary }))
   const rejected = invoices.filter((invoice) => invoice.status === 'REJECTED').map((invoice) => ({ id: invoice.id, number: invoice.number }))

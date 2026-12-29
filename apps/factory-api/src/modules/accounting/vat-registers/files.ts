@@ -1,11 +1,13 @@
 import type { Row } from '@nexus/factory-domain/accounting/journals'
 import {
+  otherMonthCells,
   PURCHASES_REGISTER_HEADINGS,
   purchasesRegisterDocument,
   SALES_REGISTER_HEADINGS,
   salesRegisterDocument,
   VAT_TOTALS_HEADINGS,
   vatTotalCells,
+  vatOfOtherMonths,
   vatTotals,
 } from '@nexus/factory-domain/accounting/vat-registers/registers'
 import type { ExportLocale } from '@nexus/factory-domain/views/exports'
@@ -35,7 +37,7 @@ export function vatRegisterSheets(facts: PeriodFacts, language: ExportLocale): S
     {
       suffix: '_totals',
       headings: VAT_TOTALS_HEADINGS[language],
-      rows: vatTotals(facts.sales, purchases).map(vatTotalCells),
+      rows: [...vatTotals(facts.sales, purchases).map(vatTotalCells), ...vatOfOtherMonths(facts.sales).map((row) => otherMonthCells(row, it ? 'it' : 'en'))],
       note: it ? "totali del mese e IVA del periodo (vendite meno acquisti): la liquidazione è del commercialista" : "the month's totals and VAT (sales less purchases): the settlement is the accountant's",
     },
   ]
