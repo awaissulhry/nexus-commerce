@@ -205,10 +205,10 @@ export async function firstPieceRead(caller: CommandCaller, query: { readonly bu
   const context = checkerOf(caller)
   return caller.withClient(async (db) => {
     const bundle = await db.bundle.findUnique({ where: { id: query.bundleId }, select: { id: true, code: true, workOrderId: true, siteId: true } })
-    if (!bundle || (context.audience === 'floor' && bundle.siteId !== context.siteId)) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
+    if (!bundle || (context.audience === 'floor' && bundle.siteId !== context.siteId)) throw new NotFoundError('Bundle not found.', 'Cesto non trovato.')
     const order = await readWorkOrder(db, bundle.workOrderId)
     // B-PR-06: and the work order's customer (another customer's bundle is as an unknown one).
-    if (!order || !mayOnWork(context, PRODUCTION_SCAN, order, await workOrderReachFor(db, order.id))) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
+    if (!order || !mayOnWork(context, PRODUCTION_SCAN, order, await workOrderReachFor(db, order.id))) throw new NotFoundError('Bundle not found.', 'Cesto non trovato.')
     const operations = await readOperationsOf(db, [order.id])
     return { bundle: { id: bundle.id, code: bundle.code }, workOrder: { id: order.id, number: order.number }, firstPiece: await firstPieceCardOf(db, bundle, operations.map((operation) => operation.id), order.number) }
   })

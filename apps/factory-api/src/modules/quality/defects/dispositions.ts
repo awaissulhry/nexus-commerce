@@ -162,7 +162,7 @@ export async function createDisposition(caller: CommandCaller, body: CreateDispo
   assertManage(context)
   const code = body.code.trim().toUpperCase()
   const problems = dispositionDraftProblems({ ...body, code }, true)
-  if (problems.length > 0) refuse(problems, 'The disposition code is not valid.', 'Il codice esito non è valido.')
+  if (problems.length > 0) refuse(problems, 'The disposition code is not valid.', 'La destinazione non è valida.')
   const rule = OUTCOME_RULES[body.outcome]
   const stockMoveReason = body.stockMoveReason === undefined ? rule.moves[0]! : body.stockMoveReason
   const followUp = body.followUp === undefined ? rule.followUps[0]! : body.followUp
@@ -210,7 +210,7 @@ export async function editDisposition(caller: CommandCaller, dispositionId: stri
   const context = officeOf(caller)
   assertManage(context)
   const before = await caller.withClient((client) => dispositionCodeOf(client, dispositionId))
-  if (!before) throw new NotFoundError('Disposition code not found.', 'Codice esito non trovato.')
+  if (!before) throw new NotFoundError('Disposition code not found.', 'Destinazione non trovata.')
   const problems = dispositionDraftProblems(body, false)
   if (before.outcome === 'USE_AS_IS' && body.reinspection === true) problems.push({ path: 'reinspection', ...inWords('Goods used as they are are not inspected again.', 'I prodotti usati così come sono non si ispezionano di nuovo.') })
   if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')

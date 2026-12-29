@@ -336,7 +336,7 @@ async function inLineAnswer(caller: CommandCaller, viewer: Viewer, found: Found)
   if (!may(viewer, PERMISSIONS.inprocess.record, found)) return none({ it: 'Puoi vedere questo, non aprirne il controllo.', en: 'You may look at this, not open its check.' })
   const options: StartOption[] = []
   if (found.bundleId) {
-    options.push({ target: 'IN_LINE', kind: 'FIRST_PIECE', plan: null, lotSize: null, uom: null, sampleSize: null, words: { it: 'Primo capo di questo fascio a un’operazione (scegli l’operazione).', en: "This bundle's first piece at an operation (pick the operation)." }, open: { check: 'FIRST_PIECE', workOrderId, bundleId: found.bundleId } })
+    options.push({ target: 'IN_LINE', kind: 'FIRST_PIECE', plan: null, lotSize: null, uom: null, sampleSize: null, words: { it: 'Primo capo di questo cesto a un’operazione (scegli l’operazione).', en: "This bundle's first piece at an operation (pick the operation)." }, open: { check: 'FIRST_PIECE', workOrderId, bundleId: found.bundleId } })
   }
   options.push({ target: 'IN_LINE', kind: 'CUTTING', plan: null, lotSize: null, uom: null, sampleSize: null, words: { it: 'Controllo del taglio di questo ordine.', en: "This work order's cutting inspection." }, open: { check: 'CUTTING', workOrderId, bundleId: found.bundleId ?? null } })
   return { opens: [], starts: options, nothing: null }

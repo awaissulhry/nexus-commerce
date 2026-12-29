@@ -119,13 +119,13 @@ async function whereOf(caller: CommandCaller, context: Checker, body: OpenBody):
       return order && (mayOnWork(context, QUALITY_INPROCESS_VIEW, order, reach) || mayOnWork(context, QUALITY_INPROCESS_RECORD, order, reach)) ? found : null
     }
     let bundle = body.bundleId ? await reached(await readBundle(db, body.bundleId)) : null
-    if (body.bundleId && !bundle) throw invalid('Not a bundle of this site.', 'Non è un fascio di questo stabilimento.', [{ path: 'bundleId', ...inWords('Not a bundle of this site.', 'Non è un fascio di questo stabilimento.') }])
+    if (body.bundleId && !bundle) throw invalid('Not a bundle of this site.', 'Non è un cesto di questo stabilimento.', [{ path: 'bundleId', ...inWords('Not a bundle of this site.', 'Non è un cesto di questo stabilimento.') }])
     if (!bundle && body.bundleCode) {
       bundle = await reached(await readBundleByCode(db, body.bundleCode.trim().toUpperCase()))
       if (!bundle) throw invalid('Not a bundle ticket of this site.', 'Non è un cartellino di questo stabilimento.', [{ path: 'bundleCode', ...inWords('Not a bundle ticket of this site.', 'Non è un cartellino di questo stabilimento.') }])
     }
     const workOrderId = body.workOrderId ?? bundle?.workOrderId
-    if (bundle && body.workOrderId && bundle.workOrderId !== body.workOrderId) throw invalid('The bundle is of another work order.', 'Il fascio è di un altro ordine di lavoro.', [{ path: 'bundleId', ...inWords('The bundle is of another work order.', 'Il fascio è di un altro ordine di lavoro.') }])
+    if (bundle && body.workOrderId && bundle.workOrderId !== body.workOrderId) throw invalid('The bundle is of another work order.', 'Il cesto è di un altro ordine di lavoro.', [{ path: 'bundleId', ...inWords('The bundle is of another work order.', 'Il cesto è di un altro ordine di lavoro.') }])
     const workOrder = workOrderId ? await readWorkOrder(db, workOrderId) : null
     if (workOrderId && !workOrder) throw invalid('Work order not found.', 'Ordine di lavoro non trovato.', [{ path: 'workOrderId', ...inWords('Work order not found.', 'Ordine di lavoro non trovato.') }])
     let lineId = body.lineId ?? null

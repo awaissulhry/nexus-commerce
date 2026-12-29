@@ -330,7 +330,7 @@ export function receiptSplit(lines: readonly Pick<ReceiptLineFact, 'id' | 'good'
 }
 
 const CLASS_IT: Readonly<Record<string, string>> = { critical: 'critico', major: 'maggiore', minor: 'minore' }
-const lineNameIt = (line: Pick<ReceiptLineFact, 'seq' | 'bundleCode' | 'operationCode'>): string => (line.bundleCode ? `Il fascio ${line.bundleCode}` : `La riga ${line.seq}`) + (line.operationCode ? ` (${line.operationCode})` : '')
+const lineNameIt = (line: Pick<ReceiptLineFact, 'seq' | 'bundleCode' | 'operationCode'>): string => (line.bundleCode ? `Il cesto ${line.bundleCode}` : `La riga ${line.seq}`) + (line.operationCode ? ` (${line.operationCode})` : '')
 const lineName = (line: Pick<ReceiptLineFact, 'seq' | 'bundleCode' | 'operationCode'>): string => (line.bundleCode ? `bundle ${line.bundleCode}` : `line ${line.seq}`) + (line.operationCode ? ` (${line.operationCode})` : '')
 
 /**
@@ -341,7 +341,7 @@ export function receiptDecision(draft: DecisionDraft & { readonly rejectedLines?
   const problems: Issue[] = []
   const lot = receiptLotOf(lines)
   const toSort = /^\d{1,14}(\.0{1,4})?$/.test(draft.toSort.trim()) ? Number(new Dec(draft.toSort.trim()).toFixed(0)) : null
-  if (toSort !== 0) problems.push({ path: 'toSort', ...inWords('Goods back from a workshop are accepted or rejected bundle by bundle: nothing is left to sort.', 'La merce tornata da un laboratorio si accetta o si respinge fascio per fascio: non resta niente da selezionare.') })
+  if (toSort !== 0) problems.push({ path: 'toSort', ...inWords('Goods back from a workshop are accepted or rejected bundle by bundle: nothing is left to sort.', 'La merce tornata da un laboratorio si accetta o si respinge cesto per cesto: non resta niente da selezionare.') })
   const known = new Map(lines.map((line) => [line.id, line]))
   let rejected = new Set<string>()
   if (draft.rejectedLines !== undefined) {
@@ -355,7 +355,7 @@ export function receiptDecision(draft: DecisionDraft & { readonly rejectedLines?
     const shape = decisionShape(draft, String(lot))
     if (shape === 'WHOLE_REJECTED') rejected = new Set(lines.map((line) => line.id))
     else if (!(draft.accepted.trim() !== '' && new Dec(draft.accepted.trim()).equals(all.accepted))) {
-      problems.push({ path: 'rejectedLines', ...inWords('Name the bundles (receipt lines) you reject: the quantities follow from them.', 'Indica i fasci (le righe del ricevimento) che respingi: le quantità vengono da lì.') })
+      problems.push({ path: 'rejectedLines', ...inWords('Name the bundles (receipt lines) you reject: the quantities follow from them.', 'Indica i cesti (le righe del ricevimento) che respingi: le quantità vengono da lì.') })
     }
   }
   if (problems.length > 0) return { rejected, problems }
@@ -366,7 +366,7 @@ export function receiptDecision(draft: DecisionDraft & { readonly rejectedLines?
     const namedIt = lines.filter((line) => rejected.has(line.id)).map((line) => lineNameIt(line).replace(/^(Il|La) /, (word) => word.toLowerCase()))
     problems.push({
       path: 'accepted',
-      ...inWords(`${named.length === 0 ? 'With no bundle rejected' : `Rejecting ${named.join(', ')}`}, ${split.accepted} ${split.accepted === 1 ? 'piece is' : 'pieces are'} accepted and ${split.rejected} rejected (every defective piece is rejected).`, `${named.length === 0 ? 'Senza nessun fascio respinto' : `Se respingi ${namedIt.join(', ')}`}, i pezzi accettati sono ${split.accepted} e quelli respinti ${split.rejected} (ogni pezzo con un difetto è respinto).`),
+      ...inWords(`${named.length === 0 ? 'With no bundle rejected' : `Rejecting ${named.join(', ')}`}, ${split.accepted} ${split.accepted === 1 ? 'piece is' : 'pieces are'} accepted and ${split.rejected} rejected (every defective piece is rejected).`, `${named.length === 0 ? 'Senza nessun cesto respinto' : `Se respingi ${namedIt.join(', ')}`}, i pezzi accettati sono ${split.accepted} e quelli respinti ${split.rejected} (ogni pezzo con un difetto è respinto).`),
     })
   }
   return { rejected, problems }

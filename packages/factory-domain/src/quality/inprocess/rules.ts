@@ -115,10 +115,10 @@ export interface Place {
 /** Where a check must be (the database's rule, in words; paths without the `body/` prefix). */
 export function placeProblems(kind: InProcessKind, place: Place): Issue[] {
   const problems: Issue[] = []
-  if ((place.bundleId || place.workOrderOperationId) && !place.workOrderId) problems.push({ path: 'workOrderId', ...inWords('A bundle or an operation is checked with its work order.', 'Un fascio o un’operazione si controlla con il suo ordine di lavoro.') })
+  if ((place.bundleId || place.workOrderOperationId) && !place.workOrderId) problems.push({ path: 'workOrderId', ...inWords('A bundle or an operation is checked with its work order.', 'Un cesto o un’operazione si controlla con il suo ordine di lavoro.') })
   if (kind === 'FIRST_PIECE') {
     if (!place.workOrderId) problems.push({ path: 'workOrderId', ...inWords('A first piece names its work order.', 'Per un primo capo indica l’ordine di lavoro.') })
-    if (!place.bundleId) problems.push({ path: 'bundleId', ...inWords('A first piece names the first bundle of its run: the one it is cut, sewn or made from.', 'Per un primo capo indica il primo fascio della lavorazione: quello da cui è tagliato, cucito o fatto.') })
+    if (!place.bundleId) problems.push({ path: 'bundleId', ...inWords('A first piece names the first bundle of its run: the one it is cut, sewn or made from.', 'Per un primo capo indica il primo cesto della lavorazione: quello da cui è tagliato, cucito o fatto.') })
   }
   if (kind === 'CUTTING' && !place.workOrderId) problems.push({ path: 'workOrderId', ...inWords('A cutting inspection names the work order whose pieces it checks.', 'Per un controllo taglio indica l’ordine di lavoro dei pezzi che controlli.') })
   if ((kind === 'ROVING' || kind === 'END_OF_LINE') && !place.lineId && !place.workOrderId) problems.push({ path: 'lineId', ...inWords(`A ${kind === 'ROVING' ? 'roving' : 'end-of-line'} check names its line or its work order.`, `Per un controllo ${kind === 'ROVING' ? 'itinerante' : 'di fine linea'} indica la linea o l’ordine di lavoro.`) })
@@ -428,7 +428,7 @@ export function reasonProblem(reason: string | null | undefined, path = 'reason'
 export function firstPieceMakerRefusal(workOrderNumber: string): { readonly code: 'MAKER'; readonly message: string; readonly fix: string } {
   return {
     code: 'MAKER',
-    ...inWords(`You made garments of work order ${workOrderNumber} (its cut log, bundles or scans name you): another inspector, who made none of them, decides its first piece.`, `Hai lavorato ai capi dell’ordine di lavoro ${workOrderNumber} (ci sono i tuoi tagli, fasci o scansioni): il primo capo lo decide un’altra persona, che non ne ha fatto nessuno.`),
+    ...inWords(`You made garments of work order ${workOrderNumber} (its cut log, bundles or scans name you): another inspector, who made none of them, decides its first piece.`, `Hai lavorato ai capi dell’ordine di lavoro ${workOrderNumber} (ci sono i tuoi tagli, cesti o scansioni): il primo capo lo decide un’altra persona, che non ne ha fatto nessuno.`),
     fix: 'Ask another inspector to decide the first piece.',
   }
 }

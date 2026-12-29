@@ -133,9 +133,9 @@ export interface DecisionFacts {
 
 /** Why the decision may not be taken, or null. */
 export function decisionRefusal(facts: DecisionFacts): OverLimitRefusal | null {
-  if (facts.decidedAlready) return { code: 'DECIDED_ALREADY', ...inWords(`The scrap of bundle ${facts.scan.bundleCode} was ${facts.decidedAlready.toLowerCase()} already.`, `Lo scarto del fascio ${facts.scan.bundleCode} è già stato ${facts.decidedAlready === 'APPROVED' ? 'approvato' : 'rifiutato'}.`) }
+  if (facts.decidedAlready) return { code: 'DECIDED_ALREADY', ...inWords(`The scrap of bundle ${facts.scan.bundleCode} was ${facts.decidedAlready.toLowerCase()} already.`, `Lo scarto del cesto ${facts.scan.bundleCode} è già stato ${facts.decidedAlready === 'APPROVED' ? 'approvato' : 'rifiutato'}.`) }
   if (!isFloorReport(facts.scan)) return { code: 'NOT_A_FLOOR_REPORT', ...inWords('Only a report from a tablet waits for an approval of its scrap.', 'Solo un conteggio fatto da un tablet aspetta l’approvazione del suo scarto.') }
-  if (!facts.standing) return { code: 'SCAN_VOIDED', ...inWords(`The scan of bundle ${facts.scan.bundleCode} was undone or corrected since: its scrap waits for nothing.`, `Intanto la scansione del fascio ${facts.scan.bundleCode} è stata annullata o corretta: il suo scarto non aspetta più niente.`) }
+  if (!facts.standing) return { code: 'SCAN_VOIDED', ...inWords(`The scan of bundle ${facts.scan.bundleCode} was undone or corrected since: its scrap waits for nothing.`, `Intanto la scansione del cesto ${facts.scan.bundleCode} è stata annullata o corretta: il suo scarto non aspetta più niente.`) }
   if (!facts.over) {
     return {
       code: 'NOT_OVER_LIMIT',
@@ -143,7 +143,7 @@ export function decisionRefusal(facts: DecisionFacts): OverLimitRefusal | null {
     }
   }
   if (OVER_STATUSES.includes(facts.workOrder.status)) return { code: 'WORK_ORDER_CLOSED', ...inWords(`Work order ${facts.workOrder.number} is ${facts.workOrder.status}: its scrap waits for nothing.`, `L’ordine di lavoro ${facts.workOrder.number} è ${workOrderIs(facts.workOrder.status)}: il suo scarto non aspetta niente.`) }
-  if (facts.selfDecision) return { code: 'SELF_DECISION', ...inWords('You took this scan: another team leader or the production office decides its scrap (four eyes).', 'Questa scansione l’hai fatta tu: sullo scarto decide un altro caposquadra o l’ufficio di produzione.') }
+  if (facts.selfDecision) return { code: 'SELF_DECISION', ...inWords('You took this scan: another team leader or the production office decides its scrap (four eyes).', 'Questa scansione l’hai fatta tu: sullo scarto decide un altro capo squadra o l’ufficio di produzione.') }
   if (facts.decision === 'REFUSED') {
     if (!facts.reason) return { code: 'NOTE_NEEDED', ...inWords('Pick why the scrap is refused.', 'Scegli perché rifiuti lo scarto.') }
     const tile = SCRAP_REFUSAL_TILES.find((entry) => entry.code === facts.reason)

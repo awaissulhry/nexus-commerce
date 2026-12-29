@@ -118,14 +118,14 @@ export function openRefusal(facts: OpenFacts): ReworkRefusal | null {
     return { code: 'REWORK_AT_LATER', ...inWords(`Garments go back to an operation at or before the one the fault was found at (Op ${facts.foundAt.seq}), not to Op ${facts.reworkAt.seq}.`, `I capi tornano alla fase dove si è visto il difetto (fase ${facts.foundAt.seq}) o a una prima, non alla fase ${facts.reworkAt.seq}.`) }
   }
   if (facts.bundle) {
-    if (!facts.bundle.sameCell) return { code: 'NOT_OF_CELL', ...inWords(`Bundle ${facts.bundle.code} carries garments of another cell.`, `Il fascio ${facts.bundle.code} ha capi di un’altra taglia.`) }
-    if (facts.bundle.status !== 'ACTIVE') return { code: 'BUNDLE_NOT_ACTIVE', ...inWords(`Bundle ${facts.bundle.code} is voided: name the bundle that carries the garments.`, `Il fascio ${facts.bundle.code} è annullato: scegli il fascio che porta i capi.`) }
-    if (facts.quantity > facts.bundle.live) return { code: 'MORE_THAN_BUNDLE', ...inWords(`Bundle ${facts.bundle.code} carries ${garments(facts.bundle.live)}; ${facts.quantity} asked.`, `Il fascio ${facts.bundle.code} ha ${facts.bundle.live} capi; ne hai chiesti ${facts.quantity}.`) }
+    if (!facts.bundle.sameCell) return { code: 'NOT_OF_CELL', ...inWords(`Bundle ${facts.bundle.code} carries garments of another cell.`, `Il cesto ${facts.bundle.code} ha capi di un’altra taglia.`) }
+    if (facts.bundle.status !== 'ACTIVE') return { code: 'BUNDLE_NOT_ACTIVE', ...inWords(`Bundle ${facts.bundle.code} is voided: name the bundle that carries the garments.`, `Il cesto ${facts.bundle.code} è annullato: scegli il cesto che porta i capi.`) }
+    if (facts.quantity > facts.bundle.live) return { code: 'MORE_THAN_BUNDLE', ...inWords(`Bundle ${facts.bundle.code} carries ${garments(facts.bundle.live)}; ${facts.quantity} asked.`, `Il cesto ${facts.bundle.code} ha ${facts.bundle.live} capi; ne hai chiesti ${facts.quantity}.`) }
   }
   if (facts.nextReported) {
     return {
       code: 'NEXT_REPORTED',
-      ...inWords(`Op ${facts.nextReported.seq} took bundle ${facts.bundle?.code ?? ''} already: send the garments back from the operation they are at now, or ask a correction first.`, `La fase ${facts.nextReported.seq} ha già preso il fascio ${facts.bundle?.code ?? ''}: manda indietro i capi dalla fase dove sono adesso, o prima chiedi una correzione.`),
+      ...inWords(`Op ${facts.nextReported.seq} took bundle ${facts.bundle?.code ?? ''} already: send the garments back from the operation they are at now, or ask a correction first.`, `La fase ${facts.nextReported.seq} ha già preso il cesto ${facts.bundle?.code ?? ''}: manda indietro i capi dalla fase dove sono adesso, o prima chiedi una correzione.`),
     }
   }
   return null
@@ -140,6 +140,7 @@ export interface MoveFacts {
   readonly scrap?: number | undefined
 }
 
+const STATUS_IT: Record<ReworkStatus, string> = { OPEN: 'ancora da iniziare', IN_PROGRESS: 'in corso', DONE: 'già finita', CANCELLED: 'annullata' }
 const FROM: Record<ReworkMove, readonly ReworkStatus[]> = { start: ['OPEN'], done: ['OPEN', 'IN_PROGRESS'], cancel: ['OPEN', 'IN_PROGRESS'] }
 const TO: Record<ReworkMove, ReworkStatus> = { start: 'IN_PROGRESS', done: 'DONE', cancel: 'CANCELLED' }
 
@@ -149,7 +150,7 @@ export const statusAfter = (move: ReworkMove): ReworkStatus => TO[move]
 /** Why the rework may not make the move, or null. */
 export function moveRefusal(facts: MoveFacts): ReworkRefusal | null {
   if (!FROM[facts.move].includes(facts.rework.status)) {
-    return { code: 'WRONG_STATE', ...inWords(`This rework is ${facts.rework.status}; it can be ${facts.move === 'start' ? 'started' : facts.move === 'done' ? 'finished' : 'cancelled'} only while ${FROM[facts.move].join(' or ')}.`, `Questa rilavorazione adesso non si può ${facts.move === 'start' ? 'iniziare' : facts.move === 'done' ? 'finire' : 'annullare'}: rileggila, il suo stato è cambiato.`) }
+    return { code: 'WRONG_STATE', ...inWords(`This rework is ${facts.rework.status}; it can be ${facts.move === 'start' ? 'started' : facts.move === 'done' ? 'finished' : 'cancelled'} only while ${FROM[facts.move].join(' or ')}.`, `Questa rilavorazione adesso non si può ${facts.move === 'start' ? 'iniziare' : facts.move === 'done' ? 'finire' : 'annullare'}: è ${STATUS_IT[facts.rework.status]}.`) }
   }
   if (facts.move !== 'cancel') {
     if (facts.workOrder.status === 'ON_HOLD') return onHold(facts.workOrder)

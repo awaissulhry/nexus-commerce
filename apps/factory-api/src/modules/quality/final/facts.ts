@@ -82,7 +82,7 @@ export function makerCheck(identity: Identity, makers: Makers, workOrderNumber: 
 }
 
 /** The words of `made` in Italian. */
-export const madeInItalian = (workOrderNumber: string): string => `Hai lavorato ai capi dell’ordine di lavoro ${workOrderNumber} (ci sono i tuoi tagli, fasci o scansioni): firma un altro ispettore, che non ne ha fatto nessuno.`
+export const madeInItalian = (workOrderNumber: string): string => `Hai lavorato ai capi dell’ordine di lavoro ${workOrderNumber} (ci sono i tuoi tagli, cesti o scansioni): firma un altro ispettore, che non ne ha fatto nessuno.`
 
 /** The work order's makers as a refusal (409 `maker`) — the inspector or releaser made garments. */
 export class MakerRefusedError extends ConflictError {

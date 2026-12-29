@@ -32,7 +32,7 @@ function refusalOf(error: unknown): Refused | null {
 export async function finishSeveral(caller: CommandCaller, body: { readonly items: readonly SeveralItem[]; readonly occurredAt?: string | undefined }) {
   const ids = body.items.map((item) => item.clientScanId)
   const twice = ids.findIndex((id, index) => ids.indexOf(id) !== index)
-  if (twice >= 0) throw new ValidationError('Each bundle of the stack has its own client scan id.', [{ path: `body/items/${twice}/clientScanId`, ...inWords('Named twice.', 'È scritto due volte.') }], 'Ogni fascio della pila ha la sua registrazione (clientScanId).')
+  if (twice >= 0) throw new ValidationError('Each bundle of the stack has its own client scan id.', [{ path: `body/items/${twice}/clientScanId`, ...inWords('Named twice.', 'È scritto due volte.') }], 'Ogni cesto della pila ha la sua registrazione (clientScanId).')
   const items: Answer[] = []
   for (const item of body.items) {
     try {

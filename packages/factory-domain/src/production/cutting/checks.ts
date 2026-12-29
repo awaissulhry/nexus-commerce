@@ -93,12 +93,12 @@ export function orderShadeWarning(rule: ShadeRule, workOrderNumber: string, held
   const cutFrom = shadeLotsOf(held.filter((other) => other.hideId !== hide.hideId)).map((lot) => lotRef(lot.first))
   const shade = { rule, cutFrom, hide: { ...lotRef(hide), outOfShade: hide.outOfShade }, cell: null }
   if (refusal.code === 'OUT_OF_SHADE') {
-    return { kind: 'SHADE', code: 'OUT_OF_SHADE', ...inWords(`Hide ${hide.hideCode} is out of shade (${shadeLotWords(hide)}): work order ${workOrderNumber} asks one shade lot. Take another hide, ${LEAD}.`, `La pelle ${hide.hideCode} è fuori tonalità, e l’ordine di lavoro ${workOrderNumber} chiede un solo lotto di tonalità. Prendi un’altra pelle, o un capo la fa tagliare comunque con il suo PIN e un motivo.`), shade }
+    return { kind: 'SHADE', code: 'OUT_OF_SHADE', ...inWords(`Hide ${hide.hideCode} is out of shade (${shadeLotWords(hide)}): work order ${workOrderNumber} asks one shade lot. Take another hide, ${LEAD}.`, `La pelle ${hide.hideCode} è fuori tonalità, e l’ordine di lavoro ${workOrderNumber} chiede un solo lotto di tonalità. Prendi un’altra pelle, o il capo squadra la fa tagliare comunque con il suo PIN e un motivo.`), shade }
   }
   return {
     kind: 'SHADE',
     code: 'SHADE_LOT',
-    ...inWords(`Work order ${workOrderNumber} is cut from ${cutFrom.map((lot) => shadeLotWords(lot)).join('; ')}; hide ${hide.hideCode} is ${shadeLotWords(hide)}. One shade lot per order: take a hide of the same shade lot, ${LEAD}.`, `La pelle ${hide.hideCode} è di un altro lotto di tonalità: l’ordine di lavoro ${workOrderNumber} si taglia da uno solo. Prendi una pelle dello stesso lotto, o un capo la fa tagliare comunque con il suo PIN e un motivo.`),
+    ...inWords(`Work order ${workOrderNumber} is cut from ${cutFrom.map((lot) => shadeLotWords(lot)).join('; ')}; hide ${hide.hideCode} is ${shadeLotWords(hide)}. One shade lot per order: take a hide of the same shade lot, ${LEAD}.`, `La pelle ${hide.hideCode} è di un altro lotto di tonalità: l’ordine di lavoro ${workOrderNumber} si taglia da uno solo. Prendi una pelle dello stesso lotto, o il capo squadra la fa tagliare comunque con il suo PIN e un motivo.`),
     shade,
   }
 }
@@ -139,7 +139,7 @@ export function garmentShadeWarning(
     return {
       kind: 'SHADE',
       code: 'GARMENT_SHADE',
-      ...inWords(`Garment ${label}: its ${list(ahead.sort())} ${plural(ahead.length, 'is', 'are')} from ${shadeLotWords(theirs.shade)}; hide ${hide.hideCode} is ${shadeLotWords(hide)}. One shade lot per garment: cut its ${part} from a hide of the same shade lot, ${LEAD}.`, `Capo ${label}: le altre parti sono di un altro lotto di tonalità, non di quello della pelle ${hide.hideCode}. Taglia la parte ${part} da una pelle dello stesso lotto, o un capo la fa tagliare comunque con il suo PIN e un motivo.`),
+      ...inWords(`Garment ${label}: its ${list(ahead.sort())} ${plural(ahead.length, 'is', 'are')} from ${shadeLotWords(theirs.shade)}; hide ${hide.hideCode} is ${shadeLotWords(hide)}. One shade lot per garment: cut its ${part} from a hide of the same shade lot, ${LEAD}.`, `Capo ${label}: le altre parti sono di un altro lotto di tonalità, non di quello della pelle ${hide.hideCode}. Taglia la parte ${part} da una pelle dello stesso lotto, o il capo squadra la fa tagliare comunque con il suo PIN e un motivo.`),
       shade: { rule, cutFrom: [lotRef(theirs.shade)], hide: { ...lotRef(hide), outOfShade: hide.outOfShade }, cell: label },
     }
   }
@@ -195,7 +195,7 @@ export function wrongHideWarning(workOrderNumber: string, reserved: readonly Res
     return {
       kind: 'WRONG_HIDE',
       code: 'NOT_RESERVED',
-      ...inWords(`Work order ${workOrderNumber} has ${hides.length} ${plural(hides.length, 'hide', 'hides')} reserved for it (${list(codes)}); hide ${hide.code} is not one of them${what.length > 0 ? ` (${what.join('; ')})` : ''}. Take a reserved hide, ${LEAD}.`, `La pelle ${hide.code} non è tra le pelli riservate per l’ordine di lavoro ${workOrderNumber} (${listInItalian(codes)}). Prendi una pelle riservata, o un capo la fa tagliare comunque con il suo PIN e un motivo.`),
+      ...inWords(`Work order ${workOrderNumber} has ${hides.length} ${plural(hides.length, 'hide', 'hides')} reserved for it (${list(codes)}); hide ${hide.code} is not one of them${what.length > 0 ? ` (${what.join('; ')})` : ''}. Take a reserved hide, ${LEAD}.`, `La pelle ${hide.code} non è tra le pelli riservate per l’ordine di lavoro ${workOrderNumber} (${listInItalian(codes)}). Prendi una pelle riservata, o il capo squadra la fa tagliare comunque con il suo PIN e un motivo.`),
       wrongHide: { reservedHides: hides.map((row) => ({ code: row.hideCode ?? '', lotCode: row.lotCode ?? '', grade: row.grade?.trim() || null })).sort((a, b) => (a.code < b.code ? -1 : 1)), reservedLots: lotCodes(hides), differs, hide: { lotCode: hide.lotCode, grade: hide.grade?.trim() || null } },
     }
   }
@@ -205,7 +205,7 @@ export function wrongHideWarning(workOrderNumber: string, reserved: readonly Res
     return {
       kind: 'WRONG_HIDE',
       code: 'RESERVED_LOT',
-      ...inWords(`Work order ${workOrderNumber} has its leather reserved from ${plural(lots.length, 'lot', 'lots')} ${list(lots)}${differs.includes('COLOUR') ? ' in another colour' : ''}; hide ${hide.code} is of lot ${hide.lotCode}. Take a hide of the reserved lot, ${LEAD}.`, `La pelle ${hide.code} è del lotto ${hide.lotCode}, ma per l’ordine di lavoro ${workOrderNumber} è riservato ${lots.length === 1 ? 'il lotto' : 'i lotti'} ${lots.join(', ')}${differs.includes('COLOUR') ? ' in un altro colore' : ''}. Prendi una pelle del lotto riservato, o un capo la fa tagliare comunque con il suo PIN e un motivo.`),
+      ...inWords(`Work order ${workOrderNumber} has its leather reserved from ${plural(lots.length, 'lot', 'lots')} ${list(lots)}${differs.includes('COLOUR') ? ' in another colour' : ''}; hide ${hide.code} is of lot ${hide.lotCode}. Take a hide of the reserved lot, ${LEAD}.`, `La pelle ${hide.code} è del lotto ${hide.lotCode}, ma per l’ordine di lavoro ${workOrderNumber} è riservato ${lots.length === 1 ? 'il lotto' : 'i lotti'} ${lots.join(', ')}${differs.includes('COLOUR') ? ' in un altro colore' : ''}. Prendi una pelle del lotto riservato, o il capo squadra la fa tagliare comunque con il suo PIN e un motivo.`),
       wrongHide: { reservedHides: [], reservedLots: lots, differs, hide: { lotCode: hide.lotCode, grade: hide.grade?.trim() || null } },
     }
   }
@@ -257,7 +257,7 @@ export function thicknessWarning(check: ThicknessCheck, hideCode: string, itemCo
   return {
     kind: 'THICKNESS',
     code: check.verdict,
-    ...inWords(`Hide ${hideCode} is ${check.valueMm} mm (${where}); leather ${itemCode} is specified ${rangeWords(check)}. Take another hide, ${LEAD}${check.source === 'HIDE' ? ' once the thickness is measured at the table' : ''}.`, `La pelle ${hideCode} misura ${check.valueMm} mm (${check.source === 'TABLE' ? 'misurata al tavolo' : 'come scritto sulla pelle'}): è troppo ${check.verdict === 'THIN' ? 'sottile' : 'spessa'} per ${itemCode} (${rangeInItalian(check)}). Prendi un’altra pelle, o${check.source === 'HIDE' ? ' misurala al tavolo e poi' : ''} un capo la fa tagliare comunque con il suo PIN e un motivo.`),
+    ...inWords(`Hide ${hideCode} is ${check.valueMm} mm (${where}); leather ${itemCode} is specified ${rangeWords(check)}. Take another hide, ${LEAD}${check.source === 'HIDE' ? ' once the thickness is measured at the table' : ''}.`, `La pelle ${hideCode} misura ${check.valueMm} mm (${check.source === 'TABLE' ? 'misurata al tavolo' : 'come scritto sulla pelle'}): è troppo ${check.verdict === 'THIN' ? 'sottile' : 'spessa'} per ${itemCode} (${rangeInItalian(check)}). Prendi un’altra pelle, o${check.source === 'HIDE' ? ' misurala al tavolo e poi' : ''} il capo squadra la fa tagliare comunque con il suo PIN e un motivo.`),
     thickness: { valueMm: check.valueMm, source: check.source, minMm: check.minMm, maxMm: check.maxMm },
   }
 }
@@ -312,10 +312,11 @@ export function gradeWarning(hideCode: string, hideGrade: GradeRef | null, piece
   if (asking.length === 0) return null
   const rows = asking.map((piece) => ({ name: piece.name, minGrade: piece.minGrade!.code }))
   const asks = rows.map((row) => `${row.name} asks ${row.minGrade} or better`).join('; ')
+  const asksIt = rows.map((row) => `${row.name} chiede almeno ${row.minGrade}`).join('; ')
   if (hideGrade === null) {
-    return { kind: 'GRADE', code: 'UNGRADED', ...inWords(`Hide ${hideCode} has no grade; ${asks}. A lead looks at the hide and lets it be cut anyway with their PIN and a reason.`, `La pelle ${hideCode} non ha una scelta, e alcuni pezzi ne chiedono una. Un capo guarda la pelle e la fa tagliare comunque con il suo PIN e un motivo.`), grade: { hideGrade: null, pieces: rows } }
+    return { kind: 'GRADE', code: 'UNGRADED', ...inWords(`Hide ${hideCode} has no grade; ${asks}. A lead looks at the hide and lets it be cut anyway with their PIN and a reason.`, `La pelle ${hideCode} non ha una scelta; ${asksIt}. Il capo squadra guarda la pelle e la fa tagliare comunque con il suo PIN e un motivo.`), grade: { hideGrade: null, pieces: rows } }
   }
-  return { kind: 'GRADE', code: 'BELOW', ...inWords(`Hide ${hideCode} is grade ${hideGrade.code}; ${asks}. Cut other pieces from it, ${LEAD}.`, `La pelle ${hideCode} è di scelta ${hideGrade.code}: è troppo bassa per alcuni pezzi. Taglia altri pezzi da questa pelle, o un capo la fa tagliare comunque con il suo PIN e un motivo.`), grade: { hideGrade: hideGrade.code, pieces: rows } }
+  return { kind: 'GRADE', code: 'BELOW', ...inWords(`Hide ${hideCode} is grade ${hideGrade.code}; ${asks}. Cut other pieces from it, ${LEAD}.`, `La pelle ${hideCode} è di scelta ${hideGrade.code}; ${asksIt}. Taglia altri pezzi da questa pelle, o il capo squadra la fa tagliare comunque con il suo PIN e un motivo.`), grade: { hideGrade: hideGrade.code, pieces: rows } }
 }
 
 // ---- the warnings that stand, and "Cut anyway" -----------------------------------------------------------------------------------
@@ -364,7 +365,7 @@ export const leadPinWrong = (): CutRefusal => ({ code: 'LEAD_PIN_WRONG', ...inWo
 /** Why a lead's "Cut anyway" is refused (the PIN was checked first, by the API), or null. */
 export function cutOverrideRefusal(facts: { readonly leadId: string; readonly cutterId: string; readonly mayOverride: boolean; readonly reasonCode: CutOverrideReasonCode; readonly note: string | null }): CutRefusal | null {
   if (facts.leadId === facts.cutterId) return { code: 'LEAD_IS_CUTTER', ...inWords('The lead who lets a hide be cut anyway is another person than the cutter (four eyes). Ask another lead to sign.', 'Il capo che fa tagliare comunque una pelle è una persona diversa da chi taglia (quattro occhi). Chiedi a un altro capo di firmare.') }
-  if (!facts.mayOverride) return { code: 'NOT_A_LEAD', ...inWords('This person may not let a hide be cut anyway. Ask a lead of this site to sign.', 'Questa persona non può far tagliare comunque una pelle. Chiedi a un capo di questo stabilimento di firmare.') }
+  if (!facts.mayOverride) return { code: 'NOT_A_LEAD', ...inWords('This person may not let a hide be cut anyway. Ask a lead of this site to sign.', 'Questa persona non può far tagliare comunque una pelle. Chiedi a un capo squadra di questo stabilimento di firmare.') }
   const tile = CUT_OVERRIDE_REASONS.find((reason) => reason.code === facts.reasonCode)
   if (tile?.needsNote && !facts.note) return { code: 'LEAD_NOTE_MISSING', ...inWords('With "Other" the lead says why in a few words, then signs again.', 'Con «Altro» il capo dice il motivo in poche parole, poi firma di nuovo.') }
   return null

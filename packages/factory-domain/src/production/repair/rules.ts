@@ -139,12 +139,12 @@ export function scanRefusal(facts: ScanFacts): RepairRefusal | null {
     return { code: 'WRONG_STATE', ...inWords(`This rework is ${rework.status}: nothing is repaired on it any more.`, `Questa rilavorazione è ${rework.status === 'CANCELLED' ? 'annullata' : 'già finita'}: qui non si ripara più niente.`), fix: 'Pick another bundle of the queue.' }
   }
   if (facts.step === 'IN' && rework.repairInAt) {
-    return { code: 'ALREADY_IN', ...inWords(`This bundle was scanned in already${rework.stationCode ? ` at ${rework.stationCode}` : ''}.`, `Questo fascio è già stato scansionato in entrata${rework.stationCode ? ` alla postazione ${rework.stationCode}` : ''}.`), fix: 'Scan it out when the repair is done.' }
+    return { code: 'ALREADY_IN', ...inWords(`This bundle was scanned in already${rework.stationCode ? ` at ${rework.stationCode}` : ''}.`, `Questo cesto è già stato scansionato in entrata${rework.stationCode ? ` alla postazione ${rework.stationCode}` : ''}.`), fix: 'Scan it out when the repair is done.' }
   }
-  if (facts.step === 'OUT' && !rework.repairInAt) return { code: 'NOT_IN', ...inWords('This bundle was not scanned in at a repair station.', 'Questo fascio non è stato scansionato in entrata a una postazione di riparazione.'), fix: 'Scan it in first.' }
+  if (facts.step === 'OUT' && !rework.repairInAt) return { code: 'NOT_IN', ...inWords('This bundle was not scanned in at a repair station.', 'Questo cesto non è stato scansionato in entrata a una postazione di riparazione.'), fix: 'Scan it in first.' }
   if (facts.step === 'IN' && !facts.station) return { code: 'NO_STATION', ...inWords('This tablet belongs to no station: a repair is scanned in at a station.', 'Questo tablet non è di nessuna postazione: una riparazione si scansiona in entrata a una postazione.'), fix: 'Use the tablet of the repair station.' }
   if (facts.code && rework.bundleCode && normalCode(facts.code) !== normalCode(rework.bundleCode)) {
-    return { code: 'NOT_THIS_BUNDLE', ...inWords(`That is not bundle ${rework.bundleCode} of this repair.`, `Non è il fascio ${rework.bundleCode} di questa riparazione.`), fix: `Scan the ticket of bundle ${rework.bundleCode}.` }
+    return { code: 'NOT_THIS_BUNDLE', ...inWords(`That is not bundle ${rework.bundleCode} of this repair.`, `Non è il cesto ${rework.bundleCode} di questa riparazione.`), fix: `Scan the ticket of bundle ${rework.bundleCode}.` }
   }
   if (workOrder.status === 'ON_HOLD') {
     return { code: 'WORK_ORDER_ON_HOLD', ...inWords(`Work order ${workOrder.number} is on hold${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: its repair waits until the hold is lifted.`, `L’ordine di lavoro ${workOrder.number} è in sospeso${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: la sua riparazione aspetta che torni attivo.`) }
@@ -255,8 +255,8 @@ export function downgradeRefusal(facts: DowngradeFacts): DowngradeRefusal | null
   }
   if (facts.scrapped < 1) return { code: 'NOT_SCRAP', ...inWords('That row scrapped no garment: only scrapped garments go to second quality.', 'Quella riga non ha scartato nessun capo: solo i capi scartati passano a seconda scelta.') }
   if (facts.part) return { code: 'NOT_A_GARMENT', ...inWords(`A cut piece (${facts.part}) is not a garment: only whole garments go to second quality.`, `Un pezzo tagliato (${facts.part}) non è un capo: solo i capi interi passano a seconda scelta.`), fix: 'Replace the piece with a recut instead.' }
-  if (facts.approval === 'WAITING') return { code: 'SCRAP_WAITS_APPROVAL', ...inWords('This scrap is above the limit and waits for the team leader’s approval: nothing goes to second quality before.', 'Questo scarto supera il limite e aspetta l’approvazione del caposquadra: prima non passa niente a seconda scelta.'), fix: 'Approve or refuse the scrap first.' }
-  if (facts.approval === 'REFUSED') return { code: 'SCRAP_REFUSED', ...inWords('The team leader refused this scrap count: there is nothing scrapped to send to second quality.', 'Il caposquadra ha rifiutato questo conteggio di scarti: non c’è niente da passare a seconda scelta.') }
+  if (facts.approval === 'WAITING') return { code: 'SCRAP_WAITS_APPROVAL', ...inWords('This scrap is above the limit and waits for the team leader’s approval: nothing goes to second quality before.', 'Questo scarto supera il limite e aspetta l’approvazione del capo squadra: prima non passa niente a seconda scelta.'), fix: 'Approve or refuse the scrap first.' }
+  if (facts.approval === 'REFUSED') return { code: 'SCRAP_REFUSED', ...inWords('The team leader refused this scrap count: there is nothing scrapped to send to second quality.', 'Il capo squadra ha rifiutato questo conteggio di scarti: non c’è niente da passare a seconda scelta.') }
   const left = downgradeLeft(facts)
   if (!Number.isInteger(facts.quantity) || facts.quantity < 1 || facts.quantity > left) {
     return {

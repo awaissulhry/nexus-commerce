@@ -97,7 +97,7 @@ export async function proveLead(request: FastifyRequest, context: { readonly ten
 export async function verifyOverride(request: FastifyRequest, input: { readonly lead: LeadInput; readonly reasonCode: OverrideReasonCode; readonly note?: string | undefined }): Promise<VerifiedOverride> {
   const context = floorOf(request)
   if ((input.lead.badgeCode === undefined) === (input.lead.workerId === undefined)) {
-    throw new ValidationError('The team leader scans their badge or picks their name, then enters their PIN.', [{ path: 'body/lead', ...inWords('Send a badge code or a worker id, not both.', 'Il badge o il nome, non tutti e due.') }], 'Il caposquadra scansiona il suo badge o sceglie il suo nome, poi mette il suo PIN.')
+    throw new ValidationError('The team leader scans their badge or picks their name, then enters their PIN.', [{ path: 'body/lead', ...inWords('Send a badge code or a worker id, not both.', 'Il badge o il nome, non tutti e due.') }], 'Il capo squadra scansiona il suo badge o sceglie il suo nome, poi mette il suo PIN.')
   }
   const lead = await proveLead(request, context, input.lead, PRODUCTION_SCAN_OVERRIDE)
   if (!lead) return refuse(overridePinWrong())

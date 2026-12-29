@@ -860,7 +860,7 @@ export async function decideInCommand(tools: CommandTools, work: DecideWork, bod
   if (maker.made) throw new MakerRefusedError(maker.words, madeInItalian(header.number))
   const statement = body.notMakerStatement ?? current.notMakerStatement
   if (makers.unnamed && !statement) {
-    throw new MakerRefusedError("The records do not name everybody who worked on these garments (the site records the station, or a mended basket was moved on by hand): sign the statement 'I did not make these garments' (notMakerStatement).", 'Le registrazioni non dicono tutti quelli che hanno lavorato a questi capi (lo stabilimento scrive la postazione, o un cesto riparato è andato avanti a mano): firma la dichiarazione «Non ho fatto questi capi».')
+    throw new MakerRefusedError("The records do not name everybody who worked on these garments (the site records the station, or a mended basket was moved on by hand): sign the statement 'I did not make these garments' (notMakerStatement).", 'Le registrazioni non dicono tutti quelli che hanno lavorato a questi capi (lo stabilimento scrive la postazione, o un cesto riparato è andato avanti a mano): firma la dichiarazione «Non ho fatto io questi capi».')
   }
   const checklist = plannedNow ? plannedNow.checklist.map((entry) => ({ ...entry })) : checklistOf(asked)
   const overrideReason = isOverride(body.result, again) ? body.overrideReason!.trim() : null

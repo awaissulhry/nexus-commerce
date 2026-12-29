@@ -83,8 +83,8 @@ export async function postDispositionInCommand(tools: CommandTools, input: Dispo
   const base = input.path ?? 'body'
   const at = (index: number, field?: string) => `${base}/lines/${index}${field ? `/${field}` : ''}`
   const code = await dispositionCodeOf(tx, input.dispositionCodeId)
-  if (!code) throw new NotFoundError('Disposition code not found.', 'Codice esito non trovato.')
-  if (!code.active) throw new ConflictError(`Disposition ${code.code} is inactive: pick an active one.`, `L’esito ${code.code} non è attivo: scegline uno attivo.`)
+  if (!code) throw new NotFoundError('Disposition code not found.', 'Destinazione non trovata.')
+  if (!code.active) throw new ConflictError(`Disposition ${code.code} is inactive: pick an active one.`, `La destinazione ${code.code} non è attiva: scegline una attiva.`)
   const move = code.stockMoveReason as DispositionMove | null
   const action = { outcome: code.outcome as DispositionOutcome, stockMoveReason: move, followUp: code.followUp as DispositionFollowUp | null, reinspection: code.reinspection }
   const answer = (moves: PostedMove[], scrappedHides: string[]): DispositionStockResult => ({ code, move, moves, scrappedHides, followUp: action.followUp, reinspection: code.reinspection, words: stockActionWords(action) })

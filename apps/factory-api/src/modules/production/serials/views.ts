@@ -192,7 +192,7 @@ export async function scanForLabels(caller: CommandCaller, code: string) {
     const number = code.trim()
     const rows = (await db.workOrder.findMany({ where: { number }, select: LABEL_HEADER, take: 5 })).filter(visible)
     if (rows.length === 1) return { scanned: number, kind: 'WORK_ORDER' as const, workOrderId: rows[0]!.id, number: rows[0]!.number, workOrderSizeId: null, bundle: null, serial: null }
-    if (rows.length > 1) throw new ValidationError('Several work orders have this number.', [{ path: 'querystring/code', ...inWords('Scan a bundle ticket of the work order instead.', 'Scansiona invece il cartellino di un fascio dell’ordine di lavoro.') }], 'Più ordini di lavoro hanno questo numero.')
+    if (rows.length > 1) throw new ValidationError('Several work orders have this number.', [{ path: 'querystring/code', ...inWords('Scan a bundle ticket of the work order instead.', 'Scansiona invece il cartellino di un cesto dell’ordine di lavoro.') }], 'Più ordini di lavoro hanno questo numero.')
     if (!parsed.ok && parsed.problem !== 'format') throw new NotFoundError(parsed.message)
     throw new NotFoundError('No work order, bundle or serial has this code.')
   })

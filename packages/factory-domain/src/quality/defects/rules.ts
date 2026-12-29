@@ -219,9 +219,9 @@ export function dispositionDraftProblems(draft: DispositionDraft, creating: bool
   if (creating && (draft.code === undefined || !DISPOSITION_CODE.test(draft.code))) problems.push({ path: 'code', ...inWords('A code is 2 to 40 upper-case letters, digits and underscores, starting with a letter (SCRAP).', 'Un codice ha da 2 a 40 lettere maiuscole, cifre e trattini bassi, e inizia con una lettera (SCRAP).') })
   problems.push(...wordsProblems(draft, 'disposition'))
   if (creating) {
-    if (draft.labelIt === undefined) problems.push({ path: 'labelIt', ...inWords('Name the disposition in Italian.', 'Scrivi il nome dell’esito in italiano.') })
-    if (draft.labelEn === undefined) problems.push({ path: 'labelEn', ...inWords('Name the disposition in English.', 'Scrivi il nome dell’esito in inglese.') })
-    if (draft.outcome === undefined) problems.push({ path: 'outcome', ...inWords('Say what the disposition decides: use as is, rework, repair, regrade, return to the supplier, quarantine or scrap.', 'Indica che cosa decide l’esito: usa così com’è, rilavora, ripara, cambia scelta, rendi al fornitore, quarantena o scarto.') })
+    if (draft.labelIt === undefined) problems.push({ path: 'labelIt', ...inWords('Name the disposition in Italian.', 'Scrivi il nome della destinazione in italiano.') })
+    if (draft.labelEn === undefined) problems.push({ path: 'labelEn', ...inWords('Name the disposition in English.', 'Scrivi il nome della destinazione in inglese.') })
+    if (draft.outcome === undefined) problems.push({ path: 'outcome', ...inWords('Say what the disposition decides: use as is, rework, repair, regrade, return to the supplier, quarantine or scrap.', 'Indica che cosa decide la destinazione: usa così com’è, rilavora, ripara, cambia scelta, rendi al fornitore, quarantena o scarto.') })
     else {
       const rule = OUTCOME_RULES[draft.outcome]
       const move = draft.stockMoveReason === undefined ? rule.moves[0]! : draft.stockMoveReason
