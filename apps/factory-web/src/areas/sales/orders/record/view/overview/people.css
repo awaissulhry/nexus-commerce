@@ -9,7 +9,7 @@
    x 388 on a 374 px card and the ⓘ dropped to a row of its own). Only S2's own doors are placed here; the kit's head is not restyled. */
 @container fw-so-ov-card (max-width: 520px) {
   .fw-so-people.fw-ro-marked > .fw-ro-head > .fw-flow-peopledoors {
-    order: 1;
+    order: 2; /* after the ⓘ (flow-parts.css gives it the first): it never drops to a row of its own */
     flex: 1 1 100%;
     min-width: 0;
     max-width: 100%;

@@ -91,6 +91,14 @@ describe('buildOrderLog: one log, three faces', () => {
   })
 })
 
+describe('who sees an order on the floor', () => {
+  it('"Restrict" says it before and after, for an order and for a request; without the fact it says nothing', () => {
+    for (const recordType of ['SalesOrder', 'PortalOrderRequest'])
+      expect(valuesOf({ action: 'orders.restrict', recordType, before: { floorRestricted: false }, after: { floorRestricted: true } })).toEqual({ from: { kind: 'FLOOR', who: 'DEPARTMENT' }, to: { kind: 'FLOOR', who: 'NAMED' } })
+    expect(valuesOf({ action: 'orders.restrict', recordType: 'SalesOrder', before: null, after: {} })).toEqual({ from: null, to: null })
+  })
+})
+
 describe('the page cursor', () => {
   it('round-trips a row\'s time and id; a cursor that is not ours is null', () => {
     const cursor = encodeLogCursor({ at: '2026-11-20T09:00:00.000Z', id: '0195f5d0-0000-7000-8000-000000000001' })

@@ -275,7 +275,6 @@
 .fw-cpp-avb:hover .fw-cpp-face { box-shadow: 0 0 0 2px var(--nds-primary-soft); }
 .fw-cpp-avb:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 .fw-cpp-p-text { display: grid; flex: 1 1 180px; min-inline-size: 0; }
-.fw-cpp-p.has-contact .fw-cpp-p-text { flex-basis: 110px; }
 .fw-cpp-p-name,
 .fw-cpp-p-sub { overflow-wrap: anywhere; }
 .fw-cpp-p-name { font-weight: var(--nds-font-weight-bold); }
@@ -426,3 +425,8 @@
 .fw-cpp.is-beside .fw-cpp-sec-h svg { flex: none; }
 .fw-cpp.is-beside .fw-cpp-p { flex-wrap: nowrap; gap: 8px; }
 .fw-cpp.is-beside .fw-cpp-p-text { flex: 1 1 0; }
+/* a designer whose contact with the customer stands in the row: the name has the row for itself (in the room beside the button a long one stood on five
+   lines), the button its own line under it; the × stays beside the name */
+.fw-cpp .fw-cpp-p.has-contact { flex-wrap: wrap; row-gap: 4px; }
+.fw-cpp .fw-cpp-p.has-contact > .fw-cpp-p-text { flex: 1 1 calc(100% - 100px); }
+.fw-cpp .fw-cpp-p.has-contact > :is(.fw-dc-chip, .nds-detailpop-trigger) { order: 1; margin-inline-start: 46px; }

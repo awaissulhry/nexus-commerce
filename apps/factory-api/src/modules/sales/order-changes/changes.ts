@@ -46,8 +46,7 @@ import { staleChangesInCommand } from '../../production/work-order-changes/decid
 import { withAutoApply } from '../../production/work-order-changes/auto'
 // B-OC-010 / B-OC-011 / B-OC-012 (order changes tab R6a, R6b, R8): each change linked, the customer's answer, the server's reasons.
 import { PARTNERS_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
-import { STATUS_NAMES, type Words } from '@nexus/factory-domain/sales/change-requests/rules'
-import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import { linesFixedWords, type Words } from '@nexus/factory-domain/sales/change-requests/rules'
 import { putBackReasonWords, serverReasonOf } from '@nexus/factory-domain/sales/amendments/reasons'
 
 /**
@@ -182,8 +181,7 @@ export const PUT_BACK_WHY = Object.freeze({
 
 /** "The order is partly shipped: its lines no longer change." (the order's status in the change requests' own words). */
 export function putBackStatusWhy(status: string): Words {
-  const name = STATUS_NAMES[status as SalesOrderStatus] ?? { en: status.toLowerCase(), it: status.toLowerCase() }
-  return { en: `The order is ${name.en}: its lines no longer change.`, it: `L'ordine è ${name.it}: le sue righe non cambiano più.` }
+  return linesFixedWords(status)
 }
 
 /** The order's states in which a change may be restored as before (its lines still change). */

@@ -579,12 +579,16 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'production.shareFloorPhoto': 'FLOOR_PHOTO_SHARED',
 })
 
+/** Who on the floor sees an order: its department, or the named workers alone ("Restrict on the floor"). */
+export const FLOOR_READERS = ['DEPARTMENT', 'NAMED'] as const
+export type FloorReaders = (typeof FLOOR_READERS)[number]
+
 /**
  * Steps of the machine inside an act that has a row of its own: an upload that begins (the file added says it), the copy without its hidden data, the
  * message that a change writes, the tasks that follow a payment plan, the way through the floor that a confirmed order gets, what a first price does to
- * the order ("Price set" says it). A person did nothing there, so the log does not say "A change".
+ * the order ("Price set" says it), the to-dos that an ask gives to the people who answer it (one row for each of them). A person did nothing there, so the log does not say "A change".
  */
-export const SILENT_ACTIONS = ['files.requestUpload', 'files.recordStrippedCopy', 'sales.orderChangeNotes', 'orders.payRequestTasks', 'production.structuresAtConfirm', 'orders.firstPrice'] as const
+export const SILENT_ACTIONS = ['files.requestUpload', 'files.recordStrippedCopy', 'sales.orderChangeNotes', 'orders.payRequestTasks', 'production.structuresAtConfirm', 'orders.firstPrice', 'tasks.create'] as const
 
 /** The per-action map: an audit action → its word key and ONE lucide icon. */
 export function actionFaceOf(action: string): ActionFace {

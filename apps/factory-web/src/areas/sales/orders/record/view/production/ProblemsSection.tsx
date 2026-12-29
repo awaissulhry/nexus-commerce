@@ -224,7 +224,7 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
                   <span className="fw-pt-move-doors">
                     {/* A customer's report is answered in the thread (a reply); an office ask is opened at its note (office only). */}
                     {entry.source === 'BRAND' && model.people?.mayNote && frame?.compose ? <ToolbarButton icon={<Reply size={14} aria-hidden />} label={t('productionTab.problems.reply')} onClick={() => frame.compose?.({ messageId: entry.messageId, mode: 'reply' })} /> : null}
-                    {entry.messageId ? <ShowInThreadDoor order={order} at={entry.at} align="end" /> : null}
+                    {entry.messageId ? <ShowInThreadDoor order={order} at={entry.at} messageId={entry.messageId} align="end" /> : null}
                   </span>
                 </li>
               ))}

@@ -238,10 +238,11 @@ export const TagInput: typeof DsTagInput = (props) => <DsTagInput {...props} lab
 // and a photo that fails anyway asks a fresh address once, like StoreImage; the page's own onError hears only a final failure.
 export const Lightbox: typeof DsLightbox = (props) => {
   const { onError } = props
+  const words = useDsWords()
   const { urls, waiting, failed } = useStoreAddresses(props.items.map((item) => item.url), props.open, props.index)
   const items = useMemo(
-    () => props.items.map((item, at) => (urls[at] === item.url && !waiting[at] ? item : { ...item, url: urls[at]!, ...(waiting[at] ? { loading: true } : {}) })),
-    [props.items, urls, waiting],
+    () => props.items.map((item, at) => ({ fallback: words.photoNotShown, ...item, ...(urls[at] === item.url && !waiting[at] ? {} : { url: urls[at]!, ...(waiting[at] ? { loading: true } : {}) }) })),
+    [props.items, urls, waiting, words.photoNotShown],
   )
   return (
     <DsLightbox
@@ -250,7 +251,7 @@ export const Lightbox: typeof DsLightbox = (props) => {
       onError={(at) => {
         if (!failed(at)) onError?.(at)
       }}
-      labels={own(useDsWords().lightbox, props.labels)}
+      labels={own(words.lightbox, props.labels)}
     />
   )
 }

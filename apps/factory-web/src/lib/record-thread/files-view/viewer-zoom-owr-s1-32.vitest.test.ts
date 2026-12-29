@@ -50,7 +50,7 @@ describe('owr-s1-32 — "Zoom…" in the file viewer on a line\'s design page', 
     const container = read('../../../areas/_shared/record-thread/use-order-files.ts')
     expect(container).toContain('...(input.zoom ? { viewerZoomOf: input.zoom.has, onViewerZoom: input.zoom.open } : {}),')
     const page = read('../../../areas/sales/orders/record/OrderRecord.tsx')
-    expect(page).toContain("tab === 'overview' || tab === 'production' || tab === 'files')")
+    expect(page).toContain("tab === 'overview' || tab === 'production' || tab === 'files', mayReadPlaces(session.permissions))")
     expect(page).toContain('zoom: { has: (fileId) => mockupPages.pages.some((page) => page.fileId === fileId), open: setZoomAt },')
     expect(page).toContain('onZoomClose: () => setZoomAt(null),')
     const view = read('../../../areas/sales/orders/record/view/OrderRecordView.tsx')

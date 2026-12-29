@@ -251,6 +251,12 @@ export const STATUS_NAMES: Readonly<Record<SalesOrderStatus, Words>> = Object.fr
   DELIVERED: { it: 'consegnato', en: 'delivered' },
 })
 
+/** An order whose lines are fixed, in the reader's own language ("The order is partly shipped: its lines no longer change."). */
+export function linesFixedWords(status: string): Words {
+  const name = STATUS_NAMES[status as SalesOrderStatus] ?? { en: status.toLowerCase(), it: status.toLowerCase() }
+  return { en: `The order is ${name.en}: its lines no longer change.`, it: `L'ordine è ${name.it}: le sue righe non cambiano più.` }
+}
+
 const verdict = (code: VerdictCode, words: Words, day: BusinessDate | null = null): Verdict => Object.freeze({ possible: code === 'FREE', code, day, words: Object.freeze({ ...words }) })
 
 const FREE_WORDS: Readonly<Record<RequestKind, Words>> = Object.freeze({

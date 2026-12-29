@@ -222,6 +222,10 @@
     "to": "to"
   },
   "value": {
+    "floor": {
+      "DEPARTMENT": "The department",
+      "NAMED": "Only named workers"
+    },
     "none": "nothing",
     "design": "The design",
     "picture": "Picture",

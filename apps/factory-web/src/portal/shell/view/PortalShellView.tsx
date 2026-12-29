@@ -461,6 +461,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         </Banner>
       ) : null}
 
+      {/* The page's own hints too: in the page they were cut at its edge. */}
+      <TooltipPortalProvider>
       <div ref={body} className="fw-pbody">
         <AppRail
           /* owr-s1-7 (P1, prototype `railHTML`): the portal's rail carries no count. */
@@ -521,6 +523,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         </div>
         {chatPanel /* owr-s1-4 (4.4): the ONE chat panel, a column after the page (beside it from 1,240 px; over it below; full on a phone) */}
       </div>
+      </TooltipPortalProvider>
 
       {barred ? (
         <PortalActionBar

@@ -7,6 +7,7 @@ import type { RequestStatus } from '../portal-ordering/rules'
 import { ACTION_ICONS, actionFaceOf, customerMayRead, PICTURE_SET_ACTION, STEP_ACTIONS, whoFaceOf, type FaceGate, type LogAudience, type LogDoor, type OrderLogAction, type WhoOfRow } from './faces'
 import { DESIGNERS_SHARE_ACTION, DESIGNERS_STOP_ACTION } from './faces' // N22
 import { QUESTION_RECORD, questionActOf, questionIdOf, type LogQuestion } from './questions'
+import type { FloorReaders } from './faces'
 import { AMEND_ACTION, CHARGE_ADDED_ACTION, LINES_CLOSED_ACTION, LINES_REOPENED_ACTION } from './faces'
 import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_ANSWER_ACTION, FILE_ASK_WITHDRAW_ACTION, LINE_ASK_CHANGED_ACTION, LINE_ASK_CONFIRMED_ACTION, LINE_ASK_REFUSED_ACTION, LINE_ASK_WITHDRAWN_ACTION, LINE_ASKED_ACTION, LINE_DETAILS_CHANGED_ACTION, LINE_SHIP_TO_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_PEOPLE_CHANGED_ACTION } from './faces' // owr-s2-2 P10; owr-s2-9b: + accept, again
 
@@ -52,6 +53,7 @@ export type LogValue =
   | { readonly kind: 'PICTURE'; readonly fileId: string | null }
   /** N22: which of the three private things the designers see (the web says it in words). */
   | { readonly kind: 'PRIVATE'; readonly what: DesignerShareWhat }
+  | { readonly kind: 'FLOOR'; readonly who: FloorReaders }
 
 export interface SaidInBoth {
   readonly en: string
@@ -172,6 +174,7 @@ const dateValue = (value: unknown): LogValue | null => (typeof value === 'string
 const textValue = (value: unknown): LogValue | null => (typeof value === 'string' && value.trim() !== '' ? { kind: 'TEXT', text: value.trim().slice(0, 200) } : null)
 
 /** N22: one of the three private things, by its name only. */
+const floorValue = (value: Record<string, unknown>): LogValue | null => (typeof value.floorRestricted === 'boolean' ? { kind: 'FLOOR', who: value.floorRestricted ? 'NAMED' : 'DEPARTMENT' } : null)
 const privateValue = (value: Record<string, unknown>): LogValue | null => (isDesignerShareWhat(value.what) ? { kind: 'PRIVATE', what: value.what } : null)
 
 /** s2-lines-tabs: a new line the customer asks for, short: its own words, its size and pieces ("Race suit · 52 × 3"; never a price). */
@@ -262,6 +265,7 @@ export function valuesOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'befor
   if (row.action === FILE_ASK_AGAIN_ACTION) return { from: textValue(after.what), to: textValue(after.why) }
   // N22: what the customer's Admin shared with the designers on this order, or stopped sharing.
   if (row.action === DESIGNERS_SHARE_ACTION) return { from: null, to: privateValue(after) }
+  if (row.action === 'orders.restrict') return { from: floorValue(before), to: floorValue(after) }
   if (row.action === DESIGNERS_STOP_ACTION) return { from: privateValue(before), to: null }
   // s2-lines-tabs: a new line asked after Confirm, what it said before and after; a refusal says the factory's words.
   if (row.action === LINE_DETAILS_CHANGED_ACTION) return { from: lineDetailsValue(before), to: lineDetailsValue(after) }

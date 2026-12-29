@@ -222,6 +222,10 @@
     "to": "a"
   },
   "value": {
+    "floor": {
+      "DEPARTMENT": "Il reparto",
+      "NAMED": "Solo chi è nominato"
+    },
     "none": "niente",
     "design": "Il design",
     "picture": "Immagine",

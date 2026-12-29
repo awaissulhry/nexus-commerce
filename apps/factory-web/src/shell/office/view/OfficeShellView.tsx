@@ -428,7 +428,9 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         </TooltipPortalProvider>
         <div ref={setTopLines} className="fw-top-lines" />
         <main id="main-content" tabIndex={-1} className="fw-office-main fw-window-main">
-          <TopLinesContext.Provider value={topLines}>{children}</TopLinesContext.Provider>
+          <TooltipPortalProvider>
+            <TopLinesContext.Provider value={topLines}>{children}</TopLinesContext.Provider>
+          </TooltipPortalProvider>
         </main>
       </div>
     )
@@ -584,6 +586,8 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         </Banner>
       ))}
 
+      {/* The page's own hints too, and the chat's: in the page they were cut at its edge ("…versation"), and one stayed in the air when a press moved its button. */}
+      <TooltipPortalProvider>
       <div ref={body} className="fw-office-body">
         <AppRail
           /* B-W2b-F58: the two-factor row (mfa-hint.ts) carries the rail's "needs you" dot. */
@@ -656,6 +660,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         {/* owr-b-3: S1's ONE chat panel, after the page (the slot's stub draws nothing). */}
         <OfficeChatPanel />
       </div>
+      </TooltipPortalProvider>
 
       <BottomBar
         /* owr-b-3 (prototype ui.js:177): Today · Orders · Baskets · Shipping — each tab its own page, no More. */

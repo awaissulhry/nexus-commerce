@@ -4,7 +4,7 @@ import { id, input, instant, output } from '../../core/contracts'
 import { APPROVAL_KINDS } from '../../approvals-out/kinds'
 import { ORDER_LIFE } from '../order-life'
 import { LOG_SUBJECT_KINDS } from './build'
-import { ORDER_LOG_ACTIONS, WHO_FACES } from './faces'
+import { FLOOR_READERS, ORDER_LOG_ACTIONS, WHO_FACES } from './faces'
 
 /**
  * The ONE answer shape of the order log (owb- order workflow, b3.1; the Shapes the web builders code against — a change is told
@@ -31,6 +31,7 @@ export const logValueSchema = z.discriminatedUnion('kind', [
   output({ kind: z.literal('COUNT'), n: z.number().int() }),
   output({ kind: z.literal('PICTURE'), fileId: id().nullable() }),
   output({ kind: z.literal('PRIVATE'), what: z.enum(DESIGNER_SHARE_WHATS) }), // N22
+  output({ kind: z.literal('FLOOR'), who: z.enum(FLOOR_READERS) }),
 ])
 
 export const orderLogRowSchema = output({
