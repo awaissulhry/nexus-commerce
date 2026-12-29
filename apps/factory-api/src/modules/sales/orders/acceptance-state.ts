@@ -3,6 +3,7 @@ import { SECOND_FIRST_WORDS } from '@nexus/factory-domain/sales/order-price/seco
 import { isTaskFor } from '@nexus/factory-domain/portal/tasks/rules' // owr-s3-asks
 import type { CommandTx } from '../../../core/command'
 import { partyReaders } from '../../../platform/portal/tasks/people' // owr-s3-asks
+import { whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
 import { priceYesOpen } from '../orders-depth/approval'
 import type { OrderRow } from './store'
 import type { AcceptanceHeldCode } from './walk-gaps-contract' // owr-s2-9c (types only: the leaf stays a leaf)
@@ -39,9 +40,13 @@ interface AcceptanceFacts {
 /** The order's newest saved change (null: none was saved). */
 export const latestAmendmentOf = (db: Reader, orderId: string) => db.salesOrderAmendment.findFirst({ where: { orderId }, orderBy: { revision: 'desc' }, select: { id: true, revision: true } })
 
-/** The customer's contact for its orders that a link is mailed to: ACTIVE, the ORDERS role, an e-mail (the oldest); null: none. */
-export async function ordersContactOf(db: Reader, partyId: string): Promise<AcceptanceFacts['buyer']> {
-  const row = await db.partyContact.findFirst({ where: { partyId, status: 'ACTIVE', roles: { has: 'ORDERS' }, email: { not: null } }, orderBy: { id: 'asc' }, select: { id: true, email: true, language: true } })
+/**
+ * The customer's contact for its orders that a link is mailed to: ACTIVE, the ORDERS role, an e-mail (the oldest), and who sees prices: the page
+ * behind the link shows the order's sums. Null: none (they are asked in the portal alone).
+ */
+export async function ordersContactOf(db: Reader, { companyId, partyId }: { readonly companyId: string; readonly partyId: string }): Promise<AcceptanceFacts['buyer']> {
+  const rows = await db.partyContact.findMany({ where: { partyId, status: 'ACTIVE', roles: { has: 'ORDERS' }, email: { not: null } }, orderBy: { id: 'asc' }, select: { id: true, email: true, language: true } })
+  const [row] = await whoMayReadPrices(db, { companyId, partyId }, rows)
   return row?.email ? { id: row.id, email: row.email, language: row.language } : null
 }
 
@@ -63,7 +68,7 @@ export async function acceptanceFactsOf(db: Reader, tenantId: string, order: Pic
   const requests = await db.approvalRequest.findMany({ where: { recordType: 'SalesOrderAmendment', recordId: latest.id, kind: 'REVISED_ORDER' }, select: { status: true } })
   if (requests.some((row) => row.status === 'APPROVED' || row.status === 'APPROVED_WITH_CHANGES')) return { ...base, amendment: latest, ...heldAs('accepted') }
   if (requests.some((row) => row.status === 'OPEN')) return { ...base, amendment: latest, ...heldAs('waiting') }
-  const buyer = await ordersContactOf(db, order.partyId)
+  const buyer = await ordersContactOf(db, order)
   // owr-s3-asks (N14 item 12): no contact to mail, but portal people who may answer: asked there (their task, notice and mail).
   if (!buyer && !(await askedInPortal(db, tenantId, order, now))) return { ...base, amendment: latest, ...heldAs('noBuyer') }
   const open = await priceYesOpen(db, order.id)

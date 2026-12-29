@@ -74,6 +74,8 @@ describe('paying online: the rules (B-W2b-185)', () => {
     expect(receipt.subject).toBe('Payment received: Invoice FT-2026-00001')
     expect(receipt.body).toContain('410.00 EUR by card for Invoice FT-2026-00001 on 2026-11-07')
     expect(receiptMail({ locale: 'it', what: 'Acconto', amount: '1.00 EUR', method: 'SEPA_DEBIT', paidOn: '07/11/2026', reference: 'x', companyName: 'X', depositInvoiceFollows: true }).body).toContain('La fattura di acconto segue per e-mail.')
+    // In a chat that everybody of the customer reads: no sum.
+    expect(receiptMail({ locale: 'it', what: 'Acconto', amount: null, method: 'CARD', paidOn: '07/11/2026', reference: 'x', companyName: 'X', depositInvoiceFollows: false }).body).toContain('grazie: abbiamo ricevuto il vostro pagamento con carta per Acconto il 07/11/2026.')
     const stored = paymentLinkMail({ locale: 'en', what: 'Invoice FT-2026-00001', amount: '410.00 EUR', dueDate: '2026-12-01', expiresOn: '7/12/2026', message: null }, null)
     expect(stored.body).toContain('[A personal link, sent by e-mail only: it is not kept here.]')
     expect(paymentLinkMail({ locale: 'it', what: 'Fattura 1', amount: '1.00 EUR', dueDate: null, expiresOn: 'x', message: 'Grazie' }, 'https://example.invalid/l#token=t').body).toContain('https://example.invalid/l#token=t')

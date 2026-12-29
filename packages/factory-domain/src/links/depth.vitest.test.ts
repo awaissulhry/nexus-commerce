@@ -196,6 +196,7 @@ describe('ask for a new link (a set of files)', () => {
     liveSibling: false,
     askedRecently: false,
     payProblem: null,
+    seesNoPrices: false,
   }
 
   it('renews an expired or used-up set to the address on file only, once in ten minutes', () => {
@@ -211,6 +212,7 @@ describe('ask for a new link (a set of files)', () => {
     expect(fileRenewalRefusal({ ...dead, askedRecently: true })).toBe('ASKED_RECENTLY')
     expect(fileRenewalRefusal({ ...dead, filesAvailable: 0 })).toBe('NOTHING_TO_SHARE')
     expect(fileRenewalRefusal({ ...dead, payProblem: 'x' })).toBe('PAY_FIGURES')
+    expect(fileRenewalRefusal({ ...dead, seesNoPrices: true })).toBe('SEES_NO_PRICES')
   })
 
   it('B-W2b-F17: a kind with no renewer goes to its maker; a set of files is renewed here; a module renewer decides first', () => {

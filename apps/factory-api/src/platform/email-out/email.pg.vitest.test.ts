@@ -716,7 +716,7 @@ describe('a file with prices and who reads it', () => {
       for (const who of [{ to: ['Buyer@example.com'] }, { to: ['made-up.other@example.com'], cc: ['buyer@example.com'] }]) {
         const refused = await send(owner, quote, { ...who, subject: 'Made-up list', body: 'Made-up.', attachments: [priced] })
         expect(refused.status, JSON.stringify(refused.body)).toBe(409)
-        expect(refused.body.error.issues).toEqual([{ path: 'refusal/NO_PRICES', message: 'Paolo Esempio' }])
+        expect(refused.body.error.issues).toEqual([{ path: 'refusal/NO_PRICES', message: 'buyer@example.com' }])
       }
       expect((await send(owner, quote, { to: ['buyer@example.com'], subject: 'Made-up words', body: 'Made-up.' })).status).toBe(201)
     })

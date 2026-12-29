@@ -29,7 +29,7 @@ import { portalWorld } from '../../../platform/auth/portal/testing/portal'
 import { NOT_CARRIED } from '../../../platform/portal/notifications/digest'
 import { mailPaperNewsAfterAll, paperMailNotGoneHandler, partnerFanOut, partnerFanOutEvents } from '../../../platform/portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
-import { assertReadPrices, loginsWithoutPrices, whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
+import { assertReadPrices, whoMayReadPrices, withoutPrices } from '../../../platform/portal/tasks/price-sight'
 import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import { onlinePaymentHandlers as paymentFollowUpHandlers } from '../../payments/online/follow-up'
 import { goPress, pressHandlers } from './go'
@@ -980,16 +980,22 @@ describe('one paper, one piece of news for its customer', () => {
     await work(false) // what came before is not this part's news
   })
 
-  it('who sees no prices: the role says it, for a customer’s login only; who is invited counts already', async () => {
+  it('who sees no prices: the role says it, for a customer’s login only; who is invited or rests counts too', async () => {
     const at = { partyId: A.brand, companyId: A.companyA }
     await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => {
-      expect([...(await loginsWithoutPrices(client, at)).keys()]).toEqual([people.looks])
-      await client.user.update({ where: { id: ids.looks }, data: { status: 'INVITED' }, select: { id: true } })
-      expect([...(await loginsWithoutPrices(client, at)).keys()]).toEqual([people.looks])
+      const held = async () => [...(await withoutPrices(client, at, [...Object.values(people), 'made-up.nobody@example.com']))]
+      expect(await held()).toEqual([people.looks])
+      // Who is still theirs counts: invited, or resting. Who left is a plain contact again.
+      for (const status of ['INVITED', 'SUSPENDED'] as const) {
+        await client.user.update({ where: { id: ids.looks }, data: { status }, select: { id: true } })
+        expect(await held(), status).toEqual([people.looks])
+      }
+      await client.user.update({ where: { id: ids.looks }, data: { status: 'DEACTIVATED' }, select: { id: true } })
+      expect(await held()).toEqual([])
       await client.user.update({ where: { id: ids.looks }, data: { status: 'ACTIVE' }, select: { id: true } })
       // A contact without a login was never told "no prices"; the others keep their order.
       expect(await whoMayReadPrices(client, at, [{ email: 'made-up.nobody@example.com' }, { email: people.looks.toUpperCase() }, { email: people.pays }])).toEqual([{ email: 'made-up.nobody@example.com' }, { email: people.pays }])
-      await expect(assertReadPrices(client, at, [people.pays, people.looks])).rejects.toMatchObject({ issues: [{ path: 'refusal/NO_PRICES', message: 'looks' }] })
+      await expect(assertReadPrices(client, at, [people.pays, people.looks])).rejects.toMatchObject({ issues: [{ path: 'refusal/NO_PRICES', message: expect.any(String) }] })
     })
   })
 

@@ -68,7 +68,7 @@ export const orderChangedAgain = (revision: number, locale: ApprovalLocale): str
 export async function prepareRevisedAsk(caller: CommandCaller, context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>, reach: AskReach): Promise<RevisedAsk> {
   const linkId = newId()
   const facts = await caller.withClient(async (client: FactoryClient) => {
-    const contact = reach ? await ordersContactOf(client, order.partyId) : null
+    const contact = reach ? await ordersContactOf(client, order) : null
     const party = await client.party.findUnique({ where: { id: order.partyId }, select: { language: true } })
     const company = await client.company.findUnique({ where: { id: order.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
     const user = await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })

@@ -142,10 +142,10 @@ describe('the price list PDF kept for mail (XF6:01)', () => {
     expect(await admin(`SELECT version FROM "GeneratedDocument" WHERE "recordId" = $1 AND kind = 'PRICE_LIST' ORDER BY version`, [draftId])).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }])
   })
 
-  it('a price list goes to nobody who sees no prices', async () => {
+  it('a price list goes to nobody who sees no prices; an address that is no contact is said as it was given', async () => {
     await withLoginWithoutPrices(h.database, { tenantId: T, partyId: p1, email: 'buyer.list@example.com' }, async () => {
       const refused = await no('owner', 'POST', `${pdfUrl()}/send`, { partyId: p1, to: ['buyer.list@example.com'], language: 'it' }, 409)
-      expect(refused.issues).toEqual([{ path: 'refusal/NO_PRICES', message: 'Paolo Esempio' }])
+      expect(refused.issues).toEqual([{ path: 'refusal/NO_PRICES', message: 'buyer.list@example.com' }])
     })
   })
 

@@ -23,41 +23,45 @@ export interface CustomerAt {
 
 export const NO_PRICES_PATH = 'refusal/NO_PRICES'
 
-/** As many logins of one customer as the portal's own lists read. */
-const MAX_LOGINS = 200
 const addressOf = (email: string): string => email.trim().toLowerCase()
 
-/** The addresses of the customer's logins that show no prices, with the name of each. */
-export async function loginsWithoutPrices(client: Client, at: CustomerAt): Promise<ReadonlyMap<string, string>> {
-  // Invited ones too: their role is chosen already. An ended or resting access keeps what its role says.
-  const people = await client.user.findMany({ where: { partyId: at.partyId, audience: 'PARTNER', partnerKind: 'CUSTOMER', status: { in: ['INVITED', 'ACTIVE'] } }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take: MAX_LOGINS, select: { id: true, email: true, displayName: true } })
-  if (people.length === 0) return new Map()
+/**
+ * Those of these addresses that belong to a login of the customer whose role shows no prices. Everybody who is still theirs counts: invited (the role
+ * is chosen already), active, resting, or with an access that ended by its day. Who left (their login taken away) is a plain contact again.
+ */
+export async function withoutPrices(client: Client, at: CustomerAt, emails: readonly string[]): Promise<ReadonlySet<string>> {
+  const asked = [...new Set(emails.map(addressOf))].filter((email) => email !== '')
+  if (asked.length === 0) return new Set()
+  const people = await client.user.findMany({
+    where: { partyId: at.partyId, audience: 'PARTNER', partnerKind: 'CUSTOMER', status: { in: ['INVITED', 'ACTIVE', 'SUSPENDED'] }, email: { in: asked, mode: 'insensitive' } },
+    select: { id: true, email: true },
+  })
+  if (people.length === 0) return new Set()
   // A right counts only inside its tenant: without it everybody would read as one without prices.
   const { tenantId } = await client.company.findUniqueOrThrow({ where: { id: at.companyId }, select: { tenantId: true } })
   const now = serverClock.now()
-  const held = new Map<string, string>()
+  const held = new Set<string>()
   for (const person of people) {
     const grants = partnerGrants(await partnerRoles(client, person.id, now), at, { termsAcknowledged: true })
-    if (!heldGrains({ audience: 'partner', tenantId, partyId: at.partyId, grants }).has('price')) held.set(addressOf(person.email), person.displayName)
+    if (!heldGrains({ audience: 'partner', tenantId, partyId: at.partyId, grants }).has('price')) held.add(addressOf(person.email))
   }
   return held
 }
 
 /** The contacts of a list who read prices, in their order. */
 export async function whoMayReadPrices<Contact extends { readonly email: string | null }>(client: Client, at: CustomerAt, contacts: readonly Contact[]): Promise<Contact[]> {
-  if (contacts.length === 0) return []
-  const held = await loginsWithoutPrices(client, at)
+  const held = await withoutPrices(client, at, contacts.flatMap((contact) => contact.email ?? []))
   return contacts.filter((contact) => !contact.email || !held.has(addressOf(contact.email)))
 }
 
 /** One address of the customer that gets a sum by itself: it reads prices. */
-export const mayReadPrices = async (client: Client, at: CustomerAt, email: string): Promise<boolean> => (await whoMayReadPrices(client, at, [{ email }])).length === 1
+export const mayReadPrices = async (client: Client, at: CustomerAt, email: string): Promise<boolean> => (await withoutPrices(client, at, [email])).size === 0
 
-/** The readers a person named: each of them reads prices, else nothing goes and it is said who and why. */
+/** The readers a person named: each of them reads prices, else nothing goes and it is said who: the contact's name, else the address as it was given. */
 export async function assertReadPrices(client: Client, at: CustomerAt, emails: readonly string[]): Promise<void> {
-  if (emails.length === 0) return
-  const held = await loginsWithoutPrices(client, at)
-  const names = [...new Set(emails.map(addressOf))].flatMap((email) => held.get(email) ?? [])
-  if (names.length === 0) return
-  throw new DomainError('conflict', `The login of ${names.join(', ')} shows no prices, and this shows prices. Choose another person.`, [{ path: NO_PRICES_PATH, message: names.join(', ') }])
+  const held = await withoutPrices(client, at, emails)
+  if (held.size === 0) return
+  const contacts = await client.partyContact.findMany({ where: { partyId: at.partyId, status: 'ACTIVE', email: { in: [...held], mode: 'insensitive' } }, select: { name: true, email: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] })
+  const who = [...held].map((email) => contacts.find((contact) => addressOf(contact.email!) === email)?.name ?? email).join(', ')
+  throw new DomainError('conflict', `The login of ${who} shows no prices, and this shows prices. Choose another person.`, [{ path: NO_PRICES_PATH, message: who }])
 }
