@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { summaryOf } from '@nexus/factory-domain/floor-sync/rules'
+import { problemOf } from '@nexus/factory-domain/plant/rules'
+import { machineWordsIn } from '@nexus/factory-domain/plant/said'
 import { QUEUED_ACTIONS } from '@nexus/factory-domain/floor-sync/kinds'
 import type { FloorJob, StationMachine, Symptom } from './api'
 import {
@@ -177,8 +179,13 @@ describe('the technician’s job', () => {
     expect(defaultSafeAfter(null)).toBe('RUNNING')
   })
 
-  it('shows the job’s words beyond its symptom (the API writes the symptom in English first)', () => {
-    const guard = symptom('GUARD_MISSING', { labelEn: 'Guard missing' })
+  it('shows the job’s words beyond its symptom, whatever language the API says the symptom in', () => {
+    const guard = symptom('GUARD_MISSING', { labelEn: 'Guard missing', labelIt: 'Manca il riparo', labelI18n: { ur: 'گارڈ غائب ہے' } })
+    const beyond = (problem: string) => problemBeyond({ problem, symptom: guard })
+    expect([beyond('Manca il riparo'), beyond('Manca il riparo: è caduto'), beyond('گارڈ غائب ہے'), beyond('گارڈ غائب ہے: left side')]).toEqual([null, 'è caduto', null, 'left side'])
+    // The API's own sentences, as an Italian reads them.
+    const inItalian = (record: string) => machineWordsIn(record, 'it', (english) => (english === 'Guard missing' ? 'Manca il riparo' : null))
+    expect([beyond(inItalian(problemOf(null, null))), beyond(inItalian(problemOf('Guard missing', null))), beyond(inItalian(problemOf('Guard missing', 'è caduto')))]).toEqual([null, null, 'è caduto'])
     expect(problemBeyond({ problem: 'Guard missing', symptom: guard })).toBeNull()
     expect(problemBeyond({ problem: 'Guard missing: the cover fell off', symptom: guard })).toBe('the cover fell off')
     expect(problemBeyond({ problem: 'Yearly belt check', symptom: null })).toBe('Yearly belt check')

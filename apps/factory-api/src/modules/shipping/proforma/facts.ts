@@ -15,6 +15,7 @@ import { sellerAbroadOf } from '../../invoicing/abroad'
 import { noDepositInvoiceNow } from '../../invoicing/order-vat/facts'
 import { companyBankDetails, transferReferenceOf } from '../../sales/deposits/deposits'
 import { priceYesOpen } from '../../sales/orders-depth/approval'
+import { buyerOnPaper } from '../buyer-on-paper'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries, as its papers name them.
 import { orderPlaceOf, orderReferencesOf, paperOrdersOf, paymentTermsOf } from '../shipments/orders-of'
 import { sizeTimes } from '@nexus/factory-domain/product/styles/to-measure'
@@ -94,7 +95,7 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
   if (!shipment) throw new NotFoundError(PROFORMA_GONE.Shipment)
   const order = await db.salesOrder.findUnique({
     where: { id: shipment.salesOrderId },
-    select: { billTo: true, language: true, currency: true, taxMode: true, paymentTerms: true, incoterm: true, incotermPlace: true },
+    select: { companyId: true, partyId: true, billTo: true, language: true, currency: true, taxMode: true, paymentTerms: true, incoterm: true, incotermPlace: true },
   })
   // B-OP-042 (order page N6): every order it carries, the first first (references, payment terms, the lines' order).
   const paperOrders = await paperOrdersOf(db, shipment)
@@ -188,7 +189,7 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
       purpose: purposeOf('Shipment'),
       language,
       currency: order?.currency ?? 'EUR',
-      party: partyOfSnapshot(order?.billTo, party?.legalName ?? ''),
+      party: partyOfSnapshot(order ? await buyerOnPaper(db, order) : null, party?.legalName ?? ''),
       deliverTo: shipTo,
       references,
       lines: proformaLines,
@@ -314,7 +315,7 @@ async function depositFacts(db: CommandTx, depositRequestId: string): Promise<Pr
       purpose: purposeOf('DepositRequest'),
       language,
       currency: request.currency,
-      party: partyOfSnapshot(order?.billTo ?? version?.billTo, party?.legalName ?? ''),
+      party: partyOfSnapshot(order ? await buyerOnPaper(db, { companyId: request.companyId, partyId: request.partyId, billTo: order.billTo }) : version?.billTo, party?.legalName ?? ''),
       references: names.references,
       lines: treatment || vatLater
         ? [{ code: null, description: prepaymentLineText(request.kind, names.on, language), quantity: 1, uom: 'PCS', unitPrice: fromMinorUnits(request.amount, request.currency).toFixed(), treatment }]

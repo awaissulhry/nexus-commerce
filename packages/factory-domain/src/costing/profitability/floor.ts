@@ -71,6 +71,8 @@ export interface FloorAlertFacts {
   /** The accepted version was priced under its floor (a yes let it through). */
   readonly quotedBelow: boolean
   readonly status: string
+  /** The order kept no cost: its products' cost of today is counted. */
+  readonly costOfToday?: boolean
 }
 
 /** The orders below the floor among the flags (the tile "Orders below the floor"). */

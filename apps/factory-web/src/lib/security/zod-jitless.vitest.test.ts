@@ -45,9 +45,20 @@ describe('owr-b-49: zod builds no eval parser in the web (the CSP allows no eval
     expect(jitless.parsed).toEqual(plain.parsed)
   })
 
-  it('the web sets it in src/instrumentation-client.ts — the file Next.js runs before the app\'s own front-end code', () => {
-    const file = readFileSync(fileURLToPath(new URL('../../instrumentation-client.ts', import.meta.url)), 'utf8')
-    const code = file.replace(/\/\*\*[\s\S]*?\*\//g, '').replace(/\n{2,}/g, '\n\n').trim()
-    expect(code).toBe("import { z } from 'zod'\n\nz.config({ jitless: true })")
+  it('the web sets it in src/instrumentation-client.ts — the file Next.js runs before the app\'s own front-end code — before anything else runs there', () => {
+    const src = fileURLToPath(new URL('../../', import.meta.url))
+    const code = (path: string) => readFileSync(join(src, path), 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
+    const lines = code('instrumentation-client.ts').split('\n').filter((line) => line.trim() !== '')
+    expect(lines.slice(0, 1)).toEqual(["import { z } from 'zod'"])
+    expect(lines.find((line) => !line.startsWith('import '))).toBe('z.config({ jitless: true })')
+    // What it imports runs before that line: none of it may know zod, or a schema could be made first.
+    const reached = new Set(['instrumentation-client.ts'])
+    for (const path of reached)
+      for (const [, from] of code(path).matchAll(/^(?:import|export) (?!type )[^'"]*from '([^']+)'/gm)) {
+        if (path === 'instrumentation-client.ts' && from === 'zod') continue
+        expect(from, `${path} brings ${from}`).toMatch(/^(?:react|\.\.?\/.*)$/)
+        if (from!.startsWith('.')) reached.add(`${join(path, '..', from!)}.ts`)
+      }
+    expect([...reached]).toContain('lib/table/program.ts')
   })
 })

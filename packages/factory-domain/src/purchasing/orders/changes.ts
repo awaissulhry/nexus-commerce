@@ -67,6 +67,7 @@ export interface EndLineFacts {
   /** What the order expects of it: the confirmed quantity when the supplier confirmed one, else the ordered one. */
   readonly expectedBase: string
   readonly receivedBase: string
+  /** How far under what is expected still counts as all of it, in percent; null: nothing under. */
   readonly tolerancePct: string | null
   /** An OPEN receipt (goods at the dock) names it. */
   readonly atDock: boolean
@@ -136,9 +137,9 @@ export function closeShortProblems(order: { readonly status: PurchaseOrderStatus
   return problems
 }
 
-/** What is still expected of a line, in its base unit (never below 0; an ended line: nothing). */
-export function outstandingBase(line: Pick<EndLineFacts, 'expectedBase' | 'receivedBase' | 'cancelled' | 'closedShort'>): string {
-  if (ended(line)) return '0.0000'
+/** What is still expected of a line, in its base unit (never below 0; an ended line, and one that is complete within its tolerance: nothing). */
+export function outstandingBase(line: Pick<EndLineFacts, 'expectedBase' | 'receivedBase' | 'tolerancePct' | 'cancelled' | 'closedShort'>): string {
+  if (ended(line) || (received(line).gt(0) && receivedInFull(line))) return '0.0000'
   const rest = new Decimal(line.expectedBase).minus(received(line))
   return (rest.gt(0) ? rest : ZERO).toFixed(4)
 }

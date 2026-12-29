@@ -17,7 +17,7 @@ import { CANCEL_STATUSES, daysLate, orderActions, type Progress, type Settlement
 import { priceBasisOf, priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec, HUNDRED } from '@nexus/factory-domain/tax/decimal'
 import { serverClock } from '../../../core/time'
-import { depositViewOf, DEPOSIT_COLUMNS } from '../deposits/deposits'
+import { depositViewOf, DEPOSIT_COLUMNS, REST_ON_INVOICE } from '../deposits/deposits'
 import { readCancelFacts } from './impact'
 import { floorSaysOf, orderLateOf } from './late'
 import { dayOf, dayOrNull, moveFactsOf, readOrderFacts, type OrderFacts, type OrderRow, type Reader } from './store'
@@ -712,7 +712,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   // ── end B-OC-016 ──
   const deposits = await db.depositRequest.findMany({
     where: { OR: [{ orderId: order.id }, ...(order.quoteVersionId ? [{ quoteVersionId: order.quoteVersionId }] : [])] },
-    select: DEPOSIT_COLUMNS,
+    select: { ...DEPOSIT_COLUMNS, statusNote: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
   const history = await promiseHistory(db, order.id)
@@ -870,7 +870,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         const view = depositViewOf(row)
         // The percentage as the database holds it ("30.0000" → "30"; deposits.ts's own text turns a whole "30" into "3").
         const depositPct = row.depositPct === null ? null : decimalText(row.depositPct.toString())
-        return { ...view, depositPct, amount: asMoney('price', view.amount), paidAmount: asMoney('price', placed.paid.get(row.id) ?? 0), link: placed.links.get(row.id) ?? null, stepKind: stepKinds.get(row.id) ?? null, version: row.version }
+        return { ...view, onInvoice: row.status === 'WAIVED' && row.statusNote === REST_ON_INVOICE, depositPct, amount: asMoney('price', view.amount), paidAmount: asMoney('price', placed.paid.get(row.id) ?? 0), link: placed.links.get(row.id) ?? null, stepKind: stepKinds.get(row.id) ?? null, version: row.version }
       }),
       workOrders: facts.workOrders.map((row) => ({ id: row.id, number: row.number, status: row.status, siteId: row.siteId, releasedAt: instantOrNull(row.releasedAt) })),
       printedAt: instantOrNull(firstPrint?.createdAt ?? null), // owr-s2-reprint: the FIRST print (contract.ts chain.printedAt)

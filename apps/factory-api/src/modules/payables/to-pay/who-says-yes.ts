@@ -1,11 +1,12 @@
 import { PAYABLES_APPROVE } from '@nexus/factory-domain/payables/permissions'
-import { approvalProblems, isTyped, type InvoiceKind, type InvoiceSource, type InvoiceStatus, type Refusal } from '@nexus/factory-domain/payables/rules'
+import { approvalProblems, saysItself, type InvoiceKind, type InvoiceSource, type InvoiceStatus, type Refusal } from '@nexus/factory-domain/payables/rules'
 import type { MatchStatus } from '@nexus/factory-domain/payables/match'
 import { whoMay, type NamedPerson } from '../../../platform/auth/roles/who'
 import { firstYesOf } from '../approve'
 import { receiverRefusals } from '../matching'
 import { sdiRuleRefusals } from '../settings'
 import { preparationOf, readLines, readMatches, type InvoiceRow, type Reader } from '../store'
+import { isContradicted } from '../from-file/beside'
 
 /**
  * Whose yes a supplier's invoice waits for. Everything is right with it, and one more person says so: never who typed it in, said which order
@@ -29,9 +30,10 @@ export async function approvalFactsOf(db: Reader, invoice: InvoiceRow) {
     acceptedByIds,
     xmlFileId: invoice.xmlFileId,
     unaccepted: matches.filter((row) => !row.withinTolerance && row.acceptedAt === null).length,
-    linesNet: isTyped(invoice.source as InvoiceSource) ? lines.reduce((total, line) => total + line.netAmount, 0) : null,
+    linesNet: !saysItself(invoice) ? lines.reduce((total, line) => total + line.netAmount, 0) : null,
     netTotal: invoice.netTotal,
     lines: lines.length,
+    taxOfficeOther: await isContradicted(db, invoice),
   }
 }
 

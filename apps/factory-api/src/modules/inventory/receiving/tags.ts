@@ -1,5 +1,6 @@
+import { printerIs } from '@nexus/factory-domain/core/italian-states'
 import { createHash } from 'node:crypto'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { labelText, type LabelInput, type LabelLanguage } from '@nexus/factory-domain/labels/model'
@@ -55,10 +56,10 @@ async function tagTarget(caller: CommandCaller, context: FloorContext, printerId
   }
   const printer = await readPrinter(caller, printerId)
   if (printer.siteId !== context.siteId || printer.kind !== 'LABEL_ZPL') {
-    throw new ValidationError('Hide tags print on a label printer of this site.', [{ path: 'body/printerId', message: 'Pick a label printer of this site.' }])
+    throw new ValidationError('Hide tags print on a label printer of this site.', [{ path: 'body/printerId', ...inWords('Pick a label printer of this site.', 'Scegli una stampante di etichette di questo stabilimento.') }], 'I cartellini delle pelli si stampano su una stampante di etichette di questo stabilimento.')
   }
-  if (!can(actorOf(context), PRINT_LABELS, { companyId: printer.companyId, siteId: printer.siteId })) throw new ForbiddenError('Printing tags needs the right to print labels.')
-  if (printer.status !== 'ACTIVE') throw new InvalidStateError(`Printer ${printer.code} is ${printer.status.toLowerCase()}; it takes no tags now.`)
+  if (!can(actorOf(context), PRINT_LABELS, { companyId: printer.companyId, siteId: printer.siteId })) throw new ForbiddenError('Printing tags needs the right to print labels.', 'Per stampare i cartellini serve il diritto di stampare etichette.')
+  if (printer.status !== 'ACTIVE') throw new InvalidStateError(`Printer ${printer.code} is ${printer.status.toLowerCase()}; it takes no tags now.`, `La stampante ${printer.code} è ${printerIs(printer.status)}: adesso non prende cartellini.`)
   return { printer: { id: printer.id, code: printer.code, name: printer.name }, problem: null }
 }
 
@@ -77,7 +78,7 @@ export async function tagsOf(caller: CommandCaller, receiptId: string | { readon
       select: { id: true, code: true, lotId: true, itemId: true, area: true, areaUom: true, grade: true, thicknessMm: true },
       orderBy: { code: 'asc' },
     })
-    if (hideIds && hides.length !== new Set(hideIds).size) throw new ValidationError('Not every hide is of this receipt.', [{ path: 'body/hideIds', message: 'Hides of this receipt only.' }])
+    if (hideIds && hides.length !== new Set(hideIds).size) throw new ValidationError('Not every hide is of this receipt.', [{ path: 'body/hideIds', ...inWords('Hides of this receipt only.', 'Solo pelli di questo ricevimento.') }], 'Non tutte le pelli sono di questo ricevimento.')
     const items = await readItems(client, hides.map((hide) => hide.itemId))
     const colours = await readColours(client, [...lots.values()].map((lot) => lot.itemColourId))
     const company = await client.company.findUnique({ where: { id: receipt.companyId }, select: { legalName: true, tradeName: true } })
@@ -235,7 +236,7 @@ export async function reprintTags(
   idempotencyKey: string | undefined,
 ) {
   const { receipt, tags } = await tagsOf(caller, receiptId, body.hideIds, body.language ?? 'it')
-  if (receipt.status !== 'POSTED') throw new InvalidStateError(`The receipt is ${receipt.status?.toLowerCase()}: its tags are not printed again.`)
+  if (receipt.status !== 'POSTED') throw new InvalidStateError(`The receipt is ${receipt.status?.toLowerCase()}: its tags are not printed again.`, `Questo ricevimento è ${receipt.status === 'REVERSED' ? 'stornato' : receipt.status === 'CANCELLED' ? 'annullato' : 'ancora aperto'}: i suoi cartellini non si ristampano.`)
   const reason = REPRINT_REASONS[body.reason ?? 'OTHER']
   await command(caller, { name: 'inventory.reprintHideTags', idempotencyKey, input: { receiptId, ...body } }, async (tools) => {
     for (const tag of tags) {

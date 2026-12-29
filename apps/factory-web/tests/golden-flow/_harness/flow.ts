@@ -210,8 +210,8 @@ export class Flow {
     expect(failures, 'the worker’s handlers that failed their last try').toEqual([])
   }
 
-  /** The link the FAKE mailbox holds for an address (the newest after `after` mails to it). */
-  async linkSentTo(to: string, after = 0): Promise<{ url: string; token: string; templateKey: string; index: number }> {
+  /** The link the FAKE mailbox holds for an address (the newest after `after` mails to it); `beside`: the further ones in the same mail. */
+  async linkSentTo(to: string, after = 0): Promise<{ url: string; beside: string[]; token: string; templateKey: string; index: number }> {
     return this.control('GET', `/link?to=${encodeURIComponent(to)}&after=${after}`)
   }
 

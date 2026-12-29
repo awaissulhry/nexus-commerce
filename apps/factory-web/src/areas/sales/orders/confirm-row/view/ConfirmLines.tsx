@@ -35,6 +35,8 @@ export interface ConfirmLineView {
   readonly choices: string | null
   /** The price it has now, written; the price right only. */
   readonly priceNow: string | null
+  /** The same as a person types it: it stands in the empty field. */
+  readonly priceTyped?: string | null
   /** What becomes of the size it was asked in, while nothing else is typed or picked. */
   readonly sizeHint?: string | null
   /** The host's own act on this line ("Refuse…"), at the end of its head. */
@@ -111,7 +113,7 @@ function ConfirmLine({ line, model, actions }: { readonly line: ConfirmLineView;
 
   const price = model.seesPrices ? (
     <Field label={f('cr.price')} hint={line.priceNow ? f('cr.priceNow', { price: line.priceNow }) : f(isNew ? 'cr.priceHintNew' : 'cr.priceHint')}>
-      <Input value={entry.unitPrice} inputMode="decimal" maxLength={20} prefix={currencyMarkOf(model.currency, locale)} className="fw-money-input" onChange={(event) => actions?.onEntry(ask, { unitPrice: event.target.value })} />
+      <Input value={entry.unitPrice} inputMode="decimal" maxLength={20} placeholder={line.priceTyped ?? undefined} prefix={currencyMarkOf(model.currency, locale)} className="fw-money-input" onChange={(event) => actions?.onEntry(ask, { unitPrice: event.target.value })} />
     </Field>
   ) : null
   const pieces = (

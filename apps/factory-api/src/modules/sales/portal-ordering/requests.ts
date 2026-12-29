@@ -14,7 +14,7 @@ import { remakesOf } from '../portal-orders/remakes' // owr-s2-2 P4: the past or
 import { graphicsHelpWaiting } from '../orders/graphics-help'
 import { designerHelpsOf } from '../orders/designer-helps' // owr-s1-p2 (FINISH PORTAL H9): "The designer helps" on a Draft / Sent order
 import { shareLevelOf } from '../portal-orders/store' // owr-s1-p4 (owr-portal-fb's ask): the customer's share level, the order read's own rule
-import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, said, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1a
 import { passChecks } from '../../../platform/overrides/overrides' // owr-s2-ov1a
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -861,7 +861,7 @@ export async function createDraft(writer: DraftWriter, body: HeaderBody & { read
   if (writer.door === 'portal') {
     const drafts = await draftsKept(writer)
     if (drafts >= ORDERING_LIMITS.drafts) {
-      const words = `You keep ${drafts} drafts already: send or discard one first.`
+      const words = said(`You keep ${drafts} drafts already: send or discard one first.`, `Avete già ${drafts} bozze: prima mandatene o eliminatene una.`)
       throw new DomainError('conflict', words, [{ path: 'refusal/DRAFTS_FULL', message: words }]) // its own code: not "changed elsewhere"
     }
   }
@@ -1265,7 +1265,7 @@ export async function changeLine(
 }
 
 /** owr-s2-2 P13: the words when a line gets another product without its colour. */
-export const NEW_PRODUCT_NEEDS_COLOUR = 'Pick the colour of the new product: a colour belongs to one product.'
+export const NEW_PRODUCT_NEEDS_COLOUR = saidAlways('Pick the colour of the new product: a colour belongs to one product.', 'Scegliete il colore del nuovo prodotto: un colore è di un prodotto solo.')
 
 /**
  * od-s s.4 (addendum R3): a catalogue row whose Sizing cell turns to custom size — in ONE update it becomes made to measure (by
@@ -1274,7 +1274,7 @@ export const NEW_PRODUCT_NEEDS_COLOUR = 'Pick the colour of the new product: a c
  */
 async function catalogueToCustomSize(writer: DraftWriter, row: RequestRow, line: CatalogueLineRow, body: { readonly version: number; readonly note?: string | null | undefined; readonly choices?: readonly DraftChoice[] | null | undefined } & OwnPriced, idempotencyKey?: string) {
   const mtm = await writer.inTenant((db) => madeToMeasureOf(db, row.companyId, row.partyId))
-  if (!mtm.open) throw mtmClosed(writer)
+  if (!mtm.open) throw mtmClosed()
   // owb-of-wf5: on a SENT request too (the office); the price it was shown stays there (never a price on a sent line).
   const sent = row.status === 'SENT'
   await onEdit(writer, { draft: 'portalOrdering.changeLine', sent: SENT_LINE_CHANGED_ACTION }, row, body.version, { requestId: row.id, lineId: line.id, ...body }, idempotencyKey, async (tools) => {
@@ -1658,9 +1658,8 @@ async function customFactsOf(writer: DraftWriter, row: RequestRow, styleIds: rea
 }
 
 /** Made to measure switched off for the customer: a made-to-measure line or its people are not written (409 in its words). */
-function mtmClosed(writer: DraftWriter): DomainError {
-  const words = MTM_CLOSED_WORDS[writer.locale]
-  return new DomainError('invalid_state', words, [{ path: 'refusal/MTM_CLOSED', message: words }])
+function mtmClosed(): DomainError {
+  return new DomainError('invalid_state', MTM_CLOSED_WORDS.en, [{ path: 'refusal/MTM_CLOSED', message: MTM_CLOSED_WORDS.en, words: MTM_CLOSED_WORDS }], MTM_CLOSED_WORDS)
 }
 
 /**
@@ -1689,7 +1688,7 @@ export async function addCustomLine(writer: DraftWriter, requestId: string, body
   const line: CustomLineInput & OwnPriced = { ...body.line, kind: rowKindOf(body.line.kind, body.line.sizing) } // od-s s.4
   checkChoices(line.choices, 'body/line/choices')
   const { catalogue, mtm } = await customFactsOf(writer, row, [line.styleId])
-  if (line.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed(writer)
+  if (line.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed()
   const issues = checkCustomLine(line, catalogue, mtm, undefined, writer.door) // PR-25: the office may name our open range too
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   await onDraft(writer, 'portalOrdering.addCustomLine', row, body.version, { requestId, line }, idempotencyKey, async (tools) => {
@@ -1724,7 +1723,7 @@ export async function addSentLine(writer: DraftWriter, row: RequestRow, body: Pa
   const line: CustomLineInput = { ...asked, kind: rowKindOf(asked.kind, asked.sizing) }
   checkChoices(line.choices, 'body/line/choices')
   const { catalogue, mtm } = await customFactsOf(writer, row, [line.styleId])
-  if (line.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed(writer)
+  if (line.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed()
   const issues = checkCustomLine(line, catalogue, mtm, undefined, writer.door) // PR-25: the office may name our open range too
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   try {
@@ -1777,7 +1776,7 @@ export async function changeCustomLine(writer: DraftWriter, requestId: string, l
     note: keep(body.note, line.note),
   }
   const { catalogue, mtm } = await customFactsOf(writer, row, [next.styleId])
-  if (next.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed(writer)
+  if (next.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed()
   // The shape always; against today's catalogue and garment types only what this change asks (a style that stopped being sold, or a
   // garment type no longer offered, stays a problem of the line to fix, never a refusal of an unrelated change).
   const styleAsked = body.styleId !== undefined || body.colourwayId !== undefined
@@ -1835,7 +1834,7 @@ async function rosterLine(writer: DraftWriter, row: RequestRow, lineId: string):
     const words = PEOPLE_WORDS.NOT_BY_PERSON[writer.locale]
     throw new DomainError('invalid_state', words, [{ path: 'refusal/NOT_BY_PERSON', message: words }])
   }
-  if (line.kind === 'MADE_TO_MEASURE' && !(await writer.inTenant((db) => madeToMeasureOf(db, row.companyId, row.partyId))).open) throw mtmClosed(writer)
+  if (line.kind === 'MADE_TO_MEASURE' && !(await writer.inTenant((db) => madeToMeasureOf(db, row.companyId, row.partyId))).open) throw mtmClosed()
   return line
 }
 

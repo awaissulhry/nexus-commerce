@@ -13,6 +13,7 @@ import { failedAgain, failedRead, loadingRead, readyRead, type LanguageCheckStat
 import { languageOptions } from './view/dialogs'
 import { DeclarationsView } from './view/DeclarationsView'
 import { pageDayOf } from '../../../lib/i18n/clock'
+import { WithMessages } from '../../../record-panels/i18n'
 
 const PREVIEW_PAUSE = 350
 
@@ -38,6 +39,14 @@ const blankNew = (address: DeclarationsAddress, companyId: string | null): NewSt
  * ("N updates · Show": rows never move under the cursor).
  */
 export function DeclarationsPage() {
+  return (
+    <WithMessages namespaces={['compliance-declarations']}>
+      <DeclarationsPageContainer />
+    </WithMessages>
+  )
+}
+
+function DeclarationsPageContainer() {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const router = useRouter()

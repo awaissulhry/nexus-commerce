@@ -115,6 +115,12 @@ export function answersBody(look: ConfirmLook | null, sizes: readonly SizeAsked[
   }
 }
 
+/** The same for an offer: the sizes picked, and what was passed (a stop that only an order has is not met there). No order number and no "price later". */
+export const offerAnswers = ({ sizePicks, override }: ReturnType<typeof answersBody>): { sizePicks?: SizePick[]; override?: OverrideInput } => ({
+  ...(sizePicks ? { sizePicks } : {}),
+  ...(override ? { override } : {}),
+})
+
 /** Stops that came only with the press (somebody changed something meanwhile): asked in the same window, beside the others. */
 export const withLate = (look: ConfirmLook | null, late: readonly Question[]): ConfirmLook | null =>
   look === null || late.length === 0 ? look : { ...look, questions: [...look.questions, ...late.filter((question) => !look.questions.some((own) => own.code === question.code))] }

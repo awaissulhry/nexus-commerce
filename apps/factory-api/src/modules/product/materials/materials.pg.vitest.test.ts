@@ -391,11 +391,11 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
       expect(response.statusCode, response.body).toBe(400)
       return response.json().error.issues
     }
-    expect(await refusal({ code: 'CMP-1', name: 'Carré', kind: 'COMPONENT', baseUom: 'PCS', sourcing: 'BUY' })).toEqual([{ path: 'body/sourcing', message: 'A component is a part we make: MAKE, or MAKE_OR_BUY.' }])
-    expect(await refusal({ code: 'LB-1', name: 'Label', kind: 'LABEL', baseUom: 'PCS', sourcing: 'MAKE', defaultSupplierId: supplier })).toEqual([{ path: 'body/defaultSupplierId', message: 'A material we only make has no supplier.' }])
-    expect(await refusal({ code: 'LB-2', name: 'Label', kind: 'LABEL', baseUom: 'PCS', defaultSupplierId: customer })).toEqual([{ path: 'body/defaultSupplierId', message: 'This party is not a supplier.' }])
-    expect(await refusal({ code: 'LB-3', name: 'Label', kind: 'LABEL', baseUom: 'PCS', defaultSupplierId: blocked })).toEqual([{ path: 'body/defaultSupplierId', message: 'This supplier is blocked.' }])
-    expect(await refusal({ code: 'PR-2', name: 'Elbow protector', kind: 'PROTECTOR', baseUom: 'PCS', tracking: 'NONE' })).toEqual([
+    expect(await refusal({ code: 'CMP-1', name: 'Carré', kind: 'COMPONENT', baseUom: 'PCS', sourcing: 'BUY' })).toMatchObject([{ path: 'body/sourcing', message: 'A component is a part we make: choose “Made here” or “Made or bought”.', words: { en: expect.any(String), it: expect.stringContaining('Prodotto internamente') } }])
+    expect(await refusal({ code: 'LB-1', name: 'Label', kind: 'LABEL', baseUom: 'PCS', sourcing: 'MAKE', defaultSupplierId: supplier })).toMatchObject([{ path: 'body/defaultSupplierId', message: 'A material we only make has no supplier.' }])
+    expect(await refusal({ code: 'LB-2', name: 'Label', kind: 'LABEL', baseUom: 'PCS', defaultSupplierId: customer })).toMatchObject([{ path: 'body/defaultSupplierId', message: 'This party is not a supplier.' }])
+    expect(await refusal({ code: 'LB-3', name: 'Label', kind: 'LABEL', baseUom: 'PCS', defaultSupplierId: blocked })).toMatchObject([{ path: 'body/defaultSupplierId', message: 'This supplier is blocked.' }])
+    expect(await refusal({ code: 'PR-2', name: 'Elbow protector', kind: 'PROTECTOR', baseUom: 'PCS', tracking: 'NONE' })).toMatchObject([
       { path: 'body/tracking', message: 'A PPE component is traced by lot or serial, so the garments that hold one lot can be found (Reg. (EU) 2016/425 art. 8(5)).' },
     ])
     const made = await create('buyer', { code: 'CMP-2', name: 'Pre-sewn yoke', kind: 'COMPONENT', baseUom: 'PCS' })

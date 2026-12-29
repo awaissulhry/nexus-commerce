@@ -35,7 +35,7 @@ export function MarginStrip({ detail, can }: { detail: OrderMargin; can: Pick<Ma
     {
       label: t('strip.estimate'),
       value: pctText(detail.estimateMarginPct ?? null, locale),
-      hint: points === null ? t('strip.estimateHint') : t('strip.points', { points: pctText(String(points), locale, true).replace(' %', '') }),
+      hint: detail.fromProduct ? t('strip.fromProduct') : points === null ? t('strip.estimateHint') : t('strip.points', { points: pctText(String(points), locale, true).replace(' %', '') }),
     },
     { label: t('strip.actual'), value: detail.started ? pctText(detail.actualMarginPct ?? null, locale) : '—', hint: noPrice ? t('strip.noPrice') : detail.final ? t('strip.actualFinal') : detail.started ? t('strip.actualOpen') : t('strip.actualNone') },
     ...(can.margin && can.cost

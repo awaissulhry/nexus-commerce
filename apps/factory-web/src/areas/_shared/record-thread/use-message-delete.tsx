@@ -35,7 +35,8 @@ export function useMessageDelete(api: ApiClient, base: Pick<RecordThreadBase, 's
   const message = deleting ? (base.server.messages.find((one) => one.id === deleting) ?? null) : null
   const read = reading ? (base.server.messages.find((one) => one.id === reading) ?? null) : null
   const mine = message ? message.author.id === me : false
-  const scope = deleteScopeOf(right, mine)
+  // Whoever put a mail of the customer in by hand takes it away again.
+  const scope = deleteScopeOf(right, mine || message?.broughtBy?.id === me)
   // owr-s1-10 (look r28): the card's face in the writer's colour — the bubble's (one colour per person inside this thread, tw- fx2 G-7).
   const tones = useMemo(() => tonesFor(base.server.messages.map((one) => senderKeyOf(one.author, one.authorHidden))), [base.server.messages])
   const senderKey = message ? senderKeyOf(message.author, message.authorHidden) : undefined

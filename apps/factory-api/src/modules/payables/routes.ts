@@ -1,5 +1,6 @@
 import { idempotencyKeyFrom } from '../../core/command'
 import { defineRoutes } from '../../core/manifest'
+import { newId } from '@nexus/factory-domain/core/ids'
 import { claimCredits, invoiceClaims, notForClaim, settleClaim } from './to-pay/claim-tie'
 import { keptBackDone } from './to-pay/claims'
 import { acceptDifference, approveInvoice, approveMany, payFromBank, payInvoice, sendToBuyer, withdrawApproval } from './approval'
@@ -38,6 +39,11 @@ import {
 import { invoiceXml } from './files'
 import { dismissInboxItem, listInbox, reopenInboxItem } from './inbox'
 import { addNewSupplier, newSuppliers } from './to-pay/new-suppliers'
+import { lookAtFilesContract, takeBackFilesContract, takeFilesContract } from './from-file/contract'
+import { lookAtFiles, takeBackFiles, takeFiles } from './from-file/take'
+import { FILE_LIMITS } from './from-file/files'
+import { goodsHereContract } from './goods-here/contract'
+import { goodsHere } from './goods-here/read'
 import { addLine, createInvoice, disputeInvoice, getInvoice, invoiceCounts, listInvoices, mappingCandidates, markWithoutOrder, matchAgain, patchInvoice, patchLine, removeLine, reopenInvoice, voidInvoice } from './invoices'
 import { manifest } from './manifest'
 import { pickUpNow, sdiStatus } from './sdi'
@@ -112,6 +118,13 @@ export default defineRoutes('payables', manifest, async (app) => {
   // The first invoice of a supplier nobody typed in yet: said in We must pay, added with one press.
   app.get('/payables/new-suppliers', { schema: newSuppliersContract }, async (request) => newSuppliers(request, request.query))
   app.post('/payables/new-suppliers/:itemId/add', { schema: addNewSupplierContract }, async (request) => addNewSupplier(request, request.params.itemId, request.body, idempotencyKeyFrom(request)))
+  // The goods an invoice may be for, while it is typed in.
+  app.get('/payables/goods-here', { schema: goodsHereContract }, async (request) => goodsHere(request, request.query))
+  // Their e-invoices from files (.xml, .p7m, a ZIP): looked at, taken with one press, brought back with one. Base64 makes a file a third longer.
+  const bodyLimit = Math.ceil(FILE_LIMITS.sentBytes * 1.4)
+  app.post('/payables/invoice-files/look', { schema: lookAtFilesContract, bodyLimit }, async (request) => lookAtFiles(request, request.body))
+  app.post('/payables/invoice-files', { schema: takeFilesContract, bodyLimit }, async (request) => takeFiles(request, request.body, idempotencyKeyFrom(request) ?? newId()))
+  app.post('/payables/invoice-files/back', { schema: takeBackFilesContract }, async (request) => takeBackFiles(request, request.body, idempotencyKeyFrom(request) ?? newId()))
   app.get('/payables/sdi/inbox', { schema: listInboxContract }, async (request) => listInbox(request, request.query))
   app.post('/payables/sdi/inbox/:itemId/dismiss', { schema: dismissInboxContract }, async (request) => dismissInboxItem(request, request.params.itemId, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/sdi/inbox/:itemId/reopen', { schema: reopenInboxContract }, async (request) => reopenInboxItem(request, request.params.itemId, request.body, idempotencyKeyFrom(request)))

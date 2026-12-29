@@ -34,9 +34,9 @@ export interface Blocked {
 
 /** The demand the latest finished plan of each line's site pegs on these lines, with how late the line puts it. */
 export async function blocksOf(db: Reader, lines: readonly { readonly id: string; readonly siteId: string; readonly expectedDate: string }[]) {
-  const runs = new Map<string, { id: string; finishedAt: Date | null } | null>()
+  const runs = new Map<string, { id: string; startedAt: Date; finishedAt: Date | null } | null>()
   for (const siteId of new Set(lines.map((line) => line.siteId))) {
-    runs.set(siteId, await db.planningRun.findFirst({ where: { siteId, status: 'DONE' }, orderBy: [{ finishedAt: 'desc' }, { id: 'desc' }], select: { id: true, finishedAt: true } }))
+    runs.set(siteId, await db.planningRun.findFirst({ where: { siteId, status: 'DONE' }, orderBy: [{ finishedAt: 'desc' }, { id: 'desc' }], select: { id: true, startedAt: true, finishedAt: true } }))
   }
   const runIds = [...runs.values()].flatMap((run) => (run ? [run.id] : []))
   const blocks = new Map<string, Blocked[]>()

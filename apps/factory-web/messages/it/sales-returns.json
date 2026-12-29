@@ -709,8 +709,8 @@
   "problem": {
     "customer": "Scegli il cliente.",
     "noLines": "Scegli le righe che tornano.",
-    "numberingRepair": "Nessuna serie di numerazione riparazioni per questa società: Sistema › Documenti e numerazioni.",
-    "numberingReturn": "Nessuna serie di numerazione RMA per questa società: Sistema › Documenti e numerazioni.",
+    "numberingRepair": "I numeri per le riparazioni di questa società sono chiusi: Sistema › Documenti e numerazioni.",
+    "numberingReturn": "I numeri per i resi di questa società sono chiusi: Sistema › Documenti e numerazioni.",
     "other": "Qualcos’altro lo blocca: controlla i campi.",
     "problemWords": "Scrivi cosa non va, con le parole del cliente.",
     "reason": "Scegli un motivo per ogni riga.",

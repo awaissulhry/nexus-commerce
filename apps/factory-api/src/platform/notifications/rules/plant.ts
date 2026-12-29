@@ -3,6 +3,7 @@ import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { events as plantEvents } from '@nexus/factory-domain/plant/events'
 import { PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import type { Draft, FanOutRule, RuleContext } from '../fan-out'
+import { machineListWords } from '../../../modules/plant/said'
 import { listWords, readerWords, type ListWords } from '../reader-words'
 
 /**
@@ -26,6 +27,10 @@ const TITLE_MAX = 80
 export const problemWords = (request: { readonly description: string | null; readonly symptom: { readonly labelIt: string; readonly labelEn: string; readonly labelI18n?: unknown } | null }): ListWords =>
   request.symptom ? listWords(request.symptom) : { it: request.description ?? 'un problema', en: request.description ?? 'a problem' }
 
+/** The same, with a description that the app wrote itself ("Locked as unsafe from the office …") in each language too. */
+export const reportedWords = async (tx: RuleContext['tx'], request: Parameters<typeof problemWords>[0]): Promise<ListWords> =>
+  request.symptom === null && request.description !== null ? machineListWords(tx, request.description) : problemWords(request)
+
 export const PLANT_RULES: readonly FanOutRule[] = Object.freeze([
   {
     name: 'plant.reported',
@@ -37,6 +42,7 @@ export const PLANT_RULES: readonly FanOutRule[] = Object.freeze([
       const scope = { companyId: request.companyId, siteId: request.siteId }
       const people = await context.people()
       const inWords = await readerWords(context.tx, request.companyId, people)
+      const problem = await reportedWords(context.tx, request)
       const drafts: Draft[] = []
       for (const userId of people) {
         // Never the person who reported it, nor the one who answers it already (a call for help they took themselves).
@@ -50,7 +56,7 @@ export const PLANT_RULES: readonly FanOutRule[] = Object.freeze([
           companyId: request.companyId,
           anchor: `request:${payload.requestId}`,
           messageKey: payload.unsafe ? 'notifications.plant.unsafe' : 'notifications.plant.reported',
-          params: { title: inWords(userId, problemWords(request)).slice(0, TITLE_MAX), requestId: payload.requestId, unsafe: payload.unsafe, down: payload.down },
+          params: { title: inWords(userId, problem).slice(0, TITLE_MAX), requestId: payload.requestId, unsafe: payload.unsafe, down: payload.down },
           actorId: request.reportedById,
         })
       }
@@ -68,6 +74,8 @@ export const PLANT_RULES: readonly FanOutRule[] = Object.freeze([
       if (!job || job.assigneeId !== payload.assigneeId || job.status === 'CLOSED' || job.status === 'CANCELLED') return []
       const reader = await context.reader(payload.assigneeId)
       if (!reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, PLANT_JOBS_WORK, { companyId: job.companyId, siteId: job.siteId })) return []
+      const inWords = await readerWords(context.tx, job.companyId, [payload.assigneeId])
+      const problem = await machineListWords(context.tx, job.problem)
       return [
         {
           userId: payload.assigneeId,
@@ -76,7 +84,7 @@ export const PLANT_RULES: readonly FanOutRule[] = Object.freeze([
           companyId: job.companyId,
           anchor: `job:${payload.jobId}`,
           messageKey: 'notifications.assigned.job',
-          params: { actorId: payload.assignedById, title: job.problem.slice(0, TITLE_MAX), jobId: payload.jobId },
+          params: { actorId: payload.assignedById, title: inWords(payload.assigneeId, problem).slice(0, TITLE_MAX), jobId: payload.jobId },
           actorId: payload.assignedById,
         },
       ]
@@ -95,6 +103,8 @@ export const PLANT_RULES: readonly FanOutRule[] = Object.freeze([
       // Opened again meanwhile: nothing to tell.
       if (!job || (job.status !== 'HANDED_BACK' && job.status !== 'CLOSED')) return []
       const reporters = new Set(job.requests.flatMap((request) => [request.reportedById, ...request.merged.map((one) => one.reportedById)]).filter((id): id is string => id !== null && id !== job.handedBackById))
+      const inWords = await readerWords(context.tx, job.companyId, [...reporters])
+      const problem = await machineListWords(context.tx, job.problem)
       const drafts: Draft[] = []
       for (const userId of reporters) {
         const reader = await context.reader(userId)
@@ -106,7 +116,7 @@ export const PLANT_RULES: readonly FanOutRule[] = Object.freeze([
           companyId: job.companyId,
           anchor: `job:${payload.jobId}`,
           messageKey: 'notifications.plant.worksAgain',
-          params: { title: job.problem.slice(0, TITLE_MAX), jobId: payload.jobId },
+          params: { title: inWords(userId, problem).slice(0, TITLE_MAX), jobId: payload.jobId },
           actorId: job.handedBackById,
         })
       }

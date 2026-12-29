@@ -283,6 +283,17 @@ describe('the order confirmation (SAL-208)', () => {
     expect(await outbox('sales_order.confirmation_made', orderA.id)).toEqual([expect.objectContaining({ version: 1, fileId: first.fileId })])
   })
 
+  it('a letterhead that is not complete is said when the confirmation is read, before anybody presses Send', async () => {
+    expect((await ok('reader', 'GET', `/sales/orders/${orderA.id}/confirmation`)).confirmation.letterheadMissing).toBe(false)
+    await admin(`UPDATE "Company" SET "reaNumber" = NULL WHERE id = $1`, [A.companyA])
+    try {
+      expect((await ok('reader', 'GET', `/sales/orders/${orderA.id}/confirmation`)).confirmation.letterheadMissing).toBe(true)
+      await no('owner', 'POST', `/sales/orders/${orderA.id}/confirmation/send`, { to: ['buyer.p1@example.com'], language: 'en' }, 409)
+    } finally {
+      await admin(`UPDATE "Company" SET "reaNumber" = '0000001' WHERE id = $1`, [A.companyA])
+    }
+  })
+
   it('a line in another colour: the confirmation names it, and what a person typed at the end of our words stays, with a word to look', async () => {
     const words = await one<{ code: string; it: string; black: string; red: string }>(
       `SELECT s.code, COALESCE(s."nameI18n"->>'it', s.name) AS it, b.name AS black, r.name AS red FROM "Style" s, "Colourway" b, "Colourway" r WHERE s.id = $1 AND b.id = $2 AND r.id = $3`,

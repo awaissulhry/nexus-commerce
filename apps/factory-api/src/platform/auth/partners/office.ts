@@ -6,7 +6,7 @@ import { accessEndsSoon, allowedRoleKeysProblems, offeredTemplates, PARTNER_PEOP
 import { portalIdleExpiryAt } from '@nexus/factory-domain/auth/portal/session'
 import { mintPortalToken, portalTokenHash } from '@nexus/factory-domain/auth/portal/token'
 import { partnerTemplateOf, PARTNER_ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
-import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -264,7 +264,7 @@ export async function changeSettings(auth: OfficeAuth, request: FastifyRequest, 
 const PRODUCTION_PARTNER = Object.freeze({ productionLevel: 'PROGRESS' as const, productionUrgencyOn: true, productionUrgentMax: URGENT_MAX.byDefault, productionAskKinds: [...PRODUCTION_ASK_KINDS] })
 
 /** Production limits are a customer's (or a brand's): its production, its orders. */
-const PRODUCTION_ONLY_CUSTOMERS = 'Production limits are set only for a customer or a brand.'
+const PRODUCTION_ONLY_CUSTOMERS = saidAlways('Production limits are set only for a customer or a brand.', 'I limiti della produzione valgono solo per un cliente o una marca.')
 
 /** The asks in the limits card's order, each once (B-SA-005b: the design change DESIGN too, last). */
 const inCardOrder = (kinds: readonly string[]): LimitsAskKind[] => LIMITS_ASK_KINDS.filter((kind) => kinds.includes(kind))
@@ -348,7 +348,7 @@ export async function changeProduction(auth: OfficeAuth, request: FastifyRequest
     const approver = await request.withClient((client) => personOf(client, party.id, approverId, now))
     // Neutral: a person of another organisation reads as no person of this one.
     if (!approver || approver.status !== 'ACTIVE') {
-      const message = "The approver is an active person of this customer's portal."
+      const message = said("The approver is an active person of this customer's portal.", 'Chi approva è una persona attiva del portale di questo cliente.')
       throw new ValidationError(message, [{ path: 'body/productionApproverId', message }])
     }
   }
@@ -547,10 +547,10 @@ export async function resendInvitation(auth: OfficeAuth, request: FastifyRequest
 
 /** Glitch hunt C1: why a portal person gets no sign-in link by hand. */
 export const HAND_LINK_WORDS = {
-  mailWorks: 'Mail works here: they ask for a code on the portal sign-in page, and it comes by e-mail.',
-  held: 'This person was asked for at an address somebody else holds: they cannot sign in. When the address is free, send the invitation again.',
-  customers: 'A customer’s person gets the invitation again before their first visit, and later a link for a new password: never a link that opens their account as it is.',
-  notNow: 'This person cannot sign in now (paused, ended or not invited): no sign-in link.',
+  mailWorks: saidAlways('Mail works here: they ask for a code on the portal sign-in page, and it comes by e-mail.', 'Qui le e-mail partono: la persona chiede un codice nella pagina di accesso del portale, e le arriva per e-mail.'),
+  held: saidAlways('This person was asked for at an address somebody else holds: they cannot sign in. When the address is free, send the invitation again.', 'L’indirizzo di questa persona è di qualcun altro: così non può entrare. Quando l’indirizzo è libero, manda di nuovo l’invito.'),
+  customers: saidAlways('A customer’s person gets the invitation again before their first visit, and later a link for a new password: never a link that opens their account as it is.', 'La persona di un cliente riceve di nuovo l’invito prima della prima visita, e dopo un link per una nuova password: mai un link che apre il suo accesso così com’è.'),
+  notNow: saidAlways('This person cannot sign in now (paused, ended or not invited): no sign-in link.', 'Questa persona adesso non può entrare: niente link di accesso.'),
 } as const
 
 /**

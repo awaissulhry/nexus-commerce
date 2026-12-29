@@ -162,7 +162,7 @@ export async function priceAfterWindow(caller: CommandCaller, query: Which & { r
     const sources = await activeSourcesOf(db, [...items.keys()])
     const last = await lastPricesOf(db, scope.partyId, currency, [...items.keys()])
     const invoice = query.invoiceId ? await invoicePrices(db, context, query.invoiceId, scope) : null
-    const pairs = invoice && invoice.currency === currency ? pairedLines(invoice.lines.map((entry) => ({ ...entry, quantity: entry.quantity?.toString() ?? null })), rows.map((line) => ({ id: line.id, names: [items.get(line.itemId)!.code, items.get(line.itemId)!.name, items.get(line.itemId)!.supplierArticleCode], quantity: line.quantity.toString() }))) : new Map<string, string>()
+    const pairs = invoice && invoice.currency === currency ? pairedLines(invoice.lines.map((entry) => ({ ...entry, quantity: entry.quantity?.toString() ?? null })), rows.map((line) => ({ id: line.id, names: [items.get(line.itemId)!.code, items.get(line.itemId)!.name, items.get(line.itemId)!.supplierArticleCode], colour: line.itemColourId ? (colours.get(line.itemColourId)?.name ?? null) : null, quantity: line.quantity.toString() }))) : new Map<string, string>()
     const things = receipt
       ? receipt.lines.map((line) => ({ id: line.id, itemId: line.itemId, itemColourId: line.itemColourId, quantity: line.baseQuantity.toString(), hides: line.hideCount ?? 0 }))
       : order!.lines.filter((line) => line.noInvoice === null).map((line) => ({ id: line.id, itemId: line.itemId, itemColourId: line.itemColourId, quantity: line.baseQuantity.toString(), hides: line.receiptLines.reduce((sum, came) => sum + (came.hideCount ?? 0), 0) }))

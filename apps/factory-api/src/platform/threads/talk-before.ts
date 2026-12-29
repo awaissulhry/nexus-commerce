@@ -3,7 +3,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { actorOf, type OfficeContext } from '../../core/context'
 import type { CommandTools, CommandTx } from '../../core/command'
 import { lastWordOf } from './bare-yes'
-import { notHiddenFor } from './chat/deleted'
+import { notHiddenFor, noTakenOutMail } from './chat/deleted'
 import { wordsWhere } from './designer-wall'
 import { recordLabelOf } from './labels'
 import { openedRecord } from './office-record'
@@ -87,7 +87,7 @@ async function beforeForPortal(client: FactoryClient, personId: string, orderId:
   for (const { id } of await requestsOf(client, orderId)) {
     if (!(await opens(() => open(talkOf(id))))) continue
     const thread = await client.thread.findFirst({ where: { recordType: 'PortalOrderRequest', recordId: id }, select: { id: true } })
-    if (thread && (await client.message.findFirst({ where: { AND: [{ threadId: thread.id, audience: 'PARTNER', eventKey: null }, notHiddenFor(personId)] }, select: { id: true } }))) return talkOf(id)
+    if (thread && (await client.message.findFirst({ where: { AND: [{ threadId: thread.id, audience: 'PARTNER', eventKey: null }, notHiddenFor(personId), noTakenOutMail] }, select: { id: true } }))) return talkOf(id)
   }
   return null
 }

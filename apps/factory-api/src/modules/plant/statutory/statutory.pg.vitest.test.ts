@@ -277,8 +277,9 @@ describe('a failed check makes a job and can lock the machine in the same step (
     expect(before.status).not.toBe('DO_NOT_USE')
     const step = await ok('manager', 'POST', '/plant/checks/results', { planId: tablePlan.id, performedOn: today, outcome: 'FAILED', remarks: 'Safety valve stuck (made-up).', performedBy: 'Made-up Inspections S.r.l.', job: {}, lock: { note: 'Tag hung on the machine' } }, 201)
     expect(step.result).toMatchObject({ outcome: 'FAILED', jobs: [{ id: step.job.id, status: 'NEW' }] })
-    expect(step.job).toMatchObject({ source: 'STATUTORY_CHECK', type: 'SAFETY', priority: 'P1', problem: `Failed check "Compressor (made-up)" of ${today}: Safety valve stuck (made-up).` })
-    expect(step.lock).toMatchObject({ unsafe: true, status: 'JOB_MADE', job: { id: step.job.id }, description: `Locked as unsafe after the failed check "Compressor (made-up)" of ${today}: Safety valve stuck (made-up). (Tag hung on the machine)` })
+    expect(step.job).toMatchObject({ source: 'STATUTORY_CHECK', type: 'SAFETY', priority: 'P1', problem: `Controllo non superato “Compressore (inventato)” del ${today.split('-').reverse().join('/')}: Safety valve stuck (made-up).` })
+    expect((await admin(`SELECT problem FROM "MaintenanceJob" WHERE id = $1`, [step.job.id]))[0]!.problem).toBe(`Failed check "Compressor (made-up)" of ${today}: Safety valve stuck (made-up).`)
+    expect(step.lock).toMatchObject({ unsafe: true, status: 'JOB_MADE', job: { id: step.job.id }, description: `Bloccata come non sicura dopo il controllo non superato “Compressore (inventato)” del ${today.split('-').reverse().join('/')}: Safety valve stuck (made-up). (Tag hung on the machine)` })
     expect(step.machine).toMatchObject({ status: 'DO_NOT_USE', locked: true })
     expect(step.plan.nextDueOn).toBe(addInterval(today, 18, 'MONTH'))
     const job = (await admin(`SELECT "checkResultId", source::text AS source FROM "MaintenanceJob" WHERE id = $1`, [step.job.id]))[0]!

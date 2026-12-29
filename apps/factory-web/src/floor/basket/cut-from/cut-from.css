@@ -1,0 +1,60 @@
+/* What this basket is cut from: the material and its number first, then the lot and the black shelf mark. */
+.fw-bk-cut {
+  display: grid;
+  gap: var(--nds-space-10);
+}
+.fw-bk-cut-title {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-bk-cut-title > svg,
+.fw-bk-cut-why > svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.fw-bk-cut > ul {
+  display: grid;
+  gap: var(--nds-space-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-bk-cut li {
+  display: grid;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.fw-bk-cut li + li {
+  padding-block-start: var(--nds-space-10);
+  border-block-start: 1px solid var(--nds-border);
+}
+.fw-bk-cut-what,
+.fw-bk-cut-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-4) var(--nds-space-12);
+  overflow-wrap: anywhere;
+}
+.fw-bk-cut-much {
+  font-weight: var(--nds-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+.fw-bk-cut-where,
+.fw-bk-cut-given {
+  color: var(--nds-text-2);
+}
+.fw-bk-cut-why {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  margin: 0;
+  color: var(--nds-warning-text);
+}

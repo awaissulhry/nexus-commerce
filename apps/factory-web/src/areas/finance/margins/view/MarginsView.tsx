@@ -161,6 +161,7 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
         <span className="fw-fmg-inline">
           <Tag tone={data.final ? 'success' : 'info'}>{t(`status.${data.order.status}`)}</Tag>
           {data.provisional && <span className="fw-fmg-cell-sub">{t('row.provisional')}</span>}
+          {data.fromProduct && <span className="fw-fmg-cell-sub">{t('row.fromProduct')}</span>}
         </span>
       ) : null
     return [
@@ -199,7 +200,7 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
   const tiles = margins?.tiles ?? null
   const picked = (rows ?? []).filter((row) => selected.includes(row.order.id))
   const pick = (field: PickedField, value: string) => actions?.onAddress?.({ f: withPick(model.address, field, value) })
-  const csvWords: CsvWords = { header: (column) => t(`csv.${column}`), status: (row) => t(`status.${row.order.status}`), stage: (row) => t(stagePhrase(row).key), floor: (row) => depth(flagOf(row).key) }
+  const csvWords: CsvWords = { header: (column) => t(`csv.${column}`), status: (row) => t(`status.${row.order.status}`), stage: (row) => [t(stagePhrase(row).key), ...(row.fromProduct ? [t('row.fromProduct')] : [])].join(' · '), floor: (row) => depth(flagOf(row).key) }
   const fileName = `${t('csv.file', { day: model.today })}.csv`
   const ownKeys: ListKey[] = [{ keys: ['/'], does: t('keys.search') }, { keys: ['Enter'], does: t('keys.open') }]
 

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../../../lib/api/client'
 import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages'
-import { NS } from '../../../../lib/prices-sheet/model'
+import { NS, readsOnly } from '../../../../lib/prices-sheet/model'
 import { DRAFT_21, ORDER_14, PORTAL_PRICES } from '../../../../lib/prices-sheet/fixtures'
 import { portalDoorOf } from '../agreed/model'
 import { OwnPriceClearOnOrder, readPortalNotEqual, readPortalPrices, runPortalPricesAct } from './api'
@@ -140,9 +140,18 @@ describe('owr-s4-4 4.2 — doors and words (voi in Italian)', () => {
     expect(en('foot.lock.portal')).toBe('A draft can be deleted. A sent order cannot: after Confirm a change is an ask to the factory.')
   })
 
+  it('who only reads the prices (Finance) is told so: no own price to type, no draft to delete', () => {
+    const acts = (permissions: readonly string[], preview = false) => portalActsOf(permissions, preview)
+    expect(readsOnly('portal', false, acts(['portal.orders.view']))).toBe(true)
+    expect(readsOnly('portal', mayTakeOf(['portal.salesOrders.ask']), acts(['portal.salesOrders.ask']))).toBe(false)
+    expect(readsOnly('portal', false, acts(['portal.orderDrafts.edit']))).toBe(false)
+    expect(readsOnly('office', false, acts([]))).toBe(false)
+    expect(en('note.body.reads')).toBe('A factory price comes from the prices you agreed for the year. Here you only read.')
+  })
+
   it('the portal’s Italian words never say "tu"', () => {
     const TU = /\b(tu|tuo|tua|tuoi|tue|ti|te|hai|puoi|sei|vuoi|devi)\b/i
-    for (const key of ['note.body.portal', 'kpi.own.portal', 'strip.identity.portal', 'strip.yours.portal', 'win.line.portal', 'win.ask.portal', 'win.take', 'bulk.take', 'foot.lock.portal', 'page.retry.portal', 'refused.forbidden.portal', 'win.lower.portal', 'col.ownPrice.portal']) {
+    for (const key of ['note.body.portal', 'note.body.reads', 'foot.lock.reads', 'kpi.own.portal', 'strip.identity.portal', 'strip.yours.portal', 'win.line.portal', 'win.ask.portal', 'win.take', 'bulk.take', 'foot.lock.portal', 'page.retry.portal', 'refused.forbidden.portal', 'win.lower.portal', 'col.ownPrice.portal']) {
       expect(it_(key), key).not.toMatch(TU)
     }
   })

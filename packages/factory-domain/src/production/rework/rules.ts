@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { WorkOrderStatus } from '../work-orders/machine'
 
 /**
@@ -66,10 +67,10 @@ interface Order {
   readonly holdReason?: string | null | undefined
 }
 
-const notOpen = (workOrder: Order, what: string): ReworkRefusal => ({ code: 'WORK_ORDER_NOT_OPEN', message: `Work order ${workOrder.number} is ${workOrder.status}; ${what}.` })
+const notOpen = (workOrder: Order, what: string): ReworkRefusal => ({ code: 'WORK_ORDER_NOT_OPEN', ...inWords(`Work order ${workOrder.number} is ${workOrder.status}; ${what}.`, `L’ordine di lavoro ${workOrder.number} non è in lavorazione adesso: si può solo mentre è avviato.`) })
 const onHold = (workOrder: Order): ReworkRefusal => ({
   code: 'WORK_ORDER_ON_HOLD',
-  message: `Work order ${workOrder.number} is on hold${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: its rework moves on once the hold is lifted.`,
+  ...inWords(`Work order ${workOrder.number} is on hold${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: its rework moves on once the hold is lifted.`, `L’ordine di lavoro ${workOrder.number} è in sospeso${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: la sua rilavorazione va avanti quando torna attivo.`),
 })
 
 export interface OpenFacts {
@@ -99,32 +100,32 @@ export interface OpenFacts {
 export function openRefusal(facts: OpenFacts): ReworkRefusal | null {
   if (!REWORK_OPEN_STATUSES.includes(facts.workOrder.status)) return notOpen(facts.workOrder, 'rework is opened while it is RELEASED, IN_PROGRESS or ON_HOLD')
   if (!facts.activeReasons.includes(facts.reasonCode)) {
-    return { code: 'NOT_A_REWORK_REASON', message: `${facts.reasonCode} is not an active rework reason: pick one of ${facts.activeReasons.join(', ') || 'the list (none is active)'}.` }
+    return { code: 'NOT_A_REWORK_REASON', ...inWords(`${facts.reasonCode} is not an active rework reason: pick one of ${facts.activeReasons.join(', ') || 'the list (none is active)'}.`, `${facts.reasonCode} non è un motivo di rilavorazione attivo: scegline uno di questi: ${facts.activeReasons.join(', ') || 'nessuno è attivo'}.`) }
   }
   if (facts.source) {
     if (facts.source.kind === 'UNDO' || facts.source.voided || facts.source.reworkQuantity < 1) {
-      return { code: 'NOT_A_REWORK_SCAN', message: 'That scan sends nothing back: it is undone or corrected, or it counted no rework.' }
+      return { code: 'NOT_A_REWORK_SCAN', ...inWords('That scan sends nothing back: it is undone or corrected, or it counted no rework.', 'Quella registrazione non rimanda niente indietro: è annullata o corretta, o non ha contato capi da rifare.') }
     }
     const left = facts.source.reworkQuantity - facts.source.opened
     if (facts.quantity > left) {
       return {
         code: 'MORE_THAN_COUNTED',
-        message: left <= 0 ? `Every garment that scan counted as rework (${facts.source.reworkQuantity}) is sent back already.` : `That scan counted ${garments(facts.source.reworkQuantity)} as rework; ${left} not yet sent back, ${facts.quantity} asked.`,
+        ...inWords(left <= 0 ? `Every garment that scan counted as rework (${facts.source.reworkQuantity}) is sent back already.` : `That scan counted ${garments(facts.source.reworkQuantity)} as rework; ${left} not yet sent back, ${facts.quantity} asked.`, left <= 0 ? `Tutti i capi da rifare di quella registrazione (${facts.source.reworkQuantity}) sono già tornati indietro.` : `Quella registrazione ha contato ${facts.source.reworkQuantity} capi da rifare; ne restano ${left} da mandare indietro, ne hai chiesti ${facts.quantity}.`),
       }
     }
   }
   if (facts.foundAt && facts.reworkAt.seq > facts.foundAt.seq) {
-    return { code: 'REWORK_AT_LATER', message: `Garments go back to an operation at or before the one the fault was found at (Op ${facts.foundAt.seq}), not to Op ${facts.reworkAt.seq}.` }
+    return { code: 'REWORK_AT_LATER', ...inWords(`Garments go back to an operation at or before the one the fault was found at (Op ${facts.foundAt.seq}), not to Op ${facts.reworkAt.seq}.`, `I capi tornano alla fase dove si è visto il difetto (fase ${facts.foundAt.seq}) o a una prima, non alla fase ${facts.reworkAt.seq}.`) }
   }
   if (facts.bundle) {
-    if (!facts.bundle.sameCell) return { code: 'NOT_OF_CELL', message: `Bundle ${facts.bundle.code} carries garments of another cell.` }
-    if (facts.bundle.status !== 'ACTIVE') return { code: 'BUNDLE_NOT_ACTIVE', message: `Bundle ${facts.bundle.code} is voided: name the bundle that carries the garments.` }
-    if (facts.quantity > facts.bundle.live) return { code: 'MORE_THAN_BUNDLE', message: `Bundle ${facts.bundle.code} carries ${garments(facts.bundle.live)}; ${facts.quantity} asked.` }
+    if (!facts.bundle.sameCell) return { code: 'NOT_OF_CELL', ...inWords(`Bundle ${facts.bundle.code} carries garments of another cell.`, `Il cesto ${facts.bundle.code} ha capi di un’altra taglia.`) }
+    if (facts.bundle.status !== 'ACTIVE') return { code: 'BUNDLE_NOT_ACTIVE', ...inWords(`Bundle ${facts.bundle.code} is voided: name the bundle that carries the garments.`, `Il cesto ${facts.bundle.code} è annullato: scegli il cesto che porta i capi.`) }
+    if (facts.quantity > facts.bundle.live) return { code: 'MORE_THAN_BUNDLE', ...inWords(`Bundle ${facts.bundle.code} carries ${garments(facts.bundle.live)}; ${facts.quantity} asked.`, `Il cesto ${facts.bundle.code} ha ${facts.bundle.live} capi; ne hai chiesti ${facts.quantity}.`) }
   }
   if (facts.nextReported) {
     return {
       code: 'NEXT_REPORTED',
-      message: `Op ${facts.nextReported.seq} took bundle ${facts.bundle?.code ?? ''} already: send the garments back from the operation they are at now, or ask a correction first.`,
+      ...inWords(`Op ${facts.nextReported.seq} took bundle ${facts.bundle?.code ?? ''} already: send the garments back from the operation they are at now, or ask a correction first.`, `La fase ${facts.nextReported.seq} ha già preso il cesto ${facts.bundle?.code ?? ''}: manda indietro i capi dalla fase dove sono adesso, o prima chiedi una correzione.`),
     }
   }
   return null
@@ -139,6 +140,7 @@ export interface MoveFacts {
   readonly scrap?: number | undefined
 }
 
+const STATUS_IT: Record<ReworkStatus, string> = { OPEN: 'ancora da iniziare', IN_PROGRESS: 'in corso', DONE: 'già finita', CANCELLED: 'annullata' }
 const FROM: Record<ReworkMove, readonly ReworkStatus[]> = { start: ['OPEN'], done: ['OPEN', 'IN_PROGRESS'], cancel: ['OPEN', 'IN_PROGRESS'] }
 const TO: Record<ReworkMove, ReworkStatus> = { start: 'IN_PROGRESS', done: 'DONE', cancel: 'CANCELLED' }
 
@@ -148,7 +150,7 @@ export const statusAfter = (move: ReworkMove): ReworkStatus => TO[move]
 /** Why the rework may not make the move, or null. */
 export function moveRefusal(facts: MoveFacts): ReworkRefusal | null {
   if (!FROM[facts.move].includes(facts.rework.status)) {
-    return { code: 'WRONG_STATE', message: `This rework is ${facts.rework.status}; it can be ${facts.move === 'start' ? 'started' : facts.move === 'done' ? 'finished' : 'cancelled'} only while ${FROM[facts.move].join(' or ')}.` }
+    return { code: 'WRONG_STATE', ...inWords(`This rework is ${facts.rework.status}; it can be ${facts.move === 'start' ? 'started' : facts.move === 'done' ? 'finished' : 'cancelled'} only while ${FROM[facts.move].join(' or ')}.`, `Questa rilavorazione adesso non si può ${facts.move === 'start' ? 'iniziare' : facts.move === 'done' ? 'finire' : 'annullare'}: è ${STATUS_IT[facts.rework.status]}.`) }
   }
   if (facts.move !== 'cancel') {
     if (facts.workOrder.status === 'ON_HOLD') return onHold(facts.workOrder)
@@ -158,7 +160,7 @@ export function moveRefusal(facts: MoveFacts): ReworkRefusal | null {
     const good = facts.good ?? 0
     const scrap = facts.scrap ?? 0
     if (good < 0 || scrap < 0 || good + scrap !== facts.rework.quantity) {
-      return { code: 'COUNTS_DO_NOT_ADD_UP', message: `This rework sent back ${garments(facts.rework.quantity)}: good and scrapped add up to them (${good} + ${scrap} given).` }
+      return { code: 'COUNTS_DO_NOT_ADD_UP', ...inWords(`This rework sent back ${garments(facts.rework.quantity)}: good and scrapped add up to them (${good} + ${scrap} given).`, `Questa rilavorazione ha rimandato ${facts.rework.quantity} capi: buoni e scartati insieme devono fare questo numero (hai scritto ${good} + ${scrap}).`) }
     }
   }
   return null

@@ -6,7 +6,7 @@ import type { CommandTx } from '../../../core/command'
 import { siteDay } from '../../../core/zones'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
 import { readerWords, type ListWords } from '../../../platform/notifications/reader-words'
-import { problemWords } from '../../../platform/notifications/rules/plant'
+import { reportedWords } from '../../../platform/notifications/rules/plant'
 
 /**
  * Who is told where a machine request went and when it escalated (B-W2b-96; QHS-179; design plant.settings "push on",
@@ -64,7 +64,7 @@ export const ROUTING_RULES: readonly FanOutRule[] = Object.freeze([
       // Not routed, push off, or triaged before the fan-out ran: nobody to tell.
       if (!request || !request.routingRule?.push || (request.status !== 'NEW' && request.status !== 'ACKNOWLEDGED')) return []
       const users = await accountsOf(context.tx, { teamId: request.routedTeamId, employeeId: request.routedEmployeeId, siteId: request.siteId }, context.now)
-      return draftsFor(context, users, { companyId: request.companyId, siteId: request.siteId }, problemWords(request), {
+      return draftsFor(context, users, { companyId: request.companyId, siteId: request.siteId }, await reportedWords(context.tx, request), {
         category: 'ASSIGNMENT',
         record: { type: 'Machine', id: payload.machineId, label: payload.assetNumber },
         companyId: request.companyId,
@@ -84,7 +84,7 @@ export const ROUTING_RULES: readonly FanOutRule[] = Object.freeze([
       // Acknowledged or triaged before the fan-out ran: nothing to tell.
       if (!request || request.status !== 'NEW' || request.acknowledgedAt !== null) return []
       const users = await accountsOf(context.tx, { teamId: null, employeeId: payload.escalatedToId, siteId: request.siteId }, context.now)
-      return draftsFor(context, users, { companyId: request.companyId, siteId: request.siteId }, problemWords(request), {
+      return draftsFor(context, users, { companyId: request.companyId, siteId: request.siteId }, await reportedWords(context.tx, request), {
         category: 'ALERT',
         record: { type: 'Machine', id: payload.machineId, label: payload.assetNumber },
         companyId: request.companyId,

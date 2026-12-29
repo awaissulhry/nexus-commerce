@@ -5,7 +5,8 @@
  * What an act did stands at the foot (./foot.ts), and nothing is pushed. New pages say it there themselves (./ActLine.tsx). For every other page this does
  * it, in one place: a bar that says "done" and has no other button than the one that closes it is lifted into the browser's top layer and stands at the foot,
  * over the messages with "Undo". It stays the page's own element: read out as before, closed as before, never cut, over no bar, chat or window button. It
- * goes by itself after a while, by its own button, unless somebody is at it.
+ * goes by itself after a while, by its own button, unless somebody is at it. While it stands, the page has so much room at its end that its last button can be
+ * scrolled out from under it.
  *
  * What warns, what did not go, and what is to open or to copy stays where the page has it: that must be read. So does a line that `ActLine` keeps on purpose.
  */
@@ -66,6 +67,24 @@ export function stacked(room: Room, heights: readonly number[]): readonly number
   })
 }
 
+/** What scrolls in the office and in the portal: the page under its bars, not the window of the browser. */
+const PAGE = '.fw-office-page, .fw-ppage'
+
+export interface Scroll {
+  readonly scrollTop: number
+  readonly clientHeight: number
+  readonly scrollHeight: number
+}
+
+/**
+ * So much room the page has at its end while bars stand over it, so that its last buttons can be scrolled out from under them. `had`: the room that is there
+ * now. A page that does not scroll gets none: a scroll bar that comes makes every line narrower.
+ */
+export const roomAtEnd = (page: Scroll, had: number, takes: number): number => (page.scrollHeight - had > page.clientHeight ? Math.ceil(takes) : 0)
+
+/** The room may go without a jump: the person does not stand in it. */
+export const roomIsFree = (page: Scroll, had: number): boolean => page.scrollTop + page.clientHeight <= page.scrollHeight - had + 1
+
 interface Held {
   readonly bar: HTMLElement
   /** The window it was said in; null: the page. */
@@ -93,6 +112,36 @@ export function doneAtFoot(page: Document = document): () => void {
   if (typeof HTMLElement.prototype.showPopover !== 'function') return () => undefined
   const held: Held[] = []
   let frame = 0
+  /** The room at the page's end, and how far from the foot the page's OWN bars ask these to stand: not the keys of a phone, they go again. */
+  let end: { readonly of: HTMLElement; readonly high: number; readonly off: number } | null = null
+
+  /** `over`: from the foot of the window to over the highest bar. A bar of the page itself that sticks at its foot goes up with the page's end, over these. */
+  const giveRoom = (over: number, own: number) => {
+    const of = page.querySelector<HTMLElement>(PAGE)
+    if (!of || (end && end.of !== of)) noRoom()
+    if (!of) return
+    const had = end?.high ?? 0
+    const high = roomAtEnd(of, had, over - (view.innerHeight - of.getBoundingClientRect().bottom))
+    const off = Math.max(own, end?.off ?? 0)
+    // Less of it only where nobody stands in it: what one is about to press never slips.
+    if (high === had || (high < had && !roomIsFree(of, had - high))) {
+      if (end) end = { ...end, off }
+      return
+    }
+    if (high === 0) return noRoom()
+    of.style.setProperty('--fw-done-room', `${high}px`)
+    if (!end) of.addEventListener('scroll', maybeNoRoom, { passive: true })
+    end = { of, high, off }
+  }
+  const noRoom = () => {
+    end?.of.style.removeProperty('--fw-done-room')
+    end?.of.removeEventListener('scroll', maybeNoRoom)
+    end = null
+  }
+  /** The bars are gone, and the person has left the end of the page. */
+  const maybeNoRoom = () => {
+    if (end && !held.some((one) => one.window === null) && roomIsFree(end.of, end.high)) noRoom()
+  }
 
   // While nobody looks (another tab of the browser is in front) no time runs: who comes back reads that it was sent.
   const runs = (one: Held) => page.visibilityState === 'visible' && !one.over && !one.within && view.performance.now() - one.touched > TOUCH_MS && one.bar.dataset.done !== 'away'
@@ -115,6 +164,7 @@ export function doneAtFoot(page: Document = document): () => void {
     one.stop()
     for (const shell of one.shells) delete shell.dataset.doneOnly
     held.splice(held.indexOf(one), 1)
+    maybeNoRoom()
     if (!one.bar.isConnected) {
       // The keys were on it: they go back to where they came from, never to nothing.
       if ((one.within || view.performance.now() - one.leftFor < JUST_LEFT_MS) && (page.activeElement === null || page.activeElement === page.body)) (one.cameFrom?.isConnected ? one.cameFrom : page.getElementById('main-content'))?.focus({ preventScroll: true })
@@ -143,14 +193,19 @@ export function doneAtFoot(page: Document = document): () => void {
         if (was !== away) wind(one)
       }
       if (away) continue
-      const room = place ? inWindow(place, seen.height, keys) : onPage(page, standOf(seen), seen, keys)
+      const spot = standOf(seen)
+      const measured = place ? inWindow(place, seen.height, keys) : onPage(page, spot, seen, keys)
+      // At its end the page's own bar goes up and leaves the foot; it comes back with the next scroll, and nobody looks then. So these go no lower meanwhile.
+      const room = !place && measured.at === 'foot' && end ? { ...measured, off: Math.max(measured.off, end.off) } : measured
       const newest = [...here].reverse()
       for (const one of newest) {
         one.bar.style.setProperty('--fw-done-left', `${Math.round(room.left)}px`)
         one.bar.style.setProperty('--fw-done-right', `${Math.round(room.right)}px`)
         one.bar.dataset.stands = room.at
       }
-      const offs = stacked(room, newest.map((one) => one.bar.getBoundingClientRect().height))
+      const heights = newest.map((one) => one.bar.getBoundingClientRect().height)
+      const offs = stacked(room, heights)
+      if (!place && room.at === 'foot') giveRoom(offs.at(-1)! + heights.at(-1)! + GAP, spot.off + EDGE)
       newest.forEach((one, at) => one.bar.style.setProperty('--fw-done-off', `${Math.round(offs[at]!)}px`))
     }
   }
@@ -265,6 +320,7 @@ export function doneAtFoot(page: Document = document): () => void {
     view.visualViewport?.removeEventListener('resize', soon)
     view.cancelAnimationFrame(frame)
     for (const one of [...held]) letGo(one)
+    noRoom()
   }
 }
 

@@ -26,7 +26,8 @@ import { UsersView } from './view/UsersView'
  * role applies, the worker's site). Invites one person per call (each with its Idempotency-Key, so a retry never mails
  * twice) after a fresh code; adds a floor worker; runs a bulk action as one call per person (`POST /auth/users/:id/
  * suspend|reactivate|deactivate`, `POST /auth/floor/workers/:id/deactivate|reactivate`: the API has no bulk route).
- * `?audience=floor` opens the floor list, `?tile=` and `?f=` (N33) are its tile and its filter bar; `?new=invite` the invite.
+ * `?audience=floor` opens the floor list, `?tile=` and `?f=` (N33) are its tile and its filter bar; `?new=invite` the invite, `&for=` what the person
+ * is needed for (./model roleInvitedFor).
  */
 export function UsersPage() {
   const api = useOfficeApi()
@@ -290,7 +291,7 @@ export function UsersPage() {
     {/* Which of these people's phones ring when somebody needs help. */}
     {audience === 'floor' ? <CallPhones siteId={null} siteName={null} prefix={prefix} /> : null}
     <UsersView
-      model={{ prefix, audience, users, workers, roles, companies, sites: sites ?? [], tile, f: address.f, query, pages, asOf, me: session.user.id, meName: session.user.displayName, can, notice, dialog, busy, dialogProblem, inviteResults, workerMade, reveal, stepUp, partners: partners.model }}
+      model={{ prefix, audience, users, workers, roles, companies, sites: sites ?? [], tile, f: address.f, query, pages, asOf, me: session.user.id, meName: session.user.displayName, can, notice, dialog, busy, dialogProblem, inviteResults, inviteFor: params?.get('for') ?? null, workerMade, reveal, stepUp, partners: partners.model }}
       actions={{
         onAudience: (next) => {
           go({ audience: next, tile: 'all', f: '' })

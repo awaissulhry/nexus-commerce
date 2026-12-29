@@ -1,3 +1,4 @@
+import { saidAlways, said } from '../../core/errors'
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto'
 
 /**
@@ -94,9 +95,9 @@ export const portalTriesLeft = (tries: number): number => Math.max(0, PORTAL_COD
 
 /** The words of a wrong or dead code (design portal.signin code-step). The same words for a known and an unknown address. */
 export const PORTAL_CODE_WORDS = Object.freeze({
-  wrong: (left: number) => (left === 1 ? 'That code does not match. 1 try left.' : `That code does not match. ${left} tries left.`),
-  triedOut: 'Too many tries. Ask for a new code.',
-  expired: 'This code has expired. We can send a new one.',
-  useLink: 'Too many codes typed today. Open the link in the newest e-mail. If it no longer works, ask for a new one.',
-  linkDead: 'This sign-in link no longer works.',
+  wrong: (left: number) => (left === 1 ? said('That code does not match. 1 try left.', 'Questo codice non è giusto. Resta 1 tentativo.') : said(`That code does not match. ${left} tries left.`, `Questo codice non è giusto. Restano ${left} tentativi.`)),
+  triedOut: saidAlways('Too many tries. Ask for a new code.', 'Troppi tentativi. Chiedete un nuovo codice.'),
+  expired: saidAlways('This code has expired. We can send a new one.', 'Questo codice è scaduto. Possiamo mandarne uno nuovo.'),
+  useLink: saidAlways('Too many codes typed today. Open the link in the newest e-mail. If it no longer works, ask for a new one.', 'Oggi avete scritto troppi codici. Aprite il link nell’e-mail più recente. Se non funziona più, chiedetene uno nuovo.'),
+  linkDead: saidAlways('This sign-in link no longer works.', 'Questo link di accesso non funziona più.'),
 })

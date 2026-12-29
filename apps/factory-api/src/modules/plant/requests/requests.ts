@@ -35,6 +35,7 @@ import {
   type RequestTile,
   type SafeAfter,
 } from '@nexus/factory-domain/plant/rules'
+import { downReason } from '@nexus/factory-domain/plant/said'
 import { lockRefusal } from '@nexus/factory-domain/plant/requests/lock'
 import { pickRule, routingOf } from '@nexus/factory-domain/plant/requests/routing'
 import { BREAKDOWN_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
@@ -122,7 +123,7 @@ export async function report(caller: CommandCaller, body: ReportBody, idempotenc
     const row = await client.machine.findFirst({ where: { assetNumber: normalAssetNumber(body.assetNumber!) }, select: { id: true } })
     return row ? readMachine(client, context, row.id) : null
   })
-  if (!found || !may(context, PLANT_REPORT, found)) throw new NotFoundError(context.audience === 'floor' ? 'No machine with this tag at this site.' : 'Machine not found.')
+  if (!found || !may(context, PLANT_REPORT, found)) throw new NotFoundError(context.audience === 'floor' ? 'No machine with this tag at this site.' : 'Machine not found.', context.audience === 'floor' ? 'In questo stabilimento non c’è una macchina con questa targhetta.' : 'Macchina non trovata.')
   if (body.machineId && body.assetNumber && normalAssetNumber(body.assetNumber) !== found.assetNumber) throw bodyIssue('assetNumber', 'The tag scanned is of another machine than the one named.')
   const deviceStationId = context.audience === 'floor' ? ((await caller.withClient((client) => client.device.findUnique({ where: { id: context.deviceId }, select: { stationId: true } })))?.stationId ?? null) : null
   const description = body.description?.trim() || null
@@ -218,7 +219,7 @@ export async function reportInCommand(tools: CommandTools, context: PlantContext
     const words = symptom?.labelEn ?? description
     const reported = localTime(reportedAt, await siteZone(tx, machine.siteId))
     await moveMachine(tools, machine, to, {
-      reason: to === 'DO_NOT_USE' ? unsafeReason(words, reported) : `Down: ${words ?? 'a problem was reported'} (reported ${reported}).`.slice(0, 500),
+      reason: to === 'DO_NOT_USE' ? unsafeReason(words, reported) : downReason(words, reported),
       cause: 'REPORT',
       recordType: 'MaintenanceRequest',
       recordId: id,

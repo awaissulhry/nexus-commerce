@@ -248,6 +248,25 @@ describe('owr-b-78: a catalogue line\'s leather follows its material choice, to 
     expect(lines[0]!.surcharges).toEqual([null])
   })
 
+  it('made an offer: its line takes the price agreed for that leather, beside the list price; a private customer reads it with VAT', async () => {
+    const offered = async (words: string) => {
+      const draft = await draftWith('buyer', words, [{ styleId: S.jkt01, colourwayId: S.blk01, size: S.size01 }])
+      const picked = await ok('buyer', 'PUT', `${base(draft.id)}/lines/${draft.lineIds[0]!}`, { version: draft.version, choices: leatherChoice('Cowhide', ['Cowhide', 'Kangaroo']) })
+      const version = await sendAsBuyer(draft.id, picked.request.version)
+      const made = await ok('owner', 'POST', `${door(draft.id)}/accept`, { version, as: 'QUOTE' })
+      const [line] = await admin<{ unit: string; list: string | null }>(`SELECT l."unitPrice"::text AS unit, l."listUnitPrice"::text AS list FROM "QuoteLine" l JOIN "QuoteVersion" v ON v.id = l."versionId" WHERE v."quoteId" = $1`, [made.request.quote.id])
+      return { unit: Number(line!.unit), list: Number(line!.list), shown: Number(draft.shown[0]) }
+    }
+    const business = await offered('Made-up jackets in cowhide, an offer first')
+    expect(business).toEqual({ unit: AGREED, list: business.shown, shown: business.shown })
+    await admin(`UPDATE "PartyTaxIdentity" SET "taxMode" = 'IT_B2C' WHERE "partyId" = $1`, [P1])
+    try {
+      expect((await offered('Made-up jacket for a private rider')).unit).toBeCloseTo(AGREED * 1.22, 2)
+    } finally {
+      await admin(`UPDATE "PartyTaxIdentity" SET "taxMode" = 'IT_B2B' WHERE "partyId" = $1`, [P1])
+    }
+  })
+
   it('a name two MATERIAL values of the style share is no leather (never a guess); a name it offers once is', async () => {
     const draft = await draftWith('buyer', 'Made-up jackets, which kangaroo', [{ styleId: S.jkt02, colourwayId: S.blk02, size: '50' }])
     const [lineId] = draft.lineIds as [string]

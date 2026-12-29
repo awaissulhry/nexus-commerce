@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { mintPortalToken, portalTokenHash } from '@nexus/factory-domain/auth/portal/token'
-import { InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { mayHavePassword } from '../portal/password-set'
@@ -22,9 +22,9 @@ import type { PartnerPerson } from './store'
 export const PASSWORD_LINK_TTL_MS = 7 * 24 * 60 * 60_000
 
 const WORDS = {
-  mailWorks: 'Mail works here: they press "I forgot my password" on the sign-in page and get a code by e-mail.',
-  onlyCustomers: 'Only a customer’s people have a password: this person signs in with a code or a sign-in link.',
-  noLink: 'There is no open link to stop.',
+  mailWorks: saidAlways('Mail works here: they press "I forgot my password" on the sign-in page and get a code by e-mail.', 'Qui le e-mail partono: la persona preme «Ho dimenticato la password» nella pagina di accesso e riceve un codice per e-mail.'),
+  onlyCustomers: saidAlways('Only a customer’s people have a password: this person signs in with a code or a sign-in link.', 'Solo le persone di un cliente hanno una password: questa persona entra con un codice o con un link.'),
+  noLink: saidAlways('There is no open link to stop.', 'Non c’è un link aperto da fermare.'),
 } as const
 
 const active = (person: PartnerPerson): boolean => person.status === 'ACTIVE' && !person.held

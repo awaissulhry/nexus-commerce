@@ -6,7 +6,7 @@ import { inWords, DomainError, ValidationError, type Issue } from '@nexus/factor
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { addressLine, legalFooter, legalLines, legalName, legalProblems } from '@nexus/factory-domain/documents/legal'
+import { addressLine, legalProblems, letterCompany } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal, DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import {
   ANSWER_LIMITS,
@@ -191,7 +191,7 @@ async function letterInputOf(db: Reader, row: ComplaintRow, company: CompanyLega
   return {
     language,
     date: businessDate(serverClock.now(), zone),
-    company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
+    company: letterCompany(company, language),
     // The letter is the customer's: their own number of the complaint, never the office's series.
     number: customerRefOrDash('COMPLAINT', row.customerSeq),
     customer: { name: party.legalName, address: address ? addressLine(address, language) : null, contact: contact?.name ?? null },

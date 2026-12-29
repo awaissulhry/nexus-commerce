@@ -27,7 +27,8 @@
     "printed_one": "Inviata alla stampante: {count} etichetta ({sizes}).",
     "printed_other": "Inviate alla stampante: {count} etichette ({sizes}).",
     "reprinted_one": "Ristampata: {count} etichetta di {what}. Il motivo è registrato.",
-    "reprinted_other": "Ristampate: {count} etichette di {what}. Il motivo è registrato."
+    "reprinted_other": "Ristampate: {count} etichette di {what}. Il motivo è registrato.",
+    "saysOnce": "L’etichetta non ha posto per tutte le sue lingue. Va bene usarla: dillo all’ufficio."
   },
   "strip": {
     "batch": "lotto {batch}",

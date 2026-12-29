@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useMemo, type ComponentProps } from 'react'
-import { LoadedRowsSelectionHeader as DsLoadedRowsSelectionHeader, NexusGrid as DsNexusGrid, type NexusGridProps } from '@nexus/ui/grid'
+import { LoadedRowsSelectionHeader as DsLoadedRowsSelectionHeader, type NexusGridProps } from '@nexus/ui/grid'
 import { createTranslator, catalogueFor, type Reader } from './messages'
 import type { Locale } from './locales'
 import { readsLists } from './program-lists'
@@ -11,9 +11,9 @@ readsLists('ds-words')
 
 /**
  * The grid's own words in the person's language: the menu of a column ("Pin column"), the menu of a cell ("Copy"), an empty list, and what a screen reader says
- * of a tick, an order and a menu. The design system's grid speaks English; here is the same grid with the words of `ds-words` (`grid.*`). A page takes
- * `NexusGrid` and the tick of the loaded rows from here, never from @nexus/ui/grid (a test holds it). Kept apart from ds-parts.tsx: that one is on every page,
- * and the grid is heavy.
+ * of a tick, an order and a menu. The design system's grid speaks English; here are the words of `ds-words` (`grid.*`) for it. A page takes `NexusGrid`
+ * from `#table` (lib/table), which gives it these words, and the tick of the loaded rows from here, never from @nexus/ui/grid (a test holds it). Kept apart from
+ * ds-parts.tsx: that one is on every page.
  */
 type Reach = 'all' | 'filtered' | 'currentPage'
 const REACHES: readonly Reach[] = ['all', 'filtered', 'currentPage']
@@ -39,10 +39,10 @@ const reachOf = (rowSelection: unknown): Reach => {
   return REACHES.find((reach) => reach === asked) ?? 'all'
 }
 
-export function NexusGrid<T>(props: NexusGridProps<T>) {
-  const text = gridTextFor(useLocale(), useReader(), reachOf(props.rowSelection))
-  const localeText = useMemo(() => (props.localeText ? { ...text, ...props.localeText } : text), [text, props.localeText])
-  return <DsNexusGrid<T> {...props} localeText={localeText} />
+/** The words of a table that has these props (lib/table/table.tsx): the page's own go before. */
+export function useGridText<T>({ rowSelection, localeText }: Pick<NexusGridProps<T>, 'rowSelection' | 'localeText'>): NonNullable<NexusGridProps<T>['localeText']> {
+  const text = gridTextFor(useLocale(), useReader(), reachOf(rowSelection))
+  return useMemo(() => (localeText ? { ...text, ...localeText } : text), [text, localeText])
 }
 
 /** The tick over a list that reads on as one goes down: every row that is there now. */

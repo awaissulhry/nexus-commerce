@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { legalFooter, legalLines, legalName, legalProblems } from '@nexus/factory-domain/documents/legal'
+import { legalProblems, letterCompany } from '@nexus/factory-domain/documents/legal'
 import { isDocumentLanguage, type CompanyLegal, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { QUALITY_CAPA_MANAGE } from '@nexus/factory-domain/quality/capa/permissions'
 import { eightDFingerprintText, eightDReport, type EightDInput } from '@nexus/factory-domain/quality/capa/report'
@@ -72,7 +72,7 @@ async function reportInputOf(db: Reader, capa: CapaRow, company: CompanyLegal, o
   return {
     language,
     date: businessDate(serverClock.now(), zone),
-    company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
+    company: letterCompany(company, language),
     type: capa.type as CapaType,
     number: capa.number,
     title: capa.title,

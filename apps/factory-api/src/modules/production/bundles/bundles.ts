@@ -1,5 +1,5 @@
 import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -133,7 +133,7 @@ export function mayBundle(context: Worker, permission: Permission, workOrder: Wo
 export async function bundleWorkOrder(caller: CommandCaller, workOrderId: string, permission: Permission): Promise<BundleHeader> {
   const context = workerOf(caller)
   const workOrder = await caller.withClient((client) => readHeader(client, workOrderId))
-  if (!workOrder || !mayBundle(context, permission, workOrder)) throw new NotFoundError('Work order not found.')
+  if (!workOrder || !mayBundle(context, permission, workOrder)) throw new NotFoundError('Work order not found.', 'Ordine di lavoro non trovato.')
   return workOrder
 }
 
@@ -233,16 +233,16 @@ export async function ticketPrinter(caller: CommandCaller, workOrder: BundleHead
     const rows = await caller.withClient((client) => client.printer.findMany({ where: { siteId: workOrder.siteId, kind: 'LABEL_ZPL', status: 'ACTIVE' }, select: { id: true } }))
     if (rows.length === 0) return { printer: null, problem: 'This site has no active label printer: print the tickets as PDF.' }
     if (rows.length > 1) {
-      throw new ValidationError(`This site has ${rows.length} label printers: choose one.`, [{ path: 'body/printerId', message: 'Name the label printer, or null to print the tickets as PDF.' }])
+      throw new ValidationError(`This site has ${rows.length} label printers: choose one.`, [{ path: 'body/printerId', ...inWords('Name the label printer, or null to print the tickets as PDF.', 'Scegli la stampante di etichette, o nessuna per stampare i cartellini in PDF.') }], `Questo stabilimento ha ${rows.length} stampanti di etichette: scegline una.`)
     }
     printerId = rows[0]!.id
   }
   const printer = await readPrinter(caller, printerId)
   if (printer.siteId !== workOrder.siteId || printer.kind !== 'LABEL_ZPL') {
-    throw new ValidationError('Tickets print on a label printer of the work order’s site.', [{ path: 'body/printerId', message: 'Pick a label printer of this site, or null to print the tickets as PDF.' }])
+    throw new ValidationError('Tickets print on a label printer of the work order’s site.', [{ path: 'body/printerId', ...inWords('Pick a label printer of this site, or null to print the tickets as PDF.', 'Scegli una stampante di etichette di questo stabilimento, o nessuna per stampare i cartellini in PDF.') }], 'I cartellini si stampano su una stampante di etichette dello stabilimento dell’ordine di lavoro.')
   }
   if (!can(actorOf(context), PRINT_LABELS, { companyId: printer.companyId, siteId: printer.siteId })) throw new ForbiddenError()
-  if (printer.status !== 'ACTIVE') throw new InvalidStateError(`Printer ${printer.code} is ${printer.status.toLowerCase()}; it takes no tickets now. Pick another, or print the tickets as PDF.`)
+  if (printer.status !== 'ACTIVE') throw new InvalidStateError(`Printer ${printer.code} is ${printer.status.toLowerCase()}; it takes no tickets now. Pick another, or print the tickets as PDF.`, `La stampante ${printer.code} adesso non prende cartellini. Scegline un’altra, o stampa i cartellini in PDF.`)
   return { printer, problem: null }
 }
 
@@ -326,7 +326,7 @@ async function makeInCommand(tools: CommandTools, workOrderId: string, body: Mak
   const { tx } = tools
   await lockWorkOrderIssues(tx, context.tenantId, workOrderId)
   const workOrder = await readHeader(tx, workOrderId)
-  if (!workOrder || !mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Work order not found.')
+  if (!workOrder || !mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Work order not found.', 'Ordine di lavoro non trovato.')
   // B-W2a-F1 hook (quality/holds checks.ts): a work order ON_HOLD makes no bundle, in the hold's words (wave 5's
   // Bundle_awaits_hold refuses the same).
   const held = await holdOnBundles(tx, context, { workOrderId: workOrder.id })
@@ -365,11 +365,11 @@ async function makeInCommand(tools: CommandTools, workOrderId: string, body: Mak
   })
   if (!plan.ok) return refused(plan.refusal)
   // owb- (S3 ss2, guard 2): an offline ticket names one NEW bundle; the cuts going on print baskets take none.
-  if (body.ticketCode !== undefined && plan.bundles.length === 0) refused({ code: 'NOTHING_TO_BUNDLE', message: 'Baskets were made at print: the cuts go on them, and this ticket is not used.' })
+  if (body.ticketCode !== undefined && plan.bundles.length === 0) refused({ code: 'NOTHING_TO_BUNDLE', ...inWords('Baskets were made at print: the cuts go on them, and this ticket is not used.', 'I cesti sono nati con la stampa: i tagli vanno su quelli, e questo cartellino non si usa.') })
   if (body.clientEventId !== undefined && plan.bundles.length !== 1 && !(plan.bundles.length === 0 && (plan.attach?.length ?? 0) > 0)) {
     throw new ValidationError(`An event of the floor queue makes one bundle; this one makes ${plan.bundles.length}.`, [
-      { path: 'body/clientEventId', message: 'Send one event per bundle: one cell, with its quantity (quantities: [n]) or a size that holds it.' },
-    ])
+      { path: 'body/clientEventId', ...inWords('Send one event per bundle: one cell, with its quantity (quantities: [n]) or a size that holds it.', 'Manda un’azione per ogni fascio: una taglia, con la sua quantità.') },
+    ], `Un’azione salvata sul tablet crea un solo fascio; questa ne crea ${plan.bundles.length}.`)
   }
 
   const ids = plan.bundles.map(() => newId())
@@ -478,7 +478,7 @@ async function madeBefore(caller: CommandCaller, workOrder: BundleHeader, body: 
   if (!found) return null
   const asked = body.cells?.length === 1 ? body.cells[0]! : null
   if (found.row.workOrderId !== workOrder.id || (asked && (asked.workOrderSizeId !== found.row.workOrderSizeId || (asked.part?.trim() || null) !== found.row.part))) {
-    throw new ConflictError(`Client event ${clientEventId} made another bundle (${found.row.code}); send a new client event id for a new bundle.`)
+    throw new ConflictError(`Client event ${clientEventId} made another bundle (${found.row.code}); send a new client event id for a new bundle.`, `Questa azione del tablet ha già creato un altro fascio (${found.row.code}): fai una nuova azione per un nuovo fascio.`)
   }
   // The ticket again under its key: the job queued then (a printer refusal now is the ticket's problem, never a 409).
   const target = await ticketPrinter(caller, workOrder, body.printerId).catch((error: unknown) => {
@@ -499,7 +499,7 @@ async function madeBefore(caller: CommandCaller, workOrder: BundleHeader, body: 
 export async function makeBundles(caller: CommandCaller, workOrderId: string, body: MakeInput, idempotencyKey?: string) {
   const context = floorOf(caller)
   if (body.ticketCode !== undefined && body.clientEventId === undefined) {
-    throw new ValidationError('A ticket numbered on the tablet comes with its queue event.', [{ path: 'body/ticketCode', message: 'Send it with the clientEventId of the one bundle it numbers.' }])
+    throw new ValidationError('A ticket numbered on the tablet comes with its queue event.', [{ path: 'body/ticketCode', ...inWords('Send it with the clientEventId of the one bundle it numbers.', 'Mandalo con l’azione del fascio che numera (clientEventId).') }], 'Un cartellino numerato sul tablet arriva insieme alla sua azione.')
   }
   const workOrder = await bundleWorkOrder(caller, workOrderId, PRODUCTION_BUNDLES)
   // A resent queue event answers the bundle it made (before the gate: it was made while the floor was ready).
@@ -528,7 +528,7 @@ async function namedBundle(caller: CommandCaller, bundleId: string): Promise<{ b
   const context = workerOf(caller)
   const bundle = await caller.withClient((client) => readBundle(client, bundleId))
   const workOrder = bundle ? await caller.withClient((client) => readHeader(client, bundle.workOrderId)) : null
-  if (!bundle || !workOrder || !mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Bundle not found.')
+  if (!bundle || !workOrder || !mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
   return { bundle, workOrder }
 }
 
@@ -545,7 +545,7 @@ async function reprintInCommand(tools: CommandTools, bundleId: string, body: Rep
   const context = tools.context as Worker
   const { tx } = tools
   const bundle = await lockBundle(tx, bundleId)
-  if (!bundle) throw new NotFoundError('Bundle not found.')
+  if (!bundle) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
   const workOrder = (await readHeader(tx, bundle.workOrderId))!
   const refusal = reprintRefusal({ bundle, workOrder })
   if (refusal) refused(refusal)
@@ -609,13 +609,13 @@ export async function voidBundle(caller: CommandCaller, bundleId: string, body: 
     const { tx } = tools
     // The row locked first: a scan that locked it FOR SHARE before is committed, and counted here (lockBundleForScan).
     const bundle = await lockBundle(tx, bundleId)
-    if (!bundle) throw new NotFoundError('Bundle not found.')
+    if (!bundle) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
     const workOrder = (await readHeader(tx, bundle.workOrderId))!
     const refusal = voidRefusal({ bundle, workOrder, scans: await countScans(tx, bundle.id) })
     if (refusal) refused(refusal)
     // W2a B-W2a-13: a bundle an open rework travels in is not voided (cancel the rework first).
     if ((await tx.reworkOrder.count({ where: { bundleId: bundle.id, status: { in: ['OPEN', 'IN_PROGRESS'] } } })) > 0) {
-      refused({ code: 'IN_REWORK', message: `Bundle ${bundle.code} carries an open rework: cancel or finish the rework before the bundle is voided.` })
+      refused({ code: 'IN_REWORK', ...inWords(`Bundle ${bundle.code} carries an open rework: cancel or finish the rework before the bundle is voided.`, `Il fascio ${bundle.code} ha una rilavorazione aperta: annullala o finiscila prima di annullare il fascio.`) })
     }
     await tx.bundle.update({ where: { id: bundle.id }, data: { status: 'VOID', voidedAt: tools.now, voidReason: reason, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
     const scope = { companyId: workOrder.companyId, siteId: workOrder.siteId }

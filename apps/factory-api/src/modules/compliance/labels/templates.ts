@@ -334,7 +334,8 @@ export async function activateTemplate(caller: CommandCaller, templateId: string
       if (row.styleId) await tx.$queryRaw`SELECT "id" FROM "Style" WHERE "id" = ${row.styleId}::uuid FOR SHARE`
       const style = await findStyle(tx, row.styleId)
       const numberLike = await usualNumberOf(tx, style, row.companyId)
-      const problems = activationProblems(factsOf(row), style ? labelStyleOf(style, numberLike) : null, await labelDay(tx, row.companyId, now), numberLike)
+      // The row is ACTIVE already in this command: it is asked as the draft it was, for only a label in use may say less than all.
+      const problems = activationProblems({ ...factsOf(row), status: 'DRAFT' }, style ? labelStyleOf(style, numberLike) : null, await labelDay(tx, row.companyId, now), numberLike)
       if (problems.length > 0) {
         throw new DomainError('invalid_state', `Label ${row.code} r${row.revision} cannot be activated yet: ${problems.length} problem(s) to fix first.`, problems, { en: `Label ${row.code} r${row.revision} cannot be activated yet: ${problems.length} problem(s) to fix first.`, it: `L’etichetta ${row.code} r${row.revision} non si può ancora attivare: prima correggi ${problems.length} ${problems.length === 1 ? 'problema' : 'problemi'}.` })
       }

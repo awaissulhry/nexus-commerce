@@ -54,6 +54,8 @@ export interface FilesBoxModel {
 
 export interface FilesBoxActions {
   onFiles?: (files: File[]) => void
+  /** The office: the customer's own mail, put in by hand (its file when one was attached). */
+  onTheirMail?: ((file?: File) => void) | undefined
   onRemove?: (file: DraftFile) => void
   /** The mail only: mark a file a logo (absent: no Logo toggle). */
   onLogo?: (file: DraftFile, on: boolean) => void

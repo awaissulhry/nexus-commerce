@@ -11,6 +11,7 @@ import type { CommandTx } from '../../../core/command'
  *   deletionsOf(client, reader, ids)   for everyone (`erased`: when, by whom) and for the reader (`hidden`), two reads at most, in the
  *                                      caller's own scope (a portal session reads only its party's marks)
  *   notHiddenFor(userId)               the Prisma filter that leaves out what the person hid for themselves (their page, list, unread)
+ *   noTakenOutMail                     the Prisma filter of the portal's reads: a mail of theirs that the office took out again
  *   maskedMessage(view, erased, owner) a message deleted for everyone: no words, files, mentions or amount, `deleted { at }`; the owner
  *                                      (threads.erased.read) alone also reads `deleted.byName` and the old text (`deletedText`)
  */
@@ -41,6 +42,12 @@ export async function deletionsOf(client: Reader, reader: { readonly userId: str
 
 /** The Prisma filter that leaves out the messages a person hid for themselves (every read of that person). */
 export const notHiddenFor = (userId: string | null | undefined): Prisma.MessageWhereInput => (userId ? { hides: { none: { userId } } } : {})
+
+/**
+ * For the people of the customer: a mail of theirs that the office took out of the chat again is not on their page at all. They never deleted it, and never
+ * wrote it there: "This message was deleted" under their own name would say something that they did not do.
+ */
+export const noTakenOutMail: Prisma.MessageWhereInput = { NOT: { direction: 'INBOUND', channel: 'EMAIL', erasures: { some: {} } } }
 
 /**
  * A message deleted for everyone as a read answers it: no words, no files, no mentions, no amount, `deleted { at }` — and, for the owner

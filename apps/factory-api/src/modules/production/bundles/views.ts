@@ -152,7 +152,7 @@ export async function scanBundle(caller: CommandCaller, query: { readonly code: 
   return caller.withClient(async (db) => {
     const bundle = await readBundleByCode(db, code)
     const workOrder = bundle ? await readHeader(db, bundle.workOrderId) : null
-    if (!bundle || !workOrder || !mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Not a bundle ticket of this site: scan the bundle’s ticket.')
+    if (!bundle || !workOrder || !mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Not a bundle ticket of this site: scan the bundle’s ticket.', 'Non è il cartellino di un fascio di questo stabilimento: scansiona il cartellino del fascio.')
     const labels = await readCellLabels(db, workOrder.id)
     const scans = await readScans(db, [bundle.id])
     const done = standingOperations(scans)

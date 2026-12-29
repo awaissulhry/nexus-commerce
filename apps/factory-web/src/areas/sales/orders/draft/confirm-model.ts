@@ -7,6 +7,8 @@ import type { DraftRecord, StillOpen } from '../../../../lib/order-draft/schema'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { needsOf, newProductsOf, priceOf, sizesTypedOf, targetOf, type LineAsk, type LineFacts, type LineNeed, type LinesEntry } from '../confirm-row/model'
 import type { ConfirmLineView } from '../confirm-row/view/ConfirmLines'
+import { typedShown } from '../../../../lib/i18n/typed-decimal'
+import { plainNumber } from '../../../../lib/lines-grid/numbers'
 import type { SentLines } from '../confirm-row/why'
 import type { ConfirmAnswer, ConfirmBody, OtherRows } from './api'
 
@@ -108,6 +110,7 @@ export function confirmLinesSaidOf(record: DraftRecord, asks: readonly LineAsk[]
         note: line.note,
         choices: choices ? t(quote ? 'cf.travelQuote' : 'cf.travel', { words: choices }) : null,
         priceNow: price === null ? null : formatMoney(Number(price), request.currency, locale),
+        priceTyped: price === null ? null : typedShown(plainNumber(price, 2), locale),
       },
     ]
   })

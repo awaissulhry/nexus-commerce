@@ -31,6 +31,8 @@ import { approvalFactsOf, newSupplierRefusals } from './to-pay/who-says-yes'
 import type { DetailView } from './views'
 import { withUnit } from '@nexus/factory-domain/product/units/words'
 import { companyDay } from '../../core/zones'
+import { isContradicted } from './from-file/beside'
+import { TAX_OFFICE_OTHER } from '@nexus/factory-domain/payables/from-file/same'
 
 /**
  * Approval and payment of supplier invoices (B-W2a-62; FIN-137; design finance.payables, record tabs Match ("Accept
@@ -128,6 +130,8 @@ interface PayFacts {
 /** Inside the command: an approved invoice is paid. */
 export async function paidInCommand(tools: CommandTools, invoice: InvoiceRow, input: PayFacts, bankLineId?: string): Promise<void> {
   if (invoice.status !== 'APPROVED') throw new RefusedError([{ code: 'NOT_APPROVED', message: `Invoice ${invoice.number} is ${invoice.status.toLowerCase()}: an invoice is paid once approved.` }])
+  // A movement of the bank is a fact, and is written; everything a person says stops while the tax office contradicts the file it came from.
+  if (bankLineId === undefined && (await isContradicted(tools.tx, invoice))) throw new RefusedError([{ code: 'TAX_OFFICE_OTHER', message: TAX_OFFICE_OTHER }])
   // Every door that says "paid" comes through here. A credit note is no debt: said paid, it would come off nothing any more, and we would pay too much.
   if (invoice.kind === 'CREDIT_NOTE' && input.moneyBack !== true) throw new RefusedError([{ code: 'CREDIT_NOTE_NOT_PAID', message: `${invoice.number} is a credit note. A credit note is not paid: it comes off what we pay.` }])
   if (invoice.kind !== 'CREDIT_NOTE' && input.moneyBack === true) throw new RefusedError([{ code: 'NOT_A_CREDIT_NOTE', message: `${invoice.number} is an invoice: a supplier sends money back for a credit note.` }])

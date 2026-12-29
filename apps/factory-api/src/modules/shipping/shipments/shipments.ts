@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError, inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops' // owr-s2-ov3 (BLOCKS A18)
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -16,6 +16,7 @@ import { lineProblems, lineQuantityProblems, shipmentMachine, type ShipmentStatu
 // B-OP-040 (order page N6, lines-derived): several orders of one customer (on since B-OP-047).
 import { joinProblems, type JoinShipment } from '@nexus/factory-domain/shipping/shipments'
 import { withdrawCreditAsk } from '../../sales/credit/check'
+import { orderTakesShipTo } from '../../sales/orders/takes-ship-to'
 import { piecesOf } from '@nexus/factory-domain/shipping/holds/covers'
 import { putOnInCommand, takenOffInCommand } from '../holds/more-goods'
 import { billedOfWithoutDdt, billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
@@ -604,7 +605,7 @@ export async function planNewShipment(caller: CommandCaller, body: CreateShipmen
     const customerShipTo = direct ? shipToOfDelivery(direct) : order.shipTo
     // owr-s2-ov3 (BLOCKS A18): the order was made with its delivery address to follow (shipTo JSON null) and the shipment names none:
     // refused in words, the address chosen here (to our warehouse first, the leg's own words ask for the customer's address).
-    if (customerShipTo === null && !body.shipToAddressId && body.destination?.kind !== 'OUR_WAREHOUSE') throw new ValidationError(ORDER_STOP_WORDS.shipToFollows, [{ path: 'body/shipToAddressId', message: ORDER_STOP_WORDS.shipToFollows }])
+    if (customerShipTo === null && !body.shipToAddressId && body.destination?.kind !== 'OUR_WAREHOUSE') throw new ValidationError(ORDER_STOP_WORDS.shipToFollows, [{ path: 'body/shipToAddressId', ...inWords(ORDER_STOP_WORDS.shipToFollows, ORDER_STOP_WORDS.shipToFollowsIt) }])
     // owb- (S3 ss1): to our warehouse first — its address, after the warehouse and the customer's address are checked.
     const toWarehouse = body.destination?.kind === 'OUR_WAREHOUSE'
       ? await warehouseDestinationOf(client, { warehouseSiteId: body.destination.siteId, companyId: order.companyId, fromSiteId: siteId, customerShipTo, shipToAddressId: body.shipToAddressId })
@@ -621,9 +622,9 @@ export async function planNewShipment(caller: CommandCaller, body: CreateShipmen
     const shipment = { siteId, partyId: order.partyId, salesOrderId: order.id, status: 'DRAFT' as const, salesOrderIds: [order.id, ...others], join }
     const cells = byCell.size > 0 ? await cellsFor(client, shipment, byCell, 'body/lines') : new Map<string, ShippableCell>()
     const settings = await client.shippingSettings.findUnique({ where: { id: siteId }, select: { defaultTransportBy: true, defaultCarrierCode: true, defaultServiceCode: true, integrationAccountId: true } })
-    return { order, siteId, cells, shipTo, settings, others, warehouseSiteId: toWarehouse?.warehouseSiteId ?? null, deliverDirectly: direct !== null && !toWarehouse }
+    return { order, siteId, cells, shipTo, settings, others, warehouseSiteId: toWarehouse?.warehouseSiteId ?? null, deliverDirectly: direct !== null && !toWarehouse, orderFollows: customerShipTo === null && !toWarehouse }
   })
-  const { order, siteId, cells, shipTo, settings, others, warehouseSiteId, deliverDirectly } = plan
+  const { order, siteId, cells, shipTo, settings, others, warehouseSiteId, deliverDirectly, orderFollows } = plan
   const carrierCode = body.carrierCode !== undefined ? blankToNull(body.carrierCode) : (settings?.defaultCarrierCode ?? null)
   const serviceCode = body.serviceCode !== undefined ? blankToNull(body.serviceCode) : carrierCode === settings?.defaultCarrierCode ? (settings?.defaultServiceCode ?? null) : null
   const transportBy = body.transportBy ?? settings?.defaultTransportBy ?? 'CARRIER'
@@ -644,6 +645,7 @@ export async function planNewShipment(caller: CommandCaller, body: CreateShipmen
       internalNote: blankToNull(body.internalNote),
       warehouseSiteId,
       deliverDirectly,
+      orderFollows,
       severalOrders: others.length > 0,
     },
     byCell,
@@ -666,6 +668,8 @@ export interface DraftInput {
   /** Our warehouse first: its leg is planned with the DRAFT. */
   readonly warehouseSiteId?: string | null
   readonly deliverDirectly?: boolean
+  /** The order had no delivery address yet: this shipment's is the order's from now on. */
+  readonly orderFollows?: boolean
   /** It is made with lines of several orders of the customer. */
   readonly severalOrders: boolean
   /** The package a customer asked for that it carries (../packages), and what that package charges for the transport. */
@@ -679,6 +683,7 @@ export interface DraftInput {
  */
 export async function draftInCommand(tools: CommandTools, draft: DraftInput, byCell: ReadonlyMap<string, { quantity: number }>, cells: ReadonlyMap<string, ShippableCell>, override?: OverrideInput): Promise<{ id: string; number: string; companyId: string; siteId: string; partyId: string }> {
   const { order, siteId, transportBy, carrierCode, carrierName, serviceCode } = draft
+  if (draft.orderFollows && draft.shipToAddressId) await orderTakesShipTo(tools, order, draft.shipTo, draft.shipToAddressId)
   const id = newId()
   const number = await allocateNumber(tools, { companyId: order.companyId, kind: 'SHIPMENT' }, { type: 'Shipment', id })
   await tools.tx.shipment.create({

@@ -104,6 +104,8 @@ export interface UsersViewModel {
   busy?: boolean
   dialogProblem?: string | null
   inviteResults?: readonly InviteResult[] | null
+  /** What the second person is needed for (`roleInvitedFor`). */
+  inviteFor?: string | null
   /** The worker just added (the dialog shows what to do next). */
   workerMade?: SavedWorker | null
   /** Their badge, then the PIN of who signs with it: each shown once. */
@@ -252,6 +254,18 @@ export const givableRoles = (roles: readonly Role[] | null): Role[] => (roles ??
 
 /** gh-b-3 (B20): why a role is held for this giver — a role that sees prices is given only by an Owner (B-CP-011). */
 export const giveRoleHeld = (role: Pick<Role, 'grains'>, giverIsOwner: boolean): string | null => (seesPrices(role.grains) && !giverIsOwner ? 'user.held.ownerGivesPrices' : null)
+
+/**
+ * What somebody is missing when they come here to invite a second person: the address says it by one of these names, and the role that may do
+ * it stands first and ticked. A fixed list: no link ticks another right.
+ */
+const INVITE_FOR: Readonly<Record<string, string>> = { releaseLots: 'quality.lots.release' }
+/** The role with that right and the fewest others, of those that can be given; null: none, or nothing was asked. */
+export function roleInvitedFor<R extends Pick<Role, 'permissions'>>(roles: readonly R[], what: string | null | undefined): R | null {
+  const right = what && Object.hasOwn(INVITE_FOR, what) ? INVITE_FOR[what]! : null
+  if (!right) return null
+  return roles.filter((role) => role.permissions.includes(right)).sort((a, b) => a.permissions.length - b.permissions.length)[0] ?? null
+}
 
 /** Field → message key ("people.0.email": the first person's address). */
 export function inviteProblems(draft: InviteDraft, existing: readonly string[]): Record<string, string> {

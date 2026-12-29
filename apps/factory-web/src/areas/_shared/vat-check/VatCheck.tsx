@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { StepUpModal } from '../../../lib/i18n/ds-parts'
-import { useT } from '../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useLiveBus } from '../../../shell/live/use-live'
 import { isStepUpCancelled, useStepUp } from '../../finance/_shared/hooks'
 import { checkNumber, makeDepositInvoice, readOrderVat, type OrderVat } from './api'
-import { checkSaid, vatProblem, type VatSaid } from './model'
+import { asksReason, checkSaid, vatProblem, type VatSaid } from './model'
 import { VatCheckContext } from './slot'
 import { VatCheckView } from './view/VatCheckView'
 
@@ -34,6 +34,8 @@ function Part({ vat, onDone }: { readonly vat: OrderVat; readonly onDone: () => 
   const { stepUp, guard, ensureFresh, submitStepUp, cancelStepUp } = useStepUp(api)
   const [busy, setBusy] = useState<'check' | 'invoice' | null>(null)
   const [said, setSaid] = useState<VatSaid | null>(null)
+  const [reason, setReason] = useState<string | null>(null)
+  const locale = useLocale()
   const act = async (kind: 'check' | 'invoice', work: (api: ApiClient) => Promise<VatSaid>) => {
     if (busy) return
     setBusy(kind)
@@ -42,7 +44,10 @@ function Part({ vat, onDone }: { readonly vat: OrderVat; readonly onDone: () => 
       setSaid(await work(api))
       onDone()
     } catch (error) {
-      if (!isStepUpCancelled(error)) setSaid(vatProblem(error, kind))
+      if (isStepUpCancelled(error)) return
+      const problem = vatProblem(error, kind, locale)
+      setSaid(problem)
+      if (asksReason(problem)) setReason((current) => current ?? '')
     } finally {
       setBusy(null)
     }
@@ -50,8 +55,9 @@ function Part({ vat, onDone }: { readonly vat: OrderVat; readonly onDone: () => 
   return (
     <>
       <VatCheckView
-        model={{ vat, busy, said, customerHref: `${prefix}/sales/customers/${vat.party.id}?tab=terms` }}
+        model={{ vat, busy, said, reason, customerHref: `${prefix}/sales/customers/${vat.party.id}?tab=terms` }}
         actions={{
+          onReason: setReason,
           onCheck: () => void act('check', async () => checkSaid(await checkNumber(api, vat, newIdempotencyKey()), vat.waiting.length > 0)),
           onInvoice: () =>
             void act('invoice', async () => {
@@ -59,8 +65,9 @@ function Part({ vat, onDone }: { readonly vat: OrderVat; readonly onDone: () => 
               const numbers: string[] = []
               for (const row of vat.waiting) {
                 const key = newIdempotencyKey()
-                numbers.push(...(await guard('stepUp.sentence.issue', () => makeDepositInvoice(api, row.depositRequestId, key))).map((invoice) => invoice.number))
+                numbers.push(...(await guard('stepUp.sentence.issue', () => makeDepositInvoice(api, row.depositRequestId, key, reason))).map((invoice) => invoice.number))
               }
+              setReason(null)
               return { tone: 'success', key: 'said.made', params: { number: numbers.join(', ') } }
             }),
         }}

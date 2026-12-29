@@ -24,6 +24,7 @@
     "lastPickup": "Last SDI pickup {time}",
     "lastPickupByPerson": "Last SDI pickup {time} (asked by a person)",
     "pickUp": "Pick up now",
+    "fromFile": "From its file…",
     "addForeign": "Add foreign invoice",
     "more": "More actions",
     "selfInvoices": "Self-invoices TD17/18/19"
@@ -40,6 +41,7 @@
     "noneApprovable": "None of the chosen invoices waits for approval.",
     "lastLine": "An invoice keeps at least one line.",
     "edit": "Only a typed invoice that is received or disputed is corrected.",
+    "editFile": "It comes from the supplier's file: what it says does not change. The wrong file? Cancel it and bring the right one.",
     "editSdi": "It came through SDI: what it says never changes (the supplier's credit note corrects it).",
     "map": "Its lines are mapped while it is received or disputed.",
     "dispute": "Only a received invoice is rejected (disputed with the supplier).",
@@ -120,7 +122,8 @@
   "source": {
     "SDI": "SDI",
     "EMAIL": "E-mail",
-    "MANUAL": "Typed"
+    "MANUAL": "Typed",
+    "FILE": "From a file"
   },
   "status": {
     "RECEIVED": "To approve",
@@ -202,7 +205,7 @@
   },
   "foreign": {
     "title": "Add foreign invoice",
-    "subtitle": "A foreign supplier's invoice, typed from its PDF. An Italian supplier's arrives through SDI.",
+    "subtitle": "A foreign supplier's invoice, typed from its PDF. An Italian supplier's comes from the tax office, or from its file.",
     "supplierSearch": "Find the supplier",
     "supplierHint": "Code or name of a supplier or workshop",
     "supplierPlaceholder": "Code or name",
@@ -229,11 +232,27 @@
     "note": "Office note",
     "datePlaceholder": "dd/mm/yyyy",
     "dateClear": "Clear the date",
+    "newSupplier": "New supplier…",
+    "goods": {
+      "title": "Is it for these goods?",
+      "came": "came on {day}",
+      "order": "order {number}",
+      "amount": "Amount",
+      "amountOf": "What {thing} costs in the invoice",
+      "hint": "Tick the goods of this invoice, and write what each thing costs without VAT. Not for goods? Tick nothing.",
+      "sum": "The sum of the ticked goods",
+      "after": "The invoice finds its goods by itself. Another person approves it.",
+      "price": "What it costs goes on the goods too.",
+      "priceLater": "Who does the buying writes the price on the goods later.",
+      "done": "Invoice {number} is registered, and the price is on the goods. In a few minutes it finds its goods by itself.",
+      "undone": "The goods wait for their price again. The invoice stays."
+    },
     "submit": "Register invoice",
-    "after": "It is registered as a service without PO: map its lines to an order on its Lines tab if it bills one. Someone else approves it.",
+    "after": "It is registered as a service, without goods: if it is for an order, choose it later on its Lines tab. Another person approves it.",
     "italian": {
       "title": "Their invoice comes by itself",
       "body": "An Italian supplier sends the invoice through the tax office. A paper or a PDF alone is no invoice by law, so it is not typed here. Did it not come? Ask them to send it: the copied words say how.",
+      "file": "I have its file…",
       "copy": "Copy words for them",
       "copied": "Copied. Paste them in your mail.",
       "words": "Good morning, we have your invoice only on paper (or as a PDF). Please send us the electronic invoice through the tax office (SDI) too. Thank you."
@@ -244,6 +263,8 @@
       "issueDate": "Give the invoice's date (today or earlier).",
       "currency": "The currency is three letters, e.g. EUR.",
       "description": "Say what it bills.",
+      "goods": "Write what each ticked thing costs.",
+      "goodsCurrency": "These goods were ordered in another currency: change the currency, or untick them.",
       "net": "Type the net amount.",
       "vatRate": "Type the VAT rate (0 to 100).",
       "vat": "Type the VAT amount (0 when none).",
@@ -297,6 +318,7 @@
     "count_one": "{count} line",
     "count_other": "{count} lines",
     "typedHint": "Typed from the supplier's PDF: change, add or remove lines while it is received.",
+    "fileHint": "Read from the supplier's file: what it says never changes; choose the order each line bills (saved at once).",
     "sdiHint": "Read from the XML SDI delivered: what it says never changes; choose the order each line bills (saved at once).",
     "add": "Add line",
     "edit": "Change line",
@@ -347,6 +369,7 @@
     "note": "Note",
     "registered": "Registered",
     "registeredBy": "Typed by {name}",
+    "registeredFile": "Brought from its file by {name}",
     "registeredSdi": "Delivered by SDI (nobody of the office typed it)",
     "ready": "Ready for approval: matched, nothing left to accept.",
     "empty": "Ready for approval once matched.",
@@ -594,6 +617,7 @@
     "LINES_DO_NOT_ADD_UP": "The lines' net does not add up to the invoice's taxable amount: correct the lines or the totals first.",
     "NOT_APPROVED": "Only an approved invoice not paid yet is paid or has its approval withdrawn.",
     "NOT_OPEN": "Its lines change only while it is received or disputed.",
+    "FROM_FILE": "It comes from the supplier's file: what it says never changes (only how its lines are mapped).",
     "FROM_SDI": "It came through SDI: what it says never changes (only how its lines are mapped).",
     "COMES_THROUGH_SDI": "An Italian supplier's invoice arrives through SDI (the XML is the legal invoice): pick it up from SDI instead of typing it.",
     "DUPLICATE": "This supplier's invoice with this number and date is registered already.",
@@ -613,6 +637,7 @@
     "other": "The change was refused as it stands.",
     "SECOND_APPROVER": "You gave the first approval: someone else gives the second.",
     "SECOND_APPROVAL": "Approved once: the total is above the amount that needs two people, so a second person approves it now.",
+    "TAX_OFFICE_OTHER": "This one is from a file, and the tax office says something else. The one of the tax office counts: cancel this one, then get the new ones. Is this one right? Then take the tax office’s one off its list, with a reason.",
     "OWN_SUPPLIER": "You added this supplier, and this is its first invoice: somebody else says yes.",
     "KNOW_SUPPLIER": "You added this supplier, this is its first invoice, and nobody else may say yes: tick that you know them.",
     "OWN_ACCEPTANCE": "You accepted one of its differences, so someone else approves it."
@@ -646,6 +671,7 @@
     "title": "Supplier invoice as received",
     "heading": "{number} as received",
     "fromSdi": "Delivered by SDI as {file} (SDI id {id}).",
+    "fromFile": "From the file {file}, as the supplier sent it.",
     "typed": "Typed from the supplier's PDF: there is no XML.",
     "names": "What it names",
     "noXml": "A typed invoice has no XML: its PDF is the copy we keep.",

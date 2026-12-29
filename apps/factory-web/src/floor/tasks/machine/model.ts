@@ -185,18 +185,23 @@ export const lockingRequests = (record: Pick<JobRecord, 'requests'>): FloorReque
 export const reporterWords = (requests: readonly Pick<FloorRequest, 'description' | 'reportedAt'>[]): string[] =>
   [...new Set([...requests].sort((a, b) => a.reportedAt.localeCompare(b.reportedAt)).map((request) => request.description?.trim() ?? '').filter(Boolean))]
 
+/** What the API says of a report in which nothing was typed (factory-domain problemOf, and its Italian in plant/said). */
+const NOTHING_MORE: readonly string[] = ['Machine problem reported from the station.', 'Problema della macchina segnalato dalla postazione.']
+
 /**
- * The job's own words beyond its symptom: the API writes a job of a report as "<symptom's English words>: <the reporter's
- * words>" (factory-domain problemOf); the screen says the symptom in its language, so only the rest is shown (null: none).
- * A job made by hand keeps the office's words as written.
+ * The job's own words beyond its symptom: the API says a job of a report as "<the symptom>: <the reporter's words>", in the
+ * language of who reads (an older job: in the language of who made it); the screen says the symptom in a line of its own, so
+ * only the rest is shown (null: none). A job made by hand keeps the office's words as written.
  */
 export function problemBeyond(job: Pick<FloorJob, 'problem' | 'symptom'>): string | null {
   const problem = job.problem.trim()
   if (!job.symptom) return problem || null
-  const words = job.symptom.labelEn.trim()
-  if (problem === words || problem === 'Machine problem reported from the station.') return null
-  if (problem.startsWith(`${words}: `)) return problem.slice(words.length + 2).trim() || null
-  return problem
+  if (NOTHING_MORE.includes(problem)) return null
+  const names = [job.symptom.labelEn, job.symptom.labelIt, ...Object.values(job.symptom.labelI18n ?? {})].map((name) => name.trim()).filter(Boolean)
+  if (names.includes(problem)) return null
+  // The longest first: of "Noise" and "Noise: at speed" the whole name goes.
+  const name = names.sort((a, b) => b.length - a.length).find((one) => problem.startsWith(`${one}: `))
+  return name ? problem.slice(name.length + 2).trim() || null : problem
 }
 
 /** The priority tone of a job row. */

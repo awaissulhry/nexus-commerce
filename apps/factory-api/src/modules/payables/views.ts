@@ -3,7 +3,7 @@ import { openCreditsOf, settledWithInvoice, transferOf } from './pay-with'
 import { wentOutFor } from './to-pay/claims'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { matchWords, sameFacts } from '@nexus/factory-domain/payables/match'
-import { actionProblems, approvalProblems, isTyped, type InvoiceKind, type InvoiceSource, type InvoiceStatus } from '@nexus/factory-domain/payables/rules'
+import { actionProblems, approvalProblems, saysItself, type InvoiceKind, type InvoiceSource, type InvoiceStatus } from '@nexus/factory-domain/payables/rules'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { MatchStatus } from '@nexus/factory-domain/payables/match'
 import { serverClock } from '../../core/time'
@@ -14,6 +14,7 @@ import { sdiRuleRefusals } from './settings'
 import { notGoodOf } from './not-good'
 import { dayOf, peopleNames, preparationOf, readLines, readMatches, type InvoiceRow, type LineRow, type Reader } from './store'
 import { newSupplierRefusals, whoSaysYes } from './to-pay/who-says-yes'
+import { isContradicted } from './from-file/beside'
 
 /**
  * What the answers show of a supplier invoice (design finance.payables: the grid's row; the record's Lines, Match,
@@ -83,6 +84,7 @@ export function summaryOf(row: InvoiceRow, names: Names, unaccepted: number, lin
     company: { id: row.companyId, code: company?.code ?? '?', name: company?.name ?? '?' },
     supplier: { id: row.partyId, code: party?.code ?? '?', name: party?.name ?? '?', country: party?.country ?? '?' },
     source: row.source as InvoiceSource,
+    fromFile: row.source !== 'SDI' && row.xmlFileId !== null,
     kind: row.kind as InvoiceKind,
     docType: row.docType,
     number: row.number,
@@ -159,7 +161,7 @@ export async function detailOf(db: Reader, invoice: InvoiceRow, viewer: { readon
   const sdiFile = invoice.sdiFileId ? await db.supplierInvoiceFile.findUnique({ where: { id: invoice.sdiFileId }, select: { id: true, sdiIdentifier: true, sdiFileName: true, invoiceCount: true, xmlFileId: true } }) : null
   const claim = invoice.claimId ? await db.supplierClaim.findUnique({ where: { id: invoice.claimId }, select: { id: true, number: true, status: true } }) : null
   const unaccepted = matches.filter((row) => !row.withinTolerance && row.acceptedAt === null).length
-  const linesNet = isTyped(invoice.source as InvoiceSource) ? lines.reduce((total, line) => total + line.netAmount, 0) : null
+  const linesNet = !saysItself(invoice) ? lines.reduce((total, line) => total + line.netAmount, 0) : null
   const { mappedByIds, acceptedByIds } = await preparationOf(db, invoice.id)
   const facts = {
     number: invoice.number,
@@ -175,6 +177,7 @@ export async function detailOf(db: Reader, invoice: InvoiceRow, viewer: { readon
     linesNet,
     netTotal: invoice.netTotal,
     lines: lines.length,
+    taxOfficeOther: await isContradicted(db, invoice),
   }
   // B-W2b-21: the payables settings' SDI rule (LISTED approvers, not the buyer) after the four eyes.
   const approval = [

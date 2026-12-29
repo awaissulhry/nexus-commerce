@@ -1,5 +1,5 @@
 import { templateOf as roleTemplate } from '@nexus/factory-domain/auth/roles/templates'
-import { activationProblems, renderLabel } from '@nexus/factory-domain/compliance/labels/render'
+import { activationProblems, roomWarning, renderLabel } from '@nexus/factory-domain/compliance/labels/render'
 import { DEFAULT_LAYOUT, labelNextStatuses, styleWarnings, type LabelLayout } from '@nexus/factory-domain/compliance/labels/rules'
 import type { CellValues, LabelDetail, LabelTemplate, Preview, PrintJob, Printer, Rendered } from './api'
 import { factsOf, draftOf, labelsCan, valuesOf, type LabelsCan } from './model'
@@ -123,7 +123,8 @@ function template(seed: Seed): LabelTemplate {
   const values = seed.style ? valuesOf(valuesFor(seed.style)) : null
   const facts = factsOf(base, draftOf(base))
   const problems = activationProblems(facts, values ? values.style : null, TODAY).map((issue) => ({ ...issue }))
-  const warnings = values ? styleWarnings(facts, values.style).map((issue) => ({ ...issue })) : []
+  const room = roomWarning(facts, values ? values.style : null, TODAY)
+  const warnings = [...(values ? styleWarnings(facts, values.style) : []), ...(room ? [room] : [])].map((issue) => ({ ...issue }))
   return { ...base, problems, warnings, activatable: seed.status === 'DRAFT' && problems.length === 0 }
 }
 
@@ -136,6 +137,8 @@ export const JACKET_R2 = template({
   style: 'jacket',
   status: 'DRAFT',
   languages: ['it', 'en', 'nl'],
+  // Three languages: each says the fibres and the body, so it is a taller label than the one before it.
+  heightMm: '100.00',
   animalOriginPhrase: true,
   composition: [
     { part: 'Esterno', fibres: [{ fibre: 'poliammide', percent: '75' }, { fibre: 'poliestere', percent: '20' }] },

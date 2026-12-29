@@ -15,6 +15,8 @@
     "ppeClass": "Il prodotto non indica una classe di sicurezza.",
     "notifiedBodyNumber": "Un prodotto di categoria III vuole il numero del suo organismo notificato sull'etichetta.",
     "colours": "I colori non sono fatti delle stesse fibre: un'etichetta sola non può nominarle per tutti. Scrivila tu: ogni parte con il suo colore.",
+    "heightMm": "Le parole non ci stanno nemmeno su un’etichetta alta 150 mm: falla a mano in Conformità › Etichette e marcature.",
+    "widthMm": "L’etichetta è troppo stretta per il suo codice a barre: falla a mano, più larga, in Conformità › Etichette e marcature.",
     "other": "Qualcosa sull'etichetta non è completo.",
     "started": "Un'etichetta di questo prodotto è già iniziata: finiscila.",
     "forbidden": "Il tuo ruolo non crea un'etichetta per questo prodotto.",

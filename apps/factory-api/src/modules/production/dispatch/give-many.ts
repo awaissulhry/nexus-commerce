@@ -1,4 +1,4 @@
-import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { OVERRIDE_ISSUE, onlyOverridable, OverrideNeededError, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -108,8 +108,8 @@ function warningsOf(error: unknown): readonly Issue[] {
 export async function giveBaskets(caller: CommandCaller, body: ShareOutBody, idempotencyKey?: string) {
   const context = contextOf(caller)
   const named = body.gives.flatMap((give) => give.bundleIds)
-  if (new Set(named).size > MAX_BASKETS_PER_ACT) throw new ValidationError(`At most ${MAX_BASKETS_PER_ACT} baskets at once.`, [{ path: 'body/gives', message: `At most ${MAX_BASKETS_PER_ACT} baskets at once.` }])
-  if (new Set(body.gives.map((give) => give.workerId)).size !== body.gives.length) throw new ValidationError('Each person stands once.', [{ path: 'body/gives', message: 'Each person stands once: put all their baskets in one list.' }])
+  if (new Set(named).size > MAX_BASKETS_PER_ACT) throw new ValidationError(`At most ${MAX_BASKETS_PER_ACT} baskets at once.`, [{ path: 'body/gives', ...inWords(`At most ${MAX_BASKETS_PER_ACT} baskets at once.`, `Al massimo ${MAX_BASKETS_PER_ACT} cesti alla volta.`) }])
+  if (new Set(body.gives.map((give) => give.workerId)).size !== body.gives.length) throw new ValidationError('Each person stands once.', [{ path: 'body/gives', ...inWords('Each person stands once: put all their baskets in one list.', 'Ogni persona compare una sola volta: metti tutti i suoi cesti in un solo elenco.') }], 'Ogni persona compare una sola volta.')
   const people = await caller.withClient(async (db: Reader) => Promise.all(body.gives.map((give) => workerOf(db, give.workerId))))
   const siteId = people[0]?.siteId
   if (!siteId || people.some((person) => person?.siteId !== siteId) || (context.audience === 'floor' && siteId !== context.siteId)) throw new NotFoundError('Worker not found.')

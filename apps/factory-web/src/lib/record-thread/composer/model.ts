@@ -74,6 +74,8 @@ export interface ComposerContext {
    * with its customer, and the API has not said that nobody of the customer reads it in the portal (NO_PORTAL).
    */
   portal?: boolean
+  /** Nobody of the customer can sign in to the portal, and mail can go: what is written for the customer begins as an e-mail. The portal stays a choice in the "+". */
+  byMailFirst?: boolean
   /** The record is about one person: no chat with the customer, an e-mail to that person goes. `before`: something was written in that chat before. */
   byMailOnly?: { readonly before: boolean }
   /** The designer's wall: what this person writes for the customer goes to the office first, which sends it (their contact is "the office passes it on"). */
@@ -337,13 +339,19 @@ export function withSavedReply(draft: ComposerDraft, filled: { body: string; aud
 /**
  * Every visit starts on Office note (P3); a person who may only send mail starts on the reply. owr-s1-13 (look r8; prototype core.js
  * defaultUI `thread:'customer'`, chat.js :131): in the chat panel (`chat`) the box starts on "Customer sees it" — the customer's portal,
- * when it is offered; never on the e-mail (a mail is not the chat the customer reads), so without the portal it stays on Office note.
+ * when it is offered; on the e-mail only where nobody of the customer can sign in to the portal and mail can go (`byMailFirst`); else it stays on Office note.
  * `floor`: the chat was opened beside a worker's question (record-frame/chat-start), so the box starts on "For the floor".
  */
-export function startDraft(context: Pick<ComposerContext, 'can' | 'party' | 'prospect'> & Partial<Pick<ComposerContext, 'portal' | 'many'>> /* F-SA-282 */, place: { readonly chat?: boolean; readonly floor?: boolean; readonly ask?: AskToAnswer | null } = {}): ComposerDraft {
+export function startDraft(context: Pick<ComposerContext, 'can' | 'party' | 'prospect'> & Partial<Pick<ComposerContext, 'portal' | 'many' | 'byMailFirst'>> /* F-SA-282 */, place: { readonly chat?: boolean; readonly floor?: boolean; readonly ask?: AskToAnswer | null } = {}): ComposerDraft {
   const modes = composerModes(context)
   if (place.floor && modes.includes('note')) return withAsk({ mode: 'note', body: '', forFloor: true }, place.ask ?? null)
-  return { mode: place.chat && modes.includes('portal') ? 'portal' : (modes[0] ?? 'note'), body: '', forFloor: false }
+  return { mode: place.chat ? (customerWay(modes, context.byMailFirst) ?? modes[0] ?? 'note') : (modes[0] ?? 'note'), body: '', forFloor: false }
+}
+
+/** How the box first writes to the customer: in the portal when that is offered; by e-mail where nobody reads the portal. Null: neither. */
+function customerWay(modes: readonly ComposerMode[], byMailFirst: boolean | undefined): 'portal' | 'reply' | null {
+  if (byMailFirst && modes.includes('reply')) return 'reply'
+  return modes.includes('portal') ? 'portal' : null
 }
 
 /** The floor note answers this question (null: no question, a note for the work order). */
@@ -611,10 +619,10 @@ export const audienceOf = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>): Aud
 /** Said to a screen reader when the reader changes: "The customer reads this." · "Only the office reads this note." · "The floor reads this. The customer does not." */
 export const hintKey = (audience: Audience): string => `hint.${audience}`
 
-/** The draft a chip press makes: Customer sees it → the portal when offered, else the e-mail; Office note → a note; For the floor → a floor note. */
-export function draftForAudience(draft: ComposerDraft, audience: Audience, modes: readonly ComposerMode[], people: readonly ComposerPerson[], order = false): { draft: ComposerDraft; notes: SwitchNote[] } {
+/** The draft a chip press makes: Customer sees it → the portal when offered (the e-mail first where nobody reads the portal), else the e-mail; Office note → a note; For the floor → a floor note. */
+export function draftForAudience(draft: ComposerDraft, audience: Audience, modes: readonly ComposerMode[], people: readonly ComposerPerson[], order = false, byMailFirst = false): { draft: ComposerDraft; notes: SwitchNote[] } {
   if (audience === 'customer') {
-    const to: ComposerMode = toCustomer(draft.mode) ? draft.mode : modes.includes('portal') ? 'portal' : 'reply'
+    const to: ComposerMode = toCustomer(draft.mode) ? draft.mode : (customerWay(modes, byMailFirst) ?? 'reply')
     const from = audienceOf(draft)
     const made = switchMode({ ...draft, forFloor: false }, to, people)
     // Words written for a reader inside the factory: asked once before they reach the customer. The other way is never asked.

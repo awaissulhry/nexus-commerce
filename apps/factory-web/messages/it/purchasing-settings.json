@@ -161,7 +161,7 @@
     },
     "precedence": "Vale la regola più precisa: un materiale prima del suo tipo e di ogni materiale, poi un fornitore prima di ogni fornitore, poi l’azienda prima di tutte le aziende.",
     "leatherLine": "Una riga di pelle con una propria tolleranza di superficie, concordata sul suo ordine, la mantiene: oltre quella chi riceve dice perché accetta l’eccedenza.",
-    "short": "Una consegna in meno non è mai rifiutata: entro la tolleranza in meno la riga conta come ricevuta per intero.",
+    "short": "Una consegna in meno non è mai rifiutata: entro la tolleranza in meno la riga conta come ricevuta per intero. Un ordine che così è completo diventa ricevuto entro un quarto d’ora; se rimetti il numero di prima, aspetta di nuovo.",
     "failed": "Impossibile caricare le tolleranze di consegna"
   },
   "itemKind": {

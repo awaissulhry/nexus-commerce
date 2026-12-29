@@ -1,3 +1,4 @@
+import { saidAlways } from '@nexus/factory-domain/core/errors'
 import { z } from 'zod'
 import { id, input, output } from '@nexus/factory-domain/core/contracts'
 import { LINE_STATES } from '@nexus/factory-domain/sales/change-requests/line-state'
@@ -32,7 +33,7 @@ export const lineShipToInput = input({
   postalCode: addressPart,
   city: addressPart,
   province: addressPart.nullish(),
-  country: z.string().regex(/^[A-Z]{2}$/, 'A two-letter country code.'),
+  country: z.string().regex(/^[A-Z]{2}$/, saidAlways('A two-letter country code.', 'Il paese è un codice di due lettere.')),
   contactName: addressPart.nullish(),
   phone: addressPart.nullish(),
 })

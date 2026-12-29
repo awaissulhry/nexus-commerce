@@ -51,6 +51,7 @@ describe('the low-margin alert', () => {
     const estimate = alertPhrase('MARGIN_BELOW_FLOOR', 'SO-2026-1043', { basis: 'ESTIMATE', quotedBelow: false, status: 'IN_PRODUCTION' })
     expect(phraseText(estimate, 'SO-2026-1043')).toBe('The margin of order SO-2026-1043, as estimated now, is below its margin floor.')
     expect(phraseText(alertPhrase('MARGIN_BELOW_FLOOR', 'SO-2026-1043', { basis: 'FINAL', quotedBelow: true }), 'SO-2026-1043', 'it')).toBe("Il margine finale dell'ordine SO-2026-1043 è sotto il suo margine minimo.")
+    expect(alertPhrase('MARGIN_BELOW_FLOOR', 'SO-2026-1043', { basis: 'ESTIMATE', quotedBelow: false, status: 'CONFIRMED', costOfToday: true })).toMatchObject({ key: 'alerts.MARGIN_BELOW_FLOOR.TODAY' })
     expect(alertPhrase('MARGIN_BELOW_FLOOR', 'SO-2026-1043', { basis: 'ESTIMATE', quotedBelow: true })!.key).toBe('alerts.MARGIN_BELOW_FLOOR.QUOTED')
     expect(estimate!.params).toEqual({ label: 'SO-2026-1043' })
   })

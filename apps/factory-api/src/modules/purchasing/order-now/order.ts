@@ -79,7 +79,7 @@ async function assertGoes(tools: CommandTools, context: OfficeContext, order: Or
   const outside = how !== 'MAIL'
   const facts = await readFacts(tx, order, today)
   const lacks = await letterheadProblems(tx, tools.context, order.companyId)
-  const checks = overridesOf(context, order, facts, checksOf(facts, today, lacks).checks, outside)
+  const checks = overridesOf(context, order, facts, checksOf(facts, today, lacks).checks, outside, how === GOODS_ARE_HERE)
   if (checks.hard.length > 0 || (!outside && !facts.contact?.email)) throw refusal(checks.checks, lacks)
   if (!outside && !(await companyMailReady(tx, order.companyId))) {
     const words = 'No mail can go from this company yet: order by WhatsApp or by phone, or save it for later.'

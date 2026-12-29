@@ -39,6 +39,8 @@ export const TYPING_PAUSE_MS = 1200
 
 /** The subject's limit (addendum R2: 1–200, trimmed). */
 export const SUBJECT_MAX = 200
+/** The customer's message: its limit. */
+export const NOTE_MAX = 4000
 
 export const headerDraftOf = (request: (Pick<DraftRequest, 'customerRef' | 'shipToAddressId' | 'requestedDate' | 'note'> & Partial<Pick<DraftRequest, 'subject'>>) | null): HeaderDraft => ({
   subject: request?.subject ?? '',

@@ -1,4 +1,4 @@
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { LabelLanguage } from '@nexus/factory-domain/labels/model'
 import { PRODUCTION_BUNDLES } from '@nexus/factory-domain/production/bundles/permissions'
@@ -65,11 +65,11 @@ export async function splitInCommand(
   const context = tools.context as Worker
   const { tx } = tools
   const before = await readBundle(tx, args.parentId)
-  if (!before) throw new NotFoundError('Bundle not found.')
+  if (!before) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
   await lockCells(tx, context.tenantId, before.siteId, [before.workOrderSizeId])
   const parent = (await lockBundle(tx, args.parentId))!
   const workOrder = (await readHeader(tx, parent.workOrderId))!
-  if (!mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Bundle not found.')
+  if (!mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
   const children = await tx.bundle.findMany({ where: { parentBundleId: parent.id }, select: { quantity: true, status: true } })
   const refusal = splitRefusal({ bundle: parent, workOrder: { number: workOrder.number, status: workOrder.status, holdReason: await holdReasonOf(tools, workOrder.id) }, children, quantity: args.quantity })
   if (refusal) refused(refusal)
@@ -80,8 +80,8 @@ export async function splitInCommand(
   // A basket with a label on some of its garments: only who holds them sees which ones go off.
   const of = parent.part === null ? await tx.workOrder.findUnique({ where: { id: workOrder.id }, select: { style: { select: { garmentTracking: true } } } }) : null
   const asked = of ? await labelsAtSplit(tx, { id: parent.id, cellId: parent.workOrderSizeId, tracking: of.style.garmentTracking, live: liveGarments(parent.quantity, children), quantity: args.quantity }) : null
-  if (asked && args.labelled === undefined && args.asksLabels) refused({ code: 'LABELS_AT_SPLIT', message: `Some garments of bundle ${parent.code} have their label and some have none: say how many of these ${args.quantity} have it.` })
-  if (asked && args.labelled !== undefined && (args.labelled < asked.least || args.labelled > asked.most)) refused({ code: 'LABELS_AT_SPLIT', message: `From ${asked.least} to ${asked.most} of these ${args.quantity} garments can have their label: count them once more.` })
+  if (asked && args.labelled === undefined && args.asksLabels) refused({ code: 'LABELS_AT_SPLIT', ...inWords(`Some garments of bundle ${parent.code} have their label and some have none: say how many of these ${args.quantity} have it.`, `Alcuni capi del fascio ${parent.code} hanno l’etichetta e altri no: di’ quanti di questi ${args.quantity} ce l’hanno.`) })
+  if (asked && args.labelled !== undefined && (args.labelled < asked.least || args.labelled > asked.most)) refused({ code: 'LABELS_AT_SPLIT', ...inWords(`From ${asked.least} to ${asked.most} of these ${args.quantity} garments can have their label: count them once more.`, `Di questi ${args.quantity} capi possono avere l’etichetta da ${asked.least} a ${asked.most}: contali ancora una volta.`) })
 
   // Who it names: on the floor the site's rules (409 in words; at a station site nobody); in the office the user.
   const createdById =
@@ -144,7 +144,7 @@ async function splitTarget(caller: CommandCaller, bundleId: string): Promise<{ b
   const context = workerOf(caller)
   const bundle = await caller.withClient((client) => readBundle(client, bundleId))
   const workOrder = bundle ? await caller.withClient((client) => readHeader(client, bundle.workOrderId)) : null
-  if (!bundle || !workOrder || !mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Bundle not found.')
+  if (!bundle || !workOrder || !mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
   return { bundle, workOrder }
 }
 
@@ -161,7 +161,7 @@ async function splitBefore(caller: CommandCaller, workOrder: BundleHeader, paren
     return { row, labels, parent: { ...bundleView(parent, labels), live: liveGarments(parent.quantity, children) }, base: await ticketBase(client, workOrder, body.language ?? 'it') }
   })
   if (!found) return null
-  if (found.row.parentBundleId !== parentId) throw new ConflictError(`Client event ${clientEventId} made another bundle (${found.row.code}); send a new client event id for a new split.`)
+  if (found.row.parentBundleId !== parentId) throw new ConflictError(`Client event ${clientEventId} made another bundle (${found.row.code}); send a new client event id for a new split.`, `Questa azione del tablet ha già creato un altro fascio (${found.row.code}): fai una nuova azione per dividere di nuovo.`)
   const target = await ticketPrinter(caller, workOrder, body.printerId).catch(() => ({ printer: null, problem: 'The ticket was printed with the first send.' }))
   const [ticket] = await printTickets(caller, target, [{ bundleId: found.row.id, ticket: ticketOf(found.base, found.row, found.labels) }])
   return { bundle: bundleView(found.row, found.labels), parent: found.parent, ticket: ticket!, replayed: true }
@@ -171,7 +171,7 @@ async function splitBefore(caller: CommandCaller, workOrder: BundleHeader, paren
 export async function splitBundle(caller: CommandCaller, bundleId: string, body: SplitInput, idempotencyKey?: string) {
   const context = workerOf(caller)
   if (body.ticketCode !== undefined && body.clientEventId === undefined) {
-    throw new ValidationError('A ticket numbered on the tablet comes with its queue event.', [{ path: 'body/ticketCode', message: 'Send it with the clientEventId of the split it numbers.' }])
+    throw new ValidationError('A ticket numbered on the tablet comes with its queue event.', [{ path: 'body/ticketCode', ...inWords('Send it with the clientEventId of the split it numbers.', 'Mandalo con l’azione della divisione che numera (clientEventId).') }], 'Un cartellino numerato sul tablet arriva insieme alla sua azione.')
   }
   const { workOrder } = await splitTarget(caller, bundleId)
   const before = await splitBefore(caller, workOrder, bundleId, body)

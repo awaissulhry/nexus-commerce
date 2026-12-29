@@ -23,6 +23,8 @@ export function placeOf(row: Pick<OpenRow, 'code'>, prefix: string, styleId: str
       return `${page}?tab=sizes`
     case 'CLASS':
     case 'CERTIFICATE':
+    case 'DECLARATION':
+    case 'LEAFLET':
       return `${page}?tab=compliance`
     case 'LEATHER':
     case 'COLOUR':

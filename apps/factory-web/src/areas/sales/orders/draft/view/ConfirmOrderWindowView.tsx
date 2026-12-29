@@ -72,6 +72,7 @@ export function ConfirmOrderWindowView({ model, actions, door }: { model: Confir
   const said = lines.ready ? confirmLinesSaidOf(record, lines.asks, false, t, locale) : []
   // A whole line asks nothing: only the lines that still ask something, or were refused, or whose price this reader types, are drawn.
   const asking = said.filter((line) => lines.entries.lines[line.ask.id]?.open || record.seesPrices || why.some((entry) => entry.lineId === line.ask.id))
+  const lookHeld = (locale === 'it' ? confirm.look?.heldIt : null) ?? confirm.look?.held ?? null
   // The act's held words, the first that holds: who may not write, a send running, the lines not read yet, the promised day, a line's need, a question.
   const actHeld =
     model.writeHeld ??
@@ -81,7 +82,7 @@ export function ConfirmOrderWindowView({ model, actions, door }: { model: Confir
     (held ? (held.seq === 0 ? t('cf.noRows') : f('cr.held', { line: t('row.label', { seq: held.seq }), need: held.needs.map((need) => f(`cr.need.${need}`)).join(', ') }) + (held.count > 1 ? ` ${f('cr.heldMore', { count: held.count - 1 })}` : '')) : null) ??
     (confirm.look === null || confirm.reading ? f('cr.reading') : null) ??
     (open > 0 ? f('cf.toAnswer', { count: open }) : null) ??
-    ((model.ahead ?? []).some((entry) => entry.stops === 'CONFIRM') ? f('ahead.held') : confirm.look?.held) ??
+    ((model.ahead ?? []).some((entry) => entry.stops === 'CONFIRM') ? f('ahead.held') : lookHeld) ??
     null
   return (
     <WindowShell
@@ -130,7 +131,7 @@ export function ConfirmOrderWindowView({ model, actions, door }: { model: Confir
             ) : null}
           </Banner>
         ) : null}
-        <AheadList ahead={model.ahead ?? []} prefix={model.prefix ?? ''} />
+        <AheadList ahead={model.ahead ?? []} prefix={model.prefix ?? ''} offer={quote} />
         {/* The promised day, beside the day the customer wants: the customer sees it; a past or empty day is refused in words. */}
         <ConfirmDays promise={confirm.promise} noDate={confirm.noDate} wanted={wanted} usual={confirm.look?.usualDay ?? null} problem={promiseSaid ? f(promiseSaid) : null} today={model.today} onPromise={actions?.onPromise} onNoDate={actions?.onNoDate} />
         {textOrder?.text ? <p className="fw-od-cftext">{textOrder.text}</p> : null}
@@ -153,9 +154,9 @@ export function ConfirmOrderWindowView({ model, actions, door }: { model: Confir
           </Banner>
         ) : null}
         {lines.ready && held === null ? (
-          <ConfirmQuestions model={{ look: confirm.look, sizes: confirm.sizes, questions, answers: confirm.answers, customer: model.customer ?? null, stillOpen: stillOpen.map((entry) => `${entry.label}${entry.what ? `: ${entry.what}` : ''}`) }} actions={{ onPick: actions?.onPick, onTick: actions?.onTick, onWords: actions?.onWords, onNumber: actions?.onNumber, onSizesMade: actions?.onSizesMade }} />
+          <ConfirmQuestions model={{ look: confirm.look, sizes: confirm.sizes, questions, answers: confirm.answers, customer: model.customer ?? null, offer: quote, stillOpen: stillOpen.map((entry) => `${entry.label}${entry.what ? `: ${entry.what}` : ''}`) }} actions={{ onPick: actions?.onPick, onTick: actions?.onTick, onWords: actions?.onWords, onNumber: actions?.onNumber, onSizesMade: actions?.onSizesMade }} />
         ) : null}
-        {confirm.look?.held && held === null && !(model.ahead ?? []).some((entry) => entry.stops === 'CONFIRM') ? <Banner tone="warning" title={confirm.look.held} /> : null}
+        {confirm.look?.held && held === null && !(model.ahead ?? []).some((entry) => entry.stops === 'CONFIRM') ? <Banner tone="warning" title={lookHeld!} /> : null}
       </div>
     </WindowShell>
   )

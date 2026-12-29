@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { BundleRefusal } from './rules'
 
 /**
@@ -86,15 +87,16 @@ export function cellSets(parts: readonly string[], bundles: readonly SetBundle[]
 /** Bundles meant to be joined into garments (a pair of sleeves and a body, a suit's parts): null when they match. */
 export function pairRefusal(bundles: readonly SetBundle[]): BundleRefusal | null {
   if (new Set(bundles.map((bundle) => bundle.workOrderSizeId)).size > 1) {
-    return { code: 'NOT_ONE_SET', message: 'These bundles are of different colours or sizes: only bundles of one cell make garments together.' }
+    return { code: 'NOT_ONE_SET', ...inWords('These bundles are of different colours or sizes: only bundles of one cell make garments together.', 'Questi fasci sono di colori o taglie diverse: solo i fasci della stessa taglia fanno insieme dei capi.') }
   }
   const mixed = bundles.find((bundle) => bundle.shades.length > 1)
-  if (mixed) return { code: 'MIXED_SHADES', message: `Bundle ${mixed.code} was cut from hides of ${mixed.shades.length} shades (${[...mixed.shades].sort().join(', ')}): split it by shade before it is paired.` }
+  if (mixed) return { code: 'MIXED_SHADES', ...inWords(`Bundle ${mixed.code} was cut from hides of ${mixed.shades.length} shades (${[...mixed.shades].sort().join(', ')}): split it by shade before it is paired.`, `Il fascio ${mixed.code} è tagliato da pelli di ${mixed.shades.length} tonalità (${[...mixed.shades].sort().join(', ')}): dividilo per tonalità prima di abbinarlo.`) }
   const known = bundles.filter((bundle) => bundle.shades.length === 1)
   const shades = [...new Set(known.map((bundle) => bundle.shades[0]!))].sort()
   if (shades.length > 1) {
     const words = shades.map((shade) => `${known.filter((bundle) => bundle.shades[0] === shade).map((bundle) => bundle.code).join(', ')} shade ${shade}`).join('; ')
-    return { code: 'SHADE_MISMATCH', message: `These bundles come from different shades (${words}): pair bundles of one shade only.` }
+    const wordsIt = shades.map((shade) => `${known.filter((bundle) => bundle.shades[0] === shade).map((bundle) => bundle.code).join(', ')}: tonalità ${shade}`).join('; ')
+    return { code: 'SHADE_MISMATCH', ...inWords(`These bundles come from different shades (${words}): pair bundles of one shade only.`, `Questi fasci sono di tonalità diverse (${wordsIt}): abbina solo fasci della stessa tonalità.`) }
   }
   return null
 }

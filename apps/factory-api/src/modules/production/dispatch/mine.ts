@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { sumMinutes } from '@nexus/factory-domain/production/dispatch/load'
@@ -116,7 +116,7 @@ export async function floorLine(caller: CommandCaller, query: { readonly lineId?
   const context = floorOf(caller)
   const now = serverClock.now()
   const lineId = query.lineId ?? (await caller.withClient((db: Reader) => deviceLine(db, context.deviceId)))
-  if (!lineId) throw new ValidationError('This tablet belongs to no line: name one.', [{ path: 'querystring/lineId', message: 'Give the line.' }])
+  if (!lineId) throw new ValidationError('This tablet belongs to no line: name one.', [{ path: 'querystring/lineId', ...inWords('Give the line.', 'Indica la linea.') }], 'Questo tablet non è di nessuna linea: indicane una.')
   return systemView(caller).withClient(async (db: Reader) => {
     const line = await lineRowOf(db, lineId)
     if (!line || !may(context, PRODUCTION_DISPATCH_VIEW, { companyId: line.companyId, siteId: line.siteId })) throw new NotFoundError('Line not found.')

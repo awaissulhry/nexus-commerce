@@ -14,7 +14,8 @@ import { sizeShown } from '../../product/sizes/shown'
  *             and level), the seams (their thread, and what is sewn and assembled, and how) and the lining. Anything that differs opens ONE review per revision and certificate (TypeChangeReview, OPEN).
  *             The approved type is the revision released before, unless that one still waits for (or was refused) an
  *             answer: then the type that review was compared with. A style's first release compares with nothing: the
- *             first revision IS the examined type ("first order changes nothing").
+ *             first revision IS the examined type ("first order changes nothing"). Where that version was a sheet only begun, this is likely wrong
+ *             and not sure: the review opens and holds all the same, and a person says which version was examined (asksExamined).
  *   decided   OPEN → NOTIFIED (the notified body was told; a fact typed in, nothing is sent) or NOT_NEEDED (compliance
  *             decides, with its reason, the change does not touch the approved type); NOTIFIED → APPROVED (an addition
  *             to the certificate) or REFUSED (a new examination is needed), with the answer's day, reference and file.
@@ -233,6 +234,26 @@ export function approvedBaseOf(previousRevisionId: string | null, previousReview
   const holding = previousReviews.find((review) => holdsLabel(review.status))
   return holding?.comparedRevisionId ?? previousRevisionId
 }
+
+export interface ExaminedFacts {
+  readonly status: string
+  /** The version the review is about, and whether it is the one in use. */
+  readonly revision: number
+  readonly inUse: boolean
+  readonly comparedRevisionId: string | null
+  /** The lowest version of the product something is on record of here: a garment, a sample, a first piece, a register entry (0: of one that does not say which); null: nothing. */
+  readonly lowestMade: number | null
+  /** The earlier versions of the product whose review for this certificate somebody has answered: told, approved, refused or not needed. */
+  readonly answered: readonly number[]
+}
+
+/**
+ * Is a person asked which version the notified body examined? Only while the app truly does not know: the review of the version in use is open, nothing at all is on
+ * record of any earlier version, and nobody has answered for an earlier one (whoever told the body of version 2, or wrote that it was examined, has said which
+ * one it was). It decides nothing: the review holds the label until somebody answers.
+ */
+export const asksExamined = ({ status, revision, inUse, comparedRevisionId, lowestMade, answered }: ExaminedFacts): boolean =>
+  status === 'OPEN' && inUse && comparedRevisionId !== null && (lowestMade === null || lowestMade >= revision) && !answered.some((earlier) => earlier < revision)
 
 // ---- the label hold ------------------------------------------------------------------------------------------------------------
 

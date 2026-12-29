@@ -7,7 +7,7 @@ import { actorOf } from '../../../core/context'
 import { reasonWords } from '../../../platform/reasons/service'
 import { workOrderWhere } from '../../production/work-orders/scope'
 import { placeHoldInCommand } from '../holds/holds'
-import { cancelNcr, closeNcrHold, officeOf, raiseNcrInCommand } from '../ncr/ncr'
+import { cancelNcr, closeNcrHold, officeOf, raiseNcrInCommand, reachesFor } from '../ncr/ncr'
 import { NCR_RECORD } from '../ncr/store'
 import { customersOf, NO_CUSTOMER, reachesCustomers } from '../wall'
 import { mayAt } from './access'
@@ -77,7 +77,7 @@ export async function raiseProblem(caller: CommandCaller, body: RaiseProblemBody
         ...(body.quantity ? { quantityAffected: String(body.quantity) } : thing ? {} : { quantityAffected: '1' }),
         severity: body.critical ? 'CRITICAL' : 'MAJOR',
       },
-      { actorId: context.actorId, may: (permission, row) => mayAt(context, row)(permission) },
+      { actorId: context.actorId, may: (permission, row) => mayAt(context, row)(permission), reaches: reachesFor(context) },
     )
     if (body.stop && thing) await stopFor(tools, id, thing, body.title)
     return { problemId: id }
@@ -144,7 +144,7 @@ export async function openAgain(caller: CommandCaller, problemId: string, key?: 
         defectCodeId: old.defectCodeId,
         ...(old.sourceType === 'Bundle' && old.sourceId ? { links: [{ recordType: 'Bundle', recordId: old.sourceId }] } : {}),
       },
-      { actorId: context.actorId, may: (permission, row) => mayAt(context, row)(permission) },
+      { actorId: context.actorId, may: (permission, row) => mayAt(context, row)(permission), reaches: reachesFor(context) },
     )
     tools.audit({ action: 'quality.problemOpenedAgain', recordType: NCR_RECORD, recordId: problemId, companyId: problem.companyId, siteId: problem.siteId, after: { again: id } })
     return { problemId: id }

@@ -186,7 +186,7 @@ function DraftBody({ model, grid, actions, slots, onSendKey }: { model: DraftPag
               }
             : null,
         }}
-        actions={{ onHeader: actions?.onHeader, onHeaderLeave: actions?.onHeaderLeave, onFiles: (_part, list) => actions?.files?.onFiles?.(list), onRemoveFile: actions?.files?.onRemove, onLogo: actions?.files?.onLogo }}
+        actions={{ onHeader: actions?.onHeader, onHeaderLeave: actions?.onHeaderLeave, onFiles: (_part, list) => actions?.files?.onFiles?.(list), onTheirMail: actions?.files?.onTheirMail, onRemoveFile: actions?.files?.onRemove, onLogo: actions?.files?.onLogo }}
         picture={slots?.picture}
         customer={
           slots?.customer ?? (

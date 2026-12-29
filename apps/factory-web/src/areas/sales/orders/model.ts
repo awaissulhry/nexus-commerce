@@ -822,8 +822,8 @@ export function bandStepOf(order: Order, can: OrderAbilities, readOnly: boolean,
   // In production → none, Ready to ship → Ship…, a leg on its way → It arrived, at our warehouse → Send on (S3's windows).
   const life = lifeOfOrder(order, legs)
   const act = orderActOf({ life: life.life, note: life.note, may: { print: !!can.printStart, ship: (can.createShipment || !!can.planShipping) && readyToShipOf(order.progress) > 0, deliver: can.createShipment /* owr-buildc-f5 (row 12): shipping.manage */ }, legs, printed: printedOnceOf(order.chain) /* owr-s2-39a → owr-s2-reprint: the ONE first-print fact (chain.printedAt) */, delivers: directShippedOf(order.chain.shipments, legs) })
-  // owr-s2-ov3 (BLOCKS A18): Ship… waits in words while the delivery address is to follow (Order facts › Ship to gives it first).
-  if (act && act.act !== 'CONFIRM') return { kind: ACT_STEP[act.act], held: act.act === 'SHIP' && shipToFollows(order) ? phrase('ship.create.held.shipToFollows') : null, ...(act.shipmentId ? { shipmentId: act.shipmentId } : {}) }
+  // Ship… never waits for a delivery address that is still to follow: its window asks where it goes.
+  if (act && act.act !== 'CONFIRM') return { kind: ACT_STEP[act.act], held: null, ...(act.shipmentId ? { shipmentId: act.shipmentId } : {}) }
   // Shipped (not waiting at our warehouse): for a reader without shipping.manage closing it stays the next step (today's Close order…,
   // held until settled); owr-buildc-f5 (row 12) gave shipping.manage "The carrier says: delivered" above, Close order… then in the ⋯
   // (closeInMenuOf). owr-a-f15 (W8; P office.js officeNext: delivered → no act): a DELIVERED order has no next step;

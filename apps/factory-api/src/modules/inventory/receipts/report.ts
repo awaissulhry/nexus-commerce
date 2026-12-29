@@ -2,7 +2,7 @@ import PDFDocument from 'pdfkit'
 import { DomainError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { addressLine, legalFooter, legalLines, legalName, legalProblems } from '@nexus/factory-domain/documents/legal'
+import { addressLine, legalProblems, letterCompany } from '@nexus/factory-domain/documents/legal'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { DISCREPANCY_LIMITS, reportSelection, type DiscrepancyStatus } from '@nexus/factory-domain/inventory/receipts/discrepancies'
@@ -16,6 +16,7 @@ import { companyLegalOf } from '../../../platform/documents/documents'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
 import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
+import { letterLogo, paintLetterLogo } from '../../../platform/documents/letter-logo'
 import { sendEmail, sendingIdentity } from '../../../platform/email-out/outbound'
 import { putGeneratedFile, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
@@ -77,13 +78,13 @@ export async function renderDiscrepancyReport(report: DiscrepancyReport): Promis
     pdf.on('end', () => resolve())
     pdf.on('error', reject)
   })
-  paint(pdf, report)
+  paint(pdf, report, await letterLogo(report.company))
   pdf.end()
   await ended
   return Buffer.concat(chunks)
 }
 
-function paint(pdf: PDFKit.PDFDocument, report: DiscrepancyReport): void {
+function paint(pdf: PDFKit.PDFDocument, report: DiscrepancyReport, logo: Buffer | null): void {
   const left = MARGIN.left
   const right = pdf.page.width - MARGIN.right
   const width = right - left
@@ -97,7 +98,7 @@ function paint(pdf: PDFKit.PDFDocument, report: DiscrepancyReport): void {
 
   // Our company and its art. 2250 lines; the title on the right.
   const companyWidth = Math.round(width * 0.55)
-  let y: number = MARGIN.top
+  let y: number = paintLetterLogo(pdf, logo, left, MARGIN.top)
   y = text(report.company.name, left, y, { font: BOLD, size: 12, width: companyWidth })
   for (const line of report.company.lines) y = text(line, left, y + 0.5, { size: 7.5, color: MUTED, width: companyWidth })
   const titleLeft = left + companyWidth + 12
@@ -225,7 +226,7 @@ function reportOf(receipt: ReceiptRow, facts: Facts, company: Awaited<ReturnType
   return discrepancyReport({
     language,
     date: facts.today,
-    company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
+    company: letterCompany(company, language),
     supplier: { name: facts.party.legalName, address: facts.address ? addressLine(facts.address, language) : null, vatNumber: facts.identity?.vatNumber ?? null },
     receipt: {
       number: receipt.number,

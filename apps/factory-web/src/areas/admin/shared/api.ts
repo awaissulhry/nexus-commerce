@@ -22,7 +22,7 @@ export type Grain = (typeof GRAINS)[number]
 export const MASTER_STATUSES = ['ACTIVE', 'ARCHIVED'] as const
 export type MasterStatus = (typeof MASTER_STATUSES)[number]
 
-const address = z.object({
+export const address = z.object({
   line1: z.string(),
   line2: z.string().nullable().optional(),
   postalCode: z.string(),

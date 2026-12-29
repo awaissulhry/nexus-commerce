@@ -1,8 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type ComponentType } from 'react'
-import { CellSaveTracker, numericEditor, type CellSaveState, roundTripClassRules, SAVED_FADE_MS, selectEditor, type ColDef, type GridApi, type ICellRendererParams } from '@nexus/ui/grid'
+import { CellSaveTracker, type CellSaveState, roundTripClassRules, SAVED_FADE_MS, selectEditor, type ColDef, type GridApi, type ICellRendererParams } from '@nexus/ui/grid'
 import type { CellSaveMarkLabels } from '@nexus/ui/grid'
+import { numericEditor, useTableHere } from '#table'
 import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
 import { Input } from '@nexus/ui/primitives'
 import { buttonsKeepTheirKeys } from '../../lib/grid-keys/own-keys'
@@ -258,6 +259,8 @@ export function useInlineEdit<T>({ edit, transport, listKey, rowId, api, t, mark
   // The columns change with the list's own columns, the fields it edits (by id and kind) and the words; the fields'
   // rules are read when a cell asks, so a list that builds its `edit` on every render keeps its grid as it is.
   const fieldsKey = edit ? Object.entries(edit.fields).map(([id, field]) => `${id}:${field.kind}`).join(',') : ''
+  // The number editor comes with the table (`numericEditor`): the columns are made anew when it is here.
+  const table = useTableHere()
   const columns = useCallback(
     (list: ColDef<T>[]): ColDef<T>[] => {
       const own = latest.current.edit
@@ -270,7 +273,7 @@ export function useInlineEdit<T>({ edit, transport, listKey, rowId, api, t, mark
         return decorate(column, colId, spec, { tracker, classRules, rowId: (row) => latest.current.rowId(row), specOf: () => latest.current.edit?.fields[colId], markLabels, t: (k, p) => latest.current.t(k, p) })
       })
     },
-    [fieldsKey, active, tracker, markLabels],
+    [fieldsKey, active, tracker, markLabels, table],
   )
 
   const status = useMemo<SaveStatusState>(() => {

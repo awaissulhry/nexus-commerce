@@ -66,6 +66,8 @@ import { forPersonSaid, runGiveUndo, runKeptShareUndo, runStartForUndo, runToldU
 // owr-s5-10 step 2: a worker's Done on the same bar.
 import { runReleaseUndo } from './basket/undo/release'
 import { runDoneUndo } from './basket/undo/done'
+import { usedStore } from './basket/used/store'
+import type { UsedAct } from './basket/used/view/UsedCard'
 // owb-fl-lm1: the phone's floor frame (look match): its bar, its Back, and the head's host (department + team, the department window).
 import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoShownOn, type PhonePage } from './frame/phone-nav'
 import { PhoneHeadHost } from './frame/PhoneHeadHost'
@@ -444,6 +446,18 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const undoPerson = me?.worker.id ?? null
   // owb-fl6: another person on the device sees nothing of the one before.
   useEffect(() => undoStore.forget(undoPerson), [undoPerson])
+  // "All used?" after the Done of a basket that was cut; a Done that was taken back asks nothing any more.
+  const usedAsk = useSyncExternalStore(usedStore.subscribe, usedStore.getSnapshot, usedStore.getSnapshot)
+  useEffect(() => usedStore.forget(undoPerson), [undoPerson])
+  const justDone = undo.entry?.kind === 'done' && undo.entry.personId === undoPerson ? undo.entry : null
+  const justDoneId = justDone?.id ?? null
+  const justDoneRef = useRef(justDone)
+  justDoneRef.current = justDone
+  useEffect(() => {
+    if (justDoneId !== null && undoPerson !== null && justDoneRef.current) void usedStore.ask(api, undoPerson, justDoneRef.current)
+  }, [api, justDoneId, undoPerson])
+  const takenBack = undo.changes
+  useEffect(() => usedStore.unasked(), [takenBack])
   // Whose PIN signs a quality check now, and until when: gone with the person (basket/check/check-pin).
   useEffect(() => keepCheckPin(me ? { name: me.worker.displayName, until: me.session.checkUntil ?? null } : null), [me])
   // A share-out, or something told, that waited here has its answer: the bar never goes on saying that it waits.
@@ -985,6 +999,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
+        used: me && undoShownOn(pathname) && usedAsk?.personId === me.worker.id ? usedAsk : null,
         leftHere: leftHere > 0 ? { count: leftHere, own: device?.device.mode === 'PHONE', opens: pressesNow.waiting.some((press) => press.refused === undefined && press.needsPage) } : null,
         presses: me ? { waiting: pressesNow.waiting.filter((press) => press.person === me.worker.id && !press.onItsWay && !isHere(press.path, pathname)), arrived: pressesNow.arrived?.person === me.worker.id ? pressesNow.arrived : null } : null,
         helpFirst: ABOUT_HELP.has(pathname),
@@ -1054,6 +1069,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
             return void runUndo(api, queue, online)
           case 'undo-close':
             return undoStore.close()
+          case 'used':
+            return actOnUsed(api, action.act)
           case 'undo-correct':
             return correctDoor.open({ scanId: action.scanId })
           // Video build PR-12: "Do it anyway" of the Undo's held give back — its reason goes with the same Undo, sent again; Cancel leaves it.
@@ -1086,7 +1103,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
       }
       return { frame: model, onFrame }
     },
-    [device, me, known, siteNumber, leftHere, pressesNow, unsent, unsentNow, returnPhotosNow, leaves, leavePage, afterTouch, asksAlarm, alarmYes, alarmLater, online, queue, queueSnapshot.problem, callsForMe, hurtWaits, hurtHere, redHere, api, alone, aloneNotice, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, known, siteNumber, leftHere, pressesNow, unsent, unsentNow, returnPhotosNow, leaves, leavePage, afterTouch, asksAlarm, alarmYes, alarmLater, online, queue, queueSnapshot.problem, callsForMe, hurtWaits, hurtHere, redHere, api, alone, aloneNotice, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, usedAsk, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {
@@ -1218,6 +1235,24 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
       </FloorWordsProvider>
     </I18nProvider>
   )
+}
+
+/** The card "All used?": what its presses do. */
+function actOnUsed(api: ApiClient, act: UsedAct): void {
+  switch (act.type) {
+    case 'yes':
+      return void usedStore.say(api, null)
+    case 'numbers':
+      return void usedStore.say(api, act.numbers, act.sure)
+    case 'open':
+      return usedStore.open()
+    case 'back':
+      return usedStore.back()
+    case 'undo':
+      return void usedStore.undo(api)
+    case 'close':
+      return usedStore.close()
+  }
 }
 
 /**

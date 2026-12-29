@@ -224,3 +224,8 @@ p.fw-fco-muted[role='status'] {
     break-inside: avoid-page;
   }
 }
+
+/* A number and a code are one word each: between them the line may end, never inside. */
+.fw-fco-print-whole {
+  white-space: nowrap;
+}

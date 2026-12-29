@@ -118,6 +118,8 @@ export interface BasketPageViewModel {
   readonly qc: QcCardModel | null
   /** Its labels still to print, or to look at once they are sewn in (labels-owed); nothing to say draws nothing. */
   readonly labels?: ReactNode
+  /** At Cutting: which material, how much, from which lot and shelf; nothing to say draws nothing. */
+  readonly cutFrom?: ReactNode
   /** "Print without them": the garment label names no fibres for a textile part; null: this person prints no labels. */
   readonly fibresAct?: ReactNode
   /** Somebody said here why the label prints without them: it prints later, with the release. */
@@ -403,6 +405,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         {bar ? <StepBar bar={bar} code={name} {...(view.basket.repair ? { readyWords: tb('flag.repairDone') } : {})} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
         {model.elsewhere && model.scanned && model.dock.dock.kind !== 'workThere' && bar ? <ElsewhereLine view={view} now={bar.now} next={bar.next} /> : null}
         <Facts view={view} timeZone={model.timeZone} />
+        {model.cutFrom}
         {/* owr-s5-f4 (look18 N8; P fplus.js:94 fHold): a work order on hold is the head's ONE "On hold" chip (and the dock's held acts with
             the floor's words) — no card; a quality hold or a first piece says its kind in the floor's words. Never the server's English
             sentence (it names the office's work order number and reason). */}

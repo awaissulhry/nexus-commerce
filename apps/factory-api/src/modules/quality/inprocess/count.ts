@@ -34,7 +34,7 @@ export async function countCheck(caller: CommandCaller, checkId: string, body: C
   const context = checkerOf(caller)
   const row = await checkFor(caller, context, checkId)
   assertOpen(row)
-  if ((body.inspected === undefined) === (body.add === undefined)) throw invalid('Give the units inspected, or how many to add.', 'Indica le unità controllate, o quante aggiungerne.', [{ path: 'inspected', ...inWords('Give `inspected` (the count) or `add` (units to add), one of the two.', 'Indica il totale controllato oppure quante aggiungerne, uno dei due.') }])
+  if ((body.inspected === undefined) === (body.add === undefined)) throw invalid('Give the units inspected, or how many to add.', 'Scrivi quanti capi hai controllato, o quanti ne aggiungi.', [{ path: 'inspected', ...inWords('Give `inspected` (the count) or `add` (units to add), one of the two.', 'Scrivi il numero totale o quanti capi aggiungere, uno dei due.') }])
   if (row.sampleSize === null) refuse({ code: 'NO_SAMPLE', ...inWords('This check has no AQL sample: there is nothing to count.', 'Questo controllo non ha un campione AQL: non c’è niente da contare.'), fix: 'Record what you found when you decide it.' })
   const { result } = await command(caller, { name: 'quality.inprocess.count', idempotencyKey, input: { checkId, ...body } }, async (tools) => {
     const { tx, now } = tools
@@ -42,7 +42,7 @@ export async function countCheck(caller: CommandCaller, checkId: string, body: C
     const was = current.inspectedCount ?? 0
     const inspected = body.inspected ?? was + (body.add ?? 0)
     const problem = countProblem(inspected, current.sampleSize!)
-    if (problem) throw invalid(problem.message, undefined, [problem])
+    if (problem) throw invalid(problem.message, problem.words?.it, [problem])
     await tx.inProcessCheck.update({ where: { id: current.id }, data: { inspectedCount: inspected, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ recordType: 'InProcessCheck', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { inspected: current.inspectedCount }, after: { inspected, sampleSize: current.sampleSize, by: postedBy(context) } })
     changedEvent(tools, (await readCheck(tx, current.id))!, 'COUNTED')
@@ -65,7 +65,10 @@ export async function setCheckDue(caller: CommandCaller, checkId: string, body: 
   const { result } = await command(caller, { name: 'quality.inprocess.due', idempotencyKey, input: { checkId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const problem = dueProblem(dueAt, now)
-    if (problem) throw invalid(problem.message.replace('The inspection', 'The check'), problem.words?.it.replace('L’ispezione', 'Il controllo'), [{ path: problem.path, message: problem.message.replace('The inspection', 'The check') }])
+    if (problem) {
+      const words = inWords(problem.message.replace('The inspection', 'The check'), problem.words?.it ?? problem.message)
+      throw invalid(words.message, words.words.it, [{ ...problem, ...words }])
+    }
     const current = await lockCheck(tx, row.id, body.version)
     if ((current.dueAt?.getTime() ?? null) === (dueAt?.getTime() ?? null)) return { id: current.id }
     await tx.inProcessCheck.update({ where: { id: current.id }, data: { dueAt, version: { increment: 1 }, updatedAt: now }, select: { id: true } })

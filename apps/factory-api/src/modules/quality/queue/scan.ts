@@ -336,7 +336,7 @@ async function inLineAnswer(caller: CommandCaller, viewer: Viewer, found: Found)
   if (!may(viewer, PERMISSIONS.inprocess.record, found)) return none({ it: 'Puoi vedere questo, non aprirne il controllo.', en: 'You may look at this, not open its check.' })
   const options: StartOption[] = []
   if (found.bundleId) {
-    options.push({ target: 'IN_LINE', kind: 'FIRST_PIECE', plan: null, lotSize: null, uom: null, sampleSize: null, words: { it: 'Primo capo di questo fascio a un’operazione (scegli l’operazione).', en: "This bundle's first piece at an operation (pick the operation)." }, open: { check: 'FIRST_PIECE', workOrderId, bundleId: found.bundleId } })
+    options.push({ target: 'IN_LINE', kind: 'FIRST_PIECE', plan: null, lotSize: null, uom: null, sampleSize: null, words: { it: 'Primo capo di questo cesto a un’operazione (scegli l’operazione).', en: "This bundle's first piece at an operation (pick the operation)." }, open: { check: 'FIRST_PIECE', workOrderId, bundleId: found.bundleId } })
   }
   options.push({ target: 'IN_LINE', kind: 'CUTTING', plan: null, lotSize: null, uom: null, sampleSize: null, words: { it: 'Controllo del taglio di questo ordine.', en: "This work order's cutting inspection." }, open: { check: 'CUTTING', workOrderId, bundleId: found.bundleId ?? null } })
   return { opens: [], starts: options, nothing: null }
@@ -496,7 +496,7 @@ export async function startFromScan(caller: CommandCaller, body: StartBody, idem
     const row = answer.inspection
     ref = { recordType: 'IncomingInspection', id: row.id, kind: 'INCOMING', number: row.number, taken: 'MINE', version: row.version, path: `/quality/incoming/${row.id}` }
   } else if ('check' in open) {
-    if (open.check === 'FIRST_PIECE' && !body.workOrderOperationId) throw new ValidationError('A first piece is checked at an operation: pick the operation.', [{ path: 'body/workOrderOperationId', ...inWords('Required for a first piece.', 'Serve per il primo capo.') }], 'Il primo capo si controlla a una lavorazione: scegli la lavorazione.')
+    if (open.check === 'FIRST_PIECE' && !body.workOrderOperationId) throw new ValidationError('A first piece is checked at an operation: pick the operation.', [{ path: 'body/workOrderOperationId', ...inWords('Required for a first piece.', 'Serve per un primo capo.') }], 'Il primo capo si controlla su un’operazione: scegli l’operazione.')
     const answer = await openCheck(caller, { kind: open.check, workOrderId: open.workOrderId, ...(open.bundleId ? { bundleId: open.bundleId } : {}), ...(body.workOrderOperationId ? { workOrderOperationId: body.workOrderOperationId } : {}) }, idempotencyKey)
     ref = { recordType: 'InProcessCheck', id: answer.check.id, kind: answer.check.kind as QueueKind, number: null, taken: 'MINE', version: answer.check.version, path: CHECK_PATH(answer.check.id) }
   } else {

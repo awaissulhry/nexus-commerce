@@ -21,7 +21,8 @@ import {
   type GridReadyEvent,
   type ICellRendererParams,
 } from '@nexus/ui/grid'
-import { LoadedRowsSelectionHeader, NexusGrid } from '../../../lib/i18n/grid-parts'
+import { LoadedRowsSelectionHeader } from '../../../lib/i18n/grid-parts'
+import { NexusGrid } from '#table'
 import { PEOPLE_BY_CUSTOMER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'

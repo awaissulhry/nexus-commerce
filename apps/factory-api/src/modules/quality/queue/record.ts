@@ -158,7 +158,7 @@ async function writeOnce(caller: CommandCaller, plan: Plan, key: string): Promis
 
 const floorOf = (caller: CommandCaller): FloorContext => {
   const context = caller.factoryContext
-  if (!context || context.audience !== 'floor') throw new ForbiddenError('A queued inspection write comes from a floor tablet.', 'Un’ispezione in attesa arriva solo da un tablet di reparto.')
+  if (!context || context.audience !== 'floor') throw new ForbiddenError('A queued inspection write comes from a floor tablet.', 'Un controllo salvato in coda arriva solo da un tablet del reparto.')
   return context
 }
 

@@ -95,7 +95,7 @@ export function floorFields(flag: FloorFlag, floor: OrderFloor | undefined) {
 }
 
 /** The margins' figures of some orders, as the margins read computes them (margins.ts floorFiguresOf). */
-export type FiguresOf = (db: Reader, orderIds: readonly string[], now: Date) => Promise<Map<string, FloorFigures & { readonly number: string; readonly companyId: string; readonly partyId: string; readonly status: string }>>
+export type FiguresOf = (db: Reader, orderIds: readonly string[], now: Date) => Promise<Map<string, FloorFigures & { readonly fromProduct: boolean; readonly number: string; readonly companyId: string; readonly partyId: string; readonly status: string }>>
 
 const LIMIT = 500
 
@@ -121,7 +121,10 @@ export function floorFindingsWith(figuresOf: FiguresOf) {
       if (!row || !floor) continue
       const flag = flagOf(row, floor)
       if (flag.below !== true || flag.basis === null) continue
-      const facts: FloorAlertFacts = { basis: flag.basis, quotedBelow: floor.quotedBelow, status: row.status }
+      // Counted at what its products cost today: a warning while somebody can still act, never about goods that left.
+      const today = row.fromProduct && flag.basis === 'ESTIMATE'
+      if (today && (row.status === 'SHIPPED' || row.status === 'DELIVERED')) continue
+      const facts: FloorAlertFacts = { basis: flag.basis, quotedBelow: floor.quotedBelow, status: row.status, ...(today ? { costOfToday: true } : {}) }
       findings.push({ recordType: 'SalesOrder', recordId: id, label: row.number, scope: { companyId: row.companyId, siteId: null, partyId: row.partyId }, facts: { ...facts } })
     }
     return findings

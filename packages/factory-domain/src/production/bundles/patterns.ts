@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 /**
  * Scan-pattern checks (B-W2b-41; MES-075 "ticket hoarding and late-scan detection"; design production.bundles
  * "Scan-pattern checks", "Show who (one finding)"), pure. Statuto dei Lavoratori (L. 300/1970) art. 4: these are
@@ -233,10 +234,10 @@ export type WhoPurpose = (typeof WHO_PURPOSES)[number]
 
 /** Why the scans behind a finding may not be shown by name, or null (the API adds the PERFORMANCE gate of the site). */
 export function whoRefusal(facts: { readonly scanSubject: 'WORKER' | 'STATION'; readonly basisRecorded: boolean; readonly performanceOpen: boolean }): { readonly code: 'STATION_SITE' | 'NO_BASIS' | 'GATE_CLOSED'; readonly message: string } | null {
-  if (facts.scanSubject === 'STATION') return { code: 'STATION_SITE', message: 'Not available: this site records stations, not people.' }
-  if (!facts.basisRecorded) return { code: 'NO_BASIS', message: 'Held: this site has no legal basis on record for naming workers (Statuto dei Lavoratori art. 4 c.1). Record it in Production › Settings first.' }
+  if (facts.scanSubject === 'STATION') return { code: 'STATION_SITE', ...inWords('Not available: this site records stations, not people.', 'Non c’è: questo stabilimento registra le postazioni, non le persone.') }
+  if (!facts.basisRecorded) return { code: 'NO_BASIS', ...inWords('Held: this site has no legal basis on record for naming workers (Statuto dei Lavoratori art. 4 c.1). Record it in Production › Settings first.', 'Fermo: questo stabilimento non ha una base giuridica registrata per i nomi di chi lavora (Statuto dei Lavoratori art. 4 c. 1). Prima registrala in Produzione › Impostazioni.') }
   if (!facts.performanceOpen) {
-    return { code: 'GATE_CLOSED', message: "Held: one person's work figures are switched off at this site (purpose PERFORMANCE, Statuto dei Lavoratori art. 4 c.1). People › Settings switches it on with its basis, notice and impact assessment." }
+    return { code: 'GATE_CLOSED', ...inWords("Held: one person's work figures are switched off at this site (purpose PERFORMANCE, Statuto dei Lavoratori art. 4 c.1). People › Settings switches it on with its basis, notice and impact assessment.", 'Fermo: in questo stabilimento i numeri del lavoro di una sola persona sono spenti (finalità PERFORMANCE, Statuto dei Lavoratori art. 4 c. 1). Si accendono in Persone › Impostazioni, con la base, l’informativa e la valutazione d’impatto.') }
   }
   return null
 }

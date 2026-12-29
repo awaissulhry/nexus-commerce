@@ -41,7 +41,7 @@ const upload = input({
 const fileRef = output({ id: id(), originalName: z.string(), status: z.string() }).nullable()
 
 // owr-ov-f2 (BLOCKS F25): `overridable` — an open check a holder of the release right passes with a reason (the incoming inspection still open).
-const checkView = output({ code: z.enum(CHECK_CODES), state: z.enum(['OK', 'OPEN', 'NOT_NEEDED']), words: z.string(), wordsIt: z.string().optional(), fix: z.string().nullable(), overridable: z.boolean().optional(), inspection: output({ id: id(), number: z.string() }).optional() })
+const checkView = output({ code: z.enum(CHECK_CODES), state: z.enum(['OK', 'OPEN', 'NOT_NEEDED']), words: z.string(), /** The same in Italian. */ wordsIt: z.string(), fix: z.string().nullable(), fixIt: z.string().nullable(), overridable: z.boolean().optional(), inspection: output({ id: id(), number: z.string() }).optional() })
 const checklistView = output({ mode: z.enum(['RELEASE', 'UNBLOCK']), checks: z.array(checkView), open: z.array(checkView), ready: z.boolean(), words: z.string() })
 
 const lotView = output({

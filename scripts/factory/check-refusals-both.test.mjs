@@ -41,6 +41,7 @@ test('the usual ones stand in one list: nothing is asked where they are thrown, 
   assert.deepEqual(kinds("throw new NotFoundError('Order not found.')"), [])
   assert.deepEqual(kinds('throw new NotFoundError(`${what} not found.`)'), [])
   assert.deepEqual(kinds("throw new NotFoundError(serial ? 'Serial not found.' : 'Batch not found.')"), [])
+  assert.deepEqual(kinds("throw new NotFoundError(scan ? 'Scan not found.' : bundle ? 'Bundle not found.' : 'Order not found.')"), [])
   assert.deepEqual(kinds("throw new NotFoundError('Made-up order not found.')"), ['error'])
   assert.equal(notThere(FILE, "throw new NotFoundError('Order not found.', 'Altro.')").length, 0)
   const places = ['sales', 'production'].flatMap((area, index) => notThere(`apps/factory-api/src/modules/${area}/made-up/act.ts`, `throw new NotFoundError('Made-up order not found.'${index ? ", 'Non c’è.'" : ''})`))

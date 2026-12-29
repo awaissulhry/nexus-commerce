@@ -71,7 +71,8 @@
   "row": {
     "noRef": "No customer's order number",
     "change": "{amount} since the quote",
-    "provisional": "Provisional"
+    "provisional": "Provisional",
+    "fromProduct": "At the product’s cost of today"
   },
   "stage": {
     "final": "Final cost",
@@ -127,7 +128,8 @@
     "actualNone": "No cost posted yet",
     "difference": "Difference",
     "differenceHint": "Margin now less the margin quoted",
-    "noPrice": "A material has no price yet"
+    "noPrice": "A material has no price yet",
+    "fromProduct": "From the product’s cost, until the real one is there"
   },
   "meter": {
     "label": "Margin now {now} against {quoted} quoted",

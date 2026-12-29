@@ -29,8 +29,8 @@ export interface StillOpenActions {
   readonly protection?: ReactNode
 }
 
-const ICON: Readonly<Record<OpenRow['code'], LucideIcon>> = { PROTECTION: ShieldCheck, SIZES: Ruler, COLOURWAY: Palette, CLASS: ShieldCheck, LEATHER: Layers, CHECK: TriangleAlert, CERTIFICATE: ShieldCheck, RELEASE: Rocket, LABEL: TagIcon, PICTURE: ImageIcon, PRICE: FileText, MATERIALS: Layers, AMOUNTS: Ruler, COLOUR: Palette, ROUTE: RouteIcon, MINUTES: Timer }
-const STOPS_TONE: Readonly<Record<OpenRow['stops'], TagTone>> = { NOTHING: 'success', ASKS: 'warning', RELEASE: 'warning', LAW: 'danger' }
+const ICON: Readonly<Record<OpenRow['code'], LucideIcon>> = { PROTECTION: ShieldCheck, SIZES: Ruler, COLOURWAY: Palette, CLASS: ShieldCheck, LEATHER: Layers, CHECK: TriangleAlert, CERTIFICATE: ShieldCheck, RELEASE: Rocket, LABEL: TagIcon, DECLARATION: FileText, LEAFLET: FileText, PICTURE: ImageIcon, PRICE: FileText, MATERIALS: Layers, AMOUNTS: Ruler, COLOUR: Palette, ROUTE: RouteIcon, MINUTES: Timer }
+const STOPS_TONE: Readonly<Record<OpenRow['stops'], TagTone>> = { NOTHING: 'success', ASKS: 'warning', RELEASE: 'warning', LAW: 'danger', LEAVES: 'warning' }
 
 /**
  * "What is still open" on a product: each missing thing, what it stops, and the one act that solves it: a button for the person who may, else

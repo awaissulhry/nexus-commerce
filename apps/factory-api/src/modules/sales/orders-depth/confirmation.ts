@@ -267,6 +267,8 @@ export async function confirmationStands(db: Parameters<typeof readOrder>[0], or
 }
 
 async function readState(caller: CommandCaller, order: OrderRow) {
+  // Said before somebody presses Send: without a complete letterhead no paper is made (prepare).
+  const letterheadMissing = legalProblems(await companyLegalOf(caller, order.companyId)).length > 0
   return caller.withClient(async (db) => {
     const rows = await db.generatedDocument.findMany({ where: { recordType: 'SalesOrder', recordId: order.id, kind: CONFIRMATION_KIND }, select: VERSION_COLUMNS, orderBy: { version: 'desc' } })
     const sent = await db.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { confirmationSentAt: true, confirmationVersion: true, status: true, version: true } })
@@ -286,6 +288,7 @@ async function readState(caller: CommandCaller, order: OrderRow) {
       number: order.number,
       status: sent.status,
       orderVersion: sent.version,
+      letterheadMissing,
       sentAt: sent.confirmationSentAt ? toUtcIso(sent.confirmationSentAt) : null,
       sentVersion: sent.confirmationVersion,
       upToDate,
@@ -354,7 +357,7 @@ export async function sendConfirmation(files: FilesRuntime, caller: CommandCalle
     const kept = await keepInCommand(tools, order, prepared)
     // Q2b = A: the mail names the paper as it prints ("#12 v2"), never the office's SO-….
     const number = customerPaperNumber('ORDER', order.customerSeq, kept.version)
-    const mail = confirmationMail({ language: prepared.language, number, recipientName: body.to && body.to.length > 0 ? null : (recipient.contact?.name ?? null), message: body.message ?? null })
+    const mail = confirmationMail({ language: prepared.language, number, theirs: order.customerRef, recipientName: body.to && body.to.length > 0 ? null : (recipient.contact?.name ?? null), message: body.message ?? null })
     const sent = await sendEmail(tools, {
       record: { type: 'SalesOrder', id: order.id },
       sender: { userId: recipient.sender!.id, name: recipient.sender!.displayName, email: recipient.sender!.email },
