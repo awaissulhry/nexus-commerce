@@ -8,6 +8,7 @@ import { officeOrder } from './moves'
 import { readOrderFacts, type OrderFacts, type OrderRow, type Reader } from './store'
 // B-OP-013 (order page plan N2): the cancel's check says what each work order will do, and the extra pieces' outcome is picked there.
 import { storedGapLines } from '../../production/work-order-changes/propose'
+import { planWorkOrdersOf } from '../../production/work-order-changes/read'
 import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { officeContextOf } from './access'
 import { plannedChangesOf, workOrderPreviewOf } from './work-order-plan'
@@ -97,6 +98,10 @@ export async function cancelCheck(caller: CommandCaller, orderId: string) {
     // As the cancel proposes it: every line of the order, the order read as CANCELLED (every line wants none).
     const cancelled = { id: order.id, status: 'CANCELLED' }
     const planned = await plannedChangesOf(client, context.tenantId, cancelled, await storedGapLines(client, cancelled, facts.lines.map((line) => line.id)))
+    const workOrders = await workOrderPreviewOf(client, context, order, planned, { requireOutcome: false, outcomeChosen: false, /* owr-s1-s7-2: nothing of a cancelled order ships */ charges: false })
+    // A draft is only cancelled with the order and never stands in the way of taking it back; its row names no status to who may not see it.
+    const out = await planWorkOrdersOf(client, planned.changes)
+    const isDraft = (workOrderId: string | null) => workOrderId === null || out.get(workOrderId)?.status === 'DRAFT'
     return {
       orderId: order.id,
       number: order.number,
@@ -104,7 +109,8 @@ export async function cancelCheck(caller: CommandCaller, orderId: string) {
       version: order.version,
       impact: impactView(cancelImpact(cancelFacts)),
       leatherCut: cancelFacts.workOrders.filter((row) => row.cutHides > 0).map((row) => ({ workOrderId: row.id, number: row.number, hides: row.cutHides, area: row.cutArea })),
-      workOrders: await workOrderPreviewOf(client, context, order, planned, { requireOutcome: false, outcomeChosen: false, /* owr-s1-s7-2: nothing of a cancelled order ships */ charges: false }),
+      workOrders,
+      forGood: workOrders.plan.some((row, at) => row.appliesNow && !isDraft(planned.changes[at]!.workOrderId)),
     }
   })
 }
