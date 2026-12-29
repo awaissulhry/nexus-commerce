@@ -13,6 +13,8 @@ import { mayWrite } from '../materials/store'
 import { cameFromShop, madeHere, madeOrSold, unsureNoes } from './protection'
 import { contextOf } from './store'
 import { styleWall } from './styles'
+import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
+import { saidWhileAlone } from '../../../platform/approvals/alone'
 
 /**
  * POST /product/styles/say-protection: "Does it protect the rider?", for one product or for many, in one command (factory-domain
@@ -81,7 +83,9 @@ export async function sayProtection(caller: CommandCaller, body: SayBody, idempo
     if (plan.say.length === 0) throw new NothingToSay({ said: [], left })
     await tx.style.updateMany({ where: { id: { in: plan.say.map((row) => row.id) } }, data: { protectionSaid: true, ppeCategory, version: { increment: 1 }, updatedAt: now } })
     for (const row of plan.say) {
-      tools.audit({ recordType: 'Style', recordId: row.id, companyId: row.companyId, before: { ppeCategory: row.ppeCategory, protectionSaid: row.protectionSaid }, after: { ppeCategory, protectionSaid: true } })
+      // "It does not protect" lets who is alone check their own work: said so.
+      const said = body.protects || context.audience !== 'office' ? {} : await saidWhileAlone(tx, { companyId: row.companyId, personId: context.actorId, permission: QUALITY_INSPECTIONS_RECORD })
+      tools.audit({ recordType: 'Style', recordId: row.id, companyId: row.companyId, before: { ppeCategory: row.ppeCategory, protectionSaid: row.protectionSaid }, after: { ppeCategory, protectionSaid: true, ...said } })
       tools.emit({ type: 'style.updated', subject: row.id, companyId: row.companyId, payload: { styleId: row.id, code: row.code, fields: ['ppeCategory', 'protectionSaid'] } })
     }
     return { said: plan.say.map((row) => ({ id: row.id, code: row.code, name: row.name, version: row.version + 1 })), left }

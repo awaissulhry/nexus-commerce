@@ -7,6 +7,7 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { editCompany, getCompany, type Company, type Site } from '../shared/api'
 import { adminHref, adminReads, failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
+import { AloneSetting } from '../../../lib/alone/AloneSetting'
 import { CompanyCalendarsTab } from './calendars/CompanyCalendarsTab'
 import { PutAway, useOpenAgain } from '../new-company/PutAway'
 import { companyPatch, companyTabOf, fieldToType, countryStopOf, crossingOf, type CompanyDraft, type Crossing } from './model'
@@ -128,6 +129,7 @@ export function CompanyRecord({ companyId }: { companyId: string }) {
           stepUp,
           personId: session.user.id, // B-TH-269
         }}
+        alone={tab === 'defaults' && company?.status === 'ACTIVE' ? <AloneSetting companyId={company.id} mayChange={held.has('companies.manage')} /> : null}
         thread={thread}
         calendars={company && tab === 'calendars' ? <CompanyCalendarsTab company={company} sites={sites.items ?? []} prefix={prefix} canManage={held.has('calendars.manage')} /> : null}
         actions={{

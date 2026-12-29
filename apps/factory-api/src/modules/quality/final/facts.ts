@@ -10,6 +10,7 @@ import {
   fourEyesInForce,
   isFourEyesCondition,
   lotHolds,
+  MADE_ALONE_WORDS,
   releaseChecks,
   releaseRefusalIssues,
   secondPersonReasons,
@@ -41,6 +42,8 @@ import {
   type Reader,
 } from './store'
 import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
+import { madeAlone, orderProtects } from './alone'
+import { QUALITY_GARMENTS_RELEASE } from '@nexus/factory-domain/quality/final/permissions'
 
 /**
  * What the release gate knows (B-W1-45), read the same way by the release command (inside its transaction, after the
@@ -72,9 +75,10 @@ export const samePerson = (a: Identity, b: Identity): boolean => meets(a.userIds
 export const madeAny = (identity: Identity, makers: Makers): boolean => meets(identity.workerIds, makers.workerIds) || meets(identity.userIds, makers.userIds)
 
 /** The maker check in words (design dec-sod: "Made by (from scans): 9 people - you are not among them"). */
-export function makerCheck(identity: Identity, makers: Makers, workOrderNumber: string): { made: boolean; words: string } {
+export function makerCheck(identity: Identity, makers: Makers, workOrderNumber: string, /** They are alone in the company, and the garment does not protect (./alone.ts). */ alone = false): { made: boolean; words: string } {
   const people = makers.workerIds.size + makers.userIds.size
   if (madeAny(identity, makers)) {
+    if (alone) return { made: false, words: MADE_ALONE_WORDS }
     return { made: true, words: `You made garments of work order ${workOrderNumber} (its cut log, bundles or scans name you): another inspector, who made none of them, signs it.` }
   }
   const station = makers.unnamed ? '; some records name the station only' : ''
@@ -88,9 +92,10 @@ export const madeInItalian = (workOrderNumber: string): string => `Hai lavorato 
 export class MakerRefusedError extends ConflictError {
   override name = 'MakerRefusedError'
   override readonly issues: readonly Issue[]
-  constructor(message: string, it: string) {
+  /** `switchHelps`: they are alone in the company, and its switch would let them (./alone.ts): a screen says where it stands. */
+  constructor(message: string, it: string, switchHelps = false) {
     super(message, it)
-    this.issues = [{ path: 'maker', ...inWords(message, it) }]
+    this.issues = [{ path: 'maker', ...inWords(message, it) }, ...(switchHelps ? [{ path: 'alone', message: 'SWITCH' }] : [])]
   }
 }
 
@@ -205,6 +210,8 @@ export interface CellGate {
   readonly reasons: SecondPersonReason[]
   readonly rule: FourEyesInForce
   readonly makers: Makers
+  /** The releaser made garments of the order, or signed the result, and may release them all the same: they are alone (./alone.ts). */
+  readonly alone: boolean
   /** SERIAL: the cell's serials ready to release (MADE, not packed, of a garment the inspection looked at), oldest first. `looked` false: nobody wrote in which basket its garment lies now. */
   readonly readySerials: { readonly id: string; readonly serial: string; readonly looked: boolean }[]
 }
@@ -245,9 +252,13 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
   const rule = await ruleInForce(db, input.tenantId, header.companyId)
   // owr-ov-d (BLOCKS D9): a release from an inspection that did not pass always needs a second person (the database: OVERRIDE).
   const reasons = secondPersonReasons({ overridden: Boolean(inspection?.overrideReason), rule: rule.rule, customerListed: cell.partyId !== null && rule.partyIds.includes(cell.partyId), conditions: rule.conditions, unpassed: inspection !== null && inspection.status !== 'PASSED' })
+  const maker = input.releaser ? makerCheck(input.releaser, makers, header.number) : null
+  const releaserIsInspector = input.releaser && input.inspector ? samePerson(input.releaser, input.inspector) : null
+  // Their own work or their own signature stops them: not while they are alone in the company, for a garment that does not protect.
+  const alone = Boolean(input.releaser && (maker?.made || (releaserIsInspector && reasons.length > 0)) && (await madeAlone(db, { identity: input.releaser, workOrderIds: [header.id], permission: QUALITY_GARMENTS_RELEASE })))
   const facts: ReleaseFacts = {
     workOrder: { number: header.number, status: header.status },
-    inspection: inspection ? { label: inspectionLabel(header.number, seq, inspection.number), status: inspection.status, lotSize: inspection.lotSize, releasedFrom: fromIt, looked: looks?.looked, outdated: await outdatedCheckOf(db, inspection), unsound: unsoundSignature(inspection, input.inspector, makers) } : null,
+    inspection: inspection ? { label: inspectionLabel(header.number, seq, inspection.number), status: inspection.status, lotSize: inspection.lotSize, releasedFrom: fromIt, looked: looks?.looked, outdated: await outdatedCheckOf(db, inspection), unsound: unsoundSignature(inspection, input.inspector, makers, inspection.saidAlone && (await orderProtects(db, header.id))) } : null,
     cell: { label: cellText(cell), pieces: cell.quantity, netReleased, looked: looks?.once },
     quantity: input.quantity,
     tracking,
@@ -257,10 +268,11 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
     certificate: { allowed: certificate.allowed, words: gateWords(certificate, cell), waits: await waitsOf(db, header, certificate) },
     documents: input.documents.map(paperOf),
     lotsOnHold: lots.map((lot) => ({ code: lot.code, qualityStatus: lot.qualityStatus, crViStatus: lot.crViStatus })),
-    maker: input.releaser ? makerCheck(input.releaser, makers, header.number) : null,
-    secondPerson: { reasons, releaserIsInspector: input.releaser && input.inspector ? samePerson(input.releaser, input.inspector) : null },
+    maker,
+    secondPerson: { reasons, releaserIsInspector },
+    alone,
   }
-  return { cell, facts, checks: withItalian(releaseChecks(facts), facts), certificate, reasons, rule, makers, readySerials: ready.map((serial) => ({ id: serial.id, serial: serial.serial, looked: lookedAt.get(serial.id) === 'YES' })) }
+  return { cell, facts, checks: withItalian(releaseChecks(facts), facts), certificate, reasons, rule, makers, alone, readySerials: ready.map((serial) => ({ id: serial.id, serial: serial.serial, looked: lookedAt.get(serial.id) === 'YES' })) }
 }
 
 /**
@@ -268,7 +280,9 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
  * here first. A signed check was asked the sentence at its signature, of the records as they stood, and is not asked again: another basket
  * that is mended and moved on by hand after it says nothing of the garments that were judged.
  */
-export function unsoundSignature(inspection: Pick<InspectionRow, 'status' | 'notMakerStatement'>, inspector: Identity | null, makers: Makers): 'MADE' | 'SENTENCE' | null {
+export function unsoundSignature(inspection: Pick<InspectionRow, 'status' | 'notMakerStatement' | 'saidAlone'>, inspector: Identity | null, makers: Makers, /** Signed alone, and its garment protects by now. */ protects = false): 'MADE' | 'SENTENCE' | 'PROTECTS' | null {
+  // Signed by a person who was alone then, which the row says. It was said to protect since, or its materials say so: then a second person checks it.
+  if (inspection.saidAlone) return protects ? 'PROTECTS' : null
   if (inspector && madeAny(inspector, makers)) return 'MADE'
   return inspection.status === 'OPEN' && makers.unnamed && !inspection.notMakerStatement ? 'SENTENCE' : null
 }

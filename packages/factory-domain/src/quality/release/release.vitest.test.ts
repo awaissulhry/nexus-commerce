@@ -156,11 +156,15 @@ describe('the release gate', () => {
   })
 
   it('a passed check whose inspector the records name as a maker since releases nothing: it says why, and who checks again', () => {
-    const signed = (unsound: 'MADE' | 'SENTENCE', status: string) => facts({ inspection: { label: 'INS-8', status, lotSize: 6, releasedFrom: 0, unsound } })
+    const signed = (unsound: 'MADE' | 'SENTENCE' | 'PROTECTS', status: string) => facts({ inspection: { label: 'INS-8', status, lotSize: 6, releasedFrom: 0, unsound } })
     const check = releaseChecks(signed('MADE', 'PASSED')).find((entry) => entry.code === 'INSPECTION')!
     expect(check).toMatchObject({ state: 'OPEN', message: expect.stringMatching(/now name its inspector among those who made garments of work order WO-0007/), fix: expect.stringMatching(/^An inspector who made none of the garments checks them again/) })
     expect(releaseStops([check], { papers: true, labelsOutside: true, unpassed: true, overCell: true }).stops).toHaveLength(1)
     expect(releasable(signed('MADE', 'PASSED'))).toBe(0)
+    // Signed by one person who was alone, on garments that turn out to protect.
+    const protects = withItalian(releaseChecks(signed('PROTECTS', 'PASSED')), signed('PROTECTS', 'PASSED')).find((entry) => entry.code === 'INSPECTION')!
+    expect(protects).toMatchObject({ state: 'OPEN', message: expect.stringMatching(/one person made and checked these garments, and they protect the rider/), messageIt: expect.stringMatching(/Li ricontrolla una seconda persona/), fix: 'A second person checks them again.' })
+    expect(releasable(signed('PROTECTS', 'PASSED'))).toBe(0)
     // Nobody signed it yet: "sign it first" is the way out, and no reason passes over it.
     for (const why of ['MADE', 'SENTENCE'] as const) {
       const unsigned = releaseChecks(signed(why, 'OPEN')).find((entry) => entry.code === 'INSPECTION')!
@@ -213,6 +217,17 @@ describe('the release gate', () => {
 })
 
 describe('four eyes as a setting (Owner answer Q1 (a))', () => {
+  it('a person who is alone passes their own work and their own signature, never what a customer was promised', () => {
+    const own = { maker: { made: true, words: 'You made some.' }, alone: true }
+    const stateOf = (checks: ReturnType<typeof releaseChecks>, code: string) => checks.find((check) => check.code === code)!.state
+    const alone = releaseChecks(facts({ ...own, secondPerson: { reasons: ['OVERRIDE', 'ALWAYS'], releaserIsInspector: true } }))
+    expect([stateOf(alone, 'MAKER'), stateOf(alone, 'SECOND_PERSON')]).toEqual(['OK', 'OK'])
+    const promised = releaseChecks(facts({ ...own, secondPerson: { reasons: ['CUSTOMER'], releaserIsInspector: true } }))
+    expect([stateOf(promised, 'MAKER'), stateOf(promised, 'SECOND_PERSON')]).toEqual(['OK', 'OPEN'])
+    const not = releaseChecks(facts({ ...own, alone: false, secondPerson: { reasons: ['ALWAYS'], releaserIsInspector: true } }))
+    expect([stateOf(not, 'MAKER'), stateOf(not, 'SECOND_PERSON')]).toEqual(['OPEN', 'OPEN'])
+  })
+
   it('needs a second person for an override, a listed customer or the ALWAYS rule; the inspector then does not release alone', () => {
     expect(secondPersonReasons({ overridden: false, rule: 'WHEN_REQUIRED', customerListed: false })).toEqual([])
     expect(secondPersonReasons({ overridden: true, rule: 'ALWAYS', customerListed: true })).toEqual(['OVERRIDE', 'CUSTOMER', 'ALWAYS'])

@@ -960,6 +960,8 @@
     "step1None": "The result: not signed.",
     "pin": "PIN at the bench",
     "code": "authenticator code",
+    "saidAlone": "The same person made and checked these garments: nobody else in the company could.",
+    "releasedAlone": "The same person made and released these garments: nobody else in the company could.",
     "step2Alone": "The release: an inspector who made none of the garments may release alone.",
     "step2Second": "The release: by a second person, not the inspector who signed.",
     "ruleNow": "Rule in force: {rule}.",

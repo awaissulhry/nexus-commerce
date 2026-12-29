@@ -21,6 +21,8 @@ import { MatchPanel } from './MatchPanel'
 export interface SupplierInvoiceDepth {
   readonly area?: ReactNode
   readonly dual?: ReactNode
+  /** Beside an invoice one prepared oneself that nobody else could say yes to (lib/alone/Alone). */
+  readonly alone?: ReactNode
   readonly payment?: ReactNode
   /** Broken goods: the open claims of its order, or the claim a credit note is for. Above every tab: read before a yes. */
   readonly claims?: ReactNode
@@ -407,6 +409,7 @@ export function ApprovalTab({ invoice, model, actions, depth }: TabProps) {
                 label: t('approval.approver'),
                 value: approval.approvedBy ? `${approval.approvedBy.name ?? t('match.someone')} · ${formatDateTime(approval.approvedAt!, { locale })}` : t('approval.notYet'),
               },
+              ...(approval.saidAlone ? [{ label: t('approval.alone'), value: t('approval.aloneSaid') }] : []),
               ...(approval.note ? [{ label: t('approval.note'), value: approval.note }] : []),
               { label: t('approval.registered'), value: invoice.registeredBy ? t(invoice.files.xml ? 'approval.registeredFile' : 'approval.registeredBy', { name: invoice.registeredBy.name ?? t('match.someone') }) : t('approval.registeredSdi') },
             ]}
@@ -422,6 +425,7 @@ export function ApprovalTab({ invoice, model, actions, depth }: TabProps) {
               ))}
             </ul>
           )}
+          {depth?.alone}
           {invoice.dispute && (
             <Banner tone="warning" title={t('approval.disputed', { date: formatDate(invoice.dispute.at, { locale }) })}>
               {invoice.dispute.reason}

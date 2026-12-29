@@ -42,6 +42,7 @@ import { checkViewOf } from './views'
 import { identityOf, madeAny, type Identity } from '../final/facts'
 import { makersOf } from '../final/store'
 import { assertNamedFor } from '../final/named-only'
+import { madeAlone } from '../final/alone'
 
 /**
  * In-process checks (B-W2b-99; QHS-039 first piece, QHS-040 cutting, QHS-041 roving, QHS-042 end of line, MES-127; design
@@ -455,10 +456,12 @@ async function signerIdentity(caller: CommandCaller, context: Checker): Promise<
   return (context.audience === 'office' ? caller : systemOf(caller)).withClient((client) => identityOf(client, signerOf(context)))
 }
 
-async function assertNotMaker(db: Reader, identity: Identity, row: Pick<CheckRow, 'workOrderId'>): Promise<void> {
-  if (!row.workOrderId || !madeAny(identity, await makersOf(db, row.workOrderId))) return
+/** Refused when they worked on the order. True: they did, and are alone in the company, and it does not protect (quality/final/alone). */
+async function assertNotMaker(db: Reader, identity: Identity, row: Pick<CheckRow, 'workOrderId'>): Promise<boolean> {
+  if (!row.workOrderId || !madeAny(identity, await makersOf(db, row.workOrderId))) return false
+  if (await madeAlone(db, { identity, workOrderIds: [row.workOrderId], permission: QUALITY_INPROCESS_RECORD })) return true
   const order = await readWorkOrder(db, row.workOrderId)
-  refuse(firstPieceMakerRefusal(order?.number ?? 'this work order'))
+  return refuse(firstPieceMakerRefusal(order?.number ?? 'this work order'))
 }
 
 export async function decideCheck(caller: CommandCaller, checkId: string, body: DecideBody, options: { readonly sign: () => void | Promise<void>; readonly idempotencyKey?: string | undefined }) {
@@ -489,7 +492,7 @@ export async function decideCheck(caller: CommandCaller, checkId: string, body: 
     }
     const current = await lockCheck(tx, row.id, body.version)
     // B-W2b-GF5 (G361): said again inside the command (a scan may have named the signer since).
-    if (identity) await assertNotMaker(tx, identity, current)
+    const alone = identity ? await assertNotMaker(tx, identity, current) : false
     // owr-ov-c5b (C54): the plan read again inside the command; a failed critical point passed with the reason (audit `overridden`).
     if (isPassing(finding.outcome)) await passChecks(tools, planStops(await planBlockers(tx, current), mayConcede), body.override)
     const results = await readResults(tx, current.id)
@@ -524,6 +527,7 @@ export async function decideCheck(caller: CommandCaller, checkId: string, body: 
         signatureSha256: signature,
         inspectorWorkerId: signer.workerId,
         inspectorUserId: signer.userId,
+        saidAlone: alone,
         ...(body.note !== undefined ? { note: body.note?.trim() || null } : {}),
         version: { increment: 1 },
         updatedAt: now,
@@ -531,7 +535,7 @@ export async function decideCheck(caller: CommandCaller, checkId: string, body: 
       select: CHECK_SELECT,
     })
     const after = (await readCheck(tx, current.id))!
-    tools.audit({ recordType: 'InProcessCheck', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: 'OPEN' }, after: { status: 'DECIDED', outcome: finding.outcome, pieces: finding.pieces, defectivePieces: finding.defectivePieces, defects: finding.defects, defectCodeId: finding.defectCodeId ?? null, signatureSha256: signature, signedBy: signer, postedBy: postedBy(context) } })
+    tools.audit({ recordType: 'InProcessCheck', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: 'OPEN' }, after: { status: 'DECIDED', ...(alone ? { alone: true } : {}), outcome: finding.outcome, pieces: finding.pieces, defectivePieces: finding.defectivePieces, defects: finding.defects, defectCodeId: finding.defectCodeId ?? null, signatureSha256: signature, signedBy: signer, postedBy: postedBy(context) } })
     changedEvent(tools, after, 'DECIDED')
     await firstPieceEvent(tools, after)
     return { id: current.id }

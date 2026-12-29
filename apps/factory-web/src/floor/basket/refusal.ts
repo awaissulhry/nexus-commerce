@@ -75,6 +75,9 @@ export const FLOOR_REFUSALS = [
   'CHECKLIST_POINTS',
   'CHECKLIST_NOT_TICKED',
   'CHECK_NOT_HERE',
+  // who made the garments never checks them
+  'MADE_IT',
+  'MADE_IT_ALONE',
   'CHECK_ON_ITS_PAGE',
   'CHECK_POINTS',
   'BASKET_RELEASED',

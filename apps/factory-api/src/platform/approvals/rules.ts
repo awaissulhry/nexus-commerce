@@ -51,6 +51,11 @@ const NO_SELF_APPROVAL: Words = {
   en: 'Nobody approves their own request, the Owner included: whoever asked or wrote a request never decides it (the database holds it on every path).',
   it: 'Nessuno approva la propria richiesta, il titolare compreso: chi l’ha chiesta o scritta non la decide mai (il database lo garantisce su ogni percorso).',
 }
+/** Said beside it while a company has switched it on (./alone.ts). */
+const WHO_IS_ALONE: Words = {
+  en: ' Only a person who is alone in a company that switched it on says yes to their own, until a second person can; for protective clothing never.',
+  it: ' Solo una persona sola, in una società che l’ha attivato, dice sì alla propria, finché non può farlo una seconda persona; per l’abbigliamento protettivo mai.',
+}
 
 const RULE_COLUMNS = {
   id: true,
@@ -190,10 +195,12 @@ export async function listRules(caller: CommandCaller, query: { kind?: ApprovalT
       take: 500,
       select: RULE_COLUMNS,
     })
+    const switchedOn = (await db.company.count({ where: { aloneYesAt: { not: null } } })) > 0
+    const sentence = switchedOn ? { en: NO_SELF_APPROVAL.en + WHO_IS_ALONE.en, it: NO_SELF_APPROVAL.it + WHO_IS_ALONE.it } : NO_SELF_APPROVAL
     return {
       asOf: toUtcIso(now),
       rules: await ruleViews(db, actor, context.actorId, rules, now),
-      fixed: [{ code: 'NO_SELF_APPROVAL' as const, sentence: NO_SELF_APPROVAL }],
+      fixed: [{ code: 'NO_SELF_APPROVAL' as const, sentence }],
       canAdd: holds(actor, APPROVALS_RULES_MANAGE),
     }
   })

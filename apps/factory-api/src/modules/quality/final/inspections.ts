@@ -72,7 +72,8 @@ import { aqlPlanFor, customersOf } from '../aql/chain'
 import { holdOnInspection } from '../holds/checks'
 import { finalWorkOrder, inspectorOf, mayOn, postedBy, signerOf, type FinalHeader, type Inspector } from './access'
 import { assertAssignable, assignedView, assigneeNames, assigneeOf, isAssigned, isAssignee, type Assignee } from './assign'
-import { identityOf, madeInItalian, MakerRefusedError, makerCheck, type Identity } from './facts'
+import { identityOf, madeInItalian, MakerRefusedError, makerCheck, type Identity, madeAny } from './facts'
+import { madeAlone, madeAloneSays } from './alone'
 import { bindingOf, factsReader, finalPlans, identityFacts, measurementRow, measurementsOf, namedPlan, photosOf, readBinding, resultRow, resultsOf, stopRule, workOrderFacts, type Binding } from './plan'
 import { makersOf, readDefects, readInspection, readWorkOrderInspections, type DefectRow, type InspectionRow, type Makers, type Reader, lockFinalInspections } from './store'
 
@@ -154,6 +155,9 @@ export function assertOwnInspection(context: Inspector, inspection: InspectionRo
   throw new ForbiddenError(isAssigned(assigneeOf(inspection)) ? 'This inspection is assigned to another inspector: they record and sign it.' : 'This inspection is recorded and signed by the inspector who opened it.', isAssigned(assigneeOf(inspection)) ? 'Questo collaudo è assegnato a un’altra persona: lo registra e lo firma lei.' : 'Questo collaudo lo registra e lo firma chi lo ha aperto.')
 }
 
+/** May this person judge garments they made themselves (./alone.ts)? */
+const aloneAt = (db: Reader, identity: Identity, workOrderId: string): Promise<boolean> => madeAlone(db, { identity, workOrderIds: [workOrderId], permission: QUALITY_INSPECTIONS_RECORD })
+
 /**
  * B-W2b-213: taking an inspection a rule opened. The write that takes it writes the caller as its inspector (`takeOver`),
  * so the caller must have made none of its garments (the same check as the opening's, before anything is written).
@@ -161,7 +165,7 @@ export function assertOwnInspection(context: Inspector, inspection: InspectionRo
 export async function assertMayTake(caller: CommandCaller, inspection: InspectionRow, header: LabelHeader): Promise<void> {
   if (!untaken(inspection)) return
   const identity = await callerIdentity(caller)
-  const maker = await caller.withClient(async (db) => makerCheck(identity, await makersOf(db, header.id), header.number))
+  const maker = await caller.withClient(async (db) => makerCheck(identity, await makersOf(db, header.id), header.number, await aloneAt(db, identity, header.id)))
   if (maker.made) throw new MakerRefusedError(`${maker.words} An inspection a rule opened is taken by an inspector who made none of its garments.`, `${madeInItalian(header.number)} Un collaudo aperto da una regola lo prende un ispettore che non ha fatto nessuno dei suoi capi.`)
 }
 
@@ -302,6 +306,8 @@ export function inspectionView(row: InspectionRow, defects: readonly DefectRow[]
     dueAt: row.dueAt ? toUtcIso(row.dueAt) : null,
     overdue: inspectionOverdue(row, context.now ?? new Date()),
     notMakerStatement: row.notMakerStatement,
+    /** Signed by who worked on these garments: nobody else in the company could (./alone.ts). */
+    saidAlone: row.saidAlone,
     decidedAt: row.decidedAt ? toUtcIso(row.decidedAt) : null,
     signatureSha256: row.signatureSha256,
     note: row.note,
@@ -493,7 +499,7 @@ export async function openInCommand(tools: CommandTools, work: OpenWork, body: O
   const problems = planProblems(sampling.plan, { pieces: await piecesOf(tx, header.id) })
   if (problems.length > 0) throw invalid('The sampling plan is not valid.', 'Il piano di campionamento non è valido.', problems)
   const maker = makerCheck(identity, work.makers ?? (await makersOf(tx, header.id)), header.number)
-  if (maker.made) throw new MakerRefusedError(maker.words, madeInItalian(header.number))
+  if (maker.made && !(await aloneAt(tx, identity, header.id))) throw new MakerRefusedError(maker.words, madeInItalian(header.number))
   // owr-ov-d1 (BLOCKS D1 + D2): above the garments scanned as finished → 409 override/INSPECTION_LOT_OVER_FINISHED until the
   // inspector says why ("Inspect anyway"); a routing with no scanned operation counts the pieces as finished (no stop).
   const lotCheck = lotFinishedCheck(sampling.plan.lotSize, await finishedOf(tx, header))
@@ -857,9 +863,12 @@ export async function decideInCommand(tools: CommandTools, work: DecideWork, bod
   if (softChecks) await passChecks(tools, [softChecks], { reason: body.overrideReason ?? '', codes: [softChecks.code] })
   const makers = work.makers ?? (await makersOf(tx, current.workOrderId))
   const maker = makerCheck(identity, makers, header.number)
-  if (maker.made) throw new MakerRefusedError(maker.words, madeInItalian(header.number))
-  const statement = body.notMakerStatement ?? current.notMakerStatement
-  if (makers.unnamed && !statement) {
+  // The records name them: "I made none of these" is not written, whatever was ticked.
+  const statement = maker.made ? false : (body.notMakerStatement ?? current.notMakerStatement)
+  // Alone in the company, a garment that does not protect: who made it signs it, the row says so, and no sentence "I made none" is asked.
+  const alone = (maker.made || (makers.unnamed && !statement)) && (await aloneAt(tx, identity, header.id))
+  if (maker.made && !alone) throw new MakerRefusedError(maker.words, madeInItalian(header.number))
+  if (makers.unnamed && !statement && !alone) {
     throw new MakerRefusedError("The records do not name everybody who worked on these garments (the site records the station, or a mended basket was moved on by hand): sign the statement 'I did not make these garments' (notMakerStatement).", 'Le registrazioni non dicono tutti quelli che hanno lavorato a questi capi (lo stabilimento scrive la postazione, o un cesto riparato è andato avanti a mano): firma la dichiarazione «Non ho fatto io questi capi».')
   }
   const checklist = plannedNow ? plannedNow.checklist.map((entry) => ({ ...entry })) : checklistOf(asked)
@@ -868,7 +877,7 @@ export async function decideInCommand(tools: CommandTools, work: DecideWork, bod
   const signature = signatureOf({ inspectionId: current.id, workOrderId: current.workOrderId, status, computed: again.result, counts, plan: planOf(current), checklist, overrideReason, notMakerStatement: statement, signer: signerOf(context), at: toUtcIso(now), ...(plannedNow ? { onPlan: plannedNow.digest } : {}) })
   const decided = await tx.inspection.update({
     where: { id: current.id },
-    data: { status, checklist: checklist as unknown as Prisma.InputJsonValue, decidedAt: now, signatureSha256: signature, overrideReason, notMakerStatement: statement, ...(body.note !== undefined ? { note: body.note?.trim() || null } : {}), ...takeOver(context, current), version: { increment: 1 }, updatedAt: now },
+    data: { status, checklist: checklist as unknown as Prisma.InputJsonValue, decidedAt: now, signatureSha256: signature, overrideReason, notMakerStatement: statement, saidAlone: alone, ...(body.note !== undefined ? { note: body.note?.trim() || null } : {}), ...takeOver(context, current), version: { increment: 1 }, updatedAt: now },
     select: { computedResult: true },
   })
   if (decided.computedResult !== again.result) throw new ConflictError('The computed result differs from the rules: reload the inspection.', 'Il risultato calcolato è diverso da quello delle regole: ricarica il collaudo.')
@@ -878,7 +887,7 @@ export async function decideInCommand(tools: CommandTools, work: DecideWork, bod
     companyId: header.companyId,
     siteId: header.siteId,
     before: { status: 'OPEN' },
-    after: { status, computedResult: again.result, counts, checklist, overrideReason, notMakerStatement: statement, signatureSha256: signature, signedBy: postedBy(context), ...(plannedNow ? { planVersionId: plannedNow.digest.planVersionId, inspected: plannedNow.inspected, identity: plannedNow.digest.identity } : {}) },
+    after: { status, computedResult: again.result, counts, checklist, overrideReason, notMakerStatement: statement, ...(alone ? { alone: true } : {}), signatureSha256: signature, signedBy: postedBy(context), ...(plannedNow ? { planVersionId: plannedNow.digest.planVersionId, inspected: plannedNow.inspected, identity: plannedNow.digest.identity } : {}) },
     ...(overrideReason ? { reason: overrideReason } : {}),
   })
   tools.emit({
@@ -916,13 +925,17 @@ export async function getInspection(caller: CommandCaller, inspectionId: string)
   const identity = await callerIdentity(caller)
   return caller.withClient(async (db) => {
     const makers = await makersOf(db, header.id)
+    const made = madeAny(identity, makers)
+    const alone = (made || makers.unnamed) && inspection.status === 'OPEN' ? await aloneAt(db, identity, header.id) : false
     return {
       inspection: await viewOf(db, inspection, header.number),
       workOrder: { id: header.id, number: header.number, status: header.status, batchNumber: header.batchNumber },
       /** The viewer's maker check (design ins-side "You are not among them"). */
-      maker: makerCheck(identity, makers, header.number),
+      maker: makerCheck(identity, makers, header.number, alone),
+      /** Their own work stops them, and they are alone: what they may do about it (platform/approvals/alone). */
+      alone: context.audience === 'office' && made && inspection.status === 'OPEN' ? await madeAloneSays(db, context, { companyId: header.companyId, workOrderId: header.id, permission: QUALITY_INSPECTIONS_RECORD }) : null,
       /** Where the floor's records name only the station, the signer ticks the statement. */
-      statementNeeded: makers.unnamed,
+      statementNeeded: makers.unnamed && !alone,
       /** The viewer is its inspector: they record and sign it. */
       yours: isOwn(context, inspection),
       /** Hang tag, user information and packaging are asked in this check (else they are ticked where it is packed); a signed one says what it holds. */

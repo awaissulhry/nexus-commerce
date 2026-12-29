@@ -61,6 +61,7 @@ import type { Paper, PassAndReleaseAnswer, PassAndReleaseBody, PassManyBody } fr
 import { clearsIt, lacksOf, paperLanguagesOf, papersOf } from './check-state'
 import { readBasket } from './read'
 import { NOT_A_BASKET_WORDS, readEdits, readMoves } from './store'
+import { madeAlone, switchWouldHelp } from '../../quality/final/alone'
 
 /**
  * The final check of one basket in ONE press (contract: ./check-once-contract.ts). It looks first, then does — and it does with the same
@@ -182,7 +183,9 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   const pre = await preRead(caller, header, inspection)
   const identity = pre.releaser
   const maker = makerCheck(identity, facts.makers, header.number)
-  if (maker.made) throw new MakerRefusedError(maker.words, madeInItalian(header.number))
+  // Alone in the company, a garment that does not protect (quality/final/alone): who made it looks at it too, and the records say so.
+  const alone = (maker.made || facts.makers.unnamed) && (await caller.withClient((db: Reader) => madeAlone(db, { identity, workOrderIds: [header.id], permission: QUALITY_INSPECTIONS_RECORD })))
+  if (maker.made && !alone) throw new MakerRefusedError(maker.words, madeInItalian(header.number), await caller.withClient((db: Reader) => switchWouldHelp(db, { identity, workOrderId: header.id, permission: QUALITY_INSPECTIONS_RECORD })))
 
   /** The stage, once it is known whether the garments have their label. */
   let stageOf: (labelToCome: boolean) => Looked['stage']
@@ -201,7 +204,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
     // What this garment has not was never asked: the record says so, whatever a screen from before sends.
     const ticked = withNotOnIt(context.audience === 'floor' ? pointsTicked(at.steps, ticks, context.actorId) : marksOf(body.points ?? []), at.notOnIt)
     const noLabel = header.labelTemplateId === null ? noLabelNote(await systemView(caller).withClient((db: Reader) => whyNoLabel(db, header.id))) : null
-    if (facts.makers.unnamed && body.notMakerStatement !== true) return refuse(statementRefusal(bundle.code))
+    if (facts.makers.unnamed && body.notMakerStatement !== true && !alone) return refuse(statementRefusal(bundle.code))
     if (facts.good < 1) return refuse(nothingToCheckRefusal(bundle.code))
     // Its release was taken back while a part of it is on a shipment: what is still in the house is looked at, and released again.
     garments = facts.good - facts.out
@@ -211,7 +214,9 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
       // the law asks for is still no pass, unless the order went out without a label at all.
       const notThere: NotThere | null = labelToCome ? { codes: LABEL_POINTS, note: noLabel ?? labelToComeNote } : null
       const answered = notThere ? labelStillToCome(ticked) : ticked
-      const answers = checkAnswers(answered, (body.faults ?? []).filter((fault) => noLabel === null || !notThere?.codes.includes(fault.code)), [...notAsked(at.notOnIt), ...(notThere ? [notThere] : [])])
+      // A fault somebody wrote on a point is kept, also on one that this garment was not asked (two products checked together).
+      const named = new Set((body.faults ?? []).map((fault) => fault.code))
+      const answers = checkAnswers(answered, (body.faults ?? []).filter((fault) => noLabel === null || !notThere?.codes.includes(fault.code)), [...notAsked(at.notOnIt.filter((code) => !named.has(code))), ...(notThere ? [notThere] : [])])
       if (!answers.ok) return refuse(pointsOpenRefusal(bundle.code, answers.message, answers.fix))
       if (answers.faults.length > 0 && !mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header)) {
         return refuse(pointsOpenRefusal(bundle.code, said('your role does not pass a garment over a point that is not good.', 'il tuo ruolo non può passare un capo con un punto che non va.'), said('Press Not good, or ask who may.', 'Premi Non va bene, o chiedi a chi può.')))

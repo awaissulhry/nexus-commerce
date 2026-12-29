@@ -18,7 +18,7 @@ import { WorkerLanguageLine } from '../../view/WorkerLanguageLine'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
-import { ownWorker, workerDraft, workerProfileProblems, type WorkerDialog, type WorkerProfileDraft, type WorkerRecordModel, type WorkerTab } from '../model'
+import { isMe, ownWorker, workerDraft, workerProfileProblems, type WorkerDialog, type WorkerProfileDraft, type WorkerRecordModel, type WorkerTab } from '../model'
 
 export type { WorkerRecordModel } from '../model'
 
@@ -31,6 +31,8 @@ export interface WorkerRecordActions {
   onResetPin?: () => Promise<boolean>
   onSaveRoles?: (roleIds: string[]) => Promise<boolean>
   onStatus?: (action: 'deactivate' | 'reactivate', reason: string) => Promise<boolean>
+  /** The worker and the office login they were joined to are two again. */
+  onApart?: () => Promise<boolean> | void
   onRevealClose?: () => void
   onStepUp?: (code: string) => void
   onStepUpClose?: () => void
@@ -93,7 +95,7 @@ function WorkerRecord({ model, actions, thread }: { model: WorkerRecordModel; ac
       </RecordFrame>
     )
   }
-  const own = ownWorker(worker, model.me)
+  const own = ownWorker(worker, model.me, model.alone)
   const credentialsHeld = !model.can.credentials ? t('held.needs', { right: t('right.workers_credentials') }) : own ? t('worker.held.own') : worker.status !== 'ACTIVE' ? t('worker.held.inactive') : null
   const base = href(`/users/floor/${worker.id}`)
   const tabs: TabItem[] = (
@@ -140,7 +142,7 @@ function WorkerRecord({ model, actions, thread }: { model: WorkerRecordModel; ac
           <RecordNotices>
             <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />
             {model.language && <WorkerLanguageLine language={model.language.saved} letterHref={model.language.letterHref} />}
-            {own && <Banner tone="info" title={t('worker.ownBanner')} />}
+            {isMe(worker, model.me) && <Banner tone="info" title={t(own ? 'worker.ownBanner' : 'worker.aloneBanner')} />}
           </RecordNotices>
           {model.tab === 'profile' && <ProfileTab model={model} actions={actions} open={open} />}
           {model.tab === 'badge' && <BadgeTab model={model} open={open} credentialsHeld={credentialsHeld} />}
@@ -214,14 +216,27 @@ function ProfileTab({ model, actions, open }: { model: WorkerRecordModel; action
       </Card>
       {model.can.manage && (
         <Card header={t('record.dangerZone')} headingLevel={2} padded>
-          <div className="fw-adm-danger-row">
-            <div>
-              <strong>{t(worker.status === 'ACTIVE' ? 'worker.deactivate.title' : 'worker.reactivate.title')}</strong>
-              <span className="fw-adm-hint">{t(worker.status === 'ACTIVE' ? 'worker.deactivate.body' : 'worker.reactivate.body')}</span>
+          <div className="fw-adm-danger">
+            <div className="fw-adm-danger-row">
+              <div>
+                <strong>{t(worker.status === 'ACTIVE' ? 'worker.deactivate.title' : 'worker.reactivate.title')}</strong>
+                <span className="fw-adm-hint">{t(worker.status === 'ACTIVE' ? 'worker.deactivate.body' : 'worker.reactivate.body')}</span>
+              </div>
+              <Button size="sm" variant={worker.status === 'ACTIVE' ? 'danger-outline' : 'secondary'} onClick={() => open(worker.status === 'ACTIVE' ? 'deactivate' : 'reactivate')}>
+                {t(worker.status === 'ACTIVE' ? 'worker.deactivate.action' : 'worker.reactivate.action')}
+              </Button>
             </div>
-            <Button size="sm" variant={worker.status === 'ACTIVE' ? 'danger-outline' : 'secondary'} onClick={() => open(worker.status === 'ACTIVE' ? 'deactivate' : 'reactivate')}>
-              {t(worker.status === 'ACTIVE' ? 'worker.deactivate.action' : 'worker.reactivate.action')}
-            </Button>
+            {worker.userId !== null && (
+              <div className="fw-adm-danger-row">
+                <div>
+                  <strong>{t('worker.apart.title')}</strong>
+                  <span className="fw-adm-hint">{t('worker.apart.body')}</span>
+                </div>
+                <Button size="sm" variant="danger-outline" heldReason={isMe(worker, model.me) ? t('worker.apart.own') : null} onClick={() => open('apart')}>
+                  {t('worker.apart.action')}
+                </Button>
+              </div>
+            )}
           </div>
         </Card>
       )}
@@ -245,7 +260,7 @@ function BadgeTab({ model, open, credentialsHeld }: { model: WorkerRecordModel; 
   const t = useT('admin')
   const locale = useLocale()
   const worker = model.worker!
-  const own = ownWorker(worker, model.me)
+  const own = ownWorker(worker, model.me, model.alone)
   const words = useRoleWords()
   const rolesHeld = !model.can.roles ? t('held.needs', { right: t('right.workers_roles') }) : own ? t('worker.held.own') : worker.status !== 'ACTIVE' ? t('worker.held.inactive') : null
   return (
@@ -377,8 +392,8 @@ function Confirm({ model, dialog, onClose, actions }: { model: WorkerRecordModel
   if (!dialog || dialog === 'roles') return null
   const name = model.worker?.displayName ?? ''
   const run = () =>
-    dialog === 'badge' ? actions?.onIssueBadge?.() : dialog === 'pin' ? actions?.onResetPin?.() : dialog === 'lost' ? undefined : actions?.onStatus?.(dialog, reason.trim())
-  const danger = dialog === 'deactivate'
+    dialog === 'badge' ? actions?.onIssueBadge?.() : dialog === 'pin' ? actions?.onResetPin?.() : dialog === 'lost' ? undefined : dialog === 'apart' ? actions?.onApart?.() : actions?.onStatus?.(dialog, reason.trim())
+  const danger = dialog === 'deactivate' || dialog === 'apart'
   const lost = dialog === 'lost'
   const saving = model.busy ? t('common.saving') : null
   return (

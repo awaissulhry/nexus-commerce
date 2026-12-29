@@ -84,6 +84,9 @@ export const proposalSchema = z.object({
   lines: z.array(lineSchema),
   totals: z.object({ amount: cost(z.number()), discount: cost(z.number()), lines: z.number(), held: z.number(), suppliers: z.number() }),
   approval: z.object({
+    /** Their own list, and they are alone: MAY, or SWITCH (the company's switch would let them). */
+    alone: z.enum(['MAY', 'SWITCH']).nullable().optional(),
+    saidAlone: z.boolean().optional(),
     dual: z.object({ needed: z.boolean(), threshold: cost(z.number()), decided: z.boolean(), first: z.object({ by: person.nullable(), at: z.string(), standing: z.boolean() }).nullable() }),
   }),
   remittance: z.object({ on: z.boolean(), source: z.enum(['COMPANY', 'TENANT', 'NONE']) }),

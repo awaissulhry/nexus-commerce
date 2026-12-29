@@ -1,7 +1,7 @@
 'use client'
 
 import { basketNameOf } from '../../../../../lib/production/basket-name'
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ExternalLink, FileText, PenLine, Undo2 } from 'lucide-react'
 import { GateExplainer } from '@nexus/ui/components/GateExplainer/index'
@@ -126,15 +126,15 @@ const DEPTH_TABS: ReadonlySet<RecordTab> = new Set(['aql', 'measurements'])
  * releases). Fetches nothing: InspectionRecord.tsx reads and writes. Activity is absent: an inspection has no record
  * thread yet (the API's thread resolvers do not name it).
  */
-export function InspectionRecordView({ model, actions, stepUp }: { model: InspectionRecordModel; actions?: InspectionRecordActions; stepUp?: StepUpState }) {
+export function InspectionRecordView({ model, actions, stepUp, alone }: { model: InspectionRecordModel; actions?: InspectionRecordActions; stepUp?: StepUpState; /** Beside one's own garments that nobody else could check (lib/alone/Alone). */ alone?: ReactNode }) {
   return (
     <DepthMessages>
-      <Record model={model} actions={actions} stepUp={stepUp} />
+      <Record model={model} actions={actions} stepUp={stepUp} alone={alone} />
     </DepthMessages>
   )
 }
 
-function Record({ model, actions, stepUp }: { model: InspectionRecordModel; actions?: InspectionRecordActions; stepUp?: StepUpState }) {
+function Record({ model, actions, stepUp, alone }: { model: InspectionRecordModel; actions?: InspectionRecordActions; stepUp?: StepUpState; alone?: ReactNode }) {
   const t = useT('quality')
   const td = useDepthT()
   const say = useSay()
@@ -293,7 +293,7 @@ function Record({ model, actions, stepUp }: { model: InspectionRecordModel; acti
       )}
       {inspection.status === 'CANCELLED' && <Banner tone="neutral" title={t('record.cancelledBanner')} />}
       {model.tab === 'checks' ? (
-        <ChecksTab model={model} actions={actions} recordHeld={abilities.recordHeld} signHeld={signHeldWords} planHolds={planHolds.map(say)} />
+        <ChecksTab model={model} actions={actions} recordHeld={abilities.recordHeld} signHeld={signHeldWords} planHolds={planHolds.map(say)} alone={alone} />
       ) : model.tab === 'aql' ? (
         <AqlTab
           model={{
@@ -334,7 +334,7 @@ function Record({ model, actions, stepUp }: { model: InspectionRecordModel; acti
           }}
         />
       ) : (
-        <DecisionTab model={model} actions={actions} signHeld={signHeldWords} />
+        <DecisionTab model={model} actions={actions} signHeld={signHeldWords} alone={alone} />
       )}
       {model.tab === 'defects' && <PhotoSet sheet={onPlan ? sheet : null} photoSrc={depth?.final.photoSrc ?? {}} />}
 
@@ -394,7 +394,7 @@ function Record({ model, actions, stepUp }: { model: InspectionRecordModel; acti
 
 // ---- Checks & results -----------------------------------------------------------------------------------------------------------
 
-function ChecksTab({ model, actions, recordHeld, signHeld, planHolds }: { model: InspectionRecordModel; actions?: InspectionRecordActions; recordHeld: string | null; signHeld: string | null; planHolds: readonly string[] }) {
+function ChecksTab({ model, actions, recordHeld, signHeld, planHolds, alone }: { alone: ReactNode; model: InspectionRecordModel; actions?: InspectionRecordActions; recordHeld: string | null; signHeld: string | null; planHolds: readonly string[] }) {
   const t = useT('quality')
   const td = useDepthT()
   const locale = useLocale()
@@ -593,7 +593,7 @@ function ChecksTab({ model, actions, recordHeld, signHeld, planHolds }: { model:
           )}
         </Banner>
         )}
-        <p className="fw-q-hint">{t(model.read.maker.made ? 'result.makerYes' : 'result.makerNo')}</p>
+        {alone ?? (inspection.saidAlone ? null : <p className="fw-q-hint">{t(model.read.maker.made ? 'result.makerYes' : 'result.makerNo')}</p>)}
         {model.read.statementNeeded && <p className="fw-q-hint">{t('result.statementNeeded')}</p>}
         {final && <CertificateLine cells={final.cells} />}
         {inspection.status === 'OPEN' && (
@@ -621,7 +621,7 @@ function CertificateLine({ cells }: { cells: readonly FinalCell[] }) {
 
 // ---- Decision & signature ----------------------------------------------------------------------------------------------------------
 
-function DecisionTab({ model, actions, signHeld }: { model: InspectionRecordModel; actions?: InspectionRecordActions; signHeld: string | null }) {
+function DecisionTab({ model, actions, signHeld, alone }: { alone: ReactNode; model: InspectionRecordModel; actions?: InspectionRecordActions; signHeld: string | null }) {
   const t = useT('quality')
   const td = useDepthT()
   const ds = useDsWords()
@@ -672,8 +672,9 @@ function DecisionTab({ model, actions, signHeld }: { model: InspectionRecordMode
             </li>
             <li>{secondNeeded ? t('decision.step2Second') : t('decision.step2Alone')}</li>
           </ol>
-          {inspection.overridden && <p className="fw-q-hint">{t('secondPerson.OVERRIDE')}</p>}
-          <p className="fw-q-hint">{t(model.read.maker.made ? 'result.makerYes' : 'result.makerNo')}</p>
+          {inspection.saidAlone && <p className="fw-q-hint">{t('decision.saidAlone')}</p>}
+          {inspection.overridden && !inspection.saidAlone && <p className="fw-q-hint">{t('secondPerson.OVERRIDE')}</p>}
+          {alone ?? (inspection.saidAlone ? null : <p className="fw-q-hint">{t(model.read.maker.made ? 'result.makerYes' : 'result.makerNo')}</p>)}
           {final && <p className="fw-q-hint">{t('decision.ruleNow', { rule: t(`rules.rule.${final.rule.rule}`) })}</p>}
         </Section>
       </div>
@@ -807,9 +808,10 @@ function DecisionTab({ model, actions, signHeld }: { model: InspectionRecordMode
             stackOnPhone
           />
         )}
-        {ownReleases.some((release) => release.secondPerson.reasons.length > 0) && (
+        {ownReleases.some((release) => release.secondPerson.alone) && <p className="fw-q-hint">{t('decision.releasedAlone')}</p>}
+        {ownReleases.some((release) => release.secondPerson.reasons.length > 0 && !release.secondPerson.alone) && (
           <ul className="fw-q-lines">
-            {[...new Set(ownReleases.flatMap((release) => secondPersonKeys(release.secondPerson.reasons)))].map((key) => (
+            {[...new Set(ownReleases.filter((release) => !release.secondPerson.alone).flatMap((release) => secondPersonKeys(release.secondPerson.reasons)))].map((key) => (
               <li key={key} className="fw-q-hint">
                 {t(key)}
               </li>

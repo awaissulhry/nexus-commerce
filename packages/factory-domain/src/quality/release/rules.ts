@@ -129,6 +129,9 @@ export function fourEyesInForce(company: FourEyesRow | null, tenant: FourEyesRow
   }
 }
 
+/** The words of a check passed by a person who made these garments and is alone in the company (approvals/alone ALONE_WORDS.made says it in the record). */
+export const MADE_ALONE_WORDS = 'You worked on these garments yourself. Nobody else in the company could look at them: the record says so.'
+
 /** B-W2b-118: the rule in force in words, with its conditions (FOUR_EYES_WORDS is the default's: both conditions). */
 export function fourEyesWords(rule: FourEyesRule, conditions: readonly FourEyesCondition[] = FOUR_EYES_CONDITIONS): string {
   if (rule === 'ALWAYS') return FOUR_EYES_WORDS.ALWAYS
@@ -189,7 +192,7 @@ export interface ReleaseFacts {
      * after the signature), or nobody signed it yet and they do not name every maker (SENTENCE: a signed check was asked the sentence at
      * its signature, and is not asked again).
      */
-    readonly unsound?: 'MADE' | 'SENTENCE' | null | undefined
+    readonly unsound?: 'MADE' | 'SENTENCE' | 'PROTECTS' | null | undefined
   } | null
   readonly cell: {
     readonly label: string
@@ -220,6 +223,11 @@ export interface ReleaseFacts {
   /** The releaser's maker check: null when there is no releaser yet (a read for the record). */
   readonly maker: { readonly made: boolean; readonly words: string } | null
   readonly secondPerson: { readonly reasons: readonly SecondPersonReason[]; readonly releaserIsInspector: boolean | null }
+  /**
+   * The releaser made garments of the order, or signed the result, and is alone: the garment does not protect, the company switched it on and
+   * nobody else could (approvals/alone). A second person promised to a customer is asked for all the same. Left out: not.
+   */
+  readonly alone?: boolean
 }
 
 const ok = (code: ReleaseCheckCode, message: string): ReleaseCheck => ({ code, state: 'OK', message, fix: null })
@@ -265,7 +273,9 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
       : inspection.outdated
         ? open('INSPECTION', `${inspection.label} no longer counts for basket ${inspection.outdated}: since it was signed the basket went back, was checked again, or its release was taken back.`, saidAlways('Check the basket again at its quality step: it is released from that new check.', 'Controlla di nuovo il cesto al suo passo di qualità: si rilascia da quel nuovo controllo.'))
         : inspection.status === 'PASSED'
-          ? inspection.unsound
+          ? inspection.unsound === 'PROTECTS'
+            ? open('INSPECTION', `${inspection.label}: one person made and checked these garments, and they protect the rider.`, saidAlways('A second person checks them again.', 'Li ricontrolla una seconda persona.'))
+            : inspection.unsound
             ? open('INSPECTION', `${inspection.label}: the records now name its inspector among those who made garments of work order ${wo.number}.`, INSPECTOR_MADE_FIX)
             : ok('INSPECTION', `${inspection.label} PASSED.`)
           : open(
@@ -349,6 +359,8 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   checks.push(
     facts.maker === null
       ? notNeeded('MAKER', 'The releaser is checked when they sign: never someone who made the garments.')
+      : facts.maker.made && facts.alone
+        ? ok('MAKER', MADE_ALONE_WORDS)
       : facts.maker.made
         ? open('MAKER', facts.maker.words, saidAlways('Another inspector, who made none of these garments, releases them.', 'Li rilascia un altro ispettore, che non ne ha fatto nessuno.'))
         : ok('MAKER', facts.maker.words),
@@ -357,6 +369,8 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   checks.push(
     reasons.length === 0
       ? notNeeded('SECOND_PERSON', 'An inspector who made none of the garments releases alone.')
+      : facts.secondPerson.releaserIsInspector === true && facts.alone && !reasons.includes('CUSTOMER')
+        ? ok('SECOND_PERSON', MADE_ALONE_WORDS)
       : facts.secondPerson.releaserIsInspector === true
         ? open('SECOND_PERSON', `You signed the result; a second person must release it: ${secondPersonText(reasons)}.`, saidAlways('Another inspector, who made none of the garments, releases it.', 'Lo rilascia un altro ispettore, che non ha fatto nessuno di questi capi.'))
         : ok('SECOND_PERSON', `A second person releases it (${secondPersonText(reasons)}): ${facts.secondPerson.releaserIsInspector === false ? 'not the inspector who signed the result.' : 'someone other than the inspector who signed the result.'}`),

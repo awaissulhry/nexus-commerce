@@ -520,6 +520,8 @@
     "ASKED_ALREADY": "The team leader has the new count of this basket already. It goes on after their yes.",
     "WAITS_INSPECTION": "This basket waits for its final inspection. When it passes, the basket goes on by itself.",
     "SIGN_AGAIN": "This basket came back to Quality. Who checks it signs it again.",
+    "MADE_IT": "You worked on these garments. Somebody who did not work on them checks them.",
+    "MADE_IT_ALONE": "You worked on these garments, and nobody else here may check them. In the office: Companies, your company, Defaults, “When you are alone”.",
     "NOT_CHECKED": "Not checked yet. Bring the basket back to Quality.",
     "COUNT_WAITS": "A new count waits for your yes or no: it stands on this page.",
     "OPEN_BY_OTHER": "Someone else is working on this basket. Ask your team leader.",

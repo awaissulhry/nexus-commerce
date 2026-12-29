@@ -1,5 +1,5 @@
 import { PAYABLES_APPROVE } from '@nexus/factory-domain/payables/permissions'
-import { approvalProblems, saysItself, type InvoiceKind, type InvoiceSource, type InvoiceStatus, type Refusal } from '@nexus/factory-domain/payables/rules'
+import { approvalProblems, saysItself, type InvoiceKind, type InvoiceSource, type InvoiceStatus, type Refusal, isOwnWork, isTyped } from '@nexus/factory-domain/payables/rules'
 import type { MatchStatus } from '@nexus/factory-domain/payables/match'
 import { whoMay, type NamedPerson } from '../../../platform/auth/roles/who'
 import { firstYesOf } from '../approve'
@@ -7,6 +7,7 @@ import { receiverRefusals } from '../matching'
 import { sdiRuleRefusals } from '../settings'
 import { preparationOf, readLines, readMatches, type InvoiceRow, type Reader } from '../store'
 import { isContradicted } from '../from-file/beside'
+import { isAloneFor } from '../../../platform/approvals/alone'
 
 /**
  * Whose yes a supplier's invoice waits for. Everything is right with it, and one more person says so: never who typed it in, said which order
@@ -53,8 +54,12 @@ export async function awaitedYesOf(db: Reader, invoice: InvoiceRow): Promise<Awa
   const firstById = first && standing ? first.byId : null
   return {
     firstById,
-    may: async (personId) =>
-      personId !== firstById && approvalProblems(facts, personId).length === 0 && (await sdiRuleRefusals(db, invoice, personId)).length === 0 && (await receiverRefusals(db, invoice, personId, 'APPROVE')).length === 0,
+    may: async (personId) => {
+      const stops = [...approvalProblems(facts, personId), ...(await sdiRuleRefusals(db, invoice, personId)), ...(await receiverRefusals(db, invoice, personId, 'APPROVE'))]
+      const own = personId === firstById || stops.some(isOwnWork)
+      // Alone in the company (approvals/alone): their own part of it stops them no more.
+      return stops.every(isOwnWork) && (!own || (await isAloneFor(db, { companyId: invoice.companyId, personId, permission: PAYABLES_APPROVE })))
+    },
   }
 }
 
