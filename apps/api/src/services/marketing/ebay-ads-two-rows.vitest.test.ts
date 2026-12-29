@@ -30,11 +30,11 @@ const HEAD: Record<string, string[]> = {
 }
 interface Task { reportType: string; fundingModels: string[]; campaignIds: string[]; dateFrom: string }
 /** What eBay holds, by report and kind of campaign: the same rows for every day, or the rows of a day. */
-const ebay = { rows: {} as Record<string, Row[] | ((day: string) => Row[])>, tasks: [] as Task[] }
+const ebay = { rows: {} as Record<string, Row[] | ((day: string) => Row[])>, tasks: [] as Task[], /** The status eBay answers a question for a report with; null: it takes it. */ refuse: null as null | ((t: Task) => number | null) }
 vi.mock('../gateway/ebay.js', () => ({
   ebaySend: async (_connection: unknown, url: string, init: { method?: string; body?: string }) => {
     const path = url.replace(/^https:\/\/[^/]+/, ''), id = Number(path.match(/\/(\d+)$/)?.[1])
-    if (init.method === 'POST' && path.endsWith('/ad_report_task')) { ebay.tasks.push(JSON.parse(init.body ?? '{}')); return new Response(null, { status: 202, headers: { location: `https://api.ebay.com/sell/marketing/v1/ad_report_task/${ebay.tasks.length}` } }) }
+    if (init.method === 'POST' && path.endsWith('/ad_report_task')) { const t = JSON.parse(init.body ?? '{}') as Task, no = ebay.refuse?.(t); if (no) return new Response(JSON.stringify({ errors: [{ errorId: 1, message: 'no' }] }), { status: no }); ebay.tasks.push(t); return new Response(null, { status: 202, headers: { location: `https://api.ebay.com/sell/marketing/v1/ad_report_task/${ebay.tasks.length}` } }) }
     if (path.includes('/ad_report_metadata/')) return new Response('{}', { status: 200 })
     if (path.includes('/ad_report_task/')) return new Response(JSON.stringify({ reportTaskId: String(id), reportTaskStatus: 'SUCCESS', reportHref: `https://api.ebay.com/sell/marketing/v1/ad_report/${id}` }), { status: 200 })
     if (path.includes('/ad_report/')) {
@@ -60,10 +60,11 @@ const priority = (campaign: string, group: string, listing: string, views: numbe
 
 let connection = '', app: FastifyInstance
 const campaign = (id: string, fundingModel: string) => db().ebayCampaign.create({ data: { channelConnectionId: connection, marketplace: 'EBAY_IT', externalCampaignId: id, name: `Campaign ${id}`, fundingStrategy: 'STANDARD', fundingModel, status: 'RUNNING', startDate: dayBefore(200) } as never })
-async function read() {
+async function read(o: { errors?: boolean } = {}) {
   const { scheduleEbayReportTasks, pollAndIngestEbayReports } = await import('./ebay-ads-reports.service.js')
   const scheduled = await scheduleEbayReportTasks(), polled = await pollAndIngestEbayReports(500)
-  expect([...scheduled.errors, ...polled.errors]).toEqual([])
+  if (!o.errors) expect([...scheduled.errors, ...polled.errors]).toEqual([])
+  return scheduled
 }
 /** The night after: what was read is from an earlier day now, so the last four days are asked again. */
 const nextNight = () => db().ebayAdsReportTask.updateMany({ data: { createdAt: new Date(Date.now() - DAY) } })
@@ -98,9 +99,9 @@ beforeAll(async () => {
   app.addHook('onRequest', (request, _reply, done) => { (request as unknown as { __rbacResolved: object }).__rbacResolved = { isOwner: true, permissions: new Set() }; withWorkspace(business, () => done()) })
   await app.register((await import('../../routes/advertising-manager.routes.js')).default, { prefix: '/api' }); await app.ready()
 }, 180_000)
-afterAll(async () => { delete process.env.NEXUS_EBAY_ADS_QUOTA_MODE; delete process.env.NEXUS_EBAY_ADS_BACKFILL_DAYS; await app?.close(); await database?.close() }, 60_000)
+afterAll(async () => { delete process.env.NEXUS_EBAY_ADS_QUOTA_MODE; delete process.env.NEXUS_EBAY_ADS_BACKFILL_DAYS; delete process.env.NEXUS_EBAY_ADS_BACKFILL_TASKS_PER_RUN; await app?.close(); await database?.close() }, 60_000)
 beforeEach(() => inside(async () => {
-  Object.assign(ebay, { rows: {}, tasks: [] })
+  Object.assign(ebay, { rows: {}, tasks: [], refuse: null }); process.env.NEXUS_EBAY_ADS_BACKFILL_DAYS = '4'; delete process.env.NEXUS_EBAY_ADS_SHORT_DAYS_PER_RUN
   for (const model of ['ebayAdsDailyPerformance', 'ebayAdsReportTask', 'campaignMetric', 'ebayAdsProposal', 'ebayAdsRule', 'campaignAction', 'ebayAd', 'ebayAdGroup', 'ebayCampaign'] as const) await (db()[model] as unknown as { deleteMany: (a: object) => Promise<unknown> }).deleteMany({})
 }), 60_000)
 
@@ -304,5 +305,56 @@ describe('what a rule on Auto does with the right numbers', { timeout: 60_000 },
   it('🔴 “30 clicks and no sale: take the ad out”: before it took out a listing that sells, after it leaves it', () => inside(async () => {
     const r = await shop([general('G1', 'LAMP', 900, 5, 0, 0, 0), priority('P1', 'g1', 'LAMP', 500, 4, 2, 50, 1), priority('P2', 'g2', 'LAMP', 50, 3, 1, 0, 0)], [50, 3, 100, 0, 0], CLICKS_NO_SALE)
     expect(r.before.map((a) => [a.what, a.campaign])).toEqual([['bulk_delete_ads', 'G1']]); expect(r.after).toEqual([])
+  }))
+})
+
+describe('an old day that Nexus kept only a part of is asked once more', { timeout: 60_000 }, () => {
+  const A = priority('P1', 'g1', 'LAMP', 1000, 40, 12, 90, 3), B = priority('P2', 'g2', 'LAMP', 200, 5, 1.5, 30, 1), VASE = priority('P2', 'g2', 'VASE', 50, 1, 0.3, 0, 0), NOTHING = priority('P1', 'g1', 'VASE', 0, 0, 0, 0, 0), CENTS = (r: Row) => [r.cpc_impressions, r.cpc_clicks, ...[r.cpc_ad_fees_listingsite_currency, r.cpc_sale_amount_listingsite_currency].map((x) => Math.round(Number(x!.slice(4).replace(',', '.')) * 100)), r.cpc_attributed_sales].map(Number) as [number, number, number, number, number]
+  /** What the code before left of a day: the last row of each listing, campaigns that are right, and how many rows the report had. */
+  async function left(n: number, rows: Row[], keywords?: number) {
+    const date = dayBefore(n), made = (type: string) => db().ebayAdsReportTask.create({ data: { reportType: type, fundingModel: CLICK, marketplaces: ['EBAY_IT'], campaignIds: [], dateFrom: date, dateTo: date, dimensions: [], metrics: [], externalTaskId: `old-${n}-${type}`, status: 'INGESTED', rowsIngested: rows.length, ingestedAt: dayBefore(n - 2), createdAt: dayBefore(n - 2) } as never })
+    const id = (await made(LISTINGS)).id, campaigns = new Map<string, number[]>()
+    for (const r of rows) campaigns.set(r.campaign_id!, CENTS(r).map((v, i) => v + (campaigns.get(r.campaign_id!)?.[i] ?? 0)))
+    for (const [item, r] of new Map(rows.map((x) => [x.listing_id!, x]))) { const row = await oldRow(item, CLICK, CENTS(r), { campaign_id: r.campaign_id, ad_group_id: r.ad_group_id }, date); await db().ebayAdsDailyPerformance.update({ where: { id: row.id }, data: { reportTaskId: id } }) }
+    const by = keywords === undefined ? id : (await made('KEYWORD_PERFORMANCE_REPORT')).id
+    for (const [c, v] of campaigns) await db().ebayAdsDailyPerformance.create({ data: { marketplace: 'EBAY_IT', fundingModel: CLICK, entityType: 'CAMPAIGN', entityId: c, date, impressions: v[0]!, clicks: v[1]!, adFeesCents: keywords ?? v[2]!, salesCents: v[3]!, soldQty: v[4]!, currency: 'EUR', reportTaskId: by, reportedAt: dayBefore(n - 2) } })
+  }
+  const old = () => ebay.tasks.filter((t) => t.reportType === LISTINGS && t.dateFrom.slice(0, 10) < ymd(dayBefore(4))).map((t) => t.dateFrom.slice(0, 10)), days = (...n: number[]) => n.map((x) => ymd(dayBefore(x)))
+  const on = async (n: number, entityType: string, entityId: string) => { const s = (await db().ebayAdsDailyPerformance.aggregate({ where: { entityType, entityId, date: dayBefore(n) }, _sum: { impressions: true, clicks: true, adFeesCents: true } }))._sum; return [s.impressions, s.clicks, s.adFeesCents] }
+  beforeEach(() => inside(async () => { process.env.NEXUS_EBAY_ADS_BACKFILL_DAYS = '28'; process.env.NEXUS_EBAY_ADS_BACKFILL_TASKS_PER_RUN = '0'; await campaign('P1', CLICK); await campaign('P2', CLICK); await campaign('P3', CLICK) }))
+
+  it('🔴 only a day that lost a row, the newest first, and never a second time', () => inside(async () => {
+    await left(20, [A, B, VASE]); await left(10, [A, B, VASE]); await left(15, [A, VASE]); await left(12, [NOTHING, VASE]); await left(40, [A, B], 700)
+    ebay.rows[`${LISTINGS}|${CLICK}`] = [A, B, VASE]
+    expect((await read()).shortDays).toEqual({ asked: 3, notGiven: 0, left: 0 }); expect(old()).toEqual(days(10, 20, 40))
+    for (const n of [10, 20]) expect([await on(n, 'LISTING', 'LAMP'), await on(n, 'LISTING', 'VASE'), await on(n, 'CAMPAIGN', 'P1'), await on(n, 'CAMPAIGN', 'P2')]).toEqual([[1200, 45, 1350], [50, 1, 30], [1000, 40, 1200], [250, 6, 180]])
+    expect(await on(15, 'LISTING', 'LAMP')).toEqual([1000, 40, 1200])
+    ebay.tasks.length = 0; await nextNight(); expect((await read()).shortDays).toEqual({ asked: 0, notGiven: 0, left: 0 }); expect(old()).toEqual([])
+  }))
+
+  it('🔴 no more than so many a night, and it says how many wait', () => inside(async () => {
+    for (const n of [10, 11, 12]) await left(n, [A, B]); ebay.rows[`${LISTINGS}|${CLICK}`] = [A, B]; process.env.NEXUS_EBAY_ADS_SHORT_DAYS_PER_RUN = '2'
+    expect((await read()).shortDays).toEqual({ asked: 2, notGiven: 0, left: 1 }); expect(old()).toEqual(days(10, 11))
+    await nextNight(); expect((await read()).shortDays).toEqual({ asked: 1, notGiven: 0, left: 0 }); expect(old()).toEqual(days(10, 11, 12))
+  }))
+
+  it('🔴 a day that eBay refuses is written down and not asked again; an error at eBay is no refusal', () => inside(async () => {
+    for (const n of [10, 11]) await left(n, [A, B]); ebay.rows[`${LISTINGS}|${CLICK}`] = [A, B]
+    const refuse = (n: number, status: number) => { ebay.refuse = (t) => (t.reportType === LISTINGS && t.dateFrom.startsWith(ymd(dayBefore(n))) ? status : null) }
+    refuse(10, 503); const first = await read({ errors: true }); expect([first.shortDays, first.errors.length]).toEqual([{ asked: 0, notGiven: 0, left: 2 }, 1])
+    refuse(10, 400); await nextNight(); expect((await read()).shortDays).toEqual({ asked: 0, notGiven: 1, left: 1 })
+    await nextNight(); expect((await read()).shortDays).toEqual({ asked: 1, notGiven: 0, left: 0 }); expect(old()).toEqual(days(11))
+    ebay.refuse = null; await nextNight(); expect((await read()).shortDays).toEqual({ asked: 0, notGiven: 0, left: 0 })
+    expect([await on(10, 'LISTING', 'LAMP'), await on(11, 'LISTING', 'LAMP')]).toEqual([[200, 5, 150], [1200, 45, 1350]])
+  }))
+
+  it('🔴 what eBay no longer keeps in full never makes a day poorer, and is not asked again', () => inside(async () => {
+    const day = (rows: Row[]) => { ebay.rows[`${LISTINGS}|${CLICK}`] = (d) => (d < ymd(dayBefore(4)) ? rows : []) }, less = priority('P2', 'g2', 'LAMP', 90, 2, 0.4, 0, 0)
+    for (const back of [[less], []]) { await db().ebayAdsReportTask.deleteMany({}); await db().ebayAdsDailyPerformance.deleteMany({}); await left(10, [A, B, VASE]); day(back); await read(); expect([await on(10, 'LISTING', 'LAMP'), await on(10, 'LISTING', 'VASE'), await on(10, 'CAMPAIGN', 'P1'), await on(10, 'CAMPAIGN', 'P2')]).toEqual([[200, 5, 150], [50, 1, 30], [1000, 40, 1200], [250, 6, 180]]); await nextNight(); expect((await read()).shortDays).toEqual({ asked: 0, notGiven: 0, left: 0 }) }
+  }))
+
+  it('a campaign that eBay no longer has on an old day keeps what it had', () => inside(async () => {
+    const own = priority('P3', 'g3', 'SHIRT', 60, 3, 0.9, 0, 0); await left(10, [A, B, own]); ebay.rows[`${LISTINGS}|${CLICK}`] = [A, B]; await read()
+    expect([await on(10, 'LISTING', 'LAMP'), await on(10, 'LISTING', 'SHIRT'), await on(10, 'CAMPAIGN', 'P3')]).toEqual([[1200, 45, 1350], [60, 3, 90], [60, 3, 90]])
   }))
 })

@@ -22,7 +22,9 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  *   each task  3 calls as a rule (ask, look if it is ready, fetch), against
  *              the 200 report calls eBay allows an hour (we stop at 180);
  *   once       a market that was never read gets its last 28 days, at most
- *              NEXUS_EBAY_ADS_BACKFILL_TASKS_PER_RUN (40) tasks a night.
+ *              NEXUS_EBAY_ADS_BACKFILL_TASKS_PER_RUN (40) tasks a night;
+ *   once       an old day that Nexus kept only a part of (ebay-ads-short-days.ts),
+ *              at most NEXUS_EBAY_ADS_SHORT_DAYS_PER_RUN (20) a night.
  */
 
 import { gunzipSync } from 'node:zlib'
@@ -37,10 +39,12 @@ import {
   downloadReport,
   getReportMetadata,
   EbayAdsQuotaError,
+  EbayReportRefusedError,
 } from './ebay-ads-api.service.js'
 import { marketCurrency, marketCurrencyRows } from '../pim/market-currency.js'
 import { storedFxRate } from '../fx-rate.service.js'
-import { listingRows, onePerKey } from './ebay-ads-report-parts.js'
+import { listingRows, onePerKey, totalOf } from './ebay-ads-report-parts.js'
+import { NOT_GIVEN, shortDays } from './ebay-ads-short-days.js'
 
 // ── TSV parsing (pure, unit-tested) ─────────────────────────────────────────
 
@@ -189,6 +193,8 @@ export interface ScheduleReport {
   markets: string[]
   /** Past days of a market that wait for the next run (the limit for one run was reached). */
   pastDaysLeft: number
+  /** Old days that Nexus kept only a part of: asked again by this run, the ones eBay no longer gives, and the ones that wait. */
+  shortDays: { asked: number; notGiven: number; left: number }
   errors: string[]
 }
 
@@ -281,7 +287,7 @@ const LIVE_TASK = ['PENDING', 'IN_PROGRESS', 'SUCCESS', 'INGESTED']
  * first and within the limit for one run. Idempotent on one day: a day of the calendar is asked at most once a day.
  */
 export async function scheduleEbayReportTasks(): Promise<ScheduleReport> {
-  const report: ScheduleReport = { created: 0, skippedOpen: 0, markets: [], pastDaysLeft: 0, errors: [] }
+  const report: ScheduleReport = { created: 0, skippedOpen: 0, markets: [], pastDaysLeft: 0, shortDays: { asked: 0, notGiven: 0, left: 0 }, errors: [] }
   const auth = await getActiveEbayAdsAuth()
   if (!auth) { report.errors.push('no active eBay connection'); return report }
 
@@ -343,9 +349,9 @@ export async function scheduleEbayReportTasks(): Promise<ScheduleReport> {
 
   let outOfCalls = false
   /** One task at eBay and its row here. False: eBay refused it (the reason is in `errors`). */
-  const ask = async (reportType: string, g: EbayReportGroup, from: string, to: string, dimensionKeys: string[], campaignIds: string[], campaign = ''): Promise<boolean> => {
+  const ask = async (reportType: string, g: EbayReportGroup, from: string, to: string, dimensionKeys: string[], campaignIds: string[], campaign = '', oldDay = false): Promise<boolean> => {
     const key = taskKey(reportType, g, from, to, campaign)
-    if (live.has(key)) { report.skippedOpen++; return true }
+    if (live.has(key) && !oldDay) { report.skippedOpen++; return true }
     const what = `${reportType}/${g.fundingModel}/${g.marketplace}${campaign ? `/${campaign}` : ''} ${from}..${to}`
     try {
       const metricKeys = await metricKeysFor(reportType, g.fundingModel)
@@ -367,6 +373,12 @@ export async function scheduleEbayReportTasks(): Promise<ScheduleReport> {
       return true
     } catch (e) {
       if (e instanceof EbayAdsQuotaError) outOfCalls = true
+      if (oldDay && e instanceof EbayReportRefusedError) {
+        // Written down, so that no other night asks for it.
+        await prisma.ebayAdsReportTask.create({ data: { reportType, fundingModel: g.fundingModel, marketplaces: [g.marketplace], campaignIds, dateFrom: utcDay(from), dateTo: utcDay(to), dimensions: [], metrics: [], status: 'FAILED', failureReason: `${NOT_GIVEN}: ${e.message}`.slice(0, 500) } })
+        report.shortDays.notGiven++
+        return false
+      }
       report.errors.push(`${what}: ${(e as Error).message}`)
       return false
     }
@@ -411,6 +423,24 @@ export async function scheduleEbayReportTasks(): Promise<ScheduleReport> {
       if (outOfCalls) report.pastDaysLeft++
       else refused.add(g)
     }
+  }
+
+  // Last of all: old days that Nexus kept only a part of. What eBay refuses is not asked again, and the group waits for the next night:
+  // days before a refused one are likely gone too.
+  const mostShort = Math.max(0, Number(process.env.NEXUS_EBAY_ADS_SHORT_DAYS_PER_RUN ?? 20))
+  const short = await shortDays(trailingFrom).catch((e: unknown): Awaited<ReturnType<typeof shortDays>> => { report.errors.push(`old days not looked at: ${(e as Error).message}`); return [] })
+  const then = short.length ? ebayReportGroups(own, utcDay(short.at(-1)!.day)) : [], groupOf = (of: { marketplace: string; fundingModel: string }, list: EbayReportGroup[]) => list.find((g) => g.marketplace === of.marketplace && g.fundingModel === of.fundingModel)
+  const waits = new Set(then.filter((g) => groupOf(g, [...refused])))
+  let tries = 0
+  for (const s of short) {
+    const g = groupOf(s, then)
+    if (!g) continue // no campaign of this account is left there: nobody can ask for it
+    if (outOfCalls || tries >= mostShort || waits.has(g)) { report.shortDays.left++; continue }
+    tries++
+    const gone = report.shortDays.notGiven
+    if (await ask(LISTING_REPORT, g, s.day, s.day, LISTING_DIMENSIONS(g.fundingModel), campaignIdsOf(g), '', true)) { report.shortDays.asked++; continue }
+    waits.add(g)
+    if (report.shortDays.notGiven === gone) report.shortDays.left++
   }
   logger.info('[E2][ebay-ads] report scheduling complete', report as unknown as Record<string, unknown>)
   return report
@@ -569,9 +599,20 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
       const market = (r: ParsedReportRow) => marketOf(campaignOf(r))
       // A report on listings speaks for the campaigns it was asked about; Priority asks for all of its market. An empty one says nothing.
       const own = { marketplace: task.marketplaces[0] ?? 'EBAY_IT', fundingModel: task.fundingModel, date: task.dateFrom }
-      const speaksFor = (cid: string) => !task.campaignIds.length || task.campaignIds.includes(cid)
+      // eBay corrects a day for 72 hours. What a later read no longer has was not taken back: eBay does not keep it any more, and it stays here.
+      const settled = task.createdAt.getTime() - task.dateTo.getTime() > (TRAILING_DAYS + 1) * 86_400_000
+      const speaksFor = (cid: string) => (settled ? byCampaign.has(`${cid}|${ymd(task.dateFrom)}`) : !task.campaignIds.length || task.campaignIds.includes(cid))
       const isListings = task.reportType === LISTING_REPORT && singleDay && rows.length > 0
-      const listings = isListings ? listingRows(rows, await prisma.ebayAdsDailyPerformance.findMany({ where: { ...own, entityType: 'LISTING' } }), market, speaksFor) : onePerKey(rows, market)
+      const stored = isListings ? await prisma.ebayAdsDailyPerformance.findMany({ where: { ...own, entityType: 'LISTING' } }) : []
+      if (settled && stored.length) {
+        const [had, has] = [totalOf(stored), totalOf(rows)]
+        if (has.impressions < had.impressions || has.clicks < had.clicks) {
+          await prisma.ebayAdsReportTask.update({ where: { id: task.id }, data: { status: 'FAILED', downloadedAt: now, failureReason: `${NOT_GIVEN} in full: ${has.clicks} clicks and ${has.impressions} views, Nexus has ${had.clicks} and ${had.impressions}. Nothing was changed.` } })
+          report.failed++
+          continue
+        }
+      }
+      const listings = isListings ? listingRows(rows, stored, market, speaksFor) : onePerKey(rows, market)
       for (const r of listings) {
         const marketplace = r.marketplace
         const key = { marketplace, fundingModel: task.fundingModel, entityType: r.entityType, entityId: r.entityId, date: new Date(`${r.date}T00:00:00Z`) }

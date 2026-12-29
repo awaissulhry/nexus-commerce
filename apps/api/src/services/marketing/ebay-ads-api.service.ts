@@ -319,6 +319,11 @@ export interface CreateReportTaskSpec {
 }
 
 /** POST /ad_report_task → returns the eBay task id (Location header). */
+/** eBay read the question and said no (a day it no longer has, a campaign it does not know). To ask the same again gives the same. */
+export class EbayReportRefusedError extends Error {}
+/** These say something about the call or the account, not about the report. */
+const NOT_THE_REPORT = [401, 403, 408, 429]
+
 export async function createReportTask(token: string, spec: CreateReportTaskSpec): Promise<string> {
   const body = {
     reportType: spec.reportType,
@@ -333,7 +338,8 @@ export async function createReportTask(token: string, spec: CreateReportTaskSpec
   }
   const r = await marketingFetch('/sell/marketing/v1/ad_report_task', token, { method: 'POST', body, kind: 'report' })
   if (r.status !== 201 && r.status !== 202) {
-    throw new Error(`createReportTask → HTTP ${r.status}: ${(await r.text()).slice(0, 500)}`)
+    const said = `createReportTask → HTTP ${r.status}: ${(await r.text()).slice(0, 500)}`
+    throw r.status >= 400 && r.status < 500 && !NOT_THE_REPORT.includes(r.status) ? new EbayReportRefusedError(said) : new Error(said)
   }
   const loc = r.headers.get('location') ?? ''
   const id = loc.split('/').filter(Boolean).pop()
