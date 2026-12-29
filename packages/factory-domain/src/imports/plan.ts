@@ -1,4 +1,4 @@
-import { inWords } from '../core/errors'
+import { alsoInItalian, inWords } from '../core/errors'
 import type { CellContext, CellValue, RawCell } from './cells'
 import { cellWords, isBlank } from './cells'
 import type { MappedColumn } from './headers'
@@ -105,7 +105,7 @@ export function planner(importer: Importer): Planner {
     return row
   }
   const error = (row: ParsedRow, errors: readonly RowIssue[]): PlannedRow =>
-    count({ rowNumber: row.rowNumber, action: 'ERROR', key: row.key, recordId: null, before: null, after: null, errors })
+    count({ rowNumber: row.rowNumber, action: 'ERROR', key: row.key, recordId: null, before: null, after: null, errors: errors.map(alsoInItalian) })
 
   return {
     plan(rows, existing) {

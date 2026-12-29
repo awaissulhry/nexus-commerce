@@ -240,7 +240,9 @@ describe('the BOM import (PRD-090)', () => {
   it('asks whose style it is: for a person kept to some customers another one’s style is not there, in their own sheet as on its page', async () => {
     const sheet = csv([HEADER, 'SEED-JKT-01;10;;;;17;;;;;;;', 'SEED-XXX;10;;;;17;;;;;;;'])
     const told = async (session: string) => (await rowsOf(session, (await upload(session, 'product.bom', sheet)).id)).map((row) => [row.action, row.before, row.errors])
-    const missing = ['ERROR', null, [{ column: 'style', message: 'No style SEED-XXX.' }]]
+    // Another customer's style and one that is not there: one sentence, in both languages.
+    const noStyle = (code: string) => ['ERROR', null, [{ column: 'style', message: `No style ${code}.`, words: { en: `No style ${code}.`, it: `Il modello ${code} non c’è.` } }]]
+    const missing = noStyle('SEED-XXX')
     const belongsTo = (party: string | null) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Style" SET "brandPartyId" = ${party === null ? 'NULL' : `'${party}'`} WHERE id = '${jacket}'; END $$`)
     const known = ['UPDATE', { wastagePct: '15' }, null]
     const [brand] = await admin<{ id: string }>('SELECT "brandPartyId" AS id FROM "Style" WHERE id = $1', [jacket])
@@ -250,7 +252,7 @@ describe('the BOM import (PRD-090)', () => {
       expect(await told('oneCustomer')).toEqual([known, missing])
       await belongsTo(brand!.id)
       expect((await call('oneCustomer', 'GET', bomUrl)).statusCode).toBe(404)
-      expect(await told('oneCustomer')).toEqual([['ERROR', null, [{ column: 'style', message: 'No style SEED-JKT-01.' }]], missing])
+      expect(await told('oneCustomer')).toEqual([noStyle('SEED-JKT-01'), missing])
       expect(await told('developer')).toEqual([known, missing])
     } finally {
       await belongsTo(brand!.id)
