@@ -88,7 +88,7 @@ export function uploadProblems(input: { kind: FileKind; contentType: string; siz
   if (isPageType(type)) problems.push({ path: 'body/contentType', message: PAGE_TYPE_WORDS })
   else if (isDesignType(type) && !designKindsOf(type).includes(input.kind)) problems.push({ path: 'body/contentType', message: DESIGN_KIND_WORDS })
   else if (!types.includes(type)) {
-    problems.push({ path: 'body/contentType', ...inWords(`A ${input.kind} file may be ${types.join(', ')}.`, `Per questo tipo di file scegli uno di questi formati: ${types.join(', ')}.`) })
+    problems.push({ path: 'body/contentType', ...inWords(`A ${input.kind} file may be ${types.join(', ')}.`, 'Questo formato qui non si può caricare: scegline un altro.') })
   }
   if (!Number.isSafeInteger(input.sizeBytes) || input.sizeBytes < 1 || input.sizeBytes > rule.maxBytes) {
     problems.push({ path: 'body/sizeBytes', ...inWords(`A ${input.kind} file holds 1 byte to ${rule.maxBytes / MIB} MiB.`, `Un file di questo tipo ha al massimo ${rule.maxBytes / MIB} MiB.`) })

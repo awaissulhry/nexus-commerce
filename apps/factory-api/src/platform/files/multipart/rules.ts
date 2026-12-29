@@ -59,7 +59,7 @@ export function largeUploadProblems(input: { kind: FileKind; contentType: string
   const max = largeMaxOf(input.kind)
   if (max === 0) return [{ path: 'body/kind', ...inWords(`A ${input.kind} file is not sent in parts.`, 'Un file di questo tipo non si manda a pezzi.') }]
   const types = largeTypesOf(input.kind)
-  if (!types.includes(normaliseContentType(input.contentType))) problems.push({ path: 'body/contentType', ...inWords(`A ${input.kind} file may be ${types.join(', ')}.`, `Per questo tipo di file scegli uno di questi formati: ${types.join(', ')}.`) })
+  if (!types.includes(normaliseContentType(input.contentType))) problems.push({ path: 'body/contentType', ...inWords(`A ${input.kind} file may be ${types.join(', ')}.`, 'Questo formato qui non si può caricare: scegline un altro.') })
   if (!Number.isSafeInteger(input.sizeBytes) || input.sizeBytes < 1 || input.sizeBytes > max) {
     problems.push({ path: 'body/sizeBytes', ...inWords(`A ${input.kind} file sent in parts holds 1 byte to ${max / MIB} MiB.`, `Un file di questo tipo, mandato a pezzi, ha al massimo ${max / MIB} MiB.`) })
   }
