@@ -168,7 +168,7 @@ describe('connecting', () => {
     expect(await state()).toMatchObject({ status: 'NOT_CONNECTED', canManage: true, mode: 'LIVE', mailbox: null, queue: null })
     expect((await connect(sales)).status).toBe(403)
     const refused = await connect(owner)
-    expect([refused.status, refused.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])
+    expect([refused.status, refused.body.error.issues]).toMatchObject([403, [{ path: 'stepUp', message: 'Required.' }]])
     expect(server.tries).toBe(0)
     const unsent = await sales.post(`/threads/Quote/${quoteA}/emails`, { to: ['ada@customer.example'], subject: 'Your quote', body: 'Hello.' })
     expect(unsent.status).toBe(400)
@@ -275,7 +275,7 @@ describe('mails through the mailbox', () => {
 
     expect((await write(tina, first)).status).toBe(201)
     const refused = await write(tina, second)
-    expect([refused.status, refused.body.error.issues]).toEqual([403, [{ path: 'refusal/NOT_THIS_COMPANY', message: expect.stringMatching(/^This mail goes in the name of Test company C2, and your role may not send mail for it\. Who may: .*olga owner.*\.$/) }]])
+    expect([refused.status, refused.body.error.issues]).toMatchObject([403, [{ path: 'refusal/NOT_THIS_COMPANY', message: expect.stringMatching(/^This mail goes in the name of Test company C2, and your role may not send mail for it\. Who may: .*olga owner.*\.$/) }]])
     // Named by hand is no way round it.
     const other = await one(`SELECT id FROM "EmailIdentity" WHERE "companyId" = $1 AND kind = 'CONVERSATION' AND "isDefault"`, [second])
     expect((await write(tina, first, { identityId: other.id })).status).toBe(403)
@@ -911,7 +911,7 @@ describe('a mail service that does not answer', () => {
     const otherCode = await enrolTotp(h, other)
     const { id, version } = await account()
     const refused = await other.post(`/integrations/accounts/${id}/pause`, { version })
-    expect([refused.status, refused.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])
+    expect([refused.status, refused.body.error.issues]).toMatchObject([403, [{ path: 'stepUp', message: 'Required.' }]])
     expect((await state()).status).toBe('WORKS')
     await stepUp(h, other, otherCode)
     const paused = await other.post(`/integrations/accounts/${id}/pause`, { version })

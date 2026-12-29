@@ -49,9 +49,9 @@ export const packingListImporter = defineImporter({
   batchSize: SHIP_NOTICE_LIMITS.hides,
   validateRow: (values: RowValues): RowIssue[] => {
     const issues: RowIssue[] = []
-    if (values.area !== undefined && new Dec(String(values.area)).lessThanOrEqualTo(0)) issues.push({ column: 'area', ...inWords('A hide has an area above 0.', 'Una pelle ha una superficie sopra 0.') })
+    if (values.area !== undefined && new Dec(String(values.area)).lessThanOrEqualTo(0)) issues.push({ column: 'area', ...inWords('A hide has an area above 0.', 'Una pelle ha un’area sopra lo zero.') })
     if (values.thicknessMm !== undefined && new Dec(String(values.thicknessMm)).greaterThan(MAX_THICKNESS_MM)) issues.push({ column: 'thicknessMm', ...inWords(`At most ${MAX_THICKNESS_MM} mm.`, `Al massimo ${MAX_THICKNESS_MM} mm.`) })
-    if (values.thicknessMm !== undefined && new Dec(String(values.thicknessMm)).lessThanOrEqualTo(0)) issues.push({ column: 'thicknessMm', ...inWords('Above 0.', 'Più di 0.') })
+    if (values.thicknessMm !== undefined && new Dec(String(values.thicknessMm)).lessThanOrEqualTo(0)) issues.push({ column: 'thicknessMm', ...inWords('Above 0.', 'Sopra lo zero.') })
     return issues
   },
 })

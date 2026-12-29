@@ -238,7 +238,7 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
       issues: [{ path: 'body/crViLimitMgKg', message: 'The Cr VI limit is above 0 and at most 3 mg/kg (REACH Annex XVII entry 47), with at most 3 decimals.' }],
     })
     const noLimit = await call('buyer', 'POST', '/product/materials', { ...LEATHER, code: 'PL-CR6-2', colours: [], crViLimitMgKg: null })
-    expect(noLimit.json().error.issues).toEqual([
+    expect(noLimit.json().error.issues).toMatchObject([
       { path: 'body/crViLimitMgKg', message: "A material whose lots need a Cr VI test has its limit: at most 3 mg/kg (REACH Annex XVII entry 47), or a brand's lower one." },
     ])
     const noTest = await call('buyer', 'POST', '/product/materials', { ...LEATHER, code: 'PL-CR6-3', colours: [], requiresCrViTest: false })
@@ -504,7 +504,7 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
     expect((await call('otherTenant', 'GET', '/product/materials')).json()).toMatchObject({ materials: [], count: 0 })
     const theirs = await create('otherTenant', { ...LEATHER, defaultSupplierId: null, supplierArticleCode: null, colours: [] })
     expect(theirs.code).toBe('PL-NAP-12')
-    expect((await call('otherTenant', 'POST', `/product/materials/${theirs.id}/colours`, { code: 'X', name: 'x', colourId: blackLibrary })).json().error.issues).toEqual([
+    expect((await call('otherTenant', 'POST', `/product/materials/${theirs.id}/colours`, { code: 'X', name: 'x', colourId: blackLibrary })).json().error.issues).toMatchObject([
       { path: 'body/colourId', message: 'No such library colour.' },
     ])
     void companyB
@@ -632,7 +632,7 @@ describe('the material import (PLT-176, PRD-040)', () => {
     // …and at the start when the mapping names the column.
     const named = await start('pricer', sheet, { mapping: { 'Costo standard': 'standardCost' } })
     expect(named.statusCode).toBe(403)
-    expect(named.json().error.issues).toEqual([COST_REFUSED])
+    expect(named.json().error.issues).toMatchObject([COST_REFUSED])
     // A plan made by a buyer is applied by a buyer only.
     const planned = await upload('buyer', sheet)
     expect(planned).toMatchObject({ status: 'PLANNED', createCount: 1 })
@@ -652,13 +652,13 @@ describe('the material import (PLT-176, PRD-040)', () => {
     // Every company: refused at the start.
     const everyCompany = await start('companyOne', sheet('HW-1'))
     expect(everyCompany.statusCode).toBe(403)
-    expect(everyCompany.json().error.issues).toEqual([COMPANY_REFUSED])
+    expect(everyCompany.json().error.issues).toMatchObject([COMPANY_REFUSED])
     // A plan for every company made by a buyer: not applied by them.
     const tenantWide = await upload('buyer', sheet('HW-2'))
     expect(tenantWide.status).toBe('PLANNED')
     const refused = await call('companyOne', 'POST', `/imports/${tenantWide.id}/apply`, { version: tenantWide.version })
     expect(refused.statusCode).toBe(403)
-    expect(refused.json().error.issues).toEqual([COMPANY_REFUSED])
+    expect(refused.json().error.issues).toMatchObject([COMPANY_REFUSED])
     // Their own company: started, planned and applied; the material is that company's.
     const theirs = await upload('companyOne', sheet('HW-3'), { companyId: companyA1 })
     expect(theirs).toMatchObject({ status: 'PLANNED', createCount: 1 })

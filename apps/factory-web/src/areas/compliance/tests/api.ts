@@ -17,7 +17,7 @@ import { LOTS_BAR, type LotFilters, type LotTileCounts } from './model' // N33
  */
 
 // owr-ov-f2 (BLOCKS F25): `overridable` — an open check the release right passes with a reason (the incoming inspection still open).
-export const checkSchema = z.object({ code: z.enum(CHECK_CODES), state: z.enum(['OK', 'OPEN', 'NOT_NEEDED']), words: z.string(), fix: z.string().nullable(), overridable: z.boolean().optional() })
+export const checkSchema = z.object({ code: z.enum(CHECK_CODES), state: z.enum(['OK', 'OPEN', 'NOT_NEEDED']), words: z.string(), fix: z.string().nullable(), overridable: z.boolean().optional(), inspection: z.object({ id: z.string(), number: z.string() }).optional() })
 export type LotCheck = z.infer<typeof checkSchema>
 export const checklistSchema = z.object({ mode: z.enum(['RELEASE', 'UNBLOCK']), checks: z.array(checkSchema), open: z.array(checkSchema), ready: z.boolean(), words: z.string() })
 export type LotChecklist = z.infer<typeof checklistSchema>

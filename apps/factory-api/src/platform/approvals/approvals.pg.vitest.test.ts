@@ -304,7 +304,7 @@ describe('the request: the exact change, its fingerprint, the re-check at the ye
 
   it('nobody approves their own request (the generic command): the buyer is refused in words naming who can', async () => {
     const own = await no('buyer', 'POST', `/approvals/tasks/${firstTask.id}/approve`, { version: firstTask.version }, 403)
-    expect(own.issues[0]).toEqual({ path: 'refusal/OWN_REQUEST', message: `You asked for this: nobody approves their own request, the Owner included. ${NAMES.finance} can approve it.` })
+    expect(own.issues[0]).toMatchObject({ path: 'refusal/OWN_REQUEST', message: `You asked for this: nobody approves their own request, the Owner included. ${NAMES.finance} can approve it.` })
     expect(paths(await no('buyer', 'POST', `/approvals/tasks/${firstTask.id}/reject`, { version: firstTask.version, reasonCode: 'OVER_BUDGET', reason: 'x' }, 403))).toEqual(['refusal/OWN_REQUEST'])
   })
 

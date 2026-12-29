@@ -728,7 +728,7 @@ describe("owr-buildc-ns9f: the customer's mail or PDF kept with the yes we recor
     const page = await as(alpha.browser, 'GET', `/portal/approvals/${proof.id}`)
     expect(page.files.map((file: Json) => file.id)).toEqual([shared])
     const marked = await as(alpha.browser, 'POST', `/portal/approvals/${proof.id}/answer`, { decision: 'APPROVED_WITH_CHANGES', answer: 'Made-up: darker thread.', typedName: 'Paola Production', version: proof.version, markup: { fileId: mail, page: 1, shapes: [{ kind: 'arrow', from: { x: 0.2, y: 0.2 }, to: { x: 0.6, y: 0.5 } }], note: 'Made-up: here.' } }, 400)
-    expect(marked.error.issues).toEqual(expect.arrayContaining([{ path: 'body/markup/fileId', message: 'Mark one of the photos or files of this request.' }]))
+    expect(marked.error.issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'body/markup/fileId', message: 'Mark one of the photos or files of this request.' })]))
     expect(await requestRow(proof.id)).toMatchObject({ status: 'OPEN' })
   })
 

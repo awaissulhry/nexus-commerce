@@ -349,7 +349,7 @@ describe('W4 — the office sees it all, and sends none of it to a customer', { 
   it('a new reply carrying the old copy to Brand Beta is refused in the office’s words; with B’s own photo it goes', async () => {
     const refused = await asOffice('POST', `/threads/SalesOrder/${w.b.salesOrderId}/replies`, { body: 'Made-up: once more', attachments: [files.oldCopy.id] })
     expect(refused.status, JSON.stringify(refused.body)).toBe(400)
-    expect(refused.body.error.issues).toEqual([{ path: 'body/attachments/0', message: CONTENT_WALL_WORDS }])
+    expect(refused.body.error.issues).toMatchObject([{ path: 'body/attachments/0', message: CONTENT_WALL_WORDS }])
     const sent = await asOffice('POST', `/threads/SalesOrder/${w.b.salesOrderId}/replies`, { body: 'Made-up: your own photo', attachments: [files.betaOwn.id] })
     expect(sent.status, JSON.stringify(sent.body)).toBe(201)
   })

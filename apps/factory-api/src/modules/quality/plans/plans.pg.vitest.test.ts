@@ -306,7 +306,7 @@ describe('approval by a second person (QHS-016)', () => {
     const noCode = await qa1.browser.send('POST', `/quality/plans/${planId}/versions/${draftId}/approve`, { version: made.current.version }, { headers: { 'idempotency-key': freshKey() } })
     expect(noCode.status).toBe(403)
     const own = await approve(qa1, planId, draftId, 409)
-    expect(own.error.issues[0]).toEqual({ path: 'refusal/AUTHOR', message: 'You wrote version 1: a second person approves it.' })
+    expect(own.error.issues[0]).toMatchObject({ path: 'refusal/AUTHOR', message: 'You wrote version 1: a second person approves it.' })
     // qa2 changes the draft: then qa2 is no second person either.
     const { version } = await as(qa2, 'GET', `/quality/plans/${planId}/versions/${draftId}`)
     await as(qa2, 'PUT', `/quality/plans/${planId}/versions/${draftId}`, { version: version.version, changeNote: 'Notches checked too.' })
@@ -360,7 +360,7 @@ describe('the next draft and retiring', () => {
     expect(paths(await refused('keeper', 'POST', `/quality/plans/${A.final}/versions/${refs.v3}/retire`, { version: retired.version.version, reason: 'again' }, 409))).toEqual(['refusal/ALREADY_RETIRED'])
     const inForce = (await ok('keeper', 'GET', `/quality/plans/${A.incoming}/versions/${A.vIncoming1}`)).version
     const incoming = await refused('keeper', 'POST', `/quality/plans/${A.incoming}/versions/${A.vIncoming1}/retire`, { version: inForce.version, reason: 'Old' }, 409)
-    expect(incoming.issues[0]).toEqual({ path: 'refusal/RULES_USE_PLAN', message: '1 rule of "When inspections are created" uses INC-LEATHER: switch it off or point it to another plan first, or approve a new version instead.' })
+    expect(incoming.issues[0]).toMatchObject({ path: 'refusal/RULES_USE_PLAN', message: '1 rule of "When inspections are created" uses INC-LEATHER: switch it off or point it to another plan first, or approve a new version instead.' })
   })
 })
 

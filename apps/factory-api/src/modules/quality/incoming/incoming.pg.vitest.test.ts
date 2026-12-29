@@ -411,6 +411,9 @@ describe('owr-ov-f2: a lot released under concession while its incoming inspecti
     const opened = await ok('keeper', 'POST', '/quality/incoming', { lotId: lot.lotId }, 201)
     const check = await incomingCheckOf(lot.lotId)
     expect(check).toMatchObject({ state: 'OPEN', overridable: true })
+    // The page opens the very inspection it waits for.
+    expect(check.inspection).toEqual({ id: expect.any(String), number: expect.any(String) })
+    expect(check.words).toContain(check.inspection.number)
     const current = async () => (await admin<{ code: string; version: number }>(`SELECT code, version FROM "Lot" WHERE id = $1`, [lot.lotId]))[0]!
     const override = { reason: 'Urgent cut for the sample run, inspected at the bench', codes: ['LOT_INCOMING_OPEN'] }
 

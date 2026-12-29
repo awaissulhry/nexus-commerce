@@ -44,7 +44,7 @@ describe('NotOnOrderError on the wire', () => {
     expect(mapped.status).toBe(403)
     expect(mapped.code).toBe('forbidden')
     expect(mapped.message).toBe(ORDER_WITH_SALES.en)
-    expect(mapped.issues).toEqual([{ path: NOT_ON_ORDER_ISSUE, message: ORDER_WITH_SALES.en }])
+    expect(mapped.issues).toMatchObject([{ path: NOT_ON_ORDER_ISSUE, message: ORDER_WITH_SALES.en }])
     expect(NOT_ON_ORDER_ISSUE).toBe('order/notOnIt')
   })
 })

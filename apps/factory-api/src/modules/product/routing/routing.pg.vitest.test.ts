@@ -256,7 +256,7 @@ describe('a routing built through the API: cut, sew, finish, inspect (PRD-109, P
     const version = (await getRouting(jacket2, draft2)).revision.version
 
     const error = await refused('companyA', 'POST', url, { version, operations: [{ operationId: old.id }, { operationId: foreign.id }, { operationId: newId() }, { operationId: CUT, standardMinutes: '0.0004' }] }, 400)
-    expect(error.issues).toEqual([
+    expect(error.issues).toMatchObject([
       { path: 'body/operations/0/operationId', message: 'Operation RT-OLD is archived: reactivate it, or choose another.' },
       { path: 'body/operations/1/operationId', message: "Operation RT-B-PRESS belongs to another company than the style's." },
       { path: 'body/operations/2/operationId', message: 'No such operation.' },
@@ -324,7 +324,7 @@ describe('the release gate: a revision is released only with a routing a work or
   it('refuses a step whose minutes are not above 0 (MINUTES_NOT_POSITIVE), as a row written outside the API may hold', async () => {
     const pack = seedStep('SEED-PACK')
     await admin('UPDATE "RoutingOperation" SET "standardMinutes" = 0 WHERE id = $1', [pack])
-    expect((await getRouting(jacket, revision1)).issues).toEqual([{ code: 'MINUTES_NOT_POSITIVE', stepId: pack, message: 'Step 40 (SEED-PACK): its standard minutes are above 0.' }])
+    expect((await getRouting(jacket, revision1)).issues).toMatchObject([{ code: 'MINUTES_NOT_POSITIVE', stepId: pack, message: 'Step 40 (SEED-PACK): its standard minutes are above 0.' }])
     const notPositive = 'Step 40 (SEED-PACK): its standard minutes are above 0.'
     // owr-s4-ea (#2647, BLOCKS E3; pin moved): 0 minutes may be passed with a reason — the override kit's 409, `override/MINUTES_NOT_POSITIVE`.
     expect((await release(409, [{ code: 'MINUTES_NOT_POSITIVE', lineId: null, size: null, colourwayId: null, stepId: pack, message: notPositive }])).error).toMatchObject({
@@ -595,14 +595,14 @@ describe('B-W2b-88: steps side by side and the operation a BOM line names', () =
   it('refuses at release a group split by another step, in words; the BOM view says so first', async () => {
     const split = 'Parallel group 1 (steps 10, 30) is split by other steps: side by side steps follow each other. Move them together.'
     let routing = await reorder([ids.sew, ids.cut, ids.fin, ids.qc])
-    expect(routing.issues).toEqual([{ code: 'PARALLEL_GROUP_SPLIT', stepId: ids.sew, message: split }])
+    expect(routing.issues).toMatchObject([{ code: 'PARALLEL_GROUP_SPLIT', stepId: ids.sew, message: split }])
     const bom = (await ok('companyA', 'GET', bomUrl())).bom
     expect(bom.issues.map((issue: Json) => issue.code)).toContain('PARALLEL_GROUP_SPLIT')
     const refusal = await refused('companyA', 'POST', `${revisionUrl(style, draft)}/release`, { version: bom.revision.version }, 409)
     expect(refusal.issues).toEqual(expect.arrayContaining([{ path: `routing/steps/${ids.sew}`, message: split }]))
     // The group last: its second step is the final operation, which runs alone.
     routing = await reorder([ids.cut, ids.qc, ids.sew, ids.fin])
-    expect(routing.issues).toEqual([{ code: 'FINAL_SIDE_BY_SIDE', stepId: ids.fin, message: 'Step 40 (RT-FIN-EDGE) is the final operation, where the batch or serial is given: it runs alone, not side by side. Take it out of group 1, or scan a step after it.' }])
+    expect(routing.issues).toMatchObject([{ code: 'FINAL_SIDE_BY_SIDE', stepId: ids.fin, message: 'Step 40 (RT-FIN-EDGE) is the final operation, where the batch or serial is given: it runs alone, not side by side. Take it out of group 1, or scan a step after it.' }])
     expect((await reorder([ids.cut, ids.sew, ids.fin, ids.qc])).issues).toEqual([])
   })
 

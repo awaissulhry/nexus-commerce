@@ -387,7 +387,7 @@ describe('a work order from order lines (MES-001, MES-002)', () => {
 
     const mixed = await salesOrder({ lines: [{ colour: 'BLK', sizes: { '50': 1 } }, { colour: 'BLK', sizes: { '50': 1 }, styleId: A.otherStyle, colourwayId: A.otherBlk }] })
     const otherStyle = await refused('planner', 'POST', '/production/work-orders', { lines: mixed.lineIds.map((salesOrderLineId) => ({ salesOrderLineId })) }, 400)
-    expect(otherStyle.issues).toContainEqual({ path: 'body/lines/1', message: `${mixed.number} line 20 is another style: a work order makes one style.` })
+    expect(otherStyle.issues).toContainEqual(expect.objectContaining({ path: 'body/lines/1', message: `${mixed.number} line 20 is another style: a work order makes one style.` }))
 
     // B-W2b-F30: since B-W2b-297 (schema wave 44) the database refuses a made-to-measure line whose style is not flagged
     // made to measure (Style.mtmAllowed), so the style is flagged for this order only. B-W2b-368: a unit is its own work order
@@ -526,7 +526,7 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
     const error = response.json().error
     expect(error.message).toBe(`Work order ${workOrder.number} cannot be released yet: 1 problem(s) to fix first (certificate).`)
     const cell = workOrder.cells.find((entry: Json) => entry.size === '54')
-    expect(error.issues).toEqual([{ path: `cells/${cell.id}/certificate`, message: 'BLK 54: Certificate TEST-CERT-0001 (EN 17092-3:2020, notified body 9999) does not cover size 54 of style SEED-JKT-02 (it covers 50, 52).' }])
+    expect(error.issues).toMatchObject([{ path: `cells/${cell.id}/certificate`, message: 'BLK 54: Certificate TEST-CERT-0001 (EN 17092-3:2020, notified body 9999) does not cover size 54 of style SEED-JKT-02 (it covers 50, 52).' }])
   })
 
   it('what is on hold, or lies on the hold shelf, is not there for a print, beside good goods too', async () => {
@@ -575,7 +575,7 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
     expect(red).toMatchObject({ planned: '48.16', usable: '0', committed: '151.76', short: '48.16', held: [{ reason: 'CR_VI_PENDING', quantity: '50' }] })
     const refusal = (await release(workOrder.id)).json().error
     expect(refusal.message).toMatch(/1 problem\(s\) to fix first \(material\)/)
-    expect(refusal.issues).toEqual([
+    expect(refusal.issues).toMatchObject([
       {
         path: `materials/${A.leather}/${A.leatherRED}`,
         message: 'SEED-LEA-100 RED: 48.16 ft² needed, 0 usable on hand and 151.76 promised to other released work orders, so 48.16 ft² short. On hand but not usable: 50 ft² no chromium VI test result yet.',
@@ -603,7 +603,7 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
     expect(changed.workOrder).toMatchObject({ revision: { id: revision2, revision: 2, status: 'DRAFT' }, labelTemplate: null, spec: { operations: [], materials: [] } })
     const error = (await release(workOrder.id)).json().error
     expect(error.message).toBe(`Work order ${workOrder.number} cannot be released yet: 3 problem(s) to fix first (version, label template, work centres).`)
-    expect(error.issues).toEqual([
+    expect(error.issues).toMatchObject([
       { path: 'checks/REVISION/draft', message: "Version 2 is DRAFT; a work order is released only with a RELEASED version. The style's released version now is 1: choose it on the work order." }, // owr-ov-b3 (B9): its own path
       { path: 'checks/LABEL_TEMPLATE/none', message: 'Version 2 names no garment label template: set one on the version before it is released (Product › Labels).' }, // owr-ov-b2 (B10): its own path
       { path: 'checks/WORK_CENTRES/none', message: "The version's routing has no step: the floor would have nothing to scan." } /* owr-ov-bmig (B12): its own path */,

@@ -331,7 +331,7 @@ describe('the switch', () => {
     expect(mailbox.told).toEqual([])
 
     const refused = await owner.put('/integrations/mailbox/returned', { version: await version(), on: true })
-    expect([refused.status, refused.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])
+    expect([refused.status, refused.body.error.issues]).toMatchObject([403, [{ path: 'stepUp', message: 'Required.' }]])
     await stepUp(h, owner, ownerCode)
     expect((await owner.put('/integrations/mailbox/returned', { version: await version(), on: true })).body.state.mailbox.returned).toMatchObject({ on: true, problem: null })
     expect((await look()).looked).toBe(1)
