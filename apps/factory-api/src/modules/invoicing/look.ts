@@ -112,7 +112,7 @@ export async function invoicePaper(caller: CommandCaller, invoiceId: string, que
     lookId: words?.documentLookId ?? null,
     look: look && design ? { id: look.id, revision: look.revision, ready: readyOf(design), own: look.scope === 'PAPER' } : null,
     ownColumns: design ? design.papers[paperNameOf(invoice)].lines.columns.filter((column) => isOwnColumn(column.key)).map((column) => ({ key: column.key, label: column.label ?? { it: '', en: '' } })) : [],
-    lineNames: lines.map((line) => [line.description, sizeShown(line.size, 'en')].filter(Boolean).join(' · ')),
+    lineNames: lines.map((line) => [line.description, sizeShown(line.size, paper?.language ?? 'it')].filter(Boolean).join(' · ')),
     lineKeys: lineKeysOf(lines),
     paperWords: paperWordsOf(words?.paperWords),
     document: asMoney('price', paper ? (JSON.parse(JSON.stringify(paper.document)) as Record<string, unknown>) : null),

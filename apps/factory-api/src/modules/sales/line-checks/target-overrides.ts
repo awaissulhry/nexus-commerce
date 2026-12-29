@@ -69,7 +69,7 @@ async function factsOf(db: Reader, companyId: string, wanted: TargetWanted): Pro
   return { style, colourway, scale, variants, outsideRange, withoutSku }
 }
 
-const listOf = (sizes: readonly string[]): string => (sizes.length === 1 ? `Size ${sizes[0]}` : `Sizes ${sizeShown(sizes.join(', '))}`)
+const listOf = (sizes: readonly string[]): string => (sizes.length === 1 ? `Size ${sizeShown(sizes[0]!)}` : `Sizes ${sizeShown(sizes.join(', '))}`)
 
 /** The person may change a style: its sizes, its SKUs, its state (product.styles.manage over the company). */
 const mayManageStyles = (context: RequestContext, companyId: string): boolean => context.audience === 'office' && can(actorOf(context), PRODUCT_STYLES_MANAGE, { companyId })
