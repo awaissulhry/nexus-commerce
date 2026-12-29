@@ -11,7 +11,7 @@
  *
  * Only while the person who pressed it is signed in: it is their act. The same key goes each time, so the office counts it once.
  */
-export type WaitingWhat = 'delivery' | 'customer' | 'return' | 'pallet'
+export type WaitingWhat = 'delivery' | 'customer' | 'return' | 'pallet' | 'words'
 
 export interface WaitingPress {
   readonly key: string

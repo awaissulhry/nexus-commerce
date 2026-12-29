@@ -14,9 +14,12 @@ export function useOnePress<Body, Value>(options: {
   /** Whose press it would be, and of what; null: nothing can be pressed yet. */
   readonly of: Pick<WaitingPress, 'person' | 'what' | 'id' | 'path' | 'name'> | null
   readonly typed: unknown
+  /** What was photographed with it: kept while the app is open, `presses.photosOf` gives it to the page that is opened again. */
+  readonly photos?: readonly Blob[]
   readonly kept: (press: WaitingPress) => void
   readonly send: (body: Body, key: string) => Promise<TaskOutcome<Value>>
-  readonly done: (value: Value) => void
+  /** `first`: false when another page of the very same press heard the yes before, and did what follows it. */
+  readonly done: (value: Value, first: boolean) => void
   /** The words the page says it with. */
   readonly failed: (problem: TaskProblem) => string | null
   readonly noAnswer: () => void
@@ -35,20 +38,20 @@ export function useOnePress<Body, Value>(options: {
 
   const go = useCallback(async () => {
     const sent = press.current
-    const { presses, of, typed } = now.current
+    const { presses, of, typed, photos } = now.current
     if (!sent || !of || going.current) return
     going.current = true
     setBusy(true)
     const kept = { ...of, key: sent.key, body: sent.body, typed, at: new Date().toISOString() }
-    presses.keep({ ...kept, onItsWay: true }, () => void go())
+    presses.keep({ ...kept, onItsWay: true }, () => void go(), photos)
     const answer = await now.current.send(sent.body, sent.key)
     going.current = false
     setBusy(false)
     if (answer.ok) {
       press.current = null
       setWaits(false)
-      presses.done(sent.key, open.current)
-      return now.current.done(answer.value)
+      const first = presses.done(sent.key, open.current)
+      return now.current.done(answer.value, first)
     }
     const again = sent.open
     const ended = answer.problem.kind === 'signedOut'
@@ -57,7 +60,7 @@ export function useOnePress<Body, Value>(options: {
     setWaits(sent.open)
     if (!sent.open) return presses.refused(sent.key, open.current, now.current.failed(answer.problem) ?? '')
     // Another page of this press heard the yes: this one asks no more, and reads what is there now.
-    if (!presses.keep(kept, () => void go())) {
+    if (!presses.keep(kept, () => void go(), photos)) {
       press.current = null
       setWaits(false)
     }

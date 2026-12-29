@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import type { DoorKind } from '@nexus/factory-domain/inventory/deliveries/own'
+import type { Uom } from '@nexus/factory-domain/product/units/units'
 import type { ApiClient } from '../../../../lib/api/client'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../../shared/task-api'
 
@@ -44,6 +46,18 @@ export function fetchStart(api: ApiClient, q?: string): Promise<TaskOutcome<Unpl
 export function fetchMaterials(api: ApiClient, q: string): Promise<TaskOutcome<Material[]>> {
   return floorRead(api, '/inventory/receiving/unplanned/items', { query: { q: q.trim() }, schema: z.object({ items: z.array(material) }) }).then((answer) => (answer.ok ? { ok: true, value: answer.value.items } : answer))
 }
+
+/** "Written at the door": words about a supplier or a material nobody here may add (apps/factory-api inventory/door-notes). */
+export interface WordsBody {
+  readonly supplierName: string
+  readonly supplierId: string | null
+  readonly lines: readonly { readonly name: string; readonly itemId: string | null; readonly itemColourId: string | null; readonly kind: DoorKind | null; readonly uom: Uom | null; readonly quantity: string; readonly hides: number | null }[]
+  readonly paper: string | null
+}
+const written = z.object({ note: z.object({ id: z.string(), version: z.number(), supplier: z.object({ name: z.string() }), lines: z.array(z.object({ name: z.string(), quantity: z.string(), uom: z.string().nullable(), hides: z.number().nullable() })) }), asked: z.string().nullable() })
+export type Written = z.infer<typeof written>
+export const writeWords = (api: ApiClient, body: WordsBody, key: string): Promise<TaskOutcome<Written>> => floorWrite(api, 'POST', '/inventory/door-notes', { body, schema: written, idempotencyKey: key })
+export const takeWordsBack = (api: ApiClient, note: Pick<Written['note'], 'id' | 'version'>, key: string): Promise<TaskOutcome<unknown>> => floorWrite(api, 'POST', `/inventory/door-notes/${seg(note.id)}/back`, { body: { version: note.version }, schema: z.object({ note: z.object({ id: z.string() }) }), idempotencyKey: key })
 
 export interface UnplannedBody {
   readonly supplierId: string

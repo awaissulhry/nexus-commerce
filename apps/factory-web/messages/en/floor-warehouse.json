@@ -408,7 +408,8 @@
       "delivery": "Delivery",
       "customer": "Goods of the customer",
       "return": "Return",
-      "pallet": "Pallet"
+      "pallet": "Pallet",
+      "words": "Written at the door"
     },
     "opens": "Open it: then it goes."
   }

@@ -1,0 +1,13 @@
+{
+  "$comment": "Who may read and write each model of prisma/schema/door-notes.prisma (rules: src/ownership.ts; roles: src/roles.ts). The office's role only: for the warehouse's phone apps/factory-api writes and reads the notes of the phone's own plant in the tenant's system context. The floor's own role and the portal and link sessions read and write nothing here. Nobody deletes a note.",
+  "models": {
+    "DoorNote": {
+      "about": "Goods that stand at the door, in the words of who received them: who brought them, what, how much. No stock and no price. Used, sent back or taken back, it stays, with who and when.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "site": "siteId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] }
+      }
+    }
+  }
+}

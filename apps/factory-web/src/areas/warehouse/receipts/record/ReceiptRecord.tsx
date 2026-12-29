@@ -188,7 +188,7 @@ function RecordContainer({ receiptId }: { receiptId: string }) {
       const answer = await reverseReceipt(api, receiptId, receipt.value.version, dialog.reason.trim(), reverseKey.current)
       setReceipt({ status: 'ready', value: answer.receipt })
       setDialog(null)
-      setNotice({ tone: 'success', words: phrase('rc.notice.reversed', { number: answer.receipt.number }) })
+      setNotice({ tone: 'success', words: answer.waitsAgain ? phrase('rc.notice.reversedWaits', { number: answer.receipt.number, again: answer.waitsAgain }) : phrase('rc.notice.reversed', { number: answer.receipt.number }) })
       loadLots()
       loadDiscrepancies()
     } catch (error) {

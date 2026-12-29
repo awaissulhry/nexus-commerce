@@ -1496,7 +1496,8 @@
       "OTHER": "magazzino"
     },
     "notice": {
-      "reversed": "Stornato {number}: la merce ha lasciato la banchina, i suoi lotti sono respinti."
+      "reversed": "Stornato {number}: la merce ha lasciato la banchina, i suoi lotti sono respinti.",
+      "reversedWaits": "{number} è stornato. La merce è ancora qui: resta di nuovo da parte, come {again}."
     }
   }
 }

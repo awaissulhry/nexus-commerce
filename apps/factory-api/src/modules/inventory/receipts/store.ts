@@ -219,9 +219,11 @@ export type ReceiptMoveRow = Awaited<ReturnType<typeof readReceiptMoves>>[number
  */
 export const DDT_PHOTO_WHERE = (receiptId: string) => ({ recordType: 'GoodsReceipt', recordId: receiptId, kind: 'PHOTO', category: 'DDT_PHOTO', status: { not: 'DELETED' } }) as const satisfies Prisma.StoredFileWhereInput
 
-export async function ddtPhotosOf(db: Reader, receiptId: string) {
+/** `withNote`: also those of the note at the door the goods were taken in from (the office's own reads: the floor's role reads no note). */
+export async function ddtPhotosOf(db: Reader, receiptId: string, withNote = false) {
+  const notes = withNote ? await db.doorNote.findMany({ where: { receiptId }, select: { id: true } }) : []
   const rows = await db.storedFile.findMany({
-    where: DDT_PHOTO_WHERE(receiptId),
+    where: notes.length === 0 ? DDT_PHOTO_WHERE(receiptId) : { OR: [DDT_PHOTO_WHERE(receiptId), { ...DDT_PHOTO_WHERE(receiptId), recordType: 'DoorNote', recordId: { in: notes.map((note) => note.id) } }] },
     select: { id: true, originalName: true, contentType: true, sizeBytes: true, status: true, createdAt: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })

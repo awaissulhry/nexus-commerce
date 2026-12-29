@@ -294,16 +294,19 @@ const ddtUpload = z.object({ file: z.object({ id: z.string() }), upload: presign
  * it as the site's (inventory.receive at the device's site). Each step keeps no state here: a failure says so and the
  * screen offers Retry.
  */
-export async function uploadDdtPhoto(api: ApiClient, receiptId: string, photo: Blob, name: string): Promise<TaskOutcome<{ fileId: string }>> {
+export const uploadDdtPhoto = (api: ApiClient, receiptId: string, photo: Blob, name: string): Promise<TaskOutcome<{ fileId: string }>> => uploadPaperPhoto(api, `/inventory/receipts/${seg(receiptId)}/ddt-photos`, photo, name)
+
+/** A photo of their paper onto `path`: announced, sent straight to the store, confirmed. */
+export async function uploadPaperPhoto(api: ApiClient, path: string, photo: Blob, name: string): Promise<TaskOutcome<{ fileId: string }>> {
   try {
     const bytes = await photo.arrayBuffer()
-    const announced = await floorWrite(api, 'POST', `/inventory/receipts/${seg(receiptId)}/ddt-photos`, {
+    const announced = await floorWrite(api, 'POST', path, {
       body: { originalName: name, contentType: photo.type || 'image/jpeg', sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes) },
       schema: ddtUpload,
     })
     if (!announced.ok) return announced
     await putToStore(announced.value.upload, bytes)
-    const completed = await floorWrite(api, 'POST', `/inventory/receipts/${seg(receiptId)}/ddt-photos/${seg(announced.value.file.id)}/complete`, { schema: z.object({ file: z.object({ id: z.string() }) }) })
+    const completed = await floorWrite(api, 'POST', `${path}/${seg(announced.value.file.id)}/complete`, { schema: z.object({ file: z.object({ id: z.string() }) }) })
     return completed.ok ? { ok: true, value: { fileId: completed.value.file.id } } : completed
   } catch {
     return { ok: false, problem: { kind: 'unavailable' } }
