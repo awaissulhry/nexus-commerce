@@ -9,6 +9,7 @@ import { priceIn, sourceFor, type SourceFacts } from '@nexus/factory-domain/purc
 import { convertibleUnits, decimalOf, type Uom } from '@nexus/factory-domain/product/units/units'
 import { arrivalDate, leadTimeWindow } from '@nexus/factory-domain/calendars/suppliers'
 import { effectiveStatus } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
+import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { PURCHASING_SUPPLIERS_STATUS } from '@nexus/factory-domain/purchasing/suppliers-depth/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -147,7 +148,8 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
     const first = await firstDayOf(client, party.id, today, usualDays)
     // What the first need is counted from, for the words beside the day.
     const way = [...ways.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))[0] ?? null
-    const standing = effectiveStatus(party.status, party.supplierStatus).status
+    // Two states say it, and the send asks both: a supplier made in place is a potential PARTY; one made on its own page may be a potential supplier only.
+    const potential = party.status === 'PROSPECT' ? ('PARTY' as const) : effectiveStatus(party.status, party.supplierStatus).status === 'PROSPECT' ? ('SUPPLIER' as const) : null
     return {
       companyName: company.tradeName ?? company.legalName,
       site: { id: site.id, code: site.code, name: site.name },
@@ -160,7 +162,7 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
       neededOn,
       usualDays,
       making: way !== null && (way.day === neededOn || way.day < today) ? { promised: way.promised, days: way.days } : null,
-      potential: standing === 'PROSPECT' ? { mayApprove: mayWrite(actorOf(context), PURCHASING_SUPPLIERS_STATUS, party), version: party.version } : null,
+      potential: potential ? { of: potential, mayApprove: mayWrite(actorOf(context), potential === 'PARTY' ? PARTIES_MANAGE : PURCHASING_SUPPLIERS_STATUS, party), version: party.version } : null,
       lines,
       held: built.filter((entry) => !goes(entry)).map((entry) => ({ requestId: entry.id, message: entry.hold?.message ?? 'It is for another site: order it from there.' })),
     }
