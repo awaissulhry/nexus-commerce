@@ -240,7 +240,7 @@ function TestDialog({ detail, model, actions, dialog, onClose }: { detail: Label
             heightMm={sheetSize(detail.heightMm, 80)}
             test
             print={job ? printStateOf(job, (status) => t(`print.${status}`), detailWords) : undefined}
-            onRetry={job?.status === 'FAILED' ? () => actions?.onRetryJob?.(job.id) : undefined}
+            onRetry={job?.status === 'FAILED' ? () => actions?.onRetryJob?.(job) : undefined}
             retryHeld={model.busy ? t('held.busy') : null}
           />
         ) : (

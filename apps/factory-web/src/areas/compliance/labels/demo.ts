@@ -232,6 +232,7 @@ export function job(status: PrintJob['status'], n = 1, extra: Partial<PrintJob> 
     recordType: 'LabelTemplate',
     recordId: JACKET_R1.id,
     copies: 1,
+    version: 3,
     status,
     attempts: status === 'FAILED' ? 2 : 1,
     lastError: status === 'FAILED' ? 'Printer did not answer (timeout after 10 s).' : null,

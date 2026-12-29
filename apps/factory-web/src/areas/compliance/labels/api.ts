@@ -165,6 +165,8 @@ export const printJobSchema = z.object({
   sentAt: z.string().nullable(),
   printedAt: z.string().nullable(),
   failedAt: z.string().nullable(),
+  /** "Again" names it: a job that moved on meanwhile is not sent twice. */
+  version: z.number().int(),
   createdAt: z.string(),
 })
 export type PrintJob = z.infer<typeof printJobSchema>
@@ -250,8 +252,8 @@ export function getPrintJob(api: ApiClient, jobId: string, signal?: AbortSignal)
   return api.get(`/print/jobs/${enc(jobId)}`, { schema: z.object({ job: printJobSchema }), signal }).then((answer) => answer.job)
 }
 
-export function retryPrintJob(api: ApiClient, jobId: string): Promise<PrintJob> {
-  return api.post(`/print/jobs/${enc(jobId)}/retry`, { body: {}, schema: z.object({ job: printJobSchema }), ...key() }).then((answer) => answer.job)
+export function retryPrintJob(api: ApiClient, job: Pick<PrintJob, 'id' | 'version'>): Promise<PrintJob> {
+  return api.post(`/print/jobs/${enc(job.id)}/retry`, { body: { version: job.version }, schema: z.object({ job: printJobSchema }), ...key() }).then((answer) => answer.job)
 }
 
 // ---- writes ------------------------------------------------------------------------------------------------------------------
