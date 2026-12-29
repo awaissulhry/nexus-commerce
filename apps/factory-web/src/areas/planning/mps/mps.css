@@ -103,6 +103,16 @@
   min-width: 0;
 }
 
+/* On a card "by default" stands under the choice when both have no room; in the list they share one line. */
+.fw-list-cards .fw-mps-strategy {
+  flex-wrap: wrap;
+  height: auto;
+}
+
+.fw-mps-strategy > .fw-mps-nowrap {
+  flex: none;
+}
+
 .fw-mps-saved {
   display: inline-flex;
   color: var(--nds-success-text);
