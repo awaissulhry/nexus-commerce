@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { GOODS_ARE_HERE } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -12,10 +13,12 @@ import { getOrder, recordConfirmation, type ConfirmedLine } from '../orders/api'
 import { useChase } from '../orders/depth/use-chase'
 import { ChaseDialog } from '../orders/depth/view/ChaseDialog'
 import { useAskToBuy } from '../requests/ask/AskToBuy'
-import { readOrdered, type Ordered } from './api'
+import { goNow, orderBack, readOrdered, type Ordered, type OrderedRow } from './api'
 import { useAskPerson } from './ask/use-ask-person'
 import { asTyped, buyingRights, ORDERED_SHOWS, typedQuantity, type OrderedShow } from './model'
 import { useOrderWindow } from './order/use-order-window'
+import { priceRefusal } from './price-after/model'
+import { usePriceAfter } from './price-after/use-price-after'
 import { useBuyingCounts } from './use-counts'
 import { OrderedView, type OrderedAction, type OrderedModel } from './view/OrderedView'
 import { TheySaidYesWindow, type SaidLine, type TheySaidYesState } from './view/TheySaidYesWindow'
@@ -24,7 +27,8 @@ import { useBuyingWords } from './words'
 /**
  * Buying › Ordered (`/w/<company>/purchasing/orders`, `?show=`): the orders that still ask something of somebody. A draft is sent from here
  * with the same wait and Undo as a new order; "They said yes…" writes the supplier's answer down; "Ask them…" is the mail about a late
- * order; "It came…" opens the delivery. The long list with every order ever made stays behind the dots (`?list=all`).
+ * order; "It came…" opens the delivery. Goods that are here and whose price nobody wrote stand first (./price-after; `?came=<delivery>` and
+ * `?price=<order>` open the window at once, `&invoice=` proposes the invoice's prices). The long list with every order ever made stays behind the dots (`?list=all`).
  */
 export function OrderedPage() {
   const api = useOfficeApi()
@@ -67,8 +71,22 @@ export function OrderedPage() {
     return () => clearTimeout(timer)
   }, [load, q])
   const again = useCallback(() => void load(), [load])
-  const soon = useCoalesced(again, 800)
-  useLive((change) => (change.type.startsWith('purchase_order.') || change.type.startsWith('inventory.receipt_') ? soon() : undefined), again)
+  const price = usePriceAfter({ api, may: rights.order && rights.cost, onChanged: again })
+  // A delivery's mark, or an invoice that came first, leads here: the window opens once, and the address is the page's own again.
+  const { open: openPrice } = price
+  const wanted = useMemo(() => ({ receiptId: params?.get('came') ?? undefined, purchaseOrderId: params?.get('price') ?? undefined, invoiceId: params?.get('invoice') ?? undefined }), [params])
+  useEffect(() => {
+    if (!wanted.receiptId && !wanted.purchaseOrderId) return
+    openPrice(wanted)
+    router.replace(pathname, { scroll: false })
+  }, [openPrice, pathname, router, wanted])
+  const { reload } = price
+  const both = useCallback(() => {
+    again()
+    reload()
+  }, [again, reload])
+  const soon = useCoalesced(both, 800)
+  useLive((change) => (change.type.startsWith('purchase_order.') || change.type.startsWith('inventory.receipt_') ? soon() : undefined), both)
 
   const order = useOrderWindow({ api, prefix, companyId: session.company?.id ?? null, seesCost: rights.cost, maySend: rights.order, onChanged: again })
   const chase = useChase({ api, onSent: (to) => setNotice({ tone: 'success', key: 'late.asked', params: { address: to } }) })
@@ -113,6 +131,27 @@ export function OrderedPage() {
     }
   }, [again, api, yes])
 
+  /** An order written for goods that are here did not go (a rule, the company's data): the same press again, or it is taken back. */
+  const priceAgain = async (row: OrderedRow): Promise<void> => {
+    try {
+      await goNow(api, row, GOODS_ARE_HERE, undefined, newIdempotencyKey())
+      setNotice({ tone: 'success', key: 'price.done.NO_ORDER', params: { number: row.number } })
+    } catch (error) {
+      setNotice({ tone: 'danger', key: `price.problem.${priceRefusal(error)}` })
+    }
+    again()
+  }
+  const priceBack = async (row: OrderedRow): Promise<void> => {
+    try {
+      await orderBack(api, row.id, 'LIST', newIdempotencyKey())
+      setNotice({ tone: 'success', key: 'price.done.back' })
+    } catch (error) {
+      setNotice({ tone: 'danger', key: `price.problem.${priceRefusal(error)}` })
+    }
+    price.reload()
+    again()
+  }
+
   const onAction = (action: OrderedAction): void => {
     switch (action.type) {
       case 'find':
@@ -129,6 +168,12 @@ export function OrderedPage() {
         return person.open({ act: 'BUY', companyId: action.row.companyId, siteId: action.row.site.id, words: t('ordered.wordsBuyer', { supplier: action.row.supplier.name, order: action.row.number, count: action.row.daysLate }) })
       case 'send':
         return void order.openDraft(action.row.id)
+      case 'price':
+        return price.open(action.of)
+      case 'priceAgain':
+        return void priceAgain(action.row)
+      case 'priceBack':
+        return void priceBack(action.row)
       case 'came':
         return router.push(`${prefix}/warehouse/receipts?came=${action.row.id}`)
       case 'ask':
@@ -144,8 +189,9 @@ export function OrderedPage() {
 
   return (
     <>
-      <OrderedView model={{ prefix, permissions: session.permissions, rights, counts, list, failed, q, show, showCame, going: order.going, notice }} onAction={onAction} />
+      <OrderedView model={{ prefix, permissions: session.permissions, rights, counts, list, failed, q, show, showCame, going: order.going, notice, price: { waiting: price.waiting, more: price.more } }} onAction={onAction} />
       {order.element}
+      {price.element}
       {person.element}
       {ask.element}
       {chase.model ? (

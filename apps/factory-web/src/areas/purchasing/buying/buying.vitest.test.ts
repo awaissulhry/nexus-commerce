@@ -46,6 +46,8 @@ describe('the tabs', () => {
     expect(opensLongList('ordered', new URLSearchParams('show=late'))).toBe(false)
     expect(opensLongList('ordered', new URLSearchParams('waitingOver48h=true'))).toBe(true)
     expect(opensLongList('ordered', null)).toBe(false)
+    // The price of goods that are here opens its window on the tab.
+    expect(opensLongList('ordered', new URLSearchParams('came=gr-7&invoice=inv-1'))).toBe(false)
   })
 })
 
@@ -285,7 +287,7 @@ describe('the page "To buy"', () => {
 })
 
 describe('the page "Ordered"', () => {
-  const model = (permissions: readonly string[], over: Partial<OrderedModel> = {}, came: readonly CameRow[] = []): OrderedModel => ({ prefix: '/w/SCA', permissions, rights: buyingRights(permissions), counts: null, list: { asOf: '', today: TODAY, more: false, came: [...came], cameMore: false, orders: [orderedRow({ daysLate: 2 }), orderedRow({ id: 'po-35', number: 'SEED-PO-0035', state: 'NOT_SENT', status: 'DRAFT', sentAt: null })] }, failed: false, q: '', show: 'all', showCame: false, going: [], notice: null, ...over })
+  const model = (permissions: readonly string[], over: Partial<OrderedModel> = {}, came: readonly CameRow[] = []): OrderedModel => ({ prefix: '/w/SCA', permissions, rights: buyingRights(permissions), counts: null, list: { asOf: '', today: TODAY, more: false, came: [...came], cameMore: false, orders: [orderedRow({ daysLate: 2 }), orderedRow({ id: 'po-35', number: 'SEED-PO-0035', state: 'NOT_SENT', status: 'DRAFT', sentAt: null })] }, failed: false, q: '', show: 'all', showCame: false, price: { waiting: [], more: false }, going: [], notice: null, ...over })
   it('gives each person the button they may press: the buyer asks the supplier, the warehouse tells the buyer and takes the goods in', () => {
     const buyer = render(createElement(OrderedView, { model: model(BUYER), onAction: nothing }))
     for (const text of ['Ask them…', 'They said yes…', 'Send…', '2 days late', 'order SEED-SO-0112 waits']) expect(buyer).toContain(text)

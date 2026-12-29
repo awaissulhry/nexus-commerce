@@ -413,5 +413,57 @@
     "waitsYes": "altri {quantity} {uom} sono su {order}, che aspetta un sì"
   },
   "replacement": "Per la merce non buona è già stata chiesta la sostituzione a {supplier}. Spunta questa riga solo se non vuoi aspettarla.",
-  "replacementHidden": "Per la merce non buona è già stata chiesta la sostituzione. Spunta questa riga solo se non vuoi aspettarla."
+  "replacementHidden": "Per la merce non buona è già stata chiesta la sostituzione. Spunta questa riga solo se non vuoi aspettarla.",
+  "price": {
+    "group": "Qui, prezzo non ancora noto",
+    "groupTip": "Questa merce è contata, ma non ha valore finché non scrivi il prezzo. Allora la trova anche la fattura.",
+    "write": "Scrivi il prezzo…",
+    "without": "senza ordine",
+    "agreed": "ordine {number}, prezzo come concordato",
+    "came": "arrivata il {day}",
+    "NONE": "ancora senza valore",
+    "USUAL": "per ora al tuo prezzo abituale",
+    "moreRows": "Altra merce aspetta il prezzo. Qui c’è la più recente.",
+    "title": "Il prezzo di questa merce",
+    "for": "Prezzo",
+    "per": "/ {unit}",
+    "of": "Prezzo di {thing}, per {unit}",
+    "press": "Scrivi il prezzo · {sum}",
+    "pressBare": "Scrivi il prezzo",
+    "missing_one": "Manca {count} prezzo.",
+    "missing_other": "Mancano {count} prezzi.",
+    "nothing": "Tutti i prezzi sono già scritti.",
+    "from": {
+      "INVOICE": "I prezzi sono quelli della fattura.",
+      "AGREED": "Sono i prezzi concordati con questo fornitore.",
+      "LAST": "Sono i prezzi dell’ultima volta.",
+      "USUAL": "Sono i tuoi prezzi abituali.",
+      "MIXED": "I prezzi che conosciamo sono già scritti."
+    },
+    "what": {
+      "NO_ORDER": "Questo scrive l’ordine per questa merce, come già ricevuta. A {supplier} non si invia nulla. La fattura lo trova.",
+      "NO_PRICE": "Questo scrive il prezzo sull’ordine. A {supplier} non si invia nulla. La fattura lo trova."
+    },
+    "standing": "{supplier} è sospeso o bloccato. La merce è qui, quindi puoi scrivere il prezzo.",
+    "problem": {
+      "lost": "Non è riuscito: manca la connessione. Riprova.",
+      "forbidden": "Non puoi scrivere questo prezzo. Chiedi a un collega che invia gli ordini.",
+      "noApprover": "Una regola vuole il sì di un’altra persona, e indica solo te. Fallo scrivere a qualcun altro.",
+      "letterhead": "I dati della tua azienda non sono completi: apri Impostazioni › Azienda.",
+      "supplier": "Questo fornitore non può avere un ordine: apri prima il fornitore.",
+      "changed": "Qualcuno l’ha cambiato proprio ora. Chiudi e riapri.",
+      "other": "Non è riuscito. Riprova."
+    },
+    "done": {
+      "NO_ORDER": "Il prezzo è scritto sull’ordine {number}.",
+      "NO_PRICE": "Il prezzo è scritto sull’ordine {number}.",
+      "yes": "L’ordine {number} attende un sì. Poi il prezzo vale.",
+      "yesOf": "L’ordine {number} attende il sì di {person}. Poi il prezzo vale.",
+      "back": "Annullato. La merce aspetta di nuovo il prezzo."
+    },
+    "notWritten": "prezzo non scritto",
+    "again": "Scrivilo di nuovo",
+    "takeBack": "Annullalo",
+    "twoWays": "Scrivi {small} oppure {large}."
+  }
 }

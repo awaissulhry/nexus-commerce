@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ORDER_HOWS, type OrderBack, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
+import { GOING_HOWS, type GoingHow, type OrderBack, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { REQUEST_KINDS } from '@nexus/factory-domain/purchasing/requests/requests'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
@@ -57,7 +57,7 @@ export const findThings = async (api: ApiClient, query: { readonly companyId: st
 const orderHead = z.object({ id: z.string(), number: z.string(), status: z.string(), version: z.number() })
 const pressed = z.object({
   order: orderHead,
-  going: z.object({ how: z.enum(ORDER_HOWS), goesAt: z.string() }).nullable(),
+  going: z.object({ how: z.enum(GOING_HOWS), goesAt: z.string() }).nullable(),
   waitsForYes: z.object({ approver: z.string().nullable() }).nullable(),
   chat: z.object({ digits: z.string().nullable(), text: z.string() }).nullable(),
 })
@@ -74,7 +74,7 @@ export interface OrderNowBody extends OrderPlace {
 export const orderNow = (api: ApiClient, body: OrderNowBody, idempotencyKey: string): Promise<Pressed> => api.post('/purchasing/order-now', { body, schema: pressed, idempotencyKey })
 
 const orderPath = (id: string): string => `/purchasing/orders/${encodeURIComponent(id)}`
-export const goNow = (api: ApiClient, order: { readonly id: string; readonly version: number }, how: OrderHow, override: OverrideInput | undefined, idempotencyKey: string): Promise<Pressed> =>
+export const goNow = (api: ApiClient, order: { readonly id: string; readonly version: number }, how: GoingHow, override: OverrideInput | undefined, idempotencyKey: string): Promise<Pressed> =>
   api.post(`${orderPath(order.id)}/go`, { body: { version: order.version, how, ...(override ? { override } : {}) }, schema: pressed, idempotencyKey })
 export const orderBack = (api: ApiClient, id: string, back: OrderBack, idempotencyKey: string) => api.post(`${orderPath(id)}/back`, { body: { back }, schema: z.object({ order: orderHead, things: z.number() }), idempotencyKey })
 
@@ -85,6 +85,8 @@ const orderedRow = z.object({
   version: z.number(),
   status: z.string(),
   state: z.enum(['NOT_SENT', 'WAITS_YES', 'WAITS_THEM', 'THEY_CHANGED', 'THEY_SAID_NO', 'COMES']),
+  /** Written for goods that are here already: never sent to the supplier. */
+  goodsHere: z.boolean().optional(),
   companyId: z.string(),
   site: named,
   supplier: z.object({ id: z.string(), name: z.string() }),

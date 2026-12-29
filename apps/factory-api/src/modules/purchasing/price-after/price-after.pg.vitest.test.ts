@@ -213,6 +213,32 @@ describe('goods that nobody ordered', () => {
   })
 })
 
+describe('goods that are taken back', () => {
+  const reverse = async (receipt: string) => {
+    const seen = (await call('GET', `/inventory/receipts/${receipt}`)).receipt
+    return call('POST', `/inventory/receipts/${receipt}/reverse`, { version: seen.version, reason: 'It was for somebody else (made-up).' }, 201)
+  }
+  it('take the order with them that was written for them, gone or still waiting; the value goes out as it came', async () => {
+    const goods = await came([{ itemId: lining, colourId: grey, quantity: '6', uom: 'M', lot: true }])
+    const seen = await windowOf(`receiptId=${goods.receipt}`)
+    const pressed = await call('POST', '/purchasing/price-after', { receiptId: goods.receipt, version: seen.receipt.version, lines: [{ id: seen.lines[0].id, unitPrice: '3' }] }, 201)
+    await worker(pressed.order.id)
+    await reverse(goods.receipt)
+    expect((await orderOf(pressed.order.id)).status).toBe('CANCELLED')
+    expect((await valuesOf({ lot: goods.lots[0]! })).map((move) => move.value)).toEqual([1_800, -1_800])
+
+    // The same while the Undo still runs: the worker finds nothing to send.
+    const other = await came([{ itemId: lining, colourId: grey, quantity: '6', uom: 'M', lot: true }])
+    const facts = await windowOf(`receiptId=${other.receipt}`)
+    const waits = await call('POST', '/purchasing/price-after', { receiptId: other.receipt, version: facts.receipt.version, lines: [{ id: facts.lines[0].id, unitPrice: '3' }] }, 201)
+    await reverse(other.receipt)
+    expect((await orderOf(waits.order.id)).status).toBe('CANCELLED')
+    expect(await worker(waits.order.id)).toBe('SETTLED')
+    const rows = (await waiting()).map((row) => row.receipt.id)
+    expect([rows.includes(goods.receipt), rows.includes(other.receipt)]).toEqual([false, false])
+  })
+})
+
 describe('an order that went "price as agreed"', () => {
   it('its goods have no value until the price is written on its line, once', async () => {
     const asked = await call('POST', '/purchasing/orders', { companyId: company, siteId: site, partyId: supplier }, 201)

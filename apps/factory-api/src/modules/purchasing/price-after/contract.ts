@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output, unitPrice } from '@nexus/factory-domain/core/contracts'
-import { money } from '@nexus/factory-domain/money/marked'
+import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { MAX_LINES, PURCHASE_ORDER_STATUSES } from '@nexus/factory-domain/purchasing/orders'
 import { GOODS_ARE_HERE, PRICE_AFTER_VALUES, PRICE_AFTER_WHY } from '@nexus/factory-domain/purchasing/price-after/price-after'
@@ -65,7 +65,7 @@ export const priceAfterWindowContract = defineContract({
           uom: z.enum(UOMS),
           /** Per `uom`; null: nothing is on record. */
           unitPrice: money.cost(z.string().nullable()),
-          priceFrom: z.enum(['INVOICE', 'AGREED', 'LAST', 'USUAL']).nullable(),
+          priceFrom: notMoney(z.enum(['INVOICE', 'AGREED', 'LAST', 'USUAL'])).nullable(),
         }),
       ),
     }),

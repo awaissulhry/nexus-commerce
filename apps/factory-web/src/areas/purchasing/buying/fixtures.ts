@@ -1,5 +1,6 @@
 import type { BuyRequest } from '../requests/api'
 import type { OrderedRow, OrderThing, OrderWindowFacts } from './api'
+import type { PriceFacts, PriceWaits } from './price-after/model'
 
 /** Made-up things to buy, orders and window facts for the tests of Buying. */
 
@@ -155,3 +156,32 @@ export const windowFacts = (extra: Partial<OrderWindowFacts> = {}): OrderWindowF
 })
 
 export const orderThing = (extra: Partial<OrderThing> = {}): OrderThing => ({ item: { id: 'it-pull', code: 'SEED-PUL-1', name: 'Puller red', kind: 'HARDWARE' }, colour: null, uom: 'PCS', uoms: ['PCS'], supplierCode: null, unitPrice: null, priceFrom: null, sold: true, ...extra })
+
+/** Goods that are here and whose price nobody wrote yet. */
+export const priceWaits = (extra: Partial<PriceWaits> = {}): PriceWaits => ({
+  why: 'NO_ORDER',
+  receipt: { id: 'gr-7', name: 'SEED-GR-0007' },
+  order: null,
+  companyId: 'co-1',
+  supplier: { id: 'sup-zips', name: 'Seed Zips' },
+  cameOn: '2026-12-22',
+  things: 2,
+  first: [{ name: 'Zip black, 60 cm', kind: 'TRIM', colour: null, quantity: '200.0000', uom: 'PCS', hides: null }, { name: 'Lining, grey', kind: 'FABRIC', colour: 'Grey', quantity: '40.0000', uom: 'M', hides: null }],
+  value: 'NONE',
+  ...extra,
+})
+export const priceFacts = (extra: Partial<PriceFacts> = {}): PriceFacts => ({
+  why: 'NO_ORDER',
+  receipt: { id: 'gr-7', name: 'SEED-GR-0007', version: 2 },
+  order: null,
+  companyId: 'co-1',
+  supplier: { id: 'sup-zips', name: 'Seed Zips' },
+  currency: 'EUR',
+  cameOn: '2026-12-22',
+  standing: null,
+  lines: [
+    { id: 'grl-1', item: { id: 'it-zip', code: 'SEED-ZIP', name: 'Zip black, 60 cm', kind: 'TRIM' }, colour: null, quantity: '200.0000', uom: 'PCS', unitPrice: '1.485000', priceFrom: 'LAST' },
+    { id: 'grl-2', item: { id: 'it-lin', code: 'SEED-LIN', name: 'Lining', kind: 'FABRIC' }, colour: { id: 'c-grey', name: 'Grey' }, quantity: '40.0000', uom: 'M', unitPrice: null, priceFrom: null },
+  ],
+  ...extra,
+})

@@ -1,0 +1,119 @@
+'use client'
+
+import { Coins } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
+import { Button, Input, Skeleton } from '@nexus/ui/primitives'
+import { formatDate } from '../../../../lib/i18n/format'
+import { useLocale } from '../../../../lib/i18n/provider'
+import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
+import { dayAt, money, quantity } from '../../../_shared/buying/model'
+import { useBuyingWords } from '../words'
+import { missing, sumOf, total, twoWays } from './model'
+import type { PriceWindowState } from './use-price-after'
+import '../buying-now.css'
+
+/**
+ * "The price of these goods": what is here, thing by thing, and one field each. What this supplier had agreed, asked last or we usually pay stands
+ * there already, or the price of the invoice that came. The press says the sum; what it does is said in one line above it. View only.
+ */
+export function PriceAfterWindow({ model, onType, onPress, onRetry, onClose }: { readonly model: PriceWindowState; readonly onType: (lineId: string, text: string) => void; readonly onPress: () => void; readonly onRetry: () => void; readonly onClose: () => void }) {
+  const t = useBuyingWords()
+  const locale = useLocale()
+  const { facts, typed } = model
+  const open = facts ? missing(facts, typed) : 0
+  const sum = facts ? money(total(facts, typed), facts.currency, locale) : ''
+  const from = new Set(facts?.lines.flatMap((line) => (line.priceFrom ? [line.priceFrom] : [])) ?? [])
+  const first = facts?.lines.find((line) => sumOf(line, typed, facts.currency) === null)?.id ?? facts?.lines[0]?.id
+  return (
+    <WindowShell
+      open
+      onClose={onClose}
+      width={640}
+      icon={Coins}
+      tone="violet"
+      title={t('price.title')}
+      subtitle={facts ? [facts.supplier.name, facts.receipt?.name ?? facts.order?.number, facts.cameOn ? t('price.came', { day: formatDate(dayAt(facts.cameOn), { locale }) }) : null].filter(Boolean).join(' · ') : t('window.reading')}
+      closeHeld={model.busy ? t('window.busy') : null}
+      act={{ words: open === 0 && facts ? t('price.press', { sum }) : t('price.pressBare'), onAct: onPress, held: facts === null ? t('window.reading') : open > 0 ? t('price.missing', { count: open }) : null, busy: model.busy }}
+      leave={false}
+    >
+      {model.failed ? (
+        <Banner
+          tone="danger"
+          title={t('window.readFailed')}
+          action={
+            <Button size="sm" onClick={onRetry}>
+              {t('again')}
+            </Button>
+          }
+        />
+      ) : facts === null ? (
+        <div className="fw-bn-stack" aria-busy>
+          <Skeleton height={28} />
+          <Skeleton height={64} />
+        </div>
+      ) : (
+        <form
+          className="fw-bn-stack"
+          onSubmit={(event) => {
+            event.preventDefault()
+            onPress()
+          }}
+        >
+          {model.problem ? <Banner tone="danger" title={t(`price.problem.${model.problem}`)} /> : null}
+          {facts.standing ? <Banner tone="warning" title={t('price.standing', { supplier: facts.supplier.name })} /> : null}
+          {facts.lines.length === 0 ? <Banner tone="info" title={t('price.nothing')} /> : null}
+          <div className="fw-bn-box">
+            <table className="fw-bn-table fw-bn-lines">
+              <thead>
+                <tr>
+                  <th scope="col">{t('col.what')}</th>
+                  <th scope="col" className="fw-bn-num">
+                    {t('price.for')}
+                  </th>
+                  <th scope="col" className="fw-bn-num">
+                    {t('col.sum')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {facts.lines.map((line) => {
+                  const own = sumOf(line, typed, facts.currency)
+                  const unit = t(`uom.${line.uom}`)
+                  const doubt = twoWays(typed[line.id])
+                  return (
+                    <tr key={line.id}>
+                      <td>
+                        <b>{[line.item.name, line.colour?.name].filter(Boolean).join(', ')}</b>
+                        <span className="fw-bn-hint">{`${quantity(line.quantity, locale)} ${unit}`}</span>
+                      </td>
+                      <td className="fw-bn-num" data-label={t('price.for')}>
+                        <span className="fw-bn-amount">
+                          <Input size="sm" inputMode="decimal" autoFocus={line.id === first} disabled={model.busy} suffix={facts.currency === 'EUR' ? '€' : facts.currency} aria-label={t('price.of', { thing: line.item.name, unit })} aria-invalid={(typed[line.id] ?? '').trim() !== '' && own === null} value={typed[line.id] ?? ''} onChange={(event) => onType(line.id, event.target.value)} />
+                          <span className="fw-bn-hint">{t('price.per', { unit })}</span>
+                        </span>
+                        {doubt ? <span className="fw-bn-warn" role="status">{t('price.twoWays', doubt)}</span> : null}
+                      </td>
+                      <td className="fw-bn-num" data-label={t('col.sum')}>
+                        {own === null ? '–' : money(own, facts.currency, locale)}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+            {facts.lines.length > 1 ? (
+              <div className="fw-bn-after">
+                <b className="fw-bn-total">{sum}</b>
+              </div>
+            ) : null}
+          </div>
+          {from.size > 0 ? <p className="fw-bn-note">{t(`price.from.${from.size === 1 ? [...from][0] : 'MIXED'}`)}</p> : null}
+          <p className="fw-bn-note">{t(`price.what.${facts.why}`, { supplier: facts.supplier.name })}</p>
+          {/* Enter in a field presses. */}
+          <button type="submit" hidden />
+        </form>
+      )}
+    </WindowShell>
+  )
+}

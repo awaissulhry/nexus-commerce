@@ -110,7 +110,7 @@ async function writePrices(caller: CommandCaller, orderId: string, body: PriceAf
     if (open.length === 0 || ['DRAFT', 'PENDING_APPROVAL', 'CANCELLED'].includes(order.status)) throw new InvalidStateError(`Order ${order.number} waits for no price.`)
     const prices = pricesOf(body, open.map((line) => line.id))
     const pressId = newId()
-    tools.audit({ action: PRICE_GOING_ACTION, recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { pressId, prices: [...prices].map(([lineId, unitPrice]) => ({ lineId, unitPrice: markMoney('cost', unitPrice) })) } })
+    tools.audit({ action: PRICE_GOING_ACTION, recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { pressId, typed: [...prices].map(([lineId, unitPrice]) => ({ lineId, unitPrice: markMoney('cost', unitPrice) })) } })
     tools.emit({ type: 'purchase_order.price_going', subject: order.id, companyId: order.companyId, siteId: order.siteId, payload: { purchaseOrderId: order.id, number: order.number, pressId, askedById: context.actorId } })
     return { why: 'NO_PRICE' as const, order: headOf(order), going: { how: GOODS_ARE_HERE, goesAt: toUtcIso(orderGoesAt(tools.now)) }, pressId, waitsForYes: null }
   })
@@ -169,7 +169,7 @@ export async function pricesGo(system: CommandCaller, event: { readonly payload:
     // Taken back in this very moment: that one won.
     if (await settledPress(tx, purchaseOrderId, pressId)) return nothing('TAKEN_BACK')
     const press = (await tx.auditLog.findMany({ where: { recordType: 'PurchaseOrder', recordId: purchaseOrderId, action: PRICE_GOING_ACTION }, select: { after: true } })).find((row) => same(row, pressId))
-    const typed = ((press?.after as { readonly prices?: readonly { readonly lineId: string; readonly unitPrice: unknown }[] } | undefined)?.prices ?? []).map((row) => ({ lineId: row.lineId, unitPrice: isMarkedJson(row.unitPrice) ? String(row.unitPrice.value) : null }))
+    const typed = ((press?.after as { readonly typed?: readonly { readonly lineId: string; readonly unitPrice: unknown }[] } | undefined)?.typed ?? []).map((row) => ({ lineId: row.lineId, unitPrice: isMarkedJson(row.unitPrice) ? String(row.unitPrice.value) : null }))
     const open = await tx.purchaseOrderLine.findMany({ where: { id: { in: typed.map((row) => row.lineId) }, purchaseOrderId, unitPrice: 0, cancelledAt: null }, select: { id: true, quantity: true } })
     // Priced by somebody else in the same seconds, or the lines are gone: what stands stays.
     if (open.length === 0) return nothing('PRICED_ALREADY')
