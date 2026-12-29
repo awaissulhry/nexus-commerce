@@ -89,22 +89,21 @@ const due = (n: AdsLimitPause, now: Date) => n.askedAt == null || now.getTime() 
 
 const HELD = 'Nexus had paused it at the month limit'
 /** What the changes of the campaign say when somebody else decided. Nothing is sent. */
-const END_NOTE: Partial<Record<EndWhy, string>> = {
-  somebody_on: `Somebody switched it on again. ${HELD}; now it stays on until the month is over`,
-  stays_paused: `It stays off. ${HELD}, and does not switch it on again`,
-}
+const endNote = (why: EndWhy, by: string | null): string | null => why === 'somebody_on' ? `Somebody switched it on again. ${HELD}; now it stays on until the month is over`
+  : why !== 'stays_paused' ? null : by && by !== 'amazon' ? `It stays off. ${HELD}, and does not switch it on again` : 'Somebody else switched it off, so Nexus does not switch it on again when the month limit is over'
 /** The note is over. True for the one look that ended it. */
 async function end(n: AdsLimitPause, why: EndWhy, now: Date, by: string | null = null): Promise<boolean> {
   if (!(await prisma.adsLimitPause.updateMany({ where: { id: n.id, endedAt: null }, data: { endedAt: now, endedWhy: why, endedBy: by } })).count) return false
-  const note = END_NOTE[why]
+  const note = endNote(why, by)
   if (note) await prisma.advertisingActionLog.create({ data: { actionType: 'custom_event', entityType: 'CAMPAIGN', entityId: n.campaignId, userId: by && by !== 'amazon' ? by : LIMIT_PAUSE_ACTOR, amazonResponseStatus: 'SUCCESS', payloadBefore: { pausedBy: n.by, month: n.month }, payloadAfter: { note: `${note}. Nothing was sent to Amazon` } } })
   return true
 }
 
+const ANOTHER_LOOK = 'another look is at it'
 /** One write. The note is taken first (compare-and-set on its count), so two looks at the same moment ask once. */
 async function ask(n: AdsLimitPause, c: Camp, to: State, now: Date, person?: AdsActor): Promise<{ asked: boolean; error: string | null }> {
   const mine = await prisma.adsLimitPause.updateMany({ where: { id: n.id, endedAt: null, tries: n.tries }, data: { tries: { increment: 1 }, askedAt: now } })
-  if (!mine.count) return { asked: false, error: 'another look is at it' }
+  if (!mine.count) return { asked: false, error: ANOTHER_LOOK }
   const out = await updateCampaignWithSync({
     campaignId: c.id, patch: { status: to }, actor: person ?? LIMIT_PAUSE_ACTOR, reason: to === 'PAUSED' ? pauseWords(c, adsMarketCode(c.marketplace) || c.marketplace || '', n.month) : backWords(n),
     // On what this look has read: somebody who changes it at this very moment keeps the say.
@@ -281,7 +280,8 @@ export async function bringBack(args: { campaignIds?: readonly string[]; market?
     if (!fresh) continue
     if (c.status === 'ENABLED' && !fresh.arrivedAt) { out.push({ campaignId: c.id, name: c.name, ok: true, why: null }); continue } // the pause is not there yet: the write gate stops it now
     const did = c.status === 'PAUSED' ? await ask(fresh, c, 'ENABLED', now, args.actor) : { asked: true, error: null }
-    out.push({ campaignId: c.id, name: c.name, ok: did.asked, why: did.error })
+    // The look that was faster has read the press, and asks in its name.
+    out.push({ campaignId: c.id, name: c.name, ...(did.asked || did.error === ANOTHER_LOOK ? { ok: true, why: null } : { ok: false, why: did.error }) })
   }
   return out
 }
