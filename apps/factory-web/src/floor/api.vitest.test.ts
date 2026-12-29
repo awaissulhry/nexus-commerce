@@ -84,6 +84,28 @@ describe('the floor app\'s calls', () => {
     expect(calls.filter((call) => call.method === 'POST').map((call) => call.url)).toEqual(['/api/floor/sign-in', '/api/floor/switch'])
   })
 
+  it('a change of person that finds nobody signed in any more (its own answer was lost) signs in; a wrong PIN stays a wrong PIN', async () => {
+    const answers = (somebody: boolean) => {
+      let inside = somebody
+      return (url: string) => {
+        if (url.endsWith('/auth/csrf')) return json(200, {})
+        if (url.endsWith('/floor/me')) return inside ? json(200, me) : error(401)
+        if (!url.endsWith('/floor/sign-in')) return error(401)
+        inside = true
+        return json(200, { status: 'signed_in', worker: me.worker, session, pinMustChange: false, notice: gate })
+      }
+    }
+    for (const mode of ['switch', 'crew-switch'] as const) {
+      const { client, calls } = api(answers(false))
+      expect(await signIn(client, { badgeCode: 'C', pin: '482913' }, mode)).toEqual({ ok: true, value: me })
+      const posts = calls.filter((call) => call.method === 'POST')
+      expect(posts.at(-1)).toMatchObject({ url: '/api/floor/sign-in', body: { badgeCode: 'C', pin: '482913' } })
+    }
+    const wrong = api(answers(true))
+    expect(await signIn(wrong.client, { badgeCode: 'C', pin: '1' }, 'switch')).toMatchObject({ ok: false, problem: 'wrong' })
+    expect(wrong.calls.filter((call) => call.method === 'POST').map((call) => call.url)).toEqual(['/api/floor/switch'])
+  })
+
   it('turns each refusal into the screen\'s words, never the API\'s', async () => {
     expect(await signIn(api((url) => (url.endsWith('/auth/csrf') ? json(200, {}) : error(401))).client, { badgeCode: 'B', pin: '1' })).toMatchObject({ ok: false, problem: 'wrong' })
     expect(await signIn(api((url) => (url.endsWith('/auth/csrf') ? json(200, {}) : error(400, [{ path: 'pin', message: 'Required.' }]))).client, { badgeCode: 'B' })).toMatchObject({ ok: false, problem: 'pinNeeded' })
