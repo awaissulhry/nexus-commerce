@@ -133,7 +133,7 @@ describe('import words', () => {
 
 describe('step 4 — the Import dialog says what it takes and what failed', () => {
   it('names every file type the picker accepts, from the same list', () => {
-    expect(acceptedFilesSentence(IMPORT_ACCEPT, IMPORT_MAX_BYTES)).toBe('Accepted: .xlsx, .xlsm, .csv or .zip, up to 50 MB.')
+    expect(acceptedFilesSentence(IMPORT_ACCEPT, IMPORT_MAX_BYTES)).toBe('Accepted: .xlsx, .xlsm, .csv, .txt, .tsv or .zip, up to 50 MB.')
     for (const type of IMPORT_ACCEPT.split(',')) expect(acceptedFilesSentence(IMPORT_ACCEPT, IMPORT_MAX_BYTES)).toContain(type)
   })
   it('a failure title names the step, never "This did not work"', () => {
