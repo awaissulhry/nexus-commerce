@@ -83,6 +83,7 @@ const windowLine = z.object({
   cameBefore: z.string(),
   hides: z.number().nullable(),
   countsHides: z.boolean(),
+  toleranceFrom: z.enum(['LINE', 'RULE', 'LEATHER', 'NONE']),
   overPct: z.string().nullable(),
   underPct: z.string().nullable(),
   waitsTest: z.boolean(),
