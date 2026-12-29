@@ -139,18 +139,19 @@
   flex: none;
 }
 
-/* In a narrow panel the head has no room for it beside the name: "2 new · Show" stands under the head, over the first messages. Nothing moves when it comes. */
+/* In a narrow panel the head has no room for it beside the name: "2 new · Show" stands under the head, over the first messages. Nothing moves when it comes.
+   It stands at the end of the line, so a record's chip at the start stays free; and "try again" for older messages always begins below it. */
 @container (max-width: 619px) {
   .fw-cp-head.is-chat > .fw-aoc-news {
     position: absolute;
-    z-index: 3;
     inset-block-start: calc(100% + 8px);
-    inset-inline: 0;
-    inline-size: fit-content;
+    inset-inline-end: 12px;
     max-inline-size: calc(100% - 24px);
-    margin-inline: auto;
     box-shadow: var(--nds-shadow-card);
   }
+}
+.fw-cp .fw-aoc > .fw-rt-older-failed {
+  margin-block-start: 40px;
 }
 
 @container fw-rtcol (max-width: 480px) {
