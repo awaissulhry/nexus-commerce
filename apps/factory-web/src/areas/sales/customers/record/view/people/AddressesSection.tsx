@@ -158,6 +158,21 @@ function AddressRowView({ row, model, actions, say }: { row: AddressRow; model: 
             </Tag>
           </span>
         ) : null}
+        {row.askRegistered ? (
+          <>
+            <span className="fw-ca-sub is-warning">
+              <TriangleAlert size={12} aria-hidden />
+              {say(said('addresses.askRegistered'))}
+            </span>
+            {model.can.manage ? (
+              <span>
+                <Button size="sm" heldReason={archivedHeld} onClick={() => actions?.onAddressAct?.('registered', row)}>
+                  <Check size={14} aria-hidden /> {say(said('addresses.isRegistered'))}
+                </Button>
+              </span>
+            ) : null}
+          </>
+        ) : null}
         {row.otherRegistered ? (
           <span className="fw-ca-sub is-warning">
             <TriangleAlert size={12} aria-hidden />

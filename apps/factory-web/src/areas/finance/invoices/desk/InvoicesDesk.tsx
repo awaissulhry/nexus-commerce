@@ -32,13 +32,13 @@ import { getAgeing, getReminder, getStatement, prepareReminder, sendStatement, t
 import { receivablesCanOf, RECEIVABLES_NAMESPACE, rowStatement } from '../../receivables/model'
 import { StatementDialog, type StatementState } from '../../receivables/view/StatementDialog'
 import type { InvoicesPageParts } from '../list/InvoicesPage'
-import { answerNotice, type Asked, askInvoices, askReminders, findPapers, getMailState, getPaperFrame, getWork, type Goods, type InvoiceAsk, listPresses, lookBefore, mailInvoice, type MailState, paperLink, type Press, saySentElsewhere, sendNow, undoPresses, type Work } from './api'
-import { answerOf, beforeOf, deskAddressOf, failedAt, fixLink, goodsOf, groupsOf, heldByLink, holdKey, mayTick, picksOf, pressProblemOf, rowOf, saidOf, saidOfTaxOffice, tabShown, waitingCount, warningsOf, type Before, type DeskTab, type PanelModel, type Row, type RowKind } from './model'
+import { answerNotice, freeDeposit, type Asked, askInvoices, askReminders, findPapers, getMailState, getPaperFrame, getWork, type Goods, type InvoiceAsk, listPresses, lookBefore, mailInvoice, type MailState, paperLink, type Press, saySentElsewhere, sendNow, undoPresses, type Work } from './api'
+import { answerOf, freeStopOf, beforeOf, deskAddressOf, failedAt, fixLink, goodsOf, groupsOf, heldByLink, holdKey, mayTick, picksOf, pressProblemOf, rowOf, saidOf, saidOfTaxOffice, tabShown, waitingCount, warningsOf, type Before, type DeskTab, type PanelModel, type Row, type RowKind } from './model'
 import { DeskView } from './view/DeskView'
 import { InvoicePanel } from './view/InvoicePanel'
 import { NoPricesWhy } from '../../../../lib/no-prices/NoPricesWhy'
 import { useNoPrices } from '../../../../lib/no-prices/use-no-prices'
-import { VatPanel, LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from './view/OtherPanels'
+import { FreePanel, VatPanel, LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from './view/OtherPanels'
 import { OwingList } from './view/OwingList'
 import { PapersView, type OrderPaper, type PapersModel } from './view/PapersView'
 
@@ -539,6 +539,37 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
             )}
           </PanelFrame>
         )
+      case 'free': {
+        const row = picked.row
+        return (
+          <FreePanel
+            key={row.depositRequestId}
+            row={row}
+            busy={busy !== null}
+            problem={sideProblem}
+            href={can.viewOrders ? `${prefix}/sales/orders/${row.order.id}?tab=money` : null}
+            onFree={
+              row.mayFree
+                ? () =>
+                    void act('free', async () => {
+                      try {
+                        await freeDeposit(api, row.depositRequestId, newIdempotencyKey())
+                      } catch (error) {
+                        const why = freeStopOf(error)
+                        if (!why) throw error
+                        return setSideProblem(why)
+                      }
+                      setNotice({ tone: 'info', words: { key: 'free.done', params: { customer: row.party.name } } })
+                      go({ pick: null })
+                      await read()
+                      placeLost.current = true
+                    })
+                : null
+            }
+            onClose={close}
+          />
+        )
+      }
       case 'vat':
         return (
           <VatPanel row={picked.row} href={`${prefix}/sales/orders/${picked.row.order.id}?tab=money`} onClose={close}>

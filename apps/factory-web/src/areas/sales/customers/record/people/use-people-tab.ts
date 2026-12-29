@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
 import { isApiError } from '../../../../../lib/api/errors'
+import { sellsAbroad } from '../../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { useLiveBus } from '../../../../../shell/live/use-live'
 import { listParties, type Party, type PartyRow } from '../../../../parties/_shared/api'
@@ -473,6 +474,7 @@ export function usePeopleTab(input: PeopleTabInput): PeopleTabContainer {
   const onAddressAct = (act: AddressAct, row: AddressRow) => {
     if (act === 'edit') recordActions.onDialog?.({ kind: 'address', addressId: row.id })
     else if (act === 'billTo' || act === 'shipTo') recordActions.onDefault?.(act, row.id)
+    else if (act === 'registered') recordActions.onRegistered?.(row.id)
     else if (act === 'copy') copy(addressText(row.address))
     else if (act === 'archive') patch({ archive: { kind: 'address', id: row.id } }) // F-CA-222: the NEW window first
     else if (act === 'restore') recordActions.onAddressStatus?.(row.id, 'ACTIVE')
@@ -559,7 +561,7 @@ export function usePeopleTab(input: PeopleTabInput): PeopleTabContainer {
     },
   }
 
-  const model = on && party ? peopleTabModel({ party, prefix: record.prefix, can, now, portal: can.portal ? portal.model : null, privacy: input.privacy, usage, approverId, profiles: can.measurements ? profiles : null, riders }, state) : null
+  const model = on && party ? peopleTabModel({ party, abroad: sellsAbroad(session.company), prefix: record.prefix, can, now, portal: can.portal ? portal.model : null, privacy: input.privacy, usage, approverId, profiles: can.measurements ? profiles : null, riders }, state) : null
   // "Add as a contact…" only while the Add contact window it opened is open (any other window: as always).
   const dialog = record.dialog
   const contactDraft = preset && dialog?.kind === 'contact' && !dialog.contactId ? preset : null

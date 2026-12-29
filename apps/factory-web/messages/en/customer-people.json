@@ -202,7 +202,7 @@
   },
   "addresses": {
     "more": "More for Addresses",
-    "info": "Defaults: a new quote and a new order start with the default address for invoices and for deliveries. The e-invoices name the oldest active registered office (else the default address for invoices).",
+    "info": "Defaults: a new quote and a new order start with the default address for invoices and for deliveries. An invoice names the registered office, the oldest active one, and waits while there is none.",
     "infoCheck": "An address the customer adds in the portal waits for our check: it is not used for deliveries until a colleague who manages orders approves it. Refuse it with the words the customer reads.",
     "answer": {
       "none": "No address yet: invoices name the registered office; deliveries go to the default delivery address.",
@@ -222,6 +222,8 @@
     "defaultBillTo": "Default for invoices",
     "defaultShipTo": "Default for deliveries",
     "einvoice": "E-invoices use this address",
+    "askRegistered": "No registered office yet: an invoice must name it, and waits until then.",
+    "isRegistered": "This is the registered office",
     "otherRegistered": "Also a registered office, but e-invoices use the oldest one ({city}). Archive the one that is no longer right.",
     "nobodyAt": "Nobody named at the address",
     "showArchived": "Show archived addresses ({count})",

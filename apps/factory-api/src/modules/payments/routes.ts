@@ -33,6 +33,7 @@ import {
 } from './contract'
 import { creditBalance, releaseOverpayment } from './credit-balance'
 import { carryDeposit, carryPreview } from './deposit-carry' // B-W2b-GB02 (G088): + the preview
+import { freeDeposit, freeDepositContract } from './deposit-free'
 import { depositInvoiceByPerson } from './deposit-invoice'
 import { depositLinkView, sendDepositLink } from './deposit-link'
 import { depositReceived } from './deposits'
@@ -114,6 +115,7 @@ export default defineRoutes('payments', manifest, async (app) => {
 
   // B-W2b-21: a PAID deposit that issues no deposit invoice (NONE) carried onto its order's invoice, in one command.
   app.post('/payments/deposit-requests/:depositRequestId/carry', { schema: carryDepositContract }, async (request) => carryDeposit(request, request.params.depositRequestId, request.body, idempotencyKeyFrom(request)))
+  app.post('/payments/deposit-requests/:depositRequestId/free', { schema: freeDepositContract }, async (request) => freeDeposit(request, request.params.depositRequestId, request.body, idempotencyKeyFrom(request)))
   // B-W2b-GB02 (G088)
   app.get('/payments/deposit-requests/:depositRequestId/carry', { schema: carryPreviewContract }, async (request) => carryPreview(request, request.params.depositRequestId, request.query))
 
