@@ -68,14 +68,14 @@ import {
   sendInvitationEmail,
   sendPasswordResetEmail,
   invitationLink,
-  passwordResetLink,
 } from '../services/email/auth-emails.js'
 
+import { newPasswordLink } from '../services/account/password-link.service.js'
+import { mailsLeave } from '../services/email/transport.js'
 import { askEmailChange, cancelEmailChange, confirmEmailChange, previewEmailChange, readEmailChange } from '../services/account/email-change.service.js'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const INVITE_TTL_MS = 72 * 60 * 60 * 1000
-const RESET_TTL_MS = 60 * 60 * 1000
 // Upper bound on password input length before hashing — argon2 on a huge
 // string is a CPU-DoS vector; the real limit is far below this.
 const MAX_PASSWORD_INPUT = 512
@@ -557,7 +557,9 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
       // Respond 200 immediately and identically for every input. The
       // existence-revealing token+email work runs OFF the response path so
       // latency can't enumerate accounts (review finding M1).
-      if (EMAIL_RE.test(email)) {
+      // `mails` speaks of the server, never of the address: while no mail can leave, the page says so and nothing is started.
+      const mails = mailsLeave()
+      if (mails && EMAIL_RE.test(email)) {
         void (async () => {
           try {
             const user = await (prisma as any).userProfile.findUnique({ where: { email }, select: { id: true, status: true } })
@@ -573,10 +575,7 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
               select: { id: true },
             })
             if (recent) return
-            const raw = generateToken(32)
-            const expiresAt = new Date(Date.now() + RESET_TTL_MS)
-            await (prisma as any).passwordResetToken.create({ data: { userId: user.id, tokenHash: hashToken(raw), expiresAt } })
-            await sendPasswordResetEmail({ to: email, link: passwordResetLink(raw), expiresAt })
+            await sendPasswordResetEmail({ to: email, ...(await newPasswordLink(user.id)) })
             await writeAuthAudit({
               actorUserId: user.id, ip: ipTrunc, userAgent: uaStr,
               entityType: 'PasswordReset', entityId: user.id, action: 'password.reset.request',
@@ -586,7 +585,7 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
           }
         })()
       }
-      return { ok: true }
+      return { ok: true, mails }
     },
   )
 
