@@ -10,7 +10,7 @@ import { paidPerBase } from '@nexus/factory-domain/costing/ppv/rules'
 import { inUnit, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { newOrderProblem } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
 import { PURCHASING_MANAGE, PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
-import { pairedLines, pricedAs, type PriceAfterValue, type PriceAfterWhy } from '@nexus/factory-domain/purchasing/price-after/price-after'
+import { pairedLines, pricedAs, type PriceAfterWhy } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -23,6 +23,7 @@ import { assertMay, ITEM_COLUMNS, mayOn, officeContextOf, PARTY_COLUMNS, quantit
 import { standingOf } from '../suppliers-depth/store'
 import { approverOf } from '../po-approvals/gate'
 import { noOrderWhere } from './goods'
+import { cameIn } from './month'
 import { openPresses } from './press'
 
 /**
@@ -47,16 +48,6 @@ const THING = { quantity: true, uom: true, item: { select: { name: true, kind: t
 type Thing = { readonly quantity: { toString(): string }; readonly uom: string; readonly item: { readonly name: string; readonly kind: string }; readonly itemColour: { readonly name: string } | null; readonly hides?: number | null }
 const firstOf = (lines: readonly Thing[]) => lines.slice(0, FIRST_THINGS).map((line) => ({ name: line.item.name, kind: line.item.kind, colour: line.itemColour?.name ?? null, quantity: quantityText(line.quantity as never), uom: line.uom as Uom, hides: line.hides ?? null }))
 
-/** The receipt lines with a move that has no value yet. */
-async function unvaluedOf(db: Reader, receiptLineIds: readonly string[]): Promise<Set<string>> {
-  if (receiptLineIds.length === 0) return new Set()
-  const rows = await db.$queryRaw<{ line: string }[]>`
-    SELECT DISTINCT m."receiptLineId" AS line FROM "StockMove" m
-     WHERE m."receiptLineId" = ANY(${[...receiptLineIds]}::uuid[]) AND m."reversalOfId" IS NULL
-       AND NOT EXISTS (SELECT 1 FROM "StockValuation" v WHERE v."tenantId" = m."tenantId" AND v."moveId" = m.id)`
-  return new Set(rows.map((row) => row.line))
-}
-
 export async function priceAfterList(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly supplierId?: string | undefined; readonly until?: BusinessDate | undefined }) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
@@ -64,8 +55,9 @@ export async function priceAfterList(caller: CommandCaller, query: { readonly co
   return caller.withClient(async (db) => {
     const place = query.companyId ? { companyId: query.companyId } : {}
     const party = { select: { legalName: true, tradeName: true } }
-    // What came up to a day: each delivery on the clock of its company.
-    const until: Prisma.GoodsReceiptWhereInput = query.until === undefined ? {} : onItsClock<Prisma.GoodsReceiptWhereInput>(await groupToday(db, serverClock.now()), (_day, zone) => ({ receivedAt: { lt: businessDayRange(query.until!, zone).end } }))
+    // What was in stock at the end of a day: each move on the clock of its company.
+    const inStock: Prisma.GoodsReceiptLineWhereInput = query.until === undefined ? {} : cameIn(onItsClock<Prisma.StockMoveWhereInput>(await groupToday(db, serverClock.now()), (_day, zone) => ({ occurredAt: { lt: businessDayRange(query.until!, zone).end } })))
+    const until: Prisma.GoodsReceiptWhereInput = query.until === undefined ? {} : { lines: { some: inStock } }
     const receipts = await db.goodsReceipt.findMany({
       where: { AND: [noOrderWhere(actor), place, query.supplierId ? { supplierId: query.supplierId } : {}, until] },
       orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
@@ -73,7 +65,7 @@ export async function priceAfterList(caller: CommandCaller, query: { readonly co
       select: { id: true, number: true, companyId: true, siteId: true, supplierId: true, receivedAt: true, supplier: party, lines: { orderBy: { seq: 'asc' }, select: { id: true, hideCount: true, ...THING } } },
     })
     const came: Prisma.GoodsReceiptWhereInput = { AND: [{ status: 'POSTED' }, until] }
-    const noPrice: Prisma.PurchaseOrderLineWhereInput = { unitPrice: 0, cancelledAt: null, receiptLines: { some: { receipt: came } } }
+    const noPrice: Prisma.PurchaseOrderLineWhereInput = { unitPrice: 0, cancelledAt: null, receiptLines: { some: { ...inStock, receipt: { is: { status: 'POSTED' } } } } }
     const orders = await db.purchaseOrder.findMany({
       where: { AND: [orderWall(actor), place, query.supplierId ? { partyId: query.supplierId } : {}, { status: { in: [...WENT] }, lines: { some: noPrice } }] },
       orderBy: [{ orderDate: 'desc' }, { id: 'desc' }],
@@ -95,18 +87,16 @@ export async function priceAfterList(caller: CommandCaller, query: { readonly co
       return press ? { pressId: press.pressId, approver: task ? ((await approverOf(db, task))?.name ?? null) : null, forYes: task !== undefined } : null
     }
     const waits = new Map(await Promise.all([...presses.keys()].map(async (orderId) => [orderId, await waitsOf(orderId)] as const)))
-    const unvalued = await unvaluedOf(db, [...receipts.flatMap((row) => row.lines.map((line) => line.id)), ...orders.flatMap((row) => row.lines.flatMap((line) => line.receiptLines.map((came) => came.id)))])
-    const valueOf = (lineIds: readonly string[]): PriceAfterValue => (lineIds.some((line) => unvalued.has(line)) ? 'NONE' : 'USUAL')
     const nameOf = (row: { readonly legalName: string; readonly tradeName: string | null }): string => row.tradeName ?? row.legalName
     const waiting = [
       ...receipts.filter((row) => may(row, row.supplierId)).map((row) => ({
         why: 'NO_ORDER' as PriceAfterWhy, at: row.receivedAt, receipt: { id: row.id, name: row.number }, order: null, companyId: row.companyId, supplier: { id: row.supplierId, name: nameOf(row.supplier) },
-        cameOn: businessDate(row.receivedAt, zoneOf(row.companyId)), things: row.lines.length, first: firstOf(row.lines.map((line) => ({ ...line, hides: line.hideCount }))), value: valueOf(row.lines.map((line) => line.id)), typed: null,
+        cameOn: businessDate(row.receivedAt, zoneOf(row.companyId)), things: row.lines.length, first: firstOf(row.lines.map((line) => ({ ...line, hides: line.hideCount }))), typed: null,
       })),
       ...orders.filter((row) => may(row, row.partyId)).map((row) => ({
         why: 'NO_PRICE' as PriceAfterWhy, at: row.goodsReceipts[0]!.receivedAt, receipt: { id: row.goodsReceipts[0]!.id, name: row.goodsReceipts[0]!.number }, order: { id: row.id, number: row.number, status: row.status as PurchaseOrderStatus, version: row.version },
         companyId: row.companyId, supplier: { id: row.partyId, name: nameOf(row.party) }, cameOn: businessDate(row.goodsReceipts[0]!.receivedAt, zoneOf(row.companyId)), things: row.lines.length,
-        first: firstOf(row.lines.map((line) => ({ ...line, hides: line.estimatedHides }))), value: valueOf(row.lines.flatMap((line) => line.receiptLines.map((came) => came.id))), typed: waits.get(row.id) ?? null,
+        first: firstOf(row.lines.map((line) => ({ ...line, hides: line.estimatedHides }))), typed: waits.get(row.id) ?? null,
       })),
     ].sort((a, b) => b.at.getTime() - a.at.getTime())
     return { waiting: waiting.slice(0, PAGE).map(({ at: _at, ...row }) => row), more: waiting.length > PAGE || receipts.length > PAGE || orders.length > PAGE }
