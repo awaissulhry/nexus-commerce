@@ -1,7 +1,8 @@
+import { cutOrderIs, layIs } from '@nexus/factory-domain/core/italian-states'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-c6 (C61, C62)
 import { checkMix, checkRoll, mayOfRolls, passRolls } from './roll-overrides'
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { IN_STOCK_STATES, lengthText, type LengthUom, type RollState } from '@nexus/factory-domain/inventory/rolls/rolls'
 import { PRODUCTION_CUTTING_VIEW } from '@nexus/factory-domain/production/cutting/permissions'
@@ -135,7 +136,7 @@ export async function rollCandidates(caller: CommandCaller, cutOrderId: string, 
     const order = await readCutOrder(db, cutOrderId)
     if (!order || !may(context, PRODUCTION_CUTTING_VIEW, order, partiesOf(order))) return notFound('Cut order')
     const marker = fabricMarker(order!)
-    if (!marker) refuse({ code: 'NO_MARKER', message: `Cut order ${order!.number} ${order!.kind === 'LEATHER' ? 'cuts leather hide by hide: it takes no rolls' : 'has no marker yet: a roll gives plies of a marker'}.` })
+    if (!marker) refuse({ code: 'NO_MARKER', ...inWords(`Cut order ${order!.number} ${order!.kind === 'LEATHER' ? 'cuts leather hide by hide: it takes no rolls' : 'has no marker yet: a roll gives plies of a marker'}.`, `L’ordine di taglio ${order!.number} ${order!.kind === 'LEATHER' ? 'taglia la pelle pelle per pelle: non prende rotoli' : 'non ha ancora un piazzamento: un rotolo dà gli strati di un piazzamento'}.`) })
     const lays = await readLays(db, [order!.id])
     const layRolls = await readLayRolls(db, lays.map((lay) => lay.id))
     const { rows, rolls, on } = await allocRolls(db, order!, null, allowanceCm, null)
@@ -210,7 +211,7 @@ async function managedLay(caller: CommandCaller, cutOrderId: string, layId: stri
     return { order, lay }
   })
   if (!found.order || !may(context, PRODUCTION_CUTTING_VIEW, found.order, partiesOf(found.order)) || !found.lay || found.lay.cutOrderId !== cutOrderId) return notFound('Lay')
-  if (!may(context, PRODUCTION_CUTORDERS_MANAGE, found.order!, partiesOf(found.order!))) throw new ForbiddenError('Allocating rolls needs the right to plan cut orders at the site.')
+  if (!may(context, PRODUCTION_CUTORDERS_MANAGE, found.order!, partiesOf(found.order!))) throw new ForbiddenError('Allocating rolls needs the right to plan cut orders at the site.', 'Per assegnare i rotoli serve il permesso di pianificare gli ordini di taglio nello stabilimento.')
   return { context, order: found.order! }
 }
 
@@ -219,11 +220,11 @@ async function layAtPlanning(tx: CommandTx, cutOrderId: string, layId: string) {
   const order = (await readCutOrder(tx, cutOrderId))!
   const lay = (await readLays(tx, [cutOrderId])).find((row) => row.id === layId)!
   const marker = fabricMarker(order)
-  if (!marker) refuse({ code: 'NO_MARKER', message: `Cut order ${order.number} takes no rolls (${order.kind === 'LEATHER' ? 'leather' : 'no marker yet'}).` })
+  if (!marker) refuse({ code: 'NO_MARKER', ...inWords(`Cut order ${order.number} takes no rolls (${order.kind === 'LEATHER' ? 'leather' : 'no marker yet'}).`, `L’ordine di taglio ${order.number} non prende rotoli (${order.kind === 'LEATHER' ? 'è di pelle' : 'non ha ancora un piazzamento'}).`) })
   if (order.status !== 'RELEASED' && order.status !== 'IN_PROGRESS') {
-    refuse({ code: 'NOT_AT_TABLE', message: `Cut order ${order.number} is ${order.status.toLowerCase().replace('_', ' ')}: rolls are allocated to the lays of a released cut order.` })
+    refuse({ code: 'NOT_AT_TABLE', ...inWords(`Cut order ${order.number} is ${order.status.toLowerCase().replace('_', ' ')}: rolls are allocated to the lays of a released cut order.`, `L’ordine di taglio ${order.number} è ${cutOrderIs(order.status)}: i rotoli si assegnano ai materassi di un ordine di taglio rilasciato.`) })
   }
-  if (lay.status !== 'PLANNED') refuse({ code: 'LAY_NOT_PLANNED', message: `Lay ${lay.seq} is ${lay.status.toLowerCase()}: its rolls are the table's now (the lay report).` })
+  if (lay.status !== 'PLANNED') refuse({ code: 'LAY_NOT_PLANNED', ...inWords(`Lay ${lay.seq} is ${lay.status.toLowerCase()}: its rolls are the table's now (the lay report).`, `Il materasso ${lay.seq} è ${layIs(lay.status)}: i suoi rotoli ora li gestisce il tavolo (rapporto del materasso).`) })
   return { order, lay, marker: marker! }
 }
 
@@ -231,11 +232,11 @@ async function layAtPlanning(tx: CommandTx, cutOrderId: string, layId: string) {
 export async function allocateRolls(caller: CommandCaller, cutOrderId: string, layId: string, body: AllocateBody, idempotencyKey?: string) {
   const { context } = await managedLay(caller, cutOrderId, layId)
   const allowanceCm = body.allowanceCm ?? 0
-  const problems = body.rolls.flatMap((roll, index) => (Number.isSafeInteger(roll.plies) && roll.plies >= 1 && roll.plies <= CUT_ORDER_LIMITS.pliesPerLay ? [] : [{ path: `rolls/${index}/plies`, message: 'The plies from this roll, from 1.' }]))
+  const problems = body.rolls.flatMap((roll, index) => (Number.isSafeInteger(roll.plies) && roll.plies >= 1 && roll.plies <= CUT_ORDER_LIMITS.pliesPerLay ? [] : [{ path: `rolls/${index}/plies`, ...inWords('The plies from this roll, from 1.', 'Gli strati da questo rotolo, almeno 1.') }]))
   const ids = body.rolls.map((roll) => roll.rollId)
-  if (body.rolls.length === 0 || body.rolls.length > 30) problems.push({ path: 'rolls', message: 'From 1 to 30 rolls at a time.' })
-  if (new Set(ids).size !== ids.length) refuse({ code: 'ROLL_TWICE', message: 'A roll is named twice: name it once with all its plies.' })
-  if (problems.length > 0) invalid(problems, 'The rolls are not valid.')
+  if (body.rolls.length === 0 || body.rolls.length > 30) problems.push({ path: 'rolls', ...inWords('From 1 to 30 rolls at a time.', 'Da 1 a 30 rotoli alla volta.') })
+  if (new Set(ids).size !== ids.length) refuse({ code: 'ROLL_TWICE', ...inWords('A roll is named twice: name it once with all its plies.', 'Un rotolo è indicato due volte: indicalo una volta sola, con tutti i suoi strati.') })
+  if (problems.length > 0) invalid(problems, said('The rolls are not valid.', 'I rotoli non sono validi.'))
 
   const { result } = await command(caller, { name: 'production.allocateRolls', idempotencyKey, input: { cutOrderId, layId, ...body }, record: { type: 'Lay', id: layId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
@@ -256,23 +257,23 @@ export async function allocateRolls(caller: CommandCaller, cutOrderId: string, l
       const roll = byId.get(asked.rollId)
       if (!roll) {
         const other = isUuid(asked.rollId) ? await tx.fabricRoll.findUnique({ where: { id: asked.rollId }, select: { code: true } }) : null
-        if (!other) invalid([{ path: `rolls/${index}/rollId`, message: 'The roll is not found.' }], 'The roll is not found.')
-        refuse({ code: 'ROLL_OTHER_MATERIAL', message: `Roll ${other!.code} is not of the material (and colour) cut order ${current.number} cuts, at its site.` })
+        if (!other) invalid([{ path: `rolls/${index}/rollId`, ...inWords('The roll is not found.', 'Il rotolo non è stato trovato.') }], said('The roll is not found.', 'Il rotolo non è stato trovato.'))
+        refuse({ code: 'ROLL_OTHER_MATERIAL', ...inWords(`Roll ${other!.code} is not of the material (and colour) cut order ${current.number} cuts, at its site.`, `Il rotolo ${other!.code} non è del materiale (e del colore) che l’ordine di taglio ${current.number} taglia, nel suo stabilimento.`) })
       }
-      if (existing.some((row) => row.rollId === asked.rollId)) refuse({ code: 'ROLL_TWICE', message: `Roll ${roll!.code} is already in lay ${lay.seq}: change its plies there.` })
+      if (existing.some((row) => row.rollId === asked.rollId)) refuse({ code: 'ROLL_TWICE', ...inWords(`Roll ${roll!.code} is already in lay ${lay.seq}: change its plies there.`, `Il rotolo ${roll!.code} è già nel materasso ${lay.seq}: cambia lì i suoi strati.`) })
       // owr-ov-c6 (BLOCKS C61, C62): a quality concession passed with a reason (./roll-overrides).
       const check = checkRoll((skip) => rollCheck(roll!, marker, allowanceCm, 'en', skip), rollMay, passing, refuse)
       warnings.push(...check.warnings)
       const gives = pliesFrom(roll!, marker, allowanceCm)
       if (asked.plies > gives) {
-        refuse({ code: 'ROLL_SHORT', message: `Roll ${roll!.code} gives ${gives} ${gives === 1 ? 'ply' : 'plies'} of ${lengthText(perPlyLength(marker, roll!.uom, allowanceCm), roll!.uom, 'en')} (what other lays plan of it is left out), not ${asked.plies}.` })
+        refuse({ code: 'ROLL_SHORT', ...inWords(`Roll ${roll!.code} gives ${gives} ${gives === 1 ? 'ply' : 'plies'} of ${lengthText(perPlyLength(marker, roll!.uom, allowanceCm), roll!.uom, 'en')} (what other lays plan of it is left out), not ${asked.plies}.`, `Il rotolo ${roll!.code} dà ${gives} ${gives === 1 ? 'strato' : 'strati'} di ${lengthText(perPlyLength(marker, roll!.uom, allowanceCm), roll!.uom, 'it')} (senza quello che ne usano altri materassi), non ${asked.plies}.`) })
       }
       added.push({ rollId: asked.rollId, plies: asked.plies, roll: roll! })
     }
     checkMix([...existing.map((row) => ({ code: row.roll.code, shadeGroupId: row.roll.shadeGroupId, shade: row.roll.shade, shrinkageGroup: row.roll.shrinkageGroup })), ...added.map((entry) => entry.roll)], rollMay, passing, refuse)
     await passRolls(tools, passing, body.override)
     const total = existing.reduce((sum, row) => sum + row.plies, 0) + added.reduce((sum, entry) => sum + entry.plies, 0)
-    if (total > lay.plies) refuse({ code: 'LAY_FULL', message: `Lay ${lay.seq} plans ${lay.plies} plies; these rolls would give it ${total}.` })
+    if (total > lay.plies) refuse({ code: 'LAY_FULL', ...inWords(`Lay ${lay.seq} plans ${lay.plies} plies; these rolls would give it ${total}.`, `Per il materasso ${lay.seq} sono previsti ${lay.plies} strati: con questi rotoli sarebbero ${total}.`) })
     let seq = Math.max(0, ...existing.map((row) => row.seq))
     await tx.layRoll.createMany({
       data: added.map((entry) => ({ id: newId(), siteId: current.siteId, layId, seq: ++seq, rollId: entry.rollId, plies: entry.plies, createdAt: now, updatedAt: now, createdById: context.actorId })),

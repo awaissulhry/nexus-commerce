@@ -199,7 +199,7 @@ describe('holds block the release (MES-004, MES-008)', () => {
     expect(check).toMatchObject({ status: 'ON_HOLD', frozen: false, releasable: false })
     const holds = checkOf(check, 'HOLDS')
     expect(holds.state).toBe('BLOCKED')
-    expect(holds.problems).toEqual([{ path: `holds/${placed.hold.id}`, message: expect.stringMatching(/^On hold since \d{4}-\d{2}-\d{2}: .+\. Quality releases the hold first\.$/) }])
+    expect(holds.problems).toMatchObject([{ path: `holds/${placed.hold.id}`, message: expect.stringMatching(/^On hold since \d{4}-\d{2}-\d{2}: .+\. Quality releases the hold first\.$/) }])
     expect(check.holds).toEqual([{ holdId: placed.hold.id, reason: expect.any(String), placedAt: placed.hold.placedAt }])
     // Every other check is still answered (a hold is not the only thing to fix).
     expect(check.checks.map((entry: Json) => entry.code)).toEqual(['REVISION', 'LABEL_TEMPLATE', 'CERTIFICATE', 'WORK_CENTRES', 'BOM', 'CELLS', 'MATERIAL', 'BATCH_NUMBER', 'HOLDS'])

@@ -168,7 +168,7 @@ async function lockedState(tools: CommandTools, orderId: string, version: number
   const order = (await readOrder(tools.tx, orderId))!
   if (!isKeptState(order.status)) throw new InvalidStateError(NOT_IN_PRODUCTION_WORDS.en, NOT_IN_PRODUCTION_WORDS.it)
   const row = await readState(tools.tx, orderId)
-  if (!row) throw new InvalidStateError('This order has no production state yet: it is made when the order is confirmed. Try again in a moment.')
+  if (!row) throw new InvalidStateError('This order has no production state yet: it is made when the order is confirmed. Try again in a moment.', 'Questo ordine non ha ancora uno stato di produzione: nasce quando l’ordine è confermato. Riprova tra un momento.')
   if (version !== undefined && version !== row.version) throw new StaleVersionError('BrandOrderProduction', row.id, row.version, version)
   return { order, row }
 }
@@ -195,7 +195,7 @@ export async function raiseBrandHealth(caller: CommandCaller, orderId: string, b
   const note = body.note?.trim() || null
   // The reason and the note first (400); the order's health under the lock (409).
   const asked = raiseProblems({ computed: 'ON_TRACK', reasonCode: body.reasonCode, note })
-  if (asked.length > 0) throw new ValidationError(asked.length === 1 ? asked[0]!.message : 'This raise is not valid.', asked)
+  if (asked.length > 0) throw new ValidationError(asked.length === 1 ? asked[0]!.message : 'This raise is not valid.', asked, asked.length === 1 ? undefined : 'Questa segnalazione non è valida.')
   const { result } = await command(caller, { name: 'production.raiseBrandHealth', idempotencyKey, input: { orderId, reasonCode: body.reasonCode, note, version: body.version ?? null } }, async (tools) => {
     const { order, row } = await lockedState(tools, orderId, body.version)
     const today = await companyDay(tools.tx, order.companyId, tools.now)
@@ -227,7 +227,7 @@ export async function clearBrandHealth(caller: CommandCaller, orderId: string, v
   await officeOrder(caller, orderId, PRODUCTION_BRAND_MANAGE)
   const { result } = await command(caller, { name: 'production.clearBrandHealth', idempotencyKey, input: { orderId, version: version ?? null } }, async (tools) => {
     const { order, row } = await lockedState(tools, orderId, version)
-    if (row.healthSet === null) throw new InvalidStateError('No raise stands on this order: the customer reads its computed health.')
+    if (row.healthSet === null) throw new InvalidStateError('No raise stands on this order: the customer reads its computed health.', 'Su questo ordine non c’è nessuna segnalazione: il cliente legge lo stato calcolato.')
     const today = await companyDay(tools.tx, order.companyId, tools.now)
     const before = effectiveHealth(row.health, standingRaise(row, today)).health
     await tools.tx.brandOrderProduction.update({

@@ -1,3 +1,4 @@
+import { said, inWords } from '@nexus/factory-domain/core/errors'
 import type { Prisma } from '@nexus/factory-db'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { lengthIn, type LengthUom, type RollState } from '@nexus/factory-domain/inventory/rolls/rolls'
@@ -106,7 +107,7 @@ export interface StartBody {
 
 /** POST /production/lays/:layId/spread: the lay starts on the table (and its length on it). */
 export async function startSpread(caller: CommandCaller, layId: string, body: StartBody, idempotencyKey?: string) {
-  if ((body.layLength === undefined) !== (body.uom === undefined)) invalid([{ path: 'uom', message: "The lay's length is given with its unit (M, CM or MM)." }], "The lay's length is given with its unit.")
+  if ((body.layLength === undefined) !== (body.uom === undefined)) invalid([{ path: 'uom', ...inWords("The lay's length is given with its unit (M, CM or MM).", 'La lunghezza del materasso si indica con la sua unità (m, cm o mm).') }], said("The lay's length is given with its unit.", 'La lunghezza del materasso si indica con la sua unità.'))
   return tableCommand(caller, layId, { name: 'production.startLay', input: { ...body }, version: body.version }, idempotencyKey, async (tools, state) => {
     assertAtTable(state)
     const marker = markerOf(state.order)!
@@ -205,9 +206,9 @@ async function checkedFigures(tools: CommandTools, state: LayState, roll: { read
   const endLoss = new Dec(figures.endLoss)
   const facts = { laySeq: state.lay.seq, planned: state.lay.plies, others, rollCode: roll.code, available, ply, uom }
   const plies = body.plies ?? row?.plies ?? Math.min(stillNeeded(state.lay.plies, others), pliesFromLength(available.minus(endLoss), ply))
-  if (plies < 1) refuse(pliesRefusal({ plies: 1, endLoss }, facts) ?? { code: 'LAY_FULL', message: `Lay ${state.lay.seq} has all its ${state.lay.plies} plies.` })
+  if (plies < 1) refuse(pliesRefusal({ plies: 1, endLoss }, facts) ?? { code: 'LAY_FULL', ...inWords(`Lay ${state.lay.seq} has all its ${state.lay.plies} plies.`, `Il materasso ${state.lay.seq} ha già tutti i suoi ${state.lay.plies} strati.`) })
   const problems = spreadProblems({ plies, splices: figures.splices, endLoss: figures.endLoss, endReturned: figures.endReturned }, new Dec(roll.length.toString()))
-  if (problems.length > 0) invalid(problems, 'The roll\'s figures are not valid.')
+  if (problems.length > 0) invalid(problems, said('The roll\'s figures are not valid.', 'I numeri del rotolo non sono validi.'))
   const wrong = pliesRefusal({ plies, endLoss }, facts)
   if (wrong) refuse(wrong)
   const left = available.minus(rollUse(plies, ply, endLoss))
@@ -217,7 +218,7 @@ async function checkedFigures(tools: CommandTools, state: LayState, roll: { read
 
 async function rollByScan(tools: CommandTools, body: AddRollBody): Promise<RollRow> {
   const code = body.code?.trim()
-  if ((code ? 1 : 0) + (body.rollId ? 1 : 0) !== 1) invalid([{ path: 'code', message: 'Name the roll once: its label as scanned, or its id.' }], 'Name the roll once.')
+  if ((code ? 1 : 0) + (body.rollId ? 1 : 0) !== 1) invalid([{ path: 'code', ...inWords('Name the roll once: its label as scanned, or its id.', 'Indica il rotolo una volta sola: con la sua etichetta scansionata, o scelto dall’elenco.') }], said('Name the roll once.', 'Indica il rotolo una volta sola.'))
   const roll = body.rollId
     ? isUuid(body.rollId)
       ? await tools.tx.fabricRoll.findUnique({ where: { id: body.rollId }, select: ROLL_COLUMNS })
@@ -239,10 +240,10 @@ export async function addRoll(caller: CommandCaller, layId: string, body: AddRol
     const { order, lay } = state
     const roll = await rollByScan(tools, body)
     if (roll.siteId !== order.siteId || roll.itemId !== order.itemId || (order.itemColourId !== null && roll.lot.itemColourId !== order.itemColourId)) {
-      refuse({ code: 'ROLL_OTHER_MATERIAL', message: `Roll ${roll.code} is not of the material (and colour) cut order ${order.number} cuts, at its site.` })
+      refuse({ code: 'ROLL_OTHER_MATERIAL', ...inWords(`Roll ${roll.code} is not of the material (and colour) cut order ${order.number} cuts, at its site.`, `Il rotolo ${roll.code} non è del materiale (e del colore) che l’ordine di taglio ${order.number} taglia, nel suo stabilimento.`) })
     }
     const existing = state.rows.find((row) => row.rollId === roll.id) ?? null
-    if (!existing && state.rows.length >= LAY_LIMITS.rolls) invalid([{ path: 'code', message: `A lay takes at most ${LAY_LIMITS.rolls} rolls.` }], 'Too many rolls.')
+    if (!existing && state.rows.length >= LAY_LIMITS.rolls) invalid([{ path: 'code', ...inWords(`A lay takes at most ${LAY_LIMITS.rolls} rolls.`, `Un materasso prende al massimo ${LAY_LIMITS.rolls} rotoli.`) }], said('Too many rolls.', 'Troppi rotoli.'))
     // B-W2b-112's checks of a roll for a lay: in stock, not rejected, of a lot not held and usable, wide enough; one shade and
     // one shrinkage group on the lay. What other lays not yet issued take of it is left out of what it gives.
     const marker = markerOf(order)!
@@ -341,17 +342,17 @@ export async function undoRoll(caller: CommandCaller, layId: string, body: { rea
     const { tx } = tools
     assertAtTable(state)
     const last = [...state.rows].sort((left, right) => right.seq - left.seq)[0]
-    if (!last) refuse({ code: 'ROLL_NOT_IN_LAY', message: `Lay ${state.lay.seq} has no roll to undo.` })
+    if (!last) refuse({ code: 'ROLL_NOT_IN_LAY', ...inWords(`Lay ${state.lay.seq} has no roll to undo.`, `Il materasso ${state.lay.seq} non ha rotoli da togliere.`) })
     if (body.layRollId && body.layRollId !== last!.id) {
       const named = state.rows.find((row) => row.id === body.layRollId)
-      refuse({ code: 'NOT_LAST_ROLL', message: `${named ? `Roll ${named.roll.code} is not the last one on lay ${state.lay.seq}` : `That roll is not on lay ${state.lay.seq}`}: undo roll ${last!.roll.code} first.` })
+      refuse({ code: 'NOT_LAST_ROLL', ...inWords(`${named ? `Roll ${named.roll.code} is not the last one on lay ${state.lay.seq}` : `That roll is not on lay ${state.lay.seq}`}: undo roll ${last!.roll.code} first.`, `${named ? `Il rotolo ${named.roll.code} non è l’ultimo del materasso ${state.lay.seq}` : `Quel rotolo non è sul materasso ${state.lay.seq}`}: togli prima il rotolo ${last!.roll.code}.`) })
     }
     // owr-s5-gh-undo (S5-02): an undo the tablet kept offline names the roll it took off by its code. When that roll never reached the
     // lay (its own add was refused), the last row is another roll that IS spread: refused, nothing deleted.
     const rollCode = body.rollCode?.trim()
     if (rollCode && rollCode.toLowerCase() !== last!.roll.code.toLowerCase()) {
       const named = state.rows.find((row) => row.roll.code.toLowerCase() === rollCode.toLowerCase())
-      refuse({ code: 'NOT_LAST_ROLL', message: `${named ? `Roll ${named.roll.code} is not the last one on lay ${state.lay.seq}` : `Roll ${rollCode} is not on lay ${state.lay.seq}`}: undo roll ${last!.roll.code} first.` })
+      refuse({ code: 'NOT_LAST_ROLL', ...inWords(`${named ? `Roll ${named.roll.code} is not the last one on lay ${state.lay.seq}` : `Roll ${rollCode} is not on lay ${state.lay.seq}`}: undo roll ${last!.roll.code} first.`, `${named ? `Il rotolo ${named.roll.code} non è l’ultimo del materasso ${state.lay.seq}` : `Il rotolo ${rollCode} non è sul materasso ${state.lay.seq}`}: togli prima il rotolo ${last!.roll.code}.`) })
     }
     const change = await toSpreading(tools, state, null)
     await tx.layRoll.delete({ where: { id: last!.id }, select: { id: true } })
@@ -384,7 +385,7 @@ export async function countLay(caller: CommandCaller, layId: string, body: Count
   return tableCommand(caller, layId, { name: 'production.countLay', input: { ...body }, version: body.version }, idempotencyKey, async (tools, state) => {
     assertAtTable(state)
     const { order, lay } = state
-    if (lay.status === 'PLANNED') refuse({ code: 'LAY_NOT_SPREAD', message: `Lay ${lay.seq} is not spread yet: start it and spread its rolls first.` })
+    if (lay.status === 'PLANNED') refuse({ code: 'LAY_NOT_SPREAD', ...inWords(`Lay ${lay.seq} is not spread yet: start it and spread its rolls first.`, `Il materasso ${lay.seq} non è ancora steso: prima inizialo e stendi i suoi rotoli.`) })
     const spread = spreadPlies(state)
     // A difference is refused here and stored nowhere (the database keeps only two equal counts that are the plies spread).
     const wrong = countRefusal(body, spread, lay.seq)

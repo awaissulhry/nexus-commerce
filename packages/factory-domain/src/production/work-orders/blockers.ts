@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { bothOf, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { decimalOf } from '../../product/units/units'
 import type { ReadinessWord } from '../../planning/readiness/readiness'
@@ -34,18 +34,18 @@ export interface HoldFact {
 }
 
 export function holdsCheck(number: string, holds: readonly HoldFact[]): ReleaseCheck {
-  if (holds.length === 0) return { code: 'HOLDS', state: 'OK', message: `Work order ${number} is not on hold.`, problems: [] }
+  if (holds.length === 0) return { code: 'HOLDS', state: 'OK', ...inWords(`Work order ${number} is not on hold.`, `L’ordine di lavoro ${number} non è in sospeso.`), problems: [] }
   const problems: Issue[] = holds.map((hold) => ({
     path: hold.holdId ? `holds/${hold.holdId}` : 'checks/HOLDS',
-    message: `On hold since ${hold.placedAt.slice(0, 10)}: ${hold.reason}. ${hold.liftedBy ?? 'Quality releases the hold first.'}`,
+    ...inWords(`On hold since ${hold.placedAt.slice(0, 10)}: ${hold.reason}. ${hold.liftedBy ?? 'Quality releases the hold first.'}`, `In sospeso dal ${hold.placedAt.slice(0, 10)}: ${hold.reason}. ${bothOf(hold.liftedBy ?? '')?.it ?? hold.liftedBy ?? 'Prima la qualità toglie il blocco.'}`),
   }))
   const quality = holds.every((hold) => hold.liftedBy === undefined)
   return {
     code: 'HOLDS',
     state: 'BLOCKED',
-    message: quality
+    ...inWords(quality
       ? `Work order ${number} is on hold (${holds.map((hold) => hold.reason).join('; ')}): it is released only after quality releases ${holds.length === 1 ? 'the hold' : `its ${holds.length} holds`}.`
-      : `Work order ${number} is on hold (${holds.map((hold) => hold.reason).join('; ')}): it is released only after ${holds.length === 1 ? 'the hold is' : `its ${holds.length} holds are`} lifted.`,
+      : `Work order ${number} is on hold (${holds.map((hold) => hold.reason).join('; ')}): it is released only after ${holds.length === 1 ? 'the hold is' : `its ${holds.length} holds are`} lifted.`, quality ? `L’ordine di lavoro ${number} è in sospeso (${holds.map((hold) => hold.reason).join('; ')}): si rilascia solo dopo che la qualità ha tolto ${holds.length === 1 ? 'il blocco' : `i suoi ${holds.length} blocchi`}.` : `L’ordine di lavoro ${number} è in sospeso (${holds.map((hold) => hold.reason).join('; ')}): si rilascia solo dopo che ${holds.length === 1 ? 'il blocco è tolto' : `i suoi ${holds.length} blocchi sono tolti`}.`),
     problems,
   }
 }
@@ -82,7 +82,7 @@ export function materialReadinessCheck(lines: readonly MaterialLine[], readiness
   return {
     code: 'MATERIAL',
     state: 'OK',
-    message: `${short.length} material(s) short on hand now are expected in time${last ? ` (the last by ${last})` : ''} or set aside for this work order: ${covered.map((entry) => entry.readiness!.reason).join(' ')}`,
+    ...inWords(`${short.length} material(s) short on hand now are expected in time${last ? ` (the last by ${last})` : ''} or set aside for this work order: ${covered.map((entry) => entry.readiness!.reason).join(' ')}`, `Di ${short.length} ${short.length === 1 ? 'materiale' : 'materiali'} ora qui non ce n’è abbastanza, ma ${short.length === 1 ? 'arriva' : 'arrivano'} in tempo${last ? ` (l’ultimo entro il ${last})` : ''} o ${short.length === 1 ? 'è messo' : 'sono messi'} da parte per questo ordine di lavoro.`),
     problems: [],
   }
 }

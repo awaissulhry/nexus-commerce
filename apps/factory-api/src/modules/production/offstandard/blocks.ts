@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -272,17 +272,17 @@ export async function approveMany(caller: CommandCaller, body: { readonly blocks
       if (approved.includes(sent.id) || skipped.some((entry) => entry.id === sent.id)) continue
       const block = rows.get(sent.id)
       if (!block || !can(actor, PRODUCTION_OFFSTANDARD_APPROVE, { companyId: block.companyId, siteId: block.siteId })) {
-        skip(sent.id, { code: 'NOT_FOUND', message: 'Off-standard block not found.' })
+        skip(sent.id, { code: 'NOT_FOUND', ...inWords('Off-standard block not found.', 'Il periodo fuori cottimo non è stato trovato.') })
         continue
       }
       if (block.version !== sent.version) {
-        skip(sent.id, { code: 'CHANGED', message: `This block changed since it was read (version ${sent.version}; now ${block.version}): reload it.` })
+        skip(sent.id, { code: 'CHANGED', ...inWords(`This block changed since it was read (version ${sent.version}; now ${block.version}): reload it.`, `Questo periodo è cambiato dopo che l’hai letto (versione ${sent.version}; ora ${block.version}): ricaricalo.`) })
         continue
       }
       const facts = { status: block.status, source: block.source, startedAt: block.startedAt, endedAt: block.endedAt, edited: edited.has(block.id) }
       const unusual = block.status === 'PENDING' ? unusualOf(facts, tools.now) : []
       if (unusual.length > 0) {
-        skip(sent.id, { code: 'UNUSUAL', message: 'Decided one by one, not with others.' }, unusual)
+        skip(sent.id, { code: 'UNUSUAL', ...inWords('Decided one by one, not with others.', 'Si decide da solo, non insieme ad altri.') }, unusual)
         continue
       }
       const refusal = decisionRefusal({ status: block.status, involved: (await involvedOf(tools.tx, block)).has(context.actorId) })
@@ -298,7 +298,7 @@ export async function approveMany(caller: CommandCaller, body: { readonly blocks
       // Bumped at the version read: a decision of another person in flight makes this one count nothing.
       const { count } = await tools.tx.offStandardEntry.updateMany({ where: { id: block.id, version: sent.version, status: 'PENDING' }, data: { version: { increment: 1 } } })
       if (count === 0) {
-        skip(sent.id, { code: 'CHANGED', message: 'This block changed since it was read: reload it.' })
+        skip(sent.id, { code: 'CHANGED', ...inWords('This block changed since it was read: reload it.', 'Questo periodo è cambiato dopo che l’hai letto: ricaricalo.') })
         continue
       }
       await decideInCommand(tools, block, { status: 'APPROVED', actorId: context.actorId, involved: new Set(), on: 'OFFICE', bump: false, bulk: true })
@@ -369,18 +369,18 @@ export async function correctBlock(caller: CommandCaller, blockId: string, body:
   const reason = body.reason.trim()
   const startedAt = body.startedAt ? parseInstant(body.startedAt)! : found.startedAt
   const endedAt = body.endedAt ? parseInstant(body.endedAt)! : found.endedAt
-  if (body.codeId === undefined && body.startedAt === undefined && body.endedAt === undefined) throw new ValidationError('Say what changes: the code, the start or the end.', [{ path: 'body', message: 'Nothing to change.' }])
+  if (body.codeId === undefined && body.startedAt === undefined && body.endedAt === undefined) throw new ValidationError('Say what changes: the code, the start or the end.', [{ path: 'body', ...inWords('Nothing to change.', 'Non cambia nulla.') }], 'Indica che cosa cambia: il codice, l’inizio o la fine.')
   const { result } = await command(caller, { name: 'production.offStandardCorrect', idempotencyKey, input: { blockId, ...body } }, async (tools) => {
     const block = await lockedAt(tools, blockId, body.version)
     const refusal = correctRefusal(block.status)
     if (refusal) refuse(refusal)
     if (!endedAt) refuse(correctRefusal('OPEN')!)
     const problems = timesProblems({ startedAt, endedAt: endedAt! }, tools.now)
-    if (problems.length > 0) throw new ValidationError('The times are not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The times are not valid.', problems, 'Le ore non sono valide.')
     let code: CodeRow = (await readCode(tools.tx, block.codeId))!
     if (body.codeId !== undefined && body.codeId !== block.codeId) {
       const next = await readCode(tools.tx, body.codeId)
-      if (!next || next.companyId !== block.companyId) throw new ValidationError('The code is not valid.', [{ path: 'body/codeId', message: "Not an off-standard code of this block's company." }])
+      if (!next || next.companyId !== block.companyId) throw new ValidationError('The code is not valid.', [{ path: 'body/codeId', ...inWords("Not an off-standard code of this block's company.", 'Non è un codice fuori cottimo dell’azienda di questo periodo.') }], 'Il codice non è valido.')
       if (!next.active) refuse(CODE_INACTIVE)
       code = next
     }
@@ -393,7 +393,7 @@ export async function correctBlock(caller: CommandCaller, blockId: string, body:
       { codeId: block.codeId, startedAt: toUtcIso(block.startedAt), endedAt: block.endedAt ? toUtcIso(block.endedAt) : null, workDate: isoDay(block.workDate) },
       { codeId: code.id, startedAt: toUtcIso(startedAt), endedAt: toUtcIso(endedAt!), workDate: isoDay(workDate) },
     )
-    if (!change) throw new ValidationError('Nothing changes: the block already says this.', [{ path: 'body', message: 'Nothing to change.' }])
+    if (!change) throw new ValidationError('Nothing changes: the block already says this.', [{ path: 'body', ...inWords('Nothing to change.', 'Non cambia nulla.') }], 'Non cambia nulla: il periodo dice già questo.')
     await writeEdit(tools, block, change, reason, context.actorId)
     await tools.tx.offStandardEntry.update({ where: { id: block.id }, data: { codeId: code.id, startedAt, endedAt, workDate, updatedAt: tools.now, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ recordType: 'OffStandardEntry', recordId: block.id, companyId: block.companyId, siteId: block.siteId, before: change.before, after: change.after, reason })
@@ -407,14 +407,14 @@ export async function correctBlock(caller: CommandCaller, blockId: string, body:
 export async function endBlockByLead(caller: CommandCaller, blockId: string, body: { readonly version: number; readonly endedAt?: string | undefined; readonly reason?: string | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
   await officeBlock(caller, blockId, PRODUCTION_OFFSTANDARD_APPROVE)
-  if (body.endedAt !== undefined && !body.reason) throw new ValidationError('Say why it ended at another time than now.', [{ path: 'body/reason', message: 'Required with endedAt.' }])
+  if (body.endedAt !== undefined && !body.reason) throw new ValidationError('Say why it ended at another time than now.', [{ path: 'body/reason', ...inWords('Required with endedAt.', 'Obbligatorio insieme all’ora di fine.') }], 'Scrivi perché è finito a un’altra ora e non adesso.')
   const { result } = await command(caller, { name: 'production.offStandardEndByLead', idempotencyKey, input: { blockId, ...body } }, async (tools) => {
     const block = await lockedAt(tools, blockId, body.version)
     const refusal = endRefusal(block.status)
     if (refusal) refuse(refusal)
     const at = body.endedAt ? parseInstant(body.endedAt)! : tools.now
-    if (at.getTime() > tools.now.getTime()) throw new ValidationError('A block cannot end in the future.', [{ path: 'body/endedAt', message: 'In the future.' }])
-    if (at.getTime() < block.startedAt.getTime()) throw new ValidationError('A block ends after it starts.', [{ path: 'body/endedAt', message: `Before its start (${toUtcIso(block.startedAt)}).` }])
+    if (at.getTime() > tools.now.getTime()) throw new ValidationError('A block cannot end in the future.', [{ path: 'body/endedAt', ...inWords('In the future.', 'Nel futuro.') }], 'Un periodo non può finire nel futuro.')
+    if (at.getTime() < block.startedAt.getTime()) throw new ValidationError('A block ends after it starts.', [{ path: 'body/endedAt', ...inWords(`Before its start (${toUtcIso(block.startedAt)}).`, `Prima del suo inizio (${toUtcIso(block.startedAt)}).`) }], 'Un periodo finisce dopo il suo inizio.')
     await refuseClosedDay(tools.tx, block)
     const code = (await readCode(tools.tx, block.codeId))!
     await endBlock(tools, block, code, { at, endedBy: 'LEAD', bump: true, ...(body.reason ? { reason: body.reason.trim() } : {}) })
@@ -441,32 +441,32 @@ export async function recordBlock(caller: CommandCaller, body: RecordBlockBody, 
   const endedAt = parseInstant(body.endedAt)!
   const { result } = await command(caller, { name: 'production.offStandardRecord', idempotencyKey, input: body }, async (tools) => {
     const problems = timesProblems({ startedAt, endedAt }, tools.now)
-    if (problems.length > 0) throw new ValidationError('The times are not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The times are not valid.', problems, 'Le ore non sono valide.')
     const code = await readCode(tools.tx, body.codeId)
-    if (!code || code.companyId !== site.companyId) throw new ValidationError('The code is not valid.', [{ path: 'body/codeId', message: "Not an off-standard code of the site's company." }])
+    if (!code || code.companyId !== site.companyId) throw new ValidationError('The code is not valid.', [{ path: 'body/codeId', ...inWords("Not an off-standard code of the site's company.", 'Non è un codice fuori cottimo dell’azienda dello stabilimento.') }], 'Il codice non è valido.')
     if (!code.active) refuse(CODE_INACTIVE)
     const station = body.stationId ? ((await stationsById(tools.tx, [body.stationId])).get(body.stationId) ?? null) : null
-    if (body.stationId && (!station || !(await tools.tx.station.findFirst({ where: { id: body.stationId, siteId: site.id }, select: { id: true } })))) throw new ValidationError('The station is not valid.', [{ path: 'body/stationId', message: 'Not a station of this site.' }])
-    if (body.lineId && !(await tools.tx.line.findFirst({ where: { id: body.lineId, siteId: site.id }, select: { id: true } }))) throw new ValidationError('The line is not valid.', [{ path: 'body/lineId', message: 'Not a line of this site.' }])
-    if (station?.lineId && body.lineId && station.lineId !== body.lineId) throw new ValidationError('The line is not the station’s.', [{ path: 'body/lineId', message: 'The station stands on another line.' }])
+    if (body.stationId && (!station || !(await tools.tx.station.findFirst({ where: { id: body.stationId, siteId: site.id }, select: { id: true } })))) throw new ValidationError('The station is not valid.', [{ path: 'body/stationId', ...inWords('Not a station of this site.', 'Non è una postazione di questo stabilimento.') }], 'La postazione non è valida.')
+    if (body.lineId && !(await tools.tx.line.findFirst({ where: { id: body.lineId, siteId: site.id }, select: { id: true } }))) throw new ValidationError('The line is not valid.', [{ path: 'body/lineId', ...inWords('Not a line of this site.', 'Non è una linea di questo stabilimento.') }], 'La linea non è valida.')
+    if (station?.lineId && body.lineId && station.lineId !== body.lineId) throw new ValidationError('The line is not the station’s.', [{ path: 'body/lineId', ...inWords('The station stands on another line.', 'La postazione è su un’altra linea.') }], 'La linea non è quella della postazione.')
     // Who it names: the site's floor rules, as the database checks them.
     const scanSubject = await scanSubjectFor(tools.tx, site.id)
     let subject: Subject
     let employeeId: string | null = null
     if (scanSubject === 'STATION') {
-      if (body.workerId) throw new ValidationError('This site records the station only.', [{ path: 'body/workerId', message: 'Name no worker: this site records the station, never the worker.' }])
-      if (!station) throw new ValidationError('Name the station.', [{ path: 'body/stationId', message: 'This site records the station: name it.' }])
+      if (body.workerId) throw new ValidationError('This site records the station only.', [{ path: 'body/workerId', ...inWords('Name no worker: this site records the station, never the worker.', 'Non indicare un lavoratore: questo stabilimento registra la postazione, mai la persona.') }], 'Questo stabilimento registra solo la postazione.')
+      if (!station) throw new ValidationError('Name the station.', [{ path: 'body/stationId', ...inWords('This site records the station: name it.', 'Questo stabilimento registra la postazione: indicala.') }], 'Indica la postazione.')
       subject = { workerId: null, stationId: station.id }
     } else {
-      if (!body.workerId) throw new ValidationError('Name the worker.', [{ path: 'body/workerId', message: 'This site records the worker: name them.' }])
+      if (!body.workerId) throw new ValidationError('Name the worker.', [{ path: 'body/workerId', ...inWords('This site records the worker: name them.', 'Questo stabilimento registra la persona: indicala.') }], 'Indica il lavoratore.')
       const worker = await workerOf(tools.tx, body.workerId)
-      if (!worker || worker.siteId !== site.id) throw new ValidationError('The worker is not valid.', [{ path: 'body/workerId', message: 'Not a worker of this site.' }])
-      if (!(await hasAcknowledgedNotice(tools.tx, site.id, worker.id))) throw new InvalidStateError('This worker has not acknowledged the information notice yet: no record names them before that (L. 300/1970 art. 4 c.3; GDPR art. 13).')
+      if (!worker || worker.siteId !== site.id) throw new ValidationError('The worker is not valid.', [{ path: 'body/workerId', ...inWords('Not a worker of this site.', 'Non è un lavoratore di questo stabilimento.') }], 'Il lavoratore non è valido.')
+      if (!(await hasAcknowledgedNotice(tools.tx, site.id, worker.id))) throw new InvalidStateError('This worker has not acknowledged the information notice yet: no record names them before that (L. 300/1970 art. 4 c.3; GDPR art. 13).', 'Questo lavoratore non ha ancora confermato l’informativa: prima di allora nessuna registrazione lo nomina (L. 300/1970 art. 4 c.3; GDPR art. 13).')
       subject = { workerId: worker.id, stationId: station?.id ?? null }
       employeeId = worker.employeeId
     }
     const workOrderId = body.workOrderId ?? null
-    if (workOrderId && !(await blockableWorkOrder(tools.tx, site.id, workOrderId))) throw new ValidationError('The work order is not valid.', [{ path: 'body/workOrderId', message: 'Not a work order of this site, or still a draft or cancelled.' }])
+    if (workOrderId && !(await blockableWorkOrder(tools.tx, site.id, workOrderId))) throw new ValidationError('The work order is not valid.', [{ path: 'body/workOrderId', ...inWords('Not a work order of this site, or still a draft or cancelled.', 'Non è un ordine di lavoro di questo stabilimento, o è ancora in bozza o annullato.') }], 'L’ordine di lavoro non è valido.')
     const lineId = station?.lineId ?? body.lineId ?? null
     const workDate = dayColumn(businessDate(startedAt, site.timezone))
     await refuseClosedDay(tools.tx, { lineId, workDate })

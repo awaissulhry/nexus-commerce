@@ -1,7 +1,8 @@
 // owb- (order workflow, S3 ss2 step 2.1 (b)): the print command's own right.
+import { workOrderIs } from '@nexus/factory-domain/production/work-orders/status-words'
 import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -581,7 +582,7 @@ function assertCells(requests: readonly (CellRequest & { index: number })[], lin
     }
     problems.push(...cellProblems(line, target, request.size, request.quantity, at))
   }
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These cells cannot be made on this work order.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These cells cannot be made on this work order.', problems, problems.length === 1 ? undefined : 'Queste celle non si possono fare con questo ordine di lavoro.')
 }
 
 export const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
@@ -664,8 +665,8 @@ export interface ChangeWorkOrderSource {
  */
 async function revisionOf(db: Reader, styleId: string, revisionId: string, path: string, kept = false): Promise<RevisionRow> {
   const revision = await db.styleRevision.findUnique({ where: { id: revisionId }, select: REVISION_COLUMNS })
-  if (!revision || revision.styleId !== styleId) throw new ValidationError('Not a version of the style.', [{ path, message: 'Expected a version of the order lines\' style.' }])
-  if (revision.status === 'OBSOLETE' && !(kept && revision.releasedAt)) throw new ValidationError(`Version ${revision.revision} is OBSOLETE.`, [{ path, message: 'Expected the RELEASED version (or a DRAFT one, released before the work order).' }])
+  if (!revision || revision.styleId !== styleId) throw new ValidationError('Not a version of the style.', [{ path, ...inWords('Expected a version of the order lines\' style.', 'Serve una versione del modello delle righe d’ordine.') }], 'Non è una versione del modello.')
+  if (revision.status === 'OBSOLETE' && !(kept && revision.releasedAt)) throw new ValidationError(`Version ${revision.revision} is OBSOLETE.`, [{ path, ...inWords('Expected the RELEASED version (or a DRAFT one, released before the work order).', 'Serve la versione rilasciata (o una bozza, da rilasciare prima dell’ordine di lavoro).') }], `La versione ${revision.revision} è obsoleta.`)
   return revision
 }
 
@@ -709,7 +710,7 @@ function namedLines(body: CreateInput): string[] {
   const lineIds = body.lines.map((line) => line.salesOrderLineId)
   const named = new Set<string>()
   body.lines.forEach((line, index) => {
-    if (named.has(line.salesOrderLineId)) throw new ValidationError('An order line is named twice.', [{ path: `body/lines/${index}/salesOrderLineId`, message: 'Name each order line once.' }])
+    if (named.has(line.salesOrderLineId)) throw new ValidationError('An order line is named twice.', [{ path: `body/lines/${index}/salesOrderLineId`, ...inWords('Name each order line once.', 'Indica ogni riga d’ordine una volta sola.') }], 'Una riga d’ordine è indicata due volte.')
     named.add(line.salesOrderLineId)
   })
   return lineIds
@@ -746,10 +747,10 @@ async function draftPlanOf(db: Reader, context: ReturnType<typeof officeContextO
     const plants = await db.site.findMany({ where: { companyId: first.companyId, kind: 'PLANT', status: 'ACTIVE' }, select: { id: true } })
     if (plants.length === 1) siteId = plants[0]!.id
   }
-  if (!siteId) throw new ValidationError('Name the site that makes it.', [{ path: 'body/siteId', message: 'Required: the lines name no single site and the company has several plants.' }])
+  if (!siteId) throw new ValidationError('Name the site that makes it.', [{ path: 'body/siteId', ...inWords('Required: the lines name no single site and the company has several plants.', 'Obbligatorio: le righe non indicano un solo stabilimento e l’azienda ne ha più di uno.') }], 'Indica lo stabilimento che lo fa.')
   const site = isUuid(siteId) ? await db.site.findUnique({ where: { id: siteId }, select: SITE_COLUMNS }) : null
   if (!site || site.companyId !== first.companyId || site.kind !== 'PLANT' || site.status !== 'ACTIVE') {
-    throw new ValidationError("Not an active plant of the order's company.", [{ path: 'body/siteId', message: "Expected an active plant (site kind PLANT) of the order lines' company." }])
+    throw new ValidationError("Not an active plant of the order's company.", [{ path: 'body/siteId', ...inWords("Expected an active plant (site kind PLANT) of the order lines' company.", 'Serve uno stabilimento di produzione attivo dell’azienda delle righe d’ordine.') }], 'Non è uno stabilimento di produzione attivo dell’azienda dell’ordine.')
   }
   // B-OP-012 (D1): an office change's new DRAFT is made for the person who may change the order (nothing is on the floor yet).
   if (right === 'ORDER') {
@@ -803,12 +804,12 @@ async function writeDraftInCommand(
     for (const request of asked) requests.push({ ...request, index, colourwayId: line.colourwayId })
   })
   const problems = [...duplicateRequests(requests, 'body/cells'), ...clashProblems(requests, [], 'body/cells')]
-  if (problems.length > 0) throw new ValidationError('These cells cannot be made on one work order.', problems)
+  if (problems.length > 0) throw new ValidationError('These cells cannot be made on one work order.', problems, 'Queste celle non si possono fare con un solo ordine di lavoro.')
   assertCells(requests, current, target, 'body/lines')
   const cells = requests.filter((request) => request.quantity > 0)
-  if (cells.length === 0) throw new ValidationError('Nothing is open to make on these order lines.', [{ path: 'body/lines', message: 'Every size of these lines is already on work orders.' }])
+  if (cells.length === 0) throw new ValidationError('Nothing is open to make on these order lines.', [{ path: 'body/lines', ...inWords('Every size of these lines is already on work orders.', 'Ogni taglia di queste righe è già su un ordine di lavoro.') }], 'Su queste righe d’ordine non c’è più nulla da fare.')
   if (!(await hasSeries(tx, site.companyId, 'WORK_ORDER'))) {
-    throw new InvalidStateError('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).')
+    throw new InvalidStateError('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).', 'L’azienda non ha una serie attiva di numeri per gli ordini di lavoro: la crea un amministratore in Numerazione.')
   }
 
   const id = newId()
@@ -916,10 +917,10 @@ export async function createSampleWorkOrder(
       const plants = await client.site.findMany({ where: { companyId: sample.companyId, kind: 'PLANT', status: 'ACTIVE' }, select: { id: true } })
       if (plants.length === 1) siteId = plants[0]!.id
     }
-    if (!siteId) throw new ValidationError('Name the site that makes it.', [{ path: 'body/siteId', message: 'Required: the company has several plants.' }])
+    if (!siteId) throw new ValidationError('Name the site that makes it.', [{ path: 'body/siteId', ...inWords('Required: the company has several plants.', 'Obbligatorio: l’azienda ha più di uno stabilimento.') }], 'Indica lo stabilimento che lo fa.')
     const site = isUuid(siteId) ? await client.site.findUnique({ where: { id: siteId }, select: SITE_COLUMNS }) : null
     if (!site || site.companyId !== sample.companyId || site.kind !== 'PLANT' || site.status !== 'ACTIVE') {
-      throw new ValidationError("Not an active plant of the round's company.", [{ path: 'body/siteId', message: "Expected an active plant (site kind PLANT) of the sample round's company." }])
+      throw new ValidationError("Not an active plant of the round's company.", [{ path: 'body/siteId', ...inWords("Expected an active plant (site kind PLANT) of the sample round's company.", 'Serve uno stabilimento di produzione attivo dell’azienda del giro di campionatura.') }], 'Non è uno stabilimento di produzione attivo dell’azienda del giro di campionatura.')
     }
     // B-PR-03: a round for no customer makes a work order of no customer: only with every customer.
     assertMay(context, WORKORDERS_MANAGE, { companyId: site.companyId, siteId: site.id, partyId: sample.partyId }, 'Sample round')
@@ -932,21 +933,21 @@ export async function createSampleWorkOrder(
   const seen = new Set<string>()
   body.cells.forEach((cell, index) => {
     const at = `body/cells/${index}`
-    if (!colourways.has(cell.colourwayId)) problems.push({ path: `${at}/colourwayId`, message: `Not a colourway of style ${style.code}.` })
-    if (!style.sizes.includes(cell.size)) problems.push({ path: `${at}/size`, message: `Size ${sizeShown(cell.size)} is not in the style's size range.` })
-    if (!Number.isSafeInteger(cell.quantity) || cell.quantity < 1 || cell.quantity > MAX_CELL_PIECES) problems.push({ path: `${at}/quantity`, message: `Expected whole pieces from 1 to ${MAX_CELL_PIECES}.` })
+    if (!colourways.has(cell.colourwayId)) problems.push({ path: `${at}/colourwayId`, ...inWords(`Not a colourway of style ${style.code}.`, `Non è una variante del modello ${style.code}.`) })
+    if (!style.sizes.includes(cell.size)) problems.push({ path: `${at}/size`, ...inWords(`Size ${sizeShown(cell.size)} is not in the style's size range.`, `La taglia ${sizeShown(cell.size)} non è nella gamma taglie del modello.`) })
+    if (!Number.isSafeInteger(cell.quantity) || cell.quantity < 1 || cell.quantity > MAX_CELL_PIECES) problems.push({ path: `${at}/quantity`, ...inWords(`Expected whole pieces from 1 to ${MAX_CELL_PIECES}.`, `Pezzi interi, da 1 a ${MAX_CELL_PIECES}.`) })
     const key = `${cell.colourwayId}\u0000${cell.size}`
-    if (seen.has(key)) problems.push({ path: at, message: `Size ${sizeShown(cell.size)} of this colourway is named twice: one cell per colourway and size.` })
+    if (seen.has(key)) problems.push({ path: at, ...inWords(`Size ${sizeShown(cell.size)} of this colourway is named twice: one cell per colourway and size.`, `La taglia ${sizeShown(cell.size)} di questa variante è indicata due volte: una cella per variante e taglia.`) })
     seen.add(key)
   })
-  if (body.cells.length === 0 || body.cells.length > MAX_CELLS) problems.push({ path: 'body/cells', message: `Name 1 to ${MAX_CELLS} cells.` })
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These cells cannot be made on one work order.', problems)
+  if (body.cells.length === 0 || body.cells.length > MAX_CELLS) problems.push({ path: 'body/cells', ...inWords(`Name 1 to ${MAX_CELLS} cells.`, `Indica da 1 a ${MAX_CELLS} celle.`) })
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These cells cannot be made on one work order.', problems, problems.length === 1 ? undefined : 'Queste celle non si possono fare con un solo ordine di lavoro.')
 
   const spec: CommandSpec = { name: 'workorders.createSample', idempotencyKey, input: { ...body, sampleRoundId: sample.roundId, withoutOrderLine: true }, record: { type: 'SampleRound', id: sample.roundId, expectedVersion: sample.version } }
   const { result } = await command(caller, spec, async (tools) => {
     const { tx } = tools
     if (!(await hasSeries(tx, site.companyId, 'WORK_ORDER'))) {
-      throw new InvalidStateError('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).')
+      throw new InvalidStateError('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).', 'L’azienda non ha una serie attiva di numeri per gli ordini di lavoro: la crea un amministratore in Numerazione.')
     }
     const id = newId()
     const number = await allocateNumber(tools, { companyId: site.companyId, kind: 'WORK_ORDER' }, { type: 'WorkOrder', id })
@@ -1028,19 +1029,19 @@ export async function setCells(caller: CommandCaller, workOrderId: string, body:
   const context = officeContextOf(caller)
   const workOrder = await officeWorkOrder(caller, workOrderId, WORKORDERS_MANAGE)
   // owr-ov-bmig (BLOCKS B41, a bug): a held DRAFT's cells change too (the hold stays).
-  if (workOrder.status !== 'DRAFT' && !(workOrder.status === 'ON_HOLD' && workOrder.heldFromStatus === 'DRAFT')) throw new InvalidStateError(`Work order ${workOrder.number} is ${workOrder.status}; its cells are frozen (a change is a new work order).`)
+  if (workOrder.status !== 'DRAFT' && !(workOrder.status === 'ON_HOLD' && workOrder.heldFromStatus === 'DRAFT')) throw new InvalidStateError(`Work order ${workOrder.number} is ${workOrder.status}; its cells are frozen (a change is a new work order).`, `L’ordine di lavoro ${workOrder.number} è ${workOrderIs(workOrder.status)}: le sue celle non cambiano più (una modifica è un nuovo ordine di lavoro).`)
   // B-W2a-12: a repair's one garment comes from its repair order.
-  if (workOrder.kind === 'REPAIR') throw new InvalidStateError(`Work order ${workOrder.number} repairs one garment of its repair order: its cell does not change (a different garment is a new repair work order).`)
+  if (workOrder.kind === 'REPAIR') throw new InvalidStateError(`Work order ${workOrder.number} repairs one garment of its repair order: its cell does not change (a different garment is a new repair work order).`, `L’ordine di lavoro ${workOrder.number} ripara un solo capo: la sua cella non cambia (per un altro capo serve un nuovo ordine di lavoro di riparazione).`)
   // B-W2b-284: a sample work order made without an order line makes its round's own cells; they are not set from order lines.
   if (workOrder.kind === 'SAMPLE' && (await caller.withClient((db) => db.workOrderSize.count({ where: { workOrderId: workOrder.id, salesOrderLineId: null } }))) > 0) {
-    throw new InvalidStateError(`Work order ${workOrder.number} makes the samples of its sample round for no order line: its cells are the round's. Change the round's cells, cancel this work order and make a new one from the round.`)
+    throw new InvalidStateError(`Work order ${workOrder.number} makes the samples of its sample round for no order line: its cells are the round's. Change the round's cells, cancel this work order and make a new one from the round.`, `L’ordine di lavoro ${workOrder.number} fa i campioni del suo giro di campionatura, senza una riga d’ordine: le sue celle sono quelle del giro. Cambia le celle del giro, annulla questo ordine di lavoro e fanne uno nuovo dal giro.`)
   }
   const lineIds = [...new Set(body.cells.map((cell) => cell.salesOrderLineId))]
   // B-W2b-368 (XF1:01): a unit's draft keeps its one cell; a size run takes no unit.
   assertUnitCells(workOrder, await linesFor(caller, lineIds), body.cells)
   const requests = body.cells.map((cell, index) => ({ ...cell, index }))
   const duplicates = duplicateRequests(requests, 'body/cells')
-  if (duplicates.length > 0) throw new ValidationError('A cell is named twice.', duplicates)
+  if (duplicates.length > 0) throw new ValidationError('A cell is named twice.', duplicates, 'Una cella è indicata due volte.')
 
   return onWorkOrder(caller, workOrder, { name: 'workorders.setCells', idempotencyKey, input: { workOrderId, ...body }, version: body.version }, (tools) => setCellsInCommand(tools, context, workOrder.id, body.cells))
 }
@@ -1053,17 +1054,17 @@ export async function setCellsInCommand(tools: CommandTools, context: ReturnType
   const workOrder = await readWorkOrder(tools.tx, workOrderId)
   if (!workOrder) throw new NotFoundError('Work order not found.')
   // owr-ov-bmig (BLOCKS B41, a bug): a held DRAFT's cells change too (the hold stays).
-  if (workOrder.status !== 'DRAFT' && !(workOrder.status === 'ON_HOLD' && workOrder.heldFromStatus === 'DRAFT')) throw new InvalidStateError(`Work order ${workOrder.number} is ${workOrder.status}; its cells are frozen (a change is a new work order).`)
-  if (workOrder.kind === 'REPAIR') throw new InvalidStateError(`Work order ${workOrder.number} repairs one garment of its repair order: its cell does not change (a different garment is a new repair work order).`)
+  if (workOrder.status !== 'DRAFT' && !(workOrder.status === 'ON_HOLD' && workOrder.heldFromStatus === 'DRAFT')) throw new InvalidStateError(`Work order ${workOrder.number} is ${workOrder.status}; its cells are frozen (a change is a new work order).`, `L’ordine di lavoro ${workOrder.number} è ${workOrderIs(workOrder.status)}: le sue celle non cambiano più (una modifica è un nuovo ordine di lavoro).`)
+  if (workOrder.kind === 'REPAIR') throw new InvalidStateError(`Work order ${workOrder.number} repairs one garment of its repair order: its cell does not change (a different garment is a new repair work order).`, `L’ordine di lavoro ${workOrder.number} ripara un solo capo: la sua cella non cambia (per un altro capo serve un nuovo ordine di lavoro di riparazione).`)
   if (workOrder.kind === 'SAMPLE' && (await tools.tx.workOrderSize.count({ where: { workOrderId: workOrder.id, salesOrderLineId: null } })) > 0) {
-    throw new InvalidStateError(`Work order ${workOrder.number} makes the samples of its sample round for no order line: its cells are the round's. Change the round's cells, cancel this work order and make a new one from the round.`)
+    throw new InvalidStateError(`Work order ${workOrder.number} makes the samples of its sample round for no order line: its cells are the round's. Change the round's cells, cancel this work order and make a new one from the round.`, `L’ordine di lavoro ${workOrder.number} fa i campioni del suo giro di campionatura, senza una riga d’ordine: le sue celle sono quelle del giro. Cambia le celle del giro, annulla questo ordine di lavoro e fanne uno nuovo dal giro.`)
   }
   const lineIds = [...new Set(requested.map((cell) => cell.salesOrderLineId))]
   const visible = reachedLines(context, await readOrderLines(tools.tx, lineIds), lineIds, right)
   assertUnitCells(workOrder, visible, requested)
   const requests = requested.map((cell, index) => ({ ...cell, index }))
   const duplicates = duplicateRequests(requests, 'body/cells')
-  if (duplicates.length > 0) throw new ValidationError('A cell is named twice.', duplicates)
+  if (duplicates.length > 0) throw new ValidationError('A cell is named twice.', duplicates, 'Una cella è indicata due volte.')
   const { tx } = tools
   const current = await lockedDraft(tx, workOrder.id, 'its cells change')
   const style = await tx.style.findUniqueOrThrow({ where: { id: current.styleId }, select: STYLE_COLUMNS })
@@ -1123,9 +1124,9 @@ export async function setCellsInCommand(tools: CommandTools, context: ReturnType
 /** Inside the command: the work order is still a DRAFT (else 409 saying what it is). */
 async function lockedDraft(tx: CommandTx, workOrderId: string, doing: string): Promise<Header> {
   const row = await readWorkOrder(tx, workOrderId)
-  if (!row) throw new InvalidStateError('The work order is gone.')
+  if (!row) throw new InvalidStateError('The work order is gone.', 'L’ordine di lavoro non c’è più.')
   // owr-ov-bmig (BLOCKS B41, a bug): a DRAFT held (by a customer's pause, a quality hold…) keeps its cells changeable; the hold stays.
-  if (row.status !== 'DRAFT' && !(row.status === 'ON_HOLD' && row.heldFromStatus === 'DRAFT')) throw new InvalidStateError(`Work order ${row.number} is ${row.status}; ${doing} only while it is a DRAFT.`)
+  if (row.status !== 'DRAFT' && !(row.status === 'ON_HOLD' && row.heldFromStatus === 'DRAFT')) throw new InvalidStateError(`Work order ${row.number} is ${row.status}; ${doing} only while it is a DRAFT.`, `L’ordine di lavoro ${row.number} è ${workOrderIs(row.status)}: questo si può fare solo mentre è in bozza.`)
   return row
 }
 
@@ -1153,21 +1154,21 @@ export async function updateWorkOrder(caller: CommandCaller, workOrderId: string
     const { tx } = tools
     const current = (await readWorkOrder(tx, workOrder.id))!
     const final = current.status === 'CLOSED' || current.status === 'CANCELLED'
-    if (final && (body.dueDate !== undefined || body.priority !== undefined || body.rush !== undefined)) throw new InvalidStateError(`Work order ${current.number} is ${current.status}; only its note changes.`)
+    if (final && (body.dueDate !== undefined || body.priority !== undefined || body.rush !== undefined)) throw new InvalidStateError(`Work order ${current.number} is ${current.status}; only its note changes.`, `L’ordine di lavoro ${current.number} è ${workOrderIs(current.status)}: cambia solo la sua nota.`)
     const changes: ('revision' | 'details')[] = []
     const data: Prisma.WorkOrderUncheckedUpdateInput = {}
     let cleared: { operations: number; materials: number } | null = null
     if (body.styleRevisionId !== undefined && body.styleRevisionId !== current.styleRevisionId) {
-      if (current.status !== 'DRAFT') throw new InvalidStateError(`Work order ${current.number} is ${current.status}; its version is frozen (a different specification is a new work order).`)
+      if (current.status !== 'DRAFT') throw new InvalidStateError(`Work order ${current.number} is ${current.status}; its version is frozen (a different specification is a new work order).`, `L’ordine di lavoro ${current.number} è ${workOrderIs(current.status)}: la sua versione non cambia più (un’altra specifica è un nuovo ordine di lavoro).`)
       // B-W2a-12: a repair's steps were chosen from its revision's routing.
-      if (current.kind === 'REPAIR') throw new InvalidStateError(`Work order ${current.number} is a repair whose steps were chosen from its version's routing: cancel it and make a new repair work order for another version.`)
+      if (current.kind === 'REPAIR') throw new InvalidStateError(`Work order ${current.number} is a repair whose steps were chosen from its version's routing: cancel it and make a new repair work order for another version.`, `L’ordine di lavoro ${current.number} è una riparazione con le fasi scelte dal ciclo della sua versione: per un’altra versione annullalo e fanne uno nuovo.`)
       // B-W2b-246 (MES-018): a sample work order makes its round's pinned revision (the database holds the same rule).
-      if (current.kind === 'SAMPLE') throw new InvalidStateError(`Work order ${current.number} makes the samples of its sample round, from the round's pinned version: change the round's version (while it is requested) and make a new sample work order.`)
+      if (current.kind === 'SAMPLE') throw new InvalidStateError(`Work order ${current.number} makes the samples of its sample round, from the round's pinned version: change the round's version (while it is requested) and make a new sample work order.`, `L’ordine di lavoro ${current.number} fa i campioni del suo giro di campionatura, con la versione fissata dal giro: cambia la versione del giro (mentre è ancora richiesto) e fai un nuovo ordine di lavoro di campioni.`)
       const revision = await revisionOf(tx, current.styleId, body.styleRevisionId, 'body/styleRevisionId')
       const cellLines = await tx.workOrderSize.findMany({ where: { workOrderId: current.id }, select: { salesOrderLineId: true } })
       const fixed = await tx.salesOrderLine.findMany({ where: { id: { in: [...new Set(cellLines.flatMap((cell) => (cell.salesOrderLineId === null ? [] : [cell.salesOrderLineId])))] }, styleRevisionId: { not: null } }, select: { seq: true, styleRevisionId: true } })
       const other = fixed.find((line) => line.styleRevisionId !== revision.id)
-      if (other) throw new ValidationError('An order line of this work order is ordered to another version.', [{ path: 'body/styleRevisionId', message: `Line ${other.seq} fixes another version of the style.` }])
+      if (other) throw new ValidationError('An order line of this work order is ordered to another version.', [{ path: 'body/styleRevisionId', ...inWords(`Line ${other.seq} fixes another version of the style.`, `La riga ${other.seq} fissa un’altra versione del modello.`) }], 'Una riga d’ordine di questo ordine di lavoro è ordinata con un’altra versione.')
       const operations = await removeDraftOperations(tx, current, {
         doing: 'Changing the version',
         then: 'change the version',
@@ -1182,7 +1183,7 @@ export async function updateWorkOrder(caller: CommandCaller, workOrderId: string
     if (body.rush !== undefined) data.rush = body.rush
     if (body.note !== undefined) data.note = blankToNull(body.note)
     if (body.dueDate !== undefined || body.priority !== undefined || body.rush !== undefined || body.note !== undefined) changes.push('details')
-    if (changes.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send a due date, priority, rush flag, note or version.' }])
+    if (changes.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send a due date, priority, rush flag, note or version.', 'Manda una data di consegna, una priorità, l’urgenza, una nota o una versione.') }], 'Non cambia nulla.')
     await tx.workOrder.update({ where: { id: current.id }, data, select: { id: true } })
     const before = { styleRevisionId: current.styleRevisionId, dueDate: dayOrNull(current.dueDate), priority: current.priority, rush: current.rush, note: current.note }
     const after = (await readWorkOrder(tx, current.id))!

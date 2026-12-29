@@ -1,4 +1,5 @@
-import type { Issue } from '../../core/errors'
+import { offStandardIs } from '../../core/italian-states'
+import { inWords, type Issue } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 import { LANGUAGE_CODE, REASON_COLOURS, REASON_ICONS, REASON_LIMITS } from '../../reasons/rules'
 import { REASON_CODE } from '../scans/reasons'
@@ -96,23 +97,23 @@ const blank = (value: string | undefined) => value !== undefined && value.trim()
 /** The problems of a code draft, each at its field (`code`, `labelIt`, `labelI18n/ro`, `icon` …). */
 export function codeDraftProblems(draft: CodeDraft): Issue[] {
   const problems: Issue[] = []
-  if (draft.code !== undefined && !REASON_CODE.test(draft.code)) problems.push({ path: 'code', message: 'A code is 2 to 40 upper-case letters, digits and underscores, starting with a letter (WAIT_MATERIAL).' })
+  if (draft.code !== undefined && !REASON_CODE.test(draft.code)) problems.push({ path: 'code', ...inWords('A code is 2 to 40 upper-case letters, digits and underscores, starting with a letter (WAIT_MATERIAL).', 'Un codice ha da 2 a 40 lettere maiuscole, cifre e trattini bassi, e comincia con una lettera (WAIT_MATERIAL).') })
   for (const field of ['labelIt', 'labelEn'] as const) {
     const value = draft[field]
-    if (blank(value)) problems.push({ path: field, message: field === 'labelIt' ? 'Say the code in Italian.' : 'Say the code in English.' })
-    else if (value !== undefined && value.trim().length > OFF_STANDARD_LIMITS.label) problems.push({ path: field, message: `At most ${OFF_STANDARD_LIMITS.label} characters.` })
+    if (blank(value)) problems.push({ path: field, ...inWords(field === 'labelIt' ? 'Say the code in Italian.' : 'Say the code in English.', field === 'labelIt' ? 'Scrivi il nome del codice in italiano.' : 'Scrivi il nome del codice in inglese.') })
+    else if (value !== undefined && value.trim().length > OFF_STANDARD_LIMITS.label) problems.push({ path: field, ...inWords(`At most ${OFF_STANDARD_LIMITS.label} characters.`, `Al massimo ${OFF_STANDARD_LIMITS.label} caratteri.`) })
   }
   if (draft.labelI18n !== undefined) {
     const entries = Object.entries(draft.labelI18n)
-    if (entries.length > OFF_STANDARD_LIMITS.languages) problems.push({ path: 'labelI18n', message: `At most ${OFF_STANDARD_LIMITS.languages} other languages.` })
+    if (entries.length > OFF_STANDARD_LIMITS.languages) problems.push({ path: 'labelI18n', ...inWords(`At most ${OFF_STANDARD_LIMITS.languages} other languages.`, `Al massimo altre ${OFF_STANDARD_LIMITS.languages} lingue.`) })
     for (const [language, words] of entries) {
-      if (!LANGUAGE_CODE.test(language) || language === 'it' || language === 'en') problems.push({ path: `labelI18n/${language}`, message: 'A language is its ISO 639 code (ro, ur, zh); Italian and English have their own words.' })
-      else if (words !== null && words.trim() === '') problems.push({ path: `labelI18n/${language}`, message: 'Leave a language out instead of blank words.' })
-      else if (words !== null && words.trim().length > OFF_STANDARD_LIMITS.label) problems.push({ path: `labelI18n/${language}`, message: `At most ${OFF_STANDARD_LIMITS.label} characters.` })
+      if (!LANGUAGE_CODE.test(language) || language === 'it' || language === 'en') problems.push({ path: `labelI18n/${language}`, ...inWords('A language is its ISO 639 code (ro, ur, zh); Italian and English have their own words.', 'Una lingua è il suo codice ISO 639 (ro, ur, zh); l’italiano e l’inglese hanno già il loro nome.') })
+      else if (words !== null && words.trim() === '') problems.push({ path: `labelI18n/${language}`, ...inWords('Leave a language out instead of blank words.', 'Togli una lingua, invece di lasciarla vuota.') })
+      else if (words !== null && words.trim().length > OFF_STANDARD_LIMITS.label) problems.push({ path: `labelI18n/${language}`, ...inWords(`At most ${OFF_STANDARD_LIMITS.label} characters.`, `Al massimo ${OFF_STANDARD_LIMITS.label} caratteri.`) })
     }
   }
-  if (draft.icon !== undefined && draft.icon !== null && !(REASON_ICONS as readonly string[]).includes(draft.icon)) problems.push({ path: 'icon', message: 'Pick one of the icons offered.' })
-  if (draft.colour !== undefined && draft.colour !== null && !(REASON_COLOURS as readonly string[]).includes(draft.colour.toLowerCase())) problems.push({ path: 'colour', message: 'Pick one of the colours offered.' })
+  if (draft.icon !== undefined && draft.icon !== null && !(REASON_ICONS as readonly string[]).includes(draft.icon)) problems.push({ path: 'icon', ...inWords('Pick one of the icons offered.', 'Scegli una delle icone proposte.') })
+  if (draft.colour !== undefined && draft.colour !== null && !(REASON_COLOURS as readonly string[]).includes(draft.colour.toLowerCase())) problems.push({ path: 'colour', ...inWords('Pick one of the colours offered.', 'Scegli uno dei colori proposti.') })
   return problems
 }
 
@@ -208,10 +209,10 @@ export function believedTime(occurredAt: Date | null | undefined, now: Date): Da
 /** The problems of the times of a block typed or corrected in the office, each at its field. */
 export function timesProblems(input: { readonly startedAt: Date; readonly endedAt: Date }, now: Date, at = 'body'): Issue[] {
   const problems: Issue[] = []
-  if (input.startedAt.getTime() > now.getTime()) problems.push({ path: `${at}/startedAt`, message: 'A block cannot start in the future.' })
-  if (input.endedAt.getTime() > now.getTime() + OFF_STANDARD_LIMITS.deviceAheadMs) problems.push({ path: `${at}/endedAt`, message: 'A block cannot end in the future.' })
-  if (input.endedAt.getTime() <= input.startedAt.getTime()) problems.push({ path: `${at}/endedAt`, message: 'A block ends after it starts.' })
-  else if (minutesOf(input.startedAt, input.endedAt) > OFF_STANDARD_LIMITS.longestMinutes) problems.push({ path: `${at}/endedAt`, message: `A block lasts at most ${OFF_STANDARD_LIMITS.longestMinutes / 60} hours: split a longer one.` })
+  if (input.startedAt.getTime() > now.getTime()) problems.push({ path: `${at}/startedAt`, ...inWords('A block cannot start in the future.', 'Un periodo non può cominciare nel futuro.') })
+  if (input.endedAt.getTime() > now.getTime() + OFF_STANDARD_LIMITS.deviceAheadMs) problems.push({ path: `${at}/endedAt`, ...inWords('A block cannot end in the future.', 'Un periodo non può finire nel futuro.') })
+  if (input.endedAt.getTime() <= input.startedAt.getTime()) problems.push({ path: `${at}/endedAt`, ...inWords('A block ends after it starts.', 'Un periodo finisce dopo il suo inizio.') })
+  else if (minutesOf(input.startedAt, input.endedAt) > OFF_STANDARD_LIMITS.longestMinutes) problems.push({ path: `${at}/endedAt`, ...inWords(`A block lasts at most ${OFF_STANDARD_LIMITS.longestMinutes / 60} hours: split a longer one.`, `Un periodo dura al massimo ${OFF_STANDARD_LIMITS.longestMinutes / 60} ore: dividi quello più lungo.`) })
   return problems
 }
 
@@ -228,33 +229,33 @@ export const statusWords = (status: BlockStatus): string => STATUS_WORDS[status]
 
 /** Approving or rejecting a block: only a waiting one, never by a person it is about. */
 export function decisionRefusal(input: { readonly status: BlockStatus; readonly involved: boolean }): OffStandardRefusal | null {
-  if (input.status === 'OPEN') return { code: 'STILL_RUNNING', message: 'This block is still running.', fix: 'End it first: it waits for approval once it ended.' }
-  if (input.status !== 'PENDING') return { code: 'NOT_PENDING', message: `This block is not waiting for approval: it is ${STATUS_WORDS[input.status]}.`, fix: 'Reopen it with a reason to decide it again.' }
-  if (input.involved) return { code: 'OWN_TIME', message: 'You cannot decide your own time.', fix: 'Another team leader or the office decides it.' }
+  if (input.status === 'OPEN') return { code: 'STILL_RUNNING', ...inWords('This block is still running.', 'Questo periodo è ancora in corso.'), fix: 'End it first: it waits for approval once it ended.' }
+  if (input.status !== 'PENDING') return { code: 'NOT_PENDING', ...inWords(`This block is not waiting for approval: it is ${STATUS_WORDS[input.status]}.`, `Questo periodo non aspetta un’approvazione: è ${offStandardIs(input.status)}.`), fix: 'Reopen it with a reason to decide it again.' }
+  if (input.involved) return { code: 'OWN_TIME', ...inWords('You cannot decide your own time.', 'Non puoi decidere sul tuo tempo.'), fix: 'Another team leader or the office decides it.' }
   return null
 }
 
 /** Reopening a decided block (→ PENDING) with a reason. */
 export function reopenRefusal(status: BlockStatus): OffStandardRefusal | null {
   if (status === 'APPROVED' || status === 'REJECTED') return null
-  return { code: 'NOT_DECIDED', message: `This block is ${STATUS_WORDS[status]}: only an approved or rejected block is reopened.`, fix: status === 'OPEN' ? 'End it first.' : 'Approve or reject it.' }
+  return { code: 'NOT_DECIDED', ...inWords(`This block is ${STATUS_WORDS[status]}: only an approved or rejected block is reopened.`, `Questo periodo è ${offStandardIs(status)}: si riapre solo un periodo approvato o rifiutato.`), fix: status === 'OPEN' ? 'End it first.' : 'Approve or reject it.' }
 }
 
 /** Correcting a block's facts: only while it waits for approval (a decided one is reopened first). */
 export function correctRefusal(status: BlockStatus): OffStandardRefusal | null {
   if (status === 'PENDING') return null
-  if (status === 'OPEN') return { code: 'STILL_RUNNING', message: 'This block is still running.', fix: 'End it first, then correct it.' }
-  return { code: 'NOT_PENDING', message: `This block is ${STATUS_WORDS[status]}.`, fix: 'Reopen it with a reason, then correct it.' }
+  if (status === 'OPEN') return { code: 'STILL_RUNNING', ...inWords('This block is still running.', 'Questo periodo è ancora in corso.'), fix: 'End it first, then correct it.' }
+  return { code: 'NOT_PENDING', ...inWords(`This block is ${STATUS_WORDS[status]}.`, `Questo periodo è ${offStandardIs(status)}.`), fix: 'Reopen it with a reason, then correct it.' }
 }
 
 /** Ending a block from the office: only a running one. */
 export function endRefusal(status: BlockStatus): OffStandardRefusal | null {
   if (status === 'OPEN') return null
-  return { code: 'NOT_RUNNING', message: `This block is not running: it is ${STATUS_WORDS[status]}.`, fix: 'Nothing to end.' }
+  return { code: 'NOT_RUNNING', ...inWords(`This block is not running: it is ${STATUS_WORDS[status]}.`, `Questo periodo non è in corso: è ${offStandardIs(status)}.`), fix: 'Nothing to end.' }
 }
 
-export const NONE_RUNNING: OffStandardRefusal = Object.freeze({ code: 'NONE_RUNNING', message: 'No off-standard time is running here.', fix: 'Pick a tile to start one, or scan a bundle to work on it.' })
-export const CODE_INACTIVE: OffStandardRefusal = Object.freeze({ code: 'CODE_INACTIVE', message: 'This code is no longer used.', fix: 'Pick another tile.' })
+export const NONE_RUNNING: OffStandardRefusal = Object.freeze({ code: 'NONE_RUNNING', ...inWords('No off-standard time is running here.', 'Qui non è in corso nessun tempo fuori cottimo.'), fix: 'Pick a tile to start one, or scan a bundle to work on it.' })
+export const CODE_INACTIVE: OffStandardRefusal = Object.freeze({ code: 'CODE_INACTIVE', ...inWords('This code is no longer used.', 'Questo codice non si usa più.'), fix: 'Pick another tile.' })
 /**
  * owr-s5-ov-c3 (BLOCKS.md C22; the Owner 12-04: a business stop is a warning passed with a reason): a tile tapped while a bundle runs —
  * "B-000123 at Op 30 runs: pause it and start this?" (`running`: the bundle at its step in the floor's short words). The worker's own act
@@ -262,20 +263,20 @@ export const CODE_INACTIVE: OffStandardRefusal = Object.freeze({ code: 'CODE_INA
  * block while a stretch runs" stays (the PAUSE comes first).
  */
 export const bundleRunningCheck = (running: string): CheckResult => ({ code: 'BUNDLE_RUNNING', ...inBoth(`${running} runs: pause it and start this?`, `${running.replace(/ at Op /, ' all’operazione ')} è in corso: lo metti in pausa e inizi questo?`), overridable: true })
-export const NO_STATION: OffStandardRefusal = Object.freeze({ code: 'NO_STATION', message: 'This site records the station, and this tablet is not placed at one.', fix: 'Ask the office to place the tablet at a station.' })
-export const KIND_FIXED: OffStandardRefusal = Object.freeze({ code: 'KIND_FIXED', message: "A code's kind never changes: blocks already booked to it keep what they were.", fix: 'Make a new code of the other kind, and set this one inactive.' })
+export const NO_STATION: OffStandardRefusal = Object.freeze({ code: 'NO_STATION', ...inWords('This site records the station, and this tablet is not placed at one.', 'Questo stabilimento registra la postazione, e questo tablet non è assegnato a nessuna.'), fix: 'Ask the office to place the tablet at a station.' })
+export const KIND_FIXED: OffStandardRefusal = Object.freeze({ code: 'KIND_FIXED', ...inWords("A code's kind never changes: blocks already booked to it keep what they were.", 'Il tipo di un codice non cambia mai: i periodi già registrati restano com’erano.'), fix: 'Make a new code of the other kind, and set this one inactive.' })
 
 export function dayClosedRefusal(lineCode: string, workDate: string): OffStandardRefusal {
-  return { code: 'DAY_CLOSED', message: `The day ${workDate} of line ${lineCode} is closed: closed days feed pay.`, fix: 'Reopen the line day with a reason first.' }
+  return { code: 'DAY_CLOSED', ...inWords(`The day ${workDate} of line ${lineCode} is closed: closed days feed pay.`, `Il giorno ${workDate} della linea ${lineCode} è chiuso: i giorni chiusi servono per la paga.`), fix: 'Reopen the line day with a reason first.' }
 }
 
 export function overlapRefusal(other: { readonly startedAt: Date; readonly endedAt: Date | null; readonly code: string }): OffStandardRefusal {
   const until = other.endedAt ? other.endedAt.toISOString() : 'now'
-  return { code: 'OVERLAPS', message: `It overlaps another block of the same person or station (${other.code}, ${other.startedAt.toISOString()} – ${until}).`, fix: 'Change the times, or correct the other block first.' }
+  return { code: 'OVERLAPS', ...inWords(`It overlaps another block of the same person or station (${other.code}, ${other.startedAt.toISOString()} – ${until}).`, `Si sovrappone a un altro periodo della stessa persona o postazione (${other.code}, ${other.startedAt.toISOString()} – ${until.replace('now', 'adesso')}).`), fix: 'Change the times, or correct the other block first.' }
 }
 
 export function callsBookRefusal(types: readonly string[]): OffStandardRefusal {
-  return { code: 'BOOKED_BY_CALLS', message: `Help calls ${types.join(', ')} book their waiting time to this code.`, fix: 'Point those help-call types at another code first.' }
+  return { code: 'BOOKED_BY_CALLS', ...inWords(`Help calls ${types.join(', ')} book their waiting time to this code.`, `Le chiamate di aiuto ${types.join(', ')} registrano il loro tempo di attesa su questo codice.`), fix: 'Point those help-call types at another code first.' }
 }
 
 /** Two time spans meet (an open span runs to `now`). */

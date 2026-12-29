@@ -1,3 +1,5 @@
+import { said } from '@nexus/factory-domain/core/errors'
+import { workOrderIs } from '@nexus/factory-domain/production/work-orders/status-words'
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -72,7 +74,7 @@ export async function closeWorkOrder(caller: CommandCaller, workOrderId: string,
       await lockWorkOrderIssues(tx, context.tenantId, header.id)
       await bumpVersion(tx, header.id, body.version)
       const current = (await readWorkOrder(tx, header.id))!
-      if (current.status !== 'COMPLETED') throw refused('NOT_COMPLETED', `Work order ${current.number} is ${current.status}: a work order is closed once it is COMPLETED.`)
+      if (current.status !== 'COMPLETED') throw refused('NOT_COMPLETED', said(`Work order ${current.number} is ${current.status}: a work order is closed once it is COMPLETED.`, `L’ordine di lavoro ${current.number} è ${workOrderIs(current.status)}: si chiude solo quando è completato.`))
 
       // The actuals go to costing: what the ledger lacks is posted first (nothing is written when nothing is missing).
       await lockWorkOrderCosts(tx, context.tenantId, current.id)

@@ -114,26 +114,26 @@ export function legalBasisProblems(input: LegalBasisInput | null | undefined, in
   if (!inItaly) {
     if (!input || typeof input !== 'object') return [{ path: at, message: LETTER_WORDS }]
     if (input.kind !== LETTER_BASIS) return [{ path: `${at}/kind`, message: isMonitoringBasis(input.kind) ? basisKindProblem(input.kind, inItaly)! : LETTER_WORDS }]
-    return letterDayOf(input.reference) === null ? [{ path: `${at}/reference`, message: `Give the day of the letter: "${letterReference('YYYY-MM-DD')}".` }] : []
+    return letterDayOf(input.reference) === null ? [{ path: `${at}/reference`, ...inWords(`Give the day of the letter: "${letterReference('YYYY-MM-DD')}".`, `Indica il giorno della lettera: «${letterReference('YYYY-MM-DD')}».`) }] : []
   }
-  if (!input || typeof input !== 'object') return [{ path: at, message: `Give the legal basis for naming workers (${MONITORING_LAW}) and its reference.` }]
+  if (!input || typeof input !== 'object') return [{ path: at, ...inWords(`Give the legal basis for naming workers (${MONITORING_LAW}) and its reference.`, `Indica la base legale per nominare i lavoratori (${MONITORING_LAW}) e il suo riferimento.`) }]
   const problems: Issue[] = []
   if (!isMonitoringBasis(input.kind)) {
-    problems.push({ path: `${at}/kind`, message: 'Choose the legal basis: an agreement with the RSU or RSA, the labour inspectorate\'s authorisation, or counsel\'s written opinion that neither is needed.' })
+    problems.push({ path: `${at}/kind`, ...inWords('Choose the legal basis: an agreement with the RSU or RSA, the labour inspectorate\'s authorisation, or counsel\'s written opinion that neither is needed.', 'Scegli la base legale: un accordo con la RSU o la RSA, l’autorizzazione dell’Ispettorato del lavoro, o il parere scritto di un legale che dice che non servono.') })
   } else if (!basisFits(input.kind, inItaly)) {
     problems.push({ path: `${at}/kind`, message: basisKindProblem(input.kind, inItaly)! })
   }
   if (!filled(input.reference)) {
-    problems.push({ path: `${at}/reference`, message: 'Give the reference: the agreement\'s or the authorisation\'s number and date, or the opinion\'s author and date.' })
+    problems.push({ path: `${at}/reference`, ...inWords('Give the reference: the agreement\'s or the authorisation\'s number and date, or the opinion\'s author and date.', 'Indica il riferimento: numero e data dell’accordo o dell’autorizzazione, o autore e data del parere.') })
   } else if (input.reference.trim().length > REFERENCE_MAX) {
-    problems.push({ path: `${at}/reference`, message: `Keep the reference to ${REFERENCE_MAX} characters; the document itself belongs in the files.` })
+    problems.push({ path: `${at}/reference`, ...inWords(`Keep the reference to ${REFERENCE_MAX} characters; the document itself belongs in the files.`, `Il riferimento ha al massimo ${REFERENCE_MAX} caratteri: il documento va nei file.`) })
   }
   return problems
 }
 
 const reasonProblems = (reason: string | null | undefined, required: boolean, at: string, why: string): Issue[] => {
   if (!filled(reason)) return required ? [{ path: at, message: why }] : []
-  return reason.trim().length > REASON_MAX ? [{ path: at, message: `Keep the reason to ${REASON_MAX} characters.` }] : []
+  return reason.trim().length > REASON_MAX ? [{ path: at, ...inWords(`Keep the reason to ${REASON_MAX} characters.`, `Il motivo ha al massimo ${REASON_MAX} caratteri.`) }] : []
 }
 
 /** A change of the scan subject as asked. */

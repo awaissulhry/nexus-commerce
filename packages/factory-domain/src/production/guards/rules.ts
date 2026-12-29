@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { ItemTracking } from '../../product/materials/rules'
 import type { GarmentTracking } from '../serials/rules'
 import { stepBefore } from '../../product/routing/parallel'
@@ -229,7 +230,7 @@ export function guardFindings(facts: GuardFacts): GuardResult {
       kind: 'QUANTITY',
       mode: quantityGuard,
       // W1's words (MORE_THAN_PASSED): the operation that passed them and the count.
-      refusal: refusal('MORE_THAN_PASSED', `${operationLabel(passed.from)} passed ${garments(passed.passed)} of bundle ${facts.bundle.code}; ${total} reported here.`, withOverride(`Count again: at most ${passed.passed}, or ask a correction of Op ${passed.from.seq} first.`, quantityGuard)),
+      refusal: refusal('MORE_THAN_PASSED', said(`${operationLabel(passed.from)} passed ${garments(passed.passed)} of bundle ${facts.bundle.code}; ${total} reported here.`, `${operationLabel(passed.from)} ha passato ${passed.passed} ${passed.passed === 1 ? 'capo' : 'capi'} del cesto ${facts.bundle.code}; qui ne sono registrati ${total}.`), withOverride(`Count again: at most ${passed.passed}, or ask a correction of Op ${passed.from.seq} first.`, quantityGuard)),
       detail: { fromOperationId: passed.from.id, passed: passed.passed, reported: total },
     })
   }
@@ -270,7 +271,7 @@ export function heldBy(findings: readonly GuardFinding[]): ScanRefusal | null {
   return refusal(
     strict[0]!.refusal.code,
     strict.map((finding) => finding.refusal.message).join(' '),
-    `Ask your team leader to override them with their PIN and a reason, or fix each first.`,
+    said(`Ask your team leader to override them with their PIN and a reason, or fix each first.`, 'Chiedi al capo squadra di passarli con il suo PIN e un motivo, o prima sistemali uno per uno.'),
     strict.some((finding) => finding.refusal.final),
   )
 }

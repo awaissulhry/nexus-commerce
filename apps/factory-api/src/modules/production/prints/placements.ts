@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -122,15 +122,15 @@ export async function listPlacements(caller: CommandCaller, orderId: string) {
  */
 export async function saveMeasurementPlacement(caller: CommandCaller, orderId: string, lineId: string, body: PlacementInput, idempotencyKey?: string) {
   const { order, context } = await placingOrder(caller, orderId)
-  if (!readsMeasurements(context, order)) throw new ForbiddenError('A measurement page is body data: only a reader of measurements places its code.')
-  const problems = [...placementProblems(body), ...(body.page !== 1 ? [{ path: 'body/page', message: 'A measurement page prints its first page.' }] : [])]
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The place does not hold together.', problems)
+  if (!readsMeasurements(context, order)) throw new ForbiddenError('A measurement page is body data: only a reader of measurements places its code.', 'Una pagina delle misure contiene dati del corpo: solo chi può leggere le misure mette il suo codice.')
+  const problems = [...placementProblems(body), ...(body.page !== 1 ? [{ path: 'body/page', ...inWords('A measurement page prints its first page.', 'Di una pagina delle misure si stampa la prima pagina.') }] : [])]
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The place does not hold together.', problems, problems.length === 1 ? undefined : 'La posizione non è coerente.')
   const { result } = await command(caller, { name: 'production.placeMeasurementScanCode', idempotencyKey, input: { orderId, lineId, ...body } }, async (tools) => {
     const { tx } = tools
     const line = isUuid(lineId) ? await tx.salesOrderLine.findFirst({ where: { id: lineId, orderId: order.id }, select: { id: true } }) : null
     if (!line) throw new NotFoundError('Sales order line not found.')
     const sheet = (await measurementFilesOf(tx, (await goodsLinesOf(tx, order.id)).filter((goods) => goods.id === line.id))).get(line.id)
-    if (!sheet || sheet.fileId !== body.fileId) throw new ValidationError("Not the line's measurement sheet.", [{ path: 'body/fileId', message: "Expected the line's newest AVAILABLE measurement sheet." }])
+    if (!sheet || sheet.fileId !== body.fileId) throw new ValidationError("Not the line's measurement sheet.", [{ path: 'body/fileId', ...inWords("Expected the line's newest AVAILABLE measurement sheet.", 'Serve la scheda misure più recente della riga, già pronta.') }], 'Non è la scheda misure della riga.')
     await tx.$queryRaw`SELECT 1 FROM "SalesOrderLine" WHERE "id" = ${line.id}::uuid FOR UPDATE`
     const existing = await tx.measurementPagePlacement.findFirst({ where: { salesOrderLineId: line.id, fileId: body.fileId, page: body.page }, select: MEASUREMENT_COLUMNS })
     const place = { xMm: mmOf(body.xMm), yMm: mmOf(body.yMm), sizeMm: mmOf(body.sizeMm), pageWidthMm: mmOf(body.pageWidthMm), pageHeightMm: mmOf(body.pageHeightMm) }
@@ -173,13 +173,13 @@ export interface PlacementInput extends PlacementAsk {
 export async function savePlacement(caller: CommandCaller, orderId: string, lineId: string, body: PlacementInput, idempotencyKey?: string) {
   const { order, context } = await placingOrder(caller, orderId)
   const problems = placementProblems(body)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The place does not hold together.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The place does not hold together.', problems, problems.length === 1 ? undefined : 'La posizione non è coerente.')
   const { result } = await command(caller, { name: 'production.placeScanCode', idempotencyKey, input: { orderId, lineId, ...body } }, async (tools) => {
     const { tx } = tools
     const line = isUuid(lineId) ? await tx.salesOrderLine.findFirst({ where: { id: lineId, orderId: order.id }, select: { id: true, quoteLineId: true } }) : null
     if (!line) throw new NotFoundError('Sales order line not found.')
     const files = await artworkOf(tx, { kind: 'ORDER', line: { id: line.id, quoteLineId: line.quoteLineId } })
-    if (!files.some((file) => file.fileId === body.fileId && file.status === 'AVAILABLE')) throw new ValidationError('Not a design file of this line.', [{ path: 'body/fileId', message: 'Expected an AVAILABLE design file of the line.' }])
+    if (!files.some((file) => file.fileId === body.fileId && file.status === 'AVAILABLE')) throw new ValidationError('Not a design file of this line.', [{ path: 'body/fileId', ...inWords('Expected an AVAILABLE design file of the line.', 'Serve un file di disegno della riga, già pronto.') }], 'Non è un file di disegno di questa riga.')
     await tx.$queryRaw`SELECT 1 FROM "SalesOrderLine" WHERE "id" = ${line.id}::uuid FOR UPDATE`
     const existing = await tx.scanCodePlacement.findFirst({ where: { salesOrderLineId: line.id, fileId: body.fileId, page: body.page }, select: PLACEMENT_COLUMNS })
     const place = { xMm: mmOf(body.xMm), yMm: mmOf(body.yMm), sizeMm: mmOf(body.sizeMm) }

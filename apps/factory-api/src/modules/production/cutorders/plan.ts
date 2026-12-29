@@ -1,4 +1,5 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { cutOrderIs, layIs, cutTicketIs } from '@nexus/factory-domain/core/italian-states'
+import { said, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { isLengthUom } from '@nexus/factory-domain/inventory/rolls/rolls'
@@ -88,10 +89,10 @@ async function placeProblems(tx: CommandTx, material: Material, body: PlanBody):
   const problems: Issue[] = []
   if (body.stationId) {
     const station = await tx.station.findUnique({ where: { id: body.stationId }, select: { siteId: true, status: true } })
-    if (!station || station.siteId !== material.siteId) problems.push({ path: 'stationId', message: "The cutting table is a station of the cut order's site." })
+    if (!station || station.siteId !== material.siteId) problems.push({ path: 'stationId', ...inWords("The cutting table is a station of the cut order's site.", 'Il tavolo da taglio è una postazione dello stabilimento dell’ordine di taglio.') })
   }
   const fileId = body.marker?.fileId
-  if (fileId && !(await tx.storedFile.findUnique({ where: { id: fileId }, select: { id: true } }))) problems.push({ path: 'marker/fileId', message: 'The marker file is not found.' })
+  if (fileId && !(await tx.storedFile.findUnique({ where: { id: fileId }, select: { id: true } }))) problems.push({ path: 'marker/fileId', ...inWords('The marker file is not found.', 'Il file del piazzamento non è stato trovato.') })
   return problems
 }
 
@@ -109,14 +110,14 @@ async function checkedLines(tools: CommandTools, context: OfficeContext, materia
   const rows = body.lines.map((line, index) => {
     const cell = cells.get(line.workOrderSizeId)
     if (!cell || !may(context, PRODUCTION_CUTTING_VIEW, cell.workOrder, [cell.workOrder.partyId])) {
-      problems.push({ path: `lines/${index}/workOrderSizeId`, message: 'The work order cell is not found.' })
+      problems.push({ path: `lines/${index}/workOrderSizeId`, ...inWords('The work order cell is not found.', 'La cella dell’ordine di lavoro non è stata trovata.') })
       return null
     }
-    if (cell.workOrder.siteId !== material.siteId) refuse({ code: 'WORK_ORDER_OTHER_SITE', message: `Work order ${cell.workOrder.number} is made at another site: a cut order cuts the work orders of its own site.` })
+    if (cell.workOrder.siteId !== material.siteId) refuse({ code: 'WORK_ORDER_OTHER_SITE', ...inWords(`Work order ${cell.workOrder.number} is made at another site: a cut order cuts the work orders of its own site.`, `L’ordine di lavoro ${cell.workOrder.number} si fa in un altro stabilimento: un ordine di taglio taglia solo gli ordini di lavoro del suo.`) })
     const refusal = workOrderRefusal(cell.workOrder)
     if (refusal) refuse(refusal)
     if (cell.materials.length === 0) {
-      refuse({ code: 'NOT_THE_MATERIAL', message: `${cell.workOrder.number} ${cell.colourway.code} ${sizeShown(cell.size)} does not take this material${material.itemColourId ? ' in this colour' : ''}: a cut order groups work orders of one material and colour.` })
+      refuse({ code: 'NOT_THE_MATERIAL', ...inWords(`${cell.workOrder.number} ${cell.colourway.code} ${sizeShown(cell.size)} does not take this material${material.itemColourId ? ' in this colour' : ''}: a cut order groups work orders of one material and colour.`, `${cell.workOrder.number} ${cell.colourway.code} ${sizeShown(cell.size)} non usa questo materiale${material.itemColourId ? ' in questo colore' : ''}: un ordine di taglio riunisce ordini di lavoro di un solo materiale e colore.`) })
     }
     const quantity = body.plies !== undefined && line.ratio !== undefined ? fabricGarments(line.ratio, body.plies) : (line.quantity ?? 0)
     const others = elsewhere.get(cell.id) ?? 0
@@ -130,7 +131,7 @@ async function checkedLines(tools: CommandTools, context: OfficeContext, materia
       plies: material.kind === 'FABRIC' ? (body.plies ?? null) : null,
     }
   })
-  if (problems.length > 0) invalid(problems, 'Some cells are not found.')
+  if (problems.length > 0) invalid(problems, said('Some cells are not found.', 'Alcune celle non sono state trovate.'))
   if (full.length > 0) {
     const mayPass = can(actorOf(context), PRODUCTION_CUT_OVERRIDE, { companyId: material.companyId, siteId: material.siteId })
     await passChecks(tools, [{ code: 'CELL_FULL', ...inBoth(full.map((one) => one.message).join(' '), full.map((one) => one.it ?? one.message).join(' ')), overridable: mayPass }], body.override)
@@ -154,7 +155,7 @@ function markerColumns(kind: CutOrderKind, marker: MarkerDraft | null | undefine
 export async function createCutOrder(caller: CommandCaller, body: CreateBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const problems = planProblems(body)
-  if (problems.length > 0) invalid(problems, 'The cut order is not valid.')
+  if (problems.length > 0) invalid(problems, said('The cut order is not valid.', 'L’ordine di taglio non è valido.'))
   const facts = await caller.withClient(async (db) => {
     const site = isUuid(body.siteId) ? await db.site.findUnique({ where: { id: body.siteId }, select: { id: true, companyId: true } }) : null
     const item = isUuid(body.itemId) ? await db.item.findUnique({ where: { id: body.itemId }, select: { id: true, code: true, tracking: true, baseUom: true } }) : null
@@ -162,15 +163,15 @@ export async function createCutOrder(caller: CommandCaller, body: CreateBody, id
     return { site, item, colour }
   })
   if (!facts.site || !may(context, PRODUCTION_CUTTING_VIEW, { companyId: facts.site.companyId, siteId: facts.site.id }, [])) return notFound('Site')
-  if (!may(context, PRODUCTION_CUTORDERS_MANAGE, { companyId: facts.site!.companyId, siteId: facts.site!.id }, [])) throw new ForbiddenError('Planning cut orders needs the right to plan them at the site.')
-  if (!facts.item) invalid([{ path: 'itemId', message: 'The material is not found.' }], 'The material is not found.')
-  if (body.itemColourId && (!facts.colour || facts.colour.itemId !== body.itemId)) invalid([{ path: 'itemColourId', message: "Not a colour of the material." }], "Not a colour of the material.")
+  if (!may(context, PRODUCTION_CUTORDERS_MANAGE, { companyId: facts.site!.companyId, siteId: facts.site!.id }, [])) throw new ForbiddenError('Planning cut orders needs the right to plan them at the site.', 'Per pianificare gli ordini di taglio serve il permesso di farlo nello stabilimento.')
+  if (!facts.item) invalid([{ path: 'itemId', ...inWords('The material is not found.', 'Il materiale non è stato trovato.') }], said('The material is not found.', 'Il materiale non è stato trovato.'))
+  if (body.itemColourId && (!facts.colour || facts.colour.itemId !== body.itemId)) invalid([{ path: 'itemColourId', ...inWords("Not a colour of the material.", 'Non è un colore di questo materiale.') }], said("Not a colour of the material.", 'Non è un colore di questo materiale.'))
   const item = facts.item!
   const fits = body.kind === 'LEATHER' ? item.tracking === 'HIDE' : item.tracking === 'LOT' && isLengthUom(item.baseUom)
   if (!fits) {
     refuse({
       code: 'NOT_A_CUT_MATERIAL',
-      message: `${item.code} is ${item.tracking === 'HIDE' ? 'leather tracked by hide' : item.tracking === 'LOT' ? `tracked by lot in ${unitShort(item.baseUom, 'en')}` : `tracked by ${item.tracking}`}: a ${body.kind === 'LEATHER' ? 'leather cut order cuts hides' : 'fabric cut order cuts a fabric counted by length'}.`,
+      ...inWords(`${item.code} is ${item.tracking === 'HIDE' ? 'leather tracked by hide' : item.tracking === 'LOT' ? `tracked by lot in ${unitShort(item.baseUom, 'en')}` : `tracked by ${item.tracking}`}: a ${body.kind === 'LEATHER' ? 'leather cut order cuts hides' : 'fabric cut order cuts a fabric counted by length'}.`, `${item.code} ${item.tracking === 'HIDE' ? 'è pelle, tenuta pelle per pelle' : item.tracking === 'LOT' ? `si tiene per lotto, in ${unitShort(item.baseUom, 'it')}` : 'si tiene in un altro modo'}: un ordine di taglio ${body.kind === 'LEATHER' ? 'di pelle taglia pelli intere' : 'di tessuto taglia un tessuto misurato a lunghezza'}.`),
     })
   }
   const material: Material = { companyId: facts.site!.companyId, siteId: facts.site!.id, kind: body.kind, itemId: item.id, itemColourId: body.itemColourId ?? null }
@@ -179,7 +180,7 @@ export async function createCutOrder(caller: CommandCaller, body: CreateBody, id
   const { result } = await command(caller, { name: 'production.planCutOrder', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const placeIssues = await placeProblems(tx, material, body)
-    if (placeIssues.length > 0) invalid(placeIssues, 'The cut order is not valid.')
+    if (placeIssues.length > 0) invalid(placeIssues, said('The cut order is not valid.', 'L’ordine di taglio non è valido.'))
     const lines = await checkedLines(tools, context, material, null, body)
     const issued = await allocateNumber(tools, { companyId: material.companyId, kind: 'CUT_ORDER' }, { type: 'CutOrder', id: cutOrderId })
     await tx.cutOrder.create({
@@ -226,7 +227,7 @@ async function managedOrder(caller: CommandCaller, cutOrderId: string): Promise<
   const context = officeOf(caller)
   const order = await caller.withClient((db) => readCutOrder(db, cutOrderId))
   if (!order || !may(context, PRODUCTION_CUTTING_VIEW, order, partiesOf(order))) return notFound('Cut order')
-  if (!may(context, PRODUCTION_CUTORDERS_MANAGE, order!, partiesOf(order!))) throw new ForbiddenError('Planning cut orders needs the right to plan them at the site.')
+  if (!may(context, PRODUCTION_CUTORDERS_MANAGE, order!, partiesOf(order!))) throw new ForbiddenError('Planning cut orders needs the right to plan them at the site.', 'Per pianificare gli ordini di taglio serve il permesso di farlo nello stabilimento.')
   return { context, order: order! }
 }
 
@@ -240,7 +241,7 @@ export async function replanCutOrder(caller: CommandCaller, cutOrderId: string, 
   const { context, order } = await managedOrder(caller, cutOrderId)
   const kind = order.kind as CutOrderKind
   const problems = planProblems({ ...body, kind })
-  if (problems.length > 0) invalid(problems, 'The cut order is not valid.')
+  if (problems.length > 0) invalid(problems, said('The cut order is not valid.', 'L’ordine di taglio non è valido.'))
   if (order.status !== 'PLANNED') refuse(notPlanned(order.number, order.status as CutOrderStatus))
   const material: Material = { companyId: order.companyId, siteId: order.siteId, kind, itemId: order.itemId, itemColourId: order.itemColourId }
 
@@ -249,7 +250,7 @@ export async function replanCutOrder(caller: CommandCaller, cutOrderId: string, 
     const before = await currentOrder(tx, cutOrderId)
     if (before.status !== 'PLANNED') refuse(notPlanned(before.number, before.status as CutOrderStatus))
     const placeIssues = await placeProblems(tx, material, body)
-    if (placeIssues.length > 0) invalid(placeIssues, 'The cut order is not valid.')
+    if (placeIssues.length > 0) invalid(placeIssues, said('The cut order is not valid.', 'L’ordine di taglio non è valido.'))
     const oldLines = await readLines(tx, [cutOrderId])
     const lines = await checkedLines(tools, context, material, cutOrderId, body)
     await tx.cutOrderLine.deleteMany({ where: { cutOrderId } })
@@ -379,14 +380,14 @@ export async function cancelLay(caller: CommandCaller, cutOrderId: string, layId
   const { result } = await command(caller, { name: 'production.cancelLay', idempotencyKey, input: { cutOrderId, layId, ...body }, record: { type: 'CutOrder', id: cutOrderId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const current = await currentOrder(tx, cutOrderId)
-    if (current.kind !== 'FABRIC') refuse({ code: 'NOT_FABRIC', message: `Cut order ${current.number} cuts leather hide by hide: it has no lays.` })
+    if (current.kind !== 'FABRIC') refuse({ code: 'NOT_FABRIC', ...inWords(`Cut order ${current.number} cuts leather hide by hide: it has no lays.`, `L’ordine di taglio ${current.number} taglia la pelle pelle per pelle: non ha materassi.`) })
     if (current.status !== 'RELEASED' && current.status !== 'IN_PROGRESS') {
-      refuse(current.status === 'PLANNED' ? { code: 'LAY_IN_PLANNING', message: `Cut order ${current.number} is in planning: change its plan instead.` } : { code: 'NOT_OPEN', message: `Cut order ${current.number} is ${current.status.toLowerCase()}: its lays do not change.` })
+      refuse(current.status === 'PLANNED' ? { code: 'LAY_IN_PLANNING', ...inWords(`Cut order ${current.number} is in planning: change its plan instead.`, `L’ordine di taglio ${current.number} è in pianificazione: cambia invece il suo piano.`) } : { code: 'NOT_OPEN', ...inWords(`Cut order ${current.number} is ${current.status.toLowerCase()}: its lays do not change.`, `L’ordine di taglio ${current.number} è ${cutOrderIs(current.status)}: i suoi materassi non cambiano più.`) })
     }
     const lays = await readLays(tx, [cutOrderId])
     const lay = lays.find((row) => row.id === layId)
     if (!lay) return notFound('Lay')
-    if (lay!.status === 'CUT' || lay!.status === 'CANCELLED') refuse({ code: 'LAY_NOT_OPEN', message: `Lay ${lay!.seq} is ${lay!.status.toLowerCase()}: it is not cancelled.` })
+    if (lay!.status === 'CUT' || lay!.status === 'CANCELLED') refuse({ code: 'LAY_NOT_OPEN', ...inWords(`Lay ${lay!.seq} is ${lay!.status.toLowerCase()}: it is not cancelled.`, `Il materasso ${lay!.seq} è ${layIs(lay!.status)}: non si annulla.`) })
     const statuses = lays.map((row) => (row.id === layId ? 'CANCELLED' : row.status) as LayStatus)
     // owr-s5-gh-lastlay (S5-04 rest): the last lay still to cut, with no lay cut, cancels the cut order with it (released or started;
     // the database lets a started fabric cut order be cancelled once every lay of it is CANCELLED, 202612071530).
@@ -425,23 +426,23 @@ export async function newTicket(caller: CommandCaller, cutOrderId: string, body:
   const { result } = await command(caller, { name: 'production.newCutTicket', idempotencyKey, input: { cutOrderId, ...body }, record: { type: 'CutOrder', id: cutOrderId, expectedVersion: body.version } }, async (tools) => {
     const { tx } = tools
     const current = await currentOrder(tx, cutOrderId)
-    if (current.status !== 'RELEASED' && current.status !== 'IN_PROGRESS') refuse({ code: 'CUT_ORDER_NOT_RELEASED', message: `Cut order ${current.number} is ${current.status.toLowerCase()}: it takes no new ticket.` })
+    if (current.status !== 'RELEASED' && current.status !== 'IN_PROGRESS') refuse({ code: 'CUT_ORDER_NOT_RELEASED', ...inWords(`Cut order ${current.number} is ${current.status.toLowerCase()}: it takes no new ticket.`, `L’ordine di taglio ${current.number} è ${cutOrderIs(current.status)}: non prende un nuovo buono.`) })
     let layId: string | null = null
     let label = `Cut order ${current.number}`
     if (current.kind === 'FABRIC') {
-      if (!body.layId) invalid([{ path: 'body/layId', message: 'The lay that takes the new ticket.' }], 'Name the lay that takes the new ticket.')
+      if (!body.layId) invalid([{ path: 'body/layId', ...inWords('The lay that takes the new ticket.', 'Il materasso che prende il nuovo buono.') }], said('Name the lay that takes the new ticket.', 'Indica il materasso che prende il nuovo buono.'))
       const lay = (await readLays(tx, [cutOrderId])).find((row) => row.id === body.layId)
       if (!lay) return notFound('Lay')
-      if (lay!.status === 'CUT' || lay!.status === 'CANCELLED') refuse({ code: 'TICKET_DONE', message: `Lay ${lay!.seq} is ${lay!.status.toLowerCase()}: it takes no new ticket.` })
+      if (lay!.status === 'CUT' || lay!.status === 'CANCELLED') refuse({ code: 'TICKET_DONE', ...inWords(`Lay ${lay!.seq} is ${lay!.status.toLowerCase()}: it takes no new ticket.`, `Il materasso ${lay!.seq} è ${layIs(lay!.status)}: non prende un nuovo buono.`) })
       layId = lay!.id
       label = `Lay ${lay!.seq}`
     } else if (body.layId) {
-      invalid([{ path: 'body/layId', message: 'A leather cut order has no lays: name none.' }], 'A leather cut order has no lays.')
+      invalid([{ path: 'body/layId', ...inWords('A leather cut order has no lays: name none.', 'Un ordine di taglio di pelle non ha materassi: non indicarne nessuno.') }], said('A leather cut order has no lays.', 'Un ordine di taglio di pelle non ha materassi.'))
     }
     const live = (await readTickets(tx, [cutOrderId])).filter((ticket) => ticket.kind === 'CUT' && ticket.layId === layId && (ticket.status === 'OPEN' || ticket.status === 'STARTED'))
-    if (live.length > 0) refuse({ code: 'TICKET_LIVE', message: `${label} has its ticket ${live[0]!.number} (${live[0]!.status.toLowerCase()}): void it first if it is lost.` })
+    if (live.length > 0) refuse({ code: 'TICKET_LIVE', ...inWords(`${label} has its ticket ${live[0]!.number} (${live[0]!.status.toLowerCase()}): void it first if it is lost.`, `${label} ha già il suo buono ${live[0]!.number} (${cutTicketIs(live[0]!.status)}): se è perso, annullalo prima.`) })
     if (current.kind === 'LEATHER' && (await readTickets(tx, [cutOrderId])).some((ticket) => ticket.kind === 'CUT' && ticket.status === 'DONE')) {
-      refuse({ code: 'TICKET_DONE', message: `Cut order ${current.number} was cut already: it takes no new ticket.` })
+      refuse({ code: 'TICKET_DONE', ...inWords(`Cut order ${current.number} was cut already: it takes no new ticket.`, `L’ordine di taglio ${current.number} è già stato tagliato: non prende un nuovo buono.`) })
     }
     const ticket = await makeTicket(tools, current, layId)
     const after = await currentOrder(tx, cutOrderId)
@@ -470,12 +471,12 @@ export async function unreleaseCutOrder(caller: CommandCaller, cutOrderId: strin
     const { tx, now } = tools
     const current = await currentOrder(tx, cutOrderId)
     if (current.status !== 'RELEASED') {
-      refuse({ code: 'NOT_AT_TABLE', message: `Cut order ${current.number} is ${current.status.toLowerCase().replace('_', ' ')}: only a released cut order goes back to planning.` })
+      refuse({ code: 'NOT_AT_TABLE', ...inWords(`Cut order ${current.number} is ${current.status.toLowerCase().replace('_', ' ')}: only a released cut order goes back to planning.`, `L’ordine di taglio ${current.number} è ${cutOrderIs(current.status)}: solo un ordine di taglio rilasciato torna in pianificazione.`) })
     }
     const tickets = await readTickets(tx, [cutOrderId])
     const lays = await readLays(tx, [cutOrderId])
     if (tickets.some((ticket) => ticket.status === 'STARTED' || ticket.status === 'DONE') || lays.some((lay) => lay.status !== 'PLANNED' && lay.status !== 'CANCELLED')) {
-      refuse({ code: 'TICKET_SCANNED', message: `Cut order ${current.number} was started at a table: it does not go back to planning.` })
+      refuse({ code: 'TICKET_SCANNED', ...inWords(`Cut order ${current.number} was started at a table: it does not go back to planning.`, `L’ordine di taglio ${current.number} è già iniziato a un tavolo: non torna in pianificazione.`) })
     }
     const removed = await dropAllocations(tx, cutOrderId)
     const reason = cleanReason(body.reason)
@@ -497,7 +498,7 @@ export async function cancelCutOrder(caller: CommandCaller, cutOrderId: string, 
     const current = await currentOrder(tx, cutOrderId)
     if (current.status !== 'PLANNED' && current.status !== 'RELEASED') {
       const why = current.status === 'IN_PROGRESS' ? 'was started at a table: it is cut to the end' : `is ${current.status.toLowerCase()}`
-      refuse({ code: 'NOT_OPEN', message: `Cut order ${current.number} ${why}; it is not cancelled.` })
+      refuse({ code: 'NOT_OPEN', ...inWords(`Cut order ${current.number} ${why}; it is not cancelled.`, `L’ordine di taglio ${current.number} ${current.status === 'IN_PROGRESS' ? 'è già iniziato a un tavolo: si taglia fino alla fine' : `è ${cutOrderIs(current.status)}`}. Non si annulla.`) })
     }
     const reason = cleanReason(body.reason)
     const removed = current.status === 'RELEASED' ? await dropAllocations(tx, cutOrderId) : 0

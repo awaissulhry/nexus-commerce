@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, reachesEveryParty, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -123,7 +123,7 @@ export async function subscribe(caller: CommandCaller, body: SubscribeBody, idem
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const problems = settingsProblems(body)
-  if (problems.length > 0) throw new ValidationError('The e-mail settings are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The e-mail settings are not valid.', problems, 'Le impostazioni dell’e-mail non sono valide.')
   const recipients = [...new Set(body.recipients ?? [context.actorId])]
   const site = await caller.withClient((db) => siteFor(db, actor, PRODUCTION_REPORTS_VIEW, body.siteId))
   assertEveryParty(actor, PRODUCTION_REPORTS_VIEW, { companyId: site.companyId, siteId: site.id }) // B-PR-07: the report mixes customers
@@ -137,16 +137,16 @@ export async function subscribe(caller: CommandCaller, body: SubscribeBody, idem
     for (const [index, userId] of recipients.entries()) {
       const user = users.find((entry) => entry.id === userId)
       if (!user || user.status !== 'ACTIVE') {
-        refused.push({ path: `body/recipients/${index}`, message: 'Not an active person of this tenant.' })
+        refused.push({ path: `body/recipients/${index}`, ...inWords('Not an active person of this tenant.', 'Non è una persona attiva di questo gruppo.') })
         continue
       }
       const reader = await readerOf(tx, context.tenantId, userId, now)
       if (!can(reader, PRODUCTION_REPORTS_VIEW, { companyId: site.companyId, siteId: site.id }))
-        refused.push({ path: `body/recipients/${index}`, message: `This person may not read the production reports of ${site.code}.` })
+        refused.push({ path: `body/recipients/${index}`, ...inWords(`This person may not read the production reports of ${site.code}.`, `Questa persona non può leggere i rapporti di produzione di ${site.code}.`) })
       // B-PR-07: the report counts every customer's work.
-      else if (!readsDailyReport(reader, site)) refused.push({ path: `body/recipients/${index}`, message: `This person may not read the production reports of ${site.code}: the report mixes customers and needs access to every customer.` })
+      else if (!readsDailyReport(reader, site)) refused.push({ path: `body/recipients/${index}`, ...inWords(`This person may not read the production reports of ${site.code}: the report mixes customers and needs access to every customer.`, `Questa persona non può leggere i rapporti di produzione di ${site.code}: il rapporto unisce più clienti, e serve l’accesso a tutti i clienti.`) })
     }
-    if (refused.length > 0) throw new ValidationError('Some people cannot get this report.', refused)
+    if (refused.length > 0) throw new ValidationError('Some people cannot get this report.', refused, 'Alcune persone non possono ricevere questo rapporto.')
     await tx.$queryRaw`SELECT id FROM "ReportSubscription" WHERE "reportKey" = ${body.reportKey} AND "siteId" = ${site.id}::uuid AND "userId" = ANY(${recipients}::uuid[]) FOR UPDATE`
     const existing = await tx.reportSubscription.findMany({ where: { reportKey: body.reportKey, siteId: site.id, userId: { in: recipients } }, select: COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
     const ids: string[] = []
@@ -185,10 +185,10 @@ export async function changeSubscription(caller: CommandCaller, subscriptionId: 
   if (row.companyId && row.siteId && !can(actor, PRODUCTION_REPORTS_VIEW, { companyId: row.companyId, siteId: row.siteId })) throw new NotFoundError('Subscription not found.')
   const next = { active: body.active ?? row.active, sendTime: body.sendTime ?? row.sendTime, weekdays: body.weekdays ? [...body.weekdays] : [...row.weekdays], locale: body.locale ?? reportLocaleOf(row.locale) }
   const problems = settingsProblems(next)
-  if (problems.length > 0) throw new ValidationError('The e-mail settings are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The e-mail settings are not valid.', problems, 'Le impostazioni dell’e-mail non sono valide.')
   const { result } = await command(caller, { name: 'production.changeReportSubscription', idempotencyKey, input: { subscriptionId, ...body }, record: { type: 'ReportSubscription', id: row.id, expectedVersion: body.version } }, async (tools) => {
     const current = await tools.tx.reportSubscription.findUnique({ where: { id: row.id }, select: COLUMNS })
-    if (!current) throw new ConflictError('This subscription is gone; read the page again.')
+    if (!current) throw new ConflictError('This subscription is gone; read the page again.', 'Questa iscrizione non c’è più: leggi di nuovo la pagina.')
     await tools.tx.reportSubscription.update({ where: { id: row.id }, data: { ...next, updatedAt: tools.now }, select: { id: true } })
     tools.audit({
       recordType: 'ReportSubscription',

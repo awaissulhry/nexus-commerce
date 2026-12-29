@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -227,7 +227,7 @@ async function writeRules(caller: CommandCaller, spec: WriteSpec): Promise<Chang
       const from = scanSubjectOf(before as { scanSubject: ScanSubject } | null)
       const change = monitoringChangeOf(from, spec.to)
       if (change !== spec.expectedChange || (before?.monitoringBasis ?? null) !== (existing?.monitoringBasis ?? null)) {
-        throw new ConflictError('The floor rules of this site just changed; reload them and apply again.')
+        throw new ConflictError('The floor rules of this site just changed; reload them and apply again.', 'Le regole di reparto di questo stabilimento sono appena cambiate: ricaricale e applica di nuovo.')
       }
       const basis = spec.basis
         ? { monitoringBasis: spec.basis.kind as MonitoringBasis, monitoringReference: spec.basis.reference.trim(), monitoringRecordedAt: tools.now, monitoringRecordedById: context.actorId }
@@ -239,7 +239,7 @@ async function writeRules(caller: CommandCaller, spec: WriteSpec): Promise<Chang
           data: [{ id: site.id, companyId: site.companyId, siteId: site.id, scanSubject: spec.to, ...basis, createdById: context.actorId }],
           skipDuplicates: true,
         })
-        if (count !== 1) throw new ConflictError('The floor rules of this site were just saved by someone else; reload them and apply again.')
+        if (count !== 1) throw new ConflictError('The floor rules of this site were just saved by someone else; reload them and apply again.', 'Qualcun altro ha appena salvato le regole di reparto di questo stabilimento: ricaricale e applica di nuovo.')
       }
       const after = (await readRow(tools.tx, site.id))!
       const eventChange: Change = change === 'WIDEN' ? 'WIDENED' : change === 'NARROW' ? 'NARROWED' : before?.monitoringBasis ? 'BASIS_REPLACED' : 'BASIS_RECORDED'
@@ -308,7 +308,7 @@ export async function changeScanSubject(
       ...(basis ? legalBasisProblems(basis, inItaly, 'body/legalBasis') : []),
       ...scanSubjectChangeProblems({ from, to: body.scanSubject, basisOnRecord: basis !== null || (existing?.monitoringBasis != null && basisFits(existing.monitoringBasis, inItaly)), inItaly, reason }),
     ],
-    'The floor rules cannot change this way.',
+    said('The floor rules cannot change this way.', 'Le regole di reparto non si possono cambiare così.'),
   )
   const newBasis = basis && !sameBasis(existing, basis) ? basis : null
   if (change === 'NONE' && !newBasis && existing) return unchanged(caller, site)
@@ -343,7 +343,7 @@ export async function recordLegalBasis(caller: CommandCaller, siteId: string, bo
   const { context, site } = await siteOf(caller, siteId, PRODUCTION_SETTINGS_MANAGE)
   const reason = trimmedOrNull(body.reason)
   const { existing, inItaly } = await caller.withClient(async (client) => ({ existing: await readRow(client, site.id), inItaly: (await italianSites(client, [site.id])).has(site.id) }))
-  refuse([...legalBasisProblems(body, inItaly), ...basisReasonProblems(reason)], 'The legal basis is not complete.')
+  refuse([...legalBasisProblems(body, inItaly), ...basisReasonProblems(reason)], said('The legal basis is not complete.', 'La base legale non è completa.'))
   if (!existing && body.version !== undefined) throw new NotFoundError('This site has no floor rules yet; record the basis without a version.')
   if (sameBasis(existing, body)) return unchanged(caller, site)
   const subject = scanSubjectOf(existing as { scanSubject: ScanSubject } | null)
@@ -435,7 +435,7 @@ export async function changeBundleSize(caller: CommandCaller, siteId: string, bo
           data: [{ id: site.id, companyId: site.companyId, siteId: site.id, standardBundleSize: body.standardBundleSize, createdById: context.actorId }],
           skipDuplicates: true,
         })
-        if (count !== 1) throw new ConflictError('The floor rules of this site were just saved by someone else; reload them and apply again.')
+        if (count !== 1) throw new ConflictError('The floor rules of this site were just saved by someone else; reload them and apply again.', 'Qualcun altro ha appena salvato le regole di reparto di questo stabilimento: ricaricale e applica di nuovo.')
       }
       const after = (await readRow(tools.tx, site.id))!
       tools.audit({

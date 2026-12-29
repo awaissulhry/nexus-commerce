@@ -135,7 +135,7 @@ export async function setBrandStage(caller: CommandCaller, orderId: string, body
   const note = body.note?.trim() || null
   // What is asked first (400); the order's state under the lock (409).
   const asked = stageSetAskProblems({ stage: body.stage, reasonCode: body.reasonCode, note })
-  if (asked.length > 0) throw new ValidationError(asked.length === 1 ? asked[0]!.message : 'This stage set by hand is not valid.', asked)
+  if (asked.length > 0) throw new ValidationError(asked.length === 1 ? asked[0]!.message : 'This stage set by hand is not valid.', asked, asked.length === 1 ? undefined : 'Questa fase impostata a mano non è valida.')
   const stage = body.stage as HandStage
   const reasonCode = body.reasonCode
   const { result } = await command(caller, { name: SET_BRAND_STAGE, idempotencyKey, input: { orderId, stage, reasonCode, note, version: body.version } }, async (tools) => {

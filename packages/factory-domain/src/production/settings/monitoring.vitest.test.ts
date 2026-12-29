@@ -57,14 +57,14 @@ describe('the switch', () => {
       { path: 'body/reason', message: 'Say why floor records will name workers from now on.' },
     ])
     expect(scanSubjectChangeProblems({ inItaly: true, from: 'WORKER', to: 'STATION', basisOnRecord: false })).toEqual([])
-    expect(scanSubjectChangeProblems({ inItaly: true, from: 'WORKER', to: 'STATION', basisOnRecord: false, reason: 'x'.repeat(501) })).toEqual([{ path: 'body/reason', message: 'Keep the reason to 500 characters.' }])
+    expect(scanSubjectChangeProblems({ inItaly: true, from: 'WORKER', to: 'STATION', basisOnRecord: false, reason: 'x'.repeat(501) })).toMatchObject([{ path: 'body/reason', message: 'Keep the reason to 500 characters.' }])
   })
 
   it('a legal basis is a known kind with a reference', () => {
     expect(legalBasisProblems({ kind: 'UNION_AGREEMENT', reference: 'RSU agreement of 3 March 2027' }, true)).toEqual([])
     expect(legalBasisProblems({ kind: 'A_HANDSHAKE', reference: ' ' }, true).map((issue) => issue.path)).toEqual(['body/kind', 'body/reference'])
     expect(legalBasisProblems({ kind: 'NOT_REQUIRED', reference: 'x'.repeat(REFERENCE_MAX + 1) }, true).map((issue) => issue.path)).toEqual(['body/reference'])
-    expect(legalBasisProblems(null, true, 'body/legalBasis')).toEqual([{ path: 'body/legalBasis', message: expect.stringContaining('art. 4 c.1') }])
+    expect(legalBasisProblems(null, true, 'body/legalBasis')).toMatchObject([{ path: 'body/legalBasis', message: expect.stringContaining('art. 4 c.1') }])
   })
 })
 
