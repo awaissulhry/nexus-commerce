@@ -10,7 +10,8 @@
  *
  * A report speaks for the campaigns it was asked about, and for no other. It takes the place of their parts, also when a listing or a
  * campaign is no longer in it (eBay corrects a day for 72 hours); the parts of other campaigns stay, and the sum is made again from all.
- * An old row whose campaign the report speaks for goes the same way, so nothing is ever added on top of it. Pure
+ * An old row whose campaign the report speaks for goes the same way, so nothing is ever added on top of it. A report that does not name
+ * the campaign of every row takes nothing back: nobody can say which campaign is missing in it. Pure
  * (`ebay-ads-two-rows.vitest.test.ts`).
  */
 import type { ParsedReportRow } from './ebay-ads-reports.service.js'
@@ -41,6 +42,9 @@ const lineage = (parts: readonly ReportPart[]): Record<string, unknown> => ({ ..
 /** These two are no sums. eBay counts its own from the same numbers: clicks out of 100 views, and the fees by the click. */
 const rates = (n: Counts, paidByClick: boolean) => ({ ctr: n.impressions > 0 ? (n.clicks / n.impressions) * 100 : null, avgCpcCents: paidByClick && n.clicks > 0 ? Math.round(n.adFeesCents / n.clicks) : null })
 
+/** Does every row say which campaign it is of? Only then a campaign or a listing that is not there is really gone. */
+export const namesAll = (rows: readonly ParsedReportRow[]): boolean => rows.every((r) => !!r.extra?.campaign_id)
+
 /** The rows of a report that nothing else shares (a keyword, a search): added up when the report has more than one for the same thing. */
 export function onePerKey(rows: readonly ParsedReportRow[], marketOf: (r: ParsedReportRow) => string): RowToWrite[] {
   const groups = new Map<string, ParsedReportRow[]>()
@@ -55,7 +59,8 @@ export function onePerKey(rows: readonly ParsedReportRow[], marketOf: (r: Parsed
 
 /**
  * The listings of a report, together with what stands there of campaigns the report does not speak for (`speaksFor`), and the listings
- * that a corrected report no longer has. `stored`: the listing rows of the same days, market and kind of campaign.
+ * that a corrected report no longer has. `stored`: the listing rows of the same days, market and kind of campaign. A campaign that is in
+ * the report must be one it speaks for, else its old part would stay beside the new one.
  */
 export function listingRows(rows: readonly ParsedReportRow[], stored: readonly StoredRow[], marketOf: (r: ParsedReportRow) => string, speaksFor: (campaign: string) => boolean): RowToWrite[] {
   const keyOf = (r: { marketplace: string; entityId: string; date: string }) => [r.marketplace, r.entityId, r.date].join('|')
@@ -63,12 +68,15 @@ export function listingRows(rows: readonly ParsedReportRow[], stored: readonly S
   /** What stays of a stored row. A part that names no campaign may be any of them: it never stays beside a new number. */
   const others = (s: StoredRow | undefined) => (s ? partsOf(s).filter((p) => p.campaign_id && !speaksFor(p.campaign_id)) : [])
   const out = onePerKey(rows, marketOf).map((r): RowToWrite => {
-    const kept = others(before.get(keyOf(r))); before.delete(keyOf(r))
+    const now = (r.extra?.by as ReportPart[] | undefined) ?? [part(r.extra, r)], old = before.get(keyOf(r)); before.delete(keyOf(r))
+    // A new part without a name may be any of the old ones: they never stand beside each other.
+    const kept = now.every((p) => p.campaign_id) ? others(old) : []
     if (!kept.length) return r
-    const parts = [...((r.extra?.by as ReportPart[] | undefined) ?? [part(r.extra, r)]), ...kept], sum = totalOf(parts)
+    const parts = [...now, ...kept], sum = totalOf(parts)
     const { campaign_id: _campaign, ad_group_id: _group, ...columns } = r.extra ?? {}
     return { ...r, ...sum, ...rates(sum, r.avgCpcCents !== null), extra: { ...columns, ...lineage(parts) } }
   })
+  if (!namesAll(rows)) return out
   for (const s of before.values()) {
     const all = partsOf(s), kept = others(s)
     // Nothing of it is this report's to say, or nobody can tell whose it is: it stays.

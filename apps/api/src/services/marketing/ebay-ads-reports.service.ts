@@ -43,7 +43,7 @@ import {
 } from './ebay-ads-api.service.js'
 import { marketCurrency, marketCurrencyRows } from '../pim/market-currency.js'
 import { storedFxRate } from '../fx-rate.service.js'
-import { listingRows, onePerKey, totalOf } from './ebay-ads-report-parts.js'
+import { listingRows, namesAll, onePerKey, totalOf } from './ebay-ads-report-parts.js'
 import { NOT_GIVEN, shortDays } from './ebay-ads-short-days.js'
 
 // ── TSV parsing (pure, unit-tested) ─────────────────────────────────────────
@@ -597,12 +597,15 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
         byCampaign.set(k, agg)
       }
       const market = (r: ParsedReportRow) => marketOf(campaignOf(r))
-      // A report on listings speaks for the campaigns it was asked about; Priority asks for all of its market. An empty one says nothing.
+      // A report on listings speaks for the campaigns that are in it, and for the others it was asked about: General names them, Priority asks
+      // for all that this account has in the market. An empty one says nothing.
       const own = { marketplace: task.marketplaces[0] ?? 'EBAY_IT', fundingModel: task.fundingModel, date: task.dateFrom }
       // eBay corrects a day for 72 hours. What a later read no longer has was not taken back: eBay does not keep it any more, and it stays here.
       const settled = task.createdAt.getTime() - task.dateTo.getTime() > (TRAILING_DAYS + 1) * 86_400_000
-      const speaksFor = (cid: string) => (settled ? byCampaign.has(`${cid}|${ymd(task.dateFrom)}`) : !task.campaignIds.length || task.campaignIds.includes(cid))
       const isListings = task.reportType === LISTING_REPORT && singleDay && rows.length > 0
+      const askedFor = new Set(!isListings || settled ? [] : task.campaignIds.length ? task.campaignIds
+        : (await prisma.ebayCampaign.findMany({ where: { channelConnectionId: auth.connectionId, marketplace: own.marketplace }, select: { externalCampaignId: true } })).map((c) => c.externalCampaignId))
+      const speaksFor = (cid: string) => byCampaign.has(`${cid}|${ymd(task.dateFrom)}`) || askedFor.has(cid)
       const stored = isListings ? await prisma.ebayAdsDailyPerformance.findMany({ where: { ...own, entityType: 'LISTING' } }) : []
       if (settled && stored.length) {
         const [had, has] = [totalOf(stored), totalOf(rows)]
@@ -637,8 +640,12 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
         })
       }
       // Derived campaign-grain facts + cross-channel rollup (native money, and the same in euro where a rate is stored).
+      // A row that names no campaign is missing in these sums: then the fees of a campaign may go up, and never down.
+      const whole = !isListings || namesAll(rows)
+      const fees = new Map(whole ? [] : (await prisma.ebayAdsDailyPerformance.findMany({ where: { fundingModel: own.fundingModel, date: own.date, entityType: 'CAMPAIGN' }, select: { entityId: true, adFeesCents: true } })).map((c) => [c.entityId, c.adFeesCents]))
       for (const [k, agg] of byCampaign) {
         const cid = k.split('|')[0]!
+        if ((fees.get(cid) ?? 0) > agg.adFeesCents) continue
         const cDate = new Date(`${agg.date}T00:00:00Z`)
         const marketplace = marketOf(cid)
         const currency = currencyOf(marketplace)
@@ -669,8 +676,9 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
         })
       }
       // A campaign that a corrected report no longer has: its day is nothing now, as the parts of its listings are. Only a number that a
-      // report on listings wrote: what the report on keywords says of a campaign is not this one's to take back.
-      if (isListings) {
+      // report on listings wrote: what the report on keywords says of a campaign is not this one's to take back. And only when every row
+      // names its campaign: a file without that column must not hide what was spent from the month limit.
+      if (isListings && whole) {
         const stood = (await prisma.ebayAdsDailyPerformance.findMany({ where: { ...own, entityType: 'CAMPAIGN', reportedAt: { lt: now } }, select: { entityId: true, reportTaskId: true } })).filter((c) => speaksFor(c.entityId) && !byCampaign.has(`${c.entityId}|${ymd(task.dateFrom)}`))
         const mine = new Set((await prisma.ebayAdsReportTask.findMany({ where: { id: { in: stood.flatMap((c) => c.reportTaskId ?? []) }, reportType: LISTING_REPORT }, select: { id: true } })).map((t) => t.id))
         const gone = stood.filter((c) => c.reportTaskId && mine.has(c.reportTaskId)).map((c) => c.entityId)

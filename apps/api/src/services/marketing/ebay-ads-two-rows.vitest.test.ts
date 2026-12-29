@@ -30,7 +30,7 @@ const HEAD: Record<string, string[]> = {
 }
 interface Task { reportType: string; fundingModels: string[]; campaignIds: string[]; dateFrom: string }
 /** What eBay holds, by report and kind of campaign: the same rows for every day, or the rows of a day. */
-const ebay = { rows: {} as Record<string, Row[] | ((day: string) => Row[])>, tasks: [] as Task[], /** The status eBay answers a question for a report with; null: it takes it. */ refuse: null as null | ((t: Task) => number | null) }
+const ebay = { rows: {} as Record<string, Row[] | ((day: string) => Row[])>, tasks: [] as Task[], /** The status eBay answers a question for a report with; null: it takes it. */ refuse: null as null | ((t: Task) => number | null), /** A column that eBay's file no longer has. */ without: '' }
 vi.mock('../gateway/ebay.js', () => ({
   ebaySend: async (_connection: unknown, url: string, init: { method?: string; body?: string }) => {
     const path = url.replace(/^https:\/\/[^/]+/, ''), id = Number(path.match(/\/(\d+)$/)?.[1])
@@ -38,7 +38,7 @@ vi.mock('../gateway/ebay.js', () => ({
     if (path.includes('/ad_report_metadata/')) return new Response('{}', { status: 200 })
     if (path.includes('/ad_report_task/')) return new Response(JSON.stringify({ reportTaskId: String(id), reportTaskStatus: 'SUCCESS', reportHref: `https://api.ebay.com/sell/marketing/v1/ad_report/${id}` }), { status: 200 })
     if (path.includes('/ad_report/')) {
-      const t = ebay.tasks[id - 1]!, key = `${t.reportType}|${t.fundingModels[0]}`, head = HEAD[key]!, held = ebay.rows[key] ?? []
+      const t = ebay.tasks[id - 1]!, key = `${t.reportType}|${t.fundingModels[0]}`, head = HEAD[key]!.filter((h) => h !== ebay.without), held = ebay.rows[key] ?? []
       const rows = (typeof held === 'function' ? held(t.dateFrom.slice(0, 10)) : held).filter((r) => !t.campaignIds.length || t.campaignIds.includes(r.campaign_id!))
       return new Response(new Uint8Array(gzipSync([head.join('\t'), ...rows.map((r) => head.map((h) => r[h] ?? '').join('\t'))].join('\n'))), { status: 200 })
     }
@@ -101,7 +101,7 @@ beforeAll(async () => {
 }, 180_000)
 afterAll(async () => { delete process.env.NEXUS_EBAY_ADS_QUOTA_MODE; delete process.env.NEXUS_EBAY_ADS_BACKFILL_DAYS; delete process.env.NEXUS_EBAY_ADS_BACKFILL_TASKS_PER_RUN; await app?.close(); await database?.close() }, 60_000)
 beforeEach(() => inside(async () => {
-  Object.assign(ebay, { rows: {}, tasks: [], refuse: null }); process.env.NEXUS_EBAY_ADS_BACKFILL_DAYS = '4'; delete process.env.NEXUS_EBAY_ADS_SHORT_DAYS_PER_RUN
+  Object.assign(ebay, { rows: {}, tasks: [], refuse: null, without: '' }); process.env.NEXUS_EBAY_ADS_BACKFILL_DAYS = '4'; delete process.env.NEXUS_EBAY_ADS_SHORT_DAYS_PER_RUN
   for (const model of ['ebayAdsDailyPerformance', 'ebayAdsReportTask', 'campaignMetric', 'ebayAdsProposal', 'ebayAdsRule', 'campaignAction', 'ebayAd', 'ebayAdGroup', 'ebayCampaign'] as const) await (db()[model] as unknown as { deleteMany: (a: object) => Promise<unknown> }).deleteMany({})
 }), 60_000)
 
@@ -204,6 +204,28 @@ describe('a report takes the place of its own parts only', { timeout: 60_000 }, 
     await read()
     expect([await of('LISTING', 'LAMP'), await of('LISTING', 'VASE'), await of('LISTING', 'SHIRT')]).toEqual([[1200, 45, 1350, 12000, 4], [50, 1, 30, 0, 0], [0, 0, 0, 0, 0]])
     expect(await byCampaign('LAMP')).toEqual({ P1: [1000, 40, 1200, 9000, 3], P2: [200, 5, 150, 3000, 1] })
+  }))
+
+  it('🔴 a report that does not name its campaigns takes nothing back, and counts nothing twice', () => inside(async () => {
+    await campaign('P1', CLICK); await campaign('P2', CLICK)
+    const a = priority('P1', 'g1', 'LAMP', 1000, 40, 12, 90, 3), b = priority('P2', 'g2', 'LAMP', 200, 5, 1.5, 30, 1), vase = priority('P2', 'g2', 'VASE', 50, 1, 0.3, 0, 0), costs = async () => (await db().campaignMetric.findMany({ where: { date: dayBefore(1) }, orderBy: { entityId: 'asc' } })).map((m) => Number(m.costMicros))
+    ebay.rows[`${LISTINGS}|${CLICK}`] = [a, b, vase]; await read()
+    const stands = async () => { expect([await of('LISTING', 'LAMP'), await of('CAMPAIGN', 'P1'), await of('CAMPAIGN', 'P2'), await costs()]).toEqual([[1200, 45, 1350, 12000, 4], [1000, 40, 1200, 9000, 3], [250, 6, 180, 3000, 1], [12_000_000, 1_800_000]]) }
+    // The file has the rows, but not the column; then only one cell of it is empty, with and without another row of that campaign.
+    ebay.without = 'campaign_id'; await nextNight(); await read(); await stands()
+    ebay.without = ''; ebay.rows[`${LISTINGS}|${CLICK}`] = [a, { ...b, campaign_id: '' }, vase]; await nextNight(); await read(); await stands()
+    ebay.rows[`${LISTINGS}|${CLICK}`] = [a, { ...b, campaign_id: '' }]; await nextNight(); await read(); await stands(); expect(await of('LISTING', 'VASE')).toEqual([50, 1, 30, 0, 0])
+    // With all names again it is as on the first night.
+    ebay.rows[`${LISTINGS}|${CLICK}`] = [a, b, vase]; await nextNight(); await read(); await stands(); expect(await byCampaign('LAMP')).toEqual({ P1: [1000, 40, 1200, 9000, 3], P2: [200, 5, 150, 3000, 1] })
+  }))
+
+  it('🔴 the campaigns of another eBay account keep their numbers; one that Nexus does not know yet counts once', () => inside(async () => {
+    const two = await db().channelConnection.create({ data: { channelType: 'EBAY', isActive: true, isPrimary: false, externalAccountId: `TWO-${Date.now()}` } as never })
+    await campaign('P1', CLICK); await db().ebayCampaign.create({ data: { channelConnectionId: two.id, marketplace: 'EBAY_IT', externalCampaignId: 'X1', name: 'Of the other one', fundingStrategy: 'STANDARD', fundingModel: CLICK, status: 'RUNNING', startDate: dayBefore(200) } as never })
+    ebay.rows[`${LISTINGS}|${CLICK}`] = [priority('X1', 'x', 'HAT', 70, 7, 2, 20, 1), priority('P1', 'g1', 'LAMP', 100, 4, 1, 0, 0), priority('NEW', 'n', 'LAMP', 30, 3, 0.9, 0, 0)]; await read({ errors: true })
+    ebay.rows[`${LISTINGS}|${CLICK}`] = [priority('P1', 'g1', 'LAMP', 100, 4, 1, 0, 0), priority('NEW', 'n', 'LAMP', 30, 3, 0.9, 0, 0)]; await nextNight(); await read({ errors: true })
+    expect([await of('LISTING', 'HAT'), await of('CAMPAIGN', 'X1'), await of('LISTING', 'LAMP')]).toEqual([[70, 7, 200, 2000, 1], [70, 7, 200, 2000, 1], [130, 7, 190, 0, 0]])
+    await db().ebayCampaign.deleteMany({}); await db().channelConnection.delete({ where: { id: two.id } })
   }))
 
   it('a campaign that only the report on keywords has keeps its number, though no listing of it is there', () => inside(async () => {
@@ -329,7 +351,7 @@ describe('an old day that Nexus kept only a part of is asked once more', { timeo
     expect((await read()).shortDays).toEqual({ asked: 3, notGiven: 0, left: 0 }); expect(old()).toEqual(days(10, 20, 40))
     for (const n of [10, 20]) expect([await on(n, 'LISTING', 'LAMP'), await on(n, 'LISTING', 'VASE'), await on(n, 'CAMPAIGN', 'P1'), await on(n, 'CAMPAIGN', 'P2')]).toEqual([[1200, 45, 1350], [50, 1, 30], [1000, 40, 1200], [250, 6, 180]])
     expect(await on(15, 'LISTING', 'LAMP')).toEqual([1000, 40, 1200])
-    ebay.tasks.length = 0; await nextNight(); expect((await read()).shortDays).toEqual({ asked: 0, notGiven: 0, left: 0 }); expect(old()).toEqual([])
+    await nextNight(); expect((await read()).shortDays).toEqual({ asked: 0, notGiven: 0, left: 0 }); expect(old()).toEqual(days(10, 20, 40))
   }))
 
   it('🔴 no more than so many a night, and it says how many wait', () => inside(async () => {
