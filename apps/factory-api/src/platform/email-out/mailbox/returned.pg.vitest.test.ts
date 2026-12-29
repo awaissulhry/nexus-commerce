@@ -8,9 +8,11 @@ import { textOf } from '../../../adapters/ses/fake'
 import { callerFor, command, type CommandCaller } from '../../../core/command'
 import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../auth/sessions/testing/harness'
+import { joinThread, type MailRow } from '../../email-in/sort'
 import { fanOut } from '../../notifications/fan-out'
 import { systemContext } from '../../outbox/system'
 import { useSecrets } from '../../secrets/service'
+import { ensureThread } from '../../threads/threads'
 import { bounceTaskHandler } from '../delivery-status/tasks'
 import { emailSendHandler, sendEmail } from '../outbound'
 import { lookForReturnedMails } from './returned'
@@ -185,6 +187,23 @@ describe('a mail that came back', () => {
     // Once: it is not offered again, and a second press is refused.
     expect(await inList()).toMatchObject({ again: null })
     expect((await press({ newAddresses: ['ella.new@customer.example'], twice: true })).status).toBe(409)
+  })
+
+  it('the answer to one that names sums brings none of them into the conversation, by what it quotes', async () => {
+    const { result } = await command(system(), { name: 'test.answered', input: {} }, async (tools) => {
+      const record = { type: 'Party', id: partyA }
+      const { outbound } = await sendEmail(tools, { record, sender: { userId: newId(), name: 'Seed', email: null }, workingIn: a.companies[0]!.id, to: ['bookkeeper@customer.example'], sendOutside: true, subject: 'It arrived', body: 'It arrived.', textWithSums: 'Dear customer,\nit arrived: 12.50 EUR.' })
+      const { emailMessageId } = await tools.tx.emailOutbound.findUniqueOrThrow({ where: { id: outbound.id }, select: { emailMessageId: true } })
+      const { thread } = await ensureThread(tools, record, null)
+      const mail = { inReplyTo: emailMessageId, referenceIds: [], fromName: null, fromAddress: 'bookkeeper@customer.example', subject: 'Re: It arrived', receivedAt: new Date(), bodyText: 'Thank you, 12.50 is right.\n\n> Dear customer,\n> it arrived: 12.50 EUR.', bodyHtml: '<p>Thank you</p><blockquote>it arrived: 12.50 EUR.</blockquote>' }
+      const joined = []
+      for (const answer of [mail, { ...mail, inReplyTo: null, bodyText: 'We pay 12.50 tomorrow.', bodyHtml: null }]) joined.push((await joinThread(tools, thread, { ...answer, emailMessageId: `<${newId()}@customer.example>` } as unknown as MailRow, [], null)).messageId)
+      return joined
+    })
+    const [answer, other] = await Promise.all(result.map((id) => one(`SELECT "bodyText" AS text, "bodyHtml" AS html FROM "Message" WHERE id = $1`, [id])))
+    expect(answer).toEqual({ text: 'Thank you, 12.50 is right.\n\n> Dear customer,\n> it arrived: … EUR.', html: '<p>Thank you</p><blockquote>it arrived: … EUR.</blockquote>' })
+    // A mail that quotes nothing of ours stays as it was written.
+    expect(other!.text).toBe('We pay 12.50 tomorrow.')
   })
 
   it('one that names sums goes to the new address with them, or without them when who has it now sees no prices', async () => {
