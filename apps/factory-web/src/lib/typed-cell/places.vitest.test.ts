@@ -21,8 +21,6 @@ const BY_VERSION: readonly string[] = [
   'areas/admin/automation/approval-rules/view/ApprovalRules.tsx',
   'areas/admin/automation/view/AutomationView.tsx',
   'areas/home/alerts/view/AlertsView.tsx',
-  'areas/plant/jobs/view/JobsView.tsx',
-  'areas/plant/risk/view/MeasureParts.tsx',
   'areas/production/settings/cutting/CuttingRulesView.tsx',
   'areas/production/settings/view/FloorRulesView.tsx',
   'areas/production/settings/view/W2bCards.tsx',
@@ -32,13 +30,6 @@ const BY_VERSION: readonly string[] = [
   'areas/products/operations/record/view/OperationRecordView.tsx',
   'areas/products/sizes/depth/view/GradeRuleDialog.tsx',
   'areas/products/sizes/record/view/ScaleRecordView.tsx',
-  'areas/quality/capa/record/view/ActionDrawer.tsx',
-  'areas/quality/capa/record/view/ActionsTab.tsx',
-  'areas/quality/holds/view/HoldDetailModal.tsx',
-  'areas/quality/holds/view/HoldsView.tsx',
-  'areas/quality/inspections/view/InspectionsView.tsx',
-  'areas/quality/ncr/record/view/ContainmentTab.tsx',
-  'areas/quality/ncr/record/view/DispositionTab.tsx',
   'areas/warehouse/locations/record/view/LocationRecordView.tsx',
 ]
 

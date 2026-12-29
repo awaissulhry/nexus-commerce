@@ -58,6 +58,8 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
       draft = next
     },
     reads: (fresh) => {
+      // The same said once more (a page that builds it at every drawing): nothing arrived, a save on its way is still on its way.
+      if (fields().every((field) => JSON.stringify(server[field]) === JSON.stringify(fresh[field]))) return
       server = fresh
       const next = { ...fresh }
       for (const field of fields()) {

@@ -11,6 +11,9 @@ import { begunCells } from './model'
 export type FieldEnd = 'shows' | 'same' | 'write' | 'told' | 'waits'
 
 /** Words that are typed and not written; a field that is drawn anew goes on with them. */
+/** The page's own mark beside a field says that the last write did not go. */
+export const notTaken = (mark: { readonly state: string } | null | undefined): boolean => mark?.state === 'failed' || mark?.state === 'refused' || mark?.state === 'unknown'
+
 export interface HalfTyped {
   readonly text: string
   /** What the field said when the typing began. */

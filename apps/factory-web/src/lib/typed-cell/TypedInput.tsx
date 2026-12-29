@@ -1,13 +1,13 @@
 'use client'
 
-import type { ComponentProps } from 'react'
+import { useState, type ComponentProps, type KeyboardEvent } from 'react'
 import { Input } from '@nexus/ui/primitives'
-import { useTypedField, type TypedFieldAsk, type Writes } from './use-typed-field'
+import { Textarea } from '../i18n/ds-parts'
+import type { HalfTyped } from './field'
+import { useTypedField, type TypedField, type TypedFieldAsk, type Writes } from './use-typed-field'
 
-type Rest = Omit<ComponentProps<typeof Input>, 'value' | 'defaultValue' | 'onChange' | 'onBlur' | 'onKeyDown' | 'onFocus' | 'ref' | 'aria-label' | 'aria-invalid' | 'id'>
-
-export type TypedInputProps = Rest &
-  Omit<TypedFieldAsk, 'id' | 'onHeld' | 'onWrite' | 'failed'> &
+type Own = 'value' | 'defaultValue' | 'onChange' | 'onBlur' | 'onKeyDown' | 'onFocus' | 'ref' | 'aria-label' | 'aria-invalid' | 'id'
+type Ask = Omit<TypedFieldAsk, 'id' | 'onHeld' | 'onWrite' | 'failed'> &
   Writes & {
     /** Which field of which record ("<id>:amount"), never with the record's version. */
     readonly of: string
@@ -16,6 +16,17 @@ export type TypedInputProps = Rest &
     /** The id of the box itself. */
     readonly boxId?: string
   }
+
+export type TypedInputProps = Omit<ComponentProps<typeof Input>, Own> & Ask
+export type TypedTextareaProps = Omit<ComponentProps<typeof Textarea>, Own> & Ask
+
+/** What a table that draws its cells anew keeps for them (`kept`). */
+export const useHalves = (): Map<string, HalfTyped> => useState(() => new Map<string, HalfTyped>())[0]
+
+/** Esc puts the words back; only with nothing typed it goes on, to the window that closes with it. */
+const keysOf = (field: Pick<TypedField<HTMLInputElement | HTMLTextAreaElement>, 'text' | 'open'>, says: string, inGrid: boolean, event: KeyboardEvent) => {
+  if (inGrid || (event.key === 'Escape' && (field.open || field.text !== says))) event.stopPropagation()
+}
 
 /**
  * A field that saves itself when it is left or at Enter; Esc puts back what is saved. It is one field for `of`: with a version in the key any change of the
@@ -37,7 +48,30 @@ function Box({ of, what, says, onWrite, failed, plain, named, clears, back, kept
       ref={field.ref}
       {...field.props}
       onKeyDown={(event) => {
-        if (inGrid) event.stopPropagation()
+        keysOf(field, says, inGrid, event)
+        field.props.onKeyDown(event)
+      }}
+    />
+  )
+}
+
+/** The same for a box of several lines: Enter is a new line there, leaving it saves. */
+export function TypedTextarea(props: TypedTextareaProps) {
+  return <Lines key={props.of} {...props} />
+}
+
+function Lines({ of, what, says, onWrite, failed, plain, named, clears, back, kept, inGrid = false, boxId, ...rest }: TypedTextareaProps) {
+  const field = useTypedField<HTMLTextAreaElement>({ what, says, plain, named, clears, back, kept, id: of, onWrite, failed } as TypedFieldAsk)
+  return (
+    <Textarea
+      {...rest}
+      {...(boxId ? { id: boxId } : {})}
+      aria-label={what}
+      aria-invalid={field.open || undefined}
+      ref={field.ref}
+      {...field.props}
+      onKeyDown={(event) => {
+        keysOf(field, says, inGrid, event)
         field.props.onKeyDown(event)
       }}
     />

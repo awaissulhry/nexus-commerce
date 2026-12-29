@@ -96,6 +96,18 @@ describe('a form over a record that others change too', () => {
     expect([form.draft().name, form.presses()]).toEqual(['Alfa srl uni', 'write'])
   })
 
+  it('a page that builds what the server says anew at every drawing: the old words never come back while the save is on its way home', () => {
+    const form = page()
+    form.types({ ...READ, name: 'Alfa srl' })
+    form.presses()
+    form.reads({ ...READ })
+    form.answers(true)
+    form.reads({ ...READ })
+    expect(form.draft().name).toBe('Alfa srl')
+    form.reads({ ...READ, name: 'Alfa srl' })
+    expect([form.draft().name, form.both()]).toEqual(['Alfa srl', []])
+  })
+
   it('refused because somebody was faster: it stays typed, and the next Save says what stands there', () => {
     for (const first of ['read', 'answer']) {
       const form = page()
