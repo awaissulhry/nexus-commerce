@@ -71,6 +71,7 @@ import { callTool, storedOutputOf, type UserPrincipal } from '../call-tool.js'
 import { runPlan } from '../change-plan.service.js'
 import { getTool } from '../tool-registry.js'
 import { PLAN_TOOL } from '../tool-types.js'
+import { adDeliveryOf, adMeaning } from './approval.tools.js'
 import { afterwardsNote, approvedReachOf, bidStepOf, handBackEvidence, handBackRefusal } from './ads-change-kit.js'
 
 const A = LEGACY_WORKSPACE_ID
@@ -253,6 +254,30 @@ describe('W4-4 — set-target-bid past the largest change', { timeout: TIMEOUT }
     expect(await bidOf('t-it')).toBe(20)
     const [history] = await inside(() => db().campaignBidHistory.findMany({ where: { entityId: 't-it' }, orderBy: { changedAt: 'desc' }, take: 1 }))
     expect(history).toMatchObject({ oldValue: '45', newValue: '20', changedBy: `user:${ids.approver}` })
+  })
+
+  it('the number an hour has made already: it stays, it becomes the normal bid, and the undo asks for the old normal bid', async () => {
+    const row = () => inside(() => db().adTarget.findUniqueOrThrow({ where: { id: 't-aa' }, select: { bidCents: true, baseBidFromCents: true } }))
+    // The hour's 20 % made 60 of a normal bid of 50.
+    await inside(() => db().adTarget.update({ where: { id: 't-aa' }, data: { bidCents: 60, baseBidFromCents: 50 } }))
+    try {
+      const asked = await call('set-target-bid', { targetId: 't-aa', proposedBidCents: 60 })
+      expect((await approvalOf(asked.approvalId)).preview).toMatchObject({ currentBidCents: 60, effectiveBidCents: 60, effect: 'Keeps "touring jacket" at EUR 0.60 in Italy exact and makes it the normal bid (now EUR 0.50).' })
+      expect(await approve(asked.approvalId)).toMatchObject({ ok: true, status: 'executed', result: expect.objectContaining({
+        changed: true, bidCents: 60, outboundQueueId: null, note: 'The bid was at this value already, so nothing was queued. It is the normal bid from now on (it was EUR 0.50).',
+      }) })
+      expect(await row()).toEqual({ bidCents: 60, baseBidFromCents: 60 })
+      // Nobody waits for it: there is nothing to send. (Counted for Amazon live; in the sandbox the sentence says that nothing was sent.)
+      const did = await inside(() => adDeliveryOf(asked.approvalId, 'set-target-bid', { reach: { reach: 'live' } }))
+      expect(did).toMatchObject({ writes: 1, waiting: 0, notSent: 0, normalNow: 1 })
+      expect(adMeaning(did!)).toBe('Approved and written in Nexus. Amazon: 1 in force already, the normal bid from now on (nothing to send) (of 1 write).')
+
+      const undo = await call('undo-change', { approvalId: asked.approvalId })
+      expect((await approvalOf(undo.approvalId)).preview).toMatchObject({ currentBidCents: 60, effectiveBidCents: 50 })
+      // Once more: it is the normal bid, so nothing changes and nothing is claimed.
+      const again = await call('set-target-bid', { targetId: 't-aa', proposedBidCents: 60 })
+      expect(await approve(again.approvalId)).toMatchObject({ ok: true, result: expect.objectContaining({ changed: false, note: 'The bid was already this value: nothing was queued.' }) })
+    } finally { await inside(() => db().adTarget.update({ where: { id: 't-aa' }, data: { baseBidFromCents: null } })) }
   })
 
   it('by rule: the same cut writes the stepped bid, as before — its limits judged on that bid', async () => {
