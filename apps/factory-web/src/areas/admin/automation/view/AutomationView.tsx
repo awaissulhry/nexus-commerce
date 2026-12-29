@@ -230,7 +230,7 @@ function Automation({ model, actions, ruleRoutes }: { model: AutomationViewModel
 
       {model.ruleDialog && (
         <RuleDialog
-          key={`${model.ruleDialog.mode}:${model.ruleDialog.rule?.id ?? 'new'}:${model.ruleDialog.rule?.version ?? 0}`}
+          key={`${model.ruleDialog.mode}:${model.ruleDialog.rule?.id ?? 'new'}`}
           state={model.ruleDialog}
           rules={model.rules.status === 'ready' ? model.rules.data.rules : []}
           offline={model.live === 'offline'}

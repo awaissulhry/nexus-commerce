@@ -18,10 +18,7 @@ const BY_HAND: readonly string[] = [
 
 /** Drawn anew by a version, still to be looked at one by one. */
 const BY_VERSION: readonly string[] = [
-  'areas/admin/automation/approval-rules/view/ApprovalRules.tsx',
-  'areas/admin/automation/view/AutomationView.tsx',
-  'areas/home/alerts/view/AlertsView.tsx',
-  'areas/products/sizes/depth/view/GradeRuleDialog.tsx',
+  'areas/products/sizes/depth/view/GradeRuleDialog.tsx', // looked at: a rule of sizes is read when it opens; only its own save gives it a new version
 ]
 
 describe('a field that saves itself when it is left', () => {
