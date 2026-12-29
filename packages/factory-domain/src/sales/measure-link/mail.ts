@@ -1,3 +1,4 @@
+import { formatDate } from '../../documents/format'
 import { businessDate } from '../../core/time'
 
 /**
@@ -11,8 +12,7 @@ export const MEASURE_MAIL_TEMPLATE = 'sales.measure_link'
 
 // B-W2b-F35: the last day the link still works, in Rome (an expiry at Rome midnight ends the day before), not a UTC day.
 const day = (date: Date, locale: MeasureMailLocale): string => {
-  const iso = businessDate(new Date(date.getTime() - 1))
-  return locale === 'it' ? iso.split('-').reverse().join('/') : iso
+  return formatDate(businessDate(new Date(date.getTime() - 1)), locale)
 }
 
 export function measureMail(locale: MeasureMailLocale, input: { readonly companyName: string; readonly riderName: string; readonly garment: string; readonly expiresAt: Date; readonly photos: boolean }, url: string) {

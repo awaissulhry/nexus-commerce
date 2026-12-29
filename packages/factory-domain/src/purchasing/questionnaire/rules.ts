@@ -1,3 +1,4 @@
+import { formatDate } from '../../documents/format'
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
@@ -51,7 +52,7 @@ export function reviewDueOf(answeredOn: BusinessDate): BusinessDate {
 
 type Locale = 'it' | 'en'
 
-const dayWords = (day: BusinessDate, locale: Locale): string => (locale === 'it' ? day.split('-').reverse().join('/') : day)
+const dayWords = (day: BusinessDate, locale: Locale): string => formatDate(day, locale)
 
 /** The link's mail: who asks, why (the regulation), how long it takes, until when the link works, and the buyer's note. */
 export function questionnaireMail(locale: Locale, input: { readonly companyName: string; readonly expiresOn: BusinessDate; readonly note: string | null }, url: string): { readonly subject: string; readonly body: string } {

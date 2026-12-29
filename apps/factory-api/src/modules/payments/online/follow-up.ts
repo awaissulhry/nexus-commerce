@@ -1,3 +1,4 @@
+import { formatDate } from '@nexus/factory-domain/documents/format'
 import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { amountText, receiptMail, type IntentMethod } from '@nexus/factory-domain/payments/online/rules'
@@ -147,7 +148,7 @@ async function receiptOf(caller: CommandCaller, intent: IntentRow, depositInvoic
       what: facts.target!.label[facts.locale],
       amount: amountText(intent.amount, intent.currency),
       method: intent.method as IntentMethod,
-      paidOn: facts.payment ? (facts.locale === 'it' ? facts.payment.receivedOn.toISOString().slice(0, 10).split('-').reverse().join('/') : facts.payment.receivedOn.toISOString().slice(0, 10)) : '',
+      paidOn: facts.payment ? formatDate(facts.payment.receivedOn.toISOString().slice(0, 10), facts.locale) : '',
       reference: facts.payment?.externalRef ?? intent.providerRef ?? intent.id,
       companyName: facts.company?.tradeName ?? facts.company?.legalName ?? '',
       depositInvoiceFollows,

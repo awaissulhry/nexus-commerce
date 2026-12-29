@@ -1,3 +1,4 @@
+import { formatDate } from '../../documents/format'
 import type { MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import type { LadderStep } from '../ladder'
@@ -42,7 +43,7 @@ const money = (amount: MinorUnits, currency: string, language: 'it' | 'en'): str
   const grouped = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, language === 'it' ? '.' : ',')
   return `${amount < 0 ? '-' : ''}${grouped}${language === 'it' ? ',' : '.'}${cents} ${currency}`
 }
-const dayWords = (day: BusinessDate, language: 'it' | 'en'): string => (language === 'it' ? `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}` : day)
+const dayWords = (day: BusinessDate, language: 'it' | 'en'): string => formatDate(day, language)
 
 /** The customer's notice in its language (it, else en). */
 export function paymentNoticeMail(input: PaymentNoticeInput): { readonly subject: string; readonly body: string } {

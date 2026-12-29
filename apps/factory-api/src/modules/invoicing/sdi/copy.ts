@@ -1,3 +1,4 @@
+import { formatDate } from '@nexus/factory-domain/documents/format'
 import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
@@ -65,7 +66,7 @@ const TEXT = {
   }),
 } as const
 
-const dateText = (day: string, language: 'it' | 'en'): string => (language === 'it' ? `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}` : day)
+const dateText = (day: string, language: 'it' | 'en'): string => formatDate(day, language)
 
 /** Shares the invoice's PDF with its customer (the partner audience and its party key), inside the command. */
 export async function shareWithParty(tools: CommandTools, fileId: string, partyId: string): Promise<void> {

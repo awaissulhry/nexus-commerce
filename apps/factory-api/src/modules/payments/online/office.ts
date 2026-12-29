@@ -1,3 +1,4 @@
+import { formatDate } from '@nexus/factory-domain/documents/format'
 import type { FastifyRequest } from 'fastify'
 import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -69,7 +70,7 @@ export async function sendPayLink(email: EmailRuntime, request: FastifyRequest, 
   const linkId = newId()
   const token = mintLinkToken({ tenantId: context.tenantId, partyId: invoice.partyId, linkId }).value
   const mailFor = (expiresAt: Date, url: string | null) =>
-    paymentLinkMail({ locale, what: invoice.label[locale], amount: amountText(invoice.open, invoice.currency), dueDate: invoice.dueDate ? (locale === 'it' ? invoice.dueDate.split('-').reverse().join('/') : invoice.dueDate) : null, expiresOn: formatExpiry(expiresAt, locale, timeZone), message: body.message ?? null }, url)
+    paymentLinkMail({ locale, what: invoice.label[locale], amount: amountText(invoice.open, invoice.currency), dueDate: invoice.dueDate ? formatDate(invoice.dueDate, locale) : null, expiresOn: formatExpiry(expiresAt, locale, timeZone), message: body.message ?? null }, url)
 
   const { result, replayed } = await command(request, { name: 'payments.sendPayLink', idempotencyKey, input: { invoiceId, ...body } }, async (tools) => {
     const { tx, now } = tools

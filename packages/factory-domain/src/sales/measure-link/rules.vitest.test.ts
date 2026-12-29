@@ -120,7 +120,7 @@ describe('the mail', () => {
     const until = (expiresAt: string, locale: 'it' | 'en' = 'it') => measureMail(locale, { companyName: 'Esempio Srl', riderName: 'Marco', garment: 'la giacca', expiresAt: new Date(expiresAt), photos: false }, '').body
     // 23:30 UTC on 12 November is 00:30 on 13 November in Rome: the link still works on the 13th.
     expect(until('2026-11-12T23:30:00.000Z')).toContain('fino al 13/11/2026')
-    expect(until('2026-11-12T23:30:00.000Z', 'en')).toContain('until 2026-11-13')
+    expect(until('2026-11-12T23:30:00.000Z', 'en')).toContain('until 13 Nov 2026')
     expect(until('2026-11-13T11:00:00.000Z')).toContain('fino al 13/11/2026')
     // An expiry at Rome midnight (23:00 UTC in winter, 22:00 in summer) ends the day before.
     expect(until('2026-11-30T23:00:00.000Z')).toContain('fino al 30/11/2026')
