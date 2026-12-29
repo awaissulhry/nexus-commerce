@@ -169,6 +169,15 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
             () => toast(t('readFailed'), 'danger'),
           )
         },
+        // Its address lives for a minute: a new one for the file.
+        onPhotoUndrawn: () => {
+          const shown = state.shown
+          if (!shown) return
+          photoAddress(api, shown.id).then(
+            (url) => setState((current) => (current?.shown?.id === shown.id ? { ...current, shown: { id: shown.id, url, undrawn: true } } : current)),
+            () => toast(t('readFailed'), 'danger'),
+          )
+        },
         onPhotos: (photos) => change({ photos }),
         onPress: () => void press(),
         onClose: () => {

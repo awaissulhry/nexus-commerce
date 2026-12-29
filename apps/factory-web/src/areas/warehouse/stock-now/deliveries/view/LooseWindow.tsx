@@ -28,7 +28,7 @@ export interface LooseState extends LooseDraft {
   readonly asking: 'supplier' | 'item' | null
   readonly answered: boolean
   /** The photo of their paper that is looked at, beside the fields it is copied into. */
-  readonly shown: { readonly id: string; readonly url: string } | null
+  readonly shown: { readonly id: string; readonly url: string; /** The browser cannot draw it: it is offered as a file. */ readonly undrawn?: boolean } | null
   readonly photos: readonly File[]
   readonly busy: boolean
   readonly problem: Phrase | null
@@ -46,6 +46,7 @@ export interface LooseActions {
   readonly onOrder: (purchaseOrderId: string) => void
   /** Shows a photo of their paper that came with the note, or puts it away. */
   readonly onPhoto: (fileId: string) => void
+  readonly onPhotoUndrawn: () => void
   readonly onPhotos: (photos: readonly File[]) => void
   readonly onPress: () => void
   readonly onClose: () => void
@@ -98,7 +99,15 @@ export function LooseWindow({ state, actions }: { readonly state: LooseState; re
                 ))}
               </span>
             ) : null}</Banner> : null}
-        {state.note && state.shown ? <img className="fw-sn-paper" src={state.shown.url} alt={t('loose.paperPhoto', { number: state.note.photos.indexOf(state.shown.id) + 1 })} /> : null}
+        {state.note && state.shown?.undrawn ? (
+          <Banner tone="warning" title={t('loose.paperUndrawn')}>
+            <a href={state.shown.url} download>
+              {t('loose.paperFile')}
+            </a>
+          </Banner>
+        ) : state.note && state.shown ? (
+          <img className="fw-sn-paper" src={state.shown.url} alt={t('loose.paperPhoto', { number: state.note.photos.indexOf(state.shown.id) + 1 })} onError={() => actions.onPhotoUndrawn()} />
+        ) : null}
         {choices === null && !state.problem ? <Skeleton height={48} /> : null}
         <Who state={state} actions={actions} />
         <TheirOrders state={state} onOrder={actions.onOrder} />

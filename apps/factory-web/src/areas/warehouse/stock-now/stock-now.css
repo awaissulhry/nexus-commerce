@@ -106,7 +106,6 @@
   text-align: end;
 }
 
-.fw-sn-grades,
 /* The photo of their paper, read beside the fields it is copied into. */
 .fw-sn-paper {
   display: block;
@@ -115,6 +114,8 @@
   margin-inline: auto;
   object-fit: contain;
 }
+
+.fw-sn-grades,
 .fw-sn-photos,
 .fw-sn-photo,
 .fw-sn-file {

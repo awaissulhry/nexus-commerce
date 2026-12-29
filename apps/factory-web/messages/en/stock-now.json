@@ -393,7 +393,9 @@
     "fromNote": "The warehouse wrote this at the door. Look at it, change what is wrong.",
     "fromNoteBy": "{name} wrote this at the door. Look at it, change what is wrong.",
     "paperPhoto": "Their paper, photo {number}",
-    "noteGone": "{name} was faster: this note is taken in or closed already. Close this window and look at the list."
+    "noteGone": "{name} was faster: this note is taken in or closed already. Close this window and look at the list.",
+    "paperUndrawn": "This photo cannot be shown here.",
+    "paperFile": "Save it as a file"
   },
   "customer": {
     "hint": "It belongs to {customer} and is kept for this order. Change only what is different.",
