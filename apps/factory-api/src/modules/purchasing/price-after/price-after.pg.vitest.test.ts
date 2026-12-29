@@ -212,7 +212,7 @@ describe('goods that nobody ordered', () => {
     // The page that closes a month: how many wait up to a day, with the door to them for who writes prices; the list of that door says the same.
     const as = (session: string) => callerFor(h.database, { ...SESSIONS[session]!(), requestId: 'test-price-after' } as Parameters<typeof callerFor>[1])
     const today = businessDate(h.clock.now())
-    const [yesterday, month] = [addDays(today, -1), { companyId: company, from: `${today.slice(0, 7)}-01`, to: today }]
+    const [yesterday, month] = [addDays(today, -1), { companyId: company, to: today }]
     expect(await goodsWithoutPrice(as('owner'), { companyId: company, until: today })).toEqual({ deliveries: 1, path: `/purchasing/orders?until=${today}` })
     expect(await goodsWithoutPrice(as('reader'), { companyId: company, until: today })).toEqual({ deliveries: 1, path: null })
     expect(await goodsWithoutPrice(as('owner'), { companyId: company, until: yesterday })).toMatchObject({ deliveries: 0 })
@@ -237,7 +237,9 @@ describe('goods that nobody ordered', () => {
     expect(await pricedAfter(as('owner'), { ...month, after: locked })).toEqual([{ deliveries: 1, amountMinor: 10_000 - 750 + 960, currency: 'EUR' }])
     expect(await pricedAfter(as('blind'), { ...month, after: locked })).toBeNull()
     expect(await pricedAfter(as('owner'), { ...month, after: new Date(Date.now() + 60_000) })).toEqual([])
-    expect(await pricedAfter(as('owner'), { ...month, from: '2026-01-01', to: '2026-01-31', after: locked })).toEqual([])
+    // The end of every later month is dearer by the same; the end of a day before they came is not.
+    expect(await pricedAfter(as('owner'), { ...month, to: addDays(today, 60), after: locked })).toEqual([{ deliveries: 1, amountMinor: 10_000 - 750 + 960, currency: 'EUR' }])
+    expect(await pricedAfter(as('owner'), { ...month, to: yesterday, after: locked })).toEqual([])
     // The zip is only counted: its first price is its usual cost from now on; the lining keeps none, its rolls have their own.
     expect(await admin(`SELECT code, "standardCost"::text AS cost FROM "Item" WHERE id = ANY($1::uuid[]) ORDER BY code`, [[lining, zip]])).toEqual([expect.objectContaining({ cost: null }), { code: 'SEED-ZIP-1', cost: '0.800000' }])
     expect(await marginOf()).toMatchObject({ noPrice: false })
