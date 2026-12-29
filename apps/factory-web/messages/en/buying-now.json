@@ -464,6 +464,10 @@
     "notWritten": "price not written",
     "again": "Write it again",
     "takeBack": "Take it back",
-    "twoWays": "Write {small} or {large}."
+    "twoWays": "Write {small} or {large}.",
+    "invoice": {
+      "NO_ORDER": "Goods of {supplier} are here without an order: {number}. Write their price, then this invoice finds them.",
+      "NO_PRICE": "Order {number} went “price as agreed”. Write its price, then this invoice fits."
+    }
   }
 }

@@ -464,6 +464,10 @@
     "notWritten": "prezzo non scritto",
     "again": "Scrivilo di nuovo",
     "takeBack": "Annullalo",
-    "twoWays": "Scrivi {small} oppure {large}."
+    "twoWays": "Scrivi {small} oppure {large}.",
+    "invoice": {
+      "NO_ORDER": "È qui merce di {supplier} senza ordine: {number}. Scrivi il prezzo, poi questa fattura la trova.",
+      "NO_PRICE": "L’ordine {number} è partito «prezzo come concordato». Scrivi il prezzo, poi questa fattura combacia."
+    }
   }
 }

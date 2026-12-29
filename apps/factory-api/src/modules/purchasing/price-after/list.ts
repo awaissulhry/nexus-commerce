@@ -10,7 +10,7 @@ import { paidPerBase } from '@nexus/factory-domain/costing/ppv/rules'
 import { inUnit, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { newOrderProblem } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
 import { PURCHASING_MANAGE, PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
-import { pricedAs, type PriceAfterValue, type PriceAfterWhy } from '@nexus/factory-domain/purchasing/price-after/price-after'
+import { pairedLines, pricedAs, type PriceAfterValue, type PriceAfterWhy } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { companyZone, companyZones } from '../../../core/zones'
@@ -100,7 +100,7 @@ export async function priceAfterList(caller: CommandCaller, query: { readonly co
 
 /** What the supplier's invoice asks per unit for a material: its net amount over its quantity, when the invoice names the material by our name or its own. */
 async function invoicePrices(db: Reader, context: OfficeContext, invoiceId: string, scope: { readonly companyId: string; readonly partyId: string }) {
-  const invoice = isUuid(invoiceId) ? await db.supplierInvoice.findUnique({ where: { id: invoiceId }, select: { companyId: true, partyId: true, currency: true, lines: { orderBy: { seq: 'asc' }, select: { description: true, itemCode: true, quantity: true, uom: true, netAmount: true } } } }) : null
+  const invoice = isUuid(invoiceId) ? await db.supplierInvoice.findUnique({ where: { id: invoiceId }, select: { companyId: true, partyId: true, currency: true, lines: { where: { kind: 'GOODS' }, orderBy: { seq: 'asc' }, select: { id: true, description: true, itemCode: true, quantity: true, uom: true, netAmount: true } } } }) : null
   if (!invoice || !can(actorOf(context), PAYABLES_VIEW, { companyId: invoice.companyId, partyId: invoice.partyId })) throw new NotFoundError('Invoice not found.')
   return invoice.companyId === scope.companyId && invoice.partyId === scope.partyId ? invoice : null
 }
@@ -142,6 +142,7 @@ export async function priceAfterWindow(caller: CommandCaller, query: Which & { r
     const sources = await activeSourcesOf(db, [...items.keys()])
     const last = await lastPricesOf(db, scope.partyId, currency, [...items.keys()])
     const invoice = query.invoiceId ? await invoicePrices(db, context, query.invoiceId, scope) : null
+    const pairs = invoice && invoice.currency === currency ? pairedLines(invoice.lines.map((entry) => ({ ...entry, quantity: entry.quantity?.toString() ?? null })), rows.map((line) => ({ id: line.id, names: [items.get(line.itemId)!.code, items.get(line.itemId)!.name, items.get(line.itemId)!.supplierArticleCode], quantity: line.quantity.toString() }))) : new Map<string, string>()
     const zone = await companyZone(db, scope.companyId)
     const cameAt = receipt?.receivedAt ?? order?.goodsReceipts[0]?.receivedAt ?? null
     return {
@@ -157,11 +158,10 @@ export async function priceAfterWindow(caller: CommandCaller, query: Which & { r
         const item = items.get(line.itemId)!
         const asked = receipt ? pricedAs({ quantity: quantityText(line.quantity), uom: line.uom as Uom, baseQuantity: quantityText(line.baseQuantity) }, unitsOf(item)) : { quantity: quantityText(line.quantity), uom: line.uom as Uom }
         const known: { readonly unitPrice: string | null; readonly from: PriceFrom | 'INVOICE' | null } = priceOf({ companyId: scope.companyId, supplierId: scope.partyId, item, colourId: line.itemColourId, uom: asked.uom, currency, sources, last })
-        // The invoice's line of this very thing: named by our code, our name or the supplier's own number, and only when one line is.
-        const names = [item.code, item.name, item.supplierArticleCode].flatMap((name) => (name && name.length >= 3 ? [name.toLowerCase()] : []))
-        const meant = invoice && invoice.currency === currency ? invoice.lines.filter((entry) => names.some((name) => `${entry.itemCode ?? ''} ${entry.description}`.toLowerCase().includes(name))) : []
-        const paid = meant.length === 1 && meant[0]!.netAmount > 0 && meant[0]!.quantity ? paidPerBase(meant[0]!.netAmount, currency, meant[0]!.quantity.toString()) : null
-        const inTheir = meant[0]?.uom && (UOMS as readonly string[]).includes(meant[0].uom) ? (meant[0].uom as Uom) : asked.uom
+        // The invoice's line of this very thing, when one surely is.
+        const theirs = invoice?.lines.find((entry) => entry.id === pairs.get(line.id)) ?? null
+        const paid = theirs && theirs.netAmount > 0 && theirs.quantity ? paidPerBase(theirs.netAmount, currency, theirs.quantity.toString()) : null
+        const inTheir = theirs?.uom && (UOMS as readonly string[]).includes(theirs.uom) ? (theirs.uom as Uom) : asked.uom
         const said = paid ? inUnit({ quantity: '1', unitPrice: paid }, inTheir, asked.uom, unitsOf(item)) : null
         const price = said ? { unitPrice: said.unitPrice, from: 'INVOICE' as const } : known
         return { id: line.id, item: { id: item.id, code: item.code, name: item.name, kind: item.kind }, colour: line.itemColourId ? (colours.get(line.itemColourId) ?? null) : null, ...asked, unitPrice: asMoney('cost', price.unitPrice), priceFrom: price.from }

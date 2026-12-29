@@ -29,7 +29,7 @@ async function waitingMoves(db: Reader, of: { readonly companyId: string; readon
 }
 
 /** Values what came on this order and what became of it; answers how many moves have a value now. */
-export async function valueGoodsOf(system: CommandCaller, purchaseOrderId: string, causationId: string): Promise<number> {
+export async function valueGoodsOf(system: CommandCaller, purchaseOrderId: string, causationId: string, /** The price is new: the delivery says so, also when the usual cost stood for it until now. */ priced: boolean): Promise<number> {
   const facts = await system.withClient(async (db) => {
     const order = await db.purchaseOrder.findUnique({ where: { id: purchaseOrderId }, select: { id: true, companyId: true, siteId: true, currency: true } })
     if (!order) return null
@@ -44,8 +44,7 @@ export async function valueGoodsOf(system: CommandCaller, purchaseOrderId: strin
   const { order, lines } = facts
   const find = () => system.withClient((db) => waitingMoves(db, { companyId: order.companyId, lotIds: lines.flatMap((line) => line.lots.map((lot) => lot.id)), receiptLineIds: lines.map((line) => line.id), itemIds: lines.filter((line) => line.lots.length === 0).map((line) => line.itemId) }))
   const waiting = await find()
-  if (waiting.length === 0) return 0
-  for (const line of lines) {
+  for (const line of waiting.length === 0 ? [] : lines) {
     if (line.lots.length > 0 || line.item.standardCost !== null || line.item.currency !== order.currency) continue
     const first = unitCostPerBase({ unitPrice: line.purchaseOrderLine!.unitPrice.toString(), quantity: line.purchaseOrderLine!.quantity.toString(), baseQuantity: line.purchaseOrderLine!.baseQuantity.toString() })
     await command(system, { name: 'purchasing.firstCost', idempotencyKey: `first-cost-${order.id}-${line.itemId}`, input: { itemId: line.itemId, purchaseOrderId: order.id }, causationId }, async (tools) => {
@@ -60,6 +59,7 @@ export async function valueGoodsOf(system: CommandCaller, purchaseOrderId: strin
   }
   let valued = 0
   for (const id of waiting) if (await valueMove(system, id, causationId, causationId)) valued += 1
+  if (!priced && valued === 0) return 0
   for (const receipt of new Map(lines.map((line) => [line.receipt.id, line.receipt])).values()) {
     await command(system, { name: 'purchasing.goodsValued', idempotencyKey: `goods-valued-${order.id}-${receipt.id}-${causationId}`, input: { purchaseOrderId: order.id, receiptId: receipt.id }, causationId }, async (tools) => {
       tools.audit({ action: 'inventory.receipt.priced', recordType: 'GoodsReceipt', recordId: receipt.id, companyId: order.companyId, siteId: order.siteId, after: { purchaseOrderId: order.id } })
@@ -92,7 +92,11 @@ export function goodsValueHandler(): EventHandler {
     events: ['purchase_order.sent', 'purchase_order.priced', 'material.standard_cost_changed'],
     async handle(event, { caller }) {
       if (event.type === 'material.standard_cost_changed') await valueMaterial(caller, (event.payload as { itemId: string }).itemId, event.eventId)
-      else await valueGoodsOf(caller, (event.payload as { purchaseOrderId: string }).purchaseOrderId, event.eventId)
+      else {
+        // An order that a person sends for new goods has none of them yet; one written for goods that are here goes "outside the app" with them.
+        const { purchaseOrderId, outside, revision } = event.payload as { purchaseOrderId: string; outside?: boolean; revision?: number }
+        await valueGoodsOf(caller, purchaseOrderId, event.eventId, event.type === 'purchase_order.priced' || (outside === true && revision === 1))
+      }
     },
   })
 }

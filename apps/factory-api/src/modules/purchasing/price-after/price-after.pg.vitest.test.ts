@@ -19,6 +19,7 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/aut
 import { addUser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../../platform/outbox/system'
 import { floorMoveValuationHandler } from '../../inventory/ledger/valuation'
+import { payablesHandlers } from '../../payables/sdi'
 import { orderGoes } from '../order-now/going'
 import { goodsValueHandler } from './value'
 import { pricesGo } from './write'
@@ -273,6 +274,41 @@ describe('an order that went "price as agreed"', () => {
     await expect(write(`UPDATE "PurchaseOrderLine" SET "unitPrice" = 4, "netAmount" = 4000 WHERE id = $1::uuid`, [sent.lines[0].id])).rejects.toThrow(/change only while it is DRAFT/)
     await expect(write(`UPDATE "GoodsReceipt" SET "purchaseOrderId" = NULL WHERE id = $1::uuid`, [receipt.receipt.id])).rejects.toThrow(/keeps its purchase order/)
     await expect(write(`UPDATE "GoodsReceiptLine" SET "purchaseOrderLineId" = NULL WHERE "receiptId" = $1::uuid`, [receipt.receipt.id])).rejects.toThrow(/lines change only while it is OPEN/)
+  })
+})
+
+describe('the invoice that comes first', () => {
+  it('proposes its prices, and finds its goods by itself once they are written: matched, with no difference', async () => {
+    const goods = await came([{ itemId: lining, colourId: grey, quantity: '20', uom: 'M', lot: true }, { itemId: zip, colourId: null, quantity: '30', uom: 'PCS', lot: false }])
+    const invoice = newId()
+    const day = h.clock.now().toISOString().slice(0, 10)
+    await h.database.withScope({ audience: 'office', tenantId: tenant, actorId: person }, (client) =>
+      client.$transaction(async (tx) => {
+        await tx.supplierInvoice.create({ data: { id: invoice, companyId: company, partyId: supplier, source: 'MANUAL', number: 'TEST-INV-1', issueDate: new Date(day), receivedOn: new Date(day), netTotal: 7_100, vatTotal: 1_562, grossTotal: 8_662, createdById: person }, select: { id: true } })
+        const line = { partyId: supplier, invoiceId: invoice, kind: 'GOODS' as const, vatRatePct: '22' }
+        await tx.supplierInvoiceLine.create({ data: { ...line, id: newId(), seq: 1, description: 'Fodera grigia SEED-LIN-200', quantity: '20', uom: 'M', unitPrice: '2.80', netAmount: 5_600 }, select: { id: true } })
+        await tx.supplierInvoiceLine.create({ data: { ...line, id: newId(), seq: 2, description: 'Cerniere', quantity: '30', uom: 'PCS', unitPrice: '0.50', netAmount: 1_500 }, select: { id: true } })
+      }),
+    )
+    // The invoice's own prices: one line names the material, the other is the only one left and as many. The zip has a usual cost by now: the invoice wins.
+    const seen = await windowOf(`receiptId=${goods.receipt}&invoiceId=${invoice}`)
+    expect(seen.lines.map((line: Json) => [line.item.id, line.unitPrice, line.priceFrom])).toEqual([[lining, '2.800000', 'INVOICE'], [zip, '0.500000', 'INVOICE']])
+    const pressed = await call('POST', '/purchasing/price-after', { receiptId: goods.receipt, version: seen.receipt.version, lines: seen.lines.map((line: Json) => ({ id: line.id, unitPrice: line.unitPrice })) }, 201)
+    await worker(pressed.order.id)
+    const priced = (await eventsOf('inventory.receipt_priced', goods.receipt)).at(-1)!
+    const rematch = payablesHandlers().find((handler) => handler.name === 'payables.rematch')!
+    await rematch.handle({ eventId: priced.id, type: 'inventory.receipt_priced', payload: priced.payload } as never, tools())
+    const [state] = await admin<{ match: string }>(`SELECT "matchStatus"::text AS match FROM "SupplierInvoice" WHERE id = $1`, [invoice])
+    const matches = await admin<{ within: boolean; difference: number; order: string }>(`SELECT m."withinTolerance" AS within, m."differenceAmount" AS difference, l."purchaseOrderId" AS order FROM "SupplierInvoiceMatch" m JOIN "PurchaseOrderLine" l ON l.id = m."purchaseOrderLineId" WHERE m."invoiceId" = $1`, [invoice])
+    expect(matches).toEqual([{ within: true, difference: 0, order: pressed.order.id }, { within: true, difference: 0, order: pressed.order.id }])
+    expect(state!.match).toBe('MATCHED')
+    // The job again: nothing twice.
+    await rematch.handle({ eventId: priced.id, type: 'inventory.receipt_priced', payload: priced.payload } as never, tools())
+    expect((await admin(`SELECT id FROM "SupplierInvoiceMatch" WHERE "invoiceId" = $1`, [invoice])).length).toBe(2)
+    // An order whose invoice is here stays when the goods are taken back: the accountant decides.
+    const receipt = (await call('GET', `/inventory/receipts/${goods.receipt}`)).receipt
+    await call('POST', `/inventory/receipts/${goods.receipt}/reverse`, { version: receipt.version, reason: 'Sent back (made-up).' }, 201)
+    expect((await orderOf(pressed.order.id)).status).not.toBe('CANCELLED')
   })
 })
 

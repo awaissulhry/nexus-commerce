@@ -35,3 +35,40 @@ export function pricedAs(line: { readonly quantity: string; readonly uom: Uom; r
   const base = baseQuantityOf(line.quantity, line.uom, item)
   return base !== null && decimalOf(base).eq(decimalOf(line.baseQuantity)) ? { quantity: line.quantity, uom: line.uom } : { quantity: line.baseQuantity, uom: item.baseUom }
 }
+
+/** A line of the supplier's invoice, as it is printed. */
+export interface InvoicedLine {
+  readonly id: string
+  readonly itemCode: string | null
+  readonly description: string
+  readonly quantity: string | null
+}
+/** A thing that is here, with every name we and the supplier have for it. */
+export interface GoodsLine {
+  readonly id: string
+  readonly names: readonly (string | null)[]
+  readonly quantity: string
+}
+
+const tidy = (value: string): string => value.toLowerCase().replace(/\s+/g, ' ').trim()
+
+/**
+ * Which line of the invoice is which thing, by the thing's id: the invoice names the thing by our code or name, or by the supplier's own number, and no
+ * other line of it does, and no other thing is named by that line. One line and one thing left, of the same quantity, are each other. Anything less
+ * sure is left to a person.
+ */
+export function pairedLines(invoiced: readonly InvoicedLine[], goods: readonly GoodsLine[]): ReadonlyMap<string, string> {
+  const named = (line: InvoicedLine, thing: GoodsLine): boolean => {
+    const text = tidy(`${line.itemCode ?? ''} ${line.description}`)
+    return thing.names.some((name) => name !== null && tidy(name).length >= 3 && text.includes(tidy(name)))
+  }
+  const pairs = new Map<string, string>()
+  for (const thing of goods) {
+    const lines = invoiced.filter((line) => named(line, thing))
+    if (lines.length === 1 && goods.filter((other) => named(lines[0]!, other)).length === 1) pairs.set(thing.id, lines[0]!.id)
+  }
+  const thing = goods.filter((entry) => !pairs.has(entry.id))
+  const line = invoiced.filter((entry) => ![...pairs.values()].includes(entry.id))
+  if (thing.length === 1 && line.length === 1 && line[0]!.quantity !== null && decimalOf(line[0]!.quantity).eq(decimalOf(thing[0]!.quantity))) pairs.set(thing[0]!.id, line[0]!.id)
+  return pairs
+}
