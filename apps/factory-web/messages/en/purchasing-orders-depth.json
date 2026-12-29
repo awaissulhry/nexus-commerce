@@ -44,7 +44,8 @@
     "sales_one": "{count} customer order",
     "sales_other": "{count} customer orders",
     "work_one": "{count} work order",
-    "work_other": "{count} work orders"
+    "work_other": "{count} work orders",
+    "notCounted": "Seen after the next count of what your orders need"
   },
   "schedule": {
     "hintDraft": "Split a line into deliveries, each with its day and quantity (the Actions menu on its row). The supplier sees them on the order.",

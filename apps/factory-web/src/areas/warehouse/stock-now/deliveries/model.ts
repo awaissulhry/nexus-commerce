@@ -100,7 +100,8 @@ export function draftOf(facts: DeliveryFacts, comma: boolean): CameDraft {
       sum: { area: typed(line.open, comma), hides: line.hides ? String(line.hides) : '' },
     })),
     paper: facts.notice?.ddtNumber ?? '',
-    tell: !facts.may.tell ? 'LATER' : facts.mail.ready ? 'MAIL' : 'OUTSIDE',
+    // Nobody is said to have told them before a person says it: without a mail that can go, nobody did yet.
+    tell: facts.may.tell && facts.mail.ready ? 'MAIL' : 'LATER',
     ask: 'REPLACEMENT',
     word: '',
   }
@@ -108,6 +109,8 @@ export function draftOf(facts: DeliveryFacts, comma: boolean): CameDraft {
 
 const isLeather = (line: DueLine): boolean => line.item.tracking === 'HIDE'
 const filled = (hide: HideDraft): boolean => hide.area.trim() !== ''
+/** A place as people call it, with the code on its label. */
+export const placeSaid = (place: { readonly code: string; readonly name: string }): string => (place.name.trim() && place.name !== place.code ? `${place.name} (${place.code})` : place.code)
 export const nameOf = (line: Pick<DueLine, 'item' | 'colour'>): string => [line.item.name, line.colour?.name].filter(Boolean).join(', ')
 
 /** How much of a line came, in the order's unit; null: a number is missing or wrong. Hides nobody wrote down are not "missing": nobody said yet whether they came. */

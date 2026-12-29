@@ -580,6 +580,9 @@ export interface ReceiptLine {
   ended: boolean
 }
 
+/** The plan was counted after this order was made: only then its silence says that nobody waits for a line. */
+export const countedSince = (finishedAt: string | null, since: string): boolean => finishedAt !== null && finishedAt >= since
+
 /** Each line received so far against what it expects, with its tolerance either way (the receipt command's own rule). */
 export function receiptLines(order: Pick<PurchaseOrder, 'lines'>, depth: OrderDepth | null): ReceiptLine[] {
   return order.lines.map((line) => {

@@ -1,5 +1,6 @@
 'use client'
 
+import { useRef, type KeyboardEvent } from 'react'
 import { Check, ListPlus, MapPin, PackageCheck, Plus, X } from 'lucide-react'
 import { Banner, Disclosure, Field } from '@nexus/ui/components'
 import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
@@ -10,7 +11,7 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { quantity } from '../../../../_shared/buying/model'
 import type { DeliveryFacts, DueLine } from '../api'
-import { cameHeld, hidesCame, nameOf, newHide, oddHideOf, stateOf, supplierReads, troubleOf, type CameDraft, type CameLineDraft, type HideDraft, type LeatherWay, type Phrase } from '../model'
+import { cameHeld, hidesCame, nameOf, newHide, oddHideOf, placeSaid, stateOf, supplierReads, troubleOf, type CameDraft, type CameLineDraft, type HideDraft, type LeatherWay, type Phrase } from '../model'
 import { KindTile } from '../../view/KindTile'
 import { useStockWords } from '../../words'
 import { cannotGo } from '../photos'
@@ -206,12 +207,12 @@ function PlacePick({ facts, line, value, onChange }: { readonly facts: DeliveryF
     <span className="fw-sn-place">
       <MapPin size={12} aria-hidden />
       <Select size="sm" aria-label={t('came.placeOf', { thing: nameOf(line) })} value={value ?? ''} onChange={(event) => onChange(event.target.value || null)}>
-        <option value="">{usual ? t(`came.place.${usual.why}`, { place: usual.code }) : t('came.place.DOCK')}</option>
+        <option value="">{usual ? t(`came.place.${usual.why}`, { place: placeSaid(usual) }) : t('came.place.DOCK')}</option>
         {facts.places
           .filter((place) => place.id !== usual?.id)
           .map((place) => (
             <option key={place.id} value={place.id}>
-              {place.code} · {place.name}
+              {placeSaid(place)}
             </option>
           ))}
       </Select>
@@ -229,6 +230,14 @@ function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts;
   const locale = useLocale()
   const uom = t(`uom.${line.uom}`)
   const odd = oddHideOf(line, own)
+  const list = useRef<HTMLUListElement>(null)
+  /** Enter goes on to the next hide; after the last one it makes one. */
+  const nextHide = (index: number) => (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter' || event.metaKey || event.ctrlKey) return
+    event.preventDefault()
+    if (index === own.hides.length - 1) actions.onLine(own.id, { hides: [...own.hides, newHide()] })
+    window.requestAnimationFrame(() => list.current?.querySelectorAll('li')[index + 1]?.querySelector('input')?.focus())
+  }
   const set = (key: string, next: Partial<HideDraft>) => actions.onLine(own.id, { hides: own.hides.map((hide) => (hide.key === key ? { ...hide, ...next } : hide)) })
   return (
     <div className="fw-bn-stack fw-sn-leather">
@@ -263,12 +272,12 @@ function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts;
       ) : null}
       {own.way === 'EACH' || own.way === 'LIST' ? (
         <>
-          <ul className="fw-sn-hides" aria-label={t('leather.EACH')}>
+          <ul ref={list} className="fw-sn-hides" aria-label={t('leather.EACH')}>
             {own.hides.map((hide, index) => (
               <li key={hide.key}>
                 <span className="fw-sn-no">{index + 1}</span>
-                <Input size="sm" inputMode="decimal" suffix={uom} aria-label={t('leather.areaOf', { number: index + 1 })} value={hide.area} onChange={(event) => set(hide.key, { area: event.target.value })} />
-                <Input size="sm" aria-label={t('leather.theirNumberOf', { number: index + 1 })} placeholder={t('leather.theirNumber')} value={hide.supplierCode} maxLength={60} onChange={(event) => set(hide.key, { supplierCode: event.target.value })} />
+                <Input size="sm" inputMode="decimal" suffix={uom} aria-label={t('leather.areaOf', { number: index + 1 })} value={hide.area} onChange={(event) => set(hide.key, { area: event.target.value })} onKeyDown={nextHide(index)} />
+                <Input size="sm" aria-label={t('leather.theirNumberOf', { number: index + 1 })} placeholder={t('leather.theirNumber')} value={hide.supplierCode} maxLength={60} onChange={(event) => set(hide.key, { supplierCode: event.target.value })} onKeyDown={nextHide(index)} />
                 {facts.grades.length > 0 ? (
                   <span className="fw-sn-grades" role="radiogroup" aria-label={t('leather.gradeOf', { number: index + 1 })}>
                     {facts.grades.slice(0, 5).map((grade) => (

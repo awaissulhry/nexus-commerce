@@ -121,9 +121,9 @@ describe('"It came…"', () => {
     expect(cameHeld(facts, { ...draft, lines: draft.lines.map((line) => ({ ...line, came: '0' })) })?.key).toBe('came.held.nothing')
   })
 
-  it('a person who may not write to the supplier tells nobody; without an address the way is "I told them"', () => {
+  it('a person who may not write to the supplier tells nobody; without an address nobody told them, until a person says so', () => {
     expect(draftOf(deliveryFacts({ may: { tell: false, takeBack: false, photos: false, letter: false } }), false).tell).toBe('LATER')
-    expect(draftOf(deliveryFacts({ mail: { ready: false, why: 'NO_CONTACT' }, contact: null }), false).tell).toBe('OUTSIDE')
+    expect(draftOf(deliveryFacts({ mail: { ready: false, why: 'NO_CONTACT' }, contact: null }), false).tell).toBe('LATER')
   })
 })
 

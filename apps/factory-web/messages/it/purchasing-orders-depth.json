@@ -44,7 +44,8 @@
     "sales_one": "{count} ordine cliente",
     "sales_other": "{count} ordini cliente",
     "work_one": "{count} ordine di lavoro",
-    "work_other": "{count} ordini di lavoro"
+    "work_other": "{count} ordini di lavoro",
+    "notCounted": "Si vede dopo il prossimo calcolo di ciò che serve agli ordini"
   },
   "schedule": {
     "hintDraft": "Dividi una riga in consegne, ognuna con il suo giorno e la sua quantità (menu Azioni sulla riga). Il fornitore le vede sull’ordine.",
