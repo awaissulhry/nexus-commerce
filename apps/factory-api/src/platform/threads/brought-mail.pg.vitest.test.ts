@@ -126,7 +126,7 @@ describe('the dropped file', () => {
     expect(answer.body).toMatchObject({ leftOut: [{ name: 'setup.exe', reason: 'type_not_allowed' }], subject: 'Order PO-118', text: 'Please make 15 jackets.\nAnna' })
     messageId = (answer.body as Json).messageId
     // Where it came from stays with the contact it was put down to, for the office alone.
-    expect(await admin(`SELECT "actorId", "recordId", after FROM "AuditLog" WHERE action = 'threads.mailPutIn'`)).toEqual([{ actorId: saraId, recordId: contacts.get('anna'), after: { messageId, email: 'anna@buyer-one.example.com', pasted: false, mailId: '<po-118@buyer-one.example.com>', content: expect.stringMatching(/^[0-9a-f]{64}$/) } }])
+    expect(await admin(`SELECT "actorId", "recordId", after FROM "AuditLog" WHERE action = 'threads.mailPutIn'`)).toEqual([{ actorId: saraId, recordId: contacts.get('anna'), after: { messageId, email: 'anna@buyer-one.example.com', pasted: false, mailId: expect.stringMatching(/^[0-9a-f]{64}$/), content: expect.stringMatching(/^[0-9a-f]{64}$/) } }])
     const [row, ...more] = await messages(quoteOne)
     expect(more).toEqual([])
     expect(row).toMatchObject({ id: messageId, direction: 'INBOUND', channel: 'EMAIL', audience: 'PARTNER', partyId: one, authorKind: 'PARTY', authorId: contacts.get('anna'), authorName: 'Contact anna', broughtById: saraId, bodyHtml: null })
@@ -173,6 +173,9 @@ describe('the dropped file', () => {
     const key = { headers: { ...bytes.headers, 'idempotency-key': newId() } }
     const raw = mail({ subject: 'Twice', text: 'Once.' })
     const answers = [await sara.send('POST', `/threads/Quote/${quoteWalk}/mails/file`, raw, key), await sara.send('POST', `/threads/Quote/${quoteWalk}/mails/file`, raw, key)]
+    // The words come with every answer, and lie in no receipt.
+    expect(answers.map((answer) => (answer.body as Json).text)).toEqual(['Once.', 'Once.'])
+    expect(JSON.stringify(await admin(`SELECT response FROM "IdempotencyReceipt" WHERE scope = 'threads.putMailIn'`))).not.toContain('Once.')
     expect(answers.map((answer) => (answer.body as Json).messageId)).toEqual(Array(2).fill((answers[0]!.body as Json).messageId))
     expect((await messages(quoteWalk)).filter((row) => row.bodyText.startsWith('Twice'))).toHaveLength(1)
   })
