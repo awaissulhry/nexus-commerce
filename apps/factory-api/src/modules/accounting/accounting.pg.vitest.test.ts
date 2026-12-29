@@ -502,9 +502,25 @@ describe('the month the VAT of an invoice belongs to (the new year)', () => {
       })
       return facts.sales.find((sale) => sale.id === euInvoice.id)!.vatMonths
     }
-    // Without a note: the month its goods left, when a shipment without a note says so.
-    const left = await admin<{ month: string }>(`SELECT DISTINCT to_char(s."shippedAt" AT TIME ZONE 'Europe/Rome', 'YYYY-MM') AS month FROM "ShipmentLine" sl JOIN "Shipment" s ON s.id = sl."shipmentId" JOIN "InvoiceLine" l ON l."salesOrderLineId" = sl."salesOrderLineId" WHERE l."invoiceId" = $1 AND s."shippedAt" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "Ddt" d WHERE d."shipmentId" = s.id)`, [euInvoice.id])
-    expect(await monthsOf()).toEqual(left.length === 1 ? [left[0]!.month] : [])
+    // Without a note: the month its goods left. Only the test's own shipment of them counts here; its day is written under the triggers.
+    const [line] = await admin<{ line: string; party: string }>(`SELECT "salesOrderLineId" AS line, "buyerPartyId" AS party FROM "InvoiceLine" WHERE "invoiceId" = $1`, [euInvoice.id])
+    const [{ template }] = (await admin<{ template: Json }>(`SELECT to_jsonb(l) AS template FROM "ShipmentLine" l LIMIT 1`)) as [{ template: Json }]
+    const shipped = async (at: string | null) => {
+      await admin('BEGIN')
+      await admin('SET LOCAL session_replication_role = replica')
+      await admin(`DELETE FROM "ShipmentLine" WHERE "salesOrderLineId" = $1`, [line!.line])
+      if (at) {
+        const shipment = newId()
+        await admin(`INSERT INTO "Shipment" SELECT r.* FROM "Shipment" s, jsonb_populate_record(NULL::"Shipment", to_jsonb(s) || jsonb_build_object('id', $1::text, 'number', $2::text, 'partyId', $3::text, 'shippedAt', $4::text)) r WHERE s."companyId" = $5 LIMIT 1`, [shipment, `T-${shipment.slice(-6)}`, line!.party, at, ids.companyA])
+        await admin(`INSERT INTO "ShipmentLine" SELECT r.* FROM jsonb_populate_record(NULL::"ShipmentLine", $5::jsonb || jsonb_build_object('id', $1::text, 'shipmentId', $2::text, 'salesOrderLineId', $3::text, 'partyId', $4::text)) r`, [newId(), shipment, line!.line, line!.party, JSON.stringify(template)])
+      }
+      await admin('COMMIT')
+      return monthsOf()
+    }
+    expect([await shipped('2026-09-30T20:00:00Z'), await shipped('2026-10-30T09:00:00Z')]).toEqual([['2026-09'], ['2026-10']])
+    // Invoiced on 30 October before the goods went: October's, however late they leave.
+    expect(await shipped('2026-11-20T09:00:00Z')).toEqual(['2026-10'])
+    expect(await shipped(null)).toEqual([])
     // An issued line never changes: the test alone writes its note, dated the month before.
     const [note] = await admin<{ id: string }>(`SELECT d.id FROM "Ddt" d JOIN "Invoice" i ON i."buyerPartyId" = d."partyId" WHERE i.id = $1 LIMIT 1`, [euInvoice.id])
     await admin('BEGIN')
