@@ -709,8 +709,8 @@
   "problem": {
     "customer": "Pick the customer.",
     "noLines": "Pick the lines that come back.",
-    "numberingRepair": "No repair number series for this company: Admin › Documents & numbering.",
-    "numberingReturn": "No RMA number series for this company: Admin › Documents & numbering.",
+    "numberingRepair": "The numbers for repairs are closed at this company: Admin › Documents & numbering.",
+    "numberingReturn": "The numbers for returns are closed at this company: Admin › Documents & numbering.",
     "other": "Something else stops it: check the fields.",
     "problemWords": "Say what is wrong, in the customer’s words.",
     "reason": "Pick a reason for each line.",
