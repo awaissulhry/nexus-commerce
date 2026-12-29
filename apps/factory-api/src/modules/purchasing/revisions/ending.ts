@@ -2,7 +2,7 @@ import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { orderStatusAfter } from '@nexus/factory-domain/inventory/receipts/rules'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
-import { MAX_TEXT, supplierLanguageOf, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
+import { MAX_TEXT, supplierLanguageOf, supplierLineWord, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { cancelLinesProblems, cancelOrderProblem, closeShortProblems, lineEndMail, mailsSupplier, supplierHolds, type ReachAction } from '@nexus/factory-domain/purchasing/orders/changes'
 import { PURCHASING_MANAGE, PURCHASING_SEND, PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import type { CommandCaller, CommandTools } from '../../../core/command'
@@ -56,14 +56,14 @@ function statusAfter(current: OrderRow, facts: readonly LineFacts[], ending: Rea
   )
 }
 
-async function tellSupplier(tools: CommandTools, context: OfficeContext, current: OrderRow, kind: Kind, lines: readonly string[], message: string | null): Promise<string | null> {
+async function tellSupplier(tools: CommandTools, context: OfficeContext, current: OrderRow, kind: Kind, lines: readonly LineFacts[], message: string | null): Promise<string | null> {
   const { tx } = tools
   if (!current.contactId) return null
   const contact = await tx.partyContact.findUnique({ where: { id: current.contactId }, select: { name: true, email: true, language: true, status: true } })
   if (!contact?.email || contact.status !== 'ACTIVE') return null
   const party = await tx.party.findUniqueOrThrow({ where: { id: current.partyId }, select: { language: true } })
   const language = supplierLanguageOf(contact.language, party.language)
-  const mail = lineEndMail({ kind, language, number: purchaseOrderDocumentNumber(current.number, current.revision), recipientName: contact.name, lines, message })
+  const mail = lineEndMail({ kind, language, number: purchaseOrderDocumentNumber(current.number, current.revision), recipientName: contact.name, lines: lines.map((line) => line.label.replace(/^Line \d+/, supplierLineWord(language, line.seq))), message })
   const sent = await sendEmail(tools, { record: { type: 'PurchaseOrder', id: current.id }, sender: await senderOf(tx, context), to: [contact.email], subject: mail.subject, body: mail.body, locale: language })
   return sent.outbound.id
 }
@@ -103,7 +103,7 @@ async function endLines(caller: CommandCaller, orderId: string, body: EndBody, k
     if (from === 'DRAFT') await refreshTotal(tools, current.id)
     const to = statusAfter(current, facts, ending)
     if (to !== from) await tx.purchaseOrder.update({ where: { id: current.id }, data: { status: to }, select: { id: true } })
-    const outboundId = tells ? await tellSupplier(tools, context, current, kind, lines.map((line) => line.label), message) : null
+    const outboundId = tells ? await tellSupplier(tools, context, current, kind, lines, message) : null
     tools.audit({
       action: name,
       recordType: 'PurchaseOrder',

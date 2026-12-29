@@ -14,6 +14,7 @@ import '../sourcing.css'
 import { NewSampleDialog } from './NewSampleDialog'
 import { KeysModal, NoSourcingAccess, SOURCING_NAMESPACES, useWords } from './parts'
 import { SamplesSection } from './SamplesSection'
+import { NoticeLine } from '../../../../lib/undo/NoticeLine'
 
 export type { SourcingPageActions, SourcingPageModel } from '../view-model'
 
@@ -110,9 +111,10 @@ function Page({ model, actions }: { model: SourcingPageModel; actions?: Sourcing
       )}
 
       {notice && (
-        <Banner
+        <NoticeLine
           tone={notice.tone}
           title={t(notice.key, notice.params)}
+          onSaid={notice.orderId ? undefined : actions?.onDismissNotice}
           action={
             <span className="fw-src-row">
               {notice.orderId && (
@@ -127,7 +129,7 @@ function Page({ model, actions }: { model: SourcingPageModel; actions?: Sourcing
           }
         >
           {notice.key === 'notice.drafted' ? t('notice.draftedNext') : null}
-        </Banner>
+        </NoticeLine>
       )}
 
       <section ref={listRef} className="fw-src-section fw-src-anchor" aria-labelledby="fw-src-samples">

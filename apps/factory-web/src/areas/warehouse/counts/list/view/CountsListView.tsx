@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Download, Plus, Search } from 'lucide-react'
-import { Banner, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { EmptyState, MetricStrip } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -22,6 +22,7 @@ import { NewCountDialog } from './NewCountDialog'
 import { CalendarClock } from 'lucide-react'
 import { DUE_SECTION_ID, DueCounts, useCountsDepthWords } from '../../depth/view/DueCounts'
 import { ScheduleDialog } from '../../depth/view/ScheduleDialog'
+import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
 
 export type { CountsListActions, CountsListModel } from '../../view-model'
 
@@ -272,9 +273,10 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
       </div>
 
       {model.notice && (
-        <Banner
+        <NoticeLine
           tone={model.notice.tone}
           title={say(t, model.notice.words) ?? ''}
+          onSaid={actions?.onDismissNotice}
           action={
             actions?.onDismissNotice ? (
               <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>

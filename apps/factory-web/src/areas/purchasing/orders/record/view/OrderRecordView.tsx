@@ -31,6 +31,7 @@ import '../../../../_shared/buying/buying.css'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
+import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
 
 const JOURNEY = ['drafted', 'sent', 'confirmed', 'receiving', 'received'] as const
 
@@ -271,9 +272,10 @@ function ReadyOrder({ order, model, actions, thread, fields, invoices, mailState
           {order.status === 'CANCELLED' && <Banner tone="danger" title={t('po.record.cancelled', { date: order.cancelledAt ? formatDateTime(order.cancelledAt, place) : '—' })}>{order.cancelReason}</Banner>}
           {order.status === 'DECLINED' && <Banner tone="danger" title={t('po.record.declined', { date: order.declinedAt ? formatDateTime(order.declinedAt, place) : '—' })}>{t('po.record.declinedNext')}</Banner>}
           {model.notice && (
-            <Banner
+            <NoticeLine
               tone={model.notice.tone}
               title={sayOwn(model.notice.words) ?? ''}
+              onSaid={actions?.onDismissNotice}
               action={
                 <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
                   {t('common.dismiss')}

@@ -186,3 +186,9 @@
   justify-content: space-between;
   gap: var(--nds-space-8);
 }
+
+/* the supplier's file: a long name breaks in its own place, never past the page */
+.fw-pclaim-file {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

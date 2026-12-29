@@ -25,6 +25,7 @@ import { NAMESPACE as DEPTH } from '../../reception/model'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
+import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
 import '../../../../_shared/buying/buying.css'
 
 export type { ReceiptRecordActions, ReceiptRecordModel } from '../../model'
@@ -179,9 +180,10 @@ function ReadyReceipt({ receipt, model, actions, thread, depth }: { receipt: Rec
       {/* B-TH-264: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
       <RecordNotices>
         {model.notice && (
-          <Banner
+          <NoticeLine
             tone={model.notice.tone}
             title={t(model.notice.words.key, model.notice.words.params)}
+            onSaid={actions?.onDismissNotice}
             action={
               <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
                 {t('common.dismiss')}

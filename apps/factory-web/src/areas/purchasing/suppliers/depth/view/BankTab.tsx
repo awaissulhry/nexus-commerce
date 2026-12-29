@@ -9,6 +9,7 @@ import type { BankAccount, BankView } from '../api'
 import { callBackHeld, newestFirst, openChanges, PILL_TONE, verifyHeld, type DepthCan, type Read, type Words } from '../model'
 import { BankDialogs, type BankDialog, type BankDialogActions } from './BankDialogs'
 import { DepthCard, ReadOr, useSay } from './parts'
+import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
 
 export interface StepUpState {
   readonly open: boolean
@@ -60,9 +61,10 @@ export function BankTab({ model, actions }: { model: BankTabModel; actions?: Ban
     <div className="fw-spd-stack">
       {model.notice ? (
         <div role="status">
-          <Banner
+          <NoticeLine
             tone={model.notice.tone}
             title={say(model.notice.words)}
+            onSaid={actions?.onDismissNotice}
             action={
               <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
                 {t('notice.hide')}

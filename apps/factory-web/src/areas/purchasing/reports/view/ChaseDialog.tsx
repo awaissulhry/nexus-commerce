@@ -59,6 +59,7 @@ export function ChaseDialog({ model, actions }: { model: ReportsModel; actions?:
       <div className="fw-purep-chase">
         {chase.results ? (
           <SummaryTable
+            stackOnPhone
             label={t('chase.results')}
             columns={[t('chase.col.order'), t('chase.col.outcome')]}
             rows={chase.results.map((result) => ({ id: result.orderId, cells: [result.number, result.ok ? t('chase.sentTo', { to: result.words }) : t(result.words)] }))}
@@ -72,9 +73,10 @@ export function ChaseDialog({ model, actions }: { model: ReportsModel; actions?:
               <>
                 {preview.allowed ? null : <Banner tone="warning" title={preview.why ?? t('chase.held.nothing')} />}
                 <SummaryTable
+                  stackOnPhone
                   label={t('chase.linesLabel')}
                   columns={[t('chase.col.line'), t('chase.col.needed'), t('chase.col.confirmed'), t('chase.col.why')]}
-                  rows={preview.lines.map((line) => ({ id: line.lineId, cells: [line.label, day(line.needDate), day(line.confirmedDate), line.reasons.map((reason) => t(`reason.${reason}`)).join(', ')] }))}
+                  rows={preview.lines.map((line) => ({ id: line.lineId, cells: [`${t('chase.lineSeq', { seq: line.seq })} · ${line.label}`, day(line.needDate), day(line.confirmedDate), line.reasons.map((reason) => t(`reason.${reason}`)).join(', ')] }))}
                 />
                 <p className="fw-purep-muted">{preview.recipient ? t('chase.to', { name: preview.recipient.name, email: preview.recipient.email ?? '—', language: t(`language.${preview.language}`) }) : t('chase.noContact')}</p>
                 <div className="fw-purep-mail" aria-label={t('chase.mailLabel')}>
@@ -87,6 +89,7 @@ export function ChaseDialog({ model, actions }: { model: ReportsModel; actions?:
         ) : null}
         {!done && !one ? (
           <SummaryTable
+            stackOnPhone
             label={t('chase.ordersLabel')}
             columns={[t('chase.col.order'), t('chase.col.supplier'), t('chase.col.lines')]}
             rows={chase.groups.map((group) => ({ id: group.orderId, cells: [group.number, group.supplierName, group.seqs.map((seq) => t('chase.lineSeq', { seq })).join(', ')] }))}

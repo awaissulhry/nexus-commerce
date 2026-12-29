@@ -31,6 +31,7 @@ import {
   type BalanceModel,
   type DeclareDraft,
 } from '../model'
+import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
 import '../depth.css'
 
 /**
@@ -105,9 +106,10 @@ function Balance({ model, actions }: { model: BalanceModel; actions?: BalanceAct
         </Button>
       </div>
       {model.notice && (
-        <Banner
+        <NoticeLine
           tone={model.notice.tone}
           title={sayWords(model.notice.words)}
+          onSaid={actions?.onDismissNotice}
           action={
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
               {t('common.dismiss')}

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { History } from 'lucide-react'
-import { Banner, Card, EmptyState } from '@nexus/ui/components'
+import { Card, EmptyState } from '@nexus/ui/components'
 import { Button, Kbd, Pill } from '@nexus/ui/primitives'
 import { Modal, StepUpModal } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatTime } from '../../../../lib/i18n/format'
@@ -10,6 +10,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { LiveState } from '../../../_shared/buying/hooks'
 import type { StepUpState } from '../../../quality/_shared/hooks'
 import type { ChangedBy } from '../model'
+import { NoticeLine } from '../../../../lib/undo/NoticeLine'
 
 export const NS = 'purchasing-settings'
 
@@ -101,9 +102,10 @@ export function NoAccess() {
 export function NoticeBanner({ notice, onDismiss }: { notice: { key: string; tone: 'info' | 'success' | 'warning' | 'danger'; params?: Readonly<Record<string, string | number>> }; onDismiss?: () => void }) {
   const t = useT(NS)
   return (
-    <Banner
+    <NoticeLine
       tone={notice.tone}
       title={t(notice.key, notice.params as Record<string, string | number> | undefined)}
+      onSaid={onDismiss}
       action={
         <Button size="sm" variant="quiet" onClick={() => onDismiss?.()}>
           {t('common.dismiss')}

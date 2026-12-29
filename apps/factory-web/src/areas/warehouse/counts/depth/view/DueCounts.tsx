@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { CalendarClock, Play } from 'lucide-react'
-import { Banner, EmptyState } from '@nexus/ui/components'
+import { EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -13,6 +13,7 @@ import type { CountsCan, Phrase } from '../../model'
 import type { Schedule } from '../api'
 import { countBlocked, DEPTH_NAMESPACE, DUE_TONE, dueWords, scopeParts, startHeld } from '../model'
 import type { CountSchedulesActions, CountSchedulesModel } from '../use-count-schedules'
+import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
 
 /**
  * B-W2b-320 — Due counts (design warehouse.counts sec:cn-schedule, SCM-227; the tile "Due this week" opens it): the active
@@ -119,9 +120,10 @@ export function DueCounts({ model, can, prefix, timeZone, actions }: { model: Co
         <span className="fw-cn-hint">{t('cd.due.hint')}</span>
       </div>
       {model.notice && (
-        <Banner
+        <NoticeLine
           tone={model.notice.tone}
           title={say(model.notice.words) ?? ''}
+          onSaid={actions?.onDismissDueNotice}
           action={
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissDueNotice?.()}>
               {t('cd.common.close')}

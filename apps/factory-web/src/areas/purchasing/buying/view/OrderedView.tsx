@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { Check, Hand, MoreHorizontal, PackageCheck, Plus, Search, Send, Truck } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
+import { Card, EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, FilterChip, InfoTip, Input, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
@@ -12,6 +12,7 @@ import { cameAsks, comesToday, isLate, ORDERED_SHOWS, orderedShown, orderedTag, 
 import { useBuyingWords } from '../words'
 import { BuyingTabs } from './BuyingTabs'
 import { Reading } from './ToBuyView'
+import { NoticeLine } from '../../../../lib/undo/NoticeLine'
 
 export interface OrderedModel {
   readonly prefix: string
@@ -55,9 +56,10 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
   return (
     <div className="fw-bn">
       {model.notice ? (
-        <Banner
+        <NoticeLine
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
+          onSaid={() => onAction({ type: 'dismiss' })}
           action={
             <Button size="sm" variant="quiet" onClick={() => onAction({ type: 'dismiss' })}>
               {t('close')}

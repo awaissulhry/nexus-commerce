@@ -56,7 +56,7 @@ export function ToleranceDialog({ model, actions }: { model: PurchasingSettingsM
   const footer = (): ReactNode => {
     if (!editable) {
       return (
-        <span className="fw-pus-actions">
+        <>
           {row && row.status === 'ARCHIVED' && (
             <Button variant="secondary" heldReason={!row.mayChange ? t(row.companyId === null ? 'held.noToleranceRightAll' : 'held.noToleranceRight') : offline ? t('held.offline') : busy ? t('held.busy') : null} onClick={() => actions?.onMove?.(row, 'reactivate')}>
               {t('row.reactivate')}
@@ -65,11 +65,11 @@ export function ToleranceDialog({ model, actions }: { model: PurchasingSettingsM
           <Button variant="primary" onClick={() => actions?.onDialogClose?.()}>
             {t('common.close')}
           </Button>
-        </span>
+        </>
       )
     }
     return (
-      <span className="fw-pus-actions">
+      <>
         {row && (
           <Button variant="quiet" heldReason={offline ? t('held.offline') : busy ? t('held.busy') : null} onClick={() => actions?.onMove?.(row, 'archive')}>
             {t('row.archive')}
@@ -81,7 +81,7 @@ export function ToleranceDialog({ model, actions }: { model: PurchasingSettingsM
         <Button variant="primary" heldReason={saveHeld} onClick={() => actions?.onDialogSave?.()}>
           {t(row ? 'dialog.save' : 'dialog.create')}
         </Button>
-      </span>
+      </>
     )
   }
 

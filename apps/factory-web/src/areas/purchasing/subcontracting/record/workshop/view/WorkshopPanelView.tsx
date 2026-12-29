@@ -31,6 +31,7 @@ import {
 import { WorkshopDialogs } from './WorkshopDialogs'
 import { useScrapWords, useUnitWords, useWords } from './words'
 import { sized } from '../../../../../../lib/size'
+import { NoticeLine } from '../../../../../../lib/undo/NoticeLine'
 import '../workshop.css'
 
 /** The panel's catalogues (its own, and the record's common words for the dialog frame). */
@@ -83,7 +84,7 @@ export function WorkshopPanelView({ model, actions }: { model: WorkshopPanelMode
     <section className="fw-ws" aria-label={t('title')}>
       <h2 className="fw-by-h2">{t('title')}</h2>
       {model.notice && (
-        <Banner tone={model.notice.tone} title={sayWords(model.notice.words)} onDismiss={() => actions?.onDismissNotice?.()} />
+        <NoticeLine tone={model.notice.tone} title={sayWords(model.notice.words)} onSaid={actions?.onDismissNotice ? () => actions.onDismissNotice?.() : undefined} onDismiss={() => actions?.onDismissNotice?.()} />
       )}
       <div className="fw-by-cards">
         <AnswerCard answer={answer} model={model} actions={actions} />

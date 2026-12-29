@@ -22,6 +22,7 @@ import {
   type QuestionnaireActions,
   type QuestionnaireViewModel,
 } from '../model'
+import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
 import '../questionnaire.css'
 
 export type { QuestionnaireViewModel, QuestionnaireActions } from '../model'
@@ -66,9 +67,10 @@ function Questionnaire({ model, actions }: { model: QuestionnaireViewModel; acti
   return (
     <div className="fw-qn-stack">
       {model.notice && (
-        <Banner
+        <NoticeLine
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
+          onSaid={actions?.onDismissNotice}
           action={
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
               {t('notice.close')}
@@ -249,6 +251,7 @@ function Links({ data, model, t }: Omit<Part, 'actions'>) {
 }
 
 function SendDialog({ data, model, actions, t }: Part) {
+  const locale = useLocale()
   const form = model.send.form
   const result = model.send.result
   const fieldError = (field: string) => (model.send.field === field && model.send.problem ? t(model.send.problem) : undefined)
@@ -290,7 +293,7 @@ function SendDialog({ data, model, actions, t }: Part) {
             </>
           ) : (
             <Banner tone={result.delivery === 'FAILED' ? 'warning' : 'success'} title={result.delivery === 'FAILED' ? t('send.mailFailed') : t('send.mailed', { email: result.link.email ?? '' })}>
-              {result.delivery === 'FAILED' ? t('send.mailFailedBody') : t('send.mailedBody', { day: result.link.expiresAt.slice(0, 10) })}
+              {result.delivery === 'FAILED' ? t('send.mailFailedBody') : t('send.mailedBody', { day: formatDate(result.link.expiresAt, { locale, timeZone: model.timeZone }) })}
             </Banner>
           )}
           {result.link.withdrawn > 0 && <p className="fw-qn-hint">{t('send.withdrawn', { count: result.link.withdrawn })}</p>}

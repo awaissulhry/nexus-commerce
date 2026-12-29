@@ -21,6 +21,7 @@ import { rightRef } from '../../../../../lib/i18n/rights'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
+import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
 
 export type { ClaimRecordActions, ClaimRecordModel } from '../../model'
 
@@ -175,9 +176,10 @@ function Ready({ claim, model, actions, thread, credits }: { claim: Claim; model
         {/* B-TH-263: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
         <RecordNotices>
           {model.notice && (
-            <Banner
+            <NoticeLine
               tone={model.notice.tone}
               title={say(t, model.notice.words)}
+              onSaid={actions?.onDismissNotice}
               action={
                 <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
                   {t('common.dismiss')}

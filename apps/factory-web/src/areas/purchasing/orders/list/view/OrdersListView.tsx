@@ -31,6 +31,7 @@ import { newMessagesHref, REPLIES_VIEW, replyCell, repliesEmpty, repliesLine, re
 import { PURCHASE_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { ListFilterBar } from '../../../../../list-frame/filters/ListFilterBar'
 import { listFilter } from '../../../../../list-frame/filters/model'
+import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
 
 /** B-W2a-69's tiles and views: their words are in this step's catalogue (`purchasing-orders`); B-TH-240's Supplier replies too. */
 const DAILY_IDS: ReadonlySet<string> = new Set(['dueThisWeek', 'deliveryLate', 'pastConfirmBy', REPLIES_VIEW])
@@ -370,9 +371,10 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       </div>
 
       {model.notice && (
-        <Banner
+        <NoticeLine
           tone={model.notice.tone}
           title={t(model.notice.words.key, model.notice.words.params)}
+          onSaid={actions?.onDismissNotice}
           action={
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
               {t('common.dismiss')}

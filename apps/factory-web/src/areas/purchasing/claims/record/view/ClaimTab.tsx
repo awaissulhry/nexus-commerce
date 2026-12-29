@@ -152,7 +152,7 @@ export function ClaimTab({ claim, model, actions }: { claim: Claim; model: Claim
                 <ul className="fw-by-list" aria-label={t('fact.supplierFiles')}>
                   {claim.supplierFiles.map((file) => (
                     <li key={file.id}>
-                      <Button size="sm" variant="quiet" heldReason={fileOpenHeld(model.can) ? say(t, fileOpenHeld(model.can)!) : null} onClick={() => actions?.onOpenFile?.(file.id)}>
+                      <Button size="sm" variant="quiet" wrap className="fw-pclaim-file" heldReason={fileOpenHeld(model.can) ? say(t, fileOpenHeld(model.can)!) : null} onClick={() => actions?.onOpenFile?.(file.id)}>
                         <ExternalLink size={13} aria-hidden /> {file.originalName}
                       </Button>
                     </li>

@@ -28,6 +28,7 @@ import '../../../stock/depth/depth.css'
 // ---- owr-b-6c (plan § 3 D12, pattern M): the place on the shared record frame (the design band in the shell's band row) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
+import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
 
 export interface LocationRecordModel {
   prefix: string
@@ -270,9 +271,10 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
         </Banner>
       )}
       {model.notice && (
-        <Banner
+        <NoticeLine
           tone={model.notice.tone}
           title={model.notice.key.startsWith('wd.') ? w(model.notice.key, model.notice.params) : t(model.notice.key, model.notice.params)}
+          onSaid={actions?.onDismissNotice}
           action={
             actions?.onDismissNotice ? (
               <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>

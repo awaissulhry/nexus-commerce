@@ -24,6 +24,7 @@ import '../record.css'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
+import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
 
 export type { SubcontractRecordActions, SubcontractRecordModel } from '../record-model'
 
@@ -255,9 +256,10 @@ function ReadyRecord({ order, model, actions, thread }: { order: SubcontractOrde
             </Banner>
           )}
           {model.notice && (
-            <Banner
+            <NoticeLine
               tone={model.notice.tone}
               title={sayWords(model.notice.words)}
+              onSaid={actions?.onDismissNotice}
               action={
                 <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
                   {t('common.dismiss')}

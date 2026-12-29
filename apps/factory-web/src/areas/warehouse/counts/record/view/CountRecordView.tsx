@@ -20,6 +20,7 @@ import { LinesTab } from './LinesTab'
 // B-W2b-320: the count freezes its lines' moves (SCM-226).
 import { FreezeTag } from '../../depth/view/CountDepthParts'
 import { RecordDialogs } from './RecordDialogs'
+import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
 
 export type { CountRecordActions, CountRecordModel } from '../../view-model'
 
@@ -234,9 +235,10 @@ function CountRecordBody({ model, actions, thread }: { model: CountRecordModel; 
         {/* B-TH-264: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
         <RecordNotices>
           {model.notice && (
-            <Banner
+            <NoticeLine
               tone={model.notice.tone}
               title={say(t, model.notice.words) ?? ''}
+              onSaid={model.notice.undo ? undefined : actions?.onDismissNotice}
               action={
                 model.notice.undo && actions?.onUndoWritten ? (
                   <Button size="sm" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions.onUndoWritten?.(model.notice!.undo!)}>
