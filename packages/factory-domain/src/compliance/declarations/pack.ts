@@ -149,14 +149,17 @@ export function packContents(facts: PackFacts, locale: PackLocale): ContentsEntr
   return out
 }
 
+/** Since the second one the paper names its delivery by the delivery note, so another note is another pack. One made before stays as it is. */
+export type PackLayout = 'compliance-pack.1' | 'compliance-pack.2'
+
 /** What the fingerprint covers: everything the pack says, in a fixed order (no time, no person). */
-export function packFingerprintText(facts: PackFacts, locale: PackLocale): string {
+export function packFingerprintText(facts: PackFacts, locale: PackLocale, layout: PackLayout): string {
   return JSON.stringify({
-    pack: 'compliance-pack.1',
+    pack: layout,
+    ...(layout === 'compliance-pack.1' ? {} : { note: facts.noteNumber }),
     locale,
     shipment: facts.shipment.number,
     customer: facts.customer?.name ?? null,
-    // As it always was: a pack that was made is not made again for the names on its paper alone.
     order: facts.order ? { number: facts.order.number, customerRef: facts.order.customerRef } : null,
     day: facts.day,
     sender: facts.sender,

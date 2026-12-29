@@ -3,6 +3,7 @@ import {
   packContents,
   packFileName,
   packFingerprintText,
+  type PackLayout,
   packLocaleOf,
   packPaper,
   packRefusals,
@@ -59,7 +60,7 @@ import { renderPack } from './pdf'
 
 const KIND = 'COMPLIANCE_PACK' as const
 const RECORD = 'Shipment'
-const LAYOUT = 'compliance-pack.1'
+const LAYOUT: PackLayout = 'compliance-pack.2'
 const ACTION = 'compliance.declarations.pack'
 /** The documents a pack may hold and the bytes of its ZIP (the files platform's largest file, 25 MiB). */
 const DOCUMENTS_MAX = 200
@@ -237,15 +238,17 @@ export async function makePack(caller: CommandCaller, shipmentId: string, body: 
   const locale = packLocaleOf(facts.wantedLanguage)
   const contents = packContents(facts, locale)
   if (contents.length > DOCUMENTS_MAX) throw refused('conflict', { code: 'TOO_MANY', message: `A pack holds at most ${DOCUMENTS_MAX} documents; this one has ${contents.length}.` })
-  const fingerprint = sha(`${packFingerprintText(facts, locale)}|shared:${share}`)
+  const fingerprintIn = (layout: PackLayout) => sha(`${packFingerprintText(facts, locale, layout)}|shared:${share}`)
+  const fingerprint = fingerprintIn(LAYOUT)
+  // Each version is compared as it was made.
+  const says = (row: VersionRow | undefined): row is VersionRow => row !== undefined && row.fingerprint === fingerprintIn(row.layout === 'compliance-pack.1' ? row.layout : LAYOUT)
   const before = await caller.withClient((db) => readVersions(db, shipment.id))
   const answer = async (id: string, made: boolean) => {
     const rows = await caller.withClient((db) => readVersions(db, shipment.id))
     const [view] = await caller.withClient((db) => versionViews(db, shipment.id, rows.filter((row) => row.id === id)))
     return { status: made ? (201 as const) : (200 as const), pack: { version: view!, made } }
   }
-  const same = before.find((row) => row.fingerprint === fingerprint)
-  if (same && same.id === before[0]?.id) return answer(same.id, false)
+  if (says(before[0])) return answer(before[0].id, false)
 
   // Every document readable and unchanged: a pack never lists a file it could not verify.
   let total = 0
@@ -277,7 +280,7 @@ export async function makePack(caller: CommandCaller, shipmentId: string, body: 
     const { tx, now } = tools
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.compliance-pack', ${tenantOf(context)}::uuid, ${shipment.id}::uuid), 0))`
     const versions = await readVersions(tx, shipment.id)
-    if (versions[0] && versions[0].fingerprint === fingerprint) return { id: versions[0].id, made: false }
+    if (says(versions[0])) return { id: versions[0].id, made: false }
     if ((versions[0]?.version ?? 0) + 1 !== version) throw new ConflictError(`Another compliance pack of shipment ${shipment.number} was made meanwhile: build it again.`)
     const stored = await recordGeneratedFile(tools, file, { details: { documentType: KIND, number, language: locale, layout: LAYOUT } })
     const id = newId()
