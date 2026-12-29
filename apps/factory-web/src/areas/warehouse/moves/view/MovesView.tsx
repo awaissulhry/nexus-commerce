@@ -32,7 +32,7 @@ import type { MoveRow } from '../model'
 // N33: the filter bar.
 import { MOVE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { listFilter } from '../../../../list-frame/filters/model'
-import { NoticeLine } from '../../../../lib/undo/NoticeLine'
+import { ActLine } from '../../../../lib/undo/ActLine'
 import '../../stock/depth/depth.css'
 import '../../../_shared/stock/stock.css'
 import '../../stock/stock-pages.css'
@@ -404,7 +404,7 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
         </span>
       </div>
 
-      {model.notice && <NoticeLine tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} onSaid={actions?.onNotice ? () => actions.onNotice?.() : undefined} onDismiss={() => actions?.onNotice?.()} />}
+      {model.notice && <ActLine tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} onSaid={actions?.onNotice ? () => actions.onNotice?.() : undefined} onDismiss={() => actions?.onNotice?.()} />}
       {model.waitingNotice && <WaitingBanner waiting={model.waitingNotice} prefix={model.prefix} timeZone={model.timeZone} onDismiss={() => actions?.onDismissWaitingNotice?.()} />}
 
       {explainsFigure(address) && <WhyPanel model={model} actions={actions} />}

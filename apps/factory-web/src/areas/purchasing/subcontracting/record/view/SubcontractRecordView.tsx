@@ -24,7 +24,11 @@ import '../record.css'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
-import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['notice.issued', 'notice.reopened', 'notice.cancelled', 'notice.closed', 'notice.annulled', 'send.done.', 'receive.done.']
 
 export type { SubcontractRecordActions, SubcontractRecordModel } from '../record-model'
 
@@ -256,10 +260,10 @@ function ReadyRecord({ order, model, actions, thread }: { order: SubcontractOrde
             </Banner>
           )}
           {model.notice && (
-            <NoticeLine
+            <ActLine
               tone={model.notice.tone}
               title={sayWords(model.notice.words)}
-              onSaid={actions?.onDismissNotice}
+              onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}
               action={
                 <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
                   {t('common.dismiss')}

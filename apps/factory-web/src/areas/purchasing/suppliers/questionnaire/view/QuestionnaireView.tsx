@@ -22,8 +22,12 @@ import {
   type QuestionnaireActions,
   type QuestionnaireViewModel,
 } from '../model'
-import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
 import '../questionnaire.css'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['notice.sent', 'notice.questions', 'notice.published']
 
 export type { QuestionnaireViewModel, QuestionnaireActions } from '../model'
 
@@ -67,10 +71,10 @@ function Questionnaire({ model, actions }: { model: QuestionnaireViewModel; acti
   return (
     <div className="fw-qn-stack">
       {model.notice && (
-        <NoticeLine
+        <ActLine
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
-          onSaid={actions?.onDismissNotice}
+          onSaid={staysOpen(STAYS, model.notice) ? undefined : actions?.onDismissNotice}
           action={
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
               {t('notice.close')}

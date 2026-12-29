@@ -12,7 +12,11 @@ import { cameAsks, comesToday, isLate, ORDERED_SHOWS, orderedShown, orderedTag, 
 import { useBuyingWords } from '../words'
 import { BuyingTabs } from './BuyingTabs'
 import { Reading } from './ToBuyView'
-import { NoticeLine } from '../../../../lib/undo/NoticeLine'
+import { ActLine } from '../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../lib/undo/stays'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['late.asked', 'yes.done']
 
 export interface OrderedModel {
   readonly prefix: string
@@ -56,10 +60,10 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
   return (
     <div className="fw-bn">
       {model.notice ? (
-        <NoticeLine
+        <ActLine
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
-          onSaid={() => onAction({ type: 'dismiss' })}
+          onSaid={staysOpen(STAYS, model.notice) ? undefined : () => onAction({ type: 'dismiss' })}
           action={
             <Button size="sm" variant="quiet" onClick={() => onAction({ type: 'dismiss' })}>
               {t('close')}

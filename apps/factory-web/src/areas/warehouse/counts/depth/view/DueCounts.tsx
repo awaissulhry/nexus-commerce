@@ -13,7 +13,7 @@ import type { CountsCan, Phrase } from '../../model'
 import type { Schedule } from '../api'
 import { countBlocked, DEPTH_NAMESPACE, DUE_TONE, dueWords, scopeParts, startHeld } from '../model'
 import type { CountSchedulesActions, CountSchedulesModel } from '../use-count-schedules'
-import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 
 /**
  * B-W2b-320 — Due counts (design warehouse.counts sec:cn-schedule, SCM-227; the tile "Due this week" opens it): the active
@@ -120,7 +120,7 @@ export function DueCounts({ model, can, prefix, timeZone, actions }: { model: Co
         <span className="fw-cn-hint">{t('cd.due.hint')}</span>
       </div>
       {model.notice && (
-        <NoticeLine
+        <ActLine
           tone={model.notice.tone}
           title={say(model.notice.words) ?? ''}
           onSaid={actions?.onDismissDueNotice}

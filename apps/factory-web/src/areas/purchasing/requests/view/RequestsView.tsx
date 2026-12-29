@@ -43,9 +43,13 @@ import {
 } from '../model'
 import { RequestDetailView } from './RequestDetail'
 import { DraftPosDialog, RejectDialog } from './RequestDialogs'
-import { NoticeLine } from '../../../../lib/undo/NoticeLine'
+import { ActLine } from '../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../lib/undo/stays'
 import '../../../_shared/buying/buying.css'
 import '../requests.css'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['notice.rejected']
 
 export type { RequestsActions, RequestsModel } from '../model'
 
@@ -315,10 +319,10 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
       </div>
 
       {model.notice && (
-        <NoticeLine
+        <ActLine
           tone={model.notice.tone}
           title={say(t, model.notice.words)}
-          onSaid={actions?.onDismissNotice}
+          onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}
           action={
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
               {t('common.dismiss')}
@@ -334,7 +338,7 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
               ))}
             </span>
           )}
-        </NoticeLine>
+        </ActLine>
       )}
 
       {model.counts.problem ? (

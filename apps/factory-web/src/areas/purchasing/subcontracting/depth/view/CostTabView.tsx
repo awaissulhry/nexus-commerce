@@ -11,7 +11,7 @@ import { money, quantity, unitPrice } from '../../../../_shared/buying/model'
 import { say, type Words } from '../../model'
 import { KINDS, type CostEntry, type CostKind, type OrderCost } from '../api'
 import { bookDraftOf, bookHeld, bookHeldDraft, bookPreview, costRungs, DEPTH, entryWords, ledgerWords, noCostYet, reverseHeld, type BookDraft, type CostActions, type CostModel } from '../model'
-import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 import '../depth.css'
 
 /**
@@ -90,7 +90,7 @@ function Cost({ model, actions }: { model: CostModel; actions?: CostActions }) {
         {bookButton('secondary')}
       </div>
       {model.notice && (
-        <NoticeLine
+        <ActLine
           tone={model.notice.tone}
           title={sayWords(model.notice.words)}
           onSaid={actions?.onDismissNotice}

@@ -21,7 +21,7 @@ import { PickListDialog } from './PickListDialog'
 // B-W2b-320: the tile "Substitutes waiting for approval", the substitutes list and Use a substitute.
 import { SubstituteDialog, useSubWords } from '../../substitute/view/SubstituteDialog'
 import { SubstitutesSection } from '../../substitute/view/SubstitutesSection'
-import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 
 export type { PickingListActions, PickingListModel } from '../../view-model'
 
@@ -297,7 +297,7 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
       </div>
 
       {model.notice && (
-        <NoticeLine
+        <ActLine
           tone={model.notice.tone}
           title={say(t, model.notice.words) ?? ''}
           onSaid={actions?.onDismissNotice}

@@ -20,7 +20,7 @@ import { NAMESPACE as DAILY } from '../../daily-model'
 import { EXPECTED_FILTERS, RECEIPT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { listFilter } from '../../../../../list-frame/filters/model'
 import { HideListImport, HideListTotals } from './HideList'
-import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 import '../../../../_shared/buying/buying.css'
 
 export type { ReceiptsListActions, ReceiptsListModel } from '../../model'
@@ -318,7 +318,7 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
       {model.hideList?.summary && <HideListTotals model={model.hideList} actions={actions?.hideList} prefix={model.prefix} />}
 
       {model.notice && (
-        <NoticeLine
+        <ActLine
           tone={model.notice.tone}
           title={t(model.notice.words.key, model.notice.words.params)}
           onSaid={actions?.onDismissNotice}

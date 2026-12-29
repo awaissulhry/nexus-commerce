@@ -19,7 +19,7 @@ import type { Discrepancy, StoredPhoto } from '../../daily-api'
 import { changeHeld, claimHeld, ddtPhotoHeld, DISCREPANCY_TONE, NAMESPACE, photoHeld, removeHeld, reportableWhy, reportHeld, reportIds, settleMoves, takesDiscrepancies, wantedDocuments, type Say } from '../../daily-model'
 import type { ReceiptDailyActions, ReceiptDailyModel } from '../../daily-state'
 import { blankDiscrepancy, claimDraft, ddtFixDraftOf, ddtFixOpenHeld, draftOf, reportDraft, requestDraft, requestOpenHeld } from '../../daily-model'
-import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 import '../../receipts-daily.css'
 
 /**
@@ -466,7 +466,7 @@ export function DailyNoticeBanner({ daily, actions }: { daily: ReceiptDailyModel
   const notice = daily.notice
   if (!notice) return null
   return (
-    <NoticeLine
+    <ActLine
       tone={notice.tone}
       title={words(t, notice.words)!}
       onSaid={notice.link ? undefined : actions?.onDismissNotice}

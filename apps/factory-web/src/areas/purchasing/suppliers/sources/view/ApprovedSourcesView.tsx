@@ -35,7 +35,7 @@ import {
   type Say,
   type SourceView,
 } from '../model'
-import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 import '../sources.css'
 
 export type { ApprovedSourcesActions, ApprovedSourcesModel } from '../model'
@@ -239,7 +239,7 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
       </div>
 
       {model.notice && (
-        <NoticeLine
+        <ActLine
           tone={model.notice.tone}
           title={t.say(model.notice.words)}
           onSaid={actions?.onDismissNotice}

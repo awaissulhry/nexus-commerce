@@ -60,7 +60,7 @@ import {
   type StockTile,
   type StockViewKey,
 } from '../model'
-import { NoticeLine } from '../../../../lib/undo/NoticeLine'
+import { ActLine } from '../../../../lib/undo/ActLine'
 import '../../../_shared/stock/stock.css'
 import '../stock-pages.css'
 
@@ -536,7 +536,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
         </Banner>
       )}
 
-      {model.notice && <NoticeLine tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} onSaid={actions?.onNotice ? () => actions.onNotice?.() : undefined} onDismiss={() => actions?.onNotice?.()} />}
+      {model.notice && <ActLine tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} onSaid={actions?.onNotice ? () => actions.onNotice?.() : undefined} onDismiss={() => actions?.onNotice?.()} />}
       {model.waiting && <WaitingBanner waiting={model.waiting} prefix={model.prefix} timeZone={model.timeZone} onDismiss={() => actions?.onDismissWaiting?.()} />}
 
       {firstNotice && (

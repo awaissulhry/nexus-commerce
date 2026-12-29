@@ -31,8 +31,12 @@ import {
 import { WorkshopDialogs } from './WorkshopDialogs'
 import { useScrapWords, useUnitWords, useWords } from './words'
 import { sized } from '../../../../../../lib/size'
-import { NoticeLine } from '../../../../../../lib/undo/NoticeLine'
+import { ActLine } from '../../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../../lib/undo/stays'
 import '../workshop.css'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['notice.linkSent', 'notice.linkHanded', 'notice.dateAccepted', 'notice.dateRefused', 'notice.returns']
 
 /** The panel's catalogues (its own, and the record's common words for the dialog frame). */
 export const WORKSHOP_NAMESPACES = ['subcontract-workshop', 'subcontract-order'] as const
@@ -84,7 +88,7 @@ export function WorkshopPanelView({ model, actions }: { model: WorkshopPanelMode
     <section className="fw-ws" aria-label={t('title')}>
       <h2 className="fw-by-h2">{t('title')}</h2>
       {model.notice && (
-        <NoticeLine tone={model.notice.tone} title={sayWords(model.notice.words)} onSaid={actions?.onDismissNotice ? () => actions.onDismissNotice?.() : undefined} onDismiss={() => actions?.onDismissNotice?.()} />
+        <ActLine tone={model.notice.tone} title={sayWords(model.notice.words)} onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice ? () => actions.onDismissNotice?.() : undefined} onDismiss={() => actions?.onDismissNotice?.()} />
       )}
       <div className="fw-by-cards">
         <AnswerCard answer={answer} model={model} actions={actions} />

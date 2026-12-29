@@ -10,7 +10,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { LiveState } from '../../../_shared/buying/hooks'
 import type { StepUpState } from '../../../quality/_shared/hooks'
 import type { ChangedBy } from '../model'
-import { NoticeLine } from '../../../../lib/undo/NoticeLine'
+import { ActLine } from '../../../../lib/undo/ActLine'
 
 export const NS = 'purchasing-settings'
 
@@ -102,7 +102,7 @@ export function NoAccess() {
 export function NoticeBanner({ notice, onDismiss }: { notice: { key: string; tone: 'info' | 'success' | 'warning' | 'danger'; params?: Readonly<Record<string, string | number>> }; onDismiss?: () => void }) {
   const t = useT(NS)
   return (
-    <NoticeLine
+    <ActLine
       tone={notice.tone}
       title={t(notice.key, notice.params as Record<string, string | number> | undefined)}
       onSaid={onDismiss}

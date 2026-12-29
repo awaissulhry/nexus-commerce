@@ -28,7 +28,7 @@ import { rightRef } from '../../../../../lib/i18n/rights'
 // N33: the filter bar above the orders.
 import { SUBCONTRACT_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { listFilter } from '../../../../../list-frame/filters/model'
-import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 
 export type { SubcontractingActions, SubcontractingModel } from '../list-model'
 
@@ -121,7 +121,7 @@ function Page({ model, actions }: { model: SubcontractingModel; actions?: Subcon
       </div>
 
       {model.notice && (
-        <NoticeLine
+        <ActLine
           tone={model.notice.tone}
           title={say(t, model.notice.words)}
           onSaid={actions?.onDismissNotice}

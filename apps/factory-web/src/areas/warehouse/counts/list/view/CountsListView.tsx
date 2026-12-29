@@ -22,7 +22,7 @@ import { NewCountDialog } from './NewCountDialog'
 import { CalendarClock } from 'lucide-react'
 import { DUE_SECTION_ID, DueCounts, useCountsDepthWords } from '../../depth/view/DueCounts'
 import { ScheduleDialog } from '../../depth/view/ScheduleDialog'
-import { NoticeLine } from '../../../../../lib/undo/NoticeLine'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 
 export type { CountsListActions, CountsListModel } from '../../view-model'
 
@@ -273,7 +273,7 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
       </div>
 
       {model.notice && (
-        <NoticeLine
+        <ActLine
           tone={model.notice.tone}
           title={say(t, model.notice.words) ?? ''}
           onSaid={actions?.onDismissNotice}
