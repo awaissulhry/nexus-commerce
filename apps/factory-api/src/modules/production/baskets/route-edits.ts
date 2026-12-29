@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { bringsWork, MAX_BASKETS_PER_ACT, noQualityLeft, ROUTE_EDIT_WORDS, routeEditDecision, stepOfDepartment, type RouteEditKind, type RouteReason } from '@nexus/factory-domain/production/baskets/moves'
@@ -63,12 +63,12 @@ const words = (template: string, code: string) => template.replace('{code}', cod
 
 /** The right, or a 403 in words. */
 function mayRoute(context: FloorContext | OfficeContext): void {
-  if (!holds(actorOf(context), PRODUCTION_BASKETS_ROUTE)) throw new ForbiddenError('Changing a basket’s route is the team leader’s.')
+  if (!holds(actorOf(context), PRODUCTION_BASKETS_ROUTE)) throw new ForbiddenError('Changing a basket’s route is the team leader’s.', 'Il percorso di un cesto lo cambia il capo squadra.')
 }
 
 /** The baskets the change is for: those named, or every open basket of the sales order at the caller's reach. */
 async function targetsOf(caller: CommandCaller, input: { readonly bundleIds?: readonly string[] | undefined; readonly salesOrderId?: string | undefined }) {
-  if ((input.bundleIds === undefined) === (input.salesOrderId === undefined)) throw new ValidationError('Name the baskets, or the order.', [{ path: 'body', message: 'Send bundleIds or salesOrderId, one of them.' }])
+  if ((input.bundleIds === undefined) === (input.salesOrderId === undefined)) throw new ValidationError('Name the baskets, or the order.', [{ path: 'body', ...inWords('Send bundleIds or salesOrderId, one of them.', 'Manda bundleIds o salesOrderId, uno dei due.') }], 'Indica i cesti o l’ordine.')
   let ids = input.bundleIds ? [...new Set(input.bundleIds)] : []
   if (input.salesOrderId) {
     const cells = await systemView(caller).withClient(async (db: Reader) => {
@@ -76,7 +76,7 @@ async function targetsOf(caller: CommandCaller, input: { readonly bundleIds?: re
       return lines.length === 0 ? [] : db.workOrderSize.findMany({ where: { salesOrderLineId: { in: lines.map((line) => line.id) } }, select: { id: true } })
     })
     ids = cells.length === 0 ? [] : (await caller.withClient((db: Reader) => db.bundle.findMany({ where: { workOrderSizeId: { in: cells.map((cell) => cell.id) }, status: 'ACTIVE' }, select: { id: true }, take: MAX_BASKETS_PER_ACT + 1 }))).map((row) => row.id)
-    if (ids.length > MAX_BASKETS_PER_ACT) throw new ValidationError(`An order of more than ${MAX_BASKETS_PER_ACT} baskets is changed by its work orders, a few at a time.`, [{ path: 'body/salesOrderId', message: `More than ${MAX_BASKETS_PER_ACT} baskets.` }])
+    if (ids.length > MAX_BASKETS_PER_ACT) throw new ValidationError(`An order of more than ${MAX_BASKETS_PER_ACT} baskets is changed by its work orders, a few at a time.`, [{ path: 'body/salesOrderId', ...inWords(`More than ${MAX_BASKETS_PER_ACT} baskets.`, `Più di ${MAX_BASKETS_PER_ACT} cesti.`) }], `Un ordine con più di ${MAX_BASKETS_PER_ACT} cesti si cambia dai suoi ordini di lavoro, pochi alla volta.`)
   }
   const none = 'No open basket of this site to change.'
   if (ids.length === 0) throw new NotFoundError(none)
@@ -124,7 +124,7 @@ export async function addableDepartments(db: Reader, facts: { readonly siteId: s
 /** ADD: each work order's extra step of the department (its default library operation), made when it has none yet. */
 async function extraStepsFor(caller: CommandCaller, workOrders: ReadonlyMap<string, ScanHeader>, departmentId: string, input: RouteInput): Promise<Map<string, string>> {
   const library = await caller.withClient((db: Reader) => db.operation.findFirst({ where: { departmentId, departmentDefault: true }, select: { id: true } }))
-  if (!library) throw new NotFoundError('This department has no step to add yet: ask the office to set its default operation.')
+  if (!library) throw new NotFoundError('This department has no step to add yet: ask the office to set its default operation.', 'Questo reparto non ha ancora una fase da aggiungere: chiedi all’ufficio di impostare la sua operazione.')
   const out = new Map<string, string>()
   for (const workOrder of workOrders.values()) {
     const existing = await caller.withClient((db: Reader) => db.workOrderOperation.findFirst({ where: { workOrderId: workOrder.id, operationId: library.id }, select: { id: true } }))
@@ -143,10 +143,10 @@ export async function changeRoute(caller: CommandCaller, input: RouteInput, idem
   const context = floorOrOffice(caller)
   mayRoute(context)
   const note = input.note?.trim() || null
-  if (input.reason === 'OTHER' && !note) throw new ValidationError('Say in a few words why.', [{ path: 'body/note', message: 'OTHER needs a few words.' }])
+  if (input.reason === 'OTHER' && !note) throw new ValidationError('Say in a few words why.', [{ path: 'body/note', ...inWords('OTHER needs a few words.', 'Con OTHER servono poche parole.') }])
   for (const [index, edit] of input.edits.entries()) {
     if (edit.kind === 'ADD' ? !edit.departmentId : !edit.operationId && !edit.departmentId) {
-      throw new ValidationError('Name the step: its department (and, to skip or put back, its step).', [{ path: `body/edits/${index}`, message: edit.kind === 'ADD' ? 'ADD names departmentId.' : 'SKIP and PUT_BACK name operationId or departmentId.' }])
+      throw new ValidationError('Name the step: its department (and, to skip or put back, its step).', [{ path: `body/edits/${index}`, ...inWords(edit.kind === 'ADD' ? 'ADD names departmentId.' : 'SKIP and PUT_BACK name operationId or departmentId.', edit.kind === 'ADD' ? 'Per aggiungere serve il reparto (departmentId).' : 'Per saltare o rimettere serve la fase o il reparto (operationId o departmentId).') }], 'Indica la fase: il suo reparto (e, per saltarla o rimetterla, la fase stessa).')
     }
   }
   const { rows, workOrders } = await targetsOf(caller, input)

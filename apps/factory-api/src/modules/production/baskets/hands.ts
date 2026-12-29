@@ -45,7 +45,7 @@ export async function officeHands(caller: CommandCaller, query: HandsQuery) {
   const wall: Prisma.BundleWhereInput = { workOrder: { is: workOrderWhere(actor, DISPATCH_VIEW) } }
   return systemView(caller).withClient(async (db) => {
     const about = query.teamId ? await teamAbout(db, query.teamId) : await basketAbout(db, query.bundleId!, wall)
-    if (!about || !can(actor, DISPATCH_VIEW, { companyId: about.companyId, siteId: about.siteId })) throw new NotFoundError(query.teamId ? 'Team not found.' : 'Basket not found.')
+    if (!about || !can(actor, DISPATCH_VIEW, { companyId: about.companyId, siteId: about.siteId })) throw new NotFoundError(query.teamId ? 'Team not found.' : 'Basket not found.', query.teamId ? 'Squadra non trovata.' : 'Cesto non trovato.')
     const { siteId } = about
     const timezone = (await db.site.findUnique({ where: { id: siteId }, select: { timezone: true } }))?.timezone
     const today = businessDate(now, timezone)

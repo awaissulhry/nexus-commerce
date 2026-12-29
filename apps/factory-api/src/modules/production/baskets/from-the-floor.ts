@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_MANAGE, FILES_UPLOAD, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -321,7 +321,7 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
   const context = officeOf(caller)
   const actor = actorOf(context)
   const order = await reachedOrder(caller, actor, query.salesOrderId)
-  if (!order) throw new NotFoundError('Order not found.')
+  if (!order) throw new NotFoundError('Order not found.', 'Ordine non trovato.')
   // owr-s5-32 step 4: whether THIS reader may decide on the floor photos of THIS order (Share with the customer, Keep inside) — the
   // commands' own rule (mayDecideOnFloorPhoto), so the card never guesses from the session's permissions.
   const mayDecide = mayDecideOnFloorPhoto(actor, order)
@@ -414,16 +414,16 @@ export async function answerLate(caller: CommandCaller, lateId: string, body: { 
     ? await caller.withClient((db) => db.floorLateWarning.findUnique({ where: { id: lateId }, select: { id: true, state: true, version: true, bundleId: true, workOrder: { select: { id: true, companyId: true, siteId: true, partyId: true } } } }))
     : null
   // The brand wall: a warning on a work order of a customer the reader does not reach is not found.
-  if (!known || !reachesWorkOrder(actorOf(context), ORDERS_MANAGE, known.workOrder)) throw new NotFoundError('Late warning not found.')
+  if (!known || !reachesWorkOrder(actorOf(context), ORDERS_MANAGE, known.workOrder)) throw new NotFoundError('Late warning not found.', 'Avviso di ritardo non trovato.')
   // A second answer is allowed (the date holds after all; the promise moved after all), and an answer may be taken back: only the same one again is not.
-  const answered = { code: 'ANSWERED', message: 'This warning has this answer already.', fix: 'Read the order again: it shows the answer.' }
+  const answered = { code: 'ANSWERED', ...inWords('This warning has this answer already.', 'Questo avviso ha già questa risposta.'), fix: 'Read the order again: it shows the answer.' }
   const { result, replayed } = await command(caller, { name: 'production.answerLate', idempotencyKey, input: { lateId, ...body } }, async (tools) => {
     const { tx, now } = tools
     await tx.$queryRaw`SELECT "id" FROM "FloorLateWarning" WHERE "id" = ${lateId}::uuid FOR UPDATE`
     const row = await tx.floorLateWarning.findUnique({ where: { id: lateId }, select: { state: true, version: true } })
-    if (row?.state === 'TAKEN_BACK') refuse({ code: 'TAKEN_BACK', message: 'The team leader took this back: there is nothing to answer.', fix: 'Read the order again.' })
+    if (row?.state === 'TAKEN_BACK') refuse({ code: 'TAKEN_BACK', ...inWords('The team leader took this back: there is nothing to answer.', 'Il capo squadra ha ritirato l’avviso: non c’è niente a cui rispondere.'), fix: 'Read the order again.' })
     if (!row || row.state === body.state) refuse(answered)
-    if (body.version !== undefined && body.version !== row!.version) refuse({ code: 'STALE', message: `This warning changed since you read it (version ${row!.version}).`, fix: 'Read it again.' })
+    if (body.version !== undefined && body.version !== row!.version) refuse({ code: 'STALE', ...inWords(`This warning changed since you read it (version ${row!.version}).`, `Questo avviso è cambiato da quando lo hai letto (versione ${row!.version}).`), fix: 'Read it again.' })
     await tx.floorLateWarning.update({ where: { id: lateId }, data: { state: body.state, ...(body.state === 'OPEN' ? { answeredAt: null, answeredById: null } : { answeredAt: now, answeredById: context.actorId }), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     const answeredAt = body.state === 'OPEN' ? null : toUtcIso(now)
     tools.audit({ action: 'production.answerLate', recordType: 'WorkOrder', recordId: known.workOrder.id, companyId: known.workOrder.companyId, siteId: known.workOrder.siteId, before: { lateId, state: row!.state }, after: { lateId, state: body.state, answeredAt } })
@@ -439,8 +439,8 @@ export const KEEP_WORDS = Object.freeze({
   notFound: 'Photo not found.',
   // owr-s5-32 step 1: the one right of both acts (mayDecideOnFloorPhoto).
   needsRights: DECIDE_NEEDS_RIGHTS,
-  kept: { code: 'KEPT_INSIDE', message: 'This photo is kept inside already.', fix: 'Read the order again: it shows it as kept inside.' },
-  shared: { code: 'SHARED', message: 'The customer has this photo already: it was shared with them.', fix: 'Read the order again: it shows it as shared.' },
+  kept: { code: 'KEPT_INSIDE', ...inWords('This photo is kept inside already.', 'Questa foto resta già in azienda.'), fix: 'Read the order again: it shows it as kept inside.' },
+  shared: { code: 'SHARED', ...inWords('The customer has this photo already: it was shared with them.', 'Il cliente ha già questa foto: è stata condivisa.'), fix: 'Read the order again: it shows it as shared.' },
 })
 
 /**
@@ -499,8 +499,8 @@ export async function keepPhotoInside(caller: CommandCaller, fileId: string, bod
 export const SHARE_WORDS = Object.freeze({
   notFound: 'Photo not found.',
   needsRights: DECIDE_NEEDS_RIGHTS,
-  kept: { code: 'KEPT_INSIDE', message: 'This photo is kept inside: the customer does not see it.', fix: 'Read the order again: it shows it as kept inside.' },
-  shared: { code: 'SHARED', message: 'The customer has this photo already: it was shared with them.', fix: 'Read the order again: it shows it as shared.' },
+  kept: { code: 'KEPT_INSIDE', ...inWords('This photo is kept inside: the customer does not see it.', 'Questa foto resta in azienda: il cliente non la vede.'), fix: 'Read the order again: it shows it as kept inside.' },
+  shared: { code: 'SHARED', ...inWords('The customer has this photo already: it was shared with them.', 'Il cliente ha già questa foto: è stata condivisa.'), fix: 'Read the order again: it shows it as shared.' },
 })
 
 /** The audit action of a share (the copy's row, written by the files platform's recordGeneratedFile under this command's name). */

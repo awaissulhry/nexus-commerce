@@ -44,7 +44,7 @@ import { dayColumn } from '../dispatch/store'
 
 async function knownCall(caller: CommandCaller, context: CallContext, callId: string, step?: CallMove): Promise<CallRow> {
   const call = isUuid(callId) ? await caller.withClient((db) => readCall(db, callId)) : null
-  if (!call) throw new NotFoundError('Call not found.')
+  if (!call) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
   // B-PR-04a (the brand wall): a call on another customer's work order is not found.
   // A first aider answers a call for a person hurt at their site, whatever their role (./heard.ts).
   if (step === undefined || !(await answersAsFirstAider(caller, call, step))) assertMayCall(context, PRODUCTION_CALLS_ANSWER, call)

@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output, overrideField, quantity } from '@nexus/factory-domain/core/contracts'
 import {
@@ -210,7 +211,7 @@ const sendFields = input({
   /** owr-ov-c5 (C52): the reason for a call for another station (codes ['OTHER_STATION']); a team leader needs none. */
   override: overrideField().optional(),
 })
-const sendBody = sendFields.refine((body) => (body.typeId === undefined) !== (body.code === undefined), { path: ['typeId'], message: 'Name the call by its type, or by the code SAFETY.' })
+const sendBody = sendFields.refine((body) => (body.typeId === undefined) !== (body.code === undefined), { path: ['typeId'], ...inWords('Name the call by its type, or by the code SAFETY.', 'Indica la chiamata con il suo tipo, o con il codice SAFETY.') })
 export type SendBody = z.infer<typeof sendBody>
 
 const sendAnswer = output({

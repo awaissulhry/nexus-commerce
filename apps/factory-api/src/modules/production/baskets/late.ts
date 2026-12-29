@@ -111,7 +111,7 @@ export async function sayLate(caller: CommandCaller, body: LateBody, key?: strin
 export async function takeLateBack(caller: CommandCaller, lateId: string, idempotencyKey?: string): Promise<{ readonly late: { readonly id: string; readonly state: 'TAKEN_BACK' }; readonly replayed: boolean }> {
   const context = floorOf(caller)
   const known = isUuid(lateId) ? await caller.withClient((db) => db.floorLateWarning.findUnique({ where: { id: lateId }, select: { siteId: true, bundleId: true, workerId: true, deviceId: true, workOrder: { select: { id: true, companyId: true, partyId: true } } } })) : null
-  if (!known || known.siteId !== context.siteId || !can(actorOf(context), FLOOR_LEAD, { companyId: known.workOrder.companyId, siteId: known.siteId })) throw new NotFoundError('Late warning not found.')
+  if (!known || known.siteId !== context.siteId || !can(actorOf(context), FLOOR_LEAD, { companyId: known.workOrder.companyId, siteId: known.siteId })) throw new NotFoundError('Late warning not found.', 'Avviso di ritardo non trovato.')
   if (known.workerId !== null ? known.workerId !== context.actorId : known.deviceId !== context.deviceId) refuse(SIGNAL_REFUSALS.LATE_NOT_YOURS)
   // The floor's role adds warnings and changes none: after the checks above the tenant's system writes this one act, and the history says for whom.
   const { result, replayed } = await command(systemView(caller), { name: 'production.takeLateBack', idempotencyKey: `${context.deviceId}.${idempotencyKey ?? lateId}`, input: { lateId } }, async (tools) => {

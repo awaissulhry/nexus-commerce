@@ -33,9 +33,9 @@ export interface PhotoOfBox {
 
 export async function announceBoxPhoto(request: FastifyRequest, shipmentId: string, body: PhotoOfBox, idempotencyKey?: string) {
   const { context, shipment } = await phoneShipment(request, shipmentId)
-  if (shipment.status !== 'DRAFT' && shipment.status !== 'PACKED') throw new InvalidStateError('This box left already: it takes no photo here.')
+  if (shipment.status !== 'DRAFT' && shipment.status !== 'PACKED') throw new InvalidStateError('This box left already: it takes no photo here.', 'Questo collo è già partito: qui non accetta più foto.')
   const uploader = siteUploader(request, context.tenantId, shipment)
-  if ((await uploader.withClient((db) => boxPhotos(db, shipment))) >= MOST) throw new InvalidStateError(`This shipment holds ${MOST} photos already.`)
+  if ((await uploader.withClient((db) => boxPhotos(db, shipment))) >= MOST) throw new InvalidStateError(`This shipment holds ${MOST} photos already.`, `Questa spedizione ha già ${MOST} foto.`)
   const answer = await requestUpload(processFiles(), uploader, { ...body, companyId: shipment.companyId, recordType: 'Shipment', recordId: shipment.id, kind: 'PHOTO', visibility: ['OFFICE', 'FLOOR'], floorSiteId: shipment.siteId }, idempotencyKey, { clip: false })
   return { ...answer, reminder: NO_FACES_REMINDER }
 }
@@ -45,7 +45,7 @@ export async function completeBoxPhoto(request: FastifyRequest, shipmentId: stri
   const uploader = siteUploader(request, context.tenantId, shipment)
   // Only a picture this site's floor made of this shipment: any other file is an unknown one.
   const owned = isUuid(fileId) ? await uploader.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType: 'Shipment', recordId: shipment.id, kind: 'PHOTO', ...sharedWithFloorAt(shipment.siteId) }, select: { id: true } })) : null
-  if (!owned) throw new NotFoundError('File not found.')
+  if (!owned) throw new NotFoundError('File not found.', 'File non trovato.')
   const file = asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey))
   await command(request, { name: TAKEN, idempotencyKey: idempotencyKey ? `${idempotencyKey}.who` : undefined, input: { shipmentId, fileId } }, async (tools) => {
     tools.audit({ action: TAKEN, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { fileId, deviceId: context.deviceId } })
@@ -85,7 +85,7 @@ export async function takeBackBoxPhoto(request: FastifyRequest, shipmentId: stri
   const { context, system, shipment } = await phoneShipment(request, shipmentId)
   const uploader = siteUploader(request, context.tenantId, shipment)
   const row = isUuid(fileId) ? await uploader.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType: 'Shipment', recordId: shipment.id, kind: 'PHOTO', ...sharedWithFloorAt(shipment.siteId) }, select: ROW })) : null
-  if (!row) throw new NotFoundError('Photo not found.')
+  if (!row) throw new NotFoundError('Photo not found.', 'Foto non trovata.')
   if (row.status !== 'DELETED') {
     const now = serverClock.now()
     const { maker, uses } = await system.withClient(async (db: Reader) => ({ maker: (await takenPhotos(db, [shipment.id])).get(row.id) ?? null, uses: officeUses(row, await madePapersOf(db, [row.id]), now) }))

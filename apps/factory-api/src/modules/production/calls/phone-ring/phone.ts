@@ -165,7 +165,7 @@ async function ringTest(caller: CommandCaller): Promise<PhoneTest> {
     return { alarm, wordsOf: called ? testWordsOf : callerTestWordsOf, locale: readerLocaleOf(worker?.locale === 'ur' && !site?.floorLocales.includes('ur') ? null : worker?.locale, company) }
   })
   const { alarm } = facts
-  if (!alarm || alarm.state !== 'ON' || !alarm.endpoint || !alarm.keysSecretId) throw new ConflictError('Turn the alarm on first.')
+  if (!alarm || alarm.state !== 'ON' || !alarm.endpoint || !alarm.keysSecretId) throw new ConflictError('Turn the alarm on first.', 'Prima accendi l’allarme.')
   const sentAt = serverClock.now()
   const { outcome } = await sendPush(system, runtime, { tenantId: context.tenantId, endpoint: alarm.endpoint, keysSecretId: alarm.keysSecretId }, {
     message: { v: 1, ...facts.wordsOf(facts.locale), url: '/floor', tag: 'alarm-test', notificationId: null, again: true, shown: shownWordOf(vapid, { tenantId: context.tenantId, thing: 'PHONE', id: alarm.id }) },

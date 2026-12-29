@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { PLANT_JOBS_MANAGE } from '@nexus/factory-domain/plant/permissions'
@@ -127,22 +127,22 @@ interface LockedIncident {
 async function lockIncident(tx: CommandTx, incidentId: string): Promise<LockedIncident> {
   await tx.$queryRaw`SELECT id FROM "Incident" WHERE id = ${incidentId}::uuid FOR UPDATE`
   const row = await tx.incident.findUnique({ where: { id: incidentId }, select: { id: true, number: true, companyId: true, siteId: true, status: true, machineId: true } })
-  if (!row) throw new NotFoundError('Incident not found.')
+  if (!row) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   if (row.status !== 'OPEN') refuse(refusalOf('NOT_OPEN'))
   return row
 }
 
 async function placeOf(caller: CommandCaller, incidentId: string) {
-  if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.')
+  if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   const row = await caller.withClient((db) => db.incident.findUnique({ where: { id: incidentId }, select: { companyId: true, siteId: true } }))
-  if (!row) throw new NotFoundError('Incident not found.')
+  if (!row) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   return row
 }
 
 async function checkOwner(tx: CommandTx, ownerId: string | undefined): Promise<void> {
   if (ownerId === undefined) return
   const user = isUuid(ownerId) ? await tx.user.findFirst({ where: { id: ownerId, status: 'ACTIVE' }, select: { id: true } }) : null
-  if (!user) throw new ValidationError('The owner is an active office user.', [{ path: 'body/ownerId', message: 'An active office user.' }])
+  if (!user) throw new ValidationError('The owner is an active office user.', [{ path: 'body/ownerId', ...inWords('An active office user.', 'Un utente d’ufficio attivo.') }], 'Il responsabile è un utente d’ufficio attivo.')
 }
 
 /** Makes the linked record in the caller's command; answers its kind and id. */
@@ -156,7 +156,7 @@ async function makeRecord(tools: CommandTools, incident: LockedIncident, action:
     const machine = isUuid(machineId!) ? await tx.machine.findFirst({ where: { id: machineId!, siteId: incident.siteId }, select: { id: true, assetNumber: true, companyId: true, siteId: true } }) : null
     if (!machine) refuse(refusalOf('WHERE_OTHER_SITE', 'make/machineId'))
     const named = make.assigneeId !== undefined || make.assigneeWorkerId !== undefined
-    if (named && !can(actorOf(context), PLANT_JOBS_MANAGE, machine!)) throw new ForbiddenError('A technician is named on a job by a role that keeps the maintenance jobs; make the job without one and the maintenance lead assigns it.')
+    if (named && !can(actorOf(context), PLANT_JOBS_MANAGE, machine!)) throw new ForbiddenError('A technician is named on a job by a role that keeps the maintenance jobs; make the job without one and the maintenance lead assigns it.', 'Il tecnico di un lavoro lo indica chi gestisce la manutenzione: crea il lavoro senza tecnico e lo assegna il responsabile della manutenzione.')
     const assignee = await checkAssignee(tx, context.tenantId, machine!, { assigneeId: make.assigneeId, assigneeWorkerId: make.assigneeWorkerId }, now)
     const job = await makeJobInCommand(tools, {
       machine: machine!,
@@ -281,7 +281,7 @@ export async function addAction(caller: CommandCaller, incidentId: string, body:
 
 async function actionRow(tx: CommandTx, incidentId: string, actionId: string) {
   const row = isUuid(actionId) ? await tx.incidentAction.findFirst({ where: { id: actionId, incidentId }, select: { id: true, title: true, ownerId: true, dueOn: true, status: true, madeInto: true, version: true } }) : null
-  if (!row) throw new NotFoundError('Action not found.')
+  if (!row) throw new NotFoundError('Action not found.', 'Azione non trovata.')
   return row
 }
 
@@ -291,7 +291,7 @@ async function onAction<T>(caller: CommandCaller, incidentId: string, actionId: 
   const place = await placeOf(caller, incidentId)
   assertMay(context, 'safety.incidents.view', place)
   assertMayWrite(context, SAFETY_INCIDENTS_MANAGE, place, MANAGE_WORDS)
-  if (!isUuid(actionId)) throw new NotFoundError('Action not found.')
+  if (!isUuid(actionId)) throw new NotFoundError('Action not found.', 'Azione non trovata.')
   // The incident first (its actions change only while it is OPEN), then the action at the version the caller read: the
   // refusals in words before any row is touched (the guard's check_violation would be a 500).
   const { result, replayed } = await command(caller, { name, idempotencyKey, input: { incidentId, actionId, ...input } }, async (tools) => {
