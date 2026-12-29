@@ -241,8 +241,8 @@ export const Lightbox: typeof DsLightbox = (props) => {
   const words = useDsWords()
   const { urls, waiting, failed } = useStoreAddresses(props.items.map((item) => item.url), props.open, props.index)
   const items = useMemo(
-    () => props.items.map((item, at) => ({ fallback: words.photoNotShown, ...item, ...(urls[at] === item.url && !waiting[at] ? {} : { url: urls[at]!, ...(waiting[at] ? { loading: true } : {}) }) })),
-    [props.items, urls, waiting, words.photoNotShown],
+    () => props.items.map((item, at) => ({ fallback: words.photo.notShown, ...item, ...(urls[at] === item.url && !waiting[at] ? {} : { url: urls[at]!, ...(waiting[at] ? { loading: true } : {}) }) })),
+    [props.items, urls, waiting, words.photo.notShown],
   )
   return (
     <DsLightbox
