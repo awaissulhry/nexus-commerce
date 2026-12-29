@@ -15,6 +15,8 @@
  *   when another act on the same record went through since: what it undid may be meant anew. Also after an act that has nothing to do with it (the
  *   invoice's mail between two tries of its credit note): then the second try is a second act, as it always was
  *   after five minutes, and with the page: loaded anew, it remembers nothing
+ *   not when the program heard only that the press arrived (./ask-done.ts): pressed again it is the same press. So when a colleague took it back meanwhile, the
+ *   next press tells the old answer, says that it counted as one, and one more does it. A new act that nobody wanted would cost more
  *   when somebody signs in or out, also when the same person comes back: the page does not know who it is
  */
 export const REMEMBERS_MS = 5 * 60_000

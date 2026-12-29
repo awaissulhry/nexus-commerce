@@ -13,7 +13,7 @@ import type { FactoryEnv } from '../env'
 import type { OfficeAuth } from '../platform/auth/sessions/office-auth'
 import { routesFiles } from './autoload'
 import { installClientAddress } from './client-address'
-import { idempotencyKeyFrom, wasDoneSince } from './command'
+import { idempotencyKeyFrom, senderOf, wasDoneSince } from './command'
 import { isTestAuthenticator, noSessions, withContextClient, type Authenticator } from './context'
 import { installErrorHandling } from './errors'
 import { requestIdFor } from './ids'
@@ -198,7 +198,7 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
     settleTokens(request, reply)
     await limiter.budget(request, reply)
   })
-  installOnlyTell(app, clock, (request, since) => wasDoneSince(request, idempotencyKeyFrom(request), since))
+  installOnlyTell(app, clock, senderOf, (request, of, since) => wasDoneSince(request, idempotencyKeyFrom(request), of, since))
   installGrainFilter(app)
   // Outside the office no answer carries the name a file of ours was uploaded with.
   installShownNames(app)
