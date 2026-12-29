@@ -46,6 +46,10 @@ export function pressedNow(part: HTMLElement, page: HTMLElement): Pressed {
   return { part, only: sameIn(page, part).length === 1, there: new Set(page.querySelectorAll(PARTS)), around }
 }
 
+/** The part that was pressed, drawn anew. */
+export const isAnew = ({ part, only, there }: Pressed, now: HTMLElement): boolean =>
+  !part.isConnected && only && !there.has(now) && now.tagName === part.tagName && nameOf(now) !== '' && nameOf(now) === nameOf(part)
+
 /** Where the focus goes now that it is nowhere; null: it waits, or stays nowhere. `soon`: the press was a moment ago. */
 export function focusBack({ part, only, there, around }: Pressed, page: HTMLElement, soon: boolean): HTMLElement | null {
   if (part.isConnected) return takesIt(part) ? part : null
@@ -95,7 +99,10 @@ export function usePageFocusStays(): void {
     }
     const moved = (event: FocusEvent) => {
       const part = event.target as HTMLElement
-      if (pressed && part !== pressed.part && !part.closest?.(OVER)) forget()
+      if (!pressed || part === pressed.part || part.closest?.(OVER)) return
+      // A window gave the focus back to the same button, drawn anew; the list may draw it once more a moment later.
+      if (isAnew(pressed, part)) pressed = pressedNow(part, page())
+      else forget()
     }
     const watch = new MutationObserver(lookSoon)
     watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] })

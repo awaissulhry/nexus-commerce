@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { focusBack, pressedNow } from './page-focus'
+import { focusBack, isAnew, pressedNow } from './page-focus'
 
 const FIELD = /^(INPUT|SELECT|TEXTAREA)$/
 interface Look { name?: string; tag?: string; there?: boolean; off?: boolean }
@@ -43,6 +43,22 @@ describe('the focus stays on the page', () => {
     expect(focusBack(pressed, page, false)).toBe(anew)
     draw([other])
     expect(focusBack(pressed, page, false)).toBeNull()
+  })
+  it('a window gave the focus back to the line drawn anew, and the list draws it once more', () => {
+    const old = part({ name: 'Change limit · One' })
+    const { page, draw } = pageOf([old])
+    const pressed = pressedNow(old, page)
+    const second = part({ name: 'Change limit · One' })
+    expect(isAnew(pressed, second)).toBe(false) // the old one stands there still: the person went to another
+    Object.assign(old, { isConnected: false })
+    expect(isAnew(pressed, part({ name: 'Change limit · Two' }))).toBe(false)
+    expect(isAnew(pressed, second)).toBe(true)
+    draw([second])
+    const again = pressedNow(second, page)
+    Object.assign(second, { isConnected: false })
+    const third = part({ name: 'Change limit · One' })
+    draw([third])
+    expect(focusBack(again, page, false)).toBe(third)
   })
   it('forty lines say "Remove" and one goes: the focus is on none of the others', () => {
     const lines = [part({ name: 'Remove' }), part({ name: 'Remove' })]
