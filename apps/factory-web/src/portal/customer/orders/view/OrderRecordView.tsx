@@ -25,7 +25,7 @@ import { orderNameOf, orderTitleOf } from '../model'
 // ---- end B-TH-275
 // ---- pp-w1 (w1.3, D6 a): the order's tabs in the body under the band, as the office's (the factory's TabLink: no prefetch)
 import { TabLink } from '../../../../lib/tab-link/TabLink'
-import { bandHealthOf, orderTabsOf } from '../band'
+import { orderLate, orderTabsOf } from '../band'
 import { RecordNotices } from '../../../../lib/record-frame/RecordNotices' // w1.4: the office's notice slot, shared
 // ---- end pp-w1
 import { DesignWindow, type DesignWindowActions, type DesignWindowModel } from './DesignWindow' // owr-s1-p1
@@ -91,6 +91,8 @@ export interface OrderRecordViewModel {
   /** "Send a package" with this order's ready pieces ticked; null or absent: packages are not open here, or not this person's. */
   packagesHref?: string | null
   offlineSince: string | null
+  /** Today for the reader (YYYY-MM-DD): the promise is held against it (band.ts orderLate). */
+  today?: string
   /** A sent request, a signed re-confirmation, a payment: one line at the top (a message key + its words). */
   notice: { tone: 'success' | 'info' | 'warning' | 'danger'; key: string; params?: Readonly<Record<string, string | number>> } | null
   /** The revised order that waits (B-W2b-184's REVISED_ORDER request); `noAccess`: the person cannot read approvals. */
@@ -350,7 +352,7 @@ export function OrderRecordView({ model, actions, children }: { model: OrderReco
     >
       <div className="fw-pord">
         {/* pp-w1 (w1.3; D2 a, D6 a): Overview · Lines · Shipments · Files in the body, `sm`, scrolling with its › arrow on a phone. */}
-        <OrderTabs label={t('tabs.label')} tabs={orderTabsOf({ words, record, prefix: model.prefix, toConfirm: record.order.reconfirmNeeded && model.revision.state === 'ready' && !!model.revision.page?.content.revisedOrder, files: model.files?.read?.total ?? null, money: record.seesPrices, late: bandHealthOf(model.production?.state === 'ready' ? (model.production.read?.health ?? null) : null)?.computed === 'LATE' && record.order.status !== 'DELIVERED' && record.order.status !== 'CANCELLED' })} active={model.tab} />
+        <OrderTabs label={t('tabs.label')} tabs={orderTabsOf({ words, record, prefix: model.prefix, toConfirm: record.order.reconfirmNeeded && model.revision.state === 'ready' && !!model.revision.page?.content.revisedOrder, files: model.files?.read?.total ?? null, money: record.seesPrices, late: orderLate(record.order, model.production?.state === 'ready' ? (model.production.read?.health ?? null) : null, model.today) })} active={model.tab} />
         {/* pp-w1 (w1.4): the order's notices in the office's ONE notice slot (lib/record-frame RecordNotices): the most serious shows,
             the rest wait behind "N more notices" — a failure first, then the lost connection, then what was just sent. */}
         <RecordNotices>
