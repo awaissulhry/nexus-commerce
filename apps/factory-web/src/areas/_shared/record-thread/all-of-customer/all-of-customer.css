@@ -150,7 +150,7 @@
     box-shadow: var(--nds-shadow-card);
   }
 }
-.fw-cp .fw-aoc > .fw-rt-older-failed {
+.fw-cp .fw-aoc .fw-rt-older-failed {
   margin-block-start: 40px;
 }
 

@@ -234,7 +234,7 @@ export function AllOfCustomerFeed({ model, actions }: { model: AllOfCustomerMode
           )}
           {model.more && model.older === 'failed' && (
             <p className="fw-rt-older-failed" role="alert">
-              <Button size="sm" onClick={() => actions?.onOlder?.()}>
+              <Button size="sm" wrap onClick={() => actions?.onOlder?.()}>
                 {t('allOfCustomer.olderFailed')}
               </Button>
             </p>
