@@ -468,3 +468,11 @@ ul.fw-q-chips {
     white-space: normal;
   }
 }
+
+/* A title that is as high as its words (GrowingTitle): it looks like the one-line fields beside it. */
+.nds-textarea.fw-q-title {
+  padding: 6px 11px;
+  line-height: 1.35;
+  resize: none;
+  overflow: hidden;
+}
