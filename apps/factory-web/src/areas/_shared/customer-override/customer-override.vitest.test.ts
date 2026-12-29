@@ -422,6 +422,8 @@ describe("the customer's yes to the design of an order: taken back beside it, an
     const before = made('2026-11-17T14:05:00Z', ['WO-2026-0101'], 10)
     expect(madeSince(before, before)).toEqual({ papers: [], cut: [] })
     expect(madeSince(before, made('2026-11-18T09:03:00Z', ['WO-2026-0102'], 10, 20))).toEqual({ papers: ['WO-2026-0102'], cut: ['Product 20'] })
+    // A print that a colleague took back meanwhile leaves an older one as the last: that is no news.
+    expect(madeSince(made('2026-11-18T09:03:00Z', ['WO-2026-0102'], 10), before)).toEqual({ papers: [], cut: [] })
     // The window could not read it: all of it is news. An older answer of the API says nothing.
     expect([madeSince(null, before), madeSince(before, null)]).toEqual([{ papers: ['WO-2026-0101'], cut: ['Product 10'] }, { papers: [], cut: [] }])
   })

@@ -61,7 +61,7 @@ export const isDesignYes = (request: Pick<OverrideRequest, 'kind' | 'record' | '
 /** What was made with the design since the window looked: a colleague printed or cut meanwhile. `before` null: the window could not read it, so all of it is news. */
 export function madeSince(before: DesignMade | null, now: DesignMade | null): { readonly papers: readonly string[]; readonly cut: readonly string[] } {
   if (!now) return { papers: [], cut: [] }
-  return { papers: now.printedAt !== null && now.printedAt !== before?.printedAt ? now.papers : [], cut: now.cut.filter((line) => !before?.cut.some((known) => known.line === line.line)).map((line) => line.name) }
+  return { papers: now.printedAt !== null && (!before?.printedAt || Date.parse(now.printedAt) > Date.parse(before.printedAt)) ? now.papers : [], cut: now.cut.filter((line) => !before?.cut.some((known) => known.line === line.line)).map((line) => line.name) }
 }
 /** Why a yes is taken back, ready to press (`takeBack.reasons.*`): the customer reads the words. */
 export const TAKE_BACK_REASONS = ['wrong', 'change', 'phone'] as const

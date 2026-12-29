@@ -120,7 +120,7 @@ export const ownDesignOf = (line: PrintingLine): PrintingLine['designs'][number]
 const designWith = ({ designs }: PrintingLine, content: Keys): PrintingLine['designs'][number] | null => designs.filter((design) => isSame(design.keys, content)).sort((a, b) => b.since - a.since)[0] ?? null
 const isPageOfOwn = (line: PrintingLine): boolean => ownDesignOf(line) !== null
 /** Whether the question says anything about this line. One that showed only the designs of other lines does not; one that showed nothing neither. */
-const speaksOf = (facts: DesignFacts, question: Question, line: PrintingLine): boolean =>
+export const speaksOf = (facts: DesignFacts, question: Question, line: PrintingLine): boolean =>
   question.files.length > 0 && (question.line !== null ? question.line === line.id : question.files.some((file) => canBeFor(facts, line, file.from) || file.picture || !isOfALine(facts, file)))
 
 /** The order's picture, where it is news after this question: not what was asked, and not the design of another line. `own`: for a line that has a design of its own. */

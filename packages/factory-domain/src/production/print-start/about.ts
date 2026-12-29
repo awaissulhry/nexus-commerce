@@ -1,4 +1,4 @@
-import { isAboutIt, isSame, type DesignFacts, type Keys, type PrintingLine, type Question } from './fresh'
+import { isAboutIt, isSame, speaksOf, type DesignFacts, type Keys, type PrintingLine, type Question } from './fresh'
 
 /**
  * What one question to the customer about a design is about, for whoever takes its answer back: which products of the order it speaks of, for which of them it is
@@ -27,8 +27,13 @@ export function isAboutTheSame(facts: DesignFacts, id: string, others: readonly 
 const drawingOf = ({ page, keys }: NonNullable<PrintingLine['shows']>): Keys => page?.of ?? keys
 /** Whether what the line prints is this drawing, or a page of it. */
 const showsIt = ({ shows }: PrintingLine, question: Question): boolean => shows !== null && question.files.some((file) => isSame(drawingOf(shows), file.keys) || isSame(drawingOf(shows), file.from))
+/** Since when the line prints what it prints. */
+const putAt = ({ shows, addedAt }: PrintingLine): number => shows?.at ?? addedAt
 /** It prints another one, and did so before that moment already. What was put on it later says nothing about what was made before. */
-const hadAnother = (line: PrintingLine, question: Question, at: number): boolean => line.shows !== null && (line.shows.at ?? line.addedAt) <= at && !showsIt(line, question)
+const hadAnother = (line: PrintingLine, question: Question, at: number): boolean => line.shows !== null && putAt(line) <= at && !showsIt(line, question)
+/** When the customer was asked about the same drawing the first time: it is asked again after a change of mind, and what was made in between was made with it. */
+const firstAsked = (facts: DesignFacts, question: Question): number =>
+  Math.min(question.askedAt, ...facts.questions.filter((other) => other.files.some((file) => question.files.some((own) => isSame(file.keys, own.keys)))).map((other) => other.askedAt))
 
 export interface DoneWith {
   /** The prints of pages that stand: when, and of which lines. */
@@ -44,18 +49,22 @@ export interface MadeWith {
 }
 
 /**
- * What was printed and cut with the drawing of this question: only after it was asked, and only products that had no other drawing then. What was made before, or
- * with the drawing of another product, was not made with this one.
+ * What was printed and cut with the drawing of this question, whichever question it was asked with first: of a product that shows it, since it was put there; of
+ * every other product it may have been for, since the customer was first asked about it, unless that product had another drawing by then; the whole drawing, by
+ * what is in it. What was made before, or with the drawing of another product, was not made with this one. Where nobody can know, it is said.
  */
 export function madeWith(facts: DesignFacts, id: string, done: DoneWith): MadeWith {
   const question = questionOf(facts, id)
   if (!question) return { print: null, cut: [] }
+  const asked = firstAsked(facts, question)
   const isIt = (lineId: string, at: number): boolean => {
     const line = facts.lines.find((one) => one.id === lineId)
-    return line !== undefined && at >= question.askedAt && (showsIt(line, question) || (reaches(facts, question, line) && !hadAnother(line, question, at)))
+    if (!line) return false
+    if (showsIt(line, question) && at >= putAt(line)) return true
+    return at >= asked && (reaches(facts, question, line) || speaksOf(facts, question, line)) && !hadAnother(line, question, at)
   }
   const pages = done.prints.map(({ at, lines }) => ({ at, lines: lines.filter((line) => isIt(line, at)) })).filter(({ lines }) => lines.length > 0)
-  const whole = facts.printed.filter(({ at, files }) => at >= question.askedAt && files.some((keys) => question.files.some((file) => isSame(keys, file.keys)))).map(({ at }) => ({ at, lines: [] as string[] }))
+  const whole = facts.printed.filter(({ files }) => files.some((keys) => question.files.some((file) => isSame(keys, file.keys)))).map(({ at }) => ({ at, lines: [] as string[] }))
   const since = new Map<string, number>()
   for (const { line, at } of done.cuts) if (isIt(line, at)) since.set(line, Math.min(at, since.get(line) ?? at))
   return {
