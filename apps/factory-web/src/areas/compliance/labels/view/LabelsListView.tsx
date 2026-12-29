@@ -103,7 +103,7 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
     // B-W2b-270: what the label is (PRD-336) and whether it carries the GPSR contact (PRD-346).
     const KindCell = ({ data }: ICellRendererParams<LabelTemplate>) =>
       data ? (
-        <span className="fw-q-cell-row">
+        <span className="fw-q-cell-row fw-lb-marks">
           <Tag tone={KIND_TONE[kindOf(data)]}>{d(`kind.${kindOf(data)}`)}</Tag>
           {carriesGpsr(data) && <Tag tone="neutral">{d('kind.gpsr')}</Tag>}
         </span>
@@ -113,7 +113,7 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
       if (!data) return null
       const gaps = depth.gaps?.get(data.id) ?? []
       return (
-        <span className="fw-q-cell">
+        <span className="fw-q-cell fw-lb-speaks">
           <span className="fw-q-code">{data.languages.join(' · ') || '—'}</span>
           {gaps.length > 0 && <span className="fw-q-hint">{d('list.blocks', { markets: gaps.map((gap) => gap.market).join(', ') })}</span>}
         </span>
@@ -133,13 +133,13 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
       const waiting = depth.waiting?.has(data.id) ? <Tag tone="info">{d('list.proofWaiting')}</Tag> : null
       if (data.status !== 'DRAFT')
         return (
-          <span className="fw-q-cell-row">
+          <span className="fw-q-cell-row fw-lb-marks">
             <span className="fw-q-hint">{t(data.status === 'ACTIVE' ? 'list.frozen' : 'list.retiredHint')}</span>
             {waiting}
           </span>
         )
       return (
-        <span className="fw-q-cell-row">
+        <span className="fw-q-cell-row fw-lb-marks">
           {data.problems.length === 0 ? <Tag tone="success">{t('list.ready')}</Tag> : <Tag tone="warning">{t('list.problems', { count: data.problems.length })}</Tag>}
           {waiting}
         </span>
@@ -156,20 +156,20 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
       items.push({ id: 'copy', label: t('row.copy'), onSelect: () => live.current.actions?.onCopy?.(row.code) })
       return items
     }
-    const column = (colId: string, header: string, cellRenderer: ColDef<LabelTemplate>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<LabelTemplate> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<LabelTemplate>['cellRenderer'], size: { flex?: number; minWidth?: number; autoHeight?: boolean }): ColDef<LabelTemplate> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('label', t('list.col.label'), LabelCell, { flex: 1.6, minWidth: 190 }),
-      column('kind', d('list.col.kind'), KindCell, { flex: 1, minWidth: 150 }),
-      column('style', t('list.col.style'), StyleCell, { flex: 1.4, minWidth: 170 }),
+      column('kind', d('list.col.kind'), KindCell, { flex: 1, minWidth: 150, autoHeight: true }),
+      column('style', t('list.col.style'), StyleCell, { flex: 1.4, minWidth: 160 }),
       // owr-gh-s2-nl-compliance (V04-P09): "Cannot print for <markets>" was cut to "Cannot print fo" — the markets, the point of the
       // line, were hidden: the words wrap and the row grows (AG autoHeight; the row height stays the floor); 140 holds the header
       // "Languages" whole beside its menu. With Checks 165 the columns stay within the 1,267 px of a 1440 card.
       { ...column('languages', t('list.col.languages'), LanguagesCell, { flex: 0.8, minWidth: 140 }), wrapText: true, autoHeight: true },
       column('maker', t('list.col.maker'), MakerCell, { flex: 1.4, minWidth: 170 }),
       column('status', t('list.col.status'), StatusCell, { flex: 0.8, minWidth: 110 }),
-      { colId: 'size', headerName: t('list.col.size'), sortable: false, flex: 0.7, minWidth: 100, valueGetter: (params) => (params.data ? t('list.size', { width: mmWords(params.data.widthMm), height: mmWords(params.data.heightMm) }) : '') },
+      { colId: 'size', headerName: t('list.col.size'), sortable: false, flex: 0.7, minWidth: 120, valueGetter: (params) => (params.data ? t('list.size', { width: mmWords(params.data.widthMm), height: mmWords(params.data.heightMm) }) : '') },
       // owr-gh-s2-nl-compliance (V04-P09): 165 holds the "Proof waiting approval" chip whole (≈137 px + 2 × 14 px padding).
-      column('checks', t('list.col.checks'), ChecksCell, { flex: 1, minWidth: 165 }),
+      column('checks', t('list.col.checks'), ChecksCell, { flex: 1, minWidth: 165, autoHeight: true }),
       actionsColumn<LabelTemplate>({ items: rowItems, menuLabel: (data) => t('row.menu', { code: data.code, revision: data.revision }) }),
     ]
     // The W2b reads land after the list: new columns redraw the cells that show them.

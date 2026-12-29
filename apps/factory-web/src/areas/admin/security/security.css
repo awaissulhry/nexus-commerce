@@ -78,8 +78,10 @@
   overflow-wrap: anywhere;
 }
 
+/* A column of a small table is never thinner than its longest word. */
 .fw-sec-fact {
   display: inline-flex;
+  overflow-wrap: break-word;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-6);

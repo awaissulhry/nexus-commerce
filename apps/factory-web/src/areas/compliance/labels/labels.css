@@ -354,6 +354,17 @@
   margin: 0;
 }
 
+/* Where a cell makes its row grow, its words keep a little air above and below. */
+.ag-cell :is(.fw-lb-marks, .fw-lb-speaks) {
+  padding-block: var(--nds-space-6);
+}
+
+/* What a label is and what it waits for: whole words, on the next line when they must; the row grows. */
+.ag-cell .fw-q-cell-row.fw-lb-marks > .nds-tag:not(.is-truncated) {
+  border-radius: var(--nds-radius-lg);
+  white-space: normal;
+}
+
 /* The two lines of a label and of its style end in "…" at the cell's edge, never over the next cell; whole on hover. */
 .fw-lb-cell > * {
   max-width: 100%;
