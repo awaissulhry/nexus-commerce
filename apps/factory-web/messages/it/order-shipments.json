@@ -1,7 +1,8 @@
 {
   "head": {
     "none": "Non ancora spedito",
-    "partly": "Spedito in parte · {shipped} capi su {ordered} sono partiti",
+    "partly_one": "Spedito in parte · {count} capo su {ordered} è partito",
+    "partly_other": "Spedito in parte · {count} capi su {ordered} sono partiti",
     "inFull": "Ogni capo ha lasciato la fabbrica",
     "delivered": "Consegnato il {day}: ogni capo è partito e ogni spedizione è arrivata",
     "ready_one": "{count} capo è pronto ora",
@@ -30,7 +31,8 @@
       "ready_one": "{count} può partire oggi",
       "ready_other": "{count} possono partire oggi",
       "nothingReady": "oggi non può partire nulla",
-      "back": "{count} rientrati, in attesa di essere ricevuti",
+      "back_one": "{count} rientrato, in attesa di essere ricevuto",
+      "back_other": "{count} rientrati, in attesa di essere ricevuti",
       "onShip": "{count} su spedizioni non partite"
     },
     "allOut": "Tutto spedito: {garments} su {shipments}",
@@ -40,7 +42,8 @@
     "shipments_other": "{count} spedizioni",
     "units_one": "{count} unità",
     "units_other": "{count} unità",
-    "closedPart": "{count} chiusi in difetto",
+    "closedPart_one": "{count} chiuso in difetto",
+    "closedPart_other": "{count} chiusi in difetto",
     "showBySize": "Mostra per taglia",
     "fold": "Richiudi",
     "eq": "{sum} = {ordered} ordinati",

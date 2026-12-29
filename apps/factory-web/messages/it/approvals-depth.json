@@ -161,7 +161,8 @@
     "ownPage": "Si decide sulla sua pagina",
     "request": "{kind}: {order} · {customer}",
     "batch": "{kind} · {count} ordini · {customer}",
-    "orders": "{count} ordini",
+    "orders_one": "{count} ordine",
+    "orders_other": "{count} ordini",
     "requestAsker": "{who} · {customer}",
     "chip": {
       "frozen": "Già fissati: {count}",

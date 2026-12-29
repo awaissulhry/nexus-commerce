@@ -9,6 +9,7 @@ import { issuedInvoiceOf } from '../invoice-files'
 import { draftChecks } from '../issue'
 import { lookAtIssue } from '../paper-facts'
 import { officeContextOf, readLines } from '../store'
+import { saysNoAccount } from '../facts'
 import { depositsUnsentOf, goesThere, taxOfficeOf } from '../tax-office'
 import { draftOfGoods, goodsPlan, type GoodsInput } from './ask'
 import { invoiceContacts, mailHindrance, depositMoneyOf } from './mail'
@@ -65,6 +66,7 @@ export async function checkInvoice(caller: CommandCaller, goods: GoodsInput) {
       ready: issueStops(checks.problems).stops.length === 0,
       mail: { contacts, problem: await mailHindrance(tx, context, invoice, contacts) },
       taxOffice,
+      noAccount: await saysNoAccount(tx, invoice),
       depositsUnsent: deposits.flatMap((deposit) => (deposit.refused ? [] : [deposit.number])),
       depositsRefused: deposits.flatMap((deposit) => (deposit.refused ? [deposit.number] : [])),
       importVatIn: await importVatOf(tx, lines, (invoice.billTo as { address?: { country?: string } } | null)?.address?.country ?? null),

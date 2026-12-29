@@ -33,7 +33,7 @@
     "title": "Conto bancario",
     "updated": "Aggiornato",
     "number": "Numero di conto",
-    "numberHint": "Solo se la vostra banca non ha un IBAN.",
+    "numberHint": "Solo se la tua banca non ha un IBAN.",
     "swift": "SWIFT / BIC"
   },
   "basis": {
@@ -1305,7 +1305,7 @@
     "whyTitle": "Perché senza IVA?"
   },
   "homeTax": {
-    "title": "L’imposta sulle vostre fatture",
+    "title": "L’imposta sulle tue fatture",
     "type": "Scrivi l’aliquota",
     "change": "Cambia l’aliquota",
     "leaves": "La merce lascia il paese ({country})",

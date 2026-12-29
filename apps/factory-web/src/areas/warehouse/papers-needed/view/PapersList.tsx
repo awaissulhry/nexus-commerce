@@ -25,7 +25,7 @@ export function PapersList({ papers, rows, prefix, shipmentId, busy, onAsk }: { 
           <MapPin size={16} aria-hidden />
           <span className="fw-pnd-main">
             <strong>{t('site.unsaid', { site: customs.site ?? '' })}</strong>
-            <small>{t('site.taken', { country: countryName(customs.from, locale) })}</small>
+            <small>{t(customs.destination === 'EXPORT' ? 'site.taken' : 'site.takenHome', { country: countryName(customs.from, locale) })}</small>
           </span>
           <Button size="sm" asChild>
             <Link href={`${prefix}/warehouse/shipping`}>{t('site.say')}</Link>

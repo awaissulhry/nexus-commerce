@@ -238,11 +238,11 @@ describe('step 4.3 — the Overview in the section kit, per person', () => {
     expect(overviewSectionsFor(abilitiesOf(OWNER), { orders: true }).at(-1)).toBe('variants')
   })
   it('How it is made has no minutes: department chips in the route\'s order, from the summary only', () => {
-    const route = howItIsMadeOf(DEMO_ROUTE)
+    const route = howItIsMadeOf(DEMO_ROUTE, 'en')
     expect(route.map((dept) => dept.no)).toEqual([1, 2, 4, 5, 6])
     expect(route.map((dept) => dept.shortName)).toEqual(['Pattern', 'Cutting', 'Stitching', 'Quality', 'Packing'])
     expect(JSON.stringify(route)).not.toMatch(/minute/i)
-    expect(howItIsMadeOf(null)).toEqual([])
+    expect(howItIsMadeOf(null, 'en')).toEqual([])
     expect(routeSummaryOf({ routeSummary: [] })).toBeNull()
     // An answer without a summary (an older API): the field left out.
     expect(routeSummaryOf({} as NonNullable<Parameters<typeof routeSummaryOf>[0]>)).toBeNull()

@@ -329,7 +329,8 @@
   },
   "waiting": {
     "request": "Richiesta da rispondere",
-    "requests": "{count} richieste da rispondere",
+    "requests_one": "{count} richiesta da rispondere",
+    "requests_other": "{count} richieste da rispondere",
     "answerTip": "Rispondi alla richiesta su {number}",
     "reply": "Risposta in attesa · {time}",
     "keeper": "{who} · {time}",

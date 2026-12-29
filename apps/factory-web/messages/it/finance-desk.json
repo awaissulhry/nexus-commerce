@@ -69,7 +69,7 @@
     "partyTax": "Scrivi i suoi dati fiscali…",
     "bank": "Scrivi il conto bancario",
     "companyPage": "Apri la nostra azienda",
-    "look": "Date il vostro aspetto"
+    "look": "Dai il tuo aspetto"
   },
   "front": {
     "again": "Inviala di nuovo…",
@@ -320,7 +320,8 @@
     "yes": "È arrivato e registrato"
   },
   "side": {
-    "plain": "I vostri documenti non hanno ancora un aspetto: questo è il foglio semplice che riceve il cliente.",
+    "plain": "I tuoi documenti non hanno ancora un aspetto: questo è il foglio semplice che riceve il cliente.",
+    "noAccount": "La fattura non dice dove pagare: la società non ha ancora un conto bancario.",
     "noTerms": "La fattura non dice entro quando pagare: “Quando devono pagare?” non è impostato.",
     "back": "Torna alla lista",
     "credit": "Nota di credito per {customer}",

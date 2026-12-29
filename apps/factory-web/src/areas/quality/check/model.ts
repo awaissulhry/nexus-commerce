@@ -140,11 +140,13 @@ const FINAL_POINTS: readonly Point[] = CHECK_ITEMS.map((item) => ({ key: item.co
 /** The step's own list without its photos and without the tiles that only ask the points. */
 const ownSteps = (basket: CheckBasket) => (basket.quality?.steps ?? []).filter((step) => !step.photo && (step.points ?? []).length === 0)
 
-/** The points that stand on the screen for these baskets: the step's own list (each word once), then the nine. */
+/** The points that stand on the screen for these baskets: the step's own list (each word once), then those of the nine that they have. */
 export function pointsOf(baskets: readonly CheckBasket[]): readonly Point[] {
   const own = new Map<string, Point>()
   for (const step of baskets.flatMap(ownSteps)) if (!own.has(step.code)) own.set(step.code, { key: `${STEP}${step.code}`, group: 'GARMENT', words: step.words, soft: false, required: step.required })
-  return [...own.values(), ...FINAL_POINTS]
+  // Only what these garments have: the server says what is not on them (a T-shirt has no protectors to look at).
+  const none = (code: string): boolean => baskets.length > 0 && baskets.every((basket) => basket.quality?.notOnIt?.includes(code) === true)
+  return [...own.values(), ...FINAL_POINTS.filter((point) => !none(point.key))]
 }
 
 export const allGood = (points: readonly Point[], draft: Draft): Draft => ({ ...draft, marks: Object.fromEntries(points.map((point) => [point.key, draft.marks[point.key] ?? 'GOOD'])) })

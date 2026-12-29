@@ -286,7 +286,8 @@
     "pickOne": "کم از کم ایک گارمنٹ چنیں۔",
     "pickFewer": "ابھی {count} منظور ہو سکتے ہیں: باقی یہاں چھوڑ دیں۔",
     "quantity": "منظور کرنے والے گارمنٹ",
-    "expected": "{count} منظور ہو سکتے ہیں",
+    "expected_one": "{count} منظور ہو سکتے ہیں",
+    "expected_other": "{count} منظور ہو سکتے ہیں",
     "confirm_one": "{count} گارمنٹ منظور کریں",
     "confirm_other": "{count} گارمنٹ منظور کریں"
   },
