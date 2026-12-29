@@ -131,7 +131,7 @@ export function couponScan(facts: {
   }
   if (facts.named && facts.named.id !== coupon.workOrderOperationId) {
     const own = facts.operation ? operationWords(facts.operation) : 'another operation'
-    return { ok: false, code: 'NOT_AN_OPERATION', ...inWords(`Coupon ${coupon.code} is for operation ${own}, not ${operationWords(facts.named)}.`, `Il coupon ${coupon.code} è di un’altra fase: scansiona il coupon di questa.`), fix: `Scan the coupon of operation ${operationWords(facts.named)}, or report ${own} with this one.` }
+    return { ok: false, code: 'NOT_AN_OPERATION', ...inWords(`Coupon ${coupon.code} is for operation ${own}, not ${operationWords(facts.named)}.`, `Il coupon ${coupon.code} è ${facts.operation ? `della fase ${operationWords(facts.operation)}` : 'di un’altra fase'}, non di ${operationWords(facts.named)}.`), fix: `Scan the coupon of operation ${operationWords(facts.named)}, or report ${own} with this one.` }
   }
   return { ok: true, operationId: coupon.workOrderOperationId }
 }

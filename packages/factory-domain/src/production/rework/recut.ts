@@ -157,7 +157,7 @@ export function recutMakeRefusal(facts: RecutMakeFacts): RecutRefusal | null {
   if (stop) return stop
   const replacement = facts.replacement
   if (replacement) {
-    if (replacement.kind !== 'RECUT') return { code: 'REPLACEMENT_NOT_RECUT', ...inWords('That replacement lowers the order: it is not recut.', 'Questa sostituzione abbassa l’ordine: non si ritaglia.') }
+    if (replacement.kind !== 'RECUT') return { code: 'REPLACEMENT_NOT_RECUT', ...inWords('That replacement lowers the order: it is not recut.', 'Questa sostituzione riduce la quantità dell’ordine: non si ritaglia.') }
     if (replacement.status !== 'OPEN') return { code: 'REPLACEMENT_NOT_OPEN', ...inWords(`That replacement is ${replacement.status.toLowerCase()}: it takes no recut ticket.`, 'Questa sostituzione non è aperta adesso: non prende un buono di ritaglio.') }
     if (replacement.recutTicketId !== null) return { code: 'REPLACEMENT_HAS_TICKET', ...inWords('That replacement has its recut ticket already.', 'Questa sostituzione ha già il suo buono di ritaglio.') }
     if (replacement.workOrderSizeId !== facts.cell.id) return { code: 'REPLACEMENT_OTHER_CELL', ...inWords(`That replacement is of another cell than ${facts.cell.label}.`, `Questa sostituzione è di un’altra taglia, non di ${facts.cell.label}.`) }

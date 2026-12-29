@@ -205,7 +205,7 @@ export function wrongHideWarning(workOrderNumber: string, reserved: readonly Res
     return {
       kind: 'WRONG_HIDE',
       code: 'RESERVED_LOT',
-      ...inWords(`Work order ${workOrderNumber} has its leather reserved from ${plural(lots.length, 'lot', 'lots')} ${list(lots)}${differs.includes('COLOUR') ? ' in another colour' : ''}; hide ${hide.code} is of lot ${hide.lotCode}. Take a hide of the reserved lot, ${LEAD}.`, `La pelle ${hide.code} è del lotto ${hide.lotCode}, ma per l’ordine di lavoro ${workOrderNumber} è riservato ${lots.join(', ')}. Prendi una pelle del lotto riservato, o un capo la fa tagliare comunque con il suo PIN e un motivo.`),
+      ...inWords(`Work order ${workOrderNumber} has its leather reserved from ${plural(lots.length, 'lot', 'lots')} ${list(lots)}${differs.includes('COLOUR') ? ' in another colour' : ''}; hide ${hide.code} is of lot ${hide.lotCode}. Take a hide of the reserved lot, ${LEAD}.`, `La pelle ${hide.code} è del lotto ${hide.lotCode}, ma per l’ordine di lavoro ${workOrderNumber} è riservato ${lots.length === 1 ? 'il lotto' : 'i lotti'} ${lots.join(', ')}${differs.includes('COLOUR') ? ' in un altro colore' : ''}. Prendi una pelle del lotto riservato, o un capo la fa tagliare comunque con il suo PIN e un motivo.`),
       wrongHide: { reservedHides: [], reservedLots: lots, differs, hide: { lotCode: hide.lotCode, grade: hide.grade?.trim() || null } },
     }
   }
@@ -246,13 +246,18 @@ export function rangeWords(check: Pick<ThicknessCheck, 'minMm' | 'maxMm'>): stri
   return check.minMm !== null ? `at least ${check.minMm} mm` : `at most ${check.maxMm} mm`
 }
 
+const rangeInItalian = (check: ThicknessCheck): string => {
+  if (check.minMm !== null && check.maxMm !== null) return `${check.minMm}–${check.maxMm} mm`
+  return check.minMm !== null ? `almeno ${check.minMm} mm` : `al massimo ${check.maxMm} mm`
+}
+
 export function thicknessWarning(check: ThicknessCheck, hideCode: string, itemCode: string): CutWarning | null {
   if ((check.verdict !== 'THIN' && check.verdict !== 'THICK') || check.valueMm === null || check.source === null) return null
   const where = check.source === 'TABLE' ? 'measured at the table' : 'as recorded on the hide'
   return {
     kind: 'THICKNESS',
     code: check.verdict,
-    ...inWords(`Hide ${hideCode} is ${check.valueMm} mm (${where}); leather ${itemCode} is specified ${rangeWords(check)}. Take another hide, ${LEAD}${check.source === 'HIDE' ? ' once the thickness is measured at the table' : ''}.`, `La pelle ${hideCode} misura ${check.valueMm} mm: è fuori dallo spessore giusto per ${itemCode}. Prendi un’altra pelle, o misurala al tavolo e un capo la fa tagliare comunque con il suo PIN e un motivo.`),
+    ...inWords(`Hide ${hideCode} is ${check.valueMm} mm (${where}); leather ${itemCode} is specified ${rangeWords(check)}. Take another hide, ${LEAD}${check.source === 'HIDE' ? ' once the thickness is measured at the table' : ''}.`, `La pelle ${hideCode} misura ${check.valueMm} mm (${check.source === 'TABLE' ? 'misurata al tavolo' : 'come scritto sulla pelle'}): è troppo ${check.verdict === 'THIN' ? 'sottile' : 'spessa'} per ${itemCode} (${rangeInItalian(check)}). Prendi un’altra pelle, o${check.source === 'HIDE' ? ' misurala al tavolo e poi' : ''} un capo la fa tagliare comunque con il suo PIN e un motivo.`),
     thickness: { valueMm: check.valueMm, source: check.source, minMm: check.minMm, maxMm: check.maxMm },
   }
 }

@@ -1,4 +1,4 @@
-import { inWords, ValidationError, type Issue } from '../../core/errors'
+import { bothOf, inWords, said, ValidationError, type Issue } from '../../core/errors'
 import { NO_DPIA_NOTE, NO_WORKER_NOTICE_NOTE, type FloorReadiness } from '../../privacy/readiness'
 import { CUTTABLE_STATUSES } from '../cutting/rules'
 import type { WorkOrderKind, WorkOrderStatus } from '../work-orders/machine'
@@ -340,6 +340,6 @@ export function bundlesReadyRefusal(readiness: FloorReadiness | null): BundleRef
   const missing = readiness
     ? [...(readiness.privacy.ready ? [] : readiness.privacy.notes.filter((note) => note === NO_DPIA_NOTE || note === NO_WORKER_NOTICE_NOTE)), ...(readiness.rules.readyForFloor ? [] : readiness.rules.notes)]
     : []
-  const words = missing.length > 0 ? missing : (readiness?.notes ?? ['The floor rules of this site are not set up.'])
-  return { code: 'FLOOR_NOT_READY', ...inWords(`Bundles are held at this site until its floor is ready: ${words.join(' ')}`, 'In questo stabilimento i fasci aspettano: il reparto non è ancora pronto. Chiedi al capo squadra o in ufficio.') }
+  const words = missing.length > 0 ? missing : (readiness?.notes ?? [said('The floor rules of this site are not set up.', 'Le regole del reparto non sono ancora impostate.')])
+  return { code: 'FLOOR_NOT_READY', ...inWords(`Bundles are held at this site until its floor is ready: ${words.join(' ')}`, `In questo stabilimento i fasci aspettano che il reparto sia pronto: ${words.map((word) => bothOf(word)?.it ?? word).join(' ')}`) }
 }

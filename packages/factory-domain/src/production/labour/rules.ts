@@ -313,6 +313,14 @@ const BLOCKER_WORDS: Readonly<Record<DayBlocker, readonly [string, string]>> = O
   ATTENDANCE_ANOMALY: ['attendance anomaly to fix', 'attendance anomalies to fix'],
 })
 
+const BLOCKERS_IT: typeof BLOCKER_WORDS = Object.freeze({
+  OFF_STANDARD_RUNNING: ['blocco fuori standard ancora aperto', 'blocchi fuori standard ancora aperti'],
+  OFF_STANDARD_WAITING: ['blocco fuori standard da approvare', 'blocchi fuori standard da approvare'],
+  CORRECTION_WAITING: ['richiesta di correzione da decidere', 'richieste di correzione da decidere'],
+  DISPUTE_OPEN: ['contestazione senza risposta', 'contestazioni senza risposta'],
+  REFUSED_SCAN: ['scansione rifiutata da sistemare', 'scansioni rifiutate da sistemare'],
+  ATTENDANCE_ANOMALY: ['presenza da correggere', 'presenze da correggere'],
+})
 export const blockerWords = (kind: DayBlocker, count: number): string => `${count} ${BLOCKER_WORDS[kind][count === 1 ? 0 : 1]}`
 
 export interface LineDayFacts {
@@ -343,7 +351,7 @@ export function closeRefusal(input: { readonly facts: LineDayFacts; readonly wor
   if (blockers.length > 0) {
     return {
       code: 'HELD',
-      ...inWords(`The day ${input.workDate} of line ${input.lineCode} closes once its off-standard time is coded and its anomalies are cleared: ${blockers.map((blocker) => blocker.words).join(', ')}.`, `Il giorno ${input.workDate} della linea ${input.lineCode} si chiude quando il suo fuori standard ha un codice e le sue anomalie sono risolte.`),
+      ...inWords(`The day ${input.workDate} of line ${input.lineCode} closes once its off-standard time is coded and its anomalies are cleared: ${blockers.map((blocker) => blocker.words).join(', ')}.`, `Il giorno ${input.workDate} della linea ${input.lineCode} si chiude quando il suo fuori standard ha un codice e le sue anomalie sono risolte: ${blockers.map((blocker) => `${blocker.count} ${BLOCKERS_IT[blocker.kind][blocker.count === 1 ? 0 : 1]}`).join(', ')}.`),
       fix: 'Decide them in the queue, then close the day.',
     }
   }

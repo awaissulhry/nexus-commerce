@@ -1,4 +1,4 @@
-import { inWords } from '../../core/errors'
+import { bothOf, inWords, said } from '../../core/errors'
 import type { HideState } from '../../inventory/issue/rules'
 import { quantityText } from '../../inventory/ledger/moves'
 import { NOT_COUNTED_WORDS, NOT_COUNTED_WORDS_IT, usabilityOf, type LotQuality, type UnusableReason } from '../../planning/usable'
@@ -301,8 +301,8 @@ export function floorReadyRefusal(readiness: FloorReadiness | null): CutRefusal 
   const missing = readiness
     ? [...(readiness.privacy.ready ? [] : readiness.privacy.notes.filter((note) => note === NO_DPIA_NOTE || note === NO_WORKER_NOTICE_NOTE)), ...(readiness.rules.readyForFloor ? [] : readiness.rules.notes)]
     : []
-  const words = missing.length > 0 ? missing : (readiness?.notes ?? ['The floor rules of this site are not set up.'])
-  return { code: 'FLOOR_NOT_READY', ...inWords(`Cutting is held at this site until its floor is ready: ${words.join(' ')}`, 'In questo stabilimento il taglio aspetta: il reparto non è ancora pronto. Chiedi al capo squadra o in ufficio.') }
+  const words = missing.length > 0 ? missing : (readiness?.notes ?? [said('The floor rules of this site are not set up.', 'Le regole del reparto non sono ancora impostate.')])
+  return { code: 'FLOOR_NOT_READY', ...inWords(`Cutting is held at this site until its floor is ready: ${words.join(' ')}`, `In questo stabilimento il taglio aspetta che il reparto sia pronto: ${words.map((word) => bothOf(word)?.it ?? word).join(' ')}`) }
 }
 
 /**

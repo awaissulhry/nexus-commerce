@@ -725,7 +725,7 @@ export async function cutAnyway(request: FastifyRequest, workOrderId: string, bo
   }
   // owr-ov-c6 (C58): the lead signs a warning, "Cut extra", or both.
   if (body.warnings.length === 0 && body.extra !== true) {
-    throw new ValidationError('Name the warnings the lead signs for, or "Cut extra".', [{ path: 'body/warnings', ...inWords('At least one warning, or extra.', 'Almeno un avviso, o il taglio in più.') }], 'Di’ per quali avvisi firma il capo, o «Taglia in più».')
+    throw new ValidationError('Name the warnings the lead signs for, or "Cut extra".', [{ path: 'body/warnings', ...inWords('At least one warning, or extra.', 'Almeno un avviso, o il taglio in più.') }], 'Di’ per quali avvisi firma il capo, o «Taglio extra».')
   }
   await cuttingWorkOrder(request, workOrderId, PRODUCTION_CUT)
   const proved = await proveLead(request, context, body.lead, PRODUCTION_CUT_OVERRIDE)

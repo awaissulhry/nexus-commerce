@@ -153,7 +153,7 @@ export function bundleFlow<S extends ScanFact>(facts: FlowFacts<S>): Flow<S> {
     const back = operations.find((operation) => operation.id === holding.reworkAtOperationId) ?? null
     refusal = {
       code: 'PREVIOUS_NOT_REPORTED',
-      ...inWords(`Bundle ${facts.bundle.code} is in rework (${holding.reasonCode}): back to ${back ? operationLabel(back) : 'its operation'}${found ? `, found at ${operationLabel(found)}` : ''}.`, `Il fascio ${facts.bundle.code} è in rilavorazione (${holding.reasonCode}): torna alla fase da rifare prima di andare avanti.`),
+      ...inWords(`Bundle ${facts.bundle.code} is in rework (${holding.reasonCode}): back to ${back ? operationLabel(back) : 'its operation'}${found ? `, found at ${operationLabel(found)}` : ''}.`, `Il fascio ${facts.bundle.code} è in rilavorazione (${holding.reasonCode}): torna a ${back ? operationLabel(back) : 'rifare la sua fase'}${found ? `, il difetto è stato trovato a ${operationLabel(found)}` : ''}.`),
       fix: 'It moves on when its rework is done: finish the rework first (Scrap & rework).',
       final: false,
     }
