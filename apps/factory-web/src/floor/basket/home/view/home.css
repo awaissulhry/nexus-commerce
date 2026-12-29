@@ -495,6 +495,12 @@ button.fw-fy {
     grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   }
 }
+/* very little room ("Large words" on a small phone): the picture is smaller, so the state of a basket stands inside its flag */
+@container nds-floor-frame (max-width: 319.98px) {
+  .fw-bkc .fw-bkc-pic .fw-rpic {
+    --fw-rpic-size: 48px;
+  }
+}
 /* ── a phone: a lower Scan button, smaller numbers ────────────────────────────────────────────────────────────────────── */
 @container nds-floor-frame (max-width: 759.98px) {
   .fw-bk-stack.fw-home {

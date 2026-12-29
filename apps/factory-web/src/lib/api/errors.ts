@@ -5,6 +5,7 @@
  * is English and meant for logs; a screen shows its own words for the kind, in the person's language.
  */
 
+import { DOES_NOT_OPEN_PATH } from '@nexus/factory-domain/files/opens'
 import { holdsAmount, pageLanguage, plainShape } from './shape-sentence'
 
 export type ApiErrorKind =
@@ -118,7 +119,9 @@ export function apiErrorFrom(status: number, body: unknown, headers?: Pick<Heade
   const issues = Array.isArray(fields.issues) ? (fields.issues as ApiIssue[]).map(readable) : []
   const code = typeof fields.code === 'string' ? fields.code : `http_${status}`
   const sent = typeof fields.message === 'string' ? fields.message : `The factory API answered ${status}.`
-  const message = sent === NOT_VALID ? (issues.find((issue) => issue.raw)?.message ?? sent) : (issues.find((issue) => issue.raw === sent)?.message ?? plainShape(sent)?.[pageLanguage()] ?? sent)
+  // A file that nobody can open: said in the page's language wherever the message is shown (lib/file-refused).
+  const unreadable = issues.find((issue) => issuePath(issue) === DOES_NOT_OPEN_PATH)?.words
+  const message = unreadable ? unreadable[pageLanguage()] : sent === NOT_VALID ? (issues.find((issue) => issue.raw)?.message ?? sent) : (issues.find((issue) => issue.raw === sent)?.message ?? plainShape(sent)?.[pageLanguage()] ?? sent)
   const requestId = typeof fields.requestId === 'string' ? fields.requestId : null
   return new ApiError(errorKindFor(status, issues), status, code, message, requestId, issues, retryAfterMsOf(headers?.get('retry-after')))
 }

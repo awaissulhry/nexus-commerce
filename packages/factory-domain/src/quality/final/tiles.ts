@@ -191,10 +191,11 @@ const wordsOf = (codes: readonly string[]): string => codes.map((code) => CHECKL
 /**
  * The answers of a signed check at the quality step: every one of its nine points either answered by the person who signs (good, or
  * not on this garment), or named as a fault with their words. Nothing is filled in: an open point stops the check, by its name. What is
- * `notThere` (the points of a label that the garment has not) is written so, with why.
+ * `notThere` (the points of a label that the garment has not, what a garment like this has not) is written so, with why: the first reason that
+ * names a point is its reason.
  */
-export function checkAnswers(answered: PointAnswers, faults: readonly PointFault[], notThere: NotThere | null = null): CheckAnswers {
-  const absent = new Set(notThere?.codes ?? [])
+export function checkAnswers(answered: PointAnswers, faults: readonly PointFault[], notThere: readonly NotThere[] = []): CheckAnswers {
+  const absent = new Map([...notThere].reverse().flatMap((entry) => entry.codes.map((code) => [code, entry.note] as const)))
   const refused = (code: 'POINTS_OPEN' | 'FAULT_NOT_SOFT' | 'FAULT_WORDS', message: string, fix: string, open: readonly string[] = []): CheckAnswers => ({ ok: false, code, message, fix, open })
   const hard = faults.map((fault) => fault.code).filter((code) => !CHECK_ITEMS.some((item) => item.code === code) || !(SOFT_CHECKLIST_CODES as readonly string[]).includes(code))
   if (hard.length > 0) return refused('FAULT_NOT_SOFT', `Nobody passes a garment over this: ${wordsOf(hard)}.`, 'Press Not good: the basket goes back to be put right.', hard)
@@ -202,7 +203,7 @@ export function checkAnswers(answered: PointAnswers, faults: readonly PointFault
   if ([...faulty.values()].some((note) => note.length < 3 || note.length > NOTE_MAX)) return refused('FAULT_WORDS', 'A point that is not quite good says what is wrong.', 'Write a few words on the point.')
   const open = CHECK_ITEMS.map((item) => item.code).filter((code) => !answered.has(code) && !faulty.has(code) && !absent.has(code))
   if (open.length > 0) return refused('POINTS_OPEN', `Not looked at yet: ${wordsOf(open)}.`, 'Open the words that have no tick, look at the points, then tick them.', open)
-  const answers: ChecklistAnswer[] = CHECK_ITEMS.map((item) => (absent.has(item.code) ? { code: item.code, ok: null, note: notThere!.note } : faulty.has(item.code) ? { code: item.code, ok: false, note: faulty.get(item.code)! } : { code: item.code, ok: answered.get(item.code)!, note: null }))
+  const answers: ChecklistAnswer[] = CHECK_ITEMS.map((item) => (absent.has(item.code) ? { code: item.code, ok: null, note: absent.get(item.code)! } : faulty.has(item.code) ? { code: item.code, ok: false, note: faulty.get(item.code)! } : { code: item.code, ok: answered.get(item.code)!, note: null }))
   return { ok: true, answers: checklistOf(answers), faults: [...faulty].map(([code, note]) => ({ code, note })) }
 }
 
@@ -210,8 +211,8 @@ export function checkAnswers(answered: PointAnswers, faults: readonly PointFault
  * What of the garment nobody looked at when somebody says that the quality step is done, whoever ticked (the release asks for a signature of its own).
  * A label is asked when it is on the garment (production/serials/owed), so it stops nobody here. Null: every point is answered.
  */
-export function firstLookOpen(tiles: readonly TileStep[], ticks: readonly TileTick[]): { readonly message: string; readonly messageIt: string; readonly fix: string } | null {
-  const answers = checkAnswers(labelStillToCome(pointsTicked(tiles, ticks, null)), [])
+export function firstLookOpen(tiles: readonly TileStep[], ticks: readonly TileTick[], notOnIt: readonly string[] = []): { readonly message: string; readonly messageIt: string; readonly fix: string } | null {
+  const answers = checkAnswers(new Map([...labelStillToCome(pointsTicked(tiles, ticks, null)), ...notOnIt.map((code) => [code, null] as const)]), [])
   // Nothing is named as a fault here, so what stops it is a point nobody looked at.
   return answers.ok ? null : { message: answers.message, messageIt: `Non ancora guardato: ${answers.open.map((code) => CHECKLIST_WORDS_IT[code as ChecklistCode] ?? code).join(', ')}.`, fix: answers.fix }
 }

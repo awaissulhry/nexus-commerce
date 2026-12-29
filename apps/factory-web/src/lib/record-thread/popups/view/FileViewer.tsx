@@ -1,7 +1,7 @@
 'use client'
 
 import { StoreImage } from '../../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, ChevronLeft, ChevronRight, Download, FileText, Lock, MessageSquare, type LucideIcon } from 'lucide-react'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, Spinner } from '@nexus/ui/primitives'
@@ -97,6 +97,8 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
   const inLightbox = photoReady && walkAll !== 'all' && !ownBytes && !current?.locked
   const locked = !!current?.locked
 
+  // A photo that this browser cannot draw: its card says so, and Download opens it.
+  const [notDrawn, setNotDrawn] = useState<string | null>(null)
   // ← / → walk every file while the focus is in this window (the Lightbox has its own keys for its photos).
   useEffect(() => {
     if (!current || inLightbox) return
@@ -129,6 +131,15 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
     ) : (
       <DownloadLink file={current} t={t} primary={primary} />
     )
+  // owr-s1-21 (prototype dl.js:77 `.empty`): the icon and the words — the head says the file's name.
+  const cardOf = (key: string) => (
+    <div className="fw-rtp-card">
+      <span className="fw-rtp-card-icon" aria-hidden>
+        <FileText size={26} />
+      </span>
+      <p className="fw-rtp-muted">{t(notDrawn === current.id ? 'viewer.card.other' : key)}</p>
+    </div>
+  )
   const notOpen = cannotOpen > 0 ? <span className="fw-rtp-muted">{t('viewer.cannotOpen', { count: cannotOpen })}</span> : null
   // owr-s2-41 (S1's yes; dl.js:80): the host's acts on THIS file — before "Show in the chat", or after it (`afterChat`).
   const hostActs = actions ? actions(current) : []
@@ -155,7 +166,8 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
       <Lightbox
         open
         onClose={onClose}
-        items={photos.map((photo) => ({ url: typeof photo.src === 'string' ? photo.src : '', alt: photo.name }))}
+        // A photo that this browser cannot draw (a phone's own kind under another name): it is there, and Download opens it.
+        items={photos.map((photo) => ({ url: typeof photo.src === 'string' ? photo.src : '', alt: photo.name, fallback: t('viewer.card.other') }))}
         index={photoAt}
         onIndex={(n) => {
           const photo = photos[n]
@@ -267,17 +279,11 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
             <p className="fw-rtp-card-title">{t('viewer.held.title')}</p>
             <p className="fw-rtp-muted">{t(heldWordKey(current.quarantineReason))}</p>
           </div>
-        ) : show === 'card' ? (
-          <div className="fw-rtp-card">
-            {/* owr-s1-21 (prototype dl.js:77 `.empty`): the icon and the words — the head says the file's name. */}
-            <span className="fw-rtp-card-icon" aria-hidden>
-              <FileText size={26} />
-            </span>
-            <p className="fw-rtp-muted">{t(cardWordKey(current))}</p>
-          </div>
+        ) : show === 'card' || notDrawn === current.id ? (
+          cardOf(cardWordKey(current))
         ) : (walkAll === 'all' || ownBytes) && show === 'photo' && typeof current.src === 'string' ? (
           // F-OP-127: a photo of the walk, drawn whole in this window; owr-s1-33: and a picture whose bytes this browser fetched.
-          <StoreImage className="fw-rtp-photo" src={current.src} alt={current.name} />
+          <StoreImage key={current.id} className="fw-rtp-photo" src={current.src} alt={current.name} onError={() => setNotDrawn(current.id)} />
         ) : current.src === null || show !== 'pdf' ? (
           <p className="fw-rtp-loading" role="status">
             <Spinner size={14} /> {t('viewer.opening')}

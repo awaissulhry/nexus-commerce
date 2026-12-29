@@ -77,6 +77,8 @@ export const readyContract = defineContract({
           party: output({ code: z.string(), legalName: z.string(), tradeName: z.string().nullable() }),
           /** owb-ss-lm1a (look match, ship.js "2 of 2 pieces ready"): every garment the order asks for (its goods lines; a fee is none). */
           ordered: z.number().int(),
+          /** Where its shipments go: the name and the town of the order's own delivery address. */
+          goesTo: output({ name: z.string().nullable(), city: z.string().nullable() }).nullable(),
           /** B-OP-070: with together=1, may this order ship with the asked one (joinProblems against it); null: the asked order itself, or no together. */
           shipsWith: joinVerdictSchema.nullable(),
           cells: z.array(

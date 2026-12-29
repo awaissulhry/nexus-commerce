@@ -198,12 +198,12 @@ describe('what it draws', () => {
     const css = readFileSync(new URL('./undo.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.nds-toast:has\(\.fw-undo-over\) \{\s*display: none;/)
     expect(css).toContain('.nds-toast:has(.fw-undo-lost) .dot')
-    const bar = createElement(UndoBar, { message: 'Done.', words: { undo: 'Undo', lost: 'Not undone yet', again: 'Try again', leave: 'Leave it as it is' }, ms: 1000, onUndo: async () => 'end' as const, onReady: () => undefined })
+    const bar = createElement(UndoBar, { message: 'Done.', words: { undo: 'Undo', lost: 'Not undone yet', again: 'Try again', leave: 'Leave it as it is' }, ms: 1000, onHere: async () => true, onUndo: async () => 'end' as const, onReady: () => undefined })
     expect(renderToStaticMarkup(bar)).toContain('class="fw-undo"')
   })
 
   it('a button for what comes next stands in one row with Undo, not in the sentence', () => {
-    const bar = createElement(UndoBar, { message: 'Packed. Now print.', act: createElement('button', null, 'Print'), words: { undo: 'Undo', lost: 'Not undone yet', again: 'Try again', leave: 'Leave it as it is' }, ms: 1000, onUndo: async () => 'end' as const, onReady: () => undefined })
+    const bar = createElement(UndoBar, { message: 'Packed. Now print.', act: createElement('button', null, 'Print'), words: { undo: 'Undo', lost: 'Not undone yet', again: 'Try again', leave: 'Leave it as it is' }, ms: 1000, onHere: async () => true, onUndo: async () => 'end' as const, onReady: () => undefined })
     expect(renderToStaticMarkup(bar)).toMatch(/<span>Packed\. Now print\.<\/span><span class="fw-undo-acts"><span><button>Print<\/button><\/span><button[^>]*>.*Undo.*<\/button><\/span>/)
   })
 })

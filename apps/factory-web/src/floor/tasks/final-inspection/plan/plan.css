@@ -59,6 +59,10 @@
 .fw-fp-line {
   border-inline-start-width: 6px;
 }
+.fw-fp-line .nds-floor-btn {
+  min-width: 0;
+  max-width: 100%;
+}
 .fw-fp-line[data-class='CRITICAL'] {
   border-inline-start-color: var(--nds-danger);
 }

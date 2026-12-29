@@ -250,7 +250,7 @@ function Devices({ model, actions }: { model: DevicesViewModel; actions?: Device
               actions?.onTile?.(model.tile === tile ? null : tile)
             },
           })),
-          ...(model.can.viewPrinters ? [{ label: t('devices.tile.failedPrinters'), value: model.failedPrinters === null ? '—' : String(model.failedPrinters), hint: t('devices.tileHint.failedPrinters') }] : []),
+          ...(model.can.viewPrinters ? [{ label: t('devices.tile.failedPrinters'), value: model.failedPrinters === null ? '—' : String(model.failedPrinters), ...(model.failedPrinters ? { hint: t('devices.tileHint.failedPrinters') } : {}) }] : []),
         ]}
       />
       {/* vid-8: tablets and printers each their own grid (gridKey) — one grid kept drew each kind's Kind with the other's words. */}

@@ -84,6 +84,8 @@ export interface BasketHomeViewModel {
   readonly scanField?: boolean
   /** At packing: the boxes to pack and the packed ones that wait for the driver, first on the page; null: not at packing. */
   readonly boxes?: Boxes | null
+  /** What waits for this person's yes (a new count): first on the page. */
+  readonly waiting?: ReactNode
   readonly boxesReadAt?: number
   /** How many reports of today this person has; null or 0: no line. */
   readonly doneToday?: number | null
@@ -192,6 +194,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
             {t('home.badgeRefused')}
           </p>
         ) : null}
+        {model.waiting ?? null}
         {model.boxesWait && !model.pickFirst ? <BoxesWait boxes={model.boxesWait} rtl={rtl} now={model.boxesReadAt ?? 0} onOpen={(shipmentId) => onAction({ type: 'openBox', row: { shipmentId } })} onAll={() => onAction({ type: 'allBoxes' })} /> : null}
         {model.boxes ? <BoxesPart boxes={model.boxes} tone={department?.tone ?? null} rtl={rtl} now={model.boxesReadAt ?? 0} onOpen={(row) => onAction({ type: 'openBox', row })} /> : null}
         {/* S5 N25 (owner round 2026-12-17): the baskets given to this person today come first (no count: never a number of one person) */}

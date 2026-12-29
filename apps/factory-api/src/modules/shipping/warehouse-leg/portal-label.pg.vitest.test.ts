@@ -1,3 +1,6 @@
+import { callerFor } from '../../../core/command'
+import { systemContext } from '../../../platform/outbox/system'
+import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 // The factory-db seeds are no package export: a test reads them where they live.
@@ -149,6 +152,19 @@ describe('1.5 the customer’s label from the portal: the walls', { timeout: SLO
     const notCarried = await browsers.buyer.post(labelUrl(otherOrder, sh1()), { fileId: file })
     expect(notCarried.status).toBe(404)
     expect(notCarried.body.error.message).toBe('Shipment not found.')
+  })
+
+  it('its own upload that cannot be read is refused in both languages, and the leg waits on; of an office file nothing is said', async () => {
+    const page = Buffer.from('%PDF-1.4 made-up: cut after its first line')
+    for (const by of ['customer', 'office'] as const) {
+      const fileId = await fileOn(sh1(), by)
+      const { store, key } = await one<{ store: string; key: string }>('SELECT "storeAccountId" AS store, "storageKey" AS key FROM "StoredFile" WHERE id = $1', [fileId])
+      await h.files.storage.put(callerFor(h.database, systemContext(T, newId())), store, { key, contentType: 'application/pdf', body: page, sha256: createHash('sha256').update(page).digest('hex') })
+      const refused = await browsers.buyer.post(labelUrl(so2(), sh1()), { fileId })
+      expect([refused.status, refused.body.error.issues[0].path], by).toEqual(by === 'customer' ? [400, 'refusal/FILE_DOES_NOT_OPEN'] : [409, 'refusal/LABEL_FILE'])
+      if (by === 'customer') expect(refused.body.error.issues[0].words).toEqual({ en: expect.stringContaining('cannot be read'), it: expect.stringContaining('non si può leggere') })
+    }
+    expect((await one<{ customerLabelFileId: string | null }>(`SELECT "customerLabelFileId" FROM "ShipmentWarehouseLeg" WHERE "shipmentId" = $1`, [sh1()])).customerLabelFileId).toBeNull()
   })
 
   it('the portal names only the customer’s own upload: a file the office put on the shipment is LABEL_FILE (409)', async () => {

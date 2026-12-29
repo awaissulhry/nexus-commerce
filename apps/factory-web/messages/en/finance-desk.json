@@ -321,6 +321,7 @@
   },
   "side": {
     "plain": "Your papers have no look yet: this is the plain paper the customer gets.",
+    "noAccount": "The invoice does not say where to pay: the company has no bank account yet.",
     "noTerms": "The invoice names no day to pay by: “When must they pay?” is not set.",
     "back": "Back to the list",
     "credit": "Credit note for {customer}",

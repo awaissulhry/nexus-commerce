@@ -29,6 +29,7 @@ import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { KEEP_WORDS, SHARE_WORDS } from './from-the-floor'
+import { madeUpJpeg } from '../../../testing/pictures'
 
 /**
  * owr-s5-32 (lane owr-, S5; build/briefs/owr-s5-32.md; the lead d3 12-02 "RIGHTS = A"; design P/fplus.js:213-215 fphShare /
@@ -173,7 +174,7 @@ const nextMoment = (): string => new Date(Date.UTC(2026, 11, 2, 8, ++minutes)).t
  */
 async function plantFile(changes: Record<string, unknown> = {}): Promise<string> {
   const id = newId()
-  const bytes = Buffer.from(`made-up floor photo ${run} ${id}`)
+  const bytes = madeUpJpeg(`made-up floor photo ${run} ${id}`)
   const storageKey = `t/${A.tenant}/c/${A.companyA}/2026/${newId()}`
   const caller = callerFor(h.database, { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [], requestId: newId() })
   await processFiles().storage.put(caller, store, { key: storageKey, contentType: 'image/jpeg', body: bytes, sha256: sha(bytes) })

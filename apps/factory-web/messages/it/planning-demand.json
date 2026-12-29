@@ -162,7 +162,7 @@
     "error": "Impossibile leggere da cosa nasce questo numero.",
     "sum": "{kinds} · {pieces}",
     "none": "Niente nei livelli accesi.",
-    "more_one": "e altri {count}",
+    "more_one": "e {count} altro",
     "more_other": "e altri {count}",
     "showAll": "Mostra tutte in Righe di domanda",
     "newTab": "⌘-clic su un documento per aprirlo in una nuova scheda.",

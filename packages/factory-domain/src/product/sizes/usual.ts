@@ -20,12 +20,14 @@ import { normaliseBodyMeasures, type BodyMeasure, type BodyMeasures } from './ru
 export interface UsualScale {
   readonly code: string
   readonly name: string
+  /** Its name in a factory that works in Italian: the list is the company's own thing, so it is made in the company's language. */
+  readonly nameIt: string
   readonly sizes: readonly string[]
 }
 
 export const USUAL_SCALES: readonly UsualScale[] = Object.freeze([
-  { code: 'EU-44-60', name: '44 to 60', sizes: Object.freeze(['44', '46', '48', '50', '52', '54', '56', '58', '60']) },
-  { code: 'S-XXL', name: 'S to XXL', sizes: Object.freeze(['S', 'M', 'L', 'XL', 'XXL']) },
+  { code: 'EU-44-60', name: '44 to 60', nameIt: 'Da 44 a 60', sizes: Object.freeze(['44', '46', '48', '50', '52', '54', '56', '58', '60']) },
+  { code: 'S-XXL', name: 'S to XXL', nameIt: 'Da S a XXL', sizes: Object.freeze(['S', 'M', 'L', 'XL', 'XXL']) },
 ])
 
 const HEIGHT: Readonly<Record<number, number>> = Object.freeze({ 44: 168, 46: 172, 48: 172, 50: 176, 52: 180, 54: 180, 56: 184, 58: 184, 60: 188, 62: 188 })

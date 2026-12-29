@@ -27,6 +27,7 @@ import { processFiles } from '../../../platform/files/service'
 import { commandOn } from '../../../platform/portal/tasks/clock'
 import { acceptInCommand, announceInCommand, checkKitInCommand, declineInCommand, reportInCommand, rowsInCommand, type Who } from './acts'
 import { heldJob, listPortalJobs, localeOf, mayActOf, portalJob, readJobContext, readJobRows, systemOf, type JobContext, type JobOrderRow, type JobRows } from './read'
+import type { Room } from '../../../platform/files/room'
 
 /**
  * The workshop's jobs in the portal (B-W2b-176; SCM-154 to SCM-157; design portal.supplier.jobs). Reading needs the page
@@ -158,6 +159,14 @@ async function photoLine(request: FastifyRequest, orderId: string, kitLineId: st
 
 const fileOf = (file: { id: string; originalName: string; sizeBytes: number; status: string }) => ({ id: file.id, originalName: file.originalName, sizeBytes: file.sizeBytes, status: file.status })
 
+/** The photos that a workshop may put at one line of its kit. */
+const kitRoom = (line: { readonly id: string; readonly seq: number }, partyId: string): Room => ({
+  at: line.id,
+  where: { recordType: 'SubcontractKitLine', recordId: line.id, partyId },
+  most: MAX_KIT_PHOTOS,
+  full: () => new InvalidStateError(`Kit line ${line.seq} holds ${MAX_KIT_PHOTOS} of your photos already: write to us in the messages.`),
+})
+
 /** POST /portal/jobs/:id/kit/photos: announce a photo of a kit line (PHOTO, the job's company, shared with the party). */
 export async function announcePhoto(request: FastifyRequest, orderId: string, body: PhotoUpload) {
   // B-W2b-160 (FV1:02): an upload from outside waits for the virus scanner in a live environment (GATE-SPEND).
@@ -168,13 +177,12 @@ export async function announcePhoto(request: FastifyRequest, orderId: string, bo
     ...(body.sizeBytes <= PHOTO_MAX_BYTES ? [] : [{ path: 'body/sizeBytes', message: 'At most 15 MB.' }]),
   ]
   if (problems.length > 0) throw new ValidationError('The photo cannot be sent as it stands.', problems)
-  const held = await systemOf(request, session.tenantId).withClient((client) => client.storedFile.count({ where: { recordType: 'SubcontractKitLine', recordId: line.id, partyId: order.partyId, status: { not: 'DELETED' } } }))
-  if (held >= MAX_KIT_PHOTOS) throw new InvalidStateError(`Kit line ${line.seq} holds ${MAX_KIT_PHOTOS} of your photos already: write to us in the messages.`)
   const answer = await requestUpload(
     processFiles(),
     workshopUploader(request, session.tenantId, order.companyId, order.partyId),
     { companyId: order.companyId, recordType: 'SubcontractKitLine', recordId: line.id, kind: 'PHOTO', originalName: body.originalName, contentType: normaliseContentType(body.contentType), sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: ['OFFICE', 'PARTNER'], partyId: order.partyId },
     idempotencyKeyFrom(request),
+    { room: kitRoom(line, order.partyId) },
   )
   return { file: fileOf(answer.file), upload: answer.upload }
 }
@@ -185,12 +193,12 @@ export async function completePhoto(request: FastifyRequest, orderId: string, fi
   const order = await request.withClient((client) => heldJob(client, session, orderId))
   if (session.preview) throw new ForbiddenError('A preview reads the portal; it never acts for the workshop.')
   if (!mayActOf(request, session, order).upload) throw new ForbiddenError(CAPABILITY_WORDS.upload)
-  const kit = await request.withClient((client) => client.subcontractKitLine.findMany({ where: { subcontractOrderId: order.id }, select: { id: true } }))
+  const kit = await request.withClient((client) => client.subcontractKitLine.findMany({ where: { subcontractOrderId: order.id }, select: { id: true, seq: true } }))
   const file = isUuid(fileId)
-    ? await systemOf(request, session.tenantId).withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'SubcontractKitLine', recordId: { in: kit.map((line) => line.id) }, partyId: order.partyId }, select: { id: true } }))
+    ? await systemOf(request, session.tenantId).withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'SubcontractKitLine', recordId: { in: kit.map((line) => line.id) }, partyId: order.partyId }, select: { id: true, recordId: true } }))
     : null
   if (!file) throw new NotFoundError('File not found.')
-  const view = await completeUpload(processFiles(), workshopUploader(request, session.tenantId, order.companyId, order.partyId), fileId, idempotencyKeyFrom(request))
+  const view = await completeUpload(processFiles(), workshopUploader(request, session.tenantId, order.companyId, order.partyId), fileId, idempotencyKeyFrom(request), { room: kitRoom(kit.find((line) => line.id === file.recordId)!, order.partyId) })
   return { file: fileOf(view) }
 }
 

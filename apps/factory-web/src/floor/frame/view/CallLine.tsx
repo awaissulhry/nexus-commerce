@@ -22,10 +22,16 @@ export function CallLine({ call, sent, more = 0, onOpen }: { readonly call: Call
   const waits = sent !== undefined && sent.ticks !== 'recorded' && sent.ticks !== 'refused' && (sent.step === 'ON_THE_WAY' || sent.step === 'HERE')
   const who = call.hurt ? (call.by ? t('hurtBy', { name: call.by }) : t('hurt')) : call.by ? t('needs', { name: call.by }) : t('somebody')
   return (
-    <button type="button" className="fw-call-line" data-tone={toneOf(call)} aria-expanded={false} onClick={onOpen}>
+    <button type="button" className="fw-call-line" data-tone={toneOf(call)} data-hurt={call.hurt ? 'true' : undefined} aria-expanded={false} onClick={onOpen}>
       <Icon className="fw-call-icon" aria-hidden />
       <span className="fw-call-line-text">
         <b>{who}</b>
+        {/* On a phone's page the line of a person hurt says what and where, and who called when it is opened (../calls-over.css). */}
+        {call.hurt ? (
+          <span className="fw-call-line-hurt" aria-hidden>
+            {t('hurt')}
+          </span>
+        ) : null}
         {call.hurt ? null : <span className="fw-call-line-what">{callWords(call.type, lang)}</span>}
         <span>{t(placeKey(call), { name: placeName(call) })}</span>
         {comer ? <span>{t(comer.here ? 'comer.here' : 'comer.coming', { name: comer.name ?? t(comer.office ? 'comer.office' : 'comer.somebody'), count: comer.minutes })}</span> : null}

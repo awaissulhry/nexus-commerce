@@ -58,7 +58,7 @@ import { messageLinkProblems } from '../threads/threads'
 // B-SA-061: what a mail from the thread is about (a part of its order; never a work order: office only).
 import { aboutProblems, aboutShapeProblems, type About } from '../threads/about'
 import type { EmailView } from './contract'
-import { processEmail, type EmailRuntime } from './service'
+import { processEmail, wordWatch, type EmailRuntime } from './service'
 // B-W2b-371: a record type's thread gate (a rider's profile: sales.measurements.view).
 import { designerStepOf } from '../threads/records'
 import { answersTalkBefore } from '../threads/talk-before'
@@ -78,6 +78,7 @@ import { assertReadPrices, whoMayReadPrices, withoutPrices } from '../portal/tas
 import { isNoAnswerProblem, isNotTakenProblem, isSignInProblem, type EmailFailureCode, type EmailWaitReason, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
 import { MAILBOX_ROW, settingsOf, type Mailbox } from './mailbox/account'
 import type { SentMail } from './port'
+import { aboutForCustomer } from './about'
 import { assertMaySendAs, assertOwnPapers, goesOnIn, mailNamesOf, noNames } from './in-whose-name'
 import { answersAgain, heldWords, holdOf, LAPSED_WORDS, recordStop, sayFull, tooManyAsked } from './mailbox/queue'
 import { saidOf } from './mailbox/said'
@@ -327,6 +328,8 @@ export interface ThreadMailInput {
    * held until then. Only the thread composer's Send (sendFromThread); a module's document mail leaves at once.
    */
   readonly undoWindow?: boolean | undefined
+  /** A person wrote these words before, and they go once more as they were (delivery/again.ts). */
+  readonly asBefore?: boolean | undefined
   /**
    * The company the writer works in now, for a conversation that belongs to none (a customer all companies share): the mail leaves from
    * there, as the page says before the press. Only the thread composer's Send; a paper names its own company's sender (`identityId`).
@@ -394,6 +397,9 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
   // B-SA-061: what it is about — a part of this order (one neutral sentence otherwise), never a work order.
   if (input.about) problems.push(...(await aboutProblems(tx, actorOf(context), thread, input.about, 'PARTNER')))
   if (problems.length > 0) throw new ValidationError('The mail is not valid.', problems)
+  // What the program writes itself: in a test, never our own number to a customer.
+  const watch = input.undoWindow || input.asBefore ? null : wordWatch()
+  if (watch && thread.partyId !== null && (await tx.party.findUnique({ where: { id: thread.partyId }, select: { roles: true } }))?.roles.includes('CUSTOMER')) watch.ownWords(`${thread.recordType}`, `${subject}\n${bodyText}\n${textWithSums ?? ''}`)
   if (thread.companyId === null) await assertOwnPapers(tx, attachments, identity.companyId)
   // B-TH-004: one recipient rule for every mail on a party's record (the thread's party is the record's).
   const showsPrices = input.showsPrices === true || textWithSums !== null || (attachments.length > 0 && (await tx.storedFile.count({ where: { id: { in: attachments }, priced: true } })) > 0)
@@ -550,11 +556,12 @@ export async function listThreadEmails(caller: CommandCaller, record: RecordRef,
     const { thread, scope } = await officeRecord(client, record)
     if (!(await mayOnConversation(client, context, THREADS_READ, record, scope))) throw new NotFoundError('Record not found.')
     // The designer's wall: a mail names addresses, and its words are the customer's conversation: none of it for a factory designer, at any step.
-    if (designerStepOf(actorOf(context), record.type, scope) !== null) return { emails: [], nextCursor: null, ...noNames() }
+    if (designerStepOf(actorOf(context), record.type, scope) !== null) return { emails: [], nextCursor: null, about: null, ...noNames() }
     const now = new Date()
     // A customer all companies share: in whose name the next mail goes, and who may write it.
     const names = scope.companyId === null ? await mailNamesOf(client, context, { threadId: thread?.id ?? null, partyId: scope.partyId ?? null }, now) : noNames()
-    if (!thread) return { emails: [], nextCursor: null, ...names }
+    const about = await aboutForCustomer(client, record, scope.partyId ?? null)
+    if (!thread) return { emails: [], nextCursor: null, about, ...names }
     const rows = await client.emailOutbound.findMany({
       where: { AND: [{ threadId: thread.id }, afterCursor(cursor, 'queuedAt') as Prisma.EmailOutboundWhereInput] },
       orderBy: [{ queuedAt: 'desc' }, { id: 'desc' }],
@@ -563,7 +570,7 @@ export async function listThreadEmails(caller: CommandCaller, record: RecordRef,
     })
     const shown = rows.slice(0, page.limit)
     const last = shown.at(-1)
-    return { emails: shown.map((row) => emailViewOf(row, now)), nextCursor: rows.length > page.limit && last ? encodeCursor({ at: last.queuedAt, id: last.id }) : null, ...names }
+    return { emails: shown.map((row) => emailViewOf(row, now)), nextCursor: rows.length > page.limit && last ? encodeCursor({ at: last.queuedAt, id: last.id }) : null, about, ...names }
   })
 }
 

@@ -25,6 +25,7 @@ import { processFiles } from '../../../platform/files/service'
 import { madeForOf } from '../../shipping/packages/made-for'
 import { carryArtwork } from './accept-artwork'
 import { acceptRequest, confirmRequest, officeRequestView } from './office'
+import { madeUpPng } from '../../../testing/pictures'
 import { officeRestrictRequest } from './restrict' // owr-s2-fl4: full list row 10
 
 /**
@@ -84,7 +85,7 @@ async function ok(who: Who, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   return answer.body as Json
 }
 const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
-const png = (text: string): Buffer => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(`made-up picture: ${text}`)])
+const png = (text: string): Buffer => madeUpPng(`made-up picture: ${text}`)
 const base = (id: string) => `/portal/order-requests/${id}`
 /** A refusal thrown by a module function: its code, words and issue paths. */
 async function thrown(work: Promise<unknown>): Promise<{ code: string; message: string; paths: string[] }> {

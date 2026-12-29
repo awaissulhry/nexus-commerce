@@ -247,6 +247,8 @@ export const readyOrderSchema = z.object({
   // the earliest promised day of its released garments (the read's ship-by day). Absent on an older answer.
   ordered: z.number().nullable().optional(),
   shipBy: z.object({ day: z.string() }).nullable().optional(),
+  /** The order's own delivery address: where its shipments go. */
+  goesTo: z.object({ name: z.string().nullish(), city: z.string().nullish() }).nullish(),
   cells: z.array(readyCellSchema),
 })
 export type ReadyOrder = z.infer<typeof readyOrderSchema>

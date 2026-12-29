@@ -13,6 +13,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { madeUpJpeg } from '../../../testing/pictures'
 import { officeOnlyFile } from '../../../platform/files/testing/office-only' // owr-f1-wall4
 
 /**
@@ -341,7 +342,7 @@ describe('SAFETY (Reg. (EU) 2016/425): a critical line always fails and is never
 
 describe('photos of the results (QHS-054)', () => {
   async function photo(resultId: string, name: string): Promise<Json> {
-    const body = Buffer.from(`made-up jpeg bytes ${name} ${newId()}`)
+    const body = madeUpJpeg(`made-up jpeg bytes ${name} ${newId()}`)
     const url = `/quality/inspections/${refs.photoPlan}/results/${resultId}/photos`
     const announced = await ok('inspector', 'POST', url, { originalName: name, contentType: 'image/jpeg', sizeBytes: body.length, sha256: sha(body) }, 201)
     expect(announced.file).toMatchObject({ kind: 'PHOTO', status: 'PENDING_UPLOAD' })
@@ -418,7 +419,7 @@ describe('owr-f1-wall3 — the bench completes only a photo shared with its floo
 
   it('the bench\'s own photo: announced, sent, completed (200), OFFICE + FLOOR; its answer is the floor\'s view; the event as before', async () => {
     const resultId = await resultOf(refs.bench)
-    const body = Buffer.from(`made-up bench photo ${newId()}`)
+    const body = madeUpJpeg(`made-up bench photo ${newId()}`)
     const url = `/quality/inspections/${refs.bench}/results/${resultId}/photos`
     const announced = await ok('bench', 'POST', url, { originalName: 'bench.jpg', contentType: 'image/jpeg', sizeBytes: body.length, sha256: sha(body) }, 201)
     expect(announced.file).toMatchObject({ status: 'PENDING_UPLOAD', visibility: ['OFFICE', 'FLOOR'], floorSiteId: A.siteA1 })

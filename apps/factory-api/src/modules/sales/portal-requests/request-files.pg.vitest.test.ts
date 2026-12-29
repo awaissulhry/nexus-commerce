@@ -19,6 +19,7 @@ import { startHarness, type Answer, type Browser, type Harness } from '../../../
 import { PAGE_TYPE_WORDS } from '../../../platform/files/rules'
 import { useScanner } from '../../../platform/files/scan/service'
 import { declineInquiry } from '../inquiries/inquiries'
+import { madeUpPng } from '../../../testing/pictures'
 
 /**
  * B-TH-085 (threads plan TH-7, the rest of G1; P-CUS-NEW.files, T6-F01…F08, X-P-CUS-REQ.thread; walls W25 / T25 and W37 / T37; Owner
@@ -65,7 +66,7 @@ async function ok(who: keyof typeof people, method: 'GET' | 'POST', url: string,
 const issuesOf = (answer: Answer): Json[] => answer.body?.error?.issues ?? []
 const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 const pdf = (text: string): Buffer => Buffer.from(`%PDF-1.4\n% made-up file of the TH-7 test: ${text}\n%%EOF\n`)
-const png = (text: string): Buffer => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(`made-up picture: ${text}`)])
+const png = (text: string): Buffer => madeUpPng(`made-up picture: ${text}`)
 const meta = (name: string, contentType: string, bytes: Buffer, measurementSheet?: boolean) => ({ originalName: name, contentType, sizeBytes: bytes.length, sha256: sha(bytes), ...(measurementSheet === undefined ? {} : { measurementSheet }) })
 
 /** Announce, PUT the bytes to the local store's presigned URL, confirm: the file's id. */

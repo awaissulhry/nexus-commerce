@@ -223,7 +223,7 @@ export function decide(question: GateQuestion): GateDecision {
   const named = /^(Work order|Shipment) (.+)$/u.exec(question.subjectWords)
   const toRefusal = (line: GateLine): GateRefusal => {
     const words = explain(question.gate, question.subjectWords, line)
-    const italian = stopInItalian({ gate: question.gate, subjectType: named ? (named[1] === 'Shipment' ? 'Shipment' : 'WorkOrder') : question.subjectWords, subjectNumber: named?.[2] ?? null, marketCode: line.target.market?.code ?? null, requirement: line.requirement, facts: explanationOf(line) })
+    const italian = stopInItalian({ gate: question.gate, subjectType: named ? (named[1] === 'Shipment' ? 'Shipment' : 'WorkOrder') : question.subjectWords.replace(/^A promise of /u, 'Una promessa di '), subjectNumber: named?.[2] ?? null, marketCode: line.target.market?.code ?? null, requirement: line.requirement, facts: explanationOf(line) })
     return { line, words, italian: italian ?? words }
   }
   const first = lines.find(refusing) ?? null

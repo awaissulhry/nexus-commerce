@@ -230,6 +230,19 @@ describe('what was looked at', () => {
   })
 })
 
+describe('what these garments have', () => {
+  it('a point that is on none of them is not asked, and never sent', () => {
+    const plain = checkBasket()
+    const shirt = { ...plain, quality: { ...plain.quality!, notOnIt: ['CE_MARK', 'EN17092_CLASS_LABEL', 'REFLECTIVES', 'ARMOUR_FITTED'] } }
+    const points = pointsOf([shirt])
+    expect(points.map((point) => point.key)).not.toContain('CE_MARK')
+    expect(points.map((point) => point.key)).toEqual(expect.arrayContaining(['SIZE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE', 'ZIPS']))
+    expect(Object.keys(allGood(points, NEW_DRAFT).marks)).not.toContain('ARMOUR_FITTED')
+    // One of them has it: it is asked, and the server knows for whom.
+    expect(pointsOf([shirt, plain])).toEqual(pointsOf([plain]))
+  })
+})
+
 describe('the press', () => {
   const held = (draft: Draft, basket = checkBasket(), rows = [L]) => pressHeld({ rows, baskets: [basket], points: POINTS, draft })?.key ?? null
 

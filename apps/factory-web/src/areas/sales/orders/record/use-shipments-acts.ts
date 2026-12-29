@@ -208,7 +208,7 @@ export function useShipmentsActs(input: {
   const onJoinShipment = useCallback(
     (shipmentId: string) => {
       const row = joinable?.rows.find((entry) => entry.shipmentId === shipmentId)
-      if (order && row && !row.held) create.openJoin(order.id, { id: row.shipmentId, number: row.number })
+      if (order && row && !row.held) create.openJoin(order.id, { id: row.shipmentId, number: row.number, siteId: row.siteId })
     },
     [create, joinable, order],
   )

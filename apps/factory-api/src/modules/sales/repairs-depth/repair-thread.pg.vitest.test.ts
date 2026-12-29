@@ -126,7 +126,7 @@ describe('B-TH-081: the portal repair page has its thread', { timeout: SLOW_TEST
   })
 
   it('brand A finds its repair by its own transport paper, with its own number of it, in the Returns group; its summary row reads through the same view', async () => {
-    // Its number of one digit is too short to be typed alone: the search asks for two letters.
+    expect(all(await search(alpha, mine)).find((result) => result.recordId === repairA)).toMatchObject({ recordType: 'RepairOrder', group: 'returns', ourRef: mine, match: 'ours' })
     const paper = 'SEED-C1-R-7'
     expect(all(await search(alpha, paper)).find((result) => result.recordId === repairA)).toMatchObject({ recordType: 'RepairOrder', group: 'returns', ourRef: mine })
     expect(all(await search(alpha, 'SEED-REP-0001')).find((result) => result.recordId === repairA)).toBeUndefined()

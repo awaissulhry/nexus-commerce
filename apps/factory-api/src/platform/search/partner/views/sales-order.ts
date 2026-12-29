@@ -1,7 +1,7 @@
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { shownOf, standingStepsOf } from '../../../../modules/sales/orders/step-read' // N16: the step shown (D1: only the shown ones)
-import { definePartnerView, equalsTyped, holdsTyped, idsOf } from '../view'
+import { definePartnerView, equalsTyped, holdsTyped, idsOf, ownNumberTyped } from '../view'
 
 /**
  * A customer's orders (modules/sales/orders; the index's ../../indexers/sales-order.ts): their reference (their PO) first,
@@ -25,6 +25,6 @@ export default definePartnerView({
     return rows.map((row) => ({ id: row.id, companyId: row.companyId, theirRef: row.customerRef, ourRef: customerRefOf('ORDER', row.customerSeq), subtitle: null, status: shownOf(row.status as SalesOrderStatus, standing.get(row.id)), date: row.orderDate, words: [row.number] }))
   },
   async lookup(client, typed, take) {
-    return idsOf(await client.salesOrder.findMany({ where: { OR: [{ number: equalsTyped(typed) }, { customerRef: holdsTyped(typed) }] }, select: { id: true }, orderBy: { orderDate: 'desc' }, take }))
+    return idsOf(await client.salesOrder.findMany({ where: { OR: [...ownNumberTyped(typed), { number: equalsTyped(typed) }, { customerRef: holdsTyped(typed) }] }, select: { id: true }, orderBy: { orderDate: 'desc' }, take }))
   },
 })

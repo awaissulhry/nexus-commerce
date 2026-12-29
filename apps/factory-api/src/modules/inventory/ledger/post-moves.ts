@@ -28,6 +28,7 @@ import { hardLockOn, honourPeriodLocks, lockDayOf, lockDaysOf, PeriodLockedError
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 // B-W2b-22: the one valuation of a finished garment (its company's frozen standard in force on the day).
 import { standardCostFor } from '../finished/post'
+import { waitsForPrice } from './waits'
 import { mayAt, postedBy, stockContextOf, type StockContext } from './access'
 // owr-ov-f: the override kit in the ledger's one writer (BLOCKS F22 a lot's concession, F33 a blocked place).
 import { type CheckResult, type OverrideInput, inBoth } from '@nexus/factory-domain/core/overrides'
@@ -739,12 +740,13 @@ function insufficient(found: readonly Shortfall[], facts: Facts, at: (index: num
 
 // ---- valuation in the command -------------------------------------------------------------------------------------------
 
-type ValuedMove = Pick<MoveRow, 'id' | 'companyId' | 'siteId' | 'itemId' | 'lotId' | 'fromLocationId' | 'toLocationId' | 'baseQuantity' | 'reversalOfId'> & { readonly occurredAt?: Date }
+type ValuedMove = Pick<MoveRow, 'id' | 'companyId' | 'siteId' | 'itemId' | 'lotId' | 'fromLocationId' | 'toLocationId' | 'baseQuantity' | 'reversalOfId'> & { readonly occurredAt?: Date; readonly receiptLineId?: string | null | undefined }
 
 /**
  * Values the moves that enter or leave the site's stock (office and system callers only), in the caller's command:
  * one StockValuation per move (key `move:<id>`), with its audit row (the cost marked with its grain). A reversal of a
- * move that has no value yet (a floor move the handler has not reached) values that move first, so the two cancel.
+ * move that has no value yet (a floor move the handler has not reached) values that move first, so the two cancel. Goods whose
+ * price is not known yet take no usual cost (./waits): they have no value until it is.
  * Returns the ids of the moves valued.
  */
 export async function valueMovesInCommand(
@@ -831,13 +833,20 @@ export async function valueMovesInCommand(
     if (move.lotId || !move.occurredAt || !item || (item.standardCost !== null && item.standardCost !== undefined) || frozen.has(frozenKey(move))) continue
     frozen.set(frozenKey(move), (await standardCostFor(tx, move.companyId, move.itemId, lockDayOf(move.occurredAt, zoneOf(move.companyId))))?.unitCost ?? null)
   }
-  const basisOf = (move: ValuedMove, explicit: MoveDraft['cost'], reversed: { readonly method: ValuationMethod; readonly unitCost: string } | undefined) =>
-    costBasis({
+  const usual = (move: Dated): string | null => items.get(move.itemId)?.standardCost?.toString() ?? (move.occurredAt ? (frozen.get(frozenKey(move)) ?? null) : null)
+  const asks: ValuedMove[] = changing.filter(({ cost }) => !cost).map(({ move }) => move)
+  for (const row of originals.values()) asks.push({ ...row, baseQuantity: row.baseQuantity.toString() })
+  const asking = asks.filter((move) => usual(move) !== null).map((move) => ({ ...move, lotId: move.lotId ?? null, toLocationId: move.toLocationId ?? null }))
+  const waits = asking.length === 0 ? () => false : await waitsForPrice(tx, asking)
+  const basisOf = (move: ValuedMove, explicit: MoveDraft['cost'], reversed: { readonly method: ValuationMethod; readonly unitCost: string } | undefined) => {
+    const known = costBasis({
       explicit,
       reversed: reversed ?? null,
       lotCost: move.lotId ? lotUnitCostWithLanded(lotValuations.get(`${move.siteId}|${move.lotId}`) ?? [], landedOn(move.siteId, move.lotId, items.get(move.itemId)?.currency ?? '')) : null,
-      standardCost: items.get(move.itemId)?.standardCost?.toString() ?? (move.occurredAt ? (frozen.get(frozenKey(move)) ?? null) : null),
+      standardCost: null,
     })
+    return known ?? (waits({ ...move, lotId: move.lotId ?? null, toLocationId: move.toLocationId ?? null }) ? null : costBasis({ explicit: null, reversed: null, lotCost: null, standardCost: usual(move) }))
+  }
 
   const rows: ReturnType<typeof value>[] = []
   for (const { move, cost } of changing) {
@@ -849,6 +858,8 @@ export async function valueMovesInCommand(
       const basis = basisOf({ ...original, baseQuantity: original.baseQuantity.toString() }, null, undefined)
       if (basis) rows.push(value({ ...original, baseQuantity: original.baseQuantity.toString() }, basis))
     }
+    // Goods that wait for their price are taken back as they came: without a value.
+    if (original && changesSiteStock(original) && !valuationOf.has(original.id)) continue
     const basis = basisOf(move, cost, original ? valuationOf.get(original.id) : undefined)
     if (basis) rows.push(value(move, basis))
   }

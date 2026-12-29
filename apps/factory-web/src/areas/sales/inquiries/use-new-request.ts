@@ -17,12 +17,11 @@ import {
   uploadRefusal,
   type ContactOption,
   type InquiryView,
-  type MailDraft,
   type RequestCustomers,
   type StyleOption,
 } from './api'
-import { fieldLines, readProblem, writeProblem, type InquiriesCan, type Loaded, type Notice } from './model'
-import { composeRefusals, emptyNewRequest, fromMailRequestBody, newRequestBody, newRequestFromMail, newRequestHeld, newRequestTyped, shipToOf, withWho, type NewRequestDraft, type Who } from './new-request'
+import { fieldLines, readProblem, writeProblem, type InquiriesCan, type Notice } from './model'
+import { composeRefusals, emptyNewRequest, fromMailRequestBody, mailRefused, newRequestBody, newRequestFromMail, newRequestHeld, newRequestTyped, shipToOf, withWho, type NewRequestDraft, type Who } from './new-request'
 import { useStyleDetails } from './use-style-details'
 import type { NewRequestActions, NewRequestModel } from './view/NewRequestDialog'
 
@@ -37,7 +36,7 @@ import type { NewRequestActions, NewRequestModel } from './view/NewRequestDialog
 
 interface State {
   draft: NewRequestDraft
-  mail: { id: string; draft: Loaded<MailDraft> } | null
+  mail: NewRequestModel['mail']
   contacts: { items: ContactOption[] | null; problem: string | null } | null
   shipTo: NewRequestModel['shipTo']
   files: Array<{ key: string; file: File }>
@@ -98,7 +97,7 @@ export function useNewRequest(facts: NewRequestFacts): { model: NewRequestModel 
       .then((value) => setState((now) => (now ? { ...now, mail: { id: mailId, draft: { status: 'ready', value } }, draft: newRequestFromMail(value, DEFAULT_CURRENCY) } : now)))
       .catch((error: unknown) => {
         const kind = isApiError(error) ? error.kind : null
-        setState((now) => (now ? { ...now, mail: { id: mailId, draft: kind === 'not_found' ? { status: 'notFound' } : kind === 'forbidden' ? { status: 'forbidden' } : { status: 'error', problem: readProblem(error) } } } : now))
+        setState((now) => (now ? { ...now, mail: { id: mailId, refused: mailRefused(error), draft: kind === 'not_found' ? { status: 'notFound' } : kind === 'forbidden' ? { status: 'forbidden' } : { status: 'error', problem: readProblem(error) } } } : now))
       })
   }, [open, mailId, can.view, api, startParty])
 

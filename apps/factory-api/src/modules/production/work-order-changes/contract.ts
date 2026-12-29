@@ -35,9 +35,7 @@ export const changeSchema = output({
   /** LOWER_TO_ORDER only: the pieces already cut beyond the new figure, and what happens to them. */
   extra: z.array(extraOut),
   extraOutcome: z.enum(EXTRA_OUTCOMES).nullable(),
-  /** Null: a person typed it, the change is about money, and this person reads no such words (`reasonHeld`). */
-  reason: z.string().nullable(),
-  reasonHeld: z.boolean(),
+  reason: z.string(),
   /** A failed apply's words (it stays PROPOSED: never a silent half-update). */
   lastError: z.string().nullable(),
   proposedBy: person,

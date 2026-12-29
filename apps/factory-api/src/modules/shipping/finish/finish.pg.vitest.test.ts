@@ -643,6 +643,9 @@ describe('the courier’s own label at the door', () => {
       await files.storage.put(system, row!.storeAccountId, { key: row!.storageKey, contentType, body, sha256: createHash('sha256').update(body).digest('hex') })
       const answer = await post('warehouse', path(id, `label-file/${fileId}/complete`))
       const [after] = await w.admin<{ status: string }>('SELECT status::text FROM "StoredFile" WHERE id = $1', [fileId])
+      // The page asks once more when the answer did not arrive.
+      const again = await post('warehouse', path(id, `label-file/${fileId}/complete`))
+      expect([again.status, again.body.error?.issues?.[0]?.path]).toEqual([answer.status, answer.body.error?.issues?.[0]?.path])
       return { answer, status: after!.status, bytes: await files.storage.read(system, row!.storeAccountId, row!.storageKey, 1_000_000) }
     }
     const label = await sharp({ create: { width: 60, height: 90, channels: 3, background: '#ffffff' } }).png().toBuffer()

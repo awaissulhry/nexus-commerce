@@ -1,7 +1,8 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { ALL_ROWS, at, canOf, inShell, LEFT_ROWS, OPEN_ROWS, PREFIX, READY, rowsFor, SITE, TODAY, type Role } from '../_demo/fixtures'
-import { cutOffCards, tileCounts, zonedToday } from '../model'
+import type { ReadyOrder } from '../api'
+import { cutOffCards, takenByItself, tileCounts, zonedToday } from '../model'
 import type { NewShipmentModel, ShipmentsListModel } from './list-model'
 import { ShipmentsListView } from './view/ShipmentsListView'
 
@@ -49,6 +50,12 @@ function withRole(role: Role, item: ListCase): ListCase {
   return { ...item, list: { ...item.list, list: { ...item.list.list, items: item.list.list.items ? rowsFor(item.list.list.items, role) : null } } }
 }
 
+/** An order whose first line goes to an address of its own, and whose last garments wait at another site. */
+const APART: ReadyOrder = {
+  ...READY[0]!,
+  goesTo: { name: 'Seed Alpha', city: 'Bologna' },
+  cells: READY[0]!.cells.map((cell, index, all) => (index === 0 ? { ...cell, lineShipTo: { name: 'Seed Alpha Shop', city: 'Verona' } } : index === all.length - 1 && index > 1 ? { ...cell, siteId: '0190f0e2-0000-7000-8000-00000000abcd' } : cell)),
+}
 const create = (over: Partial<NewShipmentModel> = {}): NewShipmentModel => ({ step: 1, orders: READY, problem: null, salesOrderId: null, quantities: {}, transportBy: 'CARRIER', carrierCode: 'brt', serviceCode: '', busy: false, refused: null, ...over })
 
 function ShipmentsDesign({ model }: { model: ListCase }) {
@@ -102,6 +109,7 @@ export const designScreen = defineDesignScreen<ListCase>({
     { id: 'print-held', label: 'Sales: Print DDTs held (packing right missing)', model: base('sales', { selected: [OPEN_ROWS[3]!.id, OPEN_ROWS[5]!.id] }) },
     { id: 'new-order', label: 'New shipment, step 1: the order and who carries it', model: base('warehouse', { create: create({ salesOrderId: READY[0]!.salesOrderId }) }) },
     { id: 'new-quantities', label: 'New shipment, step 2: garments per size, each capped at what can still ship', model: base('warehouse', { create: create({ step: 2, salesOrderId: READY[0]!.salesOrderId, quantities: { [READY[0]!.cells[0]!.workOrderSizeId]: 3, [READY[0]!.cells[1]!.workOrderSizeId]: 5 } }) }) },
+    { id: 'new-apart', label: 'New shipment, step 2: a line with an address of its own and one of another site start at 0 and say why', model: base('warehouse', { create: create({ step: 2, orders: [APART], salesOrderId: APART.salesOrderId, quantities: takenByItself(APART.cells) }) }) },
     { id: 'new-too-many', label: 'New shipment: a size asks more than it can ship (held, with the range)', model: base('warehouse', { create: create({ step: 2, salesOrderId: READY[0]!.salesOrderId, quantities: { [READY[0]!.cells[2]!.workOrderSizeId]: 4 } }) }) },
     { id: 'new-refused', label: 'New shipment refused by the API (said inside the dialog)', model: base('warehouse', { create: create({ step: 2, salesOrderId: READY[0]!.salesOrderId, quantities: { [READY[0]!.cells[0]!.workOrderSizeId]: 1 }, refused: { words: { key: 'problem.write.state' }, detail: 'Only released garments ship: BLK 50 has 3 released (less reversals) and 1 on shipments, so 2 can still ship; 3 asked.' } }) }) },
     { id: 'new-nothing', label: 'New shipment: nothing released to ship yet', model: base('warehouse', { create: create({ orders: [] }) }) },

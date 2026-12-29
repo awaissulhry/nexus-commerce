@@ -12,6 +12,7 @@ import { normaliseContentType } from '../../../platform/files/rules'
 import { processFiles } from '../../../platform/files/service'
 import { linkUnavailable } from '../../../platform/links/authenticator'
 import { confirmLinkOf } from './read'
+import type { Room } from '../../../platform/files/room'
 
 /**
  * The supplier's own confirmation PDF on its PO_CONFIRM link (B-W1-33 for SCR-100; SCM-090; design links.po "answer":
@@ -65,6 +66,14 @@ async function answerableOrder(request: FastifyRequest) {
 
 const fileOf = (file: { id: string; originalName: string; sizeBytes: number; status: 'PENDING_UPLOAD' | 'AVAILABLE' | 'QUARANTINED' | 'DELETED' | 'REMOVED' /* s3-files */ }) => ({ id: file.id, originalName: file.originalName, sizeBytes: file.sizeBytes, status: file.status })
 
+/** The documents that a supplier may put at one order: theirs alone. What our people put there, shared with them or not, takes none of their places. */
+const roomOf = (order: { readonly id: string; readonly partyId: string }): Room => ({
+  at: order.id,
+  where: { recordType: 'PurchaseOrder', recordId: order.id, kind: 'DOCUMENT', partyId: order.partyId, createdById: null },
+  most: MAX_SUPPLIER_FILES,
+  full: () => new InvalidStateError(`This order holds ${MAX_SUPPLIER_FILES} of your documents already: send your answer, or reply to our e-mail.`),
+})
+
 /** POST /link/purchase-order/confirmation. */
 export async function announceConfirmation(request: FastifyRequest, body: ConfirmationUpload) {
   // B-W2b-160 (FV1:02): an upload from outside waits for the virus scanner in a live environment (GATE-SPEND).
@@ -75,13 +84,12 @@ export async function announceConfirmation(request: FastifyRequest, body: Confir
     ...(body.sizeBytes <= MAX_BYTES ? [] : [{ path: 'body/sizeBytes', message: 'At most 20 MB.' }]),
   ]
   if (problems.length > 0) throw new ValidationError('The upload is not valid.', problems)
-  const held = await request.withClient((client) => client.storedFile.count({ where: { recordType: 'PurchaseOrder', recordId: order.id, kind: 'DOCUMENT', status: { not: 'DELETED' } } }))
-  if (held >= MAX_SUPPLIER_FILES) throw new InvalidStateError(`This order holds ${MAX_SUPPLIER_FILES} of your documents already: send your answer, or reply to our e-mail.`)
   const answer = await requestUpload(
     processFiles(),
     supplierUploader(request, link.tenantId, order.companyId, order.partyId),
     { companyId: order.companyId, recordType: 'PurchaseOrder', recordId: order.id, kind: 'DOCUMENT', originalName: body.originalName, contentType: PDF, sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: ['OFFICE', 'LINK'], partyId: order.partyId },
     idempotencyKeyFrom(request),
+    { room: roomOf(order) },
   )
   return { file: fileOf(answer.file), upload: answer.upload }
 }
@@ -93,7 +101,7 @@ export async function completeConfirmation(request: FastifyRequest, fileId: stri
     ? await request.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'PurchaseOrder', recordId: order.id, kind: 'DOCUMENT' }, select: { id: true } }))
     : null
   if (!file) throw new NotFoundError('File not found.')
-  const view = await completeUpload(processFiles(), supplierUploader(request, link.tenantId, order.companyId, order.partyId), fileId, idempotencyKeyFrom(request))
+  const view = await completeUpload(processFiles(), supplierUploader(request, link.tenantId, order.companyId, order.partyId), fileId, idempotencyKeyFrom(request), { room: roomOf(order) })
   return { file: fileOf(view) }
 }
 

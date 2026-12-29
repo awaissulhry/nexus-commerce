@@ -51,6 +51,10 @@
     "line": "{party} is a prospect, not a customer yet.",
     "make": "Make the customer"
   },
+  "byMail": {
+    "line": "Measurements are about one person: the customer's portal shows nothing of this. To tell that person, write them an email.",
+    "before": "Measurements are about one person: the customer's portal shows nothing of this, and what was shared here before was never shown to them. To tell that person, write them an email."
+  },
   "switch": {
     "mentions": "Mentions stay in office notes: taken out of this message: {names}.",
     "amount": "An amount stays on office notes: taken off this message.",

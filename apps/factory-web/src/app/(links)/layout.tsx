@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 import { ProgramLists } from '../../lib/i18n/ProgramLists'
 import { ReaderProvider } from '../../lib/i18n/provider'
+import { OwnToasts } from '../../lib/undo/place'
 
 /**
  * The Links view (A2 §1.7, §3.2; SAL-099, PLT-007): pages a customer or supplier opens from a one-off link, with no
@@ -19,7 +20,7 @@ export const metadata: Metadata = {
 export default function LinksLayout({ children }: { children: ReactNode }) {
   return (
     <ReaderProvider reader="outside">
-      {children}
+      <OwnToasts>{children}</OwnToasts>
       <ProgramLists />
     </ReaderProvider>
   )

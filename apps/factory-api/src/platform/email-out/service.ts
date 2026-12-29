@@ -70,6 +70,9 @@ export function useEmail(runtime: EmailRuntime | undefined): void {
   configured = runtime
 }
 
+/** Who looks at the words that the program writes to a customer, before they are queued: the made-up mailbox that a test gave. Nobody in a running house. */
+export const wordWatch = (): FakeSes | null => configured?.fake ?? null
+
 export function processEmail(): EmailRuntime {
   if (configured) return configured
   if (!fromEnv) {

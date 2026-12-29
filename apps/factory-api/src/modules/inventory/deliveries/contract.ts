@@ -68,7 +68,8 @@ export const listContract = defineContract({
           site: place,
           from: named,
           fromCustomer: z.boolean(),
-          order: output({ id: id(), number: z.string() }).nullable(),
+          /** `takenBack`: what becomes of it when the delivery is taken back. An order written for these goods goes with them, or stays for the office. */
+          order: output({ id: id(), number: z.string(), takenBack: z.enum(['WAITS', 'GOES', 'STAYS']) }).nullable(),
           things: z.number().int(),
           first: z.array(thing),
           at: instant(),

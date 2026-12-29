@@ -40,6 +40,16 @@ describe('starts on Office note, safe by default (P3)', () => {
     expect(textOf(alone)).not.toContain('This record has no customer: notes only.')
   })
 
+  it('a record about one person (a rider’s measurements): a note or an e-mail, and the line says why there is no chat with the customer', () => {
+    const measures: ComposerContext = { ...ORDER, recordType: 'MeasurementProfile', byMailOnly: { before: false } }
+    expect(composerModes(measures)).toEqual(['note', 'reply'])
+    for (const mode of ['note', 'reply'] as const) expect(textOf(composer(measures, draft({ mode })))).toContain('Measurements are about one person')
+    expect(textOf(composer(measures, draft()))).not.toContain('was never shown to them')
+    expect(textOf(composer({ ...measures, byMailOnly: { before: true } }, draft()))).toContain('what was shared here before was never shown to them')
+    expect(textOf(composer(measures, draft(), 'it'))).toContain('Le misure riguardano una persona sola')
+    expect(textOf(composer(ORDER, draft()))).not.toContain('Measurements are about one person')
+  })
+
   it('“Reply to <customer>” names only this record’s customer (W20)', () => {
     const text = textOf(composer(ORDER, draft()))
     expect(text).toContain('Office only')

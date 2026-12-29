@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { reasonSaid } from '@nexus/factory-domain/sales/amendments/reasons'
 import { Check, ExternalLink, RotateCcw } from 'lucide-react'
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
@@ -140,7 +141,7 @@ function Review({ review, prefix, offline, busy = false, nav, actions }: WorkOrd
       >
         {change && (
           <div className="fw-apv-review">
-            <Banner tone="info" title={change.reason === null ? t(`${WOC}.whyHeld`) : t(`${WOC}.why`, { reason: change.reason })} />
+            <Banner tone="info" title={t(`${WOC}.why`, { reason: reasonSaid(change.reason, locale) })} />
             {review.problem && (
               <Banner
                 tone="danger"

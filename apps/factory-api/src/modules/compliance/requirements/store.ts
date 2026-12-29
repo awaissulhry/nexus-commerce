@@ -13,6 +13,7 @@ import {
   type RequirementRow,
   type RequirementStatus,
 } from '@nexus/factory-domain/compliance/requirements/rules'
+import { requirementNames } from '@nexus/factory-domain/compliance/requirements/names'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../../core/command'
 import { namesFor, type Reader } from '../register-of-rules/common'
@@ -69,7 +70,7 @@ export function rowOf(record: RequirementRecord): RequirementRow {
     companyId: record.companyId,
     code: record.code,
     name: record.name,
-    nameI18n: textsOf(record.nameI18n),
+    nameI18n: requirementNames({ code: record.code, name: record.name, nameI18n: textsOf(record.nameI18n) }),
     kind: record.kind as RequirementKind,
     checkKey: record.checkKey,
     operatorRole: record.operatorRole as OperatorRole | null,

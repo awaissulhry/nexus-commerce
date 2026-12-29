@@ -495,7 +495,7 @@ function MadeSection({ style, model }: { style: StyleView; model: StyleRecordVie
   const { t } = useProductWords()
   const tp = useT('products')
   const locale = useLocale()
-  const route = howItIsMadeOf(model.routeSummary)
+  const route = howItIsMadeOf(model.routeSummary, locale)
   const lines = model.bom.status === 'ready' ? model.bom.value.lines : []
   const href = `${model.prefix}/products/styles/${style.id}?tab=made${model.revisionId ? `&rev=${model.revisionId}` : ''}`
   const may = (model.can.routingManage || model.can.bomManage || model.can.draftsEdit) && style.status !== 'ARCHIVED'
@@ -621,7 +621,7 @@ function VariantsSection({ style, model, actions, depth }: { style: StyleView; m
     return () => window.removeEventListener('hashchange', follow)
   }, [])
   return (
-    <Section id={VARIANTS_ANCHOR} icon={<Layers />} tone="slate" title={t('overview.variants.title')} answer={t('overview.variants.answer', { colourways: style.colourwayCount, skus: style.skuCount })} info={<p>{t('overview.variants.info')}</p>}>
+    <Section id={VARIANTS_ANCHOR} icon={<Layers />} tone="slate" title={t('overview.variants.title')} answer={t('overview.variants.answer', { count: style.colourwayCount, skus: style.skuCount })} info={<p>{t('overview.variants.info')}</p>}>
       <Disclosure summary={t(open ? 'overview.variants.close' : 'overview.variants.open')} open={open} onToggle={(event) => setOpen((event.currentTarget as HTMLDetailsElement).open)}>
         <div className="fw-st-stack-lg">
           <MoreFacts style={style} />

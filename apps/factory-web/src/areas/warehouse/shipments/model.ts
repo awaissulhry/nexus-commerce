@@ -769,12 +769,12 @@ export function ordersOfNew(model: Pick<NewShipmentModel, 'orders' | 'salesOrder
 
 /**
  * The garments that do not go with the rest of a shipment, with why: one shipment leaves one site, and goes to the order's address. The
- * site is the one of the first garments that can leave. Those of another site, and those of a line with an address of its own, are not
+ * site is the one of the shipment that is there already (`siteId`), else of the first garments that can leave. Those of another site, and those of a line with an address of its own, are not
  * taken by themselves: a person who wants them types their number.
  */
-export function apartOf(cells: readonly Pick<ReadyCell, 'workOrderSizeId' | 'siteId' | 'shippable' | 'lineShipTo'>[]): ReadonlyMap<string, 'SITE' | 'ADDRESS'> {
-  const first = cells.find((cell) => cell.shippable > 0 && !cell.lineShipTo) ?? cells.find((cell) => cell.shippable > 0)
-  const why = (cell: (typeof cells)[number]): 'SITE' | 'ADDRESS' | null => (first && cell.siteId !== first.siteId ? 'SITE' : cell.lineShipTo ? 'ADDRESS' : null)
+export function apartOf(cells: readonly Pick<ReadyCell, 'workOrderSizeId' | 'siteId' | 'shippable' | 'lineShipTo'>[], siteId?: string | undefined): ReadonlyMap<string, 'SITE' | 'ADDRESS'> {
+  const leaves = siteId ?? (cells.find((cell) => cell.shippable > 0 && !cell.lineShipTo) ?? cells.find((cell) => cell.shippable > 0))?.siteId
+  const why = (cell: (typeof cells)[number]): 'SITE' | 'ADDRESS' | null => (leaves !== undefined && cell.siteId !== leaves ? 'SITE' : cell.lineShipTo ? 'ADDRESS' : null)
   return new Map(
     cells.flatMap((cell): [string, 'SITE' | 'ADDRESS'][] => {
       const said = why(cell)
@@ -783,8 +783,8 @@ export function apartOf(cells: readonly Pick<ReadyCell, 'workOrderSizeId' | 'sit
   )
 }
 /** What a shipment takes by itself: everything that is released and goes with the rest. */
-export function takenByItself(cells: readonly Pick<ReadyCell, 'workOrderSizeId' | 'siteId' | 'shippable' | 'lineShipTo'>[]): Record<string, number> {
-  const apart = apartOf(cells)
+export function takenByItself(cells: readonly Pick<ReadyCell, 'workOrderSizeId' | 'siteId' | 'shippable' | 'lineShipTo'>[], siteId?: string | undefined): Record<string, number> {
+  const apart = apartOf(cells, siteId)
   return Object.fromEntries(cells.map((cell) => [cell.workOrderSizeId, apart.has(cell.workOrderSizeId) ? 0 : cell.shippable]))
 }
 

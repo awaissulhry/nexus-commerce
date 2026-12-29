@@ -361,14 +361,16 @@ async function accountProblems(db: Reader, invoice: InvoiceRow, lines: readonly 
   return problems
 }
 
-/** From a company outside Italy: an invoice to be paid that names no account to pay to. */
-async function bankProblems(db: Reader, invoice: InvoiceRow): Promise<IssueProblem[]> {
-  if (!['TD01', 'TD02', 'TD05'].includes(invoice.docType) || invoice.grossTotal <= 0) return []
+/** An invoice to be paid by bank transfer that names no account to pay to. */
+export async function saysNoAccount(db: Reader, invoice: InvoiceRow): Promise<boolean> {
+  if (!['TD01', 'TD02', 'TD05'].includes(invoice.docType) || invoice.grossTotal <= 0) return false
   const terms = paymentTermsOf(invoice.paymentTerms)
-  if (terms?.condition === 'TP03' || (terms?.installments[0] && terms.installments[0].method !== 'MP05')) return []
+  if (terms?.condition === 'TP03' || (terms?.installments[0] && terms.installments[0].method !== 'MP05')) return false
   const company = await db.company.findUnique({ where: { id: invoice.companyId }, select: { iban: true, bankAccountNumber: true } })
-  return company?.iban || company?.bankAccountNumber || terms?.installments.some((part) => part.iban) ? [] : [BANK_MISSING]
+  return !(company?.iban || company?.bankAccountNumber || terms?.installments.some((part) => part.iban))
 }
+/** From a company outside Italy it is asked with a reason; from an Italian one the press only says it (presses/check.ts). */
+const bankProblems = async (db: Reader, invoice: InvoiceRow): Promise<IssueProblem[]> => ((await saysNoAccount(db, invoice)) ? [BANK_MISSING] : [])
 
 /** The payment terms as stored (Invoice.paymentTerms), or null. */
 export function paymentTermsOf(value: unknown): { condition: 'TP01' | 'TP02' | 'TP03'; installments: { method: string; amount: number; dueDate?: string | null; iban?: string | null }[] } | null {

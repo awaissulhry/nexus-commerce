@@ -17,7 +17,7 @@ import type { RevealModel } from '../shared/view/OneTimeReveal'
 import { FLOOR_BAR, OFFICE_BAR, tileAddressOf, usersQueryOf, type UsersAddress } from './bar' // N33
 import { endOfDay, isPartnerUser, PARTNER_TILES } from './partners/model'
 import { usePartnersAudience } from './partners/use-partners'
-import { FLOOR_TILES, inviteByHand, invitees, inviteWent, OFFICE_TILES, type Audience, type FloorAction, type FloorTile, type InviteDraft, type InviteResult, type OfficeAction, type OfficeTile, type SiteOption, type UsersDialog, type WorkerDraft } from './model'
+import { badgeAtOnce, FLOOR_TILES, inviteByHand, invitees, inviteWent, OFFICE_TILES, type Audience, type FloorAction, type FloorTile, type InviteDraft, type InviteResult, type OfficeAction, type OfficeTile, type SiteOption, type UsersDialog, type WorkerDraft } from './model'
 import { UsersView } from './view/UsersView'
 
 /**
@@ -202,6 +202,9 @@ export function UsersPage() {
       )
       setWorkerMade(worker)
       void load()
+      // A new worker needs their badge next, so it is made with the same press. What a person must read first (the same name twice, a language
+      // that waits for its letter) keeps its window, with the badge as the button.
+      if (badgeAtOnce(worker, can)) await badgeFor(worker)
       return true
     } catch (error) {
       if (!isStepUpCancelled(error)) setDialogProblem(problemKey(error))
@@ -216,8 +219,9 @@ export function UsersPage() {
    * hears theirs right after the badge.
    */
   const onMakeBadge = async (): Promise<void> => {
-    if (!workerMade || busy) return
-    const made = workerMade
+    if (workerMade && !busy) await badgeFor(workerMade)
+  }
+  const badgeFor = async (made: SavedWorker): Promise<void> => {
     setBusy(true)
     setDialogProblem(null)
     badgeKey.current ??= newIdempotencyKey()
@@ -286,7 +290,7 @@ export function UsersPage() {
     {/* Which of these people's phones ring when somebody needs help. */}
     {audience === 'floor' ? <CallPhones siteId={null} siteName={null} prefix={prefix} /> : null}
     <UsersView
-      model={{ prefix, audience, users, workers, roles, companies, sites: sites ?? [], tile, f: address.f, query, pages, asOf, me: session.user.id, can, notice, dialog, busy, dialogProblem, inviteResults, workerMade, reveal, stepUp, partners: partners.model }}
+      model={{ prefix, audience, users, workers, roles, companies, sites: sites ?? [], tile, f: address.f, query, pages, asOf, me: session.user.id, meName: session.user.displayName, can, notice, dialog, busy, dialogProblem, inviteResults, workerMade, reveal, stepUp, partners: partners.model }}
       actions={{
         onAudience: (next) => {
           go({ audience: next, tile: 'all', f: '' })

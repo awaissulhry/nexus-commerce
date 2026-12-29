@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { DomainError } from '@nexus/factory-domain/core/errors'
 import { ourSeriesIn } from '@nexus/factory-domain/shipping/delivery-name'
 import { ProviderError, type GatewayCall } from '../../platform/gateway/gateway'
 import type { IdentityState, MailAdapter, OutgoingMail, SentMail } from '../../platform/email-out/port'
@@ -103,6 +104,12 @@ export class FakeSes implements MailAdapter {
     await this.mailbox?.keep(kept, new Date()).catch(() => undefined)
     call.answer({ httpStatus: 200, response: { messageId: sesMessageId } })
     return { sesMessageId }
+  }
+
+  /** The words of a mail that the program writes on a conversation with a customer (platform/email-out/outbound.ts sendEmail), before they are queued. */
+  ownWords(recordType: string, text: string): void {
+    const ours = this.mailbox ? null : ourSeriesIn(text)
+    if (ours) throw new DomainError('conflict', `The mail on a ${recordType} tells a customer our own number ${ours}: name it as they count it (factory-domain sales/customer-numbers, shipping/delivery-name)`)
   }
 
   async createIdentity(call: GatewayCall, domain: string): Promise<IdentityState> {

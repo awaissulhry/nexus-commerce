@@ -4,8 +4,8 @@ import { reasonWithoutTyped } from '@nexus/factory-domain/sales/amendments/reaso
 import type { CommandTx } from '../../core/command'
 
 /**
- * Why an order was changed is typed once and kept with everything the change did: on the change itself, on each row of the log that its request wrote (the
- * order, its lines, its work orders), on what it asks of the work orders. Of a change about money it is for who reads what is typed about prices.
+ * Why an order was changed is typed once and kept on the change itself and on its row of the log. Of a change about money it is for who reads what is typed
+ * about prices; what the change changes with it (lines, an address, work orders) never gets those words (factory-domain reasonHandedOn).
  */
 type Reader = FactoryClient | CommandTx
 export const MONEY_CHANGE_COLUMNS = { before: true, after: true, priceDeltaLines: true, feeAmount: true } as const
@@ -22,13 +22,6 @@ export function reasonFor(change: Stored & { readonly reason: string }, readsPri
   if (readsPrices || !ofMoney(change)) return { reason: change.reason, reasonHeld: false }
   const reason = reasonWithoutTyped(change.reason)
   return { reason, reasonHeld: reason === null }
-}
-
-/** Of these changes, the ones about money. */
-export async function moneyChanges(db: Reader, ids: readonly string[]): Promise<Set<string>> {
-  if (ids.length === 0) return new Set()
-  const rows = await db.salesOrderAmendment.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, ...MONEY_CHANGE_COLUMNS } })
-  return new Set(rows.filter(ofMoney).map((row) => row.id))
 }
 
 /** Of these rows of the log, the ones whose reason is that of a change about money, with what of it everybody reads. */

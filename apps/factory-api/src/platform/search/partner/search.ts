@@ -5,7 +5,7 @@ import type { PartnerKind } from '@nexus/factory-domain/auth/partners/kinds'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { GROUPS_OF_KIND, PARTNER_SEARCH_LIMITS, type PartnerSearchAnswer, type PartnerSearchGroup, type PartnerSearchResult } from '@nexus/factory-domain/search/partner/contracts'
-import { compareHits, partnerMatchOf, singleOf, type PartnerHit } from '@nexus/factory-domain/search/partner/match'
+import { compareHits, ownNumberHitOf, ownNumberOf, partnerMatchOf, singleOf, type PartnerHit } from '@nexus/factory-domain/search/partner/match'
 import { PORTAL_SEARCH } from '@nexus/factory-domain/search/partner/permissions'
 import { queryWords, SEARCH_LIMITS, type SearchQuery } from '@nexus/factory-domain/search/text'
 import { systemCallerOf } from '../../files/files'
@@ -104,7 +104,9 @@ function emptyAnswer(query: SearchQuery): PartnerSearchAnswer {
 export async function searchForPartner(request: FastifyRequest, params: PartnerSearchParams): Promise<PartnerSearchAnswer> {
   const caller = partnerCallerOf(request)
   const query = queryWords(params.q)
-  if (query.tooShort) return emptyAnswer(query)
+  // "#7" is too short to be sought among the words: the views look it up, and only the record that carries it whole is found.
+  const ownNumber = query.tooShort ? ownNumberOf(query.whole) : null
+  if (query.tooShort && ownNumber === null) return emptyAnswer(query)
   const kinds = await request.withClient((client) => kindsOfSession(client, caller))
   const groups = groupsOf(kinds, params.group)
   const views = PARTNER_VIEWS.filter((view) => view.group !== null && groups.includes(view.group) && viewFits(view, kinds) && mayOpen(caller, view, caller.session.company.id))
@@ -112,7 +114,7 @@ export async function searchForPartner(request: FastifyRequest, params: PartnerS
 
   // 1. The index, in the tenant's system scope: only the party's entries of these types in the session's company.
   const system = systemCallerOf(request)(caller.context.tenantId)
-  const indexed = await system.withClient((client) =>
+  const indexed = ownNumber !== null ? [] : await system.withClient((client) =>
     indexCandidates(client, { partyId: caller.context.partyId, companyId: caller.session.company.id, recordTypes: views.map((view) => view.recordType) }, query),
   )
   const capped = indexed.length > PARTNER_SEARCH_LIMITS.candidates
@@ -122,7 +124,7 @@ export async function searchForPartner(request: FastifyRequest, params: PartnerS
   return request.withClient(async (client) => {
     const wanted = new Map<string, Set<string>>(views.map((view) => [view.recordType, new Set<string>()]))
     for (const candidate of indexed.slice(0, PARTNER_SEARCH_LIMITS.candidates)) wanted.get(candidate.recordType)?.add(candidate.recordId)
-    const typed = query.whole.trim()
+    const typed = ownNumber ?? query.whole.trim()
     for (const view of views) {
       if (!view.lookup) continue
       for (const id of await view.lookup(client, typed, PARTNER_SEARCH_LIMITS.lookup)) wanted.get(view.recordType)!.add(id)
@@ -134,7 +136,7 @@ export async function searchForPartner(request: FastifyRequest, params: PartnerS
       if (ids.length === 0) continue
       for (const record of await view.read(client, ids, reader)) {
         if (!mayFind(caller, view, record)) continue
-        const hit = partnerMatchOf(query, record)
+        const hit = ownNumber !== null ? ownNumberHitOf(ownNumber, record) : partnerMatchOf(query, record)
         if (!hit) continue
         found.push({
           hit,
@@ -156,7 +158,7 @@ export async function searchForPartner(request: FastifyRequest, params: PartnerS
     found.sort((a, b) => compareHits(a.hit, b.hit) || b.time - a.time || a.result.recordId.localeCompare(b.result.recordId))
     const ordered = found.map((entry) => entry.result)
     return {
-      query: query.text,
+      query: ownNumber ?? query.text,
       words: [...query.words],
       tooShort: false,
       groups: groups.flatMap((group) => {

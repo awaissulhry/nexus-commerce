@@ -276,6 +276,7 @@
     "missingTitle": "Documento non trovato",
     "missing": "Questo documento non è tra i vostri, oppure non esiste più.",
     "toHome": "Vai alla Home",
+    "answerHere": "Ciò di cui vi abbiamo scritto non ha una pagina propria qui. Scrivete la risposta in questa conversazione: arriva a noi.",
     "type": {
       "SalesOrder": "Ordine",
       "Quote": "Offerta",
@@ -374,6 +375,7 @@
     "page": "In questa pagina",
     "search": "Cerca",
     "go": "Vai a {area}",
+    "undo": "Vai ad «Annulla» di quello che avete appena fatto",
     "help": "Queste scorciatoie",
     "escape": "Chiudi qualsiasi finestra"
   },

@@ -376,6 +376,8 @@
     "startHint": "Guardali prima di premere: dopo il primo documento dell’anno il primo numero è fisso. Ne hai già inviati quest’anno? Scrivi il numero successivo. Lascia vuoto per decidere più tardi.",
     "startBad": "Scrivi un numero intero da 1, o lascia vuoto",
     "nothing": "Non è scelto nulla",
+    "allThere": "C’è già tutto. Non resta nulla da compilare.",
+    "notYours": "Qui non hai nulla da compilare. Se manca ancora qualcosa, lo fa qualcun altro.",
     "sizes": "Due liste di sempre: {names}. Puoi cambiarle.",
     "departments": "La produzione li usa subito. Da quel momento i nomi restano e non si possono più chiudere. Ognuno riceve un centro di lavoro e una postazione in ogni fabbrica che non ne ha.",
     "centres": "Servono alla stampa: {names}.",

@@ -47,9 +47,9 @@
 .fw-fcut-step {
   display: flex;
   align-items: center;
-  gap: var(--nds-space-6);
+  gap: var(--nds-space-4);
   min-width: 0;
-  padding: var(--nds-space-4) var(--nds-space-10);
+  padding: var(--nds-space-4) var(--nds-space-6);
   border: 1px solid var(--nds-border);
   border-radius: var(--nds-density-radius);
   font-size: var(--nds-density-font-label);
