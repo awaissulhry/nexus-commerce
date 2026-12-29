@@ -91,6 +91,17 @@ describe('buildOrderLog: one log, three faces', () => {
   })
 })
 
+describe('a to-do made on the order', () => {
+  it('the office reads that one was made, once for the people it went to, and never its words; no other door reads it', () => {
+    const task = (id: string, at: string) => row({ id: `0195f5d0-0000-7000-8000-0000000000${id}`, at, action: 'tasks.create', after: { taskId: id, title: 'Made-up: ask about the bill' } })
+    const rows = [task('a1', '2026-11-22T10:00:00.100Z'), task('a2', '2026-11-22T10:00:00.140Z'), task('a3', '2026-11-22T11:30:00.000Z')]
+    const office = buildOrderLog(rows, { ...base, door: 'office', gate: { workerNamesOpen: true, viewerPartyId: ALPHA } })
+    expect(office.map((entry) => [entry.action, entry.from, entry.to])).toEqual([['TASK_MADE', null, null], ['TASK_MADE', null, null]])
+    expect(JSON.stringify(office)).not.toContain('bill')
+    for (const door of ['portal', 'floor'] as const) expect(buildOrderLog(rows, { ...base, door, gate: { workerNamesOpen: true, viewerPartyId: ALPHA } })).toEqual([])
+  })
+})
+
 describe('who sees an order on the floor', () => {
   it('"Restrict" says it before and after, for an order and for a request; without the fact it says nothing', () => {
     for (const recordType of ['SalesOrder', 'PortalOrderRequest'])

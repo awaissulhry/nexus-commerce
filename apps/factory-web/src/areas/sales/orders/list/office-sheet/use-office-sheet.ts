@@ -33,7 +33,7 @@ import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf,
 import { findEveryStyle, type StyleOption } from '../../../inquiries/api' // owr-s1-f4a: the products a text line may take (the draft page's list)
 import { mapStylesOf } from '../../../inquiries/catalogue-model'
 import { useUndo } from '../../../../../lib/undo/use-undo'
-import { openAgain, ownWrites, withRowsOf, type Restricted } from './after-press'
+import { notRead, openAgain, ownWrites, withRowsOf, type Restricted } from './after-press'
 import { runGiveDesigner } from './give-designer' // owr-s2-38 step 2 (W-14c): ONE designer → given at once, no window
 // owr-s5-f1011 (plan-S2 F10 rows 38, 39, 41): the leather write, the size file (attach, open, take out), the line's mockup.
 import { leatherChoicesOf, lineKeyParts, patchLeather } from './map'
@@ -280,13 +280,29 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       .catch(() => undefined)
   }, 400)
   const mine = useRef(ownWrites())
-  const rereadMine = useCoalesced(() => {
+  // Which rows to read again, kept from the moment they were asked for: a read that comes late still knows them. A row that the read does not bring
+  // waits behind "Show" as any other change does, so that nothing changes unseen.
+  const again = useRef(new Set<string>())
+  const readAgain = useCoalesced(() => {
+    const ids = again.current
+    again.current = new Set()
     const shown = rowsRef.current?.length ?? 0
-    if (shown === 0) return
+    if (shown === 0 || ids.size === 0) return
     readSheet(api, { life: filter, q, partyId, cursor: null, limit: Math.min(Math.max(shown, 1), SHEET_READ_MAX), withdrawn, f })
-      .then((answer) => setRows((current) => (current ? withRowsOf(current, answer.rows, mine.current.ids()) : current)))
-      .catch(() => undefined)
+      .then((answer) => {
+        const missing = notRead(rowsRef.current ?? [], answer.rows, ids)
+        setRows((current) => (current ? withRowsOf(current, answer.rows, ids) : current))
+        if (missing > 0) setUpdates((count) => count + missing)
+      })
+      .catch(() => setUpdates((count) => count + 1))
   }, 400)
+  const rereadRows = useCallback(
+    (ids: readonly string[]) => {
+      for (const id of ids) again.current.add(id)
+      readAgain()
+    },
+    [readAgain],
+  )
   const live = useLive(
     (change) => {
       if (pictureSetSeen('office', change)) return rereadPictures()
@@ -294,7 +310,8 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       setLastChange(new Date().toISOString())
       recount()
       // What this person just did here is no news to them: their row is read again where it stands, and nothing waits behind "Show".
-      if (mine.current.has(change)) return rereadMine()
+      const own = mine.current.of(change)
+      if (own.length > 0) return rereadRows(own)
       setUpdates((count) => count + 1)
     },
     () => setUpdates((count) => count + 1),
@@ -613,35 +630,41 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
     async (keys: readonly string[]) => {
       const plan = restrictPlanOf(rowsRef.current ?? [], keys)
       const done: Restricted[] = []
+      let already = 0
       let refused = 0
       let why: string | null = null
-      const set = async (row: Pick<SheetRowRead, 'kind' | 'id'>, version: number, restricted: boolean, key?: string): Promise<number> => {
+      const set = async (row: Pick<SheetRowRead, 'kind' | 'id'>, version: number, restricted: boolean, key?: string): Promise<{ readonly version: number; readonly changed: boolean }> => {
         mine.current.add(row.id)
         // owr-s2-fl4 (full list row 10): an order by its own route, a Draft / Sent order by the request's
-        const now = row.kind === 'ORDER' ? (await restrictOrder(api, row.id, { version, restricted }, key)).order.version : (await restrictRequest(api, row.id, { version, restricted }, key)).request.version
-        setRows((current) => current?.map((entry) => (entry.kind === row.kind && entry.id === row.id ? { ...entry, restricted, version: now } : entry)) ?? current)
-        return now
+        const answer =
+          row.kind === 'ORDER'
+            ? await restrictOrder(api, row.id, { version, restricted }, key).then(({ order, changed }) => ({ version: order.version, changed: changed === true }))
+            : await restrictRequest(api, row.id, { version, restricted }, key).then(({ request, changed }) => ({ version: request.version, changed: changed === true }))
+        setRows((current) => current?.map((entry) => (entry.kind === row.kind && entry.id === row.id ? { ...entry, restricted, version: answer.version } : entry)) ?? current)
+        return answer
       }
       for (const row of plan.go) {
         try {
-          done.push({ row, version: await set(row, row.version, true) })
+          const { version, changed } = await set(row, row.version, true)
+          if (changed) done.push({ row, version })
+          else already++ // a colleague had done it: it is not ours to open again
         } catch (error) {
           refused++
           why = refusalWordsOf(error, t)
         }
       }
       const parts = [t('office.bulk.restricted', { count: done.length })]
-      if (plan.other > 0) parts.push(t('office.bulk.skippedNotOrder', { count: plan.other }))
+      if (plan.other + already > 0) parts.push(t('office.bulk.skippedNotOrder', { count: plan.other + already }))
       if (refused > 0) parts.push(t('office.bulk.refused', { count: refused }))
-      rereadMine() // each row where it stands: the ticked ones never jump to the top of the list
+      rereadRows(plan.go.map((row) => row.id)) // each row where it stands: the ticked ones never jump to the top of the list
       // One order alone: why it was refused, not that none was.
-      if (done.length === 0) return say(refused === 1 && plan.other === 0 && why ? why : parts.join(' · '), 'warning')
+      if (done.length === 0) return say(refused === 1 && plan.other + already === 0 && why ? why : parts.join(' · '), 'warning')
       // The way back opens each again, by the version this press made: what somebody changed since stays as it is, and is counted.
       doneWithUndo({
         message: parts.join(' · '),
         undo: async (key) => {
           const { opened, lost } = await openAgain(done, (one, n) => set(one.row, one.version, false, `${key}-${n}`))
-          rereadMine()
+          rereadRows(done.map((one) => one.row.id))
           if (lost) return 'lost'
           if (opened === done.length) return 'undone'
           say([t('office.bulk.opened', { count: opened }), t('office.bulk.refused', { count: done.length - opened })].join(' · '), 'warning')
@@ -649,7 +672,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         },
       })
     },
-    [api, t, rereadMine, say, doneWithUndo],
+    [api, t, rereadRows, say, doneWithUndo],
   )
   const lifeT = useT('order-life')
   const runExport = useCallback(
@@ -675,13 +698,13 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         .then((run) => {
           if (run.kind === 'pick') return setShown({ kind: 'designer', rows: plan.go, skipped })
           say(run.words, run.tone)
-          if (run.gave) rereadMine()
+          if (run.gave) rereadRows(plan.go.map((row) => row.id))
         })
         .finally(() => {
           designerRunning.current = false
         })
     },
-    [api, t, rereadMine, say],
+    [api, t, rereadRows, say],
   )
   // owb-of-wf2 (O6; prototype sheet.js sheetBulk): the design's office bulk bar — Confirm · Give the graphics to the designer · Restrict on
   // the floor · Export. No "Delete the drafts" here: an office person deletes ONE draft through its P row's bin ("Delete this draft").
@@ -755,7 +778,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       for (const id of [...idsOfWindow(shown), ...(made ? [made] : [])]) mine.current.add(id)
       setShown(null)
       if (words) say(words, tone)
-      if (shown && IN_PLACE.has(shown.kind)) rereadMine()
+      if (shown && IN_PLACE.has(shown.kind)) rereadRows(idsOfWindow(shown))
       else void load(null)
     },
     onConfirmed,

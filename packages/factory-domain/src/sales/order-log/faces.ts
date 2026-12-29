@@ -257,6 +257,7 @@ export const ORDER_LOG_ACTIONS = [
   // ALLOW-list below (the customer never reads the floor restriction, who answered a notice, a download, who was given the order,
   // a basket's move or a route change).
   'RESTRICTION_CHANGED',
+  'TASK_MADE',
   'NOTICE_ANSWERED',
   'FILES_DOWNLOADED',
   'DESIGNER_GIVEN',
@@ -381,6 +382,7 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   FILE_REMOVED: 'archive',
   FILE_PUT_BACK: 'undo-2',
   RESTRICTION_CHANGED: 'lock',
+  TASK_MADE: 'list-checks',
   NOTICE_ANSWERED: 'hand-coins',
   FILES_DOWNLOADED: 'download',
   DESIGNER_GIVEN: 'user-plus',
@@ -570,6 +572,8 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'approvalsOut.decideForParty': 'CUSTOMER_YES_WRITTEN',
   'approvalsOut.reverse': 'CUSTOMER_ANSWER_TAKEN_BACK',
   'approvalsOut.undoReverse': 'CUSTOMER_ANSWER_COUNTS',
+  // A to-do on the order: that one was made, never its words (they are for the people it is for).
+  'tasks.create': 'TASK_MADE',
   'partners.approvals.withdraw': 'QUESTION_TAKEN_BACK',
   // ---- end owb-b7 ----
   // S5 owr-s5-33 (S2's yes 2026-12-02; P fplus.js:213 fphShare { what 'Photo', from 'From the floor', to 'Shared with the customer' }):
@@ -586,9 +590,9 @@ export type FloorReaders = (typeof FLOOR_READERS)[number]
 /**
  * Steps of the machine inside an act that has a row of its own: an upload that begins (the file added says it), the copy without its hidden data, the
  * message that a change writes, the tasks that follow a payment plan, the way through the floor that a confirmed order gets, what a first price does to
- * the order ("Price set" says it), the to-dos that an ask gives to the people who answer it (one row for each of them). A person did nothing there, so the log does not say "A change".
+ * the order ("Price set" says it). A person did nothing there, so the log does not say "A change".
  */
-export const SILENT_ACTIONS = ['files.requestUpload', 'files.recordStrippedCopy', 'sales.orderChangeNotes', 'orders.payRequestTasks', 'production.structuresAtConfirm', 'orders.firstPrice', 'tasks.create'] as const
+export const SILENT_ACTIONS = ['files.requestUpload', 'files.recordStrippedCopy', 'sales.orderChangeNotes', 'orders.payRequestTasks', 'production.structuresAtConfirm', 'orders.firstPrice'] as const
 
 /** The per-action map: an audit action → its word key and ONE lucide icon. */
 export function actionFaceOf(action: string): ActionFace {

@@ -15,6 +15,7 @@ import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { OwnToasts } from '../../../../../lib/undo/place'
 import { useSaidAtFoot } from '../../../../../lib/undo/said-at-foot'
+import { goes } from '../said-at-foot'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { WithSalesCard, withSalesBandOf } from './WithSalesPage' // owr-s2-39a step 4: the ONE With-sales face (both pages)
 import type { Order } from '../../api'
@@ -263,8 +264,8 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
   // F-OS-204: the one notice says words of the order page's catalogue or of the Shipments tab's own (`order-shipments`, L11).
   const os = useT('order-shipments')
   const noticeSay = (words: NoticeWords): string => (words.ns === 'order-shipments' ? os(words.key, words.params) : t(words.key, words.params))
-  // An act that is done, with nothing more to read or to open, is said at the foot. All else stays at the top until it is read, and comes into sight.
-  const done = model.notice?.tone === 'success' && !model.notice.door && !model.notice.told && !model.notice.linkOnce ? noticeSay(model.notice.words) : null
+  // An act that is only done is said at the foot (../said-at-foot.ts). All else stays at the top until it is read, and comes into sight.
+  const done = model.notice && goes(model.notice) ? noticeSay(model.notice.words) : null
   useSaidAtFoot(done, actions?.onDismissNotice)
   const stays = done === null ? model.notice : null
   useEffect(() => {

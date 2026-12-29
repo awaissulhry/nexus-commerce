@@ -60,8 +60,9 @@ export function AsksWindow({ row, pictures, onClose, onDone }: { row: SheetRowRe
   }, [api, row.id, t])
 
   const entries = askEntriesOf(row, requests ?? []).filter((entry) => !answered.has(entry.ask.requestId))
-  // One answered, the next ask moves into its place, under the same finger: the asks take an answer once they stand there for a moment.
-  const { waits } = useReadFirst(requests === null ? null : entries.map((entry) => entry.ask.requestId).join())
+  // One answered, the next ask moves into its place, under the same finger: the asks take an answer once they stand there for a moment. So does an ask
+  // that shows a new address after a "Yes": a second press right behind the first is no yes to what nobody read.
+  const { waits } = useReadFirst(requests === null ? null : entries.map((entry) => `${entry.ask.requestId}:${JSON.stringify(unread[entry.ask.requestId] ?? [])}`).join())
   const answer = async (entry: AskEntry, yes: boolean) => {
     const plan = askAnswerOf(entry, yes, words)
     if (plan.call === 'none') {

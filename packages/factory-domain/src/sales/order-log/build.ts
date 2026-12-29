@@ -140,6 +140,11 @@ export interface LogContext {
 export const BASKET_MOVE_ACTION = 'production.baskets.move'
 
 /** A basket moved back to be worked again: "Sent back", with the reason beside it, not one more move. */
+/** A to-do made on the order. One press may give the same to-do to several people (whoever comes first does it): one row says it. */
+const TASK_ACTION = 'tasks.create'
+const sameTask = (before: LogAuditRow | undefined, row: LogAuditRow): boolean =>
+  row.action === TASK_ACTION && before?.action === TASK_ACTION && before.actorId === row.actorId && before.at.slice(0, 19) === row.at.slice(0, 19)
+
 /** A sent order answered with a quote (the accept's `as`): an offer was made; the order is confirmed by the customer's yes, a row of its own. */
 const isOfferRow = (row: { readonly action: string; readonly after: unknown }): boolean =>
   (row.action === 'portalOrdering.accept' || row.action === 'portalOrdering.confirm') && record(row.after).as === 'QUOTE'
@@ -348,10 +353,11 @@ function withoutStepsBack(rows: readonly LogAuditRow[]): LogAuditRow[] {
 /** The rows a reader of `context.door` sees, newest first. */
 export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext): OrderLogRow[] {
   // What we ask the customer, and who took an answer back, is the office's: no other door reads a row of a question, and none that says nothing.
-  const told = rows.filter((row) => row.recordType !== QUESTION_RECORD || (context.door === 'office' && questionActOf(row) !== null))
+  const told = rows.filter((row) => (row.recordType !== QUESTION_RECORD || (context.door === 'office' && questionActOf(row) !== null)) && (row.action !== TASK_ACTION || context.door === 'office'))
   const kept = context.door === 'portal' ? withoutStepsBack(told.filter((row) => portalKeeps(row, context))) : told
   return [...kept]
     .sort((a, b) => (a.at === b.at ? (a.id < b.id ? 1 : -1) : a.at < b.at ? 1 : -1))
+    .filter((row, at, all) => !sameTask(all[at - 1], row))
     .map((row) => {
       // A change of a confirmed order says its own word and names its line (amendedRow).
       const amended = row.action === AMEND_ACTION ? amendedRow(row) : null

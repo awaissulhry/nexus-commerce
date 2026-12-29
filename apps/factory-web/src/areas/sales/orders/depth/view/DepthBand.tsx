@@ -16,6 +16,7 @@ import type { OrderDepthActions, OrderDepthModel } from '../use-order-depth'
 import type { OrderRecordModel, YesActions } from '../../record/record-model' // F-OP-101
 import { Frame } from '../../record/view/Dialogs' // F-OP-101: the order's dialog frame
 import { useSaidAtFoot } from '../../../../../lib/undo/said-at-foot'
+import { DEPTH_GOES } from '../../record/said-at-foot'
 import '../depth.css'
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
@@ -286,7 +287,7 @@ export function DepthNotice({ model, actions }: { model: OrderDepthModel; action
 
 function Notice({ model, actions }: { model: OrderDepthModel; actions?: OrderDepthActions }) {
   const d = useT(NAMESPACE)
-  useSaidAtFoot(model.notice?.tone === 'success' ? d(model.notice.words.key, model.notice.words.params) : null, actions?.onDismissNotice)
+  useSaidAtFoot(model.notice?.tone === 'success' && DEPTH_GOES.has(model.notice.words.key) ? d(model.notice.words.key, model.notice.words.params) : null, actions?.onDismissNotice)
   if (!model.notice) return null
   return (
     <Banner

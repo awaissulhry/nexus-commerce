@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../../lib/api/errors'
 import type { SheetRowRead } from './api'
-import { OWN_MS, openAgain, ownWrites, withRowsOf, type Restricted } from './after-press'
+import { OWN_MS, notRead, openAgain, ownWrites, withRowsOf, type Restricted } from './after-press'
 import { onlyOf } from './new-order'
+import { DEPTH_GOES, goes, GOES } from '../../record/said-at-foot'
 
 const row = (id: string, version: number, subject = '') => ({ kind: 'ORDER', id, version, subject }) as unknown as SheetRowRead
 const text = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -12,14 +13,28 @@ describe('the orders list after a press', () => {
   it('the own change is no news for a moment; of another order, or later, it is', () => {
     let clock = 1_000
     const mine = ownWrites(() => clock)
-    expect(mine.has({ fields: { orderId: 'a' } })).toBe(false)
+    expect(mine.of({ fields: { orderId: 'a' } })).toEqual([])
     mine.add('a')
-    expect(mine.has({ fields: { orderId: 'a', number: 'SO-1' } })).toBe(true)
-    expect(mine.has({ fields: { orderId: 'b' } })).toBe(false)
-    expect(mine.has({})).toBe(false)
+    expect(mine.of({ fields: { orderId: 'a', number: 'SO-1' } })).toEqual(['a'])
+    expect(mine.of({ fields: { orderId: 'b' } })).toEqual([])
+    expect(mine.of({})).toEqual([])
     clock += OWN_MS
-    expect(mine.has({ fields: { orderId: 'a' } })).toBe(false)
-    expect(mine.ids().size).toBe(0)
+    expect(mine.of({ fields: { orderId: 'a' } })).toEqual([])
+  })
+
+  it('a row that was asked for and did not come waits behind "Show": nothing changes unseen', () => {
+    const rows = [row('a', 2), row('b', 1), row('c', 5)]
+    expect(notRead(rows, [row('a', 3)], new Set(['a', 'b', 'gone']))).toBe(1)
+    expect(notRead(rows, [row('a', 3), row('b', 1)], new Set(['a', 'b']))).toBe(0)
+    const hook = text('./use-office-sheet.ts')
+    expect(hook).toContain('if (missing > 0) setUpdates((count) => count + missing)')
+    expect(hook).toContain('.catch(() => setUpdates((count) => count + 1))')
+  })
+
+  it('an order that a colleague restricted before is not ours to open again: only what this press changed has the Undo', () => {
+    const hook = text('./use-office-sheet.ts')
+    expect(hook).toMatch(/if \(changed\) done\.push\(\{ row, version \}\)\s*else already\+\+/)
+    expect(hook.match(/changed: changed === true/g)).toHaveLength(2) // an answer that does not say so is no "yes"
   })
 
   it('only the own rows are read again, each where it stands; an older answer never takes a newer row away', () => {
@@ -60,16 +75,32 @@ describe('the orders list after a press', () => {
     expect(confirm).toContain('useReadFirst(record?.request.id ?? null)')
     expect(confirm).toContain("waits ? f('cr.reading') : null")
     const asks = text('./windows/AsksWindow.tsx')
-    expect(asks).toContain('entries.map((entry) => entry.ask.requestId).join()')
+    expect(asks).toContain('entries.map((entry) => `${entry.ask.requestId}:${JSON.stringify(unread[entry.ask.requestId] ?? [])}`).join()') // a new address that came up is to be read too
     expect(asks.match(/disabled=\{busy !== null \|\| waits/g)).toHaveLength(3)
   })
 
-  it('on the order\'s page an act that is done is said at the foot too; what is still to be read or opened stays at the top and comes into sight', () => {
-    const page = text('../../record/view/OrderRecordView.tsx')
-    expect(page).toContain("model.notice?.tone === 'success' && !model.notice.door && !model.notice.told && !model.notice.linkOnce ? noticeSay(model.notice.words) : null")
-    expect(page).toContain('useSaidAtFoot(done, actions?.onDismissNotice)')
-    expect(page).toContain("scrollIntoView({ block: 'nearest' })")
-    expect(text('../../depth/view/DepthBand.tsx')).toContain('useSaidAtFoot(model.notice?.tone ===')
+  it('on the order\'s page only a word that says "done" goes after some seconds; what asks for something, or tells what did not happen, stays', () => {
+    const words = (space: string): Record<string, string> => {
+      const flat = (value: object, at = ''): [string, string][] => Object.entries(value).flatMap(([key, inner]) => (typeof inner === 'string' ? [[at + key, inner] as [string, string]] : flat(inner as object, `${at}${key}.`)))
+      return Object.fromEntries(flat(JSON.parse(text(`../../../../../../messages/en/${space}.json`)) as object))
+    }
+    const [orders, depth] = [words('orders'), words('sales-orders-depth')]
+    for (const key of GOES) expect(orders[key], key).toBeDefined()
+    for (const key of DEPTH_GOES) expect(depth[key], key).toBeDefined()
+    for (const said of [...[...GOES].map((key) => orders[key]!), ...[...DEPTH_GOES].map((key) => depth[key]!)]) {
+      expect(said, said).not.toMatch(/waits|waiting|decide|before that|no e-mail|not (told|written)|ask \{|write them|add a contact/i)
+      expect(said.length, said).toBeLessThan(90)
+    }
+    // Everything else of these families stays.
+    for (const key of ['notice.cancelledWaits', 'notice.cancelledBoth', 'save.done.waits', 'save.done.both', 'edit.done.waits', 'edit.done.bothTold', 'notice.amendedNotTold', 'changesTab.saved.plainPortal', 'changesTab.saved.plainAfterYes', 'changesTab.saved.chargeWaitsYes', 'split.notice']) {
+      expect(GOES.has(key), key).toBe(false)
+    }
+    const notice = { tone: 'success' as const, words: { key: 'notice.ready' } }
+    expect(goes(notice)).toBe(true)
+    expect(goes({ ...notice, words: { key: 'notice.cancelledWaits' } })).toBe(false)
+    expect(goes({ ...notice, tone: 'danger' })).toBe(false)
+    expect(goes({ ...notice, linkOnce: 'https://factory.invalid/a' })).toBe(false)
+    expect(goes(null)).toBe(false)
   })
 
   it('the tiles stand in one row or in even rows, never one alone', () => {
