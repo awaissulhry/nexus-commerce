@@ -58,6 +58,7 @@
     "from": "Da",
     "failed": "Impossibile leggere la mail",
     "gone": "Questa mail non c’è più, o il tuo ruolo non smista la posta",
+    "notTheirs": "Questa mail è di un cliente che non segui. In Posta da smistare puoi passarla a un collega",
     "openMade": "Apri {number}"
   },
   "held": {

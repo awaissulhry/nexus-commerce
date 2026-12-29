@@ -276,6 +276,7 @@
     "missingTitle": "Record not found",
     "missing": "This record is not one of yours, or it no longer exists.",
     "toHome": "Go to Home",
+    "answerHere": "What we wrote about has no page of its own here. Write your answer in this conversation: it reaches us.",
     "type": {
       "SalesOrder": "Order",
       "Quote": "Quote",

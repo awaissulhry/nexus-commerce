@@ -9,6 +9,7 @@ import { RecordView, type RecordSummaryModel } from '../view/RecordView'
 import { ThreadView, type ThreadViewModel } from '../view/ThreadView'
 import {
   accountConversationHref,
+  answerHref,
   askHref,
   bandThreadOf,
   conversationHref,
@@ -23,6 +24,7 @@ import {
   portalFrameMode,
   portalMainPixels,
   quoteWaitsOf,
+  sentOnTo,
   summaryTone,
   tabOrFirst,
 } from './model'
@@ -239,7 +241,8 @@ describe('B-TH-274 — the portal’s generic page: a record’s conversation as
     expect(opensOwnPage('/documents?invoice=i-1', undefined)).toBe(true)
     expect(opensOwnPage(null, undefined)).toBe(false)
     const route = readFileSync(new URL('../../../app/(portal)/p/[party]/open/[type]/[id]/page.tsx', import.meta.url), 'utf8')
-    expect(route).toContain('if (page && opensOwnPage(page, view)) redirect(')
+    expect(route).toContain('const next = sentOnTo({ type, page: recordPageOf(kindsOf(load.me), type, id), view,')
+    expect(route).toContain('if (next) redirect(next)')
   })
 
   it('only words of real states: the tone is a reading aid from the code', () => {
@@ -290,6 +293,19 @@ describe('B-TH-274 — the portal’s generic page: a record’s conversation as
     const account = page({ missing: false, subtitle: null, homeHref: PREFIX, account: true, summary: summary() })
     expect(account).not.toContain('has-summary')
     expect(textOf(account)).not.toContain('About this record')
+  })
+
+  it('news of a kind that has no page here opens the conversation with us, and that says why; every other kind stays where it was', () => {
+    const to = (type: string, page: string | null = null, view: string | null = null) => sentOnTo({ type, page, view, prefix: PREFIX, partyId: 'p-1' })
+    for (const type of ['ServiceCase', 'PaymentReminder', 'Certificate', 'MeasurementProfile']) expect(to(type), type).toBe(`${PREFIX}/open/Party/p-1?answer=here#messages`)
+    expect(answerHref(PREFIX, 'p-1')).toBe(to('ServiceCase'))
+    // A page of its own; the conversation asked for as a page; a kind we open here with no page of its own; the account itself (no circle).
+    expect([to('Invoice', '/documents?invoice=i-1'), to('Invoice', '/documents?invoice=i-1', 'conversation'), to('Shipment'), to('Party')]).toEqual([`${PREFIX}/documents?invoice=i-1`, null, null, null])
+    // A kind with a page that no conversation belongs to keeps its page.
+    expect(to('PartyAddress', '/account?address=a-1')).toBe(`${PREFIX}/account?address=a-1`)
+    for (const [locale, words] of [['en', 'has no page of its own here'], ['it', 'non ha una pagina propria qui']] as const) expect(createTranslator(locale, CATALOGUE[locale].portal!)('record.answerHere')).toContain(words)
+    const here = page({ missing: false, subtitle: 'Write your answer in this conversation', homeHref: PREFIX, account: true, summary: null })
+    expect(textOf(here)).toContain('Write your answer in this conversation')
   })
 
   it('a record that is not theirs reads like one that does not exist, with the way Home', () => {
