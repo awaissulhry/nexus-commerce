@@ -26,19 +26,20 @@ describe('gh-b-22 VS6: the list search fits its row and ends a long hint in "…
   })
 
   it('a wider screen: both slots ask the DS’s 340 px (no more grow-share with the bar’s spacer), the card list’s field fills its slot', () => {
-    expect(block).toMatch(/\.fw-list \.nds-grid-search,\s*\.fw-list \.nds-cardlist-search \{\s*flex: 0 1 340px;\s*\}/)
+    expect(block).toMatch(/\.fw-list \.nds-grid-search,\s*\.fw-list \.nds-cardlist-search,\s*\.fw-list \.nds-cardlist-bar > \.nds-cardlist-search:first-child \{\s*flex: 0 1 340px;\s*\}/)
     expect(block).toMatch(/\.fw-list \.nds-cardlist-search > \.nds-field \{\s*width: 100%;\s*\}/)
     // 340 is the DS's own maximum (and 220 its floor): the grid slot keeps both; its field already fills the slot
     const grid = readFileSync(new URL('../../../../packages/ui/src/grid/theme/grid.css', import.meta.url), 'utf8')
     expect(grid).toContain('.nds-grid-search { flex: 1; min-width: 220px; max-width: 340px; }')
     expect(grid).toContain('.nds-grid-search .nds-field { width: 100%;')
-    // two classes only: the DS's narrow-card rule (three classes, under 400 px of card: the search's whole line) still wins
+    // The cards' bar with two controls beside its search has a rule of the DS (0,3,0) that gives the box a whole line: ours names it as strongly.
+    // The table's slot, two classes only: the DS's narrow-card rule (three classes, under 400 px of card: the search's whole line) still wins
     expect(grid).toMatch(/@container \(max-width: 400px\) \{\s*\.nds-grid-card > \.nds-toolbar > \.nds-grid-search \{ flex: 1 0 100%; max-width: none; \}/)
   })
 
   it('a phone (the card list, under 720 px): the search takes its whole row, after the wider rule', () => {
     const phone = block.slice(block.indexOf('@media (max-width: 719px)'))
-    expect(phone).toMatch(/@media \(max-width: 719px\) \{\s*\.fw-list \.nds-cardlist-search \{\s*flex: 1 0 100%;\s*\}\s*\}/)
+    expect(phone).toMatch(/@media \(max-width: 719px\) \{\s*\.fw-list \.nds-cardlist-search,\s*\.fw-list \.nds-cardlist-bar > \.nds-cardlist-search:first-child \{\s*flex: 1 0 100%;\s*\}\s*\}/)
     expect(block.indexOf('@media (max-width: 719px)')).toBeGreaterThan(block.indexOf('flex: 0 1 340px;'))
     // the DS draws the card list under 720 px
     const model = readFileSync(new URL('../../../../packages/ui/src/grid/card-list/cardListModel.ts', import.meta.url), 'utf8')
