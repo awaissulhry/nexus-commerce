@@ -274,7 +274,7 @@
     "reload": "Ricarica",
     "waitingApproval": "In attesa di approvazione: {reasons}",
     "waitingYours": "L'hai chiesta tu: decide un approvatore (Amministrazione o Titolare). Nel frattempo le righe sono bloccate.",
-    "waitingWho": "Decide un approvatore qui o da Home › Approvazioni; chi ha chiesto non decide mai.",
+    "waitingWho": "Decide un approvatore qui o da Oggi › Approvazioni; chi ha chiesto non decide mai.",
     "accepted": "Accettata dal cliente. Le prove e la richiesta di acconto sono in Approvazione e invio.",
     "madeFrom": "Creato da {number} — Apri",
     "madeFromPlain": "Creato da {number}",

@@ -535,7 +535,7 @@
     "people": "Small groups",
     "peopleHidden": "Figures about a group of fewer than 5 people are hidden.",
     "noPeople": "No figure about people: counts per order, line or document only.",
-    "kpiLater": "Each number’s definition and target are kept in Home › KPI library."
+    "kpiLater": "Each number’s definition and target are kept in Today › KPI library."
   },
   "print": {
     "titleLoading": "Report",
@@ -573,7 +573,7 @@
     "cutOff": "Days run from midnight to midnight at the site (Europe/Rome); weeks start on Monday.",
     "setBy": "Set by the standard report pack (targets become editable with the KPI library).",
     "openReport": "Open the report",
-    "kpiLater": "Each number’s definition is in Home › KPI library.",
+    "kpiLater": "Each number’s definition is in Today › KPI library.",
     "noData": "No data yet",
     "mixed": "Amounts in several currencies are not added up.",
     "unavailable": "Not available now"

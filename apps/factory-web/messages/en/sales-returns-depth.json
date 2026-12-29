@@ -33,10 +33,10 @@
     "open": "Credit line {seq}",
     "openRequest": "Open Approvals",
     "waitsFor": "Waits for a yes from {name}",
-    "waitsInbox": "Waits for a yes in Home › Approvals",
+    "waitsInbox": "Waits for a yes in Today › Approvals",
     "limit": "Within the approval limit the credit is written at once; above it, it waits for a yes from someone else. Nobody approves their own request.",
     "done": "Line {seq} is credited without the goods coming back.",
-    "asked": "The credit of line {seq} waits for a yes (Home › Approvals).",
+    "asked": "The credit of line {seq} waits for a yes (Today › Approvals).",
     "dialog": {
       "title": "Credit line {seq} without the goods",
       "body": "The customer keeps the goods: nothing of this line has come back. The credit note is made in Finance afterwards.",

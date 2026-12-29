@@ -167,7 +167,7 @@
     "firstDecides": "Decide la prima regola attiva il cui approvatore non è chi chiede.",
     "noneByDefault": "Nessuna regola di approvazione è attiva per impostazione predefinita: solo il titolare ne attiva una.",
     "inbox": "Le richieste aspettano in",
-    "inboxLink": "Home › Approvazioni"
+    "inboxLink": "Oggi › Approvazioni"
   },
   "alerts": {
     "title": "Avvisi di scorta bassa",
