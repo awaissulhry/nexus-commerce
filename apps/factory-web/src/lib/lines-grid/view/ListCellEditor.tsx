@@ -163,7 +163,11 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
       }
       const report = !takesRow(event.key, { meant, own: row !== undefined && isCurrent(row, current) }) ? null : row ? reportOf(row.value) : words && typed ? wordsValue(typed) : null
       if (report !== null) onValueChange?.(report)
-      if (inSheet && event.key === 'Enter') stopEditing?.()
+      if (inSheet && event.key === 'Enter') {
+        // As in ChipsCellEditor: the same press must not open the sheet again.
+        event.preventDefault()
+        stopEditing?.()
+      }
     }
   }
   return (

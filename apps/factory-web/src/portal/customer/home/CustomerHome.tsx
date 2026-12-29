@@ -292,7 +292,7 @@ function HomeContainer() {
   const waitingRows = waits.rows
 
   // The first day: nothing was ever ordered and nothing waits. A preview shows the office the ordinary page.
-  const start = seesOrders && !preview && orders.state === 'ready' && isFirstDay(orders.value) && waitingState === 'ready' && waitingRows.length === 0 && waits.looks.length === 0 ? { newOrderHref, peopleHref: can('portal.colleagues.manage') && pageBuilt('people') ? `${prefix}/people` : null } : null
+  const start = seesOrders && !preview && orders.state === 'ready' && isFirstDay(orders.value) && waitingState === 'ready' && waitingRows.length === 0 && waits.looks.length === 0 ? { newOrderHref, files: frame.me.filesOpen !== false, peopleHref: can('portal.colleagues.manage') && pageBuilt('people') ? `${prefix}/people` : null } : null
 
   // On the first day the first door is the first order: no second button for it.
   usePortalBand(homeBandOf({ t, name: frame.me.user.displayName.split(' ')[0] || frame.me.user.displayName, hour: hourIn(new Date(), pageTimeZone()), ordersKey: ordersBuilt, newOrder: newOrderHref && !start ? { href: newOrderHref, icon: <Plus size={16} aria-hidden /> } : null }))

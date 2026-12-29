@@ -1,4 +1,4 @@
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import type { ScanRefusal } from '../scans/rules'
 
 /**
@@ -110,7 +110,7 @@ export const photoNeededRefusal = (step: Pick<ChecklistStep, 'words'>): ScanRefu
  * meets the step (stepMet). Anyone else keeps `photoNeededRefusal`.
  */
 export const NO_PHOTO = 'NO_PHOTO'
-export const noPhotoCheck = (step: Pick<ChecklistStep, 'words'>): CheckResult => ({ code: NO_PHOTO, words: `${step.words}: this step is proved by a photo. No photo possible? Say why; the team leader signs it.`, overridable: true })
+export const noPhotoCheck = (step: Pick<ChecklistStep, 'words'>): CheckResult => ({ code: NO_PHOTO, ...inBoth(`${step.words}: this step is proved by a photo. No photo possible? Say why; the team leader signs it.`, `${step.words}: questo passo si prova con una foto. La foto non è possibile? Di’ perché; firma il capo squadra.`), overridable: true })
 
 export const stepUnknownRefusal = (code: string): ScanRefusal => refused('CHECKLIST_STEP_UNKNOWN', `${code} is not a step of this operation.`, 'Open the steps of the operation again.', true)
 

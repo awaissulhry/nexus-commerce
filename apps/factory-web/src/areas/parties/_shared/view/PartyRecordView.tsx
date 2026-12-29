@@ -8,6 +8,7 @@ import { Button, Skeleton } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../lib/typed-cell/use-typed-form'
 import { RecordBackLink } from '../../../../lib/record-frame/BackLink'
 import { useRememberPlace } from '../../../../lib/record-frame/place-names'
 import type { Party, PartyRow } from '../api'
@@ -19,6 +20,7 @@ import {
   money,
   OPEN_PURCHASE_ORDERS,
   partyDraftOf,
+  partyPatch,
   partyName,
   partyProblems,
   recordHref,
@@ -398,19 +400,41 @@ function PartyRecordBody({ model, party, actions, thread, fields, items, portal,
 
 // ---- Overview ---------------------------------------------------------------------------------------------------------
 
+/** What stands in a field of the supplier's form, in words. */
+function partyWords(field: keyof PartyDraft, says: PartyDraft, t: ReturnType<typeof useT>, locale: ReturnType<typeof useLocale>): string {
+  if (field === 'kind') return t(`kind.${says.kind}`)
+  if (field === 'roles') return says.roles.map((role) => t(`role.${role}`)).join(', ')
+  if (field === 'country') return countryName(says.country, locale)
+  if (field === 'language') return languageName(says.language, locale)
+  return says[field]
+}
+
 /** The supplier's form (design suppliers.record.overview.main: EditModeBar ⌘S, leaving with changes asks). */
 function SupplierForm({ model, party, actions, editable }: TabProps) {
   const t = useT('parties')
   const locale = useLocale()
   const read = useMemo(() => partyDraftOf(party), [party])
-  const [draft, setDraft] = useState<PartyDraft>(model.draft ?? read)
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set())
   const [tried, setTried] = useState(false)
+  // An address saved beside it, somebody else's change: what is typed here and not saved stays (lib/typed-cell/form).
+  const form = useTypedForm<PartyDraft>({
+    read,
+    seed: model.draft,
+    of: party.id,
+    same: (field, one, other) => !(field in partyPatch(one, other)),
+    named: (field, says) => [t(`field.${field}`), partyWords(field, says, t, locale)],
+    onSave: async (draft) => {
+      const ok = (await actions?.onSaveParty?.(read, draft)) ?? false
+      if (ok) setTried(false)
+      return ok
+    },
+  })
+  const { setDraft } = form
+  const draft = form.draft ?? read
   useEffect(() => {
-    setDraft(model.draft ?? read)
     setTouched(new Set())
     setTried(false)
-  }, [read, model.draft])
+  }, [party.id])
   const problems = partyProblems(draft)
   const changed = (Object.keys(draft) as Array<keyof PartyDraft>).filter((field) => String(draft[field]) !== String(read[field]))
   const dirty = changed.length > 0
@@ -430,10 +454,10 @@ function SupplierForm({ model, party, actions, editable }: TabProps) {
     window.addEventListener('beforeunload', onLeave)
     return () => window.removeEventListener('beforeunload', onLeave)
   }, [dirty])
-  const apply = async () => {
+  const apply = () => {
     setTried(true)
     if (!isReady(problems) || model.busy) return
-    if (await actions?.onSaveParty?.(read, draft)) setTried(false)
+    form.save()
   }
   const count = Object.keys(problems).length
   if (!editable) {
@@ -480,10 +504,10 @@ function SupplierForm({ model, party, actions, editable }: TabProps) {
               message={t('form.unsaved', { count: changed.length })}
               count={changed.length}
               onDiscard={() => {
-                setDraft(read)
+                form.discard()
                 setTried(false)
               }}
-              onApply={() => void apply()}
+              onApply={apply}
               applyLabel={t('common.save')}
               busy={model.busy}
               applyHeldReason={tried && count > 0 ? t('form.fixFirst', { count }) : null}

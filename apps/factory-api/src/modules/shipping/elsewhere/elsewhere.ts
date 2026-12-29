@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 // owr-ov-d (BLOCKS D45): the override kit — goods on a quality hold, a batch style's garments beyond their releases.
-import { OverrideNeededError, overrideOutcome, type CheckResult } from '@nexus/factory-domain/core/overrides'
+import { inBoth, joinedCheck, OverrideNeededError, overrideOutcome, type CheckResult } from '@nexus/factory-domain/core/overrides'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops' // owr-s2-ov3 (BLOCKS A18)
 import {
@@ -33,7 +33,7 @@ import { serverClock } from '../../../core/time'
 import { companyZone } from '../../../core/zones'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { ensureThread, writeMessage } from '../../../platform/threads/threads'
-import { activeHoldsOf, holdOnPacking } from '../../quality/holds/checks'
+import { activeHoldsOf, holdOnPacking, packingHoldOf } from '../../quality/holds/checks'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { planCredit } from '../../sales/credit/check'
 import { mayOn, officeContextOf, assertMay } from '../access'
@@ -89,12 +89,17 @@ interface Plan {
   readonly warnings: readonly CheckResult[]
 }
 
+const heldSaid = (numbers: string): { en: string; it: string } => ({
+  en: `Work order ${numbers} is on a quality hold: the goods left already, so they are recorded over the hold, which stays open for quality.`,
+  it: `L’ordine di lavoro ${numbers} è fermo per la Qualità: la merce è già partita, quindi si registra sopra il fermo, che resta aperto per la Qualità.`,
+})
+
 /** One check per code (its parts' words together); it passes only when every part may. */
 function perCode(checks: readonly CheckResult[]): CheckResult[] {
   const byCode = new Map<string, CheckResult>()
   for (const check of checks) {
     const seen = byCode.get(check.code)
-    byCode.set(check.code, seen ? { ...seen, words: `${seen.words} ${check.words}`, overridable: seen.overridable && check.overridable } : check)
+    byCode.set(check.code, seen ? joinedCheck(seen, check) : check)
   }
   return [...byCode.values()]
 }
@@ -182,7 +187,7 @@ async function planOf(caller: CommandCaller, body: ElsewhereBody, permission: Pe
     })
     const orderNumbers = new Map([...cells.values()].map((cell) => [cell.workOrder.id, cell.workOrder.number]))
     const held = (await activeHoldsOf(client, 'WorkOrder', [...orderNumbers.keys()])).flatMap((hold) => hold.subjectIds.filter((id) => orderNumbers.has(id)))
-    const heldWords = held.length > 0 ? [{ code: ELSEWHERE_HELD_GOODS, words: `Work order ${[...new Set(held.map((id) => orderNumbers.get(id)!))].sort().join(', ')} is on a quality hold: the goods left already, so they are recorded over the hold, which stays open for quality.`, overridable: true }] : []
+    const heldWords = held.length > 0 ? [{ code: ELSEWHERE_HELD_GOODS, words: `Work order ${[...new Set(held.map((id) => orderNumbers.get(id)!))].sort().join(', ')} is on a quality hold: the goods left already, so they are recorded over the hold, which stays open for quality.`, said: heldSaid([...new Set(held.map((id) => orderNumbers.get(id)!))].sort().join(', ')), overridable: true }] : []
     return {
       order: { id: order.id, number: order.number, companyId: order.companyId, partyId: order.partyId },
       siteId,
@@ -216,7 +221,7 @@ export async function previewElsewhere(caller: CommandCaller, body: ElsewhereBod
     ddtUsed: plan.ddtUsed,
     noticeOn: plan.noticeOn,
     ddtCitable: body.externalDdt ? citableOnInvoice(paperDdtNumber(body.externalDdt.number)) : true,
-    warnings: plan.warnings.map((check) => ({ code: check.code, words: check.words, overridable: check.overridable })),
+    warnings: plan.warnings.map((check) => ({ code: check.code, words: check.words, ...(check.said ? { said: { ...check.said } } : {}), overridable: check.overridable })),
   }
 }
 
@@ -318,8 +323,9 @@ export async function recordElsewhere(caller: CommandCaller, body: ElsewhereBody
     const made = { id, number: number.formatted, companyId: plan.order.companyId, siteId: plan.siteId, partyId: plan.order.partyId }
     // owr-ov-d (BLOCKS D45): goods of a work order on a quality hold left already: recorded over the hold with the reason (the
     // database's hold checks read the same override, for a shipment made ELSEWHERE only); the hold stays open.
-    const heldGoods = await holdOnPacking(tools.tx, tools.context, { shipmentId: id, workOrderIds: [...new Set([...plan.cells.values()].map((cell) => cell.workOrder.id))] })
-    if (heldGoods) await passChecks(tools, [{ code: ELSEWHERE_HELD_GOODS, words: heldGoods, overridable: true }], body.override)
+    const held = await packingHoldOf(tools.tx, tools.context, { shipmentId: id, workOrderIds: [...new Set([...plan.cells.values()].map((cell) => cell.workOrder.id))] })
+    if (held) await passChecks(tools, [{ code: ELSEWHERE_HELD_GOODS, ...inBoth(held.en, held.it), overridable: true }], body.override)
+    const heldGoods = held?.en ?? null
     // owr-ov-d (BLOCKS D45): a batch style's garments beyond their releases pass with the same reason (the release cap, D22).
     const added = await addGarments(tools, made, plan.byCell, plan.cells, body.override)
     const serialIds = await placeSerials(tools, made, added, plan.serials, plan)

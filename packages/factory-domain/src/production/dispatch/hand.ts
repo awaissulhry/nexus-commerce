@@ -1,4 +1,4 @@
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import type { DispatchRefusal } from './rules'
 
 /**
@@ -83,9 +83,10 @@ export function ownTeamOf(facts: OwnTeamFacts): OwnTeamOutcome {
   const checks: CheckResult[] = []
   if (foreign.length > 0) {
     const words = foreign.length === 1 ? 'This basket is not your team’s: its own team leader hands it out.' : `${foreign.length} of these baskets are not your team’s: their own team leader hands them out.`
-    checks.push({ code: BASKET_OTHER_TEAM, words, overridable: true })
+    const it = foreign.length === 1 ? 'Questo cesto non è della tua squadra: lo dà il suo capo squadra.' : `${foreign.length} di questi cesti non sono della tua squadra: li dà il loro capo squadra.`
+    checks.push({ code: BASKET_OTHER_TEAM, ...inBoth(words, it), overridable: true })
   }
-  if (facts.person && !facts.person.inTeam && facts.person.inOtherTeam) checks.push({ code: PERSON_OTHER_TEAM, words: 'This person is in another team today, not in yours.', overridable: true })
+  if (facts.person && !facts.person.inTeam && facts.person.inOtherTeam) checks.push({ code: PERSON_OTHER_TEAM, ...inBoth('This person is in another team today, not in yours.', 'Oggi questa persona è in un’altra squadra, non nella tua.'), overridable: true })
   return { refusal: null, checks }
 }
 

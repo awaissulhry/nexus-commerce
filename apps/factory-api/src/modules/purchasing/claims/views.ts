@@ -6,6 +6,7 @@ import { dayOf, quantityText, type Reader } from '../store'
 import { nameOf } from '../subcontracting/store'
 import { lastAnswerOf, sentOf } from './portal'
 import { factsOf, readLines, type ClaimRow, type LineRow } from './store'
+import { newGoodsOf } from '../price-after/replacement'
 import { recipientRank } from '@nexus/factory-domain/purchasing/suppliers-depth/routing'
 
 /**
@@ -125,6 +126,7 @@ export async function claimDetailOf(db: Reader, claim: ClaimRow, now: Date) {
 
   return {
     ...summary!,
+    newGoods: (await newGoodsOf(db, [claim.id])).get(claim.id) ?? null,
     goodsReceipt: receipt ? { id: receipt.id, number: receipt.number, supplierDdtNumber: receipt.supplierDdtNumber, supplierDdtDate: dayOf(receipt.supplierDdtDate) } : null,
     purchaseOrder: order,
     supplierAnswer: claim.supplierAnswer,

@@ -7,12 +7,12 @@ import { lockInvoiceRow } from './store'
  * An invoice that was here before the order of its goods: they had come without one, or without a price. Once their price is written, the open
  * invoices of that supplier look for them again, and a line that surely bills one of them is put on its order line (purchasing/price-after pairedLines:
  * by our name or code or the supplier's number, one line and one thing). So the match is made by itself; anything less sure waits for a person, as a
- * line without an order always did. The system maps, no person: nobody is kept from approving the invoice by it.
+ * line without an order always did. Goods no invoice comes for (a present, new goods for bad ones) are never matched by themselves. The system maps, no person: nobody is kept from approving the invoice by it.
  */
 export async function invoicesFindGoods(system: CommandCaller, receiptId: string, causationId: string): Promise<number> {
   const facts = await system.withClient(async (db) => {
     const lines = await db.goodsReceiptLine.findMany({
-      where: { receiptId, purchaseOrderLine: { is: { cancelledAt: null, supplierInvoiceLines: { none: { invoice: { is: { status: { not: 'VOIDED' }, kind: 'INVOICE' } } } } } } },
+      where: { receiptId, purchaseOrderLine: { is: { cancelledAt: null, noInvoice: null, supplierInvoiceLines: { none: { invoice: { is: { status: { not: 'VOIDED' }, kind: 'INVOICE' } } } } } } },
       select: { purchaseOrderLine: { select: { id: true, siteId: true, quantity: true, supplierArticleCode: true, item: { select: { code: true, name: true, supplierArticleCode: true } }, purchaseOrder: { select: { companyId: true, partyId: true, currency: true } } } } },
     })
     const order = lines[0]?.purchaseOrderLine?.purchaseOrder

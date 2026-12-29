@@ -167,7 +167,7 @@ describe('F16 — goods against an order received in full, closed or declined, o
     const declined = await makeOrder([liningLine('50')])
     await admin(`UPDATE "PurchaseOrder" SET status = 'DECLINED', "declinedAt" = now(), "declineReason" = 'No stock this season' WHERE id = $1`, [declined.id])
     const body = { purchaseOrderId: declined.id, lines: [{ purchaseOrderLineId: declined.lines[0], lots: lots('20') }] }
-    expect((await refuseReceipt('overrider', body)).issues).toEqual([{ path: 'override/RECEIVE_ORDER_DECLINED', message: 'The supplier declined the order: change it and send it again, or cancel it.' }])
+    expect((await refuseReceipt('overrider', body)).issues).toEqual([{ path: 'override/RECEIVE_ORDER_DECLINED', message: 'The supplier declined the order: change it and send it again, or cancel it.', words: { en: 'The supplier declined the order: change it and send it again, or cancel it.', it: 'Il fornitore ha rifiutato l’ordine: cambialo e mandalo di nuovo, oppure annullalo.' } }])
     const taken = await receive('overrider', { ...body, override: override('RECEIVE_ORDER_DECLINED') })
     expect(taken.receipt.purchaseOrder.status).toBe('DECLINED')
     // An order goods came against is never cancelled (the server, and the database's new rule).
@@ -194,7 +194,7 @@ describe('F16 — goods against an order received in full, closed or declined, o
     const more = { purchaseOrderId: order.id, lines: [{ purchaseOrderLineId: order.lines[0], lots: lots('20') }] }
     const words = 'Order line 10 was closed short: it receives nothing more. Record extra goods against a new order.'
     expect(await refuseReceipt('receiver', more, 400)).toMatchObject({ code: 'validation_failed', message: words, issues: [{ path: 'body/lines/0/purchaseOrderLineId', message: words }] })
-    expect((await refuseReceipt('overrider', more)).issues).toEqual([{ path: 'override/RECEIVE_LINE_ENDED', message: words }])
+    expect((await refuseReceipt('overrider', more)).issues).toEqual([{ path: 'override/RECEIVE_LINE_ENDED', message: words, words: { en: 'Order line 10 was closed short: it receives nothing more. Record extra goods against a new order.', it: 'La riga 10 dell’ordine è chiusa prima della fine: non riceve altro. Registra la merce in più su un ordine nuovo.' } }])
     const taken = await receive('overrider', { ...more, override: override('RECEIVE_LINE_ENDED') })
     expect((await auditOf(taken.receipt.id, 'inventory.receive')).after.overridden).toEqual({ codes: ['RECEIVE_LINE_ENDED'], reason: REASON })
     expect(await one('SELECT "closedShortAt" IS NOT NULL AS ended FROM "PurchaseOrderLine" WHERE id = $1', [order.lines[0]])).toEqual({ ended: true })
@@ -210,7 +210,7 @@ describe('F20 — another colour or another article against an order line, as it
     const body = { purchaseOrderId: order.id, lines: [{ purchaseOrderLineId: order.lines[0], itemColourId: A.leatherRED, lots: [{ dyeBatch: 'OV-RED-1', hides: [{ supplierCode: 'OV-1', area: '50' }, { supplierCode: 'OV-2', area: '48' }] }] }] }
     const words = 'Line 10 (SEED-LEA-100 BLK): the goods came in colour RED, not the order line\'s BLK: received against the line only as a substitute, with a reason.'
     expect(await refuseReceipt('receiver', body, 400)).toMatchObject({ issues: [{ path: 'body/lines/0/itemId', message: words }] })
-    expect((await refuseReceipt('overrider', body)).issues).toEqual([{ path: 'override/RECEIVE_OTHER_COLOUR', message: words }])
+    expect((await refuseReceipt('overrider', body)).issues).toEqual([{ path: 'override/RECEIVE_OTHER_COLOUR', message: words, words: { en: "Line 10 (SEED-LEA-100 BLK): the goods came in colour RED, not the order line's BLK: received against the line only as a substitute, with a reason.", it: 'Riga 10 (SEED-LEA-100 BLK): la merce è arrivata nel colore RED, non BLK come nella riga dell’ordine: si riceve sulla riga solo come sostituto, con un motivo.' } }])
     const taken = await receive('overrider', { ...body, override: override('RECEIVE_OTHER_COLOUR') })
     const receiptLine = await one('SELECT id, "itemId", "itemColourId" FROM "GoodsReceiptLine" WHERE "receiptId" = $1', [taken.receipt.id])
     expect(receiptLine).toMatchObject({ itemId: A.leather, itemColourId: A.leatherRED })
@@ -243,7 +243,7 @@ describe('F39 — a PPE line whose certificate no longer holds, of a material no
     await admin(`UPDATE "Certificate" SET status = 'SUSPENDED', "statusReason" = 'Made-up suspension for the test', "statusChangedAt" = now() WHERE id = $1`, [A.certificate])
     const body = { purchaseOrderId: order.id, lines: [{ purchaseOrderLineId: order.lines[0], quantity: '24' }] }
     const asked = await refuseReceipt('receiver', body)
-    expect(asked.issues).toEqual([{ path: 'override/PPE_CERTIFICATE_NOT_BY_LOT', message: expect.stringMatching(/is suspended by the notified body\..* not received by lot, so it cannot wait in quarantine as a lot: receive it into the quarantine place, which is blocked until quality has checked it/) }])
+    expect(asked.issues).toEqual([{ path: 'override/PPE_CERTIFICATE_NOT_BY_LOT', message: expect.stringMatching(/is suspended by the notified body\..* not received by lot, so it cannot wait in quarantine as a lot: receive it into the quarantine place, which is blocked until quality has checked it/), words: { en: 'Certificate SEED-CERT-0002 (EN 1621-1:2012) is suspended by the notified body. The order named it for these protectors: check them against a certificate that holds before they are released. The material is not received by lot, so it cannot wait in quarantine as a lot: receive it into the quarantine place, which is blocked until quality has checked it (with a reason), or ask quality before receiving it.', it: 'Il certificato SEED-CERT-0002 (EN 1621-1:2012) è sospeso dall’organismo notificato. L’ordine lo indicava per queste protezioni: controllale con un certificato valido prima di rilasciarle. Il materiale non si riceve per lotto, quindi non può aspettare in quarantena come lotto: ricevilo nel posto di quarantena, che resta bloccato finché la Qualità non l’ha controllato (con un motivo), oppure chiedi prima alla Qualità.' } }])
     const taken = await receive('receiver', { ...body, override: override('PPE_CERTIFICATE_NOT_BY_LOT') })
     expect(await one('SELECT "toLocationId", "baseQuantity"::text AS base FROM "StockMove" WHERE "receiptLineId" = $1', [taken.receipt.lines[0].id])).toEqual({ toLocationId: A.quarantine, base: '24.0000' })
     const place = await one('SELECT "blockReason"::text AS reason, "blockNote" AS note, "blockedAt" IS NOT NULL AS blocked FROM "Location" WHERE id = $1', [A.quarantine])
@@ -252,7 +252,7 @@ describe('F39 — a PPE line whose certificate no longer holds, of a material no
     expect((await auditOf(A.quarantine, 'inventory.locations.block')).after).toMatchObject({ blockReason: 'OTHER', overridden: { codes: ['PPE_CERTIFICATE_NOT_BY_LOT'], reason: REASON } })
     // owr-ov-fweb (the lead): a second such receipt is asked for the still-blocked place too, by a receiver without the counts right.
     const second = await refuseReceipt('receiver', { ...body, override: override('PPE_CERTIFICATE_NOT_BY_LOT') })
-    expect(second.issues).toEqual(expect.arrayContaining([{ path: 'override/LOCATION_BLOCKED', message: expect.stringMatching(/^Quarantine place A1-QUA is blocked already \(.*is suspended by the notified body.*\): these goods go into it too, and it stays blocked until quality has checked them\./) }]))
+    expect(second.issues).toEqual(expect.arrayContaining([{ path: 'override/LOCATION_BLOCKED', message: expect.stringMatching(/^Quarantine place A1-QUA is blocked already \(.*is suspended by the notified body.*\): these goods go into it too, and it stays blocked until quality has checked them\./), words: { en: 'Quarantine place A1-QUA is blocked already (Certificate SEED-CERT-0002 (EN 1621-1:2012) is suspended by the notified body. The order named it for these protectors: check them against a certificate that holds before they are released.): these goods go into it too, and it stays blocked until quality has checked them.', it: 'Il posto di quarantena A1-QUA è già bloccato (Certificate SEED-CERT-0002 (EN 1621-1:2012) is suspended by the notified body. The order named it for these protectors: check them against a certificate that holds before they are released.): anche questa merce va lì, e il posto resta bloccato finché la Qualità non l’ha controllata.' } }]))
     // A count's block is never passed, even with both codes (made up with the triggers off, as the count tests do).
     await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Location" SET "blockReason" = 'COUNT' WHERE id = '${A.quarantine}'; COMMIT;`)
     const counted = await refuseReceipt('receiver', { ...body, override: override('PPE_CERTIFICATE_NOT_BY_LOT', 'LOCATION_BLOCKED') })

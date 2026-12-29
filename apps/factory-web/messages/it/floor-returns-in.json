@@ -53,7 +53,8 @@
     "line": {
       "waits_one": "Una foto di un reso non è ancora partita",
       "waits_other": "{count} foto di resi non sono ancora partite",
-      "text": "Partono da sole appena c’è la rete, finché non esci. Prima non chiudere l’app.",
+      "text_one": "Parte da sola appena c’è la rete, finché non esci. Prima non chiudere l’app.",
+      "text_other": "Partono da sole appena c’è la rete, finché non esci. Prima non chiudere l’app.",
       "no_one": "L’ufficio non prende una foto di un reso",
       "no_other": "L’ufficio non prende {count} foto di resi",
       "noText": "Apri la pagina: c’è scritto perché.",

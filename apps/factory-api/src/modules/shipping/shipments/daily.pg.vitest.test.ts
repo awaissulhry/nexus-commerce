@@ -566,7 +566,7 @@ describe('what a shipment may take of its order (tenant B: LOG-004 with SAL-210)
     const over = await refused('warehouseB', 'POST', `/shipping/shipments/${returnsB.money.shipping.draftShipmentId}/lines`, { lines: [{ workOrderSizeId: qb().serialCellId, quantity: 1 }] }, 409)
     expect(over.message).toBe('Order line 10 (SEED-JKT-03 BLK), size 52: 1 ordered and 1 on shipments already, so 0 more can ship; 1 asked.')
     // owr-ov-d2 (BLOCKS D23): overs are a warning of the override kit — with a reason the line takes one more; the audit keeps it.
-    expect(over.issues).toEqual([{ path: 'override/SHIP_OVER_ORDERED', message: over.message }])
+    expect(over.issues).toEqual([{ path: 'override/SHIP_OVER_ORDERED', message: over.message, words: { en: 'Order line 10 (SEED-JKT-03 BLK), size 52: 1 ordered and 1 on shipments already, so 0 more can ship; 1 asked.', it: 'La riga 10 dell’ordine (SEED-JKT-03 BLK), taglia 52: ordinati 1, già in spedizione 1. Possono ancora partire: 0; ne chiedi 1.' } }])
     const linesUrl = `/shipping/shipments/${returnsB.money.shipping.draftShipmentId}/lines`
     const reason = 'The customer takes the one over, agreed by mail (made-up).'
     const unpackedOf = (shipment: Json) => (shipment.lines as Json[]).find((entry) => entry.workOrderSizeId === qb().serialCellId && entry.parcelId === null)
@@ -585,7 +585,7 @@ describe('what a shipment may take of its order (tenant B: LOG-004 with SAL-210)
     expect(closed.message).toMatch(/was closed short \(Season over\): what is left of it will not ship/)
     // owr-ov-d2: a KEEP neighbour — a line closed short takes none, a reason or not (reopen the line).
     const keep = await refused('warehouseB', 'POST', `/shipping/shipments/${returnsB.money.shipping.draftShipmentId}/lines`, { lines: [{ workOrderSizeId: qb().serialCellId, quantity: 1 }], override: { reason: 'Ship it anyway (made-up).', codes: ['ORDER_LINE_CLOSED_SHORT'] } }, 409)
-    expect(keep.issues).toEqual([{ path: 'check/ORDER_LINE_CLOSED_SHORT', message: closed.message }])
+    expect(keep.issues).toEqual([{ path: 'check/ORDER_LINE_CLOSED_SHORT', message: closed.message, words: { en: 'Order line 10 (SEED-JKT-03 BLK), size 52 was closed short (Season over): what is left of it will not ship. Reopen the line on the order first.', it: 'La riga 10 dell’ordine (SEED-JKT-03 BLK), taglia 52 è chiusa prima della fine (Season over): il resto non parte. Prima riapri la riga nell’ordine.' } }])
 
     const { workOrder } = await ok('plannerB', 'POST', '/production/work-orders/repairs', { repairOrderId: returnsB.repairId, routingSeqs: [20] }, 201)
     const repair = await refused('warehouseB', 'POST', '/shipping/shipments', { salesOrderId: qb().production.salesOrderId, lines: [{ workOrderSizeId: workOrder.cells[0].id, quantity: 1 }] }, 400)
@@ -874,12 +874,12 @@ describe('owr-ov-d (BLOCKS D22): a batch style ships before quality released it 
     // Without the right: a stop (check/), in today's words; with it and no reason: the warning (override/).
     const stop = await refused('warehouseB', 'POST', '/shipping/shipments', body, 409)
     expect(stop.message).toMatch(words)
-    expect(stop.issues).toEqual(expect.arrayContaining([{ path: 'check/SHIP_UNRELEASED', message: expect.stringMatching(words) }]))
+    expect(stop.issues).toEqual(expect.arrayContaining([{ path: 'check/SHIP_UNRELEASED', message: expect.stringMatching(words), words: { en: expect.any(String), it: expect.stringContaining('Partono solo i capi rilasciati dalla Qualità') } }]))
     expect((await refused('warehouseB', 'POST', '/shipping/shipments', { ...body, override: { reason, codes: ['SHIP_UNRELEASED', 'SHIP_OVER_ORDERED'] } }, 409)).issues).toEqual(
-      expect.arrayContaining([{ path: 'check/SHIP_UNRELEASED', message: expect.stringMatching(words) }]),
+      expect.arrayContaining([{ path: 'check/SHIP_UNRELEASED', message: expect.stringMatching(words), words: { en: expect.any(String), it: expect.stringContaining('Partono solo i capi rilasciati dalla Qualità') } }]),
     )
     const warned = await refused('unreleasedB', 'POST', '/shipping/shipments', body, 409)
-    expect(warned.issues).toEqual(expect.arrayContaining([{ path: 'override/SHIP_UNRELEASED', message: expect.stringMatching(words) }]))
+    expect(warned.issues).toEqual(expect.arrayContaining([{ path: 'override/SHIP_UNRELEASED', message: expect.stringMatching(words), words: { en: expect.any(String), it: expect.stringContaining('Partono solo i capi rilasciati dalla Qualità') } }]))
 
     const { shipment } = await ok('unreleasedB', 'POST', '/shipping/shipments', { ...body, override: { reason, codes: ['SHIP_UNRELEASED', 'SHIP_OVER_ORDERED'] } }, 201)
     const line = (shipment.lines as Json[]).find((entry) => entry.workOrderSizeId === cell)!
@@ -892,7 +892,7 @@ describe('owr-ov-d (BLOCKS D22): a batch style ships before quality released it 
 
     // Growing the line asks the reason again.
     const lineUrl = `/shipping/shipments/${shipment.id}/lines/${line.id}`
-    expect((await refused('unreleasedB', 'PATCH', lineUrl, { quantity: left + 3 }, 409)).issues).toEqual(expect.arrayContaining([{ path: 'override/SHIP_UNRELEASED', message: expect.stringMatching(/^Only released garments ship: /) }]))
+    expect((await refused('unreleasedB', 'PATCH', lineUrl, { quantity: left + 3 }, 409)).issues).toEqual(expect.arrayContaining([{ path: 'override/SHIP_UNRELEASED', message: expect.stringMatching(/^Only released garments ship: /), words: { en: expect.any(String), it: expect.stringContaining('Partono solo i capi rilasciati dalla Qualità') } }]))
     const grown = (await ok('unreleasedB', 'PATCH', lineUrl, { quantity: left + 3, override: { reason, codes: ['SHIP_UNRELEASED', 'SHIP_OVER_ORDERED'] } })).shipment
     expect((grown.lines as Json[]).find((entry) => entry.id === line.id)!.quantity).toBe(left + 3)
     expect((await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'quality.unreleased_shipped' AND subject = $1 ORDER BY "occurredAt"`, [shipment.id])).at(-1)!.payload.cells).toEqual([{ workOrderId: production.workOrderId, workOrderSizeId: cell, garments: 1 }])
@@ -968,7 +968,7 @@ describe('owr-ov-d (BLOCKS D22): a batch style ships before quality released it 
     const cell = qb().serialCellId
     const left = Math.max(0, await free(cell))
     const serial = await refused('unreleasedB', 'POST', '/shipping/shipments', { salesOrderId: qb().serialSalesOrderId, lines: [{ workOrderSizeId: cell, quantity: left + 1 }], override: { reason, codes: ['SHIP_UNRELEASED', 'SHIP_OVER_ORDERED'] } }, 409)
-    expect(serial.issues).toEqual(expect.arrayContaining([{ path: 'check/SHIP_UNRELEASED', message: expect.stringMatching(/^Only released garments ship: /) }]))
+    expect(serial.issues).toEqual(expect.arrayContaining([{ path: 'check/SHIP_UNRELEASED', message: expect.stringMatching(/^Only released garments ship: /), words: { en: expect.any(String), it: expect.stringContaining('Partono solo i capi rilasciati dalla Qualità') } }]))
   })
 })
 
@@ -981,7 +981,7 @@ describe('owr-ov-dundo (BLOCKS D44, D47): undo shipped, undo delivered — with 
   it('D44: 403 without the right, 409 override/SHIP_UNDO without the reason; then SB is packed again — its move out of finished goods reversed at its cost, the rule\'s freight cleared, audited', async () => {
     expect((await row()).status).toBe('SHIPPED')
     expect((await refused('warehouse', 'POST', undoShipped(), {}, 403)).code).toBe('forbidden')
-    expect((await refused('undoer', 'POST', undoShipped(), {}, 409)).issues).toEqual([{ path: 'override/SHIP_UNDO', message: expect.stringMatching(/^Take shipment .+ back to packed: .+ the DDT stays live\.$/) }])
+    expect((await refused('undoer', 'POST', undoShipped(), {}, 409)).issues).toEqual([{ path: 'override/SHIP_UNDO', message: expect.stringMatching(/^Take shipment .+ back to packed: .+ the DDT stays live\.$/), words: { en: expect.any(String), it: expect.stringContaining('torna a «imballata»: i suoi capi tornano tra i prodotti finiti e il costo del venduto si storna. Il DDT resta valido') } }])
     expect((await refused('undoer', 'POST', undoShipped(), { override: { reason: 'no', codes: ['SHIP_UNDO'] } }, 400)).issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'body/override/reason' })]))
     const moved = await fromStockMove(S.sb!)
 
@@ -1008,7 +1008,7 @@ describe('owr-ov-dundo (BLOCKS D44, D47): undo shipped, undo delivered — with 
     expect(moves.map((move) => move.key)).toEqual([`shipping.fromStock:${S.sb}:1`, expect.stringMatching(new RegExp(`^shipping\\.fromStock:${S.sb}:again1:`))])
     await force(`UPDATE "Shipment" SET "shippedAt" = "shippedAt" - interval '2 days' WHERE id = $1`, [S.sb])
     try {
-      expect((await refused('undoer', 'POST', undoShipped(), {}, 409)).issues).toEqual([{ path: 'override/SHIP_UNDO', message: expect.stringMatching(/ back to packed: it left on \d{4}-\d{2}-\d{2}; its garments come back/) }])
+      expect((await refused('undoer', 'POST', undoShipped(), {}, 409)).issues).toEqual([{ path: 'override/SHIP_UNDO', message: expect.stringMatching(/ back to packed: it left on \d{4}-\d{2}-\d{2}; its garments come back/), words: { en: expect.any(String), it: expect.stringContaining('i suoi capi tornano tra i prodotti finiti e il costo del venduto si storna. Il DDT resta valido') } }])
     } finally {
       await force(`UPDATE "Shipment" SET "shippedAt" = "shippedAt" + interval '2 days' WHERE id = $1`, [S.sb])
     }
@@ -1040,7 +1040,7 @@ describe('owr-ov-dundo (BLOCKS D44, D47): undo shipped, undo delivered — with 
     expect((await row()).status).toBe('DELIVERED')
     await force(`UPDATE "Shipment" SET "podSignedBy" = 'M. Rossi', "podAt" = "deliveredAt" WHERE id = $1`, [S.sb])
     expect((await refused('warehouse', 'POST', undoDelivered(), {}, 403)).code).toBe('forbidden')
-    expect((await refused('undoer', 'POST', undoDelivered(), {}, 409)).issues).toEqual([{ path: 'override/DELIVERY_UNDO', message: expect.stringMatching(/back to shipped: it is no longer delivered, and its proof of delivery is cleared\.$/) }])
+    expect((await refused('undoer', 'POST', undoDelivered(), {}, 409)).issues).toEqual([{ path: 'override/DELIVERY_UNDO', message: expect.stringMatching(/back to shipped: it is no longer delivered, and its proof of delivery is cleared\.$/), words: { en: expect.any(String), it: expect.stringContaining('torna a «spedita»: non è più consegnata e la sua prova di consegna si cancella') } }])
     const undone = await ok('undoer', 'POST', undoDelivered(), { override: { reason: 'Not there yet: the driver pressed the wrong stop (made-up).', codes: ['DELIVERY_UNDO'] } })
     expect(undone.shipment.status).toBe('SHIPPED')
     expect(await row()).toMatchObject({ status: 'SHIPPED', deliveredAt: null, podSignedBy: null, podAt: null })

@@ -15,8 +15,7 @@
       "filtered": "Fornitori con “{text}”",
       "clear": "Mostra tutti",
       "none": {
-        "title": "Nessun fornitore trovato",
-        "body": "Scrivi un'altra parte del nome, oppure chiedi all'ufficio di aggiungere il fornitore."
+        "title": "Nessun fornitore trovato"
       },
       "count_one": "{count} fornitore",
       "count_other": "{count} fornitori"
@@ -43,8 +42,7 @@
         "body": "Scansiona o scrivi il codice, poi tocca il materiale."
       },
       "none": {
-        "title": "Nessun materiale corrisponde a “{code}”",
-        "body": "Prova un altro codice o parte del nome. Un materiale che non abbiamo ancora lo aggiunge l'ufficio."
+        "title": "Nessun materiale corrisponde a “{code}”"
       }
     },
     "tracking": {
@@ -61,7 +59,8 @@
       "hidesEmpty": "Conta le pelli",
       "held": {
         "NO_COLOUR": "Scegli il colore arrivato.",
-        "NO_QUANTITY": "Scrivi quanto è arrivato."
+        "NO_QUANTITY": "Scrivi quanto è arrivato.",
+        "NO_KIND": "Di’ che cos’è."
       }
     },
     "lines": {
@@ -159,6 +158,39 @@
       "photoSending": "Invio della foto del DDT…",
       "photoSent": "Foto del DDT inviata.",
       "photoFailed": "La foto del DDT non è partita."
+    },
+    "words": {
+      "asItIs": "Scrivilo com’è: {name}",
+      "nobody": "Nessuno ha questo nome nell’elenco. Scrivilo com’è: lo aggiunge l’ufficio.",
+      "nothing": "Nessuno ha questo nome nell’elenco. Scrivilo com’è: lo aggiunge l’ufficio.",
+      "kind": "Che cos’è?",
+      "unit": "Si conta in",
+      "write": "Scrivilo",
+      "why": "Qui c’è qualcosa che non è ancora in nessun elenco. Tu lo scrivi, l’ufficio lo aggiunge e lo mette a magazzino.",
+      "waits": "Ancora nessuna risposta. Resta su questo telefono e parte da solo.",
+      "done": "Scritto: {name}",
+      "asked": "È stato chiesto a {name}, che lo prende in carico.",
+      "askedNobody": "Resta in ufficio finché qualcuno lo prende in carico.",
+      "leaveIt": "Lascia la merce alla porta. Per ora nessuno la usa.",
+      "photoFailed": "La foto non è arrivata. Dai il foglio all’ufficio.",
+      "back": "Ritiralo",
+      "backDone": "Ritirato: {name}",
+      "backText": "Non si chiede più a nessuno.",
+      "kinds": {
+        "LEATHER": "Pelle",
+        "LINING": "Fodera",
+        "TRIM": "Zip, nastri, velcro",
+        "TEXTILE": "Tessuto",
+        "HARDWARE": "Bottoni, fibbie",
+        "THREAD": "Filo",
+        "LABEL": "Etichette",
+        "PROTECTOR": "Protezioni",
+        "PADDING": "Imbottitura",
+        "MEMBRANE": "Membrana",
+        "PACKAGING": "Scatole, buste"
+      },
+      "another": "Un’altra cosa",
+      "photoGone": "La foto del foglio non è stata conservata. Dai il foglio all’ufficio."
     }
   },
   "reception": {

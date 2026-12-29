@@ -191,6 +191,15 @@ export function overrideIssues(refused: readonly CheckResult[]): Issue[] {
   return refused.map((check) => ({ path: `${check.overridable ? OVERRIDE_ISSUE : CHECK_ISSUE}${check.code}`, message: check.words, ...(check.said ? { words: check.said } : {}) }))
 }
 
+/** A sentence in both languages, as a check carries it: `words` stays the English one (the refusal, the history, the log). */
+export const inBoth = (en: string, it: string): Pick<CheckResult, 'words' | 'said'> => ({ words: en, said: { en, it } })
+
+/** Two parts of one question under one code: their sentences together, in both languages when one of them has both; it passes only when both may. */
+export function joinedCheck(first: CheckResult, more: CheckResult): CheckResult {
+  const said = first.said || more.said ? { said: { en: `${first.said?.en ?? first.words} ${more.said?.en ?? more.words}`, it: `${first.said?.it ?? first.words} ${more.said?.it ?? more.words}` } } : {}
+  return { ...first, words: `${first.words} ${more.words}`, ...said, overridable: first.overridable && more.overridable }
+}
+
 /**
  * The refusal: 409 `conflict` as today, with every stop listed (the first one's words as the message). A page offers "Do it
  * anyway…" only when every issue may be passed.

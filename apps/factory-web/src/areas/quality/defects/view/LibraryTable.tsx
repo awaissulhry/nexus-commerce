@@ -309,6 +309,7 @@ export function LibraryTable({
   ]
   return (
     <ListFrame<LibraryRow>
+      tabInRow
       label={t('library.table')}
       title={t('library.title')}
       listKey="quality.defects"

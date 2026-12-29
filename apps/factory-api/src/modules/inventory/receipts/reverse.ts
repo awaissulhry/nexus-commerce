@@ -20,6 +20,7 @@ import { reopenNoticeAfterReversal } from '../receiving/from-ship-notice'
 import { readOrderLines, readReceiptMoves, RECEIPT_COLUMNS, type ReceiptRow } from './store'
 import { lockOrder, sayAllInCommand } from './customer'
 import { lockGoodsOf, recountInCommand } from '../../sales/customer-materials/store' // owr-s5-gh-server-p2 (S5-21)
+import { noteWaitsAgainInCommand } from '../door-notes/notes'
 import { untoldGoesToo } from './untold'
 import { waitAgain } from '../unplanned/again'
 
@@ -43,7 +44,7 @@ const STATE_WORDS = {
   CANCELLED: 'The receipt was cancelled: nothing of it was posted.',
 } as const
 
-export async function reverseReceipt(caller: CommandCaller, receiptId: string, body: { readonly version: number; readonly reason: string; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ receipt: Awaited<ReturnType<typeof receiptDetail>>; moves: PostedMove[] }> {
+export async function reverseReceipt(caller: CommandCaller, receiptId: string, body: { readonly version: number; readonly reason: string; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ receipt: Awaited<ReturnType<typeof receiptDetail>>; moves: PostedMove[]; waitsAgain: string | null }> {
   const context = officeContextOf(caller)
   const found = isUuid(receiptId) ? await caller.withClient((client) => client.goodsReceipt.findUnique({ where: { id: receiptId }, select: { id: true, companyId: true, siteId: true, supplierId: true } })) : null
   // owr-s5-gh-walls (S5-01, the brand wall): the receipt's supplier is its party, as visibleReceipt reads it.
@@ -59,8 +60,8 @@ export async function reverseReceipt(caller: CommandCaller, receiptId: string, b
       const { moves, receipt } = await reverseReceiptInCommand(tools, found.id, { reason, key, periodLockOverride: body.periodLockOverride })
       await untoldGoesToo(tools, receipt)
       // Kept without an order and taken out of stock again: the goods still lie here (as "Take back" does, deliveries/back.ts).
-      await waitAgain(tools, receipt, context.actorId)
-      return { receipt: await receiptDetail(tools.tx, tools.context, receipt), moves }
+      const waitsAgain = await waitAgain(tools, receipt, context.actorId)
+      return { receipt: await receiptDetail(tools.tx, tools.context, receipt), moves, waitsAgain }
     },
   )
   return result
@@ -158,6 +159,8 @@ export async function reverseReceiptInCommand(
     siteId: receipt.siteId,
     payload: { receiptId: receipt.id, number: receipt.number, purchaseOrderId: receipt.purchaseOrderId, purchaseOrderStatus: orderStatus, lotIds: lots.map((lot) => lot.id), moveIds: posted.map((move) => move.id), postedBy: by.audience },
   })
+  // Taken in from what was written at the door: that waits again. (Goods that wait aside again are asked for already: unplanned/again.ts.)
+  if (receipt.kind === 'STANDARD') await noteWaitsAgainInCommand(tools, receipt.id)
   // owr-s5-gh-server-p2 (glitch hunt S5-21): a customer's own goods reversed — its orders' customer materials are counted again in the
   // same command (as the customer receipt and return do), not left "received" until someone presses Recount.
   const { kind } = (await tx.goodsReceipt.findUnique({ where: { id: receipt.id }, select: { kind: true } }))!

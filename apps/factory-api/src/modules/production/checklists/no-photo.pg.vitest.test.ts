@@ -113,7 +113,7 @@ describe('owr-ov-c5: "No photo possible" on a photo step (BLOCKS.md C33)', () =>
     h.clock.advance(3 * 60_000)
     const plain = await tablet.post('/production/checklists/tick', tick('PHOTO_FRONT'))
     expect(plain.status, JSON.stringify(plain.body)).toBe(409)
-    expect((plain.body as Json).error.issues).toEqual([{ path: 'override/NO_PHOTO', message: 'Photo of the front: this step is proved by a photo. No photo possible? Say why; the team leader signs it.' }])
+    expect((plain.body as Json).error.issues).toEqual([{ path: 'override/NO_PHOTO', message: 'Photo of the front: this step is proved by a photo. No photo possible? Say why; the team leader signs it.', words: { en: 'Photo of the front: this step is proved by a photo. No photo possible? Say why; the team leader signs it.', it: 'Photo of the front: questo passo si prova con una foto. La foto non è possibile? Di’ perché; firma il capo squadra.' } }])
     const withReason = await tablet.post('/production/checklists/tick', tick('PHOTO_FRONT', { override: { reason: REASON, codes: ['NO_PHOTO'] } }))
     expect(withReason.status, JSON.stringify(withReason.body)).toBe(403)
     expect((withReason.body as Json).error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])

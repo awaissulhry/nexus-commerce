@@ -7,9 +7,9 @@ import { FloorWordsProvider } from '../../../lib/floor-words/provider'
 import type { FloorLocale } from '../../../lib/i18n/locales'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { sendWithoutName, uploadPhoto, type PhotoWay, type ReportAnswer } from './api'
+import { sendWithoutName, uploadPhoto, type ReportAnswer } from './api'
 import { EMPTY_DRAFT, type IncidentDraft, type ReportBody } from './model'
-import { AGAIN_MS, HANGS_MS, KEEPS_VERSION_MS } from '../shared/goes-later'
+import { AGAIN_MS, HANGS_MS, KEEPS_VERSION_MS, type PhotoWay } from '../shared/goes-later'
 import { ARRIVED_MS, keepsVersion, leftBehind, lostByLoading, QUIET_MS, unsentLine, UnsentReports, type UnsentDeps } from './unsent'
 import { UnsentLines, type UnsentShown } from './view/UnsentLines'
 
@@ -264,6 +264,22 @@ describe('the photos', () => {
     expect(deps.photo).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(1)
     expect(deps.photo).toHaveBeenCalledTimes(2)
+  })
+
+  it('a photo that fails again and again waits longer each time; the report itself is small and is tried every time', async () => {
+    const photos = book({ photo: vi.fn(async () => silent()) })
+    photos.reports.setContext(ANA, true)
+    photos.reports.add({ id: 'key-1', person: ANA, draft: draft([photo('p1')]), body }, true)
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(photos.deps.photo).toHaveBeenCalledTimes(6)
+    photos.reports.again('key-1', 'p1')
+    await vi.advanceTimersByTimeAsync(AGAIN_MS)
+    expect(photos.deps.photo).toHaveBeenCalledTimes(8)
+    const itself = book({ send: vi.fn(async () => silent()) })
+    itself.reports.setContext(ANA, true)
+    itself.reports.add({ id: 'key-1', person: ANA, draft: draft(), body }, true)
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(itself.deps.send).toHaveBeenCalledTimes(41)
   })
 
   it('the office knows the report no more: it is asked once, and the photo is said to be refused', async () => {

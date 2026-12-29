@@ -94,6 +94,18 @@ export function baseGateWords(named: string, standing: BaseStanding): string | n
   }
 }
 
+const dayIt = (date: string): string => date.split('-').reverse().join('/')
+const BASE_IT: Readonly<Record<Exclude<BaseState, 'HOLDS'>, (standing: BaseStanding) => string>> = {
+  NOT_REGISTERED: () => 'che è una bozza, non ancora registrata',
+  SUSPENDED: () => 'che è sospeso dall’organismo notificato',
+  WITHDRAWN: () => 'che è stato ritirato',
+  EXPIRED: (standing) => `che è scaduto: l’ultimo giorno valido era il ${dayIt(standing.validTo)}`,
+  NOT_YET: (standing) => `che vale dal ${dayIt(standing.validFrom)}`,
+}
+/** The same in Italian. */
+export const baseGateWordsIt = (namedIt: string, standing: BaseStanding): string | null =>
+  standing.state === 'HOLDS' ? null : `${namedIt} si basa sul certificato della fabbrica ${standing.number}, ${BASE_IT[standing.state](standing)}.`
+
 /**
  * The days the brand's certificate outlives its base (its last valid day after the base's), or 0: from the base's end the
  * gate refuses what the brand's certificate covers (a renewal of the base, then the brand's, is the way on).

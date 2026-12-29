@@ -119,7 +119,7 @@ async function lineFor(tools: CommandTools, order: OrderScope & { id: string }, 
   if (!line || line.orderId !== order.id || line.kind === 'FEE') throw new NotFoundError('Order line not found.')
   // The order's prints, then the row: a print and a route change wait for each other on the order.
   await tx.$queryRaw`SELECT "id" FROM "SalesOrder" WHERE "id" = ${order.id}::uuid FOR UPDATE`
-  if (await printedFirst(tx, order.id)) await passChecks(tools, [{ code: ROUTE_AFTER_PRINT, words: ROUTE_AFTER_PRINT_WORDS.en, overridable: true }], override)
+  if (await printedFirst(tx, order.id)) await passChecks(tools, [{ code: ROUTE_AFTER_PRINT, words: ROUTE_AFTER_PRINT_WORDS.en, said: ROUTE_AFTER_PRINT_WORDS, overridable: true }], override)
   // One row per line in the tenant (@@unique([tenantId, salesOrderLineId])); row-level security holds the tenant.
   const row = await tx.salesOrderLineRoute.findFirst({ where: { salesOrderLineId: lineId }, select: LINE_ROUTE_COLUMNS })
   if (row) {

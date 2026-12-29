@@ -1,9 +1,9 @@
-import { NOT_COUNTED_WORDS, usabilityOf, type LotQuality, type UnusableReason } from '../../planning/usable'
+import { NOT_COUNTED_WORDS, NOT_COUNTED_WORDS_IT, usabilityOf, type LotQuality, type UnusableReason } from '../../planning/usable'
 import type { WorkOrderStatus } from '../../production/work-orders/machine'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { quantityText } from '../ledger/moves'
-import type { CheckResult } from '../../core/overrides'
-import { LATE_ISSUE, lawWords, lotConcessionCode, lotLawOf, OVER_ISSUE, QUALITY_HOLD, type LotLaw } from './overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
+import { LATE_ISSUE, lawWords, lawWordsIt, lotConcessionCode, lotLawOf, OVER_ISSUE, QUALITY_HOLD, type LotLaw } from './overrides'
 import { withUnit } from '../../product/units/words'
 
 /**
@@ -85,6 +85,8 @@ export function unusableWords(lotCode: string, reason: UnusableReason, law: LotL
   return `Lot ${lotCode}: ${NOT_COUNTED_WORDS[reason]}. Only released stock is issued${lawWords(law)}.`
 }
 
+const unusableWordsIt = (lotCode: string, reason: UnusableReason, law: LotLaw): string => `Lotto ${lotCode}: ${NOT_COUNTED_WORDS_IT[reason]}. Si preleva solo merce rilasciata${lawWordsIt(law)}.`
+
 // ---- issue ----------------------------------------------------------------------------------------------------------------
 
 /**
@@ -147,7 +149,8 @@ export function issueDecision(facts: IssueFacts): IssueDecision {
     const code =
       workOrder.status === 'COMPLETED' && passable.lateIssue ? LATE_ISSUE : workOrder.status === 'ON_HOLD' && workOrder.heldByQuality && passable.qualityHold ? QUALITY_HOLD : null
     if (!code) return refuse('WORK_ORDER_NOT_OPEN', words)
-    warnings.push({ code, words, overridable: true })
+    const state = workOrder.status === 'COMPLETED' ? 'già finito' : 'fermo per la Qualità'
+    warnings.push({ code, ...inBoth(words, `L’ordine di lavoro ${workOrder.number} è ${state}; il materiale si preleva solo per un ordine rilasciato o in lavorazione.`), overridable: true })
   }
   // owr-ov-f (F27): material the work order does not plan (or another colour of it) is issued with a reason, all of it beyond
   // the plan: how much is said.
@@ -157,7 +160,8 @@ export function issueDecision(facts: IssueFacts): IssueDecision {
       ? refuse('OTHER_COLOUR', `Work order ${workOrder.number} needs this material in another colour; this stock is ${label}.`)
       : refuse('NOT_IN_WORK_ORDER', `Work order ${workOrder.number} does not use ${label}.`)
     if (!passable.offPlan) return refusal
-    warnings.push({ code: refusal.refusal.code, words: refusal.refusal.message, overridable: true })
+    const it = facts.materialPlanned ? `L’ordine di lavoro ${workOrder.number} vuole questo materiale in un altro colore; questo è ${label}.` : `L’ordine di lavoro ${workOrder.number} non usa ${label}.`
+    warnings.push({ code: refusal.refusal.code, ...inBoth(refusal.refusal.message, it), overridable: true })
   }
   if (facts.lot) {
     const usability = usabilityOf(facts.lot)
@@ -167,7 +171,7 @@ export function issueDecision(facts: IssueFacts): IssueDecision {
       // owr-ov-f (F22): a plain quarantine or block is used under concession; REJECTED, chromium VI and a PPE part never.
       const code = passable.lotConcession ? lotConcessionCode(facts.lot, ppe) : null
       if (!code) return refuse(usability.reason, words)
-      warnings.push({ code, words, overridable: true })
+      warnings.push({ code, ...inBoth(words, unusableWordsIt(facts.lot.code, usability.reason, lotLawOf(facts.lot, ppe))), overridable: true })
     }
   }
   if (facts.hide && (facts.hide.state === 'CONSUMED' || facts.hide.state === 'SCRAPPED' || facts.hide.state === 'RETURNED')) {
@@ -203,7 +207,10 @@ export function issueDecision(facts: IssueFacts): IssueDecision {
       : `still needs ${withUnit(text(toIssue), baseUom, 'en')} of ${label}; the issue is ${text(quantity)}`
     // owr-ov-ffloor (F28): the floor's team leader issues more with a reason (the override's reason is the over-issue's).
     if (!passable.overIssue) return refuse('OVER_ISSUE', `Work order ${workOrder.number} ${needs}. More is an over-issue: the office issues it with a reason.`)
-    warnings.push({ code: OVER_ISSUE, words: `Work order ${workOrder.number} ${needs}. More is an over-issue, issued with a reason.`, overridable: true })
+    const needsIt = toIssue.lte(0)
+      ? `ha già tutto ciò che gli serve di ${label} (previsto ${withUnit(text(line.planned), baseUom, 'it')}, prelevato ${text(line.issued)})`
+      : `ha ancora bisogno di ${withUnit(text(toIssue), baseUom, 'it')} di ${label}; ne prelevi ${text(quantity)}`
+    warnings.push({ code: OVER_ISSUE, ...inBoth(`Work order ${workOrder.number} ${needs}. More is an over-issue, issued with a reason.`, `L’ordine di lavoro ${workOrder.number} ${needsIt}. Di più è un prelievo in eccesso, con un motivo.`), overridable: true })
   }
   return { ok: true, baseQuantity: text(quantity), overIssue: over || offPlan, toIssue: text(toIssue), warnings }
 }

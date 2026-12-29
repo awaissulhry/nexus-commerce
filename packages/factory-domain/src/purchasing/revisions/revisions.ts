@@ -1,4 +1,4 @@
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import type { BusinessDate } from '../../core/time'
 import { formatDate, formatDecimal, formatQuantity } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
@@ -129,6 +129,7 @@ export function changeProblem(status: PurchaseOrderStatus): string | null {
 
 /** owr-ov-fmig (BLOCKS F12): the code of a change once goods came (the override kit; the owr_ov_f_overrides_guards trigger reads it). */
 export const CHANGE_AFTER_GOODS = 'CHANGE_AFTER_GOODS'
+const GOODS_CAME_IT = 'Su questo ordine è già arrivata merce: non si cambia più. Annulla una riga, oppure chiudila prima della fine.'
 const GOODS_CAME = 'Goods were received against this order: it is not changed any more. Cancel a line, or close it short.'
 
 /**
@@ -138,7 +139,7 @@ const GOODS_CAME = 'Goods were received against this order: it is not changed an
  */
 export function changeCheck(status: PurchaseOrderStatus, goodsCame: boolean): CheckResult | null {
   const problem = changeProblem(status)
-  if (status === 'PARTLY_RECEIVED' || status === 'RECEIVED' || (problem === null && goodsCame)) return { code: CHANGE_AFTER_GOODS, words: GOODS_CAME, overridable: true }
+  if (status === 'PARTLY_RECEIVED' || status === 'RECEIVED' || (problem === null && goodsCame)) return { code: CHANGE_AFTER_GOODS, ...inBoth(GOODS_CAME, GOODS_CAME_IT), overridable: true }
   return problem === null ? null : { code: 'ORDER_NOT_CHANGED', words: problem, overridable: false }
 }
 

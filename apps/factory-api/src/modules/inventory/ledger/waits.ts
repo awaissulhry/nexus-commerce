@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { priceIsKnown } from '@nexus/factory-domain/purchasing/price-after/price-after'
+import { priceIsSaid, type NoInvoice } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
 
@@ -32,9 +32,9 @@ export interface WaitingMove {
   readonly receiptLineId?: string | null
 }
 
-/** The price of an order line stands: it is known, and the order that was written with it is not waiting for the end of the Undo or for somebody's yes. */
-export const priceStands = (line: { readonly unitPrice: { toString(): string }; readonly purchaseOrder: { readonly revision: number; readonly status: string } }): boolean =>
-  priceIsKnown(line.unitPrice) && !(line.purchaseOrder.revision === 1 && (line.purchaseOrder.status === 'DRAFT' || line.purchaseOrder.status === 'PENDING_APPROVAL'))
+/** The price of an order line stands: it is known, or no invoice comes for its goods, and the order that was written with it is not waiting for the end of the Undo or for somebody's yes. */
+export const priceStands = (line: { readonly unitPrice: { toString(): string }; readonly noInvoice: NoInvoice | null; readonly purchaseOrder: { readonly revision: number; readonly status: string } }): boolean =>
+  priceIsSaid(line) && !(line.purchaseOrder.revision === 1 && (line.purchaseOrder.status === 'DRAFT' || line.purchaseOrder.status === 'PENDING_APPROVAL'))
 
 const ids = (values: Iterable<string | null | undefined>): string[] => [...new Set([...values].filter((value): value is string => typeof value === 'string'))]
 /** A lot goes from plant to plant a few times at most: the search ends there. */
@@ -68,13 +68,51 @@ export async function lotsSentOn(tx: Pick<CommandTx, 'transferLine'>, lotIds: re
   return [...all]
 }
 
+/**
+ * Whether presents came to this shelf, of a thing that is not kept by lot. They lie among goods that were paid, so what leaves is some of both: at the
+ * average of the shelf, not at the usual cost, else more would leave than ever came in.
+ */
+export async function presentsOnShelf(tx: CommandTx, moves: readonly WaitingMove[]): Promise<(move: WaitingMove) => boolean> {
+  const leaving = moves.filter((move) => move.lotId === null && move.toLocationId === null)
+  if (leaving.length === 0) return () => false
+  const lines = await tx.goodsReceiptLine.findMany({
+    where: { itemId: { in: ids(leaving.map((move) => move.itemId)) }, siteId: { in: ids(leaving.map((move) => move.siteId)) }, purchaseOrderLine: { is: { noInvoice: 'GIFT' } }, receipt: { is: { status: 'POSTED' } } },
+    select: { siteId: true, itemId: true },
+    distinct: ['siteId', 'itemId'],
+  })
+  const shelves = new Set(lines.map((line) => `${line.siteId}|${line.itemId}`))
+  return (move) => move.lotId === null && move.toLocationId === null && shelves.has(`${move.siteId}|${move.itemId}`)
+}
+
+/**
+ * What a thing that is not kept by lot leaves at when it has no usual cost, or when presents lie among it: the average of what lies there, for as much of it as has a value. So what
+ * leaves of a present is worth 0 as well, and nobody waits for a cost that will never come. Asked in the order the moves are valued.
+ */
+export async function averageOnShelf(tx: CommandTx, moves: readonly WaitingMove[]): Promise<(move: WaitingMove) => string | null> {
+  const leaving = moves.filter((move) => move.lotId === null && move.toLocationId === null)
+  if (leaving.length === 0) return () => null
+  const rows = await tx.$queryRaw<{ siteId: string; itemId: string; quantity: string; value: string }[]>`
+    SELECT v."siteId", v."itemId", sum(v.quantity)::text AS quantity, sum(v.quantity * v."unitCost")::text AS value FROM "StockValuation" v
+     WHERE v."lotId" IS NULL AND v."itemId" = ANY(${ids(leaving.map((move) => move.itemId))}::uuid[]) AND v."siteId" = ANY(${ids(leaving.map((move) => move.siteId))}::uuid[])
+     GROUP BY v."siteId", v."itemId" HAVING sum(v.quantity) > 0`
+  const shelf = new Map(rows.map((row) => [`${row.siteId}|${row.itemId}`, { left: new Dec(row.quantity), cost: Dec.max(0, new Dec(row.value).dividedBy(row.quantity)).toFixed(6) }]))
+  return (move) => {
+    const here = move.lotId === null && move.toLocationId === null ? shelf.get(`${move.siteId}|${move.itemId}`) : undefined
+    if (!here) return null
+    const left = here.left.minus(new Dec(move.baseQuantity.toString()).abs())
+    if (left.isNegative()) return null
+    here.left = left
+    return here.cost
+  }
+}
+
 /** Tells of each of these moves whether its goods wait for their price. Asked in the order the moves are valued: what one takes, the next cannot. */
 export async function waitsForPrice(tx: CommandTx, moves: readonly WaitingMove[]): Promise<(move: WaitingMove) => boolean> {
   const byLot = await deliveryOfLots(tx, ids(moves.map((move) => move.lotId)))
   const lineIds = ids([...moves.map((move) => move.receiptLineId), ...byLot.values()])
   const lines = await tx.goodsReceiptLine.findMany({
     where: { id: { in: lineIds }, receipt: { is: { kind: { not: 'CUSTOMER_SUPPLIED' } } } },
-    select: { id: true, purchaseOrderLine: { select: { unitPrice: true, purchaseOrder: { select: { revision: true, status: true } } } } },
+    select: { id: true, purchaseOrderLine: { select: { unitPrice: true, noInvoice: true, purchaseOrder: { select: { revision: true, status: true } } } } },
   })
   const open = new Set(lines.filter(({ purchaseOrderLine: line }) => !line || !priceStands(line)).map((line) => line.id))
 

@@ -301,7 +301,7 @@ describe("F9: the supplier's standing", () => {
 
     // The buyer holds it: without a reason 409 override/SUPPLIER_NOT_ACTIVE; with one, sent.
     const refused = await refusedAs('POST', `${orderUrl(order.id)}/send`, { version: order.version }, 409)
-    expect(refused.issues).toEqual([{ path: 'override/SUPPLIER_NOT_ACTIVE', message: expect.stringMatching(/is on hold as a supplier .*Late deliveries under review/) }])
+    expect(refused.issues).toEqual([{ path: 'override/SUPPLIER_NOT_ACTIVE', message: expect.stringMatching(/is on hold as a supplier .*Late deliveries under review/), words: { en: expect.any(String), it: expect.stringContaining('Late deliveries under review): nessun ordine d’acquisto nuovo; scegli un’altra fonte approvata') } }])
     const answer = await as('POST', `${orderUrl(order.id)}/send`, { version: order.version, override: { reason: 'The only tannery with this colour this week', codes: ['SUPPLIER_NOT_ACTIVE'] } })
     expect(answer.order.status).toBe('SENT')
     expect((await auditOf(order.id, 'purchasing.send')).after).toMatchObject({ overridden: { codes: ['SUPPLIER_NOT_ACTIVE'], reason: 'The only tannery with this colour this week' } })
@@ -312,7 +312,7 @@ describe("F9: the supplier's standing", () => {
     const noRight = await wall('sender', 'POST', '/purchasing/orders', { ...newDraft, override: { reason: REASON, codes: ['SUPPLIER_NOT_ACTIVE'] } }, 409)
     expect(noRight.error.message).toMatch(/is on hold as a supplier .*no new purchase order goes to it/)
     expect(noRight.error.issues.some((issue: Json) => String(issue.path).startsWith('override/'))).toBe(false)
-    expect((await refusedAs('POST', '/purchasing/orders', newDraft, 409)).issues).toEqual([{ path: 'override/SUPPLIER_NOT_ACTIVE', message: expect.stringMatching(/is on hold as a supplier .*Late deliveries under review/) }])
+    expect((await refusedAs('POST', '/purchasing/orders', newDraft, 409)).issues).toEqual([{ path: 'override/SUPPLIER_NOT_ACTIVE', message: expect.stringMatching(/is on hold as a supplier .*Late deliveries under review/), words: { en: expect.any(String), it: expect.stringContaining('Late deliveries under review): nessun ordine d’acquisto nuovo; scegli un’altra fonte approvata') } }])
     const held = (await as('POST', '/purchasing/orders', { ...newDraft, override: { reason: 'Samples only, agreed with the owner', codes: ['SUPPLIER_NOT_ACTIVE'] } }, 201)).order
     expect(held).toMatchObject({ status: 'DRAFT', partyId: P2 })
     expect((await auditOf(held.id, 'purchasing.create')).after).toMatchObject({ overridden: { codes: ['SUPPLIER_NOT_ACTIVE'], reason: 'Samples only, agreed with the owner' } })

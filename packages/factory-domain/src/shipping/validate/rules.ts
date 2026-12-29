@@ -183,6 +183,42 @@ export function checkWords(code: CheckCode, params: Readonly<Record<string, stri
   }
 }
 
+const FIELDS_IT: Readonly<Record<string, string>> = { 'who it is': 'chi è', 'the street': 'la via', 'the postal code': 'il CAP', 'the city': 'la città', 'the country': 'il Paese' }
+
+/** The same in Italian, for the window that asks "buy anyway?". */
+export function checkWordsIt(code: CheckCode, params: Readonly<Record<string, string | number>>): string {
+  const p = (key: string): string => String(params[key] ?? '')
+  const fields = (): string => p('fields').split(', ').map((name) => FIELDS_IT[name] ?? name).join(', ')
+  switch (code) {
+    case 'SENDER_INCOMPLETE':
+      return `All’indirizzo del mittente (impostazioni di spedizione della sede) manca: ${fields()}.`
+    case 'RECIPIENT_INCOMPLETE':
+      return `All’indirizzo di consegna manca: ${fields()}.`
+    case 'POSTAL_CODE':
+      return `Il CAP ${p('who') === 'sender' ? 'del mittente' : 'di consegna'} «${p('value')}» non è un CAP di ${p('country')} (per esempio ${p('example')}).`
+    case 'PHONE_NEEDED':
+      return p('why') === 'OUTSIDE_EU'
+        ? 'Un collo che esce dall’Unione europea ha bisogno del telefono di chi lo riceve (per la dogana): aggiungilo all’indirizzo di consegna.'
+        : `${p('carrier')} ha bisogno del telefono di chi riceve: aggiungilo all’indirizzo di consegna.`
+    case 'PHONE_FORMAT':
+      return `Il telefono di chi riceve «${p('value')}» non è un numero di telefono (cifre, con + e spazi).`
+    case 'NO_SERVICE':
+      return 'Scegli il servizio del corriere per la spedizione (o uno predefinito nelle impostazioni della sede).'
+    case 'NO_WEIGHT':
+      return `Il collo ${p('seq')} non ha un peso: prima pesalo.`
+    case 'TOO_HEAVY':
+      return `Il collo ${p('seq')} pesa ${p('weightKg')} kg; ${p('carrier')} accetta al massimo ${p('maxKg')} kg per collo: dividilo in colli più leggeri.`
+    case 'SIZES_PARTIAL':
+      return `Il collo ${p('seq')} ha solo alcune misure: scrivi lunghezza, larghezza e altezza, oppure nessuna.`
+    case 'TOO_LONG':
+      return `Il collo ${p('seq')} misura ${p('lengthCm')} cm sul lato più lungo; ${p('carrier')} accetta al massimo ${p('maxCm')} cm.`
+    case 'TOO_BIG':
+      return `Il collo ${p('seq')} misura ${p('sumCm')} cm tra lunghezza e giro; ${p('carrier')} accetta al massimo ${p('maxCm')} cm.`
+    case 'DOES_NOT_FIT':
+      return `Il collo ${p('seq')} (${p('sizesCm')} cm) non entra nel collo più grande di ${p('carrier')} (${p('boxCm')} cm).`
+  }
+}
+
 /** A parcel as the check reads it (decimal strings; null: not measured). */
 export interface CheckParcel {
   readonly seq: number

@@ -530,7 +530,7 @@ function OrderContainer({ id }: { id: string }) {
     },
   })
   const designOn = useCallback(async (lineId: string) => (await fetchOrder(api, id)).lines.find((line) => line.id === lineId)?.mockup?.fileId ?? null, [api, id])
-  const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload, asked: frameTasks, onDesign, designOn })
+  const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, filesOpen: frame.me.filesOpen !== false, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload, asked: frameTasks, onDesign, designOn })
   // s3-files (N11, N31): the ONE list's own doors — tick boxes, "Removed (n)" and Put back, Remove with Undo, Rename… / Replace… on your
   // own files (the read's `canChange`), the tiles' previews.
   const fileTiles = usePortalFileTiles({ api, orderId: id, read: orderFiles.model.read, reload: orderFiles.reload, held: preview ? t('held.preview') : offline ? t('held.offline') : null })
@@ -1300,7 +1300,7 @@ function OrderContainer({ id }: { id: string }) {
           text: claim.text,
           photos: mayUpload && claim.read.read?.mayUpload !== false ? (
             <PhotoAdd
-              model={{ held: claimPhotos.held, leftOut: claimPhotos.leftOut, closed: null, heldReason: preview ? t('held.preview') : offline ? t('held.offline') : claim.busy ? t('held.busy') : null }}
+              model={{ held: claimPhotos.held, leftOut: claimPhotos.leftOut, closed: frame.me.filesOpen === false ? true : null, heldReason: preview ? t('held.preview') : offline ? t('held.offline') : claim.busy ? t('held.busy') : null }}
               onAdd={claimPhotos.add}
               onRemove={claimPhotos.remove}
             />
@@ -1826,7 +1826,7 @@ function OrderContainer({ id }: { id: string }) {
         // owb-po-lm4: Files › "The picture of the order…" opens the same window; the Files tab's doors (Add a file…, Download all).
         ...(mayPicture ? { onOpenPicture: () => setPictureOpen(true) } : {}),
         ...filesActs.actions,
-        ...(mayPicture ? { onPicture: () => setPictureOpen(true) } : {}), // owb-po-lm3: the Overview's design without a picture
+        ...(mayPicture && frame.me.filesOpen !== false ? { onPicture: () => setPictureOpen(true) } : {}), // owb-po-lm3: the Overview's design without a picture
         // ---- F-PR-12a
         onRetryProduction: () => {
           setProduction({ state: 'loading', read: null })

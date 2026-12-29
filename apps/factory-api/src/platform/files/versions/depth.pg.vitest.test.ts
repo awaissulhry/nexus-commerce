@@ -464,7 +464,7 @@ describe('copies name their source (FV1:01) and uploads from outside wait for th
 
   it('closes uploads from outside in a live environment without the scanner, open with ClamAV or in a test run', () => {
     useScanner(null)
-    expect(() => assertOutsideUploadsOpen('production')).toThrow('virus scanner is not running')
+    expect(() => assertOutsideUploadsOpen('production')).toThrow('cannot be added here yet')
     expect(() => assertOutsideUploadsOpen('test')).not.toThrow()
     useScanner({ kind: 'clamav', scan: async () => ({ verdict: 'CLEAN', engine: 'ClamAV made-up' }) })
     expect(() => assertOutsideUploadsOpen('production')).not.toThrow()

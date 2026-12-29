@@ -58,7 +58,7 @@ describe('the supplier status lifecycle (SCM-008)', () => {
     }
     const checks = sendChecks(facts)
     expect(checks.ready).toBe(false)
-    expect(checks.checks).toEqual([{ code: 'SUPPLIER_NOT_ACTIVE', severity: 'BLOCKS', path: 'partyId', message: expect.stringContaining('blocked as a supplier since 2026-11-10 (Chromium VI over the limit)') }])
+    expect(checks.checks).toEqual([{ code: 'SUPPLIER_NOT_ACTIVE', severity: 'BLOCKS', path: 'partyId', message: expect.stringContaining('blocked as a supplier since 2026-11-10 (Chromium VI over the limit)'), it: expect.stringContaining('come fornitore è bloccato dal 10/11/2026 (Chromium VI over the limit)') }])
     expect(sendChecks({ ...facts, supplier: { ...facts.supplier, supplierStatus: 'APPROVED', supplierStatusReason: null } })).toMatchObject({ ready: true, checks: [] })
   })
 

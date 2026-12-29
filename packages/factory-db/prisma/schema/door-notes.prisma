@@ -1,0 +1,56 @@
+// "Written at the door" (apps/factory-api modules/inventory/door-notes): goods stand at the door and nobody there may write down who brought
+// them or what they are. Who receives writes the words as they are; who may make a supplier and a material finds them on Today and takes the
+// goods in from them. A note is no stock, no receipt, no price, and has no number of ours.
+//
+// Read and written by the office's role only; for the warehouse's phone the API writes it in the tenant's system context, for the phone's own
+// plant. The floor's role and the portal and link sessions read and write nothing here. A note is never deleted: it is used, sent back, or
+// taken back by who wrote it, and says who and when. The hand-written migration …_door_notes_guards holds the rules Prisma does not model.
+
+/// What became of a note.
+enum DoorNoteStatus {
+  /// Somebody has to do something with it.
+  WAITING
+  /// The goods were taken in from it (receiptId).
+  USED
+  /// "Not ours": the goods went back.
+  SENT_BACK
+  /// Who wrote it took it back.
+  TAKEN_BACK
+}
+
+model DoorNote {
+  id           String         @id @db.Uuid
+  tenantId     String         @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  companyId    String         @db.Uuid
+  siteId       String         @db.Uuid
+  /// Who brought it, as it was written; and the supplier when it is one of ours.
+  supplierName String
+  supplierId   String?        @db.Uuid
+  /// What came: [{name, itemId?, kind?, uom?, quantity, hides?}] (factory-domain inventory/deliveries/note).
+  lines        Json
+  /// The number on their paper.
+  paper        String?
+  word         String?
+  writtenAt    DateTime       @db.Timestamptz(3)
+  /// The office person or the worker (`onFloor`) who wrote it.
+  writtenById  String?        @db.Uuid
+  onFloor      Boolean        @default(false)
+  /// The task that keeps it on Today.
+  taskId       String?        @db.Uuid
+  status       DoorNoteStatus @default(WAITING)
+  /// USED exactly: the receipt that was made from it.
+  receiptId    String?        @db.Uuid
+  /// Set exactly when it does not wait any more.
+  endedAt      DateTime?      @db.Timestamptz(3)
+  endedById    String?        @db.Uuid
+  endedWord    String?
+  version      Int            @default(1)
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
+
+  site    Site          @relation("DoorNoteSite", fields: [tenantId, companyId, siteId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  receipt GoodsReceipt? @relation(fields: [tenantId, siteId, receiptId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([tenantId, siteId, status, writtenAt])
+  @@index([tenantId, receiptId])
+}

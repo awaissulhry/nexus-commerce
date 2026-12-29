@@ -1,3 +1,4 @@
+import { nameIn } from '../../core/names'
 import { BUSINESS_TIME_ZONE } from '../../core/time'
 
 /**
@@ -33,15 +34,16 @@ export function welcomeMessage(input: WelcomeMessage): string {
   const until = dayOf(input.expiresAt, input.locale, input.timeZone)
   const name = firstName(input.name)
   const from = firstName(input.from)
+  const of = (words: string): string => nameIn(words, 'factory', input.factory)
   if (input.signIn) {
     return input.locale === 'it'
-      ? `Buongiorno ${name}, sono ${from} di ${input.factory}. Con questo link entrate nel portale:\n${input.link}\nFunziona una volta sola, per 15 minuti. Per favore non inoltratelo.`
-      : `Hello ${name}, this is ${from} from ${input.factory}. With this link you sign in to the portal:\n${input.link}\nIt works once, for 15 minutes. Please do not pass it on.`
+      ? `Buongiorno ${name}, sono ${from} ${of('di {factory}.')} Con questo link entrate nel portale:\n${input.link}\nFunziona una volta sola, per 15 minuti. Per favore non inoltratelo.`
+      : `Hello ${name}, this is ${from} ${of('from {factory}.')} With this link you sign in to the portal:\n${input.link}\nIt works once, for 15 minutes. Please do not pass it on.`
   }
   if (input.locale === 'it') {
     const why = input.again ? 'Con questo link scegliete una nuova password:' : 'Qui ci mandate gli ordini, vedete i vostri modelli e ci scrivete:'
-    return `Buongiorno ${name}, sono ${from} di ${input.factory}. ${why}\n${input.link}\nFunziona una volta sola, fino al ${until}. Per favore non inoltratelo.`
+    return `Buongiorno ${name}, sono ${from} ${of('di {factory}.')} ${why}\n${input.link}\nFunziona una volta sola, fino al ${until}. Per favore non inoltratelo.`
   }
   const why = input.again ? 'With this link you choose a new password:' : 'Here you send us orders, see your designs and write to us:'
-  return `Hello ${name}, this is ${from} from ${input.factory}. ${why}\n${input.link}\nIt works once, until ${until}. Please do not pass it on.`
+  return `Hello ${name}, this is ${from} ${of('from {factory}.')} ${why}\n${input.link}\nIt works once, until ${until}. Please do not pass it on.`
 }

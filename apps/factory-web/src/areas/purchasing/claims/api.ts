@@ -98,6 +98,8 @@ export const claimSchema = rowSchema.extend({
   supplierBy: z.string().nullable().default(null),
   supplierFiles: z.array(claimFileSchema).default([]),
   closeNote: z.string().nullable(),
+  /** The new goods that came for it, and whether that is all of it. */
+  newGoods: z.object({ deliveries: z.array(z.object({ id: z.string(), number: z.string() })), complete: z.boolean() }).nullish(),
   cancelledAt: z.string().nullable(),
   cancelReason: z.string().nullable(),
   internalNote: z.string().nullable(),

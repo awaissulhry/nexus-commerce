@@ -137,6 +137,10 @@ export const DELIVERED_AT_OUR_WAREHOUSE = 'DELIVERED_AT_OUR_WAREHOUSE'
 export const deliveredAtWarehouseCheck = (): CheckResult => ({
   code: DELIVERED_AT_OUR_WAREHOUSE,
   words: 'This shipment goes through our warehouse and was not sent on: it is delivered there (the customer collects at our warehouse), and the leg stays unforwarded.',
+  said: {
+    en: 'This shipment goes through our warehouse and was not sent on: it is delivered there (the customer collects at our warehouse), and the leg stays unforwarded.',
+    it: 'Questa spedizione passa dal nostro magazzino e non è stata inoltrata: è consegnata lì (il cliente ritira nel nostro magazzino) e la tratta resta non inoltrata.',
+  },
   overridable: true,
 })
 

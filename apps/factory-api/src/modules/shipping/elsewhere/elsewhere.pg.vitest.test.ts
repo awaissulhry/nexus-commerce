@@ -173,7 +173,7 @@ describe('B-OP-032: the preview says what the recording would say, nothing writt
     // owr-ov-d (BLOCKS D45): more than released of a batch style is no field problem but the release cap's warning (SHIP_UNRELEASED).
     expect(await codes({ lines: [{ workOrderSizeId: blk52(), quantity: 2 }] })).toEqual([])
     expect((await ok('viewer', '/shipping/shipments/elsewhere/preview', body({ lines: [{ workOrderSizeId: blk52(), quantity: 2 }] }))).warnings).toEqual([
-      { code: 'SHIP_UNRELEASED', words: expect.stringMatching(/^Only released garments ship: .* so 1 can still ship; 2 asked\.$/), overridable: false },
+      { code: 'SHIP_UNRELEASED', words: expect.stringMatching(/^Only released garments ship: .* so 1 can still ship; 2 asked\.$/), said: { en: expect.any(String), it: expect.stringContaining('Partono solo i capi rilasciati dalla Qualità') }, overridable: false },
     ])
     expect(await codes({ externalDdt: null })).toEqual(['DDT_REQUIRED'])
     expect(await codes({ externalDdt: null, ddtRequired: false })).toEqual([])
@@ -334,10 +334,10 @@ describe('owr-ov-d (BLOCKS D45): made elsewhere is a past fact — recorded past
     // Every released BLK 52 left already (above): one more is beyond its releases.
     const preview = await ok('unreleased', '/shipping/shipments/elsewhere/preview', body())
     expect(preview.problems).toEqual([])
-    expect(preview.warnings).toEqual([{ code: 'SHIP_UNRELEASED', words: expect.stringMatching(/^Only released garments ship: .* so 0 can still ship; 1 asked\.$/), overridable: true }])
+    expect(preview.warnings).toEqual([{ code: 'SHIP_UNRELEASED', words: expect.stringMatching(/^Only released garments ship: .* so 0 can still ship; 1 asked\.$/), said: { en: expect.any(String), it: expect.stringContaining('Partono solo i capi rilasciati dalla Qualità') }, overridable: true }])
     const before = await shipments()
-    expect((await refused('warehouse', '/shipping/shipments/elsewhere', body({ override: { reason, codes: ['SHIP_UNRELEASED'] } }), 409)).issues).toEqual([{ path: 'check/SHIP_UNRELEASED', message: preview.warnings[0].words }])
-    expect((await refused('unreleased', '/shipping/shipments/elsewhere', body(), 409)).issues).toEqual([{ path: 'override/SHIP_UNRELEASED', message: preview.warnings[0].words }])
+    expect((await refused('warehouse', '/shipping/shipments/elsewhere', body({ override: { reason, codes: ['SHIP_UNRELEASED'] } }), 409)).issues).toEqual([{ path: 'check/SHIP_UNRELEASED', message: preview.warnings[0].words, words: { en: expect.any(String), it: expect.stringContaining('Partono solo i capi rilasciati dalla Qualità') } }])
+    expect((await refused('unreleased', '/shipping/shipments/elsewhere', body(), 409)).issues).toEqual([{ path: 'override/SHIP_UNRELEASED', message: preview.warnings[0].words, words: { en: expect.any(String), it: expect.stringContaining('Partono solo i capi rilasciati dalla Qualità') } }])
     expect(await shipments()).toBe(before)
     const answer = await ok('unreleased', '/shipping/shipments/elsewhere', body({ override: { reason, codes: ['SHIP_UNRELEASED', 'SHIP_OVER_ORDERED'] } }), 201)
     expect(answer.shipment).toMatchObject({ status: 'SHIPPED', origin: 'ELSEWHERE' })
@@ -363,10 +363,10 @@ describe('owr-ov-d (BLOCKS D45): made elsewhere is a past fact — recorded past
     )
     const preview = await ok('warehouse', '/shipping/shipments/elsewhere/preview', body())
     expect(preview.problems).toEqual([])
-    expect(preview.warnings).toEqual([{ code: 'ELSEWHERE_HELD_GOODS', words: expect.stringMatching(/is on a quality hold: the goods left already/), overridable: true }])
+    expect(preview.warnings).toEqual([{ code: 'ELSEWHERE_HELD_GOODS', words: expect.stringMatching(/is on a quality hold: the goods left already/), said: { en: expect.any(String), it: expect.stringContaining('è fermo per la Qualità: la merce è già partita, quindi si registra sopra il fermo, che resta aperto per la Qualità') }, overridable: true }])
     const before = await shipments()
     const held = await refused('warehouse', '/shipping/shipments/elsewhere', body(), 409)
-    expect(held.issues).toEqual([{ path: 'override/ELSEWHERE_HELD_GOODS', message: preview.warnings[0].words }])
+    expect(held.issues).toEqual([{ path: 'override/ELSEWHERE_HELD_GOODS', message: preview.warnings[0].words, words: { en: expect.any(String), it: expect.stringContaining('è fermo per la Qualità: la merce è già partita, quindi si registra sopra il fermo, che resta aperto per la Qualità') } }])
     expect(await shipments()).toBe(before)
     const answer = await ok('warehouse', '/shipping/shipments/elsewhere', body({ override: { reason, codes: ['ELSEWHERE_HELD_GOODS', 'SHIP_OVER_ORDERED'] } }), 201)
     expect(answer.shipment).toMatchObject({ status: 'SHIPPED', origin: 'ELSEWHERE' })

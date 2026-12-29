@@ -82,7 +82,7 @@ export const MOVE_OVERRIDE_CODES: readonly string[] = ['LOCATION_BLOCKED', 'HOLD
 export function movesWarnings(warnings: readonly OverrideWarning[], say: (key: string) => string): OverrideWarning[] {
   const once = new Map<string, OverrideWarning>()
   for (const warning of warnings) {
-    if (!once.has(warning.code)) once.set(warning.code, { code: warning.code, words: MOVE_OVERRIDE_CODES.includes(warning.code) ? say(`override.${warning.code}`) : warning.words })
+    if (!once.has(warning.code)) once.set(warning.code, MOVE_OVERRIDE_CODES.includes(warning.code) ? { code: warning.code, words: say(`override.${warning.code}`) } : warning)
   }
   return [...once.values()]
 }

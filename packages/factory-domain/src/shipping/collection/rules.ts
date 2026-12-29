@@ -49,6 +49,12 @@ export const COLLECTION_WORDS: Readonly<Record<CollectionRefusalCode, string>> =
   INCOMPLETE: "The customer's carrier collects these goods: record who collected, the vehicle's plate and the delivery note signed by the driver before they leave.",
 })
 
+/** What a collection still lacks when the goods leave, in Italian (leaveRefusal says the English). */
+export function leaveSaidIt(facts: CollectionFacts): string {
+  if (facts.leavesFrom !== 'IT') return 'Il cliente ritira questa merce: di’ chi la prende, prima che parta.'
+  return `Il corriere del cliente ritira questa merce: prima che parta servono chi l’ha ritirata, la targa e il DDT firmato dall’autista. Manca ancora: ${missingParts(facts).map((part) => ({ NAME: 'chi l’ha ritirata', PLATE: 'la targa del veicolo', SIGNATURE: 'il DDT firmato dall’autista' })[part]).join(', ')}.`
+}
+
 /** The words of the parts a collection lacks. */
 export const COLLECTION_PART_WORDS: Readonly<Record<CollectionPart, string>> = Object.freeze({
   NAME: 'who collected',

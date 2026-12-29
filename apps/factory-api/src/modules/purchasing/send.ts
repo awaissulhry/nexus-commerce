@@ -140,6 +140,7 @@ function supplierOrderOf(facts: OrderFacts, supplier: DocumentParty, today: stri
         quantity: quantityText(line.quantity),
         uom: line.uom,
         unitPrice: line.unitPrice.toFixed(6),
+        free: line.noInvoice !== null,
         netAmount: line.netAmount,
         needDate: dayOf(line.needDate)!,
         leather:

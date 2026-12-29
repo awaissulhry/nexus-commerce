@@ -169,6 +169,7 @@ export const priceWaits = (extra: Partial<PriceWaits> = {}): PriceWaits => ({
   things: 2,
   first: [{ name: 'Zip black, 60 cm', kind: 'TRIM', colour: null, quantity: '200.0000', uom: 'PCS', hides: null }, { name: 'Lining, grey', kind: 'FABRIC', colour: 'Grey', quantity: '40.0000', uom: 'M', hides: null }],
   typed: null,
+  replaces: null,
   ...extra,
 })
 export const priceFacts = (extra: Partial<PriceFacts> = {}): PriceFacts => ({
@@ -181,8 +182,8 @@ export const priceFacts = (extra: Partial<PriceFacts> = {}): PriceFacts => ({
   cameOn: '2026-12-22',
   standing: null,
   lines: [
-    { id: 'grl-1', item: { id: 'it-zip', code: 'SEED-ZIP', name: 'Zip black, 60 cm', kind: 'TRIM' }, colour: null, quantity: '200.0000', uom: 'PCS', unitPrice: '1.485000', priceFrom: 'LAST' },
-    { id: 'grl-2', item: { id: 'it-lin', code: 'SEED-LIN', name: 'Lining', kind: 'FABRIC' }, colour: { id: 'c-grey', name: 'Grey' }, quantity: '40.0000', uom: 'M', unitPrice: null, priceFrom: null },
+    { id: 'grl-1', item: { id: 'it-zip', code: 'SEED-ZIP', name: 'Zip black, 60 cm', kind: 'TRIM' }, colour: null, quantity: '200.0000', uom: 'PCS', unitPrice: '1.485000', priceFrom: 'LAST', replaces: null, stands: false },
+    { id: 'grl-2', item: { id: 'it-lin', code: 'SEED-LIN', name: 'Lining', kind: 'FABRIC' }, colour: { id: 'c-grey', name: 'Grey' }, quantity: '40.0000', uom: 'M', unitPrice: null, priceFrom: null, replaces: null, stands: false },
   ],
   ...extra,
 })

@@ -180,7 +180,7 @@ export const LABEL_BEFORE_DDT = 'LABEL_BEFORE_DDT'
  */
 export function labelBeforeDdtCheck(facts: Pick<LabelFacts, 'liveDdtNumber' | 'shipment'>): CheckResult | null {
   if (facts.liveDdtNumber !== null || facts.shipment.ddtRequired === false) return null
-  return { code: LABEL_BEFORE_DDT, words: 'The shipment has no live DDT yet: the label is bought before the DDT that declares the goods (they still leave only with it).', overridable: true }
+  return { code: LABEL_BEFORE_DDT, words: 'The shipment has no live DDT yet: the label is bought before the DDT that declares the goods (they still leave only with it).', said: { en: 'The shipment has no live DDT yet: the label is bought before the DDT that declares the goods (they still leave only with it).', it: 'La spedizione non ha ancora un DDT valido: l’etichetta si compra prima del DDT che dichiara la merce (che parte comunque solo con il DDT).' }, overridable: true }
 }
 
 /** The field problems of a buy (400): the sender, the recipient, the service, each parcel's weight and sizes. */
@@ -276,6 +276,7 @@ export const voidableAfterLeaving = (status: ShipmentStatus, latest: string | nu
 export const voidAfterLeavingCheck = (seq: number): CheckResult => ({
   code: LABEL_VOID_AFTER_LEAVING,
   words: `The goods left without the carrier: the label of parcel ${seq} was never scanned, so it is voided after leaving; whether the carrier refunds the unused label is up to the carrier.`,
+  said: { en: `The goods left without the carrier: the label of parcel ${seq} was never scanned, so it is voided after leaving; whether the carrier refunds the unused label is up to the carrier.`, it: `La merce è partita senza il corriere: l’etichetta del collo ${seq} non è mai stata letta, quindi si annulla dopo la partenza. Se rimborsare l’etichetta non usata lo decide il corriere.` },
   overridable: true,
 })
 

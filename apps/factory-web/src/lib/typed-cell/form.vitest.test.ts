@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest'
+import { formHand, type SameField } from './form'
+
+interface Record_ {
+  readonly name: string
+  readonly city: string
+  readonly code: string
+  readonly roles: readonly string[]
+}
+const READ: Record_ = { name: 'Alfa', city: 'Prato', code: 'ALFA', roles: ['SUPPLIER'] }
+/** The server keeps a code in capitals. */
+const same: SameField<Record_> = (field, one, other) => (field === 'code' ? one.code.trim().toUpperCase() === other.code.trim().toUpperCase() : JSON.stringify(one[field]) === JSON.stringify(other[field]))
+const page = (read = READ) => formHand<Record_>(read, null, same)
+
+describe('a form over a record that others change too', () => {
+  it('read again: what was typed stays, the rest follows', () => {
+    const form = page()
+    form.types({ ...READ, name: 'Alfa srl' })
+    form.reads({ ...READ, city: 'Lucca', roles: ['SUPPLIER', 'CARRIER'] })
+    expect(form.draft()).toEqual({ name: 'Alfa srl', city: 'Lucca', code: 'ALFA', roles: ['SUPPLIER', 'CARRIER'] })
+    expect([form.both(), form.presses()]).toEqual([[], 'write'])
+  })
+
+  it('nothing typed: the form follows', () => {
+    const form = page()
+    form.reads({ ...READ, name: 'Beta' })
+    expect([form.draft().name, form.both()]).toEqual(['Beta', []])
+  })
+
+  it('somebody else changed the same field: Save says so first and writes at the next press', () => {
+    const form = page()
+    form.types({ ...READ, name: 'Alfa srl' })
+    form.reads({ ...READ, name: 'Alfa spa' })
+    expect([form.draft().name, form.both()]).toEqual(['Alfa srl', ['name']])
+    expect(form.presses()).toBe('told')
+    expect(form.presses()).toBe('write')
+    expect(form.draft().name).toBe('Alfa srl')
+  })
+
+  it('a third change after that is told again', () => {
+    const form = page()
+    form.types({ ...READ, name: 'Alfa srl' })
+    form.reads({ ...READ, name: 'Alfa spa' })
+    form.presses()
+    form.reads({ ...READ, name: 'Alfa sas' })
+    expect([form.presses(), form.presses()]).toEqual(['told', 'write'])
+  })
+
+  it('theirs taken: only the field they changed; the rest that was typed stays', () => {
+    const form = page()
+    form.types({ ...READ, name: 'Alfa srl', city: 'Pisa' })
+    form.reads({ ...READ, name: 'Alfa spa' })
+    form.presses()
+    form.takesTheirs()
+    expect([form.draft().name, form.draft().city, form.presses()]).toEqual(['Alfa spa', 'Pisa', 'write'])
+  })
+
+  it('both typed the same: nobody is asked', () => {
+    const form = page()
+    form.types({ ...READ, name: 'Alfa srl' })
+    form.reads({ ...READ, name: 'Alfa srl' })
+    expect([form.both(), form.presses()]).toEqual([[], 'write'])
+  })
+
+  it('an own save comes back, also in the server\'s way of writing it: no news, and the form shows it so', () => {
+    const form = page()
+    form.types({ ...READ, code: 'beta', name: 'Beta ' })
+    expect(form.presses()).toBe('write')
+    form.answers(true) // the answer is faster than the page
+    form.reads({ ...READ, code: 'BETA', name: 'Beta' })
+    expect([form.draft().code, form.draft().name, form.both()]).toEqual(['BETA', 'Beta', []])
+    form.types({ ...form.draft(), name: 'Gamma ' })
+    form.presses()
+    form.reads({ ...READ, code: 'BETA', name: 'Gamma' }) // the page is faster than the answer
+    form.answers(true)
+    expect([form.draft().name, form.both()]).toEqual(['Gamma', []])
+  })
+
+  it('typed on while the own save is on its way: that stays, and it is no change of somebody else', () => {
+    const form = page()
+    form.types({ ...READ, name: 'Alfa srl' })
+    form.presses()
+    form.types({ ...READ, name: 'Alfa srl uni' })
+    form.reads({ ...READ, name: 'Alfa srl' })
+    form.answers(true)
+    expect([form.draft().name, form.both(), form.presses()]).toEqual(['Alfa srl uni', [], 'write'])
+  })
+
+  it('refused because somebody was faster: it stays typed, and the next Save says what stands there', () => {
+    for (const first of ['read', 'answer']) {
+      const form = page()
+      form.types({ ...READ, name: 'Alfa srl' })
+      form.presses()
+      if (first === 'read') form.reads({ ...READ, name: 'Alfa spa' })
+      form.answers(false)
+      if (first === 'answer') form.reads({ ...READ, name: 'Alfa spa' })
+      expect([form.draft().name, form.presses(), form.presses()]).toEqual(['Alfa srl', 'told', 'write'])
+    }
+  })
+
+  it('discarded: all as the server says it now', () => {
+    const form = page()
+    form.types({ ...READ, name: 'x' })
+    form.reads({ ...READ, name: 'Alfa spa' })
+    form.discards()
+    expect([form.draft().name, form.both()]).toEqual(['Alfa spa', []])
+  })
+})

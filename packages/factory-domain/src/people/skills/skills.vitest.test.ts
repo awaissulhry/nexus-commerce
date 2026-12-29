@@ -129,7 +129,7 @@ describe('the qualification check (MES-024, MES-246)', () => {
   it('owr-s5-ov-c4 (C45): a hold of a missing skill alone is the kit\'s NOT_QUALIFIED for a give; an authorisation, a person who left, a WARN and ALLOW are not', () => {
     expect(SKILL_HOLD_CODE).toBe('NOT_QUALIFIED')
     const strict = qualificationOf(facts({ mode: 'STRICT', operation: sew(null) }))
-    expect(skillHoldOf(strict)).toEqual({ words: strict.findings.filter((finding) => finding.mode === 'STRICT').map((finding) => finding.message).join(' '), codes: ['NO_SKILL'] })
+    expect(skillHoldOf(strict)).toEqual({ words: strict.findings.filter((finding) => finding.mode === 'STRICT').map((finding) => finding.message).join(' '), it: expect.stringMatching(/non ha un livello per l’operazione /), codes: ['NO_SKILL'] })
     expect(skillHoldOf(qualificationOf(facts({ machines: [press()] })))).toBeNull()
     expect(skillHoldOf(qualificationOf(facts({ person: { name: 'X', active: false, hasRecord: true }, operation: sew(level('EXPERT')) })))).toBeNull()
     expect(skillHoldOf(qualificationOf(facts({ operation: sew(null) })))).toBeNull()

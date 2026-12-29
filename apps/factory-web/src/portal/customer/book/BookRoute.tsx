@@ -38,7 +38,7 @@ function Gate({ page, customerId }: { page: 'customers' | 'payments' | 'customer
   if (frame.access === null) return <Waiting />
   const money = frame.access.role?.seesPrices === true
   if (page === 'payments') return money ? <PaymentsPage /> : <PaymentsClosed />
-  if (page === 'customer') return <CustomerPage customerId={customerId} money={money} />
+  if (page === 'customer') return <CustomerPage key={customerId} customerId={customerId} money={money} />
   return <CustomersPage money={money} />
 }
 

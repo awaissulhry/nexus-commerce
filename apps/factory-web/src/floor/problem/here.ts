@@ -32,7 +32,11 @@ export function languageHere(): FloorLocale {
 /** FloorApp writes the number it shows now on the document too (the newest of this visit: tasks/help/kept.ts numberHere). */
 export const NUMBER = 'floorNumber'
 
-/** Here too: a report of the person at the screen waits, and is written nowhere (tasks/incident/unsent.ts). It goes in a moment, when the server answers. */
+/**
+ * Here too: a report of the person at the screen waits, or a photo, and is written nowhere (tasks/incident/unsent.ts). It goes in a moment, when the server
+ * answers. A page whose code is gone waits for it, but not for ever: it shows no call for help.
+ */
+export const HOLDS_MS = 2 * 60_000
 export const HOLDS = 'floorHolds'
 export const holdsNow = (): boolean => document.documentElement.dataset[HOLDS] === 'true'
 

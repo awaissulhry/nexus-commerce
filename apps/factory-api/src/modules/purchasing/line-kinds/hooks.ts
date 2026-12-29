@@ -1,7 +1,7 @@
 import { ConflictError } from '@nexus/factory-domain/core/errors'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
-import { defaultCertificateOf, isPpeLine, lineCertificateCheck, receiptHoldWords } from '@nexus/factory-domain/purchasing/line-kinds/certificates'
+import { defaultCertificateOf, isPpeLine, lineCertificateCheck, receiptHoldWords, receiptHoldWordsIt } from '@nexus/factory-domain/purchasing/line-kinds/certificates'
 import { rollsOf, rollsQuantity, rollsWords } from '@nexus/factory-domain/purchasing/line-kinds/rolls'
 import type { CommandTx } from '../../../core/command'
 import { coveragesOf, KIND_COLUMNS, namedOf } from './store'
@@ -57,6 +57,8 @@ export interface ReceiptKind {
   readonly variantCode: string | null
   /** Why its lots wait in quarantine (its certificate no longer holds on the day the goods come), or null. */
   readonly hold: string | null
+  /** The same in Italian. */
+  readonly holdIt: string | null
 }
 
 /** Each order line's variant and certificate hold for a receipt on `day` (by order line id). */
@@ -70,8 +72,10 @@ export async function receiptKindsOf(tx: CommandTx, order: { readonly id: string
   }
   const kinds = new Map<string, ReceiptKind>()
   for (const row of rows) {
-    const hold = row.certificateId ? receiptHoldWords(lineCertificateCheck(coverages.get(row.itemId) ?? [], row.certificateId, order.partyId, day), certificates.get(row.certificateId) ?? null, row.item.code) : null
-    kinds.set(row.id, { variantCode: row.variantCode, hold })
+    const check = row.certificateId ? lineCertificateCheck(coverages.get(row.itemId) ?? [], row.certificateId, order.partyId, day) : null
+    const certificate = row.certificateId ? (certificates.get(row.certificateId) ?? null) : null
+    const hold = check ? receiptHoldWords(check, certificate, row.item.code) : null
+    kinds.set(row.id, { variantCode: row.variantCode, hold, holdIt: check && hold ? receiptHoldWordsIt(check, certificate, row.item.code) : null })
   }
   return kinds
 }
@@ -86,6 +90,7 @@ export interface NotByLot {
   readonly purchaseOrderLineId: string
   /** Why its goods wait (the certificate's words). */
   readonly hold: string
+  readonly holdIt: string
   /** Today's refusal. */
   readonly words: string
 }
@@ -95,10 +100,11 @@ export function receiptHoldsOf<Body extends { readonly lines: readonly HeldLine[
   if (![...kinds.values()].some((kind) => kind.hold !== null)) return { body, notByLot: [] }
   const notByLot: NotByLot[] = []
   const lines = body.lines.map((line) => {
-    const hold = kinds.get(line.purchaseOrderLineId)?.hold ?? null
+    const kind = kinds.get(line.purchaseOrderLineId)
+    const hold = kind?.hold ?? null
     if (!hold) return line
     if (!line.lots || line.lots.length === 0) {
-      notByLot.push({ purchaseOrderLineId: line.purchaseOrderLineId, hold, words: `${hold} The material is not received by lot, so it cannot wait in quarantine: ask quality before receiving it.` })
+      notByLot.push({ purchaseOrderLineId: line.purchaseOrderLineId, hold, holdIt: kind?.holdIt ?? hold, words: `${hold} The material is not received by lot, so it cannot wait in quarantine: ask quality before receiving it.` })
       return line
     }
     return { ...line, lots: line.lots.map((lot) => ({ ...lot, holdReason: lot.holdReason?.trim() ? `${lot.holdReason.trim()} · ${hold}` : hold })) }

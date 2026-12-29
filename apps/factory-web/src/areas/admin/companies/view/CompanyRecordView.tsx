@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { MapPin } from 'lucide-react'
 import { Banner, Card, Field, KeyValue, Tabs, type TabItem } from '@nexus/ui/components'
@@ -9,6 +9,7 @@ import { EditModeBar, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { countryName } from '@nexus/factory-domain/documents/i18n'
 import { isAbroadCompany, taxNumberName } from '@nexus/factory-domain/tax/abroad'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../lib/typed-cell/use-typed-form'
 import type { Company, Site } from '../../shared/api'
 import { adminHref, STATUS_TONE } from '../../shared/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -22,13 +23,15 @@ import {
   addressLine,
   changedFields,
   companyDraft,
-  companyProblems, draftAbroad,
+  companyProblems,
+  draftAbroad,
   DEFAULT_FIELDS,
   issueKey,
   LEGAL_FIELDS,
   REGIMES,
   type CompanyDraft,
   type CompanyRecordModel,
+  sameCompanyField,
 } from '../model'
 import { TimeZoneSelect } from './TimeZoneSelect'
 import { companySiteColumns } from './columns'
@@ -176,18 +179,65 @@ function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRe
   )
 }
 
-/** The form's draft: the record's values, reset when the record changes (a save, someone else's change). */
-function useDraft(company: Company, initial: CompanyDraft | null | undefined) {
+/** The form's draft over the company's record: what is typed and not saved stays when the record is read again (lib/typed-cell/form). */
+function useDraft(model: CompanyRecordModel, company: Company, fields: ReadonlyArray<keyof CompanyDraft>, actions: CompanyRecordActions | undefined) {
+  const t = useT('admin')
+  const locale = useLocale()
   const read = useMemo(() => companyDraft(company), [company])
-  const [draft, setDraft] = useState<CompanyDraft>(initial ?? read)
-  useEffect(() => setDraft(initial ?? read), [read, initial])
-  return { read, draft, setDraft }
+  const { draft, setDraft, save, discard } = useTypedForm<CompanyDraft>({
+    read,
+    seed: model.draft,
+    of: company.id,
+    same: sameCompanyField,
+    named: (field, says) => [companyFieldLabel(t, field, draftAbroad(says), countryName(says.addressCountry, locale)), companyFieldWords(t, field, says)],
+    onSave: (draft) => actions?.onSave?.(read, draft, fields),
+  })
+  return { read, draft: draft ?? read, setDraft, save, discard }
+}
+
+/** A field of the two forms by the name it has on the page. */
+function companyFieldLabel(t: ReturnType<typeof useT>, field: keyof CompanyDraft, abroad: boolean, country: string): string {
+  if (field === 'homeTaxRatePct') return t('company.abroad.homeRate', { country })
+  if (field === 'reaNumber' && abroad) return t('company.abroad.register')
+  return t(FIELD_WORDS[field])
+}
+const FIELD_WORDS: Readonly<Record<Exclude<keyof CompanyDraft, 'homeTaxRatePct'>, string>> = {
+  legalName: 'org.field.legalName',
+  tradeName: 'company.field.tradeName',
+  vatNumber: 'org.field.vatNumber',
+  fiscalCode: 'company.field.fiscalCode',
+  regimeFiscale: 'company.field.regimeFiscale',
+  reaOffice: 'company.field.reaOffice',
+  reaNumber: 'company.field.reaNumber',
+  shareCapital: 'company.field.shareCapital',
+  soleShareholder: 'company.field.soleShareholder',
+  inLiquidation: 'company.field.inLiquidation',
+  line1: 'org.field.line1',
+  line2: 'company.field.line2',
+  postalCode: 'org.field.postalCode',
+  city: 'org.field.city',
+  province: 'org.field.province',
+  addressCountry: 'org.field.country',
+  pec: 'company.field.pec',
+  sdiReceiverCode: 'company.field.sdi',
+  documentFooter: 'company.field.footer',
+  locale: 'company.field.locale',
+  timezone: 'org.field.timezone',
+  fiscalYearStartMonth: 'company.field.fiscalYear',
+}
+function companyFieldWords(t: ReturnType<typeof useT>, field: keyof CompanyDraft, says: CompanyDraft): string {
+  const value = says[field]
+  if (typeof value === 'boolean') return t(value ? 'common.yes' : 'common.no')
+  if (field === 'locale') return t(`common.language.${value}`)
+  if (field === 'fiscalYearStartMonth') return t(`common.month.${value}`)
+  if (field === 'regimeFiscale') return value ? t(`company.regime.${value}`) : ''
+  return value
 }
 
 function LegalTab({ model, company, actions }: { model: CompanyRecordModel; company: Company; actions?: CompanyRecordActions }) {
   const t = useT('admin')
   const locale = useLocale()
-  const { read, draft, setDraft } = useDraft(company, model.draft)
+  const { read, draft, setDraft, save, discard } = useDraft(model, company, LEGAL_FIELDS, actions)
   const editable = model.can.manageCompanies && company.status === 'ACTIVE'
   const changed = changedFields(read, draft, LEGAL_FIELDS)
   const problems = { ...companyProblems(draft), ...(model.fieldProblems ?? {}) }
@@ -351,8 +401,8 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
           busy={model.busy}
           saveShortcut
           applyHeldReason={problemCount > 0 ? t('form.fixFirst', { count: problemCount }) : null}
-          onDiscard={() => setDraft(read)}
-          onApply={() => void actions?.onSave?.(read, draft, LEGAL_FIELDS)}
+          onDiscard={discard}
+          onApply={save}
         />
       )}
     </form>
@@ -447,7 +497,7 @@ function SitesTab({ model, company, actions }: { model: CompanyRecordModel; comp
 
 function DefaultsTab({ model, company, actions }: { model: CompanyRecordModel; company: Company; actions?: CompanyRecordActions }) {
   const t = useT('admin')
-  const { read, draft, setDraft } = useDraft(company, model.draft)
+  const { read, draft, setDraft, save, discard } = useDraft(model, company, DEFAULT_FIELDS, actions)
   const editable = model.can.manageCompanies && company.status === 'ACTIVE'
   const changed = changedFields(read, draft, DEFAULT_FIELDS)
   const months = Array.from({ length: 12 }, (_, index) => String(index + 1))
@@ -505,8 +555,8 @@ function DefaultsTab({ model, company, actions }: { model: CompanyRecordModel; c
           applyLabel={t('common.save')}
           busy={model.busy}
           saveShortcut
-          onDiscard={() => setDraft(read)}
-          onApply={() => void actions?.onSave?.(read, draft, DEFAULT_FIELDS)}
+          onDiscard={discard}
+          onApply={save}
         />
       )}
     </div>

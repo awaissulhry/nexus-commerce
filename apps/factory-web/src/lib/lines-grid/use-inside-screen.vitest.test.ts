@@ -20,4 +20,11 @@ describe('a cell’s box of choices stays on the screen', () => {
       expect(source, file).toContain('if (!inSheet) input.current?.focus({ preventScroll: true })')
     }
   })
+
+  it('on a phone the key Enter closes the sheet once: it does not press the button that gets the focus back', () => {
+    for (const file of ['ChipsCellEditor', 'ListCellEditor']) {
+      const source = readFileSync(new URL(`./view/${file}.tsx`, import.meta.url), 'utf8')
+      expect(source.replace(/\s+/g, ' '), file).toMatch(/if \(inSheet && event\.key === 'Enter'\) \{ \/\/ [^{}]*event\.preventDefault\(\) stopEditing\?\.\(\) \}/)
+    }
+  })
 })

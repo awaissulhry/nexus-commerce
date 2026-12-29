@@ -62,6 +62,10 @@ export interface DraftWindowModel {
   /** The order's name while nobody typed one: its first product (null: no line yet). */
   readonly subjectFrom?: string | null
   readonly headerErrors: Partial<Record<HeaderField, string>>
+  /** Nothing to choose from here: on a phone the subject and the message stand open from the start. */
+  readonly startsWithWords?: boolean
+  /** Send asked for the subject: on a phone it is shown. */
+  readonly asksSubject?: boolean
   readonly shipTo: readonly ShipToOption[]
   /** N22 (session 6): the addresses are hidden from this reader. */
   readonly shipToHidden?: boolean
@@ -87,7 +91,7 @@ export interface DraftWindowModel {
   /** After Send: what went (its subject, lines, pieces, files, wanted), and where "Open the order" leads. owr-s2-12 (walk 105): no line =
    * "Sent as a message". owr-s2-22 (prototype composeSent `portalNo(o)`): `yourNumber` — the sent order's own number in the reader's
    * words ("Your order 7"), drawn in the head and in "Your order 7 is with the factory."; absent or null: "Your order" as before. */
-  readonly sent: { readonly subject: string; readonly lines: number; readonly pieces: string; readonly pieceCount?: number; readonly files?: number; readonly wanted: string | null; readonly openHref: string | null; readonly yourNumber?: string | null } | null
+  readonly sent: { readonly subject: string; readonly lines: number; readonly pieces: string; readonly pieceCount?: number; readonly files?: number; /** The files that did not arrive, by name. */ readonly notArrived?: readonly string[]; readonly wanted: string | null; readonly openHref: string | null; readonly yourNumber?: string | null } | null
   /** A draft no longer a draft, or gone: its words and where it leads. */
   readonly end: { readonly title: string; readonly body: string; readonly openHref: string | null } | null
 }
@@ -319,9 +323,9 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false, on
   // (no drop box): the window shows a dashed edge while a file is over it.
   const [dragging, setDragging] = useState(false)
   const narrow = useNarrow()
-  const [topOpen, setTopOpen] = useState(false)
+  const [topOpen, setTopOpen] = useState<boolean | null>(null)
   // A field on top that holds the order is never folded away.
-  const topShown = topOpen || Object.values(model.headerErrors).some(Boolean)
+  const topShown = (topOpen ?? model.startsWithWords ?? false) || model.asksSubject === true || Object.values(model.headerErrors).some(Boolean)
   const takesDrop = model.files.open && !model.files.addHeld && model.writeHeld === null && actions.onFiles !== undefined
   const onDragOver = (event: DragEvent<HTMLDivElement>) => {
     if (!takesDrop || !Array.from(event.dataTransfer.types).includes('Files')) return
@@ -374,7 +378,7 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false, on
           onLogo: actions.onLogo,
           onUsePicture: actions.onUsePicture,
         }}
-        picture={<PictureTile model={model} onPicture={actions.onPicture} />}
+        picture={model.files.open || pictureDrawn(model) ? <PictureTile model={model} onPicture={actions.onPicture} /> : null /* no file can come and none is there: nothing to press */}
       />
       {model.remake ? (
         // owr-s2-12 P4 (prototype composeWin `cmp-remake`): "↶ Remake of Your order 13" — linked; where its lines come from.
@@ -415,7 +419,7 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false, on
       {narrow ? (
         // A phone: the products first; the day, a reference, a message wait under one door.
         <>
-          <Button size="sm" variant="secondary" className="fw-odw-topdoor" aria-expanded={topShown} onClick={() => setTopOpen(!topOpen)}>
+          <Button size="sm" variant="secondary" className="fw-odw-topdoor" aria-expanded={topShown} onClick={() => setTopOpen(!topShown)}>
             {t(topShown ? 'window.topLess' : 'window.topMore')}
           </Button>
           {topShown ? top : null}
@@ -431,10 +435,12 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false, on
   )
 }
 
+const pictureDrawn = (model: DraftWindowModel): boolean => !!model.pictureRecord && (model.picture?.chosen === true || model.side.lines > 0)
+
 /** The order's picture (64 px): a press changes it; "Order picture" until the order has one (a file, or the design of its first line). */
 function PictureTile({ model, onPicture }: { model: DraftWindowModel; onPicture?: () => void }) {
   const { t } = useDraftWords()
-  const drawn = model.pictureRecord && (model.picture?.chosen || model.side.lines > 0)
+  const drawn = pictureDrawn(model)
   return (
     <Button className="fw-ot-pictile" variant="quiet" aria-label={t('window.picture')} title={t('window.picture')} heldReason={model.picture ? model.picture.held : t('window.pictureLater')} onClick={() => onPicture?.()}>
       {drawn ? (
@@ -521,6 +527,7 @@ function SentBody({ sent, picture }: { sent: NonNullable<DraftWindowModel['sent'
           <small>{facts.join(' · ')}</small>
         </span>
       </div>
+      {sent.notArrived && sent.notArrived.length > 0 ? <Banner tone="warning" title={t('window.notArrived', { count: sent.notArrived.length, names: sent.notArrived.join(', ') })} /> : null}
       <ol className="fw-odw-steps is-sent">
         <li>
           <b>{t('window.sent1Lead')}</b> {t('window.sent1')}
