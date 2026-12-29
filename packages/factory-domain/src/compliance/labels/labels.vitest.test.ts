@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { canTransition } from '../../state/machine'
-import { activationProblems, bodyMeasuresText, manufactureText, renderLabel, wrapText, type CellCertificate, type LabelTemplateFacts, type LabelValues } from './render'
+import { activationProblems, EVERY_MEASURE, bodyMeasuresText, manufactureText, renderLabel, wrapText, type CellCertificate, type LabelTemplateFacts, type LabelValues } from './render'
+import { standardSize } from './standard'
 import { contentProblems, defaultLabelCode, labelTemplateMachine, layoutOf, LABEL_CODE, printedFields, styleProblems, type LabelStyle } from './rules'
 import { withoutBodyData } from '../../labels/zpl'
 import { garmentLabelZpl } from './zpl'
@@ -335,6 +336,15 @@ describe('the rendered label of a cell, with the source of each value', () => {
     expect(paths(activationProblems({ ...inUse, status: 'DRAFT' }, STYLE, '2026-12-29'))).toContain('heightMm')
     // Too short also for what it said before: it is refused, as it was.
     expect(renderLabel({ ...inUse, heightMm: '50.00' }, garment).printable).toBe(false)
+  })
+
+  it('the standard label leaves room for all three measures of a body in each language, so that the first garment prints in all of them', () => {
+    const two = { ...TEMPLATE, status: 'DRAFT' as const, composition: [{ part: 'outer fabric', fibres: [{ fibre: 'polyamide', percent: '88' }, { fibre: 'elastane', percent: '12' }] }, { part: 'lining', fibres: [{ fibre: 'polyester', percent: '100' }] }] }
+    const size = standardSize((tried) => activationProblems({ ...two, ...tried }, STYLE, '2026-12-29', undefined, EVERY_MEASURE))
+    const label = renderLabel({ ...two, ...size, status: 'ACTIVE' }, { ...VALUES, sample: false, size: { ...VALUES.size!, bodyMeasures: EVERY_MEASURE }, identification: { kind: 'BATCH', value: 'BA-00012', recordType: 'WorkOrder', recordId: 'w1', reference: 'WO-00012' } })
+    expect(label).toMatchObject({ printable: true, problems: [] })
+    expect(paths(label.warnings)).not.toContain('heightMm')
+    expect(block(label, 'bodyMeasures')).toMatchObject({ value: 'petto / chest 100-104 cm, vita / waist 100-104 cm, altezza / height 176-182 cm' })
   })
 
   it('wraps, dates and measures as printed', () => {

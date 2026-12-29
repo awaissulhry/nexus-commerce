@@ -802,14 +802,22 @@ export function probeValues(style: LabelStyle, date: BusinessDate): LabelValues 
   }
 }
 
+/** All that a size says of the body on a garment label: a label made with room for these has room for every size. */
+export const EVERY_MEASURE: LabelBodyMeasures = Object.freeze({
+  chest: { min: '100', max: '104', unit: 'cm' },
+  waist: { min: '100', max: '104', unit: 'cm' },
+  height: { min: '176', max: '182', unit: 'cm' },
+})
+
 /**
  * Every problem that keeps the template from ACTIVE: its stored data, its content, the style it is for (a shared
  * template: the checks a style needs are made when a style revision names it), and whether its content fits the label
  * with values of typical length: the number as the garments of the style get it, so that no label is active that can never print one (`numberLike`:
  * of a shared template, whose style nobody knows yet).
  */
-export function activationProblems(template: LabelTemplateFacts, style: LabelStyle | null, date: BusinessDate, numberLike?: string): Issue[] {
-  const values = probeValues(style ?? { ...PROBE_STYLE(template), ...(numberLike === undefined ? {} : { numberLike }) }, date)
+export function activationProblems(template: LabelTemplateFacts, style: LabelStyle | null, date: BusinessDate, numberLike?: string, measures?: LabelBodyMeasures): Issue[] {
+  const usual = probeValues(style ?? { ...PROBE_STYLE(template), ...(numberLike === undefined ? {} : { numberLike }) }, date)
+  const values: LabelValues = measures && usual.size ? { ...usual, size: { ...usual.size, bodyMeasures: measures } } : usual
   // B-W2b-GF2: an origin claim of typical length ("Made in Italy" and a translation) takes its room in the fit check.
   const probe: LabelValues = template.originClaimKey ? { ...values, originClaim: { key: template.originClaimKey, texts: template.languages.slice(0, 2).map((language, index) => ({ language, text: index === 0 ? 'Xxxx xx Xxxxx' : 'Xxxxxxxxx xx Xxxxxx' })) } } : values
   const { fit } = builtFor(template, probe)

@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { LABELS_VIEW } from '@nexus/factory-domain/compliance/labels/permissions'
-import { activationProblems, hasWholeRange } from '@nexus/factory-domain/compliance/labels/render'
+import { activationProblems, EVERY_MEASURE, hasWholeRange } from '@nexus/factory-domain/compliance/labels/render'
 import { compositionOf, DEFAULT_LAYOUT, hundredthsOf, type CompositionPart } from '@nexus/factory-domain/compliance/labels/rules'
 import { standardLanguages, standardSize, type StandardLanguages } from '@nexus/factory-domain/compliance/labels/standard'
 import { computeComposition, type Component, type LacksOnMaterial } from '@nexus/factory-domain/compliance/textile-rules/composition'
@@ -89,7 +89,8 @@ async function compositionOfStyle(client: Reader, styleId: string): Promise<{ re
 
 /** The label's content from the product's own facts. A product of the whole factory names no company: the maker is the one the work is for. */
 export async function standardContent(client: Reader, style: StyleRow, companyId: string | null, languages: readonly string[]) {
-  const maker = await readMaker(client, { brandPartyId: style.brandPartyId, companyId: style.companyId ?? companyId }, null)
+  const owner = style.companyId ?? companyId
+  const maker = await readMaker(client, { brandPartyId: style.brandPartyId, companyId: owner }, null)
   const { coloursDiffer, ...composition } = await compositionOfStyle(client, style.id)
   const content = {
     name: `${style.name} garment label`.slice(0, 120),
@@ -102,9 +103,9 @@ export async function standardContent(client: Reader, style: StyleRow, companyId
     layout: DEFAULT_LAYOUT as unknown as Prisma.InputJsonValue,
   }
   const facts = { id: style.id, code: style.code, revision: 1, status: 'DRAFT' as const, styleId: style.id, companyId: style.companyId, storedProblems: [], importerName: null, importerAddress: null, ...content, layout: DEFAULT_LAYOUT }
-  const labelStyle = labelStyleOf(style, await usualNumberOf(client, style, companyId))
-  const day = await labelDay(client, companyId)
-  const size = standardSize((tried) => activationProblems({ ...facts, ...tried }, labelStyle, day))
+  const labelStyle = labelStyleOf(style, await usualNumberOf(client, style, owner))
+  const day = await labelDay(client, owner)
+  const size = standardSize((tried) => activationProblems({ ...facts, ...tried }, labelStyle, day, undefined, EVERY_MEASURE))
   return { content: { ...content, ...size }, coloursDiffer, problems: activationProblems({ ...facts, ...size }, labelStyle, day) }
 }
 
