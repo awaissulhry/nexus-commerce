@@ -10,7 +10,7 @@ import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import type { ReceptionReport, Unplanned } from './api'
 import { designScreen, UNPLANNED_DEMO } from './fixtures'
-import { choiceCounts, defaultChoice, namingBody, namingFor, namingHeld, NAMESPACE, reportProblem, reserveBody, reserveHeld, rowHeld, sendBackHeld, serveRows, suggestedOrder, waitingProblem } from './model'
+import { choiceCounts, defaultChoice, keepBody, namingBody, namingFor, namingHeld, NAMESPACE, reportProblem, reserveBody, reserveHeld, rowHeld, sendBackHeld, serveRows, suggestedOrder, waitingProblem } from './model'
 
 /** SCR-379 — the reception report and goods without a PO on the receipt (B-W2b-300; SCM-119, SCM-122): the rules, the words. */
 
@@ -127,5 +127,16 @@ describe('owr-s5-gh-unplanned-read (glitch hunt, BASE sweep P3): the waiting vie
     expect(mayBeUnplanned({ id: 'r4', kind: 'STANDARD', purchaseOrder: { id: 'po' } }, 'r4')).toBe(true)
     expect(mayBeUnplanned({ id: 'r5', purchaseOrder: null }, null)).toBe(true)
     expect(mayBeUnplanned(null, null)).toBe(false)
+  })
+})
+
+describe('it is ours', () => {
+  const lines = (hideCount: number | null) => [{ ...UNPLANNED_DEMO.lines[0]!, id: 'h1', hideCount, item: { ...UNPLANNED_DEMO.lines[0]!.item, tracking: 'HIDE' as const } }]
+  it('asks how many hides only where nobody counted them', () => {
+    const version = UNPLANNED_DEMO.receipt.version
+    expect(keepBody({ ...UNPLANNED_DEMO, lines: lines(12) }, {})).toEqual({ version, hides: [] })
+    const open = { ...UNPLANNED_DEMO, lines: lines(null) }
+    for (const typed of ['', '0', '301', '2.5', 'two']) expect(keepBody(open, { h1: typed }), typed).toBeNull()
+    expect(keepBody(open, { h1: ' 12 ' })).toEqual({ version, hides: [{ receiptLineId: 'h1', count: 12 }] })
   })
 })

@@ -35,9 +35,13 @@
 
 .fw-mq-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   align-items: start;
-  gap: var(--nds-space-12);
+  gap: var(--nds-space-12) var(--nds-space-16);
+}
+
+.fw-mq-grid > * {
+  min-width: 0;
 }
 
 .fw-mq-hint {

@@ -27,7 +27,7 @@ const idOf = (key: string) => seedUuid('own', key)
 const A = { tenant: idOf('tenant'), companyA: idOf('company:A'), siteA1: idOf('site:A1') }
 const RECEIVE: Permission[] = ['inventory.receive', 'inventory.stock.view', 'inventory.locations.view']
 const PEOPLE: Record<string, readonly Permission[]> = {
-  owner: [...RECEIVE, 'inventory.reverse', 'inventory.unplanned.decide', 'inventory.issue', 'inventory.adjust', 'parties.view', 'parties.manage', 'product.materials.view', 'product.materials.manage', 'product.materials.cost', 'purchasing.view', 'files.read', 'files.upload'],
+  owner: [...RECEIVE, 'inventory.reverse', 'inventory.unplanned.decide', 'inventory.issue', 'inventory.adjust', 'parties.view', 'parties.manage', 'product.materials.view', 'product.materials.manage', 'product.materials.cost', 'purchasing.view', 'files.read', 'files.upload', 'quality.lots.view', 'quality.lots.release'],
   /** Decides on goods without an order, makes neither a supplier nor a material, sees no cost. */
   warehouse: [...RECEIVE, 'inventory.reverse', 'inventory.unplanned.decide'],
   operator: RECEIVE,
@@ -142,6 +142,17 @@ describe('the first truck', () => {
     expect(await onHand(lining.id)).toBe(57)
     expect(await ok('owner', 'POST', `/inventory/deliveries/${done.receipt.id}/back`, {})).toMatchObject({ receipt: { status: 'REVERSED' }, waitsAgain: null })
     expect(await onHand(lining.id)).toBe(50)
+  })
+
+  it('its lot says what is missing and that nobody else may release it; a second person ends that, never the four eyes', async () => {
+    const [lot] = await admin(`SELECT l.id, l.code, l.version FROM "Lot" l JOIN "GoodsReceiptLine" g ON g.id = l."receiptLineId" WHERE g."receiptId" = $1`, [receiptId])
+    const seen = await ok('owner', 'GET', `/quality/lots/${lot!.id}`)
+    expect(seen).toMatchObject({ leatherMissing: ['animalSpecies', 'tannage', 'grade', 'thicknessMinMm', 'thicknessMaxMm'], onlyReleaser: true })
+    const no = await refused('owner', 'POST', `/quality/lots/${lot!.id}/release`, { version: lot!.version, confirmCode: lot!.code }, 409)
+    expect(no.issues.map((issue: Json) => issue.path)).toEqual(['checks/MATERIAL', 'checks/CR_VI', 'checks/RELEASER'])
+    await admin(`UPDATE "Role" SET permissions = array_append(permissions, 'quality.lots.release') WHERE key = 'custom.own_operator'`)
+    expect((await ok('owner', 'GET', `/quality/lots/${lot!.id}`)).onlyReleaser).toBe(false)
+    expect((await refused('owner', 'POST', `/quality/lots/${lot!.id}/release`, { version: lot!.version, confirmCode: lot!.code }, 409)).issues.map((issue: Json) => issue.path)).toContain('checks/RELEASER')
   })
 
   it('the leather says later what it is: one fact after the other; without its test only when it is whole', async () => {
