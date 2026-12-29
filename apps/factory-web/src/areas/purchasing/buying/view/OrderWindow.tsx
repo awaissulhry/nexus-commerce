@@ -33,6 +33,8 @@ export interface OrderWindowModel extends OrderWindowState {
   /** May make the first plant, where the company has none. */
   readonly mayAddSite?: boolean
   readonly companyId?: string | null
+  /** The supplier is being approved just now. */
+  readonly approving?: boolean
   /** The person types our own company's data. */
   readonly mayWriteCompany: boolean
 }
@@ -47,6 +49,8 @@ export interface OrderWindowActions {
   readonly onSite: (siteId: string) => void
   readonly onSearch: (q: string) => void
   readonly onSupplier: (supplierId: string) => void
+  /** Makes a potential supplier an approved one, once and for all orders. */
+  readonly onApprove: () => void
 }
 
 const HOW_ICON = { MAIL: Send, WHATSAPP: MessageCircle, PHONE: Phone } as const
@@ -109,10 +113,25 @@ export function OrderWindow({ model, actions }: { readonly model: OrderWindowMod
       ) : (
         <div className="fw-bn-stack">
           <WhyNot model={model} />
+          {ready.potential ? (
+            <Banner
+              tone="info"
+              title={t('window.potential.title', { supplier: ready.supplier.name })}
+              action={
+                ready.potential.mayApprove ? (
+                  <Button size="sm" heldReason={model.approving ? t('window.busy') : null} onClick={actions.onApprove}>
+                    {t('window.potential.approve')}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {t(ready.potential.mayApprove ? 'window.potential.once' : 'window.potential.asks')}
+            </Banner>
+          ) : null}
           {ready.held.length > 0 ? <Banner tone="warning" title={t('window.left', { count: ready.held.length })} /> : null}
           <Lines model={model} currency={ready.currency} actions={actions} />
           <div className="fw-bn-two">
-            <Field label={t('window.day')} hint={[ready.neededOn !== null && draft.needDate > ready.neededOn ? t('window.neededOn', { day: formatDate(dayAt(ready.neededOn), { locale }) }) : null, ready.usualDays !== null ? t('window.usualDays', { count: ready.usualDays }) : null].filter(Boolean).join(' ') || undefined}>
+            <Field label={t('window.day')} hint={[ready.neededOn !== null && draft.needDate > ready.neededOn ? t('window.neededOn', { day: formatDate(dayAt(ready.neededOn), { locale }) }) : null, ready.making ? t('window.making', { day: formatDate(dayAt(ready.making.promised), { locale }), count: ready.making.days }) : null, ready.usualDays !== null ? t('window.usualDays', { count: ready.usualDays }) : null].filter(Boolean).join(' ') || undefined}>
               <DateField value={draft.needDate} min={model.today} clearable={false} disabled={model.kind === 'DRAFT'} onChange={(needDate) => actions.onDraft({ needDate })} />
             </Field>
             <Field label={t('window.word')} hint={ready.language === 'it' ? t('window.wordItalian') : t('window.wordEnglish')}>

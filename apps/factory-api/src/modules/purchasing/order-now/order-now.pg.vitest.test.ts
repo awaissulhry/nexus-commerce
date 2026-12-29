@@ -64,6 +64,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   blind: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage', 'purchasing.send'])] }),
   // Prepares orders, does not send them.
   helper: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage', 'money.cost'])] }),
+  // A real person: the database keeps who approved a supplier.
+  approver: () => ({ audience: 'office', tenantId: tenant, actorId: buyerUser.id, grants: [grant(['purchasing.view', 'purchasing.manage', 'parties.view', 'purchasing.suppliers.status'])] }),
   owner: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['approvals.view', 'approvals.rules.manage', 'money.cost'])] }),
   // Works in the other company only.
   elsewhere: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: ['tasks.manage'], companies: [seedId('company:B')], sites: 'all', parties: 'all' }] }),
@@ -664,9 +666,26 @@ describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
     expect(after).toMatchObject({ plan: { toBuy: '2.0000', orders: [{ number: 'SEED-SO-LATE' }] }, cover: { onHold: waits.toFixed(4), toBuy: '2.0000' } })
     expect(after.needDate > before.needDate, `${before.needDate} → ${after.needDate}`).toBe(true)
     expect(after.orderBy.date > before.orderBy.date).toBe(true)
+    // The window asks for it before the day the jackets are promised: their making takes its own working days.
+    const seen = await as('POST', '/purchasing/order-now/window', { ...place, requests: [{ kind: after.kind, id: after.refId }] })
+    expect(seen.making).toEqual({ promised: after.needDate, days: expect.any(Number) })
+    expect(seen.making.days).toBeGreaterThan(1)
+    expect(seen).toMatchObject({ neededOn: seen.needDate, lines: [{ needDate: seen.needDate }] })
+    expect(seen.needDate <= addDays(after.needDate, -seen.making.days), `${seen.needDate} for ${after.needDate}`).toBe(true)
+    expect(seen.needDate > addDays(after.needDate, -seen.making.days * 2 - 7)).toBe(true)
     // Found bad, it helps nobody: every order is named again, for the first day.
     await replica(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED', "qualityNote" = 'Made-up fault' WHERE id = $1`, [lot])
     expect(await planned()).toMatchObject({ needDate: before.needDate, plan: { toBuy: before.plan.toBuy, orders: before.plan.orders } })
+  })
+  it('a potential supplier is approved in the window, once, by who may; then no order asks why', async () => {
+    await replica(`UPDATE "Party" SET "supplierStatus" = 'PROSPECT' WHERE id = $1`, [P2])
+    const seen = async (session: string) => (await wall(session, 'POST', '/purchasing/order-now/window', { ...place, requests: [] })).potential
+    expect(await seen('approver')).toEqual({ mayApprove: true, version: expect.any(Number) })
+    expect(await seen('helper')).toMatchObject({ mayApprove: false })
+    const yes = async (session: string, status?: number) => wall(session, 'POST', `/purchasing/suppliers/${P2}/status`, { version: (await seen('approver')).version, status: 'APPROVED', reason: null }, status)
+    await yes('helper', 403)
+    await yes('approver')
+    expect(await seen('approver')).toBeNull()
   })
 })
 

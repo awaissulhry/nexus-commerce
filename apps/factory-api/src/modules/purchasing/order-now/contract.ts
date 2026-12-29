@@ -53,6 +53,10 @@ export const orderWindowContract = defineContract({
       neededOn: z.string().nullable(),
       /** Calendar days the supplier usually takes; null: not known. */
       usualDays: z.number().int().nullable(),
+      /** `neededOn` is so many days before the day the garments are promised, for their making takes that long; null: it is the need itself. */
+      making: output({ promised: z.string(), days: z.number().int() }).nullable(),
+      /** The supplier is still a potential one: an order to it asks why each time, until somebody approves it. Null: it is approved. */
+      potential: output({ mayApprove: z.boolean(), version: z.number().int() }).nullable(),
       lines: z.array(
         output({
           request: output({ kind: z.enum(REQUEST_KINDS), id: id(), version: z.number().int() }),

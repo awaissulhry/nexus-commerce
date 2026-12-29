@@ -35,6 +35,8 @@ const windowSchema = z.object({
   needDate: z.string(),
   neededOn: z.string().nullable(),
   usualDays: z.number().nullable(),
+  making: z.object({ promised: z.string(), days: z.number() }).nullable(),
+  potential: z.object({ mayApprove: z.boolean(), version: z.number() }).nullable(),
   lines: z.array(z.object({ request: z.object({ kind: z.enum(REQUEST_KINDS), id: z.string(), version: z.number() }), ...thing, quantity: z.string(), needDate: z.string(), orders: z.array(z.string()), always: z.string().nullable(), askedBy: z.string().nullable(), replacement: z.object({ supplier: z.string().nullable() }).nullable() })),
   held: z.array(z.object({ requestId: z.string(), message: z.string() })),
 })

@@ -863,5 +863,19 @@
     "somebody": "Qualcuno"
   },
   "twoWays": "Potrebbero essere due numeri. Scrivi {small} oppure {large}.",
-  "twoWaysOf": "{thing}: potrebbero essere due numeri. Scrivi {small} oppure {large}."
+  "twoWaysOf": "{thing}: potrebbero essere due numeri. Scrivi {small} oppure {large}.",
+  "waits": {
+    "TEST_FAILED": "La prova non è buona",
+    "TEST_WAITS": "Aspetta la prova del cromo VI",
+    "REJECTED": "È stato rifiutato",
+    "HOLD": "La Qualità lo ha messo da parte",
+    "NOT_GOOD": "Qualcosa non va bene",
+    "CHECK": "Aspetta che qualcuno lo controlli",
+    "door": {
+      "result": "Scrivi il risultato…",
+      "release": "Controlla e libera…",
+      "open": "Apri il lotto",
+      "openAll": "Apri ciò che aspetta"
+    }
+  }
 }

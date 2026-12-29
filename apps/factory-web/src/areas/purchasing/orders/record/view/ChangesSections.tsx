@@ -6,9 +6,10 @@ import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { dayAt, money, quantity, unitPrice } from '../../../../_shared/buying/model'
-import type { OrderRevision, PurchaseOrder, RevisionChanges } from '../../api'
+import type { OrderRevision, PoLine, PurchaseOrder, RevisionChanges } from '../../api'
 import { answerTone, closeShortHeld, confirmByHeld, confirmByPhrase, fieldKey, quantityValue, remindersSummary, remindHeld, revisionsNewestFirst } from '../../daily-model'
 import type { OrderRecordActions, OrderRecordModel } from '../../model'
+import { underPctOf } from '../../depth/model'
 import { useSay } from './DailyDialogs'
 import '../../daily.css'
 import { PartState } from './OrderRecordView'
@@ -241,7 +242,8 @@ export function CloseShortCard({ order, model, actions }: { order: PurchaseOrder
   const closed = order.lines.filter((line) => line.ended?.kind === 'CLOSED_SHORT')
   // Only once part of the order came (a line is closed short after some of it was received), or to show the lines closed.
   if (order.status !== 'PARTLY_RECEIVED' && closed.length === 0) return null
-  const candidates = open.filter((line) => closeShortHeld(order, line, model.can) === null)
+  const heldOf = (line: PoLine) => closeShortHeld(order, line, model.can, underPctOf(model.depth, line.id))
+  const candidates = open.filter((line) => heldOf(line) === null)
   return (
     <Card padded>
       <div className="fw-by-stack">
@@ -249,7 +251,7 @@ export function CloseShortCard({ order, model, actions }: { order: PurchaseOrder
           <h3 className="fw-by-h3">
             <Scissors size={16} className="fw-by-ico" aria-hidden /> {t('closeShort.title')}
           </h3>
-          <Button size="sm" heldReason={candidates.length === 0 ? (say(open[0] ? closeShortHeld(order, open[0], model.can) : null) ?? t('closeShort.none')) : model.busy ? t('reminders.busy') : null} onClick={() => actions?.daily?.onEndLines?.('CLOSE_SHORT', candidates.map((line) => line.id))}>
+          <Button size="sm" heldReason={candidates.length === 0 ? (say(open[0] ? heldOf(open[0]) : null) ?? t('closeShort.none')) : model.busy ? t('reminders.busy') : null} onClick={() => actions?.daily?.onEndLines?.('CLOSE_SHORT', candidates.map((line) => line.id))}>
             {t('closeShort.open', { count: candidates.length })}
           </Button>
         </div>
@@ -264,7 +266,7 @@ export function CloseShortCard({ order, model, actions }: { order: PurchaseOrder
             columns={[tb('po.col.seq'), tb('po.col.material'), t('reach.col.ordered'), t('reach.col.received'), t('closeShort.col.state'), '']}
             align={['right', 'left', 'right', 'right', 'left', 'right']}
             rows={[...open, ...closed].map((line) => {
-              const held = closeShortHeld(order, line, model.can)
+              const held = heldOf(line)
               return {
                 id: line.id,
                 cells: [

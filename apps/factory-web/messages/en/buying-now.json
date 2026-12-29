@@ -206,6 +206,16 @@
       "yet": "Your factory has no address yet",
       "yetBody": "Goods come to a plant. Add the first one, then order.",
       "add": "Add your factory’s address…"
+    },
+    "making_one": "Your garments are promised for {day}; making them takes {count} working day.",
+    "making_other": "Your garments are promised for {day}; making them takes {count} working days.",
+    "potential": {
+      "title": "{supplier} is still a potential supplier",
+      "once": "Every order asks why until somebody approves it. Once is enough.",
+      "asks": "The order will ask why. Who may approve suppliers does it on the supplier’s page.",
+      "approve": "Approve as supplier",
+      "done": "{supplier} is approved. You can change it on the supplier’s page.",
+      "failed": "It could not be approved. Try again, or open the supplier’s page."
     }
   },
   "how": {

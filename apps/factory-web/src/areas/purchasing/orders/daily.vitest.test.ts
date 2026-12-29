@@ -81,6 +81,9 @@ describe('the changes after the send, held in words', () => {
     expect(closeShortHeld(order('PARTLY_RECEIVED'), leatherLine({ receivedBaseQuantity: '212.4000' }), buyer)).toBeNull()
     expect(closeShortHeld(order('PARTLY_RECEIVED'), leatherLine({ receivedBaseQuantity: '0.0000' }), buyer)).toEqual({ key: 'line.held.nothingCameLine' })
     expect(closeShortHeld(order('PARTLY_RECEIVED'), protectorLine({ receivedBaseQuantity: '24.0000' }), buyer)).toEqual({ key: 'line.held.allCameLine' })
+    // Less than ordered, but within what may differ: it is complete, so there is no rest to close.
+    const near = leatherLine({ baseQuantity: '150.0000', expectedBaseQuantity: '150.0000', receivedBaseQuantity: '149.2500' })
+    expect([closeShortHeld(order('PARTLY_RECEIVED'), near, buyer, '2'), closeShortHeld(order('PARTLY_RECEIVED'), near, buyer, '0'), closeShortHeld(order('PARTLY_RECEIVED'), near, buyer)]).toEqual([{ key: 'line.held.allCameLine' }, null, null])
     expect(closeShortHeld(order('CONFIRMED'), leatherLine(), buyer)).toEqual({ key: 'line.held.nothingCame' })
     expect(closeShortHeld(order('PARTLY_RECEIVED'), leatherLine({ receivedBaseQuantity: '212.4000' }), planner)).toEqual({ key: 'buying:held.noManage' })
   })

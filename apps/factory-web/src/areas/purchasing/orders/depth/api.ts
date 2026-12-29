@@ -343,6 +343,7 @@ const demandSchema = z.object({
       ended: z.enum(['CANCELLED', 'CLOSED_SHORT']).nullable(),
       expectedDate: day,
       outstandingBase: z.string(),
+      counted: z.boolean(),
       demands: z.array(blockedSchema),
       salesOrdersAtRisk: z.number(),
       workOrdersAtRisk: z.number(),

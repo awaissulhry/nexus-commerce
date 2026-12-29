@@ -122,6 +122,8 @@ beforeAll(async () => {
   await force(`UPDATE "PurchaseOrder" SET "sentAt" = now() - interval '3 hours', "confirmBy" = now() - interval '1 hour' WHERE id = $1`, [Y.id])
 
   const [run] = await admin<{ id: string }>(`SELECT id FROM "PlanningRun" WHERE "tenantId" = $1 AND "siteId" = $2 AND status = 'DONE' ORDER BY "finishedAt" DESC, id DESC LIMIT 1`, [tenant, siteA1])
+  // The count is the seed's: this order stood already when it began.
+  await force(`UPDATE "PurchaseOrderLine" SET "createdAt" = (SELECT "startedAt" FROM "PlanningRun" WHERE id = $2) WHERE "purchaseOrderId" = $1`, [X.id, run!.id])
   const [requirement] = await admin<{ id: string }>(`SELECT id FROM "MaterialRequirement" WHERE "runId" = $1 ORDER BY id LIMIT 1`, [run!.id])
   const [orderLine] = await admin<{ id: string; partyId: string; number: string }>(
     `SELECT l.id, o."partyId", o.number FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE o."tenantId" = $1 AND o.number = 'SEED-SO-0001' ORDER BY l.seq LIMIT 1`,
@@ -199,6 +201,7 @@ describe('the demand each line serves (SCM-064)', () => {
   it('per line: the customer order lines and work orders the plan pegs on it, late by the days it is expected after', async () => {
     const demand = (await as('GET', `${orderUrl(X.id)}/demand`)).demand
     expect(demand.plan.runId).toEqual(expect.any(String))
+    expect(demand.lines.map((line: Json) => line.counted)).toEqual([true, true])
     expect(demand.lines.map((line: Json) => [line.seq, line.demands.length, line.salesOrdersAtRisk, line.workOrdersAtRisk])).toEqual([
       [10, 2, 1, 1],
       [20, 0, 0, 0],
@@ -207,7 +210,8 @@ describe('the demand each line serves (SCM-064)', () => {
     expect(demand.workOrders.map((entry: Json) => entry.number)).toEqual([woNumber])
     // A draft is planned as supply too: its lines are read, with nothing pegged yet.
     const fresh = await draft([{ itemId: lining, colourId: liningGRY, quantity: '5', uom: 'M', days: 12 }])
-    expect((await as('GET', `${orderUrl(fresh.id)}/demand`)).demand.lines).toEqual([expect.objectContaining({ seq: 10, demands: [], expectedDate: addDays(today(), 12) })])
+    // The last count began before it was written: it cannot say that nobody waits for it.
+    expect((await as('GET', `${orderUrl(fresh.id)}/demand`)).demand.lines).toEqual([expect.objectContaining({ seq: 10, counted: false, demands: [], expectedDate: addDays(today(), 12) })])
   })
 })
 

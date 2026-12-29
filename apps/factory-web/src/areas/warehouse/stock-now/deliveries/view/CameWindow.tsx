@@ -245,7 +245,12 @@ function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts;
     if (event.key !== 'Enter' || event.metaKey || event.ctrlKey) return
     event.preventDefault()
     if (index === own.hides.length - 1) actions.onLine(own.id, { hides: [...own.hides, newHide()] })
-    window.requestAnimationFrame(() => list.current?.querySelectorAll('li')[index + 1]?.querySelector('input')?.focus())
+    window.requestAnimationFrame(() => {
+      const next = list.current?.querySelectorAll('li')[index + 1]
+      next?.querySelector('input')?.focus()
+      // All of the hide, with its quality: on a phone that stands under its area.
+      next?.scrollIntoView({ block: 'nearest' })
+    })
   }
   const set = (key: string, next: Partial<HideDraft>) => actions.onLine(own.id, { hides: own.hides.map((hide) => (hide.key === key ? { ...hide, ...next } : hide)) })
   return (

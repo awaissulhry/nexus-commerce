@@ -449,6 +449,10 @@
         "confirmationReminders": {
           "name": "Solleciti di conferma ai fornitori",
           "what": "Ogni giorno alle 09:00: si sollecitano i fornitori che non hanno confermato un ordine (solo dove attivo)."
+        },
+        "completeOrders": {
+          "name": "Ordini completi",
+          "what": "Ogni quarto d’ora: un ordine che ora è completo, perché può mancare di più, diventa ricevuto."
         }
       },
       "quality": {
