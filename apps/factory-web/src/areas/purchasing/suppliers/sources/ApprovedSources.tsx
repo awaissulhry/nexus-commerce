@@ -23,6 +23,7 @@ import {
   say,
   sourcesCan,
   sourcesCsv,
+  usualUnit,
   viewStatus,
   type AddDraft,
   type ApprovedSourcesModel,
@@ -187,7 +188,12 @@ function Container({ party }: { party: Party }) {
       return
     }
     getMaterial(api, id)
-      .then((material) => patchDraft({ material, materialProblem: null, itemColourId: '', purchaseUom: '' }))
+      .then(async (material) => {
+        // The first who sells it is the one we buy from; a second one waits behind.
+        const others = await listSources(api, { itemId: material.id }).then((page) => page.items, () => null)
+        const hasMain = others === null || others.some((row) => row.preference === 'PRIMARY')
+        patchDraft({ material, materialProblem: null, itemColourId: '', purchaseUom: usualUnit(material), hasMain, preference: hasMain ? 'BACKUP' : 'PRIMARY' })
+      })
       .catch((error: unknown) => patchDraft({ materialProblem: readProblem(error) }))
   }
   const add = async () => {

@@ -21,6 +21,8 @@ import {
   cellText,
   leadTimeSay,
   PREFERENCE_TONE,
+  pricePerBase,
+  priceUnit,
   rowHeld,
   SOURCE_VIEWS,
   sourcesMatching,
@@ -365,6 +367,7 @@ const newDraftOf = (model: ApprovedSourcesModel): AddDraft => ({
   orderMultiple: '',
   leadTimeDays: '',
   preference: 'BACKUP',
+  hasMain: false,
   supplierArticleCode: '',
   supplierColourCode: '',
   description: '',
@@ -402,7 +405,8 @@ function CellEditor({
 }) {
   const { can, cells } = live.current
   const mark = cells[cellKey(row.id, field)]
-  const value = cellText(row, field)
+  const locale = useLocale()
+  const value = cellText(row, field, locale)
   const label = words('cell.label', { field: words(`field.${field}`), material: row.item.code })
   if (rowHeld(row, can)) {
     if (pill) return <>{pill}</>
@@ -491,6 +495,9 @@ function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; dra
   const change = (next: Partial<AddDraft>) => actions?.add?.onChange?.({ ...draft, ...next, problem: null })
   const material = draft.material
   const units = material ? unitsFor(material) : []
+  const locale = useLocale()
+  const priced = priceUnit(draft)
+  const perBase = pricePerBase(draft)
   const colours = material ? material.colours.filter((colour) => colour.status === 'ACTIVE') : []
   return (
     <Modal
@@ -597,7 +604,7 @@ function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; dra
             </Select>
           </Field>
           {model.can.cost && (
-            <Field label={t('add.price')} hint={t('add.priceHint')}>
+            <Field label={priced ? t('add.priceOf', { unit: t(`one.${priced}`) }) : t('add.price')} hint={perBase ? t('add.perBase', { price: unitPrice(perBase.price, draft.currency, locale), unit: t(`one.${perBase.uom}`) }) : t('add.priceHint')}>
               <Input size="sm" inputMode="decimal" value={draft.unitPrice} onChange={(event) => change({ unitPrice: event.target.value })} />
             </Field>
           )}
@@ -627,7 +634,7 @@ function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; dra
           <Textarea value={draft.note} rows={2} maxLength={1000} onChange={(event) => change({ note: event.target.value })} />
         </Field>
         {!model.can.cost && <p className="fw-sources-hint">{t('add.noCost')}</p>}
-        {draft.preference === 'PRIMARY' && <p className="fw-sources-hint">{t('add.primaryNote')}</p>}
+        {draft.hasMain && draft.preference === 'PRIMARY' && <p className="fw-sources-hint">{t('add.primaryNote')}</p>}
         {draft.problem && <Banner tone="danger" title={t.say(draft.problem)} />}
       </div>
     </Modal>

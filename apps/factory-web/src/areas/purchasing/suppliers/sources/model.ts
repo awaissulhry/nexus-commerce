@@ -1,4 +1,4 @@
-import { convertibleUnits, type ItemUnits, type Uom } from '@nexus/factory-domain/product/units/units'
+import { baseFactor, convertibleUnits, type ItemUnits, type Uom } from '@nexus/factory-domain/product/units/units'
 import { MAX_LEAD_TIME_DAYS, SOURCE_TEXT } from '@nexus/factory-domain/purchasing/sources/sources'
 import type { Tone } from '@nexus/ui/primitives'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
@@ -100,12 +100,15 @@ const decimal = (text: string, places: number, min: 'zero' | 'positive'): boolea
 }
 
 /** The cell's value as it stands on the row (as text, for the input). */
-export function cellText(row: Source, field: CellField): string {
+export function cellText(row: Source, field: CellField, locale: 'en' | 'it' = 'en'): string {
+  const typed = (value: string | null | undefined) => (value === null || value === undefined ? '' : locale === 'it' ? value.replace('.', ',') : value)
   switch (field) {
     case 'leadTimeDays':
       return row.leadTimeDays === null ? '' : String(row.leadTimeDays)
     case 'unitPrice':
-      return row.unitPrice ?? ''
+    case 'minOrderQty':
+    case 'orderMultiple':
+      return typed(row[field])
     default:
       return (row[field] as string | null) ?? ''
   }
@@ -117,7 +120,7 @@ export function cellText(row: Source, field: CellField): string {
  */
 export function cellChange(row: Source, field: CellField, typed: string): { fields: SourceFields } | { nothing: true } | { problem: Say } {
   const text = typed.trim()
-  if (text === cellText(row, field).trim()) return { nothing: true }
+  if ([cellText(row, field), cellText(row, field, 'it')].some((value) => value.trim() === text)) return { nothing: true }
   switch (field) {
     case 'supplierArticleCode':
     case 'supplierColourCode':
@@ -196,6 +199,8 @@ export interface AddDraft {
   orderMultiple: string
   leadTimeDays: string
   preference: Preference
+  /** Somebody sells us this material as the main one already. */
+  hasMain: boolean
   supplierArticleCode: string
   supplierColourCode: string
   description: string
@@ -219,6 +224,7 @@ export const newAddDraft = (currency: string): AddDraft => ({
   orderMultiple: '',
   leadTimeDays: '',
   preference: 'BACKUP',
+  hasMain: false,
   supplierArticleCode: '',
   supplierColourCode: '',
   description: '',
@@ -240,6 +246,25 @@ export function unitsOf(material: Pick<MaterialDetail, 'units'>): ItemUnits {
 
 /** The units a supplier may sell this material in (the ones it converts to its base unit). */
 export const unitsFor = (material: Pick<MaterialDetail, 'units'>): Uom[] => convertibleUnits(unitsOf(material))
+
+/** The unit the price is for: the picked one, else the material's own. */
+export const priceUnit = (draft: Pick<AddDraft, 'material' | 'purchaseUom'>): Uom | null => (draft.purchaseUom || draft.material?.purchaseUom || null) as Uom | null
+/**
+ * A typed price for one of its unit, said for one of the unit the stock counts in: a leather is quoted by its area, and 3.20 for a whole hide is a
+ * slip that only this line shows. null: nothing typed, or it is that unit already.
+ */
+export function pricePerBase(draft: Pick<AddDraft, 'material' | 'purchaseUom' | 'unitPrice'>): { readonly price: string; readonly uom: Uom } | null {
+  const unit = priceUnit(draft)
+  if (!draft.material || !unit || draft.unitPrice.trim() === '' || !decimal(plain(draft.unitPrice), 6, 'positive')) return null
+  const units = unitsOf(draft.material)
+  const factor = unit === units.baseUom ? null : baseFactor(unit, units)
+  return factor && factor.gt(0) ? { price: (Number(plain(draft.unitPrice)) / factor.toNumber()).toFixed(4), uom: units.baseUom } : null
+}
+/** The unit a material's price is typed for at first: a leather's area (each tannery quotes it), else the material's own ('' in the draft). */
+export const usualUnit = (material: Pick<MaterialDetail, 'units' | 'purchaseUom'>): string => {
+  const base = material.units.base.uom
+  return ['HIDE', 'SIDE'].includes(material.purchaseUom) && base !== material.purchaseUom ? base : ''
+}
 
 /** Why "Add" is held (null: it may be sent), in the order a person fills the dialog. */
 export function addHeld(draft: AddDraft, can: Pick<SourcesCan, 'manage' | 'cost'>, supplier: { companyId: string | null; companyIdOfAddress: string | null }): Say | null {

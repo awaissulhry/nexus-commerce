@@ -50,6 +50,8 @@ export interface MaterialsListActions {
   onNew?: (open: boolean) => void
   onDraft?: (draft: NewMaterialDraft) => void
   onSupplierSearch?: (q: string) => void
+  /** The typed name written down as a supplier; null: it did not go. Absent: this person makes none. */
+  onSupplierMake?: ((name: string) => Promise<SupplierRow | null>) | undefined
   onCreate?: () => void
   onDismissNotice?: () => void
 }
