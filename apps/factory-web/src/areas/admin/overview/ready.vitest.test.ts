@@ -11,7 +11,7 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { COMPANIES, PREFIX, SITES } from '../shared/fixtures'
 import { numberHeld } from '../shared/emergency/emergency'
 import type { SetupAnswer } from './api'
-import { badEnds, badStarts, departmentTicks, emptyBody, endsOf, fillBodyOf, fillPlanOf, firstDraft, firstTicks, madeCallsWords, nothingToFill, partsOf, PLAN_PARTS, readyOffers, startKey, startValueOf, whichHour } from './fill'
+import { badEnds, badStarts, departmentTicks, emptyBody, endsOf, fillBodyOf, fillPlanOf, firstDraft, firstTicks, madeCallsWords, nothingToFill, partsOf, PLAN_PARTS, readyOffers, startKey, startValueOf, whichHour, whyNothing } from './fill'
 import { NO_PHONES, departmentRow, designScreen, EMPTY_SETUP, FULL_SETUP, NAMED_CALLS, NO_SITES, SHORT_OF_CALLS, SIX } from './fixtures'
 import { ReadyCard } from './view/ReadyCard'
 import { doneCount, ONE_MORE, PAPER_FIELDS, POINT_IDS, readyLists, ROAD_IDS, roadOpen, roadStep, type OverviewFacts, type Point, type PointId, type Read } from './model'
@@ -368,6 +368,13 @@ describe('"Fill in the usual things"', () => {
     const plan = fillPlanOf(FULL_SETUP, firstTicks(SIX))
     expect(nothingToFill(plan)).toBe(true)
     expect(partsOf(plan)).toEqual([])
+  })
+
+  it('its window opened by the address when nothing is left: "all there" only when all of it is, never where a part is somebody else\'s or not theirs to read', () => {
+    expect(whyNothing(FULL_SETUP, firstTicks(SIX))).toBe('allThere')
+    const notMine = { ...EMPTY_SETUP, numbers: { companies: EMPTY_SETUP.numbers!.companies.map((company) => ({ ...company, may: false })) } }
+    expect(whyNothing({ ...FULL_SETUP, numbers: notMine.numbers }, firstTicks(SIX))).toBe('notYours')
+    expect(whyNothing({ ...FULL_SETUP, cartons: null }, firstTicks(SIX))).toBe('notYours')
   })
 
   it('a site with some help calls gets those it lacks, SAFETY first; one whose SAFETY is off gets it back; a ready one is not touched', () => {

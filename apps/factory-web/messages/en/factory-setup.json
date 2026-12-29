@@ -376,6 +376,8 @@
     "startHint": "Look at these before you press: after the first paper of the year the first number is fixed. Did you send some this year already? Type the next number. Leave it empty to decide later.",
     "startBad": "Type a whole number from 1, or leave it empty",
     "nothing": "Nothing is chosen",
+    "allThere": "Everything is there already. Nothing is left to fill in.",
+    "notYours": "You have nothing to fill in here. If something is still missing, somebody else makes it.",
     "sizes": "Two usual lists: {names}. You can change them.",
     "departments": "The floor works with them at once. From then on their names stay and they cannot be closed. Each gets a work centre and a station at every factory site that has none.",
     "centres": "The print needs them: {names}.",
