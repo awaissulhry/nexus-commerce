@@ -124,7 +124,7 @@ export interface FrameModel {
   phone?: { readonly nav: PhoneNav; readonly person: string } | null
   /** Nobody is signed in, and the notice of a call was touched on this phone: the call, before the PIN (floor/alarm). */
   /** Nobody is signed in, and so much of what was done here still waits for its person. `own`: the phone of one person. */
-  leftHere?: { readonly count: number; readonly own: boolean } | null
+  leftHere?: { readonly count: number; readonly own: boolean; /** One of them goes only when its page is opened (warehouse/waiting-press.ts). */ readonly opens?: boolean } | null
   /** The presses of the warehouse that nobody answered yet, on every page but their own (warehouse/waiting-press.ts). */
   presses?: PressesSnapshot | null
   aloneNotice?: { readonly notice: AloneNotice; readonly number: string } | null
@@ -410,6 +410,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
               <CloudOff />
             </span>
             {t(frame.leftHere.own ? 'frame.leftHere.own' : 'frame.leftHere.shared', { count: frame.leftHere.count })}
+            {frame.leftHere.opens ? ` ${t('frame.leftHere.opens')}` : null}
           </p>
         ) : null}
         {frame.pad ? null : crew}
