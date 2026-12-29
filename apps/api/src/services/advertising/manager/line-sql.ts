@@ -159,7 +159,7 @@ export class LineSql {
     return `
       SELECT 'AMAZON' AS ch, pl.raw, pl.place, pl.cur, pl.mu, pl.w, pl.rd, c.id, c."externalCampaignId" AS ext, c.name,
              CASE WHEN c.status = 'ARCHIVED' THEN 'archived' WHEN c.status = 'DRAFT' THEN 'draft' WHEN c.status = 'PAUSED' THEN 'paused' WHEN ${ended} THEN 'ended'
-                  WHEN c."bidsSuppressedAt" IS NOT NULL THEN 'sleeping' ELSE 'on' END AS st,
+                  WHEN ${STOPPED_SQL} THEN 'sleeping' ELSE 'on' END AS st,
              CASE WHEN c.status = 'ARCHIVED' THEN 'ended' WHEN c.status = 'DRAFT' THEN 'draft' WHEN c.status = 'PAUSED' THEN 'paused'
                   WHEN r.codes LIKE '%PAYMENT%' THEN 'payment' WHEN r.codes LIKE '%PORTFOLIO_OUT_OF_BUDGET%' THEN 'portfolio_cap' WHEN r.codes LIKE '%OUT_OF_BUDGET%' THEN 'budget_used_up'
                   WHEN r.codes LIKE '%INCOMPLETE%' THEN 'not_complete' WHEN r.codes LIKE '%PENDING_START_DATE%' OR c."startDate" > CURRENT_DATE THEN 'not_started'
@@ -170,7 +170,7 @@ export class LineSql {
              CASE WHEN NOT pl.w THEN 'read' WHEN c."liveBidWritesEnabled" THEN 'yes' ELSE 'only_you' END AS may,
              c."dailyBudget"::float8 * 1e6 / pl.mu AS budget,
              CASE WHEN jsonb_typeof(c."dynamicBidding" -> 'targetAcos') = 'number' THEN (c."dynamicBidding" ->> 'targetAcos')::float8 * 100 END AS target,
-             c."portfolioId" AS pf, (c."bidsSuppressedAt" IS NOT NULL OR c."bidsGiveBackAt" IS NOT NULL) AS low, c."bidsSuppressedAt" IS NOT NULL AS stop, c."pinPlacement" AS lp, c."pinBids" AS lb, c."pinBudget" AS lm,
+             c."portfolioId" AS pf, (${STOPPED_SQL} OR c."bidsGiveBackAt" IS NOT NULL) AS low, ${STOPPED_SQL} AS stop, c."pinPlacement" AS lp, c."pinBids" AS lb, c."pinBudget" AS lm,
              COALESCE(c."dynamicBidding" ->> 'bidAutomation' = 'true', false) AS self
         FROM "Campaign" c JOIN pl_amazon pl ON pl.raw = c.marketplace, LATERAL (SELECT array_to_string(${reasons}, ',') AS codes) r`
   }
@@ -562,6 +562,12 @@ const MADE_OF_TWO: Record<string, string> = {
 const EBAY_STATE = (own: string) => `CASE WHEN ${own} IN ('ARCHIVED', 'DELETED', 'STALE') THEN 'archived' WHEN ${own} = 'PAUSED' THEN 'paused' ELSE 'on' END`
 
 /** exact · phrase · broad · product · auto · audience · other */
+/**
+ * A stop really holds campaign "c". A Sponsored Brands or Display campaign can carry the mark of one that never lowered a bid (stop-truth.ts): there a bid at
+ * the low bid of the stop has to stand, or it would read "very low bids" while its ads run at full bids.
+ */
+const STOPPED_SQL = `(c."bidsSuppressedAt" IS NOT NULL AND (COALESCE(c."adProduct", CASE c.type::text WHEN 'SB' THEN 'SPONSORED_BRANDS' WHEN 'SD' THEN 'SPONSORED_DISPLAY' ELSE 'SPONSORED_PRODUCTS' END) = 'SPONSORED_PRODUCTS'
+  OR EXISTS (SELECT 1 FROM "AdGroup" sg JOIN "AdTarget" st ON st."adGroupId" = sg.id WHERE sg."campaignId" = c.id AND NOT st."isNegative" AND st."bidCents" <= COALESCE(c."bidsSuppressedFloorCents", 2) AND st."bidCents" < st."suppressedFromBidCents")))`
 const MATCH = `CASE WHEN t.kind = 'KEYWORD' THEN CASE WHEN t."expressionType" IN ('EXACT', 'PHRASE', 'BROAD') THEN LOWER(t."expressionType") ELSE 'other' END
   WHEN t.kind = 'AUTO' OR t."expressionType" LIKE 'SEARCH_%' OR t."expressionType" IN ('PRODUCT_SUBSTITUTES', 'PRODUCT_COMPLEMENTS') THEN 'auto' WHEN t.kind LIKE '%AUDIENCE%' THEN 'audience'
   WHEN t.kind LIKE 'PRODUCT%' OR t.kind = 'CATEGORY' THEN 'product' ELSE 'other' END`
