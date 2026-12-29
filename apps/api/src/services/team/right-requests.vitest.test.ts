@@ -10,7 +10,7 @@ import { withWorkspace } from '../../lib/workspace-context.js'
 import { createWorkspaceService } from '../workspace.service.js'
 
 const mails = vi.hoisted(() => [] as Array<{ to: string; subject: string; html: string }>)
-vi.mock('../email/transport.js', () => ({ sendEmail: vi.fn(async (mail: never) => { mails.push(mail); return { ok: true } }) }))
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: vi.fn(async (mail: never) => { mails.push(mail); return { ok: true } }) }))
 import { ASK_PER_DAY, ASKABLE, createRightRequests } from './right-requests.service.js'
 import { roleSummary } from './role-summary.js'
 

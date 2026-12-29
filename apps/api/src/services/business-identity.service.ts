@@ -5,10 +5,12 @@
  * C3 business stamp of a Claude connection, the request's business in the app).
  *
  *   E-MAILS (send-customer-message, return, review and shipment e-mails) — `resolveBusinessIdentity`:
- *   - Xavia, the original (legacy) business, keeps exactly the name, contact and sender its e-mails carried before
- *     O3 (constants and NEXUS_EMAIL_FROM): byte-identical.
- *   - Every other business: its company settings (Settings › Company): company name, contact e-mail and address;
- *     its e-mails are sent from its contact address. Without them: refused, never sent as Xavia.
+ *   - Every business: its company settings (Settings › Company): company name, contact e-mail and address. Its e-mails
+ *     name it as the sender and answers go to its contact address (services/email/transport.ts `sendsAs`). Without them:
+ *     refused, never sent as another business.
+ *   - The first (legacy) business needs only its contact e-mail: its name was "Xavia" before O3 and stays that until
+ *     Settings › Company says another one. Its old addresses (support@, ship@ … of a domain that belongs to nobody here)
+ *     are gone since 28 December 2026: a buyer who answered would have written to a stranger.
  *
  *   DOCUMENTS (invoice, packing slip, withdrawal form, corrispettivi, customs declaration) — `requireCompanyIdentity`:
  *   ONE company identity per business (lead review, 2026-10-01): its company settings first; for Xavia only, the
@@ -71,7 +73,7 @@ export interface BusinessIdentity {
   brandName: string
   /** The name as the letter-spaced logo in the review e-mails. */
   brandMark: string
-  /** The From of its e-mails; undefined = the transport's own default (Xavia's NEXUS_EMAIL_FROM). */
+  /** The sender it asks for (its name and its contact address); undefined = only the server's own address. */
   emailFrom: string | undefined
   /** Where a buyer writes to. */
   supportEmail: string
@@ -90,16 +92,17 @@ export class MissingBusinessIdentityError extends Error {
 
 export type IdentityResult = { ok: true; identity: BusinessIdentity } | { ok: false; reason: string }
 
-/** Xavia's e-mail identity, exactly as its e-mails carried it before O3. */
-export function xaviaIdentity(): BusinessIdentity {
+/** The first business: its own name when Settings › Company has one, else the one its e-mails always carried. */
+export function xaviaIdentity(email = '', companyName = ''): BusinessIdentity {
+  const name = companyName || 'Xavia'
   return {
     workspaceId: LEGACY_WORKSPACE_ID,
-    xavia: true,
-    brandName: 'Xavia',
-    brandMark: 'XAVIA',
-    emailFrom: undefined,
-    supportEmail: 'support@xavia.it',
-    unsubscribeEmail: 'unsubscribe@xavia.it',
+    xavia: name === 'Xavia',
+    brandName: name,
+    brandMark: name.toUpperCase(),
+    emailFrom: email ? `"${displayName(name)}" <${email}>` : undefined,
+    supportEmail: email,
+    unsubscribeEmail: email,
   }
 }
 
@@ -126,13 +129,15 @@ const missingForBuyers = (what: string[]) =>
   'Nothing was sent or printed, and nothing goes out as another business.'
 
 /**
- * O3 — the e-mail identity of the business this call runs in, or why it has none. The legacy business is Xavia (no
- * database read); every other business reads its own company settings.
+ * O3 — the e-mail identity of the business this call runs in, or why it has none. Read from its own company settings.
  */
 export async function resolveBusinessIdentity(): Promise<IdentityResult> {
   const workspaceId = workspaceIdForQuery()
-  if (workspaceId === LEGACY_WORKSPACE_ID) return { ok: true, identity: xaviaIdentity() }
   const settings = await companySettings()
+  if (workspaceId === LEGACY_WORKSPACE_ID) {
+    const own = text(settings?.contactEmail) || env('NEXUS_ISSUER_EMAIL') || env('NEXUS_SUPPORT_INBOX')
+    return own ? { ok: true, identity: xaviaIdentity(own, text(settings?.companyName)) } : { ok: false, reason: missingForBuyers(['contact e-mail']) }
+  }
   const name = text(settings?.companyName)
   const email = text(settings?.contactEmail)
   const gaps = [!name && 'company name', !email && 'contact e-mail', addressOf(settings).length === 0 && 'address'].filter(Boolean) as string[]
@@ -149,6 +154,22 @@ export async function resolveBusinessIdentity(): Promise<IdentityResult> {
       unsubscribeEmail: email,
     },
   }
+}
+
+/**
+ * O15 — who writes through Amazon's or eBay's own messaging. The channel carries the message and shows its own name of the shop, so
+ * no address is needed: only a name, the company's, else the one this business has in Nexus. Never another business's. `supportEmail`
+ * may be '': nothing that goes this way prints it.
+ */
+export async function resolveMarketplaceIdentity(): Promise<IdentityResult> {
+  const whole = await resolveBusinessIdentity()
+  if (whole.ok === true) return whole
+  const workspaceId = workspaceIdForQuery()
+  const company = text((await companySettings())?.companyName)
+  if (workspaceId === LEGACY_WORKSPACE_ID) return { ok: true, identity: xaviaIdentity('', company) }
+  const name = company || text((await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { name: true } }))?.name)
+  if (!name) return { ok: false, reason: missingForBuyers(['company name']) }
+  return { ok: true, identity: { workspaceId, xavia: false, brandName: name, brandMark: name.toUpperCase(), emailFrom: undefined, supportEmail: '', unsubscribeEmail: '' } }
 }
 
 /**

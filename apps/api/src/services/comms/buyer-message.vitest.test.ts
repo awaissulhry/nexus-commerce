@@ -26,12 +26,13 @@ vi.mock('../../lib/queue.js', () => ({
   addJobSafely: vi.fn(async () => ({ enqueued: false })),
 }))
 const mail = vi.hoisted(() => ({ sent: [] as Array<Record<string, unknown>> }))
-vi.mock('../email/transport.js', () => ({
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()),
   sendEmail: vi.fn(async (message: Record<string, unknown>) => {
     mail.sent.push(message)
     return { ok: true, provider: 'mock', dryRun: true, messageId: `mock-${mail.sent.length}` }
   }),
-  defaultFrom: () => 'Xavia <ship@xavia.it>',
+  defaultFrom: () => 'Nexus <mail@house.example>',
+  sendsAs: (from?: string) => ({ from: from ?? 'Nexus <mail@house.example>' }),
   __test: { isReal: () => false },
 }))
 
@@ -61,6 +62,7 @@ const order = (workspaceId: string, data: Record<string, unknown>) => inside(wor
 beforeAll(async () => {
   database = await formulaDatabase()
   await database.client.workspace.create({ data: { id: SECOND, name: 'Second test business', createdByUserId: 'test', creationKey: 'test-o11-second' } })
+  await inside(LEGACY_WORKSPACE_ID, () => database.client.brandSettings.create({ data: { contactEmail: 'shop@example.test' } as never }))
   ids.shopifyIt = await order(LEGACY_WORKSPACE_ID, {})
   ids.shopifyDe = await order(LEGACY_WORKSPACE_ID, { marketplace: 'DE' })
   ids.amazon = await order(LEGACY_WORKSPACE_ID, { channel: 'AMAZON' })
@@ -88,11 +90,21 @@ describe('the buyer-message door (07 O11)', () => {
     expect((await dryRun({ orderId: ids.secondOrder, message: 'Hello' }, principal(SECOND))).error).toMatch(/no identity for buyers/)
   })
 
+  it('🔴 eBay and Amazon carry the message themselves: an empty Settings › Company does not stop it, and it names its own business', async () => {
+    const ebay = { channel: 'EBAY', ebayMetadata: { buyer: { username: 'test_buyer' } }, items: { create: [{ sku: 'T-1', quantity: 1, price: '10.00', ebayMetadata: { legacyItemId: '110000000001' } }] } }
+    const [onEbay, onAmazon] = [await order(SECOND, ebay), await order(SECOND, { channel: 'AMAZON' })]
+    const free = await dryRun({ orderId: onEbay, message: 'Grazie per il suo ordine.' }, principal(SECOND))
+    expect(free.error).toBeUndefined()
+    expect(free.preview).toMatchObject({ route: 'EBAY', sendsAs: { name: 'Second test business', from: 'eBay Messages' }, body: 'Grazie per il suo ordine.' })
+    expect((await dryRun({ orderId: onAmazon, template: 'address-check' }, principal(SECOND))).preview).toMatchObject({ route: 'AMAZON', sendsAs: { name: 'Second test business' } })
+    expect(JSON.stringify([free.preview])).not.toMatch(/Xavia|shop@example/)
+  })
+
   it('a template in the market\'s language, the lint\'s warnings, the mode; the buyer masked in the preview', async () => {
     const it = await dryRun({ orderId: ids.shopifyIt, template: 'delay-apology', message: 'Details: https://shop.example.test/help' })
     expect(it.preview).toMatchObject({
       route: 'EMAIL', language: 'it', template: 'delay-apology', subject: 'Un messaggio sul suo ordine Xavia',
-      mode: expect.stringMatching(/^dry run/), sendsAs: { name: 'Xavia', from: 'Xavia <ship@xavia.it>' },
+      mode: expect.stringMatching(/^dry run/), sendsAs: { name: 'Xavia', from: '"Xavia" <shop@example.test>' },
       to: { firstName: 'Mario', city: 'Testville', country: 'IT', email: expect.stringMatching(/^m\*\*\*@example\.test$/) },
       // The shop's own mail may carry a link.
       lint: [],

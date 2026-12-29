@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { getAmazonPublishMode } from '../amazon-publish-gate.service.js'
@@ -25,6 +25,7 @@ import { placeWords } from './photo-use.service.js'
  */
 
 const STALE_MS = 30 * 60_000
+const MANY_WAIT_MS = 6 * 3_600_000
 const LEASE_MS = 2 * 60_000
 const SKUS_AT_ONCE = 3
 const PLACES_AT_ONCE = 3
@@ -35,6 +36,13 @@ export type LineStatus = 'WAITING' | 'SENDING' | 'SENT' | 'LIVE' | 'SAME' | 'FAI
 const OPEN: LineStatus[] = ['WAITING', 'SENDING']
 export interface PublishLineView { id: string; place: string; key: string; channel: string; market: string; sku: string; status: LineStatus; message: string | null; attempts: number; sentAt: string | null; checkedAt: string | null; canRetry: boolean }
 export interface PublishRunView { id: string; status: 'WAITING' | 'WORKING' | 'DONE' | 'STOPPED'; startedAt: string; finishedAt: string | null; counts: Record<LineStatus, number>; total: number; lines: PublishLineView[]; refused?: Array<{ key: string; place: string; reason: string }> }
+
+/** "Send only the photos" of many products (`photos-many.service.ts`): each family is a run of its own, and its key names the press. */
+export const MANY = 'many:'
+/** Refusals after which a second try alone would send something nobody saw: the person looks again first. */
+export const LOOK_FIRST = { plan: 'The photos changed after you pressed Publish, so nothing was sent. Look at the place again, then try again.',
+  shop: 'The photos in the shop changed after you looked, so nothing was sent. Press "Read again", look, then try again.',
+  late: 'Nexus could not send this in time, so it was not sent: the photos may be old by now. Look, then try again.' } as const
 
 const json = (value: unknown) => value as Prisma.InputJsonValue
 /** The database keeps an object's keys in its own order: two photo lists are compared slot by slot. */
@@ -66,7 +74,7 @@ interface Planned { lineKey: string; sku: string; marketplace: string; photos: R
 const photosOf = (ctx: MediaContext, rows: readonly PlaceRow[], named: boolean) => Object.fromEntries(rows.flatMap(r => r.slots.map(s => [named ? `${r.row}|${s.slot}` : s.slot, ctx.assets.get(s.assetId)?.url ?? ''])))
 
 /** What a place sends now: a line per SKU on Amazon, one line for an eBay or Shopify listing. */
-async function plannedLines(ctx: MediaContext, d: Destination): Promise<{ lines: Planned[]; reason: string | null }> {
+export async function plannedLines(ctx: MediaContext, d: Destination): Promise<{ lines: Planned[]; reason: string | null }> {
   const layout = projectDestination(ctx, d), rows = placeRows(ctx, d, layout), family = [ctx.root.id, ...ctx.root.children.map(c => c.id)]
   const listings = await prisma.channelListing.findMany({ where: { productId: { in: family }, channel: d.channel, channelConnectionId: d.accountId, aliasKey: d.alias?.id ?? '', ...(d.channel === 'EBAY' ? { marketplace: d.marketplace } : {}) },
     select: { id: true, productId: true, marketplace: true, externalListingId: true, platformProductId: true, platformAttributes: true, syncPaused: true, offerClosedAt: true, listingStatus: true, isPublished: true } })
@@ -155,15 +163,19 @@ export async function listPhotoPublishes(productId: string, take = 20): Promise<
 
 /** "Stop the rest": what waits is not sent. What is being sent at this moment ends by itself. */
 export async function stopPhotoPublish(productId: string, runId: string): Promise<PublishRunView> {
-  const view = await readPhotoPublish(productId, runId)
-  await prisma.mediaPublishRun.updateMany({ where: { id: view.id, status: { in: ['WAITING', 'WORKING'] } }, data: { stopRequestedAt: new Date() } })
-  await prisma.mediaPublishLine.updateMany({ where: { runId, status: 'WAITING' }, data: { status: 'STOPPED', message: 'Stopped before it was sent.', openKey: null } })
-  await settleRun(runId)
+  await stopRuns([(await readPhotoPublish(productId, runId)).id])
   return readPhotoPublish(productId, runId)
 }
+/** The same for all runs of one press. */
+export async function stopRuns(runIds: string[]): Promise<void> {
+  await prisma.mediaPublishRun.updateMany({ where: { id: { in: runIds }, status: { in: ['WAITING', 'WORKING'] } }, data: { stopRequestedAt: new Date() } })
+  await prisma.mediaPublishLine.updateMany({ where: { runId: { in: runIds }, status: 'WAITING' }, data: { status: 'STOPPED', message: 'Stopped before it was sent.', openKey: null } })
+  for (const id of runIds) await settleRun(id)
+}
 
-/** "Try again": only lines that failed, were stopped or got no answer, with the photos the plan holds NOW. */
-export async function retryPhotoPublish(productId: string, runId: string, input: { lineIds?: string[] } = {}): Promise<PublishRunView> {
+/** "Try again": only lines that failed, were stopped or got no answer, with the photos the plan holds NOW. `sameOnly`: where no page
+ *  shows them (many products in one press), a line whose photos changed since the press is left for a new look. */
+export async function retryPhotoPublish(productId: string, runId: string, input: { lineIds?: string[]; sameOnly?: boolean } = {}): Promise<PublishRunView> {
   const rootId = await familyRoot(productId)
   await readPhotoPublish(rootId, runId)
   const lines = (await linesOf(runId)).filter(l => ['FAILED', 'STOPPED', 'UNKNOWN'].includes(l.status) && (!input.lineIds || input.lineIds.includes(l.id)))
@@ -177,6 +189,7 @@ export async function retryPhotoPublish(productId: string, runId: string, input:
     if (!now.has(d.key)) now.set(d.key, (await plannedLines(ctx, d)).lines)
     const planned = now.get(d.key)!.find(p => p.lineKey === line.lineKey) ?? now.get(d.key)!.find(p => p.sku === line.sku)
     if (!planned) { reason = 'This listing has no photos to send any more.'; continue }
+    if (input.sameOnly && !samePhotos(planned.photos, line.photos)) { reason = LOOK_FIRST.plan; await prisma.mediaPublishLine.updateMany({ where: { id: line.id, status: line.status }, data: { message: LOOK_FIRST.plan } }); continue }
     // eBay and Shopify remember what a lost try did; a send that was refused starts clean.
     const kept = (line.reference ?? {}) as Record<string, unknown>, live = d.channel === 'SHOPIFY' ? liveReadOf(await prisma.mediaLiveRead.findFirst({ where: { productId: rootId, placeKey: d.key, market: '' } })) : null
     const reference = { ...(kept.takeOff ? { takeOff: true } : {}), ...(d.channel === 'SHOPIFY' ? { ...(live?.digest ? { seen: live.digest } : {}), ...(samePhotos(line.photos, planned.photos) && kept.shopify ? { shopify: kept.shopify } : {}) } : {}) }
@@ -241,7 +254,7 @@ async function sendOne(run: Run, line: Line, ctx: MediaContext): Promise<LineOut
   if (stop) return { status: 'FAILED', message: stop }
   const reference = (line.reference ?? {}) as Record<string, unknown>
   const now = (await plannedLines(ctx, d)).lines, planned = now.find(p => p.lineKey === line.lineKey) ?? now.find(p => p.sku === line.sku)
-  if (!samePhotos(planned?.photos, line.photos)) return { status: 'FAILED', message: 'The photos changed after you pressed Publish, so nothing was sent. Look at the place again, then try again.' }
+  if (!samePhotos(planned?.photos, line.photos)) return { status: 'FAILED', message: LOOK_FIRST.plan }
   const send: SendLine = { id: line.id, productId: line.productId, placeKey: line.placeKey, marketplace: line.marketplace, accountId: line.accountId, aliasKey: line.aliasKey, lineKey: line.lineKey, sku: line.sku, photos: line.photos as Record<string, string>, reference }
   const keep = async (extra: Record<string, unknown>, sentAt?: Date) => { Object.assign(reference, extra); await prisma.mediaPublishLine.update({ where: { id: line.id }, data: { reference: json(reference), ...(sentAt ? { sentAt } : {}) } }) }
   const context = { actorId: run.actorId, beforeWrite: (extra?: Record<string, unknown>) => keep(extra ?? {}, new Date()), checkpoint: (extra: Record<string, unknown>) => keep(extra) }
@@ -262,7 +275,7 @@ async function sendOne(run: Run, line: Line, ctx: MediaContext): Promise<LineOut
   if (!reference.shopify) {
     const rows = await readLivePlace(ctx, d, '').catch((error: Error) => error)
     if (rows instanceof Error) return { status: 'FAILED', message: `Shopify could not be read before the send: ${rows.message}` }
-    if (digestOf(rows) !== reference.seen) return { status: 'FAILED', message: 'The photos in the shop changed after you looked, so nothing was sent. Press "Read again", look, then try again.' }
+    if (digestOf(rows) !== reference.seen) return { status: 'FAILED', message: LOOK_FIRST.shop }
     shop = rows
   }
   const targets = await shopifyTargets(ctx, d)
@@ -274,11 +287,21 @@ async function sendOne(run: Run, line: Line, ctx: MediaContext): Promise<LineOut
   return targets.length ? sendShopifyLine(send, targets, context) : { status: 'FAILED', message: 'Nexus has no Shopify id for this product yet.' }
 }
 
+/** A line that waited too long is not sent any more. The products of one big press wait for each other: they are late only when Nexus
+ *  sent nothing at all in that time (it stood still), or after some hours. */
+async function tooLate(run: Run, line: Line): Promise<boolean> {
+  const waited = Date.now() - line.updatedAt.getTime()
+  if (waited <= STALE_MS) return false
+  if (!run.requestKey.startsWith(MANY) || waited > MANY_WAIT_MS) return true
+  const since = new Date(Date.now() - STALE_MS)
+  return !(await prisma.mediaPublishLine.count({ where: { OR: [{ sentAt: { gt: since } }, { status: 'SAME', checkedAt: { gt: since } }] } }))
+}
+
 async function workLine(run: Run, line: Line, ctx: () => Promise<MediaContext>): Promise<void> {
   // Claimed one by one: a stop that arrived meanwhile has turned the waiting ones to STOPPED.
   const claimed = await prisma.mediaPublishLine.updateMany({ where: { id: line.id, status: 'WAITING' }, data: { status: 'SENDING', attempts: { increment: 1 } } })
   if (!claimed.count) return
-  const outcome = Date.now() - line.updatedAt.getTime() > STALE_MS ? { status: 'FAILED' as const, message: 'Nexus could not send this in time, so it was not sent: the photos may be old by now. Look, then try again.' }
+  const outcome = await tooLate(run, line) ? { status: 'FAILED' as const, message: LOOK_FIRST.late }
     : await sendOne(run, line, await ctx()).catch((error: Error): LineOutcome => { logger.error('photo publish line failed', { lineId: line.id, error: error.message }); return { status: 'FAILED', message: error.message } })
   const kept = (await prisma.mediaPublishLine.findFirst({ where: { id: line.id }, select: { reference: true } }))?.reference as Record<string, unknown> | null
   await prisma.mediaPublishLine.update({ where: { id: line.id }, data: { status: outcome.status, message: outcome.message, openKey: null, reference: json({ ...(kept ?? {}), ...(outcome.reference ?? {}) }), ...(outcome.status === 'SAME' ? { checkedAt: new Date() } : {}) } })
@@ -305,12 +328,16 @@ async function workRun(run: Run, token: string) {
   }
 }
 
-/** One tick: takes the runs that wait (or whose worker died) and finishes them. Answers how many it worked on. */
+/** One tick: takes the runs that wait (or whose worker died) and finishes them. Answers how many it worked on. A press for one
+ *  product goes before the next product of a press for many. */
 export async function processPhotoPublishes(limit = 3): Promise<number> {
-  const now = new Date(), free = { OR: [{ status: 'WAITING' }, { status: 'WORKING', leaseUntil: { lt: now } }] }
-  const runs = await prisma.mediaPublishRun.findMany({ where: free, orderBy: { createdAt: 'asc' }, take: limit })
+  const done: string[] = []
   let worked = 0
-  for (const run of runs) {
+  while (done.length < limit) {
+    const now = new Date(), free = { OR: [{ status: 'WAITING' }, { status: 'WORKING', leaseUntil: { lt: now } }] }, next = (many: Prisma.MediaPublishRunWhereInput) => prisma.mediaPublishRun.findFirst({ where: { AND: [free, many, { id: { notIn: done } }] }, orderBy: { createdAt: 'asc' } })
+    const run = await next({ NOT: { requestKey: { startsWith: MANY } } }) ?? await next({ requestKey: { startsWith: MANY } })
+    if (!run) break
+    done.push(run.id)
     const token = randomUUID()
     const taken = await prisma.mediaPublishRun.updateMany({ where: { id: run.id, ...free }, data: { status: 'WORKING', leaseToken: token, leaseUntil: new Date(Date.now() + LEASE_MS), startedAt: run.startedAt ?? now } })
     if (!taken.count) continue
@@ -322,7 +349,10 @@ export async function processPhotoPublishes(limit = 3): Promise<number> {
 
 /** Reads the places that were sent, some minutes after the send, and says LIVE only for a line whose every photo was seen there. */
 export async function confirmSentPhotos(limit = 2): Promise<number> {
-  const sent = await prisma.mediaPublishLine.findMany({ where: { status: { in: ['SENT', 'UNKNOWN'] }, sentAt: { gt: new Date(Date.now() - 26 * 3_600_000) } }, orderBy: { sentAt: 'asc' }, take: 300 })
+  // Only lines whose next look is due: hundreds that wait for a later look, or had their last one, must not hide the others.
+  const dueAt = (min: number, looks: Prisma.MediaPublishLineWhereInput): Prisma.MediaPublishLineWhereInput => ({ sentAt: { gt: new Date(Date.now() - 26 * 3_600_000), lte: new Date(Date.now() - min * 60_000) }, ...looks })
+  const sent = await prisma.mediaPublishLine.findMany({ where: { status: { in: ['SENT', 'UNKNOWN'] }, OR: [dueAt(LOOK_AGAIN_MIN[0], { OR: [{ reference: { equals: Prisma.DbNull } }, { reference: { path: ['looks'], equals: Prisma.AnyNull } }] }),
+    ...LOOK_AGAIN_MIN.slice(1).map((min, i) => dueAt(min, { reference: { path: ['looks'], equals: i + 1 } }))] }, orderBy: { sentAt: 'asc' }, take: 300 })
   const due = sent.filter(l => { const looks = Number((l.reference as { looks?: number } | null)?.looks ?? 0); return looks < LOOK_AGAIN_MIN.length && Date.now() >= l.sentAt!.getTime() + LOOK_AGAIN_MIN[looks] * 60_000 })
   const places = [...new Map(due.map(l => [`${l.productId}|${l.placeKey}|${l.channel === 'AMAZON' ? l.marketplace : ''}`, l])).values()].slice(0, limit)
   for (const place of places) {

@@ -6,7 +6,8 @@
  *   - Route per channel (decision O-2): Amazon and eBay buyers are written to only through Amazon's and eBay's own
  *     messaging (O15, marketplace-messaging.service: through the gateway, each behind its own switch) — Amazon only in
  *     its own message kinds (a template), no links; Shopify, Etsy, WooCommerce and own-shop orders get an e-mail.
- *   - The business's own identity (O3, business-identity.service): its name, contact and sender; refused without one.
+ *   - The business's own identity (O3, business-identity.service): its name, contact and sender; an e-mail is refused without
+ *     one. Amazon and eBay carry the message themselves: there the name of the business is enough.
  *   - Language of the buyer's market, else of the country the parcel goes to (Italian, German, French, Spanish, English),
  *     a template or a free text.
  *   - Suppression of e-mails (an opted-out buyer is refused), and one text check for every route, the one the Messages page
@@ -21,9 +22,9 @@
  */
 
 import prisma from '../../db.js'
-import { sendEmail, defaultFrom } from '../email/transport.js'
+import { mailsHeldWords, sendEmail, sendsAs } from '../email/transport.js'
 import { isEmailSuppressed } from '../reviews/email-suppression.service.js'
-import { resolveBusinessIdentity, type BusinessIdentity } from '../business-identity.service.js'
+import { resolveBusinessIdentity, resolveMarketplaceIdentity, type BusinessIdentity } from '../business-identity.service.js'
 import { maskBuyer } from '../orders/buyer-mask.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
 import type { LintIssue } from './message-lint.js'
@@ -96,7 +97,8 @@ export function languageFor(marketplace: string | null | undefined, country?: st
 }
 
 export function emailMode(): string {
-  return process.env.NEXUS_ENABLE_OUTBOUND_EMAILS === 'true' ? 'live: the e-mail is sent' : 'dry run: no e-mail is sent (NEXUS_ENABLE_OUTBOUND_EMAILS off)'
+  const held = mailsHeldWords()
+  return held ? `dry run: no e-mail is sent. ${held}` : 'live: the e-mail is sent'
 }
 
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -171,7 +173,7 @@ export async function prepareBuyerMessage(request: MessageRequest): Promise<Prep
     return { ok: false, error: `${which} has no buyer e-mail on file. Nothing was queued.` }
   }
 
-  const found = await resolveBusinessIdentity()
+  const found = await (route === 'EMAIL' ? resolveBusinessIdentity() : resolveMarketplaceIdentity())
   if (found.ok === false) return { ok: false, error: found.reason }
   const identity = found.identity
   if (route === 'EMAIL') {
@@ -205,7 +207,7 @@ export async function prepareBuyerMessage(request: MessageRequest): Promise<Prep
       mode: route === 'AMAZON' ? amazonMessagingMode() : route === 'EBAY' ? ebayMessagingMode() : emailMode(),
       sendsAs: {
         name: identity.brandName,
-        from: route === 'AMAZON' ? `Amazon Buyer-Seller Messaging (as "${amazon!.kind}")` : route === 'EBAY' ? 'eBay Messages' : identity.emailFrom ?? defaultFrom(),
+        from: route === 'AMAZON' ? `Amazon Buyer-Seller Messaging (as "${amazon!.kind}")` : route === 'EBAY' ? 'eBay Messages' : sendsAs(identity.emailFrom).from,
       },
       internal: { email: order.customerEmail, customerName: order.customerName, identity, ...(amazon ? { amazon } : {}), ...(ebay ? { ebay } : {}) },
     },

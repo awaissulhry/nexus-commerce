@@ -57,6 +57,9 @@ describe('the marketplace an upload sends', () => {
     expect(uploadMarket('amazon', 'GALE DE.xlsm', 'IT', '')).toBe('')
     expect(uploadMarket('amazon', 'GALE DE.xlsm', 'IT', 'DE')).toBe('DE')
     expect(uploadMarket('catalog', 'GALE DE.xlsm', 'IT', '')).toBe('')
+    // Amazon's tab file names its own market too: never the reference marketplace of the page.
+    expect(['products.txt', 'products.TSV'].map((name) => uploadMarket('catalog', name, 'IT', ''))).toEqual(['', ''])
+    expect(uploadMarket('source', 'supplier.txt', 'IT', '')).toBe('IT')
     expect(uploadMarket('catalog', 'nexus.xlsx', 'IT', '')).toBe('IT')
     expect(uploadMarket('source', 'supplier.xlsx', 'IT', '')).toBe('IT')
     expect(readsFileMarket('catalog', 'nexus.xlsx')).toBe(false)

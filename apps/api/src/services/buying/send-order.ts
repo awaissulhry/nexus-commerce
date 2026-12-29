@@ -28,7 +28,7 @@ import { envEnabled } from '../../utils/env-flag.js'
 import { scopePublicToken } from '../../lib/workspace-public-links.js'
 import { logger } from '../../utils/logger.js'
 import { resolveBusinessIdentity } from '../business-identity.service.js'
-import { sendEmail, type EmailAttachment } from '../email/transport.js'
+import { mailsLeave, sendEmail, type EmailAttachment } from '../email/transport.js'
 import { publishInboundEvent } from '../inbound-events.service.js'
 import { publishPoEvent } from '../po-events.service.js'
 import { transitionPo } from '../po-workflow.service.js'
@@ -43,7 +43,7 @@ import { assertDayAhead } from './wish-day.js'
 import { languageOf, mailText, noteForSupplier, orderMail, pdfLanguage, type MailKind, type OrderLanguage } from './order-words.js'
 
 export const SUPPLIER_MAIL_SWITCH = 'NEXUS_ENABLE_SUPPLIER_ORDER_MAIL'
-export const supplierMailOn = () => envEnabled(SUPPLIER_MAIL_SWITCH, true) && process.env.NEXUS_ENABLE_OUTBOUND_EMAILS === 'true'
+export const supplierMailOn = () => envEnabled(SUPPLIER_MAIL_SWITCH, true) && mailsLeave()
 
 export type MailState = 'WAITING' | 'SENT' | 'FAILED' | 'OFF' | 'NO_ADDRESS'
 /** Why, in words a person reads. The mail service's own words are kept in the log and on the mail, not shown as the reason. */

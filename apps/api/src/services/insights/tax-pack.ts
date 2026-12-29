@@ -15,7 +15,7 @@ import { logger } from '../../utils/logger.js'
 import { envEnabled } from '../../utils/env-flag.js'
 import { auditLogService } from '../audit-log.service.js'
 import { resolveBusinessIdentity } from '../business-identity.service.js'
-import { mailRefusedWords, sendEmail } from '../email/transport.js'
+import { mailRefusedWords, mailsHeldWords, mailsLeave, sendEmail } from '../email/transport.js'
 import { generateCreditNoteXml, generateFatturaPaXml } from '../fattura-pa.service.js'
 import { invoiceHtml } from '../fiscal-pdf.service.js'
 import { PeriodError } from '../numbers/period.js'
@@ -23,7 +23,7 @@ import { takingsWorkbook, taxFile, vatWorkbook } from './tab-files.js'
 import { partInName, partOf, taxTab, type Asked } from './tabs.js'
 
 export const ACCOUNTANT_MAIL_SWITCH = 'NEXUS_ENABLE_ACCOUNTANT_MAIL'
-export const accountantMailOn = () => envEnabled(ACCOUNTANT_MAIL_SWITCH) && process.env.NEXUS_ENABLE_OUTBOUND_EMAILS === 'true'
+export const accountantMailOn = () => envEnabled(ACCOUNTANT_MAIL_SWITCH) && mailsLeave()
 /** What most mailboxes take is 25 MB once encoded. */
 const MAX_MAIL_BYTES = 18 * 1024 * 1024
 /** Each document is made on its own; a year of a large shop would take minutes. */
@@ -85,7 +85,7 @@ export async function taxPack(ask: Asked): Promise<TaxPack> {
 
 export interface PackMail { sent: boolean; state: 'SENT' | 'OFF' | 'FAILED'; why: string | null; to: string }
 const MAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]{2,}$/
-const OFF_WORDS = 'Mail to the accountant is switched off here. Download the ZIP and send it yourself.'
+const offWords = () => `${mailsHeldWords() ?? 'Mail to the accountant is switched off here.'} Download the ZIP and send it yourself.`
 
 export async function sendTaxPack(ask: Asked, input: { to?: unknown; message?: unknown }, who: string | null): Promise<PackMail> {
   const to = typeof input.to === 'string' ? input.to.trim() : ''
@@ -94,7 +94,7 @@ export async function sendTaxPack(ask: Asked, input: { to?: unknown; message?: u
   if (!message) throw new PeriodError('Write a message first.')
   if (message.length > 4_000) throw new PeriodError('The message is too long: at most 4,000 signs.')
   const answer = (state: PackMail['state'], why: string | null): PackMail => ({ sent: state === 'SENT', state, why, to })
-  if (!accountantMailOn()) return answer('OFF', OFF_WORDS)
+  if (!accountantMailOn()) return answer('OFF', offWords())
   const identity = await resolveBusinessIdentity()
   if (!identity.ok) return answer('FAILED', 'Settings › Company needs a company name, an address and an e-mail first: the accountant must see who writes.')
   const pack = await taxPack(ask)
@@ -111,6 +111,6 @@ export async function sendTaxPack(ask: Asked, input: { to?: unknown; message?: u
   const state = result.dryRun ? 'OFF' : result.ok ? 'SENT' : 'FAILED'
   if (state === 'FAILED') logger.warn('[insights] the mail to the accountant failed', { error: result.error })
   await auditLogService.write({ userId: who, entityType: 'InsightsTaxPack', entityId: `${ask.period.firstDay}_${ask.period.lastDay}`, action: state === 'SENT' ? 'send' : 'send-failed', metadata: { files: pack.files.length, missing: pack.missing.length, mail: result.messageId ?? null } })
-  return answer(state, state === 'SENT' ? null : state === 'OFF' ? OFF_WORDS : mailRefusedWords(result, emailFrom))
+  return answer(state, state === 'SENT' ? null : state === 'OFF' ? offWords() : mailRefusedWords(result, emailFrom))
 }
-export const mailState = () => ({ on: accountantMailOn(), why: accountantMailOn() ? null : OFF_WORDS })
+export const mailState = () => ({ on: accountantMailOn(), why: accountantMailOn() ? null : offWords() })

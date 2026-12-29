@@ -21,7 +21,7 @@ vi.mock('../services/ai/model-resolver.service.js', () => ({
 }))
 vi.mock('../services/ai/budget.service.js', () => ({ checkBudget: async () => ({ allowed: true }), estimateCallCostUSD: () => 0.01 }))
 const mail = vi.hoisted(() => ({ sent: [] as any[] }))
-vi.mock('../services/email/transport.js', () => ({ sendEmail: async (m: any) => { mail.sent.push(m); return { ok: true, provider: 'mock', dryRun: false, messageId: 'test' } }, defaultFrom: () => 'Test <test@example.test>' }))
+vi.mock('../services/email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: async (m: any) => { mail.sent.push(m); return { ok: true, provider: 'mock', dryRun: false, messageId: 'test' } }, defaultFrom: () => 'Test <test@example.test>' }))
 vi.mock('../services/ai/usage-logger.service.js', () => ({ logUsage: vi.fn() }))
 
 let app: FastifyInstance
@@ -40,7 +40,7 @@ beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-27T10:00:00Z') })
   database = await formulaDatabase()
   const db = await numbersShop(database)
-  await inShop(async () => { await db.userProfile.create({ data: { id: 'person', email: 'person@example.test', displayName: 'Test Person' } }) })
+  await inShop(async () => { await db.userProfile.create({ data: { id: 'person', email: 'person@example.test', displayName: 'Test Person' } }); await db.brandSettings.create({ data: { contactEmail: 'shop@example.test' } }) })
   app = Fastify()
   app.addHook('preHandler', (request, _reply, done) => {
     Object.assign(request, { authUser: { id: 'person' }, __rbacResolved: { isOwner: false, permissions: rights } })
@@ -356,13 +356,13 @@ describe('the ZIP for the accountant', () => {
     expect((await get(`/tax?${OCTOBER}`)).mail).toMatchObject({ on: false })
     expect((await call('POST', `/tax/export/send?${OCTOBER}`, { to: 'accountant@example.test', message: 'Hello' })).body).toMatchObject({ sent: false, state: 'OFF', why: expect.stringContaining('switched off') })
     // The general switch alone is not enough.
-    vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true')
+    vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('RESEND_API_KEY', 're_test_key_0000')
     expect((await call('POST', `/tax/export/send?${OCTOBER}`, { to: 'accountant@example.test', message: 'Hello' })).body.state).toBe('OFF')
     vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', '')
     expect(mail.sent).toEqual([])
   })
   it('with both switches on one mail goes out, with the ZIP and the words that the person read', async () => {
-    vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('NEXUS_ENABLE_ACCOUNTANT_MAIL', '1')
+    vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('RESEND_API_KEY', 're_test_key_0000'); vi.stubEnv('NEXUS_ENABLE_ACCOUNTANT_MAIL', '1')
     expect((await call('POST', `/tax/export/send?${OCTOBER}`, { to: 'not an address', message: 'Hello' })).body.error).toContain('one address')
     expect((await call('POST', `/tax/export/send?${OCTOBER}`, { to: 'accountant@example.test', message: 'Hello, here it is.' })).body).toMatchObject({ sent: true, state: 'SENT' })
     expect(mail.sent).toEqual([expect.objectContaining({ to: 'accountant@example.test', text: 'Hello, here it is.', attachments: [expect.objectContaining({ filename: 'tax_2026-10-01_2026-10-31.zip' })] })])

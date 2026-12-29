@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ emit: vi.fn(async () => ({ matched: 1, delivered: 1, failed: 0, skipped: 0 })) }))
 vi.mock('../webhook-dispatch.service.js', () => ({ emitWebhookEvent: h.emit }))
-vi.mock('../email/transport.js', () => ({ sendEmail: vi.fn(async () => ({ ok: true, provider: 'mock', dryRun: true })) }))
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: vi.fn(async () => ({ ok: true, provider: 'mock', dryRun: true })) }))
 vi.mock('@nexus/database', () => ({ prisma: { auditLog: { create: vi.fn(async () => ({})) } } }))
 
 import { ALERT_TYPE_TO_WEBHOOK_EVENT, AlertService, AlertType } from './alert.service.js'

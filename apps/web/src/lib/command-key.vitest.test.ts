@@ -477,6 +477,13 @@ describe('the API’s command receipts', () => {
       '/api/pricing/sales/:id/put-back',
       '/api/pricing/sales/:id/undo-end',
       '/api/pricing/sales/leftovers/end',
+      // Products — "Copy to other markets" and its Undo, for one product and for many (_studio/copy-markets/pressOnce.ts: one key for
+      // each product and press, asked again with the same key when no answer comes).
+      '/api/products-tabs/copy/:id/do',
+      '/api/products-tabs/copy/undo',
+      // Products — "Take over" and Undo of "Read from the shop" (products/_live-many/useReadLive.ts, one key for each listing and press).
+      '/api/products-tabs/read-live/take',
+      '/api/products-tabs/read-live/undo',
       // Products — "Send by mail" of the print sheets (products/_print/PrintSheets.tsx `post`).
       '/api/products-tabs/sheets/mail',
       // Add rows (R3) — the SKU typed into an empty "Listing (alias)" row creates a listing alias.
@@ -571,6 +578,12 @@ describe('the API’s command receipts', () => {
       '/api/stock/transfer-orders/:id/undo-receipt',
       // Stock W2-4 — convert an old Inbound TRANSFER shipment. No web caller yet: the Transfers page will call it.
       '/api/stock/transfer-orders/inbound-cutover/:inboundId',
+      // The studio, "Fill from a preset" and its Undo (_studio/presets/FillFromPreset.tsx, through copy-markets/pressOnce.ts).
+      '/api/wizard-templates/:id/listing/do',
+      // The studio, "Save as preset" and its Undo (_studio/presets/SaveAsPreset.tsx, through copy-markets/pressOnce.ts).
+      '/api/wizard-templates/from-listing/do',
+      '/api/wizard-templates/from-listing/undo',
+      '/api/wizard-templates/listing/undo',
     ])
   })
 

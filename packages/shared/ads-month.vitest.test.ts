@@ -24,6 +24,8 @@ describe('months and days', () => {
 describe('where the month ends', () => {
   it('goes over: the day the money is gone, and the end with a stop is the limit', () => {
     const x = { days: 31, done: 20, dailySpendCents: daily(20, 5_000), capCents: 125_000 }
+    // Brands and Display go on after it: 1,000 a day from the 26th to the 31st, and never past the line itself.
+    expect(adsMonthOutlook({ ...x, stops: true, goesOnDayCents: 1_000 }).endsCents).toBe(125_000 + 6_000); expect(adsMonthOutlook({ ...x, stops: true, goesOnDayCents: 90_000 }).endsCents).toBe(155_000)
     expect(adsMonthOutlook({ ...x, stops: false })).toEqual({ readDays: 20, perDayCents: 5_000, lineCents: 155_000, endsCents: 155_000, overCents: 30_000, emptyDay: 25, leftPerDayCents: 2_273 })
     expect(adsMonthOutlook({ ...x, stops: true })).toMatchObject({ lineCents: 155_000, endsCents: 125_000 })
   })

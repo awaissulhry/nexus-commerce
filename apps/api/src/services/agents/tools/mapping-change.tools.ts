@@ -627,11 +627,11 @@ async function templateDryRun(args: TemplateArgs): Promise<ToolResult> {
       },
     }
   }
-  if (!args.presetId) return { ok: false, error: 'Not changed: name the preset to change (presetId). New presets are saved from the listing wizard in Nexus.' }
+  if (!args.presetId) return { ok: false, error: 'Not changed: name the preset to change (presetId). New presets are saved in the product studio in Nexus (⋯ of a listing, Save as preset).' }
   if (args.html !== undefined || args.notes !== undefined || args.active !== undefined) return { ok: false, error: 'Not changed: html, notes and active belong to description themes.' }
   const preset = await prisma.wizardTemplate.findFirst({ where: { id: args.presetId } })
   if (!preset) return { ok: false, error: PRESET_NOT_FOUND }
-  if (preset.builtIn) return { ok: false, error: 'Not changed: built-in presets are read-only. Save your own from the listing wizard.' }
+  if (preset.builtIn) return { ok: false, error: 'Not changed: built-in presets are read-only. Save your own in the product studio in Nexus (⋯ of a listing, Save as preset).' }
   const clean = (text: string | undefined, cap: number, current: string | null) => (text === undefined ? current : text.trim() ? text.trim().slice(0, cap) : null)
   const next = { name: args.name ?? preset.name, description: clean(args.description, 500, preset.description), categoryHint: clean(args.categoryHint, 60, preset.categoryHint) }
   const from = { name: preset.name, description: preset.description, categoryHint: preset.categoryHint }

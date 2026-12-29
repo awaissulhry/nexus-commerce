@@ -38,6 +38,7 @@ import { object } from './studio-publication-plan.js'
 import { PUBLICATION_KIND, announcePublication, json } from './studio-publication-settle.js'
 import type { ClaimedPublication } from './studio-publication.service.js'
 import type { MergedSendOutcome } from './studio-publication-amazon-batch.js'
+import { plannedHold } from '../publish-plan/when.js'
 
 /*
  * Step 6 (item 6) — a batch of MANY families. The person picks products on the products list and the destinations;
@@ -387,7 +388,12 @@ export async function runPublicationBatch(batchId: string, deps: BatchRunDeps = 
   if (!header) return summary
   summary.claimed = true
   const stage = batchStageOf(header.changes)
-  const stopped = async () => (await prisma.bulkOperation.findFirst({ where: { id: batchId }, select: { status: true } }))?.status !== 'RUNNING'
+  const stopped = async () => {
+    // A publish on a day: the switch and its two hours count until the last listing is out. What did not go is cancelled.
+    const held = stage === 'send' ? plannedHold(header.changes, clock()) : null
+    if (held) await prisma.bulkOperation.updateMany({ where: { id: batchId, status: 'RUNNING' }, data: { status: 'CANCELLING', changes: json({ ...object(header.changes), held }) } })
+    return (await prisma.bulkOperation.findFirst({ where: { id: batchId }, select: { status: true } }))?.status !== 'RUNNING'
+  }
   const heartbeat = () => prisma.bulkOperation.updateMany({ where: { id: batchId, status: { in: ['RUNNING', 'CANCELLING'] } },
     data: { nextCheckAt: new Date(clock().getTime() + BATCH_HEARTBEAT_MS) } })
 

@@ -10,7 +10,7 @@ import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.
 let database: Awaited<ReturnType<typeof concurrentDatabase>>
 vi.mock('../../db.js', () => ({ default: new Proxy({} as Record<string, unknown>, { get: (_t, property) => (database.client as unknown as Record<string, unknown>)[property as string] }) }))
 const post = vi.hoisted(() => ({ out: 0 }))
-vi.mock('../email/transport.js', () => ({ sendEmail: vi.fn(async () => { post.out++; await new Promise((r) => setTimeout(r, 60)); return { ok: true, provider: 'resend', dryRun: false, messageId: 'm' } }), defaultFrom: () => 'Test <test@example.test>' }))
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: vi.fn(async () => { post.out++; await new Promise((r) => setTimeout(r, 60)); return { ok: true, provider: 'resend', dryRun: false, messageId: 'm' } }), defaultFrom: () => 'Test <test@example.test>' }))
 vi.mock('../supply/factory-po-document.service.js', () => ({ buildFactoryPoPdf: vi.fn(async () => ({ buffer: Buffer.from('%PDF-test'), filename: 'order.pdf' })) }))
 
 const BUSINESS = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
@@ -21,8 +21,9 @@ describe.skipIf(!concurrentDatabaseUrl())(`Buying at the same moment (needs ${CO
   let supplierId = ''
   const lines = [{ sku: 'TEST-RACE', quantity: 5, unitCostCents: 100 }]
   beforeAll(async () => {
-    vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '1'); vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true')
+    vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '1'); vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('RESEND_API_KEY', 're_test_key_0000')
     database = await concurrentDatabase({ maxConnections: 16 })
+    await inside(() => database.client.brandSettings.create({ data: { contactEmail: 'office@racing.test' } }))
     supplierId = (await inside(() => database.client.supplier.create({ data: { name: 'Race factory', email: 'race@factory.test' } }))).id
   }, 180_000)
   afterAll(async () => { vi.unstubAllEnvs(); await database?.close() }, 60_000)

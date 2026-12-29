@@ -5,6 +5,7 @@ import { parse } from 'csv-parse'
 import { csvRowShapeError, readCsvDialect } from './catalog-csv-dialect.js'
 import { TRANSFER_MAX_FILE_BYTES, TRANSFER_MAX_ROWS } from './catalog-transfer-file.js'
 import type { SourceTable } from './catalog-source-mapping.js'
+import { isTabFile, refuseAmazonTabFile } from '../amazon/template-tab-file.js'
 
 export async function checkWorkbookSize(buffer: Buffer) {
   const zip = await JSZip.loadAsync(buffer)
@@ -35,7 +36,8 @@ export async function readSourceFile(buffer: Buffer, filename: string): Promise<
     if (line.some(c => c.length > 256_000)) throw new Error('A source cell exceeds 256,000 characters')
     table.records.push(Object.fromEntries(table.headers.map((h, i) => [h, line[i] ?? ''])))
   }
-  if (/\.csv$/i.test(filename)) {
+  if (isTabFile(filename)) refuseAmazonTabFile(buffer, filename)
+  if (/\.csv$/i.test(filename) || isTabFile(filename)) {
     // Bound the whole record by the upload; append validates each cell separately.
     // The separator comes from the file: a spreadsheet writes `;` or a tab in many locales.
     const { body, delimiter } = readCsvDialect(buffer)
@@ -74,7 +76,7 @@ export async function readSourceFile(buffer: Buffer, filename: string): Promise<
     const headers = [...new Set(data.flatMap(r => Object.keys(r)))]
     append(headers)
     for (const record of data) append(headers.map(h => record[h] == null ? '' : typeof record[h] === 'string' ? record[h] : JSON.stringify(record[h])))
-  } else throw new Error('Use CSV, XLSX or JSON source data')
+  } else throw new Error('Use CSV, a tab file (.txt, .tsv), XLSX or JSON source data')
   if (!table.headers.length || !table.records.length) throw new Error('The source contains no data records')
   return table
 }

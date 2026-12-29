@@ -21,7 +21,7 @@ import { ADS_AUTOMATION_ADAPTERS, adsCron } from '../advertising/ads-automation-
 import { E1 } from '../marketing/ebay-automation-adapters.js'
 import { STOCK_PUSH_HEAL_FLAG, stockPushHealMode } from '../../jobs/stock-push-heal-mode.js'
 import {
-  aiKill, envVerdict, flagOn, fromRows, isOne, isTrue, iso, noEnv, notZero, on, outboundEmails, ruleDetail, ruleExplain, rulesOf,
+  aiKill, autoBuyerMails, envVerdict, flagOn, fromRows, isOne, isTrue, iso, noEnv, notZero, on, outboundEmails, ruleDetail, ruleExplain, rulesOf,
   previewSavedRule, ruleLevelSwitch,
   type AutomationAdapter, type AutomationLevel, type ExplainFacts, type ExplainOptions, type PreviewInput, type PreviewOutcome, type SwitchRow, type WritesFact,
 } from './automation-levels.js'
@@ -438,7 +438,7 @@ const N8: AutomationAdapter = {
   previewNote: 'Its dry run lists buyer orders; buyer data stays with the orders part. Claude may only pause or resume it.',
   crons: ['review-request-mailer'], schedule: process.env.NEXUS_REVIEW_MAILER_SCHEDULE ?? '0 * * * *',
   env: () => envVerdict([
-    reviewIngest(), outboundEmails(),
+    reviewIngest(), outboundEmails(), autoBuyerMails(),
     flagOn('NEXUS_ENABLE_AMAZON_SOLICITATIONS', isTrue('NEXUS_ENABLE_AMAZON_SOLICITATIONS'), 'AUTO', 'NEXUS_ENABLE_AMAZON_SOLICITATIONS is not true — no Amazon solicitation is sent.', 'Amazon solicitations are sent.'),
   ]),
   async rows() {

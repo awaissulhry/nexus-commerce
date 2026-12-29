@@ -20,7 +20,7 @@ import { EBAY_REPLY_LIMIT } from '@nexus/shared/review-reply-rules'
 import prisma from '../../db.js'
 import { LEGACY_WORKSPACE_ID, workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { answerInboxHeld, resolveBusinessIdentity } from '../business-identity.service.js'
-import { defaultFrom } from '../email/transport.js'
+import { sendsAs } from '../email/transport.js'
 import { REVIEW_TEMPLATES } from './review-templates.js'
 import { RATING_DROP_RULE, type RatingDropRule } from './rating-drop-math.js'
 import { COMPLAINT_SPIKE_RULE, type ComplaintSpikeRule } from './complaint-spike-math.js'
@@ -405,7 +405,7 @@ export async function senderIdentity(): Promise<SenderView> {
     ? { answerMailHeld, shopReviewPage: shop.url, shopReviewHeld: shopReviewHeld(shop) }
     : { answerMailHeld, shopReviewPage: null, shopReviewHeld: 'Nexus could not check this business’s shop just now.' }
   if (found.ok === false) return { name: null, address: null, replyTo: null, editHref, problem: found.reason, ...shopFacts }
-  const from = splitFrom(found.identity.emailFrom ?? defaultFrom())
+  const from = splitFrom(sendsAs(found.identity.emailFrom).from)
   return { name: from.name ?? found.identity.brandName, address: from.address, replyTo: found.identity.supportEmail || null, editHref, problem: null, ...shopFacts }
 }
 

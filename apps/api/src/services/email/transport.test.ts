@@ -31,10 +31,10 @@ test('defaultFrom() honors NEXUS_EMAIL_FROM', () => {
   else process.env.NEXUS_EMAIL_FROM = prev
 })
 
-test('defaultFrom() falls back to Xavia ship@xavia.it', () => {
+test('defaultFrom() is empty while no address is set: no address of a stranger', () => {
   const prev = process.env.NEXUS_EMAIL_FROM
   delete process.env.NEXUS_EMAIL_FROM
-  assert(__test.defaultFrom() === 'Xavia <ship@xavia.it>')
+  assert(__test.defaultFrom() === '')
   if (prev !== undefined) process.env.NEXUS_EMAIL_FROM = prev
 })
 

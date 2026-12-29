@@ -25,7 +25,7 @@ interface Props {
 }
 const stack = { display: 'grid', gap: 'var(--nds-space-16)', minWidth: 0, fontSize: 'var(--nds-font-size-base)' } as const
 
-/** Information action. The coordinator mounts it with the exact selected row/listing coordinate. */
+/** Only the older list wizard shows it (`BoundPresetDestination`): it fills the draft of that wizard. The studio's window is `FillFromPreset.tsx`, which fills the draft listing. */
 export function ProductListingPresets(props: Props) {
   return <ProductListingPresetsScope key={`${productPresetScopeKey(props.scope)}:${props.wizardId ?? ''}`} {...props} />
 }
