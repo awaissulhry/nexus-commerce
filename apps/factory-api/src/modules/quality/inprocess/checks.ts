@@ -2,7 +2,7 @@ import { workOrderIs } from '@nexus/factory-domain/production/work-orders/status
 import { inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { chipsMatch } from '@nexus/factory-domain/quality/plans/rules'
+import { chipsMatch, STAGE_WORDS } from '@nexus/factory-domain/quality/plans/rules'
 import { QUALITY_INPROCESS_OVERRIDE, QUALITY_INPROCESS_RECORD, QUALITY_INPROCESS_VIEW } from '@nexus/factory-domain/quality/inprocess/permissions'
 import { OverrideNeededError, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import {
@@ -178,7 +178,7 @@ async function planVersionFor(db: Reader, body: OpenBody, where: Where): Promise
     const version = await db.inspectionPlanVersion.findUnique({ where: { id: body.planVersionId }, select: { status: true, plan: { select: { companyId: true, stage: true, code: true } } } })
     if (!version || version.plan.companyId !== where.companyId) throw invalid('Not a plan version of this company.', 'Non è una versione del piano di questa azienda.', [{ path: 'planVersionId', ...inWords('Not a plan version of this company.', 'Non è una versione del piano di questa azienda.') }])
     if (version.status !== 'APPROVED') throw invalid(`This version of ${version.plan.code} is not in force: a check runs on the APPROVED version.`, `Questa versione di ${version.plan.code} non è in vigore: un controllo usa la versione approvata.`, [{ path: 'planVersionId', ...inWords('Not the version in force.', 'Non è la versione in vigore.') }])
-    if (version.plan.stage !== stage) throw invalid(`${version.plan.code} is a plan of another stage.`, `${version.plan.code} è un piano per un’altra fase.`, [{ path: 'planVersionId', ...inWords(`A ${body.kind.toLowerCase().replace(/_/g, ' ')} check runs on a plan of stage ${stage}.`, `Per «${wordsIn(KIND_WORDS[body.kind], 'it')}» serve un piano di un’altra fase (${stage}).`) }])
+    if (version.plan.stage !== stage) throw invalid(`${version.plan.code} is a plan of another stage.`, `${version.plan.code} è un piano per un’altra fase.`, [{ path: 'planVersionId', ...inWords(`A ${body.kind.toLowerCase().replace(/_/g, ' ')} check runs on a plan of stage ${stage}.`, `Per «${wordsIn(KIND_WORDS[body.kind], 'it')}» serve un piano della fase «${STAGE_WORDS[stage].it}».`) }])
     return body.planVersionId
   }
   const plans = await db.inspectionPlan.findMany({ where: { companyId: where.companyId, stage }, select: { id: true, code: true, appliesTo: true, versions: { where: { status: 'APPROVED' }, select: { id: true } } } })
