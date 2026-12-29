@@ -122,7 +122,7 @@ const CASES: Record<string, Case> = {
   s42: { what: 'the low hours of a plan end, a budget stop is on too', before: [[-182, (id) => plan(id, 'min', 0, 8)], B(-100)], after: [L(60)] },
   s43: { what: 'a keyword made in a stop at the low bid, 45 kept for its end', before: [B(-180), [0, async (id) => { await keyword(id, `${id}-k4`, 45); await inside(() => db().adTarget.update({ where: { id: `${id}-k4` }, data: { bidCents: 2, suppressedFromBidCents: 45 } })); world.amazon.set(`X-${id}-k4`, 2) }]], after: [L(60)] },
   s44: { what: 'a stop could not get one keyword down, and a person sets 80 there', before: [[-181, (id) => refuse(id, NEVER, `${id}-k2`)], B(-180), [-1, (id) => refuse(id, null)], [0, (id) => person(id, 80, 'k2')]], after: [L(60)], own: { k2: 80 } },
-  s45: { what: 'in an hour until 10 a person set the number that the hour had made', before: [[-181, (id) => plan(id, 'up', 5, 10)], [-30, (id) => person(id, 42)]], },
+  s45: { what: 'in an hour until 10 a person set the number that the hour had made', before: [[-181, (id) => plan(id, 'up', 5, 10)], [-30, (id) => person(id, 42)]], own: { k1: 42 } },
   s46: { what: 'a person set 50 in the middle of an hour until 10', before: [[-181, (id) => plan(id, 'up', 5, 10)], [0, (id) => person(id, 50)]], own: { k1: 50 } },
   s47: { what: 'the Brain floored a keyword and gives it back; the gate refuses until +60, and the Brain is gone', before: [[-180, brainFloor], [0, brainReturns], [0, (id) => gate(id, false)]], after: [[60, (id) => gate(id, true)]] },
   s48: { what: 'the same, Amazon busy until +60', before: [[-180, brainFloor], [0, brainReturns], [0, (id) => refuse(id, BUSY)]], after: [[60, (id) => refuse(id, null)]] },
