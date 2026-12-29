@@ -51,7 +51,7 @@ async function readyOf(): Promise<Record<MessageWay, Ready>> {
     AMAZON: { there: of('AMAZON').length > 0, held: of('AMAZON').some(well) ? null : 'The sign-in at Amazon ended. Connect it again first.', fix: of('AMAZON').some(well) ? null : channels },
     EBAY: {
       there: ebay.length > 0,
-      held: ebay.some((account) => well(account) && account.grantedScopes.includes(EBAY_MESSAGE_SCOPE)) ? null : 'eBay did not give Nexus the right to messages yet. Press “Connect again” at the eBay account above first.', fix: null,
+      held: ebay.some((account) => well(account) && account.grantedScopes.includes(EBAY_MESSAGE_SCOPE)) ? null : 'eBay did not give Nexus the right to messages yet. Press “Connect again” at the eBay account below first.', fix: null,
     },
     EMAIL: { there: of('SHOPIFY', 'WOOCOMMERCE').length > 0 || mailSources.some((source) => source.kind === 'SHOP_MAIL'), held: null, fix: null },
     INSTAGRAM: meta(instagram), MESSENGER: meta(messenger),
