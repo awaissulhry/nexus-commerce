@@ -31,7 +31,7 @@ export interface DeliveriesModel {
   readonly failed: boolean
   readonly q: string
   readonly show: DeliveryShow
-  readonly notice: { readonly tone: 'success' | 'danger' | 'warning' | 'info'; readonly key: string; readonly params?: Record<string, string | number>; readonly href?: string } | null
+  readonly notice: { readonly tone: 'success' | 'danger' | 'warning' | 'info'; readonly key: string; readonly params?: Record<string, string | number>; readonly href?: string; /** It is read, not only heard. */ readonly stays?: boolean } | null
 }
 export type DeliveriesAction =
   | { readonly type: 'find'; readonly q: string }
@@ -74,7 +74,7 @@ export function DeliveriesView({ model, onAction }: { readonly model: Deliveries
           said={model.notice}
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
-          onSaid={model.notice.href || staysOpen(STAYS, model.notice) ? undefined : () => onAction({ type: 'dismiss' })}
+          onSaid={model.notice.href || model.notice.stays || staysOpen(STAYS, model.notice) ? undefined : () => onAction({ type: 'dismiss' })}
           action={
             <>
               {model.notice.href ? (

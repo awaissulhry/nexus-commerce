@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, reachesEveryParty, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { anyOf, can, reachesEveryParty, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { NOTE_LIMITS, noteLinesOf, type NoteLine } from '@nexus/factory-domain/inventory/deliveries/note'
 import { INVENTORY_RECEIVE } from '@nexus/factory-domain/inventory/permissions'
@@ -144,7 +144,7 @@ const rowOf = (tx: Reader, id: string): Promise<NoteRow> => tx.doorNote.findUniq
 /** What waits at the plants this person receives at, the newest first; `all`: with what became of the older ones. */
 export async function listNotes(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly all?: 'true' | 'false' | undefined }) {
   const person = personOf(caller)
-  const site: Prisma.DoorNoteWhereInput = person.audience === 'floor' ? { siteId: person.siteId } : { AND: [{ OR: [scopeWhere(actorOf(person), INVENTORY_RECEIVE, { company: 'companyId', site: 'siteId', party: 'supplierId' }) as Prisma.DoorNoteWhereInput, { writtenById: person.actorId, onFloor: false }] }, query.siteId ? { siteId: query.siteId } : person.companyId ? { companyId: person.companyId } : {}] }
+  const site: Prisma.DoorNoteWhereInput = person.audience === 'floor' ? { siteId: person.siteId } : { AND: [anyOf([scopeWhere(actorOf(person), INVENTORY_RECEIVE, { company: 'companyId', site: 'siteId', party: 'supplierId' }), { writtenById: person.actorId, onFloor: false }]) as Prisma.DoorNoteWhereInput, query.siteId ? { siteId: query.siteId } : person.companyId ? { companyId: person.companyId } : {}] }
   return callerOf(caller, person).withClient(async (client) => {
     const rows = await client.doorNote.findMany({ where: { AND: [site, query.all === 'true' ? {} : { status: 'WAITING' }] }, orderBy: [{ writtenAt: 'desc' }, { id: 'desc' }], take: NOTE_LIMITS.list, select: SELECT })
     const notes = []

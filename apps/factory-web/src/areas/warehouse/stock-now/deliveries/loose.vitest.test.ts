@@ -115,6 +115,10 @@ describe('goods without an order', () => {
       by: null,
       mine: false,
       photos: [],
+      receipt: null,
+      endedAt: null,
+      endedBy: null,
+      endedWord: null,
       may: { use: true, close: true },
     }
     const known = { id: 's-1', code: 'T', name: 'Seed tannery', openOrders: [] }

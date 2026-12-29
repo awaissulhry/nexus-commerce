@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { formatDateTime } from '../../../../lib/i18n/format'
+import { useLocale } from '../../../../lib/i18n/provider'
 import { companyPrefix } from '../../../../lib/session/session'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useCoalesced, useLive } from '../../../_shared/buying/hooks'
@@ -35,6 +37,7 @@ export function DeliveriesPage() {
   const pathname = usePathname()
   const params = useSearchParams()
   const t = useStockWords()
+  const locale = useLocale()
   const prefix = companyPrefix(session.company?.code ?? '')
   const rights = useMemo(() => stockRights(session.permissions), [session.permissions])
   const receives = rights.receive
@@ -84,9 +87,9 @@ export function DeliveriesPage() {
     if (!noteId || !receives) return
     router.replace(pathname, { scroll: false })
     readNote(api, noteId)
-      .then((note) => (note.status === 'WAITING' && note.may.use ? openNote(note) : setNotice({ tone: 'info', key: note.status === 'WAITING' ? 'notes.waitsHere' : `notes.ended.${note.status}`, params: { supplier: note.supplier.name } })))
+      .then((note) => (note.status === 'WAITING' && note.may.use ? openNote(note) : setNotice(note.status === 'WAITING' ? { tone: 'info', key: 'notes.waitsHere', params: { supplier: note.supplier.name } } : { tone: 'info', key: `notes.was.${note.status}`, params: { supplier: note.supplier.name, name: note.endedBy ?? t('notes.byWarehouse'), when: formatDateTime(note.endedAt!, { locale }), word: note.endedWord ?? '' }, stays: true, ...(note.receipt ? { href: `${prefix}/warehouse/receipts/${note.receipt.id}` } : {}) })))
       .catch(() => setNotice({ tone: 'danger', key: 'readFailed' }))
-  }, [api, noteId, openNote, pathname, receives, router])
+  }, [api, locale, noteId, openNote, pathname, prefix, receives, router, t])
   const customer = useCustomerWindow({ api, onChanged: again })
   const person = useAskPerson({ api })
   const chase = useChase({ api, onSent: (to) => setNotice({ tone: 'success', key: 'deliveries.asked', params: { address: to } }) })

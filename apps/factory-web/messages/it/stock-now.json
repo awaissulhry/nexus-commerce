@@ -392,7 +392,8 @@
     "writtenNobody": "Scritto. Resta in Consegne finché qualcuno lo prende in carico.",
     "fromNote": "L’ha scritto il magazzino alla porta. Guardalo e cambia quello che non va.",
     "fromNoteBy": "L’ha scritto {name} alla porta. Guardalo e cambia quello che non va.",
-    "paperPhoto": "Il loro documento, foto {number}"
+    "paperPhoto": "Il loro documento, foto {number}",
+    "noteGone": "{name} ha fatto prima: questa nota è già stata presa in carico o chiusa. Chiudi questa finestra e guarda l’elenco."
   },
   "customer": {
     "hint": "Appartiene a {customer} ed è tenuto per questo ordine. Cambia solo ciò che è diverso.",
@@ -843,6 +844,12 @@
       "USED": "Quello che è arrivato da {supplier} è già stato preso in carico.",
       "SENT_BACK": "Annotato: quello che è arrivato da {supplier} non è nostro.",
       "TAKEN_BACK": "La nota su {supplier} è ritirata."
-    }
+    },
+    "was": {
+      "USED": "Quello che è arrivato da {supplier} è stato preso in carico. {name}, {when}.",
+      "SENT_BACK": "Quello che è arrivato da {supplier} non era nostro. {name}, {when}: «{word}»",
+      "TAKEN_BACK": "La nota su {supplier} è stata ritirata. {name}, {when}."
+    },
+    "somebody": "Qualcuno"
   }
 }

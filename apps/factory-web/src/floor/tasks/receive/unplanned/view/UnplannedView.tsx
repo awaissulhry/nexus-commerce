@@ -52,6 +52,8 @@ export interface UnplannedViewModel {
   done: { readonly receipt: UnplannedReceipt; readonly photo: 'sending' | 'sent' | 'failed' | null } | null
   /** Words nobody answered yet: they are kept here and go by themselves. */
   wordsWait?: boolean
+  /** The photo taken with them was lost when the page was loaded anew. */
+  photoGone?: boolean
   written?: { readonly value: Written; readonly photo: 'sending' | 'sent' | 'failed' | null; readonly back: 'going' | 'done' | null } | null
   timeZone?: string
 }
@@ -484,6 +486,11 @@ export function UnplannedView({ model, onAction, onFrame, camera }: UnplannedVie
     body = (
       <div className="fw-floor-stack">
         {model.wordsWait ? <HeldLine text={t('unplanned.words.waits')} /> : !model.online && !words ? <HeldLine text={t('unplanned.held.OFFLINE')} /> : null}
+        {model.photoGone ? (
+          <TaskLine tone="warning" icon={<Camera />}>
+            {t('unplanned.words.photoGone')}
+          </TaskLine>
+        ) : null}
         <TaskCard icon={<Warehouse />} type={t('unplanned.card.type')} code={draft.supplier?.name ?? t('unplanned.card.noSupplier')} big={{ value: String(draft.lines.length), label: t('unplanned.card.linesCount', { count: draft.lines.length }) }} facts={[ddtFact, ...(words ? [] : [placeFact])]} />
         <TaskLine tone="warning" icon={<Warehouse />}>
           {words ? t('unplanned.words.why') : holding || draft.placeCode ? t('unplanned.lines.goesTo', { place: draft.placeCode ?? holding!.code }) : t('unplanned.lines.scanPlace')}

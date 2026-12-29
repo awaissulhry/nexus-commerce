@@ -187,6 +187,8 @@ describe('the walls', () => {
     const own = (await ok('oneSupplier', 'POST', NOTES, { siteId: A.siteA1, supplierName: 'Typed by them', lines }, 201)).note
     const list = (await ok('oneSupplier', 'GET', NOTES)).notes.map((row: Json) => row.id)
     expect([ofMine, ofTheirs, typed, own].map((note) => list.includes(note.id))).toEqual([true, false, false, true])
+    const everything = (await ok('owner', 'GET', NOTES)).notes.map((row: Json) => row.id)
+    expect([ofMine, ofTheirs, typed, own].map((note) => everything.includes(note.id))).toEqual([true, true, true, true])
     for (const note of [ofTheirs, typed]) {
       await refused('oneSupplier', 'GET', `${NOTES}/${note.id}`, undefined, 404)
       await refused('oneSupplier', 'POST', `${NOTES}/${note.id}/close`, { version: note.version, word: 'x' }, 404)

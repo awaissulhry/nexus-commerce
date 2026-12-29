@@ -43,6 +43,8 @@ export function FloorUnplanned({ frame, onFrame, ddtCode, onBack }: { frame: Fra
   const [problem, setProblem] = useState<{ problem: TaskProblem; code: string | null } | null>(null)
   const [done, setDone] = useState<{ receipt: UnplannedReceipt; photo: 'sending' | 'sent' | 'failed' | null } | null>(null)
   const [written, setWritten] = useState<{ readonly value: Written; readonly photo: 'sending' | 'sent' | 'failed' | null; readonly back: 'going' | 'done' | null } | null>(null)
+  /** Pressed before this page was loaded anew, with a photo: a device keeps the press, and no photo. */
+  const [photoGone, setPhotoGone] = useState(false)
   const backKey = useRef<string | null>(null)
   const postKey = useRef<{ body: string; key: string } | null>(null)
   const lineKeys = useRef(0)
@@ -60,18 +62,23 @@ export function FloorUnplanned({ frame, onFrame, ddtCode, onBack }: { frame: Fra
   const words = useOnePress<WordsBody, Written>({
     presses,
     of: me && draft.supplier ? { person: me.worker.id, what: 'words', id: 'door', path: '/floor/receive?new=1', name: draft.supplier.name } : me ? { person: me.worker.id, what: 'words', id: 'door', path: '/floor/receive?new=1', name: '' } : null,
-    typed: draft,
+    typed: { draft, photo: photo !== null },
+    photos: photo ? [photo.blob] : [],
     kept: (kept) => {
-      setDraft(kept.typed as Draft)
+      const was = kept.typed as { readonly draft: Draft; readonly photo: boolean }
+      const shot = presses.photosOf(kept.key)[0]
+      setDraft(was.draft)
+      if (shot) setPhoto({ blob: shot, url: URL.createObjectURL(shot) })
+      setPhotoGone(was.photo && !shot)
       setStage('lines')
       if (kept.refused !== undefined) setProblem({ problem: { kind: 'conflict', message: kept.refused }, code: null })
     },
     send: (body, key) => writeWords(api, body, key),
-    done: (value) => {
+    done: (value, first) => {
       feedback('success')
-      setWritten({ value, photo: photo ? 'sending' : null, back: null })
+      setWritten({ value, photo: photo ? (first ? 'sending' : 'sent') : photoGone ? 'failed' : null, back: null })
       setStage('written')
-      if (photo) void uploadPaperPhoto(api, `/inventory/door-notes/${encodeURIComponent(value.note.id)}/photos`, photo.blob, 'paper.jpg').then((sent) => setWritten((now) => (now ? { ...now, photo: sent.ok ? 'sent' : 'failed' } : now)))
+      if (photo && first) void uploadPaperPhoto(api, `/inventory/door-notes/${encodeURIComponent(value.note.id)}/photos`, photo.blob, 'paper.jpg').then((sent) => setWritten((now) => (now ? { ...now, photo: sent.ok ? 'sent' : 'failed' } : now)))
     },
     failed: (found) => {
       fail(found)
@@ -158,6 +165,7 @@ export function FloorUnplanned({ frame, onFrame, ddtCode, onBack }: { frame: Fra
     setDraft(emptyDraft())
     setDone(null)
     setWritten(null)
+    setPhotoGone(false)
     backKey.current = null
     setMaterials(null)
     setMaterialQuery(null)
@@ -242,6 +250,7 @@ export function FloorUnplanned({ frame, onFrame, ddtCode, onBack }: { frame: Fra
       case 'ddtPhoto':
         feedback('success')
         setCamera(false)
+        setPhotoGone(false)
         return setPhoto((current) => {
           if (current) URL.revokeObjectURL(current.url)
           return { blob: action.photo.photo, url: URL.createObjectURL(action.photo.photo) }
@@ -295,6 +304,7 @@ export function FloorUnplanned({ frame, onFrame, ddtCode, onBack }: { frame: Fra
         ddt: { today: businessDate(new Date()), moreDays, camera, photo: photo ? { url: photo.url } : null },
         busy: words.busy ? 'post' : busy,
         wordsWait: words.waits,
+        photoGone,
         problem,
         done,
         written,

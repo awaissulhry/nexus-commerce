@@ -392,7 +392,8 @@
     "writtenNobody": "Written down. It stands under Deliveries until somebody takes it in.",
     "fromNote": "The warehouse wrote this at the door. Look at it, change what is wrong.",
     "fromNoteBy": "{name} wrote this at the door. Look at it, change what is wrong.",
-    "paperPhoto": "Their paper, photo {number}"
+    "paperPhoto": "Their paper, photo {number}",
+    "noteGone": "{name} was faster: this note is taken in or closed already. Close this window and look at the list."
   },
   "customer": {
     "hint": "It belongs to {customer} and is kept for this order. Change only what is different.",
@@ -843,6 +844,12 @@
       "USED": "What came from {supplier} is taken in already.",
       "SENT_BACK": "Noted: what came from {supplier} is not ours.",
       "TAKEN_BACK": "The note about {supplier} is taken back."
-    }
+    },
+    "was": {
+      "USED": "What came from {supplier} was taken in. {name}, {when}.",
+      "SENT_BACK": "What came from {supplier} was not ours. {name}, {when}: “{word}”",
+      "TAKEN_BACK": "The note about {supplier} was taken back. {name}, {when}."
+    },
+    "somebody": "Somebody"
   }
 }

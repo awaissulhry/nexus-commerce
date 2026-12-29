@@ -9,10 +9,10 @@ import { useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { listSites } from '../../../_shared/buying/api'
-import { photoAddress, uploadDdtPhoto } from '../../receipts/daily-api'
+import { photoAddress, uploadDdtPhoto, uploadNotePhoto } from '../../receipts/daily-api'
 import { useStockWords } from '../words'
 import { useLocale } from '../../../../lib/i18n/provider'
-import { readLoose, takeBack, takeInLoose, writeNote, type DoorNote, type LooseAnswer } from './api'
+import { readLoose, readNote, takeBack, takeInLoose, writeNote, type DoorNote, type LooseAnswer } from './api'
 import { draftOfNote, keepFor, lineOf, looseBody, looseHeld, looseRefusal, newLine, noteBody, onlyWords } from './loose-model'
 import { LooseWindow, type LooseState } from './view/LooseWindow'
 
@@ -110,23 +110,29 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
   const press = async () => {
     if (!state || state.busy || !state.choices || looseHeld(state)) return
     setState({ ...state, busy: true, problem: null })
+    const sendPhotos = async (send: (photo: File) => Promise<unknown>) => {
+      let lost = 0
+      for (const photo of state.photos) await send(photo).catch(() => lost++)
+      if (lost > 0) toast(t('done.photosLost', { count: lost }), 'danger')
+    }
     try {
       if (onlyWords(state)) {
-        const { asked } = await writeNote(api, noteBody(state), key.current)
+        const { asked, note } = await writeNote(api, noteBody(state), key.current)
         setState(null)
         toast(asked ? t('loose.written', { name: asked }) : t('loose.writtenNobody'), 'success')
-        return onChanged()
+        onChanged()
+        return void (await sendPhotos((photo) => uploadNotePhoto(api, note.id, photo, photo.name)))
       }
       const done = await takeInLoose(api, looseBody(state), key.current)
       setState(null)
       said(done, state.choices.may.takeBack, state.lines.length)
       onChanged()
-      let lost = 0
-      for (const photo of state.photos) await uploadDdtPhoto(api, done.receipt.id, photo, photo.name).catch(() => lost++)
-      if (lost > 0) toast(t('done.photosLost', { count: lost }), 'danger')
+      await sendPhotos((photo) => uploadDdtPhoto(api, done.receipt.id, photo, photo.name))
     } catch (error) {
       key.current = newIdempotencyKey()
-      const problem = !isApiError(error) ? { key: 'came.problem.lost' } : error.kind === 'forbidden' ? { key: 'came.problem.forbidden' } : looseRefusal(error.issues.map((issue) => String(issue.path)), state.supplier?.name ?? '')
+      // Two people had the same note open: the second one hears that, and not something about the numbers.
+      const now = state.note && isApiError(error) ? await readNote(api, state.note.id).catch(() => null) : null
+      const problem = now && now.status !== 'WAITING' ? { key: 'loose.noteGone', params: { name: now.endedBy ?? t('notes.somebody') } } : !isApiError(error) ? { key: 'came.problem.lost' } : error.kind === 'forbidden' ? { key: 'came.problem.forbidden' } : looseRefusal(error.issues.map((issue) => String(issue.path)), state.supplier?.name ?? '')
       setState((current) => (current ? { ...current, busy: false, problem } : current))
     }
   }

@@ -79,6 +79,7 @@ export const designScreen = defineDesignScreen<UnplannedViewModel>({
     { id: 'words-kind', label: 'A thing in no list: what is it', model: { ...base, stage: 'quantity', draft: draft({ editing: writtenLine('Demo thing 9', 'l-7') }) } },
     { id: 'words-lines', label: 'Something is in no list: written down', model: { ...base, draft: { ...draft({ lines: [{ ...writtenLine('Demo zip', 'l-8'), quantity: 4 }] }), supplier: writtenSupplier('Demo tannery') } } },
     { id: 'words-wait', label: 'Written down, no answer yet', model: { ...base, online: false, wordsWait: true, draft: { ...draft({ lines: [{ ...writtenLine('Demo zip', 'l-8'), quantity: 4 }] }), supplier: writtenSupplier('Demo tannery') } } },
+    { id: 'words-photo-gone', label: 'Written down, no answer yet, and the photo is gone', model: { ...base, wordsWait: true, photoGone: true, draft: { ...draft({ lines: [{ ...writtenLine('Demo zip', 'l-8'), quantity: 4 }] }), supplier: writtenSupplier('Demo tannery') } } },
     { id: 'words-done', label: 'Written down', model: { ...base, stage: 'written', written: { value: WRITTEN, photo: 'sent', back: null } } },
     { id: 'words-back', label: 'Taken back', model: { ...base, stage: 'written', written: { value: WRITTEN, photo: null, back: 'done' } } },
     { id: 'done', label: 'Waiting for a buyer', model: { ...base, stage: 'done', done: { receipt, photo: 'sent' } } },

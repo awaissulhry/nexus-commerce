@@ -218,6 +218,10 @@ const noteSchema = z.object({
   by: z.string().nullable(),
   mine: z.boolean(),
   photos: z.array(z.string()),
+  receipt: z.object({ id: z.string(), number: z.string() }).nullable(),
+  endedAt: z.string().nullable(),
+  endedBy: z.string().nullable(),
+  endedWord: z.string().nullable(),
   may: z.object({ use: z.boolean(), close: z.boolean() }),
 })
 export type DoorNote = z.infer<typeof noteSchema>

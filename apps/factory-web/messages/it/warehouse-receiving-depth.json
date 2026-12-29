@@ -189,7 +189,8 @@
         "MEMBRANE": "Membrana",
         "PACKAGING": "Scatole, buste"
       },
-      "another": "Un’altra cosa"
+      "another": "Un’altra cosa",
+      "photoGone": "La foto del foglio non è stata conservata. Dai il foglio all’ufficio."
     }
   },
   "reception": {

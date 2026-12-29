@@ -111,7 +111,7 @@ export function LooseWindow({ state, actions }: { readonly state: LooseState; re
           <Field label={t('came.paper')} hint={t('came.paperHint')}>
             <Input value={state.paper} maxLength={60} placeholder={t('came.paperExample')} onChange={(event) => actions.onDraft({ paper: event.target.value })} />
           </Field>
-          {choices?.may.photos && !words ? (
+          {choices?.may.photos ? (
             <Field label={t('came.paperPhoto')} hint={t('came.paperPhotoHint')}>
               <PhotoPick photos={state.photos} label={t('came.paperPhoto')} onChange={actions.onPhotos} />
             </Field>

@@ -189,7 +189,8 @@
         "MEMBRANE": "Membrane",
         "PACKAGING": "Boxes, bags"
       },
-      "another": "Something else"
+      "another": "Something else",
+      "photoGone": "The photo of the paper is not kept. Give the paper to the office."
     }
   },
   "reception": {
