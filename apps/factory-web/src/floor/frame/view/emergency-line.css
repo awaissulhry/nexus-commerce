@@ -13,6 +13,13 @@
   font-weight: var(--nds-font-weight-bold);
   text-decoration: none;
 }
+/* On a tablet it is read, not pressed: the stripe of a notice, no box of a button (RingLine.tsx). */
+.fw-emergency-line[data-read] {
+  margin: 0;
+  border-width: 1px;
+  border-inline-start-width: 8px;
+  border-radius: var(--nds-radius-lg);
+}
 .fw-emergency-line > svg {
   flex: none;
   width: var(--nds-density-icon);
