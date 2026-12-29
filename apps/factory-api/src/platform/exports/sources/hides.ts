@@ -1,10 +1,9 @@
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { listHides, type HideQuery } from '../../../modules/inventory/stock/hides'
 import { HIDE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse' // N33
-import { barTermWith, defineExportSource, /* B-PR-10 */ everyCustomerRefusal } from '../source'
+import { barTermWith, defineExportSource, /* B-PR-10 */ everyCustomerRefusal, dayOfRow } from '../source'
 
 /**
  * Warehouse › Hides (SCR-200, `/warehouse/hides`): the export of the list as the screen shows it. The address is the
@@ -84,7 +83,7 @@ export const hides = defineExportSource<Query, Row>({
     thickness: { value: (row) => (row.thicknessMm ? { decimal: row.thicknessMm } : null) },
     defects: { value: (row) => row.defects },
     reservedFor: { value: (row) => (row.reservedFor ? (row.reservedFor.demand.type === 'WorkOrder' ? row.reservedFor.demand.number : `${row.reservedFor.demand.orderNumber} · ${row.reservedFor.demand.seq}`) : null) },
-    received: { value: (row) => (row.receivedAt ? { day: businessDate(new Date(row.receivedAt)) } : null) },
+    received: { value: (row, _words, clock) => (row.receivedAt ? { day: dayOfRow(clock, row.receivedAt, row) } : null) },
   },
   words: {
     it: {

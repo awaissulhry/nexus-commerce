@@ -158,7 +158,7 @@
 }
 
 /* A quality hold's reason under the lot's pill: the warning text tone (the words say it; never colour alone). */
-.fw-stk-held {
+.fw-stock-sub.fw-stk-held {
   color: var(--nds-warning-text);
   font-weight: var(--nds-font-weight-medium);
 }

@@ -4,7 +4,7 @@ import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { photoOrder } from '@nexus/factory-domain/files/order'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { QUALITY_COMPLAINTS_VIEW } from '@nexus/factory-domain/quality/complaints/permissions'
@@ -25,6 +25,7 @@ import { amountCellsOf, amountCellView, amountSumsOf, proposalsByLine, proposals
 import { returnsBarWhere, returnWall } from './bar'
 import type { RETURNS_GRID_TABS } from './contract'
 import { caseWishOf, dayOrNull, lineKeyOf, LINE_RECORD, RETURN_RECORD, RMA_COLUMNS, soldFactsOf, w2aDispositionOf, type Reader, type RmaRow } from './store'
+import { groupToday } from '../../../core/today'
 
 /**
  * s4 (session 4 of the Owner round 2026-12-17, N28-N30; plan S5, S8): the office's returns and claims as ONE grid — a CASE row (the
@@ -185,6 +186,7 @@ export async function returnsGrid(caller: CommandCaller, query: GridQuery) {
   const context = officeOf(caller)
   const actor = actorOf(context)
   const tab = query.tab ?? 'OPEN'
+  const today = await caller.withClient((client) => groupToday(client, serverClock.now()))
   const seesPrices = heldGrains(actor).has('price')
   if (tab === 'NOT_EQUAL' && !seesPrices) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
   const withRemoved = query.removed === '1'
@@ -192,12 +194,11 @@ export async function returnsGrid(caller: CommandCaller, query: GridQuery) {
   const base: Prisma.ReturnAuthorisationWhereInput = {
     AND: [
       returnWall(actor),
-      returnsBarWhere(actor, query.f), // N33: the tabs count under the bar
+      returnsBarWhere(actor, query.f, today), // N33: the tabs count under the bar
       query.partyId ? { partyId: query.partyId } : {},
       q ? { OR: [{ number: { contains: q, mode: 'insensitive' } }, { customerRef: { contains: q, mode: 'insensitive' } }, { party: { legalName: { contains: q, mode: 'insensitive' } } }, { party: { code: { contains: q, mode: 'insensitive' } } }] } : {},
     ],
   }
-  const today = businessDate(serverClock.now())
   const read = await caller.withClient(async (client) => {
     const differ = seesPrices ? await notEqualIds(client, actor, base) : new Set<string>()
     const tabs = []
@@ -256,14 +257,14 @@ export async function returnsGrid(caller: CommandCaller, query: GridQuery) {
         party: party ?? { id: rma.partyId, code: '', legalName: '' },
         site: site ?? null,
         status,
-        statusWords: statusWords({ status, goodsDueBy: dayOrNull(rma.goodsDueBy), linesReceived: received.length, linesDecided: received.filter((line) => line.disposition !== null).length }, today),
+        statusWords: statusWords({ status, goodsDueBy: dayOrNull(rma.goodsDueBy), linesReceived: received.length, linesDecided: received.filter((line) => line.disposition !== null).length }, today.of(rma.companyId)),
         channel: rma.channel,
         wish: caseWishWords(rma.outcomeWanted),
         customerNote: rma.customerNote,
         ownerId: rma.ownerId,
         salesOrder: order ? { id: order.id, number: order.number } : null,
         goodsDueBy: dayOrNull(rma.goodsDueBy),
-        late: status === 'AUTHORISED' && rma.goodsDueBy !== null && dayOrNull(rma.goodsDueBy)! < today && live.some((line) => expectsGoods(line)),
+        late: status === 'AUTHORISED' && rma.goodsDueBy !== null && dayOrNull(rma.goodsDueBy)! < today.of(rma.companyId) && live.some((line) => expectsGoods(line)),
         requestedAt: toUtcIso(rma.requestedAt),
         updatedAt: toUtcIso(rma.updatedAt),
         version: rma.version,

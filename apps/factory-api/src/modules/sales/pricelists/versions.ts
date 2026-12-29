@@ -1,6 +1,6 @@
 import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { activationPlan, changedRows, compareEntries, endProblems, entryKey, entryProblems, listPriceText, PRICE_LIST_LIMITS, validityProblems, type EntryInput } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { actorOf } from '../../../core/context'
@@ -9,6 +9,7 @@ import { serverClock } from '../../../core/time'
 import { officeContextOf } from '../quotes/store'
 import { assertMayChange, claimVersion, copyVersionParts, dayText, dayValue, ENTRY_COLUMNS, entriesViewOf, lockList, priceOf, readListFor, refuseDatedKeys, seenPrices, VERSION_COLUMNS, versionFactsOf, versionsOf, versionViewOf, type ListRow } from './store'
 import { targetIssues } from './targets'
+import { ownDay } from '../../../core/today'
 
 /**
  * A price list's versions and prices (B-W2a-19; SAL-165; design record "Price list": Prices — autosave per cell, draft
@@ -142,7 +143,7 @@ export async function editVersion(caller: CommandCaller, listId: string, version
     const list = await lockList(tx, listId)
     activeList(list)
     const row = await claimVersion(tx, listId, versionId, body.version, now)
-    const today = businessDate(now)
+    const today = await ownDay(tx, list.companyId, now)
     const note = body.note === undefined ? row.note : body.note?.trim() ? body.note.trim().slice(0, PRICE_LIST_LIMITS.note) : null
     let validFrom = dayText(row.validFrom)
     let validTo = dayText(row.validTo)
@@ -262,8 +263,8 @@ export async function activateVersion(caller: CommandCaller, listId: string, ver
   await assertListWritable(caller, listId)
   const { result } = await command(caller, { name: 'priceLists.activate', idempotencyKey, input: { listId, versionId, ...body } }, async (tools) => {
     const { tx, now } = tools
-    const today = businessDate(now)
     const list = await lockList(tx, listId)
+    const today = await ownDay(tx, list.companyId, now)
     activeList(list)
     const row = await claimVersion(tx, listId, versionId, body.version, now)
     if (row.status !== 'DRAFT') throw new InvalidStateError(`Version ${row.revision} is active already.`)

@@ -26,7 +26,7 @@ import { reachesCustomers, seesEveryCustomer } from '../../quality/wall' // FR-1
 import { officeContextOf } from './access'
 import { asDay, clearDraftMaterials, hasSeries, lockedStatus, readOrderLines, readReleasedRevision, readWorkOrder, REVISION_COLUMNS, SITE_COLUMNS, STYLE_COLUMNS, syncDraftOperations, type LineRow, type Reader, type RevisionRow } from './store'
 import { workOrderView, type WorkOrderView } from './views'
-import { officeWorkOrder, onWorkOrder, todayOfCommand } from './work-orders'
+import { officeWorkOrder, onWorkOrder } from './work-orders'
 
 /**
  * Repair work orders (B-W2a-12; MES-019 "Repair work order from a return"; design sales.returns "Repair order" › Work ›
@@ -270,7 +270,7 @@ export async function createRepairWorkOrder(caller: CommandCaller, body: RepairI
       siteId: site.id,
       payload: { workOrderId: id, number: number.formatted, partyId: line.partyId /* B-PR-09 */, siteId: site.id, styleId: style.id, salesOrderIds: [line.orderId], cells: 1, pieces: 1, repairOrderId: current.id },
     })
-    return { workOrder: await workOrderView(tx, (await readWorkOrder(tx, id))!, todayOfCommand(tools)) }
+    return { workOrder: await workOrderView(tx, (await readWorkOrder(tx, id))!, tools.now) }
   })
   return result
 }
@@ -297,7 +297,7 @@ export async function setRepairSteps(caller: CommandCaller, workOrderId: string,
     })
     tools.audit({ recordType: 'WorkOrder', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { steps: before.map((op) => op.routingSeq) }, after: { steps: operations.map((op) => op.routingSeq) } })
     tools.emit({ type: 'workorder.changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { workOrderId: current.id, number: current.number, partyId: current.partyId /* B-PR-09 */, changes: ['steps'], cells: 1, pieces: 1 } })
-    return { workOrder: await workOrderView(tx, (await readWorkOrder(tx, current.id))!, todayOfCommand(tools)) }
+    return { workOrder: await workOrderView(tx, (await readWorkOrder(tx, current.id))!, tools.now) }
   })
 }
 

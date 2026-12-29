@@ -12,6 +12,7 @@ import { actorOf } from '../../../core/context'
 import { mayAt, officeContextOf, assertWholeWarehouse, assertWholeAnywhere, placeOf } from '../ledger/access'
 import { fixed, SCOPE } from '../stock/read-kit'
 import { before, postingDayRange, type DayBasis } from './days'
+import { companyZone } from '../../../core/zones'
 
 /**
  * GET /inventory/why (B-W2b-314; SCM-191 "start balance, each move by kind, end balance, every step a link to its move";
@@ -76,14 +77,15 @@ export async function whyIsItThisNumber(caller: CommandCaller, query: WhyQuery, 
   const context = officeContextOf(caller)
   assertWholeAnywhere(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   const basis: DayBasis = query.basis ?? 'POSTING'
-  const today = businessDate(now)
+  const zone = await caller.withClient(async (db) => companyZone(db, (await db.site.findUnique({ where: { id: query.siteId }, select: { companyId: true } }))?.companyId))
+  const today = businessDate(now, zone)
   const to = query.to ?? today
   const from = query.from ?? null
   if (from !== null && from > to) throw new ValidationError('The period starts after it ends.', [{ path: 'querystring/from', message: 'The first day is on or before the last day.' }])
   const locationId = query.locationId ?? null
   const scope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.StockMoveWhereInput
   const key: Prisma.StockMoveWhereInput = { AND: [scope, ...keyWhere(query)] }
-  const period: Prisma.StockMoveWhereInput = { AND: [key, postingDayRange(from, to, basis)] }
+  const period: Prisma.StockMoveWhereInput = { AND: [key, postingDayRange(from, to, zone, basis)] }
 
   return caller.withClient(async (db) => {
     const site = await db.site.findUnique({ where: { id: query.siteId }, select: { id: true, companyId: true, code: true, name: true } })
@@ -98,8 +100,8 @@ export async function whyIsItThisNumber(caller: CommandCaller, query: WhyQuery, 
       throw new NotFoundError('Stock not found.')
     }
 
-    const start = from === null ? new Dec(0) : await balance(db, { AND: [key, before(from, basis)] }, locationId)
-    const end = await balance(db, { AND: [key, before(plusCalendarDays(to, 1), basis)] }, locationId)
+    const start = from === null ? new Dec(0) : await balance(db, { AND: [key, before(from, zone, basis)] }, locationId)
+    const end = await balance(db, { AND: [key, before(plusCalendarDays(to, 1), zone, basis)] }, locationId)
     const onHandNow = await balance(db, key, locationId)
     // Whose the number is: a customer's own lots are in it, and nobody else may have them.
     const ofCustomers = await balance(db, { AND: [key, { lot: { is: { ownerPartyId: { not: null } } } }] }, locationId)
@@ -122,7 +124,7 @@ export async function whyIsItThisNumber(caller: CommandCaller, query: WhyQuery, 
     const days =
       basis === 'POSTING'
         ? { ...(from ? { postedFrom: from } : {}), postedTo: to }
-        : { ...(from ? { from: toUtcIso(businessDayStart(from)) } : {}), to: toUtcIso(businessDayStart(plusCalendarDays(to, 1))) }
+        : { ...(from ? { from: toUtcIso(businessDayStart(from, zone)) } : {}), to: toUtcIso(businessDayStart(plusCalendarDays(to, 1), zone)) }
     const link = (reason?: StockMoveReason) => ({ path: '/inventory/ledger' as const, query: { ...keyQuery, ...(reason ? { reasons: reason } : {}), ...days } })
     const steps = []
     for (const step of bridge.steps) {
@@ -137,7 +139,7 @@ export async function whyIsItThisNumber(caller: CommandCaller, query: WhyQuery, 
       const ledger = { ...row, baseQuantity: row.baseQuantity.toString() }
       const receipt = row.receiptLine?.receipt ?? null
       const orderNumber = row.workOrderId ? numbers.get(row.workOrderId) : undefined
-      const day = row.postingDate ? row.postingDate.toISOString().slice(0, 10) : businessDate(row.occurredAt)
+      const day = row.postingDate ? row.postingDate.toISOString().slice(0, 10) : businessDate(row.occurredAt, zone)
       return {
         id: row.id,
         reason: row.reason,

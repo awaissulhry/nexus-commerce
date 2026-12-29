@@ -9,7 +9,8 @@ import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permi
 import { PORTAL_APPROVE, PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso, businessDayStart } from '@nexus/factory-domain/core/time'
+import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { ASKABLE_KINDS, isTaskFor } from '@nexus/factory-domain/portal/tasks/rules'
 import type { PartnerTaskKind } from '@nexus/factory-domain/portal/tasks/kinds'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -132,6 +133,7 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
     facts.get(id!)!.push(fact)
   }
   const now = serverClock.now()
+  const days = await groupToday(db, now)
   const offers = await offersOf(db, { ids: offered.map((row) => row.quoteId) }, now)
   for (const row of offered) {
     const offer = offers.get(row.quoteId!)
@@ -166,7 +168,7 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
   // A problem the customer reported on a batch: ours until the first answer closes it.
   for (const row of orderIds.length === 0 ? [] : await db.productionIssue.findMany({ where: { salesOrderId: { in: orderIds }, status: 'OPEN', source: 'BRAND' }, select: { id: true, salesOrderId: true, partyId: true, raisedAt: true, dueDate: true } })) {
     const scope = row.salesOrderId ? scopeOf.get(row.salesOrderId) : undefined
-    if (scope && reader.seesProblems(scope)) add(row.salesOrderId, row.partyId, { kind: 'PROBLEM', since: row.raisedAt, due: endOfDay(row.dueDate), door: { to: 'PROBLEM', id: row.id } })
+    if (scope && reader.seesProblems(scope)) add(row.salesOrderId, row.partyId, { kind: 'PROBLEM', since: row.raisedAt, due: endOfDay(row.dueDate, days.zone(scope.companyId)), door: { to: 'PROBLEM', id: row.id } })
   }
   // The hand tasks the office asked of the customer, and a worker's question passed on (an approval's own task names the approval, never the
   // order; a deposit's and a rest's are the payment request itself, paymentsThatWait: neither is counted twice, taskWaitOf).
@@ -181,7 +183,7 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
     const scope = scopeOf.get(row.recordId)
     if (scope && !reader.readsCustomer(scope)) continue // the designer's wall: the office's to answer, in the customer's words
     const door = { to: 'FILE_ASK', id: row.id } as const
-    add(row.recordId, row.partyId, row.answeredAt ? { kind: 'FILE_CHECK', since: row.answeredAt, door, what: row.what } : { kind: 'CUSTOMER_FILE', since: row.createdAt, due: endOfDay(row.dueOn), door, what: row.what })
+    add(row.recordId, row.partyId, row.answeredAt ? { kind: 'FILE_CHECK', since: row.answeredAt, door, what: row.what } : { kind: 'CUSTOMER_FILE', since: row.createdAt, due: endOfDay(row.dueOn, days.zone(scope?.companyId)), door, what: row.what })
   }
   await labelsThatWait(db, open.filter((row) => orderIds.includes(row.id) && reader.hearsLabels(row)).map((row) => row.id), add)
   // A worker's question to the designer that this reader answers, or gives to one (the row of Today and the bell say the same).
@@ -189,7 +191,7 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
     const scope = scopeOf.get(ask.orderId)
     if (scope && reader.hearsFloor?.(ask, scope)) add(ask.orderId, scope.partyId, { kind: 'FLOOR_ASK', since: ask.since, door: { to: 'FLOOR_ASK', id: ask.callId }, what: ask.about })
   }
-  if (open.some((row) => reader.seesMoney(row))) await paymentsThatWait(db, orderIds, add, await groupToday(db, now))
+  if (open.some((row) => reader.seesMoney(row))) await paymentsThatWait(db, orderIds, add, days)
 
   for (const [id, list] of facts) if (list.length > 0) out.set(id, waitRowsOf(reader.side, list, now))
   return out
@@ -238,8 +240,8 @@ async function pricesThatWait(db: Reader, reader: WaitsReader, orderIds: readonl
   }
 }
 
-/** A day is late once it is over, not from its first minute. */
-const endOfDay = (day: Date | null): Date | null => (day === null ? null : new Date(day.getTime() + 86_400_000))
+/** A day is late once it is over at the company, not from its first minute. */
+const endOfDay = (day: Date | null, zone: string): Date | null => (day === null ? null : businessDayStart(plusDays(dayOf(day), 1), zone))
 
 /** What the customer is asked to approve: designs, samples, a new promise date, the changed order; and the two refusals that are ours. */
 async function approvalsThatWait(
@@ -388,7 +390,7 @@ async function paymentsThatWait(db: Reader, orderIds: readonly string[], add: Ad
   for (const row of requests) {
     if (said.has(row.id) || row.milestones.some((milestone) => said.has(milestone.id))) continue
     if (!paymentAskedNow({ amount: row.amount, paid: Math.min(row.amount, paidOf.get(row.id) ?? 0), due: dayOf(row.dueDate) }, today.of(row.companyId))) continue
-    add(row.orderId, row.partyId, { kind: row.milestones.some((milestone) => milestone.kind === 'BEFORE_SHIPPING') ? 'REST' : 'DEPOSIT', since: row.createdAt, due: endOfDay(row.dueDate), door: { to: 'PAYMENT', id: row.id } })
+    add(row.orderId, row.partyId, { kind: row.milestones.some((milestone) => milestone.kind === 'BEFORE_SHIPPING') ? 'REST' : 'DEPOSIT', since: row.createdAt, due: endOfDay(row.dueDate, today.zone(row.companyId)), door: { to: 'PAYMENT', id: row.id } })
   }
 }
 

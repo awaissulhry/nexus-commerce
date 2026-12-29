@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { IncomingListQuery, IncomingRow } from '@nexus/factory-domain/sales/incoming/contracts'
 import {
   changeSummaryOf,
@@ -43,6 +43,7 @@ import { PORTAL_GROUP_STATUSES, REQUEST_GROUP_STATUSES } from '@nexus/factory-do
 import { INCOMING_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
 import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { groupToday, onItsDay, onItsClock, type GroupToday } from '../../../core/today'
 
 /**
  * Sales › Incoming over every door (B-TH-039; threads plan G2, L2-G07): GET /sales/incoming — requests, catalogue orders and
@@ -139,7 +140,7 @@ export const incomingWalls = {
 const NO_ROW = { id: { in: [] as string[] } }
 const statesOf = (kind: IncomingKind, values: readonly string[]): string[] => values.filter((state) => INCOMING_STATES_OF[kind].includes(state))
 
-function barWheres(asks: ReadonlyMap<string, Ask>, today: BusinessDate): Filters {
+function barWheres(asks: ReadonlyMap<string, Ask>, today: GroupToday): Filters {
   return {
     request: filterWhere<typeof INCOMING_FILTERS, Prisma.InquiryWhereInput>(INCOMING_FILTERS, asks, {
       customer: ({ values }) => ({ partyId: { in: [...values] } }),
@@ -147,8 +148,8 @@ function barWheres(asks: ReadonlyMap<string, Ask>, today: BusinessDate): Filters
       state: ({ values }) => ({ status: { in: statesOf('REQUEST', values) as InquiryData['status'][] } }),
       source: ({ values }) => ({ source: { in: [...values] as InquiryData['source'][] } }),
       owner: ({ values }) => ({ assigneeId: { in: [...values] } }),
-      received: (ask) => dayWhere<Prisma.InquiryWhereInput>(ask, { today, column: (receivedAt) => (receivedAt ? { receivedAt } : NO_ROW), zone: BUSINESS_TIME_ZONE }),
-      wanted: (ask) => dayWhere<Prisma.InquiryWhereInput>(ask, { today, column: (wantedDate) => ({ wantedDate }), open: { status: { in: [...OPEN_STATUSES] } } }),
+      received: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.InquiryWhereInput>(ask, { today: day, column: (receivedAt) => (receivedAt ? { receivedAt } : NO_ROW), zone })),
+      wanted: (ask) => onItsDay(today, (day) => dayWhere<Prisma.InquiryWhereInput>(ask, { today: day, column: (wantedDate) => ({ wantedDate }), open: { status: { in: [...OPEN_STATUSES] } } })),
       prospect: () => ({ partyId: null }),
     }),
     // A portal order comes from the portal; its row names no owner.
@@ -158,8 +159,8 @@ function barWheres(asks: ReadonlyMap<string, Ask>, today: BusinessDate): Filters
       state: ({ values }) => ({ status: { in: statesOf('CATALOGUE_ORDER', values) as CatalogueData['status'][] } }),
       source: ({ values }) => (values.includes('PORTAL') ? {} : NO_ROW),
       owner: () => NO_ROW,
-      received: (ask) => dayWhere<Prisma.PortalOrderRequestWhereInput>(ask, { today, column: (sentAt) => ({ sentAt }), zone: BUSINESS_TIME_ZONE }),
-      wanted: (ask) => dayWhere<Prisma.PortalOrderRequestWhereInput>(ask, { today, column: (requestedDate) => ({ requestedDate }), open: { status: 'SENT' } }),
+      received: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.PortalOrderRequestWhereInput>(ask, { today: day, column: (sentAt) => ({ sentAt }), zone })),
+      wanted: (ask) => onItsDay(today, (day) => dayWhere<Prisma.PortalOrderRequestWhereInput>(ask, { today: day, column: (requestedDate) => ({ requestedDate }), open: { status: 'SENT' } })),
       prospect: () => NO_ROW,
     }),
     // A change request too.
@@ -169,8 +170,8 @@ function barWheres(asks: ReadonlyMap<string, Ask>, today: BusinessDate): Filters
       state: ({ values }) => ({ status: { in: statesOf('CHANGE_REQUEST', values) as ChangeData['status'][] } }),
       source: ({ values }) => (values.includes('PORTAL') ? {} : NO_ROW),
       owner: () => NO_ROW,
-      received: (ask) => dayWhere<Prisma.OrderChangeRequestWhereInput>(ask, { today, column: (createdAt) => (createdAt ? { createdAt } : NO_ROW), zone: BUSINESS_TIME_ZONE }),
-      wanted: (ask) => dayWhere<Prisma.OrderChangeRequestWhereInput>(ask, { today, column: (requestedDate) => ({ requestedDate }), open: { status: 'OPEN' } }),
+      received: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.OrderChangeRequestWhereInput>(ask, { today: day, column: (createdAt) => (createdAt ? { createdAt } : NO_ROW), zone })),
+      wanted: (ask) => onItsDay(today, (day) => dayWhere<Prisma.OrderChangeRequestWhereInput>(ask, { today: day, column: (requestedDate) => ({ requestedDate }), open: { status: 'OPEN' } })),
       prospect: () => NO_ROW,
     }),
   }
@@ -179,16 +180,19 @@ function barWheres(asks: ReadonlyMap<string, Ask>, today: BusinessDate): Filters
 
 async function filtersOf(db: Reader, context: OfficeContext, query: IncomingListQuery, /* N33 */ asks: ReadonlyMap<string, Ask>): Promise<Filters> {
   const actor = actorOf(context)
-  const bar = barWheres(asks, businessDate(serverClock.now())) // N33
+  const today = await groupToday(db, serverClock.now())
+  const bar = barWheres(asks, today) // N33
   const q = query.q?.trim() || undefined
   const named = await partiesNamed(db, q)
-  const from = query.receivedFrom ? businessDayStart(query.receivedFrom) : null
-  const to = query.receivedTo ? businessDayStart(plusOne(query.receivedTo)) : null
-  const range = (field: string) => ({ ...(from || to ? { [field]: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } } : {}) })
+  // A day asked begins and ends on the clock of each row's company.
+  const range = (field: 'sentAt' | 'createdAt') =>
+    query.receivedFrom || query.receivedTo
+      ? onItsClock<Record<string, unknown>>(today, (_day, zone) => ({ [field]: { ...(query.receivedFrom ? { gte: businessDayStart(query.receivedFrom, zone) } : {}), ...(query.receivedTo ? { lt: businessDayStart(plusOne(query.receivedTo), zone) } : {}) } }))
+      : {}
   const common = [query.partyId ? { partyId: query.partyId } : {}, query.companyId ? { companyId: query.companyId } : {}]
   return {
     // The requests: the inquiries' own list filter (the same scope, the same words).
-    request: { AND: [baseWhere(context, { status: query.status, source: query.source, partyId: query.partyId, prospect: query.prospect, companyId: query.companyId, receivedFrom: query.receivedFrom, receivedTo: query.receivedTo, q, outcome: query.outcome /* B-TH-235 */ }), bar.request /* N33 */] },
+    request: { AND: [baseWhere(context, today, { status: query.status, source: query.source, partyId: query.partyId, prospect: query.prospect, companyId: query.companyId, receivedFrom: query.receivedFrom, receivedTo: query.receivedTo, q, outcome: query.outcome /* B-TH-235 */ }), bar.request /* N33 */] },
     catalogue: {
       AND: [
         incomingWalls.catalogue(actor),
@@ -247,15 +251,16 @@ async function waitingOf(db: Reader, filters: Filters, kinds: readonly IncomingK
 
 interface TileFacts {
   readonly context: OfficeContext
-  readonly today: string
+  readonly today: GroupToday
   readonly waiting: Waiting
   /** The catalogue orders whose thread the reader owns (B-TH-028): their MINE. */
   readonly owned: readonly string[]
 }
 
-function weekOf(today: string): { gte: Date; lt: Date } {
-  const week = relativeRange('this-week', today)
-  return { gte: businessDayStart(week.from!), lt: businessDayStart(plusOne(week.to!)) }
+/** This week, on a company's clock. */
+function weekOf(day: string, zone: string): { gte: Date; lt: Date } {
+  const week = relativeRange('this-week', day)
+  return { gte: businessDayStart(week.from!, zone), lt: businessDayStart(plusOne(week.to!), zone) }
 }
 
 function requestTile(tile: IncomingTile, facts: TileFacts): Prisma.InquiryWhereInput | null {
@@ -267,7 +272,7 @@ function requestTile(tile: IncomingTile, facts: TileFacts): Prisma.InquiryWhereI
     case 'WAITING_CUSTOMER':
       return { status: 'NEED_INFO' }
     case 'QUOTED_THIS_WEEK':
-      return { status: 'QUOTED', closedAt: weekOf(facts.today) }
+      return onItsClock<Prisma.InquiryWhereInput>(facts.today, (day, zone) => ({ status: 'QUOTED', closedAt: weekOf(day, zone) }))
     case 'MINE':
       return { status: { in: [...OPEN_STATUSES] }, assigneeId: facts.context.actorId }
     case 'OPEN':
@@ -300,7 +305,7 @@ function catalogueTile(tile: IncomingTile, facts: TileFacts): Prisma.PortalOrder
     case 'WAITING_US':
       return { id: { in: [...facts.waiting.overdue.CATALOGUE_ORDER] } }
     case 'QUOTED_THIS_WEEK':
-      return { status: 'ACCEPTED', quoteId: { not: null }, decidedAt: weekOf(facts.today) }
+      return onItsClock<Prisma.PortalOrderRequestWhereInput>(facts.today, (day, zone) => ({ status: 'ACCEPTED', quoteId: { not: null }, decidedAt: weekOf(day, zone) }))
     case 'MINE':
       return { status: 'SENT', id: { in: [...facts.owned] } }
     case 'QUOTED':
@@ -561,7 +566,6 @@ export async function listIncoming(caller: CommandCaller, query: IncomingListQue
   const context = officeOf(caller)
   const actor = actorOf(context)
   const now = serverClock.now()
-  const today = businessDate(now)
   const tile = query.tile ?? 'OPEN'
   const limit = Math.min(query.limit ?? INCOMING_LIMITS.list, INCOMING_LIMITS.list)
   const cursor = decodeCursor(query.cursor)
@@ -573,7 +577,7 @@ export async function listIncoming(caller: CommandCaller, query: IncomingListQue
     const filters = await filtersOf(db, context, query, asks)
     const waiting = await waitingOf(db, filters, listed, now)
     const owned = listed.includes('CATALOGUE_ORDER') ? (await db.thread.findMany({ where: { recordType: 'PortalOrderRequest', ownerId: context.actorId }, select: { recordId: true }, take: INCOMING_LIMITS.waitingRead })).map((row) => row.recordId) : []
-    const facts: TileFacts = { context, today, waiting, owned }
+    const facts: TileFacts = { context, today: await groupToday(db, now), waiting, owned }
 
     // The page: each kind the tile can hold, after the cursor, in the list's order; then merged.
     const take = limit + 1

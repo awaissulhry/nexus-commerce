@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, FilterChip, Input, RadioCard } from '@nexus/ui/primitives'
 import { Box, FileUp, Hand, MapPin, Package, Plus, Printer, ScanLine, Shirt, X } from 'lucide-react'
@@ -57,6 +57,13 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
   const title = target.kind === 'shipment' ? t('title.shipment', { name: target.name ?? facts?.shipment?.number ?? '' }) : target.orders.length > 1 ? t('title.orders', { count: target.orders.length, customer: facts?.customer.name ?? '' }) : t('title.order', { number: target.orders[0]?.number ?? '' })
   const subtitle = facts ? [facts.customer.name, target.kind === 'orders' && target.orders.length > 1 ? target.orders.map((order) => order.number).join(', ') : null, t('pieces', { count: pieces })].filter(Boolean).join(' · ') : undefined
   const makes = facts?.note.state === 'OFFICE' ? 'act.pack' : facts && draft && leavesWith(facts, draft) ? 'act.leaves' : facts?.note.state === 'NOT_NEEDED' ? 'act.label' : 'act.both'
+  // Nothing to read again and nothing to press here: the pieces are gone from this list.
+  const taken = model.problem?.key === 'problem.TAKEN'
+  // A refusal stands at the foot of a long window: it comes into view with the press, else a person sees a button that does nothing.
+  const said = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (model.problem) said.current?.scrollIntoView({ block: 'nearest' })
+  }, [model.problem])
   return (
     <WindowShell
       open
@@ -66,18 +73,18 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
       title={title}
       subtitle={subtitle}
       closeHeld={model.busy ? t('held.busy') : null}
-      act={{ words: t(makes), onAct: actions.onPack, held: !facts || !draft ? t('held.reading') : model.held ? t(model.held.key, model.held.params) : null, busy: model.busy, icon: <Printer size={14} aria-hidden /> }}
+      act={{ words: t(makes), onAct: actions.onPack, held: taken ? t('problem.TAKEN') : !facts || !draft ? t('held.reading') : model.held ? t(model.held.key, model.held.params) : null, busy: model.busy, icon: <Printer size={14} aria-hidden /> }}
       more={facts && facts.note.state === 'MADE' ? <span className="fw-pww-foot">{t('foot.number')}</span> : facts?.note.state === 'OFFICE' ? <span className="fw-pww-foot">{t('foot.office')}</span> : undefined}
       beside={
         target.kind === 'orders' && actions.onDraftOnly ? (
-          <Button size="sm" heldReason={model.busy ? t('held.busy') : null} onClick={actions.onDraftOnly}>
+          <Button size="sm" heldReason={taken ? t('problem.TAKEN') : model.busy ? t('held.busy') : null} onClick={actions.onDraftOnly}>
             {t('act.draft')}
           </Button>
         ) : undefined
       }
     >
       <div className="fw-pww">
-        {model.readFailed ? <Banner tone="danger" title={t('readFailed')} action={<Button size="sm" onClick={actions.onRetry}>{t('retry')}</Button>} /> : null}
+        {model.readFailed && !taken ? <Banner tone="danger" title={t('readFailed')} action={<Button size="sm" onClick={actions.onRetry}>{t('retry')}</Button>} /> : null}
         {!facts && !model.readFailed ? <PartReading rows={4} /> : null}
         {model.other ? (
           <Banner tone="warning" title={model.other.name ? t('other.named', { name: model.other.name }) : t('other.somebody')} action={<Button size="sm" onClick={actions.onTakeOver}><Hand size={14} aria-hidden /> {t('other.take')}</Button>}>
@@ -85,8 +92,14 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
           </Banner>
         ) : null}
         {facts?.hold ? <Banner tone="danger" title={t('hold')} /> : null}
-        {facts && draft ? <Parts {...{ model, actions, facts, draft }} /> : null}
-        {model.problem ? <Banner tone="danger" title={t(model.problem.key)}>{model.problem.detail}</Banner> : null}
+        {facts && draft && !taken ? <Parts {...{ model, actions, facts, draft }} /> : null}
+        {model.problem ? (
+          <div ref={said}>
+            <Banner tone={taken ? 'warning' : 'danger'} title={t(model.problem.key)}>
+              {taken ? t('problem.takenHow') : model.problem.detail}
+            </Banner>
+          </div>
+        ) : null}
       </div>
     </WindowShell>
   )
@@ -324,7 +337,7 @@ function Courier({ model, actions, facts, draft, set }: { readonly model: PackWi
       ) : null}
       <div className="fw-pww-two">
         {facts.may.transport ? (
-          <Field label={t('courier.name')}>
+          <Field label={t('courier.name')} className="fw-pww-whole">
             <Input value={draft.courier.name} maxLength={100} onChange={(event) => set({ courier: { code: facts.couriers.find((courier) => courier.name === event.target.value)?.code ?? null, name: event.target.value } })} />
           </Field>
         ) : null}

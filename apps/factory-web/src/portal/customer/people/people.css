@@ -12,7 +12,7 @@
 /* owr-s1-7 step 7.3 (design `portalTeam`, prototype css: `.card .cardhead`, `table.ogrid`, `.ocards`, `.pfolk`, `.note.info`): the page's
    cards with a count, the table that becomes cards on a phone, the role chip in its group tone, the factory's person cards, the lock
    line and the tinted note. DS tokens only, logical properties; 375 px: cards, no sideways scroll. */
-.fw-ppeople {
+.fw-pacc.fw-ppeople {
   display: grid;
   gap: var(--nds-space-16);
 }

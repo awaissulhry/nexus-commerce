@@ -497,22 +497,27 @@ describe('s2-grid: a write whose rows are all refused, and the customer’s own 
     // This customer has a price list: who keeps it for them types the price in it.
     await holds('Made-up lists of this one', 'custom.lists', [here])
     expect(await who('Made-up 4')).toEqual([null, 'Made-up lists of this one'])
-    // Without a list a price for them alone makes one, which is a change of the customer.
-    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Party" SET "priceListId" = NULL WHERE id = '${here}'; COMMIT`)
-    expect(await who('Made-up 4b')).toEqual([null, null])
-    await holds('Made-up prices of this one', 'custom.keeper', [here])
-    // Our range is every customer's. Somebody held to this one may change it as the server stands, and is named while nobody else is there.
-    await holds('Made-up range of this one', 'production_manager', [here])
-    expect(await who('Made-up 5')).toEqual(['Made-up range of this one', 'Made-up prices of this one'])
-    await holds('Made-up planner', 'production_manager', [])
-    expect(await who('Made-up 5b')).toEqual(['Made-up planner', 'Made-up prices of this one'])
-    // Held to this customer alone, a person changes our range as the server lets them, and types their price with the right to change customers.
+    // Held to this customer alone, a person types their price: in a list of theirs with the right to it, without a list with the right to change customers too.
     const rights = ['orders.view', 'orders.manage', 'product.styles.view', 'product.styles.manage', 'pricelists.view', 'pricelists.manage', 'money.price']
     const may = async (permissions: string[], note: string) => {
       const { version } = await one<{ version: number }>(`SELECT version FROM "PortalOrderRequest" WHERE id = $1`, [made.id])
       const answer = (await officeSaveRows(h.app, officeAs(permissions, [here]), made.id, { version, rows: [{ key: 'o-1', lineId: line.id, note }] })) as Json
       return (answer.request.missing as Json[]).map((entry) => entry.may)
     }
+    expect(await may(rights, 'Made-up 4a')).toEqual([true, true])
+    // The standard list given to them by name is everybody's: nobody held to this customer writes there, whatever they may do with the customer.
+    const listed = async (listId: string | null) => h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Party" SET "priceListId" = ${listId ? `'${listId}'` : 'NULL'} WHERE id = '${here}'; COMMIT`)
+    await holds('Made-up prices of this one', 'custom.keeper', [here])
+    await listed((await one<{ id: string }>(`SELECT id FROM "PriceList" WHERE kind = 'BASE' AND status = 'ACTIVE' AND ("companyId" IS NULL OR "companyId" = $1) ORDER BY id LIMIT 1`, [companyA])).id)
+    expect(await who('Made-up 4b')).toEqual([null, null])
+    expect(await may([...rights, 'parties.manage'], 'Made-up 4c')).toEqual([true, false])
+    // Without a list a price for them alone makes one, which is a change of the customer.
+    await listed(null)
+    // Our range is every customer's. Somebody held to this one may change it as the server stands, and is named while nobody else is there.
+    await holds('Made-up range of this one', 'production_manager', [here])
+    expect(await who('Made-up 5')).toEqual(['Made-up range of this one', 'Made-up prices of this one'])
+    await holds('Made-up planner', 'production_manager', [])
+    expect(await who('Made-up 5b')).toEqual(['Made-up planner', 'Made-up prices of this one'])
     expect(await may(rights, 'Made-up 6')).toEqual([true, false])
     expect(await may([...rights, 'parties.manage'], 'Made-up 7')).toEqual([true, true])
     // The customer reads that it is not sold to them, and nothing of the reason.

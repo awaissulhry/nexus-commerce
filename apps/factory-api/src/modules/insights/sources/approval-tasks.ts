@@ -56,7 +56,7 @@ export const approvalTask: Source = async ({ caller, viewer }) =>
         record: { type: 'ApprovalTask', id: row.id, label },
         scope: { companyId: row.companyId, siteId: row.siteId, partyId: null },
         ...(changed ? yesChangedWords({ summary: row.summary, asker: await askerName(db, row.requestedById) }) : approvalTaskWords({ kind: row.kind, summary: row.summary })),
-        due: row.dueAt === null || changed ? null : businessDate(row.dueAt),
+        due: row.dueAt === null || changed ? null : businessDate(row.dueAt, viewer.days.zone(row.companyId)),
         since: row.requestedAt,
         notBy: await askersOfTask(db, row),
         ...(changed ? { condition: ['CHANGED'] } : {}),

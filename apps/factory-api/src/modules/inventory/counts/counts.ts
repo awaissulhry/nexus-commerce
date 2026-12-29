@@ -70,6 +70,7 @@ import { itemsOfClass } from '@nexus/factory-domain/inventory/counts-depth/abc'
 import { classesOfSite } from '../counts-depth/abc'
 import { closeSchedulesInCommand } from '../counts-depth/close'
 import { askVarianceInCommand, ownVarianceInCommand, refuseWhileInApprovals, withdrawVarianceInCommand } from '../counts-depth/variance'
+import { companyZone } from '../../../core/zones'
 
 /**
  * Stock counts and the year-end physical inventory, office side (B-W2a-15; SCM-224, SCM-230; SCM-229, SCM-293). Every
@@ -304,7 +305,7 @@ export async function startCount(caller: CommandCaller, countId: string, body: {
 export async function startInCommand(tools: CommandTools, row: CountRow, onlyItems: ReadonlySet<string> | null = null, only: ((key: LocatedKey) => boolean) | null = null): Promise<CountRow> {
   const { tx, now, context } = tools
   if (context.audience !== 'office') throw new ForbiddenError()
-  const snapshot = snapshotFor(row.kind, dayOf(row.inventoryDate), now)
+  const snapshot = snapshotFor(row.kind, dayOf(row.inventoryDate), now, await companyZone(tx, row.companyId))
   if (snapshot.at === undefined) throw refuse(`Count ${row.number} cannot start yet.`, 'TOO_EARLY', snapshot.problem)
   await lockSiteCounts(tx, context.tenantId, row.siteId)
   const locations = await siteLocations(tx, row.siteId)

@@ -24,6 +24,9 @@
   "undone_one": "La domanda è di nuovo aperta.",
   "undone_other": "Le {count} domande sono di nuovo aperte.",
   "undoneSome": "Di nuovo aperta, ma non per: {names}. Rispondi lì di nuovo.",
+  "undoneNot": "Non annullato: {names}. Rispondi lì di nuovo.",
+  "stands_one": "Vale di nuovo la prima risposta: «{names}» non protegge. Guardalo ancora una volta.",
+  "stands_other": "Valgono di nuovo le prime risposte: questi {count} non proteggono: {names}. Guardali ancora una volta.",
   "problem": {
     "lost": "Nessuna risposta. Premi di nuovo: niente si fa due volte.",
     "failed": "Non è salvato. Riprova.",

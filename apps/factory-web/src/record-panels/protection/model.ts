@@ -29,4 +29,13 @@ export function saidWords(answer: Said, protects: boolean, t: Translate): string
   })
   return [...done, ...open].join(' ')
 }
-export const undoneWords = (back: SaidBack, t: Translate): string => (back.kept.length === 0 ? t('undone', { count: back.open.length }) : t('undoneSome', { names: names(back.kept, t) }))
+/** After an Undo: which questions are open again; for which the "no" from before stands again (the product counts as not protective, and waits for a look); and which it could not reach. */
+export function undoneWords({ open, stands, kept }: SaidBack, t: Translate): string {
+  const words = [
+    ...(open.length > 0 && kept.length === 0 ? [t('undone', { count: open.length })] : []),
+    ...(open.length > 0 && kept.length > 0 ? [t('undoneSome', { names: names(kept, t) })] : []),
+    ...(stands.length > 0 ? [t('stands', { count: stands.length, names: names(stands, t) })] : []),
+    ...(open.length === 0 && kept.length > 0 ? [t('undoneNot', { names: names(kept, t) })] : []),
+  ]
+  return words.join(' ')
+}

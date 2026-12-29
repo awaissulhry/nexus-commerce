@@ -172,7 +172,7 @@
     display: none !important;
   }
 
-  .fw-pv-print-group {
+  .nds-printview-section.fw-pv-print-group {
     break-inside: avoid;
   }
 }

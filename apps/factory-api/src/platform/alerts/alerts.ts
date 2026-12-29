@@ -22,7 +22,7 @@ import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { ALERT_FILTERS, ALERT_TILE_SAYS } from '@nexus/factory-domain/views/filters/lists/home' // N33
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
@@ -32,6 +32,7 @@ import { heldRoles } from '../auth/roles/access'
 import { asksOf, dayWhere, filterWhere } from '../list-filters/where' // N33
 import { ruleSentenceOf } from './rules'
 import { ALERT_COLUMNS, heldOf, maySee, officeOf, peopleNames, placeNames, visibleWhere, type AlertRow, type Reader } from './store'
+import { groupToday, onItsClock, type GroupToday, dayToSay } from '../../core/today'
 
 /**
  * Stored alerts (B-W2a-33; ANA-036; design home.alerts "Alerts" tiles, "Open alerts" with the popup alert): the list
@@ -60,6 +61,7 @@ interface ViewContext {
   readonly actor: Actor
   readonly me: string
   readonly now: Date
+  readonly days: GroupToday
   readonly held: readonly HeldRole[]
   readonly names: ReadonlyMap<string, string>
   /** B-W2a-78: the names of the alerts' sites and companies (the list's "Site" column). */
@@ -71,7 +73,7 @@ const scopeOf = (row: Pick<AlertRow, 'companyId' | 'siteId' | 'partyId'>) => ({ 
 export function alertView(row: AlertRow, context: ViewContext) {
   const person = (id: string | null) => (id ? { id, name: context.names.get(id) ?? '', me: id === context.me } : null)
   // Glitch hunt V02-P19: an open alert's days counted from today; a resolved one keeps its words as raised.
-  const phrase = alertPhrase(row.ruleKind, row.recordLabel, row.facts, row.state === 'RESOLVED' ? undefined : businessDate(context.now))
+  const phrase = alertPhrase(row.ruleKind, row.recordLabel, row.facts, row.state === 'RESOLVED' ? undefined : dayToSay(context.days, row.companyId))
   const recipient = isRecipient(context.held, row.rule.recipientRoleId, scopeOf(row))
   const mayHandle = maySee(context.actor, row, ALERTS_HANDLE)
   return {
@@ -107,7 +109,7 @@ const peopleOf = (rows: readonly AlertRow[]): (string | null)[] => rows.flatMap(
 
 async function viewContextOf(db: Reader, context: OfficeContext, rows: readonly AlertRow[], now: Date, extraPeople: readonly (string | null)[] = []): Promise<ViewContext> {
   const places = await placeNames(db, rows.map((row) => ({ companyId: row.companyId, siteId: row.siteId, recipientRoleId: null })))
-  return { actor: actorOf(context), me: context.actorId, now, held: await heldOf(db, context.actorId, now), names: await peopleNames(db, [...peopleOf(rows), ...extraPeople]), places }
+  return { actor: actorOf(context), me: context.actorId, now, days: await groupToday(db, now), held: await heldOf(db, context.actorId, now), names: await peopleNames(db, [...peopleOf(rows), ...extraPeople]), places }
 }
 
 // ---- the list ------------------------------------------------------------------------------------------------------------
@@ -145,7 +147,7 @@ const UNRESOLVED: Prisma.AlertWhereInput = { state: { not: 'RESOLVED' } }
 const awakeAt = (now: Date): Prisma.AlertWhereInput => ({ OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: now } }] })
 
 /** What the filter bar asks (N33), beside the wall; `without`: the fields a tile says itself. */
-function barWhere(asks: ReturnType<typeof asksOf>, now: Date, without: readonly string[] = []): Prisma.AlertWhereInput {
+function barWhere(asks: ReturnType<typeof asksOf>, now: Date, days: GroupToday, without: readonly string[] = []): Prisma.AlertWhereInput {
   const asked = new Map([...asks].filter(([key]) => !without.includes(key)))
   return filterWhere<typeof ALERT_FILTERS, Prisma.AlertWhereInput>(ALERT_FILTERS, asked, {
     severity: (ask) => ({ severity: { in: [...ask.values] as NonNullable<ListQuery['severity']>[] } }),
@@ -156,13 +158,13 @@ function barWhere(asks: ReturnType<typeof asksOf>, now: Date, without: readonly 
       OR: ask.values.map((state): Prisma.AlertWhereInput => (state === 'SNOOZED' ? { AND: [UNRESOLVED, { snoozedUntil: { gt: now } }] } : state === 'RESOLVED' ? { state } : { AND: [{ state: state as 'OPEN' | 'ACKNOWLEDGED' }, awakeAt(now)] })),
     }),
     assignee: (ask) => ({ OR: [{ assignedToId: { in: ask.values.filter((value) => value !== 'NONE') } }, ...(ask.values.includes('NONE') ? [{ assignedToId: null }] : [])] }),
-    raised: (ask) => dayWhere<Prisma.AlertWhereInput>(ask, { today: businessDate(now), column: (raisedAt) => ({ raisedAt: raisedAt as never }), zone: BUSINESS_TIME_ZONE }),
+    raised: (ask) => onItsClock(days, (today, zone) => dayWhere<Prisma.AlertWhereInput>(ask, { today, column: (raisedAt) => ({ raisedAt: raisedAt as never }), zone }), true),
     site: (ask) => ({ siteId: { in: [...ask.values] } }),
   })
 }
 
 /** The where of a tile (OPEN_FOR_ME is narrowed further in memory: the recipient's place). */
-function tileWhere(tile: AlertTile, me: string, held: readonly HeldRole[], now: Date): Prisma.AlertWhereInput {
+function tileWhere(tile: AlertTile, me: string, held: readonly HeldRole[], now: Date, days: GroupToday): Prisma.AlertWhereInput {
   switch (tile) {
     case 'OPEN_FOR_ME':
       return { AND: [UNRESOLVED, awakeAt(now), { OR: [{ assignedToId: me }, { assignedToId: null, rule: { recipientRoleId: { in: [...new Set(held.map((role) => role.roleId))] } } }] }] }
@@ -173,21 +175,21 @@ function tileWhere(tile: AlertTile, me: string, held: readonly HeldRole[], now: 
     case 'ACKNOWLEDGED':
       return { AND: [{ state: 'ACKNOWLEDGED' }, awakeAt(now)] }
     case 'RESOLVED_TODAY':
-      return { AND: [{ state: 'RESOLVED' }, { resolvedAt: { gte: businessDayStart(businessDate(now)) } }] }
+      return { AND: [{ state: 'RESOLVED' }, onItsClock<Prisma.AlertWhereInput>(days, (day, zone) => ({ resolvedAt: { gte: businessDayStart(day, zone) } }), true)] }
   }
 }
 
 const mineOnly = (rows: readonly AlertRow[], me: string, held: readonly HeldRole[], now: Date): AlertRow[] => rows.filter((row) => isForMe(row, me, isRecipient(held, row.rule.recipientRoleId, scopeOf(row)), now))
 
-async function tilesOf(db: Reader, baseOf: (tile: AlertTile) => Prisma.AlertWhereInput, me: string, held: readonly HeldRole[], now: Date) {
+async function tilesOf(db: Reader, baseOf: (tile: AlertTile) => Prisma.AlertWhereInput, me: string, held: readonly HeldRole[], now: Date, days: GroupToday) {
   const tiles: { tile: AlertTile; count: number; complete: boolean }[] = []
   for (const tile of ALERT_TILES) {
     const base = baseOf(tile)
     if (tile === 'OPEN_FOR_ME') {
-      const rows = await db.alert.findMany({ where: { AND: [base, tileWhere(tile, me, held, now)] }, take: READ_CAP + 1, select: ALERT_COLUMNS })
+      const rows = await db.alert.findMany({ where: { AND: [base, tileWhere(tile, me, held, now, days)] }, take: READ_CAP + 1, select: ALERT_COLUMNS })
       tiles.push({ tile, count: mineOnly(rows.slice(0, READ_CAP), me, held, now).length, complete: rows.length <= READ_CAP })
     } else {
-      tiles.push({ tile, count: await db.alert.count({ where: { AND: [base, tileWhere(tile, me, held, now)] } }), complete: true })
+      tiles.push({ tile, count: await db.alert.count({ where: { AND: [base, tileWhere(tile, me, held, now, days)] } }), complete: true })
     }
   }
   return tiles
@@ -200,6 +202,7 @@ export async function listAlerts(caller: CommandCaller, query: ListQuery) {
   const now = serverClock.now()
   return caller.withClient(async (db) => {
     const held = await heldOf(db, context.actorId, now)
+    const days = await groupToday(db, now)
     const base: Prisma.AlertWhereInput = { AND: [visibleWhere(actor), await scopeFilter(db, query)] }
     const state = query.state ?? 'UNRESOLVED'
     const asks = asksOf(actor, ALERT_FILTERS, query.f)
@@ -207,8 +210,8 @@ export async function listAlerts(caller: CommandCaller, query: ListQuery) {
     // N33: a state the bar asks takes the place of the one the list opens with (unresolved, not put off).
     const saysState = asks.has('state') && !query.state
     const filters: Prisma.AlertWhereInput[] = [
-      barWhere(asks, now),
-      query.tile ? tileWhere(query.tile, context.actorId, held, now) : saysState ? {} : state === 'UNRESOLVED' ? UNRESOLVED : state === 'ALL' ? {} : { state },
+      barWhere(asks, now, days),
+      query.tile ? tileWhere(query.tile, context.actorId, held, now, days) : saysState ? {} : state === 'UNRESOLVED' ? UNRESOLVED : state === 'ALL' ? {} : { state },
       query.tile || saysState || query.snoozed === 'true' || state === 'RESOLVED' ? {} : awakeAt(now),
       query.severity ? { severity: query.severity } : {},
       query.ruleKind ? { ruleKind: query.ruleKind } : {},
@@ -226,7 +229,7 @@ export async function listAlerts(caller: CommandCaller, query: ListQuery) {
     const view = await viewContextOf(db, context, page, now)
     return {
       asOf: toUtcIso(now),
-      tiles: await tilesOf(db, (tile) => ({ AND: [base, text, barWhere(asks, now, ALERT_TILE_SAYS[tile])] }), context.actorId, held, now),
+      tiles: await tilesOf(db, (tile) => ({ AND: [base, text, barWhere(asks, now, days, ALERT_TILE_SAYS[tile])] }), context.actorId, held, now, days),
       total: rows.length,
       complete,
       items: page.map((row) => alertView(row, view)),
@@ -243,7 +246,7 @@ export async function alertCounts(caller: CommandCaller, query: { readonly compa
   return caller.withClient(async (db) => {
     const held = await heldOf(db, context.actorId, now)
     const base: Prisma.AlertWhereInput = { AND: [visibleWhere(actorOf(context)), await scopeFilter(db, query)] }
-    return { asOf: toUtcIso(now), tiles: await tilesOf(db, () => base, context.actorId, held, now) }
+    return { asOf: toUtcIso(now), tiles: await tilesOf(db, () => base, context.actorId, held, now, await groupToday(db, now)) }
   })
 }
 

@@ -117,29 +117,31 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
             {rows.length === 0 && !lately ? (
               <EmptyState title={t('noMatch')} />
             ) : (
-              <table className="fw-bn-table fw-bn-rows">
-                <thead>
-                  <tr>
-                    <th scope="col">{t('ordered.col.order')}</th>
-                    <th scope="col">
-                      {t('ordered.col.comes')} <InfoTip tip={t('ordered.waitTip')} />
-                    </th>
-                    <th scope="col">{t('ordered.col.state')}</th>
-                    <th scope="col" aria-label={t('col.acts')} />
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <OrderedLine key={row.id} model={model} row={row} today={list.today} onAction={onAction} />
-                  ))}
-                  {rows.length === 0 ? (
+              <div className="fw-bn-list">
+                <table className="fw-bn-table fw-bn-rows">
+                  <thead>
                     <tr>
-                      <td colSpan={4}>{t(model.q === '' ? 'ordered.nothing' : 'noMatch')}</td>
+                      <th scope="col">{t('ordered.col.order')}</th>
+                      <th scope="col">
+                        {t('ordered.col.comes')} <InfoTip tip={t('ordered.waitTip')} />
+                      </th>
+                      <th scope="col">{t('ordered.col.state')}</th>
+                      <th scope="col" aria-label={t('col.acts')} />
                     </tr>
-                  ) : null}
-                </tbody>
-                {lately ? <CameLately rows={list.came} more={list.cameMore} prefix={model.prefix} open={model.showCame || model.q !== ''} onOpen={(open) => onAction({ type: 'showCame', open })} /> : null}
-              </table>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <OrderedLine key={row.id} model={model} row={row} today={list.today} onAction={onAction} />
+                    ))}
+                    {rows.length === 0 ? (
+                      <tr>
+                        <td colSpan={4}>{t(model.q === '' ? 'ordered.nothing' : 'noMatch')}</td>
+                      </tr>
+                    ) : null}
+                  </tbody>
+                  {lately ? <CameLately rows={list.came} more={list.cameMore} prefix={model.prefix} open={model.showCame || model.q !== ''} onOpen={(open) => onAction({ type: 'showCame', open })} /> : null}
+                </table>
+              </div>
             )}
             {list.more ? <p className="fw-bn-note">{t('ordered.moreRows')}</p> : null}
           </>

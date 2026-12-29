@@ -1,6 +1,6 @@
 import { DomainError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { KeepBody, KeepView } from '@nexus/factory-domain/costing/keep/contracts'
 import { KEEP_REFUSAL_WORDS, keepReasonOf, keepRefusalOf, KEEP_REASON_MAX, type KeepRefusal } from '@nexus/factory-domain/costing/keep/rules'
 import { numbered } from '@nexus/factory-domain/costing/sheet-components/components'
@@ -17,6 +17,7 @@ import { SHEET_COLUMNS } from '../sheet-versions/store'
 import { assertManage, insertVersion } from '../sheet-versions/versions'
 import { companyFor, readStyleFor, STYLE_COLUMNS } from '../store'
 import { keepStandardsInCommand, keptTodayOf } from './standards'
+import { companyDay } from '../../../core/zones'
 
 /**
  * owb-pd3 step 3.2 (S4 settle 9; design plan § 5zh "Keep", § 10 R59; plan § 5 I) — POST /costing/styles/:styleId/revisions/:revisionId/
@@ -62,7 +63,7 @@ export async function keepCost(caller: CommandCaller, styleId: string, revisionI
     const asker = tools.context.actorId
     const revision = await findRevision(tx, styleId, revisionId)
     const fresh = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: STYLE_COLUMNS })
-    const day = businessDate(now)
+    const day = await companyDay(tx, companyId, now)
     // owb-pd-f4: the garments per carton the person read the cost now with (typed under More), else the newest kept number.
     const live = await costNowOf(tx, fresh, revision, { id: companyId, currency: company.currency }, day, body.piecesPerCarton)
     const kept = await keptOf(tx, styleId, companyId, day, live.baseSize)

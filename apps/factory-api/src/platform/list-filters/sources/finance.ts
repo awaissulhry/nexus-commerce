@@ -11,7 +11,7 @@ import { PAYMENTS_BANK_VIEW } from '@nexus/factory-domain/payments/bank/permissi
 import { ACCOUNTING_EXPORT_FILTERS, AGREED_PRICE_FILTERS, BANK_LINE_FILTERS, COST_LEDGER_FILTERS, CREDIT_LIMIT_FILTERS, INVOICE_FILTERS, NOT_PLACED_FILTERS, ORDER_MARGIN_FILTERS, PAYABLE_FILTERS, PAYMENT_FILTERS, PPV_FILTERS, PRICED_ORDER_FILTERS, RECEIVABLES_FILTERS, REFUND_FILTERS, REMINDER_FILTERS, SELF_INVOICE_FILTERS, STANDARD_COST_FILTERS, STOCK_VALUE_FILTERS, STOP_FILTERS, WORK_ORDER_COST_FILTERS, WORK_ORDER_VARIANCE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { exportWall } from '../../../modules/accounting/exports'
 import { officeOf as accountingDoor } from '../../../modules/accounting/store'
-import { agreedCustomerWall, todayYear } from '../../../modules/pricing/office-agreed'
+import { agreedCustomerWall } from '../../../modules/pricing/office-agreed'
 import { PRICED_LINE, pricedOrderWall, pricedRequestWall, pricesDoor } from '../../../modules/pricing/prices'
 import { costedWall, ledgerWall } from '../../../modules/costing/actual/reads'
 import { marginWall } from '../../../modules/costing/margins/margins'
@@ -36,6 +36,8 @@ import { officeOf as costingDoor } from '../../../modules/product/changes/store'
 import { officeOf as creditDoor } from '../../../modules/sales/credit/access'
 import { limitParties } from '../../../modules/sales/credit/limits'
 import { choicesOf, filterSource, lotChoices, materialChoices, namedCodes, orderChoices, partyChoices, rowChoices, siteChoices, styleChoices, workOrderChoices, type ChoicesRead, type FilterSource } from '../source'
+import { groupToday, lastDayOf } from '../../../core/today'
+import { serverClock } from '../../../core/time'
 
 /** The payments with that bank reference, newest first (the value is the payment's id). */
 const referenceChoices: ChoicesRead = ({ db, actor }, ask) =>
@@ -149,7 +151,7 @@ export const FINANCE_FILTERS: readonly FilterSource[] = [
     customer: partyChoices(agreedCustomerWall, 'shown'),
     year: rowChoices(async ({ db, actor }) => {
       const held = await db.agreedPriceStep.findMany({ where: { party: { is: agreedCustomerWall(actor) } }, distinct: ['year'], orderBy: { year: 'desc' }, select: { year: true } })
-      return [...held.map((row) => row.year), todayYear()].map((year) => ({ value: String(year), label: String(year) }))
+      return [...held.map((row) => row.year), Number(lastDayOf(await groupToday(db, serverClock.now())).slice(0, 4))].map((year) => ({ value: String(year), label: String(year) }))
     }),
     product: styleChoices((actor) => ({ OR: [{ agreedPrices: { some: { party: { is: agreedCustomerWall(actor) } } } }, { agreedPriceAsks: { some: { state: 'OPEN', party: { is: agreedCustomerWall(actor) } } } }] })),
   }),

@@ -105,7 +105,7 @@ export function RegsTab({ model, state, actions, onHelp }: { model: RulesMarkets
         minWidth: 130,
         flex: 0.8,
         valueGetter: (params) => params.data?.openChanges ?? 0,
-        cellRenderer: ({ data }: ICellRendererParams<Entry>) => (data ? data.openChanges > 0 ? <Pill tone="warning">{t('regs.openChanges', { count: data.openChanges })}</Pill> : <span className="fw-rm-muted">{t('regs.noChanges')}</span> : null),
+        cellRenderer: ({ data }: ICellRendererParams<Entry>) => (data ? data.openChanges > 0 ? <Pill className="fw-rm-wraps" tone="warning">{t('regs.openChanges', { count: data.openChanges })}</Pill> : <span className="fw-rm-muted">{t('regs.noChanges')}</span> : null),
       },
     ]
   }, [t, day, canManage, offline, locale])
@@ -224,13 +224,14 @@ function WatchSection({ model, state, actions, onHelp }: { model: RulesMarketsMo
         headerName: t('watch.col.transition'),
         minWidth: 160,
         flex: 1,
+        autoHeight: true,
         valueGetter: (params) => params.data?.transitionEndsOn ?? '',
         cellRenderer: ({ data }: ICellRendererParams<Change>) =>
           data ? (
             data.transition === 'NONE' ? (
               <span className="fw-rm-muted">{t('watch.noTransition')}</span>
             ) : (
-              <Pill tone={TRANSITION_TONE[data.transition]}>{t(`transition.${data.transition}`, { date: day(data.transitionEndsOn) })}</Pill>
+              <Pill className="fw-rm-wraps" tone={TRANSITION_TONE[data.transition]}>{t(`transition.${data.transition}`, { date: day(data.transitionEndsOn) })}</Pill>
             )
           ) : null,
       },

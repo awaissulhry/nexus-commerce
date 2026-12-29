@@ -58,7 +58,7 @@
 /* ── the points behind a tile ── */
 .fw-ck-points,
 .fw-ck-people,
-.fw-ck-list {
+.fw-floor-dialog-body.fw-ck-list {
   display: grid;
   gap: var(--nds-space-8);
   margin: 0;
@@ -104,7 +104,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--nds-space-10);
 }
-.fw-ck-fault.nds-floor-btn {
+.nds-floor-btn.nds-floor-btn.fw-ck-fault {
   flex-direction: column;
   gap: var(--nds-space-4);
   min-width: 0;
@@ -350,7 +350,7 @@ section > .fw-ck-head {
 }
 
 /* ── the signature: what is signed is not released yet, and why ── */
-.fw-ck-notyet {
+.fw-floor-dialog-line.fw-ck-notyet {
   display: flex;
   gap: var(--nds-space-8);
   align-items: flex-start;

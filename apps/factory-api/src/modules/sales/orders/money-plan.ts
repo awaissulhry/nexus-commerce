@@ -2,7 +2,7 @@ import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { linkState } from '@nexus/factory-domain/links/purposes'
 import { asMoney, markMoney, type Money } from '@nexus/factory-domain/money/marked'
 import { depositFiscalOf } from '@nexus/factory-domain/sales/deposits/deposits'
@@ -36,6 +36,7 @@ import { officeOrder } from './moves'
 import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { followDepositInCommand, handStepIdsOf, planAfterAct, planMarksOf, profileNow, readMilestones, remakeScheduleInCommand } from './schedule'
 import { asDay, dayOf, dayOrNull, lockOrder, readOrder, type OrderRow, type Reader } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * B-OM-011 … 016 (order money tab; 13-backend §3): an order's money plan changed BY HAND — ONE route, ONE pure planner
@@ -100,7 +101,7 @@ async function plannerFactsOf(db: Reader, order: OrderRow, now: Date) {
     order: { status: order.status, gross: order.grossAmount, goodsLeft: left !== null, paymentTermsId: order.paymentTermsId },
     steps: rows.map((row) => ({ id: row.id, seq: row.seq, kind: row.kind, status: row.status, amount: row.amount, sharePct: row.sharePct === null ? null : row.sharePct.toFixed(4), dueDate: dayOrNull(row.dueDate), label: row.label, depositRequestId: row.depositRequestId, byHand: marks.some((mark) => mark.milestoneIds.includes(row.id)), insteadOf: marks.flatMap((mark) => (mark.milestoneIds.includes(row.id) ? mark.insteadOf : [])) })),
     requests: requests.map((row) => ({ id: row.id, kind: row.kind, status: row.status, amount: row.amount, paid: paidOf.get(row.id) ?? 0, dueDate: dayOf(row.dueDate) })),
-    today: businessDate(now),
+    today: await companyDay(db, order.companyId, now),
   }
   return { facts, rows, requests }
 }

@@ -3,7 +3,7 @@ import type { Phrase } from '../../model'
 import type { Dates, Headline } from './api'
 import { AFTER } from './model'
 // ---- F-OO-143: a refused new date (the ONE waiting list's DATE row) and Decide… (the ONE promise dialog, its follow-up named) ----
-import { romeToday } from '../../model'
+import { companyToday } from '../../model'
 import type { WaitingRow } from './model'
 import type { BandDialog, RecordDialog } from '../record-model'
 // ---- end F-OO-143
@@ -127,7 +127,7 @@ export function ageDaysOf(since: string | null, today: string): number | null {
   if (!since) return null
   const start = Date.parse(since)
   if (Number.isNaN(start)) return null
-  return Math.max(0, daysFrom(romeToday(new Date(start)), today))
+  return Math.max(0, daysFrom(companyToday(new Date(start)), today))
 }
 
 /** An age in words: "2 d" / "2 g", the same day "today" / "oggi". */

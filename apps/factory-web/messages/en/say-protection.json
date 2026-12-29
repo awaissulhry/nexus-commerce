@@ -24,6 +24,9 @@
   "undone_one": "The question is open again.",
   "undone_other": "The {count} questions are open again.",
   "undoneSome": "Open again, but not for: {names}. Answer there again.",
+  "undoneNot": "Not taken back: {names}. Answer there again.",
+  "stands_one": "The first answer stands again: “{names}” does not protect. Please look at it once more.",
+  "stands_other": "The first answers stand again: these {count} do not protect: {names}. Please look at them once more.",
   "problem": {
     "lost": "No answer came. Press again: nothing is done twice.",
     "failed": "It is not saved. Try again.",

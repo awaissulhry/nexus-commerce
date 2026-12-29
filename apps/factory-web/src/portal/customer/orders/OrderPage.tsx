@@ -71,6 +71,7 @@ import { saveBytes, useOffline, usePortalOrderFiles } from './hooks'
 import { browserClipboard, tryCopy } from './copy-text' // FR-3 (R1 CUS-08): a copy says whether it copied
 import { useFilesTabActs } from './files-tab' // owb-po-lm4
 import { useDesignSaid } from './line-design'
+import { linesToLookAt } from './approved-design'
 import { designLinesOf } from './line-waits'
 import { lifeOf } from './overview/look'
 import { usePortalFileTiles } from './files-tiles' // s3-files (N11, N31): the ONE files list's own doors
@@ -191,7 +192,7 @@ import { NS as PRODUCTION_NS, rowName } from '../production/model'
 import { problemChipOf } from '../production/problem/model'
 import { useReportProblem } from '../production/problem/useReportProblem'
 import { useProductionPageWords } from '../production/words'
-import { pageDayOf, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 // ---- end F-PR-24
 
 /**
@@ -307,7 +308,7 @@ function OrderContainer({ id }: { id: string }) {
   const designOpen = designFrame !== null && design.model({ ...designFrame, sheets: null }) !== null
   // ---- end owr-s1-p1
   const sheets = useMockupSheets(api, [
-    ...((tab === 'overview' || designOpen || zoomAt !== null) /* owr-s1-p1: the design window draws them too; owr-s1-f14b: and Zoom… */ && record ? record.lines.flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : []),
+    ...((tab === 'overview' || designOpen || zoomAt !== null) /* owr-s1-p1: the design window draws them too; owr-s1-f14b: and Zoom… */ && record ? linesToLookAt(record.lines, record.order.approvedDesigns).flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : []),
     // gh-s1-words (E10): the design request's own files (a picture or a PDF), drawn in its window.
     ...design.askedFiles,
   ])
@@ -339,11 +340,11 @@ function OrderContainer({ id }: { id: string }) {
     // pp-w1: an order without a number of its own yet cannot be named by a revised order (nothing to read).
     if (numbers.length === 0) return setRevision({ state: 'ready', page: null })
     try {
-      setRevision({ state: 'ready', page: await findRevision(api, numbers) })
+      setRevision({ state: 'ready', page: await findRevision(api, numbers, id) })
     } catch (error) {
       setRevision({ state: isApiError(error) && error.kind === 'forbidden' ? 'noAccess' : 'error', page: null })
     }
-  }, [api, readsApprovals])
+  }, [api, readsApprovals, id])
 
   const loadProgress = useCallback(async () => {
     try {
@@ -525,10 +526,11 @@ function OrderContainer({ id }: { id: string }) {
     lines: record?.lines ?? [],
     reload: () => {
       orderFiles.reload()
-      void load()
+      return load()
     },
   })
-  const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload, asked: frameTasks, onDesign })
+  const designOn = useCallback(async (lineId: string) => (await fetchOrder(api, id)).lines.find((line) => line.id === lineId)?.mockup?.fileId ?? null, [api, id])
+  const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload, asked: frameTasks, onDesign, designOn })
   // s3-files (N11, N31): the ONE list's own doors — tick boxes, "Removed (n)" and Put back, Remove with Undo, Rename… / Replace… on your
   // own files (the read's `canChange`), the tiles' previews.
   const fileTiles = usePortalFileTiles({ api, orderId: id, read: orderFiles.model.read, reload: orderFiles.reload, held: preview ? t('held.preview') : offline ? t('held.offline') : null })
@@ -653,7 +655,7 @@ function OrderContainer({ id }: { id: string }) {
   }
 
   // ---- F-PR-13: the Ask dialog — what, the details of a production ask, what it means before Send ----
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  const today = pageDayOf(Date.now())
   // The day they paid is said on the company's clock, as the factory counts its money.
   const payDay = pageDayOf(Date.now())
   const choices = useMemo(() => (rules.read ? askChoicesOf(rules.read, requests.items) : []), [rules.read, requests.items])
@@ -1696,6 +1698,7 @@ function OrderContainer({ id }: { id: string }) {
               design: filesActs.model.may.add
                 ? {
                     takes: (lineId: string) => designLines.has(lineId),
+                    goes: (lineId: string) => filesActs.actions.designGoes!(lineId),
                     put: async (lineId: string, file: File) => {
                       const outcome = await filesActs.actions.onDesignNow!(lineId, file)
                       return outcome.state !== 'no' ? null : 'words' in outcome.why ? outcome.why.words : pageT(`filesTab.design.${outcome.why.key}`)

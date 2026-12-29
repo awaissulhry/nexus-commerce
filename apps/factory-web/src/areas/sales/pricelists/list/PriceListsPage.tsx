@@ -7,7 +7,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useT } from '../../../../lib/i18n/provider'
 import { downloadText, useLive } from '../../../parties/_shared/hooks'
 import { createPriceList, listPriceLists, moveList, type PriceListRow } from '../api'
-import { abilitiesOf, barAsked, emptyNewList, filtersOf, listsCsv, newListBody, romeToday, searchOf, stateOfRows, type ListFilters } from '../model'
+import { abilitiesOf, barAsked, emptyNewList, filtersOf, listsCsv, newListBody, companyToday, searchOf, stateOfRows, type ListFilters } from '../model'
 import { PriceListsMessages } from '../parts'
 import { createProblem, readProblem } from '../problems'
 import type { NewListModel, PriceListsViewModel } from './list-model'
@@ -132,7 +132,7 @@ function PriceListsContainer() {
 
   const exportCsv = (ids: readonly string[]) => {
     const chosen = (rows.items ?? []).filter((row) => ids.includes(row.id))
-    downloadText(`price-lists-${romeToday()}.csv`, listsCsv(chosen, { header: (key) => t(key), kind: (kind) => t(`kind.${kind}`), state: (state) => t(`state.${state}`) }))
+    downloadText(`price-lists-${companyToday()}.csv`, listsCsv(chosen, { header: (key) => t(key), kind: (kind) => t(`kind.${kind}`), state: (state) => t(`state.${state}`) }))
     setNotice({ tone: 'success', words: { key: 'list.bulk.exported', params: { count: chosen.length } } })
   }
 

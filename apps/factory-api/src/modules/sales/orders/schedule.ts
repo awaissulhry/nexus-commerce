@@ -1,6 +1,6 @@
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { ORDERS_MONEY_PLAN, ORDERS_WAIVE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -31,6 +31,7 @@ import { paidOnDeposits } from '../../payments/paid-on-deposit'
 // B-OM-027 (order money tab W-14): the TD02 issued for each payment (the issuing rule), its number for invoices.view.
 import { depositInvoicePaymentsOf } from '@nexus/factory-domain/invoicing/from-shipment/settlement'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
+import { companyDay } from '../../../core/zones'
 
 /**
  * An order's payment schedule (B-W2a-30; SAL-216; the design's order.money.schedule card): its SalesOrderMilestone rows,
@@ -125,7 +126,7 @@ type StepOrder = Pick<OrderRow, 'id' | 'number' | 'companyId' | 'partyId' | 'cur
 
 /** The customer's tax profile now (the fiscal decision of a step's request), read once per command. B-OM-011: + the money plan's. */
 export async function profileNow(tx: CommandTx, partyId: string, now: Date, companyId: string): Promise<CustomerTaxProfile | null> {
-  return (await quotePartyOf(tx, partyId, businessDate(now), now, companyId))?.profile ?? null
+  return (await quotePartyOf(tx, partyId, now, companyId))?.profile ?? null
 }
 
 /**
@@ -533,7 +534,7 @@ async function planOf(caller: CommandCaller, orderId: string, acted: boolean) {
             }),
       }
     })
-    const today = businessDate(serverClock.now())
+    const today = await companyDay(client, order.companyId, serverClock.now())
     // ── end B-OM-004 ──
     return {
       orderId: order.id,
@@ -599,7 +600,7 @@ export async function requestStep(caller: CommandCaller, orderId: string, milest
     // B-OP-043 (order page N6): goods of the order left on any shipment made for it or carrying its garments.
     const left = await tx.shipment.findFirst({ where: { ...shipmentsOfOrderWhere(order.id), shippedAt: { not: null } }, orderBy: { shippedAt: 'asc' }, select: { shippedAt: true } })
     if (left?.shippedAt) {
-      throw new InvalidStateError(`Goods of order ${order.number} left on ${businessDate(left.shippedAt)}: what is still due is paid on the goods' invoice, not as an advance before shipping.`)
+      throw new InvalidStateError(`Goods of order ${order.number} left on ${await companyDay(tx, order.companyId, left.shippedAt)}: what is still due is paid on the goods' invoice, not as an advance before shipping.`)
     }
     const dueDate = body.dueDate ?? dayOrNull(step.dueDate)
     if (dueDate === null) {

@@ -35,7 +35,7 @@ export function sendMoveOf(
   rma: { readonly status: string; readonly goodsDueBy: Date | null; /** At least one piece is still with the customer. */ readonly comesBack: boolean; /** The clock of the company that asks. */ readonly timeZone: string },
   task: Pick<TaskRow, 'status' | 'dueAt' | 'doneById'> | null,
 ): SendMove | null {
-  const dueAt = rma.goodsDueBy ? lastMomentOf(businessDate(rma.goodsDueBy), rma.timeZone) : null
+  const dueAt = rma.goodsDueBy ? lastMomentOf(businessDate(rma.goodsDueBy, 'UTC'), rma.timeZone) : null
   if (rma.status === 'AUTHORISED' && rma.comesBack) {
     if (!task) return { do: 'open', dueAt }
     if (task.status === 'OPEN') return sameTime(task.dueAt, dueAt) ? null : { do: 'move', dueAt }

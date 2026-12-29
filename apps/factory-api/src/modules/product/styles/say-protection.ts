@@ -127,7 +127,8 @@ export async function sayProtectionBack(caller: CommandCaller, body: SayBackBody
       tools.emit({ type: 'style.updated', subject: style.id, companyId: style.companyId, payload: { styleId: style.id, code: style.code, fields: ['ppeCategory', 'protectionSaid'] } })
     }
     const named = (rows: typeof styles) => rows.map((row) => ({ id: row.id, code: row.code, name: row.name }))
-    return { open: named(open), kept: named(kept) }
+    const stands = new Set(open.filter((style) => backTo(style)!.protectionSaid).map((style) => style.id))
+    return { open: named(open.filter((style) => !stands.has(style.id))), stands: named(open.filter((style) => stands.has(style.id))), kept: named(kept) }
   })
   return result
 }

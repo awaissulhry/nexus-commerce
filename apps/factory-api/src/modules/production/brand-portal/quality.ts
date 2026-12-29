@@ -39,6 +39,7 @@ import { GOODS_LINE_KINDS, hasProductionPart } from '../brand/facts'
 import { releasedOfCells } from '../brand/released'
 import { PRODUCTION_HOLD_WORDS, QUALITY_HOLD_WORDS, readProductionRows, readProductionSettings, type ProductionSettings } from './access'
 import { NOT_IN_PRODUCTION } from './read'
+import { portalTimeZone } from '../../../platform/portal/clock'
 
 /**
  * B-PR-19 (production plan §2 the brand wall, §4 "+ Quality & photos — single-brand work orders only", 06-tree §0.5 and
@@ -140,7 +141,7 @@ async function readCellCounts(db: FactoryClient, cells: readonly OwnCell[]): Pro
 }
 
 /** The final inspections of its single-customer work orders (a cancelled one never), with their defects and issued reports. */
-async function readFinals(db: FactoryClient, work: OwnWork, lines: readonly PortalLine[], locale: string) {
+async function readFinals(db: FactoryClient, work: OwnWork, lines: readonly PortalLine[], locale: string, zone: string) {
   const alone = [...work.alone]
   if (alone.length === 0) return []
   const inspections = await db.inspection.findMany({
@@ -173,7 +174,7 @@ async function readFinals(db: FactoryClient, work: OwnWork, lines: readonly Port
         number: inspection.number,
         state,
         stateWords: FINAL_STATE_WORDS[state],
-        decidedOn: inspection.decidedAt ? businessDate(inspection.decidedAt) : null,
+        decidedOn: inspection.decidedAt ? businessDate(inspection.decidedAt, zone) : null,
         lines: [...(linesOf.get(inspection.workOrderId) ?? [])].sort((a, b) => a - b),
         // Its own goods alone: the lot and the sample are of nothing but its garments.
         sampling: {
@@ -203,21 +204,21 @@ async function readFinals(db: FactoryClient, work: OwnWork, lines: readonly Port
                     garments: defect.quantity,
                   })),
               },
-        report: report ? { version: report.version, language: report.language, madeOn: businessDate(report.createdAt) } : null,
+        report: report ? { version: report.version, language: report.language, madeOn: businessDate(report.createdAt, zone) } : null,
       },
     ]
   })
 }
 
 /** First-piece, cutting and end-of-line checks of its single-customer work orders, summed per kind (never a roving check). */
-async function readChecks(db: FactoryClient, work: OwnWork) {
+async function readChecks(db: FactoryClient, work: OwnWork, zone: string) {
   const alone = [...work.alone]
   if (alone.length === 0) return []
   const rows = await db.inProcessCheck.findMany({
     where: { workOrderId: { in: alone }, kind: { in: [...BRAND_CHECK_KINDS] }, status: { in: ['OPEN', 'DECIDED'] } },
     select: { kind: true, status: true, outcome: true, pieces: true, defectivePieces: true, decidedAt: true },
   })
-  return checkSummariesOf(rows.map((row) => ({ kind: row.kind, status: row.status, outcome: row.outcome, pieces: row.pieces, defectivePieces: row.defectivePieces, decidedOn: row.decidedAt ? businessDate(row.decidedAt) : null }))).map((summary) => ({
+  return checkSummariesOf(rows.map((row) => ({ kind: row.kind, status: row.status, outcome: row.outcome, pieces: row.pieces, defectivePieces: row.defectivePieces, decidedOn: row.decidedAt ? businessDate(row.decidedAt, zone) : null }))).map((summary) => ({
     kind: summary.kind,
     words: CHECK_KIND_WORDS[summary.kind],
     state: summary.state,
@@ -247,7 +248,7 @@ interface HoldRead {
  * its bundles or its serials, by the HOLD reason's words; our production holds by the words meant for it on its own work order,
  * else the PRODUCTION_HOLD reason's words; its own pause in its words. Never the note, never who placed or lifted it.
  */
-async function readHolds(db: FactoryClient, work: OwnWork): Promise<HoldRead[]> {
+async function readHolds(db: FactoryClient, work: OwnWork, zone: string): Promise<HoldRead[]> {
   if (work.workOrderIds.length === 0) return []
   const cellIds = work.cells.map((cell) => cell.id)
   const bundles = cellIds.length > 0 ? (await db.bundle.findMany({ where: { workOrderSizeId: { in: cellIds } }, select: { id: true } })).map((row) => row.id) : []
@@ -270,8 +271,8 @@ async function readHolds(db: FactoryClient, work: OwnWork): Promise<HoldRead[]> 
     kind,
     code,
     words,
-    since: businessDate(placedAt),
-    until: active || endedAt === null ? null : businessDate(endedAt),
+    since: businessDate(placedAt, zone),
+    until: active || endedAt === null ? null : businessDate(endedAt, zone),
     active,
     stateWords: HOLD_STATE_WORDS[active ? 'ACTIVE' : 'ENDED'],
   })
@@ -293,13 +294,13 @@ async function readHolds(db: FactoryClient, work: OwnWork): Promise<HoldRead[]> 
  * (platform/files/content-wall contentWalledFor — the photo's record, then its source's, a copy of a copy up to 8 hops, read in
  * the tenant's scope; a mixed work order names several customers; a source that cannot be read: not drawn, fail closed).
  */
-async function readPhotos(request: FastifyRequest, reader: PortalReader, partyId: string, orderId: string) {
+async function readPhotos(request: FastifyRequest, reader: PortalReader, partyId: string, orderId: string, zone: string) {
   const photos = (await listFiles(request, { recordType: 'SalesOrder', recordId: orderId })).filter((file) => file.kind === 'PHOTO')
   if (photos.length === 0) return []
   const walled = await reader.inTenant((db) => contentWalledFor(db, partyId, photos.map((photo) => photo.id)))
   return photos
     .filter((photo) => !walled.has(photo.id))
-    .map((photo) => ({ id: photo.id, name: photo.originalName, contentType: photo.contentType, sizeBytes: photo.sizeBytes, sharedOn: businessDate(new Date(photo.createdAt)) }))
+    .map((photo) => ({ id: photo.id, name: photo.originalName, contentType: photo.contentType, sizeBytes: photo.sizeBytes, sharedOn: businessDate(new Date(photo.createdAt), zone) }))
 }
 
 /** GET /portal/production/:orderId/quality (see the file's head). */
@@ -307,18 +308,19 @@ export async function productionQuality(app: FastifyInstance, request: FastifyRe
   const { reader, partyId, order, lines, settings } = await qualityOrder(app, request, orderId)
   const locale = reader.session.person.locale === 'it' ? 'it' : 'en'
   const goods = lines.filter((line) => (GOODS_LINE_KINDS as readonly string[]).includes(line.kind))
+  const zone = await portalTimeZone(request)
   const tenant = await reader.inTenant(async (db) => {
     const work = await readOwnWork(db, settings.level, partyId, goods)
     return {
       work,
       counts: await readCellCounts(db, work.cells),
-      finals: await readFinals(db, work, goods, locale),
-      checks: await readChecks(db, work),
-      holds: await readHolds(db, work),
+      finals: await readFinals(db, work, goods, locale, zone),
+      checks: await readChecks(db, work, zone),
+      holds: await readHolds(db, work, zone),
       names: await namesOf(db, [...new Set(goods.map((line) => line.styleId))], [...new Set(goods.map((line) => line.colourwayId))], reader.locale),
     }
   })
-  const photos = await readPhotos(request, reader, partyId, order.id)
+  const photos = await readPhotos(request, reader, partyId, order.id, zone)
   const figures = cellFiguresOf(
     goods.map((line) => ({ id: line.id, quantity: line.quantity, sizes: line.sizes.map(({ size, quantity }) => ({ size, quantity })) })),
     tenant.counts,

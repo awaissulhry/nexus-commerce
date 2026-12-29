@@ -2,7 +2,6 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { anyOf, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { DESIGN_APPROVAL_KINDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -23,6 +22,7 @@ import { waitingForTheYes } from './waits' // next round 2026-12-18 (B4): ACCEPT
 import { openAboutBefore } from '../../../platform/approvals-out/picture-before'
 import { orderDesignRecords } from './design-records' // owr-s1-r5-2
 import { groupToday } from '../../../core/today'
+import { companyDay } from '../../../core/zones'
 
 /**
  * owr-s2-9c (S2 web's ask 2026-11-30 07:27; O9 the customer's Portal settings › "Asks that wait for the customer"; prototype rec.js:245 +
@@ -114,7 +114,7 @@ export async function customerWaits(caller: CommandCaller, partyId: string): Pro
     // An open payment is said only to who hears of it, order by order; the rest of the list is everybody's.
     const unheard = new Set(orders.filter((order) => !hearsWaitsOf(actor, order)).map((order) => order.id))
     const things = await waitsOf(db, partyId, orders, unheard)
-    const offer = context.companyId ? await customerOfferOf(db, { companyId: context.companyId, partyId, day: businessDate(serverClock.now()) }) : 'LISTED'
+    const offer = context.companyId ? await customerOfferOf(db, { companyId: context.companyId, partyId, day: await companyDay(db, context.companyId, serverClock.now()) }) : 'LISTED'
     return { partyId, offer, moneyTold: unheard.size === 0, orders: orders.flatMap((order) => ((things.get(order.id) ?? []).length > 0 ? [{ orderId: order.id, number: order.number, things: things.get(order.id)! }] : [])) }
   })
 }

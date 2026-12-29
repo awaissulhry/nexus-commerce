@@ -39,6 +39,18 @@ p.fw-apv-hint[role='status'] {
   overflow-wrap: anywhere;
 }
 
+/* Since when, and until when: a day is never cut. */
+.fw-apv-cell.fw-apv-when {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/* What kind of thing waits: whole, on the next line when it must; the row grows. */
+.nds-tag.fw-apv-kind {
+  border-radius: var(--nds-radius-lg);
+  white-space: normal;
+}
+
 .fw-apv-sub {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-xs);

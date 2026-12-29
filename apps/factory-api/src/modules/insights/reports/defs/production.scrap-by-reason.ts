@@ -42,8 +42,8 @@ export default defineReport({
     const kind = run.filters.kind === 'REWORK' ? 'REWORK' : 'SCRAP'
     const answer = await scrapList(run.caller, {
       ...(run.filters.site ? { siteId: run.filters.site } : {}),
-      from: businessDayStart(range.from),
-      to: businessDayStart(plusDays(range.to, 1)),
+      from: businessDayStart(range.from, run.zone),
+      to: businessDayStart(plusDays(range.to, 1), run.zone),
       kind,
       limit: 500,
     })

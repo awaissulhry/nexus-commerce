@@ -597,7 +597,7 @@ function Sheet(props: ReturnsGridViewProps) {
   // so "Cerca una pratica o un cliente" was cut after 24.
   const find = (
     <GridSearchSlot>
-      <Input size="sm" touch={room === 'cards'} leadingIcon={<Search size={14} aria-hidden />} value={q} placeholder={t(`toolbar.find.${door}`)} aria-label={t(`toolbar.find.${door}`)} onChange={(event) => props.onQ(event.target.value)} />
+      <Input size="sm" touch={room === 'cards'} leadingIcon={<Search size={14} aria-hidden />} value={q} placeholder={t(`toolbar.find.${door}`)} aria-label={t(`toolbar.find.${door}All`)} title={t(`toolbar.find.${door}All`)} onChange={(event) => props.onQ(event.target.value)} />
     </GridSearchSlot>
   )
   const nothing = (

@@ -11,7 +11,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import type { Reader } from '../../costing/actual/store'
 import { officeContextOf } from '../ledger/access'
-import { companyDay } from '../../../core/zones'
+import { dayToSay, groupToday, zoneToSay } from '../../../core/today'
 
 /**
  * Who reads a warehouse report and of what (B-W2b-356). The office caller needs inventory.reports.view over the screen's company
@@ -36,6 +36,8 @@ export interface Place {
   readonly period: Period
   readonly span: { readonly start: Date; readonly end: Date }
   readonly today: BusinessDate
+  /** The clock the period begins and ends on: the company's asked for, else the one all share. */
+  readonly zone: string
   readonly now: Date
   readonly sight: { readonly stock: boolean; readonly values: boolean }
 }
@@ -68,7 +70,9 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
     site = { id: row.id, code: row.code, name: row.name }
   }
   const now = new Date()
-  const today = await companyDay(db, companyId ?? null, now)
+  const days = await groupToday(db, now)
+  const today = dayToSay(days, companyId)
+  const zone = zoneToSay(days, companyId)
   const period = periodOf(query, today)
   const problems = periodProblems(period, today)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
@@ -91,7 +95,8 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
     site,
     sites,
     period,
-    span: spanOf(period),
+    span: spanOf(period, zone),
+    zone,
     today,
     now,
     sight: { stock: sites.length > 0, values: heldGrains(actor).has('cost') },

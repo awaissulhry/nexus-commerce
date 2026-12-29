@@ -704,13 +704,13 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
 async function quarantineToBlock(tools: CommandTools, siteId: string): Promise<{ id: string; code: string; companyId: string; siteId: string; blocked: string | null }> {
   const rows = await tools.tx.location.findMany({
     where: { siteId, kind: 'QUARANTINE', status: 'ACTIVE' },
-    select: { id: true, code: true, companyId: true, siteId: true, blockedAt: true, blockReason: true, blockNote: true, blockedUntil: true },
+    select: { id: true, code: true, companyId: true, siteId: true, blockedAt: true, blockReason: true, blockNote: true, blockedUntil: true, site: { select: { timezone: true } } },
     orderBy: { code: 'asc' },
     take: 2,
   })
   if (rows.length !== 1) throw new ConflictError(rows.length === 0 ? 'The site has no quarantine place for goods that wait for quality: ask quality before receiving them.' : 'The site has several quarantine places: ask quality before receiving the goods.')
   const place = rows[0]!
-  const blockedNow = blockHolds(storedBlock(place), blockToday())
+  const blockedNow = blockHolds(storedBlock(place), blockToday(place))
   if (blockedNow && place.blockReason === 'COUNT') throw new ConflictError(`Quarantine place ${place.code} is blocked by a count: it takes no goods until the count is done. Ask quality before receiving these.`)
   const blocked = blockedNow ? `Quarantine place ${place.code} is blocked already${place.blockNote ? ` (${place.blockNote})` : ''}: these goods go into it too, and it stays blocked until quality has checked them.` : null
   return { id: place.id, code: place.code, companyId: place.companyId, siteId: place.siteId, blocked }

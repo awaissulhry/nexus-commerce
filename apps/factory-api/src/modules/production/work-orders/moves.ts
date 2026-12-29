@@ -16,7 +16,7 @@ import type { Words } from '@nexus/factory-domain/order-apply/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { readIssued } from './facts'
 import { workOrderView, type WorkOrderView } from './views'
-import { officeWorkOrder, onWorkOrder, todayOfCommand } from './work-orders'
+import { officeWorkOrder, onWorkOrder } from './work-orders'
 
 /**
  * The office's moves after the release (B-W1-38; MES-007): start (RELEASED → IN_PROGRESS; the floor's first issue, cut
@@ -194,7 +194,7 @@ export async function moveInCommand(tools: CommandTools, workOrderId: string, to
     siteId: current.siteId,
     payload: { workOrderId: current.id, number: current.number, partyId: current.partyId /* B-PR-09 */, from: current.status, to },
   })
-  return { workOrder: await workOrderView(tx, (await readWorkOrder(tx, current.id))!, todayOfCommand(tools)) }
+  return { workOrder: await workOrderView(tx, (await readWorkOrder(tx, current.id))!, tools.now) }
 }
 // ── end B-SA-041 ──
 

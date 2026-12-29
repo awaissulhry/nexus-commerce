@@ -380,7 +380,7 @@
   color: var(--nds-text-2);
 }
 
-.fw-ce-ren-log {
+.fw-q-lines.fw-ce-ren-log {
   margin-top: var(--nds-space-8);
 }
 

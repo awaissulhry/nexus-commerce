@@ -9,6 +9,7 @@ import { packageName } from '@nexus/factory-domain/shipping-packages/words'
 import type { CommandTx } from '../../../../core/command'
 import { boxesOfPackages, dayOf, lineFacts, readPackage, type PackageRow } from '../../../../modules/shipping/packages/store'
 import type { PartnerDraft, PartnerRule } from './types'
+import { companyDay } from '../../../../core/zones'
 
 /**
  * What the customer is told of its packages, by its own number ("Package 7"), never ours:
@@ -108,7 +109,7 @@ async function leftDraft(tx: CommandTx, packageId: string, shipment: { readonly 
   if (!pack) return null
   const boxes = (await boxesOfPackages(tx, [pack])).get(pack.id) ?? []
   const waiting = boxes.some((box) => (box.place === 'OUR_WAREHOUSE' ? !box.sentOn : box.status === 'DRAFT' || box.status === 'PACKED'))
-  const comesOn = shipment.expectedDeliveryAt ? shipment.expectedDeliveryAt.toISOString().slice(0, 10) : null
+  const comesOn = shipment.expectedDeliveryAt ? await companyDay(tx, pack.companyId, shipment.expectedDeliveryAt) : null
   return told(pack, waiting ? 'portal.package.box_left' : 'portal.package.left', { carrier: shipment.carrierName, comesOn })
 }
 

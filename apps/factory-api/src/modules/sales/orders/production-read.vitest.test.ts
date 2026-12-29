@@ -276,7 +276,7 @@ describe('B-MS-006: the headline reads the stage set by hand (who and the note b
   const planner = { id: ALPHA, name: 'Made-up Planner', active: true }
 
   it('a hand Sewing over a floor at Preparing: the stage the customer reads, why, the floor’s own stage, when, the note and who; the version', () => {
-    expect(headlineStageOf({ row: stored(), live: floor, partlyShipped: false, notes: true, setBy: planner })).toEqual({
+    expect(headlineStageOf({ zone: 'Europe/Rome', row: stored(), live: floor, partlyShipped: false, notes: true, setBy: planner })).toEqual({
       code: 'SEWING',
       words: { it: 'Cucitura', en: 'Sewing' },
       since: '2026-11-18',
@@ -293,40 +293,40 @@ describe('B-MS-006: the headline reads the stage set by hand (who and the note b
 
   // B-SC-004 (stage control B): the floor's stage when it was set or changed (keeper readHandFloor), office only like the rest.
   it('B-SC-004: byHand.floorAtSet — a stage set back below the floor says where the floor stood at the set; none: null', () => {
-    const back = headlineStageOf({ row: stored({ stage: 'SEWING', stageSet: 'SEWING' }), live: { stage: 'QUALITY', ahead: 0, next: 'READY', sewingNotCounted: false }, partlyShipped: false, notes: false, setBy: null, floorAtSet: 'QUALITY' })
+    const back = headlineStageOf({ zone: 'Europe/Rome', row: stored({ stage: 'SEWING', stageSet: 'SEWING' }), live: { stage: 'QUALITY', ahead: 0, next: 'READY', sewingNotCounted: false }, partlyShipped: false, notes: false, setBy: null, floorAtSet: 'QUALITY' })
     expect(back?.code).toBe('SEWING')
     expect(back?.byHand).toMatchObject({ stage: 'SEWING', floor: { code: 'QUALITY' }, floorAtSet: 'QUALITY', note: null, by: null })
-    expect(headlineStageOf({ row: stored(), live: floor, partlyShipped: false, notes: true, setBy: null, floorAtSet: null })?.byHand?.floorAtSet).toBeNull()
+    expect(headlineStageOf({ zone: 'Europe/Rome', row: stored(), live: floor, partlyShipped: false, notes: true, setBy: null, floorAtSet: null })?.byHand?.floorAtSet).toBeNull()
     // Ready to ship and Preparing by hand are read as any other stage.
-    expect(headlineStageOf({ row: stored({ stage: 'READY', stageSet: 'READY' }), live: floor, partlyShipped: false, notes: true, setBy: null, floorAtSet: 'PREPARING' })).toMatchObject({ code: 'READY', next: null, byHand: { stage: 'READY', floorAtSet: 'PREPARING' } })
-    expect(headlineStageOf({ row: stored({ stage: 'PREPARING', stageSet: 'PREPARING' }), live: { stage: 'CUTTING', ahead: 0, next: 'SEWING', sewingNotCounted: false }, partlyShipped: false, notes: true, setBy: null, floorAtSet: 'CUTTING' })).toMatchObject({ code: 'PREPARING', byHand: { stage: 'PREPARING', floor: { code: 'CUTTING' }, floorAtSet: 'CUTTING' } })
+    expect(headlineStageOf({ zone: 'Europe/Rome', row: stored({ stage: 'READY', stageSet: 'READY' }), live: floor, partlyShipped: false, notes: true, setBy: null, floorAtSet: 'PREPARING' })).toMatchObject({ code: 'READY', next: null, byHand: { stage: 'READY', floorAtSet: 'PREPARING' } })
+    expect(headlineStageOf({ zone: 'Europe/Rome', row: stored({ stage: 'PREPARING', stageSet: 'PREPARING' }), live: { stage: 'CUTTING', ahead: 0, next: 'SEWING', sewingNotCounted: false }, partlyShipped: false, notes: true, setBy: null, floorAtSet: 'CUTTING' })).toMatchObject({ code: 'PREPARING', byHand: { stage: 'PREPARING', floor: { code: 'CUTTING' }, floorAtSet: 'CUTTING' } })
   })
 
   it('without workorders.view (the notes gate): why, the floor and when stay; the note and who are null', () => {
-    expect(headlineStageOf({ row: stored(), live: floor, partlyShipped: false, notes: false, setBy: planner })?.byHand).toEqual({ stage: 'SEWING', reasonCode: 'OUTAGE', floor: { code: 'PREPARING', words: { it: 'In preparazione', en: 'Preparing' } }, floorAtSet: null, at: '2026-11-18T09:30:00.000Z', note: null, by: null, notice: null })
+    expect(headlineStageOf({ zone: 'Europe/Rome', row: stored(), live: floor, partlyShipped: false, notes: false, setBy: planner })?.byHand).toEqual({ stage: 'SEWING', reasonCode: 'OUTAGE', floor: { code: 'PREPARING', words: { it: 'In preparazione', en: 'Preparing' } }, floorAtSet: null, at: '2026-11-18T09:30:00.000Z', note: null, by: null, notice: null })
   })
 
   // B-MS-008 (ms-fx1; Z01 note 2): what Clear… says comes from the keeper's markers (keeper readHandNotice), never the set's time.
   it('B-MS-008 (ms-fx1): the notice of the stage set by hand — told, when it goes, or never — behind no gate (no person, no note)', () => {
-    const notice = (value: { told: boolean; waitsUntil: Date | null } | null, notes = false) => headlineStageOf({ row: stored(), live: floor, partlyShipped: false, notes, setBy: planner, notice: value })?.byHand?.notice
+    const notice = (value: { told: boolean; waitsUntil: Date | null } | null, notes = false) => headlineStageOf({ zone: 'Europe/Rome', row: stored(), live: floor, partlyShipped: false, notes, setBy: planner, notice: value })?.byHand?.notice
     expect(notice({ told: true, waitsUntil: null })).toEqual({ told: true, waitsUntil: null })
     expect(notice({ told: false, waitsUntil: new Date('2026-11-18T09:40:00.000Z') })).toEqual({ told: false, waitsUntil: '2026-11-18T09:40:00.000Z' })
     expect(notice({ told: false, waitsUntil: null }, true)).toEqual({ told: false, waitsUntil: null })
     expect(notice(null)).toBeNull()
     // No hand stage: no notice is read or said.
-    expect(headlineStageOf({ row: stored({ stageSet: null, stageSetReason: null, stageSetNote: null, stageSetAt: null }), live: floor, partlyShipped: false, notes: true, setBy: null, notice: { told: true, waitsUntil: null } })?.byHand).toBeNull()
+    expect(headlineStageOf({ zone: 'Europe/Rome', row: stored({ stageSet: null, stageSetReason: null, stageSetNote: null, stageSetAt: null }), live: floor, partlyShipped: false, notes: true, setBy: null, notice: { told: true, waitsUntil: null } })?.byHand).toBeNull()
   })
 
   it('no hand stage: byHand null, the version of the row; ahead and "sewing not counted" from live facts that agree', () => {
-    const plain = headlineStageOf({ row: stored({ stage: 'CUTTING', stageSet: null, stageSetReason: null, stageSetNote: null, stageSetAt: null }), live: { stage: 'CUTTING', ahead: 1, next: 'SEWING', sewingNotCounted: true }, partlyShipped: true, notes: true, setBy: null })
+    const plain = headlineStageOf({ zone: 'Europe/Rome', row: stored({ stage: 'CUTTING', stageSet: null, stageSetReason: null, stageSetNote: null, stageSetAt: null }), live: { stage: 'CUTTING', ahead: 1, next: 'SEWING', sewingNotCounted: true }, partlyShipped: true, notes: true, setBy: null })
     expect(plain).toMatchObject({ code: 'CUTTING', ahead: 1, sewingNotCounted: true, partlyShipped: true, byHand: null, version: 4 })
     // Under a hand stage the live facts never agree: "1 line ahead" and "sewing not counted" vanish.
-    expect(headlineStageOf({ row: stored(), live: { stage: 'CUTTING', ahead: 1, next: 'SEWING', sewingNotCounted: true }, partlyShipped: false, notes: true, setBy: null })).toMatchObject({ ahead: 0, sewingNotCounted: false, byHand: { floor: { code: 'CUTTING' } } })
+    expect(headlineStageOf({ zone: 'Europe/Rome', row: stored(), live: { stage: 'CUTTING', ahead: 1, next: 'SEWING', sewingNotCounted: true }, partlyShipped: false, notes: true, setBy: null })).toMatchObject({ ahead: 0, sewingNotCounted: false, byHand: { floor: { code: 'CUTTING' } } })
   })
 
   it('no row yet: the live stage, no since, no hand stage, version null (a set by hand then sends null and makes the row); nothing at all: null', () => {
-    expect(headlineStageOf({ row: null, live: floor, partlyShipped: false, notes: true, setBy: null })).toMatchObject({ code: 'PREPARING', since: null, byHand: null, version: null })
-    expect(headlineStageOf({ row: null, live: null, partlyShipped: false, notes: true, setBy: null })).toBeNull()
+    expect(headlineStageOf({ zone: 'Europe/Rome', row: null, live: floor, partlyShipped: false, notes: true, setBy: null })).toMatchObject({ code: 'PREPARING', since: null, byHand: null, version: null })
+    expect(headlineStageOf({ zone: 'Europe/Rome', row: null, live: null, partlyShipped: false, notes: true, setBy: null })).toBeNull()
   })
 
   it("the export's Where it is cell: \"Sewing (by hand) · At risk\" (en + it) only while a hand stage stands", () => {
@@ -392,15 +392,15 @@ describe('B-PT-001: the outside workshops of a work order, with the day it went 
 
   it('each workshop once, in the order met: since its first job was issued, back on its latest expected day', () => {
     const jobs = [job('p-1', '2026-11-14T09:00:00.000Z', '2026-12-01'), job('p-2', null, null), job('p-1', '2026-11-12T09:00:00.000Z', '2026-12-04')]
-    expect(workshopsOf(jobs, names, false)).toEqual([
+    expect(workshopsOf(jobs, names, false, 'Europe/Rome')).toEqual([
       { name: 'Made-up Stitching Lab', since: '2026-11-12', expectedBack: '2026-12-04' },
       { name: 'Made-up Embroidery Lab', since: null, expectedBack: null },
     ])
   })
 
   it('a work order shared with other customers: the names only, as before (no day)', () => {
-    expect(workshopsOf([job('p-1', '2026-11-12T09:00:00.000Z', '2026-12-04')], names, true)).toEqual([{ name: 'Made-up Stitching Lab', since: null, expectedBack: null }])
-    expect(workshopsOf([], names, false)).toEqual([])
+    expect(workshopsOf([job('p-1', '2026-11-12T09:00:00.000Z', '2026-12-04')], names, true, 'Europe/Rome')).toEqual([{ name: 'Made-up Stitching Lab', since: null, expectedBack: null }])
+    expect(workshopsOf([], names, false, 'Europe/Rome')).toEqual([])
   })
 })
 
@@ -431,23 +431,23 @@ describe('B-PT-004: the spec a work order is made to, by the domain rule; the sc
   const revision = (n: number, status: string, releasedAt: string | null = null): SpecRevision => ({ id: `rev-${n}`, styleId: 'style-1', revision: n, status, releasedAt: releasedAt ? new Date(releasedAt) : null })
 
   it('made to the revision in force: CURRENT, no newer, no decision', () => {
-    expect(workOrderSpecOf(revision(2, 'RELEASED'), revision(2, 'RELEASED'), null)).toEqual({ revision: { revision: 2, status: 'RELEASED' }, state: 'CURRENT', newer: null, decision: null })
+    expect(workOrderSpecOf(revision(2, 'RELEASED'), revision(2, 'RELEASED'), null, 'Europe/Rome')).toEqual({ revision: { revision: 2, status: 'RELEASED' }, state: 'CURRENT', newer: null, decision: null })
   })
 
   it('a newer revision is released: NEWER_RELEASED with its number and day; a change order’s decision only then', () => {
     const newer = revision(3, 'RELEASED', '2026-11-12T10:00:00.000Z')
-    expect(workOrderSpecOf(revision(2, 'OBSOLETE'), newer, null)).toEqual({ revision: { revision: 2, status: 'OBSOLETE' }, state: 'NEWER_RELEASED', newer: { revision: 3, releasedOn: '2026-11-12' }, decision: null })
-    const decided = workOrderSpecOf(revision(2, 'OBSOLETE'), newer, { disposition: 'FINISH_OLD', changeOrder: 'ECO-T-1' })
+    expect(workOrderSpecOf(revision(2, 'OBSOLETE'), newer, null, 'Europe/Rome')).toEqual({ revision: { revision: 2, status: 'OBSOLETE' }, state: 'NEWER_RELEASED', newer: { revision: 3, releasedOn: '2026-11-12' }, decision: null })
+    const decided = workOrderSpecOf(revision(2, 'OBSOLETE'), newer, { disposition: 'FINISH_OLD', changeOrder: 'ECO-T-1' }, 'Europe/Rome')
     expect(decided.decision).toEqual({ disposition: 'FINISH_OLD', changeOrder: 'ECO-T-1' })
     // A decision of a work order on the spec in force says nothing.
-    expect(workOrderSpecOf(newer, newer, { disposition: 'REWORK', changeOrder: 'ECO-T-2' }).decision).toBeNull()
+    expect(workOrderSpecOf(newer, newer, { disposition: 'REWORK', changeOrder: 'ECO-T-2' }, 'Europe/Rome').decision).toBeNull()
   })
 
   it('a draft revision: NOT_RELEASED; none chosen: NO_REVISION; withdrawn with nothing in force: WITHDRAWN — never a message', () => {
-    expect(workOrderSpecOf(revision(4, 'DRAFT'), revision(3, 'RELEASED'), null)).toMatchObject({ state: 'NOT_RELEASED', newer: null })
-    expect(workOrderSpecOf(null, revision(3, 'RELEASED'), null)).toEqual({ revision: null, state: 'NO_REVISION', newer: null, decision: null })
-    expect(workOrderSpecOf(revision(2, 'OBSOLETE'), null, null)).toMatchObject({ state: 'WITHDRAWN', newer: null })
-    expect(Object.keys(workOrderSpecOf(null, null, null)).sort()).toEqual(['decision', 'newer', 'revision', 'state'])
+    expect(workOrderSpecOf(revision(4, 'DRAFT'), revision(3, 'RELEASED'), null, 'Europe/Rome')).toMatchObject({ state: 'NOT_RELEASED', newer: null })
+    expect(workOrderSpecOf(null, revision(3, 'RELEASED'), null, 'Europe/Rome')).toEqual({ revision: null, state: 'NO_REVISION', newer: null, decision: null })
+    expect(workOrderSpecOf(revision(2, 'OBSOLETE'), null, null, 'Europe/Rome')).toMatchObject({ state: 'WITHDRAWN', newer: null })
+    expect(Object.keys(workOrderSpecOf(null, null, null, 'Europe/Rome')).sort()).toEqual(['decision', 'newer', 'revision', 'state'])
   })
 })
 // ── end B-PT-004 ──

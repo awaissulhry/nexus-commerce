@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
-import { romeToday } from '../../../../../lib/safety-reports/intake'
+import { companyToday } from '../../../../../lib/safety-reports/intake'
 import { uploadSafetyPhoto } from '../../../../../lib/safety-reports/photos'
 import { useSafetyPhotos } from '../../../../../lib/safety-reports/use-photos'
 import { companyPrefix } from '../../../../../lib/session/session'
@@ -65,7 +65,7 @@ function RecordContainer({ reportId }: { reportId: string }) {
   // B-TH-267: every old ?tab= lands (photos → Report & photos).
   const tab: RecordTab = tabOf(params?.get('tab'))
   const doParam = params?.get('do') ?? null
-  const today = romeToday()
+  const today = companyToday()
 
   const [report, setReport] = useState<Report | null>(null)
   const [problem, setProblem] = useState<string | null>(null)

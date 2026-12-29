@@ -76,7 +76,7 @@
   gap: var(--nds-space-4);
 }
 
-.fw-qd-chain {
+.fw-q-lines.fw-qd-chain {
   margin: 0;
 }
 
@@ -119,7 +119,7 @@
   }
 }
 
-.fw-qd-cell {
+.fw-q-cell.fw-qd-cell {
   min-width: 7rem;
 }
 
@@ -129,7 +129,7 @@
 
 /* On a phone narrow enough that the next unit peeks in: there is more to the right. */
 @media (max-width: 760px) {
-  .fw-qd-cell {
+  .fw-q-cell.fw-qd-cell {
     min-width: 5rem;
   }
 

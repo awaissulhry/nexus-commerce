@@ -196,6 +196,27 @@ describe('B-TH-045: portal message news everywhere and at once', { timeout: SLOW
     expect(JSON.stringify(listed.body)).not.toMatch(/SEED-SR-/)
   })
 
+  it('a message about a delivery, a request to change an order or a project names what is theirs, never our number of it', async () => {
+    const of = async (sql: string) => (await admin<{ id: string; ours: string; label: string }>(`${sql} LIMIT 1`, [T, partyA]))[0]!
+    const records = {
+      Shipment: await of(`SELECT s.id, s.number AS ours, '#' || o."customerSeq" AS label FROM "Shipment" s JOIN "SalesOrder" o ON o.id = s."salesOrderId" WHERE s."tenantId" = $1 AND s."partyId" = $2 AND s."shippedAt" IS NOT NULL`),
+      OrderChangeRequest: await of(`SELECT r.id, o.number AS ours, '#' || o."customerSeq" AS label FROM "OrderChangeRequest" r JOIN "SalesOrder" o ON o.id = r."orderId" WHERE r."tenantId" = $1 AND r."partyId" = $2`),
+      Project: await of(`SELECT id, number AS ours, name AS label FROM "Project" WHERE "tenantId" = $1 AND "partyId" = $2`),
+    }
+    for (const [type, record] of Object.entries(records)) {
+      expect(record, `the seeds hold one: ${type}`).toBeDefined()
+      if (type === 'Project') await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", "partyId", reason, "createdById") VALUES ($1, $2, 'Project', $3, $4, $5, 'ADDED', $6) ON CONFLICT DO NOTHING`, [newId(), T, record.id, ids.aBuyer, partyA, OFFICE_ACTOR])
+      const mails = instantMailsTo(people.aBuyer).length
+      await partnerNews(await write([{ record: { type, id: record.id }, input: ours('Made-up: one word more about it.') }]))
+      const item = (await bell('aBuyer')).find((entry) => entry.record.id === record.id)!
+      expect(item, type).toMatchObject({ record: { label: record.label } })
+      expect(instantMailsTo(people.aBuyer), type).toHaveLength(mails + 1)
+      for (const text of [JSON.stringify(item), textOf(instantMailsTo(people.aBuyer).at(-1)!.raw)]) expect(text, type).not.toContain(record.ours)
+    }
+    const listed = JSON.stringify((await browsers.aBuyer.get('/portal/threads')).body)
+    for (const record of Object.values(records)) expect(listed).not.toContain(record.ours)
+  })
+
   it('no false door: a claim we did not send yet does not exist for the supplier, so a message about it tells nobody there', async () => {
     const [claim] = await admin<{ id: string }>(`SELECT id FROM "SupplierClaim" WHERE "tenantId" = $1 AND status = 'DRAFT' LIMIT 1`, [T])
     expect(claim, 'the seeds hold a claim').toBeDefined()

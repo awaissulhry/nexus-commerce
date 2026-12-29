@@ -372,14 +372,18 @@ function BankSays({ row, says, model, actions }: { readonly row: ToPayRow; reado
   const locale = useLocale()
   const lock = model.bankLock?.id === row.id ? model.bankLock : null
   const facts = { day: formatDate(dayInstant(says.day), { locale }), amount: says.amount === undefined ? '' : money(says.amount, row.currency, locale) }
-  const words = !says.fits ? 'other' : says.accepted ? 'accepted' : 'says'
-  const may = says.fits && says.may && model.can.pay && payable(row)
+  // Another amount, and exactly the invoice less what a claim asks: the bank paid it so.
+  const less = says.fits ? [] : row.claims.filter((claim) => says.less.includes(claim.id))
+  const right = says.fits || less.length > 0
+  const words = less.length > 0 ? 'less' : !says.fits ? 'other' : says.accepted ? 'accepted' : 'says'
+  const may = right && says.may && model.can.pay && payable(row)
   return (
     <span className="fw-mtp-bank">
       <span className="fw-mtp-bank-line">
-        <Landmark size={14} aria-hidden /> {t(`bank.${words}${says.amount === undefined ? 'Plain' : ''}`, facts)}
+        <Landmark size={14} aria-hidden /> {t(`bank.${words}${says.amount === undefined ? 'Plain' : ''}`, less.length > 0 ? { ...facts, count: less.length, numbers: less.map((claim) => claim.number).join(', '), sum: money(less.reduce((sum, claim) => sum + (claim.gross ?? 0), 0), row.currency, locale) } : facts)}
+        {less.length > 0 && ` ${t(says.accepted ? 'bank.lessWrite' : 'bank.lessAsk')}`}
         {says.together.length > 0 && ` ${t('bank.together', { count: says.together.length, numbers: says.together.join(', ') })}`}
-        {row.state !== 'RIGHT' && says.fits && ` ${t('bank.yesFirst')}`}
+        {row.state !== 'RIGHT' && right && ` ${t('bank.yesFirst')}`}
       </span>
       {lock && (
         <Field label={t('in.lock.label')} hint={t('in.lock.hint')}>
@@ -391,7 +395,7 @@ function BankSays({ row, says, model, actions }: { readonly row: ToPayRow; reado
           <Check size={14} aria-hidden /> {t(says.accepted ? 'bank.write' : 'bank.yes')}
         </Button>
       ) : (
-        !says.fits && says.may && (
+        !right && says.may && (
           <Link className="fw-fin-link" href={`${model.prefix}/finance/bank?line=${says.lineId}`}>
             {t('bank.look')}
           </Link>

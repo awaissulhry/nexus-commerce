@@ -212,9 +212,12 @@ describe('Re-confirm version N', () => {
     const own = { ...approvalPage({ id: 'r-own' }), content: { revisedOrder: { ...approvalPage().content.revisedOrder!, orderNumber: '#12' } } }
     const other = { ...approvalPage({ id: 'r-other' }), content: { revisedOrder: { ...approvalPage().content.revisedOrder!, orderNumber: '#13' } } }
     const pages: Record<string, unknown> = { 'r-own': own, 'r-other': other }
-    const api = { get: async (path: string) => (path === '/portal/approvals' ? { state: 'OPEN', items: [{ id: 'r-own', kind: 'REVISED_ORDER', dueAt: '2026-11-30T16:00:00Z', status: 'OPEN' }, { id: 'r-other', kind: 'REVISED_ORDER', dueAt: '2026-11-30T16:00:00Z', status: 'OPEN' }] } : pages[decodeURIComponent(path.split('/').pop()!)]) } as never
-    expect((await findRevision(api, orderNumbersOf(12)))?.request.id).toBe('r-own')
-    expect(await findRevision(api, ['SO-2026-0042'])).toBeNull()
+    const asked: unknown[] = []
+    const api = { get: async (path: string, request: { query?: unknown }) => (path === '/portal/approvals' ? (asked.push(request.query), { state: 'OPEN', next: null, items: [{ id: 'r-own', kind: 'REVISED_ORDER', dueAt: '2026-11-30T16:00:00Z', status: 'OPEN' }, { id: 'r-other', kind: 'REVISED_ORDER', dueAt: '2026-11-30T16:00:00Z', status: 'OPEN' }] }) : pages[decodeURIComponent(path.split('/').pop()!)]) } as never
+    expect((await findRevision(api, orderNumbersOf(12), 'order-12'))?.request.id).toBe('r-own')
+    // Only this order's questions are asked for: a customer with more than a hundred of them finds this one too.
+    expect(asked).toEqual([{ state: 'OPEN', order: 'order-12', after: undefined }])
+    expect(await findRevision(api, ['SO-2026-0042'], 'order-12')).toBeNull()
     const view = readFileSync(new URL('./OrderPage.tsx', import.meta.url), 'utf8')
     expect(view).toContain('const revisionNumbers = useMemo(() => orderNumbersOf(ownSeq), [ownSeq])')
     expect(view).not.toContain('order.number')

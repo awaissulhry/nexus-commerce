@@ -1,7 +1,6 @@
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { QUALITY_LOTS_RELEASE } from '@nexus/factory-domain/quality/lab/permissions'
 import { actorOf } from '../../../core/context'
@@ -10,7 +9,7 @@ import { listStockLots, type StockLotQuery } from '../../../modules/inventory/st
 import { listLotsDepth } from '../../../modules/inventory/lots-depth/list'
 import type { LotLifecycle } from '@nexus/factory-domain/inventory/lots-depth/lifecycle'
 import { LOT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse' // N33
-import { barTerm, defineExportSource, /* B-PR-10 */ everyCustomerRefusal } from '../source'
+import { barTerm, defineExportSource, /* B-PR-10 */ everyCustomerRefusal, dayOfRow } from '../source'
 
 /**
  * Warehouse › Lots & traceability (`/warehouse/lots`): the export of the list as the screen shows it. The address is
@@ -80,7 +79,7 @@ export const lots = defineExportSource<Query, Row>({
     lot: { value: (row) => row.code },
     material: { value: (row) => `${row.item.code} · ${row.item.name}` },
     supplier: { value: (row, words) => row.supplier?.name ?? words('noSupplier') },
-    received: { value: (row) => (row.receivedAt ? { day: businessDate(new Date(row.receivedAt)) } : null) },
+    received: { value: (row, _words, clock) => (row.receivedAt ? { day: dayOfRow(clock, row.receivedAt, row) } : null) },
     quality: { value: (row, words) => words(`quality.${row.qualityStatus}`) },
     crVi: { value: (row, words) => (!row.crVi.required && row.crVi.status === 'NOT_REQUIRED' ? words('crVi.NOT_REQUIRED') : words(`crViShort.${row.crVi.status}`)) },
     evidence: { value: (row, words) => (row.crVi.evidence ? words(`evidence.${row.crVi.evidence}`) : row.crVi.required ? words('evidence.missing') : null) },

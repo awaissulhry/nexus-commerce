@@ -63,14 +63,22 @@ describe('reversals, overhead, dating', () => {
   it('dates an event of a locked month now, and waits while today is locked too', () => {
     const september = [{ periodStart: '2026-09-01', periodEnd: '2026-09-30' }]
     const now = new Date('2026-10-30T10:00:00.000Z')
-    expect(datedFor(at, now, september)).toEqual({ at, note: null })
+    expect(datedFor(at, now, september, 'Europe/Rome')).toEqual({ at, note: null })
     // The Europe/Rome day decides: 22:30 UTC on 30 September is 00:30 on 1 October in Rome (open); 21:30 UTC is 23:30 (locked).
-    expect(datedFor(new Date('2026-09-30T22:30:00.000Z'), now, september)).toEqual({ at: new Date('2026-09-30T22:30:00.000Z'), note: null })
-    expect(datedFor(new Date('2026-09-30T21:30:00.000Z'), now, september)?.at).toEqual(now)
-    const late = datedFor(new Date('2026-09-15T08:00:00.000Z'), now, september)
+    expect(datedFor(new Date('2026-09-30T22:30:00.000Z'), now, september, 'Europe/Rome')).toEqual({ at: new Date('2026-09-30T22:30:00.000Z'), note: null })
+    expect(datedFor(new Date('2026-09-30T21:30:00.000Z'), now, september, 'Europe/Rome')?.at).toEqual(now)
+    const late = datedFor(new Date('2026-09-15T08:00:00.000Z'), now, september, 'Europe/Rome')
     expect(late?.at).toEqual(now)
     expect(late?.note).toBe('Dated 2026-10-30: 2026-09-15 is in the locked period 2026-09-01 to 2026-09-30.')
-    expect(datedFor(new Date('2026-09-15T08:00:00.000Z'), new Date('2026-09-20T08:00:00.000Z'), september)).toBeNull()
+    expect(datedFor(new Date('2026-09-15T08:00:00.000Z'), new Date('2026-09-20T08:00:00.000Z'), september, 'Europe/Rome')).toBeNull()
+    // 23:00 in Italy on 30 September is 1 October in Karachi: the entry is of the open month there, but the database asks Italy's day too, for ever.
+    // So it is dated now, as every late one, and never refused; without the lock it keeps its moment.
+    const night = new Date('2026-09-30T21:00:00.000Z')
+    expect(datedFor(night, now, september, 'Asia/Karachi')).toEqual({ at: now, note: 'Dated 2026-10-30: 2026-10-01 (2026-09-30 in Italy) is in the locked period 2026-09-01 to 2026-09-30.' })
+    expect(datedFor(night, now, [], 'Asia/Karachi')).toEqual({ at: night, note: null })
+    // From Italy's midnight on it is October on both clocks. That night itself, with September closed already: it waits for some hours.
+    expect(datedFor(new Date('2026-09-30T22:00:00.000Z'), now, september, 'Asia/Karachi')?.note).toBeNull()
+    expect(datedFor(night, new Date('2026-09-30T21:30:00.000Z'), september, 'Asia/Karachi')).toBeNull()
   })
 
   it('records scrapped garments per material: the area, its value per base unit at the issue, amount 0', () => {

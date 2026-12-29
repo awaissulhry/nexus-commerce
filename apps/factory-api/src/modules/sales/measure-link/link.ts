@@ -29,6 +29,7 @@ import { linkRuleChecks } from './checks'
 import { makeMeasureLinkInCommand } from './office'
 import { latestOf, linkTermsOf, measureNotice, noticeReadOf, NOTICE_READ_ACTION, pointsOf, PROFILE_COLUMNS, PROFILE_RECORD, revisionIdFor, viewOfName, zoned, type Reader } from './store'
 import { admitted } from '../../../platform/auth/token-gate'
+import { readableZone } from '../../../core/zones'
 
 /**
  * Send measurements by link (B-W2b-171; SAL-096, SAL-286; design links.measure, its screen SCR-195): a MEASUREMENTS link
@@ -364,7 +365,7 @@ export async function renewMeasureLink(email: EmailRuntime, request: FastifyRequ
     const onFile = link.email ? await client.partyContact.count({ where: { partyId: link.partyId, status: 'ACTIVE', email: { equals: link.email, mode: 'insensitive' } } }) : 0
     const chainIds = latest ? (await client.measurementProfile.findMany({ where: { partyId: latest.partyId, riderName: latest.riderName, garmentType: latest.garmentType }, select: { id: true } })).map((row) => row.id) : []
     const others = link.email ? await client.oneOffLink.findMany({ where: { purpose: 'MEASUREMENTS', recordId: { in: chainIds }, email: link.email, id: { not: link.id } }, select: { revokedAt: true, uses: true, maxUses: true, expiresAt: true, createdAt: true } }) : []
-    const company = await client.company.findUnique({ where: { id: link.companyId }, select: { legalName: true, tradeName: true } })
+    const company = await client.company.findUnique({ where: { id: link.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
     const party = await client.party.findUnique({ where: { id: link.partyId }, select: { language: true } })
     const terms = await linkTermsOf(client, link.id)
     const template = latest ? await pointsOf(client, latest.garmentType) : null
@@ -386,7 +387,7 @@ export async function renewMeasureLink(email: EmailRuntime, request: FastifyRequ
   const garment = found.template.nameI18n[locale] ?? found.template.name
   const linkId = newId()
   const fresh = mintLinkToken({ tenantId: token.tenantId, partyId: link.partyId, linkId })
-  const mailOf = (expiresAt: Date, url: string) => measureMail(locale, { companyName, riderName: latest.riderName, garment, expiresAt, photos: found.terms.photos === 'REQUIRED' }, url)
+  const mailOf = (expiresAt: Date, url: string) => measureMail(locale, { companyName, timeZone: readableZone(found.company?.timezone), riderName: latest.riderName, garment, expiresAt, photos: found.terms.photos === 'REQUIRED' }, url)
   const { result } = await commandOn(request.server, system, { name: 'measureLink.renew', input: { linkId: link.id } }, (tools) =>
     makeMeasureLinkInCommand(tools, {
       profile: { id: latest.id, partyId: latest.partyId },

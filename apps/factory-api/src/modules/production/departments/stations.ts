@@ -47,7 +47,8 @@ function nameOf(departments: readonly { readonly name: string; readonly nameI18n
     return typeof words === 'string' && words.trim() !== '' ? words : name
   })
   const all = [...new Set(names)].join(', ')
-  return all.length <= NAME_MAX ? all : centreNameOf(kind, locale)
+  // Three sewing departments are "Stitching": a list of names is no name.
+  return new Set(names).size <= 2 && all.length <= NAME_MAX ? all : centreNameOf(kind, locale)
 }
 
 const DEPARTMENTS = { where: { status: 'ACTIVE' as const }, orderBy: [{ seq: 'asc' as const }, { number: 'asc' as const }], select: { id: true, name: true, nameI18n: true, workCentreKind: true } }

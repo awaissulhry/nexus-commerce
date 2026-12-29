@@ -192,7 +192,7 @@ describe('H8 — the Files tab of a Draft / Sent order: Waiting for files and th
   it('the page opens a file in the ONE viewer (Download at the click) and writes through the request’s own routes', () => {
     const page = readFileSync(new URL('./RequestOrderPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain("onOrderOpen: (fileId, mode, opener) => (mode === 'preview' ? viewer.openAt(fileId, opener ?? null) : downloadFile(fileId)),")
-    expect(page).toContain('const filesActs = useFilesTabActs({ api, orderId: id, side, held, reload: reloadFiles, port: filesPort, onDesign })')
+    expect(page).toContain('const filesActs = useFilesTabActs({ api, orderId: id, side, held, reload: reloadFiles, port: filesPort, onDesign, designOn })')
     expect(page).toContain("ask: (body, key) => askOnRequest(api, id, body, key),")
     // owr-s1-p4 (FINISH PORTAL H6): a file of the request is a REFERENCE; "Attach a mockup" on a line files its LOGO (the line's mockup).
     expect(page).toContain("putDraftFile(draftPort, id, file, { part: place.mockup && place.lineId ? 'LOGO' : 'REFERENCE', lineId: place.lineId, name })")

@@ -11,7 +11,9 @@ import { contentWalledFor } from '../../../platform/files/content-wall'
 import { ORDER_FILE_GROUP_WORDS } from '../orders/order-files'
 import { readLibrary, visibleEntries, type LibraryEntry } from '../portal-documents/library'
 import { partnerOrder, portalReader } from './access'
+import { approvedDesignsOf } from './approved-designs'
 // owb-po-lms1 (LOOK MATCH, the Files tab): what the factory asks of the customer on the order, and what the person may do.
+import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -80,6 +82,8 @@ export interface PortalOrderFile {
   readonly category: string | null
   /** The library's kind of document (a DDT, an invoice …); null: a plain file of the order. */
   readonly documentKind: PortalDocumentKind | null
+  /** What a file of the order is, when it is more than its name (the design they said yes to). */
+  readonly said?: { readonly it: string; readonly en: string }
   readonly contentType: string
   readonly sizeBytes: number
   readonly versionNo: number
@@ -134,6 +138,10 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
   const reader = portalReader(app, request)
   // The partner read first: another customer's order is as unknown as a wrong id.
   const order = await partnerOrder(request, reader, orderId)
+  // What the customer said yes to belongs to its question; it is a file of the order too, for who reads the questions.
+  const readsApprovals = can(reader.actor, PORTAL_APPROVALS_VIEW, { companyId: order.companyId, partyId: reader.session.partyId })
+  const designs = removed || !readsApprovals ? [] : await reader.inTenant((client) => approvedDesignsOf(client, reader.session.partyId, order.id))
+  const designOf = new Map(designs.map((design) => [design.requestId, design]))
   const own = await request.withClient(async (client) => {
     const lines = await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, seq: true }, orderBy: { seq: 'asc' } })
     const requests = await client.orderChangeRequest.findMany({ where: { orderId: order.id }, select: { id: true } })
@@ -149,6 +157,7 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
           { recordType: 'SalesOrder', recordId: order.id },
           ...(lines.length > 0 ? [{ recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) } }] : []),
           ...(requests.length > 0 ? [{ recordType: 'OrderChangeRequest', recordId: { in: requests.map((row) => row.id) } }] : []),
+          ...(designs.length > 0 ? [{ recordType: 'ApprovalRequest', recordId: { in: designs.map((design) => design.requestId) } }] : []),
         ],
       },
       select: PORTAL_FILE_SELECT,
@@ -167,11 +176,14 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
   const orderLabel = customerRefOf('ORDER', order.customerSeq) ?? order.customerRef
   const byId = new Map<string, PortalOrderFile>()
   const ownRowsShown: OwnFileRow[] = [] // s3-files
+  // The very same picture on the order or a line of it is listed once, where it is.
+  const listed = new Set(own.files.filter((file) => file.recordType !== 'ApprovalRequest' && !walled.has(file.id)).map((file) => file.sha256))
   for (const file of own.files) {
-    if (walled.has(file.id)) continue
+    if (walled.has(file.id) || (file.recordType === 'ApprovalRequest' && listed.has(file.sha256))) continue
     ownRowsShown.push(file) // s3-files
-    const line = file.recordType === 'SalesOrderLine' ? (lineOf.get(file.recordId) ?? null) : null
-    const group: CustomerFileGroup = file.recordType === 'SalesOrderLine' ? 'LINES' : file.recordType === 'OrderChangeRequest' ? 'REQUESTS' : 'ORDER'
+    const lineId = file.recordType === 'SalesOrderLine' ? file.recordId : (designOf.get(file.recordId)?.lineId ?? null)
+    const line = lineId === null ? null : (lineOf.get(lineId) ?? null)
+    const group: CustomerFileGroup = line ? 'LINES' : file.recordType === 'OrderChangeRequest' ? 'REQUESTS' : 'ORDER'
     byId.set(file.id, {
       id: file.id,
       group,
@@ -179,10 +191,11 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
       kind: file.kind,
       category: file.category,
       documentKind: null,
+      ...(file.recordType === 'ApprovalRequest' ? { said: designOf.get(file.recordId)?.withChanges ? SAID_YES_BUT : SAID_YES } : {}),
       contentType: file.contentType,
       sizeBytes: file.sizeBytes,
       versionNo: file.versionNo,
-      at: file.availableAt ?? file.createdAt,
+      at: designOf.get(file.recordId)?.saidAt ?? file.availableAt ?? file.createdAt,
       from: { type: file.recordType, id: file.recordId, label: line ? (orderLabel ? `${orderLabel} · ${line.seq}` : String(line.seq)) : orderLabel },
       line: line ? { id: line.id, seq: line.seq } : null,
       inThread: null,
@@ -298,6 +311,10 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
   }
 }
 
+/** The design they said yes to, with the day of their yes. */
+const SAID_YES = { it: 'Il disegno a cui avete detto di sì', en: 'The design you said yes to' } as const
+const SAID_YES_BUT = { it: 'Il disegno a cui avete detto di sì, con modifiche', en: 'The design you said yes to, with changes' } as const
+
 /** owb-po-lms1: an order that takes no more files from the customer. */
 const CLOSED_ORDER: ReadonlySet<string> = new Set(['CLOSED', 'CANCELLED'])
 
@@ -325,6 +342,8 @@ export const portalOrderFilesContract = defineContract({
               category: z.string().nullable(),
               documentKind: z.string().nullable(),
               documentWords: words.nullable(),
+              /** What a plain file is, when it is more than its name: the design they said yes to (`at`: the day of the yes). */
+              said: words.optional(),
               contentType: z.string(),
               sizeBytes: z.number().int(),
               versionNo: z.number().int(),

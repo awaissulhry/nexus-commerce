@@ -79,8 +79,10 @@ const freshOf = (reader: CommandCaller, shipment: ShipmentHeader, way: Way): Pro
   way.since === null ? Promise.resolve(null) : reader.withClient(async (client) => ((await newLabelsOf(client, [shipment])).get(shipment.id) ?? []).filter((box) => !box.good).map((box) => box.id))
 
 /** While the goods are here; the office also once they left (a box that left without its label). */
+export const marksPrintable = (asked: { readonly status: string; readonly office: boolean }): boolean => asked.status === 'DRAFT' || asked.status === 'PACKED' || (asked.status === 'SHIPPED' && asked.office)
+
 function assertPrintable(asked: { readonly status: string; readonly office: boolean }): void {
-  if (asked.status === 'DRAFT' || asked.status === 'PACKED' || (asked.status === 'SHIPPED' && asked.office)) return
+  if (marksPrintable(asked)) return
   throw new InvalidStateError(`The shipment is ${asked.status}: its cartons' marks are printed while it is a DRAFT or PACKED${asked.office ? ', or on its way' : ''}.`)
 }
 

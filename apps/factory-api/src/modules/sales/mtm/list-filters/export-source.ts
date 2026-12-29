@@ -1,8 +1,7 @@
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import type { ProfilesQuery } from '@nexus/factory-domain/sales/mtm/contracts'
-import { barTerm, defineExportSource } from '../../../../platform/exports/source'
+import { barTerm, defineExportSource, dayOfRow, type FileClock } from '../../../../platform/exports/source'
 import { RIDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
 import { listProfiles } from '../profiles'
 
@@ -16,7 +15,7 @@ import { listProfiles } from '../profiles'
  */
 
 type Page = Awaited<ReturnType<typeof listProfiles>>
-type Row = Page['rows'][number]
+type Row = Page['rows'][number] & { readonly companyId: string | null }
 type Query = Omit<ProfilesQuery, 'limit' | 'offset'>
 
 const VIEWS: Readonly<Record<string, Partial<Query>>> = Object.freeze({
@@ -28,7 +27,7 @@ const VIEWS: Readonly<Record<string, Partial<Query>>> = Object.freeze({
   fittings: { fittings: 'week' },
 })
 
-const day = (iso: string | null) => (iso ? { day: businessDate(new Date(iso)) } : null)
+const day = (iso: string | null, row: Row, clock: FileClock | undefined) => (iso ? { day: dayOfRow(clock, iso, row) } : null)
 
 export const mtmProfiles = defineExportSource<Query, Row>({
   listKey: 'sales.made-to-measure',
@@ -49,7 +48,10 @@ export const mtmProfiles = defineExportSource<Query, Row>({
     const offset = cursor ? Number(cursor) : 0
     const page = await listProfiles(caller, { ...query, limit: Math.min(limit, 200), offset })
     const next = offset + page.rows.length
-    return { rows: page.rows, next: next < page.matching && page.rows.length > 0 ? String(next) : null }
+    // The days of a rider's row are its customer's company's.
+    const ids = page.rows.map((row) => row.id)
+    const companyOf = new Map((ids.length === 0 ? [] : await caller.withClient((db) => db.measurementProfile.findMany({ where: { id: { in: ids } }, select: { id: true, party: { select: { companyId: true } } } }))).map((row) => [row.id, row.party.companyId]))
+    return { rows: page.rows.map((row) => ({ ...row, companyId: companyOf.get(row.id) ?? null })), next: next < page.matching && page.rows.length > 0 ? String(next) : null }
   },
   async count(caller, query) {
     return (await listProfiles(caller, { ...query, limit: 1, offset: 0 })).matching
@@ -59,14 +61,14 @@ export const mtmProfiles = defineExportSource<Query, Row>({
     customer: { value: (row) => `${row.customer.name} · ${row.customer.code}` },
     garment: { value: (row) => row.garmentType },
     revision: { value: (row) => row.revision },
-    takenOn: { value: (row) => day(row.takenAt) },
+    takenOn: { value: (row, _words, clock) => day(row.takenAt, row, clock) },
     takenBy: { value: (row) => (row.measuredPlace ? `${row.takenBy} · ${row.measuredPlace}` : row.takenBy) },
     baseSize: { value: (row) => row.baseSize },
     range: { value: (row, words) => (row.range.inside === null ? words('range.unknown') : row.range.inside ? words('range.inside') : `${words('range.outside')}${row.range.points.length > 0 ? `: ${row.range.points.join(', ')}` : ''}`) },
     review: { value: (row, words) => words(`review.${row.review.status}`) },
     openUnits: { value: (row) => row.openUnits },
     nextFitting: { value: (row) => (row.nextFittingAt ? { at: row.nextFittingAt } : null) },
-    notice: { value: (row) => day(row.privacyNoticeAt) },
+    notice: { value: (row, _words, clock) => day(row.privacyNoticeAt, row, clock) },
   },
   words: {
     it: {

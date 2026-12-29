@@ -372,3 +372,9 @@
 .fw-mtp-know {
   flex: 1 0 100%;
 }
+
+/* A long supplier's name takes two lines beside its amount: no dots, for nothing else here says it whole. */
+.fw-mtp-who > .fw-fin-ellipsis {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

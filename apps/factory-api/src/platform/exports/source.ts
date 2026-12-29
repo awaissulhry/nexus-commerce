@@ -1,3 +1,4 @@
+import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
 // B-PR-09: the customer term of a list's address, and the refusal of a view that mixes customers.
 import { ValidationError } from '@nexus/factory-domain/core/errors'
@@ -11,6 +12,7 @@ import { LIST_KEY } from '@nexus/factory-domain/views/state'
 import { readTerm, withAsk, type ListFilterSpec } from '@nexus/factory-domain/views/filters/spec' // N33
 import { FILTER_TERM } from '@nexus/factory-domain/views/filters/term'
 import type { CommandCaller } from '../../core/command'
+import { zoneToSay, type GroupToday } from '../../core/today'
 
 /**
  * The lists that can be exported (B-W2a-23; PLT-179): one export source per list, in `sources/` (one file per list,
@@ -59,13 +61,32 @@ import type { CommandCaller } from '../../core/command'
  * sources with useExportSources([...]).
  */
 
+/** Where a row is of: its plant (work, stock), else its company (papers). */
+export interface RowPlace {
+  readonly companyId?: string | null | undefined
+  readonly siteId?: string | null | undefined
+}
+/** The day of a moment at a row's plant or company; without one, on the clock all companies share. */
+export type FileClock = (at: Date | string, place?: RowPlace) => BusinessDate
+
+/** The company the screen of the export works in (`/w/<company>`), when it has one. */
+export const screenCompany = (caller: Pick<CommandCaller, 'factoryContext'>): string | undefined => (caller.factoryContext?.audience === 'office' ? caller.factoryContext.companyId : undefined)
+
+export const fileClock =
+  (companies: GroupToday, sites: GroupToday): FileClock =>
+  (at, place = {}) =>
+    businessDate(new Date(at), place.siteId ? sites.zone(place.siteId) : zoneToSay(companies, place.companyId))
+
+/** A moment as the file says it: its day where the row is of (outside a run of the worker: in Italy). */
+export const dayOfRow = (clock: FileClock | undefined, at: Date | string, place?: RowPlace): BusinessDate => (clock ? clock(at, place) : businessDate(new Date(at), BUSINESS_TIME_ZONE))
+
 export interface ExportColumn<Row> {
   /** The money grain of the column; absent: not money. */
   readonly grain?: Grain
   /** B-SA-020: a right the column needs beyond the list's (see above); absent: the list's own right is enough. */
   readonly permission?: Permission
-  /** The cell of a row. `words(code)` gives a code's words in the file's language (the source's `words`). */
-  value(row: Row, words: (code: string) => string): ExportCell
+  /** The cell of a row. `words(code)` gives a code's words in the file's language (the source's `words`); `clock` the day of a moment (dayOfRow). */
+  value(row: Row, words: (code: string) => string, clock?: FileClock): ExportCell
 }
 
 export interface ExportPage<Row> {

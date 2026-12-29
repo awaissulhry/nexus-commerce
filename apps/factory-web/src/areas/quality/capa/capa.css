@@ -43,7 +43,8 @@
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-capa-bad {
+.fw-capa-bad,
+.fw-q-hint.fw-capa-bad {
   color: var(--nds-danger-text);
 }
 

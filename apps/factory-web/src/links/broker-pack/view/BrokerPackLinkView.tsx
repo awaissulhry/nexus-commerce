@@ -1,9 +1,10 @@
 'use client'
 
 import { Download, FileText, Send } from 'lucide-react'
-import { Banner, Card, Field, FileRow, KeyValue } from '@nexus/ui/components'
+import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import { Button, Input, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { FileRow, useDsWords } from '../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -63,6 +64,7 @@ function Page({ model, actions }: { model: BrokerPackLinkModel; actions?: Broker
 }
 
 function Body({ page, model, actions }: { page: BrokerPackPage; model: BrokerPackLinkModel; actions?: BrokerPackLinkActions | undefined }) {
+  const { endState } = useDsWords()
   const t = useT('broker-pack')
   const locale = useLocale()
   const filed = filedOf(page)
@@ -72,7 +74,7 @@ function Body({ page, model, actions }: { page: BrokerPackPage; model: BrokerPac
     <div className="fw-bpl">
       {model.offline && <Banner tone="warning" title={t('offline')} />}
       {model.problem && <Banner tone="danger" title={t(model.problem)} />}
-      {filed && <EndState tone="success" focusOnMount={false} title={t('filed.title')} body={t('filed.body', { mrn: page.declaration.mrn ?? '' })} />}
+      {filed && <EndState labels={endState} tone="success" focusOnMount={false} title={t('filed.title')} body={t('filed.body', { mrn: page.declaration.mrn ?? '' })} />}
       <Card padded>
         <div className="fw-bpl-stack">
           <h2 className="fw-bpl-h2">

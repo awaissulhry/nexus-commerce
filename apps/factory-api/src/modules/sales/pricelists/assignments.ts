@@ -6,6 +6,8 @@ import { assignmentPlan, type AssignmentRow } from '@nexus/factory-domain/sales/
 import type { CommandTools } from '../../../core/command'
 import type { Reader } from '../quotes/store'
 import { dayText, dayValue } from './store'
+import { companyZone } from '../../../core/zones'
+import { ownDay } from '../../../core/today'
 
 /**
  * A customer's price list with its "From" day (B-W2b-16; design pricelist.customers "Customer or group · From"; the
@@ -26,10 +28,10 @@ const SET_LIST_ACTIONS = ['parties.setPriceList', 'parties.setCommercialTerms'] 
 const rowOf = (row: { id: string; priceListId: string; validFrom: Date; validTo: Date | null }): AssignmentRow => ({ id: row.id, priceListId: row.priceListId, validFrom: dayText(row.validFrom)!, validTo: dayText(row.validTo) })
 
 /** The day the audit says a customer was given `listId` last (null: no such row). */
-async function auditDayOf(db: Reader, partyId: string, listId: string): Promise<BusinessDate | null> {
+async function auditDayOf(db: Reader, partyId: string, listId: string, zone: string): Promise<BusinessDate | null> {
   const rows = await db.auditLog.findMany({ where: { recordType: 'Party', recordId: partyId, action: { in: [...SET_LIST_ACTIONS] } }, select: { at: true, after: true }, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: 50 })
   const row = rows.find((entry) => ((entry.after ?? {}) as { listId?: unknown }).listId === listId)
-  return row ? businessDate(row.at) : null
+  return row ? businessDate(row.at, zone) : null
 }
 
 export interface AssignParty {
@@ -46,13 +48,16 @@ export interface AssignParty {
  */
 export async function givePriceListInCommand(tools: CommandTools, party: AssignParty, listId: string | null, codes: (id: string) => string, from?: BusinessDate): Promise<{ endedId: string | null; startedId: string | null }> {
   const { tx, now } = tools
-  const today = businessDate(now)
+  // A customer of one company has that company's day; one of all of them the day they share.
+  const { companyId } = await tx.party.findUniqueOrThrow({ where: { id: party.id }, select: { companyId: true } })
+  const today = await ownDay(tx, companyId, now)
   const columns = { id: true, priceListId: true, validFrom: true, validTo: true } as const
   let rows = (await tx.partyPriceListAssignment.findMany({ where: { partyId: party.id }, select: columns, orderBy: { validFrom: 'asc' } })).map(rowOf)
   // A list given before W2b has no row: write it first (from its audit day, after the last row, at the latest today).
   if (party.priceListId !== null && !rows.some((row) => row.validTo === null)) {
     const lastEnd = rows.reduce<BusinessDate | null>((latest, row) => (row.validTo !== null && (latest === null || row.validTo > latest) ? row.validTo : latest), null)
-    const known = (await auditDayOf(tx, party.id, party.priceListId)) ?? businessDate(party.createdAt)
+    const zone = await companyZone(tx, companyId)
+    const known = (await auditDayOf(tx, party.id, party.priceListId, zone)) ?? businessDate(party.createdAt, zone)
     const start = [known, lastEnd === null ? known : addDays(lastEnd, 1)].sort().at(-1)!
     const backfill = { id: newId(), partyId: party.id, priceListId: party.priceListId, validFrom: dayValue(start > today ? today : start), validTo: null, createdAt: now, updatedAt: now, createdById: null }
     await tx.partyPriceListAssignment.create({ data: backfill, select: { id: true } })
@@ -84,7 +89,7 @@ export async function givePriceListInCommand(tools: CommandTools, party: AssignP
  * The day each customer got the list it has now (the Customers tab's "From"): its open row (ROW), else — given before
  * W2b — the day of the latest audit row that gave it that list (AUDIT), else unknown.
  */
-export async function assignmentStartsOf(db: Reader, parties: readonly { readonly id: string; readonly priceListId: string | null }[]): Promise<Map<string, { from: BusinessDate | null; source: 'ROW' | 'AUDIT' | null }>> {
+export async function assignmentStartsOf(db: Reader, parties: readonly { readonly id: string; readonly companyId: string | null; readonly priceListId: string | null }[]): Promise<Map<string, { from: BusinessDate | null; source: 'ROW' | 'AUDIT' | null }>> {
   const out = new Map<string, { from: BusinessDate | null; source: 'ROW' | 'AUDIT' | null }>()
   const ids = parties.map((party) => party.id)
   if (ids.length === 0) return out
@@ -94,7 +99,7 @@ export async function assignmentStartsOf(db: Reader, parties: readonly { readonl
     const row = openOf.get(party.id)
     if (row && row.priceListId === party.priceListId) out.set(party.id, { from: dayText(row.validFrom), source: 'ROW' })
     else if (party.priceListId !== null) {
-      const day = await auditDayOf(db, party.id, party.priceListId)
+      const day = await auditDayOf(db, party.id, party.priceListId, await companyZone(db, party.companyId))
       out.set(party.id, { from: day, source: day ? 'AUDIT' : null })
     }
   }

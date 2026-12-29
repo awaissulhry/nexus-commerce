@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { getValuation, type Valuation } from '../api'
-import { addressOf, readProblem, reportsCanOf, romeToday } from '../model'
+import { addressOf, readProblem, reportsCanOf, companyToday } from '../model'
 import { ValuationPrintView } from './view/ValuationPrintView'
 
 /**
@@ -36,7 +36,7 @@ export function ValuationPrint() {
   }, [api, address, can.view, companyId])
   return (
     <ValuationPrintView
-      model={{ person: session.user.displayName, company: session.company?.name ?? '', can, address, today: romeToday(), valuation, readAt }}
+      model={{ person: session.user.displayName, company: session.company?.name ?? '', can, address, today: companyToday(), valuation, readAt }}
     />
   )
 }

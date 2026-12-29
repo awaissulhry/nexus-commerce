@@ -7,7 +7,7 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 // owr-ov-d1 (BLOCKS D15, D41): the override kit's window — warnings that may be passed, the act sent again with the reason.
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
@@ -203,6 +203,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
   const [legAct, setLegAct] = useState<LegAct | null>(null)
   // owr-ov-d1 (BLOCKS D15 "The papers travel", D41 "Buy anyway, the carrier decides"): the act refused with warnings that may be
   // passed opens "Do it anyway…"; its press sends the act again with the reason.
+  const locale = useLocale()
   const t = useT('shipments')
   const [overrideAsk, setOverrideAsk] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly words: string; readonly run: (override: OverrideInput) => void } | null>(null)
   const askOverride = (words: string, run: (override: OverrideInput) => void) => (error: unknown): boolean => {
@@ -540,7 +541,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     if (!value) return
     openPdfWhenMade(() => newLabelsPdf(api, value.id), `${value.number}.pdf`)
       .then(() => void load())
-      .catch((error: unknown) => setNotice({ tone: 'danger', words: { key: 'notice.printFailed' }, detail: packProblem(error).detail ?? null }))
+      .catch((error: unknown) => setNotice({ tone: 'danger', words: { key: 'notice.printFailed' }, detail: packProblem(error, locale).detail ?? null }))
   }
   const legs = useOrderLegs(api, value?.salesOrderId ?? null, value ? `${value.status}:${value.version}` : null)
   const leg = value ? (legByShipment(legs.legs).get(value.id) ?? null) : null
@@ -798,7 +799,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
               onChange: () => openDialog({ kind: 'delivery' }),
               onPrint: () => {
                 openPdfWhenMade(() => papersOf(api, [value.id]), `${value.number}.pdf`).catch((error: unknown) => {
-                  const said = packProblem(error)
+                  const said = packProblem(error, locale)
                   setNotice({ tone: 'danger', words: { key: 'notice.printFailed' }, detail: said.detail ?? null })
                 })
               },

@@ -24,7 +24,7 @@ import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTools, CommandTx } from '../../../core/command'
 // B-W2b-407
 import { landedForLotCost } from '../../costing/landed/lot-cost'
-import { honourPeriodLocks, lockDayOf } from '../../accounting/period-guard'
+import { hardLockOn, honourPeriodLocks, lockDayOf, lockDaysOf, PeriodLockedError, type DatedWrite } from '../../accounting/period-guard'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 // B-W2b-22: the one valuation of a finished garment (its company's frozen standard in force on the day).
 import { standardCostFor } from '../finished/post'
@@ -45,6 +45,7 @@ import { placeRefusals, type ByHand } from '../locations-depth/moves'
 // B-W2b-314 (SCM-196): a posting date apart from the time it happened.
 import { honourPostingDate, postingDateColumn } from '../posting/store'
 import { withUnit } from '@nexus/factory-domain/product/units/words'
+import { companyZones } from '../../../core/zones'
 
 /**
  * postMoves(): the ONE writer of the stock ledger (plan A1 §2.1, §2.6; SCM-189, SCM-192, SCM-194), called INSIDE the
@@ -241,7 +242,7 @@ type ItemRow = {
 const LOT_SELECT = { id: true, siteId: true, itemId: true, itemColourId: true, code: true, qualityStatus: true, receiptLineId: true, requiresCrViTest: true, crViStatus: true, ownerPartyId: true } as const
 const HIDE_SELECT = { id: true, siteId: true, lotId: true, itemId: true, code: true, state: true } as const
 // B-W2b-289: its kind and block too.
-const LOCATION_SELECT = { id: true, siteId: true, code: true, status: true, kind: true, parentId: true, blockedAt: true, blockReason: true, blockedUntil: true } as const
+const LOCATION_SELECT = { id: true, siteId: true, code: true, status: true, kind: true, parentId: true, blockedAt: true, blockReason: true, blockedUntil: true, site: { select: { timezone: true } } } as const
 export const LEDGER_SELECT = {
   id: true,
   companyId: true,
@@ -414,15 +415,15 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
   // the database's StockMove_period_lock; B-W2a-F8: inside a SOFT one it needs the caller's override reason. The floor's
   // moves are dated now and the floor reads no lock (the trigger skips them).
   if (context.audience !== 'floor') {
-    await honourPeriodLocks(
-      tools,
-      // B-W2b-314: the day it counts on (its posting date, else the day it happened), as the database's period lock reads it.
-      rows.map((row, index) => {
-        const day = postingDay ?? lockDayOf(row.occurredAt)
-        return { companyId: row.companyId, day, refused: `the stock move (${row.reason.toLowerCase().replace(/_/g, ' ')}) dated ${dayWords(day)} is not posted`, path: postingDay ? (options.postingDatePath ?? 'body/postingDate') : `${at(index)}/occurredAt`, record: { type: 'StockMove', id: row.id } }
-      }),
-      options.periodLockOverride,
-    )
+    const zoneOf = await companyZones(tx)
+    // B-W2b-314: the day it counts on (its posting date, else the day it happened at its company), as the database's period lock reads it.
+    const written = (row: (typeof rows)[number], index: number, day: DatedWrite['day'], words: string): DatedWrite => ({ companyId: row.companyId, day, refused: `the stock move (${row.reason.toLowerCase().replace(/_/g, ' ')}) dated ${words} is not posted`, path: postingDay ? (options.postingDatePath ?? 'body/postingDate') : `${at(index)}/occurredAt`, record: { type: 'StockMove', id: row.id } })
+    const ownDays = rows.map((row) => postingDay ?? lockDayOf(row.occurredAt, zoneOf(row.companyId)))
+    // A move dated by its moment: the database refuses it in a HARD lock of Italy's day too. A SOFT one is asked on the company's day alone.
+    const italy = postingDay ? [] : rows.flatMap((row, index) => lockDaysOf(row.occurredAt, zoneOf(row.companyId)).slice(1).map((day) => written(row, index, day, `${dayWords(ownDays[index]!)} (${dayWords(day)} in Italy)`)))
+    const closed = await hardLockOn(tx, context, italy)
+    if (closed) throw new PeriodLockedError(closed.words, closed.write.path)
+    await honourPeriodLocks(tools, rows.map((row, index) => written(row, index, ownDays[index]!, dayWords(ownDays[index]!))), options.periodLockOverride)
   }
 
   // Never below zero: lock what the batch takes, read it, refuse before the insert.
@@ -822,12 +823,13 @@ export async function valueMovesInCommand(
   // adjustment, a count) is valued at its company's FROZEN standard in force on the move's day (standardCostFor, the one
   // valuation of a finished garment), when it has one; else it stays unvalued until a freeze in its period values it.
   type Dated = { readonly companyId: string; readonly itemId: string; readonly lotId: string | null; readonly occurredAt?: Date }
-  const frozenKey = (move: Dated) => `${move.companyId}|${move.itemId}|${lockDayOf(move.occurredAt!)}`
+  const zoneOf = await companyZones(tx)
+  const frozenKey = (move: Dated) => `${move.companyId}|${move.itemId}|${lockDayOf(move.occurredAt!, zoneOf(move.companyId))}`
   const frozen = new Map<string, string | null>()
   for (const move of [...changing.filter(({ cost }) => !cost).map(({ move }): Dated => move), ...originals.values()]) {
     const item = items.get(move.itemId)
     if (move.lotId || !move.occurredAt || !item || (item.standardCost !== null && item.standardCost !== undefined) || frozen.has(frozenKey(move))) continue
-    frozen.set(frozenKey(move), (await standardCostFor(tx, move.companyId, move.itemId, lockDayOf(move.occurredAt)))?.unitCost ?? null)
+    frozen.set(frozenKey(move), (await standardCostFor(tx, move.companyId, move.itemId, lockDayOf(move.occurredAt, zoneOf(move.companyId))))?.unitCost ?? null)
   }
   const basisOf = (move: ValuedMove, explicit: MoveDraft['cost'], reversed: { readonly method: ValuationMethod; readonly unitCost: string } | undefined) =>
     costBasis({

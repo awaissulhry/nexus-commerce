@@ -265,10 +265,10 @@ a.fw-today-stage-box:hover {
   font-weight: var(--nds-font-weight-medium);
 }
 
-.fw-today-ellipsis {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* What a line is about (a standard, a customer) reads to its end: on the next line when it must. */
+.fw-today-panel-sub {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .fw-today-panel-foot,

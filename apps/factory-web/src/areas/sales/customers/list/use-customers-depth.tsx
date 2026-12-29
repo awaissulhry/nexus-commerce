@@ -16,7 +16,7 @@ import { createTasks, listAssignees, taskReadProblem, taskWriteProblem } from '.
 import { batchBody, type Assignable, type BatchAnswer, type BatchAssignee, type BatchRecord, type TaskDraft } from '../../../../record-panels/tasks/model'
 import { TaskNewDialog } from '../../../../record-panels/tasks/view/TaskNewDialog'
 import { useLiveBus } from '../../../../shell/live/use-live'
-import { romeToday } from '../../../finance/costing/model'
+import { companyToday } from '../../../finance/costing/model'
 import { CUSTOMER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
 import { listFilter } from '../../../../list-frame/filters/model' // N33
 import type { PartyRow, PartyWorkGroup } from '../../../parties/_shared/api'
@@ -127,7 +127,7 @@ export function useCustomersDepth(): { readonly depth: ListDepthSlot; readonly w
   const [viewer, setViewer] = useState<{ readonly id: string; readonly number: string } | null>(null)
   const [room, setRoom] = useState<number | null>(null)
   const wide = reaches(hostTier(room), 'XL')
-  const today = romeToday()
+  const today = companyToday()
   const bandWords = useMemo(() => ({ c, ord, sheet, p }), [c, ord, sheet, p])
   const exportAbout = useMemo(() => ({ heading: c('export.heading'), note: c('export.note') }), [c])
   // F-CL-301 (walk W-13; 10-design §8): Customise tells the truth — the list's own columns, and Overdue not offered without prices.
@@ -201,7 +201,7 @@ export function useCustomersDepth(): { readonly depth: ListDepthSlot; readonly w
           onClose={() => setTask(null)}
           batch={{
             records: task.records,
-            today: romeToday(),
+            today: companyToday(),
             onSend: sendTasks,
             words: { ns: CUSTOMERS_LIST_NS, prefix: 'task' },
             namesOther: (text) => namesOtherCustomer(text, task.ticked),

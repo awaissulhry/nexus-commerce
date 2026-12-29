@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
-import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { ReworkStatus } from '@nexus/factory-domain/production/rework/rules'
 import { PRODUCTION_SCRAP_VIEW } from '@nexus/factory-domain/production/scrap/permissions'
@@ -18,6 +18,7 @@ import { readCellLabels, scrapFactsOf, scrapMaterials, type Reader, type ScrapFa
 import { approvalsOf, officeWaiting, type ApprovalView } from './over-limit'
 import { workOrderWhere } from '../work-orders/scope' // B-PR-05
 import { customerOfRow, workOrderCustomers } from '../work-orders/customers' // F-PR-02
+import { onItsClock, sitesToday, type GroupToday } from '../../../core/today'
 
 /**
  * Scrap & rework, the office's read (B-W2a-13; MES-129, MES-130, MES-126; design production.scrap "Scrap tiles" and the
@@ -86,14 +87,13 @@ export async function scrapList(caller: CommandCaller, query: ScrapQuery) {
   const withCost = heldGrains(actor).has('cost')
   // N33: the filter bar, the saved rows and the search are asked of each source before any is cut, beside the wall below.
   const asks = asksOf(actor, SCRAP_FILTERS, query.f)
-  const today = businessDate(serverClock.now())
-  const since = businessDayStart(today)
   // B-PR-05 (the brand wall): every row through its work order (company, site and customer), of one customer when asked.
   const scope: Prisma.WorkOrderWhereInput = { AND: [workOrderWhere(actor, PRODUCTION_SCRAP_VIEW), query.partyId ? { partyId: query.partyId } : {}] }
   const filters = [query.siteId ? { siteId: query.siteId } : {}, query.workOrderId ? { workOrderId: query.workOrderId } : {}]
   return caller.withClient(async (db) => {
     const rows: Row[] = []
-    const view = viewWhere(query.view, since)
+    const today = await sitesToday(db, serverClock.now())
+    const view = viewWhere(query.view, today)
     const typed = await typedWhere(db, scope, query.q)
     // B-W2b-53: the waiting filter narrows the scans to those whose scrap waits (no rework row waits for an approval).
     const waitingIds = query.approval === 'WAITING' ? (await officeWaiting(db, scope, filters)).map((entry) => entry.scan.id) : null
@@ -208,17 +208,16 @@ async function rowViews(db: Reader, rows: readonly Row[], withCost: boolean) {
 }
 
 /**
- * The tiles: scrap today (pieces, Europe/Rome day), rework open, recuts to cut, reductions to approve. B-PR-05 (the brand wall):
+ * The tiles: scrap today (pieces, each plant's own day), rework open, recuts to cut, reductions to approve. B-PR-05 (the brand wall):
  * `scope` = the work orders reached; every count goes through its row's work order (no total that mixes customers). N33: under the
  * filter bar too, all but its kind (each tile is a kind of its own), and under the search: what a tile says is what its rows show.
  */
-async function tilesOf(db: Reader, scope: Prisma.WorkOrderWhereInput, filters: readonly object[], asks: Asks, today: BusinessDate, typed: TypedWhere | null) {
-  const since = businessDayStart(today)
+async function tilesOf(db: Reader, scope: Prisma.WorkOrderWhereInput, filters: readonly object[], asks: Asks, today: GroupToday, typed: TypedWhere | null) {
   const ofWorkOrder = { workOrder: { is: scope } }
   const lines: Prisma.OperationScanDefectWhereInput = { AND: [scrapLineWhere(asks, today), typed?.line ?? {}] }
   // A scan's scrap lines add up to its scrap (production/scans/defects-store).
-  const scrap = await db.operationScanDefect.aggregate({ where: { AND: [{ kind: 'SCRAP', scan: { is: { AND: [ofWorkOrder, ...filters, STANDING_SCRAP, { serverTime: { gte: since } }] } } }, lines] }, _sum: { quantity: true } })
-  const reworkScrap = await db.reworkOrder.aggregate({ where: { AND: [ofWorkOrder, ...filters, { status: 'DONE', doneAt: { gte: since } }, reworkWhere(asks, today, 'SCRAP'), typed?.scrapped ?? {}] }, _sum: { scrapQuantity: true } })
+  const scrap = await db.operationScanDefect.aggregate({ where: { AND: [{ kind: 'SCRAP', scan: { is: { AND: [ofWorkOrder, ...filters, STANDING_SCRAP] } } }, onItsClock<Prisma.OperationScanDefectWhereInput>(today, (day, zone) => ({ scan: { is: { serverTime: { gte: businessDayStart(day, zone) } } } })), lines] }, _sum: { quantity: true } })
+  const reworkScrap = await db.reworkOrder.aggregate({ where: { AND: [ofWorkOrder, ...filters, { status: 'DONE' }, onItsClock<Prisma.ReworkOrderWhereInput>(today, (day, zone) => ({ doneAt: { gte: businessDayStart(day, zone) } })), reworkWhere(asks, today, 'SCRAP'), typed?.scrapped ?? {}] }, _sum: { scrapQuantity: true } })
   const asked = requestWhere(asks, today, typed)
   return {
     scrapToday: (scrap._sum.quantity ?? 0) + (reworkScrap._sum.scrapQuantity ?? 0),

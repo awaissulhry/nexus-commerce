@@ -3,7 +3,6 @@ import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domai
 import { overrideNeededOf, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4b (A20)
 import { addToStyleAnyway, targetStopIssues } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { isIssueList, MAX_QUOTE_LINES, piecesOf, resolvePrice, sizeGrid, type SizeInput, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -133,7 +132,7 @@ export async function addLine(caller: CommandCaller, quoteId: string, body: AddL
   return onQuote(caller, quote, { name: 'quotes.addLine', idempotencyKey, input: { quoteId, ...body }, version: body.version }, async (tools, current, version) => {
     const { tx, now } = tools
     assertDraft(version)
-    const party = await quotePartyOf(tx, current.partyId, businessDate(now), now, current.companyId)
+    const party = await quotePartyOf(tx, current.partyId, now, current.companyId)
     if (!party) throw new NotFoundError('Customer not found.')
     assertQuotable(party, 'party')
     const lines = await tx.quoteLine.findMany({ where: { versionId: version.id }, select: { seq: true } })
@@ -230,7 +229,7 @@ export async function editLine(caller: CommandCaller, quoteId: string, lineId: s
     let fromList: { readonly onBasis: string; readonly versionId: string } | null = null
     let chain: Awaited<ReturnType<typeof chainForQuote>> | null = null
     if (target.colourway.id !== line.colourwayId && body.listUnitPrice === undefined) {
-      const party = await quotePartyOf(tx, current.partyId, businessDate(tools.now), tools.now, current.companyId)
+      const party = await quotePartyOf(tx, current.partyId, tools.now, current.companyId)
       if (party) {
         chain = await chainForQuote(tx, current, version, party, tools.now, [line.styleId])
         fromList = listPriceOf(chain, version.taxMode, party, line.styleId, target.colourway.id)

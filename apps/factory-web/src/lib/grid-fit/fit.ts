@@ -74,6 +74,43 @@ export function fitWidths(columns: readonly FitColumn[], room: number): { readon
   return answer(columns.map((column, at) => inView.get(column.id) ?? Math.round(column.fixed ? column.asked : Math.max(least[at]!, Math.min(want[at]!, column.asked)))), false)
 }
 
+/** What the page itself says about one column. */
+export interface PageColumn {
+  /** Its own width, or the least when it stretches. */
+  readonly width: number
+  /** Its share of the room that is left; 0: it does not stretch. */
+  readonly flex: number
+  readonly most?: number
+  /** The least its head needs, as far as the page lets it. */
+  readonly head: number
+}
+
+/**
+ * Whether the page's own widths are good in this room: all stand in it, and no head is cut. The columns that stretch share what is left, each at
+ * least its own width. It asks nothing but the page's words and the room, never how wide a column is now: a list opens and rests in one way,
+ * whatever it went through before (a card that was narrow for a moment, letters that came later).
+ */
+export function pageIsRight(columns: readonly PageColumn[], room: number): boolean {
+  const widths = columns.map((column) => column.width)
+  if (sum(widths) > room) return false
+  const open = new Set(columns.flatMap((column, at) => (column.flex > 0 ? [at] : [])))
+  while (open.size > 0) {
+    const left = room - sum(widths.filter((_, at) => !open.has(at)))
+    // Exactly as the grid does it. Shares that make less than 1 together take only that part of the room.
+    const shares = Math.max(1, [...open].reduce((total, at) => total + columns[at]!.flex, 0))
+    const over = [...open].map((at) => {
+      const share = (left * columns[at]!.flex) / shares
+      widths[at] = Math.min(columns[at]!.most ?? Number.POSITIVE_INFINITY, Math.max(columns[at]!.width, share))
+      return { at, by: widths[at]! - share }
+    })
+    // Who stands at an end of its own keeps that, and the others share anew: in one round those at their least, or those at their most, never both.
+    const all = sum(over.map(({ by }) => by))
+    const held = over.filter(({ by }) => (all > 0 ? by > 0 : all < 0 ? by < 0 : true))
+    for (const { at } of held) open.delete(at)
+  }
+  return columns.every((column, at) => widths[at]! >= column.head - 1)
+}
+
 /** Numbers with one unit after them: "337.8 / 2400 min". Without its end it says something else. */
 const AMOUNT = /^[-+−±]?\d[\d.,\s/×–−+-]*\p{L}{0,5}[²³]?$/u
 /** Words may end in dots; a number, an amount with its unit, a date, a code (one word with a digit in it) or a short word may not. */

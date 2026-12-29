@@ -84,7 +84,8 @@
   padding: 0;
   border: 0;
   background: none;
-  font: inherit;
+  font-weight: inherit; /* its letters are the code's (.fw-wl-code) */
+  line-height: inherit;
   text-align: left;
   cursor: pointer;
 }

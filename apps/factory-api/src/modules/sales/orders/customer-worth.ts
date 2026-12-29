@@ -4,7 +4,6 @@ import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { anyOf, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { collectStateOf, worthByCurrency, worthGroupOf, type CollectState, type CollectStepFacts, type CollectStepKind, type WorthOrder } from '@nexus/factory-domain/sales/orders/customer-worth'
@@ -24,7 +23,7 @@ import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { orderMoneyFactsOf } from './later-columns' // step 5c
 import { whereOf } from './orders'
 import { dayOrNull, LEFT, type Reader } from './store'
-import { groupToday } from '../../../core/today'
+import { groupToday, type GroupToday } from '../../../core/today'
 
 /**
  * owr-s2-32 (C-O10c, the customer's Money tab: the design's green line "Orders in work: € … Delivered: € …" and Balance's "In work ·
@@ -91,7 +90,7 @@ export async function customerWorth(caller: CommandCaller, partyId: string, quer
     const collect = await collectOf(
       db,
       inWork.filter((order) => hearsWaitsOf(actor, order)),
-      businessDate(serverClock.now()),
+      await groupToday(db, serverClock.now()),
     )
     const currencies = worthByCurrency(counted).map((entry) => ({
       currency: entry.currency,
@@ -122,7 +121,7 @@ export async function customerWorth(caller: CommandCaller, partyId: string, quer
  * orderMoneyPartsOf, money-plan coverageOf, as the order's schedule read), whether a goods' invoice is out. An order whose schedule has
  * no step owes on its invoice (the order Money tab: "paid on invoice terms"): one ON_INVOICE step of its gross.
  */
-async function collectOf(db: Reader, orders: readonly { readonly id: string; readonly number: string; readonly status: SalesOrderStatus; readonly currency: string; readonly grossAmount: number }[], today: string) {
+async function collectOf(db: Reader, orders: readonly { readonly id: string; readonly number: string; readonly status: SalesOrderStatus; readonly companyId: string; readonly currency: string; readonly grossAmount: number }[], today: GroupToday) {
   const out: { id: string; number: string; currency: string; steps: { kind: CollectStepKind; state: CollectState; amount: number }[] }[] = []
   for (let start = 0; start < orders.length; start += CHUNK) {
     const chunk = orders.slice(start, start + CHUNK)
@@ -160,7 +159,7 @@ async function collectOf(db: Reader, orders: readonly { readonly id: string; rea
       const afterDeposit = facts.filter((step) => step.kind === 'DEPOSIT').length
       const steps: CollectStepFacts[] = [...facts.slice(0, afterDeposit), ...extras, ...facts.slice(afterDeposit)]
       if (steps.length === 0) steps.push({ kind: 'ON_INVOICE', status: 'OPEN', amount: order.grossAmount, dueDate: null, asked: false, paid: 0, covered: Math.min(order.grossAmount, Math.max(0, goodsMoney)), invoiced })
-      out.push({ id: order.id, number: order.number, currency: order.currency, steps: steps.map((step) => ({ kind: step.kind, state: collectStateOf(step, today), amount: step.amount })) })
+      out.push({ id: order.id, number: order.number, currency: order.currency, steps: steps.map((step) => ({ kind: step.kind, state: collectStateOf(step, today.of(order.companyId)), amount: step.amount })) })
     }
   }
   return out

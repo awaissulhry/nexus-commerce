@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from 'react'
 import { ArrowRight, ArrowRightLeft, Check, CircleCheck, X } from 'lucide-react'
-import { Button, Textarea } from '@nexus/ui/primitives'
+import { Button } from '@nexus/ui/primitives'
 import { Banner } from '@nexus/ui/components'
-import { Modal } from '../../../../../../lib/i18n/ds-parts'
+import { Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { useOfficeApi } from '../../../../../../lib/session/context'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { formatDateTime } from '../../../../../../lib/i18n/format'
