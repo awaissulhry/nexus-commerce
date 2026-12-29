@@ -8,7 +8,7 @@ import type { MaterialDetail, MaterialOption } from '../../../_shared/buying/api
 import type { AskedRequest } from '../../requests/ask/api'
 import { typedQuantity } from '../model'
 import { useBuyingWords } from '../words'
-import { twoWaysPhrase } from '../../../../lib/typed-quantity'
+import { useDoubt } from '../../../../lib/use-doubt'
 import '../buying-now.css'
 
 export interface NameMaterialState {
@@ -26,11 +26,11 @@ export interface NameMaterialState {
 /** "Which material is it…": the thing somebody asked for in words gets its material, in one of its units. View only. */
 export function NameMaterialWindow({ model, prefix, onFind, onPick, onChange, onSend, onClose }: { readonly model: NameMaterialState; readonly prefix: string; readonly onFind: (q: string) => void; readonly onPick: (material: MaterialOption) => void; readonly onChange: (next: Partial<Pick<NameMaterialState, 'colourId' | 'quantity' | 'uom' | 'picked'>>) => void; readonly onSend: () => void; readonly onClose: () => void }) {
   const t = useBuyingWords()
+  const doubt = useDoubt()
   const { picked } = model
   const colours = picked?.colours.filter((colour) => colour.status === 'ACTIVE') ?? []
   const units = picked ? [...new Set([picked.units.purchase.uom, picked.units.base.uom, picked.units.consumption.uom])] : []
-  const doubt = twoWaysPhrase(model.quantity)
-  const held = !picked ? t('words.pick') : colours.length > 1 && model.colourId === '' ? t('words.pickColour') : typedQuantity(model.quantity) === null ? (doubt ? t(doubt.key, doubt.params) : t('window.held.quantity', { thing: picked.name })) : null
+  const held = !picked ? t('words.pick') : colours.length > 1 && model.colourId === '' ? t('words.pickColour') : typedQuantity(model.quantity) === null ? (doubt(model.quantity) ?? t('window.held.quantity', { thing: picked.name })) : null
   return (
     <WindowShell open onClose={onClose} width={520} icon={PackageSearch} tone="violet" title={t('words.windowTitle')} subtitle={model.row.description ?? ''} act={{ words: t('words.save'), onAct: onSend, held, busy: model.busy }}>
       <div className="fw-bn-stack">
@@ -56,7 +56,7 @@ export function NameMaterialWindow({ model, prefix, onFind, onPick, onChange, on
               </Field>
             ) : null}
             <div className="fw-bn-two">
-              <Field label={t('col.howMany')}>
+              <Field label={t('col.howMany')} error={doubt(model.quantity)}>
                 <Input inputMode="decimal" value={model.quantity} onChange={(event) => onChange({ quantity: event.target.value })} />
               </Field>
               <Field label={t('words.unit')}>

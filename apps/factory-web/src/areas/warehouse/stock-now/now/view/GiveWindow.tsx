@@ -7,9 +7,11 @@ import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { giveAmount, giveHeld, giveHides, isOver, looseOf, needKey, thingName, withOrder, type GiveDraft } from '../model'
 import type { Say } from '../say'
 import type { GiveState } from '../use-give'
+import { useDoubt } from '../../../../../lib/use-doubt'
 
 /** "Give to an order": which order, how much; leather hide by hide. View only. */
 export function GiveWindow({ state, say, onDraft, onPress, onAgain, onClose }: { readonly state: GiveState; readonly say: Say; readonly onDraft: (draft: GiveDraft) => void; readonly onPress: () => void; readonly onAgain: () => void; readonly onClose: () => void }) {
+  const doubt = useDoubt()
   const { t } = say
   const { item, draft } = state
   const held = item ? giveHeld(item, draft) : { key: 'reading' }
@@ -63,7 +65,7 @@ export function GiveWindow({ state, say, onDraft, onPress, onAgain, onClose }: {
                 <span className="fw-bn-hint">{amount ? t('give.together', { quantity: say.amount(amount, uom), hides: t('hides', { count: draft.hideIds.length }) }) : null}</span>
               </div>
             ) : (
-              <Field label={t('howMany')}>
+              <Field label={t('howMany')} error={doubt(draft.amount)}>
                 <Input inputMode="decimal" autoFocus suffix={uom === 'PCS' ? undefined : t(`uom.${uom}`)} value={draft.amount} onChange={(event) => onDraft({ ...draft, amount: event.target.value })} />
               </Field>
             )}

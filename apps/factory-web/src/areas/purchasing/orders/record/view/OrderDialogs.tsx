@@ -12,6 +12,7 @@ import { dayAt, quantity } from '../../../../_shared/buying/model'
 import type { PurchaseOrder } from '../../api'
 import { confirmableLines, confirmationHeld, type ConfirmationDraft, type DetailsDraft, type LineDraft, type OrderRecordActions, type OrderRecordModel } from '../../model'
 import { useSay } from './DailyDialogs'
+import { useDoubt } from '../../../../../lib/use-doubt'
 import { counted } from '@nexus/factory-domain/product/units/words'
 
 const dateLocale = (locale: string) => (locale === 'it' ? 'it-IT' : 'en-GB')
@@ -101,6 +102,7 @@ export function lineHeld(draft: LineDraft, words: (key: string, params?: Record<
 
 function LineDialog({ order, model, actions, draft }: { order: PurchaseOrder; model: OrderRecordModel; actions?: OrderRecordActions; draft: LineDraft }) {
   const t = useT('buying')
+  const doubt = useDoubt()
   const locale = useLocale()
   const set = (patch: Partial<LineDraft>) => actions?.line?.onChange?.({ ...draft, ...patch })
   const material = draft.material
@@ -168,7 +170,7 @@ function LineDialog({ order, model, actions, draft }: { order: PurchaseOrder; mo
                   </Select>
                 </Field>
               )}
-              <Field label={t('po.lineForm.quantity')} required>
+              <Field label={t('po.lineForm.quantity')} required error={doubt(draft.quantity)}>
                 <Input size="sm" inputMode="decimal" value={draft.quantity} onChange={(event) => set({ quantity: event.target.value })} />
               </Field>
               <Field label={t('po.lineForm.unit')} hint={t('po.lineForm.unitHint')}>
@@ -184,7 +186,7 @@ function LineDialog({ order, model, actions, draft }: { order: PurchaseOrder; mo
                 <DateField value={draft.needDate} onChange={(value) => set({ needDate: value })} locale={dateLocale(locale)} min={model.today} />
               </Field>
               {model.can.cost && (
-                <Field label={t('po.lineForm.unitPrice', { currency: order.currency, unit: t(`uom.${draft.uom}`) })} hint={t('po.lineForm.unitPriceHint')}>
+                <Field label={t('po.lineForm.unitPrice', { currency: order.currency, unit: t(`uom.${draft.uom}`) })} hint={t('po.lineForm.unitPriceHint')} error={doubt(draft.unitPrice)}>
                   <Input size="sm" inputMode="decimal" value={draft.unitPrice} onChange={(event) => set({ unitPrice: event.target.value })} />
                 </Field>
               )}

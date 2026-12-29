@@ -10,6 +10,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { dayAt, quantity } from '../../../../_shared/buying/model'
 import { ASK_NAMESPACE, FREE_UNITS, materialOf, say, sendHeld, withMaterial, withoutMaterial, type AskActions, type AskModel } from '../model'
+import { useDoubt } from '../../../../../lib/use-doubt'
 import { counted } from '@nexus/factory-domain/product/units/words'
 import '../../../../_shared/buying/buying.css'
 
@@ -37,6 +38,7 @@ export function AskDialog({ model, actions }: { model: AskModel; actions?: AskAc
 
 function Ask({ model, actions }: { model: AskModel; actions?: AskActions }) {
   const t = useT(ASK_NAMESPACE)
+  const doubt = useDoubt()
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
   const { draft, shortage } = model
@@ -209,7 +211,7 @@ function Ask({ model, actions }: { model: AskModel; actions?: AskActions }) {
             )}
             <Checkbox label={t('field.notInList')} checked={draft.notInList === true} onChange={() => actions?.onDraft?.(withoutMaterial(draft, !draft.notInList))} />
             <div className="fw-by-fields">
-              <Field label={t('field.quantity')} required>
+              <Field label={t('field.quantity')} required error={doubt(draft.quantity)}>
                 <Input inputMode="decimal" value={draft.quantity} placeholder="0" onChange={(event) => set({ quantity: event.target.value })} />
               </Field>
               <Field label={t('field.unit')} required>

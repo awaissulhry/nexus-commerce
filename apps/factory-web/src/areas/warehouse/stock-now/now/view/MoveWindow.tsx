@@ -10,9 +10,11 @@ import type { Say } from '../say'
 import type { MoveState } from '../use-move'
 import { PlaceField } from './PlaceField'
 import { WhichGarments } from './WhichGarments'
+import { useDoubt } from '../../../../../lib/use-doubt'
 
 /** "Move": to which place, how much. Where from and which lot are asked only when there is more than one. View only. */
 export function MoveWindow({ state, say, onDraft, onPress, onAgain, onClose }: { readonly state: MoveState; readonly say: Say; readonly onDraft: (draft: MoveDraft) => void; readonly onPress: () => void; readonly onAgain: () => void; readonly onClose: () => void }) {
+  const doubt = useDoubt()
   const { t } = say
   const { item, draft } = state
   const sources = item ? sourcesOf(item.lying) : []
@@ -88,7 +90,7 @@ export function MoveWindow({ state, say, onDraft, onPress, onAgain, onClose }: {
             ) : waits.asks ? (
               <WhichGarments waits={waits} picks={draft.which} say={say} onPicks={(which) => onDraft({ ...draft, which })} />
             ) : (
-              <Field label={t('howMany')} hint={t('move.all', { quantity: say.amount(movable(source, draft.lotId), uom) })}>
+              <Field label={t('howMany')} hint={t('move.all', { quantity: say.amount(movable(source, draft.lotId), uom) })} error={doubt(draft.amount)}>
                 <Input inputMode="decimal" suffix={uom === 'PCS' ? undefined : t(`uom.${uom}`)} value={draft.amount} onChange={(event) => onDraft({ ...draft, amount: event.target.value })} />
               </Field>
             )}

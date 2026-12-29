@@ -38,6 +38,7 @@ import {
 import '../../../../_shared/buying/buying.css'
 import { HeldResult } from '../../held/view/HeldResult'
 import { Kbd } from '../../../../../lib/keys/keys'
+import { useDoubt } from '../../../../../lib/use-doubt'
 import { counted } from '@nexus/factory-domain/product/units/words'
 
 export type { ReceiveActions, ReceiveModel } from '../../model'
@@ -273,6 +274,7 @@ function Form({ draft, model, actions }: { draft: ReceiveDraft; model: ReceiveMo
 
 function LineCard({ entry, onChange }: { entry: ReceiveLineDraft; onChange: (next: ReceiveLineDraft) => void }) {
   const t = useT('buying')
+  const doubt = useDoubt()
   const locale = useLocale()
   const { line } = entry
   const base = t(`uom.${line.item.baseUom}`)
@@ -324,7 +326,7 @@ function LineCard({ entry, onChange }: { entry: ReceiveLineDraft; onChange: (nex
             )}
             {(line.item.tracking === 'NONE' || line.item.tracking === 'SERIAL') && (
               <div className="fw-by-fields">
-                <Field label={t('rc.receive.quantity', { unit: t(`uom.${line.uom}`) })} required>
+                <Field label={t('rc.receive.quantity', { unit: t(`uom.${line.uom}`) })} required error={doubt(entry.quantity)}>
                   <Input size="sm" inputMode="decimal" value={entry.quantity} onChange={(event) => onChange({ ...entry, quantity: event.target.value })} />
                 </Field>
               </div>
@@ -351,6 +353,7 @@ function LineCard({ entry, onChange }: { entry: ReceiveLineDraft; onChange: (nex
 
 function LotBox({ line, lot, index, count, onChange, onRemove }: { line: ExpectedLine; lot: LotDraft; index: number; count: number; onChange: (next: LotDraft) => void; onRemove: () => void }) {
   const t = useT('buying')
+  const doubt = useDoubt()
   const set = (patch: Partial<LotDraft>) => onChange({ ...lot, ...patch })
   const leather = line.item.tracking === 'HIDE'
   return (
@@ -376,7 +379,7 @@ function LotBox({ line, lot, index, count, onChange, onRemove }: { line: Expecte
           <Input size="sm" value={lot.shade} maxLength={60} onChange={(event) => set({ shade: event.target.value })} />
         </Field>
         {!leather && (
-          <Field label={t('rc.receive.lotQuantity', { unit: t(`uom.${line.uom}`) })} required>
+          <Field label={t('rc.receive.lotQuantity', { unit: t(`uom.${line.uom}`) })} required error={doubt(lot.quantity)}>
             <Input size="sm" inputMode="decimal" value={lot.quantity} onChange={(event) => set({ quantity: event.target.value })} />
           </Field>
         )}

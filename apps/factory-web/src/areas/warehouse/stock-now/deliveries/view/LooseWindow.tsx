@@ -16,6 +16,7 @@ import type { Phrase } from '../model'
 import { KindTile } from '../../view/KindTile'
 import { useStockWords } from '../../words'
 import { PhotoPick } from './PhotoPick'
+import { useDoubt } from '../../../../../lib/use-doubt'
 import '../../../../purchasing/buying/buying-now.css'
 import '../../stock-now.css'
 
@@ -227,6 +228,7 @@ function NewName({ name }: { readonly name: string }) {
 /** One thing: what it is, how much, and where it goes when it is ours. */
 function Line({ line, choices, keep, onChange }: { readonly line: LooseLine; readonly choices: LooseChoices | null; readonly keep: boolean; readonly onChange: (next: Partial<LooseLine> | null) => void }) {
   const t = useStockWords()
+  const doubt = useDoubt()
   const locale = useLocale()
   const thing = line.name
   const leather = isLeather(line)
@@ -275,7 +277,7 @@ function Line({ line, choices, keep, onChange }: { readonly line: LooseLine; rea
           </Field>
         ) : null}
         {each === null ? (
-          <Field label={t('loose.howMuch')}>
+          <Field label={t('loose.howMuch')} error={doubt(line.quantity)}>
             <Input inputMode="decimal" aria-label={t('came.howManyOf', { thing })} value={line.quantity} onChange={(event) => onChange({ quantity: event.target.value })} />
           </Field>
         ) : null}

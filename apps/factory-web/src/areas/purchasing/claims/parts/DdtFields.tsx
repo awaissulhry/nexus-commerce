@@ -6,6 +6,7 @@ import { Textarea } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { TRANSPORT_BY, type TransportBy } from '../api'
 import type { DdtDraft } from '../model'
+import { useDoubt } from '../../../../lib/use-doubt'
 
 /**
  * The return DDT's fields (B-W2a-17's source request; the same block as Send kit's, design pop:return "creates the return
@@ -15,6 +16,7 @@ import type { DdtDraft } from '../model'
  */
 export function DdtFields({ draft, onChange }: { draft: DdtDraft; onChange: (next: DdtDraft) => void }) {
   const t = useT('purchasing-claims')
+  const doubt = useDoubt()
   const set = (next: Partial<DdtDraft>) => onChange({ ...draft, ...next })
   return (
     <div className="fw-by-stack">
@@ -39,7 +41,7 @@ export function DdtFields({ draft, onChange }: { draft: DdtDraft; onChange: (nex
         <Field label={t('ddt.packages')} required>
           <Input size="sm" inputMode="numeric" value={draft.packages} onChange={(event) => set({ packages: event.target.value })} />
         </Field>
-        <Field label={t('ddt.weight')} required>
+        <Field label={t('ddt.weight')} required error={doubt(draft.grossWeightKg)}>
           <Input size="sm" inputMode="decimal" value={draft.grossWeightKg} onChange={(event) => set({ grossWeightKg: event.target.value })} suffix="kg" />
         </Field>
         <Field label={t('ddt.appearance')} hint={t('ddt.appearanceHint')}>
