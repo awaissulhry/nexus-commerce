@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formHand, type SameField } from './form'
+import { formHand, rebased, type SameField } from './form'
 
 interface Record_ {
   readonly name: string
@@ -130,6 +130,19 @@ describe('a form over a record that others change too', () => {
       if (first === 'answer') form.reads({ ...READ, name: 'Alfa spa' })
       expect([form.draft().name, form.presses(), form.presses()]).toEqual(['Alfa srl', 'told', 'write'])
     }
+  })
+
+  it('rows that are saved one by one: the Save of one asks only about its own fields, and the other\'s clash is asked at the other\'s Save', () => {
+    const table = formHand<Record<string, string>>({ 'a|n': '1', 'b|n': '1' })
+    table.types({ 'a|n': '2', 'b|n': '2' })
+    table.reads({ 'a|n': '1', 'b|n': '9' })
+    expect(table.presses((field) => field.startsWith('a|'))).toBe('write')
+    expect(table.presses((field) => field.startsWith('b|'))).toBe('told')
+  })
+
+  it('a page that holds its draft itself: after a refused save the typed field stays, and the others never go back to what they said', () => {
+    expect(rebased(READ, { ...READ, name: 'Alfa srl' }, { ...READ, city: 'Lucca', name: 'Alfa spa' }, same)).toEqual({ ...READ, name: 'Alfa srl', city: 'Lucca' })
+    expect(rebased(READ, READ, { ...READ, city: 'Lucca' }, same)).toEqual({ ...READ, city: 'Lucca' })
   })
 
   it('discarded: all as the server says it now', () => {

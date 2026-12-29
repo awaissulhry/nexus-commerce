@@ -21,7 +21,7 @@ export interface FormHand<T extends object> {
   /** The fields both changed, which the person was not told yet. */
   both(): readonly (keyof T & string)[]
   /** Save is pressed: 'told' writes nothing (the page says what stands there now), 'write' sends it. */
-  presses(): 'told' | 'write'
+  presses(only?: (field: keyof T & string) => boolean): 'told' | 'write'
   /** The answer to a save: taken, not taken, or a page that does not say. */
   answers(ok: boolean | undefined): void
   /** The person takes what the others wrote; the rest they typed stays. */
@@ -79,8 +79,8 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
       taken = null
     },
     both,
-    presses: () => {
-      told = both()
+    presses: (only = () => true) => {
+      told = both().filter(only)
       if (told.length > 0) {
         const next = { ...known }
         for (const field of told) next[field] = server[field]
@@ -110,4 +110,14 @@ export function formHand<T extends object>(says: T, seed?: T | null, same: SameF
       told = []
     },
   }
+}
+
+/**
+ * For a page that holds its draft itself: read again after a save that was not taken, what one typed stays and every field nobody here touched follows. Kept
+ * whole, the next Save would send the others' old values back with the newest version; taken anew, what was typed would be gone.
+ */
+export function rebased<T extends object>(began: T, typed: T, fresh: T, same: SameField<T> = sameField): T {
+  const hand = formHand(began, typed, same)
+  hand.reads(fresh)
+  return hand.draft()
 }

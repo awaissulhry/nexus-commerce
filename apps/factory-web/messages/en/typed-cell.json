@@ -6,5 +6,6 @@
   "form": "Not saved yet. Somebody else changed this just now. It is now: {list}.",
   "empty": "empty",
   "yes": "yes",
-  "no": "no"
+  "no": "no",
+  "other": "{what}: not written yet. Somebody else changed it just now."
 }

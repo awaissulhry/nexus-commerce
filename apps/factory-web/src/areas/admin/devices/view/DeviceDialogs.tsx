@@ -293,7 +293,10 @@ export function PrinterModal({
   const form = useTypedForm<PrinterDraft>({
     read: printerDraft(printer, fresh),
     of: dialog ? `${dialog.kind}:${printer?.id ?? ''}` : '',
-    named: (field, says) => [t('printers.editTitle', { code: printer?.code ?? '' }), says[field]],
+    named: (field, says) => [
+      t({ siteId: 'devices.field.site', code: 'org.field.code', name: 'devices.field.name', kind: 'printers.form.prints', relayTarget: 'printers.form.target', dpi: 'printers.form.dpiLabel', labelWidthMm: 'printers.form.width', labelHeightMm: 'printers.form.height', status: 'org.col.status' }[field]),
+      says[field],
+    ],
     onSave: (now) => onSave?.({ ...now, code: now.code.trim().toUpperCase() }, printer),
   })
   const draft = form.draft ?? printerDraft(printer, fresh)

@@ -401,7 +401,7 @@ function ProgressTable({ recall, actions, held, busy }: { recall: RecallDetail; 
         <Button key="b" size="sm" heldReason={rowHeld} onClick={() => {
             if (!('counts' in result)) return
             pressed.current = { row, counts: result.counts }
-            table.save()
+            table.saveOnly((key) => key.startsWith(`${row.id}|`))
           }}>
           {d('progress.save')}
         </Button>,
@@ -421,20 +421,36 @@ function ProgressTable({ recall, actions, held, busy }: { recall: RecallDetail; 
   )
 }
 
+const NOTICE_WORDS: Readonly<Record<keyof PublicWords, string>> = { title: 'public.title', problem: 'public.wrong', action: 'public.action', contact: 'public.contact' }
+/** The public notice one field beside the other ("it|title"), and back. */
+const flatNotice = (words: Readonly<Record<string, PublicWords>>): Record<string, string> => Object.fromEntries(Object.entries(words).flatMap(([code, notice]) => Object.entries(notice).map(([field, text]) => [`${code}|${field}`, text])))
+function noticeOf(flat: Readonly<Record<string, string>>): Record<string, PublicWords> {
+  const words: Record<string, PublicWords> = {}
+  for (const [key, text] of Object.entries(flat)) {
+    const [code = '', field = ''] = key.split('|')
+    words[code] = { ...(words[code] ?? blankWords()), [field]: text }
+  }
+  return words
+}
+
 function PublicStep({ model, recall, actions, held }: { model: RecallPageModel; recall: RecallDetail; actions?: RecallPageActions; held: Held }) {
   const d = useT(NS)
   const s = useScopedT(NS)
   const locale = useLocale()
   const published = !!recall.notice.publishedAt
-  const read = useMemo<Record<string, PublicWords>>(() => ({ ...(recall.publicNotice ?? {}) }), [recall.publicNotice])
-  const form = useTypedForm<Record<string, PublicWords>>({
+  const read = useMemo(() => flatNotice(recall.publicNotice ?? {}), [recall.publicNotice])
+  // Field by field: these are words the public reads. A telephone number somebody else corrected is never written back with an old one unseen.
+  const form = useTypedForm<Record<string, string>>({
     read,
     of: recall.id,
-    named: (code, says) => [`${d('public.language')} ${code.toUpperCase()}`, says[code]?.title],
-    onSave: (typed) => actions?.onPublicWords?.(typed),
+    named: (key, says) => {
+      const [code = '', field = 'title'] = key.split('|')
+      return [`${d(NOTICE_WORDS[field as keyof PublicWords])} (${code.toUpperCase()})`, says[key]]
+    },
+    onSave: (typed) => actions?.onPublicWords?.(noticeOf(typed)),
   })
-  const words = form.draft ?? read
-  const setWords = form.setDraft
+  const words = useMemo(() => noticeOf(form.draft ?? read), [form.draft, read])
+  const setWords = (next: (words: Record<string, PublicWords>) => Record<string, PublicWords>) => form.setDraft((now) => flatNotice(next(noticeOf(now))))
   const [newLanguage, setNewLanguage] = useState('')
   const languages = Object.keys(words)
   const [language, setLanguage] = useState<string | null>(() => pickLanguage(languages, readerChain(locale)))

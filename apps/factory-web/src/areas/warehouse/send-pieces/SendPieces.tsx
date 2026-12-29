@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { useFollow } from '../../../lib/typed-cell/use-follow'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { useOfficeApi } from '../../../lib/session/context'
@@ -13,7 +14,7 @@ import type { Passed } from '../leaving/door'
 import { useDoor } from '../leaving/use-door'
 import { PAPERS_NS } from '../papers-needed/model'
 import { makeCustomsPaper, piecesPapers, readPieces, sendPieces, takePiecesBack, type Pieces, type Sent } from './api'
-import { bodyOf, crossesBorder, draftOf, piecesHeld, piecesProblem, PIECES_NS, withWeight, type PiecesDraft, type PiecesProblem } from './model'
+import { bodyOf, crossesBorder, draftOf, piecesHeld, piecesProblem, PIECES_NS, withWeight, type PiecesDraft, type PiecesProblem, freeOf } from './model'
 import { SendPiecesView } from './view/SendPiecesView'
 
 /**
@@ -54,13 +55,27 @@ function Window({ shipmentId, packageId, whole, onClose, onDone }: { readonly sh
   const label = useRef<{ readonly file: File; readonly id: string } | null>(null)
 
   const start = useRef(whole)
-  const load = useCallback(() => {
+  const follow = useFollow<PiecesDraft>()
+  const addresses = useRef<string | null>(null)
+  /** `keep`: read again because somebody was faster; the pieces typed stay, the rest follows. */
+  const load = useCallback((keep = false) => {
     setReadFailed(false)
     readPieces(api, shipmentId).then(
       (next) => {
         if (start.current && next.held) return start.current.onHeld()
         setFacts(next)
-        setDraft(draftOf(next, locale, packageId, start.current !== null))
+        const fresh = draftOf(next, locale, packageId, start.current !== null)
+        // The address is kept as its place in the list: another list, and the same place may be another address. Then it is chosen anew.
+        const list = JSON.stringify(next.addresses)
+        const same = addresses.current === list
+        addresses.current = list
+        const merge = follow(fresh, keep)
+        setDraft((typed) => {
+          const kept = merge(typed)
+          // Never more of a row than is still there.
+          const pieces = kept.forPackage === null ? Object.fromEntries(next.goods.flatMap((row) => (kept.pieces[row.shipmentLineId] ? [[row.shipmentLineId, Math.min(freeOf(row), kept.pieces[row.shipmentLineId]!)]] : []))) : kept.pieces
+          return { ...kept, pieces, to: same || kept.to === 'typed' ? kept.to : fresh.to }
+        })
       },
       () => setReadFailed(true),
     )
@@ -102,7 +117,7 @@ function Window({ shipmentId, packageId, whole, onClose, onDone }: { readonly sh
       door.close()
       const said = piecesProblem(failed)
       setProblem(said)
-      if (said.reload) load()
+      if (said.reload) load(true)
       return
     }
     // Over a customs border: what became of its customs invoice, or who still makes it.
@@ -131,7 +146,7 @@ function Window({ shipmentId, packageId, whole, onClose, onDone }: { readonly sh
       model={{ facts, draft, readFailed, held, busy, problem, file: file?.name ?? null, pictures, whole: whole !== null, theirLabel: Boolean(whole?.labelFileId) }}
       actions={{
         onClose: () => (busy ? undefined : onClose()),
-        onRetry: load,
+        onRetry: () => load(),
         onDraft: (next) => {
           setProblem(null)
           setDraft(facts ? withWeight(facts, next, locale) : next)

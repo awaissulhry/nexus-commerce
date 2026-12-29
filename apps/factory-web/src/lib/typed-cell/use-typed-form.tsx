@@ -35,6 +35,8 @@ export interface TypedForm<T extends object> {
   readonly setDraft: (next: T | ((current: T) => T)) => void
   /** Save: writes, or says first what somebody else wrote meanwhile. */
   readonly save: () => void
+  /** The same for a table whose rows are saved one by one: it asks about the fields of this row only. */
+  readonly saveOnly: (only: (field: keyof T & string) => boolean) => void
   readonly discard: () => void
 }
 
@@ -76,7 +78,7 @@ export function useTypedForm<T extends object>({ read, seed, of = '', same, name
     draw()
   }, [endBar])
   /** `sure`: the person pressed the answer itself. */
-  const write = useCallback((sure: boolean) => {
+  const write = useCallback((sure: boolean, only: (field: keyof T & string) => boolean = () => true) => {
     const hand = at.current?.hand
     // The keys of Save held a little long are one press: what they were just told, they have not read yet.
     // Each of them counts from the last: a keyboard may send its first repeat only after the half second.
@@ -86,8 +88,8 @@ export function useTypedForm<T extends object>({ read, seed, of = '', same, name
       return
     }
     endBar()
-    const both = hand.both()
-    if (hand.presses() === 'told') {
+    const both = hand.both().filter(only)
+    if (hand.presses(only) === 'told') {
       const says = now.current.read!
       toldAt.current = Date.now()
       toast(
@@ -98,7 +100,7 @@ export function useTypedForm<T extends object>({ read, seed, of = '', same, name
             .join(' · ') })}
           mine={t('mine')}
           theirs={t('theirs')}
-          onMine={() => write(true)}
+          onMine={() => write(true, only)}
           onTheirs={() => {
             hand.takesTheirs()
             draw()
@@ -124,6 +126,7 @@ export function useTypedForm<T extends object>({ read, seed, of = '', same, name
   }, [endBar, t, toast])
 
   const save = useCallback(() => write(false), [write])
+  const saveOnly = useCallback((only: (field: keyof T & string) => boolean) => write(false, only), [write])
 
-  return { draft: at.current?.hand?.draft() ?? null, setDraft, save, discard }
+  return { draft: at.current?.hand?.draft() ?? null, setDraft, save, saveOnly, discard }
 }

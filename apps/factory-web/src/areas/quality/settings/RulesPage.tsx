@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { useFollow } from '../../../lib/typed-cell/use-follow'
 import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -90,14 +91,16 @@ export function RulesPage() {
   const writeAddress = useCallback((next: Address) => router.replace(`${pathname}${queryOf(next)}`, { scroll: false }), [pathname, router])
 
   // ---- reads ----
-  const loadRules = useCallback(async () => {
+  const [followDuties, followResults] = [useFollow<DutiesDraft>(), useFollow<ResultsDraft>()]
+  /** `keep`: read again after a save that was not taken; what is typed in both cards stays, the rest follows. */
+  const loadRules = useCallback(async (keep = false) => {
     if (!canView) return
     try {
       const [scoped, all] = await Promise.all([readRules(api, scopeCompany), scopeCompany ? readRules(api, null) : Promise.resolve(null)])
       setRules(ready(scoped))
       setTenant(ready(all ?? scoped))
-      setDuties(dutiesDraftOf(scoped))
-      setResults(resultsDraftOf(scoped))
+      setDuties(followDuties(dutiesDraftOf(scoped), keep))
+      setResults(followResults(resultsDraftOf(scoped), keep))
       setAsOf(new Date().toISOString())
       setChangedElsewhere(false)
     } catch (error) {
@@ -178,7 +181,7 @@ export function RulesPage() {
         const answer = loosens ? await guard('stepUp.loosen', run) : await run()
         setRules(ready(answer.rules))
         if (!scopeCompany) setTenant(ready(answer.rules))
-        setDuties(dutiesDraftOf(answer.rules))
+        setDuties(followDuties(dutiesDraftOf(answer.rules), false))
         setLoosen(null)
         setNotice({ key: answer.loosened.length > 0 ? 'done.dutiesLoosened' : 'done.duties', tone: 'success' })
         setAsOf(new Date().toISOString())
@@ -188,7 +191,7 @@ export function RulesPage() {
         setNotice({ key: problem, tone: 'danger' })
         if (problem === 'problem.stale' || problem === 'problem.changedMeanwhile') {
           setLoosen(null)
-          void loadRules()
+          void loadRules(true)
         }
       } finally {
         setBusy(null)
@@ -212,12 +215,12 @@ export function RulesPage() {
       const answer = await saveResults(api, resultsBody(rules.value, results), newIdempotencyKey())
       setRules(ready(answer.rules))
       if (!scopeCompany) setTenant(ready(answer.rules))
-      setResults(resultsDraftOf(answer.rules))
+      setResults(followResults(resultsDraftOf(answer.rules), false))
       setNotice({ key: 'done.results', tone: 'success' })
     } catch (error) {
       const problem = problemOf(error)
       setNotice({ key: problem, tone: 'danger' })
-      if (problem === 'problem.stale') void loadRules()
+      if (problem === 'problem.stale') void loadRules(true)
     } finally {
       setBusy(null)
     }
