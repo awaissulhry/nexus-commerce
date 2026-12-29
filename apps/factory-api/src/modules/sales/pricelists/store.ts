@@ -4,7 +4,7 @@ import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, EVERY_PARTY_WORDS, grantsFor, scopeWhere, type Actor, type Permission, type WhereClause } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { inForceOn, listPriceText, listStateOf, listTiles, marginPctOf, type ChainLevel, type ListHeld, type PriceListKind, type VersionFacts } from '@nexus/factory-domain/sales/pricelists/pricelists'
@@ -70,6 +70,9 @@ export const ENTRY_COLUMNS = { id: true, versionId: true, styleId: true, colourw
 export type EntryRow = Prisma.PriceListEntryGetPayload<{ select: typeof ENTRY_COLUMNS }>
 
 export const LIST_SCOPE = { company: { field: 'companyId', nullable: true } } as const
+
+/** The day on which an order looks for its price: one day for every company, as everywhere the price lists are read. */
+export const dayOfPrices = (at: Date): BusinessDate => businessDate(at, BUSINESS_TIME_ZONE)
 
 export const dayText = (value: Date | null): BusinessDate | null => (value === null ? null : value.toISOString().slice(0, 10))
 export const dayValue = (value: BusinessDate): Date => new Date(`${value}T00:00:00.000Z`)
