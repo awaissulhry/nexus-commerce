@@ -109,7 +109,7 @@ async function readSupplierInvoice(caller: CommandCaller, context: OfficeContext
         client.supplierInvoice.findUnique({
           where: { id: supplierInvoiceId },
           // B-W2b-GB02 (G150): + each line's Natura (a TD16 integrates the reverse-charge lines).
-          select: { id: true, companyId: true, partyId: true, status: true, kind: true, number: true, issueDate: true, receivedOn: true, currency: true, netTotal: true, party: { select: { legalName: true, country: true } }, lines: { select: { kind: true, description: true, netAmount: true, vatNature: true }, orderBy: { seq: 'asc' } } },
+          select: { id: true, companyId: true, partyId: true, status: true, kind: true, fromBefore: true, number: true, issueDate: true, receivedOn: true, currency: true, netTotal: true, party: { select: { legalName: true, country: true } }, lines: { select: { kind: true, description: true, netAmount: true, vatNature: true }, orderBy: { seq: 'asc' } } },
         }),
       )
     : null
@@ -165,7 +165,7 @@ export async function selfInvoiceCandidates(caller: CommandCaller, query: { comp
     const where: Prisma.SupplierInvoiceWhereInput = {
       AND: [
         // B-W2b-GB02 (G150): + an Italian supplier's invoice under the reverse charge (a line with Natura N6.x: TD16).
-        { companyId: query.companyId, status: { not: 'VOIDED' }, kind: 'INVOICE', OR: [{ party: { country: { not: 'IT' } } }, { lines: { some: { vatNature: { startsWith: 'N6' } } } }], selfInvoices: { none: { status: { not: 'CANCELLED' } } } },
+        { companyId: query.companyId, status: { not: 'VOIDED' }, kind: 'INVOICE', fromBefore: false /* its books are closed: no self-invoice of it */, OR: [{ party: { country: { not: 'IT' } } }, { lines: { some: { vatNature: { startsWith: 'N6' } } } }], selfInvoices: { none: { status: { not: 'CANCELLED' } } } },
         scopeWhere(actor, 'payables.view', { company: 'companyId', party: 'partyId' }) as Prisma.SupplierInvoiceWhereInput,
       ],
     }
@@ -218,6 +218,7 @@ export async function createSelfInvoice(caller: CommandCaller, body: CreateSelfI
   const context = officeContextOf(caller)
   const supplier = await readSupplierInvoice(caller, context, body.supplierInvoiceId)
   assertMay(context, INVOICES_VIEW, INVOICES_MANAGE, { companyId: supplier.companyId, partyId: supplier.partyId }, 'Supplier invoice')
+  if (supplier.fromBefore) throw refusedDepth('SELF_INVOICE', `Supplier invoice ${supplier.number} is from before the first day here: only what is still to pay is known, and its books are closed. A self-invoice of it belongs to them.`)
   const live = await caller.withClient((client) => client.selfInvoice.findFirst({ where: { supplierInvoiceId: supplier.id, status: { not: 'CANCELLED' } }, select: { id: true, status: true, kind: true, invoiceId: true } }))
   // A pending self-invoice recorded without its draft (an import, the seed) gets its draft here, of its own kind.
   const waiting = live && live.status === 'PENDING' && live.invoiceId === null ? live : null

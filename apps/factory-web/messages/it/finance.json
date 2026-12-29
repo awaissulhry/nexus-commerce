@@ -416,6 +416,7 @@
     "balanceNoOrder": "Saldo prima della spedizione",
     "deposit": "Acconto dell’ordine {order}",
     "depositNoOrder": "Acconto",
+    "before": "Vecchia fattura {number}",
     "invoice": "Fattura {number}"
   },
   "journey": {

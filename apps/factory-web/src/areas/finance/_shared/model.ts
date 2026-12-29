@@ -748,6 +748,8 @@ export function allocationsOf(items: readonly Pick<OpenItem, 'id' | 'target'>[],
 /** How an open item is called: the invoice number, else the deposit of its order. */
 export function itemLabel(item: Pick<OpenItem, 'target' | 'number' | 'orderNumber'> & { stepKind?: OpenItem['stepKind'] }): Phrase {
   if (item.target === 'INVOICE') return phrase('item.invoice', { number: item.number ?? '—' })
+  // An invoice of before the first day here: a request that has a number of its own.
+  if (item.number !== null) return phrase('item.before', { number: item.number })
   // B-W2a-F2/-61: a before-shipping step's request is the balance before shipping, not the deposit.
   if (item.stepKind === 'BEFORE_SHIPPING') return item.orderNumber ? phrase('item.balance', { order: item.orderNumber }) : phrase('item.balanceNoOrder')
   return item.orderNumber ? phrase('item.deposit', { order: item.orderNumber }) : phrase('item.depositNoOrder')

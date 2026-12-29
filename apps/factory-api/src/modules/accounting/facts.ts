@@ -262,10 +262,11 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
     customerName: refund.party.legalName,
   }))
 
-  // B-W2b-408: the VAT registers' purchases register reads the month's supplier invoices too.
+  // B-W2b-408: the VAT registers' purchases register reads the month's supplier invoices too. Never what was open before the first day here
+  // (payments/from-before): its own books had it, and its VAT, already.
   const purchases = wanted.has('PURCHASES_JOURNAL') || wanted.has('VAT_REGISTERS') ? await readPurchases(db, company, period) : null
   const waiting = wanted.has('PURCHASES_JOURNAL')
-    ? await db.supplierInvoice.findMany({ where: { companyId: company.id, receivedOn: inPeriod(period), status: 'RECEIVED' }, select: { id: true, number: true }, orderBy: [{ receivedOn: 'asc' }, { number: 'asc' }] })
+    ? await db.supplierInvoice.findMany({ where: { companyId: company.id, receivedOn: inPeriod(period), status: 'RECEIVED', fromBefore: false }, select: { id: true, number: true }, orderBy: [{ receivedOn: 'asc' }, { number: 'asc' }] })
     : []
   const intrastat = wanted.has('INTRASTAT') ? await readIntrastat(db, issued) : null
   const yearEnd = wanted.has('YEAR_END_STOCK') ? await readYearEnd(db, company, period) : null
@@ -298,7 +299,7 @@ async function missingNumbersOf(db: Reader, companyId: string, period: Period): 
 
 async function readPurchases(db: Reader, company: CompanyRow, period: Period): Promise<SupplierInvoiceFacts[]> {
   const rows = await db.supplierInvoice.findMany({
-    where: { companyId: company.id, receivedOn: inPeriod(period), status: { not: 'VOIDED' } },
+    where: { companyId: company.id, receivedOn: inPeriod(period), status: { not: 'VOIDED' }, fromBefore: false },
     select: {
       id: true,
       number: true,

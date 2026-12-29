@@ -101,7 +101,7 @@ export const allocationView = (row: AllocationRow) => ({
   createdById: row.createdById,
 })
 
-/** What a target is called on a screen: an invoice's number and type, a deposit request's order number. */
+/** What a target is called on a screen: an invoice's number and type, a deposit request's order number, or the number of the old invoice it stands for. */
 export interface TargetLabel {
   readonly number: string | null
   readonly docType: string | null
@@ -113,10 +113,10 @@ export async function targetLabels(db: Reader, rows: readonly Pick<AllocationRow
   const invoiceIds = [...new Set(rows.flatMap((row) => (row.invoiceId ? [row.invoiceId] : [])))]
   const requestIds = [...new Set(rows.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])))]
   const invoices = invoiceIds.length === 0 ? [] : await db.invoice.findMany({ where: { id: { in: invoiceIds } }, select: { id: true, number: true, docType: true, salesOrder: { select: { number: true } } } })
-  const requests = requestIds.length === 0 ? [] : await db.depositRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, order: { select: { number: true } } } })
+  const requests = requestIds.length === 0 ? [] : await db.depositRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, oldNumber: true, order: { select: { number: true } } } })
   return new Map<string, TargetLabel>([
     ...invoices.map((invoice) => [invoice.id, { number: invoice.number, docType: invoice.docType, orderNumber: invoice.salesOrder?.number ?? null }] as const),
-    ...requests.map((request) => [request.id, { number: null, docType: null, orderNumber: request.order?.number ?? null }] as const),
+    ...requests.map((request) => [request.id, { number: request.oldNumber, docType: null, orderNumber: request.order?.number ?? null }] as const),
   ])
 }
 

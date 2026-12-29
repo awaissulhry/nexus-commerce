@@ -1,0 +1,88 @@
+import { dayTyped, FROM_BEFORE_LIMITS, fromBeforeProblems, rowsPasted, type FromBeforeProblem } from '@nexus/factory-domain/payments/from-before/rules'
+import { parseAmount } from '../../_shared/model'
+import type { Known, OldAsk, OldList, Side } from './api'
+
+/** What was open on the first day: the rows as they are typed or pasted, and what stands in the way of each. Pure. */
+
+export const FIRST_DAY_NAMESPACE = 'finance-first-day'
+
+export interface Typed {
+  readonly key: string
+  readonly who: string
+  readonly number: string
+  readonly day: string
+  readonly due: string
+  readonly amount: string
+  /** What the server said of it when it stayed out. */
+  readonly said: string | null
+}
+export type Cell = 'who' | 'number' | 'day' | 'due' | 'amount'
+export const CELLS: readonly Cell[] = ['who', 'number', 'day', 'due', 'amount']
+
+export const MOST_ROWS = FROM_BEFORE_LIMITS.rows
+let made = 0
+export const emptyRow = (): Typed => ({ key: `row-${++made}`, who: '', number: '', day: '', due: '', amount: '', said: null })
+export const isEmpty = (row: Typed): boolean => CELLS.every((cell) => row[cell].trim() === '')
+/** Always one free line at the end, and three when there is nothing yet. */
+export function withRoom(rows: readonly Typed[]): Typed[] {
+  const out = [...rows]
+  while (out.length < 3 || (out.length < MOST_ROWS && !isEmpty(out[out.length - 1]!))) out.push(emptyRow())
+  return out
+}
+
+/** Each side has its own address, under the list it belongs to. */
+export const FIRST_DAY_PATH: Readonly<Record<Side, string>> = { CUSTOMER: '/finance/payments/first-day', SUPPLIER: '/finance/payables/first-day' }
+
+const plain = (text: string): string => text.trim().replace(/\s+/g, ' ').toLocaleLowerCase('it')
+export const knownAs = (known: readonly Known[], who: string): Known | null => (plain(who) === '' ? null : (known.find((one) => plain(one.name) === plain(who) || (one.called !== null && plain(one.called) === plain(who))) ?? null))
+/** The names that fit what is typed: those that begin with it first. */
+export function namesLike(known: readonly Known[], who: string, most = 6): Known[] {
+  const asked = plain(who)
+  if (asked === '' || knownAs(known, who)) return []
+  const texts = (one: Known): string[] => [one.name, one.called ?? ''].map(plain)
+  const starts = known.filter((one) => texts(one).some((text) => text.startsWith(asked)))
+  return [...starts, ...known.filter((one) => !starts.includes(one) && texts(one).some((text) => text.includes(asked)))].slice(0, most)
+}
+
+export interface Read {
+  /** The first thing that stands in its way, by its cell. */
+  readonly problem: { readonly cell: Cell; readonly code: FromBeforeProblem } | null
+  readonly known: Known | null
+  /** Nobody of this name yet: it is added with the same press. */
+  readonly isNew: boolean
+  readonly ask: OldAsk | null
+}
+const CELL_OF: Readonly<Record<FromBeforeProblem, Cell>> = { who: 'who', number: 'number', day: 'day', dayLater: 'day', due: 'due', amount: 'amount' }
+export function readRow(row: Typed, list: Pick<OldList, 'known'>, today: string): Read {
+  const known = knownAs(list.known, row.who)
+  const day = dayTyped(row.day)
+  const due = row.due.trim() === '' ? undefined : dayTyped(row.due)
+  const amount = parseAmount(row.amount.replace(/\bEUR\b/i, ''))
+  const code = fromBeforeProblems({ who: row.who, number: row.number, day, due, amount }, today)[0] ?? null
+  return {
+    problem: code === null ? null : { cell: CELL_OF[code], code },
+    known,
+    isNew: row.who.trim() !== '' && known === null,
+    ask: code !== null ? null : { ...(known ? { partyId: known.id } : { name: row.who.trim().slice(0, FROM_BEFORE_LIMITS.name) }), number: row.number.trim(), day: day!, ...(due ? { due } : {}), amount: amount! },
+  }
+}
+
+/** Cells of a sheet, put in where the person is: the empty lines first, more lines under them. A single cell is the browser's own to put in. */
+export function pasted(rows: readonly Typed[], at: string, text: string): Typed[] | null {
+  if (!/[\t\n]/.test(text.replace(/\s+$/, ''))) return null
+  const read = rowsPasted(text)
+  if (read.length === 0) return null
+  const index = Math.max(0, rows.findIndex((row) => row.key === at))
+  const news = read.map((cells) => ({ ...emptyRow(), ...cells }))
+  return withRoom([...rows.slice(0, index).filter((row) => !isEmpty(row)), ...news, ...rows.slice(index).filter((row) => !isEmpty(row))].slice(0, MOST_ROWS))
+}
+
+/** The refusals the page has its own words for (`why.<code>`). */
+export const WHY = ['who', 'number', 'day', 'dayLater', 'due', 'amount', 'NOT_FOUND', 'OTHER_ROLE', 'NEW_NOT_YOU', 'NAME'] as const
+export const whyKey = (code: string | null): string => `why.${code !== null && (WHY as readonly string[]).includes(code) ? code : 'OTHER'}`
+
+export function sumsOf(items: readonly { readonly currency: string; readonly openAmount?: number | null | undefined }[]): { currency: string; amount: number }[] {
+  const sums = new Map<string, number>()
+  for (const item of items) if (typeof item.openAmount === 'number') sums.set(item.currency, (sums.get(item.currency) ?? 0) + item.openAmount)
+  return [...sums].map(([currency, amount]) => ({ currency, amount })).filter((sum) => sum.amount !== 0)
+}

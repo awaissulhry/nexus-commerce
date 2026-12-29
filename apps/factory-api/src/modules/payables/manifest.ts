@@ -48,6 +48,10 @@ export const manifest = defineManifest({
   'GET /payables/new-suppliers': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'POST /payables/new-suppliers/:itemId/add': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
   'GET /payables/goods-here': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
+  // What we owed suppliers on the first day here (modules/payments/from-before).
+  'GET /payables/from-before': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
+  'POST /payables/from-before': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
+  'POST /payables/from-before/out': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
   // Suppliers' e-invoices from their files (./from-file); a sender nobody typed in yet asks parties.manage too, inside.
   'POST /payables/invoice-files/look': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
   'POST /payables/invoice-files': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },

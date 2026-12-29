@@ -113,6 +113,7 @@ function Page({ model, actions, top, side, drop, over, above }: ToPayProps) {
   const more: MenuItemDef[] = [
     { id: 'all', label: t('more.all'), href: old },
     { id: 'week', label: t('more.week'), href: `${prefix}/finance/payables?proposal=new` },
+    ...(can.manage ? [{ id: 'first', label: t('more.firstDay'), description: t('more.firstDayNote'), href: `${prefix}/finance/payables/first-day` }] : []),
     ...(can.closeMonth ? [{ id: 'month', label: t('more.month'), href: `${prefix}/finance/accounting?lock=1` }] : []),
   ]
   if (!can.view) return <div className="fw-fin">{top}<EmptyState title={t('pay.noRight')} /></div>
@@ -127,7 +128,7 @@ function Page({ model, actions, top, side, drop, over, above }: ToPayProps) {
       )}
       {list.value && (model.newcomers?.rows.length ?? 0) > 0 && <Newcomers of={model.newcomers!} model={model} actions={actions} />}
       {list.value && nothingThisWeek(list.value) && (model.newcomers?.rows.length ?? 0) === 0 && (
-        <EmptyState title={t('pay.empty')} description={list.value.nextDue ? t('pay.emptyNext', { day: formatDate(dayInstant(list.value.nextDue), { locale }) }) : t('pay.emptyNone')} />
+        <EmptyState title={t('pay.empty')} description={list.value.nextDue ? t('pay.emptyNext', { day: formatDate(dayInstant(list.value.nextDue), { locale }) }) : t('pay.emptyNone')} action={can.manage && !list.value.nextDue ? <Link className="fw-fin-link" href={`${model.prefix}/finance/payables/first-day`}>{t('more.firstDay')}</Link> : undefined} />
       )}
       {list.value && <KeptBack rows={list.value.kept.filter(keptAsks)} title={t('kept.title')} model={model} actions={actions} />}
       {parts.map((part) => {

@@ -42,7 +42,7 @@ export async function locksWaiting(caller: CommandCaller, query: LocksWaitingQue
   const later = after ? await pricedAfter(caller, { companyId: company.id, to: period.end, after }) : []
   return caller.withClient(async (db) => {
     // Somebody said yes (approved) or no (disputed): decided. Only RECEIVED waits.
-    const undecided = (kind: 'INVOICE' | 'CREDIT_NOTE') => db.supplierInvoice.count({ where: { AND: [payableWall(actor, PAYABLES_VIEW), { companyId: company.id, kind, status: 'RECEIVED', receivedOn: { lte: end } }] } })
+    const undecided = (kind: 'INVOICE' | 'CREDIT_NOTE') => db.supplierInvoice.count({ where: { AND: [payableWall(actor, PAYABLES_VIEW), { companyId: company.id, kind, status: 'RECEIVED', fromBefore: false, receivedOn: { lte: end } }] } })
     const locks = await db.periodLock.findMany({ where: { companyId: company.id, periodStart: { lt: dateOf(period.start) } }, select: { periodStart: true, periodEnd: true, status: true } })
     const handed = await db.accountingExport.findMany({ where: { companyId: company.id, status: 'EXPORTED', periodStart: { lt: dateOf(period.start) } }, select: { periodStart: true } })
     return {

@@ -13,7 +13,7 @@ import type { Reader } from '../quotes/store'
  * the limit), so it is said here and stops nothing.
  */
 export async function overdueWarning(db: Reader, scope: { readonly companyId: string; readonly partyId: string }, today: BusinessDate): Promise<{ readonly finding: RuleFinding; readonly details: Readonly<Record<string, unknown>> } | null> {
-  const invoices = await openInvoices(db, { companyId: scope.companyId, partyId: scope.partyId, asOf: today })
+  const invoices = await openInvoices(db, { companyId: scope.companyId, partyId: scope.partyId, asOf: today, fromBefore: true })
   const summary = overdueOf(
     invoices.flatMap((invoice) => invoice.instalments.map((instalment) => ({ invoiceNumber: invoice.number || invoice.id, dueDate: instalment.dueDate, open: instalment.open, currency: invoice.currency }))),
     today,

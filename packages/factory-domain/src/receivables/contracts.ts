@@ -101,7 +101,7 @@ export type StatementQuery = z.infer<typeof statementQuery>
 export const statementLineView = output({
   kind: z.enum(MOVEMENT_KINDS),
   date: businessDate(),
-  recordType: z.enum(['Invoice', 'Payment', 'Refund']),
+  recordType: z.enum(['Invoice', 'DepositRequest', 'Payment', 'Refund']),
   recordId: id(),
   reference: z.string().nullable(),
   docType: z.string().nullable(),

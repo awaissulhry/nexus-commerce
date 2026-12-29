@@ -537,6 +537,10 @@ model DepositRequest {
   fiscalDocument DepositFiscalDocument
   /// The rule that decided it (its code and version, from the VAT rules of B-W1-05).
   fiscalRule     String
+  /// It stands for an invoice made before the first day in this app that the customer still pays: that invoice's number and day. Both or neither; then
+  /// it names no quote and no order, and makes no invoice (payments/from-before).
+  oldNumber      String?
+  oldDate        DateTime?             @db.Date
   /// OPEN → PAID (the payments allocated cover it) | WAIVED | CANCELLED. The last three are final.
   status         DepositRequestStatus  @default(OPEN)
   paidAt         DateTime?             @db.Timestamptz(3)

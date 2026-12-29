@@ -1,0 +1,98 @@
+{
+  "intro": "The invoices of the old program that still wait for their money. Write only what is still to pay. VAT and goods stay in the old books: they do not count here any more.",
+  "reading": "Reading what is here…",
+  "sides": "On which side the money is",
+  "side": {
+    "CUSTOMER": "Customers owe us",
+    "SUPPLIER": "We must pay"
+  },
+  "noRight": "This page is for who sees the money that comes in, or the suppliers’ invoices.",
+  "sheet": "Write one line for each invoice. Do you have an Excel sheet? Copy the columns who, number, date, due date and amount, then paste them into the first line.",
+  "who": {
+    "CUSTOMER": "Customer",
+    "SUPPLIER": "Supplier"
+  },
+  "like": {
+    "CUSTOMER": "Rossi Moto S.r.l.",
+    "SUPPLIER": "Conceria Esempio S.p.A."
+  },
+  "cell": {
+    "number": "Invoice number",
+    "day": "Date",
+    "due": "Due date (if any)",
+    "amount": "Still open €"
+  },
+  "dayLike": "dd/mm/yyyy",
+  "cellOf": "{cell}, line {line}",
+  "clear": "Empty line {line}",
+  "new": {
+    "CUSTOMER": "new customer",
+    "SUPPLIER": "new supplier"
+  },
+  "newNotYou": "new name: who keeps customers and suppliers adds it",
+  "newMany": {
+    "CUSTOMER_one": "The new customer is added with the same press.",
+    "CUSTOMER_other": "The {count} new customers are added with the same press.",
+    "SUPPLIER_one": "The new supplier is added with the same press.",
+    "SUPPLIER_other": "The {count} new suppliers are added with the same press."
+  },
+  "after": {
+    "CUSTOMER": "Then the bank finds them by itself when the money comes.",
+    "SUPPLIER": "Then they stand in “We must pay”. As for every invoice, another person says yes."
+  },
+  "write_one": "Put in {count} invoice",
+  "write_other": "Put in {count} invoices",
+  "writeNone": "Put the invoices in",
+  "none": {
+    "CUSTOMER": "No old invoice of a customer.",
+    "SUPPLIER": "No old invoice of a supplier."
+  },
+  "noneHint": "Was everything paid before you started here? Then nothing is needed.",
+  "here": "Here already",
+  "stillOpen": "still open {sum}",
+  "of": "No. {number} of {day}",
+  "due": "by {day}",
+  "noDue": "no due date",
+  "ofAll": "of {sum}",
+  "done": {
+    "CUSTOMER": "came in",
+    "SUPPLIER": "paid"
+  },
+  "out": "Take out",
+  "outOf": "Take out invoice {number} of {name}",
+  "outReason": "Taken out of the list of the first day",
+  "undoReason": "Undone right after it was written",
+  "said": {
+    "in_one": "{count} old invoice more is here.",
+    "in_other": "{count} old invoices more are here.",
+    "here_one": "{count} was here already.",
+    "here_other": "{count} were here already.",
+    "undone_one": "Undone: the invoice is gone.",
+    "undone_other": "Undone: the invoices are gone.",
+    "partBack": "These stay, because somebody paid them or said yes meanwhile: {numbers}.",
+    "noBack": "This cannot be undone any more: somebody paid them or said yes already.",
+    "out": "Invoice {number} is not here any more.",
+    "outUndone": "Invoice {number} is here again.",
+    "noOut": "Invoice {number} stays: it is paid already, or somebody said yes.",
+    "noOutBack": "It did not come back. Write it in a line again."
+  },
+  "why": {
+    "who": "Write the name.",
+    "number": "Write the invoice’s number.",
+    "day": "Write the date, for example 3/12/2026.",
+    "dayLater": "This date is still to come. Here go the invoices of before.",
+    "due": "The due date is not a day, or it is before the date.",
+    "amount": "Write what is still open, for example 1250.50.",
+    "NOT_FOUND": "This name is not one of those you can use.",
+    "OTHER_ROLE": "This name is here already, but in another role. Open it and add the role that is missing.",
+    "NEW_NOT_YOU": "It is a new name: ask who keeps customers and suppliers to add it.",
+    "NAME": "This name does not work. Write it in full.",
+    "OTHER": "It did not go in. Look at the line and try again."
+  },
+  "problem": {
+    "forbidden": "You cannot write here. Ask who keeps the rights.",
+    "lost": "We do not know if it arrived. Press again: nothing is written twice.",
+    "other": "It did not work. Try again in a moment."
+  },
+  "title": "What was open on the first day"
+}

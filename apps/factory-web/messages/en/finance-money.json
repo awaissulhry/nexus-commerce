@@ -315,6 +315,8 @@
     "youSaidNo": "You said no"
   },
   "more": {
+    "firstDay": "What was open on the first day…",
+    "firstDayNote": "The old program’s invoices that are still to pay",
     "all": "All supplier invoices",
     "label": "More",
     "month": "Close the month…",

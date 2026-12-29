@@ -54,7 +54,7 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
     const zone = await companyZone(client, query.companyId)
     const requests = await client.depositRequest.findMany({
       where: { companyId: query.companyId, partyId: query.partyId, status: 'OPEN' },
-      select: { id: true, currency: true, amount: true, dueDate: true, createdAt: true, orderId: true, fiscalDocument: true, order: { select: { number: true } } },
+      select: { id: true, currency: true, amount: true, dueDate: true, createdAt: true, orderId: true, fiscalDocument: true, oldNumber: true, oldDate: true, order: { select: { number: true } } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     })
     const invoices = await client.invoice.findMany({
@@ -98,14 +98,16 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
         return {
           target: 'DEPOSIT_REQUEST' as const,
           id: request.id,
-          number: null,
-          code: depositCode(request.id) as string | null,
+          // An invoice of before the first day here (./from-before) goes by its own number and day.
+          number: request.oldNumber,
+          code: request.oldNumber === null ? depositCode(request.id) : (null as string | null),
+          fromBefore: request.oldNumber !== null,
           docType: null,
           fiscalDocument: request.fiscalDocument,
           stepKind: kind === 'DEPOSIT' || kind === 'BEFORE_SHIPPING' ? kind : null,
           orderId: request.orderId,
           orderNumber: request.order?.number ?? null,
-          date: businessDate(request.createdAt, zone),
+          date: request.oldDate ? day(request.oldDate) : businessDate(request.createdAt, zone),
           dueDate: day(request.dueDate),
           currency: request.currency,
           amount: request.amount,
@@ -123,6 +125,7 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
         id: invoice.id,
         number: invoice.number,
         code: null,
+        fromBefore: false,
         docType: invoice.docType,
         fiscalDocument: null,
         stepKind: null,

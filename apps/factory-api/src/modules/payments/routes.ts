@@ -1,3 +1,4 @@
+import { newId } from '@nexus/factory-domain/core/ids'
 import { idempotencyKeyFrom } from '../../core/command'
 import { defineRoutes } from '../../core/manifest'
 import { requireStepUp } from '../../platform/auth/office/account'
@@ -38,6 +39,9 @@ import { depositInvoiceByPerson } from './deposit-invoice'
 import { depositLinkView, sendDepositLink } from './deposit-link'
 import { depositReceived } from './deposits'
 import { manifest } from './manifest'
+import { FROM_BEFORE_LIMITS } from '@nexus/factory-domain/payments/from-before/rules'
+import { listOwedBeforeContract, takeOutBeforeContract, writeOwedBeforeContract } from './from-before/contract'
+import { listOwedBefore, takeOutOwed, writeFromBefore } from './from-before/from-before'
 import { openItems } from './open-items'
 import { allocatePayment, getPayment, listPayments, recordPayment, reverseAllocation, voidPayment } from './payments'
 import { takeBackPayment } from './take-back'
@@ -71,6 +75,9 @@ import { getTolerance, listWriteOffs, monthWriteOffs, putTolerance, reverseWrite
 export default defineRoutes('payments', manifest, async (app) => {
   app.get('/payments', { schema: listPaymentsContract }, async (request) => listPayments(request, request.query))
 
+  app.get('/payments/from-before', { schema: listOwedBeforeContract }, async (request) => listOwedBefore(request, request.query))
+  app.post('/payments/from-before', { schema: writeOwedBeforeContract, bodyLimit: FROM_BEFORE_LIMITS.bytes }, async (request) => writeFromBefore(request, 'CUSTOMER', request.body, idempotencyKeyFrom(request) ?? newId()))
+  app.post('/payments/from-before/out', { schema: takeOutBeforeContract }, async (request) => takeOutOwed(request, request.body, idempotencyKeyFrom(request) ?? newId()))
   app.get('/payments/open-items', { schema: openItemsContract }, async (request) => openItems(request, request.query))
 
   // B-W2a-61: refunds (FIN-127) and the credit balance (FIN-122). Literal paths before /payments/:paymentId.

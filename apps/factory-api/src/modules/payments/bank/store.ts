@@ -1,3 +1,4 @@
+import { OLD_INVOICE } from '../from-before/owed'
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can, EVERY_PARTY_WORDS, reachesEveryParty, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -91,7 +92,8 @@ const CONFIDENCE_ORDER: Readonly<Record<MatchConfidence, number>> = { HIGH: 0, M
 export interface MatchContext {
   readonly parties: ReadonlyMap<string, PartyRef>
   readonly invoices: ReadonlyMap<string, { readonly number: string | null; readonly docType: string }>
-  readonly requests: ReadonlyMap<string, { readonly orderNumber: string | null }>
+  /** A request's order, or the invoice of before the first day here that it stands for (../from-before). */
+  readonly requests: ReadonlyMap<string, { readonly orderNumber: string | null; readonly oldNumber: string | null }>
   readonly payments: ReadonlyMap<string, { readonly externalRef: string; readonly receivedOn: Date; readonly status: string }>
   readonly supplierInvoices: ReadonlyMap<string, { readonly number: string; readonly status: string; readonly transfer: number; readonly whole: number }>
   /** What is open now on the items the suggestions name. */
@@ -108,14 +110,14 @@ export async function matchContext(db: Reader, matches: readonly MatchRow[], ope
   const supplierIds = [...new Set(matches.flatMap(invoicesOfMatch))]
   const parties = partyIds.length === 0 ? [] : await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true, tradeName: true } })
   const invoices = invoiceIds.length === 0 ? [] : await db.invoice.findMany({ where: { id: { in: invoiceIds } }, select: { id: true, number: true, docType: true } })
-  const requests = requestIds.length === 0 ? [] : await db.depositRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, order: { select: { number: true } } } })
+  const requests = requestIds.length === 0 ? [] : await db.depositRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, oldNumber: true, order: { select: { number: true } } } })
   const payments = paymentIds.length === 0 ? [] : await db.payment.findMany({ where: { id: { in: paymentIds } }, select: { id: true, externalRef: true, receivedOn: true, status: true } })
   const suppliers = supplierIds.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { id: { in: supplierIds } }, select: { id: true, number: true, companyId: true, partyId: true, status: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })
   const asks = await askedOf(db, suppliers)
   return {
     parties: new Map(parties.map((row) => [row.id, partyRef(row)])),
     invoices: new Map(invoices.map((row) => [row.id, { number: row.number, docType: row.docType }])),
-    requests: new Map(requests.map((row) => [row.id, { orderNumber: row.order?.number ?? null }])),
+    requests: new Map(requests.map((row) => [row.id, { orderNumber: row.order?.number ?? null, oldNumber: row.oldNumber }])),
     payments: new Map(payments.map((row) => [row.id, { externalRef: row.externalRef, receivedOn: row.receivedOn, status: row.status }])),
     supplierInvoices: new Map(suppliers.map((row) => [row.id, { number: row.number, status: row.status, ...asks.get(row.id)! }])),
     open: new Map(open.map((item) => [item.id, item])),
@@ -129,7 +131,7 @@ const reasonView = (code: MatchReason) => ({ code, words: MATCH_REASON_WORDS[cod
 export function matchView(row: MatchRow, line: Pick<LineRow, 'amount' | 'currency'>, context: MatchContext) {
   const items = [
     ...row.invoiceIds.map((id) => ({ kind: 'INVOICE' as const, id, number: context.invoices.get(id)?.number ?? null, docType: context.invoices.get(id)?.docType ?? null, open: context.open.get(id)?.open ?? 0 })),
-    ...row.depositRequestIds.map((id) => ({ kind: 'DEPOSIT_REQUEST' as const, id, number: context.requests.get(id)?.orderNumber ?? null, docType: null, open: context.open.get(id)?.open ?? 0 })),
+    ...row.depositRequestIds.map((id) => ({ kind: 'DEPOSIT_REQUEST' as const, id, number: context.requests.get(id)?.oldNumber ?? context.requests.get(id)?.orderNumber ?? null, docType: context.requests.get(id)?.oldNumber ? OLD_INVOICE : null, open: context.open.get(id)?.open ?? 0 })),
   ]
   // What accepting it now leaves (money in with items, a suggestion): the leftover or the item left short.
   let difference = null

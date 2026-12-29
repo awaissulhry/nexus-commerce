@@ -154,7 +154,7 @@ async function wholeYesOf(db: Reader, context: OfficeContext, input: GateInput &
 /** How much is open and since when: before the yes, for who may see prices. */
 async function moneyOf(db: Reader, reading: CreditReading, companyId: string, partyId: string, now: Date) {
   const asOf = await companyDay(db, companyId, now)
-  const invoices = await openInvoices(db, { companyId, partyId, asOf })
+  const invoices = await openInvoices(db, { companyId, partyId, asOf, fromBefore: true })
   const late = invoices.flatMap((invoice) => invoice.instalments.filter((instalment) => instalment.open > 0).map((instalment) => instalment.dueDate)).filter((day) => day < asOf).sort()[0] ?? null
   const [open, limit, overBy, notPaid] = [asMoney('price', usedOf(reading)), asMoney('price', reading.limit), asMoney('price', overLimitBy(reading)), asMoney('price', reading.openInvoices)]
   return { currency: reading.currency, open, limit, overBy, notPaid, since: late ?? invoices[0]?.issueDate ?? null, late: late !== null }

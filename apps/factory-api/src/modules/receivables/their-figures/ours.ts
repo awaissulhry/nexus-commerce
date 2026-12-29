@@ -1,5 +1,6 @@
 import { businessDate, businessDayRange, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { OurBooks } from '@nexus/factory-domain/receivables-figures/figures'
+import { oldInvoicesOf } from '../../payments/from-before/owed'
 import { openInvoices, type CustomerScope, type Reader } from '../store'
 import { companyZone } from '../../../core/zones'
 
@@ -33,10 +34,12 @@ export async function ourBooks(db: Reader, scope: CustomerScope, asOf: BusinessD
      ORDER BY i."issueDate", i.number, i.id
      LIMIT ${MAX_DOCUMENTS}`
   const open = new Map(
-    (await openInvoices(db, { companyId: scope.companyId, partyId: scope.partyId, asOf }))
+    (await openInvoices(db, { companyId: scope.companyId, partyId: scope.partyId, asOf, fromBefore: true }))
       .filter((invoice) => invoice.currency === currency)
       .map((invoice) => [invoice.id, invoice.instalments.reduce((sum, entry) => sum + entry.open, 0)]),
   )
+  // The invoices of before the first day here: the customer's own list names them as every other one.
+  const olds = (await oldInvoicesOf(db, { companyIds: [scope.companyId], partyId: scope.partyId })).filter((row) => row.day <= asOf && row.currency === currency)
   const orders = await db.salesOrder.findMany({
     where: { companyId: scope.companyId, partyId: scope.partyId },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -63,9 +66,9 @@ export async function ourBooks(db: Reader, scope: CustomerScope, asOf: BusinessD
              WHERE p."companyId" = ${scope.companyId}::uuid AND p."partyId" = ${scope.partyId}::uuid AND p.currency = ${currency} AND w.kind = 'OVERPAYMENT' AND w."createdAt" < ${end}) AS over`
   const n = (value: bigint | null | undefined): number => Number(value ?? 0n)
   return {
-    invoices: issued.map((row) => ({ id: row.id, number: row.number ?? '', orderId: row.orderId, open: open.get(row.id) ?? 0 })),
+    invoices: [...olds.map((row) => ({ id: row.id, number: row.number, orderId: null })), ...issued].map((row) => ({ id: row.id, number: row.number ?? '', orderId: row.orderId, open: open.get(row.id) ?? 0 })),
     orders: orders.map((row) => ({ id: row.id, number: row.number, customerRef: row.customerRef })),
     payments: payments.map((row) => ({ id: row.id, reference: row.externalRef, receivedOn: day(row.receivedOn), amount: row.amount })),
-    balance: n(sums?.invoiced) - n(sums?.paid) + n(sums?.refunded) - n(sums?.under) + n(sums?.over),
+    balance: olds.reduce((sum, row) => sum + row.amount, 0) + n(sums?.invoiced) - n(sums?.paid) + n(sums?.refunded) - n(sums?.under) + n(sums?.over),
   }
 }
