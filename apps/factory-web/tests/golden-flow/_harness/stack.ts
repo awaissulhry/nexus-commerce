@@ -239,8 +239,8 @@ async function nextCode(email: string): Promise<{ code: string; step: number }> 
   }
 }
 
-/** A job that is due later than this is not part of what a stage just did. */
-const SOON_MS = 25_000
+/** A job that is due later than this is not part of what a stage just did. (An order follows its delivery after 75 seconds: for a minute it can be taken back.) */
+const SOON_MS = 80_000
 
 /** Waits until nothing waits in the outbox and the worker's queues are idle (twice in a row). */
 async function settle(timeoutMs = 90_000): Promise<{ failures: string[]; retried: string[] }> {
@@ -253,7 +253,7 @@ async function settle(timeoutMs = 90_000): Promise<{ failures: string[]; retried
       const counts = await kit.queue(name).getJobCounts('waiting', 'active', 'prioritized', 'waiting-children')
       busy += Object.values(counts).reduce((sum, value) => sum + value, 0)
       // What waits for its moment on purpose (an invoice that comes by itself some minutes later, a reminder of tomorrow) is not waited for here; what is due
-      // in some seconds (an Undo that runs out, a second try) is.
+      // within the minute (an Undo that runs out, a second try) is.
       busy += (await kit.queue(name).getDelayed(0, 500)).filter((job) => job && job.timestamp + (job.delay ?? 0) - Date.now() < SOON_MS).length
     }
     quiet = busy === 0 ? quiet + 1 : 0
