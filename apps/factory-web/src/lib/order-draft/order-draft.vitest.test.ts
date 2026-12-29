@@ -21,7 +21,8 @@ import { windowKeyOf } from '../window-shell/model'
 import { DraftWindowBody, drawnWindowModel, type DraftWindowModel } from './view/DraftWindow'
 import { heldHold, heldModel, heldRelease, heldStart } from './held-model'
 import { ReviewSendBody, type ReviewSendModel } from './view/ReviewSendWindow'
-import { joinedNoteOf, reviewDraftOf, reviewPointsOf, sendResultsOf } from './review-send'
+import { ApiError, type ApiErrorKind, type ApiIssue } from '../api/errors'
+import { afterSend, joinedNoteOf, reviewDraftOf, reviewPointsOf, sendResultsOf } from './review-send'
 
 /**
  * THE SIMPLE ORDER START (od-tw t.2) — the ONE draft order's pins, for both doors:
@@ -616,6 +617,51 @@ describe('owb-po3.4: Review and send', () => {
     expect(html).toContain('Nothing here stops you.')
     expect(html).toContain('A note to the factory (if you want)')
     expect(review({ drafts: [{ ...one, price: null }] })).not.toMatch(/€|Agreed|answers with its price/)
+  })
+
+  it('what does stop it is said before the press, each with its line; then "nothing stops you" is not said', () => {
+    const [first] = record.request.lines
+    const holds = { ...record.request, problems: [
+      { code: 'STYLE_NOT_SOLD' as const, lineId: first!.id, size: null },
+      { code: 'DATE_PAST' as const, lineId: null, size: null },
+      { code: 'NO_SIZES' as const, lineId: first!.id, size: null },
+    ] }
+    const stopped = { drafts: [{ ...one, holds }] }
+    expect(review(stopped)).toContain(`2 things stop the send`)
+    expect(review(stopped)).toContain(`Line ${first!.seq}: ${first!.style.code} is no longer sold to you: remove the line.`)
+    expect(review(stopped, 'it')).toContain(`Riga ${first!.seq}: ${first!.style.code} non è più in vendita per voi: togliete la riga.`)
+    expect(review(stopped)).not.toContain('Nothing here stops you.')
+    // A price that changed has its way out beside it, where the host gives one.
+    const price = { drafts: [{ ...one, holds: { ...holds, problems: [{ code: 'PRICE_CHANGED' as const, lineId: first!.id, size: null }] } }] }
+    const drawn = (actions: object) => render(createElement(ReviewSendBody, { model: { open: true, drafts: price.drafts, currency: 'EUR', note: '', noteDoor: false, held: null, busy: false, results: null }, actions: { onClose: () => undefined, ...actions } }), 'it')
+    expect(drawn({ onTakePrices: () => undefined })).toContain('Prendete i prezzi di oggi')
+    expect(drawn({})).not.toContain('<button')
+  })
+
+  it('a no of the server is said as it is, in the reader’s language and with its line; only a lost answer is "press again"', () => {
+    const [first] = record.request.lines
+    const no = (kind: ApiErrorKind, issues: ApiIssue[], words?: { en: string; it: string }) => new ApiError(kind, 409, 'invalid_state', words?.it ?? 'Made-up: no.', null, issues, null, words?.en ?? 'Made-up: no.')
+    const sold = { en: 'X is no longer sold to you: remove the line.', it: 'X non è più in vendita per voi: togliete la riga.' }
+    const byLine = no('conflict', [{ path: `lines/${first!.id}`, message: sold.en, words: sold }, { path: 'request', message: 'Made-up.', words: { en: 'Made-up.', it: 'Inventato.' } }])
+    expect(review({ refused: byLine }, 'it')).toContain(`Riga ${first!.seq}: ${sold.it}`)
+    expect(review({ refused: byLine }, 'it')).toContain('Inventato.')
+    expect(review({ refused: no('forbidden', [], { en: 'Not you.', it: 'Non voi.' }) }, 'it')).toContain('Non voi.')
+    // English only, on an Italian page: the page's own words, and never "try again in a moment".
+    expect(review({ refused: no('conflict', []) }, 'it')).toContain('Nel frattempo è cambiato qualcosa: è stato riletto.')
+    expect(review({ refused: new ApiError('unavailable', 0, 'network', 'No answer.') }, 'it')).toContain('Premete di nuovo, non parte due volte.')
+    expect(review({ refused: new Error('made-up') }, 'it')).toContain('Qualcosa non è andato da parte nostra')
+    expect(review({ refused: null }, 'it')).toBe(review({}, 'it'))
+    // The draft was read again and says the same itself: once is enough.
+    const holds = { ...record.request, problems: [{ code: 'STYLE_NOT_SOLD' as const, lineId: first!.id, size: null }] }
+    expect(review({ refused: byLine, drafts: [{ ...one, holds }] }, 'it')).not.toContain('Inventato.')
+  })
+
+  it('after a press that was not heard: it went (then it is no draft any more), or it stands as it is now, and what was typed stays once', () => {
+    const now = (over: object) => ({ ...record, request: { ...record.request, version: 9, ...over } })
+    expect(afterSend(one, 'Start with 44.', null, 'it')).toEqual({ gone: false, draft: one, note: 'Start with 44.' })
+    expect(afterSend(one, 'Start with 44.', now({ note: 'Hello.' }), 'it')).toMatchObject({ gone: false, draft: { version: 9, title: one.title }, note: 'Start with 44.' })
+    expect(afterSend(one, 'Start with 44. ', now({ note: 'Hello.\n\nStart with 44.' }), 'it').note).toBe('')
+    expect(afterSend(one, '', now({ status: 'SENT' }), 'it').gone).toBe(true)
   })
 
   it('send many: each draft answers — the sent ones counted, a refused one by its title with the server’s words in the page’s language', () => {

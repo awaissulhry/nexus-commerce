@@ -16,7 +16,7 @@ import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { samePrice } from '@nexus/factory-domain/pricing/agreed'
 import type { PriceFrom } from '@nexus/factory-domain/sales/order-price/rules'
 import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
-import { command, COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
+import { answeredBefore, command, COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
 import type { AboutOrder } from '../confirm/will-wait'
@@ -1383,11 +1383,13 @@ export async function confirmRequest(caller: CommandCaller, requestId: string, t
   const scope = { companyId: row.companyId, partyId: row.partyId }
   assertMay(context, ORDERS_MANAGE, scope, 'Order request')
   if (typed.as === 'QUOTE' && !can(actorOf(context), QUOTES_MANAGE, scope)) throw new ForbiddenError('Making a quote needs the right to make quotes for this customer.', 'Per fare un’offerta a questo cliente ti serve il diritto di fare offerte.')
-  if (row.status !== 'DRAFT' && row.status !== 'SENT') throw new InvalidStateError(decisionProblem(row.status as RequestStatus) ?? 'This request is no longer open.')
+  // This very press again, after its answer was lost: the command gives the first answer again. The checks before it would see their own act ("no longer open").
+  const again = await answeredBefore(caller, 'portalOrdering.confirm', idempotencyKey)
+  if (!again && row.status !== 'DRAFT' && row.status !== 'SENT') throw new InvalidStateError(decisionProblem(row.status as RequestStatus) ?? 'This request is no longer open.')
   const sent = withPriceLater(typed)
   // s2-lines-tabs (D3): a body that makes a product or a colour is judged inside the command only, once they are made.
   // So is one whose rows name a design of the customer's own that this Confirm completes (the lead's decision of 2026-12-17).
-  const asSent = (await caller.withClient((client) => completesDesign(client, row, sent))) ? null : bodyAsSent(sent)
+  const asSent = again || (await caller.withClient((client) => completesDesign(client, row, sent))) ? null : bodyAsSent(sent)
   if (asSent) await caller.withClient((client) => confirmHold(client, row, asSent))
   if (asSent) planOf({ number: row.number, as: asSent.as, lines: acceptFactsOf(await caller.withClient((client) => valuedLines(client, row.id, filledByMap(asSent))) /* s2-grid (N3) */, await caller.withClient((client) => readPeople(client, [row.id]))), map: asSent.map ?? [], prices: asSent.lines ?? [], madeToMeasureOrder: true /* owr-s2-ov2a (A12): asked in the command's ONE 409 */, sizesToFollow: true /* owr-s2-ov2b: so is SIZES_TO_FOLLOW */ })
   const { result } = await runCommand(caller, { name: 'portalOrdering.confirm', idempotencyKey, input: { requestId, ...typed } }, async (tools) => {
