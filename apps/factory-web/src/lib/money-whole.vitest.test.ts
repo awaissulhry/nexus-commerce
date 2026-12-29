@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 /**
  * A sum is never cut. "€ 1,927,…" is no sum: on the pages of customers and suppliers, on the pages behind a link and in the parts they share with the
  * office, no element whose class ends its text in "…" holds a formatted amount. Give the sum its own line, or draw it smaller (lib/kpi-tile), instead.
+ * It sees a sum that is made where it is drawn (`{money(total)}`) and a class that is written there; not `{row.amountText}`, nor a class from a variable.
  */
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const FOLDERS = ['portal', 'links', 'lib']
