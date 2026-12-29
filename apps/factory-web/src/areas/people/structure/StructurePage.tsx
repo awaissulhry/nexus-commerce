@@ -366,29 +366,34 @@ function StructureContainer() {
   const [ready, setReady] = useState<{ open: boolean; pick: ReadyMade | null; preview: ReadyMadePreview | null; reading: boolean; busy: boolean; problem: string | null }>({ open: false, pick: null, preview: null, reading: false, busy: false, problem: null })
   // owb-ss-lm3h (prototype orgtpl "in use"): when the window opens, the three previews say which one the factory has (it changes nothing).
   const [readyInUse, setReadyInUse] = useState<ReadyMade | null>(null)
+  // The levels are those of ONE site: the one of the bar, the only one there is, or the one that is picked in the window.
+  const [readySite, setReadySite] = useState<string | null>(null)
+  const oneSite = scope.siteId ?? (scope.sites.length === 1 ? scope.sites[0]!.id : null)
+  const readyAt = oneSite ?? readySite
   useEffect(() => {
-    if (!ready.open) return
-    let alive = true
     setReadyInUse(null)
-    Promise.all(READY_MADE.map((kind) => previewReadyMade(api, kind).then((answer) => ({ kind, same: answer.rows.length === 0 }))))
+    if (!ready.open || !readyAt) return
+    let alive = true
+    Promise.all(READY_MADE.map((kind) => previewReadyMade(api, kind, readyAt).then((answer) => ({ kind, same: answer.rows.length === 0 }))))
       .then((answers) => alive && setReadyInUse(answers.find((answer) => answer.same)?.kind ?? null))
       .catch(() => undefined)
     return () => {
       alive = false
     }
-  }, [ready.open, api])
+  }, [ready.open, readyAt, api])
   const pickReady = (kind: ReadyMade) => {
+    if (!readyAt) return
     setReady((current) => ({ ...current, pick: kind, preview: null, reading: true, problem: null }))
-    previewReadyMade(api, kind)
+    previewReadyMade(api, kind, readyAt)
       .then((preview) => setReady((current) => (current.pick === kind ? { ...current, preview, reading: false } : current)))
       .catch((error: unknown) => setReady((current) => (current.pick === kind ? { ...current, reading: false, problem: problemKeyOf(error, false) } : current)))
   }
   const doReady = async () => {
-    if (!ready.pick || ready.busy) return
+    if (!ready.pick || !readyAt || ready.busy) return
     const kind = ready.pick
     setReady((current) => ({ ...current, busy: true, problem: null }))
     try {
-      await applyReadyMade(api, kind)
+      await applyReadyMade(api, kind, readyAt)
       setReady({ open: false, pick: null, preview: null, reading: false, busy: false, problem: null })
       setNotice({ key: `notice.ready.${kind}` })
       loadStructure()
@@ -569,7 +574,16 @@ function StructureContainer() {
         }}
         onConfirm={() => void doClose()}
       />
-      <ReadyMadeWindow model={{ ...ready, inUse: readyInUse }} onClose={() => setReady((current) => (current.busy ? current : { open: false, pick: null, preview: null, reading: false, busy: false, problem: null }))} onPick={pickReady} onApply={() => void doReady()} />
+      <ReadyMadeWindow
+        model={{ ...ready, inUse: readyInUse, site: oneSite ? null : { id: readySite, sites: scope.sites } }}
+        onClose={() => setReady((current) => (current.busy ? current : { open: false, pick: null, preview: null, reading: false, busy: false, problem: null }))}
+        onSite={(id) => {
+          setReadySite(id)
+          setReady((current) => ({ ...current, pick: null, preview: null, reading: false, problem: null }))
+        }}
+        onPick={pickReady}
+        onApply={() => void doReady()}
+      />
       <PersonWindow
         model={{ open: personWin.draft !== null, name: facts.value?.name ?? '', roles: roleNames, draft: personWin.draft, phone: rights.phone, held: personWin.draft ? (personHeldOf(personWin.draft) ?? ownFactsHeldOf(ownTyped)) : null, busy: personWin.busy, problem: personWin.problem, ownFacts, ownTyped, ownEdit, factsHref: session.permissions.includes('fields.manage') ? `${prefix}/admin/fields` : null }}
         actions={{
