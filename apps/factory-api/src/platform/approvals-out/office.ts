@@ -45,7 +45,7 @@ import { carriedRequestsOf, carriedWhere } from '../../modules/sales/orders/desi
 import type { ApprovalRecord, RecordAdapter } from './adapter'
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { sameWords } from './adapter'
-import { undoRefusalOf } from './design-back'
+import { lastWordsOf, undoRefusalOf, type AboutProducts } from './design-back'
 import { askedAboutBefore } from './picture-before'
 import { adapterFor, adapterOf } from './records'
 import { localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, REQUEST_GONE, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
@@ -236,7 +236,7 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
   }
 }
 
-async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer | null = null, read?: Awaited<ReturnType<typeof officeReads>>) {
+async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer | null = null, read?: Awaited<ReturnType<typeof officeReads>>, about: AboutProducts | null = null) {
   const kind = row.kind as ApprovalKind
   // gh-s1-reads (E14): one request reads its own; a list hands every view what it read once for all (officeReads).
   const reads = (read ?? (await officeReads(client, [row])))(row)
@@ -283,6 +283,7 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
     askedBy: row.createdById ? (names.get(row.createdById) ?? null) : null,
     createdAt: toUtcIso(row.createdAt),
     pictureBefore: reads.pictureBefore,
+    products: about && (kind === 'ARTWORK' || kind === 'PROOF') ? (about.productsOf(row.id)?.map((product) => ({ ...product })) ?? null) : null,
     files: reads.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })),
     links: links.map((link) => ({ id: link.id, email: link.email, expiresAt: toUtcIso(link.expiresAt), used: link.uses >= link.maxUses, revoked: link.revokedAt !== null, lastUsedAt: link.lastUsedAt ? toUtcIso(link.lastUsedAt) : null })),
     may: {
@@ -353,11 +354,13 @@ export async function recordRequests(request: FastifyRequest, recordType: string
   // gh-s1-reads (E14): one connection, one batch of reads for the whole list (was one connection and ≈ 7 queries per row).
   const views = await request.withClient(async (client) => {
     const read = await officeReads(client, rows)
+    // Each product keeps its own answer: which of them each question is the last word about.
+    const about = recordType === 'SalesOrder' ? await lastWordsOf(client, recordId, rows) : null
     const passed = designOnly && !words ? await passedChanges(client, context.actorId, rows.map((row) => row.id)) : new Set<string>()
     const out = []
     for (const row of rows) {
       if (!seesDesignAnswer(row.status, { words, passed: passed.has(row.id) })) continue // the designer's wall: a change the customer asks is the office's to pass on
-      const view = await officeView(client, row, viewer, read)
+      const view = await officeView(client, row, viewer, read, about)
       out.push(designOnly ? forDesigner(view, words, passed.has(row.id)) : view)
     }
     return out

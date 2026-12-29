@@ -70,6 +70,8 @@ const officeRequestView = output({
   createdAt: instant(),
   /** A design: the order has another picture since it was asked; nobody can say yes to it any more, or the yes was for the picture before ("Ask again"). */
   pictureBefore: z.boolean(),
+  /** A question about a design of an order that had several: the products of which it is the last word; none: a newer one took its place; null: it is about all. */
+  products: z.array(output({ line: z.number().int(), name: z.string() })).nullable(),
   files: z.array(fileView),
   links: z.array(output({ id: id(), email: z.string().nullable(), expiresAt: instant(), used: z.boolean(), revoked: z.boolean(), lastUsedAt: instant().nullable() })),
   /** B-PR-30a/30b: Decide for the customer, Reverse — for the reader (production.brand.override; never the person who asked). */
@@ -155,6 +157,9 @@ export const decideForPartyContract = defineContract({
   response: { 200: output({ request: officeRequestView, override: overrideOutcome }) },
 })
 
+/** What was made with the drawing of one question: its last print since it was asked, by the paper's name (the work orders, or the drawing), and the products whose cutting has started since. */
+const designMade = output({ printedAt: instant().nullable(), papers: z.array(z.string()), cut: z.array(output({ line: z.number().int(), name: z.string(), on: z.string() })) })
+
 export const reverseContract = defineContract({
   params: requestParams,
   body: input({
@@ -170,6 +175,8 @@ export const reverseContract = defineContract({
       effects: z.array(z.enum(REVERSE_EFFECTS)),
       /** A new date asked again: the new request, and its link ONCE for a customer without a portal (null after a repeat). */
       asked: output({ requestId: id(), url: z.string().nullable() }).nullable(),
+      /** The design of an order: what was made with it by now (somebody may have printed since the look before the press). */
+      made: designMade.nullable(),
     }),
   },
 })
@@ -183,8 +190,8 @@ export const reverseOutlookContract = defineContract({
       words: words.nullable(),
       /** This customer needs a second person: the press asks them, and what they granted is not undone. */
       twoPeople: z.boolean(),
-      /** The design of an order: when its pages were printed the last time, and the products whose cutting has started. Null: no order. */
-      made: output({ printedAt: instant().nullable(), cut: z.array(output({ line: z.number().int(), name: z.string(), on: z.string() })) }).nullable(),
+      /** The design of an order: what was made with it already. Null: no order. */
+      made: designMade.nullable(),
     }),
   },
 })

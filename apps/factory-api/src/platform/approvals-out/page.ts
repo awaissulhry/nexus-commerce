@@ -142,6 +142,5 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
 
 /** An answer we put back, as the party reads it: what was signed, why it was put back, and of an order's design that it is asked again; never "We go ahead". */
 function putBackWords(decided: string, kind: ApprovalKind, status: ApprovalStatus, row: { readonly recordType: string; readonly reverseReason: string | null }, locale: 'it' | 'en'): string {
-  const why = withReversalWords(answeredWords(decided, kind, status, locale), row.reverseReason, locale)
-  return isOrderDesign(kind, row.recordType) ? `${/[.!?…]$/u.test(why) ? why : `${why}.`} ${REVERSE_EFFECT_WORDS.DESIGN_ASK_AGAIN[locale]}` : why
+  return withReversalWords(answeredWords(decided, kind, status, locale), row.reverseReason, locale, isOrderDesign(kind, row.recordType) ? REVERSE_EFFECT_WORDS.DESIGN_ASK_AGAIN[locale] : null)
 }

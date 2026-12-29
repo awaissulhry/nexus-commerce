@@ -10,7 +10,7 @@ import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' /
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { userAgentOf } from '@nexus/factory-domain/links/evidence'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
-import { OVERRIDE_TASK_KIND, overrideChanges, overridePlan, SECOND_PERSON_WORDS, type OverrideOrder, type ReverseEffect } from '@nexus/factory-domain/production-brand/override'
+import { isOrderDesign, OVERRIDE_TASK_KIND, overrideChanges, overridePlan, SECOND_PERSON_WORDS, type OverrideOrder, type ReverseEffect } from '@nexus/factory-domain/production-brand/override'
 import { PRODUCTION_BRAND_OVERRIDE } from '@nexus/factory-domain/production-brand/permissions'
 import type { FactoryClient } from '@nexus/factory-db'
 import { clientAddressOf } from '../../core/client-address'
@@ -25,7 +25,7 @@ import { passChecks } from '../overrides/overrides' // owr-ov-a39a48 (BLOCKS A48
 import { appClock } from '../portal/tasks/clock' // fix-pr-5
 import type { RecordAdapter } from './adapter'
 import { pendingOverrideOf, viewAfterOverride } from './office'
-import { fourEyesOf } from './design-back'
+import { fourEyesOf, madeOf } from './design-back'
 import { decideForPartyInCommand, fail, refuse, reverseCheckOf, reverseInCommand, type DecideForOrder } from './override-acts'
 import { adapterOf } from './records'
 import { officeHeldOf } from './page'
@@ -232,5 +232,7 @@ export async function reverseAnswer(request: FastifyRequest, requestId: string, 
     return { outcome: 'DONE' as const, taskId: null, effects: [...done.effects], askedAgain: done.askedAgain }
   }, actSettings(request, plan.outcome)).catch(databaseRefusal)
   const asked = result.askedAgain ? { requestId: result.askedAgain, url: !replayed && token && ask?.requestId === result.askedAgain ? auth.link('/l', token.value) : null } : null
-  return { ...(await viewAfterOverride(request, requestId)), override: overrideOf(result.outcome, result.taskId), effects: result.effects, asked }
+  // What was made with the design of an order by now: a colleague may have printed since the person looked.
+  const made = result.outcome === 'DONE' && isOrderDesign(kind, row.recordType) ? await request.withClient((client) => madeOf(client, row)) : null
+  return { ...(await viewAfterOverride(request, requestId)), override: overrideOf(result.outcome, result.taskId), effects: result.effects, asked, made }
 }

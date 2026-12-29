@@ -166,6 +166,7 @@ import { expiryRemindersCron } from './platform/files/expiry/remind'
 import { approvalsSweepCron } from './platform/approvals-out/sweep'
 import { quietAskMailHandler } from './platform/approvals-out/quiet-mail'
 import { heldAnswerHandler } from './platform/approvals-out/hold-give'
+import { tellReversalHandler } from './platform/approvals-out/tell-reversal'
 import { discardHeldHandler } from './modules/sales/portal-ordering/discard-held'
 import { heldYesHandler } from './modules/pricing/held-yes'
 import { officeApprovalsMailCron } from './modules/insights/sources/approvals-mail'
@@ -331,7 +332,7 @@ const W2B_200_HANDLERS: readonly EventHandler[] = [sharesNotifyHandler()]
 // s2 (customer's yes after a price): approval_request.asked, quiet → its link's mail ten minutes later, while it still waits.
 // + approval_request.answer_held → the answer a customer could take back for some seconds becomes the answer.
 // + portal_order_request.discard_held → a draft its customer deleted, and did not bring back, is deleted.
-const W2B_184_HANDLERS: readonly EventHandler[] = [quietAskMailHandler(), heldAnswerHandler(), discardHeldHandler(), heldYesHandler()]
+const W2B_184_HANDLERS: readonly EventHandler[] = [quietAskMailHandler(), heldAnswerHandler(), discardHeldHandler(), heldYesHandler(), tellReversalHandler()]
 // B-W2b-225: production.scan_recorded REPORT → the step's checkpoint opens its in-process check.
 const W2B_225_HANDLERS: readonly EventHandler[] = routingCheckpointHandlers()
 // B-W2b-251: an evidence pack asked for → its build job.

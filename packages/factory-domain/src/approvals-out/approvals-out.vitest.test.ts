@@ -10,7 +10,7 @@ import { answeredLate, answerHeld, priceFactsPart, approvalLinkExpiresAt, REPLAC
 // B-PR-24
 import { grantProblem, OVERRIDE_TASK_KIND, overridePlan, REVERSE_EFFECTS, reverseVerdict, UNDO_REVERSE_WORDS, undoReverseRefusal, type ReverseFacts } from '../production-brand/override'
 import { APPROVAL_TASK_KINDS } from '../approvals/rules'
-import { decidedForPartyWords, decideForChecks, decideForPartyProblems, mayDecideForParty, mayReverse, NEVER_DECIDED_KINDS, OVERRIDE_LIMITS, OWN_WORD, OWN_WORD_KINDS, reversedWords, reverseProblems } from './rules' // owr-ov-a39a48: + decideForChecks, NEVER_DECIDED_KINDS, OWN_WORD
+import { decidedForPartyWords, decideForChecks, decideForPartyProblems, mayDecideForParty, mayReverse, NEVER_DECIDED_KINDS, OVERRIDE_LIMITS, OWN_WORD, OWN_WORD_KINDS, reversalLines, reversedWords, TAKE_BACK_REASONS, reverseProblems } from './rules' // owr-ov-a39a48: + decideForChecks, NEVER_DECIDED_KINDS, OWN_WORD
 // B-PR-30a / B-PR-30b
 import { decidedForPartyPageWords, decideForRefusal, OVERRIDE_REFUSALS, reverseRefusal, answeredWords, withReversalWords } from './rules'
 import { ANSWER_NOT_ON_RECORD_WORDS, overrideChanges, overrideGrantProblem, overrideOrderOf } from '../production-brand/override'
@@ -213,8 +213,8 @@ describe('B-PR-24: the new kinds, deciding for a customer and putting its answer
     expect(decideForPartyProblems({ kind: 'FABRIC', status: 'OPEN', askedById: ASKER }, { ...decided, reason: '  ' }, OTHER).map((issue) => issue.path)).toEqual(['body/reason'])
     expect(decideForPartyProblems({ kind: 'FABRIC', status: 'OPEN', askedById: ASKER }, { ...decided, reason: 'x'.repeat(OVERRIDE_LIMITS.reason + 1) }, OTHER).map((issue) => issue.path)).toEqual(['body/reason'])
     expect(decideForPartyProblems({ kind: 'TRIM', status: 'OPEN', askedById: ASKER }, { ...decided, decision: 'REFUSED', typedName: 'O' }, OTHER).map((issue) => issue.path)).toEqual(['body/answer', 'body/typedName'])
-    expect(decidedForPartyWords(' Matches the lab dip. ', 'en')).toBe('Decided by us for you: Matches the lab dip.')
-    expect(decidedForPartyWords('Come il campione.', 'it')).toBe('Deciso da noi per voi: Come il campione.')
+    expect(decidedForPartyWords(' Matches the lab dip. ', 'en')).toBe('Decided by us for you: “Matches the lab dip.”')
+    expect(decidedForPartyWords('Come il campione.', 'it')).toBe('Deciso da noi per voi: «Come il campione.»')
   })
 
   it('put an answer back: once, only an answered request, with why; the customer reads why, never who', () => {
@@ -222,8 +222,11 @@ describe('B-PR-24: the new kinds, deciding for a customer and putting its answer
     expect(reverseProblems({ kind: 'SAMPLE', status: 'OPEN', reversedAt: null }, 'x')[0]?.message).toMatch(/no answer/)
     expect(reverseProblems({ kind: 'SAMPLE', status: 'REFUSED', reversedAt: NOW }, 'x')[0]?.message).toMatch(/already/)
     expect(reverseProblems({ kind: 'COLOUR', status: 'APPROVED_WITH_CHANGES', reversedAt: null }, '').map((issue) => issue.path)).toEqual(['body/reason'])
-    expect(reversedWords('Wrong photos sent.', 'en')).toBe('Put back by us: Wrong photos sent.')
-    expect(reversedWords('Foto sbagliate.', 'it')).toBe('Revocato da noi: Foto sbagliate.')
+    expect(reversedWords('Wrong photos sent.', 'en')).toBe('Put back by us: “Wrong photos sent.”')
+    expect(reversedWords('Foto sbagliate.', 'it')).toBe('Revocato da noi: «Foto sbagliate.»')
+    // Our words first, what was typed last and in quotation marks: it may be in another language. A ready sentence stands in the reader's.
+    expect(reversalLines(' Foto sbagliate ', 'The answer counts no more.', 'en')).toEqual(['Put back by us. The answer counts no more.', '“Foto sbagliate”'])
+    for (const ready of Object.values(TAKE_BACK_REASONS)) expect([reversedWords(ready.en, 'it'), reversedWords(ready.it, 'en')]).toEqual([`Revocato da noi: «${ready.it}»`, `Put back by us: “${ready.en}”`])
   })
 
   it('a second person grants an override while the customer\'s switch is on (never the one who asked); the urgency never needs one', () => {
@@ -300,18 +303,19 @@ describe('decide for the party and put its answer back (B-PR-30a, B-PR-30b)', ()
 
   it('wall (pure): the customer reads why we decided or put its answer back, never who of us', () => {
     const en = decidedForPartyPageWords('SAMPLE', 'APPROVED', 'The fit matches the approved size set.', 'en')
-    expect(en).toBe('Approved — Decided by us for you: The fit matches the approved size set. We go ahead with what you approved.')
-    expect(decidedForPartyPageWords('FABRIC', 'REFUSED', 'Colour too dark!', 'it')).toBe('Rifiutato — Deciso da noi per voi: Colour too dark. Vi ricontattiamo per decidere insieme come procedere.')
+    expect(en).toBe('Approved — Decided by us for you. We go ahead with what you approved. “The fit matches the approved size set.”')
+    expect(decidedForPartyPageWords('FABRIC', 'REFUSED', 'Colour too dark!', 'it')).toBe('Rifiutato — Deciso da noi per voi. Vi ricontattiamo per decidere insieme come procedere. «Colour too dark!»')
     expect(decidedForPartyPageWords('SAMPLE', 'OPEN', 'x', 'en')).toBe('Waiting for the answer')
     expect(en).not.toMatch(/signed by/)
     expect(withReversalWords(en, null, 'en')).toBe(en)
     // Of an answer that was put back, only what was signed is left: never "We go ahead".
     const signed = decidedWords('ARTWORK', 'APPROVED', 'Made-up Buyer', new Date('2026-11-03T09:42:00Z'), 'en', 'Europe/Rome')
     expect(signed).toBe('Approved — signed by Made-up Buyer at 10:42 on 3 Nov. We go ahead with what you approved.')
-    expect(withReversalWords(answeredWords(signed, 'ARTWORK', 'APPROVED', 'en'), 'Wrong photos sent.', 'en')).toBe('Approved — signed by Made-up Buyer at 10:42 on 3 Nov. Put back by us: Wrong photos sent.')
+    expect(withReversalWords(answeredWords(signed, 'ARTWORK', 'APPROVED', 'en'), 'Wrong photos sent.', 'en')).toBe('Approved — signed by Made-up Buyer at 10:42 on 3 Nov. Put back by us: “Wrong photos sent.”')
+    expect(withReversalWords(answeredWords(en, 'SAMPLE', 'APPROVED', 'en'), 'Wrong photos sent.', 'en', 'It is asked again.')).toBe('Approved — Decided by us for you. “The fit matches the approved size set.” Put back by us. It is asked again. “Wrong photos sent.”')
     expect(answeredWords(decidedWords('SAMPLE', 'REFUSED', 'Made-up Buyer', new Date('2026-11-03T09:42:00Z'), 'it', 'Europe/Rome'), 'SAMPLE', 'REFUSED', 'it')).toBe('Rifiutato — firmato da Made-up Buyer alle 10:42 del 3 nov.')
-    expect(withReversalWords('Approved.', 'Wrong photos sent.', 'en')).toBe('Approved. Put back by us: Wrong photos sent.')
-    expect(withReversalWords('Approvato.', 'Foto sbagliate.', 'it')).toBe('Approvato. Revocato da noi: Foto sbagliate.')
+    expect(withReversalWords('Approved.', 'Wrong photos sent.', 'en')).toBe('Approved. Put back by us: “Wrong photos sent.”')
+    expect(withReversalWords('Approvato.', 'Foto sbagliate.', 'it')).toBe('Approvato. Revocato da noi: «Foto sbagliate.»')
   })
 
   it('the act a second person grants rides the task preview, and comes back exactly; anything else carries out nothing', () => {

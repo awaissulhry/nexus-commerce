@@ -406,28 +406,76 @@ describe('the customer’s own drawing, from their upload to the paper', { timeo
     expect(await onPaper(order, lines)).toEqual([210, 420])
   })
 
-  it('a yes that is taken back when the order was printed and cut: both are said before the press, by the product’s name, and stay as they are', async () => {
+  it('a yes that is taken back when the order was printed and cut: what was made with THIS drawing is said before the press, by the name of the paper and of the product, and what a colleague printed since the look is said with the answer', async () => {
     const { order, lines } = await orderOf(2)
-    const file = await upload(owner, '/files', { companyId: world.companyA, recordType: 'SalesOrder', recordId: order, kind: 'ATTACHMENT', visibility: ['OFFICE', 'PARTNER'], partyId: world.p1 }, await drawing(2))
-    const asked = await saidYes('SalesOrder', order, file)
-    const read = await pagesOf(order)
-    await as(owner, 'PUT', `/production/orders/${order}/drawing-pages`, { seen: read.seen, pages: lines.map((salesOrderLineId, index) => ({ salesOrderLineId, fileId: read.files[0].fileId, page: index + 1 })), keep: [], none: [] })
-    const outlook = () => as(owner, 'GET', `/approvals-out/${asked}/reverse`)
-    expect(await outlook()).toMatchObject({ possible: true, made: { printedAt: null, cut: [] } })
-    const preview = await printOf(order)
-    const printed = await as(owner, 'POST', `/production/orders/${order}/print-and-start`, { version: preview.version, drawingSeen: preview.drawingSeen, ...(preview.overrideCodes.length > 0 ? { override: { codes: preview.overrideCodes, reason: 'Made-up: start all the same.' } } : {}), ...(preview.needsMaterialReason ? { materialReason: 'Made-up: it comes tomorrow.' } : {}) })
-    const { made } = await outlook()
-    expect(made.cut).toEqual([])
+    const drawingOf = async () => upload(owner, '/files', { companyId: world.companyA, recordType: 'SalesOrder', recordId: order, kind: 'ATTACHMENT', visibility: ['OFFICE', 'PARTNER'], partyId: world.p1 }, await drawing(2))
+    const put = async (index = 0) => {
+      const read = await pagesOf(order)
+      await as(owner, 'PUT', `/production/orders/${order}/drawing-pages`, { seen: read.seen, pages: lines.map((salesOrderLineId, at) => ({ salesOrderLineId, fileId: read.files[index].fileId, page: at + 1 })), keep: [], none: [] })
+    }
+    const outlook = (id: string) => as(owner, 'GET', `/approvals-out/${id}/reverse`)
+    const print = async () => {
+      const preview = await printOf(order)
+      return as(owner, 'POST', `/production/orders/${order}/print-and-start`, { version: preview.version, drawingSeen: preview.drawingSeen, ...(preview.overrideCodes.length > 0 ? { override: { codes: preview.overrideCodes, reason: 'Made-up: start all the same.' } } : {}), ...(preview.needsMaterialReason ? { materialReason: 'Made-up: it comes tomorrow.' } : {}) })
+    }
+    const cut = async (line: string) => {
+      const cell = await one<{ id: string; workOrderId: string; siteId: string }>('SELECT c.id, c."workOrderId", w."siteId" FROM "WorkOrderSize" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c."salesOrderLineId" = $1 LIMIT 1', [line])
+      await admin(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, 1, $7, $7)`, [newId(), world.tenantId, cell.siteId, cell.workOrderId, cell.id, `CD-${newId().slice(-8)}`, h.clock.now()])
+    }
+    const takeBack = async (id: string) => {
+      const { version } = await one<{ version: number }>('SELECT version FROM "ApprovalRequest" WHERE id = $1', [id])
+      await stepUp(h, owner, secret)
+      return as(owner, 'POST', `/approvals-out/${id}/reverse`, { reason: 'Made-up: they meant the other suit.', version })
+    }
+    const NOTHING = { printedAt: null, papers: [], cut: [] }
+    // The first drawing: approved, printed, and the second product is under the knife.
+    const first = await saidYes('SalesOrder', order, await drawingOf())
+    await put()
+    expect((await outlook(first)).made).toEqual(NOTHING)
+    const printed = await print()
+    await cut(lines[1]!)
+    const { made } = await outlook(first)
     expect(Math.abs(Date.parse(made.printedAt) - h.clock.now().getTime())).toBeLessThan(60_000)
-    // The second product goes under the knife.
-    const cell = await one<{ id: string; workOrderId: string; siteId: string }>('SELECT c.id, c."workOrderId", w."siteId" FROM "WorkOrderSize" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c."salesOrderLineId" = $1 LIMIT 1', [lines[1]])
-    await admin(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, 1, now(), now())`, [newId(), world.tenantId, cell.siteId, cell.workOrderId, cell.id, `CD-${newId().slice(-8)}`])
-    expect((await outlook()).made.cut).toEqual([{ line: 20, name: expect.any(String), on: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) }])
-    // Taken back all the same: the work orders go on, and the print of the rest asks.
-    const { version } = await one<{ version: number }>('SELECT version FROM "ApprovalRequest" WHERE id = $1', [asked])
-    await stepUp(h, owner, secret)
-    await as(owner, 'POST', `/approvals-out/${asked}/reverse`, { reason: 'Made-up: they meant the other suit.', version })
+    expect(made.papers).toEqual(printed.workOrders.map((workOrder: Json) => workOrder.number).sort())
+    expect(made.cut).toEqual([{ line: 20, name: expect.any(String), on: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) }])
+    // Another drawing gets their yes after that: nothing was made with it, whatever was made with the one before.
+    h.clock.advance(60_000)
+    const second = await saidYes('SalesOrder', order, await drawingOf())
+    expect((await outlook(second)).made).toEqual(NOTHING)
+    expect((await outlook(first)).made).toEqual(made)
+    // Somebody prints it between the look and the press: the answer says it. The work orders go on.
+    h.clock.advance(60_000)
+    const drawingPrint = await as(owner, 'POST', `/production/orders/${order}/print-drawing`, {})
+    expect(drawingPrint.printedAt).toEqual(expect.any(String))
+    const back = await takeBack(second)
+    expect(back.made).toEqual({ printedAt: drawingPrint.printedAt, papers: ['made-up-drawing.pdf'], cut: [] })
     for (const workOrder of printed.workOrders) expect((await one<{ status: string }>('SELECT status::text FROM "WorkOrder" WHERE id = $1', [workOrder.id])).status).not.toBe('CANCELLED')
-    expect(await outlook()).toMatchObject({ possible: false, words: null, made: { cut: [{ line: 20 }] } })
+    expect(await outlook(second)).toMatchObject({ possible: false, words: null })
+  })
+
+  it('a drawing for each product, each with its own yes: each is taken back and brought back by itself, also after the customer was asked about the other one', async () => {
+    const placed = await newOrder(2)
+    const base = `/portal/order-requests/${placed.requestId}/files`
+    const files = [await upload(buyer, base, { part: 'REFERENCE', lineId: placed.rows[0] }, await drawing(1, [210])), await upload(buyer, base, { part: 'REFERENCE', lineId: placed.rows[1] }, await drawing(1, [420]))]
+    await sent(placed)
+    const { order } = await confirmed(placed)
+    const first = await saidYes('SalesOrder', order, files[0]!)
+    const listed = async () => new Map((await as(owner, 'GET', `/approvals-out?recordType=SalesOrder&recordId=${order}`)).requests.map((request: Json) => [request.id, request]))
+    // One question: it is about all of the order.
+    expect(((await listed()).get(first) as Json).products).toBeNull()
+    const second = await saidYes('SalesOrder', order, files[1]!)
+    const both = await listed()
+    expect([(both.get(first) as Json).products, (both.get(second) as Json).products].map((products) => products.map((product: Json) => product.line))).toEqual([[10], [20]])
+    // The first one is taken back; the customer is asked about the other product again; the first can still count again.
+    const { version } = await one<{ version: number }>('SELECT version FROM "ApprovalRequest" WHERE id = $1', [first])
+    await stepUp(h, owner, secret)
+    await as(owner, 'POST', `/approvals-out/${first}/reverse`, { reason: 'Made-up: they meant the other suit.', version })
+    h.clock.advance(1_000)
+    const third = await saidYes('SalesOrder', order, files[1]!)
+    const after = await listed()
+    expect([(after.get(first) as Json).may.undoReverse, (after.get(second) as Json).products, (after.get(third) as Json).products.map((product: Json) => product.line)]).toEqual([true, [], [20]])
+    await stepUp(h, owner, secret)
+    await as(owner, 'POST', `/approvals-out/${first}/reverse/undo`, { version: version + 1 })
+    expect(((await listed()).get(first) as Json).reversed).toBeNull()
   })
 })

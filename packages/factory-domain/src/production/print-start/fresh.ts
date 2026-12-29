@@ -108,7 +108,7 @@ const isFor = (line: PrintingLine, from: Keys): boolean => belongsTo(line, from)
 const canBeFor = (facts: DesignFacts, line: PrintingLine, from: Keys): boolean => isFor(line, from) || isForNoLine(facts, from)
 const isForNoLine = (facts: DesignFacts, from: Keys): boolean => !facts.lines.some((line) => isFor(line, from))
 /** Asked about this very line: about it alone, or with a drawing that is for it or for no line. */
-const isAboutIt = (facts: DesignFacts, question: Question, line: PrintingLine): boolean =>
+export const isAboutIt = (facts: DesignFacts, question: Question, line: PrintingLine): boolean =>
   question.files.length > 0 && (question.line !== null ? question.line === line.id : question.files.some((file) => canBeFor(facts, line, file.from)))
 /** What the question showed of the whole order: not only the design of one line, or the design of one line that is the order's picture. */
 const wholeOf = (facts: DesignFacts, question: Question): readonly AskedFile[] => question.files.filter((file) => file.picture || !isOfALine(facts, file))
