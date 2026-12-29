@@ -1,3 +1,4 @@
+import { oneDay } from '@nexus/factory-domain/alerts/one-day'
 import { DEFAULT_LOCALE, INTL_LOCALE, LOCALES, type FloorLocale, type Locale } from './locales'
 // B-W2b-F51: a right in words, never its code (rights.ts).
 import { rightOf, wordsOfRight } from './rights'
@@ -125,10 +126,10 @@ export function messagesFor(locale: Locale | FloorLocale, namespaces: readonly s
 
 const PLACEHOLDER = /\{(\w+)\}/g
 
-/** `{name}` → its value. A placeholder with no value is left as it is, so a missing parameter shows. */
+/** `{name}` → its value; one day is said as one ("1 day late"). A placeholder with no value is left as it is, so a missing parameter shows. */
 export function interpolate(text: string, params?: Params): string {
   if (!params) return text
-  return text.replace(PLACEHOLDER, (whole, name: string) => (name in params ? String(params[name]) : whole))
+  return oneDay(text, params.days).replace(PLACEHOLDER, (whole, name: string) => (name in params ? String(params[name]) : whole))
 }
 
 /** The placeholders a text uses, sorted: the i18n check compares them across languages. */

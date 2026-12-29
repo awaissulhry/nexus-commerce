@@ -33,7 +33,7 @@ import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf,
 import { findEveryStyle, type StyleOption } from '../../../inquiries/api' // owr-s1-f4a: the products a text line may take (the draft page's list)
 import { mapStylesOf } from '../../../inquiries/catalogue-model'
 import { useUndo } from '../../../../../lib/undo/use-undo'
-import { notRead, openAgain, ownWrites, withRowsOf, type Restricted } from './after-press'
+import { notRead, openAgain, ownWrites, restrictAll, withRowsOf } from './after-press'
 import { runGiveDesigner } from './give-designer' // owr-s2-38 step 2 (W-14c): ONE designer → given at once, no window
 // owr-s5-f1011 (plan-S2 F10 rows 38, 39, 41): the leather write, the size file (attach, open, take out), the line's mockup.
 import { leatherChoicesOf, lineKeyParts, patchLeather } from './map'
@@ -629,10 +629,6 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const runRestrict = useCallback(
     async (keys: readonly string[]) => {
       const plan = restrictPlanOf(rowsRef.current ?? [], keys)
-      const done: Restricted[] = []
-      let already = 0
-      let refused = 0
-      let why: string | null = null
       const set = async (row: Pick<SheetRowRead, 'kind' | 'id'>, version: number, restricted: boolean, key?: string): Promise<{ readonly version: number; readonly changed: boolean }> => {
         mine.current.add(row.id)
         // owr-s2-fl4 (full list row 10): an order by its own route, a Draft / Sent order by the request's
@@ -643,22 +639,13 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         setRows((current) => current?.map((entry) => (entry.kind === row.kind && entry.id === row.id ? { ...entry, restricted, version: answer.version } : entry)) ?? current)
         return answer
       }
-      for (const row of plan.go) {
-        try {
-          const { version, changed } = await set(row, row.version, true)
-          if (changed) done.push({ row, version })
-          else already++ // a colleague had done it: it is not ours to open again
-        } catch (error) {
-          refused++
-          why = refusalWordsOf(error, t)
-        }
-      }
+      const { done, already, refused, error } = await restrictAll(plan.go, (row) => set(row, row.version, true))
       const parts = [t('office.bulk.restricted', { count: done.length })]
       if (plan.other + already > 0) parts.push(t('office.bulk.skippedNotOrder', { count: plan.other + already }))
       if (refused > 0) parts.push(t('office.bulk.refused', { count: refused }))
       rereadRows(plan.go.map((row) => row.id)) // each row where it stands: the ticked ones never jump to the top of the list
       // One order alone: why it was refused, not that none was.
-      if (done.length === 0) return say(refused === 1 && plan.other + already === 0 && why ? why : parts.join(' · '), 'warning')
+      if (done.length === 0) return say(refused === 1 && plan.other + already === 0 ? refusalWordsOf(error, t) : parts.join(' · '), 'warning')
       // The way back opens each again, by the version this press made: what somebody changed since stays as it is, and is counted.
       doneWithUndo({
         message: parts.join(' · '),

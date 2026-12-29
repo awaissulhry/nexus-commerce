@@ -745,7 +745,8 @@
   },
   "office": {
     "chip": {
-      "new": "{count} new",
+      "new_one": "{count} new",
+      "new_other": "{count} new",
       "newHint_one": "A new message: open the order",
       "newHint_other": "{count} new messages: open the order",
       "newChatHint_one": "A new message: open the chat",
@@ -781,7 +782,8 @@
       "toAnswer": "{count} to answer",
       "toAnswerHint_one": "The customer asks a change: say yes or no",
       "toAnswerHint_other": "The customer asks {count} changes: say yes or no",
-      "open": "{count} open",
+      "open_one": "{count} open",
+      "open_other": "{count} open",
       "openHint_one": "{count} detail still open",
       "openHint_other": "{count} details still open",
       "late": "Late",

@@ -32,6 +32,6 @@ describe('owr-s2-fl4 row 10 — Restrict on the floor of a Draft / Sent order', 
     expect(plan.other).toBe(2)
     const hook = read('areas/sales/orders/list/office-sheet/use-office-sheet.ts')
     expect(hook).toMatch(/row\.kind === 'ORDER'\s*\? await restrictOrder\(api, row\.id, \{ version, restricted \}, key\)[^]*?: await restrictRequest\(api, row\.id, \{ version, restricted \}, key\)/)
-    expect(hook).toContain('await set(row, row.version, true)')
+    expect(hook).toContain('await restrictAll(plan.go, (row) => set(row, row.version, true))')
   })
 })
