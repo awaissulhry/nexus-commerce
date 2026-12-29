@@ -6,7 +6,9 @@ import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { readAcceptedLineMap } from '../portal-ordering/store'
+import { priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
 import { pricesAskedOf } from './facts'
+import { requestPriceOnOrder } from './with-vat'
 
 /**
  * What the news "your order is confirmed" says about its price, never an amount. The customer did not read the price of a line before (it read none,
@@ -21,8 +23,11 @@ export async function pricesToldOf(db: FactoryClient | CommandTx, orderId: strin
   for (const [lineId, price] of [...priceOf]) if (samePrice(shown.get(lineId) ?? null, price)) priceOf.delete(lineId)
   if (priceOf.size === 0) return null
   const requests = await db.portalOrderRequest.findMany({ where: { salesOrderId: orderId }, select: { id: true, lines: { select: { id: true, unitPriceShown: true, brandUnitPrice: true } } } })
+  const { taxMode } = await db.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { taxMode: true } })
+  const onOrder = await requestPriceOnOrder(db, { id: orderId, withVat: priceBasisOf(taxMode) === 'GROSS' })
+  const known = (price: { toString(): string } | null): string | null => (price === null ? null : onOrder(price.toString()))
   for (const request of requests) {
-    const asked = new Map(request.lines.map((line) => [line.id, { unitPriceShown: line.unitPriceShown?.toString() ?? null, brandUnitPrice: line.brandUnitPrice?.toString() ?? null }]))
+    const asked = new Map(request.lines.map((line) => [line.id, { unitPriceShown: known(line.unitPriceShown), brandUnitPrice: known(line.brandUnitPrice) }]))
     for (const entry of (await readAcceptedLineMap(db, request.id)) ?? []) {
       const line = asked.get(entry.requestLineId)
       if (line && entry.into.some((lineId) => priceOf.has(lineId) && !readThisPrice(priceOf.get(lineId)!, line))) return 'NOW'

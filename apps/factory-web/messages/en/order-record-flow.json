@@ -182,6 +182,7 @@
     "cost": {
       "title": "The price",
       "each": "{price} a piece",
+      "eachVat": "{price} a piece, with VAT",
       "AGREED": "agreed with this customer",
       "LIST": "from the price list",
       "HAND": "typed for this order",

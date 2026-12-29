@@ -179,7 +179,7 @@ function PriceSaidNote({ said, customer }: { readonly said: NonNullable<ReturnTy
         {said.rows.slice(0, PRICES_SHOWN).map((row) => (
           <li key={`${row.from}:${row.price}`}>
             {several ? `${f('cf.cost.rows', { seqs: row.seqs.join(', '), count: row.seqs.length })}: ` : ''}
-            {row.price === null ? f(`cf.cost.${row.from}`) : <><b>{f('cf.cost.each', { price: formatMoney(Number(row.price), said.currency, locale) })}</b>, {f(`cf.cost.${row.from}`)}</>}
+            {row.price === null ? f(`cf.cost.${row.from}`) : <><b>{f(said.withVat ? 'cf.cost.eachVat' : 'cf.cost.each', { price: formatMoney(Number(row.price), said.currency, locale) })}</b>, {f(`cf.cost.${row.from}`)}</>}
           </li>
         ))}
         {said.rows.length > PRICES_SHOWN ? <li>{f('cf.cost.more', { count: said.rows.length - PRICES_SHOWN })}</li> : null}

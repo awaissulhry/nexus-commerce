@@ -182,6 +182,7 @@
     "cost": {
       "title": "Il prezzo",
       "each": "{price} al pezzo",
+      "eachVat": "{price} al pezzo, IVA inclusa",
       "AGREED": "concordato con questo cliente",
       "LIST": "dal listino",
       "HAND": "scritto per questo ordine",
