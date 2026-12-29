@@ -224,6 +224,15 @@ export async function reachesHold(db: Reader, actor: Actor, permission: Permissi
   return reachesCustomers(actor, permission, hold, (await holdCustomersOf(db, [hold])).get(hold.id) ?? NO_CUSTOMER)
 }
 
+/**
+ * One record that is named by its id (a link of an NCR, its work order, its lot, a garment of a complaint): the permission reaches every customer it names, at
+ * this place. Asked BEFORE it is written down: from then on it names its customer here too, and its number would be read. False: said as one that is not there.
+ */
+export async function reachesRecord(db: Reader, actor: Actor, permission: Permission, place: Place, ref: RecordRef): Promise<boolean> {
+  if (seesEveryCustomer(actor, permission)) return true
+  return reachesCustomers(actor, permission, place, (await customersOf(db, [ref])).get(keyOf(ref.type, ref.id)) ?? NO_CUSTOMER)
+}
+
 /** An NCR the permission reaches: its company and site, and every customer it names. */
 export async function reachesNcr(db: Reader, actor: Actor, permission: Permission, ncrId: string, place: { readonly companyId: string; readonly siteId: string }): Promise<boolean> {
   if (!can(actor, permission, place)) return false

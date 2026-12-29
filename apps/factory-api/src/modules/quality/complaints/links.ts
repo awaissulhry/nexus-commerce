@@ -1,3 +1,4 @@
+import { reachesNcr, reachesRecord } from '../wall'
 import { ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -49,7 +50,7 @@ function mayChange(context: OfficeContext, row: ComplaintRow): void {
 /** The NCR to link or unlink, as the caller sees it (another company's: not found). */
 async function ncrFor(caller: CommandCaller, context: OfficeContext, complaint: ComplaintRow, ncrId: string) {
   const ncr = isUuid(ncrId) ? await caller.withClient((db) => db.nonconformance.findUnique({ where: { id: ncrId }, select: { id: true, number: true, companyId: true, siteId: true, stage: true, sourceType: true, sourceId: true } })) : null
-  if (!ncr || !can(actorOf(context), QUALITY_NCR_VIEW, { companyId: ncr.companyId, siteId: ncr.siteId }) || ncr.companyId !== complaint.companyId) throw new NotFoundError("NCR not found among the complaint's company's NCRs.")
+  if (!ncr || !can(actorOf(context), QUALITY_NCR_VIEW, { companyId: ncr.companyId, siteId: ncr.siteId }) || ncr.companyId !== complaint.companyId || !(await caller.withClient((db) => reachesNcr(db, actorOf(context), QUALITY_NCR_VIEW, ncr.id, ncr)))) throw new NotFoundError("NCR not found among the complaint's company's NCRs.")
   return ncr
 }
 
@@ -61,7 +62,7 @@ export async function linkToComplaint(caller: CommandCaller, complaintId: string
     const field = factOf(body.recordType)
     if (field === 'serial') {
       const garment = isUuid(body.recordId) ? await caller.withClient((db) => db.garmentSerial.findUnique({ where: { id: body.recordId }, select: { serial: true } })) : null
-      if (!garment) throw new NotFoundError('Garment not found.')
+      if (!garment || !(await caller.withClient((db) => reachesRecord(db, actorOf(context), QUALITY_COMPLAINTS_LOG, { companyId: complaint.companyId }, { type: 'GarmentSerial', id: body.recordId })))) throw new NotFoundError('Garment not found.')
       if (complaint.serial && complaint.serial !== garment.serial) throw new ConflictError(`The complaint names garment ${complaint.serial} already: unlink it first.`)
       return changeComplaint(caller, complaintId, { version: body.version, serial: garment.serial }, idempotencyKey)
     }

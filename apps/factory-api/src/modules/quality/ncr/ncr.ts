@@ -60,7 +60,7 @@ import {
   type Reader,
 } from './store'
 // B-PR-06 (the brand wall): an NCR names the customers of what it is about.
-import { reachesNcr } from '../wall'
+import { reachesNcr, reachesRecord, type RecordRef } from '../wall'
 import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
@@ -267,8 +267,11 @@ interface Resolved {
   readonly ownerId: string | null
 }
 
-/** What the NCR names, checked in the command's scope (its site and company): problems in words at the field. */
-async function resolveReferences(tx: Reader, site: { readonly id: string; readonly companyId: string }, values: Resolved, changed: (field: keyof Resolved) => boolean, self: string): Promise<Resolved> {
+/** Whether the person who raises or edits reaches a record's customers (../wall.ts); the system reaches all. */
+type Reaches = (ref: RecordRef) => Promise<boolean>
+
+/** What the NCR names, checked in the command's scope (its site and company) and behind the brand wall: problems in words at the field. */
+async function resolveReferences(tx: Reader, site: { readonly id: string; readonly companyId: string }, values: Resolved, changed: (field: keyof Resolved) => boolean, self: string, reaches: Reaches): Promise<Resolved> {
   const problems: Issue[] = []
   let { severity, itemId, styleId } = values
   // B-W2b-113: an active cause code of the list (quality.causes; the database keeps the same rule).
@@ -283,13 +286,15 @@ async function resolveReferences(tx: Reader, site: { readonly id: string; readon
   }
   if (values.workOrderId && (changed('workOrderId') || changed('styleId'))) {
     const order = isUuid(values.workOrderId) ? await tx.workOrder.findUnique({ where: { id: values.workOrderId }, select: { siteId: true, styleId: true } }) : null
-    if (!order || order.siteId !== site.id) problems.push({ path: 'workOrderId', message: "Not a work order of the NCR's site." })
+    if (!order || order.siteId !== site.id || !(await reaches({ type: 'WorkOrder', id: values.workOrderId }))) problems.push({ path: 'workOrderId', message: "Not a work order of the NCR's site." })
     else if (styleId && styleId !== order.styleId) problems.push({ path: 'styleId', message: 'The work order makes another style.' })
     else styleId ??= order.styleId
   }
   if (styleId && (changed('styleId') || changed('workOrderId'))) {
     const style = isUuid(styleId) ? await tx.style.findUnique({ where: { id: styleId }, select: { companyId: true } }) : null
-    if (!style || (style.companyId !== null && style.companyId !== site.companyId)) problems.push({ path: 'styleId', message: "Not a style of the site's company." })
+    // The style that the work order makes came with it; one that is named by itself is asked.
+    const named = values.styleId !== null && changed('styleId')
+    if (!style || (style.companyId !== null && style.companyId !== site.companyId) || (named && !(await reaches({ type: 'Style', id: styleId })))) problems.push({ path: 'styleId', message: "Not a style of the site's company." })
   }
   if (values.colourwayId && (changed('colourwayId') || changed('styleId'))) {
     const colourway = isUuid(values.colourwayId) ? await tx.colourway.findUnique({ where: { id: values.colourwayId }, select: { styleId: true } }) : null
@@ -297,7 +302,7 @@ async function resolveReferences(tx: Reader, site: { readonly id: string; readon
   }
   if (values.lotId && (changed('lotId') || changed('itemId'))) {
     const lot = isUuid(values.lotId) ? await tx.lot.findUnique({ where: { id: values.lotId }, select: { siteId: true, itemId: true } }) : null
-    if (!lot || lot.siteId !== site.id) problems.push({ path: 'lotId', message: "Not a lot of the NCR's site." })
+    if (!lot || lot.siteId !== site.id || !(await reaches({ type: 'Lot', id: values.lotId }))) problems.push({ path: 'lotId', message: "Not a lot of the NCR's site." })
     else if (itemId && itemId !== lot.itemId) problems.push({ path: 'itemId', message: 'The lot is of another material.' })
     else itemId ??= lot.itemId
   }
@@ -373,15 +378,20 @@ const take = <Key extends keyof Prefill & keyof RaiseBody>(body: RaiseBody, pref
 export interface NcrRaiser {
   readonly actorId: string | null
   readonly may: (permission: Permission, row: { readonly companyId: string; readonly siteId: string }) => boolean
+  /** The brand wall: the customers of a record it names. Left out only by the system, which reaches all. */
+  readonly reaches?: ((db: Reader, place: { readonly companyId: string | null; readonly siteId: string | null }, ref: RecordRef) => Promise<boolean>) | undefined
   /** B-W2b-17: the NCR's id and number taken before this command (the bench: the tablet numbers it on the floor). */
   readonly numbered?: { readonly id: string; readonly number: string } | undefined
 }
+
+/** A person of the office raises only about what they reach. */
+export const reachesFor = (context: OfficeContext): NonNullable<NcrRaiser['reaches']> => (db, place, ref) => reachesRecord(db, actorOf(context), QUALITY_NCR_RAISE, place, ref)
 
 /** POST /quality/ncr: raise an NCR, by hand or from a record (its prefill fills what the body leaves out). */
 export async function raiseNcr(caller: CommandCaller, body: RaiseBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const { result } = await command(caller, { name: 'quality.raiseNcr', idempotencyKey, input: body }, async (tools) => {
-    const id = await raiseNcrInCommand(tools, body, { actorId: context.actorId, may: (permission, row) => may(context, permission, row) })
+    const id = await raiseNcrInCommand(tools, body, { actorId: context.actorId, may: (permission, row) => may(context, permission, row), reaches: reachesFor(context) })
     return answerOf(tools, id)
   })
   return result
@@ -391,7 +401,9 @@ export async function raiseNcr(caller: CommandCaller, body: RaiseBody, idempoten
 export async function raiseNcrInCommand(tools: CommandTools, body: RaiseBody, raiser: NcrRaiser): Promise<string> {
   const { tx, now } = tools
   const prefill = body.from ? await prefillFrom(tx, body.from.recordType, body.from.recordId, { defectIds: body.from.defectIds }) : null
-  if (body.from && !prefill) throw new NotFoundError(`${typeWords(body.from.recordType).replace(/^./, (first) => first.toUpperCase())} not found.`)
+  const reaches = raiser.reaches ?? (async () => true)
+  // B-PR-06 (the brand wall): a record of another customer's work is as an unknown one, before anything is said of it.
+  if (body.from && (!prefill || !(await reaches(tx, { companyId: prefill.companyId ?? null, siteId: prefill.siteId ?? null }, { type: body.from.recordType, id: body.from.recordId })))) throw new NotFoundError(`${typeWords(body.from.recordType).replace(/^./, (first) => first.toUpperCase())} not found.`)
   if (prefill?.problem) throw new ConflictError(prefill.problem)
   if (prefill?.siteId && body.siteId && prefill.siteId !== body.siteId) refuse([{ path: 'siteId', message: `${prefill.label} is at another site.` }], 'The record is at another site.')
   const siteId = prefill?.siteId ?? body.siteId
@@ -421,6 +433,7 @@ export async function raiseNcrInCommand(tools: CommandTools, body: RaiseBody, ra
     },
     () => true,
     raiser.actorId ?? '',
+    (ref) => reaches(tx, { companyId: site!.companyId, siteId: site!.id }, ref),
   )
   const draft = {
     title: body.title ?? prefill?.title ?? undefined,
@@ -485,7 +498,7 @@ export async function raiseNcrInCommand(tools: CommandTools, body: RaiseBody, ra
   const links: { recordType: string; recordId: string; note: string | null }[] = [...(prefill?.links ?? [])]
   for (const [index, link] of (body.links ?? []).entries()) {
     const target = await linkTarget(tx, link.recordType, link.recordId)
-    if (!target || (target.companyId !== null && target.companyId !== row.companyId)) refuse([{ path: `links/${index}/recordId`, message: `Not a ${typeWords(link.recordType)} of the NCR's company.` }], 'A linked record is not found.')
+    if (!target || (target.companyId !== null && target.companyId !== row.companyId) || !(await reaches(tx, row, { type: link.recordType, id: link.recordId }))) refuse([{ path: `links/${index}/recordId`, message: `Not a ${typeWords(link.recordType)} of the NCR's company.` }], 'A linked record is not found.')
     links.push({ recordType: link.recordType, recordId: link.recordId, note: link.note?.trim() || null })
   }
   const seen = new Set<string>()
@@ -581,6 +594,7 @@ export async function editNcr(caller: CommandCaller, ncrId: string, body: EditBo
       },
       changed,
       context.actorId,
+      (ref) => reachesRecord(tx, actorOf(context), QUALITY_NCR_MANAGE, current, ref),
     )
     const problems = ncrDraftProblems({ title: body.title, description: body.description, quantityAffected: body.quantityAffected, quantitySuspect: body.quantitySuspect, zone: body.zone, size: body.size, serial: body.serial, foundOn: body.foundOn ? new Date(body.foundOn) : undefined }, false, now)
     if (body.quantityAffected !== undefined) {
@@ -760,7 +774,8 @@ export async function linkRecord(caller: CommandCaller, ncrId: string, body: { r
     const { tx, now } = tools
     const current = await lockNcrRow(tools, ncrId, body.version)
     const target = await linkTarget(tx, body.recordType, body.recordId)
-    if (!target || (target.companyId !== null && target.companyId !== current.companyId)) refuse([{ path: 'recordId', message: `Not a ${typeWords(body.recordType)} of the NCR's company.` }], 'The record is not found.')
+    // B-PR-06 (the brand wall): another customer's record is as an unknown one; linked, it would name its number here, and the NCR would be that customer's too.
+    if (!target || (target.companyId !== null && target.companyId !== current.companyId) || !(await reachesRecord(tx, actorOf(context), QUALITY_NCR_RAISE, current, { type: body.recordType, id: body.recordId }))) refuse([{ path: 'recordId', message: `Not a ${typeWords(body.recordType)} of the NCR's company.` }], 'The record is not found.')
     if (await tx.ncrLink.findFirst({ where: { ncrId, recordType: body.recordType, recordId: body.recordId }, select: { id: true } })) throw new ConflictError(`${target!.label} is linked already.`)
     if ((await tx.ncrLink.count({ where: { ncrId } })) >= NCR_LIMITS.links) throw new ConflictError(`An NCR links at most ${NCR_LIMITS.links} records.`)
     const id = newId()
