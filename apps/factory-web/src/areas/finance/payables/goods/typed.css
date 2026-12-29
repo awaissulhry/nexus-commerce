@@ -1,0 +1,83 @@
+/* Finance › the invoice typed in from its paper › the goods it is for. DS tokens only. */
+.fw-fpg {
+  display: grid;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* A fieldset's grid leaves its legend out: the room under it is its own. */
+.fw-fpg legend {
+  padding: 0 0 var(--nds-space-4);
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-fpg-list,
+.fw-fpg-lines {
+  display: grid;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Many deliveries scroll in their own place: the fields below stay near. */
+.fw-fpg-list {
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+.fw-fpg-one {
+  padding: var(--nds-space-8) var(--nds-space-10);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+}
+
+.fw-fpg-one.is-on {
+  background: var(--nds-primary-soft);
+}
+
+.fw-fpg-pick {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-8);
+  cursor: pointer;
+}
+
+.fw-fpg-pick > span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fw-fpg-things {
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-fpg-lines {
+  margin-top: var(--nds-space-8);
+  padding-left: var(--nds-space-24);
+}
+
+.fw-fpg-lines > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-4) var(--nds-space-12);
+  overflow-wrap: anywhere;
+}
+
+.fw-fpg-lines .nds-input-wrap,
+.fw-fpg-lines input {
+  max-width: 11rem;
+}
+
+p.fw-fpg-things {
+  margin: 0;
+}

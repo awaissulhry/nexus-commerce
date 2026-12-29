@@ -488,9 +488,9 @@
     "problem": {
       "lost": "Non è riuscito: manca la connessione. Riprova.",
       "forbidden": "Non puoi scrivere questo prezzo. Chiedi a un collega che invia gli ordini.",
+      "why": "{why}",
       "noApprover": "Una regola vuole il sì di un’altra persona, e indica solo te. Fallo scrivere a qualcun altro.",
-      "letterhead": "I dati della tua azienda non sono completi: apri Impostazioni › Azienda.",
-      "supplier": "Questo fornitore non può avere un ordine: apri prima il fornitore.",
+      "letterhead": "I dati della tua società non sono completi: scrivili in Sistema › Società e stabilimenti.",
       "changed": "Qualcuno l’ha cambiato proprio ora. Chiudi e riapri.",
       "other": "Non è riuscito. Riprova.",
       "claim": "Quel reclamo non aspetta più merce come questa. Chiudi e riapri."

@@ -9,7 +9,7 @@ import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import type { MatchStatus } from '@nexus/factory-domain/payables/match'
 import { PAYABLES_MANAGE, PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
-import { actionProblems, isTyped, OPEN_STATUSES, PAYABLES_LIMITS, TILES, typedSupplierProblem, vatSummaryOf, type InvoiceKind, type InvoiceSource, type InvoiceStatus, type Tile } from '@nexus/factory-domain/payables/rules'
+import { actionProblems, isTyped, OPEN_STATUSES, PAYABLES_LIMITS, saysItself, TILES, typedSupplierProblem, vatSummaryOf, type InvoiceKind, type InvoiceSource, type InvoiceStatus, type Tile } from '@nexus/factory-domain/payables/rules'
 import { PAYABLE_FILTERS, payableTileTerm } from '@nexus/factory-domain/views/filters/lists/finance'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf } from '../../core/context'
@@ -466,7 +466,7 @@ export async function patchInvoice(caller: CommandCaller, invoiceId: string, inp
   const { invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_MANAGE)
   const typedChange = TYPED_FIELDS.filter((field) => input[field] !== undefined)
   if (typedChange.length > 0) {
-    const held = actionProblems({ number: seen.number, status: seen.status as InvoiceStatus, source: seen.source as InvoiceSource }).edit
+    const held = actionProblems({ number: seen.number, status: seen.status as InvoiceStatus, source: seen.source as InvoiceSource, xmlFileId: seen.xmlFileId }).edit
     if (held) throw new RefusedError([{ code: seen.source === 'SDI' ? 'FROM_SDI' : 'NOT_OPEN', message: held }])
   }
   const pdf = input.fileId ? await preparePdf(caller, input.fileId, { companyId: seen.companyId, invoiceId }) : null
@@ -477,7 +477,7 @@ export async function patchInvoice(caller: CommandCaller, invoiceId: string, inp
       const { tx } = tools
       const before = await invoiceInCommand(tx, invoiceId)
       if (typedChange.length > 0) {
-        const held = actionProblems({ number: before.number, status: before.status as InvoiceStatus, source: before.source as InvoiceSource }).edit
+        const held = actionProblems({ number: before.number, status: before.status as InvoiceStatus, source: before.source as InvoiceSource, xmlFileId: before.xmlFileId }).edit
         if (held) throw new RefusedError([{ code: 'NOT_OPEN', message: held }])
       }
       const issueDate = input.issueDate ?? dayOf(before.issueDate)!
@@ -557,9 +557,9 @@ export interface LinePatch {
 
 const FIGURES = ['description', 'itemCode', 'quantity', 'uom', 'unitPrice', 'discountPct', 'netAmount', 'vatRatePct', 'vatNature'] as const
 
-/** The typed invoice's VAT summary follows its lines (an SDI one keeps what SDI said). */
+/** The typed invoice's VAT summary follows its lines (one with its XML keeps what that says). */
 async function refreshTypedSummary(tx: CommandTx, invoice: InvoiceRow): Promise<void> {
-  if (!isTyped(invoice.source as InvoiceSource)) return
+  if (saysItself(invoice)) return
   const lines = await readLines(tx, invoice.id)
   const vatSummary = vatSummaryOf(lines.map((line) => ({ netAmount: line.netAmount, vatRatePct: line.vatRatePct.toString(), vatNature: line.vatNature })))
   await tx.supplierInvoice.update({ where: { id: invoice.id }, data: { vatSummary }, select: { id: true } })
@@ -591,6 +591,7 @@ async function lineCommand(
 
 const typedOnly = (invoice: InvoiceRow) => {
   if (!isTyped(invoice.source as InvoiceSource)) throw new RefusedError([{ code: 'FROM_SDI', message: `Invoice ${invoice.number} came through SDI: its lines are what SDI delivered (only their kind and mapping change).` }])
+  if (saysItself(invoice)) throw new RefusedError([{ code: 'FROM_FILE', message: `Invoice ${invoice.number} came from the supplier's own file: its lines are what the file says (only their kind and mapping change).` }])
 }
 
 /** payables.manage: a line added to a typed invoice. */

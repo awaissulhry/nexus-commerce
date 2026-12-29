@@ -39,7 +39,8 @@ export function OrderedPage() {
   const pathname = usePathname()
   const params = useSearchParams()
   const t = useBuyingWords()
-  const comma = useLocale() === 'it'
+  const locale = useLocale()
+  const comma = locale === 'it'
   const prefix = companyPrefix(session.company?.code ?? '')
   const rights = useMemo(() => buyingRights(session.permissions), [session.permissions])
   const counts = useBuyingCounts()
@@ -142,7 +143,7 @@ export function OrderedPage() {
       price.goes(row.id)
       setNotice({ tone: 'success', key: 'price.done.NO_ORDER', params: { number: row.number } })
     } catch (error) {
-      setNotice({ tone: 'danger', key: `price.problem.${priceRefusal(error)}` })
+      setNotice({ tone: 'danger', ...priceRefusal(error, locale) })
     }
     again()
   }
@@ -152,7 +153,7 @@ export function OrderedPage() {
       price.takenBack(row.id)
       setNotice({ tone: 'success', key: 'price.done.back' })
     } catch (error) {
-      setNotice({ tone: 'danger', key: `price.problem.${priceRefusal(error)}` })
+      setNotice({ tone: 'danger', ...priceRefusal(error, locale) })
     }
     price.reload()
     again()
@@ -165,7 +166,7 @@ export function OrderedPage() {
       await takePriceBack(api, { order: row.order, pressId: row.typed.pressId }, newIdempotencyKey())
       setNotice({ tone: 'success', key: 'price.done.back' })
     } catch (error) {
-      setNotice({ tone: 'danger', key: `price.problem.${priceRefusal(error)}` })
+      setNotice({ tone: 'danger', ...priceRefusal(error, locale) })
     }
     price.reload()
     again()

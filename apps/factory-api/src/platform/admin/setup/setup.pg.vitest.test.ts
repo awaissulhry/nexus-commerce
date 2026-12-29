@@ -80,7 +80,7 @@ async function ok(session: string, method: 'GET' | 'POST' | 'PATCH', url: string
 }
 const setup = (session: string): Promise<Json> => ok(session, 'GET', '/admin/setup')
 const fill = (session: string, body: Json): Promise<Json> => ok(session, 'POST', '/admin/setup/fill', body)
-const NOTHING = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, shiftEnds: 0, helpCalls: 0, machines: 0, cartons: 0 }
+const NOTHING = { addresses: 0, numbers: 0, sizes: 0, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, shiftEnds: 0, helpCalls: 0, machines: 0, cartons: 0 }
 /** The factory's own help-call list, from before most of the calls existed: what it lacks comes with its ready words. */
 const CALL_WORDS = ['MATERIAL', 'SAFETY', 'SOMETHING_OF_OURS']
 const USUAL = USUAL_CALLS.map((entry) => entry.code as string)
@@ -137,6 +137,8 @@ describe('GET /admin/setup', () => {
     expect(all.places.sites).toEqual([{ siteId: oldSite, companyId: company, name: 'Seed old plant', places: 0, missing: [expect.objectContaining({ kind: 'RECEIVING' }), expect.objectContaining({ kind: 'QUARANTINE' }), expect.objectContaining({ kind: 'WAREHOUSE' }), expect.objectContaining({ kind: 'FINISHED_GOODS' })], may: true }])
     expect(all.morningRun).toEqual({ usual: '05:00', sites: [{ siteId: oldSite, companyId: company, name: 'Seed old plant', at: null, may: true }] })
     expect(all.shiftEnds).toBeNull()
+    // The company says no address itself: there is nothing to propose for its plant.
+    expect(all.addresses).toEqual({ sites: [{ siteId: oldSite, companyId: company, name: 'Seed old plant', written: false, usual: null, may: true }] })
     // The plant names no end of its shifts, and has no calendar: the planning default, one shift until 17:00.
     expect((await setup('devices')).shiftEnds).toEqual({ sites: [{ siteId: oldSite, companyId: company, name: 'Seed old plant', ends: [], usual: ['17:00'], may: true }] })
     expect(all.helpCalls.sites).toEqual([{ siteId: oldSite, companyId: company, name: 'Seed old plant', calls: 0, safety: 'NONE', missing: expect.any(Array), may: true }])
@@ -166,7 +168,7 @@ describe('GET /admin/setup', () => {
 
     expect(await setup('finance')).toMatchObject({ numbers: { companies: [{ may: true }] }, sizes: null, departments: null, baskets: null, machines: null })
     expect(await setup('reader')).toMatchObject({ numbers: null, departments: { may: false }, baskets: null })
-    expect(await setup('nobody')).toEqual({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, emergency: null, shiftEnds: null, machines: null, cartons: null, packages: null, products: null, firstBasket: null, prices: null, customers: null, teams: null, floorNames: null, languages: null })
+    expect(await setup('nobody')).toEqual({ addresses: null, numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, emergency: null, shiftEnds: null, machines: null, cartons: null, packages: null, products: null, firstBasket: null, prices: null, customers: null, teams: null, floorNames: null, languages: null })
     expect(await setup('stranger')).toMatchObject({ customers: { may: false, count: 0 }, products: null, teams: null, firstBasket: null })
     expect((await setup('oneCustomer')).places).toEqual({ sites: [] })
     // The number to call when someone is badly hurt: the one of the country, and nobody said yet that it is right.
@@ -287,6 +289,36 @@ describe('POST /admin/setup/fill', () => {
     expect((await setup('devices')).shiftEnds.sites[0]).toMatchObject({ ends: ['14:00', '22:00'] })
     expect((await fill('devices', { shiftEnds: [{ siteId: oldSite, ends: ['17:00'] }] })).made).toEqual(NOTHING)
     expect(await ends()).toEqual(['14:00', '22:00'])
+  })
+
+  it('the only place of a company gets the company’s address, once and with its history; a second place is somewhere else', async () => {
+    const office = { line1: '7 Seed Lane', line2: 'Unit 2', postalCode: 'SE1 1AA', city: 'Seedpur', province: null, country: 'GB' }
+    const of = async (session: string) => (await setup(session)).addresses.sites as Json[]
+    const kept = async (id: string) => (await admin<{ address: Json | null; version: number }>(`SELECT address, version FROM "Site" WHERE id = $1`, [id]))[0]!
+    // Half an address is none for a paper.
+    await admin(`UPDATE "Company" SET address = $2 WHERE id = $1`, [company, { ...office, city: '' }])
+    expect(await of('owner')).toMatchObject([{ siteId: oldSite, written: false, usual: null }])
+    expect((await fill('owner', { addresses: [oldSite] })).made).toEqual(NOTHING)
+    await admin(`UPDATE "Company" SET address = $2 WHERE id = $1`, [company, office])
+    expect(await of('owner')).toEqual([{ siteId: oldSite, companyId: company, name: 'Seed old plant', written: false, usual: office, may: true }])
+    // Who reads the sites and not the companies is not told the company's; and who does not keep the sites writes nothing.
+    expect(await of('devices')).toMatchObject([{ usual: null, may: false }])
+    expect(await fill('devices', { addresses: [oldSite], shiftEnds: [{ siteId: oldSite, ends: ['17:00'] }] })).toMatchObject({ made: { addresses: 0 }, left: ['addresses'] })
+
+    // A second place: nobody guesses which one is there.
+    const second = newId()
+    await admin(`INSERT INTO "Site" (id, "tenantId", "companyId", code, name, kind) VALUES ($1, $2, $3, 'SEC', 'Seed second plant', 'PLANT')`, [second, tenant, company])
+    expect((await of('owner')).map((site) => site.usual)).toEqual([null, null])
+    expect((await fill('owner', { addresses: [oldSite, second] })).made).toEqual(NOTHING)
+    await admin(`UPDATE "Site" SET status = 'ARCHIVED' WHERE id = $1`, [second])
+
+    const before = await kept(oldSite)
+    expect((await fill('owner', { addresses: [oldSite] })).made).toEqual({ ...NOTHING, addresses: 1 })
+    expect(await kept(oldSite)).toEqual({ address: office, version: before.version + 1 })
+    expect(await admin(`SELECT "before"->'address' AS before, "after"->'address'->>'line1' AS after FROM "AuditLog" WHERE "recordType" = 'Site' AND "recordId" = $1 AND action = 'org.editSite'`, [oldSite])).toEqual([{ before: null, after: '7 Seed Lane' }])
+    // It stands: another address of the company later changes nothing here, and the second press neither.
+    expect((await fill('owner', { addresses: [oldSite] })).made).toEqual(NOTHING)
+    expect(await of('owner')).toMatchObject([{ written: true, usual: null }])
   })
 
   it('makes the rest for the Owner, and nothing at all the second time', async () => {

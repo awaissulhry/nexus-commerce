@@ -12,7 +12,7 @@ import { companyPrefix } from '../../../../lib/session/session'
 import { countryName } from '../../../../lib/countries'
 import { NumberStepper } from '../../../../lib/number-field/NumberField'
 import { ListFrame } from '../../../../list-frame/ListFrame'
-import { WORK_CENTRE_KINDS, type Device, type Printer, type SiteStructure, type WorkCentre, type WorkCentreKind } from '../../shared/api'
+import { WORK_CENTRE_KINDS, type Address, type Device, type Printer, type SiteStructure, type WorkCentre, type WorkCentreKind } from '../../shared/api'
 import { EmergencyCard } from '../../shared/emergency/view/EmergencyCard'
 import { siteCountryDoubt } from '../../companies/model'
 import { adminHref, STATUS_TONE } from '../../shared/model'
@@ -38,6 +38,7 @@ import {
   type StructureRow,
 } from '../model'
 import { centreColumns, sitePrinterColumns, structureColumns, tabletColumns } from './columns'
+import { SiteAddress, SiteAddressWindow } from './SiteAddress'
 
 export type { SiteRecordModel } from '../model'
 
@@ -49,6 +50,8 @@ export interface SiteRecordActions {
   onRename?: (target: 'line' | 'station' | 'centre', id: string, name: string) => Promise<boolean>
   onMove?: (stationId: string, lineId: string | null) => Promise<boolean>
   onArchive?: (target: 'line' | 'station' | 'centre' | 'site', id: string) => Promise<boolean>
+  /** The address of the site is written or changed; the window closes when it is. */
+  onAddress?: (address: Address) => void
   /** The site stands in this country (its company's): asked where the two differ. */
   onCountry?: (country: string) => Promise<boolean>
   onSaveFloor?: (draft: FloorDraft) => Promise<boolean>
@@ -183,12 +186,25 @@ function SiteRecord({ model, actions, thread }: { model: SiteRecordModel; action
               />
             )}
           </RecordNotices>
+          {!archived && <SiteAddress site={site} manage={manage} onOpen={() => open({ kind: 'address' })} />}
           {tab === 'structure' && <StructureTab model={model} structure={structure} manage={manage} open={open} actions={actions} />}
           {tab === 'centres' && <CentresTab model={model} structure={structure} manage={manage} open={open} actions={actions} />}
           {tab === 'calendars' && <CalendarsTab model={model} structure={structure} actions={actions} />}
           {tab === 'devices' && <DevicesTab model={model} structure={structure} actions={actions} />}
         </div>
       </RecordFrame>
+      {dialog?.kind === 'address' && manage && (
+        <SiteAddressWindow
+          key={model.addressStart ? 'start' : 'own'}
+          site={site}
+          start={model.addressStart ?? null}
+          country={company.country}
+          busy={!!model.busy}
+          problem={model.dialogProblem ?? null}
+          onClose={() => open(null)}
+          onSave={(address) => actions?.onAddress?.(address)}
+        />
+      )}
       <PartDialog structure={structure} dialog={dialog} busy={!!model.busy} problem={model.dialogProblem ?? null} onClose={() => open(null)} actions={actions} />
     </>
   )
@@ -519,7 +535,7 @@ function PartDialog({ structure, dialog, busy, problem, onClose, actions }: { st
     } else if (dialog.kind === 'move') setDraft({ ...BLANK, lineId: structure.stations.find((station) => station.id === dialog.stationId)?.lineId ?? '' })
     else setDraft(BLANK)
   }, [dialog])
-  if (!dialog) return null
+  if (!dialog || dialog.kind === 'address') return null
 
   const footer = (label: string, run: () => Promise<boolean> | undefined, held: string | null = null, tone: 'primary' | 'danger' = 'primary') => (
     <>

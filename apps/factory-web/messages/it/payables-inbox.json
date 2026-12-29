@@ -1,4 +1,11 @@
 {
+  "beside": {
+    "OTHER_SUM": "È già qui da un file, ma con un’altra somma: {here} qui, {now} dall’Agenzia delle Entrate.",
+    "OTHER_SUM_NO_SUMS": "È già qui da un file, ma con un’altra somma.",
+    "OTHER_ACCOUNT": "È già qui da un file, ma con un altro conto bancario. Chiama il fornitore prima di pagare.",
+    "what": "Vale quella dell’Agenzia. Annulla quella dal file, poi prendi di nuovo quelle nuove.",
+    "open": "Apri quella dal file"
+  },
   "col": {
     "actions": "Azioni",
     "file": "File",

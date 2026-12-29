@@ -1,6 +1,7 @@
 import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { FatturaPaReadError, readFatturaPa } from '@nexus/factory-domain/payables/fatturapa'
+import { xmlText } from '@nexus/factory-domain/payables/from-file/bytes'
 import type { CommandCaller } from '../../core/command'
 import { processFiles } from '../../platform/files/service'
 import { officeInvoice } from './store'
@@ -21,7 +22,7 @@ export async function invoiceXml(caller: CommandCaller, invoiceId: string) {
   if (!file || file.status !== 'AVAILABLE') throw new ConflictError('The XML of this invoice is not available in the file store.')
   const body = await processFiles().storage.read(caller, file.storeAccountId, file.storageKey, MAX_XML_BYTES)
   if (!body) throw new ConflictError('The XML of this invoice is missing from the file store.')
-  const xml = body.toString('utf8')
+  const xml = xmlText(body)
   let read = null
   try {
     const parsed = readFatturaPa(xml)

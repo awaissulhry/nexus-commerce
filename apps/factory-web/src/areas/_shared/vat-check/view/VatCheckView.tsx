@@ -7,7 +7,8 @@ import { Button } from '@nexus/ui/primitives'
 import { money } from '../../../finance/_shared/model'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { OrderVat } from '../api'
-import type { VatSaid } from '../model'
+import { reasonHeld, type VatSaid } from '../model'
+import { MonthReason } from './MonthReason'
 
 export interface VatCheckModel {
   readonly vat: OrderVat
@@ -15,10 +16,13 @@ export interface VatCheckModel {
   /** What the last press brought, or why it did not go. */
   readonly said: VatSaid | null
   readonly customerHref: string | null
+  /** The month of today is closed: why the invoice goes there all the same; null: nobody asked. */
+  readonly reason?: string | null
 }
 export interface VatCheckActions {
   readonly onCheck?: () => void
   readonly onInvoice?: () => void
+  readonly onReason?: (reason: string) => void
 }
 
 /** The order says VAT 0 and nothing proves it now: why, and both ways on, one press each. Fetches nothing. */
@@ -33,6 +37,7 @@ export function VatCheckView({ model, actions, children }: { readonly model: Vat
     <Banner tone={said?.tone ?? 'warning'} title={said ? t(said.key, said.params) : t(vat.waiting.length > 0 ? 'titleWaits' : 'title')}>
       {vat.words && <p>{locale === 'it' ? vat.words.it : vat.words.en}</p>}
       {vat.words && sum && <p>{t('waits', { amount: sum })}</p>}
+      {vat.words && vat.may.invoice && typeof model.reason === 'string' && <MonthReason value={model.reason} busy={busy !== null} onChange={actions?.onReason} onEnter={actions?.onInvoice} />}
       {vat.words && (
         <div className="fw-fin-inline">
           {vat.may.check && (
@@ -41,7 +46,7 @@ export function VatCheckView({ model, actions, children }: { readonly model: Vat
             </Button>
           )}
           {vat.may.invoice && (
-            <Button size="sm" disabled={busy !== null} aria-busy={busy === 'invoice' || undefined} onClick={actions?.onInvoice}>
+            <Button size="sm" disabled={busy !== null} heldReason={reasonHeld(model.reason ?? null) ? t('reason.need') : null} aria-busy={busy === 'invoice' || undefined} onClick={actions?.onInvoice}>
               {t('invoice', { rate: STANDARD_VAT_RATE })}
             </Button>
           )}

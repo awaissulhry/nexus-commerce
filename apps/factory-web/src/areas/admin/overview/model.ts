@@ -76,7 +76,7 @@ export interface OverviewFacts {
       shareCapital: string | null
       currency: string
       invoicing: { ready: boolean; issues: readonly unknown[] }
-      sites: ReadonlyArray<{ id: string; name: string; kind: string; status: string }>
+      sites: ReadonlyArray<{ id: string; companyId: string; name: string; kind: string; status: string; address: object | null }>
     }>
   >
   setup: Read<SetupAnswer>
@@ -156,7 +156,7 @@ export const POINT_READ: Readonly<Record<PointId, ReadName>> = {
 
 /** `off`: a switch that may stay off; it is no point to do and is not counted. */
 export type PointState = 'done' | 'open' | 'waiting' | 'blocked' | 'unknown' | 'failed' | 'checking' | 'off'
-export type PointAction = 'choose' | 'station' | 'connect' | 'add' | 'open' | 'write' | 'setUp' | 'look' | 'fill' | 'certificate' | 'answer' | 'newOrder' | 'draft' | 'confirm' | 'print'
+export type PointAction = 'address' | 'choose' | 'station' | 'connect' | 'add' | 'open' | 'write' | 'setUp' | 'look' | 'fill' | 'certificate' | 'answer' | 'newOrder' | 'draft' | 'confirm' | 'print'
 /** A press that leads to one more thing of the same point: it is there, and not done by itself. */
 export const ONE_MORE: readonly PointAction[] = ['look', 'certificate', 'answer', 'confirm']
 
@@ -316,6 +316,9 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const sites = active.flatMap(sitesOf)
     if (without) return point('site', { ...said('open', 'detail.site.none', { name: nameOf(without) }), ...act('add', admin(`/companies?new=site&company=${without.id}`, '/companies')) }, admin('/companies'))
     if (!sites.some((each) => each.kind === 'PLANT')) return point('site', { ...said('open', 'detail.site.noPlant'), ...act('add', admin(`/companies?new=site&company=${active[0]!.id}`, '/companies')) }, admin('/companies'))
+    // An order to a supplier prints where the goods go, and stops without it.
+    const bare = sites.find((each) => each.kind !== 'OFFICE' && each.address === null)
+    if (bare) return point('site', { ...said('open', 'detail.site.noAddress', { name: bare.name }), ...act('address', admin(`/companies/${bare.companyId}/sites/${bare.id}?show=address`, '/companies/[companyId]/sites/[siteId]')) }, admin('/companies'))
     return point('site', said('done', 'detail.site.done', { names: namesOf(sites.map((each) => each.name)) }), admin('/companies'))
   }
 

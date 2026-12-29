@@ -8,6 +8,11 @@
   "customer": "Open their tax details",
   "ask": "Ask somebody who may check VAT numbers or issue invoices.",
   "final": "An invoice gets its number for good: only a credit note repairs it.",
+  "reason": {
+    "label": "Why does it go into this month all the same?",
+    "hint": "It is kept with the month: the accountant reads it too.",
+    "need": "Write why, at least three letters"
+  },
   "said": {
     "valid": "The number is valid. VAT 0 stays.",
     "validWaits": "The number is valid. VAT 0 stays, and the deposit comes off the invoice of the goods.",
@@ -19,6 +24,9 @@
     "right": "You may not do this: ask the owner.",
     "setup": "The number cannot be checked now: the connection to VIES or our own VAT number is missing. Look in Admin.",
     "changed": "It changed meanwhile. Look at it again.",
+    "closed": "This month is closed. Write why the invoice goes there all the same, then press again.",
+    "closedForGood": "This month is closed for good. The invoice can be made from the first day of next month.",
+    "why": "{why}",
     "failed": "It could not be done. Try again."
   }
 }
