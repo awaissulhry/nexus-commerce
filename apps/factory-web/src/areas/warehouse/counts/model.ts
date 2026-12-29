@@ -1,6 +1,7 @@
 import type { Tone } from '@nexus/ui/primitives'
 import { PERIOD_LOCK_ISSUES } from '@nexus/factory-domain/accounting/periods'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { keptOnFailure } from '../../../shell/live/bus'
 import { isEveryCustomerRefusal } from '../../production/_shared/customer/model'
 import type { CountLine, CountQuery, CountRecord, CountRow, CountStatus, CountTiles } from './api'
 import type { CellSave } from './view-model'
@@ -446,8 +447,27 @@ export function settledCells(cells: Readonly<Record<string, CellSave>>, lines: r
   return settled.length === 0 ? cells : { ...cells, ...Object.fromEntries(settled.map((line) => [line.id, { state: 'saved' as const }])) }
 }
 
-/** A list that could not be read: one that stands there already stays as it is, for somebody may be typing in it. */
-export const readFailed = <Part extends { readonly items: unknown }>(part: Part, problem: string): Part => (part.items === null ? { ...part, problem } : part)
+/** A list that could not be read: one that stands there already stays as it is, for somebody may be typing in it, and the frame says that it is not new. */
+export const readFailed = <Part extends { readonly items: unknown; readonly problem: string | null }>(problem: string) => {
+  const kept = keptOnFailure<{ readonly items: unknown; readonly problem: string | null }>({ items: null, problem }, (part) => part.items !== null)
+  return (part: Part): Part => {
+    const next = kept(part)
+    return next === part ? part : { ...part, problem }
+  }
+}
+
+/** The lines as they were read, but never an older one over the answer of an own save that came meanwhile. */
+export const newestLines = (held: readonly CountLine[] | null, read: CountLine[]): CountLine[] => {
+  const newer = new Map((held ?? []).map((line) => [line.id, line]))
+  return read.map((line) => ((newer.get(line.id)?.version ?? 0) > line.version ? newer.get(line.id)! : line))
+}
+
+/**
+ * The version a line has after an own save that went with `sent`. The server reads its answer after the save, so it may tell of somebody else's change that came
+ * right behind: that version is theirs, and the next own save must be refused by it, not go over it.
+ */
+export const ownVersion = (sent: number, saved: CountLine, said: string | null | undefined): number =>
+  said !== undefined && !sameQuantity(typedValue(saved), said) ? sent : Math.min(saved.version, sent + 1)
 
 /** A step whose answer was lost, taken when the count stood at `from`: it stands elsewhere now, so somebody took it. */
 export const goneOn = (from: CountStatus | null, now: CountStatus | null): boolean => from !== null && now !== null && from !== now

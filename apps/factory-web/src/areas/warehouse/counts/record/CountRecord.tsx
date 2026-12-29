@@ -41,8 +41,9 @@ import {
   type CountStatus,
   type LineEntry,
 } from '../api'
-import { countProblem, countsCan, isCountEvent, readCount, readProblem, recordTabOf, firstTabOf, goneOn, readFailed, sameQuantity, settledCells, softLockedOf, typedField, typedValue, type Phrase } from '../model'
+import { countProblem, countsCan, isCountEvent, readCount, readProblem, recordTabOf, firstTabOf, goneOn, newestLines, ownVersion, readFailed, sameQuantity, settledCells, softLockedOf, typedField, typedValue, type Phrase } from '../model'
 import { inTurns } from '../../../../lib/typed-cell/model'
+import { keptOnFailure } from '../../../../shell/live/bus'
 import { openPdf, openStored, saveXlsx } from '../papers'
 import { CountsMessages } from '../parts'
 import type { CellSave, CountRecordModel, FoundDraft, FoundModel, LinesPart, Loaded, Notice, PlaceChoice, RecordDialog } from '../view-model'
@@ -160,8 +161,8 @@ function CountRecordContainer({ countId }: { countId: string }) {
     } catch (error) {
       if (isApiError(error) && error.kind === 'not_found') setRecord({ status: 'not_found' })
       else if (isApiError(error) && error.kind === 'forbidden') setRecord({ status: 'forbidden', everyCustomer: isEveryCustomerRefusal(error) }) // gh-s4 (SK-2)
-      // Read again and no answer: what stands there stays, with what is typed in it. The next change, or the network, reads it again.
-      else setRecord((held) => (held.status === 'ready' ? held : { status: 'error', problem: readProblem(error) }))
+      // Read again and no answer: what stands there stays, with what is typed in it, and the frame says that it is not new.
+      else setRecord(keptOnFailure<Loaded<CountRecordValue>>({ status: 'error', problem: readProblem(error) }, (held) => held.status === 'ready'))
     }
   }, [api, can.view, countId, loadPlaces])
 
@@ -170,10 +171,10 @@ function CountRecordContainer({ countId }: { countId: string }) {
       if (!can.view) return
       try {
         const page = await countLines(api, countId, { filter: part.filter, q: part.q || null, locationId: part.locationId, cursor: after, limit: PAGE })
-        setLines((now) => ({ ...now, items: after !== null && now.items ? [...now.items, ...page.lines] : page.lines, more: page.nextCursor !== null, problem: null }))
+        setLines((now) => ({ ...now, items: after !== null && now.items ? [...now.items, ...page.lines] : newestLines(now.items, page.lines), more: page.nextCursor !== null, problem: null }))
         setLinesCursor(page.nextCursor)
       } catch (error) {
-        setLines((now) => readFailed(now, readProblem(error)))
+        setLines(readFailed<LinesPart>(readProblem(error)))
         if (after !== null) setNotice({ tone: 'danger', words: { key: readProblem(error) } })
       }
     },
@@ -189,7 +190,7 @@ function CountRecordContainer({ countId }: { countId: string }) {
         setDiffs((now) => ({ items: after !== null && now.items ? [...now.items, ...page.lines] : page.lines, more: page.nextCursor !== null, problem: null }))
         setDiffsCursor(page.nextCursor)
       } catch (error) {
-        setDiffs((now) => readFailed(now, readProblem(error)))
+        setDiffs(readFailed<CountRecordModel['diffs']>(readProblem(error)))
         if (after !== null) setNotice({ tone: 'danger', words: { key: readProblem(error) } })
       }
     },
@@ -256,14 +257,17 @@ function CountRecordContainer({ countId }: { countId: string }) {
   const own = useRef(new Map<string, number>())
   const saveLine = useCallback(
     async (line: CountLine, entry: LineEntry, after?: (saved: CountLine) => void) => {
-      setCell(line.id, { state: 'saving' })
+      const sent = 'recount' in entry ? { sent: entry.recount } : 'counted' in entry ? { sent: entry.counted } : {}
+      setCell(line.id, { state: 'saving', ...sent })
       return turns(line.id, async (waited) => {
         try {
-          // The own save before it made the line newer: a quick hand is not refused by itself. Somebody else's change still is an answer of the server's.
-          const answer = await recordLines(api, countId, [waited ? { ...entry, version: Math.max(entry.version, own.current.get(line.id) ?? 0) } : entry])
+          // The own save before it made the line newer: a quick hand is not refused by itself. Somebody else's change still is.
+          const version = Math.max(entry.version, own.current.get(line.id) ?? 0)
+          if (waited) setCell(line.id, { state: 'saving', ...sent })
+          const answer = await recordLines(api, countId, [{ ...entry, version }])
           const saved = answer.lines.find((item) => item.id === line.id)
           if (saved) {
-            own.current.set(line.id, saved.version)
+            own.current.set(line.id, ownVersion(version, saved, sent.sent))
             setLines((now) => ({ ...now, items: replaceLine(now.items, saved) }))
             setDiffs((now) => ({ ...now, items: replaceLine(now.items, saved) }))
             after?.(saved)
@@ -273,7 +277,7 @@ function CountRecordContainer({ countId }: { countId: string }) {
           return true
         } catch (error) {
           const words = countProblem(error)
-          setCell(line.id, { state: 'failed', words, ...('recount' in entry ? { sent: entry.recount } : 'counted' in entry ? { sent: entry.counted } : {}) })
+          setCell(line.id, { state: 'failed', words, ...sent })
           // A newer version of the line (someone typed it meanwhile): read the lines again, the person types again.
           if (isApiError(error) && error.kind === 'conflict' && error.code !== 'invalid_state') reread()
           return false
@@ -294,7 +298,7 @@ function CountRecordContainer({ countId }: { countId: string }) {
       const before = typedValue(line)
       // The line still says the number, but another one is on its way, or may have arrived: back to this one is meant.
       const save = cells[line.id]
-      const between = save?.state === 'saving' || (save?.state === 'failed' && save.sent !== undefined)
+      const between = save !== undefined && save.state !== 'saved' && save.sent !== undefined
       if (sameQuantity(read.value, before) && !between) {
         if (save?.state === 'failed') setCell(line.id, null)
         return
@@ -305,7 +309,7 @@ function CountRecordContainer({ countId }: { countId: string }) {
       }
       const entry: LineEntry = field === 'recount' ? { lineId: line.id, version: line.version, recount: read.value! } : { lineId: line.id, version: line.version, counted: read.value }
       void saveLine(line, entry, () => {
-        if (field === 'counted') setTyped((now) => [...now.filter((item) => item.lineId !== line.id), { lineId: line.id, seq: line.seq, previous: before }].slice(-50))
+        if (field === 'counted') setTyped((now) => [...now.filter((item) => item.lineId !== line.id), { lineId: line.id, seq: line.seq, previous: between ? save.sent! : before }].slice(-50))
       })
     },
     [cells, saveLine],
