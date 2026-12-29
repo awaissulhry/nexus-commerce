@@ -1,5 +1,6 @@
+import { italianOf } from '../../core/words-it'
 import { inBoth, type CheckResult } from '../../core/overrides'
-import { inWords, type Issue } from '../../core/errors'
+import { inWords, type Issue, said } from '../../core/errors'
 import type { WorkOrderStatus } from '../../production/work-orders/machine'
 import type { BusinessDate } from '../../core/time'
 
@@ -216,7 +217,7 @@ export interface ReleaseCheck {
   readonly key: ReleaseCheckKey
   readonly ok: boolean
   readonly words: string
-  /** The same in Italian, of a check somebody may pass. */
+  /** The same in Italian, where it is known. */
   readonly wordsIt?: string
 }
 
@@ -244,15 +245,15 @@ export interface ReleaseFacts {
 /** What must be true to release, each line in words (design qh-release GateExplainer and its four-eyes lines). */
 export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   const checks: ReleaseCheck[] = [
-    { key: 'ACTIVE', ok: facts.status === 'ACTIVE', words: facts.status === 'ACTIVE' ? 'The hold is active.' : `The hold is ${facts.status.toLowerCase()} already.` },
+    { key: 'ACTIVE', ok: facts.status === 'ACTIVE', words: facts.status === 'ACTIVE' ? said('The hold is active.', 'Il blocco è attivo.') : said(`The hold is ${facts.status.toLowerCase()} already.`, 'Questo blocco è già tolto o chiuso.') },
     {
       key: 'NOT_PLACER',
       ok: !facts.placedByReleaser || facts.placerMayRelease === true,
       words: !facts.placedByReleaser
-        ? 'Released by someone other than the person who placed it.'
+        ? said('Released by someone other than the person who placed it.', 'Lo toglie una persona diversa da chi l’ha messo.')
         : facts.placerMayRelease === true
-          ? "You placed this hold; the company's rule lets the person who placed it release it."
-          : 'You placed this hold - another person must release it.',
+          ? said("You placed this hold; the company's rule lets the person who placed it release it.", 'Questo blocco l’hai messo tu; la regola della società permette a chi l’ha messo di toglierlo.')
+          : said('You placed this hold - another person must release it.', 'Questo blocco l’hai messo tu: lo deve togliere un’altra persona.'),
     },
   ]
   if (facts.madeBy !== null) {
@@ -261,29 +262,29 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
       ok: facts.madeBy.length === 0,
       words:
         facts.madeBy.length === 0
-          ? 'You made none of the held garments (the floor records).'
-          : `You made garments of work order ${facts.madeBy.join(', ')}: another person, who made none of them, releases the hold.`,
+          ? said('You made none of the held garments (the floor records).', 'Non hai fatto nessuno dei capi bloccati (lo dicono le registrazioni del reparto).')
+          : said(`You made garments of work order ${facts.madeBy.join(', ')}: another person, who made none of them, releases the hold.`, `Hai fatto dei capi dell’ordine di lavoro ${facts.madeBy.join(', ')}: il blocco lo toglie un’altra persona, che non ne ha fatto nessuno.`),
     })
     if (facts.makersUnnamed) {
       checks.push({
         key: 'STATEMENT',
         ok: facts.notMakerStatement,
-        words: facts.notMakerStatement ? 'You signed that you made none of the held garments.' : 'The floor records name the station only: sign that you made none of the held garments.',
+        words: facts.notMakerStatement ? said('You signed that you made none of the held garments.', 'Hai firmato che non hai fatto nessuno dei capi bloccati.') : said('The floor records name the station only: sign that you made none of the held garments.', 'Il reparto registra solo la postazione: firma che non hai fatto nessuno dei capi bloccati.'),
       })
     }
   }
   if (facts.crViOpen !== null) {
-    checks.push({ key: 'CR_VI', ok: facts.crViOpen.length === 0, words: facts.crViOpen.length === 0 ? 'Cr VI result PASS.' : `Cr VI result PASS (now: ${facts.crViOpen.join(', ')}).` })
+    checks.push({ key: 'CR_VI', ok: facts.crViOpen.length === 0, words: facts.crViOpen.length === 0 ? said('Cr VI result PASS.', 'Cromo VI superato.') : said(`Cr VI result PASS (now: ${facts.crViOpen.join(', ')}).`, `Serve il cromo VI superato (adesso: ${facts.crViOpen.join(', ')}).`) })
   }
   if (facts.reinspectionOpen !== null) {
     checks.push({
       key: 'REINSPECTION',
       ok: facts.reinspectionOpen.length === 0,
-      words: facts.reinspectionOpen.length === 0 ? 'Re-inspection signed (passed after the hold).' : `Re-inspection signed (now: missing for ${facts.reinspectionOpen.join(', ')}).`,
+      words: facts.reinspectionOpen.length === 0 ? said('Re-inspection signed (passed after the hold).', 'Nuova ispezione firmata (superata dopo il blocco).') : `Re-inspection signed (now: missing for ${facts.reinspectionOpen.join(', ')}).`,
       ...(facts.reinspectionOpen.length === 0 ? {} : { wordsIt: `Serve una nuova ispezione firmata (adesso manca per ${facts.reinspectionOpen.join(', ')}).` }),
     })
   }
-  return checks
+  return checks.map((check) => ({ ...italianOf(check.words), ...check }))
 }
 
 export const releasable = (checks: readonly ReleaseCheck[]): boolean => checks.every((check) => check.ok)

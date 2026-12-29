@@ -1,4 +1,5 @@
-import { inWords, ConflictError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { wordsBoth } from '@nexus/factory-domain/core/words-it'
+import { inWords, ConflictError, InvalidStateError, isDomainError, NotFoundError, ValidationError, bothOf } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_LOTS_TEST } from '@nexus/factory-domain/quality/lab/permissions'
@@ -259,7 +260,9 @@ function registerOfOthers(register: Awaited<ReturnType<typeof registerEntryFor>>
     entryId: null,
     reference: null,
     shippedGoods: null,
-    words: register.entryId ? 'A PPE register entry is open for the garments made from this lot; it also covers work orders of other customers.' : 'No PPE register entry was opened for the garments made from this lot: it is opened by hand, by a person who sees every customer.',
+    ...(register.entryId
+      ? wordsBoth('A PPE register entry is open for the garments made from this lot; it also covers work orders of other customers.', 'C’è una voce del registro DPI per i capi fatti con questo lotto; vale anche per ordini di lavoro di altri clienti.')
+      : wordsBoth('No PPE register entry was opened for the garments made from this lot: it is opened by hand, by a person who sees every customer.', 'Per i capi fatti con questo lotto non si è aperta nessuna voce del registro DPI: la apre a mano una persona che vede tutti i clienti.')),
   }
 }
 
@@ -275,7 +278,7 @@ async function registerEntryFor(tools: CommandTools, lot: LotRow, result: LabRes
   const styles = new Set((await tools.tx.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { styleId: true } })).map((order) => order.styleId))
   const numbers = trace.map((use) => use.number ?? use.workOrderId).join(', ')
   if (styles.size !== 1) {
-    return { opened: false, entryId: null, reference: null, shippedGoods: null, words: `Lot ${lot.code} went to work orders of ${styles.size} styles (${numbers}): open one PPE register entry per style by hand.` }
+    return { opened: false, entryId: null, reference: null, shippedGoods: null, ...wordsBoth(`Lot ${lot.code} went to work orders of ${styles.size} styles (${numbers}): open one PPE register entry per style by hand.`, `Il lotto ${lot.code} è andato a ordini di lavoro di ${styles.size} modelli (${numbers}): apri a mano una voce del registro DPI per ogni modello.`) }
   }
   try {
     const entry = await openRegisterEntryFor(tools, {
@@ -286,10 +289,10 @@ async function registerEntryFor(tools: CommandTools, lot: LotRow, result: LabRes
       risk: 'ASSESSING',
       source: { type: 'LabResult', id: result.id },
     })
-    return { ...entry, words: `PPE register entry ${entry.reference} ${entry.opened ? 'opened' : 'already open'} for the garments of work orders ${numbers}.` }
+    return { ...entry, ...wordsBoth(`PPE register entry ${entry.reference} ${entry.opened ? 'opened' : 'already open'} for the garments of work orders ${numbers}.`, `Voce ${entry.reference} del registro DPI ${entry.opened ? 'aperta' : 'già aperta'} per i capi degli ordini di lavoro ${numbers}.`) }
   } catch (error) {
     if (isDomainError(error) && ['not_found', 'invalid_state', 'conflict', 'validation_failed'].includes(error.code)) {
-      return { opened: false, entryId: null, reference: null, shippedGoods: null, words: `No PPE register entry was opened (${error.message}): open it by hand for work orders ${numbers}.` }
+      return { opened: false, entryId: null, reference: null, shippedGoods: null, ...wordsBoth(`No PPE register entry was opened (${error.message}): open it by hand for work orders ${numbers}.`, `Non si è aperta nessuna voce del registro DPI (${error.words?.it ?? bothOf(error.message)?.it ?? error.message}): aprila a mano per gli ordini di lavoro ${numbers}.`) }
     }
     throw error
   }

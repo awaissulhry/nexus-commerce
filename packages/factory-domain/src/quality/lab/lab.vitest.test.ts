@@ -19,6 +19,7 @@ import {
   type IncomingReleaseFacts,
   type ReleaseFacts,
 } from './rules'
+import { bothOf } from '../../core/errors'
 import { workOrderUses } from './trace'
 
 /** Every expectation is computed by hand from the rule (REACH Annex XVII entry 47: below 3 mg/kg; Q14; design W3). */
@@ -47,7 +48,14 @@ const facts = (overrides: Partial<ReleaseFacts> = {}, lotOverrides: Partial<LotF
   incoming: null,
   ...overrides,
 })
-const statesOf = (list: ReturnType<typeof releaseChecklist>) => Object.fromEntries(list.checks.map((check) => [check.code, check.state]))
+/** The states by code; whatever a check says, it says it in Italian too, and the open ones what to do. */
+const statesOf = (list: ReturnType<typeof releaseChecklist>) => {
+  for (const check of list.checks) {
+    expect(check.wordsIt, check.words).toMatch(/\w/)
+    if (check.fix !== null) expect(bothOf(check.fix)?.it, check.fix).toMatch(/\w/)
+  }
+  return Object.fromEntries(list.checks.map((check) => [check.code, check.state]))
+}
 
 describe('the chromium VI verdict, against the limit (never typed)', () => {
   it('below the limit is a PASS, at or above it a FAIL: 2.999 / 3.000 / 3.4 against 3', () => {

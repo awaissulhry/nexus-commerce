@@ -1,5 +1,6 @@
+import { italianOf } from '../../core/words-it'
 import type { LeatherFact } from '../../product/materials/rules'
-import { inWords, type Issue } from '../../core/errors'
+import { inWords, type Issue, said } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { LEGAL_CR_VI_LIMIT } from '../../inventory/receipts/rules'
@@ -55,6 +56,8 @@ export const EVIDENCE_WORDS: Readonly<Record<CrViEvidence, string>> = Object.fre
   LOT_REPORT: 'a lab report on this lot',
   SUPPLIER_REPORT: "the supplier's report covering the article and the period",
 })
+
+const EVIDENCE_WORDS_IT: typeof EVIDENCE_WORDS = { LOT_REPORT: 'un rapporto di laboratorio su questo lotto', SUPPLIER_REPORT: 'il rapporto del fornitore che copre l’articolo e il periodo' }
 
 // ---- the evidence rule (Q14) ----------------------------------------------------------------------------------------------
 
@@ -317,6 +320,13 @@ export const LOT_DOCUMENT_WORDS: Readonly<Record<LotDocumentKind, string>> = Obj
   FABRIC_TEST: 'a fabric test report',
   OTHER: 'another supplier document',
 })
+const LOT_DOCUMENT_WORDS_IT: typeof LOT_DOCUMENT_WORDS = {
+  PPE_CERTIFICATE: 'il certificato o la dichiarazione del fornitore per il componente DPI',
+  CR_VI_STATEMENT: 'la dichiarazione del fornitore sul cromo VI',
+  LWG_CERTIFICATE: 'il certificato LWG della conceria',
+  FABRIC_TEST: 'un rapporto di prova del tessuto',
+  OTHER: 'un altro documento del fornitore',
+}
 
 /**
  * The documents a lot must have before release (W1): a certified PPE component needs the supplier's certificate or
@@ -357,7 +367,7 @@ export interface Check {
   readonly state: CheckState
   /** What is true now, in words. */
   readonly words: string
-  /** The same in Italian, of a check somebody may pass. */
+  /** The same in Italian, where it is known. */
   readonly wordsIt?: string | undefined
   /** How to clear it (OPEN only): what to do, and where. */
   readonly fix: string | null
@@ -418,17 +428,19 @@ export interface IncomingReleaseFacts {
 
 const SHOWN_HIDES = 10
 const hideList = (codes: readonly string[]): string => (codes.length <= SHOWN_HIDES ? codes.join(', ') : `${codes.slice(0, SHOWN_HIDES).join(', ')} and ${codes.length - SHOWN_HIDES} more`)
+const hideListIt = (codes: readonly string[]): string => (codes.length <= SHOWN_HIDES ? codes.join(', ') : `${codes.slice(0, SHOWN_HIDES).join(', ')} e altre ${codes.length - SHOWN_HIDES}`)
 const amountOf = (value: string | null): string => new Dec(value ?? '0').toFixed()
+const unitItOf = (amount: string, uom: string): string => (uom === 'HIDE' ? (amount === '1' ? 'pelle' : 'pelli') : uom.toLowerCase())
 const unitOf = (amount: string, uom: string): string => (uom === 'HIDE' ? (amount === '1' ? 'hide' : 'hides') : uom.toLowerCase())
 
 function incomingCheck(incoming: IncomingReleaseFacts | null, mode: ChecklistMode): Check {
-  if (incoming === null) return notNeeded('INCOMING', 'No incoming inspection is recorded for this lot.')
+  if (incoming === null) return notNeeded('INCOMING', said('No incoming inspection is recorded for this lot.', 'Per questo lotto non c’è nessuna ispezione in ingresso.'))
   const n = incoming.number
   // owr-ov-f2 (BLOCKS F25): passed with a reason ("release under concession"); the inspection stays open.
-  if (incoming.status === 'OPEN') return { ...open('INCOMING', `Incoming inspection ${n} is still open: the lot waits for its decision.`, 'Finish and sign the incoming inspection first (Quality › Inspections).'), wordsIt: `L’ispezione in ingresso ${n} è ancora aperta: il lotto aspetta la sua decisione.`, overridable: true, ...(incoming.id ? { inspection: { id: incoming.id, number: n } } : {}) }
+  if (incoming.status === 'OPEN') return { ...open('INCOMING', said(`Incoming inspection ${n} is still open: the lot waits for its decision.`, `L’ispezione in ingresso ${n} è ancora aperta: il lotto aspetta la sua decisione.`), said('Finish and sign the incoming inspection first (Quality › Inspections).', 'Prima finisci e firma l’ispezione in ingresso (Qualità › Ispezioni).')), overridable: true, ...(incoming.id ? { inspection: { id: incoming.id, number: n } } : {}) }
   switch (incoming.step) {
     case 'REJECT':
-      return open('INCOMING', `Incoming inspection ${n} rejected the whole lot: it is never released.`, mode === 'RELEASE' ? 'Reject the lot: it goes back to the supplier.' : 'Reject the lot.')
+      return open('INCOMING', said(`Incoming inspection ${n} rejected the whole lot: it is never released.`, `L’ispezione in ingresso ${n} ha rifiutato tutto il lotto: non si rilascia mai.`), mode === 'RELEASE' ? said('Reject the lot: it goes back to the supplier.', 'Rifiuta il lotto: torna al fornitore.') : said('Reject the lot.', 'Rifiuta il lotto.'))
     case 'SORT':
     case 'RELEASE_PART': {
       const notAccepted = new Dec(incoming.rejected ?? '0').plus(incoming.toSort ?? '0').toFixed()
@@ -436,23 +448,23 @@ function incomingCheck(incoming: IncomingReleaseFacts | null, mode: ChecklistMod
         const count = incoming.unheldHides.length
         return open(
           'INCOMING',
-          `Incoming inspection ${n} did not accept ${count === 1 ? 'hide' : 'hides'} ${hideList(incoming.unheldHides)}: ${count === 1 ? 'it is' : 'they are'} not on hold.`,
-          'Hold them (Quality › Holds) or return them to the tannery first: the rest of the lot is released with them held.',
+          said(`Incoming inspection ${n} did not accept ${count === 1 ? 'hide' : 'hides'} ${hideList(incoming.unheldHides)}: ${count === 1 ? 'it is' : 'they are'} not on hold.`, `L’ispezione in ingresso ${n} non ha accettato ${count === 1 ? 'la pelle' : 'le pelli'} ${hideListIt(incoming.unheldHides)}: ${count === 1 ? 'non è bloccata' : 'non sono bloccate'}.`),
+          said('Hold them (Quality › Holds) or return them to the tannery first: the rest of the lot is released with them held.', 'Prima bloccale (Qualità › Blocchi) o rendile alla conceria: il resto del lotto si rilascia con quelle bloccate.'),
         )
       }
       if (incoming.notAcceptedLeft !== null && new Dec(incoming.notAcceptedLeft).greaterThan(0)) {
         const left = amountOf(incoming.notAcceptedLeft)
         return open(
           'INCOMING',
-          `Incoming inspection ${n} did not accept ${notAccepted} ${unitOf(notAccepted, incoming.uom)} of the lot: ${left} ${unitOf(left, incoming.uom)} of it ${left === '1' ? 'is' : 'are'} still in the lot.`,
-          'Return what was not accepted to the supplier (Purchasing › Claims), or reject the lot; a new inspection that accepts it clears this.',
+          said(`Incoming inspection ${n} did not accept ${notAccepted} ${unitOf(notAccepted, incoming.uom)} of the lot: ${left} ${unitOf(left, incoming.uom)} of it ${left === '1' ? 'is' : 'are'} still in the lot.`, `L’ispezione in ingresso ${n} non ha accettato ${notAccepted} ${unitItOf(notAccepted, incoming.uom)} del lotto: nel lotto ci sono ancora ${left} ${unitItOf(left, incoming.uom)}.`),
+          said('Return what was not accepted to the supplier (Purchasing › Claims), or reject the lot; a new inspection that accepts it clears this.', 'Rendi al fornitore quello che non è stato accettato (Acquisti › Contestazioni), o rifiuta il lotto; va bene anche una nuova ispezione che lo accetta.'),
         )
       }
       const accepted = amountOf(incoming.accepted)
-      return ok('INCOMING', `Incoming inspection ${n} accepted ${accepted} ${unitOf(accepted, incoming.uom)}; what it did not accept is on hold or no longer in the lot.`)
+      return ok('INCOMING', said(`Incoming inspection ${n} accepted ${accepted} ${unitOf(accepted, incoming.uom)}; what it did not accept is on hold or no longer in the lot.`, `L’ispezione in ingresso ${n} ha accettato ${accepted} ${unitItOf(accepted, incoming.uom)}; quello che non ha accettato è bloccato o non è più nel lotto.`))
     }
     default:
-      return ok('INCOMING', incoming.overrideReason ? `Incoming inspection ${n} accepted the whole lot over its sample, with the reason: ${incoming.overrideReason}` : `Incoming inspection ${n} accepted the whole lot.`)
+      return ok('INCOMING', incoming.overrideReason ? said(`Incoming inspection ${n} accepted the whole lot over its sample, with the reason: ${incoming.overrideReason}`, `L’ispezione in ingresso ${n} ha accettato tutto il lotto nonostante il campione, con questo motivo: ${incoming.overrideReason}`) : said(`Incoming inspection ${n} accepted the whole lot.`, `L’ispezione in ingresso ${n} ha accettato tutto il lotto.`))
   }
 }
 
@@ -467,99 +479,108 @@ export interface Checklist {
   readonly words: string
 }
 
-const ok = (code: CheckCode, words: string): Check => ({ code, state: 'OK', words, fix: null })
-const notNeeded = (code: CheckCode, words: string): Check => ({ code, state: 'NOT_NEEDED', words, fix: null })
-const open = (code: CheckCode, words: string, fix: string | null): Check => ({ code, state: 'OPEN', words, fix })
+const ok = (code: CheckCode, words: string): Check => ({ code, state: 'OK', words, fix: null, ...italianOf(words) })
+const notNeeded = (code: CheckCode, words: string): Check => ({ code, state: 'NOT_NEEDED', words, fix: null, ...italianOf(words) })
+const open = (code: CheckCode, words: string, fix: string | null): Check => ({ code, state: 'OPEN', words, fix, ...italianOf(words) })
 
 function stateCheck(lot: LotFacts, mode: ChecklistMode): Check {
   const wanted = mode === 'RELEASE' ? 'QUARANTINE' : 'BLOCKED'
-  if (lot.qualityStatus === wanted) return ok('STATE', mode === 'RELEASE' ? `Lot ${lot.code} is in quarantine.` : `Lot ${lot.code} is blocked.`)
+  if (lot.qualityStatus === wanted) return ok('STATE', mode === 'RELEASE' ? said(`Lot ${lot.code} is in quarantine.`, `Il lotto ${lot.code} è in quarantena.`) : said(`Lot ${lot.code} is blocked.`, `Il lotto ${lot.code} è bloccato.`))
   switch (lot.qualityStatus) {
     case 'RELEASED':
-      return open('STATE', `Lot ${lot.code} is released already: usable stock.`, null)
+      return open('STATE', said(`Lot ${lot.code} is released already: usable stock.`, `Il lotto ${lot.code} è già rilasciato: si può usare.`), null)
     case 'REJECTED':
-      return open('STATE', `Lot ${lot.code} is rejected: that is final, it is never used.`, null)
+      return open('STATE', said(`Lot ${lot.code} is rejected: that is final, it is never used.`, `Il lotto ${lot.code} è rifiutato: è definitivo, non si usa mai.`), null)
     case 'BLOCKED':
-      return open('STATE', `Lot ${lot.code} is blocked after its release.`, 'Release it again with Unblock, once the finding is cleared.')
+      return open('STATE', said(`Lot ${lot.code} is blocked after its release.`, `Il lotto ${lot.code} è stato bloccato dopo il rilascio.`), said('Release it again with Unblock, once the finding is cleared.', 'Quando il problema è risolto, rilascialo di nuovo con Sblocca.'))
     default:
-      return open('STATE', `Lot ${lot.code} is in quarantine, not blocked.`, 'Release it from quarantine instead.')
+      return open('STATE', said(`Lot ${lot.code} is in quarantine, not blocked.`, `Il lotto ${lot.code} è in quarantena, non bloccato.`), said('Release it from quarantine instead.', 'Rilascialo dalla quarantena.'))
   }
 }
 
 function receiptCheck(receipt: ReleaseFacts['receipt']): Check {
-  if (receipt === null) return notNeeded('RECEIPT', 'Opening stock: no receipt.')
+  if (receipt === null) return notNeeded('RECEIPT', said('Opening stock: no receipt.', 'Giacenza iniziale: nessun ricevimento.'))
   switch (receipt.status) {
     case 'POSTED':
-      return ok('RECEIPT', `Received with ${receipt.number}.`)
+      return ok('RECEIPT', said(`Received with ${receipt.number}.`, `Ricevuto con ${receipt.number}.`))
     case 'REVERSED':
-      return open('RECEIPT', `Receipt ${receipt.number} was reversed: its lots are never released.`, null)
+      return open('RECEIPT', said(`Receipt ${receipt.number} was reversed: its lots are never released.`, `Il ricevimento ${receipt.number} è stato annullato: i suoi lotti non si rilasciano mai.`), null)
     default:
-      return open('RECEIPT', `Receipt ${receipt.number} is ${receipt.status}: nothing of it is in stock.`, null)
+      return open('RECEIPT', said(`Receipt ${receipt.number} is ${receipt.status}: nothing of it is in stock.`, `Il ricevimento ${receipt.number} non è registrato: niente è a magazzino.`), null)
   }
 }
 
 const LEATHER_FACT_WORDS: Readonly<Record<LeatherFact, string>> = { animalSpecies: 'its animal', tannage: 'its tannage', grade: 'its selection', thicknessMinMm: 'its thickness', thicknessMaxMm: 'its thickness' }
 
+const LEATHER_FACT_WORDS_IT: typeof LEATHER_FACT_WORDS = { animalSpecies: 'l’animale', tannage: 'la concia', grade: 'la scelta', thicknessMinMm: 'lo spessore', thicknessMaxMm: 'lo spessore' }
+
 /** Leather taken in before anybody knew what it is goes to no work until its material says it. Said only then: every other lot is known. */
 function materialCheck(missing: readonly LeatherFact[]): Check[] {
   if (missing.length === 0) return []
-  return [open('MATERIAL', `Nobody wrote yet what this leather is: ${[...new Set(missing.map((fact) => LEATHER_FACT_WORDS[fact]))].join(', ')}.`, 'Write it on its material (Products › Materials).')]
+  return [open('MATERIAL', said(`Nobody wrote yet what this leather is: ${[...new Set(missing.map((fact) => LEATHER_FACT_WORDS[fact]))].join(', ')}.`, `Nessuno ha ancora scritto com’è questa pelle: ${[...new Set(missing.map((fact) => LEATHER_FACT_WORDS_IT[fact]))].join(', ')}.`), said('Write it on its material (Products › Materials).', 'Scrivilo sul suo materiale (Prodotti › Materiali).'))]
 }
 
 function crViCheck(lot: LotFacts, rule: EvidenceRule): Check {
-  if (!lot.requiresCrViTest) return notNeeded('CR_VI', 'Needs no chromium VI test.')
+  if (!lot.requiresCrViTest) return notNeeded('CR_VI', said('Needs no chromium VI test.', 'Non serve la prova del cromo VI.'))
   const limit = shown(lot.crViLimitMgKg ?? LEGAL_CR_VI_LIMIT)
   switch (lot.crViStatus) {
     case 'PASS': {
       const evidence = lot.crViEvidence ?? 'LOT_REPORT'
       const measured = lot.crViMgKg === null ? 'not detected' : `${shown(lot.crViMgKg)} mg/kg`
       if (!evidenceAccepted(rule, evidence)) {
-        return open('CR_VI', `Its chromium VI PASS rests on ${EVIDENCE_WORDS.SUPPLIER_REPORT}, and the evidence rule in force asks for a lab report on every lot (Q14).`, 'Record the result of a lab report on this lot.')
+        return open('CR_VI', said(`Its chromium VI PASS rests on ${EVIDENCE_WORDS.SUPPLIER_REPORT}, and the evidence rule in force asks for a lab report on every lot (Q14).`, `Il suo cromo VI è superato con ${EVIDENCE_WORDS_IT.SUPPLIER_REPORT}, ma la regola chiede un rapporto di laboratorio per ogni lotto.`), said('Record the result of a lab report on this lot.', 'Scrivi il risultato di un rapporto di laboratorio su questo lotto.'))
       }
-      return ok('CR_VI', `Chromium VI PASS: ${measured}, below the limit of ${limit} mg/kg (${EVIDENCE_WORDS[evidence]}).`)
+      return ok('CR_VI', said(`Chromium VI PASS: ${measured}, below the limit of ${limit} mg/kg (${EVIDENCE_WORDS[evidence]}).`, `Cromo VI superato: ${lot.crViMgKg === null ? 'non rilevato' : measured}, sotto il limite di ${limit} mg/kg (${EVIDENCE_WORDS_IT[evidence]}).`))
     }
     case 'FAIL':
-      return open('CR_VI', `Failed its chromium VI test (at or above ${limit} mg/kg): it is never released (${LAB_LAW}).`, 'Reject the lot: back to the supplier or scrap.')
+      return open('CR_VI', said(`Failed its chromium VI test (at or above ${limit} mg/kg): it is never released (${LAB_LAW}).`, `Non ha superato la prova del cromo VI (${limit} mg/kg o più): non si rilascia mai (REACH, allegato XVII, voce 47).`), said('Reject the lot: back to the supplier or scrap.', 'Rifiuta il lotto: torna al fornitore o si scarta.'))
     default:
       return open(
         'CR_VI',
-        `Waits for its chromium VI result (limit ${limit} mg/kg, ${LAB_LAW}).`,
-        rule === 'LOT_REPORT_REQUIRED' ? 'Record the result of a lab report on this lot.' : "Record the result of a lab report on this lot, or of the supplier's report covering the article and the period.",
+        said(`Waits for its chromium VI result (limit ${limit} mg/kg, ${LAB_LAW}).`, `Aspetta il risultato del cromo VI (limite ${limit} mg/kg; REACH, allegato XVII, voce 47).`),
+        rule === 'LOT_REPORT_REQUIRED' ? said('Record the result of a lab report on this lot.', 'Scrivi il risultato di un rapporto di laboratorio su questo lotto.') : said("Record the result of a lab report on this lot, or of the supplier's report covering the article and the period.", 'Scrivi il risultato di un rapporto di laboratorio su questo lotto, o del rapporto del fornitore che copre l’articolo e il periodo.'),
       )
   }
 }
 
 function certificateCheck(lot: LotFacts, certificate: ReleaseFacts['ppeCertificate']): Check {
-  if (!lot.isPpeComponent) return notNeeded('PPE_CERTIFICATE', 'Not a certified PPE component.')
-  if (certificate) return ok('PPE_CERTIFICATE', `Certificate ${certificate.number} (${certificate.standard}) covers the component, valid to ${certificate.validTo}.`)
-  return open('PPE_CERTIFICATE', 'No valid certificate in the register covers this PPE component today (Reg. (EU) 2016/425).', 'Register its certificate with what it covers in Compliance › Certificates.')
+  if (!lot.isPpeComponent) return notNeeded('PPE_CERTIFICATE', said('Not a certified PPE component.', 'Non è un componente DPI certificato.'))
+  if (certificate) return ok('PPE_CERTIFICATE', said(`Certificate ${certificate.number} (${certificate.standard}) covers the component, valid to ${certificate.validTo}.`, `Il certificato ${certificate.number} (${certificate.standard}) copre il componente, valido fino al ${certificate.validTo}.`))
+  return open('PPE_CERTIFICATE', said('No valid certificate in the register covers this PPE component today (Reg. (EU) 2016/425).', 'Oggi nessun certificato valido del registro copre questo componente DPI (Reg. (EU) 2016/425).'), said('Register its certificate with what it covers in Compliance › Certificates.', 'Registra il suo certificato, con quello che copre, in Conformità › Certificati.'))
 }
 
 function documentsCheck(lot: LotFacts, documents: ReleaseFacts['documents'], today: BusinessDate): Check {
   const needed = requiredDocuments(lot)
-  if (needed.length === 0) return notNeeded('SUPPLIER_DOCUMENTS', 'This material needs no supplier documents.')
+  if (needed.length === 0) return notNeeded('SUPPLIER_DOCUMENTS', said('This material needs no supplier documents.', 'Per questo materiale non servono documenti del fornitore.'))
   const missing: string[] = []
   const expired: string[] = []
+  const missingIt: string[] = []
+  const expiredIt: string[] = []
   for (const kind of needed) {
     const ofKind = documents.filter((document) => document.kind === kind)
     if (ofKind.some((document) => document.validTo === null || document.validTo >= today)) continue
-    if (ofKind.length > 0) expired.push(`${LOT_DOCUMENT_WORDS[kind]} expired`)
-    else missing.push(LOT_DOCUMENT_WORDS[kind])
+    if (ofKind.length > 0) {
+      expired.push(`${LOT_DOCUMENT_WORDS[kind]} expired`)
+      expiredIt.push(`${LOT_DOCUMENT_WORDS_IT[kind]} (non più valido)`)
+    } else {
+      missing.push(LOT_DOCUMENT_WORDS[kind])
+      missingIt.push(LOT_DOCUMENT_WORDS_IT[kind])
+    }
   }
-  if (missing.length === 0 && expired.length === 0) return ok('SUPPLIER_DOCUMENTS', `The supplier documents are here: ${needed.map((kind) => LOT_DOCUMENT_WORDS[kind]).join(', ')}.`)
-  return open('SUPPLIER_DOCUMENTS', `Missing supplier documents: ${[...missing, ...expired].join('; ')}.`, 'Attach them to the lot.')
+  if (missing.length === 0 && expired.length === 0) return ok('SUPPLIER_DOCUMENTS', said(`The supplier documents are here: ${needed.map((kind) => LOT_DOCUMENT_WORDS[kind]).join(', ')}.`, `I documenti del fornitore ci sono: ${needed.map((kind) => LOT_DOCUMENT_WORDS_IT[kind]).join(', ')}.`))
+  return open('SUPPLIER_DOCUMENTS', said(`Missing supplier documents: ${[...missing, ...expired].join('; ')}.`, `Documenti del fornitore che mancano: ${[...missingIt, ...expiredIt].join('; ')}.`), said('Attach them to the lot.', 'Aggiungili al lotto.'))
 }
 
 function holdCheck(lot: LotFacts, mode: ChecklistMode): Check {
-  if (mode === 'UNBLOCK' || lot.qualityStatus !== 'QUARANTINE' || lot.holdNote === null) return notNeeded('HOLD', 'No hold from the receipt.')
-  return open('HOLD', `Held at receipt: ${lot.holdNote}`, 'Check what the receiver held it for, then clear the hold with what you found.')
+  if (mode === 'UNBLOCK' || lot.qualityStatus !== 'QUARANTINE' || lot.holdNote === null) return notNeeded('HOLD', said('No hold from the receipt.', 'Nessun fermo dal ricevimento.'))
+  return open('HOLD', said(`Held at receipt: ${lot.holdNote}`, `Fermo al ricevimento: ${lot.holdNote}`), said('Check what the receiver held it for, then clear the hold with what you found.', 'Guarda perché chi l’ha ricevuto l’ha fermato, poi togli il fermo scrivendo che cosa hai trovato.'))
 }
 
 function releaserCheck(lot: LotFacts, releaserId: string | null): Check {
   if (releaserId !== null && lot.receivedById !== null && releaserId === lot.receivedById) {
-    return open('RELEASER', 'You received this lot: another person with the quality role releases it (four eyes).', null)
+    return open('RELEASER', said('You received this lot: another person with the quality role releases it (four eyes).', 'Questo lotto l’hai ricevuto tu: lo rilascia un’altra persona della qualità (quattro occhi).'), null)
   }
-  return ok('RELEASER', 'Released by a person with the quality role who did not receive it.')
+  return ok('RELEASER', said('Released by a person with the quality role who did not receive it.', 'Lo rilascia una persona della qualità che non l’ha ricevuto.'))
 }
 
 /**

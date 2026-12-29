@@ -73,7 +73,7 @@ export const heldStockView = output({
   lying: z.array(output({ locationId: id(), code: z.string(), name: z.string(), kind: z.string(), onHand: z.string(), uom: z.string(), moves: z.boolean() })),
 })
 
-const check = output({ key: z.enum(RELEASE_CHECKS), ok: z.boolean(), words: z.string() })
+const check = output({ key: z.enum(RELEASE_CHECKS), ok: z.boolean(), words: z.string(), wordsIt: z.string().optional() })
 const workOrderMove = output({ id: id(), number: z.string() })
 
 export const listContract = defineContract({

@@ -249,13 +249,15 @@ export function releasable(facts: Pick<ReleaseFacts, 'inspection' | 'cell'>): nu
 
 const INSPECTOR_MADE_FIX = saidAlways('An inspector who made none of the garments checks them again: each basket at its quality step (the team leader sends one that went on back to it), or with a new check of the work order.', 'Li controlla di nuovo un ispettore che non ne ha fatto nessuno: ogni cesto al suo passo di qualità (il capo squadra rimanda indietro quelli già andati avanti), o con un nuovo controllo dell’ordine.')
 
+const WO_IT: Readonly<Record<string, string>> = { RELEASED: 'rilasciato', IN_PROGRESS: 'in lavorazione', COMPLETED: 'completato' }
+
 /** Every check of the release, in a fixed order (OPEN ones refuse it; the record shows them all). */
 export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   const checks: ReleaseCheck[] = []
   const wo = facts.workOrder
   checks.push(
     (RELEASE_STATUSES as readonly string[]).includes(wo.status)
-      ? ok('WORK_ORDER', `Work order ${wo.number} is ${wo.status.toLowerCase().replace('_', ' ')}.`)
+      ? ok('WORK_ORDER', said(`Work order ${wo.number} is ${wo.status.toLowerCase().replace('_', ' ')}.`, `L’ordine di lavoro ${wo.number} è ${WO_IT[wo.status] ?? 'in corso'}.`))
       : open('WORK_ORDER', `Work order ${wo.number} is ${wo.status.toLowerCase().replace('_', ' ')}: its garments are released while it is released, in progress or completed.`, saidAlways('Release the work order first, or reopen the work.', 'Prima rilascia l’ordine di lavoro, o riapri il lavoro.')),
   )
   const inspection = facts.inspection
@@ -267,7 +269,7 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
         : inspection.status === 'PASSED'
           ? inspection.unsound
             ? open('INSPECTION', `${inspection.label}: the records now name its inspector among those who made garments of work order ${wo.number}.`, INSPECTOR_MADE_FIX)
-            : ok('INSPECTION', `${inspection.label} PASSED.`)
+            : ok('INSPECTION', said(`${inspection.label} PASSED.`, `${inspection.label} superata.`))
           : open(
               'INSPECTION',
               `${inspection.label} is ${inspection.status}: only a PASSED inspection releases garments.`,
@@ -285,7 +287,7 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   const room = asked === null ? releasable(facts) : inspection ? Math.min(cellRoom, lotRoom) : 0
   const over = asked === null ? null : overOf(asked, cellRoom, lotRoom, inspection)
   if (asked === null) {
-    checks.push(room > 0 ? ok('QUANTITY', `${room} garment(s) of ${facts.cell.label} can be released from this inspection.`) : open('QUANTITY', quantityWords(facts.cell, cellRoom, lotRoom, inspection), quantityFix(facts.cell, cellRoom, lotRoom, inspection)))
+    checks.push(room > 0 ? ok('QUANTITY', said(`${room} garment(s) of ${facts.cell.label} can be released from this inspection.`, `Con questa ispezione si possono rilasciare ${room} capi di ${facts.cell.label}.`)) : open('QUANTITY', quantityWords(facts.cell, cellRoom, lotRoom, inspection), quantityFix(facts.cell, cellRoom, lotRoom, inspection)))
   } else if (!Number.isInteger(asked) || asked < 1) {
     checks.push(open('QUANTITY', 'A release is of at least one garment.', saidAlways('Say how many garments to release.', 'Di’ quanti capi rilasciare.')))
   } else if (over) {
@@ -294,7 +296,7 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   } else if (asked > room) {
     checks.push(open('QUANTITY', `${quantityWords(facts.cell, cellRoom, lotRoom, inspection)} ${asked} asked.`, quantityFix(facts.cell, cellRoom, lotRoom, inspection)))
   } else {
-    checks.push(ok('QUANTITY', `${asked} of the ${room} garment(s) of ${facts.cell.label} that can be released.`))
+    checks.push(ok('QUANTITY', said(`${asked} of the ${room} garment(s) of ${facts.cell.label} that can be released.`, `${asked} dei ${room} capi di ${facts.cell.label} che si possono rilasciare.`)))
   }
 
   // What the version changes of its certificate waits for an answer: no label is printed before, and a garment with its own number gets it with its label.
@@ -306,16 +308,16 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
     if (facts.serials.problems.length > 0) checks.push(open('SERIALS', facts.serials.problems.join(' '), saidAlways('Scan or pick the serials of these garments again.', 'Leggi o scegli di nuovo le matricole di questi capi.')))
     else if (asked !== null && facts.serials.named !== asked) checks.push(open('SERIALS', `Name exactly ${asked} serial(s) of ${facts.cell.label}: ${facts.serials.named} named.`, saidAlways('Name one serial per garment released.', 'Indica una matricola per ogni capo rilasciato.')))
     else if (asked === null && facts.serials.available === 0) checks.push(open('SERIALS', `${facts.cell.label} has no serial ready to release (MADE, not on a shipment).`, change && unnumbered ? answer : PRINT_FIRST))
-    else checks.push(ok('SERIALS', `${asked === null ? facts.serials.available : wanted} serial(s) of ${facts.cell.label} ready.`))
+    else checks.push(ok('SERIALS', said(`${asked === null ? facts.serials.available : wanted} serial(s) of ${facts.cell.label} ready.`, `Matricole pronte di ${facts.cell.label}: ${asked === null ? facts.serials.available : wanted}.`)))
   } else {
-    checks.push(notNeeded('SERIALS', 'The style traces its garments by batch: no serial is named.'))
+    checks.push(notNeeded('SERIALS', said('The style traces its garments by batch: no serial is named.', 'Il modello segue i capi per lotto: nessuna matricola.')))
   }
 
   const need = facts.cell.netReleased + (asked ?? 1)
   const labels =
     facts.tracking === 'BATCH'
       ? facts.labels.printed >= need
-        ? ok('LABELS', `${facts.labels.printed} garment label(s) printed for ${facts.cell.label}; ${facts.cell.netReleased} released.`)
+        ? ok('LABELS', said(`${facts.labels.printed} garment label(s) printed for ${facts.cell.label}; ${facts.cell.netReleased} released.`, `Etichette stampate per ${facts.cell.label}: ${facts.labels.printed}; capi rilasciati: ${facts.cell.netReleased}.`))
         : open(
             'LABELS',
             `${facts.cell.label} has ${facts.labels.printed} garment label(s) printed and ${facts.cell.netReleased} garment(s) released: ${asked === null ? 'no more' : `${asked}`} can be released until ${need - facts.labels.printed} more label(s) are printed.`,
@@ -323,7 +325,7 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
           )
       : asked !== null && facts.labels.printed < facts.serials.named
         ? open('LABELS', `${facts.serials.named - facts.labels.printed} of the serials named have no garment label printed.`, PRINT_FIRST)
-        : ok('LABELS', 'Each serial has its garment label printed.')
+        : ok('LABELS', said('Each serial has its garment label printed.', 'Ogni matricola ha la sua etichetta stampata.'))
   // The label is missing because it may not be printed: that is the reason, here and at the certificate, before anybody presses. A garment whose label is
   // printed already stands as before.
   const waits = labels.state === 'OPEN' || unnumbered ? change : null
@@ -338,17 +340,17 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   )
   checks.push(
     facts.documents.length === 0
-      ? ok('DOCUMENTS', 'The Declaration of Conformity and the user information are on file (or not needed).')
+      ? ok('DOCUMENTS', said('The Declaration of Conformity and the user information are on file (or not needed).', 'La dichiarazione di conformità e la nota informativa ci sono (o non servono).'))
       : open('DOCUMENTS', facts.documents.map((document) => document.message).join(' '), saidAlways("Put the signed DoC and leaflet of the style's version on file (Compliance).", 'Carica la dichiarazione di conformità firmata e la nota informativa di questa versione (Conformità).')),
   )
   checks.push(
     facts.lotsOnHold.length === 0
-      ? ok('LOTS', 'No material lot the work order took is on hold.')
+      ? ok('LOTS', said('No material lot the work order took is on hold.', 'Nessun lotto di materiale usato dall’ordine è bloccato.'))
       : open('LOTS', `Material lot(s) on hold: ${facts.lotsOnHold.map(lotWords).join('; ')}. Garments made from them are not released.`, saidAlways('Ask quality to decide the lot (release it, or reject it and rework the garments).', 'Chiedi alla qualità di decidere il lotto (rilasciarlo, o rifiutarlo e rilavorare i capi).')),
   )
   checks.push(
     facts.maker === null
-      ? notNeeded('MAKER', 'The releaser is checked when they sign: never someone who made the garments.')
+      ? notNeeded('MAKER', said('The releaser is checked when they sign: never someone who made the garments.', 'Chi rilascia si controlla alla firma: mai chi ha fatto i capi.'))
       : facts.maker.made
         ? open('MAKER', facts.maker.words, saidAlways('Another inspector, who made none of these garments, releases them.', 'Li rilascia un altro ispettore, che non ne ha fatto nessuno.'))
         : ok('MAKER', facts.maker.words),
@@ -356,10 +358,10 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   const reasons = facts.secondPerson.reasons
   checks.push(
     reasons.length === 0
-      ? notNeeded('SECOND_PERSON', 'An inspector who made none of the garments releases alone.')
+      ? notNeeded('SECOND_PERSON', said('An inspector who made none of the garments releases alone.', 'Un ispettore che non ha fatto nessuno dei capi rilascia da solo.'))
       : facts.secondPerson.releaserIsInspector === true
         ? open('SECOND_PERSON', `You signed the result; a second person must release it: ${secondPersonText(reasons)}.`, saidAlways('Another inspector, who made none of the garments, releases it.', 'Lo rilascia un altro ispettore, che non ha fatto nessuno di questi capi.'))
-        : ok('SECOND_PERSON', `A second person releases it (${secondPersonText(reasons)}): ${facts.secondPerson.releaserIsInspector === false ? 'not the inspector who signed the result.' : 'someone other than the inspector who signed the result.'}`),
+        : ok('SECOND_PERSON', said(`A second person releases it (${secondPersonText(reasons)}): ${facts.secondPerson.releaserIsInspector === false ? 'not the inspector who signed the result.' : 'someone other than the inspector who signed the result.'}`, 'Lo rilascia una seconda persona, diversa dall’ispettore che ha firmato il risultato.')),
   )
   return checks
 }

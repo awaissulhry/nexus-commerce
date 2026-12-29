@@ -61,4 +61,4 @@ const sentences: Readonly<Record<ReleaseCheckCode, (facts: ReleaseFacts) => stri
 export const checkInItalian = (check: Pick<ReleaseCheck, 'code' | 'state'>, facts: ReleaseFacts): string | null => (check.state === 'OPEN' ? sentences[check.code](facts) : null)
 
 /** The checks with their Italian sentence beside the English one, where they are open. */
-export const withItalian = (checks: readonly ReleaseCheck[], facts: ReleaseFacts): ReleaseCheck[] => checks.map((check) => { const it = checkInItalian(check, facts); const fixIt = check.fix === null ? undefined : bothOf(check.fix)?.it; return { ...check, ...(it === null ? {} : { messageIt: it }), ...(fixIt ? { fixIt } : {}) } })
+export const withItalian = (checks: readonly ReleaseCheck[], facts: ReleaseFacts): ReleaseCheck[] => checks.map((check) => { const it = checkInItalian(check, facts) ?? bothOf(check.message)?.it ?? null; const fixIt = check.fix === null ? undefined : bothOf(check.fix)?.it; return { ...check, ...(it === null ? {} : { messageIt: it }), ...(fixIt ? { fixIt } : {}) } })

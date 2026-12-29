@@ -59,7 +59,11 @@ const facts = (extra: Partial<LabelRuleFacts> = {}): LabelRuleFacts => ({
   ...extra,
 })
 
-const byKey = (checks: ReturnType<typeof labelRuleChecks>) => Object.fromEntries(checks.map((check) => [check.key, check]))
+/** By key; whatever a check says, it says it in Italian too. */
+const byKey = (checks: ReturnType<typeof labelRuleChecks>) => {
+  for (const said of checks.flatMap((check) => [{ en: check.words, it: check.wordsIt }, ...check.findings.map((finding) => ({ en: finding.message, it: finding.words?.it }))])) expect(said.it, said.en).toMatch(/\w/)
+  return Object.fromEntries(checks.map((check) => [check.key, check]))
+}
 
 describe('CE marking (PRD-333)', () => {
   it('passes a category II label with no number after the CE mark, and refuses one with a number', () => {

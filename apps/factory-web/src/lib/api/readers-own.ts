@@ -6,6 +6,11 @@ export function readersOwnFix<Entry extends { readonly message: string; readonly
   return pageLanguage() === 'it' ? { ...entry, message: messageIt ?? entry.message, fix: fixIt ?? entry.fix } : entry
 }
 
+/** The same for an entry that says it as `words`, with its Italian beside it as `wordsIt` (a check of a page, where a value comes from). */
+export function readersOwnWords<Entry extends { readonly words: string; readonly wordsIt?: string | undefined }>({ wordsIt, ...entry }: Entry): Omit<Entry, 'wordsIt'> {
+  return pageLanguage() === 'it' ? { ...entry, words: wordsIt ?? entry.words } : entry
+}
+
 /**
  * A list of what is wrong (or to be known) inside a good answer: each entry has its sentence in English and, where the server has it, in both languages
  * (`words`). Read through this, a page simply shows `message`: it is the reader's own.

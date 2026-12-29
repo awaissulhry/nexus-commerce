@@ -310,7 +310,7 @@ describe('goods on hold (Owner answer Q3 (a))', () => {
 describe('the open checks in Italian, for the bench', () => {
   const said = (input: ReleaseFacts) => Object.fromEntries(withItalian(releaseChecks(input), input).flatMap((check) => (check.state === 'OPEN' ? [[check.code, check.messageIt]] : [])))
 
-  it('every open check has a sentence of its own, with the numbers that matter; a check that is well has none', () => {
+  it('every open check has a sentence of its own, with the numbers that matter; a check that is well has one too', () => {
     const documents = [{ code: 'DECLARATION_OF_CONFORMITY', message: 'x', languages: ['it', 'en'] }, { code: 'USER_INFORMATION', message: 'x' }]
     const input = facts({
       workOrder: { number: 'WO-0007', status: 'DRAFT' },
@@ -332,7 +332,8 @@ describe('the open checks in Italian, for the bench', () => {
       MAKER: 'Hai lavorato su questo ordine: lo rilascia un altro ispettore.',
       SECOND_PERSON: 'Il risultato l’hai firmato tu: lo rilascia una seconda persona.',
     })
-    expect(withItalian(releaseChecks(facts()), facts()).every((check) => check.messageIt === undefined)).toBe(true)
+    // The words of the certificate and of the maker come with the facts: the others are the check's own.
+    expect(withItalian(releaseChecks(facts()), facts()).filter((check) => check.messageIt === undefined).map((check) => check.code)).toEqual(['CERTIFICATE', 'MAKER'])
     expect(papersInItalian(documents)).toBe(said(input).DOCUMENTS)
   })
 

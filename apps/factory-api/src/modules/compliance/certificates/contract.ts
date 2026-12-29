@@ -199,6 +199,8 @@ export const gateContract = defineContract({
       coverageId: id().nullable(),
       /** Why no certificate is needed (outcome not_required). */
       message: z.string().nullable(),
+      /** The same in Italian. */
+      messageIt: z.string().optional(),
       /** Every reason found (outcome refused). */
       reasons: z.array(output({ code: z.enum(GATE_REASON_CODES), message: z.string(), words: bothWords().optional(), certificateId: id().optional(), point: z.string().optional() })),
     }),

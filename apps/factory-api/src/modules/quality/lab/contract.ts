@@ -41,7 +41,7 @@ const upload = input({
 const fileRef = output({ id: id(), originalName: z.string(), status: z.string() }).nullable()
 
 // owr-ov-f2 (BLOCKS F25): `overridable` — an open check a holder of the release right passes with a reason (the incoming inspection still open).
-const checkView = output({ code: z.enum(CHECK_CODES), state: z.enum(['OK', 'OPEN', 'NOT_NEEDED']), words: z.string(), fix: z.string().nullable(), overridable: z.boolean().optional(), inspection: output({ id: id(), number: z.string() }).optional() })
+const checkView = output({ code: z.enum(CHECK_CODES), state: z.enum(['OK', 'OPEN', 'NOT_NEEDED']), words: z.string(), wordsIt: z.string().optional(), fix: z.string().nullable(), overridable: z.boolean().optional(), inspection: output({ id: id(), number: z.string() }).optional() })
 const checklistView = output({ mode: z.enum(['RELEASE', 'UNBLOCK']), checks: z.array(checkView), open: z.array(checkView), ready: z.boolean(), words: z.string() })
 
 const lotView = output({
@@ -237,7 +237,7 @@ export const recordResultContract = defineContract({
         law: z.string(),
         workOrders: z.array(workOrderUse),
         /** The PPE register entry of the garments made from it (when its stock went to work orders), or why none. */
-        register: output({ opened: z.boolean(), entryId: id().nullable(), reference: z.string().nullable(), shippedGoods: z.boolean().nullable(), words: z.string() }).nullable(),
+        register: output({ opened: z.boolean(), entryId: id().nullable(), reference: z.string().nullable(), shippedGoods: z.boolean().nullable(), words: z.string(), wordsIt: z.string().optional() }).nullable(),
         /** FR-1f: it also went to work orders of customers the person does not reach (not named, not counted). */
         otherCustomers: z.boolean(),
       }).nullable(),
