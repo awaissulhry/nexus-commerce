@@ -64,15 +64,15 @@
   --fw-ppic-letters: calc(26px * 0.38);
 }
 /* (f4) the Board's card (`.fw-fb-bcard-meta`; P ui.js:105 basketCard `avatar(w, 20)` + `small b`): the face 20, letters 0.38 × 20 = 7.6,
-   the first name 12 px / 600 (the card's 16 px no longer reaches it) */
+   the first name 12 px / 600 (the card's 16 px no longer reaches it). Since then larger: a leader reads the board from a step away */
 .fw-fb-bcard-meta .fw-rw-who {
-  font-size: var(--nds-font-size-sm);
+  font-size: 1rem;
   font-weight: var(--nds-font-weight-semibold);
 }
 .fw-fb-bcard-meta .fw-rw-who > .fw-ppic {
-  width: 20px;
-  height: 20px;
-  --fw-ppic-letters: calc(20px * 0.38);
+  width: 26px;
+  height: 26px;
+  --fw-ppic-letters: 11px;
 }
 /* (f5) the Undo bar after a give (basket/undo/view/UndoBar.tsx `.fw-bk-undo-way`; P fsteps.js:117 `pFace(id, 26)` + `<b>`, bold = the
    mark's own 700): the face 26, letters 9.9 — both people of the give */
@@ -84,9 +84,22 @@
 /* The PC Board's card (P/ui.js basketCard `.bt`; v2.css `.fl .board .bb .bcard{font-size:15px}`): what the basket is, in the text's
    colour, semibold at the card's 15 px (owb-fl-lm10 row 26: it was 12 px, smaller than the customer's line). */
 .fw-rw-sub.fw-fb-bcard-what {
+  /* The name on up to two lines and the pieces under it: in a narrow column "K… · 20 pieces" told nobody what it is. */
+  display: grid;
+  gap: 0;
   color: var(--nds-text);
   font-size: var(--nds-font-size-md);
   font-weight: var(--nds-font-weight-semibold);
+}
+.fw-fb-bcard-what > .fw-rw-a {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.fw-fb-bcard-what .fw-rw-dot {
+  display: none;
 }
 /* The number and the size, on one line while both fit. */
 .fw-rw-codeline {

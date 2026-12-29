@@ -70,7 +70,7 @@ describe('step 4 — the floor\'s faces left over (W-84 (f3), F7 (f3), W-89 (f2)
     const face = ruleOf(phone, '.fw-fhead-face')
     expect(face).toContain('gap: var(--nds-space-8);')
     expect(face).not.toContain('var(--nds-space-6)')
-    expect(phone).toContain('  .fw-fhead-team {\n    position: absolute;\n    inset-inline-end: -6px;\n    bottom: -6px;\n  }\n}')
+    expect(phone).toContain('  .fw-fhead-team {\n    position: absolute;\n    inset-inline-end: -6px;\n    bottom: -9px;\n  }\n')
   })
 
   it('W-89 (f2): the leader\'s row (LeadRow, also the Board\'s list) — the face 26, letters 0.38 × 26, the first name 600 (P lbRow)', () => {
@@ -91,13 +91,13 @@ describe('step 4 — the floor\'s faces left over (W-84 (f3), F7 (f3), W-89 (f2)
     expect(src('./basket/page/view/BasketPageView.tsx')).toMatch(/<li className="fw-bk-fact">\s*<WorkerMark name=\{basket\.worker\.name\} mine=\{basket\.worker\.mine\} full \/>/)
   })
 
-  it('W-89 (f4): the Board\'s card — the face 20, letters 0.38 × 20, the first name 12 px / 600 (P basketCard avatar 20 + `small b`)', () => {
+  it('W-89 (f4): the Board\'s card — the face 26, letters 11 px, the first name 16 px / 600 (P 20, 7.6 and 12: too small from a step away)', () => {
     const face = ruleOf(words, '.fw-fb-bcard-meta .fw-rw-who > .fw-ppic')
-    expect(face).toContain('width: 20px;')
-    expect(face).toContain('height: 20px;')
-    expect(face).toContain('--fw-ppic-letters: calc(20px * 0.38);')
+    expect(face).toContain('width: 26px;')
+    expect(face).toContain('height: 26px;')
+    expect(face).toContain('--fw-ppic-letters: 11px;')
     const who = ruleOf(words, '.fw-fb-bcard-meta .fw-rw-who')
-    expect(who).toContain('font-size: var(--nds-font-size-sm);')
+    expect(who).toContain('font-size: 1rem;')
     expect(who).toContain('font-weight: var(--nds-font-weight-semibold);')
     expect(src('./board/view/BoardView.tsx')).toContain('<span className="fw-ld-chips fw-fb-bcard-meta">')
   })

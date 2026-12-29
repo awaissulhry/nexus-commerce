@@ -67,7 +67,7 @@ describe('the home card and the home (look G6, rows 1, 31)', () => {
   it('the card: code, then "SEED-C1 · what it is · n pieces", the state, New design, Late, then who holds it', () => {
     const card = row({ label: 'Knee slider, molded', pieces: 20, worker: { name: 'Petra Printer', mine: false }, state: 'WORKING', flags: { first: false, late: true, problem: false, newDesign: true } })
     const html = draw(createElement(BasketCard, { row: card, locale: 'en', now: 0, newDesign: false, onOpen: () => undefined }))
-    const order = ['B-0431', 'SEED-C1 · Knee slider, molded', '· 20 pieces', 'Working', 'New design', 'Late', 'Petra'].map((word) => html.indexOf(word))
+    const order = ['B-0431', 'SEED-C1 · Knee slider, molded', '· </span>20 pieces', 'Working', 'New design', 'Late', 'Petra'].map((word) => html.indexOf(word))
     expect(order.every((at) => at > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(html).not.toContain('Petra Printer')

@@ -34,7 +34,7 @@ describe('two calls at once', () => {
   })
   it('the box is higher when there is more than one call, and never takes the whole page of a low phone', () => {
     const rule = /\.fw-calls-whole:has\(\.fw-call ~ :is\(\.fw-call, \[aria-expanded\]\)\) \{\s*max-block-size: ([^;]+);/.exec(over)?.[1]
-    expect(rule).toBe('max(45dvh, min(70dvh, 100dvh - 13.5rem))')
+    expect(rule).toBe('calc(max(45dvh, min(70dvh, 100dvh - 13.5rem)) / var(--fw-page-zoom, 1))')
   })
   it('a person hurt who calls comes into sight whatever is open; an ordinary call moves nothing; "1 more call" shows the card behind it', () => {
     const one = (id: string, hurt = false, closed: 'CALLER' | null = null) => ({ id, hurt, closed }) as never

@@ -1084,7 +1084,7 @@ span.fw-pband-pic {
   .fw-precord-side {
     display: block;
     position: sticky;
-    top: var(--nds-space-16);
+    top: calc(var(--fw-head-room, 0px) + var(--nds-space-8));
   }
   .fw-precord-compact {
     display: none;
