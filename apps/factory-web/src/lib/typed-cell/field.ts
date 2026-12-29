@@ -1,4 +1,4 @@
-import { begunCells } from './model'
+import { begunCells, OWN_SAVE_MS } from './model'
 
 /**
  * One field of a page that shows what the server says and saves itself. The page is read again while somebody types (another person's change, or the
@@ -41,14 +41,16 @@ export interface FieldHand {
   leaves(): void
   /** The server (or the page) did not take it: it stays typed. What the server says by now the person was not told: the press began it from what it said then. */
   refused(): void
+  /** The server says something else than before. The own words that went last: they have arrived, and what is changed from here on, one changes from them. */
+  hears(says: string): void
   /** Esc: what the server says stands. */
   letsGo(says: string): void
 }
 
 const CELL = 'field'
 
-export function fieldHand(says: string, half?: HalfTyped, now?: () => number): FieldHand {
-  const cells = begunCells(now)
+export function fieldHand(says: string, half?: HalfTyped, clock: () => number = Date.now): FieldHand {
+  const cells = begunCells(clock)
   let began = half?.began ?? says
   let inside = half?.inside ?? false
   let typed = half !== undefined
@@ -60,12 +62,17 @@ export function fieldHand(says: string, half?: HalfTyped, now?: () => number): F
   let wrote = half?.wrote
   /** What the field showed when this typing began: typed again, nothing is meant. Not known: anything typed is meant. */
   let showed: string | undefined = began
-  /** The own words that were sent last, and what the server said then. The field shows them, whatever the server still says. */
-  let own: { readonly words: string; readonly was: string } | undefined
+  /**
+   * The own words that were sent last: the field shows them, whatever the server still says. `on`: what the server may say until they have arrived, namely
+   * what it said when they went, and one's own words before them that are on their way too. Empty: they have arrived.
+   */
+  let own: { readonly words: string; readonly on: readonly string[]; readonly until: number } | undefined
+  /** Refused, or nobody knows: it may have arrived all the same, so what is typed now is meant, also what the server still says. */
+  let doubt = false
   /** The cursor never left the field since they were sent. */
   let stayed = false
-  /** They are on their way: what the server still says is what they replace, so typing just that is meant: back again. */
-  const onTheWay = (says: string) => own !== undefined && own.was === says && own.words !== says
+  /** The server says something that own words on their way will replace: nobody else wrote it, and typing just that is meant: back again. */
+  const onTheWay = (says: string) => own !== undefined && own.until > clock() && own.on.includes(says)
   if (half) cells.began(CELL, half.began)
   if (wrote !== undefined) cells.knows(CELL, wrote)
   return {
@@ -80,8 +87,7 @@ export function fieldHand(says: string, half?: HalfTyped, now?: () => number): F
       inside = true
     },
     types: (from) => {
-      // The own words arrived under the cursor: from here on, those are what one changes.
-      if (!typed && (!inside || own?.words === from)) begin(from)
+      if (!inside && !typed) begin(from)
       if (!typed) showed = own && (stayed || onTheWay(from)) ? own.words : began
       typed = true
       waits = false
@@ -92,35 +98,41 @@ export function fieldHand(says: string, half?: HalfTyped, now?: () => number): F
       if (waits && how === 'leave') return 'waits'
       const { changed } = cells.ended(CELL, now)
       // Nothing is meant by it: it says what it said, or what the server says already.
-      if ((words === now || words === showed) && !onTheWay(now)) {
+      if (((words === now && !doubt) || words === showed) && !onTheWay(now)) {
         typed = waits = false
         begin(now)
         return 'same'
       }
-      if (changed) {
+      if (changed && !onTheWay(now)) {
         begin(now)
         showed = now
         waits = true
         return 'told'
       }
-      typed = waits = false
+      typed = waits = doubt = false
       cells.knows(CELL, words)
       wrote = words
-      own = { words, was: now }
+      own = { words, on: [...(own && own.on.length > 0 && own.until > clock() ? [...own.on, own.words] : []), now], until: clock() + OWN_SAVE_MS }
       stayed = inside
       begin(now)
       return 'write'
     },
     refused: () => {
-      // It may have arrived all the same, when only the answer was lost: whatever is typed now is meant, also what the server still says (`own`).
+      doubt = true
       showed = undefined
       typed = true
     },
     leaves: () => {
       inside = stayed = false
     },
+    hears: (from) => {
+      if (own?.words !== from || own.until <= clock()) return
+      own = { ...own, on: [] }
+      doubt = false
+      begin(from)
+    },
     letsGo: (from) => {
-      typed = waits = false
+      typed = waits = doubt = false
       begin(from)
     },
   }

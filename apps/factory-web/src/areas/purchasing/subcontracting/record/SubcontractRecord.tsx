@@ -276,6 +276,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const saveCell = useCallback(
     (operationId: string, field: CellField, typed: string) => {
       const mark = cellKey(operationId, field)
+      // The version of the press: what a colleague changes while it waits must refuse it.
+      const at = current.current?.version ?? 0
       return turns(orderId, async (waited) => {
         const value = current.current
         const operation = value?.operations.find((entry) => entry.id === operationId)
@@ -285,7 +287,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
         if (!patch) return
         setMarks((all) => ({ ...all, [mark]: { state: 'saving' } }))
         try {
-          const saved = await editOperation(api, orderId, operationId, waited ? Math.max(value.version, own.current) : value.version, patch, newIdempotencyKey())
+          const saved = await editOperation(api, orderId, operationId, Math.max(at, own.current), patch, newIdempotencyKey())
           own.current = saved.version
           unsure.current.delete(mark)
           setValue(saved)
