@@ -743,6 +743,7 @@ a.fw-book-tk:focus-visible {
   background: var(--nds-grid-tone-yellow-fg);
 }
 .fw-book-tabbody {
+  container: pt / inline-size; /* the room its cards ask (lib/record-sections): two of them stand side by side */
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-14);

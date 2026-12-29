@@ -76,11 +76,11 @@
 
 /* owb-of-lm4 (LOOK MATCH; prototype rec.js linesTab secGrid(charges, totals)): the tab is the room its two last cards read — Charges |
    Totals side by side from 860 px of the tab, one under the other below. */
-.fw-lt { container: fw-lt / inline-size; }
+.fw-lt { container: fw-lt pt / inline-size; } /* `pt`: the section kit's cards under the lines ask the tab, also beside an open chat */
 .fw-lt-cards { grid-template-columns: minmax(0, 1fr); }
 @container fw-lt (min-width: 860px) { .fw-lt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* owr-s2-30 (look round 5, F: the SENT order's Charges and Totals stood one under the other at 1440): the pair's own rule wins over the
-   kit's one-column `.fw-pt-pairs` whatever order the two files load in (the Sent page has no `pt` room of the kit to make it two). */
+   kit's one-column `.fw-pt-pairs` whatever order the two files load in. */
 @container fw-lt (min-width: 860px) { .fw-pt-pairs.fw-lt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ── owr-s2-9w G3 (walk 42; prototype v2.css:905 `.chgadd`, :659 `.pin2`) — Lines › Charges "Add a charge": what it is for · the currency
