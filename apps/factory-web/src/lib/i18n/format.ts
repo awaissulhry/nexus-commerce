@@ -96,6 +96,9 @@ export function formatMoney(value: number, currency: string, locale: Locale, opt
   return writeMoney(value, currency, locale, hasCents(value, max) ? Math.min(places, max) : 0, max, options?.currencyDisplay)
 }
 
+/** Words that leave the page, for a file or the clipboard: every blank is a plain one, or a bank's form refuses "€ 1,250.00". */
+export const plainBlanks = (text: string): string => text.replace(/[\u00a0\u202f]/g, ' ')
+
 /** A legal amount (invoices, credit notes, payments, DDTs, every printed / legal document): always the cents — `€ 560.00`, `560,00 €`. */
 export function formatLegalMoney(value: number, currency: string, locale: Locale, options?: MoneyOptions): string {
   const places = currencyPlaces(currency)
