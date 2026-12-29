@@ -874,7 +874,7 @@ export const ENTRIES: Entry[] = [
   // 08 S12 — a scheduled price change whose run died: "retry" sets a master price again, so it is a price edit.
   P(F.productsPriceEdit, (m, p) => m === 'POST' && /^\/api\/products\/scheduled-changes\/[^/]+\/resolve$/.test(p)),
   // The tabs of Products and Listings: writing texts with AI spends money; taking them over changes the product.
-  P(F.aiRun, (m, p) => m === 'POST' && (p === '/api/products-tabs/texts/runs' || /^\/api\/products-tabs\/copy\/[^/]+\/words$/.test(p) || /^\/api\/products-tabs\/texts\/drafts\/[^/]+\/write$/.test(p))),
+  P(F.aiRun, (m, p) => m === 'POST' && (p === '/api/products-tabs/texts/runs' || /^\/api\/products-tabs\/ai-facts\/[^/]+\/ask$/.test(p) || /^\/api\/products-tabs\/copy\/[^/]+\/words$/.test(p) || /^\/api\/products-tabs\/texts\/drafts\/[^/]+\/write$/.test(p))),
   // Drawing the pages of a price list, and the same pages as a PDF: a read with a long question.
   P(F.productsView, (m, p) => m === 'POST' && (p === '/api/products-tabs/sheets' || p === '/api/products-tabs/sheets/pdf' || /^\/api\/products-tabs\/copy\/[^/]+\/plan$/.test(p))),
   // Read from the shop, for many: the right of the older file pages that did it. Taking over also asks products.edit (the route).
@@ -910,6 +910,8 @@ export const ENTRIES: Entry[] = [
   // Messages with buyers — first the settings, rules and deletes (manage), then the POSTs that only read, then the rest.
   // "Cancel the order" inside a send also needs orders.cancel (checked in the route: the path does not show it).
   P(F.messagesManage, (m, p) => m === 'DELETE' && p === '/api/messages/threads'),
+  // The switch of a channel and the last drafts before "Sends by itself": also the windows are only for who may press.
+  P(F.messagesManage, (_m, p) => p === '/api/messages/ways/:way' || p === '/api/messages/automation/send-ask'),
   P(F.messagesManage, (m, p) => !isRead(m) && ['/api/messages/threads/restore', '/api/messages/threads/delete-for-good', '/api/messages/automation/mode', '/api/messages/automation/resume', '/api/messages/automation/translate', '/api/messages/automation/test-mail'].includes(p)),
   P(F.messagesView, (m, p) => m === 'POST' && ['/api/messages/check', '/api/messages/for-order/:orderId', '/api/messages/automation/preview', '/api/messages/automation/rules/:id/test'].includes(p)),
   P(F.messagesManage, (m, p) => !isRead(m) && (p.startsWith('/api/messages/automation/rules') || p.startsWith('/api/messages/sources') || p === '/api/messages/settings' || p === '/api/messages/size-tables')),

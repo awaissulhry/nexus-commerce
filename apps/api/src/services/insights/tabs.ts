@@ -16,6 +16,7 @@ import { orderedIn, readOrders, readRates, SENT_AND_PAID_BACK, type Reading } fr
 import { marketOfOrder, readSizeMap, type SizeRow } from '../numbers/sizes.js'
 import { taxPapers, taxRead } from '../numbers/tax.js'
 import { countryName, vatPercentOn } from '../numbers/vat.js'
+import { oldAmazonMoneyState } from '../amazon-money-again.service.js'
 import { paperRule } from '../paper-rule.js'
 import { refundsPaidBefore } from '../refunds/paid-before.js'
 import { forgetWrongPapers, papersFix, wrongPapers } from './wrong-papers.js'
@@ -367,8 +368,15 @@ const profitRow = (t: Totals, known: boolean) => ({
 })
 const NO_CHANNEL = 'Google and Meta ads'
 
+/** Amazon's older days are being read again (amazon-money-again.service.ts), and these numbers hold days it did not reach yet; else null. */
+async function stillReadAgain({ period, filter }: Asked) {
+  const state = filter.channels.length && !filter.channels.includes('AMAZON') ? null : await oldAmazonMoneyState()
+  const waits = (r: { firstDay: string; lastDay: string } | null) => !!state && !!r && r.firstDay < state.doneFrom && r.lastDay >= state.goal
+  return state && (waits(period) || waits(period.compare)) ? state : null
+}
+
 export async function profitTab(ask: Asked) {
-  const [pair, sizes] = await Promise.all([pairOf(ask, true), sizesOf(ask)])
+  const [pair, sizes, amazonAgain] = await Promise.all([pairOf(ask, true), sizesOf(ask), stillReadAgain(ask)])
   const { current, before, ctx } = pair
   const [t, then] = [total(current), before ? total(before) : null]
   const noCost = withoutCost(current)
@@ -415,6 +423,7 @@ export async function profitTab(ask: Asked) {
     /** Brand and display ads, and ads of other channels: they belong to no product. */
     adsWithoutProduct: groups.get(NO_ROW)?.ads.eur ?? 0,
     about: await aboutOf(ask, current, ctx, true),
+    amazonAgain,
   }
 }
 
@@ -430,7 +439,7 @@ export type TaxFile = (typeof TAX_FILES)[number]
 export async function taxTab(ask: Asked) {
   const { current, ctx } = await pairOf({ ...ask, period: { ...ask.period, compare: null } }, false)
   const tax = taxRead(current, ctx)
-  const [all, wrong, rule, before] = await Promise.all([taxPapers(ask.period), wrongPapers(), paperRule(), refundsPaidBefore(ask.period)])
+  const [all, wrong, rule, before, amazonAgain] = await Promise.all([taxPapers(ask.period), wrongPapers(), paperRule(), refundsPaidBefore(ask.period), stillReadAgain({ ...ask, period: { ...ask.period, compare: null } })])
   const part = partOf(ask.filter)
   const has = part ? await ordersInPart(ask.filter, [...all.invoices, ...all.creditNotes, ...before].flatMap((p) => p.orderId ?? []), ctx) : null
   const inPart = <T extends { orderId: string | null }>(rows: T[]) => (has ? rows.filter((r) => r.orderId && has.has(r.orderId)) : rows)
@@ -453,6 +462,8 @@ export async function taxTab(ask: Asked) {
   const paper = (file: TaxFile | null, name: string, what: string, words: string, ready: boolean) => ({ file, name, what, state: words, ready })
   /** A part is never "Ready": the accountant needs all of it. */
   const ofPart = (file: TaxFile, name: string, what: string, words: string, ready: boolean) => paper(file, name, what, part && ready ? `Only ${part}` : words, ready && !part)
+  /** Nor is a file with Amazon's money while older days of it are read again: a refund can still come in. */
+  const withAmazon = (file: TaxFile, name: string, what: string, words: string, ready: boolean) => ofPart(file, name, what, amazonAgain && ready ? 'Amazon is read again' : words, ready && !amazonAgain)
   const orderOf = new Map<string, { id: string; number: string; day: string; channel: string; country: string | null; paid: number | null; currency: string }>()
   for (const l of current.lines) if (l.orderId) { const o = orderOf.get(l.orderId); orderOf.set(l.orderId, { id: l.orderId, number: l.orderNo, day: l.day, channel: channelName(l.channel), country: l.country, currency: l.currency, paid: l.paidCents === null ? null : (o?.paid ?? 0) + l.paidCents }) }
   const places = new Map(current.lines.filter((l) => l.country && !l.apart).map((l) => [`${l.country}|${l.area ?? ''}`, { country: l.country!, area: l.area }]))
@@ -465,11 +476,11 @@ export async function taxTab(ask: Asked) {
     period: { ...periodView(ask.period), over: ask.period.to <= new Date(), dueDay: tax.oss.dueDay }, updatedAt: new Date().toISOString(), part,
     rows: tax.rows, totals: tax.totals, notInVat: tax.notInVat, fix: [...(alarm ? [alarm] : []), ...tax.fix.map(({ orderIds, ...f }) => ({ ...f, list: orderIds.flatMap((id) => orderOf.get(id) ?? []) })), ...later], months: tax.months,
     papers: [
-      ofPart('vat', 'VAT by country and rate', count(tax.rows.length, 'row'), missing.length || !nowhere ? state(missing, guessed) : `${count(nowhere, 'order')} without a country`, !missing.length && !nowhere && !guessed),
-      ofPart('oss', 'OSS table', count(tax.oss.countries, 'country', 'countries'), state(tax.oss.missing, guessedEu), !tax.oss.missing.length && !guessedEu),
+      withAmazon('vat', 'VAT by country and rate', count(tax.rows.length, 'row'), missing.length || !nowhere ? state(missing, guessed) : `${count(nowhere, 'order')} without a country`, !missing.length && !nowhere && !guessed),
+      withAmazon('oss', 'OSS table', count(tax.oss.countries, 'country', 'countries'), state(tax.oss.missing, guessedEu), !tax.oss.missing.length && !guessedEu),
       ofPart('invoices', 'Invoices', String(papers.invoices.length), toCheck ? `${toCheck} to check` : 'Ready', !toCheck),
       ofPart('credit-notes', 'Credit notes', String(papers.creditNotes.length), 'Ready', true),
-      ofPart('orders', 'All orders, one line each', count(listed, 'order'), daySums ? `${daySums.toLocaleString('en-GB')} only as day sums` : 'Ready', !daySums),
+      withAmazon('orders', 'All orders, one line each', count(listed, 'order'), daySums ? `${daySums.toLocaleString('en-GB')} only as day sums` : 'Ready', !daySums),
       // eBay is never in the takings; the window behind this line has its sums, to add by hand.
       paper('takings', 'Takings by day', 'shop, typed in', ebayAtHome ? 'eBay is not inside' : 'Ready', !ebayAtHome),
       ...(paidBefore.length ? [paper('paid-before', 'Paid back before, no number', count(paidBefore.length, 'refund'), 'Your accountant decides', false)] : []),
@@ -485,6 +496,7 @@ export async function taxTab(ask: Asked) {
       /** The first day of the rate that a person set here and that counts now; null = nobody set one. */
       fromDay: ctx.rates.set.find((r) => r.country === p.country && r.area === (p.area ?? '') && r.fromDay <= ask.period.lastDay)?.fromDay ?? null })),
     about: await aboutOf(ask, current, ctx, false),
+    amazonAgain,
   }
 }
 

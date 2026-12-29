@@ -35,6 +35,8 @@
 .steps ol { display: flex; flex-direction: column; gap: var(--nds-space-6); margin: 0; padding: 0; list-style: none; }
 .steps li { display: flex; align-items: flex-start; gap: var(--nds-space-8); font-size: var(--nds-font-size-base); line-height: 18px; color: var(--nds-text); }
 .step { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-8); min-width: 0; min-height: 20px; }
+/* A long address to copy (WhatsApp) takes several lines on a phone, it is never cut. */
+.step > :global(.nds-btn) { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: start; }
 .num { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; border: 1px solid var(--nds-border-strong); border-radius: var(--nds-radius-full); background: var(--nds-surface); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); }
 .num[data-done] { border-color: transparent; background: var(--nds-success-soft); color: var(--nds-success-text); }
 .steps .waits { display: flex; align-items: center; gap: var(--nds-space-6); font-weight: var(--nds-font-weight-medium); color: var(--nds-text); }

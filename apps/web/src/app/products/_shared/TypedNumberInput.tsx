@@ -3,8 +3,8 @@
 /**
  * A number field of an older form. The browser's own number field drops a decimal comma it does not expect: "25,90" was a price of
  * 2590, "1,2" kg were 12, and "1.200" was 1.20. This is a text field with a decimal keypad, read by the reader of the product sheet:
- * the form gets a clear number as text ("25.9"). While the text reads two ways the question stands under the field, the form keeps the
- * number from before, and a button that saves asks `typedNumberAsks()` first: an empty price of a new size was 0.
+ * the form gets a clear number as text ("25.9"). While the text reads two ways the question stands under the field, and the form keeps the
+ * number from before.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { Input, type InputProps } from '@/design-system/primitives'
@@ -20,17 +20,6 @@ export function typedSoFar(text: string, money: boolean): { value: string; probl
 export function heard(text: string, before: string, money: boolean): string {
   const read = typedSoFar(text, money)
   return read.problem ? before : read.value
-}
-
-/** The question of a field on this page that still waits for an answer, and the cursor goes into that field; null = none. */
-export function typedNumberAsks(): string | null {
-  const field = document.querySelector<HTMLInputElement>('[data-typed-number][aria-invalid="true"]')
-  if (!field) return null
-  field.focus()
-  const question = document.getElementById(field.getAttribute('aria-describedby') ?? '')
-  // The browser brings the field into sight, not the question under it.
-  question?.scrollIntoView?.({ block: 'nearest' })
-  return question?.textContent || 'One number is not clear.'
 }
 
 export interface TypedNumberInputProps extends Omit<InputProps, 'value' | 'onChange' | 'type' | 'inputMode'> {

@@ -269,6 +269,8 @@ export interface SwapQuestion {
   leaves: SwapLeaves
   keptUntil: string
   free: boolean
+  /** The carrier's price for the label, in cents; null = no label, a test one, or not known. The yes sends it back. */
+  labelCents: number | null
   happens: Happens[]
   /** The same price: nobody pays anything. */
   price: string
@@ -282,7 +284,7 @@ export interface ApproveQuestion {
   /** Why the rules did not say yes by themselves. */
   why: string | null
   wayBack: { by: 'US' | 'BUYER'; words: string; cents: number | null }
-  label: { held: string | null; test: boolean }
+  label: { held: string | null; test: boolean; /** The carrier's price now, in cents. The yes sends it back; a label that became dearer is not bought. */ cents: number | null }
   /** The buyer keeps the goods for a part of the money, or for all of it. */
   keep: { held: string | null; suggestCents: number | null }
   page: { url: string; words: string } | null
@@ -453,13 +455,13 @@ export const RULE_COLUMNS = { AMAZON: 'Amazon, we ship', AMAZON_SHIPS: 'Amazon s
 export type RuleColumn = keyof typeof RULE_COLUMNS
 export const RULE_LINES = {
   days: { name: 'Days to send back', says: 'the law: 14 at least' }, whoPays: { name: 'Who pays the way back', says: 'size or changed mind' }, ourFault: { name: 'Broken or wrong item', says: 'who pays the way back' },
-  autoYes: { name: 'Say yes by itself', says: 'inside the days, not broken' }, lookFirst: { name: 'Dear goods: ask me first', says: 'no yes by itself from this price' }, autoLabel: { name: 'Label by itself', says: 'with the yes' }, keepIt: { name: 'Cheap goods: keep it', says: 'money back, no parcel' },
+  autoYes: { name: 'Say yes by itself', says: 'inside the days, not broken; the buyer gets a note' }, lookFirst: { name: 'Dear goods: ask me first', says: 'no yes by itself from this price' }, autoLabel: { name: 'Label by itself', says: 'with the yes' }, keepIt: { name: 'Cheap goods: keep it', says: 'money back, no parcel' },
   payAfter: { name: 'Pay after the check', says: 'new or like new' }, moneyBack: { name: 'Money back within', says: 'the clock, from the day they ask' }, fee: { name: 'Fee on the money back', says: 'only after the 14 days' }, note: { name: 'Note “it is here”', says: 'sent through Messages' },
   swapFree: { name: 'Swap the size', says: 'who pays the way back' }, swapLeaves: { name: 'The new size leaves', says: 'when they swap' },
 } as const
 export type RuleLine = keyof typeof RULE_LINES
 /** `lock` = the channel or the law decides, and says what. Else `value` is ours, and `choices` what it may be. */
-export type RuleCell = { lock: string } | { value: string | number | boolean; choices?: Array<{ value: string | number; label: string }>; held?: string }
+export type RuleCell = { lock: string } | { value: string | number | boolean; choices?: Array<{ value: string | number; label: string }>; held?: string; /** Said beside it. */ note?: string; /** Asked before it is switched on. */ asks?: string }
 export interface ReturnExceptionView { id: string; name: string; on: boolean; says: string; channels: string[]; countries: string[]; productTypes: string[]; boughtFrom: string | null; boughtTo: string | null; companies: boolean; windowDays: number | null; backUntil: string | null; askFirst: boolean; feePercent: number | null; notTaken: boolean; /** Something in it does not count, and why: a fee where the channel allows none. */ warn: string | null }
 export interface GradeRule { grade: GradeId; place: PlaceId; offPercent: number }
 /** `country` = where the buyer is ("*" = every other country). The label for the way back leads here. */

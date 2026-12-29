@@ -19,6 +19,8 @@ export interface FactMessage {
 }
 /** A notice of the channel inside a buyer's chat ("Return asked"): nobody waits for an answer to it. */
 export const NOTICE = 'notice'
+/** A draft whose words a person copied to send them on the channel's own page: they still have to say "I sent it". */
+export const COPIED = 'COPIED'
 /** An automatic message: it is no answer to what the buyer asked before. */
 export const RULE = 'rule'
 

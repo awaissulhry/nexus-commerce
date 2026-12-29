@@ -30,7 +30,7 @@ export function Swap({ row, onClose }: AskProps) {
   const from = data.piece.size ?? 'the old one', to = data.picked?.size ?? null
   const swap = () => run(async () => {
     setProblem(null)
-    const answer = await press<{ words: string }>(deskOf(row.id, '/swap'), { itemId: data.piece.id, toProductId: data.picked!.productId, leaves: data.leaves }, key)
+    const answer = await press<{ words: string }>(deskOf(row.id, '/swap'), { itemId: data.piece.id, toProductId: data.picked!.productId, leaves: data.leaves, ...(data.labelCents ? { labelCents: data.labelCents } : {}) }, key)
     changedReturn(row.id, row.order?.id)
     if (!answer.data) { setProblem(answer.error); again(); return }
     told.done(`Size ${to} for ${firstName(row)}. ${answer.data.words}`, async () => (await press(deskOf(row.id, '/swap/stop'))).error)

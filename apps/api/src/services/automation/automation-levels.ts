@@ -12,11 +12,13 @@
  * by Claude) and what this business set (its rows: rules, plans, switches, dials). "Env says off" always wins: a rule
  * switched to AUTO on a server whose cron is off does nothing, and the catalog says so, with the flag's name.
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { ToolPermission } from '../agents/tool-types.js'
 import prisma from '../../db.js'
 import { resolveAutonomy } from '../advertising/ads-autonomy.js'
 import { ruleBasis } from './row-basis.js'
-import { autoBuyerMailsOn, mailsLeave } from '../email/transport.js'
+import { mailsLeave, autoBuyerMailsOn } from '../email/transport.js'
+import { keyLooksReal, serverSends } from '../email/mail-service.js'
 
 export const LEVELS = ['OFF', 'OBSERVE', 'PROPOSE', 'AUTO'] as const
 export type AutomationLevel = (typeof LEVELS)[number]
@@ -533,15 +535,24 @@ export const aiKill = (): EnvCheck => ({
   not: 'NEXUS_AI_KILL_SWITCH is on — no AI runs.',
   yes: 'The AI kill switch is off.',
 })
+/**
+ * Which mail service a business has stands in the database, and the checks of the adapters are not async: whoever reads the list asks
+ * once, before all of them (`withMailAnswer`). Without that question the lines of the server answer.
+ */
+const mailAnswer = new AsyncLocalStorage<{ leaves: boolean; buyers: boolean }>()
+export async function withMailAnswer<T>(work: () => Promise<T>): Promise<T> {
+  const [leaves, buyers] = await Promise.all([mailsLeave(), autoBuyerMailsOn()])
+  return mailAnswer.run({ leaves, buyers }, work)
+}
 export const outboundEmails = (): EnvCheck => ({
-  flag: 'NEXUS_ENABLE_OUTBOUND_EMAILS', allows: mailsLeave(), whenNot: 'OBSERVE',
-  not: isTrue('NEXUS_ENABLE_OUTBOUND_EMAILS') ? 'The mail service has no key on this server yet (RESEND_API_KEY) — no e-mail leaves.' : 'NEXUS_ENABLE_OUTBOUND_EMAILS is not true — no e-mail leaves; sends are recorded as dry runs.',
+  flag: 'NEXUS_ENABLE_OUTBOUND_EMAILS', allows: mailAnswer.getStore()?.leaves ?? (serverSends() && keyLooksReal()), whenNot: 'OBSERVE',
+  not: isTrue('NEXUS_ENABLE_OUTBOUND_EMAILS') ? 'The mail service is not set up yet (Settings › Mail, or RESEND_API_KEY on the server) — no e-mail leaves.' : 'NEXUS_ENABLE_OUTBOUND_EMAILS is not true — no e-mail leaves; sends are recorded as dry runs.',
   yes: 'E-mails are sent.',
 })
 /** Our own mails to buyers for which nobody pressed (services/email/transport.ts `autoBuyerMailsOn`). */
 export const autoBuyerMails = (): EnvCheck => ({
-  flag: 'NEXUS_ENABLE_AUTO_BUYER_MAILS', allows: autoBuyerMailsOn(), whenNot: 'AUTO',
-  not: 'NEXUS_ENABLE_AUTO_BUYER_MAILS is not on: a mail to a buyer goes only when a person presses. Amazon\u2019s own request is not held by it.',
+  flag: 'NEXUS_ENABLE_AUTO_BUYER_MAILS', allows: mailAnswer.getStore()?.buyers ?? isTrue('NEXUS_ENABLE_AUTO_BUYER_MAILS'), whenNot: 'AUTO',
+  not: 'NEXUS_ENABLE_AUTO_BUYER_MAILS is not on, and Settings › Mail says off: a mail to a buyer goes only when a person presses. Amazon\u2019s own request is not held by it.',
   yes: 'Mails to buyers may go by themselves.',
 })
 export const flagOn = (flag: string, allows: boolean, whenNot: AutomationLevel, not: string, yes: string): EnvCheck => ({ flag, allows, whenNot, not, yes })

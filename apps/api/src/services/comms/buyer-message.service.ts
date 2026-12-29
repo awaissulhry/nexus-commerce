@@ -14,8 +14,8 @@
  *     uses (@nexus/shared/message-check): what a channel forbids is refused, the rest is a warning in the preview.
  *   - Every message stands in a chat of the Messages area (services/messages/thread-store.ts); how a send ends is written
  *     in one place (services/messages/send.service.ts, `finishSend`).
- *   - Each route is a dry run until its switch is on (NEXUS_ENABLE_OUTBOUND_EMAILS, …_AMAZON_MESSAGING,
- *     …_EBAY_MESSAGING); the preview says which.
+ *   - Each route is a dry run until its switch is on ("Answers from Nexus go out", Messages › Settings; where nobody pressed it, the
+ *     server's lines as before: messages/message-ways.ts, `claudeMayWrite`); the preview says which.
  *
  * Everything runs in the caller's business. The preview (prepare) never names the buyer beyond a first name and a
  * masked e-mail (decision O-1).
@@ -34,6 +34,7 @@ import { checkMessage } from '@nexus/shared/message-check'
 import { readNumberForBuyer } from '../orders/number-for-buyer.js'
 import { languageOfPlace, MESSAGE_LANGUAGES, type MessageLanguage } from '@nexus/shared/message-language'
 import { firstNameOf } from '../messages/automation/rule-text.js'
+import { claudeMayWrite, isStopped, readSwitches } from '../messages/message-ways.js'
 import { ensureThreadForOrder, recount } from '../messages/thread-store.js'
 import { finishSend } from '../messages/send-outcome.js'
 import { threadChanged } from '../message-events.service.js'
@@ -96,8 +97,8 @@ export function languageFor(marketplace: string | null | undefined, country?: st
   return languageOfPlace(marketplace, country)
 }
 
-export function emailMode(): string {
-  const held = mailsHeldWords()
+export async function emailMode(): Promise<string> {
+  const held = await mailsHeldWords() ?? (await claudeMayWrite('EMAIL') ? null : 'Answers from Nexus are off for your own shop (Messages › Settings).')
   return held ? `dry run: no e-mail is sent. ${held}` : 'live: the e-mail is sent'
 }
 
@@ -204,10 +205,10 @@ export async function prepareBuyerMessage(request: MessageRequest): Promise<Prep
       subject,
       body,
       lint,
-      mode: route === 'AMAZON' ? amazonMessagingMode() : route === 'EBAY' ? ebayMessagingMode() : emailMode(),
+      mode: await (route === 'AMAZON' ? amazonMessagingMode() : route === 'EBAY' ? ebayMessagingMode() : emailMode()),
       sendsAs: {
         name: identity.brandName,
-        from: route === 'AMAZON' ? `Amazon Buyer-Seller Messaging (as "${amazon!.kind}")` : route === 'EBAY' ? 'eBay Messages' : sendsAs(identity.emailFrom).from,
+        from: route === 'AMAZON' ? `Amazon Buyer-Seller Messaging (as "${amazon!.kind}")` : route === 'EBAY' ? 'eBay Messages' : (await sendsAs(identity.emailFrom)).from,
       },
       internal: { email: order.customerEmail, customerName: order.customerName, identity, ...(amazon ? { amazon } : {}), ...(ebay ? { ebay } : {}) },
     },
@@ -258,6 +259,12 @@ export interface SendContext {
   approvalId?: string | null
 }
 
+/** Do the switches keep this mail here? While no mail can leave at all, the mail service says so itself (its own dry run). */
+async function mailShut(): Promise<boolean> {
+  const switches = await readSwitches()
+  return isStopped('EMAIL', switches) || (switches.mails && !(await claudeMayWrite('EMAIL', switches)))
+}
+
 /**
  * Sends a prepared message: first its row in the order's chat (SENDING: this call is the only one that may use the wire),
  * then the send (an e-mail is refused again if the buyer opted out meanwhile), then the outcome on the row, the chat and
@@ -303,6 +310,8 @@ export async function sendBuyerMessage(plan: MessagePlan, context: SendContext) 
   } else if (suppressed.suppressed) {
     outcome = 'SUPPRESSED'
     error = `recipient is suppressed (${suppressed.source ?? 'opt-out'})`
+  } else if (await mailShut()) {
+    outcome = 'DRY_RUN'
   } else {
     const { html, text } = renderEmail(plan)
     const sent = await sendEmail({

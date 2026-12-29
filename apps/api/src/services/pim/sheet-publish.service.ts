@@ -129,11 +129,11 @@ function publishModeFor(channel: string): string {
  * eBay's publish route re-publishes an EXISTING offer (it answers "No offer found — push first")
  * and takes no dry-run parameter, so there is no way to rehearse it. Wiring a one-click send to a
  * live marketplace call that cannot be simulated is not something the sheet should do; the preview
- * is still useful, and the eBay flat-file surface still owns the send.
+ * is still useful, and the product studio owns the send.
  */
 function notSendableReason(channel: string): string | undefined {
   if (channel === 'EBAY') {
-    return 'eBay is preview-only from the sheet: its publish route updates an existing offer and has no dry run, so it cannot be rehearsed. Use the eBay flat-file surface to send.'
+    return 'eBay is preview-only from the sheet: its publish route updates an existing offer and has no dry run, so it cannot be rehearsed. Publish the product from its studio.'
   }
   if (channel !== 'AMAZON') {
     return `${channel} has no publish route wired to the sheet.`

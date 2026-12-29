@@ -78,6 +78,7 @@ const SETTINGS_NAV_PERMS: Array<[string, string]> = [
   ['/settings/team', 'users.manage'],
   ['/settings/account', 'settings.workspace.edit'],
   ['/settings/company', 'settings.workspace.edit'],
+  ['/settings/mail', 'settings.workspace.edit'],
   ['/settings/terminology', 'settings.workspace.edit'],
   ['/settings/pim', 'pim.manage'],
   // AE — assortments read at products.view; shares and copies need settings.workspace.edit (the API checks both).

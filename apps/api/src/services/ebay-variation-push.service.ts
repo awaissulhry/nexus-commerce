@@ -1251,7 +1251,7 @@ export async function pushVariationGroup(
       return variantRows.map(r => {
         const rowError = missingAxisErrors.find(e => e.sku === (r.sku as string))
         const msg = rowError
-          ? `Missing variation aspects: ${rowError.axes.join(', ')} — fill in the flat-file before pushing`
+          ? `Missing variation aspects: ${rowError.axes.join(', ')} — fill them in the product sheet, then publish again`
           : `Blocked: another variant in this group is missing variation aspects (${detail})`
         return { sku: r.sku as string, market: mp, status: 'ERROR' as const, message: msg }
       })
@@ -1465,7 +1465,7 @@ export async function pushVariationGroup(
     }
     // eBay rejects inventory_item PUT with error 25717 when imageUrls is empty.
     if (imageUrls.length === 0) {
-      results.push({ sku, market: mp, status: 'ERROR', message: 'No images found for this SKU — upload images via the image editor or populate image_1 in the flat-file before pushing' })
+      results.push({ sku, market: mp, status: 'ERROR', message: 'No images found for this SKU — add photos on the Images tab of the product, then publish again' })
       continue
     }
 
@@ -1725,7 +1725,7 @@ export async function pushVariationGroup(
   // eBay requires imageUrls on the group — hard-fail if still empty so the
   // operator gets a clear message rather than a cryptic eBay error 25717.
   if (groupImageUrls.length === 0) {
-    return results.map(r => r.status === 'ERROR' ? r : { ...r, status: 'ERROR' as const, message: 'No images found for this group — upload images via the image editor or populate image_1 on the parent row before pushing' })
+    return results.map(r => r.status === 'ERROR' ? r : { ...r, status: 'ERROR' as const, message: 'No images found for this group — add photos on the Images tab of the product, then publish again' })
   }
 
   // eBay validates Brand/Marca at the GROUP level at publish_by_inventory_item_group.

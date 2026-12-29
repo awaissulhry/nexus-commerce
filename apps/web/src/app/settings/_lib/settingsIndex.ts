@@ -15,6 +15,7 @@ export const SETTINGS_INDEX: readonly SettingRef[] = [
   ...of('company', FIRM, 'Defaults', ['market', 'Main market', 'primary marketplace'], ['timezone', 'Time zone', 'clock days midnight'], ['currency', 'Currency for reports']),
   ...of('company', FIRM, 'Purchase order approval', ['approval', 'When must somebody say yes', 'po limit amount approve'], ['approver', 'Who says yes', 'approver']),
   ...of('company', FIRM, 'Documents', ['logo', 'Logo'], ['signature', 'Signature'], ['orderText', 'Text on purchase orders', 'po notes'], ['sender', 'Sender of supplier e-mails', 'from factory']),
+  ...of('mail', '/settings/mail', 'Mail', ['mail', 'Your mails: key, domain, test', 'resend api key dns lines sender e-mail smtp'], ['buyer-mails', 'Mails to buyers by themselves', 'parcel on its way delivered review request automatic'], ['mailbox', 'Mailbox for the chats', 'amazon etsy shop buyer messages forward']),
   ...of('team', '/settings/team', 'Team', ['members', 'Members'], ['invite', 'Invite a person', 'invitation new user'], ['roles', 'Roles and rights', 'permissions']),
   ...of('businesses', '/settings/businesses', 'Businesses', ['all', 'All businesses', 'new rename archive']),
   ...of('businesses', '/settings/sharing', 'Businesses', ['sharing', 'Shared products and stock', 'assortment lend borrow']),

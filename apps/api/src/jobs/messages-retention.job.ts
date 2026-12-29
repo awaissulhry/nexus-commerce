@@ -1,7 +1,7 @@
 /**
  * Messages, nightly at 03:20 UTC, per business: takes the person (name, address, phone, e-mail, files) out of every chat
  * whose time is over — Amazon 30 days after the delivery, the others after the months in Messages › Settings. The words stay
- * without the person. Starts only with NEXUS_ENABLE_MESSAGES=1.
+ * without the person. NEXUS_ENABLE_MESSAGES=0 stops it.
  */
 import cron from '../lib/cron/clustered.js'
 import { recordCronRun } from '../utils/cron-observability.js'

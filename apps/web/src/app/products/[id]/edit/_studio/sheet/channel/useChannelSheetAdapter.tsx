@@ -89,6 +89,7 @@ import { readinessMeta } from '@/design-system/grid/renderers/readiness';
 import { getBackendUrl } from '@/lib/backend-url';
 import { useLiveRead } from '../../live-read/useLiveRead';
 import type { TakeCell } from '../../live-read/liveReadModel';
+import { AiFacts } from '../../../../../_ai-facts/AiFacts';
 import { CopyMarkets } from '../../copy-markets/CopyMarkets';
 import { FillFromPreset } from '../../presets/FillFromPreset';
 import { SaveAsPreset } from '../../presets/SaveAsPreset';
@@ -107,7 +108,7 @@ import { useReferenceNames } from '../useReferenceNames';
 import { referenceSearchText } from '../referenceLabels';
 import { RESERVED_COLUMN_IDS } from '../views';
 import { flaggedColumnKeys } from '../flaggedColumns';
-import { ACTION_ROLE_CANNOT_PUBLISH, actionMenuEntries, channelActions, copyToMarkets, fillFromPreset, openRecordAction, listingBandActions, saveAsPreset } from './channelActions';
+import { ACTION_ROLE_CANNOT_PUBLISH, actionMenuEntries, AI_MAIN_LISTING, aiFillsFacts, channelActions, copyToMarkets, fillFromPreset, openRecordAction, listingBandActions, saveAsPreset } from './channelActions';
 import { invalidatePublishActions } from '../publishActionsApi';
 import { inactiveStatusMark, isInactiveCell, isWaitingCell, operationToast, publishCellKey, usePublishActions, waitingCountsOf, waitingStatusMark, waitingTotalOf, type PublishCellInput } from '../usePublishActions';
 import { sheetPublishColumnOf, usePublishCellEditing, type PublishCellPlace } from '../usePublishCellEditing';
@@ -775,10 +776,12 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     // "Fill from a preset…" and "Save as preset…" of the listing's own menu.
     const [filling, setFilling] = useState(false);
     const [presetSaving, setPresetSaving] = useState(false);
+    // "AI fills the facts…" of the listing's own menu and of the ⋯ of the toolbar.
+    const [aiFilling, setAiFilling] = useState(false);
     const recordDeps = useMemo(() => ({
         openRecord: (rowId: string) => record.open(rowId, lastDataCell.current ?? undefined),
         openRecordId: record.rowId,
-        channel, copyTo: (productIds: string[]) => setCopyRows(productIds), fillPreset: () => setFilling(true), savePreset: () => setPresetSaving(true),
+        channel, copyTo: (productIds: string[]) => setCopyRows(productIds), fillPreset: () => setFilling(true), savePreset: () => setPresetSaving(true), aiFacts: () => setAiFilling(true),
     }), [record.open, record.rowId, channel]);
     const verbs = useMemo(() => data ? [...channelActions(recordDeps), deleteRows] : [], [data, recordDeps, deleteRows]);
     const { press, problem, clearProblem, confirmElement } = useActionPress<ChannelSheetRow>();
@@ -790,7 +793,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const studioProduct = useStudioProduct();
     const [publishListingScope, setPublishListingScope] = useState<StudioPublishScope | null>(null);
     const publishAccount = data?.scope.connectionId ?? accountId ?? null;
-    const bandVerbs = useMemo(() => [openRecordAction(recordDeps), copyToMarkets(recordDeps), fillFromPreset(recordDeps), saveAsPreset(recordDeps), ...listingBandActions({
+    const bandVerbs = useMemo(() => [openRecordAction(recordDeps), aiFillsFacts(recordDeps), copyToMarkets(recordDeps), fillFromPreset(recordDeps), saveAsPreset(recordDeps), ...listingBandActions({
         listingCount: loadedData?.aliases.length ?? 0,
         shownAliasKey: selectedAlias,
         // The `listing=` that shows one listing alone: the alias id, or THIS page's product's own main record — a
@@ -1223,7 +1226,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
             importDisabled: !data || loading || destination.status !== 'ready' || !auth.has('products.import'),
             loading: loading,
             unavailable: unavailable,
-            overflow: [liveRead.menuItem, ...publishOverflow, ...(rejectedCount ? [{ id: 'show-rejected', label: rejectedFilterMenuLabel(rejectedCount, showRejectedOnly, channel, marketplace), description: 'The rows the channel rejected in the last publish', onSelect: () => setShowRejectedOnly(v => !v) }] : []), ...offerDrafts.menu, { id: 'refresh-progress', label: refreshProgressItem(refreshProgress, progressReadAt).name, description: `Read the progress bars of ${placeName} again`, disabled: !data, onSelect: refreshProgress }, { id: 'requirements', label: 'Requirements…', disabled: !data, description: 'Inspect the requirements for this category and marketplace.', onSelect: () => setRequirementsOpen(true) }, ...overflowItems, { id: 'formula-history', label: 'Formula history…', disabled: selectedAlias == null && loadedData?.aliases.length !== 1 && new Set(selected.map(row => row.aliasId ?? '')).size !== 1, description: selectedAlias == null && loadedData?.aliases.length !== 1 ? 'Tick rows of one listing first.' : 'Every formula change of this listing.', onSelect: () => setFormulaHistoryOpen(true) }, { id: 'bulk-formula', label: 'Apply formula to selected products…', ...bulkFormulaOffer({ selected: selected.length, listings: new Set(selected.map(row => row.aliasId ?? '')).size, ready: formulas.ready, canEdit: auth.has('products.edit') }), onSelect: () => setBulkFormulaRows(selected.map(row => ({ id: row.id, label: row.sku ?? row.id, rowId: row.rowId, aliasKey: row.aliasId ?? '' })).sort((a, b) => Number(a.id === productId) - Number(b.id === productId))) }],
+            overflow: [liveRead.menuItem, ...(['AMAZON', 'EBAY'].includes(channel) ? [{ id: 'ai-facts', label: 'AI fills the facts…', description: selectedAlias ? AI_MAIN_LISTING : 'The AI proposes the facts, you tick what is right', disabled: !data || unavailable || !!selectedAlias, onSelect: () => setAiFilling(true) }] : []), ...publishOverflow, ...(rejectedCount ? [{ id: 'show-rejected', label: rejectedFilterMenuLabel(rejectedCount, showRejectedOnly, channel, marketplace), description: 'The rows the channel rejected in the last publish', onSelect: () => setShowRejectedOnly(v => !v) }] : []), ...offerDrafts.menu, { id: 'refresh-progress', label: refreshProgressItem(refreshProgress, progressReadAt).name, description: `Read the progress bars of ${placeName} again`, disabled: !data, onSelect: refreshProgress }, { id: 'requirements', label: 'Requirements…', disabled: !data, description: 'Inspect the requirements for this category and marketplace.', onSelect: () => setRequirementsOpen(true) }, ...overflowItems, { id: 'formula-history', label: 'Formula history…', disabled: selectedAlias == null && loadedData?.aliases.length !== 1 && new Set(selected.map(row => row.aliasId ?? '')).size !== 1, description: selectedAlias == null && loadedData?.aliases.length !== 1 ? 'Tick rows of one listing first.' : 'Every formula change of this listing.', onSelect: () => setFormulaHistoryOpen(true) }, { id: 'bulk-formula', label: 'Apply formula to selected products…', ...bulkFormulaOffer({ selected: selected.length, listings: new Set(selected.map(row => row.aliasId ?? '')).size, ready: formulas.ready, canEdit: auth.has('products.edit') }), onSelect: () => setBulkFormulaRows(selected.map(row => ({ id: row.id, label: row.sku ?? row.id, rowId: row.rowId, aliasKey: row.aliasId ?? '' })).sort((a, b) => Number(a.id === productId) - Number(b.id === productId))) }],
             /* Step 4 (D2, 2026-10-01) — one message per fact: a missing field list or category is said ONCE, by its banner
                above the grid (`useMissingFieldsBanner`, the Shopify notice). The chip, the ⋯ item and an empty-grid notice
                no longer repeat it; the chip stays only as the neutral Requirements note while nothing is missing. */
@@ -1241,7 +1244,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
                 ...(offerDrafts.mark ? [offerDrafts.mark] : []),
             ],
         },
-        toolbarExtra: <>    {copyRows && <CopyMarkets target={{ productId, from: `${channel}:${marketplace}`, account: data?.scope.connectionId ?? accountId, productIds: copyRows }} held={auth.has('products.edit') ? null : 'You do not have the right to change products. Ask an owner.'} onClose={() => setCopyRows(null)} onSaved={refreshReadiness}/>}{filling && <FillFromPreset target={{ productId, channel, market: marketplace, accountId: publishAccount ?? '', place: `${channelLabel(channel)} ${marketplace}` }} onClose={() => setFilling(false)} onSaved={() => { reload(); refreshReadiness(); invalidatePublishActions(productId); }}/>}{presetSaving && <SaveAsPreset target={{ productId, channel, market: marketplace, accountId: publishAccount ?? '', place: `${channelLabel(channel)} ${marketplace}` }} onClose={() => setPresetSaving(false)}/>}{liveRead.element}{pendingMasterWrite && (() => {
+        toolbarExtra: <>    {copyRows && <CopyMarkets target={{ productId, from: `${channel}:${marketplace}`, account: data?.scope.connectionId ?? accountId, productIds: copyRows }} held={auth.has('products.edit') ? null : 'You do not have the right to change products. Ask an owner.'} onClose={() => setCopyRows(null)} onSaved={refreshReadiness}/>}{filling && <FillFromPreset target={{ productId, channel, market: marketplace, accountId: publishAccount ?? '', place: `${channelLabel(channel)} ${marketplace}` }} onClose={() => setFilling(false)} onSaved={() => { reload(); refreshReadiness(); invalidatePublishActions(productId); }}/>}{presetSaving && <SaveAsPreset target={{ productId, channel, market: marketplace, accountId: publishAccount ?? '', place: `${channelLabel(channel)} ${marketplace}` }} onClose={() => setPresetSaving(false)}/>}{aiFilling && <AiFacts target={{ productId, channel, market: marketplace, accountId: publishAccount, place: `${channelLabel(channel)} ${marketplace}` }} onClose={() => setAiFilling(false)} onSaved={() => { reload(); refreshReadiness(); invalidatePublishActions(productId); }}/>}{liveRead.element}{pendingMasterWrite && (() => {
                 const pm = pendingMasterWrite;
                 const choices = pm.row.values[pm.colId]?.contentAcknowledgement;
                 /* P1 (report 2 I-7) — ONE answer for the whole paste or fill: every queued edit takes it, each with its own

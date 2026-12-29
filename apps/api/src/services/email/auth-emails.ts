@@ -11,7 +11,11 @@
  * unsubscribe from marketing must never suppress a password reset.
  */
 
+import { businessThatMailsFor } from './mail-service.js'
 import { sendEmail, type SendResult } from './transport.js'
+
+/** A mail of a login belongs to no business: when the server cannot send it, a business of the person does. */
+const by = async (userId: string) => ({ inBusiness: (await businessThatMailsFor(userId)) ?? undefined })
 
 function webBase(): string {
   return (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '')
@@ -62,6 +66,7 @@ export async function sendInvitationEmail(opts: {
 }
 
 export async function sendPasswordResetEmail(opts: {
+  userId: string
   to: string
   link: string
   expiresAt: Date
@@ -73,6 +78,7 @@ export async function sendPasswordResetEmail(opts: {
      <p style="font-size:12px;color:#666">Expires ${opts.expiresAt.toUTCString()}. If you didn't request this, no action is needed — your password is unchanged.</p>`,
   )
   return sendEmail({
+    ...(await by(opts.userId)),
     to: opts.to,
     subject: 'Reset your Nexus Commerce password',
     html,
@@ -83,9 +89,9 @@ export async function sendPasswordResetEmail(opts: {
 const escaped = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 /** To the NEW address. */
-export async function sendEmailChangeLink(opts: { to: string; link: string; expiresAt: Date }): Promise<SendResult> {
+export async function sendEmailChangeLink(opts: { userId: string; to: string; link: string; expiresAt: Date }): Promise<SendResult> {
   return sendEmail({
-    to: opts.to, subject: 'Your new e-mail for Nexus Commerce', tag: 'auth-email-change',
+    ...(await by(opts.userId)), to: opts.to, subject: 'Your new e-mail for Nexus Commerce', tag: 'auth-email-change',
     html: wrap('Is this your new e-mail?', `<p>Somebody wants to sign in to Nexus Commerce with this address from now on. If it was you, open the page and press the button there.</p>
      ${button(opts.link, 'Yes, this is my e-mail')}
      <p style="font-size:12px;color:#666">The link works once, until ${opts.expiresAt.toUTCString()}. If it was not you, do nothing: nothing changes.</p>`),
@@ -93,9 +99,9 @@ export async function sendEmailChangeLink(opts: { to: string; link: string; expi
 }
 
 /** To the OLD address, before anything can change. */
-export async function sendEmailChangeNotice(opts: { to: string; newEmail: string }): Promise<SendResult> {
+export async function sendEmailChangeNotice(opts: { userId: string; to: string; newEmail: string }): Promise<SendResult> {
   return sendEmail({
-    to: opts.to, subject: 'Somebody wants to change your e-mail in Nexus Commerce', tag: 'auth-email-change-notice',
+    ...(await by(opts.userId)), to: opts.to, subject: 'Somebody wants to change your e-mail in Nexus Commerce', tag: 'auth-email-change-notice',
     html: wrap('Is it you who changes the e-mail?', `<p>Somebody who knows your password asked to sign in with <strong>${escaped(opts.newEmail)}</strong> from now on. Nothing is changed yet.</p>
      <p>If it was you, open the link that went to the new address.</p>
      <p><strong>If it was not you:</strong> change your password now, and sign out everywhere (Settings, My account).</p>`),
@@ -103,9 +109,9 @@ export async function sendEmailChangeNotice(opts: { to: string; newEmail: string
 }
 
 /** To the OLD address, when it is done. */
-export async function sendEmailChangedNotice(opts: { to: string; newEmail: string }): Promise<SendResult> {
+export async function sendEmailChangedNotice(opts: { userId: string; to: string; newEmail: string }): Promise<SendResult> {
   return sendEmail({
-    to: opts.to, subject: 'Your e-mail in Nexus Commerce is changed', tag: 'auth-email-changed',
+    ...(await by(opts.userId)), to: opts.to, subject: 'Your e-mail in Nexus Commerce is changed', tag: 'auth-email-changed',
     html: wrap('Your e-mail is changed', `<p>From now on you sign in with <strong>${escaped(opts.newEmail)}</strong>. This address does not open Nexus any more.</p>
      <p><strong>If it was not you:</strong> tell an owner of your business at once. They can switch the login off.</p>`),
   })

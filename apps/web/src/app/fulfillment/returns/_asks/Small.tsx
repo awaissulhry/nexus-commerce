@@ -7,14 +7,14 @@ import { CLAIM_KINDS, type ClaimKind } from '@nexus/shared/returns'
 import { Banner, Field, Listbox } from '@/design-system/components'
 import { Button, FilterChip, Input, SegmentedControl, Textarea } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { attachLabel, deskOf, dropLabel, makeLabel, press } from '../_lib/api'
+import { attachLabel, deskOf, dropLabel, makeLabel, press, read } from '../_lib/api'
 import { returnsHref } from '../_lib/returnsRoutes'
 import { useTold } from '../_lib/useTold'
 import { buyerOf, eur } from '../_lib/words'
 import { FootWords, partStyles as s, PiecesBox, Reading } from '../_parts/parts'
 import { changedReturn, useReturn } from '../_window/useReturn'
 import { SteadyWords } from '../../../_shared/steady-words/SteadyWords'
-import { AboutLine, AskWindow, Problem, usePress, WAIT, type AskProps } from './ask'
+import { AboutLine, AskWindow, Problem, usePress, useQuestion, WAIT, type AskProps } from './ask'
 
 const CARRIERS = ['BRT', 'DHL', 'GLS', 'Poste Italiane', 'UPS', 'FedEx', 'Sendcloud', 'Another'].map((name) => ({ value: name, label: name }))
 
@@ -26,22 +26,25 @@ export function LabelAsk({ row, onClose }: AskProps) {
   const [own, setOwn] = useState({ url: '', carrier: 'BRT', trackingNumber: '' })
   const [problem, setProblem] = useState<string | null>(null)
   const [refused, setRefused] = useState(false)
+  // What the carrier asks for this label now; the press names it, and a label that became dearer is not bought.
+  const price = useQuestion<{ held: string | null; test: boolean; cents: number | null; carrier: string | null }>(row.id, () => read(deskOf(row.id, '/label-price')))
   const about = <AboutLine row={row} />
   if (!data) return <AskWindow title="Label for the way back" about={about} size="md" busy={false} onClose={onClose}><Reading error={error} again={() => void refresh()} /></AskWindow>
   const label = data.label?.url || data.label?.tracking ? data.label : null
   const after = (words: string) => { changedReturn(row.id, row.order?.id); told.done(words) }
-  const make = () => run(async () => { setProblem(null); const answer = await makeLabel(row.id); if (answer.error) setProblem(answer.error); else after(answer.data?.dryRun ? 'A test label is made. No parcel can go with it.' : 'The label is made.') })
+  const make = () => run(async () => { setProblem(null); const answer = await makeLabel(row.id, price.data?.cents ?? null); if (answer.error) { setProblem(answer.error); price.again() } else after(answer.data?.dryRun ? 'A test label is made. No parcel can go with it.' : 'The label is made.') })
   const attach = () => run(async () => { setProblem(null); const answer = await attachLabel(row.id, { ...own, url: own.url.trim(), trackingNumber: own.trackingNumber.trim() }); if (answer.error) setProblem(answer.error); else after('Your label stands in the return.') })
   const remove = () => run(async () => {
     setProblem(null)
     const answer = await dropLabel(row.id, refused)
     if (answer.error) { setProblem(answer.error); setRefused(answer.code === 'CARRIER_REFUSED') } else { setRefused(false); after(refused ? 'The label is gone here. The carrier may still count it.' : 'The label is cancelled at the carrier and gone here.') }
   })
-  const held = data.acts.label.held
+  const held = data.acts.label.held ?? price.data?.held ?? null, cents = price.data?.cents ?? null
+  const buy = cents === null ? 'Make the label' : `Buy the label, ${eur(cents)}`
   return (
     <AskWindow title="Label for the way back" about={about} size="md" busy={busy} onClose={onClose} no="Close"
       main={label ? <><Button variant="danger-outline" heldReason={busy ? WAIT : null} onClick={() => void remove()}><Trash2 size={13} aria-hidden /> <SteadyWords now={refused ? 'Take it off only here' : 'Cancel this label'} all={['Cancel this label', 'Take it off only here']} /></Button>{label.url && <Button variant="primary" asChild><a href={label.url} target="_blank" rel="noopener noreferrer"><Printer size={13} aria-hidden /> Open and print</a></Button>}</>
-        : way === 'make' ? <Button variant="primary" heldReason={busy ? WAIT : held} onClick={() => void make()}><Printer size={13} aria-hidden /> <SteadyWords now={busy ? 'Making it…' : 'Make the label'} all={['Make the label', 'Making it…']} /></Button>
+        : way === 'make' ? <Button variant="primary" heldReason={busy ? WAIT : held ?? (price.reading ? 'Nexus asks the carrier for the price…' : price.error)} onClick={() => void make()}><Printer size={13} aria-hidden /> <SteadyWords now={busy ? 'Making it…' : buy} all={[buy, 'Making it…']} /></Button>
           : <Button variant="primary" heldReason={busy ? WAIT : own.url.trim() || own.trackingNumber.trim() ? null : 'Give the address of the label or its tracking number.'} onClick={() => void attach()}>Put it in the return</Button>}>
       <div className={s.ask}>
         {problem && <Problem title="It did not work">{problem}{refused && ' You can still take it off here.'}</Problem>}
@@ -50,7 +53,7 @@ export function LabelAsk({ row, onClose }: AskProps) {
         ) : (
           <>
             <SegmentedControl ariaLabel="Which label" value={way} onChange={(v) => { setProblem(null); setWay(v as 'make' | 'own') }} options={[{ value: 'make', label: 'Make one' }, { value: 'own', label: 'We have one' }]} />
-            {way === 'make' ? (held ? <Banner tone="info" title="No label from here">{held}</Banner> : <p className={s.note}>The label leads from {buyerOf(row)} to your return address (Rules). Send it in the chat: Nexus sends no mail by itself here.</p>) : (
+            {way === 'make' ? (held ? <Banner tone="info" title="No label from here">{held}</Banner> : <p className={s.note}>The label leads from {buyerOf(row)} to your return address (Rules). {price.data?.test ? 'It is a test label: no carrier takes it.' : cents !== null ? `It costs ${eur(cents)}${price.data?.carrier ? ` at ${price.data.carrier.toUpperCase()}` : ''} now, and it is paid with your press.` : price.reading ? 'Nexus asks the carrier for the price.' : ''} Send it in the chat: Nexus sends no mail by itself here.</p>) : (
               <>
                 <Field label="Address of the label (PDF)"><Input value={own.url} placeholder="https://" onChange={(e) => setOwn({ ...own, url: e.target.value })} /></Field>
                 <div className={s.two}>

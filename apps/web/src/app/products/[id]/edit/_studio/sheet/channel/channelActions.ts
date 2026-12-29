@@ -52,6 +52,8 @@ export interface ChannelActionDeps {
   fillPreset?: () => void
   /** Opens "Save as preset" for the main listing of this place. */
   savePreset?: () => void
+  /** Opens "AI fills the facts" for the main listing of this place. */
+  aiFacts?: () => void
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -107,6 +109,23 @@ export function saveAsPreset(deps: Pick<ChannelActionDeps, 'savePreset' | 'chann
     available: (rows) => (!deps.savePreset || !['AMAZON', 'EBAY'].includes(deps.channel ?? '') ? disabled(PRESET_AMAZON_EBAY) : rows[0]?.aliasId ? disabled(SAVE_MAIN_LISTING) : AVAILABLE),
     run: async (): Promise<ActionResult> => {
       deps.savePreset?.()
+      return { ok: true }
+    },
+  }
+}
+
+export const AI_AMAZON_EBAY = 'The AI fills facts for Amazon and eBay.'
+export const AI_MAIN_LISTING = 'The AI fills the main listing. This is a second listing of the place.'
+
+/** The window "AI fills the facts" (`../../../../../_ai-facts/AiFacts.tsx`): the cost first, then each fact old → new, and a person ticks. */
+export function aiFillsFacts(deps: Pick<ChannelActionDeps, 'aiFacts' | 'channel'>): GridAction<ChannelSheetRow> {
+  return {
+    id: 'ai-facts',
+    label: 'AI fills the facts…',
+    scope: ROW,
+    available: (rows) => (!deps.aiFacts || !['AMAZON', 'EBAY'].includes(deps.channel ?? '') ? disabled(AI_AMAZON_EBAY) : rows[0]?.aliasId ? disabled(AI_MAIN_LISTING) : AVAILABLE),
+    run: async (): Promise<ActionResult> => {
+      deps.aiFacts?.()
       return { ok: true }
     },
   }

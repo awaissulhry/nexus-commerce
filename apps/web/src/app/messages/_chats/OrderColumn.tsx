@@ -100,7 +100,7 @@ export function OrderColumn({ detail, known, now, canSend, refresh, offer, chatH
   return (
     <div className={s.orderBody}>
       <OrderPanel
-        key={thread.id} panel={panel} buyer={thread.buyer} now={now} canLink={canSend} canUnlink={thread.orderBasis !== 'CHANNEL'} busy={busy}
+        key={thread.id} panel={panel} buyer={thread.buyer} channel={thread.channel} now={now} canLink={canSend} canUnlink={thread.orderBasis !== 'CHANNEL'} busy={busy}
         onCopy={(text, what) => void copyWords(text).then((copied) => toast(copied ? `Copied: ${what}` : `Your browser did not let Nexus copy: ${text}`, copied ? 'success' : 'warning'))}
         onHold={() => void hold()} onRelease={() => void release()} onCancel={() => setAsking('cancel')} onAddress={() => void openAddress()} onLink={(id, number) => void link(id, number)} chatHref={chatHref} onOpenChat={onOpenChat} onOpenOrder={(id) => setWhole({ id, tab: 'overview' })} onNote={note} onHide={onHide}
       />

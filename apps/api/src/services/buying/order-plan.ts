@@ -181,7 +181,7 @@ export async function planOrders(input: PlanInput, options: { mayApprove: boolea
     blocks, withoutSupplier: names, notFound: file?.notFound ?? [], warehouses, soldDays: 30,
     limit: { always: rule.always, euroCents: rule.limitCents, askedPerson: approver?.name ?? null, mayApprove: options.mayApprove },
     rates: [...rates].map(([currency, perEuro]) => ({ currency, perEuro })), ratesOf: rateDay?.asOf ?? null,
-    mail: { on: supplierMailOn(), switch: SUPPLIER_MAIL_SWITCH },
+    mail: { on: await supplierMailOn(), switch: SUPPLIER_MAIL_SWITCH },
   }
 }
 
