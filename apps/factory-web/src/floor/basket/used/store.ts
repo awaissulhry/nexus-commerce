@@ -1,3 +1,4 @@
+import { OWN_UNDO_MINUTES } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import type { DoneEntry } from '../undo/store'
 import { readUsed, sayUsed, unsayUsed, type UsedMaterial, type UsedNumber } from './api'
@@ -11,6 +12,8 @@ import { readUsed, sayUsed, unsayUsed, type UsedMaterial, type UsedNumber } from
  *   said      what left the stock, with its one way back
  */
 
+/** How long what was said can be taken back here: the server's own minutes, less the way there. */
+export const SAID_MS = OWN_UNDO_MINUTES * 60_000 - 5_000
 /** The cutting department keeps its number for ever. */
 const CUTTING = 2
 
@@ -48,7 +51,11 @@ export class UsedStore {
 
   /** After a Done: the question of this basket, in the place of the one before. */
   readonly ask = async (api: ApiClient, personId: string, entry: DoneEntry): Promise<void> => {
-    if (!asksUsed(entry)) return
+    if (!asksUsed(entry)) {
+      // Another Done: what was answered before it has been read. A question that is still open stays.
+      if (this.state?.step === 'said' && !this.state.busy) this.close()
+      return
+    }
     const turn = ++this.turn
     this.key = null
     this.set(null)
@@ -81,7 +88,10 @@ export class UsedStore {
     this.key = null
     // Answered on another tablet, or nothing of it was used: nothing to say, nothing to take back.
     if (answer.value.actId === null) return this.close()
-    this.set({ ...now, step: 'said', materials: answer.value.given, actId: answer.value.actId, busy: false, failed: null })
+    const { actId, given } = answer.value
+    this.set({ ...now, step: 'said', materials: given, actId, busy: false, failed: null })
+    // Its way back lasts some minutes: then the card goes, and never offers what the server would refuse.
+    setTimeout(() => (this.state?.actId === actId && !this.state.busy ? this.close() : undefined), SAID_MS)
   }
 
   readonly undo = async (api: ApiClient): Promise<void> => {

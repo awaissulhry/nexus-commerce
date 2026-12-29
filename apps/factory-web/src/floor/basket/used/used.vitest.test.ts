@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ApiClient, HttpMethod, RequestOptions } from '../../../lib/api/client'
 import { networkError } from '../../../lib/api/errors'
 import { messagesFor } from '../../../lib/i18n/messages'
@@ -8,7 +8,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { CUTTING, STITCHING } from '../fixtures'
 import { deptOf } from '../model'
 import type { DoneEntry } from '../undo/store'
-import { asksUsed, UsedStore, type UsedState } from './store'
+import { asksUsed, SAID_MS, UsedStore, type UsedState } from './store'
 import { UsedCard } from './view/UsedCard'
 
 /** "All used?" after a basket was cut: when it is asked, what a press sends, and that it never stands in the way. Made-up data. */
@@ -77,6 +77,23 @@ describe('the answer', () => {
     expect(calls.at(-1)).toMatchObject({ path: '/inventory/now/acts/act-1/back' })
     expect(store.getSnapshot()).toBeNull()
   })
+  it('what was said goes with the next Done, or when its way back is over; an open question stays', async () => {
+    const STITCHED: DoneEntry = { ...DONE, from: deptOf(STITCHING, 'en') }
+    const { store, api } = await asked()
+    await store.ask(api, 'me', STITCHED)
+    expect(store.getSnapshot()?.step).toBe('ask')
+    await store.say(api, null)
+    await store.ask(api, 'me', STITCHED)
+    expect(store.getSnapshot()).toBeNull()
+    vi.useFakeTimers()
+    await store.ask(api, 'me', DONE)
+    await store.say(api, null)
+    vi.advanceTimersByTime(SAID_MS - 1)
+    expect(store.getSnapshot()?.step).toBe('said')
+    vi.advanceTimersByTime(1)
+    expect(store.getSnapshot()).toBeNull()
+    vi.useRealTimers()
+  })
   it('an answer that was lost is sent again as the same press', async () => {
     let lost = true
     const { store, api, calls } = await asked(office((method, path) => (method === 'POST' && lost ? networkError() : answers(method, path))))
@@ -113,8 +130,8 @@ describe('the card', () => {
   })
   it('after the answer: what left, and Undo', () => {
     const words = drawn(state({ step: 'said', actId: 'act-1' }), 'it')
-    expect(words).toContain('uscito dal magazzino')
-    expect(words).toContain('Annulla')
+    expect(words).toContain('usato, tolto dal magazzino')
+    expect(words).toContain('Rimetti in magazzino')
     expect(words).not.toContain('Sì')
   })
 })

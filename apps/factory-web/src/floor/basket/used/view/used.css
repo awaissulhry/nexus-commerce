@@ -43,8 +43,8 @@
   gap: var(--nds-space-8);
   margin-inline-start: auto;
 }
-.fw-bk-used-yes {
-  min-width: 7rem;
+.fw-bk-used-acts > .fw-bk-used-yes.fw-bk-used-yes {
+  min-width: 9rem;
 }
 .fw-bk-used-failed {
   color: var(--nds-danger-text);
@@ -60,7 +60,7 @@
   .fw-bk-used-acts {
     flex: 1 1 100%;
   }
-  .fw-bk-used-yes {
+  .fw-bk-used-acts > .fw-bk-used-yes.fw-bk-used-yes {
     flex: 1 1 auto;
   }
 }

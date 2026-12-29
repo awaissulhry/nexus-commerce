@@ -553,7 +553,8 @@
       "go": "Ship here",
       "pick": "Pick an address",
       "same": "The order ships there already",
-      "none": "No other delivery address of {customer}: add one on the customer.",
+      "none": "{customer} has no other delivery address.",
+      "add": "Add it to the customer",
       "only": "{customer}'s own delivery addresses only"
     }
   },

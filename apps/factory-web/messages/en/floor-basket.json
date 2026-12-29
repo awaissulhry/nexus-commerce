@@ -337,7 +337,8 @@
   },
   "used": {
     "ask": "All used?",
-    "said": "left the stock",
+    "said": "used, taken off the stock",
+    "undo": "Put back in stock",
     "yes": "Yes",
     "other": "Other…",
     "close": "Close without an answer",

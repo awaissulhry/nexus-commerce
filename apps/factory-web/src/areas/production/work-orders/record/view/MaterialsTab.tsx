@@ -69,7 +69,8 @@ export function MaterialsTab({ workOrder, model, actions }: { workOrder: WorkOrd
                   material.colourCode ?? '—',
                   `${q(material.planned)} ${unitShort(material.baseUom, locale)}`,
                   `${q(material.issued)} ${unitShort(material.baseUom, locale)}`,
-                  `${q(material.balance)} ${unitShort(material.baseUom, locale)}`,
+                  // A whole hide may be more than the plan: nothing is left to give then.
+                  `${q(material.balance.startsWith('-') ? '0' : material.balance)} ${unitShort(material.baseUom, locale)}`,
                   (() => {
                     const word = wordOf(material.itemId, material.itemColourId ?? null)
                     return word ? <ReadinessPill key="r" word={word.word} date={word.date} /> : <span key="r">{tw(readiness ? 'readiness.notPlannedShort' : 'readiness.unknown')}</span>

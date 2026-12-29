@@ -337,7 +337,8 @@
   },
   "used": {
     "ask": "Tutto usato?",
-    "said": "uscito dal magazzino",
+    "said": "usato, tolto dal magazzino",
+    "undo": "Rimetti in magazzino",
     "yes": "Sì",
     "other": "Altro…",
     "close": "Chiudi senza rispondere",

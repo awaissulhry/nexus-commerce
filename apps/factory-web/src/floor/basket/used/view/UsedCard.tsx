@@ -55,7 +55,7 @@ export function UsedCard({ used, locale, onAct }: { readonly used: UsedState; re
         <div className="fw-bk-used-acts">
           {said ? (
             <FloorButton size="md" variant="secondary" className="fw-bk-inl" icon={<RotateCcw className="fw-bk-mirror" />} heldReason={waits} onClick={() => onAct({ type: 'undo' })}>
-              {t('undo.undo')}
+              {t('used.undo')}
             </FloorButton>
           ) : (
             <>
@@ -90,7 +90,7 @@ function Numbers({ used, locale, onAct }: { readonly used: UsedState; readonly l
   const numbers = (): UsedNumber[] =>
     used.materials.flatMap((one) => (values[keyOf(one)] === Math.round(Number(one.quantity) * 100) / 100 ? [] : [{ itemId: one.itemId, itemColourId: one.itemColourId, quantity: String(values[keyOf(one)] ?? 0) }]))
   return (
-    <Modal open onClose={() => onAct({ type: 'back' })} title={t('used.how', { code: basketNameOf(used.code) })} size="md" sheet className="fw-floor-dialog" labels={labels}>
+    <Modal open onClose={() => onAct({ type: 'back' })} title={t('used.how', { code: basketNameOf(used.code) })} size="lg" sheet className="fw-floor-dialog" labels={labels}>
       <div className="fw-floor-dialog-body">
         {used.materials.length > 1 ? (
           <div className="fw-bk-used-rows" role="group" aria-label={t('used.which')}>

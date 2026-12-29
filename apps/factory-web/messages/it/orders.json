@@ -553,7 +553,8 @@
       "go": "Spedisci qui",
       "pick": "Scegli un indirizzo",
       "same": "L'ordine si spedisce già lì",
-      "none": "Nessun altro indirizzo di consegna di {customer}: aggiungilo sul cliente.",
+      "none": "{customer} non ha un altro indirizzo di consegna.",
+      "add": "Aggiungilo sul cliente",
       "only": "Solo gli indirizzi di consegna di {customer}"
     }
   },
