@@ -11,7 +11,7 @@ import { draftWarningsInWords } from '../../purchasing/requests/model'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
-import { findSuppliers, listSites, type SiteOption } from '../../_shared/buying/api'
+import { findSuppliers, firstPlant, listSites, type SiteOption } from '../../_shared/buying/api'
 import { downloadText, useCoalesced, useLive } from '../../_shared/buying/hooks'
 import { formatDate } from '../../../lib/i18n/format'
 import { buyingCan, csvOf, phrase, readProblem, todayIn, writeProblem, type Loaded } from '../../_shared/buying/model'
@@ -77,7 +77,7 @@ function PlanContainer() {
   const readId = useRef(0)
   const planRef = useRef<Plan | null>(null)
 
-  const siteId = sites.status === 'ready' ? (sites.value.find((site) => site.id === siteParam)?.id ?? sites.value[0]?.id ?? null) : null
+  const siteId = sites.status === 'ready' ? (firstPlant(sites.value, siteParam)?.id ?? null) : null
 
   const loadAsked = useCallback(async () => {
     if (!canAsk || !siteId) return

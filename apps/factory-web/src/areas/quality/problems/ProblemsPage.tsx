@@ -65,6 +65,13 @@ function Container() {
   const [raise, setRaise] = useState<NewProblem | null>(params?.get('new') === '1' ? NEW_PROBLEM : null)
   const [raiseBusy, setRaiseBusy] = useState(false)
   const [raiseProblem, setRaiseProblem] = useState<string | null>(null)
+  const companyId = session.company?.id ?? null
+  /** The plants a new problem may be at: read when the window opens and none is chosen at the top. */
+  const [plants, setPlants] = useState<readonly { readonly id: string; readonly name: string }[] | null>(null)
+  const asksPlant = raise !== null && siteId === null && plants === null
+  useEffect(() => {
+    if (asksPlant) listSites(api, companyId).then(setPlants, () => undefined)
+  }, [api, asksPlant, companyId])
   /** One key for one press, kept while the same answer stands: pressed again after a stop, it goes on where it stopped. */
   const pressKey = useRef(newIdempotencyKey())
 
@@ -200,11 +207,12 @@ function Container() {
     })
 
   const send = async () => {
-    if (!raise || raiseHeld(raise)) return
+    if (!raise || raiseHeld(raise, siteId ? 0 : (plants?.length ?? 0))) return
     setRaiseBusy(true)
     setRaiseProblem(null)
     try {
-      const at = siteId ?? (await listSites(api, session.company?.id ?? null))[0]?.id
+      // One plant: it is there. Several, and none chosen: the window asked.
+      const at = siteId ?? raise.siteId ?? (plants ?? (await listSites(api, companyId)))[0]?.id
       if (!at) return setRaiseProblem('problem.other')
       const { problemId } = await calls.raiseProblem(
         api,
@@ -304,6 +312,7 @@ function Container() {
     problem,
     busyId,
     raise,
+    raisePlants: siteId ? [] : (plants ?? []),
     raiseBusy,
     raiseProblem,
     mayStop: session.permissions.includes('quality.holds.place'),

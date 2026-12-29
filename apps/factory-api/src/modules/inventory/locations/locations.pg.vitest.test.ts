@@ -85,7 +85,7 @@ describe('the location tree (SCM-176)', () => {
     for (const [who, status] of [['viewer', 403], ['floor-a1', 403], ['company-two', 403], ['manager-b', 404]] as const) expect((await press(who)).statusCode, who).toBe(status)
     const made = await press('manager')
     expect(made.statusCode, made.body).toBe(200)
-    expect(made.json().made.map((row: Json) => row.code)).toEqual(['FINISHED', 'GOODS-IN', 'HOLD', 'STORE'])
+    expect(made.json().made.map((row: Json) => row.code)).toEqual(['GOODS-IN', 'HOLD', 'STORE', 'FINISHED'])
     expect((await seen('viewer'))!.locations.map((row: Json) => [row.code, row.kind, row.depth])).toEqual([['FINISHED', 'FINISHED_GOODS', 0], ['GOODS-IN', 'RECEIVING', 0], ['HOLD', 'QUARANTINE', 0], ['STORE', 'WAREHOUSE', 0]])
     // Pressed again, or by a second person: nothing is made twice, and a first place of one's own works as anywhere.
     expect((await press('manager')).json().made).toEqual([])
@@ -93,6 +93,12 @@ describe('the location tree (SCM-176)', () => {
     // A plant that is closed asks for no places.
     await f.admin(`UPDATE "Site" SET status = 'ARCHIVED' WHERE id = $1`, [site])
     expect((await seen('viewer'))!.locations).toHaveLength(5)
+    expect((await press('manager')).statusCode).toBe(409)
+    // Two people press at the same moment: the places are made once, and each hears what their own press made.
+    const other = newId()
+    await f.admin(`INSERT INTO "Site" SELECT (jsonb_populate_record(s, jsonb_build_object('id', $2::text, 'code', 'A8', 'name', 'Another new plant'))).* FROM "Site" s WHERE id = $1`, [ids.siteA1, other])
+    const both = await Promise.all([1, 2].map(() => f.call('manager', 'POST', '/inventory/locations/usual', { siteId: other })))
+    expect(both.map((answer) => answer.json().made.length).sort()).toEqual([0, 4])
   })
 
   it('renames and retypes with the version guard; moves inside the tree, never inside itself', async () => {

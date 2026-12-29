@@ -490,6 +490,7 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
           actions={{
             onCreate: async (form) => {
               const answer = (await actions?.onCreate?.(form)) ?? null
+              if (!answer) setStartProblem(null)
               if (!answer) setDialog(null)
               return answer
             },
