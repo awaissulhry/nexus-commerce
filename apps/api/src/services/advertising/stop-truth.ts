@@ -76,7 +76,7 @@ const holds = (rows: readonly Row[], floorCents: number | null): 'low bid' | 're
 export async function clearFalseStops(now = new Date()): Promise<FalseStops> {
   const out: FalseStops = { cleared: [], left: [] }, before = new Date(now.getTime() - SETTLED_MS), settled = (m: { bidsSuppressedAt: Date | null }) => m.bidsSuppressedAt != null && m.bidsSuppressedAt < before
   const notProducts = { OR: [{ adProduct: { in: [SPONSORED_BRANDS, SPONSORED_DISPLAY] } }, { adProduct: null, type: { in: ['SB', 'SD'] } }] } as Prisma.CampaignWhereInput
-  const group = { id: true, defaultBidCents: true, suppressedFromBidCents: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, targets: { where: { isNegative: false }, select: { bidCents: true, suppressedFromBidCents: true } } } as const
+  const group = { id: true, defaultBidCents: true, suppressedFromBidCents: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, targets: { where: { isNegative: false }, select: { id: true, bidCents: true, suppressedFromBidCents: true } } } as const
   const campaigns = await prisma.campaign.findMany({
     where: { AND: [notProducts, { OR: [{ bidsSuppressedAt: { lt: before } }, { adGroups: { some: { bidsSuppressedAt: { lt: before } } } }] }] },
     select: { id: true, ...STOP_SOURCE_SELECT, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, adGroups: { select: group } }, orderBy: { id: 'asc' },
@@ -90,7 +90,7 @@ export async function clearFalseStops(now = new Date()): Promise<FalseStops> {
     const sent = !noLowBidsWhy(c, true), real = (rows: readonly Row[], floorCents: number | null) => sent && rows.some((r) => r.cents <= (floorCents ?? 2) && r.suppressedFromBidCents != null && r.cents < r.suppressedFromBidCents)
     const marks = [...(settled(c) ? [{ adGroupId: null as string | null, m: c, rows: c.adGroups.flatMap(rowsOf) }] : []), ...c.adGroups.filter(settled).map((g) => ({ adGroupId: g.id as string | null, m: g, rows: rowsOf(g) }))]
     for (const { adGroupId, m, rows } of marks) {
-      if (real(rows, m.bidsSuppressedFloorCents)) continue
+      if (real(rows, m.bidsSuppressedFloorCents) || (sent && (await sentLow(c.adGroups.filter((g) => !adGroupId || g.id === adGroupId), m)))) continue
       const why = m.bidsSuppressedBy == null ? 'no owner' as const : !m.bidsSuppressedBy.startsWith(ENGINE) || (!adGroupId && beside.some((h) => h.campaignId === c.id && !h.by.startsWith(ENGINE))) ? 'a person' as const : holds(rows, m.bidsSuppressedFloorCents)
       if (why) { out.left.push({ campaignId: c.id, adGroupId, why }); continue }
       if (await clear(c.id, adGroupId, m)) out.cleared.push({ campaignId: c.id, adGroupId, by: m.bidsSuppressedBy! })
@@ -98,6 +98,18 @@ export async function clearFalseStops(now = new Date()): Promise<FalseStops> {
   }
   if (out.cleared.length || out.left.length) logger.info('[stop-truth] marks of a stop on campaigns that no stop can lower', { cleared: out.cleared, left: out.left })
   return out
+}
+
+/**
+ * Has this stop asked Amazon for a low bid here? Then its mark is no wrong one, also when no bid reads low: the answer may be lost, and Amazon has the low bid.
+ * Its owner asks again, and gives every bid back.
+ */
+async function sentLow(groups: ReadonlyArray<{ id: string; targets: ReadonlyArray<{ id: string }> }>, m: { bidsSuppressedAt: Date | null; bidsSuppressedBy: string | null; bidsSuppressedFloorCents: number | null }): Promise<boolean> {
+  const rows = await prisma.adMutation.findMany({
+    where: { entityId: { in: groups.flatMap((g) => [g.id, ...g.targets.map((t) => t.id)]) }, field: { in: ['bid', 'defaultBid'] }, actor: m.bidsSuppressedBy, createdAt: { gte: new Date(m.bidsSuppressedAt!.getTime() - 60_000) } }, select: { intendedValue: true, state: true, attempts: true },
+  })
+  // On its way, or tried at Amazon. What the write gate held back on its only try never left.
+  return rows.some((r) => Number(r.intendedValue) <= (m.bidsSuppressedFloorCents ?? 2) && (r.state === 'PENDING' || r.state === 'IN_FLIGHT' || r.attempts > (r.state === 'CANCELLED' ? 1 : 0)))
 }
 
 /** One mark, as it was read: a stop that came since keeps its own. With it go the memories that name the very bid of their row. */

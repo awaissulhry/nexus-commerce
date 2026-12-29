@@ -64,6 +64,14 @@ export function pausedWords(rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>): s
   const { off, coming } = pausedOf(rows)
   return [off ? `Nexus paused ${many(off, 'campaign')} of Sponsored Brands and Display, because very low bids do not stop ${off === 1 ? 'it' : 'them'}.` : '', coming ? `${many(coming, 'campaign')} ${coming === 1 ? 'is' : 'are'} on the way back.` : ''].filter(Boolean).join(' ')
 }
+/** Behind "… and 3 are paused": why, and what is on its way back. '' when there is nothing of it. */
+export function pausedWhy(rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>): string {
+  const { off, coming } = pausedOf(rows)
+  return [off ? `Very low bids do not stop Sponsored Brands, and Display that pays for views: ${off === 1 ? 'that one is' : 'those are'} paused.` : '', coming ? `${many(coming, 'campaign')} ${coming === 1 ? 'is' : 'are'} on the way back.` : ''].filter(Boolean).join(' ')
+}
+/** When everything that the limit holds comes back. While everything is stopped nothing goes up by itself. */
+export const backWords = (first: string, engine: AdsMonthEngineState, soon = false): string => engine === 'stopped'
+  ? `Everything is stopped now, so it comes back only after you press Start, on ${first} or when you raise the budget.` : `All of it comes back on ${first}, or ${soon ? 'in at most 30 minutes after' : 'when'} you raise the budget.`
 /** What the switch does at the limit in this market: ", and 3 campaigns of Brands and Display are paused". */
 export const willPause = (r: Pick<AdsMonthRow, 'brands'>): string => { const n = r.brands?.on ? r.brands.campaigns : 0; return n ? `, and ${many(n, 'campaign')} of Sponsored Brands and Display ${n === 1 ? 'is' : 'are'} paused` : '' }
 /** The market is at its limit: what is held, and since when. */

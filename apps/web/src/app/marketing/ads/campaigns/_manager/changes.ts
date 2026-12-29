@@ -67,6 +67,8 @@ export interface Step {
   to: 'shop' | 'nexus'
   /** It makes ads stop: it goes at once and nobody waits. */
   stops?: boolean
+  /** It goes at once although it stops nothing. */
+  atOnce?: true
   /** One request; steps with the same `many` go together in one. */
   req: Req
   many?: 'suppress' | 'restore' | 'live-on' | 'live-off' | 'rules' | 'bids' | `ebay:${string}`
@@ -168,7 +170,7 @@ export function planOf(l: Line, k: Kind, asked: Asked, o: { budgetRules?: readon
   const now = nowWords(l, k)
   const step = (next: string, req: Req, more: Partial<Step> = {}): Plan => ({ state: 'change', step: { id: `${k}:${l.key}`, kind: k, line: l, now, next, to: goesToShop(k) ? 'shop' : 'nexus', req, ...more } })
   // Nexus paused it at the month limit: it can be switched on again from here, although Brands and Display are changed at Amazon.
-  if (k === 'onoff' && asked.onoff === 'on' && l.limitPause && !heldWhy(l)) return step('On for the rest of the month', { method: 'POST', path: `${A}/money-pages/month/bring-back`, body: { campaignIds: [l.id] } }, { note: 'Also while its market is over the month limit' })
+  if (k === 'onoff' && asked.onoff === 'on' && l.limitPause && !heldWhy(l)) return step('On for the rest of the month', { method: 'POST', path: `${A}/money-pages/month/bring-back`, body: { campaignIds: [l.id] } }, { note: 'Also while its market is over the month limit', atOnce: true })
   const why = outWhy(l, k)
   if (why) return { state: 'out', now, why }
   const same: Plan = { state: 'same', now }

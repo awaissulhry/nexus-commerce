@@ -116,7 +116,7 @@ function JobRow({ job, open, onToggle, steps, days, week, waits, trouble, childr
 }
 
 function Row({ h, step, dirty, picked, onPick, p }: { h: AdsRoomHelper; step: AdsRoomStep; dirty: boolean; picked: boolean; onPick: (yes: boolean) => void; p: HelpersProps }) {
-  const under = underName(h, p.room.campaigns), name = nameOf(h), windowed = /^(rule|ebay|engine):/.test(h.id), can = h.steps.length > 0
+  const under = underName(h, p.room.campaigns, !!p.room[h.channel]?.stopped), name = nameOf(h), windowed = /^(rule|ebay|engine):/.test(h.id), can = h.steps.length > 0
   return (
     <div className="row" data-on={picked}>
       <span className="tick">{can && <Checkbox checked={picked} aria-label={`Pick ${name}`} onChange={(e) => onPick(e.target.checked)} />}</span>

@@ -13,6 +13,8 @@ const on = { step: 'AUTO' as const, stopped: false, why: null, by: null, since: 
 describe('what stands in the list', () => {
   it('reach and limit under the name; no campaign is said in red, and never as "all"', () => {
     expect(underName(h(), 174)).toEqual({ words: '21 of 174 campaigns', more: 'at most 10 a day' }); expect(underName(h({ reach: { n: 0, of: 174 } }), 174)).toEqual({ words: '0 campaigns. It can do nothing', bad: true }); expect(underName(h({ reach: null, perDay: null }), 174)).toEqual({ words: 'All campaigns' })
+    // What the budget guard holds off at a month limit, and what brings it back.
+    const guard = h({ kind: 'nexus', key: 'budget-enforce', reach: null, perDay: null, holds: { n: 2, until: '2027-01-01' } }); expect([underName(guard, 174).words, underName(guard, 174, true).words]).toEqual(['It paused 2 campaigns at the month limit, until 1 Jan', 'It paused 2 campaigns at the month limit, and brings them back only after you press Start'])
     expect(underName(h({ kind: 'nexus', key: 'auto-bid', reach: null, perDay: null }), 174).words).toBe(ENGINE['auto-bid']!.says); expect(underName(h({ kind: 'seen', reach: null }), 174).words).toMatch(/no switch/)
   })
   it('a helper of Nexus has a plain name; one that nobody named here keeps its own', () => { expect(nameOf(h({ key: 'budget-enforce', name: 'Budget enforcement' }))).toBe('Month budget'); expect(nameOf(h({ key: 'new-one', name: 'New one' }))).toBe('New one') })

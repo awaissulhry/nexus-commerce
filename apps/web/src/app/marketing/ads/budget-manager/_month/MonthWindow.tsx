@@ -22,7 +22,7 @@ import { call, useRead } from '../../rules-automation/dayparting/_data/api'
 import { Curve, Held } from '../_parts'
 import { sendSaves } from '../_data/save'
 import { calendarOf, shapeOf, weightsOf } from '../_model/calendar'
-import { curveOf, dayWords, draftKey, endAt, goesOnWords, haltOf, haltWords, lineOf, monthFault, monthLong, monthName, oldLimits, pausedWords, placeWords, saveBrands, savePlan, storedOf, type Limits, type MonthDraft, type MonthSave, type OldLimit, type PlanChange } from '../_model/month'
+import { backWords, curveOf, dayWords, draftKey, endAt, goesOnWords, haltOf, haltWords, lineOf, monthFault, monthLong, monthName, oldLimits, pausedWhy, placeWords, saveBrands, savePlan, storedOf, type Limits, type MonthDraft, type MonthSave, type OldLimit, type PlanChange } from '../_model/month'
 import { DaysCard, type DaysValue } from './DaysCard'
 import { dayLong, STEPS, type Said } from './MonthTab'
 import { BoxesOf, useBoxes } from '../../_parts/boxes'
@@ -91,8 +91,8 @@ export function MonthWindow({ m, row: r, ids, tab: t0, held, onGo, onClose, onSa
       nav={{ ids: [...ids], current: r.id, onGo, noun: 'budget' }} activeTab={tab} onTabChange={(t) => onTab(t === 'month' ? null : t)} tabs={tabs} footer={footer}>
       <div className="ads-col ads-gap">
         {bad && <Banner tone="danger" title="Not everything is saved">{bad}</Banner>}
-        {now && halt && <Banner tone="warning" icon={<Moon size={18} aria-hidden />} title={`At its limit since ${dayLong(halt.since)}: Nexus stopped it`} action={more && !shut ? <Button size="sm" onClick={() => { setBudget(text(more)); onTab(null) }}>Raise to {euro0(more, r.currency)}</Button> : undefined}>{haltWords([r])}. All comes back on {first}, or in at most 30 minutes after you raise the budget. <b>{goesOnWords([r], true)}</b></Banner>}
-        {now && r.brands?.paused && <p className="ads-sub">{pausedWords([r])} {onPaused && <Button size="sm" variant="link" onClick={onPaused}>See them, and bring them back…</Button>}</p>}
+        {now && halt && <Banner tone="warning" icon={<Moon size={18} aria-hidden />} title={`At its limit since ${dayLong(halt.since)}: Nexus stopped it`} action={more && !shut ? <Button size="sm" onClick={() => { setBudget(text(more)); onTab(null) }}>Raise to {euro0(more, r.currency)}</Button> : undefined}>{haltWords([r])}. {backWords(first, m.engine.state, true)} <b>{goesOnWords([r], true)}</b></Banner>}
+        {now && r.brands?.paused && <p className="ads-sub">{pausedWhy([r])} {onPaused && <Button size="sm" variant="link" onClick={onPaused}>See them, and bring them back…</Button>}</p>}
         {!past && shut && <Banner tone="info" title="Only read" action={r.noWrite ? <Button size="sm" asChild><AdsLink href="/settings/advertising">Let Nexus write…</AdsLink></Button> : undefined}>{r.noWrite ? `You see the plan and the spend. Nexus cannot slow it down or stop it. ${r.noWrite}` : shut}</Banner>}
         {tab === 'month' && <Held on={!past && !!shut}><div className="ads-m-win2">
           <div className="ads-col ads-gap">

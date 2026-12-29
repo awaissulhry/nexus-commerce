@@ -270,6 +270,8 @@ export interface AdsNextLookMarket {
   givesBack: number
   /** Campaigns that are paused, because very low bids do not stop them. */
   pauses?: number
+  /** Their names. */
+  pausing?: string[]
   noWrite: string | null
   lines: AdsNextLookLine[]
 }

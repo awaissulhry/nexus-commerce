@@ -28,6 +28,12 @@ export function countLook(look: AdsNextLook, places: ReadonlySet<string>): LookC
   const mine = look.markets.filter((m) => places.has(m.place)), of = (d: AdsLookDoes) => mine.reduce((a, m) => a + m.lines.filter((l) => l.does === d).length, 0)
   return { down: of('down'), up: of('up'), refused: of('refused'), stops: mine.filter((m) => m.stops > 0).length, back: mine.filter((m) => m.givesBack > 0).length, pauses: mine.reduce((a, m) => a + (m.pauses ?? 0), 0) }
 }
+/** The parts of "Next look 14:30: 3 budgets go down, 2 campaigns will be paused": only what there is. */
+export function lookParts(c: LookCount): Array<[number, string]> {
+  const one = (n: number, a: string, b: string): Array<[number, string]> => (n ? [[n, n === 1 ? a : b]] : [])
+  return [...one(c.down, 'budget goes down', 'budgets go down'), ...one(c.up, c.down ? 'goes up' : 'budget goes up', c.down ? 'go up' : 'budgets go up'), ...one(c.refused, 'change is not sent', 'changes are not sent'), ...one(c.stops, 'market stops', 'markets stop'),
+    ...one(c.pauses, 'campaign will be paused', 'campaigns will be paused'), ...one(c.back, 'market gets its bids back', 'markets get their bids back')]
+}
 export const nothingToDo = (c: LookCount): boolean => !c.down && !c.up && !c.refused && !c.stops && !c.back && !c.pauses
 
 /** What the helper does in one market, in one sentence. */

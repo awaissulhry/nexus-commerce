@@ -317,7 +317,7 @@ export async function nextLook(now: Date = new Date()): Promise<AdsNextLook> {
       return {
         place: adsPlaceId('AMAZON', code), name: adsMarketName(code), currency: places.find((x) => x.market === code)?.currency ?? null,
         acts: lines.length > 0, paceOn: saved.some((x) => x.autoPacing && adsMarketCode(x.marketplace) === code), todayCents: p.todayTargetCents, leftCents: p.capCents > 0 ? p.remainingBudgetCents : null, daysLeft: p.remainingDays,
-        stops: p.campaigns.filter((c) => c.suppress).length, pauses: p.campaigns.filter((c) => c.pause).length, givesBack: p.campaigns.filter((c) => c.restore).length, noWrite, lines,
+        stops: p.campaigns.filter((c) => c.suppress).length, pauses: p.campaigns.filter((c) => c.pause).length, pausing: p.campaigns.filter((c) => c.pause).map((c) => c.name), givesBack: p.campaigns.filter((c) => c.restore).length, noWrite, lines,
       }
     }),
   }

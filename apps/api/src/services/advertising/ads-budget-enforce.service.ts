@@ -464,6 +464,7 @@ export async function applyBudgetEnforcement(opts: { month?: string; actor?: Ads
       const groupsLeftOpen = await adGroupStopsLeftOpen(plan.adGroups.filter((g) => !g.suppress && !g.restore && isBudgetFloor(g.ownFloorBy)).map((g) => g.id)).catch(() => new Set<string>())
       // The day's budgets of a plan are one split: while a cut of it has to wait for a person's change, no campaign is raised.
       const cuts = plan.campaigns.filter((d) => d.targetDailyCents != null && d.deltaCents < 0).map((d) => d.id)
+      let there: Map<string, string> | undefined
       let cutWaits = (await givesWayFor({ actor }, 'CAMPAIGN', cuts, 'dailyBudget')).size > 0
       // The campaigns that spend now first: a cap per run never goes to one another stop holds low already.
       for (const d of [...plan.campaigns].sort((a, b) => Number(a.currentlySuppressed) - Number(b.currentlySuppressed))) {
@@ -483,8 +484,9 @@ export async function applyBudgetEnforcement(opts: { month?: string; actor?: Ads
           }
           if (d.suppress && allowChange(true, permit, held, 'floor')) { writes += await suppressCampaignBids(d.id, { actor, floorCents: d.stopBidCents ?? null, reason: stopReason(plan, d), allowSbSd: true }); suppressed++ }
           else if (d.pause && allowChange(true, permit, held, 'floor')) {
-            const { pauseAtLimit } = await import('./limit-pause.service.js')
-            const did = await pauseAtLimit(d.id, { month: plan.month, capCents: plan.stopCapCents! })
+            const { onAtAmazon, pauseAtLimit } = await import('./limit-pause.service.js')
+            there ??= await onAtAmazon(plan.campaigns.filter((x) => x.pause).map((x) => x.id))
+            const did = await pauseAtLimit(d.id, { month: plan.month, capCents: plan.stopCapCents!, there })
             if (did.asked) { writes++; paused++ } else if (did.error) failed++
           }
           else if (restore && allowChange(true, permit, held, 'restore')) { writes += await restoreCampaignBids(d.id, { actor, allowSbSd: true, reason: plan.stopCapCents == null ? `stop over spend: ${plan.marketplace} has no monthly cap in force any more` : `stop over spend: ${plan.marketplace} back under cap` }); restored++ }

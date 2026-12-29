@@ -16,6 +16,7 @@ import { SPONSORED_BRANDS, SPONSORED_DISPLAY, SPONSORED_PRODUCTS, adProductOf, t
 import { budgetDayStart } from '@nexus/shared/ads-budget-day'
 import { bidCostType } from '@nexus/shared/ads-market-limits'
 import prisma from '../../db.js'
+import { logger } from '../../utils/logger.js'
 import { adsMarketCode } from './ads-markets.service.js'
 import { noLowBidsWhy, type StopSource } from './stop-truth.js'
 
@@ -54,8 +55,17 @@ type LimitCampaign = StopSource & { id: string; marketplace: string | null; exte
 export type LimitStop = { how: 'low' | 'pause'; why: null; because?: undefined } | { how: null; why: string | null; because?: 'kept' | 'closed' }
 export interface LimitRule { on: (market: string | null | undefined) => boolean; of: (c: LimitCampaign) => LimitStop }
 
-/** What the month limit does with each campaign that is on, in this month. One read for all of them; the guard and the pages ask the same. */
+/**
+ * What the month limit does with each campaign that is on, in this month. One read for all of them; the guard and the pages ask the same. When it cannot be
+ * read, nothing new is paused, and Sponsored Products are stopped as ever: the guard never waits for it.
+ */
 export async function limitRule(month: string, now: Date = new Date()): Promise<LimitRule> {
+  return readRule(month, now).catch((error: unknown): LimitRule => {
+    logger.error('[limit-pause] nobody could read what may be paused at the month limit — the next look reads it again', { error: error instanceof Error ? error.message : String(error) })
+    return { on: () => false, of: (c) => (limitStopOf(c) === 'low' && adProductOf(c) !== SPONSORED_DISPLAY ? { how: 'low', why: null } : { how: null, why: 'Nexus could not read now whether it may stop it: it looks again in 30 minutes' }) }
+  })
+}
+async function readRule(month: string, now: Date): Promise<LimitRule> {
   const { writeRule } = await import('./money-pages/shared.js')
   const [on, kept, open, mayWrite] = await Promise.all([limitPauseSwitch(), keptOnIn(month), prisma.adsLimitPause.findMany({ where: { endedAt: null }, select: { campaignId: true } }), writeRule()])
   const held = new Set(open.map((n) => n.campaignId)), today = budgetDayStart(now), no = (why: string | null, because?: 'kept' | 'closed'): LimitStop => ({ how: null, why, ...(because ? { because } : {}) })

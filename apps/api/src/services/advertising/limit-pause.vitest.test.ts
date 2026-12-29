@@ -4,7 +4,7 @@
  * only that. The real guard, watch, write gate, queue, worker and import on PGlite; Amazon is a map (test-support/limit-pause-world.ts).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { closeWorld, db, dbMock, inside, openWorld, queueMock } from '../../test-support/low-bid-world.js'
+import { closeWorld, db, dbMock, inside, openWorld, queueMock, world } from '../../test-support/low-bid-world.js'
 import { DAY, EXT, HOUR, MINUTE, amazonMock, askedOf, at, bidsOf, clock, cost, limitOf, listAsOf, openAccount, pass, set, shop, states, type Key } from '../../test-support/limit-pause-world.js'
 
 vi.mock('../../db.js', () => dbMock())
@@ -18,7 +18,7 @@ vi.mock('./ads-engine-lock.js', async (original) => ({ ...(await original<object
 const { drainAdsSyncOnce } = await import('../../workers/ads-sync.worker.js'), { runBudgetEnforceOnce } = await import('../../jobs/ad-budget-enforce.job.js'), { runLowBidWatchOnce } = await import('../../jobs/ads-low-bid-watch.job.js')
 const { ingestCampaigns } = await import('./ads-v1-sync.service.js'), { bringBack, keepOff, limitPausesNow, lookAtLimitPauses, setLimitPause } = await import('./limit-pause.service.js'), { LIMIT_PAUSE_ACTOR, isLimitPause, limitPausePatchRefusal, limitStopOf } = await import('./limit-pause.js')
 const { listChanges } = await import('./ads-changes.service.js'), { rollbackByActionLogId } = await import('./rollback.service.js'), { monthBoard, nextLook } = await import('./money-pages/month.js'), { managerLines } = await import('./manager/lines.service.js'), { listControlChanges } = await import('./ads-control-changes.service.js')
-const { updateCampaignWithSync } = await import('./ads-mutation.service.js'), { haltAutomation, resumeAutomation, setAutonomy } = await import('./ads-automation-state.service.js')
+const { updateCampaignWithSync } = await import('./ads-mutation.service.js'), { haltAutomation, resumeAutomation, setAutonomy } = await import('./ads-automation-state.service.js'), { setEngineSwitch } = await import('../automation/engine-switch.service.js')
 
 const send = async () => { await inside(() => drainAdsSyncOnce(200)) }
 /** The guard's run, and what it asked for goes out. */
@@ -51,9 +51,12 @@ describe('at the limit', () => {
   })
   it('under the limit nothing is paused', async () => { await limitOf(db(), '2027-03', 100); await guard(); expect([shop.sent, bidsOf('sc')]).toEqual([[], [80, 70]]) })
   it.each([
-    ['the guard only watches', () => vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '0')], ['automation only suggests', () => inside(() => setAutonomy('SUGGEST', KIM))],
+    ['the guard only watches', () => vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '0')], ['the guard is Off in the Control room', () => inside(() => setEngineSwitch('budget-enforce', 'OFF', KIM))], ['automation only suggests', () => inside(() => setAutonomy('SUGGEST', KIM))],
     ['"Stop at the limit" is off', () => inside(() => db().adBudgetPlan.updateMany({ data: { stopOverSpend: false } }))], ['the switch is off for the market', () => goOn(['IT'])],
   ] as const)('🔴 %s: nothing is paused', async (_what, set_) => { await set_(); await guard(); await watch(); expect([shop.sent, await notes(), bidsOf('sc')]).toEqual([[], [], [80, 70]]) })
+  it('🔴 what may be paused cannot be read now: very low bids land all the same, and nothing is paused before it can', async () => {
+    world.endsAt = 'adsLimitPause.findMany'; const line = await inside(() => runBudgetEnforceOnce()); await send(); expect(line).toMatch(/suppress=1 .*not-stopped=/); expect([bidsOf('sp'), bidsOf('sc'), shop.sent]).toEqual([[2, 2], [80, 70], []]); pass(30 * MINUTE); await guard(); expect([bidsOf('sc'), states('sb', 'sv')]).toEqual([[2, 2], PAUSED2])
+  })
   it('the switch is off for another market only: this one is paused', async () => { await goOn(['DE']); await guard(); expect(states('sb', 'sv')).toEqual(PAUSED2) })
   it('🔴 while all automation is stopped the stop still lands, as the very low bids do', async () => { await inside(() => haltAutomation('test', KIM)); await guard(); expect([states('sb', 'sv'), bidsOf('sp')]).toEqual([PAUSED2, [2, 2]]) })
   it('🔴 only this writer, only on or off, only what very low bids cannot stop: everything else is refused', async () => {
@@ -75,7 +78,7 @@ describe('the way back', () => {
   })
   it.each([
     ['the limit is raised', () => limitOf(db(), '2027-03', 100), 'limit_raised'], ['the limit is taken away', () => limitOf(db(), '2027-03', null), 'no_limit'], ['"Stop at the limit" is off', () => inside(() => db().adBudgetPlan.updateMany({ data: { stopOverSpend: false } })), 'no_limit'],
-    ['the guard only watches', () => vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '0'), 'guard_off'], ['the switch goes off', () => goOn(['IT']), 'switched_off'],
+    ['the guard only watches', () => vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '0'), 'guard_off'], ['the guard is Off in the Control room', () => inside(() => setEngineSwitch('budget-enforce', 'OFF', KIM)), 'guard_off'], ['the switch goes off', () => goOn(['IT']), 'switched_off'],
   ] as const)('🔴 %s: on again at the next look, whoever looks', async (_what, change, why) => {
     for (const look of [guard, watch]) {
       await overLimit(); vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '1'); await guard(); expect(states('sb', 'sv')).toEqual(PAUSED2); await change(); pass(10 * MINUTE); await look(); expect(states('sb', 'sv')).toEqual(ON2); pass(10 * MINUTE); await look()
@@ -126,6 +129,8 @@ describe('somebody else decides', () => {
   it('🔴 archived in between, by a person: never touched again', async () => { await guard(); pass(HOUR); set('sb', 'ARCHIVED', 'person'); await read(); await guard(); clock('2027-04-01T00:00:00Z'); await guard(); await watch(); expect([states('sb', 'sv'), askedOf('sb')]).toEqual([['ARCHIVED', 'ENABLED'], ['PAUSED']]) })
   it('🔴 archived at Amazon, and Nexus has not read it yet when the 1st comes', async () => { await guard(); pass(HOUR); set('sb', 'ARCHIVED', 'person'); shop.mode = 'ok'; clock('2027-04-01T00:00:00Z'); await read(5 * DAY); await guard(); expect(states('sv')).toEqual(['ENABLED']) })
   it('the campaign is gone from Nexus: its note ends', async () => { await guard(); await inside(() => db().campaign.delete({ where: { id: 'sb' } })); await watch(); expect((await notes('sb'))[0]!.endedWhy).toBe('gone') })
+  it('🔴 a person paused it at Amazon a minute ago, and Nexus has not read it yet: Nexus asks Amazon first, and leaves it', async () => { set('sb', 'PAUSED', 'person'); set('sv', 'ARCHIVED', 'person'); pass(MINUTE); await guard(); expect([shop.sent, await notes(), await status('sb'), await status('sv')]).toEqual([[], [], 'PAUSED', 'ARCHIVED']); clock('2027-04-01T00:00:00Z'); await read(); await guard(); await watch(); expect([shop.sent, states('sb')]).toEqual([[], ['PAUSED']]) })
+  it('Amazon does not say whether they are on: nothing is paused before it does', async () => { shop.mode = 'deaf'; const line = await guard(); expect([shop.sent, await notes()]).toEqual([[], []]); expect(line).toMatch(/failed=2/); shop.mode = 'ok'; pass(30 * MINUTE); await guard(); expect(states('sb', 'sv')).toEqual(PAUSED2) })
   it('🔴 a person paused it before Nexus came to it: it is theirs, and stays off on the 1st', async () => { set('sb', 'PAUSED', 'person'); await read(); await guard(); clock('2027-04-01T00:00:00Z'); await guard(); expect([askedOf('sb'), states('sb'), await notes('sb')]).toEqual([[], ['PAUSED'], []]) })
   it('🔴 Amazon refuses the pause, and then a person pauses it there: it is theirs, now and on the 1st', async () => {
     shop.mode = 'no'; await guard(); shop.mode = 'ok'; set('sb', 'PAUSED', 'person'); pass(HOUR); await watch(); expect((await notes('sb')).map((n) => [n.endedWhy, n.arrivedAt])).toEqual([['stays_paused', null]]); await guard(); clock('2027-04-01T00:00:00Z'); await read(); await guard(); await watch(); expect([states('sb', 'sv'), askedOf('sb'), await status('sb')]).toEqual([['PAUSED', 'ENABLED'], ['PAUSED'], 'PAUSED'])

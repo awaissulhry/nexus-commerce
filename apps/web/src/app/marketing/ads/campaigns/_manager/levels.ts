@@ -118,6 +118,6 @@ export const matchOf = (l: { name: string; match: string }): string => (keywordW
 /** A stop is over, and the old bids are still on their way to the shop. (`goingBack` comes from the server when it knows it.) */
 export const isGoingBack = (low: object | null | undefined): boolean => !!low && (low as { goingBack?: boolean }).goingBack === true
 /** "Paused by Nexus until 1 January": the month limit holds it off. */
-export const limitPauseWords = (p: { backOn: string; coming?: true }): string => (p.coming ? 'Paused by Nexus, on its way back' : `Paused by Nexus until ${dayWords(p.backOn)}`)
+export const limitPauseWords = (p: { backOn: string; coming?: true }): string => (p.coming ? 'Nexus brings it back' : `Paused by Nexus until ${dayWords(p.backOn)}`)
 export const LIMIT_PAUSE_WHY = 'Its market is at its month limit, and very low bids do not stop it. It comes back by itself. Turn it on, and it stays on for the rest of the month'
 export const lowShort = (low: object): string => (isGoingBack(low) ? 'Old bids are coming back' : 'Bids very low')

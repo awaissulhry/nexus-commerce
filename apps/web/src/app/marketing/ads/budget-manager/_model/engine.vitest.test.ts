@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { AdsMonthEngineState, AdsNextLook, AdsNextLookMarket } from '@nexus/shared/ads-month'
-import { countLook, daysWords, ENGINE, marketSays, nothingToDo } from './engine'
+import { countLook, lookParts, daysWords, ENGINE, marketSays, nothingToDo } from './engine'
 
 const line = (does: AdsNextLookMarket['lines'][number]['does'], id: string = does) => ({ id, name: id, spendCents: 1, budgetCents: 1_000, nextCents: 900, does, why: null })
 const market = (x: Partial<AdsNextLookMarket> = {}): AdsNextLookMarket => ({ place: 'amazon-IT', name: 'Italy', currency: 'EUR', acts: true, paceOn: true, todayCents: 4_000, leftCents: 20_000, daysLeft: 5, stops: 0, givesBack: 0, noWrite: null, lines: [], ...x } as AdsNextLookMarket)
@@ -31,6 +31,10 @@ describe('the next look', () => {
   })
   it('campaigns that are paused at the limit are counted, and are something to do', () => {
     const c = countLook({ markets: [market({ pauses: 2, lines: [] }), market({ place: 'amazon-DE', pauses: 1, lines: [] })] }, new Set(['amazon-IT', 'amazon-DE'])); expect([c.pauses, nothingToDo(c)]).toEqual([3, false])
+  })
+  it('the line says only what there is', () => {
+    const c = { down: 0, up: 0, refused: 0, stops: 0, back: 0, pauses: 0 }; expect(lookParts(c)).toEqual([])
+    expect(lookParts({ ...c, down: 3, up: 1, stops: 1, pauses: 2 })).toEqual([[3, 'budgets go down'], [1, 'goes up'], [1, 'market stops'], [2, 'campaigns will be paused']]); expect(lookParts({ ...c, up: 2, pauses: 1, back: 1 })).toEqual([[2, 'budgets go up'], [1, 'campaign will be paused'], [1, 'market gets its bids back']])
   })
   it('one sentence for a market', () => {
     expect(marketSays(market(), 'Italy', 'AMAZON', 24_000)).toBe('Amazon Italy would go €240 over. €200 are left for 5 days: €40 a day for all campaigns.')

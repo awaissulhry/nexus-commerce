@@ -30,7 +30,7 @@ vi.mock('./ads-engine-lock.js', async (original) => ({ ...(await original<object
 vi.mock('./ads-automation-state.service.js', async (original) => ({ ...(await original<object>()), getAutomationState: async () => ({ autonomy: 'AUTO', halted: false, degraded: false, haltReason: null }) }))
 
 const stops = await import('./ads-bid-suppression.service.js'), { drainAdsSyncOnce } = await import('../../workers/ads-sync.worker.js'), { runDaypartingCron } = await import('../../jobs/ad-dayparting.job.js'), { runLowBidWatchOnce } = await import('../../jobs/ads-low-bid-watch.job.js')
-const { applyBudgetEnforcement, computeBudgetEnforcement } = await import('./ads-budget-enforce.service.js'), { applyRetailGuard } = await import('./ads-retail-readiness.service.js'), { ACTION_HANDLERS } = await import('../automation-rule.service.js'), { noLowBidsWhy } = await import('./stop-truth.js')
+const { applyBudgetEnforcement, computeBudgetEnforcement } = await import('./ads-budget-enforce.service.js'), { applyRetailGuard } = await import('./ads-retail-readiness.service.js'), { ACTION_HANDLERS } = await import('../automation-rule.service.js'), { noLowBidsWhy, clearFalseStops } = await import('./stop-truth.js')
 const { listChanges } = await import('./ads-changes.service.js'), { applyBidOptimization } = await import('./ads-bid-optimizer.service.js'), { runRankDefendOnce } = await import('../../jobs/ad-rank-defend.job.js'), { writeHarvest } = await import('./harvest/write.js')
 await import('./automation-action-handlers.js')
 
@@ -135,6 +135,12 @@ describe('old marks that never held anything', () => {
   it('🔴 a stop of Display by a rule of Claude: the look comes at every moment of it, and it stops all the same', async () => {
     const RULE = { actor: 'automation:claude-rule', reason: 'test', allowSbSd: true } as const
     for (const read of [1, 2, 3, 4, 5]) { await resetWorld(); await brand('Display that pays for clicks'); meanwhile('adTarget.findMany', read, () => inside(() => runLowBidWatchOnce())); await inside(() => stops.suppressCampaignBids('b', RULE)); world.slowRead = null; await drain(); expect([read, bidsThere(), (await markOf())[0]]).toEqual([read, [2, 2, 2], RULE.actor]) }
+  })
+  it('🔴 a low bid that was tried and never answered is no wrong mark: Amazon may have it, and its owner gives it back', async () => {
+    await brand('Display that pays for clicks'); await inside(() => stops.suppressCampaignBids('b', { actor: BUDGET, reason: 'test', allowSbSd: true })); await drain(); expect(bidsThere()).toEqual([2, 2, 2])
+    // The answers were lost: Nexus shows the old bids, and the tries stand as failed.
+    await inside(async () => { await db().adMutation.updateMany({ data: { state: 'FAILED', lastError: 'fetch failed: timeout', createdAt: new Date(Date.now() - 3_600_000) } }); await db().adGroup.update({ where: { id: 'bg' }, data: { defaultBidCents: 80 } }); for (const [id, bidCents] of [['b1', 70], ['b2', 90]] as const) await db().adTarget.update({ where: { id }, data: { bidCents } }); await db().campaign.update({ where: { id: 'b' }, data: { bidsSuppressedAt: new Date(Date.now() - 3_600_000) } }) })
+    expect(await inside(() => clearFalseStops())).toEqual({ cleared: [], left: [] }); expect((await markOf())[0]).toBe(BUDGET); await inside(() => stops.restoreCampaignBids('b', { actor: BUDGET, allowSbSd: true })); await drain(); expect(bidsThere()).toEqual(FULL)
   })
   it('a bid that Amazon refuses to take low: the others are low, so the mark stays', async () => {
     await brand('Display that pays for clicks'); shop.refuses = '903'; await inside(() => stops.suppressCampaignBids('b', { actor: 'automation:claude-rule', reason: 'test', allowSbSd: true })); await drain(); expect(bidsThere()).toEqual([2, 70, 2])

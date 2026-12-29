@@ -68,20 +68,21 @@ async function stateWrites(campaignId: string, since: Date, now: Date): Promise<
   })
 }
 
-/** What Amazon itself has now; null: nobody could read it. In test mode Nexus is all there is. */
-async function atAmazon(c: Camp): Promise<string | null> {
-  if (adsMode() === 'sandbox') return c.status
-  try {
-    const profile = await adsProfileFor(c.marketplace)
-    if (!profile || !c.externalCampaignId) return null
-    const ctx = { profileId: profile.profileId, region: profile.region as AdsRegion }, ask = { externalCampaignIds: [c.externalCampaignId] }
-    const state = (adProductOf(c) === SPONSORED_DISPLAY ? await listSdCampaigns(ctx, ask) : await listSbCampaigns(ctx, ask)).find((x) => x.campaignId === c.externalCampaignId)?.state
-    return state ? state.toUpperCase() : null
+/** What Amazon itself has now, by campaign; one that is not in it could not be read. In test mode Nexus is all there is. */
+async function statesAtAmazon(list: readonly Camp[]): Promise<Map<string, string>> {
+  if (adsMode() === 'sandbox') return new Map(list.map((c) => [c.id, c.status]))
+  const out = new Map<string, string>(), groups = new Map<string, Camp[]>()
+  for (const c of list) if (c.externalCampaignId) { const key = `${c.marketplace}|${adProductOf(c) === SPONSORED_DISPLAY}`; groups.set(key, [...(groups.get(key) ?? []), c]) }
+  for (const some of groups.values()) try {
+    const profile = await adsProfileFor(some[0]!.marketplace); if (!profile) continue
+    const ctx = { profileId: profile.profileId, region: profile.region as AdsRegion }, read = adProductOf(some[0]) === SPONSORED_DISPLAY ? listSdCampaigns : listSbCampaigns
+    for (let i = 0; i < some.length; i += 100) for (const x of await read(ctx, { externalCampaignIds: some.slice(i, i + 100).map((c) => c.externalCampaignId!) })) { const c = some.find((s) => s.externalCampaignId === x.campaignId); if (c && x.state) out.set(c.id, x.state.toUpperCase()) }
   } catch (error) {
-    logger.warn('[limit-pause] Amazon did not say whether the campaign is on — the next look asks again', { campaignId: c.id, error: error instanceof Error ? error.message : String(error) })
-    return null
+    logger.warn('[limit-pause] Amazon did not say whether the campaigns are on — the next look asks again', { campaignIds: some.map((c) => c.id), error: error instanceof Error ? error.message : String(error) })
   }
+  return out
 }
+const atAmazon = async (c: Camp): Promise<string | null> => (await statesAtAmazon([c])).get(c.id) ?? null
 
 /** Between two asks of one campaign: at once, then every look, and after some hours once an hour. */
 const waitMs = (tries: number) => (tries < 2 ? 0 : tries < 12 ? 9 * MINUTE : 55 * MINUTE)
@@ -253,10 +254,24 @@ export function limitPauseLine(l: LimitPauseLook): string {
 
 // ── off, and a person's press ─────────────────────────────────────────────────────────────
 
+/**
+ * Whether these campaigns are on at Amazon at this moment. The list that Nexus reads is up to some hours old: one that a person paused there since is theirs,
+ * and would come back on the 1st if Nexus paused it "too". So it is asked before a pause, for all of them in one read.
+ */
+export async function onAtAmazon(campaignIds: readonly string[]): Promise<Map<string, string>> {
+  return campaignIds.length ? statesAtAmazon((await prisma.campaign.findMany({ where: { id: { in: [...campaignIds] } }, select: CAMPAIGN })) as Camp[]) : new Map()
+}
 /** One campaign goes off, because its market is at the limit now. Nothing is kept of a pause that the write gate refused: the guard asks again on its next run. */
-export async function pauseAtLimit(campaignId: string, at: { month: string; capCents: number }, now: Date = new Date()): Promise<{ asked: boolean; error: string | null }> {
+export async function pauseAtLimit(campaignId: string, at: { month: string; capCents: number; there: ReadonlyMap<string, string> }, now: Date = new Date()): Promise<{ asked: boolean; error: string | null }> {
   const c = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: CAMPAIGN })) as Camp | null
   if (!c || c.status !== 'ENABLED' || limitStopOf(c) !== 'pause') return { asked: false, error: null }
+  const real = at.there.get(campaignId)
+  if (!real) return { asked: false, error: 'Amazon did not say whether it is on' }
+  if (real !== 'ENABLED') {
+    // Paused or archived there, by somebody else: Nexus says it too, and leaves it.
+    if (real === 'PAUSED' || real === 'ARCHIVED') await sayAgain(c, real)
+    return { asked: false, error: null }
+  }
   const market = adsMarketCode(c.marketplace) || c.marketplace || ''
   const note = await prisma.adsLimitPause.create({ data: { campaignId, marketplace: c.marketplace ?? market, month: at.month, capCents: at.capCents, by: LIMIT_PAUSE_ACTOR, reason: pauseWords(c, market, at.month), pausedAt: now } })
     .catch((error: { code?: string }) => { if (error?.code === 'P2002') return null; throw error })

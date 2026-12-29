@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsMonthBrands, AdsMonthPlan, AdsMonthRow } from '@nexus/shared/ads-month'
-import { curveOf, endAt, firstFault, goesOnWords, guardWords, haltOf, haltWords, lineOf, monthName, oldLimits, pausedWords, placeWords, reviewOf, saveBrands, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
+import { backWords, curveOf, endAt, firstFault, goesOnWords, guardWords, haltOf, haltWords, lineOf, monthName, oldLimits, pausedWhy, pausedWords, placeWords, reviewOf, saveBrands, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
 
 const plan = (x: Partial<AdsMonthPlan> = {}): AdsMonthPlan => ({ id: 'p1', budgetCents: 100_000, pace: false, stop: false, calendar: [], ...x })
 const row = (x: Partial<AdsMonthRow> = {}): AdsMonthRow => ({
@@ -50,6 +50,8 @@ describe('a line with its changes', () => {
     expect([haltOf(at), haltOf(only), haltOf(row())]).toEqual([{ since: '2026-12-29T09:00:00Z', low: 9, paused: 2 }, { since: '2026-12-29T09:00:00Z', low: 0, paused: 2 }, null])
     expect([haltWords([at]), haltWords([only]), haltWords([row({ stopped: { since: 'x', campaigns: 1 } })], '1 January'), haltWords([at], '1 January')]).toEqual(['9 campaigns have very low bids, and 2 are paused', '2 campaigns are paused', '1 campaign has very low bids until 1 January. Nothing is paused', '9 campaigns have very low bids, and 2 are paused until 1 January'])
     expect([pausedWords([at]), pausedWords([row()])]).toEqual(['Nexus paused 2 campaigns of Sponsored Brands and Display, because very low bids do not stop them. 1 campaign is on the way back.', ''])
+    expect([pausedWhy([at]), pausedWhy([row()])]).toEqual(['Very low bids do not stop Sponsored Brands, and Display that pays for views: those are paused. 1 campaign is on the way back.', ''])
+    expect([backWords('1 January', 'on'), backWords('1 January', 'on', true), backWords('1 January', 'stopped')]).toEqual(['All of it comes back on 1 January, or when you raise the budget.', 'All of it comes back on 1 January, or in at most 30 minutes after you raise the budget.', 'Everything is stopped now, so it comes back only after you press Start, on 1 January or when you raise the budget.'])
     // What is on its way back does not hold the market any more.
     expect(haltOf(row({ brands: brands({ paused: { since: 'x', backOn: '2027-01-01', campaigns: [c('d', { coming: true })] } }) }))).toBeNull()
     const save = saveBrands(at, false); expect([save.send, save.back(null)]).toEqual([{ method: 'POST', path: 'money-pages/month/brands', body: { place: 'amazon-IT', on: false } }, { method: 'POST', path: 'money-pages/month/brands', body: { place: 'amazon-IT', on: true } }])

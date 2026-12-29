@@ -1,7 +1,7 @@
 'use client'
 
 /** Do the two helpers work for real, what do they do at their next look, and how the page works. */
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import type { AdsMonthAnswer, AdsNextLook } from '@nexus/shared/ads-month'
 import { Banner, Modal } from '@/design-system/components'
 import { Button, SegmentedControl, Tag } from '@/design-system/primitives'
@@ -11,8 +11,8 @@ import { euro, euro0, many } from '../../_parts/money/format'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { useRead } from '../../rules-automation/dayparting/_data/api'
 import { hourWords } from '../_parts'
-import { countLook, daysWords, DOES, ENGINE, marketSays, nothingToDo } from '../_model/engine'
-import { dayWords, lineOf, monthName } from '../_model/month'
+import { countLook, daysWords, DOES, ENGINE, lookParts, marketSays, nothingToDo } from '../_model/engine'
+import { dayWords, lineOf, listWords, monthName } from '../_model/month'
 import { Swap } from '../../_parts/Swap'
 
 export function EngineLine({ m, where, open, market, onLook }: { m: AdsMonthAnswer; where: Where; held: string | null; open: boolean; market: string | null; onLook: (on: boolean) => void }) {
@@ -21,7 +21,7 @@ export function EngineLine({ m, where, open, market, onLook }: { m: AdsMonthAnsw
   // The two helpers are of Amazon. With only eBay chosen their state says nothing about these months.
   if (where.only('ebay')) return <div className="ads-m-engine"><Tag>Not on eBay</Tag><span>“Keep the pace” and “Stop at the limit” work on Amazon. When the month of one eBay market is spent, all eBay rules of Nexus stop. The ads go on until you stop them.</span></div>
   const say = !c ? (look.error ? 'What comes next could not be read' : 'Reading what comes next') : nothingToDo(c) ? <>{next && <>Next look <b>{next}</b>: </>}nothing to change here</>
-    : <>{next && <>Next look <b>{next}</b>: </>}<b>{c.down}</b> {c.down === 1 ? 'budget goes' : 'budgets go'} down, <b>{c.up}</b> {c.up === 1 ? 'goes' : 'go'} up, <b>{c.refused}</b> {c.refused === 1 ? 'is' : 'are'} not sent, <b>{c.stops}</b> {c.stops === 1 ? 'market stops' : 'markets stop'}{c.pauses > 0 && <>, <b>{c.pauses}</b> {c.pauses === 1 ? 'campaign is' : 'campaigns are'} paused</>}</>
+    : <>{next && <>Next look <b>{next}</b>: </>}{lookParts(c).map(([k, words], i) => <Fragment key={words}>{i > 0 && ', '}<b>{k}</b> {words}</Fragment>)}</>
   return <>
     <div className="ads-m-engine"><span title={m.engine.why ?? undefined}><Tag tone={tone}>{word}</Tag></span><span>{works ? daysWords(m, hourWords(m.engine.lastLookAt)) : means}</span><span className="ads-grow" />{works && <span>{say}</span>}<Button size="sm" onClick={() => onLook(true)}><Swap now={works ? 'Look at it…' : 'What it would do…'} all={['Look at it…', 'What it would do…']} /></Button></div>
     {open && <NextWindow m={m} read={look} first={market} onClose={() => onLook(false)} />}
@@ -40,12 +40,12 @@ function NextWindow({ m, read, first, onClose }: { m: AdsMonthAnswer; read: { da
         {m.engine.state !== 'on' && <Banner tone="info" title={ENGINE[m.engine.state][0]}>{ENGINE[m.engine.state][1]}</Banner>}
         {read.error && !read.data ? <NotRead what="The next look" onRetry={() => void read.again()}>The helpers work as before.</NotRead> : !read.data ? <ReadingLines rows={6} label="the next look" /> : <>
           {it && it.stops > 0 && <Banner tone="warning" title={`${row?.name}: ${many(it.stops, 'campaign')} ${it.stops === 1 ? 'gets' : 'get'} very low bids`}>Its money of {monthName(m.month)} is spent.{it.pauses ? '' : ' Nothing is paused.'}</Banner>}
-          {it && !!it.pauses && <Banner tone="warning" title={`${row?.name}: ${many(it.pauses, 'campaign')} ${it.pauses === 1 ? 'is' : 'are'} paused`}>Very low bids do not stop Sponsored Brands, and Display that pays for views. Nexus switches {it.pauses === 1 ? 'it' : 'them'} on again on the 1st, or when you raise the limit.</Banner>}
+          {it && !!it.pauses && <Banner tone="warning" title={`${row?.name}: ${many(it.pauses, 'campaign')} will be paused`}>Very low bids do not stop Sponsored Brands, and Display that pays for views{it.pausing?.length ? <>: <b>{listWords(it.pausing.length > 6 ? [...it.pausing.slice(0, 5), `${it.pausing.length - 5} more`] : it.pausing)}</b></> : ''}. Nexus switches {it.pauses === 1 ? 'it' : 'them'} on again on the 1st, or when you raise the limit.</Banner>}
           {it && it.givesBack > 0 && <Banner tone="info" title={`${row?.name}: ${many(it.givesBack, 'campaign')} ${it.givesBack === 1 ? 'gets' : 'get'} the bids back`}>The market is under its limit again.</Banner>}
           {n('refused') > 0 && <Banner tone="warning" title={`${many(n('refused'), 'change')} will not be sent`}>They go further than a budget may move in one day. Nexus then sends nothing, also not the part that is allowed. {over?.emptyDay ? `So ${row?.name} is not slow enough, and the money ends about ${dayWords(m.month, over.emptyDay)}. ` : ''}<b>Planned</b>: go down step by step, a part each day.</Banner>}
           {lines.length > 0 ? <Table label="Next look" density="roomy" stackOnPhone columns={['Campaign', `Spent in ${monthName(m.month)}`, 'Budget now', 'It wants', 'What happens', 'Why']} widths={['27%', '13%', '11%', '10%', '12%', '27%']} align={[undefined, 'right', 'right', 'right', undefined, 'left']}
             rows={shown.map((l) => ({ id: l.id, tone: l.does === 'closed' || l.does === 'same' ? 'muted' as const : undefined, cells: [<b key="b">{l.name}</b>, euro0(l.spendCents, it!.currency), euro(l.budgetCents, it!.currency), <b key="n">{euro(l.nextCents, it!.currency)}</b>, <Tag key="t" tone={DOES[l.does][1]}>{DOES[l.does][0]}</Tag>, l.why] }))} />
-            : <p className="ads-sub">No campaign changes here at the next look.</p>}
+            : <p className="ads-sub">No budget changes here at the next look.</p>}
         </>}
       </div>
     </Modal>
