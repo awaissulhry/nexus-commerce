@@ -117,11 +117,14 @@ export function FloorReturnsIn() {
     [person, returnPhotos],
   )
   const photos = photosOf(returnPhotosNow, person)
-  const waited = useRef(0)
+  // Heard when the last one that waited is gone from the list: it is there, or the office said no.
+  const never = photos.open + photos.other
+  const told = useRef({ waiting: 0, never: 0 })
   useEffect(() => {
-    if (waited.current > 0 && photos.waiting === 0) feedback('success')
-    waited.current = photos.waiting
-  }, [feedback, photos.waiting])
+    const before = told.current
+    told.current = { waiting: photos.waiting, never }
+    if (before.waiting > 0 && photos.waiting === 0) feedback(never > before.never ? 'warning' : 'success')
+  }, [feedback, photos.waiting, never])
 
   const receive = useCallback(async () => {
     if (!dock || !arrival || busy) return

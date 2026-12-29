@@ -6,7 +6,7 @@ import type { ApiClient } from '../../../lib/api/client'
 import type { Locale } from '../../../lib/i18n/locales'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { AGAIN_MS, HANGS_MS, KEEPS_VERSION_MS } from '../shared/goes-later'
+import { AGAIN_MS, HANGS_MS, KEEPS_VERSION_MS, photoPauseMs } from '../shared/goes-later'
 import { uploadPhoto } from './api'
 import type { NotSent } from './model'
 import { PhotosLine } from './view/PhotosLine'
@@ -58,6 +58,33 @@ describe('the photos of a return', () => {
     expect(keys()).toHaveLength(1)
     photos.drop(ANA, 'other')
     expect(keys()).toEqual([])
+  })
+
+  it('the office cannot confirm it for a long time: the bytes go once, not every time, and the pause grows; one that is there, or a press, and it begins anew', async () => {
+    const asked: string[] = []
+    let broken = true
+    const api = {
+      get: async () => ({}),
+      request: async (_method: string, path: string) => {
+        asked.push(path.endsWith('/complete') ? 'complete' : 'announce')
+        if (broken && path.endsWith('/complete')) throw new Error('500')
+        return { file: { id: 'file-1' }, upload: { method: 'PUT', url: '/local-files?token=made-up', headers: {}, expiresAt: '2030-01-01T00:00:00Z' } }
+      },
+    } as unknown as ApiClient
+    vi.stubGlobal('fetch', async () => (asked.push('bytes'), new Response(null, { status: 200 })))
+    const photos = new WaitingPhotos(async (photo, still) => ((await uploadPhoto(api, photo.returnId, photo.target, photo.blob, photo.name, photo.way, still)).ok ? null : 'again'))
+    photos.setContext(ANA, true)
+    photos.add(ANA, [shot('a')])
+    await vi.waitFor(() => expect(asked).toHaveLength(3))
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(asked.filter((what) => what !== 'complete')).toEqual(['announce', 'bytes'])
+    // 15 s, 30 s, 1 min, 2 min, 4 min: six tries in ten minutes, not forty.
+    expect(asked.filter((what) => what === 'complete')).toHaveLength(6)
+    expect([1, 2, 3, 9].map(photoPauseMs)).toEqual([15_000, 30_000, 60_000, 300_000])
+    broken = false
+    photos.again()
+    await settle()
+    expect(photos.getSnapshot().photos).toEqual([])
   })
 
   it('without a network they wait, and nobody is told in the first seconds; it is back: at once', async () => {
@@ -133,7 +160,7 @@ describe('the photos of a return', () => {
       get: async () => ({}),
       request: async (_method: string, path: string) => (asked.push(path.endsWith('/complete') ? 'complete' : 'announce'), { file: { id: 'file-1' }, upload: { method: 'PUT', url: '/local-files?token=made-up', headers: {}, expiresAt: '2030-01-01T00:00:00Z' } }),
     } as unknown as ApiClient
-    const photos = new WaitingPhotos(async (photo, still) => ((await uploadPhoto(api, photo.returnId, photo.target, photo.blob, photo.name, photo.key, still)).ok ? null : 'again'))
+    const photos = new WaitingPhotos(async (photo, still) => ((await uploadPhoto(api, photo.returnId, photo.target, photo.blob, photo.name, photo.way, still)).ok ? null : 'again'))
     // The bytes are on their way when Ben signs in.
     vi.stubGlobal('fetch', async () => (photos.setContext(BEN, true), new Response(null, { status: 200 })))
     photos.setContext(ANA, true)
@@ -159,12 +186,15 @@ describe('the app has them, not the page', () => {
       expect(app, wired).toContain(wired)
     const page = readFileSync(new URL('./ReturnsIn.tsx', import.meta.url), 'utf8')
     expect(page).not.toMatch(/leavePage|uploadPhoto|useState<readonly KeptPhoto/)
+    // The last one that waited was refused: that is no sound of success.
+    expect(page).toContain("feedback(never > before.never ? 'warning' : 'success')")
   })
 
   it('every other page says it, in the language of the floor', () => {
     const draw = (photos: PhotosHere, locale: Locale = 'en') =>
       renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor-returns-in']) } as never, createElement(PhotosLine, { photos, onOpen: () => undefined }))).replace(/<[^>]+>/g, ' ')
-    expect(draw({ waiting: 1, open: 0, other: 0 })).toMatch(/A photo of a return is not sent yet.*Do not close the app before\..*Open/)
+    expect(draw({ waiting: 1, open: 0, other: 0 }, 'it')).toMatch(/Una foto di un reso non è ancora partita.*Parte da sola/)
+    expect(draw({ waiting: 1, open: 0, other: 0 })).toMatch(/A photo of a return is not sent yet.*It goes by itself.*Do not close the app before\..*Open/)
     expect(draw({ waiting: 2, open: 0, other: 1 }, 'it')).toMatch(/2 foto di resi non sono ancora partite/)
     expect(draw({ waiting: 0, open: 1, other: 1 })).toMatch(/does not take 2 photos of returns.*it says why/)
     expect(draw({ waiting: 0, open: 0, other: 0 })).toBe('')
