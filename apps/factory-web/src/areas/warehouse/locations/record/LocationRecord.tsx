@@ -17,8 +17,7 @@ import { blockPlace, listPlaces, placeDefaults, placeLabel, setLabelCode, unbloc
 import { blockProblemOf, labelCodeWriteProblem } from '../depth/model'
 import { DEPTH_WORDS } from '../depth/view/DepthDialogs'
 import { usePrint } from '../depth/usePrint'
-import { wallOf } from '../../stock/daily/model'
-import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { pageTimeZone, plantDayOf } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/locations/<id>?tab=overview|stock&inside=1` (SCR-065, the Location record): reads the place's
@@ -140,7 +139,7 @@ function Container() {
     defaults,
     label,
     print: print.model,
-    today: wallOf(Date.now(), pageTimeZone()).day,
+    today: plantDayOf(),
     permissions: session.permissions,
   }
 

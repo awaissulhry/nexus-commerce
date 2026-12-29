@@ -11,13 +11,14 @@ import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { STANDARD_REVIEW_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
-import { todayIn } from '../../_shared/model'
+import {  } from '../../_shared/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listFilter, rowChoices } from '../../../../list-frame/filters/model'
 import type { ReviewEntry } from '../api'
 import { decisionHeld, differenceText, leftOutWeight, operationLabel, REVIEW_BAR, reviewHeld, reviewUnder, standardText, styleLabel } from '../model'
 import type { BulkState, EfficiencyActions, EfficiencyModel } from './EfficiencyView'
 import { idleWordsKey, SectionFailed } from './FiguresPanels'
+import { plantDayOf } from '../../../../lib/i18n/clock'
 
 type Props = { model: EfficiencyModel; actions?: EfficiencyActions | undefined; onHelp: () => void }
 
@@ -44,7 +45,7 @@ export function ReviewPanel({ model, actions, onHelp }: Props) {
       operation: rowChoices(value?.queue ?? [], (row) => ({ value: row.operation.id, label: operationLabel(row) })),
     },
   })
-  const rows = useMemo(() => (value ? reviewUnder(value.queue, term, todayIn()) : read.status === 'error' ? [] : null), [value, term, read.status])
+  const rows = useMemo(() => (value ? reviewUnder(value.queue, term, plantDayOf()) : read.status === 'error' ? [] : null), [value, term, read.status])
   const [selected, setSelected] = useState<string[]>([])
   const picked = (rows ?? []).filter((row) => selected.includes(row.routingOperationId))
   const weight = value ? leftOutWeight(value) : 'none'

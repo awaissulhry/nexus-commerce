@@ -22,9 +22,10 @@ import {
   type LeaverStep,
   type UnlinkedWorker,
 } from '../_shared/api'
-import { fieldOf, problemOf, todayIn, zonedInstant, type PeopleCan } from '../_shared/model'
+import { fieldOf, problemOf, zonedInstant, type PeopleCan } from '../_shared/model'
 import type { Notice } from '../_shared/parts'
 import type { DialogActions, EmployeesDialog, NewDraft, Person } from './view-model'
+import { plantDayOf } from '../../../lib/i18n/clock'
 
 /**
  * The pop-ups' container (People › Employees and an employee's record share it): what each one reads while it is open
@@ -101,10 +102,10 @@ export function useEmployeeDialogs(options: DialogsOptions) {
   }, [api, loanKey, can.skills, set])
 
   // ---- openers --------------------------------------------------------------------------------------------------------------
-  const openNew = useCallback((siteId: string | null) => setDialog((current) => (current?.kind === 'new' ? current : { kind: 'new', draft: blankNewDraft(siteId, todayIn()), agencies: null, busy: false, problem: null, field: null })), [timeZone])
+  const openNew = useCallback((siteId: string | null) => setDialog((current) => (current?.kind === 'new' ? current : { kind: 'new', draft: blankNewDraft(siteId, plantDayOf()), agencies: null, busy: false, problem: null, field: null })), [timeZone])
   const openLoan = useCallback(
     (person: Person) => {
-      const today = todayIn(timeZone)
+      const today = plantDayOf()
       const now = new Date()
       const quarter = new Date(Math.ceil(now.getTime() / 900_000) * 900_000).toISOString()
       setDialog({ kind: 'loan', person, toLineId: null, toTeamId: null, startsAt: quarter, endsAt: zonedInstant(today, '18:00', timeZone), reason: '', check: null, busy: false, problem: null, field: null })

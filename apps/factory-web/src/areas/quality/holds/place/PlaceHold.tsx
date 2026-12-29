@@ -8,12 +8,12 @@ import { failedRead, problemKey, qualityCan, ready, reading, type Read } from '.
 import { holdPeople, holdReasons, placeHold, previewHold, type HoldPreview, type Person } from '../api'
 import { fieldOf, placeBody, placeDraftOf, placeProblems, type PlaceDraft, type PlaceHoldPrefill } from '../model'
 import { PlaceHoldDialog } from './view/PlaceHoldDialog'
-import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { plantTimeZone } from '../../../../lib/i18n/clock'
 
 export type { PlaceHoldPrefill } from '../model'
 
 /** The office's day in the site's zone (`YYYY-MM-DD`): the earliest expected release. */
-export function officeToday(now = new Date(), timeZone = pageTimeZone()): string {
+export function officeToday(now = new Date(), timeZone = plantTimeZone()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 

@@ -34,6 +34,8 @@ export interface SiteRef {
   name: string
   /** Short code (B-W2b-05: the API lists it; design data may leave it out). */
   code?: string
+  /** Its clock (IANA): the day of its people and its goods (lib/i18n/clock `plantDayOf`); absent: not answered. */
+  timeZone?: string
 }
 
 export interface OfficeSession {

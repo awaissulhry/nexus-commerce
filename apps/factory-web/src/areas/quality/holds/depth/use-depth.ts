@@ -19,7 +19,7 @@ import {
 } from './model'
 import type { GenealogyActions } from './view/GenealogyDialog'
 import type { QuarantineActions } from './view/QuarantineDialogs'
-import { pageDayOf } from '../../../../lib/i18n/clock'
+import { plantDayOf } from '../../../../lib/i18n/clock'
 
 type Reasons = readonly { code: string; labelIt: string; labelEn: string; needsDetail: boolean }[]
 
@@ -159,7 +159,7 @@ export function useHoldsDepth(deps: {
         draft: gDraft,
         reasons: gReasons,
         people: gPeople,
-        today: pageDayOf(new Date()),
+        today: plantDayOf(),
         find: gFind,
         busy: gBusy,
         problem: gProblem,

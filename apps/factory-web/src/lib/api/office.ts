@@ -12,7 +12,7 @@ export const officeMeSchema = z.object({
   /** The active companies the person's live roles reach, by code (before two-factor is proved too). */
   companies: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), country: z.string().optional(), timeZone: z.string().optional() })).default([]),
   /** B-W2b-05: the screen company's active sites the person's roles reach (the top bar's switcher), and whether that is every site. */
-  sites: z.array(z.object({ id: z.string(), code: z.string(), name: z.string() })).optional(),
+  sites: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), timeZone: z.string().optional() })).optional(),
   allSites: z.boolean().optional(),
   session: z.object({
     id: z.string(),

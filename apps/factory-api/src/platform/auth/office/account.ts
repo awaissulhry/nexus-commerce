@@ -7,6 +7,7 @@ import { ConflictError, DomainError, ForbiddenError, InvalidStateError, Validati
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Locale } from '@nexus/factory-domain/email/rules'
 import { requireContext, type OfficeContext } from '../../../core/context'
+import { readableZone } from '../../../core/zones'
 import { staffNoticeState } from '../../privacy/read'
 import { officeSessionOf, type OfficeSession } from '../sessions/authenticator'
 import { heldRoles, type HeldAssignment } from '../roles/access'
@@ -82,7 +83,7 @@ async function companiesOf(client: FactoryClient, held: readonly HeldAssignment[
   return client.company.findMany({ where: { status: 'ACTIVE', ...(every ? {} : { id: { in: ids } }) }, orderBy: [{ code: 'asc' }], select: COMPANY_VIEW })
 }
 
-const SITE_VIEW = { id: true, code: true, name: true } as const
+const SITE_VIEW = { id: true, code: true, name: true, timezone: true } as const
 
 /**
  * B-W2b-05 (PLT-008): the active sites of the screen's company that the person's live roles reach, for the top bar's
@@ -96,7 +97,7 @@ async function sitesOf(client: FactoryClient, held: readonly HeldAssignment[], c
   const allSites = reaching.some((assignment) => assignment.scope.siteIds.length === 0)
   const ids = [...new Set(reaching.flatMap((assignment) => assignment.scope.siteIds))]
   const sites = await client.site.findMany({ where: { companyId, status: 'ACTIVE', ...(allSites ? {} : { id: { in: ids } }) }, orderBy: [{ code: 'asc' }], select: SITE_VIEW })
-  return { sites, allSites }
+  return { sites: sites.map(({ timezone, ...site }) => ({ ...site, timeZone: readableZone(timezone) })), allSites }
 }
 
 export async function me(auth: OfficeAuth, request: FastifyRequest) {

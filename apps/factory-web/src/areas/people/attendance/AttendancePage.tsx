@@ -10,7 +10,7 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useLiveBus } from '../../../shell/live/use-live'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { linesFromFloor, linesFromTree, listEmployees, listTeams, type Ref, type SiteLine } from '../_shared/api'
-import { csvText, todayIn } from '../_shared/model'
+import { csvText } from '../_shared/model'
 import type { Notice, SightState } from '../_shared/parts'
 import { addManualEntry, approveEntry, readAbsenceCodes, readEntry, readSight, rejectEntry, reopenEntry, type AbsenceCode, type EntryRecord } from './api'
 import {
@@ -44,6 +44,7 @@ import { AttendanceView } from './view/AttendanceView'
 import { readsLists } from '../../../lib/i18n/program-lists'
 
 import { scrollWay } from '../../../lib/less-motion/scroll-way'
+import { plantDayOf } from '../../../lib/i18n/clock'
 
 readsLists('attendance')
 
@@ -67,7 +68,7 @@ export function AttendancePage() {
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => attendanceCan(session.permissions), [session.permissions])
   const address = useMemo(() => attendanceAddressOf(params), [params])
-  const today = todayIn()
+  const today = plantDayOf()
   const month = address.month ?? monthOfDay(today)
   const siteId = scope.siteId
   const companyId = session.company?.id ?? null
