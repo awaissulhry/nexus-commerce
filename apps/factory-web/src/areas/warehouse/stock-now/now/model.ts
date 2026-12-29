@@ -135,7 +135,7 @@ export interface HoldDoor {
   readonly href: string
 }
 /** The list of lots that waits for the same thing. */
-const HOLD_LISTS: Readonly<Record<Hold['why'], string>> = { TEST_FAILED: 'failed', TEST_WAITS: 'waiting', REJECTED: 'rejected', HOLD: 'all', NOT_GOOD: 'blocked', CHECK: 'quarantine' }
+const HOLD_LISTS: Readonly<Record<Hold['why'], string>> = { TEST_FAILED: 'failed', TEST_WAITS: 'waiting', REJECTED: 'rejected', HOLD: 'all', NOT_GOOD: 'onHold', CHECK: 'quarantine' }
 /** `lots`: how many of them lie there; none: a thing kept without lots has no page of its own. */
 export function holdDoorOf(why: Hold['why'], lot: { readonly id: string } | null, lots: number, prefix: string, permissions: readonly string[]): HoldDoor | null {
   if (!permissions.includes('quality.lots.view') || lots === 0) return null

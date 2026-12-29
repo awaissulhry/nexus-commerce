@@ -12,7 +12,7 @@ import { LIST_PAGES } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { canOf } from '../../_shared/buying/fixtures'
 import { getOrder, getReach, sendMany } from './api'
-import { addedInDraft, cancelLineHeld, cardHeld, cardsBySupplier, changeHeld, closeShortHeld, confirmByHeld, counterHeld, outcomeWords, reachHeld, remindHeld, sendManyBody } from './daily-model'
+import { addedInDraft, cancelLineHeld, cardHeld, cardsBySupplier, changeHeld, closeShortHeld, confirmByHeld, counterHeld, outcomeWords, reachHeld, reachLineHeld, remindHeld, sendManyBody } from './daily-model'
 import { leatherLine, order, protectorLine } from './demo/fixtures'
 import { reachOf, revisionsDraftTwo, SEND_CARDS, SEND_OUTCOMES } from './demo/daily/fixtures'
 import { designScreen as listScreen } from './list/fixtures'
@@ -95,6 +95,12 @@ describe('the changes after the send, held in words', () => {
     expect(reachHeld(order('PARTLY_RECEIVED'), 'CANCEL_ORDER', refused, none, buyer)).toEqual({ key: 'buying:po.cancelHeld.received' })
     const partly = order('PARTLY_RECEIVED', { lines: [leatherLine({ receivedBaseQuantity: '0.0000' })] })
     expect(reachHeld(partly, 'CLOSE_SHORT', reachOf('CLOSE_SHORT', partly, { allowed: false }), none, buyer)).toEqual({ key: 'reach.held.someLine', params: { seq: 10 } })
+    // Nothing more is to come of a line, says the server: it is complete, not "at the dock".
+    const near = order('PARTLY_RECEIVED', { lines: [leatherLine({ baseQuantity: '150.0000', expectedBaseQuantity: '150.0000', receivedBaseQuantity: '149.2500' })] })
+    const read = reachOf('CLOSE_SHORT', near, { allowed: false })
+    const complete = { ...read, lines: read.lines.map((line) => ({ ...line, outstandingBase: '0.0000' })) }
+    expect(reachHeld(near, 'CLOSE_SHORT', complete, none, buyer)).toEqual({ key: 'reach.held.someLine', params: { seq: near.lines[0]!.seq } })
+    expect(reachLineHeld(near, 'CLOSE_SHORT', near.lines[0]!, complete, none)).toEqual({ key: 'line.held.allCameLine' })
     expect(reachHeld(order('SENT'), 'CANCEL_ORDER', reachOf('CANCEL_ORDER', order('SENT'), { mayDo: false }), none, planner)).toEqual({ key: 'buying:held.noSend' })
   })
 })

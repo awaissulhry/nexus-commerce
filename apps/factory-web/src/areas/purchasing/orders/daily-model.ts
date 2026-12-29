@@ -119,7 +119,7 @@ export function reachHeld(order: Pick<PurchaseOrder, 'status' | 'revision' | 'li
   }
   const lines = order.lines.filter((line) => reach.lines.some((entry) => entry.lineId === line.id))
   // A line the action cannot take: the dialog's table says why for each line; the button names the first.
-  const lineHeld = lines.find((line) => reachLineHeld(order, action, line, reach.status, added) !== null)
+  const lineHeld = lines.find((line) => reachLineHeld(order, action, line, reach, added) !== null)
   if (lineHeld) return phrase('reach.held.someLine', { seq: lineHeld.seq })
   if (action === 'CANCEL_LINES') {
     const left = order.lines.filter((line) => !line.ended && !lines.some((picked) => picked.id === line.id))
@@ -130,9 +130,14 @@ export function reachHeld(order: Pick<PurchaseOrder, 'status' | 'revision' | 'li
 }
 
 /** Why the reach's action cannot take this line (the facts of the order as the reach read it), or null. */
-export function reachLineHeld(order: Pick<PurchaseOrder, 'revision'>, action: ReachAction, line: PoLine, status: PurchaseOrder['status'], added: ReadonlySet<string>): Phrase | null {
+export function reachLineHeld(order: Pick<PurchaseOrder, 'revision'>, action: ReachAction, line: PoLine, reach: Pick<OrderReach, 'status' | 'lines'>, added: ReadonlySet<string>): Phrase | null {
   const all: DailyCan = { poManage: true, poSend: true, cost: false }
-  if (action === 'CLOSE_SHORT') return closeShortHeld({ status }, line, all)
+  const { status } = reach
+  if (action === 'CLOSE_SHORT') {
+    const held = closeShortHeld({ status }, line, all)
+    // The server knows what is still to come: nothing of it, so it is complete, whatever this page has read.
+    return held ?? (Number(reach.lines.find((entry) => entry.lineId === line.id)?.outstandingBase ?? 1) <= 0 ? phrase('line.held.allCameLine') : null)
+  }
   if (action === 'CANCEL_LINES') return cancelLineHeld({ status, revision: order.revision }, line, added, all)
   return null
 }
