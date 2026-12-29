@@ -1,12 +1,16 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ApiClient } from '../../../lib/api/client'
 import type { Department } from '../../../lib/department/model'
+import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { getEmployeeDepartments, type EmployeeFacts } from './api'
 import { LIA_RECORD, PEOPLE, UNITS } from './fixtures'
-import { chainOf, roleMeaningOf, structureHref, termsOf, treeOf } from './model'
+import { RoleMeaning } from '../../../lib/role-name/RoleMeaning'
+import { chainOf, roleOf, structureHref, termsOf, treeOf } from './model'
 import { PersonProfileView } from './view/PersonProfileView'
 import { NewRoleWindow } from './view/NewRoleWindow'
 import { UnitProfileView } from './view/UnitProfileView'
@@ -146,10 +150,15 @@ describe('owr-s3-fin3 row 8 (org.js:174-175, :259, :325-326): the Role section a
 
   it('the meaning after the name: a ready-made role its description; the office\'s own adds what it is like; an unknown word none', () => {
     const own = (like: string) => `Your own role. Its rights are like: ${like}.`
-    expect(roleMeaningOf(ROLES, 'worker', own)).toBe('Works on baskets.')
-    expect(roleMeaningOf(ROLES, 'Machine technician', own)).toBe('Fixes the sewing machines. Your own role. Its rights are like: Maintenance.')
-    expect(roleMeaningOf(ROLES, 'Cutter', own)).toBeNull()
-    expect(roleMeaningOf(null, 'Worker', own)).toBeNull()
+    const said = (locale: 'en' | 'it', name: string, roles: typeof ROLES | null = ROLES) =>
+      textOf(renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(RoleMeaning, { role: roleOf(roles, name), own })))).trim()
+    expect(said('en', 'worker')).toBe('Works on baskets.')
+    expect(said('en', 'Machine technician')).toBe('Fixes the sewing machines. Your own role. Its rights are like: Maintenance.')
+    expect(said('en', 'Cutter')).toBe('')
+    expect(said('en', 'Worker', null)).toBe('')
+    // A ready-made role is said in the reader's language, whatever the server keeps.
+    const kept = [{ key: 'team_leader', name: 'Team leader', description: 'Kept in English.', system: true, basedOn: null }]
+    expect(said('it', 'Team leader', kept)).toBe(CATALOGUE.it.admin!['roles.system.team_leader.description'])
     expect(textOf(roleSection({ roleMeaning: 'Works on baskets.' }))).toContain('Worker. Works on baskets.')
   })
 

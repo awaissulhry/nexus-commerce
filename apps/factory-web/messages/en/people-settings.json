@@ -21,6 +21,9 @@
   },
   "section": {
     "loading": "{section}: still loading…",
+    "noSite": "A site is needed first",
+    "noSiteBody": "{section}: you set it when the company has its first site.",
+    "addSite": "Add the site…",
     "failed": "Couldn't load {section}"
   },
   "card": {

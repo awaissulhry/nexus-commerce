@@ -785,7 +785,7 @@
       "off": "Spento"
     },
     "noRole": "Nessun ruolo: non vede nulla",
-    "noFloorRole": "Nessun ruolo di reparto",
+    "noFloorRole": "Nessun ruolo: non può lavorare",
     "employeeNo": "Matr. {code}",
     "badgeHint": "•••• {hint}",
     "noBadge": "Nessun badge",
@@ -815,6 +815,7 @@
       "employeeHint": "Facoltativa.",
       "roles": "Ruoli di reparto",
       "noRolesRight": "Puoi aggiungere operatori, non dare ruoli di reparto: li darà un amministratore.",
+      "roleNeeded": "Scegli che cosa fa: senza un ruolo il tablet non fa lavorare nessuno.",
       "rolesStepUp": "Dare ruoli di reparto chiede un codice nuovo.",
       "go": "Aggiungi l'operatore",
       "goBadge": "Aggiungi e fai il badge",
@@ -837,6 +838,7 @@
         "signer": "{name} firma con il PIN: servono il badge e un primo PIN. Ognuno si vede una volta sola. Al primo accesso ne sceglie uno suo."
       },
       "canSignIn": {
+        "noRole": "{name} ha il badge ma ancora nessun ruolo: sul tablet non può fare niente. Il ruolo lo dà un amministratore.",
         "chooses": "{name} può iniziare: scansiona il badge su un tablet e sceglie un PIN",
         "told": "{name} ora può accedere al tablet"
       },
@@ -1043,6 +1045,10 @@
       "own": "Nessuno gestisce il proprio badge, PIN o ruoli.",
       "inactive": "Solo per un operatore attivo."
     },
+    "noRole": {
+      "title": "{name} non ha un ruolo: sul tablet non può fare niente",
+      "give": "Dai un ruolo…"
+    },
     "aloneBanner": "Questo operatore sei tu, e qui ci sei solo tu: puoi gestire il tuo badge, il tuo PIN e i tuoi ruoli. Lo storico lo dice.",
     "ownBanner": "Questo operatore è collegato al tuo account: badge, PIN e ruoli li gestisce qualcun altro.",
     "siteHint": "Spostarsi in un altro stabilimento significa un nuovo operatore lì.",
@@ -1052,6 +1058,7 @@
       "hintLabel": "Badge",
       "issued": "Emesso il",
       "none": "Nessun badge: l'operatore sceglie il proprio nome e digita il PIN.",
+      "noneYet": "Ancora nessun badge: senza, l’operatore non può iniziare.",
       "issue": "Emetti badge",
       "reissue": "Emetti un nuovo badge",
       "lost": "Segna smarrito"
@@ -1067,6 +1074,7 @@
       "locked": "Bloccato dopo PIN sbagliati",
       "notLocked": "Non bloccato",
       "reset": "Azzera PIN",
+      "first": "Dai un primo PIN",
       "unlockHint": "Il blocco finisce da solo dopo qualche minuto; anche azzerare il PIN lo fa entrare subito."
     },
     "roles": {
@@ -1432,6 +1440,7 @@
     "noStationsYet": "Questo stabilimento non ha ancora una postazione: aggiungila in Sistema › Società e stabilimenti.",
     "chooseStation": "Scegli la postazione",
     "stationOnly": {
+      "names": "Nomi in reparto…",
       "PHONE": "Il reparto di questo stabilimento scrive solo la postazione, nessun nome: dal telefono personale nessuno può registrare il lavoro.",
       "LINE": "Il reparto di questo stabilimento scrive solo la postazione, nessun nome: questo tablet non registra lavoro finché non ha una postazione. Assegnala nella sua pagina, dopo averlo collegato."
     },

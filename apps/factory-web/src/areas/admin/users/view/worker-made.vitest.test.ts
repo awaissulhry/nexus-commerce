@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { designScreen } from '../fixtures'
-import { badgeAtOnce, mayBeMe } from '../model'
+import { badgeAtOnce, blankWorkerDraft, mayBeMe, workerProblems } from '../model'
 
 // The DS Modal opens only in a browser (a portal), so a static render of it is empty: here it draws in place (the repo's pattern).
 vi.mock('../../../../lib/i18n/ds-parts', async (original) => {
@@ -65,6 +65,13 @@ describe('FR-4 R3 #9 — the worker-made window\'s table is named by the sentenc
     expect(badgeAtOnce({ ...made, sameName: { id: 'e-1', name: 'Demo Uno' } as never }, { credentials: true })).toBe(false)
     expect(badgeAtOnce({ ...made, language: { state: 'WAITS', locale: 'ur', site: 'Demo' } as never }, { credentials: true })).toBe(false)
     expect(badgeAtOnce({ ...made, language: { state: 'ON', locale: 'ur', site: 'Demo' } as never }, { credentials: true })).toBe(true)
+  })
+
+  it('who may give a role is asked for one before the worker is made; who may not is never held by it', () => {
+    const draft = { ...blankWorkerDraft([{ id: 's-1' }]), displayName: 'Demo Uno' }
+    expect(workerProblems(draft, true)).toEqual({ roles: 'users.worker.roleNeeded' })
+    expect(workerProblems({ ...draft, roleIds: ['r-1'] }, true)).toEqual({})
+    expect(workerProblems(draft)).toEqual({})
   })
 
   it('"I work here too" is there while no worker has this name', () => {

@@ -21,6 +21,9 @@
   },
   "section": {
     "loading": "{section}: caricamento in corso…",
+    "noSite": "Prima serve uno stabilimento",
+    "noSiteBody": "{section}: si imposta quando la società ha il suo primo stabilimento.",
+    "addSite": "Aggiungi lo stabilimento…",
     "failed": "Impossibile caricare {section}"
   },
   "card": {

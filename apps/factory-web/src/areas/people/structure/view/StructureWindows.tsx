@@ -815,6 +815,8 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
 }
 
 export interface AddPersonWindowModel {
+  /** People › Everybody with its window open: the person, their sign-in and their badge in one act. */
+  readonly floorHref: string
   readonly open: boolean
   /** owb-ss-lm3h: the office's role names (roles.view); absent / empty: the role is typed. */
   readonly roles?: readonly string[] | null
@@ -837,11 +839,16 @@ export interface AddPersonWindowActions {
 
 export function AddPersonWindow({ model, actions }: { model: AddPersonWindowModel; actions: AddPersonWindowActions }): ReactElement | null {
   const t = useT(STRUCTURE_NS)
+  const locale = useLocale()
   const draft = model.draft
   if (!draft) return null
   return (
     <WindowShell open={model.open} onClose={actions.onClose} icon={UserCheck} tone="emerald" title={t('add.title')} subtitle={t('add.subtitle')} act={{ words: t('add.act'), onAct: actions.onAdd, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> }}>
       <Problem problem={model.problem} />
+      {/* Who works on the floor needs a sign-in and a badge: the window that makes all of it. */}
+      <p className="fw-fs-say">
+        {t('add.floor')} <Link href={model.floorHref}>{t('add.floorGo')}</Link>
+      </p>
       <div className="fw-fs-two">
         <Field label={t('add.first')}>
           <Input size="sm" fieldClassName="fw-fs-inp" value={draft.firstName} maxLength={NAME_MAX} onChange={(event) => actions.onFirst(event.target.value)} />
@@ -859,7 +866,7 @@ export function AddPersonWindow({ model, actions }: { model: AddPersonWindowMode
               <option value="">{t('person.noRole')}</option>
               {model.roles.map((name) => (
                 <option key={name} value={name}>
-                  {name}
+                  {roleName({ name }, locale)}
                 </option>
               ))}
             </Select>

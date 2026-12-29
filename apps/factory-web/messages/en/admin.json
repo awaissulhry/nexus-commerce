@@ -785,7 +785,7 @@
       "off": "Off"
     },
     "noRole": "No role: sees nothing",
-    "noFloorRole": "No floor role",
+    "noFloorRole": "No role: cannot work",
     "employeeNo": "No. {code}",
     "badgeHint": "•••• {hint}",
     "noBadge": "No badge",
@@ -815,6 +815,7 @@
       "employeeHint": "Optional.",
       "roles": "Floor roles",
       "noRolesRight": "You may add workers, not give floor roles: an administrator gives them later.",
+      "roleNeeded": "Pick what they do: without a role the tablet lets nobody work.",
       "rolesStepUp": "Giving floor roles asks for a fresh code.",
       "go": "Add worker",
       "goBadge": "Add and make the badge",
@@ -837,6 +838,7 @@
         "signer": "{name} signs with the PIN: give them the badge and a first PIN. Each is shown once. They choose their own at the first sign-in."
       },
       "canSignIn": {
+        "noRole": "{name} has a badge but no role yet: on the tablet there is nothing they can do. An administrator gives the role.",
         "chooses": "{name} can start: they scan the badge on a tablet and choose a PIN",
         "told": "{name} can sign in on a tablet now"
       },
@@ -1043,6 +1045,10 @@
       "own": "Nobody manages their own badge, PIN or roles.",
       "inactive": "Only for an active worker."
     },
+    "noRole": {
+      "title": "{name} has no role: on the tablet there is nothing they can do",
+      "give": "Give a role…"
+    },
     "aloneBanner": "This worker is you, and you are alone here: you may manage your own badge, PIN and roles. The history says so.",
     "ownBanner": "This worker is linked to your own account: someone else manages their badge, PIN and roles.",
     "siteHint": "Moving to another site means a new worker there.",
@@ -1052,6 +1058,7 @@
       "hintLabel": "Badge",
       "issued": "Issued",
       "none": "No badge — the worker picks their name and types the PIN.",
+      "noneYet": "No badge yet: without one the worker cannot start.",
       "issue": "Issue badge",
       "reissue": "Issue a new badge",
       "lost": "Mark lost"
@@ -1067,6 +1074,7 @@
       "locked": "Locked after wrong PINs",
       "notLocked": "Not locked",
       "reset": "Reset PIN",
+      "first": "Give a first PIN",
       "unlockHint": "The lock ends by itself after a few minutes; a PIN reset also lets them in at once."
     },
     "roles": {
@@ -1432,6 +1440,7 @@
     "noStationsYet": "This site has no station yet: add one in Admin › Companies & sites.",
     "chooseStation": "Choose its station",
     "stationOnly": {
+      "names": "Names on the floor…",
       "PHONE": "The floor of this site writes the station only, no names: from a person’s own phone nobody can report work.",
       "LINE": "The floor of this site writes the station only, no names: this tablet reports no work until it has a station. Give it one on its page, once it is connected."
     },

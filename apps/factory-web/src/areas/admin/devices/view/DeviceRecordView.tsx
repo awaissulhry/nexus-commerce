@@ -123,7 +123,7 @@ function DeviceRecord({ model, actions, thread }: { model: DeviceRecordModel; ac
           {model.tab === 'status' && <StatusTab model={model} actions={actions} />}
         </div>
       </RecordFrame>
-      <EnrolWizard model={model.enrol} sites={model.site ? [model.site] : []} busy={!!model.busy} problem={model.dialogProblem ?? null} onClose={() => actions?.onEnrolClose?.()} onRenew={actions?.onRenew} />
+      <EnrolWizard prefix={model.prefix} model={model.enrol} sites={model.site ? [model.site] : []} busy={!!model.busy} problem={model.dialogProblem ?? null} onClose={() => actions?.onEnrolClose?.()} onRenew={actions?.onRenew} />
       <RevokeConfirm device={model.revoking ? device : null} busy={!!model.busy} problem={model.dialogProblem ?? null} onClose={() => actions?.onRevoke?.(false)} onRevoke={actions?.onRevokeConfirm} />
     </>
   )
