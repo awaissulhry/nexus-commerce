@@ -2945,6 +2945,7 @@
       "restoreRow": "Restored as before version {restores} · Version {revision}",
       "restoredBy": "Restored as before in version {revision}",
       "why": "Why: {reason}",
+      "whyHeld": "Why: this change is about money. Who reads prices can read it.",
       "noWhy": "No reason given",
       "whyRequest": "Done for the customer's request",
       "whyPutBack": "Restores version {revision} as before",

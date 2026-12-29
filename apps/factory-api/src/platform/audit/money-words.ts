@@ -8,6 +8,7 @@ import { PAYMENT_ACT_STARTS, reasonOfMoney, tellsOfPayment } from '@nexus/factor
 import { HEARS_MONEY_WAITS, READS_PRICE_WORDS } from '@nexus/factory-domain/sales/orders/money-waits'
 import type { CommandTx } from '../../core/command'
 import type { AuditValues } from './garment-wall'
+import { reasonsOfMoneyChanges } from './money-changes'
 
 /**
  * The rule of an order's own history (modules/sales/orders/log.ts), for the log of everything: GET /audit, a record's history, the search and its export,
@@ -17,7 +18,8 @@ import type { AuditValues } from './garment-wall'
  *               waits for money; a change of the company's own settings is everybody's row
  *   the words   what was typed about a price, a payment or the credit is read by who reads prices or has the order in hand; for others the row stays
  *               without it: not as its reason, not as the reason of a passed stop inside its values (core/command `overridden`), not as the reason of the
- *               approval that the row is of, nor of the question to the customer that it is of, and an act of a payment without its values
+ *               approval that the row is of, nor of the question to the customer that it is of, nor as why an order was changed when the change is about money (./money-changes), and an act of a
+ *               payment without its values
  *
  * Asked over the row's own company and customer. A row that names no customer: only by who holds the right for every customer there, or, in the
  * history of ONE record, by who holds it for that record (`of`).
@@ -117,7 +119,11 @@ export async function wallMoneyWords<R extends MoneyRow>(db: Reader, actor: Acto
   const questions = rows.filter((row) => row.recordType === QUESTION && !readsWords(actor, row, of)).map((row) => row.recordId)
   // Its row names no customer: the right is asked for the question's own.
   const heldQuestions = new Set((await moneyQuestions(db, questions)).filter(({ companyId, partyId }) => !READS_PRICE_WORDS.some((right) => can(actor, right, { companyId, partyId }))).map((question) => question.id))
-  return rows.map((row) => {
+  // Why an order was changed, where the change is about money.
+  const changes = await reasonsOfMoneyChanges(db, rows.flatMap((row) => ('id' in row && row.reason && !readsWords(actor, row, of) ? [{ id: row.id as string, reason: row.reason }] : [])))
+  return rows.map((read) => {
+    const held = 'id' in read ? changes.get(read.id as string) : undefined
+    const row = held === undefined ? read : { ...read, reason: held }
     if (row.recordType === QUESTION && heldQuestions.has(row.recordId)) return { ...row, after: withoutPassedWords(row.after), ...('reason' in row ? { reason: null } : {}) }
     const request = ofMoney.has(row.recordId) && row.recordType === REQUEST
     const price = PRICE_ACTS.has(row.action) || ofQuotePutAway(row)

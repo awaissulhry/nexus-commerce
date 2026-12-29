@@ -38,6 +38,8 @@ import { afterAmendment, amendmentExtras, beforeAmendmentWrites, type ChangeOpti
 import { previewFrozen } from '../order-changes/freeze'
 import { can } from '@nexus/factory-domain/core/permissions' // owr-ov-b2 (B45)
 import { actorOf, type OfficeContext } from '../../../core/context' // owr-ov-b2 (B45)
+import { MONEY_CHANGE_COLUMNS, reasonFor } from '../../../platform/audit/money-changes'
+import { readsPriceWords } from './money-waits'
 // B-W2b-374 (XF3:02): a new line's options.
 import { entryOptionsAudit, planEntryOptions, writeEntryOptions, type EntryOptions } from './lines/options-entry'
 // owr-s4-1 (step 1.3): the ONE price function prices a new line (the agreed price of its product + leather before the list).
@@ -777,7 +779,7 @@ export async function applyAmendment(caller: CommandCaller, orderId: string, bod
       ? null
       : await caller.withClient(async (client) => {
           const row = await client.salesOrderAmendment.findUniqueOrThrow({ where: { id: amendmentId }, select: AMENDMENT_COLUMNS })
-          return amendmentViewOf(row, await namesOf(client, [row.createdById]))
+          return amendmentViewOf(row, await namesOf(client, [row.createdById]), true) // their own change
         })
   return { order: await recordAfter(caller, order.id), amendment, workOrders: result.workOrders }
 }
@@ -1156,8 +1158,7 @@ const AMENDMENT_COLUMNS = {
   id: true,
   revision: true,
   reason: true,
-  before: true,
-  after: true,
+  ...MONEY_CHANGE_COLUMNS,
   netAmountBefore: true,
   netAmountAfter: true,
   grossAmountBefore: true,
@@ -1174,13 +1175,13 @@ async function namesOf(db: Reader, ids: readonly (string | null)[]): Promise<Map
   return new Map((await db.user.findMany({ where: { id: { in: wanted } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName]))
 }
 
-function amendmentViewOf(row: AmendmentRow, names: Map<string, string>) {
+function amendmentViewOf(row: AmendmentRow, names: Map<string, string>, /** They read what is typed about prices, or typed it. */ readsWhy: boolean) {
   const before = row.before as unknown as OrderSnapshot
   const after = row.after as unknown as OrderSnapshot
   return {
     id: row.id,
     revision: row.revision,
-    reason: row.reason,
+    ...reasonFor(row, readsWhy),
     createdAt: toUtcIso(row.createdAt),
     createdById: row.createdById,
     createdBy: row.createdById ? (names.get(row.createdById) ?? null) : null,
@@ -1202,8 +1203,9 @@ export async function listAmendments(caller: CommandCaller, orderId: string, que
     // gh-s1-reads (F15, B13): the one asked, or none when only the ask's state is wanted.
     const rows = query.only === 'askAcceptance' ? [] : await client.salesOrderAmendment.findMany({ where: { orderId: order.id, ...(query.amendmentId ? { id: query.amendmentId } : {}) }, select: AMENDMENT_COLUMNS, orderBy: { revision: 'desc' } })
     const names = await namesOf(client, rows.map((row) => row.createdById))
+    const readsWhy = readsPriceWords(actorOf(context), { companyId: order.companyId, partyId: order.partyId })
     // owr-s2-9 G2: whether "Ask <customer> to accept" applies now (orders.manage over the order), else why not (./ask-acceptance.ts).
     const askAcceptance = await askAcceptanceStateOf(client, mayOn(context, ORDERS_MANAGE, order), context.tenantId, order, new Date())
-    return { orderId: order.id, number: order.number, reapprovalNeededAt: order.reapprovalNeededAt === null ? null : toUtcIso(order.reapprovalNeededAt), amendments: rows.map((row) => amendmentViewOf(row, names)), askAcceptance }
+    return { orderId: order.id, number: order.number, reapprovalNeededAt: order.reapprovalNeededAt === null ? null : toUtcIso(order.reapprovalNeededAt), amendments: rows.map((row) => amendmentViewOf(row, names, readsWhy || row.createdById === context.actorId)), askAcceptance }
   })
 }
