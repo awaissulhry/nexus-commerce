@@ -356,8 +356,8 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
           source: {
             kind: 'RULE',
             words: nb
-              ? inIt(`Style ${style.code} is ${category} PPE: the CE marking, followed by notified body ${nb} as typed in the label (Reg. (EU) 2016/425 art. 17(2)).`, `Il modello ${style.code} è un DPI: la marcatura CE, seguita dall’organismo notificato ${nb} come scritto nell’etichetta (Reg. (EU) 2016/425 art. 17(2)).`)
-              : inIt(`Style ${style.code} is ${category} PPE: the CE marking, with no notified-body number after it (Reg. (EU) 2016/425 art. 17).`, `Il modello ${style.code} è un DPI: la marcatura CE, senza il numero di un organismo notificato dopo (Reg. (EU) 2016/425 art. 17).`),
+              ? inIt(`Style ${style.code} is ${category} PPE: the CE marking, followed by notified body ${nb} as typed in the label (Reg. (EU) 2016/425 art. 17(2)).`, `Il modello ${style.code} è un DPI di ${category.replace('category', 'categoria')}: la marcatura CE, seguita dall’organismo notificato ${nb} come scritto nell’etichetta (Reg. (EU) 2016/425 art. 17(2)).`)
+              : inIt(`Style ${style.code} is ${category} PPE: the CE marking, with no notified-body number after it (Reg. (EU) 2016/425 art. 17).`, `Il modello ${style.code} è un DPI di ${category.replace('category', 'categoria')}: la marcatura CE, senza il numero di un organismo notificato dopo (Reg. (EU) 2016/425 art. 17).`),
             ...styleRecord,
           },
           height: preset.ce,
