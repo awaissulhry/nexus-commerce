@@ -16,6 +16,8 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/aut
 import { addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../../platform/outbox/system'
 import { tellBuyer } from '../confirm/handler'
+import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
+import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
 
 /**
  * Supplier orders in the portal on the local stack (B-W2b-174; SCM-094, SCM-086; Owner answers C2 and P2): a throwaway
@@ -97,6 +99,7 @@ async function sentOrder(): Promise<Json> {
   return (await as(buyer, 'POST', `/purchasing/orders/${draft.id}/send`, { version: draft.version })).order
 }
 
+const envelope = (row: Json) => ({ eventId: row.id, type: row.type, version: row.version, context: row.context, tenantId: row.tenantId, companyId: row.companyId, siteId: row.siteId, subject: row.subject, correlationId: row.correlationId, causationId: row.causationId, occurredAt: row.occurredAt.toISOString(), payload: row.payload })
 const tasksOf = (orderId: string) => admin<{ status: string; sourceKey: string; doneById: string | null; dueAt: Date | null; askedByName: string | null }>('SELECT status, "sourceKey", "doneById", "dueAt", "askedByName" FROM "PartnerTask" WHERE "recordId" = $1 ORDER BY "createdAt", id', [orderId])
 const outboxOf = (orderId: string, type: string) => admin<{ id: string; type: string; payload: Json; source: string }>('SELECT id, type, payload, source FROM "OutboxEvent" WHERE subject = $1 AND type = $2 ORDER BY "occurredAt", id', [orderId, type])
 const lineOf = (orderId: string, seq: number) => one(`SELECT * FROM "PurchaseOrderLine" WHERE "purchaseOrderId" = $1 AND seq = $2`, [orderId, seq])
@@ -200,6 +203,21 @@ describe('the supplier sees its purchase orders without any price (SCM-094, C2)'
     const kept = await linkTime(null)
     expect(await as(buyer, 'GET', `/purchasing/orders/${order.id}/answer`)).toMatchObject({ waitingOn: 'PORTAL', words: { en: 'Waiting for the supplier to answer in the portal.', it: 'In attesa che il fornitore risponda nel portale.' } })
     await linkTime(kept)
+  })
+
+  it('tells each of its people once: who may confirm is asked, who only reads hears of a new order; the order’s own mail is no "new message" beside', async () => {
+    const taskIds = (await admin<{ id: string }>(`SELECT id FROM "PartnerTask" WHERE "recordId" = $1`, [order.id])).map((row) => row.id)
+    const news = await admin<Json>(
+      `SELECT * FROM "OutboxEvent" WHERE "tenantId" = $1 AND ((type IN ('purchase_order.sent', 'thread.message_posted') AND (subject = $2 OR payload->>'recordId' = $2)) OR (type = 'partner_task.opened' AND payload->>'taskId' = ANY($3::text[]))) ORDER BY id`,
+      [tenant, order.id, taskIds],
+    )
+    expect([...new Set(news.map((row) => row.type))].sort()).toEqual(['partner_task.opened', 'purchase_order.sent', 'thread.message_posted'])
+    const before = h.ses.mails.length
+    for (const row of news) await partnerFanOut(system(), envelope(row) as never, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
+    const bell = async (browser: Browser) => ((await as(browser, 'GET', '/portal/notifications')).items as Json[]).filter((row) => row.record?.id === order.id).map((row) => row.messageKey ?? row.key ?? JSON.stringify(row))
+    expect([await bell(anna), await bell(vito)]).toEqual([['portal.task.opened'], ['portal.order.sent']])
+    const mailed = (email: string) => h.ses.mails.slice(before).filter((mail) => JSON.stringify(mail).toLowerCase().includes(email)).length
+    expect([mailed(people.anna), mailed(people.vito)]).toEqual([1, 1])
   })
 
   it('lists the order under "To confirm" with the counts, and Home counts it', async () => {
