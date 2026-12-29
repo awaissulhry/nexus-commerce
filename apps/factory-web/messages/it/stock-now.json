@@ -125,6 +125,8 @@
     },
     "howManyOf": "Quanti ne sono arrivati di {thing}",
     "before": "{quantity} già arrivati prima",
+    "about_one": "circa {count} pelle",
+    "about_other": "circa {count} pelli",
     "waitsTest": "Nessuno può usarlo prima che la prova sia buona.",
     "missing": "mancano {quantity} {uom}",
     "notGood": "Non buono…",

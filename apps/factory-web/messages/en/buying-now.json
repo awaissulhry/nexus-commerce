@@ -180,13 +180,26 @@
       "contact": "This person of the supplier gets no orders. Look at the supplier’s contacts.",
       "letterhead": "Your company’s data on the paper is not complete. Fill it in under Settings first.",
       "changed": "Something changed meanwhile, so nothing was ordered. Close this and look at the list again.",
-      "other": "It could not be ordered. Nothing was sent."
+      "other": "It could not be ordered. Nothing was sent.",
+      "company": "An order is kept on paper, also one by phone, and the paper must say this of your company: {what}."
     },
     "sample": "A sample order…",
     "newFor": "{thing}: from whom do you buy it?",
     "newSupplier": "New supplier…",
     "newSupplierHint": "It opens beside. Come back here, and the name is in the list.",
-    "neededOn": "Your orders need it on {day}."
+    "neededOn": "Your orders need it on {day}.",
+    "company": {
+      "write": "Write it now…",
+      "then": "It opens in another tab. You type it once, for every paper. Then press here again.",
+      "ask": "Whoever looks after the company’s data types it. Then press here again.",
+      "legalName": "the legal name",
+      "address": "the address",
+      "vatNumber": "the VAT number (outside Italy: the tax number)",
+      "fiscalCode": "the fiscal code",
+      "rea": "the company register number (REA)",
+      "shareCapital": "the share capital",
+      "currency": "the currency"
+    }
   },
   "how": {
     "label": "How do you order?",

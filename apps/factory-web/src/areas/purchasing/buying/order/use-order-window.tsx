@@ -12,10 +12,10 @@ import { useUndo } from '../../../../lib/undo/use-undo'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { findSuppliers, listSites, type SiteOption, type SupplierOption } from '../../../_shared/buying/api'
-import { readProblem, todayIn, type Loaded, type Phrase } from '../../../_shared/buying/model'
+import { readProblem, todayIn, type Loaded } from '../../../_shared/buying/model'
 import { getOrder } from '../../orders/api'
 import { findThings, goNow, orderBack, orderNow, readOrderWindow, type OrderPlace, type OrderThing, type OrderWindowFacts, type Pressed, type RequestRef, type Uom } from '../api'
-import { asTyped, bodyOf, joined, lineKey, linesFrom, NO_PRICE_STOP, oneDot, orderHeld, orderRefusal, priceAsTyped, usualHow, type OrderDraft, type WindowLine } from '../model'
+import { asTyped, bodyOf, joined, lineKey, linesFrom, NO_PRICE_STOP, oneDot, orderHeld, orderRefusal, priceAsTyped, usualHow, type OrderDraft, type OrderProblem, type WindowLine } from '../model'
 import { OrderWindow } from '../view/OrderWindow'
 import { useBuyingWords } from '../words'
 import { useBackHere } from './use-back-here'
@@ -65,7 +65,7 @@ export type OrderWindowState = {
   /** "+ Another thing": what was typed and what the supplier sells that matches; null: closed. */
   readonly adding: { readonly q: string; readonly found: readonly OrderThing[] | null } | null
   readonly busy: OrderHow | 'LATER' | null
-  readonly problem: Phrase | null
+  readonly problem: OrderProblem | null
 }
 
 const EMPTY: OrderDraft = { companyId: '', siteId: '', supplierId: '', contactId: null, lines: [], needDate: '', note: '', how: 'MAIL' }
@@ -76,7 +76,9 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
   const comma = useLocale() === 'it'
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
-  const mayAddSupplier = useOfficeSession().permissions.includes('parties.manage')
+  const { permissions } = useOfficeSession()
+  const mayAddSupplier = permissions.includes('parties.manage')
+  const mayWriteCompany = permissions.includes('companies.manage')
   const [state, setState] = useState<OrderWindowState | null>(null)
   const [stops, setStops] = useState<{ readonly how: OrderHow | 'LATER'; readonly warnings: readonly OverrideWarning[]; readonly problem: string | null; /** What was said yes to already in this press. */ readonly passed: OverrideInput | undefined } | null>(null)
   /** Orders pressed a moment ago: the list says "goes now" for them until the server has sent them. */
@@ -320,7 +322,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
   const element: ReactNode = state ? (
     <>
       <OrderWindow
-        model={{ ...state, today, prefix, seesCost, maySend, mayAddSupplier }}
+        model={{ ...state, today, prefix, seesCost, maySend, mayAddSupplier, mayWriteCompany }}
         actions={{
           onDraft: setDraft,
           onAdd: addThing,

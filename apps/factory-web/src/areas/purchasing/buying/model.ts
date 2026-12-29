@@ -7,6 +7,7 @@ import { lineAmount } from '@nexus/factory-domain/purchasing/orders'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { parsePrice } from '../../../lib/typed-price'
 import { decimalValue, phrase, type Phrase } from '../../_shared/buying/model'
+import { companyNeeds, type CompanyNeed } from '../../warehouse/pack-window/company-needs'
 import type { BuyRequest } from '../requests/api'
 import type { CameRow, OrderedRow, OrderNowBody, OrderWindowFacts, RequestRef, Uom } from './api'
 import { pageTimeZone } from '../../../lib/i18n/clock'
@@ -332,8 +333,10 @@ export function supplierReads(input: { readonly facts: Pick<OrderWindowFacts, 'l
 /** The way to order that is chosen when the window opens: by mail when the app can, else WhatsApp with a number, else by phone. */
 export const usualHow = (facts: Pick<OrderWindowFacts, 'mail' | 'contact'>): OrderHow => (facts.mail.ready ? 'MAIL' : facts.contact?.phone ? 'WHATSAPP' : 'PHONE')
 
+/** Why the press did not go; `company`: our own data that the paper of every order must carry, each named, with the way to where it is typed. */
+export type OrderProblem = Phrase & { readonly company?: readonly CompanyNeed[] }
 /** A refused press in the page's words; a stop the person may pass is asked by its own window first. */
-export function orderRefusal(error: unknown): Phrase {
+export function orderRefusal(error: unknown): OrderProblem {
   if (!isApiError(error)) return phrase('window.problem.lost')
   const paths = error.issues.map(issuePath)
   const has = (part: string): boolean => paths.some((path) => path.includes(part))
@@ -342,6 +345,8 @@ export function orderRefusal(error: unknown): Phrase {
   if (has('refusal/NO_MAILBOX')) return phrase('window.problem.noMailbox')
   if (has('refusal/NO_APPROVER')) return phrase('window.problem.noApprover')
   if (has('contactId')) return phrase('window.problem.contact')
+  const company = companyNeeds(paths)
+  if (company.length > 0) return { ...phrase('window.problem.company'), company }
   if (has('company') || has('legal')) return phrase('window.problem.letterhead')
   if (error.kind === 'conflict' || error.kind === 'not_found') return phrase('window.problem.changed')
   return phrase('window.problem.other')
