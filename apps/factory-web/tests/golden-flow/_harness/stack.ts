@@ -195,7 +195,11 @@ const CHANGES_TAB_HANDLERS = [brandKeeperHandler()]
 // A customer's yes waits ten seconds on the server (its Undo); background.ts's `approvalsOut.heldAnswer` (W2B_184_HANDLERS) gives it then.
 const { heldAnswerHandler } = await imp<typeof import('../../../../factory-api/src/platform/approvals-out/hold-give')>('platform/approvals-out/hold-give.ts')
 const WAITED_ANSWER_HANDLERS = [heldAnswerHandler()]
-const workers = startEventWorkers({ kit, handlers: [...handlers(), ...THREADS_HANDLERS, /* PT fx3 */ ...PRODUCTION_TAB_HANDLERS, /* F-OC T.2 */ ...CHANGES_TAB_HANDLERS, ...WAITED_ANSWER_HANDLERS], database, live: queueRedis, log: workerLog, handlerBackoffMs: 300 })
+// What the office and the floor read of a change on an order (its line on the order's thread, a note on the work): background.ts's
+// `sales.orderChangeNotes` (W2B_SA52_HANDLERS). line-design walks it: a new design after the print reaches the floor.
+const { orderChangeNotesHandler } = await imp<typeof import('../../../../factory-api/src/modules/sales/orders/change-notes')>('modules/sales/orders/change-notes.ts')
+const CHANGE_NOTE_HANDLERS = [orderChangeNotesHandler()]
+const workers = startEventWorkers({ kit, handlers: [...handlers(), ...THREADS_HANDLERS, /* PT fx3 */ ...PRODUCTION_TAB_HANDLERS, /* F-OC T.2 */ ...CHANGES_TAB_HANDLERS, ...WAITED_ANSWER_HANDLERS, ...CHANGE_NOTE_HANDLERS], database, live: queueRedis, log: workerLog, handlerBackoffMs: 300 })
 
 // ---- control ---------------------------------------------------------------------------------------------------------------
 interface Person {
