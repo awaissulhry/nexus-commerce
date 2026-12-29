@@ -108,7 +108,7 @@ async function askStationOf(caller: CommandCaller, context: FloorContext, lineId
   const stationId = own ?? (await routedStationOf(caller, context, { bundleId: null, lineId }))
   return caller.withClient(async (db) => {
     const station = await stationOf(db, stationId)
-    if (!station || station.siteId !== context.siteId || station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
+    if (!station || station.siteId !== context.siteId || station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.', 'Postazione non trovata in questo stabilimento.')
     return { station, own: own !== null }
   })
 }

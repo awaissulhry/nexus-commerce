@@ -171,7 +171,7 @@ const MOCKUP_TYPES: readonly string[] = ['application/pdf', 'image/jpeg', 'image
 
 /** POST /portal/sales-orders/:orderId/files */
 export async function announceOrderFile(files: FilesRuntime, app: FastifyInstance, request: FastifyRequest, orderId: string, body: OrderFileBody, idempotencyKey?: string) {
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(request)
   const { reader, order, lineIds, uploader } = await ownOrderToFile(app, request, orderId)
   const lineId = body.group === 'LINES' ? (body.lineId ?? null) : null
   if (body.group === 'LINES' && lineId === null) throw new ValidationError('Choose the line the file is for.', [{ path: 'body/lineId', ...inWords('Choose the line the file is for.', 'Scegliete la riga a cui serve il file.') }])

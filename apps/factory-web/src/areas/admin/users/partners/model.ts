@@ -374,6 +374,7 @@ export function partnerProblem(error: unknown): string {
   // apps/factory-api platform/auth/portal/terms.ts PORTAL_TERMS_MISSING (GATE-PRIVACY: no invitation before the terms).
   if (error.english.startsWith('The portal terms of this company are not published yet')) return 'problem.noTerms'
   const path = error.issues.map(issuePath).find((value) => value !== '') ?? ''
+  if (path === 'refusal/STILL_INVITED') return 'problem.stillInvited'
   if (path === 'portal/off') return 'problem.portalOff'
   if (path === 'portal/offNoRight') return 'problem.portalOffNoRight'
   // ── follow-up 14 (the money wall, the API's B-CP-011): a guest Accountant sees our prices, so inviting one (or giving its role)

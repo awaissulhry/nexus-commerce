@@ -127,6 +127,8 @@ export interface InviteBody {
   accessUntil?: string | null
   /** The portal is off and had people: this invitation switches it on for all of them (said in the window). */
   openPortal?: boolean
+  /** This address has an open invitation: this one takes its place, the old link stops (said in the window). */
+  replace?: boolean
 }
 const invited = z.object({
   invitation: z.object({ id: z.string(), userId: z.string(), email: z.string(), expiresAt: z.string(), roleKeys: z.array(z.string()), accessUntil: z.string().nullable(), version: z.number().optional() }),

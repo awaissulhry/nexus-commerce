@@ -1,8 +1,9 @@
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EICAR } from '../../platform/files/scan/fake'
-import { ScannerUnavailableError } from '../../platform/files/scan/port'
-import { clamdScanner, engineOf, instreamFrames, verdictOf } from './clamd'
+import { largestInside, MOST_INSIDE } from '../../platform/files/scan/packed'
+import { ScannerBrokeError, ScanNotFinishedError, ScannerUnavailableError } from '../../platform/files/scan/port'
+import { clamdScanner, engineOf, instreamFrames, listOf, verdictOf } from './clamd'
 
 /**
  * The ClamAV adapter against a made-up clamd on a loopback port (the protocol as clamd speaks it: z-commands ending in
@@ -23,7 +24,7 @@ afterEach(async () => {
 })
 
 /** A clamd that answers VERSION and INSTREAM; `mode` makes it slow, silent or strict about size. */
-async function fakeClamd(mode: 'normal' | 'silent' | 'slow' | 'hangup' | { maxBytes: number } = 'normal'): Promise<FakeClamd> {
+async function fakeClamd(mode: 'normal' | 'silent' | 'slow' | 'hangup' | 'ends' | { maxBytes: number } = 'normal'): Promise<FakeClamd> {
   const state = { streams: [] as Buffer[], versions: 0 }
   const server = createServer((socket: Socket) => {
     let buffer = Buffer.alloc(0)
@@ -45,6 +46,7 @@ async function fakeClamd(mode: 'normal' | 'silent' | 'slow' | 'hangup' | { maxBy
           return void socket.end('ClamAV 1.4.1/27450/Thu Oct 29 08:00:00 2026\0')
         }
       }
+      if (mode === 'ends') return void socket.destroy()
       if (command !== 'zINSTREAM' || mode === 'slow') return
       while (buffer.length >= 4) {
         const length = buffer.readUInt32BE(0)
@@ -103,10 +105,12 @@ describe('clamd INSTREAM', () => {
     const scanner = clamdScanner({ host: '127.0.0.1', port: clamd.port, now: () => now })
     await scanner.scan(Buffer.from('a'))
     await scanner.scan(Buffer.from('b'))
-    expect(clamd.versions).toBe(1)
     now += 10 * 60_000
     await scanner.scan(Buffer.from('c'))
     expect(clamd.versions).toBe(2)
+    // When its list was made is asked afresh: a new one may be there.
+    expect(await scanner.listMadeAt!()).toEqual(new Date('2026-10-29T08:00:00Z'))
+    expect(clamd.versions).toBe(3)
   })
 
   it('a scanner that is not there is unavailable, never clean', async () => {
@@ -121,17 +125,53 @@ describe('clamd INSTREAM', () => {
     const clamd = await fakeClamd('hangup')
     const scanner = clamdScanner({ host: '127.0.0.1', port: clamd.port })
     await expect(scanner.scan(Buffer.from('a'))).rejects.toBeInstanceOf(ScannerUnavailableError)
+    // It said its version and ended with the file in its hands: that is told apart.
+    const ends = await fakeClamd('ends')
+    await expect(clamdScanner({ host: '127.0.0.1', port: ends.port }).scan(Buffer.from('a'))).rejects.toBeInstanceOf(ScannerBrokeError)
+    await expect(scanner.scan(Buffer.from('a'))).rejects.not.toBeInstanceOf(ScannerBrokeError)
   })
 
-  it('a scan that does not finish in time is FAILED; a scanner that does not even say its version is unavailable', async () => {
+  it('a scan that does not finish in its time says so, also in a time of its own; a scanner that does not even say its version is unavailable', async () => {
     const slow = await fakeClamd('slow')
-    expect(await clamdScanner({ host: '127.0.0.1', port: slow.port, scanTimeoutMs: 200 }).scan(Buffer.from('a'))).toEqual({
-      verdict: 'FAILED',
-      engine: 'ClamAV 1.4.1/27450',
-      finding: 'The scanner did not finish within 1 s.',
-    })
+    const scanner = clamdScanner({ host: '127.0.0.1', port: slow.port, scanTimeoutMs: 200 })
+    await expect(scanner.scan(Buffer.from('a'))).rejects.toThrow(new ScanNotFinishedError('The scanner did not finish within 1 s.'))
+    await expect(clamdScanner({ host: '127.0.0.1', port: slow.port }).scan(Buffer.from('a'), 200)).rejects.toBeInstanceOf(ScanNotFinishedError)
     const silent = await fakeClamd('silent')
     await expect(clamdScanner({ host: '127.0.0.1', port: silent.port, scanTimeoutMs: 200 }).scan(Buffer.from('a'))).rejects.toBeInstanceOf(ScannerUnavailableError)
+  })
+})
+
+/** A packed file whose list says that it holds parts of these sizes; the parts themselves are left out. */
+function packed(sizes: readonly number[], comment = ''): Buffer {
+  const entries = sizes.map((size, n) => {
+    const name = `part-${n}.xml`
+    const entry = Buffer.alloc(46)
+    entry.writeUInt32LE(0x02014b50, 0)
+    entry.writeUInt32LE(size, 24)
+    entry.writeUInt16LE(name.length, 28)
+    return Buffer.concat([entry, Buffer.from(name)])
+  })
+  const list = Buffer.concat(entries)
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0)
+  end.writeUInt16LE(sizes.length, 10)
+  end.writeUInt32LE(list.length, 12)
+  end.writeUInt32LE(4, 16)
+  end.writeUInt16LE(comment.length, 20)
+  return Buffer.concat([Buffer.from('PK\u0003\u0004'), list, end, Buffer.from(comment)])
+}
+
+describe('a packed file with a part that the scanner reads only in part', () => {
+  it('is never clean, though the scanner says so; an ordinary document is', async () => {
+    const clamd = await fakeClamd()
+    const scanner = clamdScanner({ host: '127.0.0.1', port: clamd.port })
+    expect(await scanner.scan(packed([900, MOST_INSIDE, 12]))).toEqual({ verdict: 'CLEAN', engine: 'ClamAV 1.4.1/27450' })
+    expect(await scanner.scan(packed([900, MOST_INSIDE + 1, 12]))).toEqual({ verdict: 'FAILED', engine: 'ClamAV 1.4.1/27450', finding: 'The file holds more than the scanner can read to its end.' })
+  })
+
+  it('reads the list of any packed file, also behind a comment, and leaves the others to the scanner', () => {
+    expect([largestInside(packed([5, 70, 6])), largestInside(packed([8], 'a comment of its maker')), largestInside(packed([0xffffffff])), largestInside(packed([]))]).toEqual([70, 8, 0xffffffff, 0])
+    expect([Buffer.alloc(0), Buffer.from('%PDF-1.7 plain'), Buffer.alloc(200_000), packed([5]).subarray(8), Buffer.concat([packed([5]).subarray(0, 20), packed([5]).subarray(-22)])].map(largestInside)).toEqual([null, null, null, null, null])
   })
 })
 
@@ -148,8 +188,11 @@ describe('the protocol pieces', () => {
   it('reads the replies', () => {
     expect(engineOf('ClamAV 1.4.1/27450/Thu Oct 29 08:00:00 2026')).toBe('ClamAV 1.4.1/27450')
     expect(engineOf('ClamAV 1.4.1')).toBe('ClamAV 1.4.1')
+    expect(['ClamAV 1.4.1/27450/Thu Oct 29 08:00:00 2026', 'ClamAV 1.4.7/28210/Tue Dec  1 06:26:32 2026', 'ClamAV 1.4.1', 'ClamAV 1.4.1/27450/soon'].map((reply) => listOf(reply)?.toISOString() ?? null)).toEqual(['2026-10-29T08:00:00.000Z', '2026-12-01T06:26:32.000Z', null, null])
     expect(verdictOf('stream: OK', 'e')).toEqual({ verdict: 'CLEAN', engine: 'e' })
     expect(verdictOf('stream: Win.Test.EICAR_HDB-1 FOUND', 'e')).toEqual({ verdict: 'INFECTED', engine: 'e', finding: 'Win.Test.EICAR_HDB-1' })
+    // Over a limit of the scanner's own: not read to its end, so neither clean nor a virus.
+    expect(verdictOf('stream: Heuristics.Limits.Exceeded.MaxFileSize FOUND', 'e')).toEqual({ verdict: 'FAILED', engine: 'e', finding: 'The file holds more than the scanner can read to its end.' })
     expect(verdictOf('Can\'t allocate memory ERROR', 'e')).toMatchObject({ verdict: 'FAILED', finding: expect.stringContaining('allocate memory') })
   })
 })

@@ -9,7 +9,7 @@ import { brand, login, MOTO, PAOLO, VERA } from '../../sales/customers/logins/fi
 import { BARE, contextOf, designScreen, EMPTY_SETUP, FULL_SETUP, LOGINS, RUNNING } from '../overview/fixtures'
 import type { Read } from '../overview/model'
 import { COMPANIES, DEVICES, NOW, PREFIX, PRINTERS, WORKERS } from '../shared/fixtures'
-import { CARD_RIGHTS, cardsFor, companiesCard, connectionsCard, floorCard, loginsCard, papersCard, peopleCard, type CardFacts, type CardModel, type CardRow } from './cards'
+import { CARD_RIGHTS, cardsFor, companiesCard, connectionsCard, floorCard, loginsCard, outsideFilesRow, papersCard, peopleCard, type CardFacts, type CardModel, type CardRow } from './cards'
 
 /** The six cards of Settings: every row says a fact that was read, and has a button only where this person can do something about it. */
 
@@ -33,6 +33,42 @@ describe('who sees which card', () => {
     expect(cards['floor_supervisor']).toEqual(['people', 'floor'])
     expect(cards['production_manager']).toContain('floor')
     for (const looker of ['read_only', 'company_doctor', 'designer']) expect(cards[looker], looker).toEqual([])
+  })
+})
+
+describe('"Customers and suppliers may send files", under the logins', () => {
+  const said = (over: Partial<NonNullable<(typeof RUNNING)['outsideFiles']>> | null, context = owner) => {
+    const [entry] = outsideFilesRow(ok({ ...RUNNING, outsideFiles: over && { ...RUNNING.outsideFiles!, ...over } }), context)
+    return entry && [...words(entry), entry.action && 'act' in entry.action ? entry.action.act : null]
+  }
+
+  it('is off until the Owner presses "Allow", with what it means; one press stops it again', () => {
+    expect(said({})).toEqual(['plain', 'files.no', 'allow', { kind: 'outsideFiles', allowed: true }])
+    expect(said({ allowed: true, since: NOW })).toEqual(['ok', 'files.yes', 'stop', { kind: 'outsideFiles', allowed: false }])
+    // The two short sentences stand where the press is.
+    for (const locale of ['en', 'it'] as const) expect(String((CATALOGUE[locale]['settings-page'] as unknown as Record<string, string>)['files.no']).split('. '), locale).toHaveLength(3)
+  })
+
+  it('without a virus scanner that works there is nothing to allow, and a yes from before waits', () => {
+    expect(said({ scanner: 'SILENT' })).toEqual(['plain', 'files.noScanner', null, null])
+    expect(said({ scanner: 'SILENT', allowed: true, since: NOW })).toEqual(['warn', 'files.waits', 'stop', { kind: 'outsideFiles', allowed: false }])
+    // It answers, and its list of viruses is old.
+    expect(said({ scanner: 'OLD' })).toEqual(['plain', 'files.oldList', null, null])
+    expect(said({ scanner: 'OLD', allowed: true, since: NOW })).toEqual(['warn', 'files.waitsList', 'stop', { kind: 'outsideFiles', allowed: false }])
+    // The same when the disk of the server is nearly full.
+    expect(said({ room: false, allowed: true, since: NOW })).toEqual(['warn', 'files.noRoom', 'stop', { kind: 'outsideFiles', allowed: false }])
+  })
+
+  it('who is not the Owner reads it and has no button; who may not read it, and a practice machine, have no row', () => {
+    expect(said({ may: false })).toEqual(['plain', 'files.noNotMine', null, null])
+    expect(said({ may: false, allowed: true, since: NOW })).toEqual(['ok', 'files.yes', null, null])
+    expect(said(null)).toBeUndefined()
+  })
+
+  it('its name leads to its history, once there is one and for who may open it', () => {
+    const [none] = outsideFilesRow(ok(RUNNING), owner)
+    const [some] = outsideFilesRow(ok({ ...RUNNING, outsideFiles: { ...RUNNING.outsideFiles!, allowed: true, since: NOW } }), owner)
+    expect([none?.href, some?.href]).toEqual([undefined, `${PREFIX}/admin/audit?type=SecuritySettings&record=seed-factory`])
   })
 })
 

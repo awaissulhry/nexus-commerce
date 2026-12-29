@@ -4,7 +4,8 @@ import { RING_EVERY_MS, SHIFT_MS } from '@nexus/factory-domain/production/calls/
 import type { Call } from '../api'
 
 /**
- * The alarm on the open pages of the office (pure): a person is hurt on the floor and nobody has answered for half a minute, or somebody said
+ * The alarm on the open pages of the office (pure): a person is hurt on the floor and nobody has answered for half a minute (at once, when no phone of
+ * the floor has the call: then there is nobody to wait for), or somebody said
  * that they come and nobody is there. It stands over the page until somebody comes, or until this person puts it aside: then it is one red line at the
  * top of every page, and covers the page again when it rings anew or says something else.
  */
@@ -31,11 +32,31 @@ export const callKeyOf = (call: Pick<Call, 'id' | 'ring' | 'saidPlace' | 'statio
 /** The call that a key is of. */
 export const callOfKey = (key: string): string => key.slice(0, key.indexOf(':'))
 
+/** When a call covers this page at the latest, by this machine's own clock; one entry for "nobody has answered" and one for each time somebody said that they come. */
+export type LoudAt = ReadonlyMap<string, number>
+const loudKey = (call: Pick<Call, 'id' | 'ring'>): string => `${call.id}|${call.ring?.comingAt ?? ''}`
+
+/**
+ * What was read, for the page's own clock: the wait begins at the latest when the call is first read here, for this machine's clock may be minutes behind the
+ * server's. No phone of the floor has it: at once, and that stays, also when a phone takes a later ring: it may lie in a drawer, and a siren that stops by itself
+ * tells everybody that it is over.
+ */
+export function loudAtOf(before: LoudAt, calls: readonly Call[], now: number): LoudAt {
+  const open = calls.filter((call) => isPerPersonCode(call.type.code) && call.open)
+  const next = new Map([...before].filter(([key]) => open.some((call) => key.startsWith(`${call.id}|`))))
+  for (const call of open) {
+    const key = loudKey(call)
+    const waits = call.ring?.comingAt ? RING_EVERY_MS : RING.unansweredMs
+    next.set(key, call.ring?.noPhone ? 0 : Math.min(next.get(key) ?? Infinity, now + waits))
+  }
+  return next
+}
+
 /**
  * The one to show now over the whole page, those this person put aside (`lines`: at the top of every page while they are open), and when to look again
- * by the clock (null: only when a call changes). `closed`: the keys they put aside.
+ * by the clock (null: only when a call changes). `closed`: the keys they put aside. `loudAt`: at the latest then (`loudAtOf`).
  */
-export function hurtAlarmOf(calls: readonly Call[], closed: ReadonlySet<string>, now: Date): { readonly alarm: HurtAlarm | null; readonly lines: readonly HurtAlarm[]; readonly lookAt: number | null } {
+export function hurtAlarmOf(calls: readonly Call[], closed: ReadonlySet<string>, now: Date, loudAt: LoudAt = new Map()): { readonly alarm: HurtAlarm | null; readonly lines: readonly HurtAlarm[]; readonly lookAt: number | null } {
   const lines: HurtAlarm[] = []
   const known = new Set([...closed].map(callOfKey))
   let lookAt: number | null = null
@@ -52,7 +73,7 @@ export function hurtAlarmOf(calls: readonly Call[], closed: ReadonlySet<string>,
     const comingAt = call.ring?.comingAt ?? null
     if (comingAt !== null && call.ring?.here) continue
     const nobodyThere = comingAt !== null
-    const due = nobodyThere ? Date.parse(comingAt) + RING_EVERY_MS : Date.parse(call.sentAt) + RING.unansweredMs
+    const due = Math.min(nobodyThere ? Date.parse(comingAt) + RING_EVERY_MS : Date.parse(call.sentAt) + RING.unansweredMs, loudAt.get(loudKey(call)) ?? Infinity)
     if (now.getTime() < due) {
       later(due)
       continue

@@ -1,4 +1,5 @@
 import { businessDate, type BusinessDate } from '../../core/time'
+import { formatDate, formatDateTime, formatDecimal } from '../../documents/format'
 import { clockText } from '../../production/scans/rules'
 import { Dec } from '../../tax/decimal'
 import type { FloorState } from './floor-status'
@@ -141,31 +142,28 @@ export interface DaySheetPaper {
 /** Standard minutes summed: "340.5". */
 const sumMinutes = (values: readonly string[]): string => values.reduce((sum, value) => sum.plus(value), new Dec(0)).toFixed(1)
 
-const pieces = (value: number): string => String(value)
-
-/** A time on the sheet: the clock on the sheet's day, else its day too ("16 Nov 22:00" → "2026-11-16 22:00"). */
-function timeOn(at: Date, day: BusinessDate, timeZone: string): string {
-  const date = businessDate(at, timeZone)
-  return date === day ? clockText(at, timeZone) : `${date} ${clockText(at, timeZone)}`
-}
+/** A time on the sheet: the clock on the sheet's day, else its day too ("16/11/2026 22:00"). */
+const timeOn = (at: Date, day: BusinessDate, timeZone: string, language: SheetLanguage): string => (businessDate(at, timeZone) === day ? clockText(at, timeZone) : formatDateTime(at, timeZone, language))
 
 export function daySheetPaper(facts: SheetFacts, language: SheetLanguage = 'it'): DaySheetPaper {
   const words = WORDS[language]
   const tz = facts.timeZone
-  const printed = `${businessDate(facts.printedAt, tz)} ${clockText(facts.printedAt, tz)}`
-  const planValue = facts.plan.kind === 'PUBLISHED' ? fill(words.published, { number: facts.plan.number, at: `${businessDate(facts.plan.publishedAt, tz)} ${clockText(facts.plan.publishedAt, tz)}` }) : words.working
+  const number = (value: string): string => formatDecimal(value, language)
+  const pieces = (value: number): string => number(String(value))
+  const printed = formatDateTime(facts.printedAt, tz, language)
+  const planValue = facts.plan.kind === 'PUBLISHED' ? fill(words.published, { number: facts.plan.number, at: formatDateTime(facts.plan.publishedAt, tz, language) }) : words.working
   const banner = facts.plan.kind === 'WORKING' ? (facts.plan.floorNumber === null ? words.workingBannerNone : fill(words.workingBanner, { floor: `v${facts.plan.floorNumber}` })) : null
   const sheets = facts.lanes.map((lane): DaySheet => {
     const rows = [...lane.rows].sort((a, b) => a.startAt.getTime() - b.startAt.getTime() || a.workOrder.localeCompare(b.workOrder))
-    const total = fill(words.total, { pieces: pieces(rows.reduce((sum, row) => sum + row.pieces, 0)), minutes: sumMinutes(rows.map((row) => row.minutes)) })
+    const total = fill(words.total, { pieces: pieces(rows.reduce((sum, row) => sum + row.pieces, 0)), minutes: number(sumMinutes(rows.map((row) => row.minutes))) })
     const load = lane.load
-      ? [fill(words.load, { pct: lane.load.loadPct ?? '—', booked: lane.load.bookedMinutes, available: lane.load.availableMinutes }), Number(lane.load.overMinutes) > 0 ? fill(words.over, { over: lane.load.overMinutes }) : null].filter((part): part is string => part !== null).join(' · ')
+      ? [fill(words.load, { pct: lane.load.loadPct === null ? '—' : number(lane.load.loadPct), booked: number(lane.load.bookedMinutes), available: number(lane.load.availableMinutes) }), Number(lane.load.overMinutes) > 0 ? fill(words.over, { over: number(lane.load.overMinutes) }) : null].filter((part): part is string => part !== null).join(' · ')
       : words.noLoad
     return {
       heading: `${lane.kind === 'LINE' ? words.line : words.centre} ${lane.code} · ${lane.name}`,
       facts: [
         { label: words.site, value: `${facts.site.code} · ${facts.site.name}` },
-        { label: words.day, value: facts.day },
+        { label: words.day, value: formatDate(facts.day, language) },
         { label: words.plan, value: planValue },
         { label: words.printed, value: printed },
       ],
@@ -174,14 +172,14 @@ export function daySheetPaper(facts: SheetFacts, language: SheetLanguage = 'it')
         rush: row.rush,
         pinned: row.pinned,
         cells: [
-          timeOn(row.startAt, facts.day, tz),
-          timeOn(row.endAt, facts.day, tz),
+          timeOn(row.startAt, facts.day, tz, language),
+          timeOn(row.endAt, facts.day, tz, language),
           row.rush ? `${row.workOrder} ${words.rush}` : row.workOrder,
           row.style,
           [row.operation ? `Op ${row.operation.seq} ${row.operation.name}` : words.part, row.pinned ? `(${words.pinned})` : null, row.note ? `${words.note}: ${row.note}` : null].filter((part): part is string => part !== null).join(' '),
           pieces(row.pieces),
-          row.minutes,
-          row.dueDate ?? '—',
+          number(row.minutes),
+          row.dueDate ? formatDate(row.dueDate, language) : '—',
           row.floor ? (row.floor.state === 'DONE' || row.floor.state === 'NOT_STARTED' ? words.floor[row.floor.state] : `${words.floor[row.floor.state]} ${row.floor.done}/${row.floor.of}`) : '—',
           '',
         ],

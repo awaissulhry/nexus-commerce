@@ -102,6 +102,8 @@ interface LineSpec {
   readonly quantity: string
   readonly uom: string
   readonly hides?: number
+  /** What it measures in the base unit; absent: the same number. */
+  readonly base?: string
 }
 const zips = (quantity: string): LineSpec => ({ itemId: ZIP, colourId: null, quantity, uom: 'PCS' })
 const lining = (quantity: string): LineSpec => ({ itemId: A.lining, colourId: A.liningGRY, quantity, uom: 'M' })
@@ -118,8 +120,8 @@ async function makeOrder(lines: readonly LineSpec[], days = 0): Promise<{ id: st
     lineIds.push(lineId)
     await admin(
       `INSERT INTO "PurchaseOrderLine" (id, "tenantId", "purchaseOrderId", "partyId", "siteId", seq, "itemId", "itemColourId", quantity, uom, "baseQuantity", "unitPrice", "netAmount", "needDate", "supplierArticleCode", "requiresCrViTest", "estimatedHides")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::"Uom", $9, 2, $11, (now() AT TIME ZONE 'Europe/Rome')::date + $12::int, $13, $14, $15)`,
-      [lineId, A.tenant, id, A.supplier, A.siteA1, (index + 1) * 10, line.itemId, line.colourId, line.quantity, line.uom, Number(line.quantity) * 200, days, line.itemId === ZIP ? 'Z-40' : null, line.itemId === A.leather, line.hides ?? null],
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::"Uom", $16, 2, $11, (now() AT TIME ZONE 'Europe/Rome')::date + $12::int, $13, $14, $15)`,
+      [lineId, A.tenant, id, A.supplier, A.siteA1, (index + 1) * 10, line.itemId, line.colourId, line.quantity, line.uom, Number(line.quantity) * 200, days, line.itemId === ZIP ? 'Z-40' : null, line.itemId === A.leather, line.hides ?? null, line.base ?? line.quantity],
     )
   }
   await admin(`UPDATE "PurchaseOrder" SET status = 'SENT', "sentAt" = now(), "sentById" = $2, "netAmount" = $3, version = 2 WHERE id = $1`, [id, A.actor, lines.reduce((sum, line) => sum + Number(line.quantity) * 200, 0)])
@@ -401,6 +403,15 @@ describe('leather', () => {
     const hides = await admin(`SELECT h."supplierCode" AS own, h.area::text AS area, l."qualityNote" IS NOT NULL AS held FROM "Hide" h JOIN "Lot" l ON l.id = h."lotId" JOIN "GoodsReceiptLine" g ON g.id = l."receiptLineId" WHERE g."receiptId" = $1 ORDER BY h."supplierCode"`, [done.receipt.id])
     expect(hides).toEqual([{ own: 'T-1', area: '50.5000', held: false }, { own: 'T-2', area: '49.5000', held: true }, { own: 'T-3', area: '50.0000', held: false }])
     expect(await admin(`SELECT h."supplierCode" AS own FROM "SupplierClaimLine" c JOIN "Hide" h ON h.id = c."hideId" WHERE c."claimId" = $1`, [done.badDelivery.id])).toEqual([{ own: 'T-2' }])
+  })
+
+  it('an order that counts hides: their area is measured in the leather’s own unit, in the window, in stock and in what is missing or not good', async () => {
+    const order = await makeOrder([{ ...leather('2', 2), uom: 'HIDE', base: '105' }])
+    expect((await windowOf(order)).lines).toEqual([expect.objectContaining({ uom: 'FT2', ordered: '105.0000', open: '105.0000', cameBefore: '0.0000', hides: 2 })])
+    const done = await press(order, { lines: [{ purchaseOrderLineId: order.lines[0], hides: [{ area: '51.5' }, { area: '40', notGood: { fault: 'BROKEN', word: null } }] }] })
+    expect(done).toMatchObject({ hides: 2, onHold: [{ quantity: '40.0000', uom: 'FT2', place: 'A1-QUA' }], missing: [{ quantity: '13.5000', uom: 'FT2' }] })
+    expect(await admin(`SELECT h.area::text AS area, h."areaUom"::text AS uom FROM "Hide" h JOIN "Lot" l ON l.id = h."lotId" JOIN "GoodsReceiptLine" g ON g.id = l."receiptLineId" WHERE g."receiptId" = $1 ORDER BY h.area DESC`, [done.receipt.id])).toEqual([{ area: '51.5000', uom: 'FT2' }, { area: '40.0000', uom: 'FT2' }])
+    expect((await windowOf(order)).lines).toEqual([expect.objectContaining({ uom: 'FT2', open: '13.5000', cameBefore: '91.5000', hides: 0 })])
   })
 
   it('only the sum: as many hides as came, together exactly the sum, each saying it was not measured', async () => {

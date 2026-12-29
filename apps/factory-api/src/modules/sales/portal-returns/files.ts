@@ -96,7 +96,7 @@ const roomOf = (target: { readonly type: string; readonly id: string }, place: P
 
 export async function announcePhoto(files: FilesRuntime, request: FastifyRequest, tenantId: string, place: Place, target: PhotoTarget, body: PhotoUpload, idempotencyKey?: string) {
   // B-W2b-160 (FV1:02): an upload from outside waits for the virus scanner in a live environment (GATE-SPEND).
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(request)
   photoProblems(body)
   const uploader = partyUploader(request, tenantId, place)
   const answer = await requestUpload(

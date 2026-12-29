@@ -28,6 +28,11 @@ import ts from 'typescript'
 
 /** The folders (or files) where every refusal has both languages. */
 export const DONE = [
+  'apps/factory-api/src/modules/production/baskets/',
+  'apps/factory-api/src/modules/production/calls/',
+  'apps/factory-api/src/modules/production/scans/',
+  'apps/factory-api/src/modules/production/terminal/',
+  'apps/factory-api/src/modules/safety/incidents/',
   'apps/factory-api/src/modules/sales/change-requests/',
   'apps/factory-api/src/modules/sales/customer-file-asks/',
   'apps/factory-api/src/modules/sales/line-asks/',
@@ -37,11 +42,23 @@ export const DONE = [
   'apps/factory-api/src/modules/sales/portal-requests/',
   'apps/factory-api/src/modules/sales/portal-returns/',
   'apps/factory-api/src/modules/sales/portal-samples/',
+  'apps/factory-api/src/modules/shipping/cartons/',
+  'apps/factory-api/src/modules/shipping/labels/',
+  'apps/factory-api/src/modules/shipping/packing-phone/',
+  'apps/factory-api/src/modules/shipping/packing/',
+  'apps/factory-api/src/platform/auth/floor/',
+  'packages/factory-domain/src/auth/floor/',
+  'packages/factory-domain/src/production/baskets/',
+  'packages/factory-domain/src/production/calls/',
+  'packages/factory-domain/src/safety/incidents/',
   'packages/factory-domain/src/sales/change-requests/',
   'packages/factory-domain/src/sales/line-asks/',
   'packages/factory-domain/src/sales/portal-ordering/',
   'packages/factory-domain/src/sales/portal-requests/',
   'packages/factory-domain/src/sales/portal-returns/',
+  'packages/factory-domain/src/shipping/cartons/',
+  'packages/factory-domain/src/shipping/labels/',
+  'packages/factory-domain/src/shipping/packing/',
 ]
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))

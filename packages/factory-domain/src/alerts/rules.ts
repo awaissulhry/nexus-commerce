@@ -95,6 +95,11 @@ export interface AlertScope {
 /** A live role assignment, as the API reads it (platform/auth/roles heldRoles). */
 export interface HeldRole {
   readonly roleId: string
+  /**
+   * An Owner stands in for a role nobody holds (platform/alerts/stand-in): these are the people who do hold it. Where one of them reaches the
+   * record's place, the Owner does not stand in there. Absent: the person holds the role themselves.
+   */
+  readonly unless?: readonly HeldRole[]
   readonly scope: { readonly allCompanies: boolean; readonly companyIds: readonly string[]; readonly siteIds: readonly string[]; readonly partyIds: readonly string[] }
 }
 
@@ -107,9 +112,17 @@ export function roleReaches(held: HeldRole, scope: AlertScope): boolean {
   return true
 }
 
-/** Whether a person is among a rule's recipients for this place: they hold its role there. A rule without a role tells nobody by role. */
-export const isRecipient = (held: readonly HeldRole[], recipientRoleId: string | null, scope: AlertScope): boolean =>
-  recipientRoleId !== null && held.some((role) => role.roleId === recipientRoleId && roleReaches(role, scope))
+const holdsAt = (role: HeldRole, roleId: string, scope: AlertScope): boolean => role.roleId === roleId && roleReaches(role, scope) && !(role.unless ?? []).some((other) => roleReaches(other, scope))
+
+/**
+ * Whether a person is among a rule's recipients for this place: they hold its role there, or they are an Owner and nobody holds it there. A rule
+ * without a role tells nobody by role.
+ */
+export const isRecipient = (held: readonly HeldRole[], recipientRoleId: string | null, scope: AlertScope): boolean => recipientRoleId !== null && held.some((role) => holdsAt(role, recipientRoleId, scope))
+
+/** Whether they are told only because nobody has the rule's role at this place: a row says it. */
+export const standsIn = (held: readonly HeldRole[], recipientRoleId: string | null, scope: AlertScope): boolean =>
+  isRecipient(held, recipientRoleId, scope) && !held.some((role) => role.unless === undefined && holdsAt(role, recipientRoleId!, scope))
 
 /**
  * "Open for me": unresolved, not snoozed now, and mine: assigned to me, or nobody's yet and its rule tells me (I hold its

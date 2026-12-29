@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { MAX_RAW_BYTES } from '@nexus/factory-domain/email-in/rules'
@@ -15,6 +15,10 @@ import { systemContext } from '../outbox/system'
 import { SECRET_PURPOSES, storeSecret } from '../secrets/store'
 import { useThreadRecords, type RecordResolver, type RecordScope } from '../threads/records'
 import { ensureThread, writeMessage } from '../threads/threads'
+import { EICAR, FAKE_ENGINE, FAKE_SCAN_FAIL, fakeScanner } from '../files/scan/fake'
+import { ScanNotFinishedError } from '../files/scan/port'
+import { useScanner } from '../files/scan/service'
+import { sweepPendingScans } from '../files/scan/sweep'
 import { fetchInbound } from './fetch'
 import { createEmailInRuntime, useEmailIn, type EmailInRuntime } from './service'
 import { sortInbound } from './sort'
@@ -422,6 +426,76 @@ describe('the sender check (COL-022)', () => {
     expect(await fetchInbound(runtime, system(), row.id)).toBe('settled')
     expect(await fetchCalls()).toHaveLength(before)
     expect(await eventsOf(row.id)).toEqual(['email.inbound_sorted'])
+  })
+})
+
+describe('the virus scanner looks at every attachment before it is kept', () => {
+  const file = (filename: string, contentType: string, content: Buffer) => ({ filename, contentType, content })
+  /** Its own words, so that it is no file which the record has already (that one is used again). */
+  const good = (n: number) => file(`good-${n}.pdf`, 'application/pdf', Buffer.from(`%PDF-1.7 made-up offer ${n}`))
+  const mail = (n: number, attachments: ReturnType<typeof file>[]) =>
+    deliver({ from: 'anna@buyer-one.example.com', to: [`r-${thread.token}@${REPLY}`], subject: 'Re', messageId: `<scan-${n}@buyer-one.example.com>`, text: 'In allegato.', attachments })
+  const kept = (row: Json) => row.attachments.map((part: Json) => [part.name, part.kept, part.reason ?? null])
+  let thread: { id: string; token: string }
+  let scanner: ReturnType<typeof fakeScanner>
+  beforeAll(async () => {
+    thread = await openThread(quoteOne)
+  })
+  beforeEach(() => {
+    scanner = fakeScanner()
+    useScanner(scanner)
+  })
+  afterEach(() => useScanner(undefined))
+
+  it('a good one is kept and says who looked at it; one with a virus, or that nobody can read, is not, and the mail comes in all the same', async () => {
+    const row = await mail(1, [good(1), file('note.txt', 'text/plain', Buffer.from(EICAR)), file('strange.txt', 'text/plain', Buffer.from(`made-up ${FAKE_SCAN_FAIL}`))])
+    expect(row).toMatchObject({ status: 'MATCHED', threadId: thread.id })
+    expect(kept(row)).toEqual([['good-1.pdf', true, null], ['note.txt', false, 'virus'], ['strange.txt', false, 'not_checked']])
+    const files = await admin(`SELECT "originalName", status::text, "scanStatus"::text, "scanEngine", "scannedAt" IS NOT NULL AS seen FROM "StoredFile" WHERE id = ANY((SELECT "attachmentFileIds" FROM "Message" WHERE id = $1)::uuid[])`, [row.messageId])
+    expect(files).toEqual([{ originalName: 'good-1.pdf', status: 'AVAILABLE', scanStatus: 'CLEAN', scanEngine: FAKE_ENGINE, seen: true }])
+    // Nothing of a bad one is in the store.
+    expect((await admin(`SELECT count(*)::int AS n FROM "IntegrationCall" WHERE operation = 'files.put' AND "requestSummary"->>'key' = ANY($1::text[])`, [row.attachments.map((part: Json) => part.storageKey ?? '')]))[0]!.n).toBe(1)
+  })
+
+  it('while the scanner does not answer they are kept as before, and the sweep looks at them afterwards', async () => {
+    scanner.down()
+    const row = await mail(2, [good(2), file('late.txt', 'text/plain', Buffer.from(`late ${EICAR}`))])
+    expect(kept(row)).toEqual([['good-2.pdf', true, null], ['late.txt', true, null]])
+    // After the first silence the rest of the mail is not asked for.
+    expect(scanner.scans).toBe(1)
+    const states = () => admin(`SELECT "originalName", status::text, "scanStatus"::text FROM "StoredFile" WHERE id = ANY((SELECT "attachmentFileIds" FROM "Message" WHERE id = $1)::uuid[]) ORDER BY "originalName"`, [row.messageId])
+    expect(await states()).toEqual([{ originalName: 'good-2.pdf', status: 'AVAILABLE', scanStatus: 'PENDING' }, { originalName: 'late.txt', status: 'AVAILABLE', scanStatus: 'PENDING' }])
+    scanner.up()
+    await sweepPendingScans({ database: h.database, log: { info() {}, warn() {}, error() {} }, scanner, files: runtime.files(), clock: { now: () => new Date(Date.now() + 3 * 86_400_000) } })
+    expect(await states()).toEqual([{ originalName: 'good-2.pdf', status: 'AVAILABLE', scanStatus: 'CLEAN' }, { originalName: 'late.txt', status: 'QUARANTINED', scanStatus: 'INFECTED' }])
+  })
+
+  it('one slow file carries no unseen one in behind it; after two the rest are kept for the sweep', async () => {
+    const times: (number | undefined)[] = []
+    useScanner({
+      kind: 'fake',
+      async scan(bytes, patienceMs) {
+        times.push(patienceMs)
+        if (Buffer.from(bytes).toString().includes('slow')) throw new ScanNotFinishedError('slow')
+        return scanner.scan(bytes)
+      },
+    })
+    const slow = (n: number) => file(`slow-${n}.txt`, 'text/plain', Buffer.from(`slow ${n}`))
+    expect(kept(await mail(4, [slow(1), file('behind.txt', 'text/plain', Buffer.from(EICAR))]))).toEqual([['slow-1.txt', true, null], ['behind.txt', false, 'virus']])
+    expect(times).toEqual([undefined, 5_000])
+    expect(kept(await mail(5, [slow(2), slow(3), good(5)]))).toEqual([['slow-2.txt', true, null], ['slow-3.txt', true, null], ['good-5.pdf', true, null]])
+    expect(times).toEqual([undefined, 5_000, undefined, 5_000])
+  })
+
+  it('a copy onto a record says the same as the file of the mail; without a scanner nothing is said', async () => {
+    const [before] = await admin(`SELECT "scanStatus"::text FROM "StoredFile" WHERE "recordType" = 'InboundEmail' ORDER BY "createdAt", id LIMIT 1`)
+    expect(before).toEqual({ scanStatus: 'NOT_SCANNED' })
+    const row = await deliver({ from: 'mallory@evil.example.net', to: [`r-${thread.token}@${REPLY}`], subject: 'Re', messageId: '<scan-3@evil.example.net>', text: 'Ciao', attachments: [good(3)] })
+    expect(row).toMatchObject({ status: 'HELD' })
+    const released = await triager.post(`/email/inbound/${row.id}/release`, { version: row.version, reason: 'Known by phone' })
+    expect(released.status, JSON.stringify(released.body)).toBe(200)
+    const copy = await first(`SELECT "scanStatus"::text, "scanEngine" FROM "StoredFile" WHERE id = (SELECT "attachmentFileIds"[1] FROM "Message" WHERE id = $1)`, [(await mailOf(row.id)).messageId])
+    expect(copy).toEqual({ scanStatus: 'CLEAN', scanEngine: FAKE_ENGINE })
   })
 })
 

@@ -34,13 +34,13 @@ export interface RoutingFields {
 
 async function knownSite(caller: CommandCaller, context: OfficeContext, siteId: string): Promise<SiteRow> {
   const site = isUuid(siteId) ? await caller.withClient((db) => siteOf(db, siteId)) : null
-  if (!site) throw new NotFoundError('Site not found.')
+  if (!site) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
   assertMay(context, PRODUCTION_CALLS_VIEW, { companyId: site.companyId, siteId: site.id }, 'Site')
   return site
 }
 
 const assertManage = (context: OfficeContext, site: { readonly companyId: string; readonly id: string }) => {
-  if (!may(context, PRODUCTION_CALLS_MANAGE, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError("A site's help-call types are kept with the right to keep them (Floor rules & codes).")
+  if (!may(context, PRODUCTION_CALLS_MANAGE, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError("A site's help-call types are kept with the right to keep them (Floor rules & codes).", 'I tipi di chiamata di uno stabilimento li gestisce chi ha il permesso (Regole e codici di reparto).')
 }
 
 /** The routing fields sent, checked against the site: an ACTIVE team of the site, an ACTIVE off-standard code of its company. */
@@ -134,7 +134,7 @@ export interface UpdateTypeBody extends RoutingFields {
 export async function updateType(caller: CommandCaller, typeId: string, body: UpdateTypeBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = isUuid(typeId) ? await caller.withClient((db) => readType(db, typeId)) : null
-  if (!known) throw new NotFoundError('Help-call type not found.')
+  if (!known) throw new NotFoundError('Help-call type not found.', 'Tipo di chiamata non trovato.')
   assertMay(context, PRODUCTION_CALLS_VIEW, known, 'Help-call type')
   const site = (await caller.withClient((db) => siteOf(db, known.siteId)))!
   assertManage(context, site)

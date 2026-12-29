@@ -170,10 +170,10 @@ describe('a deleted picture is gone', () => {
     expect(failed).toEqual([{ status: 'FAILED' }])
     // Not within the hour (the delete may be at work); it fails once more; then it goes.
     expect((await night(0)).asked).toBe(0)
-    expect((await night(2)).counts).toEqual({ files: 0, copies: 0, left: 1, failed: 0 })
+    expect((await night(2)).counts).toEqual({ unconfirmed: 0, files: 0, copies: 0, left: 1, failed: 0 })
     refuses.clear()
     const taken = await night(26)
-    expect(taken.counts).toEqual({ files: 1, copies: 0, left: 0, failed: 0 })
+    expect(taken.counts).toEqual({ unconfirmed: 0, files: 1, copies: 0, left: 0, failed: 0 })
     expect(keys.map(inStore)).toEqual([false, false, false])
     expect(taken.lines).toHaveLength(1)
     expect(taken.lines[0]).toMatch(/"files":1/)
@@ -188,7 +188,7 @@ describe('a deleted picture is gone', () => {
     expect(await markers(id)).toEqual([])
     await put()
     expect(inStore(row!.key)).toBe(true)
-    expect((await night()).counts).toEqual({ files: 1, copies: 0, left: 0, failed: 0 })
+    expect((await night()).counts).toEqual({ unconfirmed: 0, files: 1, copies: 0, left: 0, failed: 0 })
     expect(inStore(row!.key)).toBe(false)
     expect(await markers(id)).toEqual([{ after: { objects: 1 } }])
   })
@@ -196,7 +196,7 @@ describe('a deleted picture is gone', () => {
   it('whoever deleted it, also long ago: the sweep takes what was left', async () => {
     const [one, two] = [await picture(), await picture()]
     for (const { id } of [one, two]) await deletedOnly(id)
-    expect((await night()).counts).toEqual({ files: 2, copies: 0, left: 0, failed: 0 })
+    expect((await night()).counts).toEqual({ unconfirmed: 0, files: 2, copies: 0, left: 0, failed: 0 })
     expect([...one.keys, ...two.keys].map(inStore)).toEqual(Array(6).fill(false))
     expect([await markers(one.id), await markers(two.id)]).toEqual([[{ after: { objects: 3 } }], [{ after: { objects: 3 } }]])
   })
@@ -223,7 +223,7 @@ describe('a deleted picture is gone', () => {
     const copies = (await admin<{ key: string }>(`SELECT "requestSummary"->>'key' AS key FROM "IntegrationCall" WHERE operation = 'files.put'`)).map(({ key }) => key).filter((key) => !before.has(key))
     expect(copies.map(inStore)).toEqual([true, true])
     refuses.clear()
-    expect((await night()).counts).toEqual({ files: 0, copies: 2, left: 0, failed: 0 })
+    expect((await night()).counts).toEqual({ unconfirmed: 0, files: 0, copies: 2, left: 0, failed: 0 })
     expect(copies.map(inStore)).toEqual([false, false])
     expect((await night(26)).asked).toBe(0)
   })
@@ -241,10 +241,10 @@ describe('a deleted picture is gone', () => {
     const [stuck, after] = [await picture(), await picture()]
     for (const { id } of [stuck, after]) await deletedOnly(id)
     for (const key of stuck.keys) refuses.add(key)
-    expect((await night()).counts).toEqual({ files: 1, copies: 0, left: 1, failed: 0 })
+    expect((await night()).counts).toEqual({ unconfirmed: 0, files: 1, copies: 0, left: 1, failed: 0 })
     expect([...stuck.keys, ...after.keys].map(inStore)).toEqual([true, true, true, false, false, false])
     refuses.clear()
-    expect((await night(26)).counts).toEqual({ files: 1, copies: 0, left: 0, failed: 0 })
+    expect((await night(26)).counts).toEqual({ unconfirmed: 0, files: 1, copies: 0, left: 0, failed: 0 })
   })
 
   it('a store that is down is left alone after a few tries, and everything goes the next night', async () => {
@@ -252,10 +252,35 @@ describe('a deleted picture is gone', () => {
     for (const { id } of all) await deletedOnly(id)
     refuses.add('all')
     const down = await night()
-    expect(down.counts).toEqual({ files: 0, copies: 0, left: 4, failed: 0 })
+    expect(down.counts).toEqual({ unconfirmed: 0, files: 0, copies: 0, left: 4, failed: 0 })
     expect(down.asked).toBe(SWEEP.failures)
     refuses.clear()
     expect((await night(26)).counts).toMatchObject({ files: 4, left: 0, failed: 0 })
     expect(all.flatMap(({ keys }) => keys).map(inStore)).toEqual(Array(12).fill(false))
+  })
+
+  // Last: what stays announced here would be given up in the nights of the tests above.
+  it('announced and never confirmed: after a day it is deleted and its bytes go, whoever sent them; a fresh one, one in parts and one on hold stay', async () => {
+    const sentOnly = async () => {
+      const { id, put } = await announced()
+      await put()
+      const [row] = await admin<{ storageKey: string }>('SELECT "storageKey" FROM "StoredFile" WHERE id = $1', [id])
+      return { id, key: row!.storageKey }
+    }
+    const [sent, fresh, held, parts] = [await sentOnly(), await sentOnly(), await sentOnly(), await sentOnly()]
+    for (const one of [sent, fresh, held, parts]) expect(inStore(one.key)).toBe(true)
+    await admin('SET session_replication_role = replica')
+    await admin(`UPDATE "StoredFile" SET "createdAt" = "createdAt" - interval '25 hours' WHERE id = ANY($1::uuid[])`, [[sent.id, held.id, parts.id]])
+    await admin(`UPDATE "StoredFile" SET "legalHold" = true WHERE id = $1`, [held.id])
+    await admin(`INSERT INTO "FileUploadSession" (id, "tenantId", "fileId", "uploadId", "partSizeBytes", "expiresAt", "updatedAt") VALUES ($1, $2, $3, 'made-up', 5242880, now() + interval '1 day', now())`, [newId(), tenant, parts.id])
+    await admin('SET session_replication_role = DEFAULT')
+    expect((await night(0)).counts).toMatchObject({ unconfirmed: 1 })
+    expect(inStore(sent.key)).toBe(false)
+    for (const one of [fresh, held, parts]) expect(inStore(one.key)).toBe(true)
+    const [row] = await admin<{ status: string; reason: string }>(`SELECT f.status::text AS status, a.reason FROM "StoredFile" f JOIN "AuditLog" a ON a."recordId" = f.id AND a.action = 'files.delete' WHERE f.id = $1`, [sent.id])
+    expect(row).toEqual({ status: 'DELETED', reason: 'The upload was announced and never confirmed.' })
+    // The next night says that it is gone, and finds nothing more to give up.
+    expect((await night(2)).counts).toMatchObject({ unconfirmed: 0 })
+    expect(await markers(sent.id)).toHaveLength(1)
   })
 })

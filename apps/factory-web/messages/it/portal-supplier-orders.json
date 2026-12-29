@@ -396,7 +396,11 @@
     "hide": "Nascondi",
     "confirmVerb": "Conferma",
     "confirmed_one": "{number} confermato: {count} riga come richiesto.",
-    "confirmed_other": "{number} confermato: {count} righe come richiesto."
+    "confirmed_other": "{number} confermato: {count} righe come richiesto.",
+    "waits": "Cosa vi aspetta",
+    "waitsOrders_one": "{count} ordine aspetta la vostra risposta",
+    "waitsOrders_other": "{count} ordini aspettano la vostra risposta",
+    "waitsOpen": "Apriteli e confermate, o proponete un’altra data."
   },
   "tiles": {
     "toConfirm": "Da confermare",

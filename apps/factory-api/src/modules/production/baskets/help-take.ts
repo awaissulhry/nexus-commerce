@@ -69,7 +69,7 @@ export const HELP_TAKE_REFUSALS = Object.freeze({
 /** Another team's basket in this department, that this worker may help with: the facts of the take, or its refusal in words. */
 export async function otherTeamsBasket(caller: CommandCaller, bundleId: string) {
   const context = floorOf(caller)
-  if (!holds(actorOf(context), FLOOR_WORK)) throw new ForbiddenError('Taking a basket is done on a floor device signed in to work.')
+  if (!holds(actorOf(context), FLOOR_WORK)) throw new ForbiddenError('Taking a basket is done on a floor device signed in to work.', 'Un cesto si prende da un dispositivo di reparto, dopo l’accesso.')
   const bundle = await caller.withClient((db: Reader) => db.bundle.findUnique({ where: { id: bundleId }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, siteId: true, status: true } }))
   if (!bundle || bundle.siteId !== context.siteId || bundle.status !== 'ACTIVE') throw new NotFoundError(NOT_A_BASKET_WORDS)
   // Another customer's or site's basket: the same words as an unknown one (the brand wall).

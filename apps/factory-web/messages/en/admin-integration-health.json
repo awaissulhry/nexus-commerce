@@ -546,6 +546,12 @@
           "name": "Chat messages that did not go yet",
           "what": "Every minute: a chat message whose ten seconds are over and that nothing sent goes now."
         }
+      },
+      "calendars": {
+        "keepHolidays": {
+          "name": "The holidays of the year in the calendars",
+          "what": "Every Italian company has the national holidays of this year, and from October those of the next one. A day somebody took out stays out."
+        }
       }
     },
     "jobState": {

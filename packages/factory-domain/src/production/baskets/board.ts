@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { standingKey } from '../scans/rules'
 
 /**
@@ -127,7 +128,7 @@ export function bundleSizeOf(bundles: readonly { readonly quantity: number; read
 }
 
 /** The words when nothing is left to report at the step (settle 10). */
-export const NOTHING_LEFT = Object.freeze({ code: 'NOTHING_LEFT', message: 'Every bundle of this size is done here.', fix: 'Pick another size, or the next step.' })
+export const NOTHING_LEFT = Object.freeze({ code: 'NOTHING_LEFT', ...inWords('Every bundle of this size is done here.', 'Tutti i cesti di questa taglia sono già fatti qui.'), fix: 'Pick another size, or the next step.' })
 
 /** The words of a team home before the office gives the team an order (honest-empty, never a blank page). */
 export const NO_TEAM_ORDERS = 'Your team has no order yet. The office gives orders to teams when the work starts.'

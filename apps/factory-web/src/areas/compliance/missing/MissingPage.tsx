@@ -127,10 +127,18 @@ function Container() {
   const path = usePathname()
   const named = useSearchParams().get('certificate')
   const mayAdd = session.permissions.includes(CERTIFICATES_MANAGE)
+  /** The product whose own page (or the guide to the first basket) led here: closed or done, the person stands on that product again. */
+  const cameFor = useRef<string | null>(null)
+  const backToProduct = () => {
+    const product = cameFor.current
+    cameFor.current = null
+    if (product && session.permissions.includes('product.styles.view')) router.push(`${prefix}/products/styles/${encodeURIComponent(product)}`)
+  }
   const add = useRef(addCertificate)
   add.current = addCertificate
   useEffect(() => {
     if (!named) return
+    cameFor.current = named
     router.replace(path, { scroll: false })
     if (mayAdd) void getStyleFacts(api, named).then((style) => add.current({ style: { id: style.id, code: style.code, name: style.name, companyId: style.companyId } }), () => setProblem('problem.read'))
   }, [api, mayAdd, named, path, router])
@@ -196,6 +204,7 @@ function Container() {
       )
       setCertificate(null)
       void toast(t('said.certificate', { style: certificate.product.style.name }), 'success')
+      backToProduct()
     } catch (error) {
       setDialogProblem(isApiError(error) && error.kind === 'conflict' && progress.current.certificate === null ? 'certificate.duplicate' : progress.current.certificate ? 'certificate.stopped' : problemOf(error))
     } finally {
@@ -207,7 +216,11 @@ function Container() {
   const onAction = (action: MissingAction) => {
     if (action.type === 'certificate') setCertificate(action.window)
     if (action.type === 'register') void putInRegister()
-    if (action.type === 'close') setCertificate(null)
+    if (action.type === 'close') {
+      setCertificate(null)
+      backToProduct()
+    }
+    if (action.type === 'act') cameFor.current = null
     if (action.type === 'act') void act(action.product, action.paper, action.act)
     if (action.type === 'dialog') setDialog(action.dialog)
     if (action.type === 'close') setDialog(null)

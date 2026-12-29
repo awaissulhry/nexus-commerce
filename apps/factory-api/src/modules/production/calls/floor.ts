@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
 import { askTo, CALL_FILE_LIMITS, callFileKindOf, floorGroupOf, floorTypesFor, minutesOpen, NO_FLOOR_TYPES, SIGNAL_REFUSALS, type AskTo, type FloorCallGroup } from '@nexus/factory-domain/production/baskets/signals'
@@ -86,7 +86,7 @@ export function siteUploader(request: FastifyRequest, tenantId: string, scope: {
  */
 async function ownCall(caller: CommandCaller, context: FloorContext, callId: string, open: boolean): Promise<CallRow> {
   const call = isUuid(callId) ? await caller.withClient((db) => readCall(db, callId)) : null
-  if (!call || call.siteId !== context.siteId) throw new NotFoundError('Call not found.')
+  if (!call || call.siteId !== context.siteId) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
   if (!(await isSendersCall(caller, context, call))) refuse(SIGNAL_REFUSALS.NOT_YOUR_CALL)
   if (open && !isOpenCall(call.status)) refuse(SIGNAL_REFUSALS.CALL_CLOSED)
   return call
@@ -106,9 +106,9 @@ export async function announceCallFile(request: FastifyRequest, callId: string, 
   const context = floorOf(request)
   const call = await ownCall(request, context, callId, true)
   const kind = callFileKindOf(body.contentType)
-  if (!kind) throw new ValidationError('A call takes a photo or a voice note.', [{ path: 'body/contentType', message: 'Send a picture (image/…) or a sound (audio/…).' }])
+  if (!kind) throw new ValidationError('A call takes a photo or a voice note.', [{ path: 'body/contentType', ...inWords('Send a picture (image/…) or a sound (audio/…).', 'Manda un’immagine (image/…) o un audio (audio/…).') }], 'Una chiamata accetta una foto o un messaggio vocale.')
   if (kind === 'AUDIO' && (body.durationSeconds === undefined || body.durationSeconds > CALL_FILE_LIMITS.voiceSeconds)) {
-    throw new ValidationError(`A voice note runs at most ${CALL_FILE_LIMITS.voiceSeconds} seconds.`, [{ path: 'body/durationSeconds', message: `Say the voice note's length: at most ${CALL_FILE_LIMITS.voiceSeconds} seconds.` }])
+    throw new ValidationError(`A voice note runs at most ${CALL_FILE_LIMITS.voiceSeconds} seconds.`, [{ path: 'body/durationSeconds', ...inWords(`Say the voice note's length: at most ${CALL_FILE_LIMITS.voiceSeconds} seconds.`, `Indica la durata del messaggio vocale: al massimo ${CALL_FILE_LIMITS.voiceSeconds} secondi.`) }], `Un messaggio vocale dura al massimo ${CALL_FILE_LIMITS.voiceSeconds} secondi.`)
   }
   const scope = scopeOfCall(call)
   const uploader = siteUploader(request, context.tenantId, scope, [FILES_UPLOAD, FILES_MANAGE])
@@ -144,7 +144,7 @@ export async function completeCallFile(request: FastifyRequest, callId: string, 
   // owr-f1-wall3: the phone completes only a file shared with this site's floor (the mark this flow's floor uploads are born with): an office-only file of
   // the record — available or pending — is the same not-found as an unknown id, never confirmed.
   const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'HelpCall', recordId: call.id, kind: { in: ['PHOTO', 'AUDIO'] }, ...sharedWithFloorAt(call.siteId) }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError('File not found.')
+  if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
   return { file: asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey)) }
 }
 
@@ -194,14 +194,14 @@ export async function basketCalls(caller: CommandCaller, code: string): Promise<
   const context = contextOf(caller)
   const select = { id: true, code: true, siteId: true, workOrder: { select: { companyId: true, siteId: true, partyId: true } } } as const
   const bundle = await caller.withClient((db) => (isUuid(code) ? db.bundle.findUnique({ where: { id: code }, select }) : db.bundle.findFirst({ where: { code }, select })))
-  if (!bundle) throw new NotFoundError('Basket not found.')
+  if (!bundle) throw new NotFoundError('Basket not found.', 'Cesto non trovato.')
   const scope = { companyId: bundle.workOrder.companyId, siteId: bundle.siteId }
   if (context.audience === 'floor') {
-    if (context.siteId !== bundle.siteId) throw new NotFoundError('Basket not found.')
-    if (!can(actorOf(context), FLOOR_WORK, scope)) throw new ForbiddenError("A basket's calls are read on a floor device signed in to work.")
+    if (context.siteId !== bundle.siteId) throw new NotFoundError('Basket not found.', 'Cesto non trovato.')
+    if (!can(actorOf(context), FLOOR_WORK, scope)) throw new ForbiddenError("A basket's calls are read on a floor device signed in to work.", 'Le chiamate di un cesto si leggono da un dispositivo di reparto, dopo l’accesso.')
   } else if (!reachesWorkOrder(actorOf(context), PRODUCTION_CALLS_VIEW, { ...scope, partyId: bundle.workOrder.partyId })) {
     // The brand wall: a basket of a customer the reader does not reach is not found.
-    throw new NotFoundError('Basket not found.')
+    throw new NotFoundError('Basket not found.', 'Cesto non trovato.')
   }
   const now = serverClock.now()
   return caller.withClient(async (db) => {

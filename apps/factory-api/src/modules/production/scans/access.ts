@@ -70,7 +70,7 @@ export function maySite(context: FloorContext | OfficeContext, permission: Permi
 export async function scanWorkOrder(caller: CommandCaller, workOrderId: string, permission: Permission): Promise<ScanHeader> {
   const context = floorOrOffice(caller)
   const workOrder = await caller.withClient((client) => readHeader(client, workOrderId))
-  if (!workOrder || !mayScan(context, permission, workOrder)) throw new NotFoundError('Work order not found.')
+  if (!workOrder || !mayScan(context, permission, workOrder)) throw new NotFoundError('Work order not found.', 'Ordine di lavoro non trovato.')
   return workOrder
 }
 

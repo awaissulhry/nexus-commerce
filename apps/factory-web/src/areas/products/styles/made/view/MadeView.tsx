@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState, type DragEvent, type KeyboardEve
 import Link from 'next/link'
 import { ArrowLeft, ArrowRight, Check, ChevronRight, Clock, Ellipsis, FileText, History, Info, Layers, Lock, Package, Plus, Route as RouteIcon, Ruler, ShieldAlert, Undo2, X } from 'lucide-react'
 import type { LeathersView } from '@nexus/factory-domain/product/leathers/contracts'
+import type { LeatherFacts } from '@nexus/factory-domain/product/materials/contracts'
 import { Banner, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -12,12 +13,14 @@ import { departmentIconOf } from '../../../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../../../lib/department/model'
 import { PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import type { BomLine, BomView, FoundMaterial, RoutingView, StyleView } from '../../api'
+import { NewThing } from '../../../materials/quick/view/NewThing'
+import type { NewThing as Thing } from '../../../materials/quick/model'
 import { onlyMaterial, typedMaterial, unitsFor } from '../../bom/materials-model'
 import type { PatternFileView } from '../../record/files-w2b/api'
 import type { Part } from '../../record/record-model'
 import type { RouteTemplate } from '../../routing/builder/api'
 import type { Look, WaitingOrder, WhoGetsIt } from '../api'
-import { amountOf, FIRST_ROWS, MADE_NS, orderCount, takesIt, type Draft, type MaterialColour, type NewMaterial, type Ticks, type Tile, type Words } from '../model'
+import { amountOf, byColourOf, FIRST_ROWS, MADE_NS, orderCount, PRODUCT_COLOUR, takesIt, usualColour, usualRoute, type Draft, type MaterialColour, type NewMaterial, type ProductColour, type Ticks, type Tile, type Words } from '../model'
 import '../made.css'
 
 export interface MadeModel {
@@ -47,6 +50,10 @@ export interface MadeModel {
   readonly makesMaterials?: boolean
   /** The colours of the material picked in "Add a material"; null: none is picked, or they are being read. */
   readonly colours: { readonly itemId: string; readonly colours: readonly MaterialColour[] } | null
+  /** The colours of the product itself. */
+  readonly product: readonly ProductColour[]
+  /** The picks of a new leather; null: not asked yet. */
+  readonly leatherFacts?: LeatherFacts | null
   readonly selected: string | null
   readonly patterns: readonly PatternFileView[] | null
   readonly busy: boolean
@@ -63,6 +70,9 @@ export interface MadeActions {
   readonly onPlace: (key: string, to: number) => void
   readonly onTakeOut: (key: string) => void
   readonly onAddDepartment: (departmentId: string) => void
+  /** The usual route: every department from Pattern to Packing. */
+  readonly onUsual: () => void
+  readonly onMinutes: (key: string, typed: string) => void
   readonly onTemplates: () => void
   readonly onTemplate: (id: string) => void
   readonly onAmount: (lineId: string, typed: string) => void
@@ -73,6 +83,13 @@ export interface MadeActions {
   readonly onDropNew: (key: string) => void
   /** A material is picked: its colours are read. */
   readonly onPicked: (itemId: string) => void
+  /** A new leather is said: what the library's leathers are is read. */
+  readonly onLeather?: () => void
+  /** Makes a material that the library does not have, in the product's colours. */
+  readonly onNewMaterial: (thing: Thing) => Promise<{ readonly code: string; readonly name: string } | { readonly problem: string }>
+  /** A row without a colour: what it can take is read, the usual answer stands. */
+  readonly onColourOf: (line: BomLine) => void
+  readonly onRowColour: (lineId: string, pick: string | null) => void
   /** Another material on this row; null: the old one again. */
   readonly onSwap: (line: BomLine, material: { readonly id: string; readonly name: string } | null) => void
   readonly onSwapColour: (lineId: string, colourId: string | null) => void
@@ -156,7 +173,8 @@ function NotRead({ onRetry }: { onRetry: () => void }) {
 
 function RouteSection({ model, actions, may }: { model: MadeModel; actions: MadeActions; may: boolean }) {
   const t = useT(MADE_NS)
-  const { route, routing, departments, selected } = model
+  const locale = useLocale()
+  const { route, routing, departments, selected, draft } = model
   const dragged = useRef<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
   const edit = may && route !== null
@@ -164,10 +182,11 @@ function RouteSection({ model, actions, may }: { model: MadeModel; actions: Made
   const chosen = edit ? (route.find((tile) => tile.key === selected) ?? null) : null
   const open = departments.filter((one) => one.id && !one.closed)
   const ready: MenuItemDef[] = (model.templates ?? []).map((one) => ({ id: one.id, label: one.name, description: one.steps.map((step) => deptOf(step.departmentId)?.shortName ?? '').join(' → '), onSelect: () => actions.onTemplate(one.id) }))
+  const usual: MenuItemDef[] = usualRoute(departments).length > 1 ? [{ id: 'usual', label: t('route.usual'), description: usualRoute(departments).map((step) => deptOf(step.departmentId)?.shortName ?? '').join(' → '), onSelect: actions.onUsual }] : []
   const buttons = edit
     ? [
         <span key="ready" onPointerDown={actions.onTemplates} onFocus={actions.onTemplates}>
-          <Menu align="right" label={t('route.ready')} triggerProps={{ className: 'nds-btn sm' }} items={ready.length > 0 ? ready : [{ id: 'none', label: model.templates ? t('route.noReady') : t('reading'), disabled: true }]} />
+          <Menu align="right" label={t('route.ready')} triggerProps={{ className: 'nds-btn sm' }} items={[...usual, ...(ready.length > 0 ? ready : model.templates && usual.length > 0 ? [] : [{ id: 'none', label: model.templates ? t('route.noReady') : t('reading'), disabled: true }])]} />
         </span>,
       ]
     : []
@@ -216,6 +235,8 @@ function RouteSection({ model, actions, may }: { model: MadeModel; actions: Made
                     data-over={over === tile.key || undefined}
                     draggable={edit}
                     onDragStart={(event) => {
+                      // Marking the figure in the field moves no department.
+                      if (document.activeElement instanceof HTMLInputElement && event.currentTarget.contains(document.activeElement)) return event.preventDefault()
                       dragged.current = tile.key
                       event.dataTransfer.effectAllowed = 'move'
                       event.dataTransfer.setData('text/plain', name)
@@ -238,6 +259,20 @@ function RouteSection({ model, actions, may }: { model: MadeModel; actions: Made
                     ) : (
                       <span className="fw-made-tile-face">{face}</span>
                     )}
+                    {edit ? (
+                      <label className="fw-made-tile-min">
+                        <Input
+                          size="sm"
+                          inputMode="decimal"
+                          maxLength={8}
+                          value={draft.minutes[tile.key] ?? (locale === 'it' ? (tile.minutes ?? '').replace('.', ',') : (tile.minutes ?? ''))}
+                          aria-label={t('route.minutesOf', { name })}
+                          aria-invalid={model.wrong.includes(tile.key) || undefined}
+                          onChange={(event) => actions.onMinutes(tile.key, event.target.value)}
+                        />
+                        <span aria-hidden>{t('route.minUnit')}</span>
+                      </label>
+                    ) : null}
                     {edit && (
                       <button type="button" className="fw-made-tile-x" aria-label={t('route.takeOutOne', { name })} title={t('route.takeOut')} onClick={() => actions.onTakeOut(tile.key)}>
                         <X size={12} aria-hidden />
@@ -310,9 +345,11 @@ function MaterialsSection({ model, actions, may }: { model: MadeModel; actions: 
   const t = useT(MADE_NS)
   const locale = useLocale()
   const [all, setAll] = useState(false)
-  const [adding, setAdding] = useState(false)
+  const [asked, setAsked] = useState<boolean | null>(null)
   const { bom, draft } = model
   const lines = bom.status === 'ready' ? bom.value.lines : []
+  // A list with nothing in it asks for its first material by itself.
+  const adding = asked ?? (may && bom.status === 'ready' && lines.length === 0 && draft.add.length === 0)
   // A row with a change of its own never hides.
   const shown = all ? lines : lines.filter((line, index) => index < FIRST_ROWS || draft.out.includes(line.id) || draft.amounts[line.id] !== undefined || draft.sizes[line.id] !== undefined || draft.swaps[line.id] !== undefined)
   const hidden = lines.length - shown.length
@@ -320,7 +357,7 @@ function MaterialsSection({ model, actions, may }: { model: MadeModel; actions: 
   const suppliers = lines.some((line) => line.supplier !== null)
   const buttons = may
     ? [
-        <Button key="add" size="sm" aria-expanded={adding} onClick={() => setAdding((open) => !open)}>
+        <Button key="add" size="sm" aria-expanded={adding} onClick={() => setAsked(!adding)}>
           <Plus size={14} aria-hidden /> {t('materials.add')}
         </Button>,
       ]
@@ -340,7 +377,7 @@ function MaterialsSection({ model, actions, may }: { model: MadeModel; actions: 
               </p>
             </Banner>
           ))}
-          {adding && <AddMaterial model={model} actions={actions} onDone={() => setAdding(false)} />}
+          {adding && <AddMaterial model={model} actions={actions} focus={asked === true} onDone={() => setAsked(false)} />}
           {lines.length === 0 && draft.add.length === 0 ? (
             <Quiet>{t(may ? 'materials.emptyEdit' : 'materials.empty')}</Quiet>
           ) : (
@@ -370,8 +407,8 @@ function MaterialsSection({ model, actions, may }: { model: MadeModel; actions: 
                     <th scope="row">
                       {row.name} <Tag tone="info">{t('materials.new')}</Tag>
                     </th>
-                    <td data-label={t('materials.col.colour')} data-none={row.colour === null || undefined}>
-                      {row.colour?.name ?? '—'}
+                    <td data-label={t('materials.col.colour')} data-none={(row.colour === null && !row.byColour) || undefined}>
+                      {row.byColour ? t('materials.byColour') : (row.colour?.name ?? '—')}
                     </td>
                     <td data-label={t('materials.col.for')} data-none={row.placement === '' || undefined}>
                       {row.placement || '—'}
@@ -414,11 +451,12 @@ function MaterialRowView({ line, model, actions, may, suppliers }: { line: BomLi
   const [swapping, setSwapping] = useState(false)
   const out = draft.out.includes(line.id)
   const swap = out ? undefined : draft.swaps[line.id]
+  const colour = draft.colours[line.id]
   const wrong = model.wrong.includes(line.id)
   const name = line.item.name
   const sizes = model.bom.status === 'ready' ? model.bom.value.sizes : []
   const typed = typedOf(line, draft, locale)
-  const changed = out || wrong || swap !== undefined || draft.sizes[line.id] !== undefined || (draft.amounts[line.id] !== undefined && Number(amountOf(typed)) !== Number(line.qty))
+  const changed = out || wrong || swap !== undefined || Boolean(colour?.pick) || draft.sizes[line.id] !== undefined || (draft.amounts[line.id] !== undefined && Number(amountOf(typed)) !== Number(line.qty))
   const amounts = line.sizes.map((cell) => Number(cell.qty)).filter((value) => value > 0)
   const range = amounts.length > 0 ? `${model.amount(String(Math.min(...amounts)), line.uom)} – ${model.amount(String(Math.max(...amounts)), line.uom)}` : '—'
   const items: MenuItemDef[] = [
@@ -441,8 +479,16 @@ function MaterialRowView({ line, model, actions, may, suppliers }: { line: BomLi
             t('materials.byColour')
           ) : swap ? (
             '—'
-          ) : (
+          ) : line.itemColour || !may || out ? (
             (line.itemColour?.name ?? '—')
+          ) : !colour ? (
+            <Button size="sm" aria-label={t('materials.pickColourOf', { name })} onClick={() => actions.onColourOf(line)}>
+              {t('materials.pickColour')}
+            </Button>
+          ) : colour.colours.length === 0 ? (
+            <Link href={`${model.prefix}/products/materials/${encodeURIComponent(line.item.id)}?tab=colours`}>{t('materials.noneYet')}</Link>
+          ) : (
+            <ColourSelect label={t('materials.colourOf', { name })} colours={colour.colours} byProduct={colour.byColour !== null} value={colour.pick} onPick={(pick) => actions.onRowColour(line.id, pick)} />
           )}
         </td>
         <td data-label={t('materials.col.for')} data-none={line.placement === null || undefined}>
@@ -506,11 +552,12 @@ function MaterialRowView({ line, model, actions, may, suppliers }: { line: BomLi
   )
 }
 
-function ColourSelect({ label, colours, value, onPick }: { label: string; colours: readonly MaterialColour[]; value: string | null; onPick: (colourId: string | null) => void }) {
+function ColourSelect({ label, colours, byProduct = false, value, onPick }: { label: string; colours: readonly MaterialColour[]; /** It has every colour of the product. */ byProduct?: boolean; value: string | null; onPick: (colourId: string | null) => void }) {
   const t = useT(MADE_NS)
   return (
     <Select size="sm" aria-label={label} value={value ?? ''} onChange={(event) => onPick(event.target.value || null)}>
       <option value="">{t('materials.noColour')}</option>
+      {byProduct && <option value={PRODUCT_COLOUR}>{t('materials.productColour')}</option>}
       {colours.map((colour) => (
         <option key={colour.id} value={colour.id}>
           {colour.name}
@@ -577,7 +624,7 @@ function SwapMaterial({ line, model, actions, onDone }: { line: BomLine; model: 
   )
 }
 
-function AddMaterial({ model, actions, onDone }: { model: MadeModel; actions: MadeActions; onDone: () => void }) {
+function AddMaterial({ model, actions, focus, onDone }: { model: MadeModel; actions: MadeActions; /** It was asked for: the field takes the keyboard. */ focus: boolean; onDone: () => void }) {
   const t = useT(MADE_NS)
   const tp = useT('products')
   const [name, setName] = useState('')
@@ -600,15 +647,18 @@ function AddMaterial({ model, actions, onDone }: { model: MadeModel; actions: Ma
     if (itemId) picked.current(itemId)
   }, [itemId])
   const colours = model.colours && model.colours.itemId === itemId ? model.colours.colours : []
-  // One colour only is no question.
-  const colour = colours.find((one) => one.id === colourId) ?? (colours.length === 1 ? colours[0]! : null)
+  const byColour = byColourOf(model.product, colours)
+  // Every colour of the product, or one colour only, is no question.
+  const pick = colourId ?? usualColour(colours, byColour)
+  const colour = colours.find((one) => one.id === pick) ?? null
   const units = material ? unitsFor(material) : []
   const unit = material ? (units.find((one) => one === uom) ?? material.consumptionUom) : null
   const amount = amountOf(qty)
+  const missing = !material && name.trim().length > 1 && model.found?.length === 0
   const held = !name.trim() ? t('materials.held.name') : !material ? t('materials.held.pick') : amount === null ? t('materials.held.amount') : null
   const add = () => {
     if (held || !material || !unit || amount === null) return
-    actions.onAdd({ itemId: material.id, name: material.name, qty: amount, uom: unit, placement, colour })
+    actions.onAdd({ itemId: material.id, name: material.name, qty: amount, uom: unit, placement, colour, byColour: pick === PRODUCT_COLOUR ? byColour : null })
     onDone()
   }
   return (
@@ -616,7 +666,7 @@ function AddMaterial({ model, actions, onDone }: { model: MadeModel; actions: Ma
       className="fw-made-addrow"
       onKeyDown={(event) => {
         if (event.key === 'Escape') onDone()
-        if (event.key === 'Enter' && (event.target as HTMLElement).tagName === 'INPUT') {
+        if (event.key === 'Enter' && (event.target as HTMLElement).tagName === 'INPUT' && !(event.target as HTMLElement).closest('.is-new')) {
           event.preventDefault()
           add()
         }
@@ -624,7 +674,7 @@ function AddMaterial({ model, actions, onDone }: { model: MadeModel; actions: Ma
     >
       <label className="is-wide">
         <span>{t('materials.col.material')}</span>
-        <Input size="sm" autoFocus list="fw-md-found" maxLength={120} value={name} placeholder={t('materials.findIt')} onChange={(event) => setName(event.target.value)} onBlur={takeOnly} />
+        <Input size="sm" autoFocus={focus} list="fw-md-found" maxLength={120} value={name} placeholder={t('materials.findIt')} onChange={(event) => setName(event.target.value)} onBlur={takeOnly} />
         <datalist id="fw-md-found">
           {(model.found ?? []).map((row) => (
             <option key={row.id} value={`${row.code} · ${row.name}`} />
@@ -637,7 +687,7 @@ function AddMaterial({ model, actions, onDone }: { model: MadeModel; actions: Ma
             {t('materials.col.colour')}
             {colour?.hex ? <i className="fw-made-dot" style={{ background: colour.hex }} aria-hidden /> : null}
           </span>
-          <ColourSelect label={t('materials.col.colour')} colours={colours} value={colour?.id ?? null} onPick={setColourId} />
+          <ColourSelect label={t('materials.col.colour')} colours={colours} byProduct={byColour !== null} value={pick || null} onPick={(next) => setColourId(next ?? '')} />
         </label>
       )}
       <label>
@@ -657,7 +707,25 @@ function AddMaterial({ model, actions, onDone }: { model: MadeModel; actions: Ma
       <Button size="sm" variant="primary" heldReason={held} onClick={add}>
         <Plus size={14} aria-hidden /> {t('materials.addIt')}
       </Button>
-      <NotFound model={model} name={material ? '' : name} />
+      {missing && model.makesMaterials !== false ? (
+        <div className="is-new">
+          <NewThing
+            key={name.trim()}
+            start={name}
+            may
+            facts={model.leatherFacts ?? null}
+            onLeather={actions.onLeather}
+            onMake={async (thing) => {
+              const made = await actions.onNewMaterial(thing)
+              if ('problem' in made) return made.problem
+              setName(`${made.code} · ${made.name}`)
+              return null
+            }}
+          />
+        </div>
+      ) : (
+        <NotFound model={model} name={material ? '' : name} />
+      )}
     </div>
   )
 }

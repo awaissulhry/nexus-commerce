@@ -1,7 +1,7 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import type { TechPackPaper } from '@nexus/factory-domain/product/techpack/paper'
-import { pdfFlatText, pdfPageCount } from '../../../platform/documents/testing/pdf-text'
+import { pdfFlatText, pdfPageCount, pdfStreams } from '../../../platform/documents/testing/pdf-text'
 import { renderTechPack } from './pdf'
 
 /**
@@ -119,5 +119,23 @@ describe('the tech pack PDF painter', () => {
     const text = pdfFlatText(pdf)
     expect(text).toContain('Front · Front flat')
     expect(text.split('Picture not in the PDF: open the current tech pack.')).toHaveLength(3)
+  })
+
+  it('reads a long name, whom it is for and a long code: smaller, on more lines, never pressed together or over each other', async () => {
+    const long = {
+      ...paper,
+      banner: null,
+      sections: [],
+      styleLine: 'Made-up racing suit of perforated kangaroo leather, two pieces, made for an airbag, season 2027 · SEED-ENDURANCE-2027-PRO-BLACK',
+      audienceLine: 'For: Customer · SEED-CUSTOMER-01 · Made-up International Company for Protective Garments of Motorcycle Riders mbH & Co. KG',
+      code: 'SEED-ENDURANCE-2027-PRO-BLACK',
+    }
+    const { body, pages } = await renderTechPack(long, new Map())
+    expect(pages).toBe(1)
+    // Whole words, in lines of their own; pressed letters have a scale (Tz) under 75.
+    const text = pdfFlatText(body).replace(/ /g, '')
+    for (const said of [long.styleLine, long.audienceLine, long.code]) expect(text, said).toContain(said.replace(/ /g, ''))
+    const scales = pdfStreams(body).flatMap((stream) => [...stream.matchAll(/([\d.]+) Tz\b/g)].map((match) => Number(match[1])))
+    expect(Math.min(100, ...scales)).toBeGreaterThanOrEqual(75)
   })
 })

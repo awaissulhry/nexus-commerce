@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_DOCUMENTS } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -180,14 +180,14 @@ function measuresData(measures: ParcelMeasures) {
 
 export function checkMeasures(measures: ParcelMeasures): void {
   const problems = parcelMeasureProblems(measures)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The measures are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The measures are not valid.', problems, problems.length === 1 ? undefined : 'Le misure non sono valide.')
 }
 
 async function parcelOf(tx: CommandTx, shipmentId: string, parcelId: string) {
   const parcel = isUuid(parcelId)
     ? await tx.parcel.findFirst({ where: { id: parcelId, shipmentId }, select: { id: true, seq: true, grossWeightKg: true, lengthCm: true, widthCm: true, heightCm: true, trackingNumber: true, labelledAt: true } })
     : null
-  if (!parcel) throw new NotFoundError('Parcel not found.')
+  if (!parcel) throw new NotFoundError('Parcel not found.', 'Collo non trovato.')
   return parcel
 }
 
@@ -224,7 +224,7 @@ export async function addParcel(caller: CommandCaller, shipmentId: string, body:
 export async function addParcelInCommand(tools: CommandTools, shipment: ShipmentHeader, parcelId: string, measures: ParcelMeasures): Promise<number> {
   await lockedStatus(tools, shipment.id, ['DRAFT'], 'parcels are added')
   const parcels = await tools.tx.parcel.findMany({ where: { shipmentId: shipment.id }, select: { seq: true } })
-  if (parcels.length >= MAX_PARCELS) throw new ConflictError(`A shipment has at most ${MAX_PARCELS} parcels.`)
+  if (parcels.length >= MAX_PARCELS) throw new ConflictError(`A shipment has at most ${MAX_PARCELS} parcels.`, `Una spedizione ha al massimo ${MAX_PARCELS} colli.`)
   const seq = nextParcelSeq(parcels)
   const data = measuresData(measures)
   await tools.tx.parcel.create({
@@ -264,8 +264,8 @@ export async function removeParcel(caller: CommandCaller, shipmentId: string, pa
 export async function removeParcelInCommand(tools: CommandTools, shipment: ShipmentHeader, parcelId: string): Promise<void> {
   await lockedStatus(tools, shipment.id, ['DRAFT'], 'parcels are removed')
   const parcel = await parcelOf(tools.tx, shipment.id, parcelId)
-  if (await tools.tx.shipmentLine.count({ where: { parcelId: parcel.id } })) throw new ConflictError(`Parcel ${parcel.seq} holds garments: move them first.`)
-  if (parcel.trackingNumber !== null || parcel.labelledAt !== null) throw new ConflictError(`Parcel ${parcel.seq} has a carrier label: void it first.`)
+  if (await tools.tx.shipmentLine.count({ where: { parcelId: parcel.id } })) throw new ConflictError(`Parcel ${parcel.seq} holds garments: move them first.`, `Il collo ${parcel.seq} contiene dei capi: prima spostali.`)
+  if (parcel.trackingNumber !== null || parcel.labelledAt !== null) throw new ConflictError(`Parcel ${parcel.seq} has a carrier label: void it first.`, `Il collo ${parcel.seq} ha un’etichetta del corriere: prima annullala.`)
   await tools.tx.parcel.delete({ where: { id: parcel.id }, select: { id: true } })
   const rest = await tools.tx.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, seq: true } })
   for (const moved of renumberedParcels(rest)) {
@@ -295,8 +295,8 @@ export async function placeInCommand(tools: CommandTools, shipment: ShipmentHead
   await lockedStatus(tools, shipment.id, ['DRAFT'], 'garments move between parcels')
   const { lines, parcels } = await readContents(tools.tx, shipment.id)
   const line = lines.find((entry) => entry.id === lineId)
-  if (!line) throw new NotFoundError('Shipment line not found.')
-  if (parcelId !== null && !parcels.some((parcel) => parcel.id === parcelId)) throw new NotFoundError('Parcel not found.')
+  if (!line) throw new NotFoundError('Shipment line not found.', 'Riga della spedizione non trovata.')
+  if (parcelId !== null && !parcels.some((parcel) => parcel.id === parcelId)) throw new NotFoundError('Parcel not found.', 'Collo non trovato.')
   // A labelled parcel keeps its contents until its label is voided (B-W1-48).
   const labelled = [line.parcelId, parcelId].flatMap((id) => labelledParcelProblems(parcels.map(packParcelOf).find((parcel) => parcel.id === id)))
   if (labelled.length > 0) throw new ConflictError(labelled.join(' '))
@@ -387,22 +387,22 @@ export async function packSerialInCommand(tools: CommandTools, shipment: Shipmen
     where: { serial: body.serial },
     select: { id: true, serial: true, status: true, shipmentLineId: true, workOrderSizeId: true, workOrderSize: { select: { salesOrderLineId: true, workOrder: { select: { number: true } } } } },
   })
-  if (!serial) throw new NotFoundError(`Serial ${body.serial} not found.`)
+  if (!serial) throw new NotFoundError(`Serial ${body.serial} not found.`, `Matricola ${body.serial} non trovata.`)
   // B-W2b-284: a sample made for no order line (an internal or uncharged round's) never ships on an order's shipment.
   if (serial.workOrderSize.salesOrderLineId === null) {
-    throw new ConflictError(`Serial ${serial.serial} is a sample of work order ${serial.workOrderSize.workOrder.number}, made for no order line: samples do not ship on an order's shipment.`)
+    throw new ConflictError(`Serial ${serial.serial} is a sample of work order ${serial.workOrderSize.workOrder.number}, made for no order line: samples do not ship on an order's shipment.`, `La matricola ${serial.serial} è un campione dell’ordine di lavoro ${serial.workOrderSize.workOrder.number}, senza riga d’ordine: un campione non parte con la spedizione di un ordine.`)
   }
-  if (serial.status !== 'RELEASED') throw new ConflictError(`Serial ${serial.serial} is ${serial.status}: only garments quality released are packed (QHS-073).`)
+  if (serial.status !== 'RELEASED') throw new ConflictError(`Serial ${serial.serial} is ${serial.status}: only garments quality released are packed (QHS-073).`, `La matricola ${serial.serial} non è rilasciata: si imballano solo i capi rilasciati dalla qualità.`)
   const { lines, parcels } = await readContents(tools.tx, shipment.id)
   if (serial.shipmentLineId !== null) {
-    throw new ConflictError(lines.some((line) => line.id === serial.shipmentLineId) ? `Serial ${serial.serial} is in this shipment already.` : `Serial ${serial.serial} is packed in another shipment.`)
+    throw new ConflictError(lines.some((line) => line.id === serial.shipmentLineId) ? `Serial ${serial.serial} is in this shipment already.` : `Serial ${serial.serial} is packed in another shipment.`, lines.some((line) => line.id === serial.shipmentLineId) ? `La matricola ${serial.serial} è già in questa spedizione.` : `La matricola ${serial.serial} è imballata in un’altra spedizione.`)
   }
-  if (body.parcelId !== undefined && !parcels.some((parcel) => parcel.id === body.parcelId)) throw new NotFoundError('Parcel not found.')
+  if (body.parcelId !== undefined && !parcels.some((parcel) => parcel.id === body.parcelId)) throw new NotFoundError('Parcel not found.', 'Collo non trovato.')
   const room = lines.filter((line) => line.workOrderSizeId === serial.workOrderSizeId && line.serials.length < line.quantity && (body.parcelId === undefined || line.parcelId === body.parcelId))
   const target = room.find((line) => line.parcelId !== null) ?? room[0]
   if (!target) {
     const seq = parcels.find((parcel) => parcel.id === body.parcelId)?.seq
-    throw new ConflictError(`This shipment has no garment of serial ${serial.serial}'s cell left without a serial${seq ? ` in parcel ${seq}` : ''}.`)
+    throw new ConflictError(`This shipment has no garment of serial ${serial.serial}'s cell left without a serial${seq ? ` in parcel ${seq}` : ''}.`, `In questa spedizione non resta nessun capo come la matricola ${serial.serial} senza matricola${seq ? ` nel collo ${seq}` : ''}.`)
   }
   await refuseIfHeld(tools, shipment.id, { parcelIds: [target.parcelId], workOrderIds: [target.workOrderId], serialIds: [serial.id] })
   await tools.tx.garmentSerial.update({ where: { id: serial.id }, data: { shipmentLineId: target.id, version: { increment: 1 } }, select: { id: true } })
@@ -414,7 +414,7 @@ export async function unpackSerial(caller: CommandCaller, shipmentId: string, se
   return packCommand(caller, shipmentId, { name: 'shipping.unpackSerial', idempotencyKey, input: { serialId, ...query }, version: query.version, change: 'serials' }, async (tools, shipment) => {
     await lockedStatus(tools, shipment.id, ['DRAFT'], 'serials are unpacked')
     const serial = isUuid(serialId) ? await tools.tx.garmentSerial.findFirst({ where: { id: serialId, shipmentLine: { shipmentId: shipment.id } }, select: { id: true, shipmentLineId: true } }) : null
-    if (!serial) throw new NotFoundError('Serial not found in this shipment.')
+    if (!serial) throw new NotFoundError('Serial not found in this shipment.', 'Matricola non trovata in questa spedizione.')
     await tools.tx.garmentSerial.update({ where: { id: serial.id }, data: { shipmentLineId: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: 'shipping.unpackSerial', recordType: 'GarmentSerial', recordId: serial.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { shipmentLineId: serial.shipmentLineId }, after: { shipmentLineId: null } })
   })
@@ -473,13 +473,13 @@ export async function printDocuments(caller: CommandCaller, shipmentId: string, 
   const { context, shipment } = await packingShipment(caller, shipmentId)
   const settings = await caller.withClient((client) => client.shippingSettings.findUnique({ where: { id: shipment.siteId }, select: { documentPrinterId: true } }))
   const printerId = body.printerId ?? settings?.documentPrinterId ?? null
-  if (!printerId) throw new ValidationError('No document printer.', [{ path: 'body/printerId', message: "Set the site's document printer in the shipping settings; the office can print the PDFs meanwhile." }])
+  if (!printerId) throw new ValidationError('No document printer.', [{ path: 'body/printerId', ...inWords("Set the site's document printer in the shipping settings; the office can print the PDFs meanwhile.", 'Imposta la stampante dei documenti nelle impostazioni di spedizione; intanto l’ufficio può stampare i PDF.') }], 'Nessuna stampante per documenti.')
   const printer = await readPrinter(caller, printerId)
-  if (printer.siteId !== shipment.siteId) throw new ValidationError('Not a printer of this site.', [{ path: 'body/printerId', message: "Choose a printer of the shipment's site." }])
+  if (printer.siteId !== shipment.siteId) throw new ValidationError('Not a printer of this site.', [{ path: 'body/printerId', ...inWords("Choose a printer of the shipment's site.", 'Scegli una stampante dello stabilimento della spedizione.') }], 'Non è una stampante di questo stabilimento.')
   if (printer.id !== settings?.documentPrinterId && !can(actorOf(context), PRINT_DOCUMENTS, { companyId: printer.companyId, siteId: printer.siteId })) throw new ForbiddenError()
-  if (!printsByItself(printer)) throw new InvalidStateError('This printer prints from the browser: open the PDF, and print it there.')
-  if (printer.kind !== 'A4_PDF') throw new ValidationError('This printer prints labels.', [{ path: 'body/printerId', message: 'The DDT and the packing list print on an A4 printer.' }])
-  if (printer.status !== 'ACTIVE') throw new InvalidStateError(`This printer is ${printer.status.toLowerCase()}; it takes no jobs now.`)
+  if (!printsByItself(printer)) throw new InvalidStateError('This printer prints from the browser: open the PDF, and print it there.', 'Questa stampante stampa dal browser: apri il PDF e stampalo da lì.')
+  if (printer.kind !== 'A4_PDF') throw new ValidationError('This printer prints labels.', [{ path: 'body/printerId', ...inWords('The DDT and the packing list print on an A4 printer.', 'Il DDT e la distinta dei colli si stampano su una stampante A4.') }], 'Questa stampante stampa etichette.')
+  if (printer.status !== 'ACTIVE') throw new InvalidStateError(`This printer is ${printer.status.toLowerCase()}; it takes no jobs now.`, 'Questa stampante adesso non prende lavori: guarda in Sistema › Dispositivi e stampanti.')
 
   const documents = await caller.withClient((client) => packingDocuments(client, shipment.id))
   const asked = body.documents ?? null
@@ -488,19 +488,19 @@ export async function printDocuments(caller: CommandCaller, shipmentId: string, 
   for (const document of wanted) {
     if (document === 'DDT') {
       if (documents.ddt?.fileId) chosen.push({ document, fileId: documents.ddt.fileId, recordType: 'Ddt', recordId: documents.ddt.id })
-      else if (asked) throw new InvalidStateError(documents.ddt ? `The PDF of DDT ${documents.ddt.number} is not stored yet: the office prints it again.` : 'This shipment has no live DDT yet: the office issues it.')
+      else if (asked) throw new InvalidStateError(documents.ddt ? `The PDF of DDT ${documents.ddt.number} is not stored yet: the office prints it again.` : 'This shipment has no live DDT yet: the office issues it.', documents.ddt ? `Il PDF del DDT ${documents.ddt.number} non c’è ancora: l’ufficio lo stampa di nuovo.` : 'Questa spedizione non ha ancora un DDT valido: lo emette l’ufficio.')
     } else if (documents.packingList) {
       chosen.push({ document, fileId: documents.packingList.fileId, recordType: 'Shipment', recordId: shipment.id })
     } else if (asked) {
-      throw new InvalidStateError('This shipment has no packing list yet: the office makes it.')
+      throw new InvalidStateError('This shipment has no packing list yet: the office makes it.', 'Questa spedizione non ha ancora la distinta dei colli: la fa l’ufficio.')
     }
   }
-  if (chosen.length === 0) throw new InvalidStateError('Nothing to print yet: the office issues the DDT and makes the packing list.')
+  if (chosen.length === 0) throw new InvalidStateError('Nothing to print yet: the office issues the DDT and makes the packing list.', 'Non c’è ancora niente da stampare: l’ufficio emette il DDT e fa la distinta dei colli.')
   const copies = body.copies ?? 1
 
   const { result } = await command(caller, { name: 'shipping.printDocuments', idempotencyKey, input: { shipmentId, ...body } }, async ({ tx, audit, emit, now, context: inside }) => {
     const current = await tx.printer.findUnique({ where: { id: printer.id }, select: { status: true } })
-    if (current?.status !== 'ACTIVE') throw new InvalidStateError('This printer takes no jobs now.')
+    if (current?.status !== 'ACTIVE') throw new InvalidStateError('This printer takes no jobs now.', 'Questa stampante adesso non accetta lavori.')
     const requester =
       inside.audience === 'floor'
         ? { requestedById: inside.actorId, deviceId: inside.deviceId, createdById: inside.actorId }

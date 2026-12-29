@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { openFactoryDatabase, type FactoryDatabase } from '@nexus/factory-db'
 import { setTokenProofKey } from '@nexus/factory-domain/auth/token-proof'
 import { checkTestDatabaseUrl, readWorktree, worktreeDatabaseNames } from '@nexus/factory-db/test-database'
+import { keepHolidaysCron } from './platform/calendars/keep-holidays'
 import { startCrons, type CronJob } from './core/cron'
 import { redact } from './core/logger'
 import { openQueues, queueConnection, type Log } from './core/queue'
@@ -66,7 +67,9 @@ import { timersFireCron } from './platform/timers/fire'
 // B-W2a-38: the daily production report e-mailed to the people subscribed.
 import { dailyReportCron } from './modules/production/reports/mail'
 // B-W2a-42: uploads held for their virus scan are scanned again; this process's error reports say worker or scheduler.
+import { processScanner } from './platform/files/scan/service'
 import { scanSweepCron } from './platform/files/scan/sweep'
+import { watchScanner } from './platform/files/scan/watch'
 import { setReportSource } from './observability/tracker'
 // B-W2a-52: the daily purchase order confirmation reminders (sends nothing while a company's switch is off: the default).
 import { confirmationRemindersCron } from './modules/purchasing/reminders/daily'
@@ -473,6 +476,9 @@ redis.on('error', (error) => log.warn({ err: error }, 'redis is unreachable'))
 const kit = openQueues({ connection: redis, prefix })
 // A phone turns its alarm on at the API; the worker and the scheduler ring it: all three need the same push keys.
 watchPushKeys({ redis, prefix, role: mode, log })
+// Whether the virus scanner works, as the API knows it (platform/files/scan/watch.ts).
+const scanner = processScanner()
+if (scanner?.kind === 'clamav') void watchScanner({ scanner, log }).look()
 
 const stops: Array<() => Promise<void>> = []
 if (mode === 'worker') {
@@ -492,6 +498,8 @@ if (mode === 'worker') {
 } else {
   const crons: CronJob[] = [outboxLagCron({ database, kit, log }), rolesSyncCron({ database, log }), certificateExpiryCron({ database, log }), sdiPollCron({ database, log }), trackingPollCron({ database, log }), nightlyPlanCron({ database, log }), exportExpiryCron({ database, log })]
   crons.push(standardReasonsCron({ database, log }))
+  // The holidays of the year, before the year begins.
+  crons.push(keepHolidaysCron({ database, log }))
   // What commands answered goes after its thirty days.
   crons.push(keptAnswersCron({ database, log }))
   // B-W2a-20: the daily digests people turned on.

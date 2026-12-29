@@ -2,11 +2,12 @@ import { CODE_WORDS } from '@nexus/factory-domain/insights/words'
 import { formatDate, formatNumber } from '../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../lib/i18n/locales'
 import type { Params, Translate } from '../../../lib/i18n/messages'
+import { roleName } from '../../../lib/role-name/role-name'
 
 /**
  * Today's rows in the person's language. The API sends each sentence, why and "what waits" as a PHRASE: a key and its
  * params (factory-domain insights/words); this file draws it with `today.w.<key>` of `home` (it, en). Params: `count`
- * picks the plural; `…Date` is a business date and `…Month` a month, written the person's way; an array named in the
+ * picks the plural; `…Date` is a business date and `…Month` a month, written the person's way; `…Role` a role by its kept name, said in the person's language; an array named in the
  * domain's CODE_WORDS holds codes, each said with `today.w.code.<param>.<code>`; any other array is a list, joined (at
  * most five, then "and N more"). A phrase never holds an amount: the figure the sentence quotes is drawn beside it, from
  * the row's grain-filtered figures.
@@ -53,6 +54,7 @@ export function paramText(name: string, value: PhraseValue, t: Translate, locale
   if (typeof value === 'number') return value
   if (name.endsWith('Date') && /^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDate(value, { locale })
   if (name.endsWith('Month')) return monthWords(value, locale)
+  if (name.endsWith('Role')) return roleName({ name: value }, locale)
   return value
 }
 

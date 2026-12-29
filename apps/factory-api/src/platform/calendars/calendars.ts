@@ -1,9 +1,9 @@
 import type { Prisma } from '@nexus/factory-db'
 import { daysFrom, eachDay, plusDays } from '@nexus/factory-domain/calendars/dates'
-import { publicHolidays } from '@nexus/factory-domain/calendars/holidays'
+import { publicHolidays, type HolidaySet } from '@nexus/factory-domain/calendars/holidays'
 import { CALENDARS_MANAGE, CALENDARS_SUPPLIERS_MANAGE, CALENDARS_VIEW } from '@nexus/factory-domain/calendars/permissions'
 import { dayProblems, managesSuppliers, normalizedWeekdays, rangeProblems, SCOPE_WORDS, weekdaysProblems } from '@nexus/factory-domain/calendars/rules'
-import { CHAIN, type CalendarScope, type DayKind } from '@nexus/factory-domain/calendars/working-time'
+import { CHAIN, DEFAULT_WORKING_WEEKDAYS, type CalendarScope, type DayKind } from '@nexus/factory-domain/calendars/working-time'
 import { copyPairProblems, copyPlan, copyRange, targetsProblems, timeZoneProblems, type DaysTarget, type PatternUse } from '@nexus/factory-domain/calendars/copy'
 import { ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -14,6 +14,8 @@ import { command, StaleVersionError, type CommandCaller, type CommandTools } fro
 import { actorOf, type RequestContext } from '../../core/context'
 import { ApiError } from '../../core/errors'
 import { serverClock } from '../../core/time'
+import { companyDay } from '../../core/zones'
+import { seenOrdersOf } from '../../modules/sales/orders/access'
 import type { CalendarView, CopyDaysBody, CreateCalendarBody, DayView, EditCalendarBody, LoadHolidaysBody, RemoveDaysBody, SetDaysBody, SetDaysManyBody } from './contract'
 import { asDate, CALENDAR, calendarListWhere, calendarScopeOf, calendarViewOf, calendarViews, DAY, dayText, dayViews, readCalendar, type CalendarRow, type Client, type DayRow } from './views'
 
@@ -164,6 +166,19 @@ async function calendarsAbove(client: Client, who: Actor, row: CalendarRow): Pro
 /** A calendar's read spans at most two years (this year and the next, by default). */
 const MAX_READ_DAYS = 2 * 366 + 1
 
+const OPEN_ORDERS = ['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] as const
+const NAMED_PROMISES = 3
+/** Nobody moves a promise that stands: the page says how many now fall on a day the company is closed. */
+async function promisesOnClosedDays(client: Client, who: Actor, row: CalendarRow, days: readonly DayRow[]) {
+  const today = asDate(await companyDay(client, row.companyId, serverClock.now()))
+  const closed = row.scope === 'COMPANY' && row.status === 'ACTIVE' ? days.filter((day) => day.kind !== 'WORKING' && day.date >= today).map((day) => day.date) : []
+  if (closed.length === 0) return { count: 0, first: [] }
+  const where = { AND: [seenOrdersOf(who, null), { companyId: row.companyId!, status: { in: [...OPEN_ORDERS] }, promiseDate: { in: closed } }] } satisfies Prisma.SalesOrderWhereInput
+  const count = await client.salesOrder.count({ where })
+  const first = count === 0 ? [] : await client.salesOrder.findMany({ where, orderBy: [{ promiseDate: 'asc' }, { number: 'asc' }], take: NAMED_PROMISES, select: { id: true, number: true, promiseDate: true } })
+  return { count, first: first.map((order) => ({ id: order.id, number: order.number, day: dayText(order.promiseDate!) })) }
+}
+
 export async function getCalendar(caller: CommandCaller, calendarId: string, query: { from?: string | undefined; to?: string | undefined }) {
   const year = Number(businessDate(serverClock.now()).slice(0, 4))
   const from = query.from ?? `${year}-01-01`
@@ -174,7 +189,7 @@ export async function getCalendar(caller: CommandCaller, calendarId: string, que
     const days = await client.calendarDay.findMany({ where: { calendarId: row.id, date: { gte: asDate(from), lte: asDate(to) } }, select: DAY, orderBy: [{ date: 'asc' }] })
     const above = await calendarsAbove(client, actor(caller), row)
     const views = await calendarViews(client, [row, ...above])
-    return { calendar: views[0]!, above: views.slice(1), from, to, days: await dayViews(client, days) }
+    return { calendar: views[0]!, above: views.slice(1), from, to, promises: await promisesOnClosedDays(client, actor(caller), row, days), days: await dayViews(client, days) }
   })
 }
 
@@ -298,7 +313,7 @@ export async function editCalendar(caller: CommandCaller, calendarId: string, bo
   if (problems.length > 0) throw new ValidationError('The calendar is not valid.', prefixed(problems))
   const { result } = await command(
     caller,
-    { name: 'calendars.edit', idempotencyKey, input: { calendarId, ...body }, record: { type: 'WorkCalendar', id: found.id, expectedVersion: body.version } },
+    { name: EDITED, idempotencyKey, input: { calendarId, ...body }, record: { type: 'WorkCalendar', id: found.id, expectedVersion: body.version } },
     async (tools) => {
       const before = await activeInCommand(tools, found.id)
       await usablePattern(tools.tx, before.scope, before.companyId, body.shiftPatternId, 'body/shiftPatternId')
@@ -442,6 +457,24 @@ export async function removeDays(caller: CommandCaller, calendarId: string, body
   return result
 }
 
+/** Inside a command: the list's days of the year (`from`: only from that day on), but for the dates the calendar has a day for already. */
+export async function holidaysInCommand(tools: CommandTools, row: CalendarRow, set: HolidaySet, year: number, from: BusinessDate = `${year}-01-01`): Promise<{ added: BusinessDate[]; skipped: { date: BusinessDate; name: string }[] }> {
+  const holidays = publicHolidays(set, year).filter((holiday) => holiday.date >= from)
+  const taken = new Set((await tools.tx.calendarDay.findMany({ where: { calendarId: row.id, date: { in: holidays.map((holiday) => asDate(holiday.date)) } }, select: { date: true } })).map((day) => dayText(day.date)))
+  const adding = holidays.filter((holiday) => !taken.has(holiday.date))
+  const skipped = holidays.filter((holiday) => taken.has(holiday.date)).map((holiday) => ({ date: holiday.date, name: holiday.name }))
+  if (adding.length > 0) {
+    await tools.tx.calendarDay.createMany({
+      data: adding.map((holiday) => ({ id: newId(), calendarId: row.id, date: asDate(holiday.date), kind: 'HOLIDAY' as const, name: holiday.name, holidaySet: set, createdAt: tools.now, updatedAt: tools.now, createdById: createdBy(tools.context) })),
+    })
+  }
+  tools.audit({ ...auditOf(row), action: LOADED, after: { set, year, added: adding.map((holiday) => holiday.date), skipped: skipped.map((day) => day.date) } })
+  if (adding.length > 0) changed(tools, row, 'DAYS_SET', { from: adding[0]!.date, to: adding.at(-1)!.date, days: adding.length })
+  return { added: adding.map((holiday) => holiday.date), skipped }
+}
+/** The history's word for it: ./keep-holidays.ts reads it, so that no year is loaded twice. */
+export const LOADED = 'calendars.loadHolidays'
+
 /**
  * calendars.loadHolidays: a public holiday list's days of one year as HOLIDAY days (`holidaySet` = the list), skipping
  * the dates the calendar already has a day for (a person's own choice stays). One command even when every date is
@@ -450,28 +483,32 @@ export async function removeDays(caller: CommandCaller, calendarId: string, body
 export async function loadHolidays(caller: CommandCaller, calendarId: string, body: LoadHolidaysBody, idempotencyKey?: string): Promise<{ calendar: CalendarView; added: DayView[]; skipped: { date: BusinessDate; name: string }[] }> {
   const row = await calendarToKeep(caller, calendarId)
   const set = body.set ?? 'IT'
-  const holidays = publicHolidays(set, body.year)
   const { result } = await command(
     caller,
-    { name: 'calendars.loadHolidays', idempotencyKey, input: { calendarId, ...body, set }, record: { type: 'WorkCalendar', id: row.id, ...(body.version === undefined ? {} : { expectedVersion: body.version }) } },
+    { name: LOADED, idempotencyKey, input: { calendarId, ...body, set }, record: { type: 'WorkCalendar', id: row.id, ...(body.version === undefined ? {} : { expectedVersion: body.version }) } },
     async (tools) => {
-      await activeInCommand(tools, row.id)
-      const taken = new Set((await tools.tx.calendarDay.findMany({ where: { calendarId: row.id, date: { in: holidays.map((holiday) => asDate(holiday.date)) } }, select: { date: true } })).map((day) => dayText(day.date)))
-      const adding = holidays.filter((holiday) => !taken.has(holiday.date))
-      const skipped = holidays.filter((holiday) => taken.has(holiday.date)).map((holiday) => ({ date: holiday.date, name: holiday.name }))
-      if (adding.length > 0) {
-        await tools.tx.calendarDay.createMany({
-          data: adding.map((holiday) => ({ id: newId(), calendarId: row.id, date: asDate(holiday.date), kind: 'HOLIDAY' as const, name: holiday.name, holidaySet: set, createdAt: tools.now, updatedAt: tools.now, createdById: createdBy(tools.context) })),
-        })
-      }
-      const added = adding.length > 0 ? await tools.tx.calendarDay.findMany({ where: { calendarId: row.id, date: { in: adding.map((holiday) => asDate(holiday.date)) } }, select: DAY }) : []
-      tools.audit({ ...auditOf(row), action: 'calendars.loadHolidays', after: { set, year: body.year, added: adding.map((holiday) => holiday.date), skipped: skipped.map((day) => day.date) } })
-      if (adding.length > 0) changed(tools, row, 'DAYS_SET', { from: adding[0]!.date, to: adding.at(-1)!.date, days: adding.length })
+      const { added, skipped } = await holidaysInCommand(tools, await activeInCommand(tools, row.id), set, body.year)
+      const rows = added.length > 0 ? await tools.tx.calendarDay.findMany({ where: { calendarId: row.id, date: { in: added.map(asDate) } }, select: DAY }) : []
       const fresher = await tools.tx.workCalendar.findUniqueOrThrow({ where: { id: row.id }, select: CALENDAR })
-      return { calendar: await calendarViewOf(tools.tx, fresher), added: await dayViews(tools.tx, added), skipped }
+      return { calendar: await calendarViewOf(tools.tx, fresher), added: await dayViews(tools.tx, rows), skipped }
     },
   )
   return result
+}
+
+/** The history's word for a calendar nobody made: its week is nobody's choice until a person edits it (notifications/push/quiet.ts). */
+export const MADE_BY_ITSELF = 'calendars.madeByItself'
+export const EDITED = 'calendars.edit'
+
+/** Inside a command of the system: the calendar of a company that never had one, Monday to Friday, as its days are read without any. */
+export async function companyCalendarInCommand(tools: CommandTools, company: { readonly id: string; readonly legalName: string }): Promise<CalendarRow> {
+  const row = await tools.tx.workCalendar.create({
+    data: { id: newId(), scope: 'COMPANY', companyId: company.id, name: company.legalName, workingWeekdays: [...DEFAULT_WORKING_WEEKDAYS], createdAt: tools.now, updatedAt: tools.now, createdById: createdBy(tools.context) },
+    select: CALENDAR,
+  })
+  tools.audit({ ...auditOf(row), action: MADE_BY_ITSELF, after: audited(row) })
+  changed(tools, row, 'CREATED', null)
+  return row
 }
 
 // ---- B-W2b-20: one closure on several calendars, and copying days ----------------------------------------------------

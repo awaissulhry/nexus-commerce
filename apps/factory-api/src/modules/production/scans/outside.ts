@@ -89,7 +89,7 @@ const merged = (a: readonly DefectLine[], b: readonly DefectLine[]): DefectLine[
 /** Reports each receipt line at its outside operation inside the caller's command (one after another, in line order). */
 export async function reportOutsideInCommand(tools: CommandTools, order: OutsideOrder, lines: readonly OutsideLine[]): Promise<OutsideReport[]> {
   const { tx, context } = tools
-  if (context.audience !== 'office' && context.audience !== 'system') throw new ConflictError('An outside operation is reported by the office or the system, never a floor session.')
+  if (context.audience !== 'office' && context.audience !== 'system') throw new ConflictError('An outside operation is reported by the office or the system, never a floor session.', 'Un’operazione esterna la registra l’ufficio o il sistema, mai il reparto.')
   const tenantId = context.tenantId!
   const person = context.audience === 'office' ? context.actorId : null
   const operations = await readOperations(tx, order.workOrderId)
@@ -108,7 +108,7 @@ export async function reportOutsideInCommand(tools: CommandTools, order: Outside
       locked = true
     }
     const bundle = await lockBundleForScan(tx, line.bundleId)
-    if (!bundle) throw new NotFoundError('Bundle not found.')
+    if (!bundle) throw new NotFoundError('Bundle not found.', 'Cesto non trovato.')
     await lockBundleScans(tx, tenantId, bundle.bundle.siteId, bundle.bundle.id)
     // owr-s5-c15-fold: a floor pass (factory-db HoldPass) is for the floor's own work on the basket, never an outside receipt: `passes: false`.
     const hold = await holdOnScan(tx, context, { bundleId: bundle.bundle.id, workOrderId: order.workOrderId }, { passes: false })
@@ -205,12 +205,12 @@ async function readReceiptLine(caller: CommandCaller, lineId: string) {
 export async function reportReceiptLine(caller: CommandCaller, lineId: string, idempotencyKey?: string): Promise<{ report: OutsideReport; replayed: boolean }> {
   const context = officeOf(caller)
   const found = await readReceiptLine(caller, lineId)
-  if (!found || !can(actorOf(context), PURCHASING_SUBCONTRACT_RECEIVE, { companyId: found.order.companyId, siteId: found.order.siteId })) throw new NotFoundError('Receipt line not found.')
+  if (!found || !can(actorOf(context), PURCHASING_SUBCONTRACT_RECEIVE, { companyId: found.order.companyId, siteId: found.order.siteId })) throw new NotFoundError('Receipt line not found.', 'Riga del rientro non trovata.')
   const { result, replayed } = await command(caller, { name: 'production.reportReceiptLine', idempotencyKey, input: { lineId } }, async (tools) => {
     // One report of a line at a time (a second one waits, then finds the first).
     await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.receipt-line-report', ${context.tenantId}::uuid, ${lineId}::uuid), 0))`
     const already = await tools.tx.operationScan.findFirst({ where: { workOrderId: found.order.workOrderId, clientScanId: receiptLineClientId(lineId), deviceId: null }, select: { id: true } })
-    if (already) throw new ConflictError('This receipt line is reported at its operation already.')
+    if (already) throw new ConflictError('This receipt line is reported at its operation already.', 'Questa riga del rientro è già registrata nella sua operazione.')
     const hold = await receiptLineHold(tools.tx, { id: lineId, receiptId: found.line.receiptId })
     if (hold) throw new ConflictError(hold)
     const [report] = await reportOutsideInCommand(tools, { workOrderId: found.order.workOrderId, number: found.order.number }, [

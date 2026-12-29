@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 /**
  * Incidents, near misses and hazards (B-W2b-125; QHS-265 "report in three taps", QHS-268 "the INAIL reporting deadline
  * tracker", QHS-270 "injury details as protected data"; design plant.incidents SCR-210, floor.incident SCR-230), pure. The
@@ -139,10 +140,10 @@ export interface PersonInput {
 export function injuryProblems(person: Omit<PersonInput, 'employeeId' | 'outsideName'>, path = 'people/0'): { path: string; message: string }[] {
   const problems: { path: string; message: string }[] = []
   const parts = person.bodyParts ?? []
-  if (new Set(parts).size !== parts.length) problems.push({ path: `${path}/bodyParts`, message: 'Each body part once.' })
-  if (person.bodySide && parts.length === 0) problems.push({ path: `${path}/bodySide`, message: 'A side goes with the body parts hurt.' })
+  if (new Set(parts).size !== parts.length) problems.push({ path: `${path}/bodyParts`, ...inWords('Each body part once.', 'Ogni parte del corpo una volta sola.') })
+  if (person.bodySide && parts.length === 0) problems.push({ path: `${path}/bodySide`, ...inWords('A side goes with the body parts hurt.', 'Il lato va insieme alle parti del corpo ferite.') })
   if (person.involvement === 'INVOLVED' && (parts.length > 0 || person.nature || person.firstAidGiven || person.sentToHospital)) {
-    problems.push({ path: `${path}/involvement`, message: 'Someone only involved was not hurt: no injury, first aid or hospital is recorded.' })
+    problems.push({ path: `${path}/involvement`, ...inWords('Someone only involved was not hurt: no injury, first aid or hospital is recorded.', 'Chi era solo coinvolto non si è fatto male: non si registrano ferite, primo soccorso o ospedale.') })
   }
   return problems
 }
@@ -154,8 +155,8 @@ export const UNNAMED_COLLEAGUE = 'A colleague'
 export function personProblems(person: PersonInput, path = 'people/0'): { path: string; message: string }[] {
   const problems: { path: string; message: string }[] = []
   const outside = (person.outsideName ?? '').trim()
-  if (Boolean(person.employeeId) === Boolean(outside)) problems.push({ path: `${path}/employeeId`, message: 'Name a person of the company or someone from outside by name, one of the two.' })
-  if (outside.length > INCIDENT_LIMITS.outsideName) problems.push({ path: `${path}/outsideName`, message: `At most ${INCIDENT_LIMITS.outsideName} characters.` })
+  if (Boolean(person.employeeId) === Boolean(outside)) problems.push({ path: `${path}/employeeId`, ...inWords('Name a person of the company or someone from outside by name, one of the two.', 'Indica una persona dell’azienda o il nome di una persona esterna, uno dei due.') })
+  if (outside.length > INCIDENT_LIMITS.outsideName) problems.push({ path: `${path}/outsideName`, ...inWords(`At most ${INCIDENT_LIMITS.outsideName} characters.`, `Al massimo ${INCIDENT_LIMITS.outsideName} caratteri.`) })
   return [...problems, ...injuryProblems(person, path)]
 }
 

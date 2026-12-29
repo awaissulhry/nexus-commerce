@@ -19,10 +19,26 @@ export type ScanVerdict =
 export interface VirusScanner {
   /** `clamav` or `fake`: what the security page and the notes say is on. */
   readonly kind: 'clamav' | 'fake'
-  scan(bytes: Uint8Array): Promise<ScanVerdict>
+  /** `patienceMs`: how long this one may take, when it is not the scanner's own time. Not finished in it: ScanNotFinishedError. */
+  scan(bytes: Uint8Array, patienceMs?: number): Promise<ScanVerdict>
+  /** When the list of viruses it uses was made; null: it does not say. A scanner without this has none to renew (the fake one). */
+  listMadeAt?(patienceMs?: number): Promise<Date | null>
+}
+
+/**
+ * The scanner took the file and did not finish in the time it had: it may be renewing its signatures, or the file is hard to read. Nothing is known
+ * about the file; who asked decides whether it waits for a longer look (scan.ts).
+ */
+export class ScanNotFinishedError extends Error {
+  override name = 'ScanNotFinishedError'
 }
 
 /** The scanner did not answer (refused, unreachable, closed before an answer): nothing is known about the file. */
 export class ScannerUnavailableError extends Error {
   override name = 'ScannerUnavailableError'
+}
+
+/** It took the file and ended without an answer. Once, it was stopped; again and again with the same file, the file is why (sweep.ts). */
+export class ScannerBrokeError extends ScannerUnavailableError {
+  override name = 'ScannerBrokeError'
 }

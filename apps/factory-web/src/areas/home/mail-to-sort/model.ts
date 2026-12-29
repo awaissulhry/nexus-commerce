@@ -32,7 +32,7 @@ export type PersonRejectReason = (typeof PERSON_REJECT_REASONS)[number]
 /** email-in/rules.ts MATCHED_BY. */
 export const MATCHED_BY = ['TOKEN', 'HEADERS', 'SENDER', 'MANUAL'] as const
 /** email-in/rules.ts SKIP_REASONS. */
-export const SKIP_REASONS = ['type_not_allowed', 'too_large', 'empty', 'inline', 'too_many'] as const
+export const SKIP_REASONS = ['type_not_allowed', 'too_large', 'empty', 'inline', 'too_many', 'virus', 'not_checked'] as const
 export type SkipReason = (typeof SKIP_REASONS)[number]
 
 export type MailFilter = 'all' | 'TRIAGE' | 'HELD' | 'FAILED'

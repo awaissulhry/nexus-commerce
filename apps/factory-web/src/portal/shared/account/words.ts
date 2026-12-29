@@ -48,6 +48,7 @@ export function failedWords(error: unknown, t: Translate): string {
 export function inviteFailed(error: unknown, t: Translate): string {
   // The brand wall: an address the office or another organisation holds is never refused here (the request waits as any other), so
   // a conflict about the address is always an own colleague.
+  if (isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'refusal/STILL_INVITED')) return t('invite.failed.stillInvited')
   if (isApiError(error) && error.kind === 'conflict') return error.issues.some((issue) => issuePath(issue) === 'email') ? t('invite.failed.address') : t('invite.failed.seats')
   if (isApiError(error) && error.kind === 'invalid') return t('invite.failed.invalid')
   return failedWords(error, t)

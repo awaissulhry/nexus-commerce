@@ -121,7 +121,8 @@
     "nobody": "Nobody of {brand} can sign in yet",
     "nobodyHint": "With a login they send orders and see their designs. The link goes by WhatsApp or copy.",
     "shut": "{brand} may not sign in.",
-    "blocked": "{brand} is blocked or archived: nobody can sign in."
+    "blocked": "{brand} is blocked or archived: nobody can sign in.",
+    "nobodyHintSupplier": "With a login they see our orders, say yes to them and tell us when the goods leave. The link goes by e-mail, WhatsApp or copy."
   },
   "field": {
     "name": "Name",
@@ -161,6 +162,13 @@
     "sees": "They see only {brand}.",
     "mail": "They get the link by e-mail now. You get it too.",
     "byHand": "They get nothing before you send the link."
+  },
+  "already": {
+    "title": "{name} was invited already",
+    "body": "Their link still works. A new one stops it.",
+    "bodyRole": "Their link still works, as {role}. A new one stops it.",
+    "again": "New link, same rights",
+    "go": "Invite anew"
   },
   "newLink": {
     "title": "New link for {name}",

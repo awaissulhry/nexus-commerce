@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output, overrideField, quantity } from '@nexus/factory-domain/core/contracts'
 import {
@@ -100,7 +101,7 @@ export const callOut = output({
   /** The office's list, a person hurt only: the emergency number of the country the site stands in. Null for every other kind. */
   emergency: z.string().nullable(),
   /** A person hurt: how often everybody was called anew, when somebody last said "I am coming", whether somebody is there, and whether phones still ring for it. Null: every other kind. */
-  ring: output({ count: z.number().int(), comingAt: z.string().nullable(), here: z.boolean(), rings: z.boolean() }).nullable(),
+  ring: output({ count: z.number().int(), comingAt: z.string().nullable(), here: z.boolean(), rings: z.boolean(), noPhone: z.boolean() }).nullable(),
   line: place.nullable(),
   workOrder: output({ id: id(), number: z.string() }).nullable(),
   bundle: output({ id: id(), code: z.string() }).nullable(),
@@ -210,7 +211,7 @@ const sendFields = input({
   /** owr-ov-c5 (C52): the reason for a call for another station (codes ['OTHER_STATION']); a team leader needs none. */
   override: overrideField().optional(),
 })
-const sendBody = sendFields.refine((body) => (body.typeId === undefined) !== (body.code === undefined), { path: ['typeId'], message: 'Name the call by its type, or by the code SAFETY.' })
+const sendBody = sendFields.refine((body) => (body.typeId === undefined) !== (body.code === undefined), { path: ['typeId'], ...inWords('Name the call by its type, or by the code SAFETY.', 'Indica la chiamata con il suo tipo, o con il codice SAFETY.') })
 export type SendBody = z.infer<typeof sendBody>
 
 const sendAnswer = output({

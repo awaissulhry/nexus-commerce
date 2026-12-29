@@ -300,10 +300,14 @@ describe('upload → confirm → download (COL-045)', () => {
     const first = await Promise.allSettled(keys.map(announceOne))
     expect(said(first)).toEqual(['It holds 3 already.', 'It holds 3 already.', 'goes', 'goes', 'goes'])
     const early = keys.filter((_key, index) => first[index]!.status === 'fulfilled')
-    // They never came: a quarter of an hour later there is room again.
+    // They never came: a quarter of an hour later there is room again. Behind a link without a login there is not: only the night clears them.
     await admin('SET session_replication_role = replica')
     await admin(`UPDATE "StoredFile" SET "createdAt" = "createdAt" - interval '16 minutes' WHERE "recordId" = $1 AND sha256 = $2`, [otherQuote, sha256(body)])
     await admin('SET session_replication_role = DEFAULT')
+    for (const strict of [{ byLink: true }, { forGood: true }]) {
+      const answer = requestUpload(files, office, { companyId: companyOne, recordType: 'Quote', recordId: otherQuote, kind: 'DOCUMENT', originalName: 'made-up.pdf', contentType: 'application/pdf', sizeBytes: body.length, sha256: sha256(body) }, `room-${newId()}`, { room: { ...room, ...strict } })
+      await expect(answer).rejects.toThrow('It holds 3 already.')
+    }
     const later = Array.from({ length: 3 }, () => `room-${newId()}`)
     for (const key of later) await announceOne(key)
     // Now all six come, each with its own key and a fresh address: three stand there, the others go.

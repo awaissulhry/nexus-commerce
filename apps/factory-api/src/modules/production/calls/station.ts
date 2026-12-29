@@ -84,7 +84,7 @@ export async function namedWorker(tx: Pick<CommandTx, 'productionSettings' | 'wo
  */
 export async function placeOf(caller: CommandCaller, context: FloorContext) {
   const site = await caller.withClient((db) => siteOf(db, context.siteId))
-  if (!site) throw new NotFoundError('Site not found.')
+  if (!site) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
   return { site, ...(await whereaboutsOf(caller, context)) }
 }
 
@@ -226,10 +226,10 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   const hurt = () => safetyTypeOf(caller, { id: context.siteId, companyId: here.site.companyId }, keyOf(context, body.clientEventId))
   const byId = body.typeId === undefined ? null : isUuid(body.typeId) ? await caller.withClient((db) => readType(db, body.typeId!)) : null
   const type = body.code !== undefined || (byId && byId.siteId === context.siteId && isPerPersonCode(byId.code) && !byId.active) ? await hurt() : byId
-  if (!type || type.siteId !== context.siteId) throw new NotFoundError('Help-call type not found at this site.')
+  if (!type || type.siteId !== context.siteId) throw new NotFoundError('Help-call type not found at this site.', 'Tipo di chiamata non trovato in questo stabilimento.')
   const stationId = standsAt ?? place.picked?.id ?? (await routedStationOf(caller, context, { bundleId: basketId, typeId: type.id, lineId: place.lineId }))
   const station = await caller.withClient((db) => stationOf(db, stationId))
-  if (!station || station.siteId !== context.siteId || station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
+  if (!station || station.siteId !== context.siteId || station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.', 'Postazione non trovata in questo stabilimento.')
   // Another station NAMED by the sender: the team leader's at once (MES-137); a routed call names none. owr-ov-c5 (BLOCKS.md C52; the
   // Owner's override rule): anyone else with a reason — asked before anything is read or sent (the kit's 409 override/OTHER_STATION);
   // the call's audit row says where it was sent from.
@@ -500,7 +500,7 @@ export async function isSendersCall(caller: CommandCaller, context: FloorContext
 /** The call, as the station sees it: of this site, sent from this tablet or from its station; else the station's refusal. */
 async function stationsCall(caller: CommandCaller, context: FloorContext, callId: string): Promise<CallRow> {
   const call = isUuid(callId) ? await caller.withClient((db) => readCall(db, callId)) : null
-  if (!call || call.siteId !== context.siteId) throw new NotFoundError('Call not found.')
+  if (!call || call.siteId !== context.siteId) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
   // owb-fl3: a phone answers for its department pick's station as a tablet for its own.
   if (!(await isSendersCall(caller, context, call))) refuse(CALL_REFUSALS.NOT_THIS_STATION)
   return call

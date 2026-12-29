@@ -141,6 +141,8 @@
       "too_large": "troppo grande",
       "empty": "file vuoto",
       "too_many": "troppi file in una sola email",
+      "virus": "conteneva un virus",
+      "not_checked": "non si è potuto controllare contro i virus",
       "other": "non tenuto"
     }
   },

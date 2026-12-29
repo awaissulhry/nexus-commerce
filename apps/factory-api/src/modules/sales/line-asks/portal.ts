@@ -428,7 +428,7 @@ async function filePlace(app: FastifyInstance, request: FastifyRequest, orderId:
 const FULL_WORDS = { it: `Questa riga ha già ${ASK_FILES_MAX} file: scriveteci nei messaggi per il resto.`, en: `This line already holds ${ASK_FILES_MAX} files: write to us in the messages for the rest.` } as const
 
 export async function announceAskFile(files: FilesRuntime, app: FastifyInstance, request: FastifyRequest, orderId: string, askId: string, body: AskFileBody, idempotencyKey?: string) {
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(request)
   const { order, ask, uploader, locale } = await filePlace(app, request, orderId, askId)
   if ((await uploader.withClient((client) => readAskFiles(client, [ask.id]))).length >= ASK_FILES_MAX) throw new DomainError('conflict', FULL_WORDS[locale], [{ path: 'refusal/TOO_MANY_FILES', message: FULL_WORDS[locale] }])
   const contentType = normaliseContentType(body.contentType)
