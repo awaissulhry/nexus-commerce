@@ -1284,6 +1284,7 @@ export async function writeSharing(
 ): Promise<FileView> {
   const fileId = before.id
   if (before.status === 'DELETED') throw new InvalidStateError('This file is deleted.')
+  if (before.status === 'PENDING_UPLOAD') throw new InvalidStateError('This file has not arrived yet: share it when it is here.')
   if (before.status === 'REMOVED') throw new InvalidStateError('This file is removed: put it back first.') // s3-files (N11)
   // B-W2b-160 (COL-046): a superseded version is read-only: its sharing may only narrow (the database holds the same rule).
   if (before.supersededAt !== null && !sharingNarrows(before, sharing)) {

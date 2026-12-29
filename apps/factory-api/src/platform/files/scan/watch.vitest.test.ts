@@ -92,7 +92,8 @@ describe('the watch over the virus scanner', () => {
     list.madeAt = null
     await watch.look()
     expect(scannerState(now)).toBe('OLD')
-    list.madeAt = new Date(now - LIST_DAYS * 86_400_000)
+    // A minute of room: the words read the real clock.
+    list.madeAt = new Date(now - LIST_DAYS * 86_400_000 + 60_000)
     await watch.look()
     expect([scannerState(now), await words()]).toEqual(['WORKS', null])
     expect(said).toEqual(['the list of viruses is old: files from outside cannot be added until the scanner has a new one', 'the virus scanner works: files from outside may come'])

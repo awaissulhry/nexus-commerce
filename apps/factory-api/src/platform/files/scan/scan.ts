@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
+import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { gatewayAccount, GatewayCallFailed, GatewayRefusal } from '../../gateway/gateway'
 import { processGateway } from '../../gateway/service'
 import type { FileView } from '../contract'
@@ -39,6 +39,9 @@ export interface ScanPatience {
 /** A large file stands in memory while it is scanned, so one of them at a time; a photo waits for nobody. */
 const LARGE_SCAN = 25 * 1_048_576
 const oneLarge = turns()
+
+/** The files that the scanner took and did not survive, as long as this process lives. */
+const endedIt = new Set<string>()
 
 const failed = (scanner: VirusScanner, finding: string): ScanVerdict => ({ verdict: 'FAILED', engine: scanner.kind === 'clamav' ? 'ClamAV' : 'Fake scanner', finding })
 
@@ -117,6 +120,17 @@ async function retry(caller: CommandCaller, row: ScanRow): Promise<ScanRow> {
   return readRow(caller, row.id)
 }
 
+/** The same bytes hold the same virus: a copy that was made while the file could be opened, or the file sent twice, is held with it. */
+async function holdTheSame({ tx, audit, now }: Pick<CommandTools, 'tx' | 'audit' | 'now'>, row: ScanRow, verdict: ScanVerdict): Promise<void> {
+  const same = await tx.storedFile.findMany({ where: { sha256: row.sha256, id: { not: row.id }, status: 'AVAILABLE' }, select: SELECT })
+  for (const file of same) {
+    // The database lets a verdict follow only on a file that waits for one.
+    if (file.scanStatus !== 'PENDING') await tx.storedFile.update({ where: { id: file.id }, data: { scanStatus: 'PENDING', scannedAt: null, scanEngine: null, scanFinding: null }, select: { id: true } })
+    await tx.storedFile.update({ where: { id: file.id }, data: { ...verdictChange({ ...scanned(file), scanStatus: 'PENDING' }, verdict, now), version: { increment: 1 } }, select: { id: true } })
+    audit({ recordType: 'StoredFile', recordId: file.id, companyId: file.companyId, before: { status: file.status, scanStatus: file.scanStatus }, after: { status: 'QUARANTINED', scanStatus: 'INFECTED', sameAs: row.id } })
+  }
+}
+
 /** The verdict, in one command; a verdict recorded meanwhile (another scan) is kept. */
 async function record(caller: CommandCaller, row: ScanRow, verdict: Awaited<ReturnType<VirusScanner['scan']>>): Promise<FileView> {
   try {
@@ -140,6 +154,7 @@ async function record(caller: CommandCaller, row: ScanRow, verdict: Awaited<Retu
           before: { status: current.status, scanStatus: current.scanStatus, quarantineReason: current.quarantineReason },
           after: { status: after.status, scanStatus: after.scanStatus, quarantineReason: after.quarantineReason, scanEngine: after.scanEngine, scanFinding: after.scanFinding },
         })
+        if (after.scanStatus === 'INFECTED') await holdTheSame({ tx, audit, now }, row, verdict)
         if (after.status === 'AVAILABLE' && current.status !== 'AVAILABLE') {
           emit({ type: 'file.available', subject: row.id, companyId: after.companyId, payload: { fileId: row.id, recordType: after.recordType, recordId: after.recordId, kind: after.kind, partyId: await fileLivePartyId(tx, tenantOf(context), after) /* B-SA-002 */ } })
           // B-W2b-160 (COL-046): a later version made AVAILABLE by its clean scan supersedes the earlier ones in this transaction.
@@ -198,6 +213,8 @@ export async function scanFile(files: FilesRuntime, scanner: VirusScanner, calle
 async function scanRow(files: FilesRuntime, scanner: VirusScanner, caller: CommandCaller, asked: ScanRow, patience: ScanPatience): Promise<{ file: FileView; outcome: ScanOutcome }> {
   let row = asked
   if (!waitsForScan(scanned(row)) && !scansLater(scanned(row))) return { file: viewOf(row), outcome: 'not_waiting' }
+  // Asked again at the door it would end the scanner again, for everybody: only the sweep still tries, and counts.
+  if (patience.lastMs === undefined && endedIt.has(row.id)) return { file: viewOf(row), outcome: 'scanner_broke' }
   if (row.scanStatus === 'FAILED') row = await retry(caller, row)
   if (row.scanStatus !== 'PENDING') return { file: viewOf(row), outcome: 'not_waiting' }
   let bytes: Buffer | null
@@ -213,7 +230,10 @@ async function scanRow(files: FilesRuntime, scanner: VirusScanner, caller: Comma
     const accountId = await scannerAccountOf(caller, row.companyId)
     verdict = accountId === null ? await judge(scanner, bytes, patience) : await ledgeredScan(caller, accountId, scanner, row, bytes, patience)
   } catch (error) {
-    if (error instanceof ScannerBrokeError) return { file: viewOf(row), outcome: 'scanner_broke' }
+    if (error instanceof ScannerBrokeError) {
+      endedIt.add(row.id)
+      return { file: viewOf(row), outcome: 'scanner_broke' }
+    }
     if (error instanceof ScannerUnavailableError || error instanceof ScanNotFinishedError || error instanceof GatewayRefusal || error instanceof GatewayCallFailed) return { file: viewOf(row), outcome: 'scanner_unavailable' }
     throw error
   }

@@ -1246,7 +1246,7 @@
       "inline": "Immagine nel testo",
       "too_many": "Non conservato: troppi file",
       "virus": "Non conservato: conteneva un virus",
-      "not_checked": "Non conservato: non si è potuto controllare contro i virus"
+      "not_checked": "Non conservato: non si è potuto controllare contro i virus. Chiedilo al mittente in un’altra forma, senza password"
     },
     "cancel": "Annulla",
     "recordKind": {
