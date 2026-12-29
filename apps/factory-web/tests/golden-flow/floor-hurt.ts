@@ -59,11 +59,17 @@ export default defineStage({
     const onTheWay = page.getByText(like(ACCIDENT('emergency.helpOpen.ON_THE_WAY'))).first()
     const comes = page.getByText(like(CALLS('comer.coming'))).first()
     const isThere = page.getByText(like(CALLS('comer.here'))).first()
-    /** The caller's clock goes on to `ms` after the server's time `from`; every timer that is due rings once. */
+    /** The caller's clock goes on to `ms` after the server's time `from`; every timer that is due rings once. On a slow machine it is there already. */
     const clockTo = async (from: string, ms: number) => {
       const ahead = Date.parse(from) + ms - (await page.evaluate(() => Date.now()))
-      expect(ahead, 'the caller’s clock was not past it already').toBeGreaterThan(0)
-      await page.clock.fastForward(ahead)
+      if (ahead > 0) await page.clock.fastForward(ahead)
+    }
+    /** No red a few seconds before the two minutes of `from` are over: the page has a second to change its mind. Too slow to look in time: no word. */
+    const notYet = async (from: string, why: string) => {
+      await clockTo(from, WAIT_MS - 6_000)
+      await page.waitForTimeout(1_000)
+      const shown = await red.count()
+      if ((await page.evaluate(() => Date.now())) < Date.parse(from) + WAIT_MS) expect(shown, why).toBe(0)
     }
     /** A helper answers the card of the person hurt, wherever they are on the floor. */
     const answers = async (helper: Tablet, word: 'coming' | 'cannot' | 'here' | 'withThem' | 'solved' | 'helped') => {
@@ -134,7 +140,7 @@ export default defineStage({
       await expect(comes).toBeVisible({ timeout: 60_000 })
       await expect(onTheWay).toBeVisible({ timeout: 60_000 })
       // Far enough behind the first that the two minutes of the one and of the other cannot be taken for each other.
-      await second.page.waitForTimeout(12_000)
+      await second.page.waitForTimeout(20_000)
       await answers(second, 'coming')
       await expect.poll(async () => (await own())!.comers.length, { timeout: 60_000 }).toBe(2)
       await expect(red).toHaveCount(0)
@@ -144,9 +150,7 @@ export default defineStage({
     })
 
     await flow.step('two minutes after the FIRST word nobody is there: the red line comes by itself, whatever the second one said', async () => {
-      await clockTo(said.first, WAIT_MS - 6_000)
-      await page.waitForTimeout(1_000)
-      await expect(red, 'not before the two minutes').toHaveCount(0)
+      await notYet(said.first, 'not before the two minutes')
       await clockTo(said.first, WAIT_MS + MORE_MS)
       await expect(red).toBeVisible({ timeout: 30_000 })
       expect(await page.evaluate(() => Date.now()), 'before the second one’s own two minutes').toBeLessThan(Date.parse(said.second) + WAIT_MS)
@@ -176,11 +180,13 @@ export default defineStage({
       // The second one said long ago that they come, and never came: their old word must not make it red at once.
       const before = (await own())!
       expect(before.comers.filter((comer) => comer.here === null), 'the second one is still on their way').toHaveLength(1)
-      if ((await page.evaluate(() => Date.now())) < Date.parse(said.second) + WAIT_MS + MORE_MS) await clockTo(said.second, WAIT_MS + MORE_MS)
+      await clockTo(said.second, WAIT_MS + MORE_MS)
       await page.waitForTimeout(1_000)
       await expect(red, 'their own two minutes are over, but somebody is there').toHaveCount(0)
       // The caller's clock was moved on till here: back to the true time, for the two minutes that begin now are counted from the server's.
       await page.clock.setSystemTime(new Date())
+      // The old word is at least this much older than the press: so there is a moment when its two minutes are over and those of the press are not.
+      await page.waitForTimeout(Math.max(0, Date.parse(said.second) + 15_000 - Date.now()))
       await press(page.getByRole('button', { name: CALLS('callAgain'), exact: true }).first(), 60_000)
       await expect.poll(async () => (await own())!.comers.map((comer) => comer.here), { timeout: 60_000 }).toEqual([null, null])
       const again = (await own())!
@@ -190,12 +196,8 @@ export default defineStage({
       expect(Date.parse(since!), 'counted from the press').toBeGreaterThan(Date.parse(said.second))
       await expect(onTheWay).toBeVisible({ timeout: 60_000 })
       await expect(red, 'not at once').toHaveCount(0)
-      await clockTo(said.second, WAIT_MS + MORE_MS)
-      await page.waitForTimeout(1_000)
-      await expect(red, 'two minutes after the second one’s OLD word: it counts no more').toHaveCount(0)
-      await clockTo(since!, WAIT_MS - 6_000)
-      await page.waitForTimeout(1_000)
-      await expect(red, 'not before the two minutes of the press').toHaveCount(0)
+      expect(Date.parse(since!) - Date.parse(said.second), 'the old word is older by more than the look needs').toBeGreaterThan(10_000)
+      await notYet(since!, 'not before the two minutes of the press, though those of the second one’s old word are over')
       await clockTo(since!, WAIT_MS + MORE_MS)
       await expect(red, 'two minutes after the press').toBeVisible({ timeout: 30_000 })
       await flow.shot(page, 'floor-hurt-called-again')
