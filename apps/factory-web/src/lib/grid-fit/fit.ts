@@ -32,8 +32,14 @@ export interface FitColumn {
 
 const mostOf = (column: Pick<FitColumn, 'most' | 'state'>): number => Math.max(column.most ?? Number.POSITIVE_INFINITY, column.state ?? 0)
 /** The longest state and number that a column has shown. A long list draws only the rows in view: read again farther down it would forget the long
- * ones of its first rows, its columns would move under the eye, and the states above would be cut again. */
-export const longestOf = (was: Longest | undefined, seen: Longest | undefined): Longest => ({ state: Math.max(was?.state ?? 0, seen?.state ?? 0), number: Math.max(was?.number ?? 0, seen?.number ?? 0) })
+ * ones of its first rows, its columns would move under the eye, and the states above would be cut again. Kept without `air`, the cell's own padding:
+ * the cells of a list that slides stand closer, and the words are as long as before. */
+export const longestOf = (was: Longest | undefined, seen: Longest | undefined, air: number): Longest => {
+  const words = (cell: number | undefined): number => (cell ? cell - air : 0)
+  return { state: Math.max(was?.state ?? 0, words(seen?.state)), number: Math.max(was?.number ?? 0, words(seen?.number)) }
+}
+/** The same in the cells as they stand now. */
+export const inCells = (longest: Longest, air: number): Longest => ({ state: longest.state === 0 ? 0 : longest.state + air, number: longest.number === 0 ? 0 : longest.number + air })
 export interface Longest {
   readonly state: number
   readonly number: number

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { gridGeometry, NexusGrid, type ColDef, type ColGroupDef, type GridApi, type NexusGridProps } from '@nexus/ui/grid'
-import { cutsAState, evened, fitBeside, LEAST_ROOM, longestOf, pageIsRight, type Longest } from './fit'
+import { cutsAState, evened, fitBeside, inCells, LEAST_ROOM, longestOf, pageIsRight, type Longest } from './fit'
 import { measureColumns } from './measure'
 import { letRowsStand } from './rows-stand'
 import './grid-fit.css'
@@ -15,6 +15,13 @@ const idOf = <T,>(def: ColDef<T>): string => def.colId ?? (typeof def.field === 
 const isFixed = <T,>(def: ColDef<T> | undefined): boolean => !def || def.resizable === false || (def.minWidth !== undefined && def.minWidth === def.maxWidth)
 /** What the page asks for at least: a column that stretches starts at its least width. */
 const askedOf = <T,>(def: ColDef<T>, now: number): number => (def.flex ? (def.minWidth ?? 100) : Math.max(def.minWidth ?? 0, def.width ?? def.initialWidth ?? now))
+/** The padding of a column's cells as they stand now. */
+const airOf = (wrap: HTMLElement, id: string): number => {
+  const cell = wrap.querySelector(`.ag-row:not(.fw-fit-bench) .ag-cell[col-id="${CSS.escape(id)}"]`)
+  if (!cell) return 0
+  const { paddingLeft, paddingRight } = getComputedStyle(cell)
+  return (Number.parseFloat(paddingLeft) || 0) + (Number.parseFloat(paddingRight) || 0)
+}
 const TURNS = 5
 const SELECTION_COLUMN = 'ag-Grid-SelectionColumn'
 /** The least a column may be set to while a list is tight; how narrow it really gets is `fitWidths`. */
@@ -94,8 +101,10 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
       const id = column.getColId()
       const def = own.get(id)
       const seen = measured.get(id)
-      const long = longestOf(longest.current.get(id), seen)
-      longest.current.set(id, long)
+      const air = airOf(wrap, id)
+      const words = longestOf(longest.current.get(id), seen, air)
+      longest.current.set(id, words)
+      const long = inCells(words, air)
       const head = seen?.head ?? 0
       const fixed = isFixed(def)
       const most = fixed ? Number.POSITIVE_INFINITY : (def?.maxWidth ?? Number.POSITIVE_INFINITY)
@@ -105,7 +114,7 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
       // A column that nobody can size keeps the page's width, unless its own head does not fit in it ("Picture").
       const width = id === SELECTION_COLUMN ? column.getActualWidth() : fixed ? (def?.width ?? def?.initialWidth ?? def?.maxWidth ?? def?.minWidth ?? first) : askedOf(def!, first)
       const asked = id === SELECTION_COLUMN ? width : Math.max(width, Math.min(head, most))
-      return { id, asked, width, ...long, says: (def?.context as { readonly says?: boolean } | undefined)?.says === true, flex: fixed ? 0 : (def?.flex ?? 0), head: id === SELECTION_COLUMN ? 0 : Math.min(head, most), fixed, need: Math.max(seen?.need || asked, long.state, long.number), most, least: seen ? Math.max(seen.least, seen.stiff ? Math.min(asked, seen.need) : 0) : asked }
+      return { id, asked, width, ...long, says: (def?.context as { readonly says?: boolean } | undefined)?.says === true, flex: fixed ? 0 : (def?.flex ?? 0), head: id === SELECTION_COLUMN ? 0 : Math.min(head, most), fixed, need: Math.max(seen?.need || asked, long.state, long.number), most, least: Math.max(seen ? Math.max(seen.least, seen.stiff ? Math.min(asked, seen.need) : 0) : asked, long.state, long.number) }
     })
     const frameOf = wrap.closest('.fw-fit')
     // Asked of the page's words and the room alone, in both directions: a card that was narrow for a moment leaves nothing behind.
@@ -136,7 +145,6 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
     if (!fits && frameOf && !frameOf.hasAttribute('data-close')) {
       // Before a column goes beyond the edge the cells stand a little closer, and all is measured once more.
       frameOf.setAttribute('data-close', '')
-      longest.current.clear()
       soonRef.current()
       return
     }
