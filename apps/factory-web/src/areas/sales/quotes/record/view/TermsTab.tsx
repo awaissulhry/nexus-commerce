@@ -104,7 +104,7 @@ export function TermsTab({ quote, model, actions, depth }: { quote: QuoteDetail;
               <Field label={t('terms.billTo')}>
                 <Select value={draft.billToAddressId} onChange={(event) => set('billToAddressId', event.target.value)}>
                   <option value="">{t('terms.noAddress')}</option>
-                  {addressChoices(party, 'bill').map((address) => (
+                  {addressChoices(party, 'bill', draft.billToAddressId).map((address) => (
                     <option key={address.id} value={address.id}>
                       {addressLine(address)}
                       {address.isDefaultBillTo ? ` · ${t('terms.default')}` : ''}
@@ -118,7 +118,7 @@ export function TermsTab({ quote, model, actions, depth }: { quote: QuoteDetail;
               <Field label={t('terms.shipTo')}>
                 <Select value={draft.shipToAddressId} onChange={(event) => set('shipToAddressId', event.target.value)}>
                   <option value="">{t('terms.noAddress')}</option>
-                  {addressChoices(party, 'ship').map((address) => (
+                  {addressChoices(party, 'ship', draft.shipToAddressId).map((address) => (
                     <option key={address.id} value={address.id}>
                       {addressLine(address)}
                       {address.isDefaultShipTo ? ` · ${t('terms.default')}` : ''}

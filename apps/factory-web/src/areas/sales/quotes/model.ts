@@ -31,6 +31,7 @@ import { QUOTE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
 import { addressBar, olderWindow, valuesIn, withoutField } from '../../../list-frame/filters/model'
 import { pageDayOf } from '../../../lib/i18n/clock'
 import { sized } from '../../../lib/size'
+import { fitsAt } from './record/missing/model'
 
 /**
  * The quotes screens' pure rules (SCR-034 list, SCR-035 record; B-W1-21, B-W1-24): what a person may see of the money
@@ -820,10 +821,10 @@ export function termsProblems(draft: TermsDraft, today: string): Partial<Record<
   return problems
 }
 
-/** A party's addresses that can be a bill-to / ship-to (active; the default first). */
-export function addressChoices(party: PartyDetail | null, kind: 'bill' | 'ship') {
+/** A party's addresses that can be a bill-to / ship-to (active, and made for it; the default first). */
+export function addressChoices(party: PartyDetail | null, kind: 'bill' | 'ship', /** what the quote has now stays in its list */ now = '') {
   if (!party) return []
-  const active = party.addresses.filter((address) => address.status === 'ACTIVE')
+  const active = party.addresses.filter((address) => address.status === 'ACTIVE' && (address.id === now || fitsAt(kind, address.kinds)))
   const isDefault = (address: (typeof active)[number]) => (kind === 'bill' ? address.isDefaultBillTo : address.isDefaultShipTo)
   return [...active].sort((a, b) => Number(isDefault(b)) - Number(isDefault(a)))
 }

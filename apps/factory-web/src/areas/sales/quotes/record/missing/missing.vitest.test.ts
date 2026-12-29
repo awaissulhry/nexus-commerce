@@ -2,19 +2,30 @@ import { describe, expect, it } from 'vitest'
 import { LOCALES } from '../../../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../../../lib/i18n/messages'
 import { sendItems, type SendWays } from '../send-model'
-import { addedIn, kindsFor, nothingToChoose, placedOnQuote, withoutEmail } from './model'
+import { addedIn, fitsAt, kindsFor, nothingToChoose, placedOnQuote, withoutEmail } from './model'
 
 const quote = (bill: string | null, ship: string | null, contactId: string | null = null) => ({ contactId, current: { billToAddressId: bill, shipToAddressId: ship } })
 const person = (id: string, email: string | null, status = 'ACTIVE') => ({ id, name: id, email, roles: [], status })
-const address = (id: string, status = 'ACTIVE') => ({ id, kinds: [], name: null, line1: 'Via Prova 1', postalCode: '20100', city: 'Milano', province: 'MI', country: 'IT', isDefaultBillTo: false, isDefaultShipTo: false, status })
+const ALL = ['REGISTERED', 'BILL_TO', 'SHIP_TO']
+const address = (id: string, status = 'ACTIVE', kinds = ALL) => ({ id, kinds, name: null, line1: 'Via Prova 1', postalCode: '20100', city: 'Milano', province: 'MI', country: 'IT', isDefaultBillTo: false, isDefaultShipTo: false, status })
 
 describe('what a quote waits for is added where it is missed', () => {
   it('one address answers both fields while the other has none, and never moves one that was chosen', () => {
-    expect(placedOnQuote('ship', 'a', quote(null, null))).toEqual({ billToAddressId: 'a', shipToAddressId: 'a' })
-    expect(placedOnQuote('bill', 'a', quote(null, null))).toEqual({ billToAddressId: 'a', shipToAddressId: 'a' })
-    expect(placedOnQuote('ship', 'a', quote('old', null))).toEqual({ shipToAddressId: 'a' })
+    expect(placedOnQuote('ship', 'a', quote(null, null), ALL)).toEqual({ billToAddressId: 'a', shipToAddressId: 'a' })
+    expect(placedOnQuote('bill', 'a', quote(null, null), ALL)).toEqual({ billToAddressId: 'a', shipToAddressId: 'a' })
+    expect(placedOnQuote('ship', 'a', quote('old', null), ALL)).toEqual({ shipToAddressId: 'a' })
     // "New address…" pressed at the invoice field of a quote that has both: only that one changes.
-    expect(placedOnQuote('bill', 'a', quote('old', 'old'))).toEqual({ billToAddressId: 'a' })
+    expect(placedOnQuote('bill', 'a', quote('old', 'old'), ALL)).toEqual({ billToAddressId: 'a' })
+  })
+
+  it('an address goes only where it is made for: the quote would refuse one of the two and lose both', () => {
+    expect(placedOnQuote('ship', 'a', quote(null, null), ['SHIP_TO'])).toEqual({ shipToAddressId: 'a' })
+    expect(placedOnQuote('bill', 'a', quote(null, null), ['REGISTERED'])).toEqual({ billToAddressId: 'a' })
+    // Somebody took the tick away that the field asks for: it stands on the customer, and the quote stays as it is.
+    expect(placedOnQuote('ship', 'a', quote('old', null), ['BILL_TO'])).toEqual({})
+    expect([fitsAt('bill', ['SHIP_TO']), fitsAt('ship', ['BILL_TO'])]).toEqual([false, false])
+    // Only a delivery address there: for the invoice there is nothing to choose from.
+    expect(nothingToChoose('bill', { addresses: [address('a', 'ACTIVE', ['SHIP_TO'])], contacts: [] })).toBe(true)
   })
 
   it('an e-mail is asked of the person the quote goes to; a new person goes on the quote', () => {

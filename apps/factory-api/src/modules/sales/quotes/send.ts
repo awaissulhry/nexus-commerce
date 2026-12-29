@@ -383,7 +383,9 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
       const version = await readCurrentVersion(tx, current)
       if (version.id !== plan.facts.versionId || !SENDABLE.includes(version.status)) throw new InvalidStateError('The quote changed while it was being sent: reload it and send again.')
       // The customer's data as the document printed it (the parties module writes it outside the quote's commands).
-      const again = await readSendFacts(tx, current, tools.now, [])
+      const again = await readSendFacts(tx, current, tools.now, [], undefined, sendAnywayOf(context, current.companyId, body.override))
+      // Asked again under the version's guard: who sends a cost of their own while another person may approve now.
+      if (again.checks.checks.some((check) => check.code === 'APPROVAL_NEEDED' && check.severity === 'BLOCKS')) throw refusal(again.checks.checks.filter((check) => check.code === 'APPROVAL_NEEDED'))
       if (!sameJson(again.billTo, plan.facts.billTo) || !sameJson(again.shipTo, plan.facts.shipTo) || again.contact?.email !== plan.to) {
         throw new DomainError('conflict', "The customer's details changed while the quote was being sent: send it again.", [{ path: 'party', message: 'Changed since the document was made.' }])
       }

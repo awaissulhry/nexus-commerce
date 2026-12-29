@@ -477,8 +477,8 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     api,
     quote: value,
     onPlace: (patch) => enqueue(() => runWrite((current) => updateQuote(api, current, patch), { key: 'terms.saved', tone: 'success' })) as Promise<boolean>,
+    onCustomer: readParty,
     onPlaced: () => {
-      readParty()
       void loadQuote()
       if (sendOpen.current) reopenSend()
     },

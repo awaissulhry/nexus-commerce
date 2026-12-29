@@ -15,12 +15,14 @@ type TermsPlaced = ReturnType<typeof placedOnQuote>
  * What the quote waits for is added where it is missed: the customer record's own windows for an address and for a person, over the quote.
  * One save writes it on the customer and puts it on the quote; then `onPlaced` reads again what waited for it.
  */
-export function useMissingData({ api, quote, onPlace, onPlaced, onProblem }: {
+export function useMissingData({ api, quote, onPlace, onPlaced, onCustomer, onProblem }: {
   readonly api: ApiClient
   readonly quote: QuoteDetail | null
   /** Puts it on the quote (its own save, with its own notice); nothing to put: the customer alone changed. */
   readonly onPlace: (patch: TermsPlaced) => Promise<boolean>
   readonly onPlaced: () => void
+  /** The customer's record changed: read it again, also when the quote then said no (what was added stands in the lists, and is never added twice). */
+  readonly onCustomer: () => void
   /** The customer could not be read: said on the page, no window opens. */
   readonly onProblem: (key: string) => void
 }): { readonly open: (at: MissingAt) => void; readonly window: ReactNode } {
@@ -47,16 +49,17 @@ export function useMissingData({ api, quote, onPlace, onPlaced, onProblem }: {
   )
   const close = () => setAt(null)
 
-  const write = async (work: (held: Party) => Promise<{ readonly answer: Party; readonly id: string | null }>) => {
+  const write = async (work: (held: Party) => Promise<{ readonly answer: Party; readonly id: string | null; readonly kinds?: readonly string[] }>) => {
     if (!party || !quote || !at || busy) return
     setBusy(true)
     setProblem(null)
     setRefused([])
     try {
-      const { answer, id } = await work(party)
+      const { answer, id, kinds } = await work(party)
       setParty(answer)
       setAt(null)
-      const patch = id ? placedOnQuote(at, id, quote) : {}
+      onCustomer()
+      const patch = id ? placedOnQuote(at, id, quote, kinds) : {}
       if (Object.keys(patch).length === 0 || (await onPlace(patch))) onPlaced()
     } catch (error) {
       setProblem(problemKey(error))
@@ -71,7 +74,8 @@ export function useMissingData({ api, quote, onPlace, onPlaced, onProblem }: {
   const saveAddress = (draft: AddressDraft) =>
     void write(async (held) => {
       const answer = await addAddress(api, held.id, { ...addressBody(draft), isDefaultBillTo: draft.isDefaultBillTo, isDefaultShipTo: draft.isDefaultShipTo })
-      return { answer, id: addedIn(held.addresses, answer.addresses)?.id ?? null }
+      const added = addedIn(held.addresses, answer.addresses)
+      return { answer, id: added?.id ?? null, kinds: added?.kinds ?? [] }
     })
   const saveContact = (draft: ContactDraft) =>
     void write(async (held) => {
