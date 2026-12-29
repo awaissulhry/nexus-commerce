@@ -181,6 +181,8 @@ describe('the window, drawn', () => {
       expect(html).toContain(title)
       expect(html).toContain(how)
       expect(html).not.toMatch(/could not be read|Non è stato possibile/)
+      // What was read before the press is gone, too: nothing of it can be sent.
+      expect(draw({ ...taken, facts: FACTS, draft: weighed(), readFailed: false }, locale)).not.toContain('fw-pww-in')
     }
   })
   it('says who packs it now, with the way to take it over', () => {
