@@ -243,6 +243,12 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   // owr-s5-16 (look W-4): the page's "Skip to content" (the root layout's first link, drawn in the request's language) speaks the floor's
   // language, as every word of the page; the words it had come back when the floor frame leaves.
   const skipWords = t('frame.skip')
+  // "Large words" reaches the windows too: they stand outside of the frame, so the page's root says it (../../floor.css).
+  useEffect(() => {
+    const root = document.documentElement
+    root.toggleAttribute('data-floor-large', device.large)
+    return () => root.removeAttribute('data-floor-large')
+  }, [device.large])
   useEffect(() => {
     const link = document.querySelector<HTMLAnchorElement>('body > a.fw-skip')
     if (!link) return

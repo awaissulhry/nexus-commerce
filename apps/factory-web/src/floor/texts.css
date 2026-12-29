@@ -146,7 +146,7 @@
     overflow-wrap: anywhere;
   }
 }
-@container nds-floor-frame (max-width: 339.98px) {
+@container nds-floor-frame (max-width: 379.98px) {
   /* a row: its count stands under its words. Beside them they had half a word of room ("Protezion-e", "Port-a in quar-ante-na") */
   [data-density='floor'] .nds-floor-frame .nds-floor-row {
     grid-template-columns: auto minmax(0, 1fr);
@@ -161,6 +161,8 @@
   [data-density='floor'] .nds-floor-frame .nds-floor-row > .nds-floor-row-icon {
     grid-row: 1;
   }
+}
+@container nds-floor-frame (max-width: 339.98px) {
   [data-density='floor'] .nds-floor-scan .nds-floor-scan-field {
     column-gap: var(--nds-space-6);
     padding-inline-start: var(--nds-space-10);
@@ -193,4 +195,22 @@
   .nds-modal.fw-floor-dialog > .nds-modal-h > .nds-modal-h-actions {
     margin-inline-start: auto;
   }
+}
+@container nds-floor-frame (max-width: 339.98px) {
+  [data-density='floor'] .nds-floor-aql-class .nds-floor-aql-class-status {
+    white-space: normal;
+  }
+}
+@container nds-floor-frame (max-width: 319.98px) {
+  [data-density='floor'] .nds-floor-scan input.nds-floor-scan-input::placeholder {
+    font-size: 0.9em;
+  }
+}
+/* "Large words" on a tablet: three rows or three reasons beside each other have less room for their words, so the empty places between are smaller. */
+[data-floor-large] .nds-floor-frame .nds-floor-row {
+  column-gap: var(--nds-space-8);
+  padding-inline-end: var(--nds-space-8);
+}
+[data-floor-large] :is(.nds-floor-frame, .fw-floor-dialog) .nds-floor-reasons-grid {
+  --nds-density-target-gap: var(--nds-space-20);
 }
