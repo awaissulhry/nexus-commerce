@@ -282,7 +282,8 @@
     "changing": "Ogni passo salva mentre procedete: il nostro magazzino vede subito le modifiche.",
     "days": "Quando parte e quando arriva? Guardate i due giorni: la nostra banchina si organizza su questi.",
     "dayOver": "Questo giorno è passato: è giusto?",
-    "ddtHelps": "Con il numero riconosciamo subito la merce quando arriva."
+    "ddtHelps": "Con il numero riconosciamo subito la merce quando arriva.",
+    "arrivesAt": "A {site}."
   },
   "send": {
     "noLines": "Aggiungete almeno una riga da spedire.",

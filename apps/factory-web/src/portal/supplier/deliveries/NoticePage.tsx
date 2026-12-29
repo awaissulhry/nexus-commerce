@@ -246,7 +246,7 @@ function NoticeContainer({ id }: { id: string | null }) {
         return false
       }
     }
-    if (step === 'transport') {
+    if (step === 'transport' || (step === 'review' && draft)) {
       if (!notice || termsHeld(terms, facts)) return false
       if (!termsChanged(terms, notice)) return true
       setBusy(true)
@@ -303,8 +303,10 @@ function NoticeContainer({ id }: { id: string | null }) {
   /** Another step (the stepper, ← →, Back, a "Fix" link): the step's typed work is saved first when it may go. */
   const moveTo = async (target: Step) => {
     if (busy || target === step || !notice) return
-    const typed = (step === 'lines' && linesDirty) || (step === 'transport' && termsDirty)
-    const held = step === 'lines' ? linesHeld(linesDraft, locale, facts) : step === 'transport' ? termsHeld(terms, facts) : null
+    // On a draft's last step the days and the paper's number are typed too.
+    const onTerms = step === 'transport' || (step === 'review' && draft)
+    const typed = (step === 'lines' && linesDirty) || (onTerms && termsDirty)
+    const held = step === 'lines' ? linesHeld(linesDraft, locale, facts) : onTerms ? termsHeld(terms, facts) : null
     if (typed && held === null) {
       if (!(await saveStep())) return
     }

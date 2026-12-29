@@ -578,10 +578,10 @@ function ReviewStep({ model, page, actions, words }: { model: AnnounceViewModel;
               <Field label={t('terms.shipDate')} required error={problems.shipDate ? t(problems.shipDate) : null} hint={model.terms.shipDate && model.terms.shipDate < pageDayOf(new Date()) ? t('review.dayOver') : undefined}>
                 <DateField value={model.terms.shipDate} disabled={disabled} onChange={(value) => actions?.onTerm?.('shipDate', value)} />
               </Field>
-              <Field label={t('terms.expectedDate')} required error={problems.expectedDate ? t(problems.expectedDate) : null}>
+              <Field label={t('terms.expectedDate')} required error={problems.expectedDate ? t(problems.expectedDate) : null} hint={page.site ? t('review.arrivesAt', { site: page.site.name }) : undefined}>
                 <DateField value={model.terms.expectedDate} min={model.terms.shipDate || undefined} disabled={disabled} onChange={(value) => actions?.onTerm?.('expectedDate', value)} />
               </Field>
-              <Field label={t('terms.ddtNumber')} error={problems.ddtNumber ? t(problems.ddtNumber) : null} hint={t('review.ddtHelps')}>
+              <Field label={t('terms.ddtNumber')} error={(problems.ddtNumber ?? problems.ddtDate) ? t((problems.ddtNumber ?? problems.ddtDate)!) : null} hint={t('review.ddtHelps')}>
                 <Input value={model.terms.ddtNumber} maxLength={60} disabled={disabled} onChange={(event) => actions?.onTerm?.('ddtNumber', event.target.value)} />
               </Field>
             </div>
