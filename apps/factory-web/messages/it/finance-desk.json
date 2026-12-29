@@ -142,6 +142,7 @@
     "sentAgain": "Va a {to}.",
     "takeBack": "Togli…",
     "theirPrice": "{what}: loro dicono {theirs}, noi diciamo {ours}",
+    "theirPriceUnread": "Non è stato possibile chiedere quale prezzo dice il cliente. Riapri la pagina o guarda l’ordine.",
     "until": "entro il {day}",
     "wordsFix": "Cambia le parole…",
     "words": "Aggiungi parole…",

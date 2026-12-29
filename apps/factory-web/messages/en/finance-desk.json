@@ -142,6 +142,7 @@
     "sentAgain": "It goes to {to}.",
     "takeBack": "Take back…",
     "theirPrice": "{what}: they say {theirs}, we say {ours}",
+    "theirPriceUnread": "We could not ask what the customer says it costs. Open the page again, or look at the order.",
     "until": "until {day}",
     "wordsFix": "Change the words…",
     "words": "Add words…",

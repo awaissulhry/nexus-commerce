@@ -35,6 +35,10 @@ describe('before it goes', () => {
     expect(theirPricesOf(invoice('DRAFT'), { ...check, accepted: { at: 'x', ourNet: 1, brandNet: 2 } } as unknown as PriceCheck, String)).toEqual([])
     expect(theirPricesOf(invoice('DRAFT'), null, String)).toEqual([])
   })
+  it('a price question that got no answer is said, never taken for a customer who agrees', () => {
+    expect(drawn('draft-price-unread')).toContain('We could not ask what the customer says it costs')
+    expect(drawn('draft')).not.toContain('We could not ask what the customer says it costs')
+  })
   it('the press on it is found while it waits or was refused, not once it is over', () => {
     expect(pressOn([PRESS], PRESS.recordId)).toBe(PRESS)
     expect(pressOn([{ ...PRESS, status: 'DONE' }], PRESS.recordId)).toBeNull()

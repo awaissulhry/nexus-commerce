@@ -30,6 +30,8 @@ export interface FrontModel {
   readonly checks: readonly CheckRow[]
   readonly checksRead: boolean
   readonly theirPrices: readonly TheirPrice[]
+  /** What the customer says it costs could not be asked. */
+  readonly pricesUnread?: boolean
   readonly look: Look | null
   readonly before: Before | null
   /** Undefined: not read yet. */
@@ -186,6 +188,12 @@ function BeforeCard({ model, actions, precheck }: { readonly model: FrontModel; 
               </li>
             )
           })}
+          {model.pricesUnread && (
+            <li className="is-warning">
+              <AlertTriangle size={16} aria-hidden />
+              <span>{t('front.theirPriceUnread')}</span>
+            </li>
+          )}
           {model.theirPrices.map((row) => (
             <li key={row.lineId} className="is-warning">
               <AlertTriangle size={16} aria-hidden />
