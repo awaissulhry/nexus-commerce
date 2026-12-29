@@ -83,6 +83,8 @@ interface DeskCase {
   readonly remindersOff?: number
   readonly problem?: string
   readonly notice?: DeskModel['notice']
+  /** Some were stopped by the link to the tax office. */
+  readonly customerOnly?: boolean
   readonly mail?: MailState
   /** Somebody of the customer sees no prices; `chosen`: that person was named by hand. */
   readonly noPrices?: { readonly chosen: boolean }
@@ -149,6 +151,7 @@ function DeskDesign({ model }: { model: DeskCase }) {
       model: { prefix: PREFIX, numbers: model.role === 'sales' ? { ...NUMBERS, owed: null, toPay: null } : NUMBERS, tab: model.tab, byCustomer: model.byCustomer ?? false, groups, problem: model.problem ?? null, waiting: waitingCount(groups ?? []), notPaid: 7, pick: rowOf(groups ?? [], picked?.key ?? null)?.key ?? null, ticked, picks: { invoices: picks.invoices.length, reminders: picks.reminders.length }, mayPrice: can.price, mayManage: can.manageInvoices, remindersOff: model.remindersOff ?? null, remindHref: model.role === 'owner' ? '#' : null, busy: false, q: model.papers?.q ?? '', notice: model.notice ?? null, undoing: null },
       tickable,
       side: sideOf(picked, model),
+      ...(model.customerOnly ? { actions: { onCustomerOnly: () => undefined } } : {}),
       list: model.byCustomer ? createElement(OwingList, { rows: OWING, problem: null, mayPrice: can.price, menuOf: () => [{ id: 'stop', label: 'Stop reminders until a day…', href: '#' }] }) : list,
       papers: model.papers ? createElement(PapersView, { model: model.papers, mayMail: true, invoiceHref: () => '#' }) : null,
       more: [{ id: 'run', label: 'Monthly invoice run', href: '#' }],
@@ -170,6 +173,9 @@ export const designScreen = defineDesignScreen<DeskCase>({
     { id: 'deposit-first', label: 'Finance · Nobody sent the deposit’s invoice to the tax office yet: it goes there first', model: base({ look: { depositsUnsent: ['FT-2026-00044'] } }) },
     { id: 'deposit-refused', label: 'Finance · The tax office said no to the deposit’s invoice: that one first', model: base({ look: { depositsRefused: ['FT-2026-00044'] } }) },
     { id: 'no-link', label: 'Finance · No connection to the tax office: who sends the file is said, no tick', model: base({ look: { taxOffice: 'none' } }) },
+    { id: 'link-paused', label: 'Finance · The link to the tax office is paused: switch it on, or to the customer only', model: base({ look: { taxOffice: 'paused' } }) },
+    { id: 'link-several', label: 'Finance · Two links to the tax office: nobody can say which', model: base({ look: { taxOffice: 'several' } }) },
+    { id: 'several-paused', label: 'Finance · Several picked, the link is paused: nothing went, and what a person may do', model: base({ customerOnly: true, notice: { tone: 'warning', words: { key: 'notice.some', params: { count: 2 } }, list: ['Moto Demo S.r.l.: the link to the tax office is paused'] } }) },
     { id: 'abroad', label: 'Finance · A company outside Italy: no tax office at all', model: base({ look: { taxOffice: null } }) },
     { id: 'no-mailbox', label: 'Finance · No mailbox yet: said before the press', model: base({ look: { mail: { ...LOOK.mail, problem: 'NO_MAILBOX' } } }) },
     { id: 'no-contact', label: 'Finance · The customer has no address', model: base({ look: { mail: { contacts: [], problem: 'NO_CONTACT' } } }) },

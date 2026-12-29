@@ -5,6 +5,7 @@ import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/per
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { IssueProblem } from '@nexus/factory-domain/invoicing/checks'
 import { INVOICES_ISSUE, INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
+import { PRESS_REFUSED } from '@nexus/factory-domain/invoicing/presses/rules'
 import { monthOfDay, monthStartOf, pickProblems, runIssuePlan, runMonthProblem, runWords, type RunStatus } from '@nexus/factory-domain/invoicing/runs/runs'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
@@ -22,7 +23,7 @@ import type { SdiRuntime } from '../sdi/runtime'
 import { mayOn, officeContextOf, type Reader } from '../store'
 import { refusingInWords } from '../tax-codes/store'
 import { assertEveryParty } from '../../production/work-orders/scope' // B-PR-10
-import { taxOfficeOf } from '../tax-office'
+import { goesThere, linkStops, taxOfficeOf, writeCustomerOnly } from '../tax-office'
 import { companyDay } from '../../../core/zones'
 
 /**
@@ -373,14 +374,21 @@ export async function issueRun(files: FilesRuntime, sdi: () => SdiRuntime, calle
   })
   const facts = []
   for (const draft of drafts) facts.push({ invoiceId: draft.id, partyId: draft.buyerPartyId, status: draft.status, problems: (await issueChecks(caller, draft.id)).problems })
-  // The accountant gives them in: the run only issues them.
-  const byAccountant = (await caller.withClient((client) => taxOfficeOf(client, run.companyId))) === 'accountant'
+  // The accountant gives them in: the run only issues them. A link that is there and does not work now is said BEFORE the first number, for the
+  // whole run: a person switches it on, or issues for the customers only (`send` false), which is written down at each invoice.
+  const way = await caller.withClient((client) => taxOfficeOf(client, run.companyId))
+  const byAccountant = way === 'accountant'
+  const stops = linkStops(way)
+  if (stops && body.send !== false) throw new DomainError('conflict', PRESS_REFUSED[stops], [{ path: `press/${stops}`, message: PRESS_REFUSED[stops] }])
   const plan = runIssuePlan(facts)
   const held = [...plan.held]
   const issued: { invoiceId: string; number: string; filesPending: boolean; sent: boolean; sendProblem: string | null }[] = []
   for (const ready of plan.ready) {
     try {
-      const { result } = await command(caller, { name: 'invoices.issue', input: { invoiceId: ready.invoiceId, runId: run.id }, record: { type: 'Invoice', id: ready.invoiceId } }, (tools) => issueInCommand(tools, ready.invoiceId))
+      const { result } = await command(caller, { name: 'invoices.issue', input: { invoiceId: ready.invoiceId, runId: run.id }, record: { type: 'Invoice', id: ready.invoiceId } }, async (tools) => {
+        if (body.send === false && (stops || goesThere(way))) writeCustomerOnly(tools, { id: ready.invoiceId, companyId: run.companyId }, way)
+        return issueInCommand(tools, ready.invoiceId)
+      })
       const outcome = await filesAfterIssue(files, caller, ready.invoiceId)
       let sent = false
       let sendProblem: string | null = null

@@ -19,6 +19,9 @@ import { SHIPPING_HOLDS_MANAGE, SHIPPING_HOLDS_RELEASE } from './permissions'
  * Who releases (LOG-017 "only allowed roles release, with words"): a money hold (credit, deposit, balance) and any hold the
  * system placed need shipping.holds.release (finance); the others shipping.holds.manage (the dispatch desk). The system
  * (placedById null) places and lifts its own holds as their cause comes and goes (system.ts).
+ * The system's hold for CREDIT is not released by hand: it goes with a yes to the credit itself (the person the approval rules
+ * name), with a payment or with a higher limit. Released by hand it freed the packing only: at the door the same goods were
+ * stopped again for the same yes.
  */
 
 export const SHIPMENT_HOLD_REASONS = ['CREDIT', 'DEPOSIT', 'BALANCE_UNPAID', 'QUALITY', 'CUSTOMER_REQUEST', 'OTHER'] as const
@@ -34,13 +37,16 @@ export const HOLD_LIMITS = Object.freeze({ words: 2000, bulk: 100 })
  * Of the holds in force: the goods wait for nothing but the yes over the credit limit (the system's own hold). "It left" may be pressed then: it
  * asks for that yes, says that it is asked, or who said no. They leave with the yes, never before.
  */
-export const waitsForCreditOnly = (inForce: readonly { readonly reason: string; readonly bySystem: boolean }[]): boolean => inForce.length > 0 && inForce.every((hold) => hold.reason === 'CREDIT' && hold.bySystem)
+export const waitsForCreditOnly = (inForce: readonly { readonly reason: string; readonly bySystem: boolean }[]): boolean => inForce.length > 0 && inForce.every(goesWithAYes)
+
+/** The system's own hold for the customer's credit: nobody releases it, somebody says yes to the credit. */
+export const goesWithAYes = (hold: { readonly reason: string; readonly bySystem: boolean }): boolean => hold.reason === 'CREDIT' && hold.bySystem
 
 /** The shipment states a hold is placed on (nothing is held once it left, or when it is cancelled). */
 export const HOLDABLE_STATUSES = ['DRAFT', 'PACKED'] as const
 
 /** Why a hold write is refused (409 with the issue path `refusal/<CODE>`; the screens word the code). */
-export const HOLD_REFUSALS = ['NOT_OPEN', 'ALREADY_HELD', 'NOT_IN_FORCE', 'MAY_NOT_RELEASE'] as const
+export const HOLD_REFUSALS = ['NOT_OPEN', 'ALREADY_HELD', 'NOT_IN_FORCE', 'MAY_NOT_RELEASE', 'NEEDS_A_YES', 'NOT_FOR_A_YES', 'NOT_YOUR_YES', 'NO_YES_TO_TAKE_BACK', 'CHANGED'] as const
 export type HoldRefusalCode = (typeof HOLD_REFUSALS)[number]
 
 export const holdRefusalPath = (code: HoldRefusalCode): string => `refusal/${code}`
@@ -106,6 +112,9 @@ export function placeRefusal(shipment: { readonly number: string; readonly statu
 /** Why a hold cannot be released by this person now (null: it can). `may` says whether they hold the permission it needs. */
 export function releaseRefusal(shipmentNumber: string, hold: HoldFacts, may: (permission: Permission) => boolean): { code: HoldRefusalCode; message: string } | null {
   if (!inForce(hold)) return { code: 'NOT_IN_FORCE', message: `This hold of shipment ${shipmentNumber} was released already.` }
+  if (goesWithAYes({ reason: hold.reason, bySystem: hold.placedById === null })) {
+    return { code: 'NEEDS_A_YES', message: `Shipment ${shipmentNumber} waits for the customer's credit: it goes with a yes ("Yes, let it go"), with a payment or with a higher limit.` }
+  }
   const permission = releasePermissionFor(hold.reason, hold.placedById === null)
   if (!may(permission)) {
     const who = permission === SHIPPING_HOLDS_RELEASE ? 'finance' : 'the dispatch desk'

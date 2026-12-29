@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { afterLook, pressedAt, watchPresses } from './press-look'
 
 /** A button of the page: what it is, and the marks it carries. */
-function button(kind: 'free' | 'held' = 'free') {
+function button(kind: '' | '[aria-disabled="true"]' | '[data-not-yet]' | '.nds-floor-pin-key' = '') {
   const marks = new Map<string, string>()
   const self = {
     marks,
     closest: () => self,
-    matches: () => kind === 'held',
+    matches: (which: string) => kind !== '' && which.includes(kind),
     setAttribute: (name: string, value: string) => void marks.set(name, value),
     removeAttribute: (name: string) => void marks.delete(name),
   }
@@ -63,8 +63,8 @@ describe('the button under a finger answers at once', () => {
     vi.advanceTimersByTime(1000)
     expect(other.marks.size).toBe(1)
   })
-  it('a held button, and what is no button, show nothing', () => {
-    expect(pressedAt(button('held') as unknown as EventTarget)).toBeNull()
+  it('a held button, one that rests, a key of a PIN, and what is no button, show nothing', () => {
+    for (const kind of ['[aria-disabled="true"]', '[data-not-yet]', '.nds-floor-pin-key'] as const) expect(pressedAt(button(kind) as unknown as EventTarget), kind).toBeNull()
     expect(pressedAt(null)).toBeNull()
     expect(pressedAt({ closest: () => null } as unknown as EventTarget)).toBeNull()
   })
@@ -80,7 +80,7 @@ describe('the button under a finger answers at once', () => {
     const drawn: (() => void)[] = []
     vi.stubGlobal('requestAnimationFrame', (draw: () => void) => drawn.push(draw))
     const work = vi.fn()
-    afterLook(work)
+    afterLook('coming', work)
     expect(work).not.toHaveBeenCalled()
     drawn[0]!()
     vi.advanceTimersByTime(1)
@@ -88,8 +88,21 @@ describe('the button under a finger answers at once', () => {
     vi.advanceTimersByTime(500)
     expect(work).toHaveBeenCalledTimes(1)
     const hidden = vi.fn()
-    afterLook(hidden)
+    afterLook('coming', hidden)
     vi.advanceTimersByTime(100)
     expect(hidden).toHaveBeenCalledTimes(1)
+  })
+  it('two quick taps at one button are one press; another button has its own', () => {
+    vi.stubGlobal('requestAnimationFrame', () => 0)
+    const [coming, again, solved] = [vi.fn(), vi.fn(), vi.fn()]
+    afterLook('coming', coming)
+    vi.advanceTimersByTime(60)
+    afterLook('coming', again)
+    afterLook('solved', solved)
+    vi.advanceTimersByTime(300)
+    expect([coming, again, solved].map((work) => work.mock.calls.length)).toEqual([1, 0, 1])
+    afterLook('coming', again)
+    vi.advanceTimersByTime(100)
+    expect(again).toHaveBeenCalledTimes(1)
   })
 })

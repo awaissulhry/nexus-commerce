@@ -5,7 +5,7 @@ import type { PriceCheck } from '../../../../sales/orders/price-check/api'
 import { isStop } from '../../desk/model'
 
 /** The front of one invoice, pure: what is right and what is not before it goes, what happened after, its money in lines. */
-export type TaxOffice = 'accountant' | 'none' | 'practice' | 'linked' | null
+export type TaxOffice = 'accountant' | 'none' | 'paused' | 'several' | 'practice' | 'linked' | null
 
 export interface CheckRow {
   readonly key: string
@@ -66,7 +66,7 @@ export function happenedOf(invoice: Pick<Invoice, 'number' | 'issuedAt' | 'statu
     rows.push({ key: `mail|${sent.id}`, state: back ? 'bad' : 'done', words: { key: back ? 'front.did.mailBack' : 'front.did.mail', params: { to: sent.to.join(', ') } }, at: sent.at, by: sent.by })
   }
   if (mail && mail.sent.length === 0) rows.push({ key: 'mail', state: 'next', words: { key: 'front.did.noMail' }, at: null })
-  if (taxOffice === 'linked' || taxOffice === 'practice') {
+  if (taxOffice && taxOffice !== 'none' && taxOffice !== 'accountant') {
     const last = sdi?.sends.at(-1) ?? null
     if (invoice.status === 'REJECTED') {
       const code = sdi ? (rejectionOf(sdi)?.errors[0]?.code ?? null) : null

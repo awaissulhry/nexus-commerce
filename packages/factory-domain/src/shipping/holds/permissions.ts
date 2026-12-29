@@ -18,7 +18,7 @@ export const SHIPPING_HOLDS_DEFINITIONS = definePermissions('shipping', {
   'holds.release': {
     risk: 'write',
     description:
-      'With shipping.holds.manage: release, with words, a shipment held for credit, an unpaid deposit or an unpaid balance before shipping, and any hold the system placed (the account on hold, over the credit limit, the balance before shipping).',
+      'With shipping.holds.manage: release, with words, a shipment held for credit, an unpaid deposit or an unpaid balance before shipping, and any hold the system placed (the account on hold, the balance before shipping). Goods the system holds over the credit limit go with a yes instead, by the person the approval rules name.',
   },
 })
 

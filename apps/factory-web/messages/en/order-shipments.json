@@ -176,6 +176,7 @@
       "merge": "Merge into…",
       "takeOff": "Take this order off…",
       "unpack": "Unpack…",
+      "creditYes": "Held for credit: yes or no…",
       "releaseHold": "Release the hold: {reason}…",
       "ddtOff": "This shipment travels without a delivery note…",
       "ddtBack": "Put back the delivery note…",

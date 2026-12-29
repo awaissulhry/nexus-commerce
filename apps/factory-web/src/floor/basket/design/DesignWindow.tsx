@@ -80,6 +80,7 @@ export function DesignWindow({ code, title, onClose }: { readonly code: string; 
       onAction={(action) => {
         if (action.type === 'close') return onClose()
         if (action.type === 'retry') return void read()
+        if (action.type === 'broken') return setPages(null)
         return action.type === 'whole' && !whole ? void openAll() : setWhole(!whole)
       }}
     />

@@ -5,6 +5,7 @@ import { CellSaveTracker, numericEditor, type CellSaveState, roundTripClassRules
 import type { CellSaveMarkLabels } from '@nexus/ui/grid'
 import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
 import { Input } from '@nexus/ui/primitives'
+import { buttonsKeepTheirKeys } from '../../lib/grid-keys/own-keys'
 import { CellSaveMark } from '../../lib/i18n/ds-parts'
 import type { BulkRefusal, BulkValue } from '@nexus/factory-domain/views/bulk/rules'
 import type { ListToolsTransport } from '../tools/transport'
@@ -353,7 +354,7 @@ function decorate<T>(column: ColDef<T>, colId: string, spec: ListEditField<T>, t
     suppressKeyboardEvent: (params) => {
       const event = params.event as KeyboardEvent
       if (!params.editing && LIST_KEYS.has(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey) return true
-      return ownKeys ? ownKeys(params) : false
+      return ownKeys ? ownKeys(params) : buttonsKeepTheirKeys({ event, editing: params.editing })
     },
   }
 }

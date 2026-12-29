@@ -1,5 +1,4 @@
 import { formatDate } from '../../documents/format'
-import type { MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import type { LadderStep } from '../ladder'
 
@@ -19,65 +18,30 @@ import type { LadderStep } from '../ladder'
 
 export const NOTICE_WORDING_TO_CONFIRM = 'The payment received notice is a placeholder text: confirm its wording with the accountant before switching the notice on.'
 
-export interface NoticeLine {
-  readonly number: string
-  readonly amount: MinorUnits
-}
-
 export interface PaymentNoticeInput {
   readonly language: 'it' | 'en'
   readonly companyName: string
   readonly customerName: string
-  readonly currency: string
-  readonly amount: MinorUnits
   readonly receivedOn: BusinessDate
-  /** The invoices (and deposit requests, by their order's number) it was placed on. */
-  readonly placed: readonly NoticeLine[]
-  /** What is not placed yet (kept on account). */
-  readonly unplaced: MinorUnits
+  /** The invoices (and the orders of deposit requests) it was placed on, by their numbers. */
+  readonly placed: readonly string[]
+  /** Something of it is not placed yet (kept on account). */
+  readonly rest: boolean
 }
 
-const money = (amount: MinorUnits, currency: string, language: 'it' | 'en'): string => {
-  const whole = Math.trunc(Math.abs(amount) / 100)
-  const cents = String(Math.abs(amount) % 100).padStart(2, '0')
-  const grouped = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, language === 'it' ? '.' : ',')
-  return `${amount < 0 ? '-' : ''}${grouped}${language === 'it' ? ',' : '.'}${cents} ${currency}`
-}
-const dayWords = (day: BusinessDate, language: 'it' | 'en'): string => formatDate(day, language)
-
-/** The customer's notice in its language (it, else en). */
+/**
+ * The customer's notice in its language (it, else en). It names no sum: the mail stands in the customer's own chat too, and everybody of theirs reads
+ * that. The sums are on the invoices and in the statement.
+ */
 export function paymentNoticeMail(input: PaymentNoticeInput): { readonly subject: string; readonly body: string } {
-  const { language } = input
-  const amount = money(input.amount, input.currency, language)
-  const lines = input.placed.map((line) => `- ${line.number}: ${money(line.amount, input.currency, language)}`)
-  if (language === 'it') {
-    return {
-      subject: 'Abbiamo ricevuto il vostro pagamento',
-      body: [
-        `Gentile ${input.customerName},`,
-        '',
-        `abbiamo ricevuto il Vostro pagamento di ${amount} in data ${dayWords(input.receivedOn, language)}.`,
-        ...(lines.length > 0 ? ['', 'È stato imputato a:', ...lines] : []),
-        ...(input.unplaced > 0 ? ['', `${money(input.unplaced, input.currency, language)} restano a Vostro credito.`] : []),
-        '',
-        'Grazie.',
-        input.companyName,
-      ].join('\n'),
-    }
-  }
-  return {
-    subject: 'We received your payment',
-    body: [
-      `Dear ${input.customerName},`,
-      '',
-      `we received your payment of ${amount} on ${dayWords(input.receivedOn, language)}.`,
-      ...(lines.length > 0 ? ['', 'It was placed on:', ...lines] : []),
-      ...(input.unplaced > 0 ? ['', `${money(input.unplaced, input.currency, language)} stays on your account as a credit.`] : []),
-      '',
-      'Thank you.',
-      input.companyName,
-    ].join('\n'),
-  }
+  const { language, placed, rest } = input
+  const day = formatDate(input.receivedOn, language)
+  const lines = placed.map((number) => `- ${number}`)
+  const it = language === 'it'
+  const left = !rest ? [] : ['', placed.length > 0 ? (it ? 'Una parte resta a Vostro credito.' : 'A part of it stays on your account as a credit.') : it ? 'Resta a Vostro credito.' : 'It stays on your account as a credit.']
+  return it
+    ? { subject: 'Abbiamo ricevuto il vostro pagamento', body: [`Gentile ${input.customerName},`, '', `abbiamo ricevuto il Vostro pagamento del ${day}.`, ...(lines.length > 0 ? ['', 'È stato imputato a:', ...lines] : []), ...left, '', 'Grazie.', input.companyName].join('\n') }
+    : { subject: 'We received your payment', body: [`Dear ${input.customerName},`, '', `we received your payment of ${day}.`, ...(lines.length > 0 ? ['', 'It was placed on:', ...lines] : []), ...left, '', 'Thank you.', input.companyName].join('\n') }
 }
 
 /** Why a customer's notice did not go by itself (null: it goes). */

@@ -65,8 +65,8 @@ export const askInvoicesContract = defineContract({
     mail: z.boolean().default(true),
     /** A sentence of the person in that mail. */
     message: z.string().trim().max(1000).optional(),
-    /** The e-invoice file to the tax office: only while the company has a connection. */
-    taxOffice: z.boolean().default(false),
+    /** The e-invoice file to the tax office. Left out: each invoice goes there when its own company is linked. False: to the customer only, on purpose. */
+    taxOffice: z.boolean().optional(),
     override: overrideField().optional(),
     periodLockOverride: periodLockOverride.optional(),
   }),
@@ -103,8 +103,9 @@ export const checkInvoiceContract = defineContract({
       ready: z.boolean(),
       mail: output({ contacts: z.array(contactView), problem: mailProblem.nullable() }),
       /** `none`: no connection; `practice`: linked, nothing leaves; `linked`. Null: a company outside Italy, no file is made. */
+      /** `paused`, `several`: a link that is there and does not work now (paused by an admin; two of them). */
       /** `accountant`: the company's accountant gives the invoices in; nothing is asked for one invoice. */
-      taxOffice: z.enum(['accountant', 'none', 'practice', 'linked']).nullable(),
+      taxOffice: z.enum(['accountant', 'none', 'paused', 'several', 'practice', 'linked']).nullable(),
       /** The numbers of the deposit invoices it takes off that nobody gave to the tax office yet: they go with it. */
       depositsUnsent: z.array(z.string()),
       /** Those the tax office refused: a person repairs them first, and this invoice waits. */

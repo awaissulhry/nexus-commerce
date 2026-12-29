@@ -37,7 +37,7 @@
   font-size: var(--nds-font-size-sm);
 }
 .fw-pphotos-list > li.is-bad {
-  border-color: var(--nds-danger-border);
+  border-color: color-mix(in srgb, var(--nds-danger) 35%, transparent);
 }
 .fw-pphotos-list > li.is-bad small {
   color: var(--nds-danger-text);

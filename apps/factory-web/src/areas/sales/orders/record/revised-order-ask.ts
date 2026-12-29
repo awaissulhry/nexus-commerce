@@ -1,5 +1,7 @@
 import { secondFirstOf } from '@nexus/factory-domain/sales/order-price/second-first'
 import type { ApiClient } from '../../../../lib/api/client'
+import { readNoPrices } from '../../../../lib/no-prices/api'
+import { noPricesFor } from '../../../../lib/no-prices/model'
 import { askApproval, type AskBody } from '../../../../record-panels/approvals/api'
 import { getParty, getQuote } from '../../quotes/api'
 import type { Order } from '../api'
@@ -58,12 +60,16 @@ export function revisedOrderAskBody(order: Pick<Order, 'language'>, amendmentId:
   }
 }
 
-/** The address the ask goes to: the confirmation's own rule; a read refused or failed: none (the portal task only). */
-export async function askRecipientOf(api: ApiClient, order: Pick<Order, 'partyId' | 'chain'>, read: { readonly quotes: boolean }): Promise<{ readonly name: string; readonly email: string } | null> {
+/**
+ * The address the ask goes to: the confirmation's own rule; a read refused or failed: none (the portal task only). `prices`: the page behind the
+ * link shows sums, so it goes to the first who sees prices, as the API picks them.
+ */
+export async function askRecipientOf(api: ApiClient, order: Pick<Order, 'partyId' | 'companyId' | 'chain'>, read: { readonly quotes: boolean; readonly prices?: boolean }): Promise<{ readonly name: string; readonly email: string } | null> {
   const quoteId = order.chain.quote?.id ?? null
   try {
     const [party, contactId] = await Promise.all([getParty(api, order.partyId), quoteId && read.quotes ? getQuote(api, quoteId).then((quote) => quote.contactId).catch(() => null) : Promise.resolve(null)])
-    return confirmationRecipient(party.contacts, contactId)
+    const none = read.prices ? await readNoPrices(api, order.partyId, order.companyId).catch(() => null) : null
+    return confirmationRecipient(none ? party.contacts.filter((contact) => !noPricesFor({ people: none.people, loginsHref: null }, { contactId: contact.id, emails: [contact.email] })) : party.contacts, contactId)
   } catch {
     return null
   }
@@ -73,8 +79,8 @@ export async function askRecipientOf(api: ApiClient, order: Pick<Order, 'partyId
  * Ask the customer to re-confirm the revision; a refusal throws (the caller says "the ask could not be sent", the save stands). The
  * recipient as a window already read it (`known`, null: none), else read now.
  */
-export async function askRevisedOrder(api: ApiClient, order: Pick<Order, 'language' | 'partyId' | 'chain'>, amendmentId: string, question: string, read: { readonly quotes: boolean }, known?: { readonly name: string; readonly email: string } | null): Promise<AskReach> {
-  const recipient = known !== undefined ? known : await askRecipientOf(api, order, read)
+export async function askRevisedOrder(api: ApiClient, order: Pick<Order, 'language' | 'partyId' | 'companyId' | 'chain'>, amendmentId: string, question: string, read: { readonly quotes: boolean }, known?: { readonly name: string; readonly email: string } | null): Promise<AskReach> {
+  const recipient = known !== undefined ? known : await askRecipientOf(api, order, { ...read, prices: true })
   const answer = await askApproval(api, revisedOrderAskBody(order, amendmentId, question, recipient)).catch((error: unknown) => {
     if (error instanceof Error && secondFirstOf(error.message) === 'WAITS') return null
     throw error

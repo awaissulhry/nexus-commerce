@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { LIFT_WORDS, systemHoldPlan, type SystemHoldFacts, type SystemHoldPlan } from '@nexus/factory-domain/shipping/holds/system'
+import { addedAfterYes, LIFT_WORDS, systemHoldPlan, yesWords, type SystemHoldFacts, type SystemHoldPlan } from '@nexus/factory-domain/shipping/holds/system'
 import { HOLDABLE_STATUSES } from '@nexus/factory-domain/shipping/holds/holds'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { callerFor, command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
@@ -9,10 +9,11 @@ import type { Log } from '../../../core/queue'
 import { serverClock } from '../../../core/time'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
-import { newestCheck, planCredit } from '../../sales/credit/check'
+import { creditAllowsInCommand, planCredit, standingYes } from '../../sales/credit/check'
 import { factsOf, lockShipmentRow, placeHoldInCommand, readHolds, releaseHoldInCommand, type LockedShipment } from './store'
 // B-OP-041 (order page N6, lines-derived): a shipment's orders are its lines' orders.
 import { orderIdsOfShipments, shipmentsOfOrderWhere } from '../shipments/orders-of'
+import { creditOf } from '../shipments/credit-of'
 
 /**
  * The holds the system places and lifts by itself (B-W2b-386; FIN-079, follow-up LQ1:01; rules factory-domain
@@ -22,11 +23,14 @@ import { orderIdsOfShipments, shipmentsOfOrderWhere } from '../shipments/orders-
  *
  *   the handler `shipping.systemHolds`   on shipment.created and B-OP-040's shipment.orders_changed (the shipment), sales_order.schedule_changed (the order's
  *                                        open shipments: a before-shipping step made, paid, waived or cancelled),
- *                                        party.hold_placed / party.hold_released, credit_check.recorded and
- *                                        credit_limit.changed (the customer's open shipments)
+ *                                        party.hold_placed / party.hold_released, credit_check.recorded,
+ *                                        credit_limit.changed, payment.allocated and payment.allocation_reversed (the
+ *                                        customer's open shipments: a payment lets the goods go at once, taken back it
+ *                                        holds them again at once)
+ *   the yes to the credit (./let-go.ts)  the shipment, in the same request
  *   the cron `shipping.systemHolds`      every 30 minutes: every open shipment of every tenant (what moves a customer's
- *                                        credit without an event of its own, a payment or an invoice, and the shipments
- *                                        made before this step)
+ *                                        credit without an event here, as an invoice or a cancelled order, and the
+ *                                        shipments made before this step)
  *   the split (../split)                 the new shipment, in the split's own command
  *
  * The plan is read first without a command (nothing to change: no command, no audit row); then ONE command per batch
@@ -80,8 +84,7 @@ async function factsFor(db: Reader, shipment: ShipmentFacts, now: Date, credit: 
   let creditHeld: SystemHoldFacts['creditHeld'] = null
   if (await credit.get(key)!) {
     // A yes given on this shipment's last HOLD lets it through (the leaving gate does the same).
-    const last = await newestCheck(db, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, partyId: shipment.partyId })
-    if (!last?.overridesCheckId) {
+    if (!(await standingYes(db, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, partyId: shipment.partyId }))) {
       const newest = await db.creditCheck.findFirst({ where: { partyId: shipment.partyId, companyId: shipment.companyId, result: 'HOLD' }, select: { checkedAt: true }, orderBy: [{ checkedAt: 'desc' }, { id: 'desc' }] })
       creditHeld = { since: newest?.checkedAt ?? null }
     }
@@ -110,7 +113,7 @@ export async function syncSystemHoldsInCommand(tools: CommandTools, shipmentIds:
     for (const hold of plan.lift) {
       const row = (await readHolds(tools.tx, [shipment.id])).find((candidate) => candidate.id === hold.id)
       if (!row || row.releasedAt !== null) continue
-      await releaseHoldInCommand(tools, shipment, row, { words: LIFT_WORDS[hold.reason], bySystem: true })
+      await releaseHoldInCommand(tools, shipment, row, { words: hold.reason === 'CREDIT' ? await creditLetsGoInCommand(tools, shipment, row.words) : LIFT_WORDS[hold.reason], bySystem: true })
       lifted++
     }
     for (const hold of plan.place) {
@@ -119,6 +122,17 @@ export async function syncSystemHoldsInCommand(tools: CommandTools, shipmentIds:
     }
   }
   return { placed, lifted }
+}
+
+/** Why the hold for credit goes, in words: somebody said yes, or the credit allows it. Then a yes that is still asked is needed no more. */
+async function creditLetsGoInCommand(tools: CommandTools, shipment: LockedShipment, words: string | null): Promise<string> {
+  const yes = await standingYes(tools.tx, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, partyId: shipment.partyId })
+  if (yes) {
+    const by = yes.byId ? await tools.tx.user.findUnique({ where: { id: yes.byId }, select: { displayName: true } }) : null
+    return by ? yesWords(by.displayName) : LIFT_WORDS.CREDIT
+  }
+  await creditAllowsInCommand(tools, creditOf(shipment), addedAfterYes(words) !== null)
+  return LIFT_WORDS.CREDIT
 }
 
 /** The shipments among these whose system holds must change now (read without a command). */
@@ -158,6 +172,7 @@ interface EventFacts {
   readonly shipmentId?: unknown
   readonly orderId?: unknown
   readonly partyId?: unknown
+  readonly paymentId?: unknown
 }
 
 /** The open shipments an event concerns. */
@@ -165,10 +180,11 @@ async function shipmentsOfEvent(db: Reader, type: string, payload: EventFacts): 
   // B-OP-040 (N6): the orders a shipment carries changed: its holds follow every order's balance before shipping.
   if (type === 'shipment.created' || type === 'shipment.orders_changed') return typeof payload.shipmentId === 'string' ? openShipmentIds(db, { shipmentIds: [payload.shipmentId] }) : []
   if (type === 'sales_order.schedule_changed') return typeof payload.orderId === 'string' && isUuid(payload.orderId) ? openShipmentIds(db, { salesOrderId: payload.orderId }) : []
-  return typeof payload.partyId === 'string' && isUuid(payload.partyId) ? openShipmentIds(db, { partyId: payload.partyId }) : []
+  const partyId = typeof payload.partyId === 'string' ? payload.partyId : typeof payload.paymentId === 'string' && isUuid(payload.paymentId) ? (await db.payment.findUnique({ where: { id: payload.paymentId }, select: { partyId: true } }))?.partyId : null
+  return partyId && isUuid(partyId) ? openShipmentIds(db, { partyId }) : []
 }
 
-export const SYSTEM_HOLD_EVENTS = ['shipment.created', 'sales_order.schedule_changed', 'party.hold_placed', 'party.hold_released', 'credit_check.recorded', 'credit_limit.changed', /* B-OP-040 */ 'shipment.orders_changed'] as const
+export const SYSTEM_HOLD_EVENTS = ['shipment.created', 'sales_order.schedule_changed', 'party.hold_placed', 'party.hold_released', 'credit_check.recorded', 'credit_limit.changed', 'payment.allocated', 'payment.allocation_reversed', /* B-OP-040 */ 'shipment.orders_changed'] as const
 
 export function systemHoldsHandler(): EventHandler {
   return defineHandler({

@@ -72,6 +72,8 @@ export interface ApprovalKindDefinition {
   readonly fields: readonly ApprovalField[]
   read(client: Reader, recordId: string): Promise<ApprovalSubject | null>
   lock?(tx: CommandTx, recordId: string): Promise<void>
+  /** A row that other commands take before the request itself: the yes takes it first too, so that two presses at once wait for each other. */
+  holdFirst?(tx: CommandTx, recordId: string): Promise<void>
   recent(client: Reader, companyId: string | null, limit: number): Promise<string[]>
   onApproved?(tools: CommandTools, task: TaskRef): Promise<void>
   onRejected?(tools: CommandTools, task: TaskRef): Promise<void>

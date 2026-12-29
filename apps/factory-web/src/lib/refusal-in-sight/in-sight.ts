@@ -21,9 +21,24 @@ export function rollFor(words: Stretch, room: Stretch): number {
   return words.top < room.top || higher ? words.top - room.top : words.bottom - room.bottom
 }
 
+/** An answer that takes longer than this is no surprise any more: the person has looked elsewhere. */
+export const WAITS_MS = 30_000
+
 /**
  * Whether the person waits for an answer: the last thing they did was a press. While they type a field may say what is wrong with it, and the
- * window must not move away from under their hands.
+ * window must not move away from under their hands; nor once they roll it themselves, nor a second time for one press.
  */
-export type Did = 'pressed' | 'typed'
-export const waitsForAnswer = (did: Did | null): boolean => did === 'pressed'
+export class LastPress {
+  private at: number | null = null
+
+  pressed(now: number): void {
+    this.at = now
+  }
+  /** They typed, rolled, or pressed something that asks for no answer; or the answer was shown. */
+  forget(): void {
+    this.at = null
+  }
+  waits(now: number): boolean {
+    return this.at !== null && now - this.at <= WAITS_MS
+  }
+}

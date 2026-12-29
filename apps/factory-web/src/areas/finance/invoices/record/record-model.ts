@@ -129,5 +129,5 @@ export interface InvoiceDepthSlots {
   /** "Money came in…" opens here; null: nothing is open, or not this person's. */
   money?: (() => void) | null
   /** The company's way to the tax office; null: a company outside Italy; absent: not read yet. */
-  taxOffice?: 'accountant' | 'none' | 'practice' | 'linked' | null
+  taxOffice?: 'accountant' | 'none' | 'paused' | 'several' | 'practice' | 'linked' | null
 }

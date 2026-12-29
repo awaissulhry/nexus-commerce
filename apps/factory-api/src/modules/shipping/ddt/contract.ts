@@ -182,10 +182,10 @@ export const shipContract = defineContract({
   response: { 200: oneShipment },
 })
 
-/** "Ask again" about goods held for credit, with a word to who decides. ASKED: a new yes is asked. WAITS: one is asked already. FREE: nothing holds them. */
+/** Asks for the yes to goods held for credit; again after a no, with a word to who decides (400 without). ASKED: a new yes is asked. WAITS: one is asked already. FREE: nothing holds them. */
 export const askCreditContract = defineContract({
   params: shipmentParams,
-  body: input({ note: z.string().trim().min(3).max(CREDIT_LIMITS.note) }),
+  body: input({ note: z.string().trim().min(3).max(CREDIT_LIMITS.note).nullish() }),
   response: { 200: output({ answer: z.enum(['ASKED', 'WAITS', 'FREE']) }) },
 })
 

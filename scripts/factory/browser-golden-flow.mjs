@@ -24,7 +24,7 @@
  *   6. Stops the web and the stack by their process ids, drops every factory_test_<run>_… database left behind, prints
  *      the stages passed / blocked / missing / failed.
  *
- * Run: node scripts/factory/browser-golden-flow.mjs [--shots <dir>] [--headed] [--keep] [--next-start] [--stages 01-customer,02-style]
+ * Run: node scripts/factory/browser-golden-flow.mjs [--shots <dir>] [--headed] [--keep] [--next-start] [--part 1/3] [--stages 01-customer,02-style]
  *   --shots   where the screenshots, traces and logs go (default: a new folder in the system's temporary directory);
  *             never inside the repository.
  *   --keep    leave the stack and the web running after the spec (their process ids in <shots>/attach.json).
@@ -33,6 +33,8 @@
  *             the test seam `next dev` has (the floor queue on window) and leaves type checking to the typecheck job, as
  *             `next dev` does. Off by default (the Mac end check runs `next dev`).
  *   --stages  run only these stages (comma-separated names); the others are skipped.
+ *   --part 2/3  run one of the three parts of the flow (tests/golden-flow/_harness/stages.ts `partOf`): GitHub runs them beside each
+ *             other. Each is a whole run: a fresh stack, its stages, the end checks. Every stage is in exactly one part.
  *   --attach  with --shots of a kept run: run the spec again on that stack and web, the flow's state read back from
  *             <shots>/state.json (to work on one stage without walking the ones before it); add --stop to stop them.
  * Env: FACTORY_BGF_PORTS=<api>,<control>,<web> (default 8276,8277,3276), FACTORY_BGF_PREFIX (queue prefix, default w106) and
@@ -80,6 +82,11 @@ if (!relative(ROOT, out).startsWith('..')) {
   process.exit(1)
 }
 mkdirSync(out, { recursive: true })
+const part = option('--part') ?? ''
+if (flag('--part') && !/^[1-3]\/3$/.test(part)) {
+  console.error('browser-golden-flow: --part is 1/3, 2/3 or 3/3')
+  process.exit(1)
+}
 const attach = flag('--attach')
 const nextStart = flag('--next-start')
 const kept = attach ? JSON.parse(readFileSync(join(out, 'attach.json'), 'utf8')) : null
@@ -251,6 +258,7 @@ try {
       FACTORY_BGF_OUT: out,
       FACTORY_BGF_REPORT: report,
       FACTORY_BGF_STAGES: option('--stages') ?? '',
+      FACTORY_BGF_PART: part,
       FACTORY_BGF_RESUME: attach ? '1' : '',
     },
   })
@@ -269,6 +277,15 @@ try {
     const count = (status) => tests.filter(({ entry }) => (entry.results.at(-1)?.status ?? 'not run') === status).length
     say(`${tests.length} stage(s): ${count('passed')} passed, ${count('failed') + count('timedOut')} failed, ${count('skipped')} skipped`)
     console.log(lines.join('\n'))
+    // A part says what it walked. One that walked nothing is no green part, whatever the spec said.
+    if (part) {
+      const walked = tests.filter(({ title, entry }) => title !== 'end checks' && entry.results.at(-1)?.status === 'passed').length
+      say(`part ${part}: ${walked} stage(s) walked to their end, then the end checks`)
+      if (walked === 0 || count('skipped') > 0) {
+        say(`part ${part} FAILED: ${walked === 0 ? 'it walked no stage' : `${count('skipped')} of it did not run`}`)
+        failed = true
+      }
+    }
   }
 
   // PLAN §4.7: a separate test proves production refuses to start with a FAKE adapter (A1 §4; platform/gateway/boot.ts).

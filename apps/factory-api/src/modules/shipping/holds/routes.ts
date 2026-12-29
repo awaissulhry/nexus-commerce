@@ -1,7 +1,8 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
-import { getHoldsContract, listHoldsContract, placeHoldContract, placeHoldsContract, releaseHoldContract } from './contract'
-import { getHolds, listHolds, placeHold, placeHolds, releaseHold } from './holds'
+import { freshStepUpAt } from '../../../platform/approvals/step-up'
+import { getHoldsContract, letGoContract, listHoldsContract, placeHoldContract, placeHoldsContract, releaseHoldContract, undoLetGoContract } from './contract'
+import { getHolds, listHolds, placeHold, placeHolds, releaseHold, sayLetGo, undoLetGo } from './holds'
 import { manifest } from './manifest'
 
 /**
@@ -17,6 +18,12 @@ export default defineRoutes('shipping.holds', manifest, async (app) => {
   app.post('/shipping/shipments/:shipmentId/holds/:holdId/release', { schema: releaseHoldContract }, async (request) =>
     releaseHold(request, request.params.shipmentId, request.params.holdId, request.body, idempotencyKeyFrom(request)),
   )
+
+  app.post('/shipping/shipments/:shipmentId/holds/:holdId/let-go', { schema: letGoContract }, async (request) =>
+    sayLetGo(request, request.params.shipmentId, request.params.holdId, request.body, () => freshStepUpAt(app, request), idempotencyKeyFrom(request)),
+  )
+
+  app.post('/shipping/shipments/:shipmentId/holds/:holdId/let-go/undo', { schema: undoLetGoContract }, async (request) => undoLetGo(request, request.params.shipmentId, request.params.holdId, idempotencyKeyFrom(request)))
 
   app.post('/shipping/holds', { schema: placeHoldsContract }, async (request, reply) => reply.code(201).send(await placeHolds(request, request.body, idempotencyKeyFrom(request))))
 

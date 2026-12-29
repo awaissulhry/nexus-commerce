@@ -1,3 +1,4 @@
+import { goesWithAYes } from '@nexus/factory-domain/shipping/holds/holds'
 import type { Order } from '../../api'
 import { createShipmentHref, isFinal, mayCreateShipment, shipToFollows, type OrderAbilities, type Phrase } from '../../model'
 import type { DeliveryRow } from './delivered/api'
@@ -68,7 +69,7 @@ export function elsewhereDoorOf(elsewhere: { readonly held: Phrase | null } | nu
  * the hand-over stay in Warehouse ("Next ›"). Nobody sets a status by hand: Mark delivered / Mark returned type an event (a reason
  * over a carrier's labels, D5). Delivered, returned and cancelled stay final: no held item on a final row but its own last steps.
  */
-export type RowActId = 'split' | 'move' | 'merge' | 'takeOff' | 'unpack' | 'arrange' | 'placeHold' | 'releaseHold' | 'ddtOff' | 'ddtBack' | 'cancel' | 'eta' | 'delivered' | 'returned' | 'resolve' | 'proof' | 'receiveBack' | /* F-OS-303 */ AfterSalesKind
+export type RowActId = 'split' | 'move' | 'merge' | 'takeOff' | 'unpack' | 'arrange' | 'placeHold' | 'releaseHold' | 'creditYes' | 'ddtOff' | 'ddtBack' | 'cancel' | 'eta' | 'delivered' | 'returned' | 'resolve' | 'proof' | 'receiveBack' | /* F-OS-303 */ AfterSalesKind
 export type RowActGroup = 'garments' | 'travel' | 'hold' | 'arrive' | /* F-OS-303 */ 'after' | 'danger'
 
 export interface RowAct {
@@ -113,6 +114,11 @@ export function rowActsOf(row: ShipmentRow, orderId: string, delivery: Pick<Deli
     if (may.holdsManage ?? may.manage) acts.push(act('placeHold', 'hold', wordOf('depth', 'holds.placeMenu')))
     for (const hold of row.holds ?? []) {
       // A money hold or one the system placed is finance's (holds.release); a person's is the warehouse's.
+      // The app's own for credit is not released: it goes with a yes. Who may say it, and who may ask for it, reads so in its window.
+      if (hold.id && goesWithAYes(hold)) {
+        if (may.holdsRelease || (may.holdsManage ?? may.manage)) acts.push(act('creditYes', 'hold', word('ships.act.creditYes'), null, { holdId: hold.id }))
+        continue
+      }
       const finance = hold.bySystem || hold.reason === 'CREDIT' || hold.reason === 'DEPOSIT' || hold.reason === 'BALANCE_UNPAID'
       if (hold.id && (finance ? may.holdsRelease : (may.holdsManage ?? may.manage))) acts.push(act('releaseHold', 'hold', word('ships.act.releaseHold', undefined, { words: { reason: wordOf('depth', `holdReason.${hold.reason}`) } }), null, { holdId: hold.id }))
     }

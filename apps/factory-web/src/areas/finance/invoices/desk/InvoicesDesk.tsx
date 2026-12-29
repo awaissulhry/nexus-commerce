@@ -30,9 +30,8 @@ import { getAgeing, getReminder, getStatement, prepareReminder, sendStatement, t
 import { receivablesCanOf, RECEIVABLES_NAMESPACE, rowStatement } from '../../receivables/model'
 import { StatementDialog, type StatementState } from '../../receivables/view/StatementDialog'
 import type { InvoicesPageParts } from '../list/InvoicesPage'
-import { answerNotice, type Asked, askInvoices, askReminders, findPapers, getMailState, getPaperFrame, getWork, type Goods, listPresses, lookBefore, mailInvoice, type MailState, paperLink, type Press, saySentElsewhere, sendNow, undoPresses, type Work } from './api'
-import { answerOf, beforeOf, deskAddressOf, failedAt, fixLink, goodsOf, groupsOf, holdKey, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Before, type DeskTab, type PanelModel, type Row, type RowKind } from './model'
-import { sendInvoices } from './send'
+import { answerNotice, type Asked, askInvoices, askReminders, findPapers, getMailState, getPaperFrame, getWork, type Goods, type InvoiceAsk, listPresses, lookBefore, mailInvoice, type MailState, paperLink, type Press, saySentElsewhere, sendNow, undoPresses, type Work } from './api'
+import { answerOf, beforeOf, deskAddressOf, failedAt, fixLink, goodsOf, groupsOf, heldByLink, holdKey, mayTick, picksOf, pressProblemOf, rowOf, saidOf, saidOfTaxOffice, tabShown, waitingCount, warningsOf, type Before, type DeskTab, type PanelModel, type Row, type RowKind } from './model'
 import { DeskView } from './view/DeskView'
 import { InvoicePanel } from './view/InvoicePanel'
 import { NoPricesWhy } from '../../../../lib/no-prices/NoPricesWhy'
@@ -93,6 +92,8 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [sideProblem, setSideProblem] = useState<Phrase | null>(null)
   const [notice, setNotice] = useState<{ tone: 'danger' | 'warning' | 'info'; words: Phrase; list?: readonly string[] } | null>(null)
+  /** Not sent: their company's link to the tax office does not work now. */
+  const [heldBack, setHeldBack] = useState<readonly { readonly item: InvoiceAsk['items'][number]; readonly name: string }[] | null>(null)
   const [anyway, setAnyway] = useState<{ warnings: OverrideWarning[]; words: string; run: (override: OverrideInput) => void } | null>(null)
   const [statement, setStatement] = useState<StatementState | null>(null)
   const [papers, setPapers] = useState<PapersModel>({ q: '', found: null, problem: null, order: null, papers: null, papersProblem: null, busy: null })
@@ -242,13 +243,13 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
   )
   /** What a press answered: the way back at the foot for what goes, and why for what does not. */
   const settled = useCallback(
-    (asked: Asked, names: readonly string[]): boolean => {
+    (asked: Asked, names: readonly string[], several = asked.results.length > 1): boolean => {
       const { going, refused } = answerOf(asked)
       if (going.length > 0) {
         const said = saidOf(going)
         doneWithUndo({ message: t(said.key, said.params), undo: undo(going), seconds: asked.waitSeconds, undone: t(going[0]!.kind === 'REMINDER_SEND' ? 'undo.saidReminder' : 'undo.said'), onAnswer: () => void read() })
       }
-      if (refused.length > 0 && (going.length > 0 || asked.results.length > 1)) {
+      if (refused.length > 0 && (going.length > 0 || several)) {
         const words = refused.map((row) => {
           const why = pressProblemOf(row.problems[0]!)
           return `${names[row.index] ?? ''}: ${why.from === 'finance' ? f(why.key, why.params) : t(why.key)}`
@@ -284,7 +285,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
       if (!goodsPicked || !before || !seen) return
       const key = newIdempotencyKey()
       await ensureFresh('stepUp.sentence.issue')
-      const asked = await guard('stepUp.sentence.issue', () => askInvoices(api, { items: [{ ...goodsPicked, seenDay: seen.issueDate, ...(before.mail && before.contactId ? { contactId: before.contactId } : {}), ...(seen.grossTotal === undefined ? {} : { seen: { gross: seen.grossTotal } }) }], mail: before.mail && seen.mail.contacts.length > 0, taxOffice: before.taxOffice, ...(before.message ? { message: before.message } : {}), ...(override ? { override } : {}) }, key))
+      const asked = await guard('stepUp.sentence.issue', () => askInvoices(api, { items: [{ ...goodsPicked, seenDay: seen.issueDate, ...(before.mail && before.contactId ? { contactId: before.contactId } : {}), ...(seen.grossTotal === undefined ? {} : { seen: { gross: seen.grossTotal } }) }], mail: before.mail && seen.mail.contacts.length > 0, ...saidOfTaxOffice(before), ...(before.message ? { message: before.message } : {}), ...(override ? { override } : {}) }, key))
       setAnyway(null)
       const row = asked.results[0]!
       if (!row.press) {
@@ -325,12 +326,27 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
       const [forInvoices, forReminders] = [newIdempotencyKey(), newIdempotencyKey()]
       if (invoices.length > 0) {
         await ensureFresh('stepUp.sentence.issue')
-        const asked = await sendInvoices(api, invoices, (body) => guard('stepUp.sentence.issue', () => askInvoices(api, body, forInvoices)))
-        if (asked === 'UNASKED') return setNotice({ tone: 'danger', words: { key: 'notice.unasked' } })
-        settled(asked, names)
+        const asked = await guard('stepUp.sentence.issue', () => askInvoices(api, { items: invoices, mail: true }, forInvoices))
+        // Those whose company has a link that does not work now: a person may send them to the customer only.
+        const held = answerOf(asked).refused.filter((row) => heldByLink(row.problems)).map((row) => ({ item: invoices[row.index]!, name: names[row.index] ?? '' }))
+        settled(asked, names, true)
+        setHeldBack(held.length > 0 ? held : null)
       }
       if (reminders.length > 0) settled(await askReminders(api, reminders, forReminders), reminders.map((reminder) => rows.find((row) => row.kind === 'late' && row.row.reminder?.id === reminder.id)).map((row) => (row?.kind === 'late' ? row.row.party.name : '')))
       setTicked(NO_TICKS)
+      await read()
+    })
+
+  /** "To the customer only": a person's own word for the invoices the link stopped, written down by the server. */
+  const sendCustomerOnly = () =>
+    act('customerOnly', async () => {
+      if (!heldBack) return
+      const key = newIdempotencyKey()
+      await ensureFresh('stepUp.sentence.issue')
+      const asked = await guard('stepUp.sentence.issue', () => askInvoices(api, { items: heldBack.map((row) => row.item), mail: true, taxOffice: false }, key))
+      setNotice(null)
+      setHeldBack(null)
+      settled(asked, heldBack.map((row) => row.name), true)
       await read()
     })
 
@@ -703,7 +719,11 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
           },
           onSearch: (q) => go({ q: q || null }),
           onRetry: () => void read(),
-          onDismiss: () => setNotice(null),
+          onDismiss: () => {
+            setNotice(null)
+            setHeldBack(null)
+          },
+          ...(heldBack ? { onCustomerOnly: () => void sendCustomerOnly() } : {}),
         }}
       />
       {statement && (

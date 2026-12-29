@@ -4,7 +4,7 @@ import { FileText, Mail } from 'lucide-react'
 import { Checkbox } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import type { Look } from '../api'
-import { mailProblemKey, type Before } from '../model'
+import { goesToTaxOffice, linkStopped, mailProblemKey, type Before } from '../model'
 import { noPricesFor, offered, type NoPrices } from '../../../../../lib/no-prices/model'
 import { NoPricesStop } from '../../../../../lib/no-prices/NoPrices'
 import { WhoSelect } from './WhoSelect'
@@ -26,10 +26,15 @@ export function GoesTo({ look, before, noPrices = null, onBefore }: { readonly l
       {before.mail && !cannotMail && look.mail.problem === 'NO_MAILBOX' && <p className="fw-fin-hint">{t('mail.noMailbox')}</p>}
       {look.taxOffice === 'none' || look.taxOffice === 'accountant' ? (
         <p className="fw-fin-hint">{t(look.taxOffice === 'none' ? 'tax.none' : 'tax.accountant')}</p>
+      ) : linkStopped(look) ? (
+        <>
+          <p className="fw-fin-hint">{t(`tax.${linkStopped(look)!}`)}</p>
+          <Checkbox checked={before.taxOffice === false} onChange={(event) => onBefore?.({ ...before, taxOffice: event.target.checked ? false : null })} label={t('tax.customerOnlyTick')} />
+        </>
       ) : look.taxOffice ? (
-        <Checkbox checked={before.taxOffice} onChange={(event) => onBefore?.({ ...before, taxOffice: event.target.checked })} label={<><FileText size={14} aria-hidden /> <b>{t('tax.name')}</b> <span className="fw-fin-hint">{t(look.taxOffice === 'practice' ? 'tax.practice' : 'tax.file')}</span></>} />
+        <Checkbox checked={goesToTaxOffice(look, before)} onChange={(event) => onBefore?.({ ...before, taxOffice: event.target.checked })} label={<><FileText size={14} aria-hidden /> <b>{t('tax.name')}</b> <span className="fw-fin-hint">{t(look.taxOffice === 'practice' ? 'tax.practice' : 'tax.file')}</span></>} />
       ) : null}
-      {(look.taxOffice === 'linked' || look.taxOffice === 'practice') && (look.depositsUnsent ?? []).length > 0 && <p className="fw-fin-hint">{t(before.taxOffice ? 'tax.deposits' : 'tax.depositsWait', { numbers: look.depositsUnsent!.join(', '), count: look.depositsUnsent!.length })}</p>}
+      {(look.taxOffice === 'linked' || look.taxOffice === 'practice') && (look.depositsUnsent ?? []).length > 0 && <p className="fw-fin-hint">{t(goesToTaxOffice(look, before) ? 'tax.deposits' : 'tax.depositsWait', { numbers: look.depositsUnsent!.join(', '), count: look.depositsUnsent!.length })}</p>}
       {(look.taxOffice === 'linked' || look.taxOffice === 'practice') && (look.depositsRefused ?? []).length > 0 && <p className="fw-fin-hint">{t('tax.depositsRefused', { numbers: look.depositsRefused!.join(', ') })}</p>}
     </div>
   )

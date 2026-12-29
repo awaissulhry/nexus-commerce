@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { withLoginWithoutPrices } from '../../testing/login-without-prices'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -80,6 +81,7 @@ const grant = (permissions: Permission[]): Grant => ({ permissions, companies: '
 const office = (grants: Grant[]): SessionContext => ({ audience: 'office', tenantId: T.tenant, actorId: newId(), grants })
 const SESSIONS: Record<string, SessionContext> = {
   sender: office([grant(['links.view', 'links.manage', 'files.read'])]),
+  pricedSender: office([grant(['links.view', 'links.manage', 'files.read', 'money.price'])]),
   noFiles: office([grant(['links.view', 'links.manage'])]),
   viewer: office([grant(['links.view', 'files.read'])]),
 }
@@ -597,6 +599,46 @@ describe('drafts kept with us (links.frame "Finish later")', () => {
 
 // ---- s3-files (owner round 2026-12-17, N31; contract § 6, § 8): a file marked priced after its link was made goes only while the link's
 // maker still sees prices and makes links (here a session with no price right): the download refuses it, in the words of a file gone.
+describe('a file with prices and who reads it', () => {
+  const pricedFile = async (name: string) => {
+    const fileId = await storeFile(name)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET priced = true WHERE id = '${fileId}'; COMMIT;`)
+    return fileId
+  }
+  const ask = (fileId: string) => ({ purpose: 'SECURE_FILE', companyId: T.companyA, partyId: T.P1, contactId: T.buyer, fileIds: [fileId], expiresInDays: 3, maxUses: 1, language: 'it' })
+
+  it('is mailed to nobody who sees no prices; a link the office hands over itself is made', async () => {
+    const fileId = await pricedFile('Made-up price list A.pdf')
+    await withLoginWithoutPrices(database, { tenantId: T.tenant, partyId: T.P1, email: BUYER }, async () => {
+      const before = mailsTo(BUYER).length
+      const refused = await share({ ...ask(fileId), send: true }, 'pricedSender', 409)
+      expect(pathsOf(refused)).toEqual(['refusal/NO_PRICES'])
+      expect(mailsTo(BUYER)).toHaveLength(before)
+      await share(ask(fileId), 'pricedSender')
+    })
+  })
+
+  it('asked for again on a dead link: nothing goes by itself, who made it is told', async () => {
+    freshGuard()
+    const fileId = await pricedFile('Made-up price list B.pdf')
+    const made = await share({ ...ask(fileId), send: true }, 'pricedSender')
+    const token = tokenOf(mailsTo(BUYER).at(-1)!)
+    // Its one use is spent, so it opens nothing any more. An active person of the office made it.
+    await admin(`UPDATE "OneOffLink" SET uses = "maxUses" WHERE id = $1`, [made.link.id])
+    const maker = newId()
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, 'Made-up Maker', 'ACTIVE')`, [maker, T.tenant, `maker.${maker.slice(-8)}@seed-a.example`])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "OneOffLink" SET "createdById" = '${maker}' WHERE id = '${made.link.id}'; COMMIT;`)
+    const before = mailsTo(BUYER).length
+    await withLoginWithoutPrices(database, { tenantId: T.tenant, partyId: T.P1, email: BUYER }, async () => {
+      expect((await app.inject({ method: 'POST', url: '/link/renew', headers: { [LINK_HEADER]: token }, payload: {} })).statusCode).toBe(202)
+      await auth.settled()
+    })
+    expect(await admin(`SELECT id FROM "OneOffLink" WHERE "renewalOfId" = $1`, [made.link.id])).toEqual([])
+    expect(mailsTo(BUYER)).toHaveLength(before)
+    expect((await admin(`SELECT payload->>'makerId' AS maker FROM "OutboxEvent" WHERE type = 'link.renewal_asked' AND subject = $1`, [made.link.id])).map((row) => row.maker)).toEqual([maker])
+  })
+})
+
 describe('s3-files: a file marked priced since the link was made', () => {
   it('is no longer handed out by the link when its maker does not see prices', async () => {
     const fileId = await storeFile('Made-up price list.pdf')

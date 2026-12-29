@@ -44,7 +44,8 @@ export function watchGoing(page: Window, line: HTMLElement): () => void {
   }
   const stopHearing = onNavigation((to, answer) => {
     now = goes(now, { at: Date.now(), address: address(), to, pressedAt: pressed?.at ?? null })
-    if (now.kind === 'here') return
+    // Another request beside the page that is on its way (a "Save" that reads this page anew): its button is not the one that opens it.
+    if (now.kind === 'here' || now.to !== to) return
     if (pressed?.part && pressed.part !== marked) {
       marked?.removeAttribute(GOING)
       marked = pressed.part

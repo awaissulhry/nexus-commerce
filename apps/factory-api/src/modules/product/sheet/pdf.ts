@@ -1,5 +1,6 @@
 import PDFDocument from 'pdfkit'
 import type { SheetPaper } from '@nexus/factory-domain/product/sheet/paper'
+import { pictureForPdf } from '../../../platform/branding/pictures'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 import { FONT, oneLine, printableText, useFonts } from '../../../platform/documents/fonts'
 
@@ -49,7 +50,8 @@ function paintPicture(pdf: PDFKit.PDFDocument, body: Buffer | null, x: number, y
   }
 }
 
-export async function renderSheet(paper: SheetPaper, pictures: SheetPictures, createdAt: Date): Promise<Buffer> {
+export async function renderSheet(paper: SheetPaper, given: SheetPictures, createdAt: Date): Promise<Buffer> {
+  const pictures: SheetPictures = { front: given.front && (await pictureForPdf(given.front)), back: given.back && (await pictureForPdf(given.back)) }
   const pdf = new PDFDocument({
     size: 'A4',
     layout: 'landscape',
