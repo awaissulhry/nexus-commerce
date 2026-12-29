@@ -198,8 +198,8 @@ function ReadyTab({ address, onCounts, onSent }: { readonly address: PageAddress
       let message = t(address.change ? 'done.changed' : 'done.sent', { name })
       if (label && draft.courier.kind === 'OWN_LABEL') {
         const sent = pack
-        pack = await sendLabel(api, pack.id, label).catch(() => {
-          message = t('done.labelFailed', { name })
+        pack = await sendLabel(api, pack.id, label).catch((error: unknown) => {
+          message = [t('done.labelFailed', { name }), refusalSaid(error, words.locale)].filter(Boolean).join(' ')
           return sent
         })
       }

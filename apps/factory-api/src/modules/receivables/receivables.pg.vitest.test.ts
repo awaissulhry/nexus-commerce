@@ -21,6 +21,7 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../platform/auth/r
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../platform/outbox/system'
 import { fireDueTimers } from '../../platform/timers/fire'
+import { readableText } from '../../testing/readable'
 import { onRecheck, onTimerFired, runLadder } from './ladder'
 import { reminderMailsOf, useReceivablesClock } from './store'
 // ---- B-W2b-F53: this file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar)
@@ -266,7 +267,7 @@ describe('a late customer nobody reminds stands on Today', () => {
     const [row] = await rows('finance')
     expect(row).toMatchObject({ kind: 'CUSTOMER_LATE', category: 'ALERT', record: { type: 'Invoice', id: SAMPLE() }, words: { sentence: { key: 'CUSTOMER_LATE.ONE' } } })
     expect(row!.words.sentence.params.days).toBeGreaterThanOrEqual(7)
-    expect(JSON.stringify(row)).not.toMatch(/41000|410[.,]00/)
+    expect(readableText(row)).not.toMatch(/41000|410[.,]00/)
     expect(await rows('home')).toEqual([])
     expect(await rows('homeB')).toEqual([])
   })

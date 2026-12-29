@@ -19,7 +19,7 @@ const STANDARD = svg('<rect x="40" y="40" width="240" height="160" fill="#7a1f3d
 const ACTUAL = svg('<rect x="40" y="40" width="240" height="160" fill="#5e1630"/><text x="160" y="226" font-size="12" text-anchor="middle" fill="#555">prodotto</text>')
 const PAGE = svg('<rect x="30" y="20" width="260" height="200" fill="#ffffff" stroke="#999"/><text x="160" y="70" font-size="16" text-anchor="middle" fill="#222">ROSSI 46</text><circle cx="160" cy="140" r="34" fill="#0b5" /><text x="160" y="232" font-size="12" text-anchor="middle" fill="#555">bozza pagina 1</text>', '#e9e9e9')
 
-const PROOF_PDF = samplePdf(['Bozza del design', 'SO-2026-0042 · riga 10', 'Tuta su misura demo', 'Nome: ROSSI · Numero: 46'])
+const PROOF_PDF = samplePdf(['Bozza del design', '#42 · riga 10', 'Tuta su misura demo', 'Nome: ROSSI · Numero: 46'])
 const DVR_PDF = samplePdf(['Documento di valutazione dei rischi', 'Versione 3', 'Officina Demo'])
 
 const id = (n: number) => `0190f0e2-8888-7000-8000-${String(n).padStart(12, '0')}`
@@ -31,7 +31,7 @@ const PHOTOS_READ = { [id(1)]: { src: JACKET, problem: false }, [id(2)]: { src: 
 function page(overrides: Partial<Omit<ApprovalPage, 'request'>> & { request?: Partial<ApprovalPage['request']> } = {}): ApprovalPage {
   const { request, ...rest } = overrides
   return {
-    content: { facts: [{ label: 'Ordine', value: 'SO-2026-0042' }], revisedOrder: null },
+    content: { facts: [{ label: 'Ordine', value: '#42' }], revisedOrder: null },
     files: PHOTOS,
     may: { answer: true, withChanges: true, held: null },
     locale: 'it',
@@ -40,7 +40,7 @@ function page(overrides: Partial<Omit<ApprovalPage, 'request'>> & { request?: Pa
     request: {
       id: id(100),
       kind: 'SAMPLE',
-      words: { it: 'SO-2026-0042', en: 'SO-2026-0042' },
+      words: { it: '#42', en: '#42' },
       question: 'Vi mandiamo le foto del campione della giacca in pelle nera, taglia 48. Va bene così per la produzione?',
       from: { companyName: 'Officina Demo' },
       dueAt: '2026-11-15T17:00:00.000Z',
@@ -61,10 +61,10 @@ function model(overrides: Partial<ApproveViewModel> = {}): ApproveViewModel {
 
 const PROOF_FILES = [file(10, 'bozza-ROSSI-46.pdf', 'application/pdf', 96_000), file(11, 'posizione-logo.png', 'image/png')]
 const PROOF = page({
-  request: { kind: 'PROOF', words: { it: 'SO-2026-0042 · riga 10', en: 'SO-2026-0042 · line 10' }, question: 'Ecco la bozza finale della tuta su misura: nome, numero e logo. Controllate prima che iniziamo il taglio.', dueAt: '2026-11-13T17:00:00.000Z' },
+  request: { kind: 'PROOF', words: { it: '#42 · riga 10', en: '#42 · line 10' }, question: 'Ecco la bozza finale della tuta su misura: nome, numero e logo. Controllate prima che iniziamo il taglio.', dueAt: '2026-11-13T17:00:00.000Z' },
   content: {
     facts: [
-      { label: 'Ordine', value: 'SO-2026-0042 · riga 10' },
+      { label: 'Ordine', value: '#42 · riga 10' },
       { label: 'Modello', value: 'DEMO-MTM-01 Tuta su misura demo · BLU Blu notte' },
       { label: 'Cosa controllare', value: 'Nomi e numeri scritti giusti, colori, posizione dei loghi.' },
     ],
@@ -90,17 +90,17 @@ const CONCESSION = page({
 const CONCESSION_READ = { [id(20)]: { src: STANDARD, problem: false }, [id(21)]: { src: ACTUAL, problem: false } }
 
 const REVISED = page({
-  request: { kind: 'REVISED_ORDER', words: { it: 'SO-2026-0042 · versione 2', en: 'SO-2026-0042 · version 2' }, question: 'Abbiamo aggiornato l’ordine come richiesto: confermate la nuova versione?', dueAt: '2026-11-14T17:00:00.000Z' },
+  request: { kind: 'REVISED_ORDER', words: { it: '#42 · versione 2', en: '#42 · version 2' }, question: 'Abbiamo aggiornato l’ordine come richiesto: confermate la nuova versione?', dueAt: '2026-11-14T17:00:00.000Z' },
   may: { answer: true, withChanges: false, held: null },
   files: [],
   content: {
     facts: [
-      { label: 'Ordine', value: 'SO-2026-0042' },
+      { label: 'Ordine', value: '#42' },
       { label: 'Revisione', value: '2' },
       { label: 'Perché è cambiato', value: 'Richiesta del cliente: più taglie M, una variante in meno.' },
     ],
     revisedOrder: {
-      orderNumber: 'SO-2026-0042',
+      orderNumber: '#42',
       revision: 2,
       reason: 'Richiesta del cliente: più taglie M, una variante in meno.',
       currency: 'EUR',
@@ -167,7 +167,7 @@ const PUT_BACK = page({
 const REFUSED = page({
   request: {
     kind: 'PROOF',
-    words: { it: 'SO-2026-0042 · riga 10', en: 'SO-2026-0042 · line 10' },
+    words: { it: '#42 · riga 10', en: '#42 · line 10' },
     status: 'REFUSED',
     decided: 'Rifiutato — firmato da Anna Esempio alle 16:05 del 10 nov. Vi ricontattiamo per decidere insieme come procedere.',
     answer: { at: '2026-11-10T15:05:00.000Z', typedName: 'Anna Esempio', words: 'Il numero è 64, non 46.', markupFileId: null },
@@ -198,7 +198,7 @@ export const designScreen = defineDesignScreen<ApproveViewModel>({
     { id: 'refuse-why', label: 'Refused by the page: a refusal without a reason', model: model({ decision: 'REFUSED', problem: 'decision.problem.why', field: 'comment' }), note: 'The reason is needed: the comment field says so and takes the focus.' },
     { id: 'busy', label: 'Sending the answer', model: model({ decision: 'APPROVED', answer: 'busy' }) },
     { id: 'server-changed', label: 'Refused by the server: the request changed', model: model({ decision: 'APPROVED', problem: 'problem.changed' }) },
-    { id: 'held', label: 'Held: the record moved on', model: model({ page: page({ may: { answer: false, withChanges: true, held: 'L’ordine SO-2026-0042 è stato annullato: questa richiesta non serve più.' } }) }), note: 'The reason on top; the sign button and Mark the photo held with it, never disabled.' },
+    { id: 'held', label: 'Held: the record moved on', model: model({ page: page({ may: { answer: false, withChanges: true, held: 'L’ordine #42 è stato annullato: questa richiesta non serve più.' } }) }), note: 'The reason on top; the sign button and Mark the photo held with it, never disabled.' },
     { id: 'file-problem', label: 'A photo can’t be read (answering still possible)', model: model({ files: { [id(1)]: { src: null, problem: true }, [id(2)]: { src: DETAIL, problem: false } } }) },
     { id: 'files-loading', label: 'The photos are still loading', model: model({ files: {} }) },
     { id: 'put-back', label: 'Decided · we put the answer back', model: model({ page: PUT_BACK, answer: 'done' }), note: 'No green "Approved": the answer counts no more, and why.' },

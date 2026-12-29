@@ -48,6 +48,8 @@ export interface ApprovalsPanelModel {
   ask: { draft: AskDraft; problems: Partial<Record<AskField, string>>; problem: string | null; /** What a person may say yes to and ask all the same (one waits already; the factory has the same file). */ warnings?: readonly OverrideWarning[] | null } | null
   /** The record's files that may go with a request (null while the files are read). */
   files: readonly AskFile[] | null
+  /** They could not be read. */
+  filesUnread?: boolean
   /** The record's partner as the page knows it, and its addresses on file. */
   party: { name: string; emails: readonly string[] } | null
   /** The withdraw confirm, open on one request with its reason. */
@@ -62,6 +64,7 @@ export interface ApprovalsPanelModel {
 }
 
 export interface ApprovalsPanelActions {
+  onFilesRetry?: () => void
   onRetry?: () => void
   onAsk?: (open: boolean) => void
   onDraft?: (change: Partial<AskDraft>) => void

@@ -136,7 +136,12 @@ export function PaymentsGrid(props: PaymentsGridProps) {
         headerClass: groupToneClasses('emerald'),
         children: [
           col('sold', SoldCell),
-          col('received', ReceivedCell, { colSpan: (params) => (params.data?.kind === 'C' ? 5 : 1) }),
+          // An order's row says a sentence here, over five cells: it begins at the left, and it does not make the column of the sums wider.
+          col('received', ReceivedCell, {
+            colSpan: (params) => (params.data?.kind === 'C' ? 5 : 1),
+            cellClass: (params) => (params.data?.kind === 'C' ? 'fw-book-cell' : 'fw-book-cell is-num'),
+            maxWidth: 150,
+          }),
           col('remaining', RemainingCell),
         ],
       },

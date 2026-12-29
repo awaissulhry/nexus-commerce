@@ -276,7 +276,7 @@ export async function sendCheck(caller: CommandCaller, quoteId: string) {
   const mail = validUntil && terms ? quoteMail({ language: languageOf(version.language), number, validUntil, linkUntil: businessDate(terms.expiresAt, zone), recipientName: facts.contact?.name ?? null, message: null, resend: false, vatLater: version.taxMode === null }) : null
   return {
     ready: facts.checks.ready,
-    checks: facts.checks.checks,
+    checks: facts.checks.checks.map(({ said: _said, ...check }) => check),
     recipient: facts.contact ? { contactId: quote.contactId, name: facts.contact.name, email: facts.contact.email } : null,
     mailReady: await caller.withClient((client) => companyMailReady(client, quote.companyId)), // gh-s1-mail-links
     documentNumber: number,
@@ -337,7 +337,7 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
       // owr-s4-ov4a (the override kit): only stops this sender may pass → the kit's 409 (the window asks why); else as before.
       const blocking = facts.checks.checks.filter((check) => check.severity === 'BLOCKS')
       const passable = SENDABLE.includes(facts.versionStatus) && Boolean(facts.contact?.email) && blocking.length > 0 && blocking.every((check) => check.overridable === true)
-      refused = passable ? new OverrideNeededError(blocking.map((check) => ({ code: check.code, words: check.message, overridable: true }))) : refusal(facts.checks.checks)
+      refused = passable ? new OverrideNeededError(blocking.map((check) => ({ code: check.code, words: check.message, ...(check.said ? { said: check.said } : {}), overridable: true }))) : refusal(facts.checks.checks)
     } else {
       const customer = facts.customer
       const composed = composeDocument({ ...quoteDocument(customer), company: await companyLegalOf(caller, quote.companyId, { partyId: quote.partyId }), sample: false })

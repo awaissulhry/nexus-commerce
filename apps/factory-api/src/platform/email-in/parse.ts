@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import PostalMime from 'postal-mime'
-import { addressesOf, cleanMessageId, cleanName, cleanSubject, inlinePictureName, keepsInlinePart, MAX_KEPT_ATTACHMENTS, messageIdsOf, type SkipReason } from '@nexus/factory-domain/email-in/rules'
+import { addressesOf, cleanMessageId, cleanName, cleanSubject, inlinePictureName, keepsInlinePart, MAX_KEPT_ATTACHMENTS, MAX_RAW_LINES, messageIdsOf, type SkipReason } from '@nexus/factory-domain/email-in/rules'
 import { cleanInboundText, sanitiseMailHtml, textOfHtml } from '@nexus/factory-domain/email-in/sanitise'
 import { cleanFileName, KIND_RULES, normaliseContentType } from '../files/rules'
 import { mailboxesOf } from './notification'
@@ -57,8 +57,15 @@ function sniffedType(declared: string, body: Buffer): string {
 const bytesOf = (content: ArrayBuffer | Uint8Array | string): Buffer =>
   typeof content === 'string' ? Buffer.from(content, 'utf8') : content instanceof Uint8Array ? Buffer.from(content.buffer, content.byteOffset, content.byteLength) : Buffer.from(new Uint8Array(content))
 
-/** Parses a raw mail. A mail postal-mime cannot read throws (the job records it as FAILED). */
+function hasTooManyLines(raw: Buffer): boolean {
+  let lines = 1
+  for (let at = 0; at < raw.length && lines <= MAX_RAW_LINES; at += 1) if (raw[at] === 0x0a) lines += 1
+  return lines > MAX_RAW_LINES
+}
+
+/** Parses a raw mail. A mail postal-mime cannot read, or with more lines than a mail has, throws (the job records it as FAILED). */
 export async function parseRawMail(raw: Buffer): Promise<ParsedMail> {
+  if (hasTooManyLines(raw)) throw new Error(`it has more than ${MAX_RAW_LINES} lines`)
   const email = await PostalMime.parse(raw, { attachmentEncoding: 'arraybuffer', maxNestingDepth: 64 })
   const from = mailboxesOf(email.from ? [email.from] : [])[0]
   const html = sanitiseMailHtml(email.html)

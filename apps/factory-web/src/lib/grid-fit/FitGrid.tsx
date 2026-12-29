@@ -203,6 +203,24 @@ export function FitGrid<T>({ cellsPress = false, ...props }: NexusGridProps<T> &
     }
   }, [soon])
 
+  /** "Compact" and "Spacious" of the columns menu: a compact head has one line, so a list that keeps the widths of two lines cuts it. */
+  const density = useRef<MutationObserver | undefined>(undefined)
+  const watchDensity = useCallback(
+    (grid: HTMLElement | null) => {
+      const said = grid?.closest('[data-density]')
+      density.current?.disconnect()
+      if (!said || typeof MutationObserver === 'undefined') return
+      density.current = new MutationObserver(() => {
+        turns.current = 0
+        said.closest('.fw-fit')?.removeAttribute('data-close')
+        soon()
+      })
+      density.current.observe(said, { attributes: true, attributeFilter: ['data-density'] })
+    },
+    [soon],
+  )
+  useEffect(() => () => density.current?.disconnect(), [])
+
   // The page's own handlers, first; the same functions for the life of the grid.
   const watch = useMemo(
     (): Pick<NexusGridProps<T>, 'onGridReady' | 'onFirstDataRendered' | 'onGridSizeChanged' | 'onDisplayedColumnsChanged' | 'onColumnResized'> => ({
@@ -213,6 +231,7 @@ export function FitGrid<T>({ cellsPress = false, ...props }: NexusGridProps<T> &
         const editing = () => !event.api.isDestroyed() && event.api.getEditingCells().length > 0
         oneStop(wrap, editing)
         if (wrap && cells.current) plainCellsPress<T>(wrap, () => ({ api: () => event.api, edits: () => false }))
+        watchDensity(wrap)
         soon()
       },
       onFirstDataRendered: (event) => {
@@ -241,7 +260,7 @@ export function FitGrid<T>({ cellsPress = false, ...props }: NexusGridProps<T> &
         soon()
       },
     }),
-    [soon],
+    [soon, watchDensity],
   )
 
   // No sliding: the columns stand in their new places at once, not a moment later under the eye.

@@ -62,6 +62,8 @@ export const PERSON_REJECT_REASONS = ['MARKED_SPAM', 'DISCARDED'] as const satis
 const MIB = 1_048_576
 /** SES receiving takes mail up to 40 MB; nothing larger is read. */
 export const MAX_RAW_BYTES = 40 * MIB
+/** … and this many lines: a mail that is full of attachments has some 550,000. */
+export const MAX_RAW_LINES = 700_000
 /** The most text kept of one mail (the thread message and the triage view). */
 export const MAX_INBOUND_TEXT = 100_000
 /** The most sanitised HTML kept of one mail; a larger one keeps its text only. */

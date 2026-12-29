@@ -1,9 +1,10 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
-import { askBuyerContract, detailContract, floorGetContract, itemsContract, nameOrderContract, receiveContract, sendBackContract, startContract } from './contract'
+import { printTagsOf } from '../deliveries/tags'
+import { askBuyerContract, detailContract, floorGetContract, itemsContract, keepContract, nameOrderContract, receiveContract, sendBackContract, startContract } from './contract'
 import { getFloorUnplanned, receiveUnplanned, unplannedItems, unplannedStart } from './floor'
 import { manifest } from './manifest'
-import { askBuyerAgain, nameOrder, sendBack, unplannedDetail } from './office'
+import { askBuyerAgain, keep, nameOrder, sendBack, unplannedDetail } from './office'
 
 /**
  * Goods without a purchase order (B-W2b-300; SCM-122): taken in on the goods-in tablet to a holding place, a buyer's task asks
@@ -21,6 +22,11 @@ export default defineRoutes('inventory.unplanned', manifest, async (app) => {
   app.get('/inventory/unplanned/:receiptId', { schema: detailContract }, async (request) => unplannedDetail(request, request.params.receiptId))
 
   app.post('/inventory/unplanned/:receiptId/order', { schema: nameOrderContract }, async (request) => nameOrder(request, request.params.receiptId, request.body, idempotencyKeyFrom(request)))
+
+  app.post('/inventory/unplanned/:receiptId/keep', { schema: keepContract }, async (request) => {
+    const done = await keep(request, request.params.receiptId, request.body, idempotencyKeyFrom(request))
+    return { ...done, tags: await printTagsOf(request, { id: done.receiptId, hides: done.hides }) }
+  })
 
   app.post('/inventory/unplanned/:receiptId/return', { schema: sendBackContract }, async (request) => sendBack(request, request.params.receiptId, request.body, idempotencyKeyFrom(request)))
 

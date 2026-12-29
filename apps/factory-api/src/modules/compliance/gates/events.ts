@@ -1,6 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
+import { stopInBoth } from '@nexus/factory-domain/compliance/gates/in-italian'
 import { overrideRefusal } from '@nexus/factory-domain/compliance/gates/override'
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
 import { COMPLIANCE_GATES, GATE_WORDS, type ComplianceGate } from '@nexus/factory-domain/compliance/requirements/rules'
@@ -210,6 +211,7 @@ export async function gateFeed(request: FastifyRequest, query: FeedQuery) {
           ? { id: requirement.id, code: requirement.code, name: requirement.name, legalReference: requirement.legalReference, locked, overrideRoleKeys: requirement.overrideRoleKeys, overrideMaxDays: requirement.overrideMaxDays }
           : { id: row.requirementId, code: '?', name: '?', legalReference: '', locked, overrideRoleKeys: [], overrideMaxDays: 0 },
         reason: row.reason,
+        said: row.outcome === 'REFUSED' ? stopInBoth(row.reason, { gate: row.gate as ComplianceGate, subjectType: row.subjectType, subjectNumber: subject?.number ?? null, marketCode: row.marketCode, requirement: requirement ?? null, facts: explanation }) : null,
         explanation,
         state,
         refusedEventId: row.refusedEventId,

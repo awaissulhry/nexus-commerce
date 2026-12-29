@@ -53,8 +53,9 @@ export function DeviceRecord({ deviceId }: { deviceId: string }) {
       setDevice(found)
       setProblem(found ? null : 'problem.notFound')
       if (found) {
-        const choices = await siteChoices(api, held).catch(() => [])
-        setSite(choices.find((item) => item.id === found.siteId) ?? null)
+        const choices = await siteChoices(api, held).catch(() => null)
+        if (choices) setSite(choices.find((item) => item.id === found.siteId) ?? null)
+        else setNotice({ key: 'device.siteUnread', tone: 'warning' })
       }
       // B-W2b-67: a personal phone names its person; the names come only here, inside the device's own record.
       if (found && held.has('workers.view')) void personChoices(api, found.siteId).then(setPeople, () => setPeople(null))

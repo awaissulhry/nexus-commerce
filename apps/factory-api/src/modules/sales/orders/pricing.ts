@@ -89,6 +89,10 @@ const priceToFollowNamed = (override: OverrideInput | null | undefined): boolean
 const priceToFollowIssue = (styleCode: string, colourwayName: string): Issue => ({
   path: `override/${PRICE_TO_FOLLOW}`,
   message: `No price list prices ${styleCode} in ${colourwayName} for this customer: type its unit price, or save the line with its price to follow (a price holder sets it later; it is not invoiced before).`,
+  words: {
+    en: `${styleCode} in ${colourwayName} has no price for this customer yet. Type the price, or save the line and give its price later: until then nobody can invoice it.`,
+    it: `${styleCode} in ${colourwayName} non ha ancora un prezzo per questo cliente. Scrivi il prezzo, oppure salva la riga e dallo più tardi: fino ad allora nessuno può fatturarla.`,
+  },
 })
 
 export interface PricedDraft extends LineDraft {

@@ -13,6 +13,7 @@ import { adsMarketName } from '@nexus/shared/ads-places'
 import { postEbayAds } from '../_lib'
 import { AdsLink } from '../../_frame'
 import { ebayMarket } from '../../_shared/ebayMarket'
+import { newInMonth } from '../../_shared/ebayMonth'
 import { currencySymbol } from '../../_shell/adsMarkets'
 import { money } from '../../campaigns/_grid/format'
 import { haltWords, ruleCurrency } from './_lib/rules'
@@ -22,7 +23,7 @@ import { ebayWrite, pressSwitch } from './_lib/press'
 
 export interface StatePayload {
   state: { globalMode: string; halted: boolean; haltReason: string | null }
-  ceilings: Array<{ marketplace: string; mtdCents?: number; capCents?: number; pct: number }>
+  ceilings: Array<{ marketplace: string; mtdCents?: number; newCents?: number; capCents?: number; pct: number }>
 }
 
 const MODE_HELP: Record<string, string> = {
@@ -49,6 +50,7 @@ export function PostureBand({ state, busy, act }: {
       save: () => ebayWrite('/automation/state', { globalMode: m }), back: () => ebayWrite('/automation/state', { globalMode: asks.up }),
     })
   })
+  const rose = newInMonth(state?.ceilings, ruleCurrency)
   return (
     <div className="eb-posture-band">
       {up && <StepUp up={up} onChanged={() => {}} onClose={() => { setUp(null); void act(async () => undefined) }} />}
@@ -79,6 +81,7 @@ export function PostureBand({ state, busy, act }: {
           <Input size="sm" style={{ width: 76 }} prefix={currencySymbol(ruleCurrency(site))} type="number" min={10} value={typed ?? cap(site)} onChange={(e) => setTyped(e.target.value)} aria-label={`Limit of a month, ${adsMarketName(ebayMarket(site))}`} />
           <Button size="sm" disabled={busy || !(Number(typed ?? cap(site)) >= 10)} onClick={() => void act(async () => { await postEbayAds('/automation/ceilings', { marketplace: site, monthlyCapCents: Math.round(Number(typed ?? cap(site)) * 100) }); setTyped(null) }, 'The limit is saved.')}>Save</Button>
         </div>
+        {rose && <p className="eb-posture-hint">{rose}</p>}
         <p className="eb-posture-hint">At 100% all eBay rules stop. Your ads go on. All limits of all shops: <AdsLink className="ads-link" href="/marketing/ads/budget-manager">Budget Manager</AdsLink></p>
       </section>
 

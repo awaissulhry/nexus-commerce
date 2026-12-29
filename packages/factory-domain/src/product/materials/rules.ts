@@ -197,8 +197,20 @@ export type UnresolvedMaterial = Omit<MaterialFields, 'purchaseFactor' | 'consum
   readonly consumptionFactor: string | undefined
 }
 
-/** Every rule but the units' (those are resolveItemUnits'). */
-function ruleProblems(material: UnresolvedMaterial): Issue[] {
+/** What leather names about itself; one made where the goods arrived may say it later (`leatherFactsMissing`). */
+export const LEATHER_FACTS = ['animalSpecies', 'tannage', 'grade', 'thicknessMinMm', 'thicknessMaxMm'] as const satisfies readonly MaterialField[]
+export type LeatherFact = (typeof LEATHER_FACTS)[number]
+
+/** What nobody wrote yet about a leather that was made where it arrived; empty for a finished one and for everything else. */
+export function leatherFactsMissing(material: Pick<MaterialFields, 'kind' | LeatherFact>): readonly LeatherFact[] {
+  return material.kind === 'LEATHER' ? LEATHER_FACTS.filter((fact) => material[fact] === null) : []
+}
+
+/**
+ * Every rule but the units' (those are resolveItemUnits'). `later`: the leather facts that may still be missing, only while every lot of it
+ * waits for its chromium VI result: nobody knows the tannage, so the test is never left out.
+ */
+function ruleProblems(material: UnresolvedMaterial, later: readonly LeatherFact[] = []): Issue[] {
   const issues: Issue[] = []
   const add = (path: string, message: string | null) => {
     if (message) issues.push({ path, message })
@@ -216,11 +228,12 @@ function ruleProblems(material: UnresolvedMaterial): Issue[] {
 
   // Leather (PRD-028; REACH Annex XVII entry 47 below; Reg. (EU) 1007/2011 art. 12).
   if (material.kind === 'LEATHER') {
-    if (material.animalSpecies === null) add('animalSpecies', 'Leather names its animal (bovine, goat, kangaroo …).')
-    if (material.tannage === null) add('tannage', 'Leather names its tannage (chrome tanning is why Cr VI is tested).')
-    if (material.grade === null) add('grade', "Leather names the tannery's selection or grade.")
-    if (material.thicknessMinMm === null) add('thicknessMinMm', 'Leather has its thickness range in millimetres.')
-    if (material.thicknessMaxMm === null) add('thicknessMaxMm', 'Leather has its thickness range in millimetres.')
+    const asks = (fact: LeatherFact): boolean => material[fact] === null && !(material.requiresCrViTest && later.includes(fact))
+    if (asks('animalSpecies')) add('animalSpecies', 'Leather names its animal (bovine, goat, kangaroo …).')
+    if (asks('tannage')) add('tannage', 'Leather names its tannage (chrome tanning is why Cr VI is tested).')
+    if (asks('grade')) add('grade', "Leather names the tannery's selection or grade.")
+    if (asks('thicknessMinMm')) add('thicknessMinMm', 'Leather has its thickness range in millimetres.')
+    if (asks('thicknessMaxMm')) add('thicknessMaxMm', 'Leather has its thickness range in millimetres.')
     if (dimensionOf(material.baseUom) !== 'AREA') add('baseUom', 'Leather counts in an area unit: m², dm² or ft².')
     if (material.tracking !== 'LOT' && material.tracking !== 'HIDE') add('tracking', 'Leather is traced by lot or hide by hide.')
     if (!material.animalOrigin) add('animalOrigin', 'Leather is of animal origin: the garment label says so (Reg. (EU) 1007/2011 art. 12).')
@@ -274,9 +287,9 @@ export type MaterialOutcome =
 const plainOrNull = (value: string | null): string | null => (value === null ? null : decimalText(value))
 
 /** Resolves the unit factors and checks every rule; the decimals of a valid material are written plainly ("1.2"). */
-function checked(material: UnresolvedMaterial): MaterialOutcome {
+function checked(material: UnresolvedMaterial, later: readonly LeatherFact[] = []): MaterialOutcome {
   const units = resolveItemUnits(material)
-  const issues = [...(units.ok ? [] : units.issues), ...ruleProblems(material)]
+  const issues = [...(units.ok ? [] : units.issues), ...ruleProblems(material, later)]
   if (!units.ok || issues.length > 0) return { ok: false, issues }
   return {
     ok: true,
@@ -292,7 +305,17 @@ function checked(material: UnresolvedMaterial): MaterialOutcome {
 }
 
 /** A new material: the kind's defaults for what is left out, the derived unit factors, every rule checked. */
-export function newMaterial(input: MaterialInput): MaterialOutcome {
+export const newMaterial = (input: MaterialInput): MaterialOutcome => madeOf(input, [])
+
+/**
+ * A material made where its goods arrived, by who may make one: its name, what it is and its unit. Leather may leave its animal, tannage,
+ * selection and thickness for later; until then each of its lots waits for the chromium VI result (REACH Annex XVII entry 47).
+ */
+export function newMaterialAtTheDoor(input: Pick<MaterialInput, 'code' | 'name' | 'kind' | 'baseUom' | 'defaultSupplierId'>): MaterialOutcome {
+  return madeOf({ ...input, ...(input.kind === 'LEATHER' ? { requiresCrViTest: true, crViLimitMgKg: CR6_LEGAL_LIMIT_MG_KG } : {}) }, LEATHER_FACTS)
+}
+
+function madeOf(input: MaterialInput, later: readonly LeatherFact[]): MaterialOutcome {
   const defaults = kindDefaults(input.kind)
   return checked({
     code: normaliseCode(input.code),
@@ -320,7 +343,7 @@ export function newMaterial(input: MaterialInput): MaterialOutcome {
     isPpeComponent: input.isPpeComponent ?? defaults.isPpeComponent,
     requiresCrViTest: input.requiresCrViTest ?? false,
     crViLimitMgKg: input.crViLimitMgKg ?? null,
-  })
+  }, later)
 }
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
@@ -333,7 +356,8 @@ export type MaterialChange =
  * A change to a material: the patch over the current fields, then every rule on the result. Turning the Cr VI test
  * off clears its limit. When the base unit moves, a unit factor the patch does not type again is derived again, or
  * carried over by the fixed ratio of the old and new base unit (a hide of 52.5 ft² is 4.8774096 m²), or must be typed
- * again. What the database knows (BOM lines, the standard cost) is the API's to check.
+ * again. What the database knows (BOM lines, the standard cost) is the API's to check. A leather made at the door may
+ * still miss the facts it missed before, while its lots wait for their test.
  */
 export function changeMaterial(current: MaterialFields, patch: MaterialPatch): MaterialChange {
   const given: MaterialPatch = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined))
@@ -355,7 +379,7 @@ export function changeMaterial(current: MaterialFields, patch: MaterialPatch): M
     crViLimitMgKg: given.requiresCrViTest === false && given.crViLimitMgKg === undefined ? null : merged.crViLimitMgKg,
     purchaseFactor: factor('purchase'),
     consumptionFactor: factor('consumption'),
-  })
+  }, leatherFactsMissing(current))
   if (!outcome.ok) return outcome
   const changed = MATERIAL_FIELDS.filter((field) => !same(outcome.material[field], current[field]))
   return { ok: true, material: outcome.material, changed }

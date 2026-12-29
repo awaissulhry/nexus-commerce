@@ -11,6 +11,7 @@ import type { MarginFloors } from '../api'
 import { floorsChanged, floorsHeld, lowers, rowOf, type FloorWords } from '../model'
 import '../../../quotes/record/price-depth/price-depth.css'
 import '../../../quotes/quotes.css'
+import { roleName } from '../../../../../lib/role-name/role-name'
 
 const NS = 'sales-prices-depth'
 
@@ -85,7 +86,8 @@ function Floors({ model, actions }: { model: FloorsModel; actions?: FloorsAction
   const company = floors?.inForce.companyFloorPct
   const editing = model.edit !== null
   const held = !model.manage ? t('floors.held.manage') : !row ? t(model.scope === 'company' ? 'floors.held.noRowCompany' : 'floors.held.noRowGroup') : null
-  const saveHeld = floors && model.edit ? (floorsHeld(model.edit, floors.roles) ? say(floorsHeld(model.edit, floors.roles)) : !floorsChanged(model.edit, floors, model.scope) ? t('floors.held.same') : model.saving ? t('common.working') : null) : null
+  const named = (floors?.roles ?? []).map((role) => ({ ...role, name: roleName(role, locale) }))
+  const saveHeld = floors && model.edit ? (floorsHeld(model.edit, named) ? say(floorsHeld(model.edit, named)) : !floorsChanged(model.edit, floors, model.scope) ? t('floors.held.same') : model.saving ? t('common.working') : null) : null
   const lowering = floors && model.edit ? lowers(model.edit, floors, model.scope) : false
   return (
     <Card padded>
@@ -140,7 +142,7 @@ function Floors({ model, actions }: { model: FloorsModel; actions?: FloorsAction
                 }}
               >
                 <div className="fw-qpd-fields">
-                  {floors.roles.map((role) => (
+                  {named.map((role) => (
                     <Field key={role.key} label={role.name} hint={t('floors.fieldHint', { floor: percent(company ?? null, locale) })}>
                       <Input inputMode="decimal" value={model.edit![role.key] ?? ''} onChange={(event) => actions?.onDraft?.(role.key, event.target.value)} aria-label={t('floors.fieldOf', { role: role.name })} />
                     </Field>
@@ -164,7 +166,7 @@ function Floors({ model, actions }: { model: FloorsModel; actions?: FloorsAction
                 align={[undefined, 'right', 'right']}
                 // B-W2b-382 (XF7:04): at phone width each role is a block, so the "Company floor 20.0%" tag stays on its card.
                 stackOnPhone
-                rows={floors.roles.map((role) => {
+                rows={named.map((role) => {
                   const own = row?.floors?.[role.key]
                   const force = inForce[role.key]
                   return {

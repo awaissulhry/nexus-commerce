@@ -219,6 +219,7 @@ export const designScreen = defineDesignScreen<BoxViewModel>({
   view: onFloor(PackDesign),
   cases: [
     { id: 'list', label: 'Boxes to pack', model: model(null) },
+    { id: 'list-tablet', label: 'Boxes to pack, on a tablet', model: model(null, { tablet: true }) },
     { id: 'list-empty', label: 'Nothing to pack', model: model(null, { boxes: { today: TODAY, here: true, toPack: [], packed: [], waiting: 0, more: false } }) },
     { id: 'loading', label: 'Loading', model: model(null, { state: 'loading', boxes: null }) },
     { id: 'offline', label: 'No network, nothing read yet', model: model(null, { state: 'offline', boxes: null, frame: offline }) },

@@ -447,7 +447,7 @@ export const AGREED_KEYS: ReadonlyArray<{ readonly keys: readonly string[]; read
 
 /** The widths (px) of the prototype's grid (`priceGrid`: product 230, a step 238 office / 232 portal, "Lines that use it" 110; the longest Italian words need 256 and 128); the
  * product column's most (`productWide`, owr-gh-s2-s4v-planning, below). */
-export const WIDTHS = Object.freeze({ product: 230, productWide: 300, stepOffice: 238, stepPortal: 256, lines: 128 })
+export const WIDTHS = Object.freeze({ product: 230, productWide: 300, productPhone: 130, stepOffice: 238, stepPortal: 256, stepPhone: 176, lines: 128 })
 
 /** What a grid's room takes before its product column: the card's two 1 px borders and the 43 px tick column. */
 const ROOM_EDGES_PX = 2 + 43
@@ -455,16 +455,24 @@ const ROOM_EDGES_PX = 2 + 43
 /** The grid's own room, in steps of 8 px (a resize re-draws the columns only when that moves). */
 export const roomOf = (width: number): number => Math.max(0, Math.floor(width / 8) * 8)
 
+/** Under this room (a phone; with more the usual product and one whole step stand beside each other) the product stands beside ONE step, and stays there while the steps slide: a price is never typed without seeing for which product. */
+const PHONE_ROOM_PX = 520
+/** The office on a phone (not measured yet, 0, is no phone; the customer's phone has cards, no table). */
+export const isPhoneRoom = (room: number, door: 'office' | 'portal'): boolean => door === 'office' && room > 0 && room < PHONE_ROOM_PX
+/** A step's least width; on a phone what the product leaves of the card. */
+export const stepWidthOf = (room: number, door: 'office' | 'portal'): number =>
+  isPhoneRoom(room, door) ? Math.max(WIDTHS.stepPhone, room - ROOM_EDGES_PX - WIDTHS.productPhone) : door === 'office' ? WIDTHS.stepOffice : WIDTHS.stepPortal
+
 /**
  * owr-gh-s2-s4v-planning (visual review V03-P05 / V13-P11): the product column's width in the grid's own room — the design's 230, plus
  * what the card has to spare beside its steps at their least and "Lines that use it", up to 300. At 1440 with three steps (~1,310 px of
  * room) it is 300: "Race suit No. 46" with its leather and the add row's "Touring jacket" fit whole, where 230 read "Race suit No.…" twice;
- * a phone, or a card whose steps already pass its width, keeps 230 (so the column never makes a grid scroll that did not). A fixed column
+ * a card whose steps already pass its width keeps 230 (so the column never makes a grid scroll that did not), a phone has 130. A fixed column
  * (AgreedGrid.tsx): NexusGrid hands a resizable column's `width` to AG only once, as `initialWidth`, so a width that follows the room is
- * a fixed one (the phone's 150 of owr-s4-3 never applied that way and is gone: it would have left a product's name no room at all).
+ * a fixed one.
  */
-export const productWidthOf = (room: number, steps: number, stepWidth: number): number =>
-  Math.max(WIDTHS.product, Math.min(WIDTHS.productWide, room - ROOM_EDGES_PX - steps * stepWidth - WIDTHS.lines))
+export const productWidthOf = (room: number, steps: number, door: 'office' | 'portal'): number =>
+  isPhoneRoom(room, door) ? WIDTHS.productPhone : Math.max(WIDTHS.product, Math.min(WIDTHS.productWide, room - ROOM_EDGES_PX - steps * stepWidthOf(room, door) - WIDTHS.lines))
 
 /** owr-s4-13 (look S4 K4): a product row is the design's 46 px (prototype css/v2.css:658 `.sheet.pl td{height:46px}`), not the DS media
  * row's 52 — the 32 px picture and a cell's two rows of chips (row gap 3) still fit; the last ("add") row is 50 px (v2.css:667
@@ -474,9 +482,14 @@ export const AGREED_ADD_ROW_PX = 50
 /** A row with something that waits says under its price which one counts. */
 export const AGREED_WAITS_ROW_PX = 66
 
+/** The same in the office on a phone: the name on two lines over its material, and in a step what is agreed over its price. */
+export const AGREED_PHONE_PX = Object.freeze({ row: 64, add: 76, waits: 108 })
+
 /** A row's height by its kind (the grid's `getRowHeight`; the agreed grid has no pinned row). The customer's new price has its word over its price and two buttons. */
-export const agreedRowHeightOf = (row: (Pick<GridRow, 'kind'> & Partial<Pick<GridRow, 'row'>>) | undefined, door: 'office' | 'portal' = 'office'): number => {
-  if (row?.kind === 'N') return AGREED_ADD_ROW_PX
+export const agreedRowHeightOf = (row: (Pick<GridRow, 'kind'> & Partial<Pick<GridRow, 'row'>>) | undefined, door: 'office' | 'portal' | 'phone' = 'office'): number => {
+  const phone = door === 'phone'
+  if (row?.kind === 'N') return phone ? AGREED_PHONE_PX.add : AGREED_ADD_ROW_PX
   const waits = row?.row?.cells.some((cell) => countsOf(cell) !== null || mayAccept(cell) || (door === 'portal' && cell.state === 'OFFER'))
+  if (phone) return waits ? AGREED_PHONE_PX.waits : AGREED_PHONE_PX.row
   return waits ? AGREED_WAITS_ROW_PX : AGREED_ROW_PX
 }

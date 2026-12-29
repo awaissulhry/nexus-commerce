@@ -284,7 +284,7 @@ describe('the cards of the customer’s chat', { timeout: SLOW_TEST_TIMEOUT_MS }
       await read('/portal/notifications'),
       await read('/portal/tasks'),
     ]
-    for (const text of all) expect(text).not.toMatch(/48000|480[.,]00|€ ?480/)
+    for (const text of all) expect(readableText(text)).not.toMatch(/48000|480[.,]00|€ ?480/)
     const designerMail = h.ses.mails.slice(before).filter((mail) => mail.to.includes(world.p1Designer.email))
     // The words of the mail, unpacked: in the raw one a text is base64, and its ids hold any figure by chance.
     for (const mail of designerMail) {

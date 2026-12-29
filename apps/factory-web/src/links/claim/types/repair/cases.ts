@@ -24,8 +24,8 @@ const OFFER: RepairOffer = { offered: true, kinds: ['REPAIR', 'ALTERATION'], rep
 const EARLIER: RepairOffer = {
   ...OFFER,
   repairs: [
-    { id: id(3420), number: 'REP-2026-0031', kind: 'REPAIR', stage: 'ESTIMATED', channel: 'LINK', opened: '2026-11-06T09:00:00.000Z', open: true, next: { code: 'ANSWER_ESTIMATE', forYou: true }, garment: { style: { code: 'DEMO-JKT-01', name: 'Giacca in pelle demo' }, colourway: null, size: 'M', serial: '0000-DEMO-48' }, estimate: { revision: 1, status: 'SENT' } },
-    { id: id(3421), number: 'REP-2026-0029', kind: 'ALTERATION', stage: 'SHIPPED', channel: 'LINK', opened: '2026-10-20T09:00:00.000Z', open: false, next: { code: 'DONE', forYou: false }, garment: { style: null, colourway: null, size: null, serial: '0000-DEMO-12' }, estimate: null },
+    { id: id(3420), number: '#2', kind: 'REPAIR', stage: 'ESTIMATED', channel: 'LINK', opened: '2026-11-06T09:00:00.000Z', open: true, next: { code: 'ANSWER_ESTIMATE', forYou: true }, garment: { style: { code: 'DEMO-JKT-01', name: 'Giacca in pelle demo' }, colourway: null, size: 'M', serial: '0000-DEMO-48' }, estimate: { revision: 1, status: 'SENT' } },
+    { id: id(3421), number: '#1', kind: 'ALTERATION', stage: 'SHIPPED', channel: 'LINK', opened: '2026-10-20T09:00:00.000Z', open: false, next: { code: 'DONE', forYou: false }, garment: { style: null, colourway: null, size: null, serial: '0000-DEMO-12' }, estimate: null },
   ],
 }
 
@@ -56,10 +56,10 @@ export function repairClaimCases(make: ClaimCaseMakers): DesignCase<ClaimViewMod
       label: 'B-W2b-342 · Sent · a repair request, its photos with it',
       model: make.model({
         page: make.page({ types, link: { expiresAt: '2026-12-05T23:00:00.000Z', usesLeft: 4, live: true } }),
-        repairOffer: { ...OFFER, repairs: [{ ...EARLIER.repairs[0]!, id: id(3440), number: 'REP-2026-0044', stage: 'AWAITING_GOODS', next: { code: 'SEND_GARMENT', forYou: true }, estimate: null }] },
+        repairOffer: { ...OFFER, repairs: [{ ...EARLIER.repairs[0]!, id: id(3440), number: '#3', stage: 'AWAITING_GOODS', next: { code: 'SEND_GARMENT', forYou: true }, estimate: null }] },
         form: filled,
         photos: shots,
-        done: { sent: { type: 'REPAIR', id: id(3440), number: 'REP-2026-0044', answerBy: '2026-11-14' }, form: { ...filled, typedName: 'Anna Esempio' }, uploads: { [id(3430)]: 'sent', [id(3431)]: 'sent' } },
+        done: { sent: { type: 'REPAIR', id: id(3440), number: '#3', answerBy: '2026-11-14' }, form: { ...filled, typedName: 'Anna Esempio' }, uploads: { [id(3430)]: 'sent', [id(3431)]: 'sent' } },
       }),
       note: 'EndState: the request number, when we answer, send the garment with a DDT, an estimate before any work; this link’s repair requests under it.',
     },

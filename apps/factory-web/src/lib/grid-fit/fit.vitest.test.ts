@@ -190,6 +190,12 @@ describe('a long list draws only the rows in view', () => {
     expect(longestOf(wide, { state: 172, number: 0 }, 12)).toEqual(wide)
     expect(inCells(longestOf(wide, { state: 82, number: 32 }, 12), 20)).toEqual({ state: 180, number: 40 })
   })
+  it('measures again when the rows become compact or spacious: a compact head has one line', () => {
+    const grid = readFileSync(new URL('./FitGrid.tsx', import.meta.url), 'utf8')
+    expect(grid).toContain("attributeFilter: ['data-density']")
+    expect(readFileSync(new URL('./measure.ts', import.meta.url), 'utf8')).toContain("getAttribute('data-density') === 'compact'")
+    expect(readFileSync(new URL('../../../../../packages/ui/src/grid/NexusGrid.tsx', import.meta.url), 'utf8')).toContain('data-density={density}')
+  })
   it('only other letters make it forget', () => {
     const grid = readFileSync(new URL('./FitGrid.tsx', import.meta.url), 'utf8')
     expect(grid.match(/longest\.current\.clear\(\)/g)).toHaveLength(1)

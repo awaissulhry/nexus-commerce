@@ -26,7 +26,7 @@ function callFor(mode: AdapterAccount['mode'], settings: unknown = { region: 'eu
   return { call, answers }
 }
 
-const raw = buildMime({
+const MIME: Parameters<typeof buildMime>[0] = {
   id: '01a18208-e882-70ce-8bb6-0d4afb932bc4',
   from: { name: 'Ada via Esempio', address: 'noreply@esempio.example.com' },
   to: ['buyer@example.com'],
@@ -40,7 +40,8 @@ const raw = buildMime({
   text: 'Testo',
   html: '<p>Testo</p>',
   automatic: false,
-})
+}
+const raw = buildMime(MIME)
 const mail = { outboundId: '01a18208-e882-70ce-8bb6-0d4afb932bc4', templateKey: 'thread.message', from: 'noreply@esempio.example.com', to: ['buyer@example.com'], cc: [], bcc: ['audit@example.com'], raw }
 
 describe('the SES adapter (real client, scripted transport)', () => {
@@ -119,6 +120,20 @@ describe('the fake mailbox (FAKE accounts)', () => {
     await expect(fake.send(call, mail)).rejects.toMatchObject({ httpStatus: 454 })
     await expect(fake.send(callFor('LIVE').call, mail)).rejects.toThrow(/Only a FAKE account/)
     expect(fake.mails).toHaveLength(1)
+  })
+
+  it('refuses, in a test, a mail that tells a customer a number of our own series: in its subject, its text or its page', async () => {
+    const { call } = callFor('FAKE')
+    const made = (over: Partial<Parameters<typeof buildMime>[0]>) => buildMime({ ...MIME, ...over })
+    for (const raw of [made({ subject: 'La vostra spedizione SEED-SH-0001 è partita' }), made({ text: 'Il vostro ordine SO-2026-0042' }), made({ html: '<p>Reparatur REP-2026-0003</p>' })]) {
+      await expect(new FakeSes().send(call, { ...mail, templateKey: 'shipping.customer_notice', raw })).rejects.toThrow(/tells a customer our own number/)
+      // Our own people read it, a person may write it, and so does a mail of the practice factory.
+      expect(await new FakeSes().send(call, { ...mail, templateKey: 'notifications.digest', raw })).toMatchObject({ sesMessageId: expect.any(String) })
+      expect(await new FakeSes().send(call, { ...mail, templateKey: 'thread.message', raw })).toMatchObject({ sesMessageId: expect.any(String) })
+      expect(await new FakeSes({ mailbox: { keep: async () => undefined } }).send(call, { ...mail, templateKey: 'shipping.customer_notice', raw })).toMatchObject({ sesMessageId: expect.any(String) })
+    }
+    const clean = made({ subject: 'La vostra consegna è partita', text: 'DDT 148/2026, vostro ordine #12 (4500-1234)' })
+    expect(await new FakeSes().send(call, { ...mail, templateKey: 'shipping.customer_notice', raw: clean })).toMatchObject({ sesMessageId: expect.any(String) })
   })
 })
 

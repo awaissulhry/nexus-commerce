@@ -10,6 +10,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { DEMO_CHOICES, DEMO_RULES, demoRule } from './demo'
 import { RuleSentence } from './view/RuleSentence'
 import { changeCount, changesOf, defaultRecipient, cooldownOptions, createBodyOf, draftOf, draftProblems, goesToWords, newDraft, numbersWords, placeOf, placeOptions, placeValue, refusalOf, testBodyOf, THRESHOLD_FIELDS, wholeOf } from './model'
+import { saysRole } from '../../../lib/role-name/role-name'
 
 /** The exception rules' shared part (B-W2a-78): the numbers per kind, the draft and what a save sends, the words. */
 
@@ -126,8 +127,8 @@ describe('the words are the domain’s, in both languages', () => {
     expect(numbersWords('HOLD_TOO_LONG', { hours: 24 }, en)).toBe('24 h')
     expect(numbersWords('CERTIFICATE_EXPIRING', { daysBefore: 30, workingDays: true }, it_)).toBe('30 giorni lavorativi')
     expect(numbersWords('MATERIAL_SHORT', {}, en)).toBe('—')
-    expect(goesToWords(demoRule(1, 'HOLD_TOO_LONG', { place: { companyId: 'c', siteId: 's', label: 'Demo plant A1' } }), en)).toBe('Quality inspector at Demo plant A1')
-    expect(goesToWords(demoRule(1, 'ORDER_LATE_RISK'), it_)).toBe('Planner, ovunque')
+    expect(goesToWords(demoRule(1, 'HOLD_TOO_LONG', { place: { companyId: 'c', siteId: 's', label: 'Demo plant A1' } }), en, 'en')).toBe('Quality inspector at Demo plant A1')
+    expect(goesToWords(demoRule(1, 'ORDER_LATE_RISK'), it_, 'it')).toBe('Pianificatore, ovunque')
   })
 
   it('the same keys and placeholders in both languages, no empty text', () => {
@@ -155,7 +156,9 @@ describe('RuleSentence (the new part)', () => {
 
   it('read: the API’s sentence, the values in bold, in both languages', () => {
     expect(text(draw('read', 'en'))).toBe(hold.sentence.en)
-    expect(text(draw('read', 'it'))).toBe(hold.sentence.it)
+    // The role is called in the reader's language, where the API keeps one name for it.
+    expect(text(draw('read', 'it'))).toBe(saysRole(hold.sentence.it, { name: 'Quality inspector' }, 'it'))
+    expect(text(draw('read', 'it'))).toContain('Ispettore qualità')
     expect(draw('read', 'en')).toContain('<b class="fw-rule-value">24 h</b>')
   })
 

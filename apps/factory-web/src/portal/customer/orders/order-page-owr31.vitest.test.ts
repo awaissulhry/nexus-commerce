@@ -28,11 +28,13 @@ describe('M-53 — "I paid": ONE grey box of three figures, the choice cards, fi
     expect(notice.match(/className="fw-pord-money-k"/g)).toHaveLength(3)
     expect(notice).toContain('<div className="is-owe">')
     expect(notice).not.toContain('<MetricStrip')
-    expect(css).toContain('.fw-pord-money { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));')
+    expect(css).toContain('.fw-pord-money { display: flex; flex-wrap: wrap;')
+    expect(css).toContain('.fw-pord-money > div { display: grid; flex: 1 0 28%; }')
     expect(css).toContain('.fw-pord-money .is-owe .fw-pord-money-v { color: var(--nds-danger-text); }')
-    // the design's `.cc-money.three` keeps three columns on a phone: no phone rule changes them
+    // three columns of a phone cut a sum in its middle: there each sum has its own line, the words left, the sum right
     const phone = css.slice(css.lastIndexOf('@media (max-width: 719px)'))
-    expect(phone).not.toContain('.fw-pord-money {')
+    expect(phone).toContain('.fw-pord-money { flex-direction: column;')
+    expect(css).not.toMatch(/\.fw-pord-money-v \{[^}]*ellipsis/)
   })
 
   it('the two choices are the design’s choice cards: the icon tile at the left, the words, the round mark at the right; the picked one filled', () => {

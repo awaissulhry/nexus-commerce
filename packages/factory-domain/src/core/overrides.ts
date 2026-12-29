@@ -216,4 +216,4 @@ export const onlyOverridable = (issues: readonly Issue[]): boolean => issues.len
 
 /** Those problems as the kit's refusal (the page's window asks why for every code). */
 export const overrideNeededOf = (issues: readonly Issue[]): OverrideNeededError =>
-  new OverrideNeededError(issues.map((issue) => ({ code: issue.path.slice(OVERRIDE_ISSUE.length), words: issue.message, overridable: true })))
+  new OverrideNeededError(issues.map((issue) => ({ code: issue.path.slice(OVERRIDE_ISSUE.length), words: issue.message, ...(issue.words ? { said: issue.words } : {}), overridable: true })))

@@ -148,6 +148,8 @@ export async function tellParty(
   request: PartnerRow,
   adapter: RecordAdapter,
   wordsIn: (locale: 'it' | 'en') => readonly string[],
+  /** Who hears of the same act by a note of the office. */
+  alreadyTold: readonly string[] = [],
 ): Promise<{ readonly messageId: string; readonly thread: { readonly type: string; readonly id: string }; readonly shared: boolean }> {
   const { tx, now } = tools
   const kind = request.kind as ApprovalKind
@@ -159,7 +161,7 @@ export async function tellParty(
   const label = record && shared ? await theirRecordWords(tx, request, record.label) : record?.label
   const company = shared ? await tx.company.findUnique({ where: { id: request.companyId }, select: { legalName: true, tradeName: true } }) : null
   const text = [`${KIND_RULES[kind].name[locale]} · ${label?.[locale] ?? ''}`, ...wordsIn(locale)].join('\n')
-  const message = await writeMessage(tools, thread, { direction: shared ? 'OUTBOUND' : 'INTERNAL_NOTE', channel: shared ? 'PORTAL' : 'APP', author: { kind: 'SYSTEM', id: null, name: company ? (company.tradeName ?? company.legalName) : null }, bodyText: cleanBody(text) })
+  const message = await writeMessage(tools, thread, { direction: shared ? 'OUTBOUND' : 'INTERNAL_NOTE', channel: shared ? 'PORTAL' : 'APP', author: { kind: 'SYSTEM', id: null, name: company ? (company.tradeName ?? company.legalName) : null }, bodyText: cleanBody(text), ...(alreadyTold.length > 0 ? { alreadyTold } : {}) })
   return { messageId: message.id, thread: { type, id }, shared }
 }
 

@@ -70,6 +70,8 @@ export interface RevisedOrderContent {
   readonly orderNumber: string
   readonly revision: number
   readonly reason: string
+  /** Its change is about money: the reason can name an amount. */
+  readonly reasonOfMoney?: boolean
   readonly currency: string
   /** The order was made without tax details: its totals are without VAT, VAT is added later. */
   readonly vatLater: boolean

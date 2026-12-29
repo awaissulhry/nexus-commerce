@@ -635,7 +635,7 @@ export const CUSTOMER_DRAFT = 'CUSTOMER_DRAFT'
 /** owr-s2-ov1a: the office's delete of a draft the customer started — one warning (`override/CUSTOMER_DRAFT`); the portal: none. */
 async function discardChecks(writer: DraftWriter, row: Pick<RequestRow, 'createdById'>): Promise<CheckResult[]> {
   if (writer.door !== 'office' || (await startedByOffice(writer, row.createdById))) return []
-  return [{ code: CUSTOMER_DRAFT, words: OFFICE_DRAFT_WORDS.CUSTOMER_DRAFT.en, overridable: true }]
+  return [{ code: CUSTOMER_DRAFT, words: OFFICE_DRAFT_WORDS.CUSTOMER_DRAFT.en, said: OFFICE_DRAFT_WORDS.CUSTOMER_DRAFT, overridable: true }]
 }
 
 /** The refusal of a discard by a colleague who neither orders nor started the draft (the page names who may). */

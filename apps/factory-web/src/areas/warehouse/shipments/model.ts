@@ -570,9 +570,12 @@ export interface WriteProblem extends Phrase {
 }
 
 /** A refused write as words (the API's sentence is kept as the detail of a state refusal: it names the parcel, the serial…). */
-export function writeProblem(error: unknown): WriteProblem {
+export function writeProblem(error: unknown, locale: string = 'en'): WriteProblem {
   if (!isApiError(error)) return { key: 'problem.write.internal', reload: false }
   const first = error.issues[0]
+  /** The server's sentence in the reader's language, where it has one (a stop of Compliance). */
+  const words = error.issues.find((issue) => issue.words)?.words
+  const own = words ? (locale === 'it' ? words.it : words.en) : null
   if (error.kind === 'conflict') {
     const moved = error.issues.some((issue) => issuePath(issue).split(/[./]/).includes('version'))
     if (moved) return { key: 'problem.write.moved', reload: true }
@@ -581,7 +584,7 @@ export function writeProblem(error: unknown): WriteProblem {
     // Over the credit limit: in the reader's own words.
     const credit = error.issues.map(issuePath).find((path) => path === 'credit' || path === 'credit/ASKED')
     if (credit) return { key: credit === 'credit' ? 'problem.write.credit' : 'problem.write.creditAsked', reload: false }
-    return { key: 'problem.write.state', reload: true, detail: error.message || first?.message || null }
+    return { key: 'problem.write.state', reload: true, detail: own ?? (error.message || first?.message || null) }
   }
   if (error.kind === 'invalid') {
     // Fields the screen has its own words for (the label buy's service, the sender's or recipient's address).

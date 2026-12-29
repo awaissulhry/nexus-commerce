@@ -2,6 +2,7 @@ import { lockPhrases, monthLabel, phraseMatches } from '@nexus/factory-domain/ac
 import { ACCOUNTING_EXPORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { termOfAddress, withOlder } from '../../../list-frame/filters/model' // N33
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { formatLegalMoney } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import {
   ACCOUNTING_PACKAGES,
@@ -425,7 +426,18 @@ export function waitingRows(waiting: LocksWaiting, locale: Locale): WaitingRow[]
   if (waiting.creditNotes) rows.push({ ...phrase('waiting.creditNotes', { count: waiting.creditNotes }), href: `/finance/payables?show=all&f=${encodeURIComponent('kind:CREDIT_NOTE;status:RECEIVED')}` })
   if (waiting.taxOfficePapers) rows.push({ ...phrase('waiting.taxOfficePapers', { count: waiting.taxOfficePapers }), href: '/finance/payables?show=all&sdi=all' })
   if (waiting.bankLines) rows.push({ ...phrase('waiting.bankLines', { count: waiting.bankLines }), href: '/finance/bank' })
+  if (waiting.goodsWithoutPrice?.count) rows.push({ ...phrase('waiting.goodsWithoutPrice', { count: waiting.goodsWithoutPrice.count }), href: waiting.goodsWithoutPrice.href })
   return rows
+}
+
+/** What a locked month says of the goods that got their price after its lock, a line for each currency: its stock value is no longer the one of that day. */
+export function pricedAfterLock(waiting: LocksWaiting, locale: Locale): Phrase[] {
+  return (waiting.pricedAfter ?? []).flatMap(({ deliveries, amount, currency }) => {
+    if (!amount) return []
+    const way = amount < 0 ? 'less' : 'more'
+    const text = formatLegalMoney(Math.abs(amount) / 100, currency, locale)
+    return [deliveries > 0 ? phrase(`lock.pricedAfter.${way}`, { count: deliveries, amount: text }) : phrase(`lock.pricedAfter.other.${way}`, { amount: text })]
+  })
 }
 
 // ---- the history ---------------------------------------------------------------------------------------------------------------

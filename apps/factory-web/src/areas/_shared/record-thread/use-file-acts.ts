@@ -41,7 +41,7 @@ export interface ActFile {
 }
 
 /** A file as a download or a copy reads it (the dock: its thread files; the order: its own files). */
-export type CarryFile = Pick<ThreadFile, 'id' | 'name' | 'status'> & { readonly locked?: string | undefined }
+export type CarryFile = Pick<ThreadFile, 'id' | 'name' | 'status' | 'recordType'> & { readonly kind: string; readonly locked?: string | undefined }
 
 export type ActNotice = { readonly ns: string; readonly key: string; readonly params?: Readonly<Record<string, string | number>>; readonly tone: 'success' | 'danger' | 'warning' }
 export type BulkKind = 'download' | 'share' | 'officeOnly' | 'remove'

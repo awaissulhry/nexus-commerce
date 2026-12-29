@@ -3,7 +3,7 @@ import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Is
 import { ForbiddenError } from '@nexus/factory-domain/core/errors' // owr-s4-ov6a
 import { overrideNeededOf, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov6a
 import { PRODUCT_MTM_SWITCH } from '@nexus/factory-domain/product/mtm-rules/permissions' // owr-s4-ov6a (A32)
-import { NOT_STARTED_PASSABLE, notStartedCode } from '@nexus/factory-domain/sales/mtm/rules' // owr-s4-ov6a (A32)
+import { NOT_STARTED_PASSABLE, notStartedCode, notStartedSaid } from '@nexus/factory-domain/sales/mtm/rules' // owr-s4-ov6a (A32)
 import { passChecks } from '../../../platform/overrides/overrides' // owr-s4-ov6a
 import { addToStyleAnyway, targetStopIssues } from '../line-checks/target-overrides' // owr-s4-ov6a (A20 on the unit)
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -114,7 +114,7 @@ async function unitFacts(tx: CommandTx, input: { readonly companyId: string; rea
     const next = notStartedCode(flagged)
     if (next && !NOT_STARTED_PASSABLE.has(next)) throw new DomainError('conflict', notStarted, [{ path: `${at}/styleId`, message: notStarted }])
     if (!anyway || !code || !NOT_STARTED_PASSABLE.has(code)) throw new DomainError('conflict', notStarted, [{ path: `${at}/styleId`, message: notStarted }])
-    await passChecks(anyway.tools, [{ code: 'MTM_NOT_STARTED', words: notStarted, overridable: true }], anyway.override)
+    await passChecks(anyway.tools, [{ code: 'MTM_NOT_STARTED', words: notStarted, said: notStartedSaid({ style, template, garmentType: input.profile.garmentType }) ?? undefined, overridable: true }], anyway.override)
     if (code === 'STYLE_NOT_MTM') {
       // The database's QuoteLine_mtm_style asks the flag: the style is flagged made to measure in the same command, its own audit row.
       await tx.style.update({ where: { id: style.id }, data: { mtmAllowed: true, version: { increment: 1 }, updatedAt: anyway.tools.now }, select: { id: true } })

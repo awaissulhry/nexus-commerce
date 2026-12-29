@@ -1188,7 +1188,9 @@ export type OrderSnapshot = z.infer<typeof snapshotSchema>
 export const amendmentSchema = z.object({
   id: z.string(),
   revision: z.number(),
-  reason: z.string(),
+  /** Null: a person typed it, the change is about money, and this person reads no such words. */
+  reason: z.string().nullable(),
+  reasonHeld: z.boolean().optional(),
   createdAt: instant,
   createdById: z.string().nullable(),
   createdBy: z.string().nullable(),

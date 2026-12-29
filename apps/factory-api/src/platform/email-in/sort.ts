@@ -1,10 +1,12 @@
 import type { Prisma } from '@nexus/factory-db'
 import { events as emailInEvents } from '@nexus/factory-domain/email-in/events'
 import { sortMail, type InboundAttachment, type InboundStatus, type SortOutcome } from '@nexus/factory-domain/email-in/rules'
+import { withoutQuotedSums, type SaidTwice } from '@nexus/factory-domain/email-in/quoted'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { uniqueIds } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import { defineHandler, type EventHandler } from '../outbox/dispatch'
+import { PORTAL_THREAD_GRAINS } from '../threads/records'
 import { ensureThread, THREAD_OFFICE, writeMessage, type ThreadRow } from '../threads/threads'
 import { recordFiles, type StoredPart } from './files'
 import { MAIL_FACTS, PARTY_RECORD, sortFactsOf, type Suggestion } from './match'
@@ -51,20 +53,40 @@ export function withFiles(attachments: readonly InboundAttachment[], fileIds: re
   return attachments.map((part) => (part.kept ? { ...part, fileId: fileIds[index++] ?? null } : part))
 }
 
+/** How many of our mails with sums an answer is looked through for: the newest (years of them). */
+const SAID_TWICE = 200
+
+/** What we wrote to this customer that says more in the mail than in the conversation (none where the conversation itself is for who reads prices). */
+async function mailsWithSums(tx: CommandTools['tx'], thread: ThreadRow, mail: Pick<MailRow, 'inReplyTo' | 'referenceIds'>): Promise<SaidTwice[]> {
+  if (thread.partyId === null || Object.hasOwn(PORTAL_THREAD_GRAINS, thread.recordType)) return []
+  const mails = await tx.emailOutbound.findMany({
+    where: { textWithSums: { not: null }, thread: { partyId: thread.partyId } },
+    orderBy: [{ queuedAt: 'desc' }, { id: 'desc' }],
+    take: SAID_TWICE,
+    select: { textWithSums: true, messageId: true, emailMessageId: true },
+  })
+  if (mails.length === 0) return []
+  const messages = new Map((await tx.message.findMany({ where: { id: { in: mails.flatMap((row) => row.messageId ?? []) } }, select: { id: true, bodyText: true } })).map((row) => [row.id, row.bodyText]))
+  const answered = new Set([mail.inReplyTo, ...mail.referenceIds])
+  return mails.map((row) => ({ inTheMail: row.textWithSums!, inTheChat: messages.get(row.messageId ?? '') ?? '', answered: answered.has(row.emailMessageId) }))
+}
+
 /**
  * The mail as an INBOUND message of the thread (the email-in side of the threads seam), inside the caller's command:
  * its stored parts become files of the thread's record shared with the thread's party, then the message (author: the
- * party's contact when known, else the sender's name or address; text, sanitised HTML, Message-ID, received time).
+ * party's contact when known, else the sender's name or address; text, sanitised HTML, Message-ID, received time). The sums it
+ * quotes of a mail of ours whose message names none are left out (factory-domain email-in/quoted); the received mail stays whole.
  * Answers the message and the file of each part.
  */
 export async function joinThread(tools: CommandTools, thread: ThreadRow, mail: MailRow, parts: readonly StoredPart[], contactId: string | null): Promise<{ messageId: string; fileIds: string[] }> {
   const fileIds = await recordFiles(tools, { recordType: thread.recordType, recordId: thread.recordId, companyId: thread.companyId, partyId: thread.partyId }, parts)
+  const saidTwice = await mailsWithSums(tools.tx, thread, mail)
   const message = await writeMessage(tools, thread, {
     direction: 'INBOUND',
     channel: 'EMAIL',
     author: { kind: 'PARTY', id: contactId, name: mail.fromName ?? mail.fromAddress },
-    bodyText: mail.bodyText && mail.bodyText !== '' ? mail.bodyText : (mail.subject ?? '—'),
-    bodyHtml: mail.bodyHtml,
+    bodyText: mail.bodyText && mail.bodyText !== '' ? withoutQuotedSums(mail.bodyText, saidTwice) : (mail.subject ?? '—'),
+    bodyHtml: mail.bodyHtml === null ? null : withoutQuotedSums(mail.bodyHtml, saidTwice),
     attachments: uniqueIds(fileIds),
     emailMessageId: mail.emailMessageId,
     at: mail.receivedAt,

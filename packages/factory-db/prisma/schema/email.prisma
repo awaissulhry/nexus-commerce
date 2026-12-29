@@ -153,6 +153,10 @@ model EmailOutbound {
   /// The whole mail can be made again from what is stored (its thread's message). False while nobody knows, and for a mail that
   /// carried a link kept nowhere: that one is never sent again as it was, its page makes a new link.
   textKept       Boolean             @default(false)
+  /// The mail's own words, where they say more than its message in the conversation: sums, which everybody of the customer would
+  /// read there. Read by the sending alone (no list, no page, no search), and said only while everybody the mail goes to reads
+  /// prices: else it says what its message says, as every mail without it. Never changed.
+  textWithSums   String?
   queuedAt       DateTime            @db.Timestamptz(3)
   sentAt         DateTime?           @db.Timestamptz(3)
   deliveredAt    DateTime?           @db.Timestamptz(3)

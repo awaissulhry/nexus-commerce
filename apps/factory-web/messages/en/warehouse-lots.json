@@ -658,6 +658,7 @@
     "checkName": {
       "STATE": "Lot state",
       "RECEIPT": "Receipt",
+      "MATERIAL": "What it is",
       "CR_VI": "Chromium VI",
       "PPE_CERTIFICATE": "PPE certificate",
       "SUPPLIER_DOCUMENTS": "Supplier's documents",
@@ -679,6 +680,11 @@
         "OK": "received with a posted receipt",
         "OPEN": "its receipt is not posted (or was reversed)",
         "NOT_NEEDED": "opening stock: no receipt"
+      },
+      "MATERIAL": {
+        "OK": "known",
+        "OPEN": "nobody wrote yet what leather this is (animal, tannage, selection, thickness)",
+        "NOT_NEEDED": "known"
       },
       "CR_VI": {
         "OK": "result recorded and below the limit",

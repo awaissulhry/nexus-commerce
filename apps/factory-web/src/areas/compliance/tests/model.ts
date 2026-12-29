@@ -399,6 +399,8 @@ export type RecordDialog =
   | { readonly kind: 'decide'; readonly decision: LotDecision }
 
 export interface LotRecordModel {
+  /** May this person add somebody to the office (the second person of the four eyes)? */
+  readonly mayInvite?: boolean
   readonly prefix: string
   readonly tab: RecordTab
   readonly detail: Read<LotDetail>

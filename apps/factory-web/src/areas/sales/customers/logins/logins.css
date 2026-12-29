@@ -28,6 +28,26 @@
     display: flex;
     flex-wrap: nowrap;
   }
+
+  .fw-cll-acts.is-brand > .nds-btn {
+    flex: none;
+  }
+}
+
+/* Where the table stands as cards there is no such room: the brand's buttons take the whole card and as many lines as they need. */
+.nds-summary-table[data-fits='cards'] .fw-cll-acts.is-brand {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+/* The name in "Invite …" goes on in a second line where the card is narrow. */
+.nds-summary-table[data-fits='cards'] .fw-cll-acts.is-brand > .nds-btn {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.nds-summary-table[data-fits='cards'] td:has(> .fw-cll-acts.is-brand) {
+  grid-column: 1 / -1;
 }
 
 .fw-cll-title {

@@ -3,7 +3,7 @@ import { Dec } from '../../tax/decimal'
 import { atpRow, atpTotal, atpWeeks, stockDateFor } from './atp'
 import { bridgeOf, copyFree, freeAfterLoad, freeWhenEmpty, walkSteps, type CtpLane } from './ctp'
 import { PLANNING_PROMISE_ADDS, PLANNING_PROMISE_DEFINITIONS } from './permissions'
-import { arrivalsOf, bridgeWords, currentPromiseOf, materialDateOf, promiseAskProblems, promisePlanOf, sizeGroupsOf, type MaterialNeed, type StoredPromise } from './rules'
+import { arrivalsOf, bridgeWords, currentPromiseOf, materialDateOf, notCertifiedWords, promiseAskProblems, promisePlanOf, sizeGroupsOf, type MaterialNeed, type StoredPromise } from './rules'
 // B-W2b-F44: the rule's two parts, on THE calendars service's days and minutes.
 import { localInstant, plusDays } from '../../calendars/dates'
 import { publicHolidays } from '../../calendars/holidays'
@@ -254,3 +254,9 @@ describe('B-W2b-F44: never today for a garment to make, today only from now (Own
   })
 })
 // B-W2b-F44 (end)
+
+describe('a size that no valid certificate covers on a day', () => {
+  it('says so in both languages, with the size as the shop writes it', () => {
+    expect(notCertifiedWords('52', '2026-12-10')).toEqual({ en: 'Size 52 can not be promised for 10 Dec: no valid certificate covers it on that day.', it: 'La taglia 52 non si può promettere per il 10 dic: quel giorno nessun certificato valido la copre.' })
+  })
+})

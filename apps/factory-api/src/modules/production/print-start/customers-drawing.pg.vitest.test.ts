@@ -1,3 +1,4 @@
+import { tellReversal } from '../../../platform/approvals-out/tell-reversal'
 import { createHash } from 'node:crypto'
 import { PDFDocument } from 'pdf-lib'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -24,6 +25,8 @@ let world: PartnerWorld
 let buyer: Browser
 let owner: Browser
 let secret = ''
+let printer = ''
+let ownerId = ''
 const NS = 'custdraw'
 /** The width of page 1, page 2, … of every drawing here. */
 const WIDTHS = [210, 420]
@@ -130,6 +133,14 @@ beforeAll(async () => {
     await give(user.id, [], 'owner', new Date(START))
     for (const key of ['partner-upload', 'partner-approve']) await give(world.people.buyer.id, [world.p1], key, new Date(h.clock.now().getTime() - 60_000))
   })
+  // Another person of the office, who may print and start the work.
+  const maker = await addUser(h, { id: world.tenantId, slug: NS, companies: [{ id: world.companyA, code: world.companyCode }] }, { email: `paul.printer.${NS}@seed-a.example.com` })
+  await inTenant(h, world, async (client) => {
+    const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: world.tenantId, key: 'production_manager' } }, select: { id: true } })
+    await client.roleAssignment.create({ data: { id: newId(), userId: maker.id, roleId: role.id, allCompanies: true, partyIds: [], validFrom: new Date(START) }, select: { id: true } })
+  })
+  printer = maker.id
+  ownerId = user.id
   owner = new Browser(h.app)
   expect((await owner.signIn(NS, user.email, user.password)).status).toBe(200)
   secret = await enrolTotp(h, owner)
@@ -466,6 +477,35 @@ describe('the customer’s own drawing, from their upload to the paper', { timeo
     expect(back.made).toEqual({ printedAt: drawingPrint.printedAt, papers: ['made-up-drawing.pdf'], cut: [] })
     for (const workOrder of printed.workOrders) expect((await one<{ status: string }>('SELECT status::text FROM "WorkOrder" WHERE id = $1', [workOrder.id])).status).not.toBe('CANCELLED')
     expect(await outlook(second)).toMatchObject({ possible: false, words: null })
+
+    // When its time comes the office hears of it too, before the next cut: nobody is on this order, so who may print and start its work; not who took it back.
+    const worker = async () => {
+      const event = await one<{ id: string; payload: Json }>(`SELECT id::text AS id, payload FROM "OutboxEvent" WHERE type = 'approval_request.reversed' AND payload->>'requestId' = $1 ORDER BY "occurredAt" DESC LIMIT 1`, [second])
+      return tellReversal(system(), { eventId: event.id, payload: event.payload }, h.clock)
+    }
+    const posted = async () =>
+      (await admin<{ text: string; audience: string; payload: Json }>(`SELECT m."bodyText" AS text, m.audience::text AS audience, e.payload FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" JOIN "OutboxEvent" e ON e.type = 'thread.message_posted' AND e.payload->>'messageId' = m.id::text WHERE t."recordType" = 'SalesOrder' AND t."recordId" = $1 AND m."authorKind" = 'SYSTEM' ORDER BY m.id`, [order])).map((message) => ({ text: message.text, forOffice: message.audience !== 'PARTNER', alsoTell: message.payload.alsoTell ?? [], alreadyTold: message.payload.alreadyTold ?? [], by: message.payload.causedById }))
+    const before = (await posted()).length
+    h.clock.advance(60_000)
+    expect(await worker()).toBe(true)
+    expect(await worker()).toBe(false)
+    const said = (await posted()).slice(before)
+    expect(said).toHaveLength(2)
+    expect(said.find((message) => message.forOffice)).toEqual({ text: expect.stringMatching(/made-up-drawing\.pdf/), forOffice: true, alsoTell: expect.arrayContaining([printer]), alreadyTold: [], by: ownerId })
+    const instead = said.find((message) => message.forOffice)!.alsoTell as string[]
+    expect(instead).not.toContain(ownerId)
+    expect(said.find((message) => message.forOffice)!.text).toMatch(/^(The customer’s yes to the design was taken back, and goods were made with it\.|Il sì del cliente alla grafica è stato revocato, e con questa grafica si lavora già\.)\n/)
+    expect(said.find((message) => !message.forOffice)).toMatchObject({ alreadyTold: instead })
+    expect(said.find((message) => !message.forOffice)!.text).not.toContain('made-up-drawing')
+
+    // Somebody is on the order: they hear it by that, nobody is told instead. It counts again: the same people hear that the work goes on.
+    await inTenant(h, world, (client) => client.recordFollower.create({ data: { id: newId(), recordType: 'SalesOrder', recordId: order, userId: printer, reason: 'CHOSE' }, select: { id: true } }))
+    const { version } = await one<{ version: number }>('SELECT version FROM "ApprovalRequest" WHERE id = $1', [second])
+    await stepUp(h, owner, secret)
+    await as(owner, 'POST', `/approvals-out/${second}/reverse/undo`, { version })
+    const again = (await posted()).slice(before + 2)
+    expect(again.find((message) => message.forOffice)).toMatchObject({ text: expect.stringMatching(/counts again|vale di nuovo/), alsoTell: [], by: ownerId })
+    expect(again.find((message) => !message.forOffice)).toMatchObject({ alreadyTold: [printer] })
   })
 
   it('a drawing for each product, each with its own yes: each is taken back and brought back by itself, also after the customer was asked about the other one', async () => {

@@ -956,10 +956,13 @@ describe('the W2b-3 golden flow: a customer, a tannery and a workshop online, an
     const token = tokenOf('shipping.tracking_link', 'buyer.p1@example.com')
     const page = await viaLink(token, 'GET', '/link/tracking')
     // fix-portal-numbers-1 (B-TH-303): the page names the order by the customer's own number ("#N"), never the office's SEED-SO-0002.
-    expect(page).toMatchObject({ shipment: { number: 'SEED-SH-0001', status: 'SHIPPED' }, order: { customerRef: 'SEED-PO-78', number: expect.stringMatching(/^#\d+$/) }, link: { via: expect.any(String) } })
+    // A delivery is named by its note, never by the office's number of the shipment: not on the page, and not in the search.
+    expect(page).toMatchObject({ shipment: { status: 'SHIPPED' }, order: { customerRef: 'SEED-PO-78', number: expect.stringMatching(/^#\d+$/) }, link: { via: expect.any(String) } })
     expect(JSON.stringify(page)).not.toMatch(/"(price|unitPrice|amount|total|netValue|freightCharge|freightCost|value)"/)
+    expect(JSON.stringify(page)).not.toContain('SEED-SH-0001')
     const found = await anyone('POST', '/tracking/search', { tenant: w.tenant.slug, company: 'SCA', reference: ' seed-po-78 ', postcode: '000 00' })
-    expect(found.shipments).toEqual([expect.objectContaining({ number: 'SEED-SH-0001', token: expect.any(String) })])
+    expect(found.shipments).toEqual([expect.objectContaining({ name: expect.any(String), token: expect.any(String) })])
+    expect(JSON.stringify(found)).not.toContain('SEED-SH-0001')
     const searched = await viaLink(found.shipments[0].token, 'GET', '/link/tracking')
     expect(searched).toMatchObject({ link: { via: 'SEARCH' }, papers: { shown: false, files: [] } })
     // REFUSAL in silence: a wrong postcode finds nothing, and says nothing more.

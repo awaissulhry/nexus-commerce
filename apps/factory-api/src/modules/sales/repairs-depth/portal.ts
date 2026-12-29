@@ -65,7 +65,7 @@ export async function portalRequestRepair(app: FastifyInstance, request: Fastify
     createRequestInCommand(tools, reader.place, NO_SCOPE, body, { via: 'PORTAL', personId: reader.session.userId, linkId: null }),
   )
   const answerBy = await reader.inTenant((db) => answerByFor(db, reader.place.companyId, appClock(app).now()))
-  return { ...(await portalRepair(app, request, result.repairId)), sent: { type: 'REPAIR' as const, id: result.repairId, number: result.number, answerBy } }
+  return { ...(await portalRepair(app, request, result.repairId)), sent: { type: 'REPAIR' as const, id: result.repairId, number: result.ref, answerBy } }
 }
 
 export async function portalRepairPhoto(files: FilesRuntime, app: FastifyInstance, request: FastifyRequest, repairId: string, body: RepairPhotoUpload, idempotencyKey?: string) {
