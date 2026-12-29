@@ -18,7 +18,7 @@ export interface SendCheckItem {
   /** In the reader's language (the host's words). */
   label: string
   /** Where it is fixed: a tab or a field of the record (a real link), or a press that opens the host's window right here. */
-  fix?: { label: string; href: string } | { label: string; onFix: () => void } | null
+  fix?: { label: string; href: string; onFix?: undefined } | { label: string; onFix: () => void; href?: undefined } | null
 }
 
 export type SendDelivery = 'sent' | 'failed' | 'retry' | 'settled' | null

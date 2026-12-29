@@ -57,14 +57,14 @@ describe('what a quote waits for is added where it is missed', () => {
     const ways = (can: boolean): SendWays => ({ add: (at) => (can ? () => opened.push(at) : null), companyHref: '/c', customerHref: '/p' })
     const items = (can: boolean) =>
       sendItems({ checks: ['NO_BILL_TO', 'NO_SHIP_TO', 'NO_CONTACT_EMAIL', 'COMPANY_LEGAL', 'SDI_IDENTITY'].map(stop) }, (key) => key, (tab) => `/q?tab=${tab}`, undefined, undefined, ways(can)).slice(0, 5)
-    for (const item of items(true)) if (item.fix && 'onFix' in item.fix) item.fix.onFix()
+    for (const item of items(true)) item.fix?.onFix?.()
     expect(opened).toEqual(['bill', 'ship', 'contact'])
     expect(items(true).slice(3).map((item) => item.fix)).toEqual([{ label: 'check.fix', href: '/c' }, { label: 'check.fix', href: '/p' }])
     expect(items(false).slice(0, 3).map((item) => item.fix)).toEqual(Array(3).fill({ label: 'check.fix', href: '/q?tab=terms' }))
   })
 
   it('has its words in both languages, and counts what is missing', () => {
-    for (const locale of LOCALES.filter((one) => one !== 'ur')) {
+    for (const locale of LOCALES) {
       const all = messagesFor(locale, ['sales', 'send'])
       const sales = createTranslator(locale, all.sales!)
       const send = createTranslator(locale, all.send!)

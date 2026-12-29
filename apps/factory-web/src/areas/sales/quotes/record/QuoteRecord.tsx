@@ -51,7 +51,9 @@ import { abilitiesOf, grainsOf, lineWrites, parsePrice, companyToday, tabOf, typ
 import { readProblem, writeProblem } from '../problems'
 import type { ComposerState, Loaded, QuoteDialog, QuoteNotice, QuoteRecordViewModel, SaveState } from './record-model'
 import { useNoOrder } from './NoOrder'
-import { sendItems } from './send-model'
+import { sendItems, type SendWays } from './send-model'
+import { nothingToChoose } from './missing/model'
+import { useMissingData } from './missing/use-missing-data'
 import { QUOTE_ACTS } from './acts' // F-CQ-204: the quote's own acts, one place (the lists open the same windows)
 import { QuoteRecordView } from './view/QuoteRecordView'
 import { QuoteProofs } from './proofs/QuoteProofs'

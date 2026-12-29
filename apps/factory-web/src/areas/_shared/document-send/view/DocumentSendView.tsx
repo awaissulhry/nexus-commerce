@@ -277,7 +277,7 @@ function Checks({ items }: { items: readonly SendCheckItem[] }) {
 }
 
 function Fix({ fix }: { fix: NonNullable<SendCheckItem['fix']> }) {
-  if ('onFix' in fix) {
+  if (fix.onFix) {
     return (
       <Button size="sm" onClick={fix.onFix}>
         {fix.label}
