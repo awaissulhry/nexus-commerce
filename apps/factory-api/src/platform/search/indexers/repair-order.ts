@@ -1,10 +1,11 @@
 import { bySubjectIn, defineIndexer, idWhere, partyName } from '../indexer'
 import { entryPartyOf, throughPartiesOf } from '../../threads/records' // PR-1d
+import { repairRefsOf } from '../../../modules/sales/repairs-depth/their-number'
 import { entryWallOf } from '../../../modules/sales/service/store' // FR-1e
 
 /**
- * Repairs and alterations (modules/sales/repairs; sales.repairs.view; opens in Sales › Returns & repairs): by number, the
- * customer's name and code, the garment's serial as read from its label, the customer's DDT number. Scope as the repairs
+ * Repairs and alterations (modules/sales/repairs; sales.repairs.view; opens in Sales › Returns & repairs): by number, by the number its
+ * customer reads, the customer's name and code, the garment's serial as read from its label, the customer's DDT number. Scope as the repairs
  * list: company, site and customer. Never an amount, never the technician. A customer renamed re-indexes its repairs.
  * B-W2b-383 (XF8:06, B-W2b-342's gap): also by the serial of our garment (`garmentSerial`, the repair history of a garment),
  * set by a request from the portal or a claim link (`repair.created`) or the office's change (`repair.changed`).
@@ -31,6 +32,7 @@ export default defineIndexer({
     })
     const through = await throughPartiesOf(tx, rows.map((row) => ({ recordType: 'RepairOrder', recordId: row.id, companyId: row.companyId, siteId: row.siteId, partyId: row.partyId }))) // PR-1d
     const wallOf = await entryWallOf(tx, rows.map((row) => ({ garmentSerial: row.garmentSerial }))) // FR-1e
+    const refOf = await repairRefsOf(tx, rows)
     return rows.map((row) => {
       const readers = entryPartyOf(through.get(`RepairOrder:${row.id}`), row.partyId) // PR-1d
       const hidden = wallOf({ garmentSerial: row.garmentSerial }, { companyId: row.companyId, ...readers })
@@ -44,7 +46,7 @@ export default defineIndexer({
         title: partyName(row.party) ?? row.number,
         subtitle: row.serial ?? garmentSerial,
         status: row.stage,
-        words: [row.party.code, row.party.legalName, row.inboundDdtNumber, garmentSerial],
+        words: [refOf(row.id), row.party.code, row.party.legalName, row.inboundDdtNumber, garmentSerial],
       }
     })
   },

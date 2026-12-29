@@ -9,6 +9,7 @@ import type { ClaimScope } from '../portal-returns/create'
 import type { Place } from '../portal-returns/store'
 import { garmentOf, type Reader } from '../repairs/store'
 import { garmentFor, hiddenWords } from '../service/store' // FR-1e (review N7)
+import { repairRefOf } from './their-number'
 
 /**
  * A repair or alteration asked for from outside (B-W2b-342; SAL-384 repair request form, follow-up RR1:02 "The portal and
@@ -114,7 +115,7 @@ export async function planRequest(db: Reader, place: Place, scope: ClaimScope, b
 }
 
 /** The repair AWAITING_GOODS, channel PORTAL or LINK, with its first stage event (inside the caller's command). */
-export async function createRequestInCommand(tools: CommandTools, place: Place, scope: ClaimScope, body: RepairRequestBody, who: RequestWho): Promise<{ repairId: string; number: string }> {
+export async function createRequestInCommand(tools: CommandTools, place: Place, scope: ClaimScope, body: RepairRequestBody, who: RequestWho): Promise<{ repairId: string; number: string; ref: string }> {
   const { tx, now } = tools
   const tenantId = tenantOf(tools)
   const typed = blank(body.serial)
@@ -124,10 +125,10 @@ export async function createRequestInCommand(tools: CommandTools, place: Place, 
   if (plan.serial) {
     const open = await tx.repairOrder.findFirst({
       where: { stage: { in: [...OPEN_REPAIR_STAGES] }, OR: [{ serial: plan.serial }, ...(plan.garmentSerial ? [{ garmentSerial: plan.garmentSerial }] : [])] },
-      select: { number: true, partyId: true },
+      select: { id: true, companyId: true, partyId: true },
     })
     if (open) {
-      const words = open.partyId === place.partyId ? `Repair ${open.number} is open for this garment already: follow it there.` : 'This garment is with us for a repair already: write to us in the messages.'
+      const words = open.partyId === place.partyId ? `Repair ${await repairRefOf(tx, open)} is open for this garment already: follow it there.` : 'This garment is with us for a repair already: write to us in the messages.'
       throw new DomainError('conflict', words, [{ path: 'body/serial', message: words }])
     }
   }
@@ -199,5 +200,5 @@ export async function createRequestInCommand(tools: CommandTools, place: Place, 
     payload: { repairId: id, number: number.formatted, partyId: place.partyId, kind: body.kind, stage: 'AWAITING_GOODS', returnLineId: null, complaintId: null, safetyCheckRequired: plan.safetyCheckRequired },
   })
   tools.emit({ type: 'repair_request.sent', subject: id, companyId: place.companyId, siteId: plan.siteId, payload: { repairId: id, number: number.formatted, partyId: place.partyId, kind: body.kind, via: who.via, garmentSerial: plan.garmentSerial } })
-  return { repairId: id, number: number.formatted }
+  return { repairId: id, number: number.formatted, ref: await repairRefOf(tx, { id, companyId: place.companyId, partyId: place.partyId }) }
 }
