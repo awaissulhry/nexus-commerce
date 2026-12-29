@@ -269,7 +269,7 @@
       "again": "Try again"
     },
     "newNotice": {
-      "title": "New notice version",
+      "title": "New version: {name}",
       "kind": "Which notice",
       "label": "Version label",
       "labelHint": "As people see and acknowledge it, for example 2026-10.",

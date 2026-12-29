@@ -390,7 +390,7 @@ function NewNoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; 
       open
       onClose={() => actions?.onCloseDialog?.()}
       size="md"
-      title={t('pv.newNotice.title')}
+      title={first ? t(`pv.kind.${dialog.draft.kind}.name`) : t('pv.newNotice.title', { name: t(`pv.kind.${dialog.draft.kind}.name`) })}
       footer={
         <>
           <Button onClick={() => actions?.onCloseDialog?.()}>{admin('common.cancel')}</Button>

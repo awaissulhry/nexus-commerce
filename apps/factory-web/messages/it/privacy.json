@@ -269,7 +269,7 @@
       "again": "Riprova"
     },
     "newNotice": {
-      "title": "Nuova versione di informativa",
+      "title": "Nuova versione: {name}",
       "kind": "Quale informativa",
       "label": "Etichetta della versione",
       "labelHint": "Come le persone la vedono e la confermano, per esempio 2026-10.",

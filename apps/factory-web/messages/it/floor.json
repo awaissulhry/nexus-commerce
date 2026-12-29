@@ -107,6 +107,7 @@
       "confirm": "Cambia"
     },
     "binding": {
+      "speaks": "Dopo questa configurazione parla {language} finché qualcuno non accede. Per tenere un’altra lingua, premila in questa pagina.",
       "noStation": "Non ha ancora una postazione: fino ad allora lavora per il magazzino. Per darne una, l’ufficio apre Sistema › Dispositivi e stampanti › {device} › Postazione e modalità.",
       "title": "Questo tablet ora è",
       "device": "Dispositivo",
