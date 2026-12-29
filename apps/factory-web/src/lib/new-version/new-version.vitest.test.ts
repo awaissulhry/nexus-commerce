@@ -139,7 +139,7 @@ describe('the one line of the page', () => {
     // The row of the head is as high as its buttons and a little: the line begins under it.
     const head = readFileSync(new URL('../../../../../packages/ui/src/floor/floor.css', import.meta.url), 'utf8')
     expect(head).toContain('min-height: calc(var(--nds-density-control-h) + 2 * var(--nds-space-8));')
-    expect(css).toMatch(/html\[data-words='new'\]:not\(\[data-density='floor'\]\) \.fw-words-line \{\s*bottom: calc\(5rem/)
+    expect(css).toMatch(/html\[data-words='new'\]:not\(\[data-density='floor'\]\) \.fw-words-line \{\s*bottom: calc\(var\(--fw-foot-bar, 0px\) \+ 5rem/)
   })
 
   it('stands under a window, a message, a call for help and the alarm; it is one for the office, the portal and the floor', () => {

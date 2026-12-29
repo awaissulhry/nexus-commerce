@@ -79,7 +79,8 @@ body {
 
 html[data-words] .fw-words-line {
   position: fixed;
-  inset: auto var(--nds-space-8) var(--nds-space-16); /* below: never over a page's head, its search or its menu */
+  /* below: never over a page's head, its search or its menu; on a phone over the menu at the foot */
+  inset: auto var(--nds-space-8) calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-16) + env(safe-area-inset-bottom));
   z-index: var(--nds-z-toast);
   display: flex;
   justify-content: center;
@@ -112,13 +113,6 @@ html[data-words='other'][data-asked] .fw-words-line [data-for='asked'] {
   gap: var(--nds-space-8);
 }
 
-/* A phone has its menu at the bottom; the floor its big buttons, so there the line stands above. */
-@media (max-width: 599px) {
-  html[data-words] .fw-words-line {
-    bottom: calc(5rem + env(safe-area-inset-bottom));
-  }
-}
-
 /* Under the row of the head: the red Help is in that row, and nothing ever lies over it. Whatever the line says, a call for help stands above it. */
 html[data-density='floor'][data-words] .fw-words-line {
   inset: calc(var(--nds-density-control-h) + 3 * var(--nds-space-8)) var(--nds-space-8) auto;
@@ -145,7 +139,7 @@ html[data-words='new'] .fw-words-line {
 }
 
 html[data-words='new']:not([data-density='floor']) .fw-words-line {
-  bottom: calc(5rem + env(safe-area-inset-bottom));
+  bottom: calc(var(--fw-foot-bar, 0px) + 5rem + env(safe-area-inset-bottom));
 }
 
 html[data-words='new'][data-later] .fw-words-line {
@@ -639,6 +633,17 @@ body {
   }
   :where([data-fw-door='portal']) {
     --fw-foot-act: calc(var(--nds-space-48) + var(--nds-space-24));
+  }
+  /* A window lies over the menu, and a page of its own (a window of the browser) has none: what sticks to the foot in there stands at its own foot. */
+  .nds-modal,
+  .nds-drawer,
+  .fw-window {
+    --fw-foot-bar: 0px;
+    --fw-foot-act: 0px;
+  }
+  /* The design system's bar with Save, or for the ticked rows: over the menu, on every page of every door. */
+  .nds-actionbar.nds-actionbar {
+    bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-12) + env(safe-area-inset-bottom));
   }
   .nds-toasts.nds-toasts {
     bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-12) + env(safe-area-inset-bottom));

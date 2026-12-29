@@ -463,7 +463,7 @@
 .fw-odw-bar {
   position: fixed;
   right: var(--nds-space-24);
-  bottom: var(--nds-space-24);
+  bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-24) + env(safe-area-inset-bottom));
   z-index: var(--nds-z-overlay);
   display: flex;
   align-items: center;
@@ -482,7 +482,7 @@
 .fw-odw-bartext strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nds-text-strong); }
 .fw-odw-bartext .fw-odw-saved { font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
 @media (max-width: 719px) {
-  .fw-odw-bar { right: var(--nds-space-16); bottom: calc(var(--nds-space-48) + var(--nds-space-8) + var(--nds-space-16) + env(safe-area-inset-bottom)); }
+  .fw-odw-bar { right: var(--nds-space-16); bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-16) + env(safe-area-inset-bottom)); }
 }
 
 /* ── owr-s2-12 P4 (prototype composeWin `cmp-remake`): "Remake of Your order 13" under the Subject — linked, and where its lines come from ── */

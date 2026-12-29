@@ -530,11 +530,7 @@
     padding: var(--nds-space-12) var(--nds-space-16) calc(64px + env(safe-area-inset-bottom) + var(--nds-space-16));
   }
 
-  /* The bar with Save stands over the bottom bar, on every page, and says no key of a keyboard. */
-  .fw-office:not(.fw-window) .nds-actionbar {
-    bottom: calc(64px + env(safe-area-inset-bottom) + var(--nds-space-8));
-  }
-
+  /* The bar with Save stands over the bottom bar (shell/base.css), and says no key of a keyboard. */
   .fw-office .nds-actionbar-key {
     display: none;
   }

@@ -147,7 +147,7 @@
 /* The grand total, pinned under the grid while the page scrolls (the list's own figures; doors). */
 .fw-list-total {
   position: sticky;
-  bottom: 0;
+  bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + env(safe-area-inset-bottom));
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
