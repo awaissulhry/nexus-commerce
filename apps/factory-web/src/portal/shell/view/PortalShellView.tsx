@@ -2,6 +2,8 @@
 
 import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type Ref } from 'react'
 import Link from 'next/link'
+import { useHeadLine } from '../../../lib/head-line/head-line'
+import { useHeadRoom } from '../../../lib/head-room/head-room'
 import { useBackPlace } from '../../../lib/record-frame/use-back'
 import { portalBackOf } from '../back'
 import { useRememberPlace } from '../../../lib/record-frame/place-names'
@@ -9,12 +11,12 @@ import { Bell, Camera, Eye, EyeOff, Keyboard, LogOut, MessageCircleQuestion, Mes
 import { Banner, Menu, SearchTrigger, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { BottomBar, type BottomBarLinkProps } from '@nexus/ui/components/BottomBar/index'
 import { RefPair } from '@nexus/ui/components/RefPair/index'
-import { DetailHeader, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
+import { DetailHeader, PHONE_TOUCH_CLASS, PhoneTouchProvider, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
 import { PortalActionBar } from '@nexus/ui/patterns/PortalActionBar/index'
 // owb-po4.2: the office's rail and sub-sidebar (the DS shell parts, used as they are).
 import { AppRail, areaSubNavGroups, type AreaNav, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
 import '@nexus/ui/patterns/shell/app-rail.css'
-import { Button, Kbd, Pill, ToolbarButton, TooltipPortalProvider } from '@nexus/ui/primitives'
+import { Button, Pill, ToolbarButton, TooltipPortalProvider } from '@nexus/ui/primitives'
 import { brandingAttrs, checkBranding, type BrandingTokens } from '@nexus/ui/tokens/branding'
 import { densityAttrs } from '@nexus/ui/tokens/density'
 import '@nexus/ui/styles/branding.css'
@@ -34,11 +36,14 @@ import { messagesButtonWords } from '../record/model' // pp-w1 (w1.1): the band'
 import { useActiveTabInView } from './active-tab' // pp-fx7 (re-walk R2-01)
 import '../portal-shell.css'
 import '../../../lib/band/band-row.css' // N17: the header row of both doors
+import '../../../lib/head-line/head-line.css'
 import '../../../lib/people-picture/person-tone.css' // owr-b-62: the person's own colour
+import { useFootAct } from '../use-foot-act'
 import { useDoorMark } from '../../../lib/door-mark/DoorMark'
 import { personToneClass, personToneOf } from '../../../lib/people-picture/model'
 import { useMoneyHidden } from '../../../lib/money-privacy/use-money-hidden' // N18: the eye
 import { keepAddresses, keepCodeRefs, keepCodes } from '../../../lib/words/keep-codes' // PR-5 E3: a code in the title never breaks at its hyphens; L1: nor in the references; FR-3: nor the foot's PEC address
+import { Kbd } from '../../../lib/keys/keys'
 
 /**
  * SCR-027 — the portal frame (B-W2b-173; design portal.frame, archetype §2.8; SCM-101): every portal page sits in it, at
@@ -195,6 +200,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   // The area's pages open under the top bar and beside the rail: the subheader measures them (as the office's does).
   const topBar = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
+  useHeadRoom(body, '.fw-ppage', '.fw-pband', model.path)
+  useHeadLine(body, '.fw-ppage', '.fw-pband', '.back', model.path)
   const [chrome, setChrome] = useState<WorkspaceSubheaderProps['chrome']>()
   useEffect(() => {
     setChrome({ header: topBar.current, primaryNavigation: body.current?.querySelector<HTMLElement>('.h10-rail') ?? null })
@@ -206,6 +213,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   // On a phone the primary moves to the action bar above the bottom bar (the band's buttons step aside), unless it stays in the band
   // (`phone: 'band'`, owb-po-lm6b: the design's phone band).
   const barred = actions.find((action) => action.variant === 'primary' && (action.phone ?? 'bar') === 'bar') ?? null
+  useFootAct(barred !== null)
   // On a phone these acts are tabs of the bar below: the band draws them on a wider screen only.
   const phoneAway = actions.length > 0 && actions.every((action) => action.phone === 'none')
   const homeName = brand?.name || model.companyName
@@ -348,7 +356,9 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   const bandTabs = band.tabs ? <Tabs className="fw-ptabs" ariaLabel={band.tabs.label} tabs={band.tabs.items} active={band.tabs.active} overflow="scroll" /> : null
 
   return (
-    <div className={`fw-portal ${personToneClass(model.person.displayName)}`} {...densityAttrs('comfortable')} {...(brand ? brandingAttrs(brand) : {})}>
+    // As in the office: 44 px for a finger on a phone, also in what lies over the page.
+    <PhoneTouchProvider value>
+    <div className={`fw-portal ${PHONE_TOUCH_CLASS} ${personToneClass(model.person.displayName)}`} {...densityAttrs('comfortable')} {...(brand ? brandingAttrs(brand) : {})}>
       {/* owb-po-lm6: the skip link in the READER's language (the root layout's is drawn by the server in the request's language, which
           a portal reader's own language overrides only in the browser: it is hidden while the portal is shown, portal-shell.css). */}
       <a href="#main-content" className="fw-skip">
@@ -383,7 +393,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
             </span>
           </div>
           {model.canSearch ? (
-            <div className="fw-ptop-search">
+            <div className="fw-ptop-search" title={t('search.all')}>
               <SearchTrigger
                 className="fw-ptop-field"
                 placeholder={t('search.placeholder')}
@@ -461,6 +471,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         </Banner>
       ) : null}
 
+      {/* The page's own hints too: in the page they were cut at its edge. */}
+      <TooltipPortalProvider>
       <div ref={body} className="fw-pbody">
         <AppRail
           /* owr-s1-7 (P1, prototype `railHTML`): the portal's rail carries no count. */
@@ -521,6 +533,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         </div>
         {chatPanel /* owr-s1-4 (4.4): the ONE chat panel, a column after the page (beside it from 1,240 px; over it below; full on a phone) */}
       </div>
+      </TooltipPortalProvider>
 
       {barred ? (
         <PortalActionBar
@@ -540,5 +553,6 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         labels={{ navigation: t('bottomBar.navigation'), more: t('bottomBar.more'), currentInside: t('bottomBar.currentInside') }}
       />
     </div>
+    </PhoneTouchProvider>
   )
 }

@@ -34,7 +34,11 @@ export const withoutCost = (detail: Pick<OrderMargin, 'lines'>): string[] => [..
 
 /** The finished work orders with a planned part on which nothing is booked: why their cost is not known. */
 export const notBookedOf = (detail: Pick<OrderMargin, 'workOrderShares'>): { readonly number: string; readonly parts: OrderMargin['workOrderShares'][number]['notBooked'] }[] =>
-  detail.workOrderShares.filter((share) => share.notBooked.length > 0).map((share) => ({ number: share.workOrder.number, parts: share.notBooked }))
+  detail.workOrderShares
+    .map((share) => ({ number: share.workOrder.number, parts: share.notBooked.filter((part) => !(share.noPrice && part === 'material')) }))
+    .filter((row) => row.parts.length > 0)
+/** The work orders for which material left that has no price yet: what they cost so far is not all. */
+export const withoutPrice = (detail: Pick<OrderMargin, 'workOrderShares'>): string[] => detail.workOrderShares.filter((share) => share.noPrice === true).map((share) => share.workOrder.number)
 
 // ---- a cost, the goal -------------------------------------------------------------------------------------------------------------
 

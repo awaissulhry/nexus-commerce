@@ -8,6 +8,7 @@ import { COMMAND_SETTINGS, type CommandCaller, type CommandTools } from '../../c
 import { companyLegalOf } from '../../platform/documents/documents'
 import { deliverOutbound, sendEmail, type DeliveryOutcome } from '../../platform/email-out/outbound'
 import type { EmailRuntime } from '../../platform/email-out/service'
+import { doorWords } from '@nexus/factory-domain/email/doors'
 
 /**
  * The purchase order's mail (B-W1-30; plan A1 §3.3, §3.7; w0-21 email out; SCM-055): every mail of an order is a message
@@ -85,7 +86,7 @@ export async function deliverLinkMail(runtime: EmailRuntime, caller: CommandCall
         }))
         const company = await companyLegalOf(caller, row.companyId)
         const mail = compose(
-          { template: 'thread.message', body: cleanBody(delivery.text), link: delivery.link, senderName: message.authorName, companyName: row.identity.displayName, attachmentNames: [delivery.attachment.filename] },
+          { template: 'thread.message', body: cleanBody(delivery.text), link: delivery.link, linkLabel: doorWords('paper.purchase_order', localeOf(row.locale)), senderName: message.authorName, companyName: row.identity.displayName, attachmentNames: [delivery.attachment.filename] },
           { locale: localeOf(row.locale), company, privacyUrl: privacyNoticeUrl(runtime.webOrigin, row.companyId) },
         )
         return buildMime({

@@ -7,7 +7,7 @@ import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters
 import { formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { PRICE_LIST_KINDS, type PriceEntry, type PriceListDetail, type PriceListKind, type PriceListRow, type PriceListState, type PriceVersion } from './api'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * Sales › Price lists & contracts (SCR-106; design sales.pricelists and its record "Price list"): the pure rules the
@@ -66,9 +66,9 @@ export function onList(can: PriceListAbilities, list: Pick<PriceListDetail, 'cha
 /** Why this person changes nothing here (a key; the prices' and the rules' catalogues both have it). */
 export const manageHeldKey = (can: Pick<PriceListAbilities, 'manageHeld'>): string => `held.${can.manageHeld ?? 'noManage'}`
 
-/** Today in Rome (the sites' default zone), as YYYY-MM-DD. */
-export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+/** Today at the company, as YYYY-MM-DD: a price list holds from and to a day of it. */
+export function companyToday(now: Date = new Date()): string {
+  return pageDayOf(now)
 }
 
 export const STATE_TONE: Record<PriceListState, Tone> = { DRAFT: 'neutral', SCHEDULED: 'info', IN_FORCE: 'success', EXPIRED: 'warning', ARCHIVED: 'neutral' }

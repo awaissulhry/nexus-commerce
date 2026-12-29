@@ -215,7 +215,7 @@ function Loaded({ model, actions, slots, nav, onClose, picture, companyName, han
         />
       )}
       {model.live === 'offline' && <Banner tone="warning" title={t('record.offline')} />}
-      <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />
+      <NoticeLine after notice={model.notice} onDismiss={actions?.onDismissNotice} />
       <div className="fw-rp-row2">
         {/* B-TH-218: ONE main button that follows the request, the others held with their reasons. */}
         <div className="fw-rp-actions">{slots?.actions ?? <PaneActions model={model} view={view} actions={actions} onEdit={model.can.manage && view.actions.edit.allowed ? () => setEditing(true) : undefined} />} <NextUp next={after} onGo={nav?.onGo} /></div>
@@ -340,7 +340,7 @@ function PaneHead({ model, view, nav, index, picture, onClose, rights, onErase, 
         {/* B-TH-290 (pane-head-F07): "Production: OK" / "not before week 14" once production answered; a click opens it in Details. */}
         <ProductionChip view={model.production?.current} onOpen={production?.onChip} />
       </span>
-      <span className="fw-rp-owner" title={t('col.owner')}>
+      <span className="fw-rp-owner" title={`${t('col.owner')}: ${owner}`}>
         {owner}
       </span>
       {nav && index >= 0 && nav.ids.length > 1 && (

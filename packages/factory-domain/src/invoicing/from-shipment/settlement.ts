@@ -1,6 +1,7 @@
 import type { MinorUnits } from '../../core/money'
 import { Dec, parseDecimal, ZERO, type Decimal } from '../../tax/decimal'
 import { amountText, DOC_TYPE_WORDS, type InvoiceDocType } from '../invoices'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Is the order settled: every line shipped, invoiced and paid? (B-W1-51; PLAN §4.7 "Closing the order": the port the
@@ -172,7 +173,7 @@ export function orderSettlement(facts: SettlementFacts): OrderSettlement {
       })
     }
   }
-  const label = (line: SettlementLineView) => `line ${line.seq}${line.size ? ` size ${line.size}` : ''}`
+  const label = (line: SettlementLineView) => `line ${line.seq}${line.size ? ` size ${sizeShown(line.size)}` : ''}`
   const unshipped = lines.filter((line) => line.toShip > 0)
   const fullyShipped = unshipped.length === 0 && lines.length > 0
   if (lines.length === 0) add('NOT_SHIPPED', `Order ${facts.order.number} has no line.`)

@@ -82,6 +82,17 @@
     justify-self: end;
   }
 }
+/* The same rows in a section of another tab (Production's holds and quality): no card of the Overview is around them, the section answers. */
+@container sec (max-width: 479px) {
+  .fw-so-ov-row {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+
+  .fw-so-ov-row > .fw-so-ov-doors {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+}
 
 /* Order facts and Custom fields: their rows in two columns inside a card of 800 px or more. */
 .fw-so-ov-cols {

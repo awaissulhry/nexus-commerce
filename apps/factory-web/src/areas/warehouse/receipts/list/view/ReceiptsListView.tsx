@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Download, PackageCheck, Search, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { Card, EmptyState, MetricStrip } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
@@ -20,6 +20,9 @@ import { NAMESPACE as DAILY } from '../../daily-model'
 import { EXPECTED_FILTERS, RECEIPT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { listFilter } from '../../../../../list-frame/filters/model'
 import { HideListImport, HideListTotals } from './HideList'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { counted } from '@nexus/factory-domain/product/units/words'
+import { KeyText } from '../../../../../lib/keys/keys'
 import '../../../../_shared/buying/buying.css'
 
 export type { ReceiptsListActions, ReceiptsListModel } from '../../model'
@@ -131,7 +134,7 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
         </Link>
       )
     }
-    const QuantityCell = ({ data }: ICellRendererParams<ReceiptRow>) => (data ? <span className="fw-by-num">{data.quantities.map((entry) => `${quantity(entry.baseQuantity, locale)} ${t(`uom.${entry.uom}`)}`).join(' · ') || '—'}</span> : null)
+    const QuantityCell = ({ data }: ICellRendererParams<ReceiptRow>) => (data ? <span className="fw-by-num">{data.quantities.map((entry) => `${counted(quantity(entry.baseQuantity, locale), t(`uom.${entry.uom}`))}`).join(' · ') || '—'}</span> : null)
     const ValueCell = ({ data }: ICellRendererParams<ReceiptRow>) => (data ? <span className="fw-by-num">{data.value ? money(data.value.valueAmount, data.value.currency, locale) : '—'}</span> : null)
     return [
       { colId: 'number', headerName: t('rc.col.number'), minWidth: 160, flex: 1.1, cellRenderer: NumberCell },
@@ -179,7 +182,7 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
       data ? (
         <span className="fw-by-cell">
           <span className="fw-by-num">
-            {quantity(data.open, locale)} {t(`uom.${data.item.baseUom}`)}
+            {counted(quantity(data.open, locale), t(`uom.${data.item.baseUom}`))}
           </span>
           <span className="fw-by-cell-sub">{t('rc.ofExpected', { received: quantity(data.received, locale), expected: quantity(data.expected, locale) })}</span>
         </span>
@@ -317,9 +320,11 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
       {model.hideList?.summary && <HideListTotals model={model.hideList} actions={actions?.hideList} prefix={model.prefix} />}
 
       {model.notice && (
-        <Banner
+        <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t(model.notice.words.key, model.notice.words.params)}
+          onSaid={actions?.onDismissNotice}
           action={
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
               {t('common.dismiss')}
@@ -411,7 +416,7 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
           <ul className="fw-by-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

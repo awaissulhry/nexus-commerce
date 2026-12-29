@@ -1,4 +1,4 @@
-import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate, businessDate } from '@nexus/factory-domain/core/time'
 import { usabilityOf } from '@nexus/factory-domain/planning/usable'
 import { sizeFitsStyle } from '@nexus/factory-domain/product/styles/to-measure'
 import { COMMITTED_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
@@ -32,7 +32,6 @@ import { readUnitCells, unitCellsCheck, type UnitCell } from './mtm-cells'
 import { certificateOverridden, type CertificateOverride } from '@nexus/factory-domain/production/work-orders/release-overrides'
 import { isCertificateCoverage } from '@nexus/factory-domain/compliance/requirements/rules'
 import { overridesFor } from '../../compliance/gates/facts'
-import { serverClock } from '../../../core/time'
 import { gateRequirements } from '../../compliance/requirements/store'
 import type { UnusableReason } from '@nexus/factory-domain/planning/usable'
 import { decimalOf, decimalText } from '@nexus/factory-domain/product/units/units'
@@ -48,6 +47,7 @@ import { readSteps, type StepRecord } from '../../product/routing/read'
 // B-W2b-225 (PRD-128): a step only for some cells is copied when a cell needs it.
 import type { StepVariants } from '@nexus/factory-domain/product/routing-depth/rules'
 import { readStepVariants, stepsForWorkOrder, workCentresCheck } from './routing-copy'
+import { companyDay } from '../../../core/zones'
 import {
   cellLabel,
   dec,
@@ -315,11 +315,12 @@ export async function repairSpecOf(db: Reader, workOrderId: string, parts: SpecP
 }
 
 /**
- * Everything the release check reads, for a DRAFT, on the day `date`. B-W2a-46: `plans` shares a site's live plan between
+ * Everything the release check reads, for a DRAFT, on the day it is `now` at its plant. B-W2a-46: `plans` shares a site's live plan between
  * many drafts; the plan's readiness is read when a material is short (it decides MATERIAL then), always for the record,
  * never for a reader of many drafts that cannot afford a site netting each (Today's held source: W1's material check).
  */
-export async function readReleaseFacts(db: Reader, basics: Basics, date: BusinessDate, plans?: PlanCache, readiness: 'always' | 'whenShort' | 'never' = 'whenShort', now: Date = serverClock.now()): Promise<ReleaseFacts> {
+export async function readReleaseFacts(db: Reader, basics: Basics, now: Date, plans?: PlanCache, readiness: 'always' | 'whenShort' | 'never' = 'whenShort'): Promise<ReleaseFacts> {
+  const date = businessDate(now, basics.site.timezone)
   const { workOrder, style, cells, revision, label, ownLabel } = basics
   const current = await readReleasedRevision(db, style.id)
   const parts = await readSpecParts(db, revision?.styleId === style.id ? revision.id : null, workOrder.siteId)
@@ -334,8 +335,10 @@ export async function readReleaseFacts(db: Reader, basics: Basics, date: Busines
     return { ...roomed, current, parts, spec, gates: [], material: [], batchSeries, blockers: await readReleaseBlockers(db, workOrder, date, { cache: plans, readiness: 'whenShort', short: false }), scope: null }
   }
   const spec = planSpec(parts, cells)
-  const gates = (await certificateBlocksRelease(db, style.id, date))
-    ? await readGates(db, style.id, cells, date)
+  // A certificate is a paper: every door that asks it (this one, the print of the order) asks it on the company's day; the work itself on the plant's.
+  const papers = await companyDay(db, workOrder.companyId, now)
+  const gates = (await certificateBlocksRelease(db, style.id, papers))
+    ? await readGates(db, style.id, cells, papers)
     : cells.map((cell): CellGate => ({ cellId: cell.id, label: cellLabel(cell), outcome: 'not_required', certificateNumber: null, validTo: null, reasons: [], message: RELEASE_NOT_GATED }))
   const material = materialLines(await readMaterialNeeds(db, workOrder, spec.materials, parts))
   const batchSeries = await hasSeries(db, workOrder.companyId, 'BATCH')

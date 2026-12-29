@@ -13,6 +13,7 @@ import { errorKindFor } from '../api/errors'
 import { isPictureFile, openPictureState, orderPictureViewOf, pictureKindOf, refusedWith, saveRefusalOf, uploadDone, uploadStarted, usedAs, useHeldOf, useStarted, type PictureChoice } from './order-picture'
 import { OrderPictureWindowBody, type OrderPictureWindowModel } from './view/OrderPictureWindowView'
 import { changedWords, pictureSetOf } from './changed' // N9 (owner round 2026-12-17, Session 3)
+import { pictureChangeOutside } from '../order-message/model'
 import { pictureWordsFor } from './words'
 
 /**
@@ -145,6 +146,8 @@ describe('the window drawn', () => {
     expect(html.match(/type="radio"/g)).toBeNull()
     expect(text.match(/The picture now/g)?.length).toBe(1)
     expect(text.match(/Use as the picture/g)?.length).toBe(1)
+    // Several files have the same button: read aloud, it says of which file.
+    expect(html).toMatch(/aria-label="Use as the picture · [^"]+\.\w+"/)
     expect(html).toContain('accept="image/png,image/jpeg,image/webp,application/pdf"')
     const atDesign = textOf(render(createElement(OrderPictureWindowBody, { model: model(openPictureState({ fileId: null, version: 3 }, FILES)), actions: { onUse: noop, onFiles: noop } })))
     expect(atDesign).toContain('The design of the first line')
@@ -163,6 +166,12 @@ describe('the window drawn', () => {
     const body = (changed: OrderPictureWindowModel['changed']) => textOf(render(createElement(OrderPictureWindowBody, { model: { ...model(), changed }, actions: { onUse: noop, onFiles: noop } })))
     const who = changedWords({ name: 'Bianca Brand', at: '2026-12-16T09:42:00Z' }, 'en')
     expect(body(who)).toMatch(/Changed by Bianca Brand ?16 Dec 2026/)
+    // The customer's side reads no name of ours: in the reader's language, never the server's English word.
+    const ours = changedWords(pictureChangeOutside({ pictureSetBy: { side: 'FACTORY', name: 'The factory' }, pictureSetAt: '2026-12-16T09:42:00Z' }), 'en')
+    expect(body(ours)).toMatch(/Changed by the factory ?16 Dec 2026/)
+    expect(ours).toMatchObject({ factory: true })
+    expect(pictureChangeOutside({ pictureSetBy: { side: 'CUSTOMER', name: 'Bianca Brand' }, pictureSetAt: '2026-12-16T09:42:00Z' })).toEqual({ name: 'Bianca Brand', at: '2026-12-16T09:42:00Z' })
+    for (const [locale, words] of [['en', 'Changed by the factory'], ['it', 'Cambiata dalla fabbrica']] as const) expect(pictureWordsFor(locale)('window.changedByFactory')).toBe(words)
     expect(body(changedWords(null, 'en'))).not.toContain('Changed by')
     expect(body(undefined)).not.toContain('Changed by')
     // the two live events name the order or the Draft / Sent order; any other event: none

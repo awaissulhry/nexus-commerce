@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_DISPATCH_VIEW } from '@nexus/factory-domain/production/dispatch/permissions'
 import { BASKET_TRACK_ACTS, HOLDING_ACTS, namesShown, TEAM_ACTS, type BasketTrackAct } from '@nexus/factory-domain/production/history/track'
 import { DEFAULT_SCAN_SUBJECT, scanSubjectOf } from '@nexus/factory-domain/production/settings/monitoring'
@@ -14,6 +14,7 @@ import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { codeSearchOf } from '../baskets/name'
 import type { HistoryPerson, HistoryRowView } from './contract'
+import { onItsClock, sitesToday } from '../../../core/today'
 
 /**
  * Production › Who had what — the READ (S5 N26; session-5 plan.md § 2 N26, § 3 the walls; contract.ts for the terms). A read, so no
@@ -154,7 +155,7 @@ async function searchWhere(client: FactoryClient, q: string): Promise<HistorySea
 }
 
 /** N33: what the filter bar asks, beside the walls. The person is its own read (personWhere: refused where names stay back). */
-function barWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate): Prisma.BasketTrackWhereInput {
+function barWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate, zone: string): Prisma.BasketTrackWhereInput {
   return filterWhere<typeof HISTORY_FILTERS, Prisma.BasketTrackWhereInput>(HISTORY_FILTERS, asks, {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
     order: ({ values }) => ({ salesOrderId: { in: [...values] } }),
@@ -162,7 +163,7 @@ function barWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate): Prisma.B
     team: ({ values }) => ({ teamId: { in: [...values] } }),
     person: null,
     act: ({ values }) => ({ act: { in: values as BasketTrackAct[] } }),
-    date: (ask) => dayWhere<Prisma.BasketTrackWhereInput>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (at) => (at ? { at } : { id: { in: [] } }) }),
+    date: (ask) => dayWhere<Prisma.BasketTrackWhereInput>(ask, { today, zone, column: (at) => (at ? { at } : { id: { in: [] } }) }),
     basket: ({ values }) => ({ bundleId: { in: [...values] } }),
   })
 }
@@ -190,7 +191,7 @@ export async function historyWhere(client: FactoryClient, actor: Actor, context:
       ...(query.site ? [{ siteId: query.site }] : []),
       ...(acts.length > 0 ? [{ act: { in: acts } }] : []),
       ...(query.person ? [await personWhere(client, query.person)] : []),
-      barWhere(asks, businessDate(serverClock.now())),
+      onItsClock(await sitesToday(client, serverClock.now()), (day, zone) => barWhere(asks, day, zone)),
       ...(people.length > 0 ? [{ OR: await Promise.all(people.map((person) => personWhere(client, person))) }] : []),
       ...(search ? [search.where] : []),
     ],

@@ -252,7 +252,7 @@ describe('the orders file reads kind=mtm and writes Made to measure and Riders, 
 // ── end B-SA-020 ──
 
 describe('N33: the movements file reads the bar and every older term of its screen', () => {
-  const query = (address: string) => (moves.query(new URLSearchParams(address)) as unknown as { ledger: Record<string, unknown>; keyed: boolean })
+  const query = (address: string) => (moves.query(new URLSearchParams(address)) as unknown as { ledger: Record<string, unknown>; keyed: boolean; postedSince: Date | null })
   const [item, lot, other] = ['01980000-0000-7000-8000-0000000000a1', '01980000-0000-7000-8000-0000000000b1', '01980000-0000-7000-8000-0000000000a2']
 
   it('an older stock key and the same key in the bar are one file; several materials are no key', () => {
@@ -267,8 +267,10 @@ describe('N33: the movements file reads the bar and every older term of its scre
   it('the period by posting day and the moves dated apart reach the file', () => {
     const books = query('by=posting&period=7d&dated=back&reasons=SCRAP,NOPE')
     expect(books.ledger).toMatchObject({ f: 'dated:back', reasons: ['SCRAP'] })
-    expect(books.ledger.postedFrom).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    expect(books.ledger.from).toBeUndefined()
+    // The first day of the books is the company's day of this moment, worked out when the file is written.
+    expect(books.postedSince).toBeInstanceOf(Date)
+    expect([books.ledger.from, books.ledger.postedFrom]).toEqual([undefined, undefined])
+    expect(query('period=7d').postedSince).toBeNull()
     expect(() => query('item=not-an-id')).toThrow()
   })
 })

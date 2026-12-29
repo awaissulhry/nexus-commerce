@@ -2,6 +2,7 @@ import type { ApprovalField, Facts, PreviewChange, Words } from '../../approvals
 import type { Issue } from '../../core/errors'
 import { fromMinorUnits, type MinorUnits } from '../../core/money'
 import { Dec, HUNDRED, ZERO } from '../../tax/decimal'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Orders in depth (B-W2b-303; SAL-201, SAL-205, SAL-207), pure: the priority and urgent flag of an order, several orders
@@ -149,13 +150,13 @@ export function planSplit(source: readonly SplitSourceLine[], parts: readonly Sp
       const named = new Set<string>()
       for (const [s, size] of asked.entries()) {
         if (named.has(size.size)) {
-          issues.push({ path: `${where}/sizes/${s}/size`, message: `Size ${size.size} is named twice.` })
+          issues.push({ path: `${where}/sizes/${s}/size`, message: `Size ${sizeShown(size.size)} is named twice.` })
           continue
         }
         named.add(size.size)
         const has = stock.get(size.size)
         if (has === undefined) {
-          issues.push({ path: `${where}/sizes/${s}/size`, message: `Line ${line.seq} has no size ${size.size}.` })
+          issues.push({ path: `${where}/sizes/${s}/size`, message: `Line ${line.seq} has no size ${sizeShown(size.size)}.` })
           continue
         }
         if (!Number.isSafeInteger(size.quantity) || size.quantity < 1) {
@@ -163,7 +164,7 @@ export function planSplit(source: readonly SplitSourceLine[], parts: readonly Sp
           continue
         }
         if (size.quantity > has) {
-          issues.push({ path: `${where}/sizes/${s}/quantity`, message: `Line ${line.seq} has ${has} of size ${size.size} left to move, not ${size.quantity}.` })
+          issues.push({ path: `${where}/sizes/${s}/quantity`, message: `Line ${line.seq} has ${has} of size ${sizeShown(size.size)} left to move, not ${size.quantity}.` })
           continue
         }
         stock.set(size.size, has - size.quantity)

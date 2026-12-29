@@ -20,6 +20,11 @@ import { LinesTab } from './LinesTab'
 // B-W2b-320: the count freezes its lines' moves (SCM-226).
 import { FreezeTag } from '../../depth/view/CountDepthParts'
 import { RecordDialogs } from './RecordDialogs'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['done.applied', 'done.approved', 'done.cancelled', 'done.signedOff']
 
 export type { CountRecordActions, CountRecordModel } from '../../view-model'
 
@@ -234,9 +239,11 @@ function CountRecordBody({ model, actions, thread }: { model: CountRecordModel; 
         {/* B-TH-264: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
         <RecordNotices>
           {model.notice && (
-            <Banner
+            <ActLine
+              said={model.notice}
               tone={model.notice.tone}
               title={say(t, model.notice.words) ?? ''}
+              onSaid={model.notice.undo || staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}
               action={
                 model.notice.undo && actions?.onUndoWritten ? (
                   <Button size="sm" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions.onUndoWritten?.(model.notice!.undo!)}>

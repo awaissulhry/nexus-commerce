@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { trayHeld, type DraftFile } from './attachments/model'
 import { AttachmentTray } from './attachments/view/AttachmentTray'
+import { ThreadMediaContext } from './card/use-thumbnails'
 import { PartnerComposer } from './partner/view/PartnerComposer'
 import { trayModeOf } from './composer/model'
 import { RecordThread } from './RecordThread'
@@ -34,6 +35,15 @@ describe('the pictures and files that wait for Send', () => {
     expect(failed).toContain('class="fw-rt-look is-failed"')
     expect(failed).toContain('aria-label="Retry · a.jpg"')
     expect(textOf(tray([file({ key: 'photo-from-a-phone' })]))).toContain('photo-from-a-phone.jpg')
+  })
+  it('a picture nobody can draw takes the room of its name; while its small picture is still read it keeps a picture’s place; many of them scroll in their own place, Send stays in sight', () => {
+    expect(tray([file({ key: 'photo-from-a-phone' })])).toContain('class="fw-rt-look is-named"')
+    const port = { thumbnails: () => new Promise<never>(() => undefined), link: async () => null }
+    const reading = render(createElement(ThreadMediaContext.Provider, { value: port }, createElement(AttachmentTray, { files: [file({ key: 'kept', fileId: 'f-1' })], partyName: 'Seed Racing', onRemove: () => undefined, onRetry: () => undefined })))
+    expect(reading).toContain('class="fw-rt-look"')
+    expect(reading).toContain('<span class="nds-vh">kept.jpg</span>')
+    const css = source('./attachments/attachments.css')
+    expect(css).toMatch(/\.fw-rt-looks:has\(> \.is-named\) \{\s*flex-wrap: wrap;\s*max-height: 190px;\s*overflow-x: hidden;\s*overflow-y: auto;/)
   })
   it('refused and measurement files keep their words; an e-mail’s files stand as those of a message do (the send shows them to the customer)', () => {
     expect(textOf(tray([file({ key: 'x', phase: 'refused', problem: { key: 'refused.empty' } })]))).toContain('Not added')

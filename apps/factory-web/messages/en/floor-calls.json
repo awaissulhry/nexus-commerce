@@ -57,6 +57,7 @@
   "alone": {
     "called": "Help is called.",
     "nobody": "Nobody has it yet",
+    "nobodyCame": "Nobody has come yet",
     "place": "They read: near {name}.",
     "change": "Not there? Change",
     "mistake": "By mistake: stop this call",
@@ -89,6 +90,7 @@
     "coming_one": "{name} is coming, since {count} min. Not there yet.",
     "coming_other": "{name} is coming, since {count} min. Not there yet.",
     "here": "{name} is there.",
+    "press": "Is somebody with you already? They press “I am here”.",
     "office": "The office",
     "somebody": "Somebody"
   },
@@ -117,6 +119,8 @@
     "noPhone": "No phone could be reached.",
     "comes": "{name} is coming.",
     "comesSomeone": "Somebody is coming.",
+    "nobodyCame": "Nobody has come yet. Shout for help now, and call {number}.",
+    "nobodyCameAmbulance": "Nobody has come yet. Shout for help now, and call the ambulance.",
     "unanswered": "Nobody has answered yet. Shout for help now, and call {number}.",
     "unansweredAmbulance": "Nobody has answered yet. Shout for help now, and call the ambulance.",
     "shout": "Shout for help now, and call {number}.",

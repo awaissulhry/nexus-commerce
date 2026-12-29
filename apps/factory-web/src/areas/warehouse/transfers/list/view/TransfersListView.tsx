@@ -209,7 +209,7 @@ function List({ model, actions }: { model: TransfersListModel; actions?: Transfe
             size="sm"
             type="search"
             className="fw-trf-search"
-            aria-label={t('list.search')}
+            aria-label={t('list.searchAll')} title={t('list.searchAll')}
             placeholder={t('list.search')}
             value={search}
             onChange={(event) => setSearch(event.target.value)}

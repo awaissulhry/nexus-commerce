@@ -174,15 +174,18 @@ export async function sentAnew(db: Db, mail: WrittenMail): Promise<boolean> {
     where: { recordType: mail.recordType, recordId: mail.recordId, id: { not: mail.id }, queuedAt: { gt: mail.queuedAt }, status: { in: ['QUEUED', 'SENDING', 'SENT', 'DELIVERED'] }, messageId: { not: null } },
     orderBy: { queuedAt: 'desc' },
     take: 50,
-    select: { messageId: true, to: true, cc: true, bcc: true },
+    select: { messageId: true, textWithSums: true, to: true, cc: true, bcc: true },
   })
   if (later.length === 0) return false
-  const { files, words } = await filesOf(db, mail.messageId)
+  const own = await db.emailOutbound.findUnique({ where: { id: mail.id }, select: { textWithSums: true } })
+  const { files, words: inTheChat } = await filesOf(db, mail.messageId)
+  // Two mails may say the same in the conversation and name other sums.
+  const words = own?.textWithSums ?? inTheChat
   const papers = new Set(files.length === 0 ? [] : (await db.generatedDocument.findMany({ where: { fileId: { in: [...files] } }, select: { fileId: true } })).map((paper) => paper.fileId))
   const missing = new Set([...mail.to, ...mail.cc, ...mail.bcc].map(normalizeAddress))
   for (const other of later) {
     const theirs = await filesOf(db, other.messageId)
-    if (!theirs.files.some((file) => papers.has(file)) && (words === null || theirs.words !== words)) continue
+    if (!theirs.files.some((file) => papers.has(file)) && (words === null || (other.textWithSums ?? theirs.words) !== words)) continue
     for (const address of [...other.to, ...other.cc, ...other.bcc]) missing.delete(normalizeAddress(address))
     if (missing.size === 0) return true
   }

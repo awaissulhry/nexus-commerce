@@ -35,6 +35,7 @@ import {
 } from '../../model'
 import { useSay } from '../../view/parts'
 import type { CutOrderRecordActions, CutOrderRecordModel } from './CutOrderRecordView'
+import { sized } from '../../../../../../lib/size'
 
 const metres = (value: string | null, locale: string): string => (value === null ? '—' : `${decimalText(value, locale)} m`)
 
@@ -230,7 +231,7 @@ export function ReconcileDialog({ record, model, actions }: { record: CutOrderRe
                 stackOnPhone
                 columns={[t('pieces.col.size'), t('pieces.col.ordered'), t('pieces.col.cut'), t('pieces.col.recut'), t('pieces.col.difference')]}
                 align={['left', 'right', 'right', 'right', 'right']}
-                rows={recon.sizes.map((size) => ({ id: size.size, cells: [size.size, String(size.ordered), String(size.cut), String(size.recut), signed(size.difference)] }))}
+                rows={recon.sizes.map((size) => ({ id: size.size, cells: [sized(size.size), String(size.ordered), String(size.cut), String(size.recut), signed(size.difference)] }))}
               />
             </section>
             {material && (
@@ -264,7 +265,7 @@ export function ReconcileDialog({ record, model, actions }: { record: CutOrderRe
                   align={['left', 'right', 'right', 'right', 'left']}
                   widths={['26%', '11%', '11%', '12%', '40%']}
                   rows={openLines(recon).map((line) => {
-                    const label = `${line.workOrder.number} ${line.colourway.code} ${line.size}`
+                    const label = `${line.workOrder.number} ${line.colourway.code} ${sized(line.size)}`
                     return {
                       id: line.id,
                       cells: [

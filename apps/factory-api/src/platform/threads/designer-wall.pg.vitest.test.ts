@@ -14,6 +14,7 @@ import { freshGuard } from '../auth/portal/testing/portal'
 import { attachmentDisposition } from '../files/rules'
 import { dispositionShown } from '../files/shown-names'
 import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness } from '../auth/sessions/testing/harness'
+import { readableText } from '../../testing/readable'
 import { listFollowers } from './followers'
 import { typedEverywhere } from './chat/testing/typed-everywhere'
 import { adminOf, everywhere, fileOf, groupOf, idOf, officeAs, onOrder, planted, pooled, portalAs, postedByPortal, s3World, written, type S3World } from './chat/testing/s3-world'
@@ -660,6 +661,47 @@ describe('SWEEP: no way to a person of the customer in any answer', { timeout: 3
     // … and every door a customer's own words come out of.
     for (const route of ['/sales/orders/:orderId/log', '/sales/orders/:orderId/files', '/sales/orders/:orderId/line-asks', '/sales/order-requests/:requestId/log', '/sales/order-requests/:requestId/draft', '/sales/orders/latest-changes', '/sales/orders/sheet', '/threads/:recordType/:recordId/followers', '/files']) expect([...reached], route).toContain(route)
     expect(reached.size, `of ${new Set(swept.map((row) => row.route)).size} routes`).toBeGreaterThan(60)
+  })
+
+  it('the history of the order: what we asked about the design, and a change the customer wants not before the office passed it on', async () => {
+    // Planted above: a question about the design that the customer answered with a change, in words that hold a way to a person.
+    const asked = (await admin<{ id: string; partyId: string }>(`SELECT id, "partyId" FROM "ApprovalRequest" WHERE "recordId" = $1 AND status = 'APPROVED_WITH_CHANGES'`, [R.order]))[0]!
+    const question = async (kind: string, status: string, words: string, answer: string | null = null): Promise<string> => {
+      const id = newId()
+      const act = (action: string, audience: string, after: object, minute: number) => ({
+        sql: `INSERT INTO "AuditLog" (id, "tenantId", "companyId", "partyId", at, audience, "actorId", action, "recordType", "recordId", after, "requestId") VALUES ($1, $2, $3, $4, now() + $5 * interval '1 minute', $6::"AuditAudience", $7, $8, 'ApprovalRequest', $9, $10::jsonb, 'test')`,
+        values: [newId(), world.tenantId, world.companyA, world.p1, minute, audience, salesId, action, id, JSON.stringify(after)],
+      })
+      await planted(h, [
+        { sql: `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "partyId", "recordType", "recordId", kind, question, answer, status, "dueAt") VALUES ($1, $2, $3, $4, 'SalesOrder', $5, $6::"ApprovalKind", $7, $8, $9::"ApprovalStatus", now() + interval '3 days')`, values: [id, world.tenantId, world.companyA, world.p1, R.order, kind, words, answer, status] },
+        act('partners.approvals.ask', 'OFFICE', { kind }, 1),
+        ...(status === 'OPEN' ? [] : [act('approvalsOut.answer', 'PARTNER', { status }, 2)]),
+      ])
+      return id
+    }
+    await question('PROOF', 'APPROVED', 'WALLASKED is this drawing right?', 'WALLANSWER yes, call me')
+    await question('ORDER_PRICE', 'OPEN', 'WALLPRICE 4321 euro')
+    await question('REPROMISE', 'REFUSED', 'WALLDATE another day?', 'WALLANSWER no')
+    const rows = async (who: Browser) => {
+      freshGuard(h)
+      const answer = await who.get(`/sales/orders/${R.order}/log?limit=100`)
+      expect(answer.status, text(answer.body).slice(0, 300)).toBe(200)
+      return { said: text(answer.body), rows: ((answer.body as Json).rows as Json[]).filter((row) => row.question).map((row) => [row.action, row.question.kind, row.reason] as const) }
+    }
+    const sales = await rows(await salesPerson())
+    expect(sales.rows.filter(([action]) => action === 'CUSTOMER_SAID_YES_CHANGES')).toHaveLength(1)
+    for (const word of ['WALLASKED', 'WALLANSWER yes', 'WALLDATE', REACH.phone]) expect(sales.said, word).toContain(word)
+    // The designer: the design's questions alone. A yes is a yes, without the customer's words; the change that the customer wants is not there at all.
+    const before = await rows(designer)
+    expect(before.rows).toEqual([['CUSTOMER_SAID_YES', 'PROOF', null], ['CUSTOMER_ASKED', 'PROOF', null]])
+    expect(before.said).toContain('WALLASKED')
+    for (const word of ['WALLANSWER', 'WALLPRICE', 'WALLDATE', '4321']) expect(readableText(before.said), word).not.toContain(word)
+    // The office passes the change on: now its question, the answer and its words are there, without the way to a person.
+    await planted(h, [{ sql: `INSERT INTO "DesignerPass" (id, "tenantId", "partyId", "userId", "recordType", "recordId", kind, state, "approvalRequestId", "createdById") VALUES ($1, $2, $3, $4, 'SalesOrder', $5, 'SHOWN', 'SENT', $6, $7)`, values: [newId(), world.tenantId, asked.partyId, designerId, R.order, asked.id, salesId] }])
+    const after = await rows(designer)
+    expect(after.rows.map(([action, kind]) => [action, kind]).sort()).toEqual([['CUSTOMER_ASKED', 'ARTWORK'], ['CUSTOMER_ASKED', 'PROOF'], ['CUSTOMER_SAID_YES', 'PROOF'], ['CUSTOMER_SAID_YES_CHANGES', 'ARTWORK']])
+    expect(after.rows.find(([action]) => action === 'CUSTOMER_SAID_YES_CHANGES')![2]).toMatch(/^TYPED call me/)
+    for (const word of ['WALLANSWER', REACH.phone, REACH.email]) expect(after.said, word).not.toContain(word)
   })
 
   it('a material is its name, its code and its colours: no price, no supplier, no days, no stock, and nothing of another brand, on any page of a product', async () => {

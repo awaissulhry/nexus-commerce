@@ -9,6 +9,7 @@ import { gridCopyOf } from '../../../../lib/jobs/grid'
 import type { Job } from '../api'
 import { operationGrid } from '../model'
 import { useJobWords } from '../words'
+import { sized } from '../../../../lib/size'
 import '../jobs.css'
 
 /**
@@ -80,7 +81,7 @@ export function SheetView({ model, onRetry }: { model: SheetViewModel; onRetry?:
             <ul className="fw-pjob-plain-list">
               {job.bundles.map((bundle) => (
                 <li key={bundle.id}>
-                  {bundle.code} · {bundle.colourway} {bundle.size} · {t('card.pieces', { count: bundle.quantity })}
+                  {bundle.code} · {bundle.colourway} {sized(bundle.size)} · {t('card.pieces', { count: bundle.quantity })}
                 </li>
               ))}
             </ul>

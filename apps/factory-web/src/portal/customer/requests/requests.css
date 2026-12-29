@@ -27,7 +27,7 @@
   }
   .fw-preq-side {
     position: sticky;
-    top: var(--nds-space-16);
+    top: calc(var(--fw-head-room, 0px) + var(--nds-space-8));
   }
 }
 
@@ -146,7 +146,8 @@
   gap: var(--nds-space-12);
 }
 
-.fw-preq-files .fw-rqc-files {
+.fw-preq-files .fw-rqc-files,
+.fw-preq-files .fw-rqc-files.is-open {
   padding: 0;
   border: none;
   background: transparent;

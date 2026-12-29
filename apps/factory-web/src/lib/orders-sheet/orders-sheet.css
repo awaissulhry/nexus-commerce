@@ -33,7 +33,9 @@
 .fw-osh-tabrow .nds-tabs.scrollable {
   overflow-x: auto;
   scrollbar-width: thin;
-  padding: 0;
+  /* the line under the open tab hangs 1 px below: with no room for it a computer whose scroll bars stand drew one down this row */
+  padding: 0 0 1px;
+  margin-bottom: -1px;
   border-bottom: 0;
 }
 /* a tab's count in a chip tinted with its tone; the open tab's chip filled (prototype .tabrow .cnt) */
@@ -422,6 +424,10 @@ button.fw-osh-placeholder {
 .ag-cell.fw-osh-cell-ed {
   cursor: text;
 }
+/* A text that somebody typed and that was not taken waits in this cell: open it, Enter writes it. */
+.ag-cell.fw-osh-cell-waits {
+  box-shadow: inset 0 0 0 1px var(--nds-warning);
+}
 .ag-cell.fw-osh-cell-num {
   text-align: right;
 }
@@ -446,7 +452,7 @@ button.fw-osh-placeholder {
 /* ---- toolbar and foot ---- */
 /* The bar is as tall as its words: what does not fit on one line (a refusal's sentence, "3 updates · Show" in a longer language, a narrow page) takes
    the next one; nothing touches, nothing runs out at the right. */
-.fw-osh .nds-grid-sheet .nds-toolbar {
+.fw-osh .nds-gridcard.nds-grid-sheet .nds-toolbar {
   height: auto;
   min-height: 40px;
   flex: 0 0 auto;
@@ -488,13 +494,10 @@ button.fw-osh-placeholder {
 .fw-osh-bulk .nds-grid-selbar[data-fit~='no-note'] .nds-btn[aria-disabled='true'] {
   display: none;
 }
-/* Still short of room: the acts keep their words and take a second line (a row of pictures without words says nothing). */
+/* Still short of room: the acts take a second line (their words stay: shell/base.css says so for every page). */
 .fw-osh-bulk .nds-grid-selbar {
   flex-wrap: wrap;
   row-gap: var(--nds-space-6);
-}
-.fw-osh-bulk .nds-grid-selbar[data-fit~='icons'] .nds-grid-selbar-lbl {
-  display: inline;
 }
 .fw-osh-selcount {
   display: inline-flex;
@@ -681,10 +684,30 @@ button.fw-osh-placeholder {
     display: none;
   }
 }
-/* the least room (room.ts): the arrow and the picture say that it is an order, its letter goes */
-@container fw-osh-order (max-width: 232px) {
+/* Too thin for all of it (room.ts keeps the least): the letter goes (the arrow and the picture say that it is an order), and "+" and the bin are 24 px
+   each and stand closer. The number and the buttons are never cut. A row with both buttons needs that sooner (`is-two`). */
+@container fw-osh-order (max-width: 264px) {
+  .fw-osh-id:has(> .fw-osh-number) {
+    gap: var(--nds-space-2);
+  }
   .fw-osh-id:has(> .fw-osh-number) > .fw-osh-badge {
     display: none;
+  }
+  .fw-osh-id:has(> .fw-osh-number) > .nds-btn {
+    width: 24px;
+    padding-inline: 0;
+  }
+}
+@container fw-osh-order (max-width: 296px) {
+  .fw-osh-id.is-two {
+    gap: var(--nds-space-2);
+  }
+  .fw-osh-id.is-two > :is(.fw-osh-badge, .fw-osh-dots) {
+    display: none;
+  }
+  .fw-osh-id.is-two > .nds-btn {
+    width: 24px;
+    padding-inline: 0;
   }
 }
 /* A line's small picture after its C (30 px, the garment fits). */

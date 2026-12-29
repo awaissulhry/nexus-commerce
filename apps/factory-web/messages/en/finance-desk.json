@@ -21,11 +21,13 @@
     "yesterday": "yesterday"
   },
   "done": {
+    "invoicesBoth": "{count} invoices go out to the customers and to the tax office.",
+    "invoicesCustomers": "{count} invoices go out to the customers only.",
+    "invoicesSome": "{count} invoices go out: {there} to the tax office too, the others to the customers only.",
     "invoiceBoth": "{number} goes to {customer} and to the tax office.",
     "invoiceMail": "{number} goes to {customer}.",
     "invoiceOnly": "{number} for {customer} gets its number.",
     "invoiceTax": "{number} goes to the tax office.",
-    "invoices": "{count} invoices go out.",
     "reminder": "The reminder goes to {customer}.",
     "reminders": "{count} reminders go out."
   },
@@ -64,6 +66,7 @@
     "company": "Open Settings › Money",
     "draft": "Open the draft",
     "party": "Open the customer",
+    "partyTax": "Write their tax details…",
     "bank": "Type the bank account",
     "companyPage": "Open our company",
     "look": "Give it your look"
@@ -142,6 +145,7 @@
     "sentAgain": "It goes to {to}.",
     "takeBack": "Take back…",
     "theirPrice": "{what}: they say {theirs}, we say {ours}",
+    "theirPriceUnread": "We could not ask what the customer says it costs. Open the page again, or look at the order.",
     "until": "until {day}",
     "wordsFix": "Change the words…",
     "words": "Add words…",
@@ -179,6 +183,7 @@
     "answer": "Your role does not book payments. Ask Finance.",
     "issue": "Your role does not give invoices their number. Ask Finance or the Owner.",
     "manage": "Finance makes this invoice.",
+    "noPrices": "Choose a person who sees prices.",
     "remind": "Your role does not send reminders. Ask Finance or the Owner.",
     "repair": "Do first what stands above the paper."
   },
@@ -223,6 +228,7 @@
   },
   "mail": {
     "noMailbox": "No mailbox is connected yet. The invoice gets its number, and here you copy the link, download it or use WhatsApp.",
+    "noPrices": "sees no prices",
     "nobody": "Mail to the customer",
     "to": "Mail to {name}",
     "who": "Who gets the mail",
@@ -232,6 +238,7 @@
       "NO_CONTACT": "Not sent: the customer has no person with an e-mail address.",
       "NO_MAILBOX": "Not sent: no mailbox is connected yet.",
       "NO_PAPER": "Not sent: the PDF is not made yet.",
+      "NO_PRICES": "Not sent: this person’s login shows no prices.",
       "NO_RIGHT": "Your role does not send mails.",
       "REFUSED": "Not sent: the mail was not taken."
     },
@@ -347,6 +354,10 @@
     "unpaid": "Not paid"
   },
   "tax": {
+    "customerOnly": "Send these to the customer only",
+    "customerOnlyTick": "To the customer only. The tax office does not get it now",
+    "several": "The company has more than one link to the tax office. Leave one, or send this to the customer only.",
+    "paused": "The link to the tax office is paused. Switch it on, or send this to the customer only.",
     "accountant": "Your accountant gives it to the tax office. They find the e-invoice file on the invoice.",
     "deposits": "The deposit’s invoice {numbers} goes there first: nobody sent it yet.",
     "depositsRefused": "The tax office refused the invoice of the deposit {numbers}. Repair that one first: until then this invoice stays here.",
@@ -386,6 +397,8 @@
     "over": "it was due {day}"
   },
   "why": {
+    "LINK_SEVERAL": "Not sent: the company has more than one link to the tax office. Leave one, or send it to the customer only.",
+    "LINK_PAUSED": "Not sent: the link to the tax office is paused. Switch it on, or send it to the customer only.",
     "ALREADY": "Somebody did it already.",
     "CHANGED": "It changed after you pressed. Look at it again.",
     "DATABASE_RULE": "A rule of the factory stops it. Look at it again.",

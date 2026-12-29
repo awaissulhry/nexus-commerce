@@ -284,16 +284,25 @@
       "DEPOSIT_INVOICE_DRAFT": "An invoice of this deposit is drafted: delete the draft first.",
       "DEPOSIT_INVOICE_ISSUED": "The invoice of this deposit has its number: give the money back with a credit note.",
       "BANK_PAID_MORE": "The bank paid more than the invoice asks. It may have paid two invoices at once: look at the bank’s words.",
-      "BANK_PAID_LESS": "The bank paid less than the invoice asks. It may be a part of it, or a credit note is missing here.",
+      "BANK_PAID_LESS": "The bank paid less than the invoice asks. It may be a part of it, it may be less a claim, or a credit note is missing here.",
       "ONE_BY_ONE": "Each of these lines needs a word first: accept them one by one.",
       "PAID_A_SUPPLIER": "This line paid a supplier’s invoice: who may pay suppliers takes both back.",
       "REFUNDED": "Part of this money was given back, or is to be: cancel that first."
     }
   },
+  "ahead": {
+    "choose": "{amount} is left. Was it paid ahead for an order?",
+    "none": "No, it stays on their account",
+    "chosen": "It becomes the deposit of this order. Its invoice follows as for every deposit; in the first 10 minutes you can take it back.",
+    "title": "The bank’s words name order {number} of {customer}: nobody asked a deposit for it.",
+    "titleRef": "The bank’s words name order {number} · {reference} of {customer}: nobody asked a deposit for it.",
+    "body": "Is it paid ahead? Then the money becomes its deposit, and later the order asks so much less. Its invoice follows as for every deposit; in the first 10 minutes you can take it back.",
+    "go": "Yes, it is its deposit"
+  },
   "beside": {
     "MORE_one": "The bank paid more than invoice {number} asks. It may have paid two invoices at once: look at the bank’s words, or tick them below.",
     "MORE_other": "The bank paid more than invoices {number} ask together. Is one missing?",
-    "LESS_one": "The bank paid less than invoice {number} asks. It may be a part of it, or a credit note is missing here.",
+    "LESS_one": "The bank paid less than invoice {number} asks. It may be a part of it, it may be less a claim, or a credit note is missing here.",
     "LESS_other": "The bank paid less than invoices {number} ask together. A part of them, or a credit note is missing here.",
     "same": "It is this invoice all the same. It stays to pay.",
     "held": "The amounts differ: look at the two, then tick that it is this one."

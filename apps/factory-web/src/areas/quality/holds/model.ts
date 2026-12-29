@@ -8,6 +8,7 @@ import type { HoldsDepthModel } from './depth/model'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import type { Locale } from '../../../lib/i18n/locales'
 import { quantity } from '../../_shared/stock/model'
+import { wordFor } from '@nexus/factory-domain/product/units/words'
 
 /**
  * The rules of Quality › Holds (SCR-078) without React and without the API: the saved views and their address (the
@@ -231,7 +232,7 @@ export function quantityWords(text: string | null, t: (key: string, params?: Rec
       const measured = unit ? /^(-?\d+(?:\.\d+)?) ([A-Z][A-Z0-9]*)$/.exec(part.trim()) : null
       if (!unit || !measured) return part.trim()
       const uom = measured[2] ?? ''
-      return `${quantity(measured[1], unit.locale, 4)} ${(UOMS as readonly string[]).includes(uom) ? unit.stock(`uom.${uom}`) : uom}`
+      return `${quantity(measured[1], unit.locale, 4)} ${(UOMS as readonly string[]).includes(uom) ? wordFor(quantity(measured[1], unit.locale, 4), unit.stock(`uom.${uom}`)) : uom}`
     })
     .join(' + ')
 }

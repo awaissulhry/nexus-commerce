@@ -14,6 +14,7 @@ import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harn
 import { pdfFlatText } from '../../platform/documents/testing/pdf-text'
 import { processFiles } from '../../platform/files/service'
 import { systemContext } from '../../platform/outbox/system'
+import { readableText } from '../../testing/readable'
 import { issuedInvoiceOf } from './invoice-files'
 import { reviewIssue } from './facts'
 import { readInvoice, readLines } from './store'
@@ -343,7 +344,7 @@ describe('the walls', () => {
     expect(paper.status).toBe(200)
     expect(paper.body).not.toHaveProperty('document')
     expect(paper.body.mayChange).toBe(false)
-    expect(JSON.stringify(paper.body)).not.toContain('61000')
+    expect(readableText(paper.body)).not.toContain('61000')
     expect((await wall('noPrice', 'GET', `/invoicing/invoices/${draft.id}/paper-preview?lookId=${lookId}`)).status).toBe(403)
     const pdf = await finance.get(`/invoicing/invoices/${draft.id}/paper-preview?lookId=${lookId}`)
     expect(pdf.status).toBe(200)

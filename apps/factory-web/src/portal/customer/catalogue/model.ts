@@ -158,7 +158,8 @@ export function cardFaceOf(style: StyleCard, pictures: Readonly<Record<string, s
  *  SP-P8: the prototype's PROD_SIZES has Molded part too). */
 // owr-s4-f8: ONE rule with the server's "A new design" (factory-domain product/portal-designs).
 import { NEW_DESIGN_KINDS, NEW_DESIGN_NAME_MAX, type NewDesignKind } from '@nexus/factory-domain/product/portal-designs/rules'
+import { sized } from '../../../lib/size'
 export { NEW_DESIGN_KINDS, NEW_DESIGN_NAME_MAX, type NewDesignKind }
 
 /** The sizes a card says: "sizes 48–56", or "one size" (never the code of a scale with one). */
-export const sizesWords = (range: string): [string, Readonly<Record<string, string>>] => (isOneSize(range) ? ['list.oneSize', {}] : ['list.sizes', { range }])
+export const sizesWords = (range: string): [string, Readonly<Record<string, string>>] => (isOneSize(range) ? ['list.oneSize', {}] : ['list.sizes', { range: sized(range) }])

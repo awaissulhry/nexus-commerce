@@ -1,7 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { ApplyCalcBody, CalcRecordView, CreateCalcBody, UpdateCalcBody } from '@nexus/factory-domain/costing/cost-per-minute/contracts'
 import {
   appliedRateNote,
@@ -27,6 +26,7 @@ import { createRateInCommand, rateViewIn, taken } from '../rates'
 import { calcRecordIn } from './reads'
 import { costRateRefusalOf, refused } from './refusals'
 import { assertCompany, assertMayManage, CALC_COLUMNS, centresOf, dateOf, readCalc, text, type CalcRow } from './store'
+import { ownDay } from '../../../core/today'
 
 /**
  * The cost-per-minute calculator's writes (B-W2b-419; FIN-005): make a calculation for a company's department (or one work
@@ -74,7 +74,7 @@ const figuresOf = (row: CalcRow): CalcFigures & { costPerMinute: string } => ({
 
 async function recordOf(tools: CommandTools, calcId: string): Promise<CalcRecordView> {
   const row = await tools.tx.costPerMinuteCalc.findUniqueOrThrow({ where: { id: calcId }, select: CALC_COLUMNS })
-  return calcRecordIn(tools.tx, row, businessDate(tools.now))
+  return calcRecordIn(tools.tx, row, await ownDay(tools.tx, row.companyId, tools.now))
 }
 
 /** costing.createCostPerMinute: a department's (or work centre's) calculation for whole months, not applied. */
@@ -224,7 +224,8 @@ export async function applyCalc(caller: CommandCaller, calcId: string, body: App
     async (tools) => {
       const { tx, now } = tools
       if (tools.context.audience !== 'office') throw new ForbiddenError()
-      if (body.validFrom < businessDate(now)) throw refusedCalc('PAST_DAY')
+      const today = await ownDay(tx, seen.companyId, now)
+      if (body.validFrom < today) throw refusedCalc('PAST_DAY')
       const row = await tx.costPerMinuteCalc.findUniqueOrThrow({ where: { id: calcId }, select: CALC_COLUMNS })
       if (row.appliedAt) throw refusedCalc('APPLIED')
       if (await tx.costPerMinuteCalc.findFirst({ where: { key: row.key, periodStart: row.periodStart, appliedAt: { not: null } }, select: { id: true } })) throw refusedCalc('ANOTHER_APPLIED')
@@ -250,7 +251,7 @@ export async function applyCalc(caller: CommandCaller, calcId: string, body: App
         after: { applied: true, labourRateId: rateId, validFrom: body.validFrom, costPerMinute: markMoney('cost', costPerMinute), plannedEfficiencyPct },
       })
       tools.emit({ type: 'cost_per_minute.changed', subject: calcId, companyId: row.companyId, payload: { calcId, workCentreKind: row.workCentreKind, change: 'applied', labourRateId: rateId } })
-      return { calc: await recordOf(tools, calcId), rate: await rateViewIn(tx, rateId, businessDate(now)) }
+      return { calc: await recordOf(tools, calcId), rate: await rateViewIn(tx, rateId, today) }
     },
   ).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw String((error as Error).message).includes('CostPerMinuteCalc') ? refusedCalc('ANOTHER_APPLIED') : taken(seen.workCentreKind, body.validFrom)

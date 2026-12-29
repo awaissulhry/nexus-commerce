@@ -5,7 +5,7 @@ import { Banner, Disclosure, Field } from '@nexus/ui/components'
 import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
 import { Button, Input, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import type { DeliveryTell } from '@nexus/factory-domain/inventory/deliveries/came'
-import { Textarea } from '../../../../../lib/i18n/ds-parts'
+import { Textarea, useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { quantity } from '../../../../_shared/buying/model'
@@ -15,6 +15,7 @@ import { KindTile } from '../../view/KindTile'
 import { useStockWords } from '../../words'
 import { cannotGo } from '../photos'
 import { PhotoPick } from './PhotoPick'
+import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 import '../../../../purchasing/buying/buying-now.css'
 import '../../stock-now.css'
 
@@ -139,7 +140,7 @@ function Things({ facts, draft, actions }: { readonly facts: DeliveryFacts; read
                   </span>
                 </td>
                 <td className="fw-bn-num" data-label={t('came.col.due')}>
-                  {quantity(line.open, locale)} {t(`uom.${line.uom}`)}
+                  {counted(quantity(line.open, locale), t(`uom.${line.uom}`))}
                   {Number(line.cameBefore) > 0 ? <span className="fw-bn-hint">{t('came.before', { quantity: quantity(line.cameBefore, locale) })}</span> : null}
                 </td>
                 <td className="fw-bn-num" data-label={t('came.col.came')}>
@@ -149,7 +150,7 @@ function Things({ facts, draft, actions }: { readonly facts: DeliveryFacts; read
                         '?'
                       ) : (
                         <>
-                          {t('hides', { count: hidesCame(own) })}, {state.came === null ? '?' : quantity(state.came, locale)} {t(`uom.${line.uom}`)}
+                          {t('hides', { count: hidesCame(own) })}, {state.came === null ? '?' : quantity(state.came, locale)} {wordFor(state.came ?? 0, t(`uom.${line.uom}`))}
                         </>
                       )}
                     </b>
@@ -158,7 +159,7 @@ function Things({ facts, draft, actions }: { readonly facts: DeliveryFacts; read
                   )}
                 </td>
                 <td className="fw-bn-end">
-                  {state.missing ? <Tag tone="warning">{t('came.missing', { quantity: quantity(state.missing, locale), uom: t(`uom.${line.uom}`) })}</Tag> : null}
+                  {state.missing ? <Tag tone="warning">{t('came.missing', { quantity: quantity(state.missing, locale), uom: wordFor(quantity(state.missing, locale), t(`uom.${line.uom}`)) })}</Tag> : null}
                   {leather ? null : own.notGood ? (
                     <Button size="sm" onClick={() => actions.onNotGood(own.id, null)}>
                       {t('came.badCount', { quantity: state.bad ? quantity(state.bad, locale) : '?' })}
@@ -180,7 +181,7 @@ function Things({ facts, draft, actions }: { readonly facts: DeliveryFacts; read
               {state.more ? (
                 <tr>
                   <td colSpan={4}>
-                    <Field label={t('came.more', { quantity: quantity(state.more, locale), uom: t(`uom.${line.uom}`) })} hint={t('came.moreHint')}>
+                    <Field label={t('came.more', { quantity: quantity(state.more, locale), uom: wordFor(quantity(state.more, locale), t(`uom.${line.uom}`)) })} hint={t('came.moreHint')}>
                       <Input value={own.moreReason} maxLength={300} placeholder={t('came.moreExample')} onChange={(event) => actions.onLine(own.id, { moreReason: event.target.value })} />
                     </Field>
                   </td>
@@ -218,6 +219,7 @@ const WAYS: readonly LeatherWay[] = ['EACH', 'LIST', 'SUM', 'NONE']
 
 /** Leather: did it come? Each hide with its own number and area, their list read for you, only the sum, or none of it. */
 function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts; readonly line: DueLine; readonly own: CameLineDraft; readonly actions: CameWindowActions }) {
+  const { selectableCard } = useDsWords()
   const t = useStockWords()
   const uom = t(`uom.${line.uom}`)
   const set = (key: string, next: Partial<HideDraft>) => actions.onLine(own.id, { hides: own.hides.map((hide) => (hide.key === key ? { ...hide, ...next } : hide)) })
@@ -226,7 +228,7 @@ function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts;
       <b>{t('leather.did')}</b>
       <div className="fw-bn-three" role="radiogroup" aria-label={t('leather.did')}>
         {WAYS.map((way) => (
-          <SelectableCard key={way} role="radio" title={t(`leather.${way}`)} selected={own.way === way} onSelect={() => actions.onLine(own.id, { way })}>
+          <SelectableCard labels={selectableCard} key={way} role="radio" title={t(`leather.${way}`)} selected={own.way === way} onSelect={() => actions.onLine(own.id, { way })}>
             {t(`leather.${way}hint`, { uom })}
           </SelectableCard>
         ))}
@@ -314,12 +316,13 @@ function ListRead({ onText }: { readonly onText: (text: string) => void }) {
 const TELLS: readonly DeliveryTell[] = ['MAIL', 'OUTSIDE', 'LATER']
 
 function Wrong({ model, facts, draft, actions }: { readonly model: CameWindowModel; readonly facts: DeliveryFacts; readonly draft: CameDraft; readonly actions: CameWindowActions }) {
+  const { selectableCard } = useDsWords()
   const t = useStockWords()
   const locale = useLocale()
   const trouble = troubleOf(facts, draft)
   const says = [
-    ...trouble.notGood.map((line) => t('wrong.bad', { quantity: quantity(line.quantity, locale), uom: t(`uom.${line.uom}`), thing: [line.name, line.colour].filter(Boolean).join(', '), place: facts.holdPlace ?? t('wrong.holdPlace') })),
-    ...trouble.missing.map((line) => t('wrong.missing', { quantity: quantity(line.quantity, locale), uom: t(`uom.${line.uom}`), thing: [line.name, line.colour].filter(Boolean).join(', ') })),
+    ...trouble.notGood.map((line) => t('wrong.bad', { quantity: quantity(line.quantity, locale), uom: wordFor(quantity(line.quantity, locale), t(`uom.${line.uom}`)), thing: [line.name, line.colour].filter(Boolean).join(', '), place: facts.holdPlace ?? t('wrong.holdPlace') })),
+    ...trouble.missing.map((line) => t('wrong.missing', { quantity: quantity(line.quantity, locale), uom: wordFor(quantity(line.quantity, locale), t(`uom.${line.uom}`)), thing: [line.name, line.colour].filter(Boolean).join(', ') })),
   ]
   if (says.length === 0) return null
   const reads = supplierReads(facts, draft)
@@ -339,7 +342,7 @@ function Wrong({ model, facts, draft, actions }: { readonly model: CameWindowMod
         <>
           <div className="fw-bn-three" role="radiogroup" aria-label={t('wrong.tell')}>
             {TELLS.map((tell) => (
-              <SelectableCard key={tell} role="radio" title={t(`wrong.${tell}`, { supplier: facts.supplier.name })} selected={draft.tell === tell} heldReason={tell === 'MAIL' && !facts.mail.ready ? t(`wrong.why.${facts.mail.why ?? 'NO_MAILBOX'}`) : null} onSelect={() => actions.onDraft({ tell })}>
+              <SelectableCard labels={selectableCard} key={tell} role="radio" title={t(`wrong.${tell}`, { supplier: facts.supplier.name })} selected={draft.tell === tell} heldReason={tell === 'MAIL' && !facts.mail.ready ? t(`wrong.why.${facts.mail.why ?? 'NO_MAILBOX'}`) : null} onSelect={() => actions.onDraft({ tell })}>
                 {tell === 'MAIL' ? (facts.mail.ready ? (facts.contact?.email ?? '') : t(`wrong.why.${facts.mail.why ?? 'NO_MAILBOX'}`)) : t(`wrong.${tell}hint`)}
               </SelectableCard>
             ))}

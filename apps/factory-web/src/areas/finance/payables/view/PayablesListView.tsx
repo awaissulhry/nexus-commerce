@@ -19,6 +19,8 @@ import type { InvoiceCounts, InvoiceRow, PickupAnswer, SdiStatus, SupplierOption
 import { daysLate, invoiceHref, MATCH_TONE, PAYABLES_NAMESPACE, rowHeld, STATUS_TONE, tilesOf, withBar, withTile, type ForeignDraft, type PayablesAddress, type PayablesCan, type Phrase } from '../model'
 import { ForeignDialog } from './ForeignDialog'
 import '../payables.css'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
+import { KeyText } from '../../../../lib/keys/keys'
 
 export type LiveState = 'connecting' | 'live' | 'offline'
 
@@ -287,7 +289,7 @@ function ListPage({ model, actions, selfInvoices, proposal, inbox }: { model: Pa
             triggerProps={{ 'aria-label': t('band.more') }}
             items={[
               // B-W2b-417: Self-invoices TD17/18/19 (design page.h ⋯) — the section below.
-              { id: 'self', label: t('band.selfInvoices'), onSelect: () => document.getElementById('fw-selfinv')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) },
+              { id: 'self', label: t('band.selfInvoices'), onSelect: () => document.getElementById('fw-selfinv')?.scrollIntoView({ block: 'start', behavior: scrollWay() }) },
             ]}
           />
         </span>
@@ -438,7 +440,7 @@ function ListPage({ model, actions, selfInvoices, proposal, inbox }: { model: Pa
           <ul className="fw-fpy-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={`${entry.keys.join('+')}-${entry.does}`}>
-                <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

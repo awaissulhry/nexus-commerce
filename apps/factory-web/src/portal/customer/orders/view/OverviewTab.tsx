@@ -20,7 +20,9 @@ import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLoo
 import { MessageLook } from './MessageLook' // N32 (owner round 2026-12-17, Session 3)
 import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6)
 import { BookFact } from './BookFact' // owr-s2-7 step 1: For your customer (owr-s2-28 step 6: its own row, the design's fact)
+import { AskDoorButton } from '../../../../lib/order-waits/view/AskDoorButton'
 import { todayIn } from '../../../../lib/order-draft/model'
+import { linesToLookAt } from '../approved-design'
 import { lineName, WhereLook, type WhereLookModel } from './overview/LookWhere'
 import { AnswerLine, Flow, SECTION_TONES, type SectionTone } from './sections'
 import { departmentOfWords } from '../../../../lib/department/model' // owr-s2-where-tiles
@@ -100,7 +102,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
     steps: lifeSteps({ life, stage, stageNote: statusLevel || department ? null : cards.where.stageNote, shipped: record.pieces.shipped, total: record.pieces.ordered, partly: partly !== null, productionNow: partly !== null && production?.inProduction === true }, words),
     next: nextStepOf(life, statusLevel, words, partly !== null, first),
     facts: { pieces: piecesOfOrder(record), promised: promise ? day(promise) : '—', open }, // owr-s2-28 step 5: none before Confirm; next round B11: less closed short
-    lines,
+    lines: linesToLookAt(lines, order.approvedDesigns),
     // In production: Progress by line is its own section (share level Progress+), and at the level Status no line's place is said.
     // owb-po-lm6 (design `whereTable()`: every order with lines): PROGRESS BY LINE is here unless its own section (Progress+, being made)
     // draws it. owr-s2-28 (look M-47; P/rec.js:104 `!tiles && lvl >= 1`): at the share level Status it is not drawn.
@@ -143,9 +145,9 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
                   <List size={14} aria-hidden /> {t('look.notice.seeLines')}
                 </a>
               </Button>
-              <Button size="sm" variant="secondary" heldReason={reconfirm.door.held} onClick={() => actions?.onReconfirm?.()}>
-                <Check size={14} aria-hidden /> {t('reconfirm.review')}
-              </Button>
+              <AskDoorButton what="accept" icon={<Check size={14} aria-hidden />} heldReason={reconfirm.door.held} onClick={() => actions?.onReconfirm?.()}>
+                {t('reconfirm.review')}
+              </AskDoorButton>
             </>
           }
         >
@@ -162,9 +164,9 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
           doors={
             order.designApproval && actions?.onDesign ? (
               // owr-s1-p1 (FINISH PORTAL H4; P/rec.js:90): "Look at the design" opens the design window, no longer a link to Waiting.
-              <Button size="sm" variant="secondary" onClick={() => actions.onDesign?.()}>
-                <ImageIcon size={14} aria-hidden /> {t('look.notice.lookDesign')}
-              </Button>
+              <AskDoorButton what="design" icon={<ImageIcon size={14} aria-hidden />} onClick={() => actions.onDesign?.()}>
+                {t('look.notice.lookDesign')}
+              </AskDoorButton>
             ) : model.waitingHref ? (
               <Button asChild size="sm" variant="secondary">
                 <a href={model.waitingHref}>

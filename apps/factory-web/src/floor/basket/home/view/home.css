@@ -5,7 +5,7 @@
  * (Urdu reads right to left). Nothing to tap under 48 px; 360 / 390 / 430 px: every row may shrink, nothing scrolls sideways.
  */
 
-.fw-home {
+.fw-bk-stack.fw-home {
   gap: var(--nds-space-16);
 }
 .fw-hsec {
@@ -38,7 +38,7 @@
 }
 
 /* ── Scan a basket: ONE big button in the department's colour ─────────────────────────────────────────────────────────── */
-.nds-floor-btn.fw-scanbtn {
+.nds-floor-btn.nds-floor-btn.fw-scanbtn {
   width: 100%;
   min-height: 112px;
   gap: var(--nds-space-16);
@@ -376,7 +376,7 @@ button.fw-fy {
   gap: var(--nds-space-6);
   margin: 0;
   color: var(--nds-text-2);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: var(--nds-font-weight-bold);
 }
 .fw-hchain-cap > svg {
@@ -497,10 +497,10 @@ button.fw-fy {
 }
 /* ── a phone: a lower Scan button, smaller numbers ────────────────────────────────────────────────────────────────────── */
 @container nds-floor-frame (max-width: 759.98px) {
-  .fw-home {
+  .fw-bk-stack.fw-home {
     gap: var(--nds-space-12);
   }
-  .nds-floor-btn.fw-scanbtn {
+  .nds-floor-btn.nds-floor-btn.fw-scanbtn {
     min-height: 96px;
     font-size: 22px;
   }

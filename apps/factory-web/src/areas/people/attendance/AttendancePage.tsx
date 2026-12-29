@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../lib/api/errors'
+import { orWithout } from '../../../lib/api/unread'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -43,6 +44,7 @@ import type { AttendanceActions, AttendanceModel, EntryState, PageDialog, TeamRe
 import { AttendanceView } from './view/AttendanceView'
 import { readsLists } from '../../../lib/i18n/program-lists'
 import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { scrollWay } from '../../../lib/less-motion/scroll-way'
 
 readsLists('attendance')
 
@@ -118,7 +120,9 @@ export function AttendancePage() {
     if (!enabled || !can.view || !siteId) return
     const teamRead = can.people ? listTeams(api, siteId).then((answer) => answer.teams) : Promise.resolve([])
     const lineRead = can.sites ? linesFromTree(api, siteId) : can.floorLines ? linesFromFloor(api, siteId) : Promise.resolve([] as SiteLine[])
-    void Promise.all([teamRead.catch(() => []), lineRead.catch(() => [] as SiteLine[])]).then(([found, known]) => {
+    // Unread: the choices stay empty, and the page says that this is not all.
+    const unread = () => setNotice({ tone: 'warning', words: { key: 'problem.listsUnread' } })
+    void Promise.all([orWithout(teamRead, []), orWithout(lineRead, [] as SiteLine[])]).then(([found, known]) => {
       setTeams(found.map((team) => ({ id: team.id, code: team.code, name: team.name, lineId: team.line?.id ?? null })))
       if (known.length > 0) setLines(known)
       else {
@@ -126,8 +130,8 @@ export function AttendancePage() {
         for (const team of found) if (team.line) seen.set(team.line.id, team.line)
         setLines([...seen.values()])
       }
-    })
-    if (companyId) readAbsenceCodes(api, companyId).then(setCodes).catch(() => setCodes([]))
+    }, unread)
+    if (companyId) orWithout(readAbsenceCodes(api, companyId), []).then(setCodes, unread)
   }, [api, enabled, can.view, can.people, can.sites, can.floorLines, siteId, companyId])
 
   // ---- one person's day --------------------------------------------------------------------------------------------------------
@@ -354,9 +358,9 @@ export function AttendancePage() {
       // Show me means every one of the month: the bar asks that and nothing else.
       if ('tile' in target) go(tileTo({ ...address, ...DAYS_BAR.change(address, '') }, target.tile))
       else if ('manual' in target) go(DAYS_BAR.change(address, 'manual:yes'))
-      else if ('section' in target) document.getElementById('fw-at-overtime')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      else if ('section' in target) document.getElementById('fw-at-overtime')?.scrollIntoView({ behavior: scrollWay(), block: 'start' })
       else router.push(`${prefix}${target.page}`)
-      if ('tile' in target || 'manual' in target) document.getElementById('fw-at-days')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      if ('tile' in target || 'manual' in target) document.getElementById('fw-at-days')?.scrollIntoView({ behavior: scrollWay(), block: 'start' })
     },
     onSeal: attendance.seal,
     onCloseMonth: () => setDialog({ kind: 'close', typed: '', busy: false, problem: null }),

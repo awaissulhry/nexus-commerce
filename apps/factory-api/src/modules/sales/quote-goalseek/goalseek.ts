@@ -5,7 +5,7 @@ import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { suggestedPriceOf, type WaterfallStep } from '@nexus/factory-domain/sales/price-waterfall/rules'
 import { discountNeeded, GOAL_KIND_WORDS, goalProblems, restartOf, scaledPrice, TARGET_PRICE_REASON, totalFactor, type GoalTarget } from '@nexus/factory-domain/sales/quote-goalseek/rules'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
-import { priceBasisOf, priceVersion, type MoneyLine, type PricedVersion } from '@nexus/factory-domain/sales/quotes/quotes'
+import { isGoodsLine, priceBasisOf, priceVersion, type MoneyLine, type PricedVersion } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { taxable } from '@nexus/factory-domain/tax/vat-treatment'
 import { StaleVersionError, type CommandCaller } from '../../../core/command'
@@ -72,11 +72,11 @@ const plannedMoneyLine = (line: LineRecord, plan: LinePricePlan | undefined): Mo
 const amountOf = (priced: PricedVersion, indexes: ReadonlySet<number>): MinorUnits =>
   priced.lines.reduce((total, line, index) => (indexes.has(index) ? total + line.netAmount + (priced.basis === 'GROSS' ? line.vatAmount : 0) : total), 0)
 
-/** The lines chosen: each a size-grid line of the current version, once (default: every size-grid line). */
+/** The lines chosen: each a line of goods of the current version, once (default: every one, made to measure too). */
 function chosenLines(lines: readonly LineRecord[], lineIds: readonly string[] | undefined): LineRecord[] {
   if (lineIds === undefined) {
-    const goods = lines.filter((line) => line.kind === 'SIZE_GRID')
-    if (goods.length === 0) throw new DomainError('conflict', 'The quote has no line of goods to price: add a style first.', [{ path: 'body/lineIds', message: 'No size-grid line.' }])
+    const goods = lines.filter(isGoodsLine)
+    if (goods.length === 0) throw new DomainError('conflict', 'The quote has no line of goods to price: add a style first.', [{ path: 'body/lineIds', message: 'No line of goods.' }])
     return goods
   }
   const issues: Issue[] = []
@@ -87,7 +87,6 @@ function chosenLines(lines: readonly LineRecord[], lineIds: readonly string[] | 
     if (seen.has(lineId)) issues.push({ path: `body/lineIds/${index}`, message: 'This line is named twice.' })
     else if (!line) issues.push({ path: `body/lineIds/${index}`, message: 'Not a line of the current version.' })
     else if (line.kind === 'FEE') issues.push({ path: `body/lineIds/${index}`, message: `Line ${line.seq} is a fee: a fee is priced on its own (PATCH …/fees/:lineId).` })
-    else if (line.kind !== 'SIZE_GRID') issues.push({ path: `body/lineIds/${index}`, message: `Line ${line.seq} is made to measure: made-to-measure comes later.` })
     else chosen.push(line)
     seen.add(lineId)
   })

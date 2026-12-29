@@ -12,15 +12,15 @@ import '../order-waits.css'
  * "N wait on <other side>"; both open the ONE window. On a phone the button takes the whole row. `other`: the customer's name for the
  * office; the portal says "the factory".
  */
-export function WaitsButton({ waits, side, other, onOpen }: { readonly waits: OrderWaits | null | undefined; readonly side: WaitsSide; readonly other: string | null; readonly onOpen: () => void }) {
+export function WaitsButton({ waits, side, other, onOpen, reading = false }: { readonly waits: OrderWaits | null | undefined; readonly side: WaitsSide; readonly other: string | null; readonly onOpen: () => void; /** The one thing that waits is still read: the button says so. */ readonly reading?: boolean }) {
   const t = useWaitsWords()
   const count = waitCountsOf(waits)
   if (count.forYou === 0 && count.onOther === 0) return null
   return (
     <span className="fw-ow-head">
       {count.forYou > 0 ? (
-        <Button variant="secondary" size="sm" className="fw-ow-btn" aria-haspopup="dialog" onClick={onOpen}>
-          <Hourglass size={16} aria-hidden /> {t('button', { count: count.forYou })}
+        <Button variant="secondary" size="sm" className="fw-ow-btn" aria-haspopup="dialog" aria-busy={reading || undefined} onClick={onOpen}>
+          <Hourglass size={16} aria-hidden /> {reading ? t('reading') : t('button', { count: count.forYou })}
         </Button>
       ) : null}
       {count.onOther > 0 ? (

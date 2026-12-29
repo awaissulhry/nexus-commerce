@@ -16,6 +16,7 @@ const TERMS: Record<string, string> = {}
 type Where = { readonly id?: { readonly in: readonly string[] }; readonly brandPartyId?: unknown }
 const named = (rows: readonly Row[], where: Where) => rows.filter((row) => (!where.id || where.id.in.includes(row.id as string)) && (where.brandPartyId === undefined || row.brandPartyId !== null))
 const db = {
+  company: { findMany: async () => [{ id: 'co', timezone: 'Europe/Rome' }] },
   style: { findMany: async ({ where }: { where: Where }) => named(STYLES, where) },
   colourway: { findMany: async ({ where }: { where: Where }) => named(COLOURS, where).map((row) => ({ ...row, style: STYLES.find((style) => style.id === row.styleId) })) },
   party: {

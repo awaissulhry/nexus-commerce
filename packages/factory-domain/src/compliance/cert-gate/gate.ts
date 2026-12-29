@@ -5,6 +5,7 @@ import type { CertificateStatus } from '../certificates/rules'
 import { isExpiredOn } from '../certificates/rules'
 import { baseGateWords, baseStanding } from '../certificates-depth/own-brand'
 import { comparable, MAIN_POINTS, measureOf, pointCodeOf } from './points'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The certificate gate (QHS-051, PRD-284, PRD-288; Reg. (EU) 2016/425 art. 8 and Annex III (l)(m), Annex V; EN 17092):
@@ -237,7 +238,7 @@ function measureReasons(cover: GateCover, coveredSizes: readonly string[], reque
   const ranges = rangesOf(coveredSizes, request.madeToMeasure)
   if (ranges.size === 0) {
     if (onlyMeasured) return []
-    return [{ code: 'body_measures_missing', certificateId, message: `The covered sizes (${coveredSizes.join(', ') || 'none'}) give no body measures, so the certified range of certificate ${cover.certificate.number} is not known.` }]
+    return [{ code: 'body_measures_missing', certificateId, message: `The covered sizes (${sizeShown(coveredSizes.join(', ')) || 'none'}) give no body measures, so the certified range of certificate ${cover.certificate.number} is not known.` }]
   }
   const taken = Object.entries(measurements)
   const reasons: GateReason[] = []
@@ -264,7 +265,7 @@ function measureReasons(cover: GateCover, coveredSizes: readonly string[], reque
         certificateId,
         point,
         // A garment on the floor: the words go to its screen and into a history that is never deleted, so a body has no number in them.
-        message: onlyMeasured ? `The person's ${point} is outside what the certificate covers.` : `The rider's ${point} of ${written} ${unit} is outside the body measures of the covered sizes (${here.map(({ size, range }) => `${size}: ${rangeText(range)} ${range.unit}`).join(', ')}).`,
+        message: onlyMeasured ? `The person's ${point} is outside what the certificate covers.` : `The rider's ${point} of ${written} ${unit} is outside the body measures of the covered sizes (${here.map(({ size, range }) => `${sizeShown(size)}: ${rangeText(range)} ${range.unit}`).join(', ')}).`,
       })
     }
   }
@@ -303,7 +304,7 @@ function coverReasons(cover: GateCover, request: GateRequest): GateReason[] {
     // It has no size to be covered in: the certificate says itself whether it covers what is made to measure.
     if (!cover.allowsMadeToMeasure) reasons.push({ code: 'made_to_measure_not_allowed', certificateId, message: `${named} does not cover made-to-measure units of style ${request.style.code}.` })
   } else if (!coveredSizes.includes(request.size)) {
-    reasons.push({ code: 'size_not_covered', certificateId, message: `${named} does not cover size ${request.size} of style ${request.style.code} (it covers ${coveredSizes.join(', ') || 'no size'}).` })
+    reasons.push({ code: 'size_not_covered', certificateId, message: `${named} does not cover size ${sizeShown(request.size)} of style ${request.style.code} (it covers ${sizeShown(coveredSizes.join(', ')) || 'no size'}).` })
   }
   return reasons
 }

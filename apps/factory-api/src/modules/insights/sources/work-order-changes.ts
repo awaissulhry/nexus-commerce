@@ -6,6 +6,7 @@ import { CHANGE_WORDS, type ChangeCell, type ExtraPieces } from '@nexus/factory-
 import { WORKORDERS_MANAGE, WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { reachesWorkOrder, workOrderWhere } from '../../production/work-orders/scope'
 import { capped, SOURCE_LIMIT, type Source } from './common'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Work-order changes waiting for a person (B-SA-044; sales page plan R1, P5 "one engine, more doors"; review F-8, C-11): a PROPOSED
@@ -57,7 +58,7 @@ export const workOrderChanges: Source = async ({ caller, viewer, all }) => {
           number: row.workOrder?.number ?? null,
           order: row.salesOrder.number,
           cells: CHANGE_WORDS.cells(cells),
-          extra: extra.length > 0 ? extra.map((entry) => `${entry.count} ${entry.size}`).join(', ') : null,
+          extra: extra.length > 0 ? extra.map((entry) => `${entry.count} ${sizeShown(entry.size)}`).join(', ') : null,
         }),
         due: null,
         since: row.createdAt,

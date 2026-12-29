@@ -40,7 +40,8 @@ const officeRequestView = output({
   record: output({ type: z.string(), id: id(), words }),
   party: output({ id: id(), name: z.string() }),
   contactId: id().nullable(),
-  question: z.string(),
+  /** Its words; null: they can hold an amount, and this person reads no such words (the same for the words below). */
+  question: z.string().nullable(),
   dueAt: instant(),
   status,
   answer: output({
@@ -59,21 +60,25 @@ const officeRequestView = output({
   // waiting for a second person (its task in Home › Approvals).
   decidedForParty: output({
     byName: z.string().nullable(),
-    reason: z.string(),
+    reason: z.string().nullable(),
     /** owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF the answer was recorded from (office only); null: none kept. `locked`: it
      *  shows prices and the reader sees none (B-CP-014): no name, it does not open. */
     evidence: output({ fileId: id(), name: z.string(), locked: z.boolean() }).nullable(),
   }).nullable(),
-  reversed: output({ at: instant(), byName: z.string().nullable(), reason: z.string() }).nullable(),
+  reversed: output({ at: instant(), byName: z.string().nullable(), reason: z.string().nullable() }).nullable(),
   override: output({ taskId: id(), act: z.enum(['DECIDE_FOR', 'REVERSE']) }).nullable(),
+  /** Its words can hold an amount and this person reads none: they are left out above, and the page says so. `answers`: who answers it in the customer's name, by name, where this person else could. Null: nothing is held. */
+  moneyHeld: output({ answers: z.array(z.string()).nullable() }).nullable(),
   askedBy: z.string().nullable(),
   createdAt: instant(),
   /** A design: the order has another picture since it was asked; nobody can say yes to it any more, or the yes was for the picture before ("Ask again"). */
   pictureBefore: z.boolean(),
+  /** A question about a design of an order that had several: the products of which it is the last word; none: a newer one took its place; null: it is about all. */
+  products: z.array(output({ line: z.number().int(), name: z.string() })).nullable(),
   files: z.array(fileView),
   links: z.array(output({ id: id(), email: z.string().nullable(), expiresAt: instant(), used: z.boolean(), revoked: z.boolean(), lastUsedAt: instant().nullable() })),
   /** B-PR-30a/30b: Decide for the customer, Reverse — for the reader (production.brand.override; never the person who asked). */
-  may: output({ withdraw: z.boolean(), /** Its answer stands (or it is over) and the customer still opens its files: they can be taken back. */ takeFilesBack: z.boolean(), decideForParty: z.boolean(), reverse: z.boolean() }),
+  may: output({ withdraw: z.boolean(), /** Its answer stands (or it is over) and the customer still opens its files: they can be taken back. */ takeFilesBack: z.boolean(), decideForParty: z.boolean(), reverse: z.boolean(), /** The design of an order: their answer that was taken back can count again. */ undoReverse: z.boolean() }),
   version: z.number().int(),
 })
 
@@ -155,6 +160,9 @@ export const decideForPartyContract = defineContract({
   response: { 200: output({ request: officeRequestView, override: overrideOutcome }) },
 })
 
+/** What was made with the drawing of one question: its last print since it was asked, by the paper's name (the work orders, or the drawing), and the products whose cutting has started since. */
+const designMade = output({ printedAt: instant().nullable(), papers: z.array(z.string()), cut: z.array(output({ line: z.number().int(), name: z.string(), on: z.string() })) })
+
 export const reverseContract = defineContract({
   params: requestParams,
   body: input({
@@ -170,8 +178,32 @@ export const reverseContract = defineContract({
       effects: z.array(z.enum(REVERSE_EFFECTS)),
       /** A new date asked again: the new request, and its link ONCE for a customer without a portal (null after a repeat). */
       asked: output({ requestId: id(), url: z.string().nullable() }).nullable(),
+      /** The design of an order: what was made with it by now (somebody may have printed since the look before the press). */
+      made: designMade.nullable(),
     }),
   },
+})
+
+/** Before the press: what taking the answer back does, or why it may not; and what was made with the design of an order already. */
+export const reverseOutlookContract = defineContract({
+  params: requestParams,
+  response: {
+    200: output({
+      possible: z.boolean(),
+      words: words.nullable(),
+      /** This customer needs a second person: the press asks them, and what they granted is not undone. */
+      twoPeople: z.boolean(),
+      /** The design of an order: what was made with it already. Null: no order. */
+      made: designMade.nullable(),
+    }),
+  },
+})
+
+export const undoReverseContract = defineContract({
+  params: requestParams,
+  body: input({ version: version() }),
+  /** `told`: the customer had read, or will read, that it was taken back, and reads that it counts again; false: nobody of theirs hears of either. */
+  response: { 200: output({ request: officeRequestView, told: z.boolean() }) },
 })
 
 // ---- the partner (link and portal) ---------------------------------------------------------------------------------------
@@ -231,6 +263,9 @@ const pageView = {
     }).nullable(),
   }),
   files: z.array(fileView),
+  /** So many more files show prices, and this reader sees none; `moreFilesSeen`: somebody of their own customer does. */
+  moreFiles: z.number().int().optional(),
+  moreFilesSeen: z.boolean().optional(),
   may: output({ answer: z.boolean(), withChanges: z.boolean(), held: z.string().nullable() }),
   /** The order has another design since it was asked: a new question comes. */
   changed: z.boolean(),
@@ -266,10 +301,18 @@ export const linkRefuseContract = defineContract({
 })
 
 export const portalListContract = defineContract({
-  querystring: input({ state: z.enum(['OPEN', 'DONE']).optional() }),
+  querystring: input({
+    state: z.enum(['OPEN', 'DONE']).optional(),
+    /** Only what is asked about this order (or this Draft / Sent order), and all of it: never a part of the soonest hundred. */
+    order: id().optional(),
+    /** What comes after this question (`next` of the answer before). */
+    after: id().optional(),
+  }),
   response: {
     200: output({
       state: z.enum(['OPEN', 'DONE']),
+      /** There is more than this answer holds: read on with `after`; null: this is all. */
+      next: id().nullable(),
       items: z.array(
         output({
           id: id(),
@@ -290,6 +333,8 @@ export const portalListContract = defineContract({
           name: z.string().nullable(),
           /** Its pictures and papers, shared with the customer. */
           files: z.array(fileView),
+          moreFiles: z.number().int().optional(),
+          moreFilesSeen: z.boolean().optional(),
           /** Whether THIS person may answer it now. */
           may: output({ answer: z.boolean(), withChanges: z.boolean() }),
           /** The order has another design since it was asked: nobody answers it, a new question comes. */

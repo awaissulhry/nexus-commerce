@@ -13,7 +13,7 @@ import { FloorState } from '../../frame/view/FloorState'
 import type { WarehouseTask } from '../../tasks/mywork/warehouse/model'
 import type { MaterialCall, WarehouseHome } from '../api'
 import { callsInOrder, todoOf, TODO_OPEN, type Todo } from '../model'
-import { amount, TodoRow, WAREHOUSE_NS } from './parts'
+import { amount, dotted, own, TodoRow, WAREHOUSE_NS } from './parts'
 import { type NoticeHeld } from '../../model'
 
 /**
@@ -158,7 +158,7 @@ function Row({ entry, number, locale, rtl, onAction }: { readonly entry: Todo; r
       const name = row.basket ?? row.number
       // How much is short is said of what is not here; what waits for Quality is named alone: its number would be the need, not what lies here.
       const words = (rows: typeof row.missing, much = true) => {
-        const all = rows.map((thing) => [thing.name, thing.colour, much ? `(${amount(tu, thing.quantity, thing.uom, locale)})` : null].filter(Boolean).join(' '))
+        const all = rows.map((thing) => [own([thing.name, thing.colour].filter(Boolean).join(' '), locale), much ? `(${amount(tu, thing.quantity, thing.uom, locale)})` : null].filter(Boolean).join(' '))
         return all.length > 2 ? `${all.slice(0, 2).join(', ')} +${all.length - 2}` : all.join(', ')
       }
       const missing = row.missing.filter((thing) => !thing.waitsForQuality)
@@ -168,8 +168,8 @@ function Row({ entry, number, locale, rtl, onAction }: { readonly entry: Todo; r
           icon={<Hand />}
           tone={row.nothingHere ? 'slate' : 'orange'}
           rtl={rtl}
-          title={t('give.row', { name: whole(name) })}
-          sub={[row.product, t('things', { count: row.things }), to ? t('give.to', { place: to.shortName }) : null].filter(Boolean).join(' · ')}
+          title={t('give.row', { name: own(whole(name), locale) })}
+          sub={dotted([row.product, t('things', { count: row.things }), to ? t('give.to', { place: to.shortName }) : null], locale)}
           warn={[missing.length > 0 ? t('give.missing', { things: words(missing) }) : null, waits.length > 0 ? t('give.waits', { things: words(waits, false) }) : null].filter(Boolean).join('. ') || null}
           onOpen={() => onAction({ type: 'give', workOrderId: row.workOrderId })}
         />
@@ -183,7 +183,7 @@ function Row({ entry, number, locale, rtl, onAction }: { readonly entry: Todo; r
           tone="blue"
           rtl={rtl}
           title={t(row.late ? 'delivery.late' : row.due === null ? 'delivery.some' : 'delivery.today')}
-          sub={[row.supplier, number ? whole(row.number) : null, t('things', { count: row.things })].filter(Boolean).join(' · ')}
+          sub={dotted([row.supplier, number ? whole(row.number) : null, t('things', { count: row.things })], locale)}
           onOpen={() => onAction({ type: 'delivery', id: row.id, number: row.number })}
         />
       )
@@ -195,7 +195,7 @@ function Row({ entry, number, locale, rtl, onAction }: { readonly entry: Todo; r
           tone="blue"
           rtl={rtl}
           title={t('customer.row')}
-          sub={[t('customer.for', { order: whole(entry.row.number) }), entry.row.things > 1 ? `${entry.row.first} +${entry.row.things - 1}` : entry.row.first].join(' · ')}
+          sub={dotted([t('customer.for', { order: own(whole(entry.row.number), locale) }), entry.row.things > 1 ? `${entry.row.first} +${entry.row.things - 1}` : entry.row.first], locale)}
           onOpen={() => onAction({ type: 'customer', id: entry.row.id })}
         />
       )
@@ -205,8 +205,8 @@ function Row({ entry, number, locale, rtl, onAction }: { readonly entry: Todo; r
           icon={<Truck />}
           tone="blue"
           rtl={rtl}
-          title={t(entry.comes ? (entry.row.late ? 'pallet.rowLate' : 'pallet.row') : 'pallet.rowGoes', { plant: entry.row.plant })}
-          sub={[whole(entry.row.number), entry.row.things > 1 ? `${entry.row.first} +${entry.row.things - 1}` : entry.row.first].filter(Boolean).join(' · ')}
+          title={t(entry.comes ? (entry.row.late ? 'pallet.rowLate' : 'pallet.row') : 'pallet.rowGoes', { plant: own(entry.row.plant, locale) })}
+          sub={dotted([whole(entry.row.number), entry.row.things > 1 ? `${entry.row.first} +${entry.row.things - 1}` : entry.row.first], locale)}
           onOpen={() => onAction({ type: 'pallet', id: entry.row.id })}
         />
       )
@@ -221,7 +221,7 @@ function Row({ entry, number, locale, rtl, onAction }: { readonly entry: Todo; r
           tone="emerald"
           rtl={rtl}
           title={t('putAway.row', { count: entry.count })}
-          sub={[what, first.to ? t('putAway.to', { place: first.to.code }) : null].filter(Boolean).join(' · ')}
+          sub={dotted([what, first.to ? t('putAway.to', { place: own(first.to.code, locale) }) : null], locale)}
           onOpen={() => onAction({ type: 'putAway', task: entry.count === 1 ? first : null })}
         />
       )
@@ -229,7 +229,7 @@ function Row({ entry, number, locale, rtl, onAction }: { readonly entry: Todo; r
     case 'send':
       return <TodoRow icon={<PackageCheck />} tone="yellow" rtl={rtl} title={t('send.row', { count: entry.boxes })} onOpen={() => onAction({ type: 'send' })} />
     case 'count':
-      return <TodoRow icon={<ClipboardList />} tone="purple" rtl={rtl} title={t('count.row', { place: entry.row.code })} sub={t('things', { count: entry.row.things })} onOpen={() => onAction({ type: 'count', code: entry.row.code, countId: entry.row.countId })} />
+      return <TodoRow icon={<ClipboardList />} tone="purple" rtl={rtl} title={t('count.row', { place: own(entry.row.code, locale) })} sub={t('things', { count: entry.row.things })} onOpen={() => onAction({ type: 'count', code: entry.row.code, countId: entry.row.countId })} />
   }
 }
 
@@ -245,7 +245,7 @@ function CallCard({ call, locale, onGive }: { readonly call: MaterialCall; reado
     <section className={`fw-wh-call ${departmentToneClass(given ? 'emerald' : 'red')}`}>
       <p className="fw-wh-call-head">
         <span className={departmentToneClass(departmentToneOf(department?.tone))}>
-          <strong>{t(given ? 'calls.got' : 'calls.waits', { place })}</strong>
+          <strong>{t(given ? 'calls.got' : 'calls.waits', { place: own(place, locale) })}</strong>
         </span>
         <span className="fw-wh-sub">{call.minutes < 1 ? t('calls.now') : call.minutes < 60 ? t('calls.minutes', { count: call.minutes }) : t('calls.since', { time: floorTime(call.sentAt, { locale }) })}</span>
       </p>
@@ -254,7 +254,7 @@ function CallCard({ call, locale, onGive }: { readonly call: MaterialCall; reado
           <bdi>{call.words}</bdi>
         </p>
       ) : null}
-      <p className="fw-wh-sub">{[known ? t(`calls.reason.${call.reason}`) : null, call.basket, call.coming ? t('calls.coming') : null].filter(Boolean).join(' · ')}</p>
+      <p className="fw-wh-sub">{dotted([known ? t(`calls.reason.${call.reason}`) : null, call.basket, call.coming ? t('calls.coming') : null], locale)}</p>
       {given ? (
         <p className="fw-wh-given">
           <Check aria-hidden="true" />

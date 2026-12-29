@@ -3,6 +3,7 @@ import { furthestStage, stageRank, type OrderFreezeStage, type StageReached } fr
 import { LEFT, type Reader } from '../orders/store'
 // owb- (order workflow, S3 ss2 step 2.4, guard 3): a basket made at print counts as cut once its first cuts are on it.
 import { BUNDLE_IS_CUT } from '../../production/print-start/cut-filter'
+import { companyZone } from '../../../core/zones'
 
 /**
  * How far production got with each size of an order's lines (B-W2b-309; SAL-218 "needs floor stage signals"): the production
@@ -41,11 +42,18 @@ function furthest(entries: readonly StageReached[]): StageReached {
   return { stage, on: days.length > 0 ? days.sort()[0]! : null }
 }
 
+/** The clock of the order these lines are of: its company's. */
+export async function zoneOfLines(db: Reader, lineIds: readonly string[]): Promise<string> {
+  const line = lineIds.length === 0 ? null : await db.salesOrderLine.findFirst({ where: { id: { in: [...lineIds] } }, select: { order: { select: { companyId: true } } } })
+  return companyZone(db, line?.order.companyId)
+}
+
 /** The stages of the given lines of one order (lines with no production: no entry). */
 export async function readStages(db: Reader, lineIds: readonly string[]): Promise<OrderStages> {
   const reached = new Map<string, Map<string, StageReached>>()
+  const zone = await zoneOfLines(db, lineIds)
   const note = (lineId: string, size: string, stage: OrderFreezeStage, at: Date | BusinessDate) => {
-    const day = typeof at === 'string' ? at : businessDate(at)
+    const day = typeof at === 'string' ? at : businessDate(at, zone)
     const sizes = reached.get(lineId) ?? new Map<string, StageReached>()
     const known = sizes.get(size)
     if (!known || known.stage === null || stageRank(stage) > stageRank(known.stage) || (known.stage === stage && known.on !== null && day < known.on)) sizes.set(size, { stage, on: day })

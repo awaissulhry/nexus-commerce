@@ -112,7 +112,7 @@ function Dialog({ model, actions }: { model: FindDialogModel; actions?: FindDial
     <Field label={t(draft.mode === 'workOrder' ? 'find.workOrder' : 'find.reserveFor')} required={required}>
       {model.can.workOrders ? (
         <div className="fw-hd-find-pick">
-          <Input type="search" size="sm" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('find.searchWorkOrders')} placeholder={t('find.searchWorkOrders')} value={query} onChange={(event) => setQuery(event.target.value)} />
+          <Input type="search" size="sm" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('find.searchWorkOrders')} title={t('find.searchWorkOrders')} placeholder={t('find.searchShort')} value={query} onChange={(event) => setQuery(event.target.value)} />
           {model.workOrders.problem ? (
             <span className="fw-hd-find-hint">{t('find.workOrdersFailed')}</span>
           ) : model.workOrders.value === null ? (

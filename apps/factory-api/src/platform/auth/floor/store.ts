@@ -45,6 +45,8 @@ export interface FloorDevice {
   readonly personalWorkerId: string | null
   /** A PHONE's own switch: its person stays signed in until the shift ends (factory-domain auth/floor/session `staysSignedIn`). */
   readonly staySignedIn: boolean
+  /** The office said that it stands at the warehouse, so it needs no station. */
+  readonly atWarehouse: boolean
 }
 
 const DEVICE_SELECT = {
@@ -61,6 +63,7 @@ const DEVICE_SELECT = {
   lineId: true,
   personalWorkerId: true,
   staySignedIn: true,
+  atWarehouse: true,
   site: { select: { status: true } },
 } as const
 
@@ -87,6 +90,7 @@ export async function liveDevice(client: FactoryClient | CommandTx, token: SiteT
     lineId: row.lineId,
     personalWorkerId: row.personalWorkerId,
     staySignedIn: row.staySignedIn,
+    atWarehouse: row.atWarehouse,
   }
 }
 

@@ -281,9 +281,10 @@ describe('T24 / W24: an invitation link to a project names the project’s own o
   it('the link reads only its own project: its fields and shared messages, never an office note, never another project', async () => {
     const page = await viaLink(token, '/link/share?language=en')
     expect(page.status, JSON.stringify(page.body)).toBe(200)
-    expect(page.body.record).toMatchObject({ type: 'Project', reference: expect.stringContaining(numbers.invited) })
-    expect((page.body.record.fields as Json[]).map((field) => field.key)).toEqual(['number', 'name', 'status', 'targetDate'])
+    expect(page.body.record).toMatchObject({ type: 'Project', reference: 'Made-up airbag collar family' })
+    expect((page.body.record.fields as Json[]).map((field) => field.key)).toEqual(['name', 'status', 'targetDate'])
     const text = JSON.stringify(page.body)
+    expect(text).not.toContain(numbers.invited)
     expect(text).toContain('the collar sketch is attached')
     expect(text).not.toContain(NOTE)
     for (const other of [seeded.active, made.supplier]) {

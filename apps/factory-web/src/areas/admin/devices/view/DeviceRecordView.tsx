@@ -10,7 +10,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { FLOOR_DEVICE_MODES, type Device, type FloorDeviceMode } from '../../shared/api'
 import { adminHref, STATUS_TONE } from '../../shared/model'
 import { AdminMessages, dash, NoticeBanner, RecordProblem } from '../../shared/view/parts'
-import { batteryOf, bindingOf, bindingProblem, DEVICE_TABS, deviceTileMatch, isOutdated, networkKey, showsLine, type BindingDraft, type DeviceRecordModel } from '../model'
+import { AT_WAREHOUSE, batteryOf, bindingOf, bindingProblem, DEVICE_TABS, deviceTileMatch, isOutdated, networkKey, showsLine, type BindingDraft, type DeviceRecordModel } from '../model'
 // ---- B-TH-269: the device on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../lib/record-frame/RecordNotices'
@@ -165,6 +165,7 @@ function BindingTab({ model, actions }: { model: DeviceRecordModel; actions?: De
                       {item.code} · {item.name}
                     </option>
                   ))}
+                  {draft.mode === 'STATION' ? <option value={AT_WAREHOUSE}>{t(model.site?.stationOnly ? 'devices.atWarehouse' : 'devices.atWarehouseAny')}</option> : null}
                 </Select>
               </Field>
             )}
@@ -177,7 +178,7 @@ function BindingTab({ model, actions }: { model: DeviceRecordModel; actions?: De
               { label: t('devices.field.name'), value: device.name },
               { label: t('devices.field.kind'), value: t(`devices.kind.${device.kind}`) },
               { label: t('devices.field.site'), value: dash(model.site?.name) },
-              { label: t('devices.field.station'), value: dash(station?.name) },
+              { label: t('devices.field.station'), value: device.atWarehouse ? t('devices.standsAtWarehouse') : dash(station?.name) },
             ]}
           />
         )}
@@ -187,7 +188,7 @@ function BindingTab({ model, actions }: { model: DeviceRecordModel; actions?: De
         {modeEditable ? (
           <div className="fw-adm-form">
             <Field label={t('devices.field.mode')}>
-              <Select value={draft.mode} onChange={(event) => setDraft({ ...draft, mode: event.target.value as FloorDeviceMode, lineId: '', personalWorkerId: '' })}>
+              <Select value={draft.mode} onChange={(event) => setDraft({ ...draft, mode: event.target.value as FloorDeviceMode, stationId: draft.stationId === AT_WAREHOUSE ? '' : draft.stationId, lineId: '', personalWorkerId: '' })}>
                 {FLOOR_DEVICE_MODES.map((mode) => (
                   <option key={mode} value={mode}>
                     {t(`devices.deviceMode.${mode}`)}

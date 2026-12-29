@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChartColumn, Check, CircleAlert, CircleX, Clock, Download, Layers3, List, MoreHorizontal, Search, ShieldAlert, ShoppingBag, Tag as TagIcon, Upload } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Menu } from '@nexus/ui/components'
-import { Button, FilterChip, Input, Kbd, RadioCard, SegmentedControl, Select, Spinner, Tag, Toggle } from '@nexus/ui/primitives'
+import { Button, FilterChip, Input, RadioCard, SegmentedControl, Select, Spinner, Tag, Toggle } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -32,6 +32,9 @@ import { SizesGrid } from '../depth/view/SizesGrid'
 import { TreeSection } from '../depth/view/TreeSection'
 import '../depth/bom-depth.css'
 import { isProtective, lacksLeather } from '@nexus/factory-domain/product/sheet/paper'
+import { sized } from '../../../../../lib/size'
+import { Kbd } from '../../../../../lib/keys/keys'
+import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 
 const VIEWS: BomViewMode[] = ['lines', 'sizes', 'colours', 'tree']
 
@@ -479,7 +482,7 @@ function LeatherCard({ bom, model, editable, actions }: { bom: BomView; model: S
                 labelCase="sentence"
                 dense
                 items={[
-                  { label: t('bom.leather.hideArea'), value: perHide ? `${decimalText(String(perHide), locale, 2)} ${t(`uom.${line.item.baseUom}`)}` : t('bom.leather.hideUnknown') },
+                  { label: t('bom.leather.hideArea'), value: perHide ? `${counted(decimalText(String(perHide), locale, 2), t(`uom.${line.item.baseUom}`))}` : t('bom.leather.hideUnknown') },
                   { label: t('bom.leather.perGarment'), value: perHide && gross ? decimalText((gross / perHide).toFixed(3), locale, 3) : '—' },
                   { label: t('bom.leather.per100'), value: perHide && gross ? decimalText(((gross / perHide) * 100).toFixed(1), locale, 1) : '—' },
                 ]}
@@ -983,7 +986,7 @@ function NeedTable({ rows }: { rows: readonly NeedRow[] }) {
               <span className="fw-pd-mt-sub">{td('mat.need.unknown')}</span>
             ) : (
               <>
-                <b>{decimalText(row.need, locale, 4)}</b> {t(`uom.${row.uom}`)}
+                <b>{decimalText(row.need, locale, 4)}</b> {wordFor(decimalText(row.need, locale, 4), t(`uom.${row.uom}`))}
               </>
             )}
             {row.sentBy !== null ? <span className="fw-pd-mt-sub"> · {td('mat.need.fromCustomer')}</span> : null}
@@ -1015,7 +1018,7 @@ function OrderNeedSection({ bom, facts, costs }: { bom: BomView; facts: readonly
             <Select value={size} onChange={(event) => setSize(event.target.value)}>
               {bom.sizes.map((entry) => (
                 <option key={entry.code} value={entry.code}>
-                  {entry.code === bom.style.baseSize ? td('mat.need.baseSize', { size: entry.code }) : entry.code}
+                  {entry.code === bom.style.baseSize ? td('mat.need.baseSize', { size: entry.code }) : sized(entry.code)}
                 </option>
               ))}
             </Select>

@@ -1,3 +1,4 @@
+import { LEATHER_FACTS } from '@nexus/factory-domain/product/materials/rules'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
@@ -148,6 +149,10 @@ export const getLotContract = defineContract({
       results: z.array(listedResult),
       documents: z.array(listedDocument),
       checklist: checklistView,
+      /** Leather taken in before anybody knew what it is: what its material does not say yet. */
+      leatherMissing: z.array(z.enum(LEATHER_FACTS)),
+      /** The reader took this lot in and nobody else here may release it: a second person is missing. */
+      onlyReleaser: z.boolean(),
       // TH-6 part B (B-TH-267): the lot's supplier by name — its Lot thread's party ("Reply to <supplier>"), as Warehouse › Lots names it.
       supplier: output({ id: id(), name: z.string() }).nullable(),
     }),

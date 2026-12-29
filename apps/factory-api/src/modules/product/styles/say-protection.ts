@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { designerMayWrite } from '@nexus/factory-domain/product/drafts/refusals'
 import { DECLARATIONS_MANAGE } from '@nexus/factory-domain/product/compliance/permissions'
-import { maySayBack, sayPlan, type SayLeft } from '@nexus/factory-domain/product/styles/say-protection'
+import { beforeAgain, maySayBack, sayPlan, type SayLeft } from '@nexus/factory-domain/product/styles/say-protection'
 import type { PpeCategory } from '@nexus/factory-domain/product/styles/rules'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
@@ -10,7 +10,7 @@ import { actorOf, type RequestContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { mayDesign, mayManage, type DraftState } from '../drafts/may-edit'
 import { mayWrite } from '../materials/store'
-import { cameFromShop, madeHere, madeOrSold } from './protection'
+import { cameFromShop, madeHere, madeOrSold, unsureNoes } from './protection'
 import { contextOf } from './store'
 import { styleWall } from './styles'
 
@@ -65,12 +65,13 @@ export async function sayProtection(caller: CommandCaller, body: SayBody, idempo
     const styles = await lockedStyles(tools, [...new Set(body.styleIds)])
     const newest = await newestOf(tx, styles)
     // "Yes" takes nothing away: only a "no" asks what is out there.
-    const out = body.protects ? new Set<string>() : await madeOrSold(tx, styles.filter((style) => !style.protectionSaid).map((style) => style.id))
+    const again = new Set((await unsureNoes(tx, { id: { in: styles.filter((style) => style.protectionSaid).map((style) => style.id) } })).map((row) => row.id))
+    const out = body.protects ? new Set<string>() : await madeOrSold(tx, styles.filter((style) => !style.protectionSaid || again.has(style.id)).map((style) => style.id))
     const shop = out.size === 0 ? new Set<string>() : await cameFromShop(tx, [...out])
     const here = shop.size === 0 ? out : await madeHere(tx, [...shop])
     const rows = styles.map((style) => {
       const mayEdit = mayAnswer(context, style, newest.get(style.id))
-      return { ...style, open: style.status !== 'ARCHIVED', mayEdit, mayDeclare: mayWrite(actorOf(context), DECLARATIONS_MANAGE, style.companyId), outThere: out.has(style.id), fromShop: shop.has(style.id) && !here.has(style.id) }
+      return { ...style, unsureNo: again.has(style.id), open: style.status !== 'ARCHIVED', mayEdit, mayDeclare: mayWrite(actorOf(context), DECLARATIONS_MANAGE, style.companyId), outThere: out.has(style.id), fromShop: shop.has(style.id) && !here.has(style.id) }
     })
     const plan = sayPlan(rows, body.protects)
     if (plan.say.length === 0 && plan.left.every((entry) => entry.because === 'EDIT')) throw new ForbiddenError('Who may edit the product says if it protects its rider.')
@@ -80,7 +81,7 @@ export async function sayProtection(caller: CommandCaller, body: SayBody, idempo
     if (plan.say.length === 0) throw new NothingToSay({ said: [], left })
     await tx.style.updateMany({ where: { id: { in: plan.say.map((row) => row.id) } }, data: { protectionSaid: true, ppeCategory, version: { increment: 1 }, updatedAt: now } })
     for (const row of plan.say) {
-      tools.audit({ recordType: 'Style', recordId: row.id, companyId: row.companyId, before: { ppeCategory: row.ppeCategory, protectionSaid: false }, after: { ppeCategory, protectionSaid: true } })
+      tools.audit({ recordType: 'Style', recordId: row.id, companyId: row.companyId, before: { ppeCategory: row.ppeCategory, protectionSaid: row.protectionSaid }, after: { ppeCategory, protectionSaid: true } })
       tools.emit({ type: 'style.updated', subject: row.id, companyId: row.companyId, payload: { styleId: row.id, code: row.code, fields: ['ppeCategory', 'protectionSaid'] } })
     }
     return { said: plan.say.map((row) => ({ id: row.id, code: row.code, name: row.name, version: row.version + 1 })), left }
@@ -104,24 +105,30 @@ export async function sayProtectionBack(caller: CommandCaller, body: SayBackBody
     const answers = await tx.auditLog.findMany({ where: { action: SAY_PROTECTION, recordType: 'Style', recordId: { in: styles.map((style) => style.id) } }, select: { recordId: true, before: true, actorId: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
     // The LAST answer of each product counts, whoever gave it: only one's own is taken back.
     const last = new Map(answers.map((row) => [row.recordId, row]))
-    const beforeOf = new Map([...last].map(([id, row]) => [id, row.actorId === context.actorId ? ((row.before as { ppeCategory?: PpeCategory } | null)?.ppeCategory ?? null) : null]))
+    const beforeOf = new Map([...last].map(([id, row]) => [id, row.actorId === context.actorId ? ((row.before as { ppeCategory?: PpeCategory; protectionSaid?: boolean } | null) ?? null) : null]))
+    /** What it goes back to: as nobody had said it, or (a "no" that was answered once more) as ./say-protection says. */
+    const backTo = (style: (typeof styles)[number]): { readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean } | null => {
+      const before = beforeOf.get(style.id)
+      return !before?.ppeCategory ? null : before.protectionSaid === true ? beforeAgain(style.ppeCategory) : { ppeCategory: before.ppeCategory, protectionSaid: false }
+    }
     const newest = await newestOf(tx, styles)
     const open: typeof styles = []
     const kept: typeof styles = []
     for (const style of styles) {
-      const before = beforeOf.get(style.id) ?? null
+      const before = backTo(style)?.ppeCategory ?? null
       const back = before !== null && mayAnswer(context, style, newest.get(style.id)) && style.protectionSaid && style.version === asked.get(style.id) && maySayBack({ ppeCategory: style.ppeCategory, ppeStandard: style.ppeStandard, ppeClass: style.ppeClass }, before)
       ;(back ? open : kept).push(style)
     }
     if (open.length === 0) throw new ConflictError('It was changed since: answer it again on the product’s page.')
     for (const style of open) {
-      const ppeCategory = beforeOf.get(style.id)!
-      await tx.style.update({ where: { id: style.id }, data: { protectionSaid: false, ppeCategory, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-      tools.audit({ recordType: 'Style', recordId: style.id, companyId: style.companyId, before: { ppeCategory: style.ppeCategory, protectionSaid: true }, after: { ppeCategory, protectionSaid: false } })
+      const { ppeCategory, protectionSaid } = backTo(style)!
+      await tx.style.update({ where: { id: style.id }, data: { protectionSaid, ppeCategory, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+      tools.audit({ recordType: 'Style', recordId: style.id, companyId: style.companyId, before: { ppeCategory: style.ppeCategory, protectionSaid: true }, after: { ppeCategory, protectionSaid } })
       tools.emit({ type: 'style.updated', subject: style.id, companyId: style.companyId, payload: { styleId: style.id, code: style.code, fields: ['ppeCategory', 'protectionSaid'] } })
     }
     const named = (rows: typeof styles) => rows.map((row) => ({ id: row.id, code: row.code, name: row.name }))
-    return { open: named(open), kept: named(kept) }
+    const stands = new Set(open.filter((style) => backTo(style)!.protectionSaid).map((style) => style.id))
+    return { open: named(open.filter((style) => !stands.has(style.id))), stands: named(open.filter((style) => stands.has(style.id))), kept: named(kept) }
   })
   return result
 }

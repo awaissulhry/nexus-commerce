@@ -21,6 +21,7 @@ import { agreedOrListPrices } from './agreed-or-list'
 import { ownAgreedOf, portalChainOf, requestLinePricesOf } from './portal'
 import { buildPriceOrders } from './prices'
 import { catalogueLines, readLines } from '../sales/portal-ordering/store'
+import { oneDay } from '../../core/today'
 
 /**
  * owr-s4-1 step 1.5 — the money wall "ONE price function" on the local stack (every seed; the runtime login: row-level security and
@@ -165,7 +166,7 @@ describe('ONE price function (owr-s4-1 step 1.5)', () => {
       }
     }
     const { built, hint } = await asOffice(async (client) => {
-      const built = await buildPriceOrders(client, { door: 'portal', actor: ownerActor(), companyId: companyA, partyId: P1, locale: 'en' }, today)
+      const built = await buildPriceOrders(client, { door: 'portal', actor: ownerActor(), companyId: companyA, partyId: P1, locale: 'en' }, oneDay(today))
       const lines = catalogueLines(await readLines(client, [request!.id]))
       const portalChain = await portalChainOf(client, { companyId: companyA, partyId: P1, currency: 'EUR', day: today, styleIds: [...new Set(lines.map((line) => line.styleId))] })
       return { built, hint: (await requestLinePricesOf(client, { companyId: companyA, partyId: P1 }, today, portalChain.levels, lines)).get(first!.id) ?? null }

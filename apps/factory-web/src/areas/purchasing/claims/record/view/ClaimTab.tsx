@@ -16,6 +16,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { dayAt, money, quantity, unitPrice } from '../../../../_shared/buying/model'
 import { CLAIM_FOUND_AT, CLAIM_KINDS, letterPreviewHref, type Claim, type ClaimFile, type ClaimLine } from '../../api'
 import { actHeld, changedFields, editableFields, fileOpenHeld, formHeld, formOf, letterKeepHeld, photoAddHeld, photoRemoveHeld, reasonWords, say, type ClaimForm, type ClaimRecordActions, type ClaimRecordModel } from '../../model'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
  * The Claim tab (design rec "Supplier claim › Claim", saved with an explicit bar): what is wrong and what is asked — the
@@ -152,7 +153,7 @@ export function ClaimTab({ claim, model, actions }: { claim: Claim; model: Claim
                 <ul className="fw-by-list" aria-label={t('fact.supplierFiles')}>
                   {claim.supplierFiles.map((file) => (
                     <li key={file.id}>
-                      <Button size="sm" variant="quiet" heldReason={fileOpenHeld(model.can) ? say(t, fileOpenHeld(model.can)!) : null} onClick={() => actions?.onOpenFile?.(file.id)}>
+                      <Button size="sm" variant="quiet" wrap className="fw-pclaim-file" heldReason={fileOpenHeld(model.can) ? say(t, fileOpenHeld(model.can)!) : null} onClick={() => actions?.onOpenFile?.(file.id)}>
                         <ExternalLink size={13} aria-hidden /> {file.originalName}
                       </Button>
                     </li>
@@ -254,9 +255,9 @@ function LinesList({ claim, model, actions }: { claim: Claim; model: ClaimRecord
       data ? (
         <span className="fw-by-cell">
           <span className="fw-by-num">
-            {quantity(data.quantity, locale, 4)} {t(`uom.${data.uom}`)}
+            {counted(quantity(data.quantity, locale, 4), t(`uom.${data.uom}`))}
           </span>
-          {data.uom !== data.item.baseUom && <span className="fw-by-cell-sub">{`${quantity(data.baseQuantity, locale, 4)} ${t(`uom.${data.item.baseUom}`)}`}</span>}
+          {data.uom !== data.item.baseUom && <span className="fw-by-cell-sub">{`${counted(quantity(data.baseQuantity, locale, 4), t(`uom.${data.item.baseUom}`))}`}</span>}
         </span>
       ) : null
     const ReasonCell = ({ data }: ICellRendererParams<ClaimLine>) => (data ? <span className="fw-by-ellipsis" title={data.reason ?? ''}>{data.reason ?? '—'}</span> : null)
@@ -335,7 +336,7 @@ function EvidenceCard({ claim, model, actions }: { claim: Claim; model: ClaimRec
           columns={2}
           labelCase="sentence"
           items={[
-            { label: t('evidence.area'), value: area ? `${quantity(area.quantity, locale, 4)} ${t(`uom.${area.uom}`)}` : t('evidence.areaMixed', { count: claim.lines.length }) },
+            { label: t('evidence.area'), value: area ? `${counted(quantity(area.quantity, locale, 4), t(`uom.${area.uom}`))}` : t('evidence.areaMixed', { count: claim.lines.length }) },
             { label: t('evidence.lots'), value: claim.lots.length > 0 ? claim.lots.map((lot) => lot.code).join(', ') : '—', hint: claim.materials.map((item) => `${item.code} ${item.name}`).join(', ') || undefined },
             {
               label: t('evidence.supplier'),

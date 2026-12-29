@@ -29,7 +29,8 @@ import { useDepthSay } from '../depth/view/words'
 import '../../../_shared/buying/buying.css'
 
 export type { PlanActions, PlanModel } from '../model'
-import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 
 /**
  * SCR-055 — What to buy & make (Planning; design planning.mrp, 00 §2.1 list frame): the band (the plan's state and
@@ -76,7 +77,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
   const plan = model.plan.status === 'ready' ? model.plan.value : null
   // N33: the bar's term, and the lines inside it.
   const here = { view: model.view, q: model.q, f: model.f ?? '', f2: model.f2 ?? '' }
-  const today = model.today ?? todayIn(SERVER_DAY_ZONE)
+  const today = model.today ?? todayIn(pageTimeZone())
   const lines = useMemo(() => (plan ? visibleLines(plan.lines, model.view, model.q, lineFilter(model.f, today)) : null), [plan, model.view, model.q, model.f, today])
   const linesKey = lines?.map((line) => line.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => linesKey.includes(id))), [linesKey])
@@ -158,7 +159,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
           </Button>
           {held && (
             <span className="fw-by-inline fw-by-cell-sub">
-              <span className="fw-by-warning">{t('plan.heldShort', { quantity: quantity(data.heldStock, locale), unit: t(`uom.${data.uom}`) })}</span>
+              <span className="fw-by-warning">{t('plan.heldShort', { quantity: quantity(data.heldStock, locale), unit: wordFor(quantity(data.heldStock, locale), t(`uom.${data.uom}`)) })}</span>
               <InfoTip tip={t('plan.heldTip')} />
             </span>
           )}
@@ -178,10 +179,10 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
       data ? (
         <span className="fw-by-cell">
           <span className="fw-by-num">
-            {quantity(data.suggestedQuantity, locale)} {t(`uom.${data.suggestedUom}`)}
+            {counted(quantity(data.suggestedQuantity, locale), t(`uom.${data.suggestedUom}`))}
           </span>
           <span className="fw-by-cell-sub">
-            {data.estimatedHides !== null && data.suggestedUom !== 'HIDE' ? t('plan.hides', { count: data.estimatedHides }) : model.can.cost && data.expectedAmount != null ? money(data.expectedAmount, data.currency, locale) : `${quantity(data.suggestedBaseQuantity, locale)} ${t(`uom.${data.uom}`)}`}
+            {data.estimatedHides !== null && data.suggestedUom !== 'HIDE' ? t('plan.hides', { count: data.estimatedHides }) : model.can.cost && data.expectedAmount != null ? money(data.expectedAmount, data.currency, locale) : `${counted(quantity(data.suggestedBaseQuantity, locale), t(`uom.${data.uom}`))}`}
           </span>
         </span>
       ) : null
@@ -231,7 +232,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
     // W1-BGF: Plan it again (not firm), held with its reason in words.
     const unfirmItem = (data: PlanLine) => {
       const held = unfirmHeld(data, !!model.canFirm)
-      return { id: 'unfirm', label: w('unfirm.menu'), description: held ? w(held) : w('unfirm.hint', { quantity: quantity(data.suggestedQuantity, locale), unit: t(`uom.${data.suggestedUom}`) }), disabled: !!held, onSelect: () => actions?.onUnfirm?.(data.id) }
+      return { id: 'unfirm', label: w('unfirm.menu'), description: held ? w(held) : w('unfirm.hint', { quantity: quantity(data.suggestedQuantity, locale), unit: wordFor(quantity(data.suggestedQuantity, locale), t(`uom.${data.suggestedUom}`)) }), disabled: !!held, onSelect: () => actions?.onUnfirm?.(data.id) }
     }
     const rowItems = (data: PlanLine): MenuItemDef[] => [
       { id: 'why', label: t('plan.explain'), onSelect: () => actions?.onWhy?.(data.id) },
@@ -470,7 +471,14 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
             ) : undefined
           }
         >
-          {heldReasons.length > 0 ? heldReasons.map((entry) => t(`plan.heldReason.${entry.reason}`, { count: entry.lots })).join(' · ') : null}
+          {model.heldProblem ? (
+            <>
+              {t('plan.heldFailed')} {t(model.heldProblem)}{' '}
+              <Button size="sm" variant="quiet" onClick={() => actions?.onRetry?.()}>
+                {t('common.retry')}
+              </Button>
+            </>
+          ) : heldReasons.length > 0 ? heldReasons.map((entry) => t(`plan.heldReason.${entry.reason}`, { count: entry.lots })).join(' · ') : null}
         </Banner>
       )}
 

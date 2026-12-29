@@ -2,13 +2,15 @@
 
 import { useEffect } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Checkbox, Input, Kbd, RadioCard, Select, Toggle } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, RadioCard, Select, Toggle } from '@nexus/ui/primitives'
 import { EVENT_FACTS } from '@nexus/factory-domain/quality/rules/alerts'
 import type { Loosening } from '@nexus/factory-domain/quality/rules/duties'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { draftSentence, EVENTS, reasonHeld, ruleProblems, withEvent, type WaitUnit } from '../model'
 import type { RulesActions, RulesModel } from './RulesView'
+import { Kbd } from '../../../../lib/keys/keys'
+import { roleName } from '../../../../lib/role-name/role-name'
 
 /** ⌘↵ inside a dialog runs its primary while it is not held. */
 function useSubmitKey(open: boolean, held: boolean, run: () => void) {
@@ -109,7 +111,7 @@ export function RuleDialog({ model, actions }: { model: RulesModel; actions?: Ru
               <option value="">{t('ruleDialog.pickRole')}</option>
               {alerts.roles.map((role) => (
                 <option key={role.id} value={role.id}>
-                  {role.name}
+                  {roleName(role, locale)}
                 </option>
               ))}
             </Select>

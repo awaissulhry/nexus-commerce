@@ -30,6 +30,8 @@ import { annulledNotesOf, contactsOf, documentsClock, documentsCommand, lockShip
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries.
 import { orderRefsOfShipment, orderWordsOf } from '../shipments/orders-of'
 import { admitted } from '../../../platform/auth/token-gate'
+import { liveDdts } from '../../sales/portal-orders/store'
+import { doorWords } from '@nexus/factory-domain/email/doors'
 
 /**
  * The shipment's documents link (B-W1-49; SAL-099, LOG-020; A2 SCR-101 "Download a document", links.frame "Ask for a new
@@ -149,7 +151,7 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
     const orders = await orderRefsOfShipment(client, shipment)
     // A paper that counts no more stays on their page, marked: the mail says it the same way.
     const [annulled, replaced] = [await annulledNotesOf(client, shipment.id), await replacedPapersOf(client, shipment.id)]
-    return { addresses, suppressed: new Set(suppressed.map((row) => row.address)), read, orders, annulled, replaced }
+    return { addresses, suppressed: new Set(suppressed.map((row) => row.address)), read, orders, annulled, replaced, deliveryNote: (await liveDdts(client, [shipment.id])).get(shipment.id)?.number ?? null }
   })
   const addresses = facts.addresses.filter((address) => !facts.suppressed.has(address))
   const skipped: { email: string; reason: 'SUPPRESSED' | 'ALREADY_SENT' | 'ASKED_RECENTLY' }[] = facts.addresses.filter((address) => facts.suppressed.has(address)).map((address) => ({ email: address, reason: 'SUPPRESSED' as const }))
@@ -176,7 +178,7 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
     return [address, { linkId, outboundId: newId(), token: mintLinkToken({ tenantId, partyId: shipment.partyId, linkId }).value }] as const
   }))
   const mailFor = (expiresAt: Date, url: string | null) =>
-    documentsLinkMail({ locale, shipmentNumber: shipment.number, customerRef: orderWordsOf(facts.orders), titles, declaration: listed.some((entry) => entry.kind === 'DECLARATION_OF_CONFORMITY' && entry.replacedOn === null), expiresAt, renewal: request.reason === 'ASKED_AGAIN' }, url)
+    documentsLinkMail({ locale, deliveryNote: facts.deliveryNote, customerRef: orderWordsOf(facts.orders), titles, expiresAt, renewal: request.reason === 'ASKED_AGAIN' }, url)
 
   let outcome: { readonly result: SendResult; readonly replayed: boolean }
   try {
@@ -342,7 +344,7 @@ async function linkMailMime(email: EmailRuntime, caller: CommandCaller, row: Cla
   const thread = await caller.withClient((client) => client.thread.findUniqueOrThrow({ where: { id: row.threadId! }, select: { replyToken: true } }))
   const company = await companyLegalOf(caller, row.companyId)
   const mail = compose(
-    { template: 'thread.message', body: cleanBody(said.body), link: said.link, senderName: sender?.name ?? null, companyName: row.identity.displayName, attachmentNames: [] },
+    { template: 'thread.message', body: cleanBody(said.body), link: said.link, linkLabel: doorWords('paper.shipment_documents', localeOf(row.locale)), senderName: sender?.name ?? null, companyName: row.identity.displayName, attachmentNames: [] },
     { locale: localeOf(row.locale), company, privacyUrl: privacyNoticeUrl(email.webOrigin, row.companyId) },
   )
   return buildMime({

@@ -287,6 +287,9 @@ export type AssignmentPlan =
   | { readonly kind: 'CHANGE'; readonly end: { readonly id: string; readonly validTo: BusinessDate } | null; readonly start: { readonly priceListId: string; readonly validFrom: BusinessDate } | null }
   | { readonly kind: 'REFUSED'; readonly path: 'validFrom'; readonly message: string }
 
+/** A list is not given for a day to come, wherever it is written. */
+export const noLaterDay = (today: BusinessDate): string => `A list is given from today (${today}) or an earlier day, not a later one.`
+
 /**
  * Giving a customer a list from a day (or taking its list away): the customer's rows never overlap and only an end moves
  * (the database's rule), so the list in force (the open row) ends the day before the new one starts, and the new row is
@@ -295,7 +298,7 @@ export type AssignmentPlan =
  * own start + 1); a later day would leave Party.priceListId ahead of its history.
  */
 export function assignmentPlan(rows: readonly AssignmentRow[], listId: string | null, from: BusinessDate, today: BusinessDate, words: { readonly party: string; readonly listCode: (id: string) => string }): AssignmentPlan {
-  if (from > today) return { kind: 'REFUSED', path: 'validFrom', message: `A list is given from today (${today}) or an earlier day, not a later one.` }
+  if (from > today) return { kind: 'REFUSED', path: 'validFrom', message: noLaterDay(today) }
   const open = rows.find((row) => row.validTo === null) ?? null
   if (open !== null && open.priceListId === listId) return { kind: 'NOTHING' }
   if (open === null && listId === null) return { kind: 'NOTHING' }

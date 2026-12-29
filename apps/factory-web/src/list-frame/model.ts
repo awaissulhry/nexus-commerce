@@ -70,6 +70,7 @@ export const FRAME_KEYS: readonly ListKey[] = Object.freeze([
   { keys: ['↵'], does: 'keys.open' },
   { keys: ['x'], does: 'keys.select' },
   { keys: ['⇧', 'click'], does: 'keys.range' },
+  { keys: ['Tab'], does: 'keys.leave' },
   { keys: ['?'], does: 'keys.help' },
 ])
 
@@ -133,6 +134,10 @@ export function clickedColumn(target: ClickTarget | null | undefined, focused: s
   return target.closest('.ag-cell')?.getAttribute('col-id') ?? null
 }
 // ---- end B-TH-245
+
+/** What answers a press itself inside a row: a link, a button, a box, a field. The row leaves such a click and such a key alone. */
+const OWN_CONTROL = 'a, button, input, select, textarea, label, [role="button"], [role="switch"], [role="checkbox"], .ag-selection-checkbox, [contenteditable="true"]'
+export const onOwnControl = (target: { closest?: (selector: string) => unknown } | null | undefined): boolean => !!target?.closest?.(OWN_CONTROL)
 
 // ---- F-SA-279 (sales page plan N5, N4; picks R5, P9, P11; 11-customer-page §3.7): a list that drives a dock — opt-in `active`
 /** The class AG puts on the row a dock shows (the picked row stays marked while the focus moves on). */

@@ -14,6 +14,7 @@ import { officeOf } from '../labels/store'
 import { labelOf, plantsOf, revisionLines, routingSteps, type Reader } from './facts'
 import { readSwitchStates, switchesOf, textileRulesClock } from './switches'
 import { styleReached } from '../wall'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The textile, leather and origin checks of a style revision, read side (B-W2b-208; PRD-338 … PRD-345; design
@@ -72,7 +73,7 @@ export async function styleChecks(request: FastifyRequest, styleId: string, quer
     }
     if (!revision) throw new NotFoundError(`Style ${style.code} has no version yet: its BOM and routing are where the checks read.`)
     if (query.size !== undefined && !style.sizes.includes(query.size)) {
-      throw new ValidationError('The size is not valid.', [{ path: 'querystring/size', message: `Not a size of style ${style.code} (${style.sizes.join(', ')}).` }])
+      throw new ValidationError('The size is not valid.', [{ path: 'querystring/size', message: `Not a size of style ${style.code} (${sizeShown(style.sizes.join(', '))}).` }])
     }
     const size = query.size ?? (style.baseSize && style.sizes.includes(style.baseSize) ? style.baseSize : (style.sizes[0] ?? null))
     let site: { id: string; code: string } | null = null

@@ -178,7 +178,8 @@
     "leather": "Pelle (l’ordine di lavoro ne taglia più di una)",
     "problem": {
       "whichLeather": "Questo ordine di lavoro taglia più di una pelle a pezzi: scegli la pelle, poi premi Trova."
-    }
+    },
+    "searchShort": "Numero o modello"
   },
   "move": {
     "title_one": "Sposta {count} pelle",

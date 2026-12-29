@@ -8,6 +8,7 @@ import { writeExport } from '../../platform/exports/writer'
 import { bookWrite, openBook } from './access'
 import { moneyOfCustomer, readCustomers } from './views'
 import { asksAnything, bookTerms, keptRows } from './bar' // N33 F2
+import { portalTimeZone } from '../../platform/portal/clock'
 
 /**
  * Export of the brand's book (owr-s3-1, step 3; plan/S3-book-contract.md § 6; R3 § 3A "export and erasure per brand"; crm.js bulk
@@ -64,7 +65,8 @@ export async function exportBook(app: FastifyInstance, request: FastifyRequest, 
   const details = reader.seesEndCustomers // N22 (session 6): a designer's file has no contact details
   // N33 F2: the bars' terms first (400 / 403 in words, before anything is read or written).
   const terms = bookTerms(reader.actor, query)
-  const today = businessDate(appClock(app).now())
+  const zone = await portalTimeZone(request)
+  const today = businessDate(appClock(app).now(), zone)
   return bookWrite(reader, async (book) => {
     // The selected ones (in use or archived), else every customer in use.
     const all = await readCustomers(book.tx)
@@ -99,7 +101,7 @@ export async function exportBook(app: FastifyInstance, request: FastifyRequest, 
     const extension = query.format === 'CSV' ? 'csv' : 'xlsx'
     return {
       bytes,
-      fileName: `${say(TITLE).toLowerCase().replace(/\s+/g, '-')}-${businessDate(book.now)}.${extension}`,
+      fileName: `${say(TITLE).toLowerCase().replace(/\s+/g, '-')}-${businessDate(book.now, zone)}.${extension}`,
       contentType: query.format === 'CSV' ? 'text/csv; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     }
   })

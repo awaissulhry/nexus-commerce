@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BellRing, CircleAlert, MapPin, MapPinCheck, Megaphone, PhoneCall, ShieldAlert, Smartphone, Undo2, UserPlus, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { placeFor, readerLocaleOf } from '@nexus/factory-domain/production/calls/place'
+import { nobodyCameFrom } from '@nexus/factory-domain/production/calls/ring'
 import { deptOf } from '../../basket/model'
 import { windowToTop } from '../../frame/into-view'
 import { restInside } from '../../frame/window-ground'
@@ -18,9 +19,13 @@ import { NumberLine } from './NumberLine'
 import { WhereAreYou } from './WhereAreYou'
 import '../calls.css'
 
-/** What the calls say to who waits, without the minutes: one that is new, who comes or is there, whether anybody has it, its place. */
+type Comers = DeviceHurtState['calls'][number]['comers']
+/** Somebody said that they come, and two minutes later nobody is there. Here only the whole minutes are known. */
+export const nobodyCame = (comers: Comers): boolean => (nobodyCameFrom(comers.map((comer) => ({ at: -comer.minutes * 60_000, here: comer.here }))) ?? 1) <= 0
+
+/** What the calls say to who waits, without the minutes: one that is new, who comes or is there or did not come, whether anybody has it, its place. */
 export const saysOf = (calls: readonly Pick<DeviceHurtState['calls'][number], 'id' | 'heard' | 'place' | 'comers'>[]): string =>
-  JSON.stringify(calls.map((call) => [call.id, call.heard, call.place, call.comers.map((comer) => comer.here)]))
+  JSON.stringify(calls.map((call) => [call.id, call.heard, call.place, call.comers.map((comer) => comer.here), nobodyCame(call.comers)]))
 
 /**
  * A person is hurt where nobody is signed in (the sign-in page, a tablet's clock): the red button and the number, and after the press how
@@ -53,15 +58,14 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
         <NotSentYet number={number} ticks={hurt.unsent} count={hurt.unsentCount ?? 1} />
         {/* No network: a second person hurt is kept too. */}
         {hurt.unsent === 'saved' ? (
-          <FloorButton size="lg" variant="danger" block icon={<UserPlus />} heldReason={hurt.rests ? t('notSent.rests') : null} onClick={hurt.another}>
+          <FloorButton size="lg" variant="danger" block data-hurt-button="true" icon={<UserPlus />} heldReason={hurt.rests ? t('notSent.rests') : null} onClick={hurt.another}>
             {fw('alone.another')}
           </FloorButton>
         ) : null}
       </>
     )
   }
-  // In the section of the calls, where acts are done (../../frame/same-place.ts): after "Yes, it was a mistake" the red button comes back under the finger,
-  // and the second tap of the same hand must not call everybody again.
+  // After "Yes, it was a mistake" the red button comes back under the finger: the second tap of the same hand calls nobody again (../../frame/red-button.ts).
   if (closed && calls.length === 0)
     return (
       <section ref={card} className="fw-calls" aria-label={th('hurt')}>
@@ -78,7 +82,7 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
   if (below && calls.length === 0 && !hurt.failed) {
     return (
       <section className="fw-calls fw-calls-below" aria-label={th('hurt')}>
-        <FloorButton size="md" variant="secondary" data-to-help="true" icon={<ShieldAlert />} onClick={hurt.press}>
+        <FloorButton size="md" variant="secondary" data-hurt-button="true" icon={<ShieldAlert />} onClick={hurt.press}>
           {th('hurt')}
         </FloorButton>
       </section>
@@ -95,17 +99,25 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
             {fw('alone.called')} {call.minutes > 0 ? t('since', { count: call.minutes }) : null}
           </p>
           {call.comers.length > 0 ? (
-            call.comers.map((comer, index) => (
-              <TaskLine key={index} tone={comer.here ? 'success' : 'info'} icon={<Smartphone />}>
-                {t(comer.here ? 'comer.here' : 'comer.coming', { name: t('comer.somebody'), count: comer.minutes })}
-              </TaskLine>
-            ))
+            <>
+              {nobodyCame(call.comers) ? (
+                <TaskLine tone="danger" icon={<PhoneCall />} alert>
+                  <strong>{whatNowWords(t, 'nobodyCame', number)}</strong>
+                </TaskLine>
+              ) : null}
+              {call.comers.map((comer, index) => (
+                <TaskLine key={index} tone={comer.here ? 'success' : 'info'} icon={<Smartphone />}>
+                  {t(comer.here ? 'comer.here' : 'comer.coming', { name: t('comer.somebody'), count: comer.minutes })}
+                </TaskLine>
+              ))}
+              {nobodyCame(call.comers) ? <p className="fw-call-state">{fw('comer.press')}</p> : null}
+            </>
           ) : (
             <>
               {/* Here only the whole minutes are known: from the first one on, as on every page of who is signed in (../what-now.ts). */}
               {call.minutes >= 1 ? (
                 <TaskLine tone="danger" icon={<PhoneCall />} alert>
-                  {whatNowWords(t, 'unanswered', number)}
+                  <strong>{whatNowWords(t, 'unanswered', number)}</strong>
                 </TaskLine>
               ) : null}
               <TaskLine tone={call.heard ? 'info' : 'danger'} icon={call.heard ? <Smartphone /> : <Megaphone />} alert={!call.heard}>
@@ -167,11 +179,11 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
           ) : null}
         </article>
       ))}
-      <FloorButton size="lg" variant="danger" block data-to-help="true" icon={calls.length > 0 ? <BellRing /> : <ShieldAlert />} onClick={hurt.press}>
+      <FloorButton size="lg" variant="danger" block data-hurt-button="true" icon={calls.length > 0 ? <BellRing /> : <ShieldAlert />} onClick={hurt.press}>
         {calls.length > 0 ? t('callAgain') : th('hurt')}
       </FloorButton>
       {another ? (
-        <FloorButton size="lg" variant="danger" block icon={<UserPlus />} heldReason={hurt.rests ? t('alone.rests') : null} onClick={hurt.another}>
+        <FloorButton size="lg" variant="danger" block data-hurt-button="true" icon={<UserPlus />} heldReason={hurt.rests ? t('alone.rests') : null} onClick={hurt.another}>
           {fw('alone.another')}
         </FloorButton>
       ) : null}

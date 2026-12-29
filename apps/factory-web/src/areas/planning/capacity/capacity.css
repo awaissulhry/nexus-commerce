@@ -99,6 +99,11 @@
   box-sizing: border-box;
 }
 
+/* Its minutes ("11.200 / 15.300 min", "+330 min over") take a second line in a thin column: the row has the height, and no unit is cut. */
+.fw-pc-load :is(.nds-loadbar-minutes, .nds-loadbar-over) {
+  white-space: normal;
+}
+
 .fw-pc-open {
   display: block;
   flex: 1 1 auto;
@@ -325,4 +330,11 @@
   background: var(--nds-surface-sunken);
   color: var(--nds-text-muted);
   border-style: dashed;
+}
+
+/* On a phone the three dots stand beside the button before them (as on every page: shell/base.css). */
+@media (max-width: 480px) {
+  .fw-pc-actions:has(> .nds-btn + .nds-menu-wrap:last-child) > :nth-last-child(2) {
+    flex: 1 1 calc(100% - 64px);
+  }
 }

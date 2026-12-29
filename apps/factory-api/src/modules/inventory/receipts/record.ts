@@ -76,6 +76,7 @@ import { defaultPlaceFor } from '../locations-depth/defaults'
 // B-W2b-377 (SCM-061): a line beyond a tolerance that "needs a yes" holds the receipt OPEN until its RECEIPT_OVER_TOLERANCE yes.
 import { holdReceiptInCommand, type HeldLine } from '../receiving/tolerance-hold'
 import { unitShort, withUnit } from '@nexus/factory-domain/product/units/words'
+import { priceIsKnown } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { companyDay } from '../../../core/zones'
 
 /**
@@ -489,7 +490,8 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   let hideTotal = 0
   for (const [lineIndex, line] of planned.entries()) {
     const lineId = lineIds.get(line.index)!
-    const unitCost = !floor && order.currency === line.item.currency ? unitCostPerBase({ unitPrice: prices.get(line.orderLine.id) ?? '0', quantity: line.orderLine.quantity.toString(), baseQuantity: line.orderLine.baseQuantity.toString() }) : null
+    // "Price as agreed" (0) is no price: such goods are counted and wait for their value (purchasing/price-after), they are never worth 0.
+    const unitCost = !floor && order.currency === line.item.currency && priceIsKnown(prices.get(line.orderLine.id)) ? unitCostPerBase({ unitPrice: prices.get(line.orderLine.id) ?? '0', quantity: line.orderLine.quantity.toString(), baseQuantity: line.orderLine.baseQuantity.toString() }) : null
     const move = (fields: Pick<MoveDraft, 'lotId' | 'hideId' | 'quantity' | 'uom' | 'baseQuantity'>, to: { readonly id: string } = location): MoveDraft => ({
       siteId: order.siteId,
       reason: 'RECEIPT',
@@ -704,13 +706,13 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
 async function quarantineToBlock(tools: CommandTools, siteId: string): Promise<{ id: string; code: string; companyId: string; siteId: string; blocked: string | null }> {
   const rows = await tools.tx.location.findMany({
     where: { siteId, kind: 'QUARANTINE', status: 'ACTIVE' },
-    select: { id: true, code: true, companyId: true, siteId: true, blockedAt: true, blockReason: true, blockNote: true, blockedUntil: true },
+    select: { id: true, code: true, companyId: true, siteId: true, blockedAt: true, blockReason: true, blockNote: true, blockedUntil: true, site: { select: { timezone: true } } },
     orderBy: { code: 'asc' },
     take: 2,
   })
   if (rows.length !== 1) throw new ConflictError(rows.length === 0 ? 'The site has no quarantine place for goods that wait for quality: ask quality before receiving them.' : 'The site has several quarantine places: ask quality before receiving the goods.')
   const place = rows[0]!
-  const blockedNow = blockHolds(storedBlock(place), blockToday())
+  const blockedNow = blockHolds(storedBlock(place), blockToday(place))
   if (blockedNow && place.blockReason === 'COUNT') throw new ConflictError(`Quarantine place ${place.code} is blocked by a count: it takes no goods until the count is done. Ask quality before receiving these.`)
   const blocked = blockedNow ? `Quarantine place ${place.code} is blocked already${place.blockNote ? ` (${place.blockNote})` : ''}: these goods go into it too, and it stays blocked until quality has checked them.` : null
   return { id: place.id, code: place.code, companyId: place.companyId, siteId: place.siteId, blocked }

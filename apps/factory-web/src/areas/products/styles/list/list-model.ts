@@ -14,6 +14,7 @@ import { isOneSize } from '@nexus/factory-domain/product/sheet/paper'
 // N33: the filter bar above the list.
 import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { addressBar, termOfAddress, valuesIn, withoutField } from '../../../../list-frame/filters/model'
+import { sized } from '../../../../lib/size'
 
 export interface StyleFilters {
   view: StyleListView
@@ -192,21 +193,25 @@ export const marginHintKey = (row: Pick<ProductRow, 'marginPct' | 'marginFrom'>)
  *  domain's ONE rule (product/sheet/paper isOneSize), the Overview's and the PDF's too. */
 
 export function sizesWords(row: Pick<ProductRow, 'sizes' | 'mtmAllowed'> & { readonly baseSize?: string | null }): ListWords | { text: string } {
-  if (row.sizes.length === 1) return isOneSize(row.sizes[0]!) ? { key: 'list.oneSize' } : { text: row.sizes[0]! }
+  if (row.sizes.length === 1) return isOneSize(row.sizes[0]!) ? { key: 'list.oneSize' } : { text: sized(row.sizes[0]!) }
   if (row.sizes.length > 1) {
     const range = `${row.sizes[0]}–${row.sizes[row.sizes.length - 1]}`
-    return row.baseSize ? { key: 'list.sizesBase', params: { range, base: row.baseSize } } : { text: range }
+    return row.baseSize ? { key: 'list.sizesBase', params: { range: sized(range), base: sized(row.baseSize) } } : { text: sized(range) }
   }
   return row.mtmAllowed ? { key: 'list.mtm' } : { text: '—' }
 }
 
+/** Nobody said yet if it protects, or a "no" waits to be looked at once more: it is asked in the window. */
+export const waitsForAnswer = (row: Pick<ProductRow, 'protectionSaid' | 'unsureNo' | 'status'>): boolean => (!row.protectionSaid || row.unsureNo === true) && row.status !== 'ARCHIVED'
+
 /** Protection: "Not said yet", "CE AA" (the class of a PPE product), "No class" (owr-s4-f11 W9: P prod.js:52), or none for a product that is not PPE. */
 /** A product as "Does it protect the rider?" asks about it. */
-export const askedOf = (row: Pick<ProductRow, 'id' | 'code' | 'name' | 'ppeCategory' | 'productType' | 'alsoCalled'>): AskedProduct => ({
+export const askedOf = (row: Pick<ProductRow, 'id' | 'code' | 'name' | 'ppeCategory' | 'productType' | 'alsoCalled' | 'unsureNo'>): AskedProduct => ({
   id: row.id,
   code: row.code,
   name: row.alsoCalled ? `${row.name} (${row.alsoCalled})` : row.name,
-  began: row.ppeCategory === 'NOT_PPE',
+  began: row.ppeCategory === 'NOT_PPE' && !row.unsureNo,
+  ...(row.unsureNo ? { saidNo: true } : {}),
   group: protectionGroup({ productType: row.productType, name: row.name, description: row.alsoCalled ?? null }),
 })
 /**
@@ -215,9 +220,10 @@ export const askedOf = (row: Pick<ProductRow, 'id' | 'code' | 'name' | 'ppeCateg
  */
 export const askedFirst = (products: readonly AskedProduct[]): AskedProduct[] =>
   PROTECTION_GROUPS.map((group) => products.filter((product) => product.group === group)).find((together) => together.length > 0) ?? []
-export const waitsForWord = (words: ListWords): boolean => 'key' in words && (words.key === 'list.protection.noClass' || words.key === 'list.protection.notSaid')
-export function protectionWords(row: Pick<ProductRow, 'ppeCategory' | 'ppeClass' | 'protectionSaid'>): ListWords | null {
+export const waitsForWord = (words: ListWords): boolean => 'key' in words && (words.key === 'list.protection.noClass' || words.key === 'list.protection.notSaid' || words.key === 'list.protection.unsureNo')
+export function protectionWords(row: Pick<ProductRow, 'ppeCategory' | 'ppeClass' | 'protectionSaid' | 'unsureNo'>): ListWords | null {
   if (!row.protectionSaid) return { key: 'list.protection.notSaid' }
+  if (row.unsureNo) return { key: 'list.protection.unsureNo' }
   if (row.ppeCategory === 'NOT_PPE') return null
   return row.ppeClass ? { key: 'list.protection.ce', params: { class: row.ppeClass } } : { key: 'list.protection.noClass' }
 }

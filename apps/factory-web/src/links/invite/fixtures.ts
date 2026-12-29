@@ -5,7 +5,7 @@ import { InviteView } from './view/InviteView'
 
 /**
  * SCR-270 — Join a record (design links.invite: sec:why, sec:summary, sec:files, sec:thread, sec:notify, tab:file; B-W2b-200;
- * COL-061, COL-062), MADE-UP data only (Studio Demo invites an invented brand designer to order SO-2026-0042): what the person
+ * COL-061, COL-062), MADE-UP data only (Studio Demo invites an invented brand designer to order #42): what the person
  * may do (read · write · upload) and until when, the order's shared fields, the shared files with Open and Upload, the thread
  * with Enter, "E-mail me"; read only (writing and upload held with the reason), comment only, a closed conversation, nothing
  * shared yet, an upload on its way and refused, earlier messages, the last day, a narrowed share caught on send, loading, a
@@ -43,10 +43,10 @@ function page(over: { share?: Partial<SharePage['share']>; thread?: Partial<Shar
     from: { companyName: 'Studio Demo' },
     record: {
       type: 'SalesOrder',
-      reference: 'SO-2026-0042',
+      reference: '#42',
       theirRef: 'PO-77/2026',
       fields: [
-        { key: 'number', kind: 'text', value: 'SO-2026-0042' },
+        { key: 'number', kind: 'text', value: '#42' },
         { key: 'theirRef', kind: 'text', value: 'PO-77/2026' },
         { key: 'status', kind: 'code', value: 'IN_PRODUCTION' },
         { key: 'orderDate', kind: 'date', value: '2026-10-28' },

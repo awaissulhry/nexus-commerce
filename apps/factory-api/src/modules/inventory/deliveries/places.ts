@@ -51,17 +51,24 @@ export async function materialPlaces(db: Reader, siteId: string, asks: readonly 
      WHERE m."siteId" = ${siteId}::uuid AND m."itemId" = ANY(${[...new Set(asks.map((ask) => ask.itemId))]}::uuid[]) AND m."reversalOfId" IS NULL
        AND l.status = 'ACTIVE' AND l."blockedAt" IS NULL AND l.kind::text = ANY(${[...STORING_KINDS]}::text[])
      ORDER BY m."itemId", m."itemColourId", m."occurredAt" DESC, m.id DESC`
-  const store = await db.location.findFirst({ where: { siteId, status: 'ACTIVE', blockedAt: null, kind: { in: [...STORING_KINDS] } }, orderBy: [{ kind: 'asc' }, { code: 'asc' }], select: { id: true, code: true, name: true } })
-  const usual = new Map<string, { id: string; code: string; name: string } | null>()
-  for (const kind of new Set(asks.map((ask) => ask.itemKind))) {
-    const named = await defaultPlaceFor(db, { siteId, purpose: 'PUT_AWAY', itemKinds: [kind as HeldItemKind] })
-    usual.set(kind, named ? await db.location.findUnique({ where: { id: named.id }, select: { id: true, code: true, name: true } }) : null)
-  }
+  const kinds = await placesOfKinds(db, siteId, asks.map((ask) => ask.itemKind))
   for (const ask of asks) {
     const own = last.find((row) => row.itemId === ask.itemId && row.itemColourId === ask.itemColourId) ?? last.find((row) => row.itemId === ask.itemId)
-    const named = usual.get(ask.itemKind)
-    const place = own ? { id: own.id, code: own.code, name: own.name, why: 'LAST' as const } : named ? { ...named, why: 'USUAL' as const } : store ? { ...store, why: 'STORE' as const } : null
+    const place = own ? { id: own.id, code: own.code, name: own.name, why: 'LAST' as const } : kinds.get(ask.itemKind)
     if (place) found.set(placeKey(ask), place)
+  }
+  return found
+}
+
+/** Where a kind of material belongs while none of it ever came: its usual place, else the one storing place or the first by its code. */
+export async function placesOfKinds(db: Reader, siteId: string, itemKinds: readonly string[]): Promise<Map<string, MaterialPlace>> {
+  const store = await db.location.findFirst({ where: { siteId, status: 'ACTIVE', blockedAt: null, kind: { in: [...STORING_KINDS] } }, orderBy: [{ kind: 'asc' }, { code: 'asc' }], select: { id: true, code: true, name: true } })
+  const found = new Map<string, MaterialPlace>()
+  for (const kind of new Set(itemKinds)) {
+    const named = await defaultPlaceFor(db, { siteId, purpose: 'PUT_AWAY', itemKinds: [kind as HeldItemKind] })
+    const place = named ? await db.location.findUnique({ where: { id: named.id }, select: { id: true, code: true, name: true } }) : null
+    if (place) found.set(kind, { ...place, why: 'USUAL' })
+    else if (store) found.set(kind, { ...store, why: 'STORE' })
   }
   return found
 }

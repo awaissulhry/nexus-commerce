@@ -1,3 +1,4 @@
+import { fetchWaiting } from '../waiting/api'
 import { boxesSchema } from '../../../lib/box-receipt/api' // box labels with a QR
 import { recordOwnColumnsSchema } from '../../../lib/order-lines/schema' // owb-po6.1
 import { z } from 'zod'
@@ -394,6 +395,8 @@ export const orderRecordSchema = z.object({
     // of the design"), the order this one remakes (Linked records), and how it ships (Order facts › Delivery). Absent: not drawn.
     design: z.enum(['WAITING_YOU', 'HELP', 'ASKED' /* the customer asked for help with the graphics: the office has it */]).nullable().optional().catch(undefined),
     designApproved: z.boolean().optional().catch(undefined),
+    /** What they said yes to, for each line that it is about. */
+    approvedDesigns: z.array(z.object({ lineId: z.string(), fileId: z.string(), name: z.string() })).optional().catch(undefined),
     /** The factory makes one piece first and asks for the customer's word before it makes the rest; null or absent: nothing of the kind. */
     firstPiece: z.object({ step: z.enum(['MAKING', 'WAITS', 'YES', 'CHANGED', 'CHANGE']), lineId: z.string(), whole: z.boolean() }).nullable().optional().catch(undefined),
     // owr-s1-p1 (FINISH PORTAL H4; the server's owr-s2-2 field): the design approval that waits for this person — the design window
@@ -754,11 +757,6 @@ export const withdrawRequest = (api: ApiClient, orderId: string, requestId: stri
 export const APPROVAL_STATUSES = ['OPEN', 'APPROVED', 'APPROVED_WITH_CHANGES', 'REFUSED', 'WITHDRAWN', 'EXPIRED'] as const
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number]
 
-export const approvalsListSchema = z.object({
-  state: z.enum(['OPEN', 'DONE']),
-  items: z.array(z.object({ id: z.string(), kind: z.string(), dueAt: z.string(), status: z.string() })),
-})
-
 const revisedLine = z.object({
   change: z.enum(['ADDED', 'REMOVED', 'CHANGED']).catch('CHANGED'),
   lineId: z.string(),
@@ -816,11 +814,11 @@ export function orderNumbersOf(ownSeq: number | null | undefined): string[] {
 }
 
 /**
- * The OPEN REVISED_ORDER requests of the organisation, each read once: of this order's (by one of its numbers, orderNumbersOf) the
+ * The OPEN REVISED_ORDER requests about this order, each read once: of this order's (by one of its numbers, orderNumbersOf) the
  * newest revision that still takes an answer, else the newest (an older request the office left open is held by the API in words).
  */
-export async function findRevision(api: ApiClient, orderNumbers: readonly string[], signal?: AbortSignal): Promise<ApprovalPage | null> {
-  const list = await api.get('/portal/approvals', { query: { state: 'OPEN' }, schema: approvalsListSchema, signal })
+export async function findRevision(api: ApiClient, orderNumbers: readonly string[], orderId: string, signal?: AbortSignal): Promise<ApprovalPage | null> {
+  const list = await fetchWaiting(api, { order: orderId, signal })
   const mine: ApprovalPage[] = []
   for (const item of list.items.filter((entry) => entry.kind === 'REVISED_ORDER').slice(0, 10)) {
     const page = await fetchApproval(api, item.id, signal)
@@ -892,6 +890,8 @@ export const orderFilesSchema = z.object({
           category: z.string().nullable(),
           documentKind: z.string().nullable(),
           documentWords: portalWords.nullable(),
+          /** What a plain file is, when it is more than its name: the design they said yes to. */
+          said: portalWords.optional().catch(undefined),
           contentType: z.string(),
           sizeBytes: z.number(),
           versionNo: z.number(),
@@ -1025,7 +1025,7 @@ export interface PortalFileAnnounce extends OrderFileAnnounce {
   /** owr-s1-p3 (FINISH PORTAL H6): "Attach a mockup" — the line's mockup (a PDF, a JPG or a PNG). */
   readonly mockup?: boolean
 }
-const addedFile = z.object({ id: z.string(), status: z.string() })
+const addedFile = z.object({ id: z.string(), status: z.string(), /** The virus check still looks at it (else a file that is not there did not arrive whole, or is not safe). */ held: z.boolean().optional().catch(undefined) })
 export const announcePortalOrderFile = (api: ApiClient, orderId: string, body: PortalFileAnnounce, idempotencyKey: string = newIdempotencyKey()) =>
   api.post(`/portal/sales-orders/${encodeURIComponent(orderId)}/files`, { body: { ...body }, schema: z.object({ file: addedFile, upload: presigned }), idempotencyKey })
 export const completePortalOrderFile = (api: ApiClient, orderId: string, fileId: string, idempotencyKey: string = newIdempotencyKey()) =>

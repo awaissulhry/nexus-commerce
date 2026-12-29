@@ -27,6 +27,7 @@
   color: var(--nds-text-2);
   font-size: 12.5px;
   font-weight: var(--nds-font-weight-semibold);
+  white-space: normal;
   overflow-wrap: anywhere;
   unicode-bidi: plaintext;
 }
@@ -123,5 +124,9 @@
 /* ── the chat's info: its floor people ─────────────────────────────────────────────────────────────────────────────────────── */
 .fw-cpb-shownas { display: flex; align-items: center; gap: 5px; }
 .fw-cpb-shownas svg { flex: none; }
+/* A very small phone: the long button goes under its title, never over the edge. */
+@media (max-width: 374px) {
+  .fw-cpb-inside .fw-cpp-sec-h { flex-wrap: wrap; }
+}
 .fw-cpb-inside .fw-cpp-add { display: grid; justify-items: start; gap: 8px; }
 .fw-cpb-inside .fw-cpp-add > .fw-cpb-floor { inline-size: 100%; }

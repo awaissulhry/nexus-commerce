@@ -2,7 +2,7 @@ import { DomainError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { pdfFileIdOf } from '../ddt/store'
-import { fileAsPdf, joinPapers, PAPER_FILE } from '../finish/papers'
+import { fileAsPdf, givenLabelAsPdf, joinPapers, PAPER_FILE } from '../finish/papers'
 import { officeContextOf } from '../access'
 import { customsDocumentsOf, makeCommercialInvoice, makePostalForm, seesValuesOf } from '../customs/papers'
 import { hasOtherLabel, keepPartLabel, partLabelPdf } from './label'
@@ -26,8 +26,8 @@ export async function partPapers(files: FilesRuntime, caller: CommandCaller, par
     const noteId = part.ddtId && part.takenBackAt === null ? await pdfFileIdOf(client, part.ddtId) : null
     return [part.labelFileId ? await client.storedFile.findFirst({ where: { id: part.labelFileId, status: 'AVAILABLE' }, select: PAPER_FILE }) : null, await packageLabelOf(client, part.id), noteId ? await client.storedFile.findUnique({ where: { id: noteId }, select: PAPER_FILE }) : null, sees && part.takenBackAt === null ? await customsFilesOf(client, part) : []] as const
   })
-  const theirs = label ? await fileAsPdf(files, caller, label) : []
-  if (asked && asked.id !== label?.id) theirs.push(...(await fileAsPdf(files, caller, asked)))
+  const theirs = label ? await givenLabelAsPdf(files, caller, label) : []
+  if (asked && asked.id !== label?.id) theirs.push(...(await givenLabelAsPdf(files, caller, asked)))
   // Nobody else's label says where they go: our box label does.
   const box = part.takenBackAt === null && !(await caller.withClient((client) => hasOtherLabel(client, part)))
   const ours: Uint8Array[] = box ? [await partLabelPdf(caller, part)] : []

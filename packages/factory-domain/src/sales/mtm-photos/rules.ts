@@ -64,7 +64,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 /** The last day a delete date may name, from today. */
 export function latestDeleteDay(today: BusinessDate): BusinessDate {
-  return businessDate(new Date(new Date(`${today}T12:00:00Z`).getTime() + MTM_PHOTO_LIMITS.keepDays * 86_400_000))
+  return businessDate(new Date(new Date(`${today}T12:00:00Z`).getTime() + MTM_PHOTO_LIMITS.keepDays * 86_400_000), 'UTC')
 }
 
 /**

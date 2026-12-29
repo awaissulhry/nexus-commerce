@@ -21,8 +21,8 @@ const FIELDS = 'textarea, input:not([type="checkbox"], [type="radio"], [type="bu
 const PICKED = '[aria-pressed="true"], [role="radio"][aria-checked="true"], [role="checkbox"][aria-checked="true"], input:checked'
 const CARD = '.fw-calls-over, .fw-calls-page'
 const CLOSE = '.nds-modal-x'
-/** Never held in a window: the number to call, Help, and every red button for a person who is hurt (`data-to-help`: those of a card, that rest after another act at their own place). */
-export const TO_HELP = `${FREE}, [data-to-help]`
+/** Never held in a window: the number to call, Help, and every red button for a person who is hurt. */
+export const TO_HELP = FREE
 /** A list that is open over the window: Escape is for it. */
 const LISTS = '[role="listbox"], [role="menu"]'
 

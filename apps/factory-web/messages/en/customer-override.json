@@ -9,6 +9,7 @@
     "decide": "Decide for {customer}…",
     "reverse": "Reverse…"
   },
+  "moneyHeld": "This question speaks of money: who reads prices can read its words.",
   "held": {
     "noRight": "Needs the right to override for customers (a production manager’s or an admin’s).",
     "ownWord": "A {kind} is the customer’s own word: nobody decides it for them or reverses their answer.",
@@ -17,6 +18,9 @@
     "answered": "Answered already: reverse the answer instead.",
     "notOpen": "Withdrawn or expired: there is nothing to decide. Ask them again first.",
     "notYours": "Someone else decides it for the customer: you asked them for it, or your right does not reach this customer.",
+    "money": "This question speaks of money. Who reads prices answers it: {names}.",
+    "moneyMore": "This question speaks of money. Who reads prices answers it: {names} and {count} more.",
+    "moneyNobody": "This question speaks of money. Who reads prices and may decide for a customer answers it: nobody else does today. An administrator gives the right in Admin › Roles & permissions.",
     "reversed": "Reversed already: an answer is reversed once.",
     "notAnswered": "There is no answer to reverse yet.",
     "noReach": "Your right to override does not reach this customer.",
@@ -30,6 +34,10 @@
     "decidedForUs": "Decided by us for {customer}: “{reason}”",
     "reversed": "Reversed by {name} on {when}: “{reason}”",
     "reversedUs": "Reversed by us on {when}: “{reason}”",
+    "decidedForNoWhy": "Decided for {customer} by {name}.",
+    "decidedForUsNoWhy": "Decided by us for {customer}.",
+    "reversedNoWhy": "Reversed by {name} on {when}.",
+    "reversedUsNoWhy": "Reversed by us on {when}.",
     "pending": {
       "DECIDE_FOR": "A decision for {customer} waits for a second person.",
       "REVERSE": "Reversing {customer}’s answer waits for a second person."
@@ -120,6 +128,35 @@
     "reason": "Why we reverse it",
     "reasonHint": "{customer} reads it: “Put back by us: …” (at most {max} characters)."
   },
+  "takeBack": {
+    "act": "Take back…",
+    "undo": "Undo",
+    "title": "Take back their yes to the design",
+    "go": "Take it back",
+    "answer": "{name} said yes on {when}.",
+    "answerOurs": "{name} wrote down their yes on {when}.",
+    "reading": "Reading what was printed and cut…",
+    "unread": "What was printed or cut could not be read.",
+    "nothing": "Nothing was printed or cut with it yet.",
+    "made": "Already made with this design",
+    "printed": "Printed on {when}: {papers}",
+    "cut": "Cut since {day}: line {line} · {name}",
+    "stays": "This stays as it is. Nobody on the floor is stopped by it.",
+    "why": "Why? {customer} reads it.",
+    "ready": "Ready words",
+    "reasons": {
+      "wrong": "It was not the right drawing.",
+      "change": "You asked us for a change.",
+      "phone": "You told us on the phone."
+    },
+    "next": "From now on the print asks first, and they can be asked again. A mistake? You can undo it.",
+    "nextTwo": "Two people decide for this customer: a colleague says yes first, in Home › Approvals. After that it cannot be undone, only asked again.",
+    "done": "Their yes is taken back. No notice goes to {customer} in the first 10 seconds.",
+    "meanwhilePrinted": "Meanwhile it was printed: {papers}.",
+    "meanwhileCut": "Meanwhile it was cut: {products}.",
+    "undone": "Their yes counts again.",
+    "undoneAnswer": "Their answer counts again."
+  },
   "status": {
     "OPEN": "waiting",
     "APPROVED": "approved",
@@ -133,6 +170,7 @@
     "NOT_OPEN": "It is withdrawn or expired: there is nothing to decide.",
     "ANSWERED": "The customer answered meanwhile: reverse the answer instead.",
     "OWN_ASK": "You asked the customer for this approval: someone else decides it for them.",
+    "MONEY": "This question speaks of money: who reads prices answers it for the customer.",
     "NOT_ANSWERED": "There is no answer to reverse.",
     "REVERSED": "The answer was reversed already.",
     "PENDING": "What we do for the customer here waits for a second person already: see it in Home › Approvals.",
@@ -150,7 +188,11 @@
     "stepUp": "It needs a fresh code from your authenticator app.",
     "rateLimited": "Too many tries. Wait a minute.",
     "unavailable": "The factory service did not answer. Try again in a moment.",
-    "failed": "It could not be done. Try again."
+    "failed": "It could not be done. Try again.",
+    "NOT_REVERSED": "Their yes counts: there is nothing to undo.",
+    "NO_UNDO": "This one stays taken back: the customer is asked again.",
+    "TWO_PEOPLE": "Two people decide for this customer: it stays taken back, and the customer is asked again.",
+    "ASKED_SINCE": "The customer was asked about the design again since: their new answer counts."
   },
   "field": {
     "decision": "Pick a decision this kind allows.",

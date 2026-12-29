@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Plus, RotateCcw, Search, Sparkles, XCircle } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Kbd, Pill, SegmentedControl, SWATCHES, TagGlyph, Toggle } from '@nexus/ui/primitives'
+import { Button, Input, Pill, SegmentedControl, SWATCHES, TagGlyph, Toggle } from '@nexus/ui/primitives'
 import { CellSaveMark, ColorSwatchPicker, IconPicker, Modal } from '../../../../lib/i18n/ds-parts'
 import type { ReasonList } from '@nexus/factory-domain/reasons/lists'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -13,6 +13,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { Reason, ReasonListView } from '../api'
 import { activeHeld, draftHeld, languageName, markKey, moveHeld, REASON_NAMESPACES, searchRows, standardHeld, typedCode, type CellField, type Mark, type Notice, type ReasonDraft } from '../model'
+import { Kbd } from '../../../../lib/keys/keys'
 import '../reasons.css'
 
 export type ReasonDialog = { kind: 'new'; draft: ReasonDraft; problem: string | null } | { kind: 'look'; id: string } | { kind: 'keys' }
@@ -145,7 +146,15 @@ function Editor({ model, actions }: { model: ReasonListsModel; actions?: ReasonL
     const CodeCell = ({ data }: ICellRendererParams<Reason>) =>
       data ? (
         <span className={data.active ? 'fw-reasons-code' : 'fw-reasons-code off'}>
-          <span>{data.code}</span>
+          {/* A long code goes on in the next line after its "_", never in the middle of a word. */}
+          <span>
+            {data.code.split(/(?<=_)/).map((part, at) => (
+              <Fragment key={at}>
+                {at > 0 ? <wbr /> : null}
+                {part}
+              </Fragment>
+            ))}
+          </span>
         </span>
       ) : null
     const LookCell = ({ data }: ICellRendererParams<Reason>) => {

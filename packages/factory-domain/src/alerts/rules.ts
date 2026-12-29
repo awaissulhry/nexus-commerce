@@ -1,4 +1,5 @@
 import type { BusinessDate } from '../core/time'
+import { oneDay } from './one-day'
 import { ALERT_CHANNELS, KINDS, thresholdOf, type AlertChannel, type AlertSeverity, type RuleKind, type Words } from './kinds'
 
 /**
@@ -509,7 +510,7 @@ export function alertPhrase(kind: string, label: string, facts: unknown, today?:
 /** A phrase in a language (an unknown kind: "Alert on {label}"). */
 export function phraseText(phrase: AlertPhrase | null, label: string, locale: Locale = 'en'): string {
   if (phrase === null) return locale === 'it' ? `Avviso su ${label}.` : `Alert on ${label}.`
-  return ALERT_TEMPLATES[phrase.key][locale].replace(/\{(\w+)\}/g, (whole, name: string) => {
+  return oneDay(ALERT_TEMPLATES[phrase.key][locale], phrase.params.days).replace(/\{(\w+)\}/g, (whole, name: string) => {
     const value = phrase.params[name]
     if (value === undefined) return whole
     return typeof value === 'string' ? dateWords(value, locale) : String(value)

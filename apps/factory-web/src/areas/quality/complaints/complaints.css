@@ -33,11 +33,11 @@
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-cmp-due-danger {
+.fw-q-hint.fw-cmp-due-danger {
   color: var(--nds-danger-text);
 }
 
-.fw-cmp-due-warning {
+.fw-q-hint.fw-cmp-due-warning {
   color: var(--nds-warning-text);
 }
 
@@ -174,10 +174,15 @@
 /* The list's category cell: the category and severity tags on one line (never wrapping into the next row). */
 .fw-cmp-tags {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: var(--nds-space-4);
   align-items: center;
   min-width: 0;
+}
+
+/* A list's row has one height: there they stand in one line. */
+.ag-cell .fw-cmp-tags {
+  flex-wrap: nowrap;
   overflow: hidden;
 }
 

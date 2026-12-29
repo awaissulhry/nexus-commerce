@@ -63,6 +63,10 @@ export const queueMailView = output({
   receivedAt: instant(),
   from: output({ address: z.string().nullable(), name: z.string().nullable() }),
   subject: z.string().nullable(),
+  /** A mail of a customer this person does not work for: who wrote it, its subject, its files, its record and its inquiry are left out. */
+  closed: z.boolean(),
+  /** What they may do with a closed one, as with any: pass it on, to a colleague or into another team inbox. */
+  may: output({ passOn: z.boolean() }),
   verdicts: output({ dmarc: z.enum(MAIL_VERDICTS), spam: z.enum(MAIL_VERDICTS) }),
   attachmentCount: z.number().int(),
   /** The record its thread is of (MATCHED, or named while it waits). */

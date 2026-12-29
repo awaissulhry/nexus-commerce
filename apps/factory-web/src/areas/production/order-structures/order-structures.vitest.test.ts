@@ -379,7 +379,7 @@ describe('lm4c an order in work shows what it KEPT (rows R18, R19; prototype pla
 
   it('the structure window\'s people chips carry the role word (the office roles\' names), never a personal field', () => {
     const text = source('./view/Windows.tsx')
-    expect(text.match(/person\.role \? <small className="fw-ostr-pick-s">\{person\.role\}<\/small> : null/g)).toHaveLength(2)
+    expect(text.match(/person\.role \? <small className="fw-ostr-pick-s">\{roleNames\(person\.role, locale\)\}<\/small> : null/g)).toHaveLength(2)
     expect(STRUCTURES[0]!.people.map((person) => person.role)).toEqual(['Sales', 'Designer'])
   })
 })
@@ -548,9 +548,9 @@ describe('owb-ss-lm4g a held picture is drawn (RecordPicture leaves its "reading
 })
 
 describe('owb-ss-lm4h the page is the kit\'s `pt` room (lead 88 + S2 after #2241)', () => {
-  it('the root carries fw-ostr-page, a `pt` inline-size container, so the phone rule puts "New structure…" under the title', () => {
+  it('the root carries fw-ostr-page, a `pt` inline-size container, so the phone rule puts "New structure…" under the title, and the room its own rules ask', () => {
     expect(source('./view/OrderStructuresView.tsx')).toContain('<div className="fw-ostr fw-ostr-page">')
-    expect(source('./order-structures.css')).toMatch(/\.fw-ostr-page \{ container: pt \/ inline-size; \}/)
+    expect(source('./order-structures.css')).toMatch(/\.fw-ostr-page \{ container: pt fwroom \/ inline-size; \}/)
     expect(source('../../../lib/record-sections/record-sections.css')).toContain('@container pt (max-width: 619px)')
   })
 })

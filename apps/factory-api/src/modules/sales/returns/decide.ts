@@ -4,7 +4,7 @@ import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { SALES_RETURNS_DECIDE } from '@nexus/factory-domain/sales/returns/permissions'
 import {
@@ -54,6 +54,8 @@ import { blindPriceHeld } from '@nexus/factory-domain/sales/blind-price'
 import { mayOn } from './access'
 // s4 (N28, D6; review #15): Decide starts a CREDIT_ONLY line from the amount both sides agreed (cut to the pieces that came).
 import { askedPiecesOf, checkOfLines, proposalsOf } from './amounts-store'
+import { companyDay } from '../../../core/zones'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The decision (B-W2a-43; SAL-341 "Disposition decides the outcome"; design rma.inspection "Each line inspected and
@@ -255,7 +257,7 @@ async function planDecisions(db: Reader, actor: Actor, rma: Pick<RmaRow, 'id' | 
       else if (!orderLine || !line.size) problems.push({ path: `${at}/goodsOutcome`, message: `Line ${line.seq} names no style, colour and size, so it cannot go into stock: repair, scrap or send it back.` })
       else {
         sku = (await readSkus(db, orderLine.styleId, [{ colourwayId: orderLine.colourwayId, size: line.size }])).get(skuKey(orderLine.colourwayId, line.size)) ?? null
-        if (!sku) problems.push({ path: `${at}/goodsOutcome`, message: `${facts?.style?.code ?? 'The style'} ${facts?.colourway?.code ?? ''} size ${line.size} has no SKU: generate the style's SKU matrix first.` })
+        if (!sku) problems.push({ path: `${at}/goodsOutcome`, message: `${facts?.style?.code ?? 'The style'} ${facts?.colourway?.code ?? ''} size ${sizeShown(line.size)} has no SKU: generate the style's SKU matrix first.` })
       }
     }
     // B-W2b-346 (SAL-351): a size exchange names another size of the style; no other disposition names one.
@@ -351,7 +353,7 @@ export async function decideReturn(caller: CommandCaller, returnId: string, body
 
     // The stock first: one CUSTOMER_RETURN into its place per line whose goods go into stock (the SKU's FINISHED item), valued
     // at its frozen standard as a production receipt is (a month with a restocked return can then be closed for good).
-    const day = businessDate(now)
+    const day = await companyDay(tx, rma.companyId, now)
     const drafts: MoveDraft[] = []
     const draftLine: PlannedDecision[] = []
     for (const entry of planned) {

@@ -74,6 +74,17 @@
   white-space: nowrap;
 }
 
+/* As a card (a phone, a narrow list) there is room below and no hover: a long name goes on in the next line. */
+.nds-cardlist .fw-smp-cell > * {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Beside the numbers of the fit the name of a point says itself in two lines on a phone. */
+.fw-smp-grid .fw-smp-cell > * {
+  white-space: normal;
+}
+
 .fw-smp-code,
 .fw-smp-num {
   font-variant-numeric: tabular-nums;

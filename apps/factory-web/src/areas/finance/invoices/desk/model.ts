@@ -115,11 +115,21 @@ export interface Before {
   /** Mail to a person of the customer; null while there is none to write to. */
   readonly contactId: string | null
   readonly mail: boolean
-  readonly taxOffice: boolean
+  /** Null: nobody touched it, and it follows the company's link as it is now. */
+  readonly taxOffice: boolean | null
   readonly message: string
 }
 /** How the ticks stand first: the mail when it can go, the tax office only when the company is linked to it. */
-export const beforeOf = (look: Look): Before => ({ contactId: look.mail.contacts[0]?.id ?? null, mail: look.mail.contacts.length > 0 && look.mail.problem !== 'NO_RIGHT', taxOffice: look.taxOffice === 'linked' || look.taxOffice === 'practice', message: '' })
+export const beforeOf = (look: Look): Before => ({ contactId: look.mail.contacts[0]?.id ?? null, mail: look.mail.contacts.length > 0 && look.mail.problem !== 'NO_RIGHT', taxOffice: null, message: '' })
+
+/** The tick of the tax office: a person's own word, else the link's. */
+export const goesToTaxOffice = (look: Pick<Look, 'taxOffice'>, before: Pick<Before, 'taxOffice'>): boolean => before.taxOffice ?? (look.taxOffice === 'linked' || look.taxOffice === 'practice')
+/** A link that is there and does not work now: the press asks "switch it on, or to the customer only". */
+export const linkStopped = (look: Pick<Look, 'taxOffice'>): 'paused' | 'several' | null => (look.taxOffice === 'paused' || look.taxOffice === 'several' ? look.taxOffice : null)
+/** What the press says of the tax office: a person's word, else nothing, and the server looks at the invoice's own company. */
+export const saidOfTaxOffice = (before: Pick<Before, 'taxOffice'>): { readonly taxOffice?: boolean } => (before.taxOffice === null ? {} : { taxOffice: before.taxOffice })
+const LINK_STOPS: readonly string[] = ['LINK_PAUSED', 'LINK_SEVERAL']
+export const heldByLink = (problems: readonly PressProblem[]): boolean => problems.some((problem) => LINK_STOPS.includes(problem.code))
 
 /** A warning asks for a reason at the press; everything else stops the invoice until it is repaired. */
 export const isStop = (problem: { readonly code: string }): boolean => !ISSUE_WARNING_CODES.includes(problem.code)
@@ -132,6 +142,7 @@ export const termsMissing = (look: Pick<Look, 'taxOffice' | 'dueDate' | 'docType
 /** The place that repairs a problem, and the word of its link; null: not this person's to open. */
 export function fixLink(fix: ReturnType<typeof checkOf>['fix'], to: { readonly prefix: string; readonly partyId: string; readonly companyId: string; readonly draft: string | null; readonly can: Pick<FinanceAbilities, 'viewParties' | 'manageCompanies'> }): { readonly href: string; readonly key: string } | null {
   if (fix === 'party') return to.can.viewParties ? { href: `${to.prefix}/sales/customers/${to.partyId}?tab=terms`, key: 'fix.party' } : null
+  if (fix === 'partyTax') return to.can.viewParties ? { href: `${to.prefix}/sales/customers/${to.partyId}?tab=terms&new=identity`, key: 'fix.partyTax' } : null
   // The card of the paper stands on the invoice's own page.
   if (fix === 'paper') return { href: `${to.draft ?? ''}#paper`, key: 'fix.paper' }
   if (fix === 'terms') return { href: `${to.prefix}/finance/settings?topic=terms`, key: 'fix.terms' }
@@ -144,9 +155,9 @@ export function fixLink(fix: ReturnType<typeof checkOf>['fix'], to: { readonly p
 /** A stop said at once, with the place that repairs it. */
 export const stopWords = (problem: PressProblem): ReturnType<typeof checkOf> => checkOf(problem)
 
-const MAIL_PROBLEMS = ['CAME_BACK', 'NO_MAILBOX', 'NO_CONTACT', 'BOUNCED', 'NO_PAPER', 'NO_RIGHT', 'REFUSED'] as const
+const MAIL_PROBLEMS = ['CAME_BACK', 'NO_MAILBOX', 'NO_CONTACT', 'NO_PRICES', 'BOUNCED', 'NO_PAPER', 'NO_RIGHT', 'REFUSED'] as const
 export const mailProblemKey = (code: string | null): string => `mail.why.${code !== null && (MAIL_PROBLEMS as readonly string[]).includes(code) ? code : 'REFUSED'}`
-const PRESS_PROBLEMS = ['CHANGED', 'GONE', 'ALREADY', 'NO_RIGHT', 'PRESSED_ALREADY', 'SWITCHED_OFF', 'NO_CONTACT', 'NO_MAILBOX', 'PRICE_TO_FOLLOW', 'SOFT_LOCKED', 'NOT_PREPARED', 'FINAL', 'VERSION', 'NO_TIME', 'FAILED', 'DAY_CHANGED', 'NOT_READY', 'INTERNAL_ERROR', 'DATABASE_RULE', 'SEEN_CHANGED', 'NOTHING_LATE', 'SENT_TODAY', 'OPEN_AT_LEVEL', 'NOTHING_OPEN'] as const
+const PRESS_PROBLEMS = ['LINK_PAUSED', 'LINK_SEVERAL', 'CHANGED', 'GONE', 'ALREADY', 'NO_RIGHT', 'PRESSED_ALREADY', 'SWITCHED_OFF', 'NO_CONTACT', 'NO_MAILBOX', 'PRICE_TO_FOLLOW', 'SOFT_LOCKED', 'NOT_PREPARED', 'FINAL', 'VERSION', 'NO_TIME', 'FAILED', 'DAY_CHANGED', 'NOT_READY', 'INTERNAL_ERROR', 'DATABASE_RULE', 'SEEN_CHANGED', 'NOTHING_LATE', 'SENT_TODAY', 'OPEN_AT_LEVEL', 'NOTHING_OPEN'] as const
 /** What holds a reminder, as a press names it (HOLD_<REASON>): said in the words of the late invoice's side. */
 const HOLD = 'HOLD_'
 export const holdKey = (code: string): string => `late.why.${code.slice(HOLD.length)}`
@@ -174,7 +185,12 @@ export function answerOf(asked: Asked): { readonly going: Press[]; readonly refu
 /** What the message at the foot says after a press. */
 export function saidOf(going: readonly Press[]): Phrase {
   const first = going[0]
-  if (going.length !== 1 || !first) return { key: going[0]?.kind === 'REMINDER_SEND' ? 'done.reminders' : 'done.invoices', params: { count: going.length } }
+  if (going.length !== 1 || !first) {
+    if (first?.kind === 'REMINDER_SEND') return { key: 'done.reminders', params: { count: going.length } }
+    // What is true of them all: how many of them the tax office gets.
+    const there = going.filter((press) => press.taxOffice.state !== 'NOT_ASKED').length
+    return { key: there === 0 ? 'done.invoicesCustomers' : there === going.length ? 'done.invoicesBoth' : 'done.invoicesSome', params: { count: going.length, there } }
+  }
   if (first.kind === 'REMINDER_SEND') return { key: 'done.reminder', params: { customer: first.party.name } }
   const taxOffice = first.taxOffice.state !== 'NOT_ASKED'
   const mail = first.mail.state !== 'NOT_ASKED'

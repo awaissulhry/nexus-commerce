@@ -179,6 +179,7 @@
     "count_one": "{count} item",
     "count_other": "{count} items",
     "search": "Search code, name or standard",
+    "searchShort": "Code, name or standard",
     "statusFilter": "Status",
     "status": {
       "ACTIVE": "In use",

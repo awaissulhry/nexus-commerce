@@ -21,7 +21,7 @@ import {
   reportsAddressOf,
   reportsAddressText,
   reportsCan,
-  romeToday,
+  companyToday,
   sectionSpecs,
   type AgeingSeries,
   type CsvWords,
@@ -148,7 +148,7 @@ export function ReportsPage() {
 
   const go = (change: Partial<ReportsAddress>) => router.replace(`${pathname}${reportsAddressText({ ...address, ...change })}`, { scroll: false })
   const answered = ageing.status === 'ready' ? ageing.value : leather.status === 'ready' ? leather.value : null
-  const today = answered?.today ?? romeToday()
+  const today = answered?.today ?? companyToday()
   const range = rangeShown(address, answered, today)
 
   const exportPanel = (panel: ReportSection, words: CsvWords) => {

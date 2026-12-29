@@ -3,6 +3,11 @@
  * more columns on wide screens, one on a phone), the panel's head row and figures. Controls are the design system's;
  * semantic tokens only.
  */
+/* Long names in the bars are read whole: a phone has no hover for what two lines cut. */
+.fw-hd-dash-grid .nds-barlist-label {
+  -webkit-line-clamp: 4;
+}
+
 .fw-hd-dash-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));

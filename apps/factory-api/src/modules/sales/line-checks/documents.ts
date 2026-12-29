@@ -5,7 +5,6 @@ import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { SendCheck } from '@nexus/factory-domain/sales/quotes/send'
 import { chainForQuote } from '../quotes/list-price'
 import { quotePartyOf, type QuoteParty, type QuoteRow, type Reader, type VersionRow } from '../quotes/store'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { runLineChecks, type LineCheckDocument, type LineCheckLine, type LineFinding } from './index'
 
 /**
@@ -61,6 +60,12 @@ export async function quoteDocumentOf(db: Reader, quote: Pick<QuoteRow, 'company
   return { kind: 'QUOTE', companyId: quote.companyId, priceListId, currency: version.currency, lines: withSizes(goods(lines, options), sizes), partyId: shipTo?.partyId ?? party?.row.id ?? null, shipToCountry }
 }
 
+/** A stop this sender may pass says so, in both languages: the send asks why. */
+const passableOf = (finding: LineFinding, mayPass: (code: string) => boolean): Pick<SendCheck, 'overridable' | 'said'> => {
+  const check = lineCheckOf(finding, mayPass)
+  return check.overridable ? { overridable: true, ...(check.said ? { said: check.said } : {}) } : {}
+}
+
 /** quotes/send.ts: the findings as send checks (code BELOW_MINIMUM; a BLOCKS one stops the send). */
 export async function quoteLineChecks(db: Reader, quote: Pick<QuoteRow, 'companyId'>, version: Pick<VersionRow, 'id' | 'currency' | 'priceListVersionId' | 'createdAt'>, lines: readonly LineFacts[], party: QuoteParty | null, now: Date, mayPass?: (code: string) => boolean): Promise<SendCheck[]> {
   const findings = await runLineChecks(db, await quoteDocumentOf(db, quote, version, lines, party, now))
@@ -73,7 +78,7 @@ export async function quoteLineChecks(db: Reader, quote: Pick<QuoteRow, 'company
     message: finding.message,
     lineId: finding.lineIds[0] ?? null,
     size: null,
-    ...(mayPass && finding.severity === 'BLOCKS' && lineCheckOf(finding, mayPass).overridable ? { overridable: true } : {}),
+    ...(mayPass && finding.severity === 'BLOCKS' ? passableOf(finding, mayPass) : {}),
   }))
 }
 
@@ -92,7 +97,7 @@ export async function orderDocumentOf(db: Reader, order: { readonly id: string; 
   const kept = order.quoteVersionId ? ((await db.quoteVersion.findUnique({ where: { id: order.quoteVersionId }, select: { priceListVersionId: true } }))?.priceListVersionId ?? null) : null
   let priceListId = await listOfVersion(db, kept)
   if (priceListId === null) {
-    const party = await quotePartyOf(db, order.partyId, businessDate(now), now, order.companyId)
+    const party = await quotePartyOf(db, order.partyId, now, order.companyId)
     if (party) priceListId = (await chainForQuote(db, { companyId: order.companyId }, { currency: order.currency, priceListVersionId: null }, party, now)).lists[0]?.id ?? null
   }
   // B-W2b-294: the customer, the delivery country (the order's address as accepted) and the sizes.

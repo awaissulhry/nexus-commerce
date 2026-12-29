@@ -120,8 +120,8 @@
   color: var(--nds-text-muted);
 }
 
-/* The name line: the person in their own colour (parts.css tones); their company muted. Too long for one line, the company (and "from our designer")
-   takes the next one: nothing is lost, and nothing runs out of the bubble. */
+/* The name line: the person in their own colour (parts.css tones); their company muted. It is read whole: too long for one line, the company (and "from our
+   designer") takes the next one, and a name longer than the bubble goes on below. A finger has no hover, so no name ends in dots here. */
 .fw-rt-name {
   display: flex;
   flex-wrap: wrap;
@@ -129,7 +129,6 @@
   gap: 0 6px;
   min-width: 0;
   margin: 0;
-  padding-inline-end: 18px;
   color: var(--fw-rt-tone-fg, var(--nds-text-2));
   font-size: var(--nds-font-size-sm-plus);
   font-weight: 500;
@@ -139,17 +138,13 @@
 .fw-rt-name-who {
   flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .fw-rt-name-org {
   flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--nds-text-muted);
   font-weight: 400;
 }
@@ -319,7 +314,7 @@ button.fw-rt-corrected:hover {
   cursor: pointer;
 }
 
-/* ── the arrow inside the top-right corner, on hover AND on keyboard focus (W-060); always on a touch screen ── */
+/* ── the arrow (with Reply and the bin) inside the top-right corner, on hover AND on keyboard focus (W-060) ── */
 .fw-rt-tools {
   position: absolute;
   top: 2px;
@@ -341,12 +336,43 @@ button.fw-rt-corrected:hover {
   opacity: 1;
 }
 
-/* The arrow never lies on a name, nor on "Undo": the name's line leaves it its corner; beside a bubble that can still be undone it stands outside. */
+/*
+ * No word lies under them: with a mouse the bubble's first line, whatever it is, leaves the corner free, always, so nothing moves when the mouse comes. The
+ * room is what stands there beyond the bubble's own edge (9 px): the arrow, and 24 px more for each round button beside it (never more than two).
+ */
 @media (hover: hover) {
-  .fw-rt-bub .fw-rt-name {
-    padding-inline-end: 40px;
+  .fw-rt-bub:where(:has(> .fw-rt-tools)) {
+    --fw-rt-corner: 21px;
   }
 
+  .fw-rt-bub:where(:has(> .fw-rt-tools > .fw-rt-quick)) {
+    --fw-rt-corner: 45px;
+  }
+
+  .fw-rt-bub:where(:has(> .fw-rt-tools > .fw-rt-quick ~ .fw-rt-quick)) {
+    --fw-rt-corner: 69px;
+  }
+
+  .fw-rt-bub > :is(.fw-rt-name, .fw-rt-corr, .fw-rt-about, .fw-rt-bline, .fw-rt-erased, .fw-rt-deleted):first-child,
+  .fw-rt-bub > .fw-rt-quote:first-child .fw-rt-quote-name,
+  .fw-rt-bub > .fw-rt-attach:first-child > .fw-rt-held-file:first-child,
+  .fw-rt-bub > .fw-rt-attach:first-child > :first-child :is(.fw-rt-file-name, .fw-rt-voice-sec) {
+    padding-inline-end: var(--fw-rt-corner, 0);
+  }
+
+  /* A tag ("Office only") keeps the room outside itself. */
+  .fw-rt-bub > .fw-rt-waud:first-child {
+    margin-inline-end: var(--fw-rt-corner, 0);
+  }
+
+  .fw-rt-bub > .fw-rt-body:first-child::before {
+    content: '';
+    float: inline-end;
+    inline-size: var(--fw-rt-corner, 0);
+    block-size: 18px;
+  }
+
+  /* Beside a bubble that can still be undone they stand outside, so "Undo" is never covered. The room stays, so nothing moves when its time is over. */
   .fw-rt-bub:has(.fw-rt-undo) .fw-rt-tools {
     inset-inline-end: 100%;
     padding-inline: 0 6px;
@@ -354,8 +380,9 @@ button.fw-rt-corrected:hover {
   }
 }
 
-.fw-cp .fw-rt-bub .fw-rt-name {
-  padding-inline-end: 18px;
+/* In the panel they stand beside the bubble (below): no room is kept inside it. */
+.fw-cp .fw-rt-bub {
+  --fw-rt-corner: 0px;
 }
 
 /*
@@ -381,10 +408,9 @@ button.fw-rt-corrected:hover {
 }
 
 /*
- * owr-s1-11 (look r6 r7; prototype v2.css:1391-1392 `.wb{max-width:calc(100% - 64px)}`, `.wb .wacts{top:50%;margin-top:-12px;left:100%;
- * padding-left:6px}`, mine `right:100%; padding-right:6px`, :675 60 % on touch) — in the chat panel a message's tools (Reply · the bin ·
- * the arrow menu) sit BESIDE the bubble, centred on its height: after someone else's bubble, before mine — never over its words, on a
- * touch screen too. The bubble leaves them that room in the row (86 px: 24 + 24 + 26 and the gaps), so nothing is cut at the edge.
+ * owr-s1-11 (look r6 r7; prototype v2.css:1391-1392) — in the chat panel a message's tools (Reply · the bin · the arrow menu) sit BESIDE the bubble,
+ * centred on its height: after someone else's bubble, before mine — never over its words. The bubble leaves them that room in the row (86 px: 24 + 24 + 26
+ * and the gaps), so nothing is cut at the edge.
  */
 .fw-cp .fw-rt-msg.is-others .fw-rt-bub {
   max-width: min(var(--L, 100%) - 106px, max(var(--L, 100%) * 0.65, 340px));
@@ -414,7 +440,7 @@ button.fw-rt-corrected:hover {
   padding-inline-end: 6px;
 }
 
-/* No tools beside it on a touch screen: the bubble takes the room, and still ends before the edge. */
+/* No tools beside it on a touch screen: in the panel the bubble takes their room, and still ends before the edge. */
 @media (hover: none) {
   .fw-cp .fw-rt-msg.is-others .fw-rt-bub {
     max-width: min(100%, max(var(--L, 100%) * 0.65, 340px));
@@ -511,9 +537,7 @@ button.fw-rt-quote:hover .fw-rt-quote-text {
 
 .fw-rt-quote-name > span {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .fw-rt-quote-name svg {
@@ -721,11 +745,6 @@ button.fw-rt-corr {
   display: none;
 }
 
-.fw-cp .fw-rt-filerow .fw-rt-file-name b {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 /* Session 5 N23: "Waits for the office" and its words side by side; the floor person's "shown as …" goes under the name, never cut. */
 .fw-rt-bline.is-waits > svg {
   align-self: flex-start;
@@ -735,16 +754,6 @@ button.fw-rt-corr {
 .fw-rt-bline.is-waits > svg + span {
   flex: 1 1 120px;
   min-inline-size: 0;
-}
-
-.fw-rt-msg.is-bridged .fw-rt-name {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
-
-.fw-rt-msg.is-bridged .fw-rt-name-org {
-  flex: 0 1 auto;
-  white-space: normal;
 }
 
 .fw-rt-file > svg {
@@ -762,9 +771,7 @@ button.fw-rt-corr {
 
 .fw-rt-file-name b {
   font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .fw-rt-file-name small {
@@ -1252,4 +1259,17 @@ button.fw-rt-ok:focus-visible {
 .fw-rt-sheet-row.is-bin,
 .fw-rt-sheet-row.is-bin svg {
   color: var(--nds-danger-text);
+}
+
+/* A tablet with a keyboard: the panel's bubble takes the tools' room there, so the tools come into the bubble's corner while the focus (or their open menu)
+   is on them. Beside the bubble they would stand outside the chat, and nobody would see where the focus is. */
+@media (hover: none) {
+  .fw-cp .fw-rt-msg .fw-rt-bub .fw-rt-tools:has(:focus-visible, [aria-expanded='true']) {
+    top: 2px;
+    inset-inline-start: auto;
+    inset-inline-end: 2px;
+    margin-block-start: 0;
+    padding: 0;
+    background: var(--fw-rt-bub-bg);
+  }
 }

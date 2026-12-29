@@ -11,7 +11,7 @@ import { floorDate, floorNumber } from '../../format'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
 import { digitsOf } from '../model'
-import { amount, Shelf, unitAlone, WAREHOUSE_NS } from '../view/parts'
+import { amount, dotted, own, Shelf, unitAlone, WAREHOUSE_NS } from '../view/parts'
 import type { Pallet, PalletCame, PalletLine } from './api'
 import { cameOf, hidesOf, nothingCame, palletRows, type Less, type PalletRow } from './model'
 
@@ -125,7 +125,7 @@ export function PalletView({ model, onAction, onFrame }: { readonly model: Palle
             <section className="fw-wh-head">
               <div className="fw-wh-head-line">
                 {/* The plant's name is a piece of its own: in Urdu "from" stands after it, on its left. */}
-                <h1>{t(comes ? 'pallet.from' : 'pallet.to', { plant: `\u2068${plant}\u2069` })}</h1>
+                <h2>{t(comes ? 'pallet.from' : 'pallet.to', { plant: `\u2068${plant}\u2069` })}</h2>
                 <Truck aria-hidden="true" />
               </div>
               <p className="fw-wh-sub">
@@ -134,7 +134,7 @@ export function PalletView({ model, onAction, onFrame }: { readonly model: Palle
                 {comes && page.transfer.due ? ` · ${t('delivery.due', { day: floorDate(`${page.transfer.due}T12:00:00.000Z`, { locale }) })}` : ''}
               </p>
             </section>
-            <ul className="fw-wh-lines" aria-label={t('pallet.lines')} inert={model.waits === true}>
+            <ul className="fw-wh-lines" aria-label={t('pallet.lines')} inert={model.waits === true || model.busy === 'say'}>
               {rows.map((entry) => (
                 <PalletThing key={entry.key} row={entry} comes={comes} less={model.less} locale={locale} onOpen={() => onAction({ type: 'open', row: entry.key })} />
               ))}
@@ -279,8 +279,8 @@ function DonePart({ model, plant, locale }: { readonly model: PalletViewModel; r
           <Check />
         </span>
         <span className="fw-wh-words">
-          <strong>{came ? t('delivery.in', { count: came.things }) : t('pallet.onItsWay', { plant })}</strong>
-          <span className="fw-wh-sub">{[model.page?.transfer.number, came?.labels ? t('delivery.labels', { count: came.labels }) : null].filter(Boolean).join(' · ')}</span>
+          <strong>{came ? t('delivery.in', { count: came.things }) : t('pallet.onItsWay', { plant: own(plant, locale) })}</strong>
+          <span className="fw-wh-sub">{dotted([model.page?.transfer.number, came?.labels ? t('delivery.labels', { count: came.labels }) : null], locale)}</span>
         </span>
       </section>
       {came && came.missing.length > 0 ? (
@@ -288,7 +288,7 @@ function DonePart({ model, plant, locale }: { readonly model: PalletViewModel; r
           {came.missing.map((part, index) => (
             <p key={index} className="fw-wh-trouble">
               <CircleAlert aria-hidden="true" />
-              {t('delivery.missing', { thing: part.name, quantity: amount(tu, part.quantity, part.uom, locale) })}
+              {t('delivery.missing', { thing: own(part.name, locale), quantity: amount(tu, part.quantity, part.uom, locale) })}
             </p>
           ))}
           {told ? (

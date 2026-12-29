@@ -56,6 +56,7 @@
     },
     "short": {
       "NOT_SAID": "Non ancora detto",
+      "NO_CAN_PROTECT": "Detto no, ma può proteggere",
       "NOT_PPE": "Non DPI",
       "CATEGORY_I": "Cat. I",
       "CATEGORY_II": "Cat. II",
@@ -632,6 +633,7 @@
     "mtm": "Su misura",
     "protection": {
       "ce": "CE {class}",
+      "unsureNo": "«No» senza motivo",
       "noClass": "Nessuna classe",
       "notSaid": "Non detto"
     },
@@ -1735,5 +1737,16 @@
   "anyway": {
     "change": "Cambia comunque",
     "start": "Avvia comunque la versione"
+  },
+  "leather": {
+    "what": {
+      "title": "Che pelle è?",
+      "why": "{name} è arrivata prima che qualcuno lo sapesse. Nessuno può usarla finché non è scritto. Puoi scrivere una parte ora e il resto dopo.",
+      "mayNot": "È arrivata prima che qualcuno lo sapesse. Chi tiene i materiali scrive animale, concia, scelta e spessore. Fino ad allora nessuno può usarla.",
+      "save": "Scrivilo",
+      "held": "Rispondi almeno a una domanda. Uno spessore ha un numero più piccolo e uno più grande.",
+      "failed": "Non è stato possibile scriverlo. Riprova.",
+      "changed": "Qualcuno ha cambiato questo materiale in questo momento. Guardalo di nuovo, poi premi ancora."
+    }
   }
 }

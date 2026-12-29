@@ -3,10 +3,10 @@ import type { Prisma } from '@nexus/factory-db'
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions' // B-SA-042
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { customerAsked, stillToAccept, type AmendLineInput } from '@nexus/factory-domain/sales/amendments/amendments'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { customerAsked, stillToAccept, type AmendLineInput, amendStateProblem } from '@nexus/factory-domain/sales/amendments/amendments'
 import { cancelFeeFor, type CancelFee } from '@nexus/factory-domain/sales/change-requests/fee'
-import { amendmentLinesOf, answerProblems, ORDER_REQUEST_KIND_WORDS, rulesOf, type AskedCell, type OrderRequestKind, type Words } from '@nexus/factory-domain/sales/change-requests/rules'
+import { amendmentLinesOf, answerProblems, linesFixedWords, ORDER_REQUEST_KIND_WORDS, rulesOf, type AskedCell, type OrderRequestKind, type Words } from '@nexus/factory-domain/sales/change-requests/rules'
 // B-PR-27a: a line in another colourway (a new line, the old one closed short).
 import { colourCutWords, colourKeepsTotal, colourLinesOf } from '@nexus/factory-domain/sales/change-requests/rules'
 // owr-ov-b4 (BLOCKS B49; the override kit): a colour already cut, accepted anyway with a reason.
@@ -87,6 +87,8 @@ import { detailsOfAsk, writeLineDetails } from '../orders/line-details'
 import { readLineFields } from './store'
 // B-OP-043 (order page N6, lines-derived): an order's shipments through their lines.
 import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
+import { companyDay } from '../../../core/zones'
+import { readsPriceWords } from '../orders/money-waits'
 
 /**
  * The office's side (B-W2b-183; SAL-077, SAL-078; design home.approvals "one inbox for every request that needs my yes",
@@ -177,6 +179,7 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
       counters,
       counterDues, // B-OC-003
       audience: 'office' as const,
+      readsPrices: readsPriceWords(actorOf(context), row) || row.counteredById === context.actorId, // who typed our offer reads it back
     }
     // B-PR-26: an OPEN request, or a COUNTERED one the customer said yes to (accept) or whose counter lapsed (refuse).
     const answers = officeAnswersOf({ kind: row.kind as OrderRequestKind, status: row.status as RequestStatus }, counterStateOfView(row, counters))
@@ -257,9 +260,9 @@ export async function officeRequest(db: Reader, context: ReturnType<typeof offic
  * The amendment's reason (kept with the order): the office's own, else the request said in a sentence. B-OC-012: the sentence is the
  * domain's template (requestReasonWords), which its recognizer serverReasonOf reads back as REQUEST — one source.
  */
-function reasonOf(row: OfficeRequestRow, given: string | undefined): string {
+async function reasonOf(db: Reader, row: OfficeRequestRow, given: string | undefined): Promise<string> {
   if (given !== undefined && given.trim() !== '') return given.trim()
-  return requestReasonWords({ kind: row.kind, reasonCode: row.reasonCode, askedOn: businessDate(row.createdAt), reason: row.reason }).slice(0, MAX_REASON)
+  return requestReasonWords({ kind: row.kind, reasonCode: row.reasonCode, askedOn: await companyDay(db, row.companyId, row.createdAt), reason: row.reason }).slice(0, MAX_REASON)
 }
 
 /**
@@ -296,9 +299,9 @@ export const COLOUR_CUT = 'COLOUR_CUT'
  * reason. While nothing is cut it is accepted: the old line is closed short and its cells are proposed lowered in the same change.
  * Null when every such line is free.
  */
-async function colourCutProblem(db: Reader, tenantId: string, cells: readonly AskedCell[]): Promise<Issue | null> {
+async function colourCutProblem(db: Reader, tenantId: string, cells: readonly AskedCell[]): Promise<(Issue & { readonly words: { readonly en: string; readonly it: string } }) | null> {
   const words = await colourCutOf(db, tenantId, cells)
-  return words ? { path: 'request/COLOUR_CUT', message: words.en } : null
+  return words ? { path: 'request/COLOUR_CUT', message: words.en, words } : null
 }
 
 /** The words in both languages (B-SA-045). */
@@ -381,7 +384,7 @@ export async function officeRecord(caller: CommandCaller, requestId: string, now
     const lines = await readLines(client, order.id)
     const cuts = await readCuts(client, lines.map((line) => line.id))
     const { cutoffs } = await readCutoffs(client, context.tenantId, order.companyId)
-    const today = businessDate(now)
+    const today = await companyDay(client, order.companyId, now)
     // The request itself is not "another one waiting": the rules are read as if none waited.
     const rules = rulesOf({ status: order.status, promiseDate: dayOrNull(order.promiseDate), lines: ruleLinesOf(lines, cuts), openRequestDay: null }, cutoffs, today)
     let preview = null
@@ -518,11 +521,16 @@ export async function acceptPreviewOf(db: Reader, tenantId: string, row: OfficeR
     // B-PR-27a, B-SA-042: a line asked in another colourway changes while nothing of it is cut. owr-ov-b4 (BLOCKS B49): with pieces cut
     // it no longer holds Accept — the press asks why ("Accept anyway", the override kit), and the cut pieces are the extra pieces whose
     // outcome Accept asks for (`changes` below).
-    const body = amendmentOf(row, cells, order, lines, reasonOf(row, undefined))
+    const body = amendmentOf(row, cells, order, lines, await reasonOf(db, row, undefined))
     if (body) {
       const facts = await readOrderFacts(db, order)
       const plan = await planAmendment(db, order, order.status, facts, body, now)
-      if (isIssueList(plan)) problems.push(...plan)
+      // The order's state speaks alone, before any line: the office reads it in its own language, not as a code in English.
+      const fixed = amendStateProblem(order.status) === null ? null : linesFixedWords(order.status)
+      if (fixed) {
+        problems.push({ path: 'request/LINES_FIXED', message: fixed.en })
+        known.set('request/LINES_FIXED', fixed)
+      } else if (isIssueList(plan)) problems.push(...plan)
       else {
         // owr-s3-asks (D3): the preview says what Accept does — the same rule as Accept's amendInCommand: a colour that keeps the total
         // asks nobody; else asked only when what the customer pays goes up, and not when the customer said yes already (the person who
@@ -659,7 +667,8 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
     const { tx } = tools
     const row = await openRequestIn(tools, requestId, body.version, 'ACCEPTED')
     const cells = (await readCells(tx, [requestId])).get(requestId) ?? []
-    const reason = reasonOf(row, body.reason)
+    const reason = await reasonOf(tx, row, body.reason)
+    let handedOn = reason // the amendment's own word on it, when there is one
     let amendmentId: string | null = null
     let orderCancelled = false
     // B-PR-27b: what ship what is ready did.
@@ -734,7 +743,7 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
       // pieces cut, "Accept anyway" with a reason (409 `override/COLOUR_CUT` without one); the cut pieces are extra pieces of its work
       // orders, with the outcome the accepter names (extraOutcome, as any accept that leaves pieces cut beyond the new figures).
       const inWork = await colourCutProblem(tx, context.tenantId, cells)
-      if (inWork) await passChecks(tools, [{ code: COLOUR_CUT, words: inWork.message, overridable: true }], body.override)
+      if (inWork) await passChecks(tools, [{ code: COLOUR_CUT, words: inWork.message, said: inWork.words, overridable: true }], body.override)
       const asked = amendmentOf(row, cells, fresh, freshLines, reason)
       // B-SA-042 (R1): the extra pieces' outcome goes with the amendment (CHARGE makes it a priced change).
       const amend = asked ? { ...asked, extraOutcome: body.extraOutcome ?? null } : null
@@ -743,6 +752,7 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
       if (amend) {
         const done = await amendInCommand(tools, context.tenantId, fresh, amend, { ...(colourKeepsTotal(cells) ? { reacceptance: false } : {}), customerSaidYes: customerYes !== null /* owr-s3-asks (D3) */, requestId, ...later })
         amendmentId = done.amendmentId
+        handedOn = done.handedOn
         for (const lineId of done.changedLineIds) touched.add(lineId)
         const added = done.lineChanges.filter((line) => line.change === 'ADDED').map((line) => line.lineId)
         // In the order the amendment numbered them: the order they were asked in (colourLinesOf).
@@ -752,7 +762,7 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
       // B-PR-27a: then each old line closed short (a line a request names is never removed: W2a's close, with our reason); B-SA-042:
       // while nothing of it is cut, its cells are proposed lowered with this change.
       const coloured = colourLinesOf(cells).filter((colour) => colour.sizes.length > 0).map((colour) => colour.fromLineId)
-      if (coloured.length > 0) for (const line of (await closeLinesInCommand(tools, context, (await readOrder(tx, order.id))!, { reason, lineIds: coloured }, later)).closed) touched.add(line.lineId)
+      if (coloured.length > 0) for (const line of (await closeLinesInCommand(tools, context, (await readOrder(tx, order.id))!, { reason: handedOn, lineIds: coloured }, later)).closed) touched.add(line.lineId)
       // B-W2b-F13b: a delivery address the customer added for this request waits for our check: accepting approves it, as it was read.
       const sayYesTo = async (addressIds: readonly (string | null)[]): Promise<void> => {
         const { unread } = await approveReadAddresses(tools, { partyId: order.partyId, addressIds, read: body.addressesRead, because: { type: 'OrderChangeRequest', id: requestId, number: null } })
@@ -761,11 +771,11 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
       if (row.shipToAddressId) {
         if (!amend) await lockOrder(tx, order.id, fresh.version)
         await sayYesTo(addressIdsAsked(row, cells))
-        await moveShipTo(tools, fresh, row.shipToAddressId, reason)
+        await moveShipTo(tools, fresh, row.shipToAddressId, handedOn)
       }
       if (row.shipToTyped !== null) {
         if (!amend) await lockOrder(tx, order.id, fresh.version)
-        await moveShipToTyped(tools, fresh, row.shipToTyped as unknown as LineShipTo, reason)
+        await moveShipToTyped(tools, fresh, row.shipToTyped as unknown as LineShipTo, handedOn)
       }
       // s2-lines-tabs (plan item 8): the note, material and own address of its lines. A line asked in another colour: its new line takes the
       // old one's words, address and size in words, then what this change asks of it.
@@ -782,14 +792,14 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
       if (details.length > 0) {
         if (!amend && !row.shipToAddressId && row.shipToTyped === null) await lockOrder(tx, order.id, fresh.version)
         await sayYesTo(details.map((line) => line.shipTo?.addressId ?? null))
-        await writeLineDetails(tools, order, details, { reason, requestId, quiet: new Set(addedLineIds) })
+        await writeLineDetails(tools, order, details, { reason: handedOn, requestId, quiet: new Set(addedLineIds) })
       }
       if (!amend && !row.shipToAddressId && row.shipToTyped === null && fields.length === 0) throw new InvalidStateError('Nothing is left to change: the order already looks like this. Refuse the request with a word to the customer instead.')
     }
     // B-SA-042 (P6', R1): Accept is the commercial decision; the gap it leaves on the order's work orders is proposed in this command
     // (a WorkOrderChange per work order, held for who manages it), and Accept stays held while extra pieces have no outcome.
     // B-OP-012: and carried out where the accepter may (applied[]: the review window never applies them again, R-17).
-    const gap = await proposeGapsInCommand(tools, { order: (await readOrder(tx, order.id))!, requestId, amendmentId, reason, extraOutcome: body.extraOutcome ?? null, requireOutcome: true, lineIds: [...touched], before }, autoApply)
+    const gap = await proposeGapsInCommand(tools, { order: (await readOrder(tx, order.id))!, requestId, amendmentId, reason: handedOn, extraOutcome: body.extraOutcome ?? null, requireOutcome: true, lineIds: [...touched], before }, autoApply)
     revisedAsked = amendmentId ? await askRevisedInCommand(tools, context, order.id, revisedAsk) : null // owr-s3-asks (D3)
     const yesAudit = amendmentId ? { customerYes: customerYes ?? null, ...(revisedAsked ? { askedToAccept: revisedAsked.requestId } : {}) } : {} // owr-s3-asks: whose yes it was
     await tx.orderChangeRequest.update({

@@ -290,7 +290,7 @@ describe('step 6 — Steps › Choose: each row the basket\'s picture, its name 
     expect(who).toContain('lucide-shirt')
     expect(who).toContain('<span class="fw-bk-wrow-t"><bdi class="fw-bk-code">B-0001J2</bdi>')
     expect(who).toContain('Knee sliders')
-    expect(who).toContain('· 40 pieces')
+    expect(who).toContain('· </span>40 pieces')
     // one garment: what it is, no pieces
     expect(who).toContain('Race suit No. 19')
     expect(who.match(/pieces/g)).toHaveLength(1)

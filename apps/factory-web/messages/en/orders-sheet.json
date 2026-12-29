@@ -695,7 +695,14 @@
     "refused": {
       "pieces": "Type the number of pieces: a whole number, 1 or more (a sum like =4+2 works).",
       "day": "Type a day, for example 2027-01-31 or 31/01/2027.",
-      "failed": "It could not be saved. Try again."
+      "failed": "It could not be saved. Try again.",
+      "changed": "Someone changed this order meanwhile. It says “{now}” here now.",
+      "emptied": "Someone changed this order meanwhile. This cell is empty now.",
+      "enter": "Enter writes yours, Esc leaves it as it is.",
+      "pick": "Pick again if yours is right.",
+      "waits": "What you typed waits, marked: {place}. Open that cell and press Enter to write it.",
+      "typed": "You typed “{typed}”. It is not saved. Open the cell and press Enter to write it, Esc to let it go.",
+      "line": "line {n}"
     },
     "selected_one": "{count} selected",
     "selected_other": "{count} selected",
@@ -717,7 +724,7 @@
     "keys": {
       "arrows": "Move from cell to cell",
       "enter": "Type in the cell, or open what it names",
-      "tab": "Save and go to the next cell",
+      "tab": "While you type: save, next cell. Else: leave the sheet",
       "esc": "Leave the cell without saving",
       "select": "Select the order of the row",
       "range": "Select every order between two boxes"
@@ -745,7 +752,8 @@
   },
   "office": {
     "chip": {
-      "new": "{count} new",
+      "new_one": "{count} new",
+      "new_other": "{count} new",
       "newHint_one": "A new message: open the order",
       "newHint_other": "{count} new messages: open the order",
       "newChatHint_one": "A new message: open the chat",
@@ -781,7 +789,8 @@
       "toAnswer": "{count} to answer",
       "toAnswerHint_one": "The customer asks a change: say yes or no",
       "toAnswerHint_other": "The customer asks {count} changes: say yes or no",
-      "open": "{count} open",
+      "open_one": "{count} open",
+      "open_other": "{count} open",
       "openHint_one": "{count} detail still open",
       "openHint_other": "{count} details still open",
       "late": "Late",
@@ -829,7 +838,6 @@
     "more": "Show more",
     "close": "Close",
     "cancel": "Cancel",
-    "dismiss": "Dismiss",
     "reading": "Reading…",
     "refused": {
       "stale": "Someone changed this order meanwhile. Show the updates and try again.",
@@ -860,6 +868,8 @@
       "refused_other": "{count} refused",
       "restricted_one": "{count} order restricted",
       "restricted_other": "{count} orders restricted",
+      "opened_one": "{count} order open to the department again",
+      "opened_other": "{count} orders open to the department again",
       "skippedNotOrder_one": "{count} skipped: already restricted, withdrawn or decided",
       "skippedNotOrder_other": "{count} skipped: already restricted, withdrawn or decided",
       "designer": "Give the graphics to the designer",

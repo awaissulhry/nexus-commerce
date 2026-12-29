@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byDueDay, toPayPartOf, toPayStateOf, type ToPayFacts } from './rules'
+import { asksTogether, byDueDay, lineBeside, toPayPartOf, toPayStateOf, type ToPayFacts } from './rules'
 
 const facts = (over: Partial<ToPayFacts> = {}): ToPayFacts => ({ status: 'RECEIVED', matchStatus: 'MATCHED', unaccepted: 0, firstYes: false, ...over })
 
@@ -33,5 +33,13 @@ describe('the parts of the list', () => {
   it('the day first, no day last, then the number', () => {
     const rows = [{ dueDate: null, number: '1' }, { dueDate: '2026-12-03', number: '9' }, { dueDate: '2026-12-02', number: 'B' }, { dueDate: '2026-12-02', number: 'A' }]
     expect([...rows].sort(byDueDay).map((row) => row.number)).toEqual(['A', 'B', '9', '1'])
+  })
+})
+
+describe('what the bank paid beside what several invoices ask together', () => {
+  it('one went less its credit note already, the other is open whole: both sums fit, one between them is more than they ask', () => {
+    // 100 less a credit note of 20 went out; 200 are open.
+    const asks = asksTogether([{ transfer: 8_000, whole: 10_000, rest: 8_000 }, { transfer: 20_000, whole: 20_000, rest: 20_000 }])
+    expect([28_000, 30_000, 29_000, 27_000].map((paid) => lineBeside(paid, asks))).toEqual(['FITS', 'FITS', 'MORE', 'LESS'])
   })
 })

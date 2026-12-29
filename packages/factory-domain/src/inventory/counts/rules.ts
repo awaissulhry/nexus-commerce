@@ -124,12 +124,12 @@ export type SnapshotDecision = { readonly at: Date; readonly problem?: undefined
 
 /**
  * The instant whose ledger balances a count expects. A cycle count: its start. A year-end inventory: the end of its
- * inventory date (Europe/Rome) when it starts later, its start when it starts on the day itself; it never starts before
+ * inventory date (at the company) when it starts later, its start when it starts on the day itself; it never starts before
  * the day.
  */
-export function snapshotFor(kind: StockCountKind, inventoryDate: BusinessDate | null, now: Date): SnapshotDecision {
+export function snapshotFor(kind: StockCountKind, inventoryDate: BusinessDate | null, now: Date, zone: string): SnapshotDecision {
   if (kind === 'CYCLE' || inventoryDate === null) return { at: now }
-  const { start, end } = businessDayRange(inventoryDate)
+  const { start, end } = businessDayRange(inventoryDate, zone)
   if (now.getTime() < start.getTime()) return { problem: `A year-end inventory starts on its inventory date (${inventoryDate}) or after it.` }
   if (now.getTime() < end.getTime()) return { at: now }
   return { at: new Date(end.getTime() - 1) }

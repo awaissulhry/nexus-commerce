@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Undo2, Banknote, BarChart3, Check, Clock, FileText, Hourglass, List, Send } from 'lucide-react'
 import { Banner, Field, KeyValue, MetricStrip, SummaryTable, type KeyValueItem, type Metric } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
@@ -190,7 +190,10 @@ function Totals({ read, record, stand, money, day, today }: { read: MoneyRead; r
     >
       {stand === 'noPrice' ? null : (
         <>
-          <MetricStrip metrics={metrics} minTileWidth={150} />
+          {/* On a phone two tiles stand in a row: the figures are drawn smaller there when the longest of them needs it, all four alike (order-tabs.css). */}
+          <div className="fw-pord-figs" style={{ '--fw-pord-chars': Math.max(...[toCome ? 0 : read.totals.order, read.totals.invoiced, read.totals.paid, still].map((sum) => money(sum).length)) } as CSSProperties}>
+            <MetricStrip metrics={metrics} minTileWidth={150} />
+          </div>
           {read.transport ? <p className="fw-pord-hint">{page(`money.transport.${read.transport.per}`, { amount: money(read.transport.amount) })}</p> : null}
           {adds ? (
             <div id="fw-pord-adds-up" className="fw-pord-adds">

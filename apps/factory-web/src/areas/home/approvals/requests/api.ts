@@ -172,7 +172,7 @@ const recordSchema = z.object({
   asOf: z.string(),
   request: brandRequestSchema,
   /** Our counter-offer's approval request and the customer's answer (their words, the name they signed). */
-  counterApproval: z.object({ id: z.string(), status: z.string(), dueAt: z.string(), answeredAt: z.string().nullable(), typedName: z.string().nullable(), answer: z.string().nullable() }).nullable(),
+  counterApproval: z.object({ id: z.string(), status: z.string(), dueAt: z.string(), answeredAt: z.string().nullable(), typedName: z.string().nullable(), answer: z.string().nullable(), wordsHeld: z.boolean().optional() }).nullable(),
   /** The other requests of its batch the reader reaches. */
   batch: z.array(z.object({ id: z.string(), orderId: z.string(), orderNumber: z.string(), status: z.enum(REQUEST_STATUSES), version: z.number() })),
 })

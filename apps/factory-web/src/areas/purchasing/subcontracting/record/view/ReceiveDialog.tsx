@@ -10,6 +10,7 @@ import { plainQuantity, receiveHeld, stockKey, type BackLineDraft, type ReceiveD
 import { Frame, type DialogProps } from './Dialogs'
 import { dateLocale } from './OperationsTab'
 import { useSay } from './parts'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Receive back (design rec back "Receive back"; SCM-142): what the workshop returns, per operation and — when the bundles
@@ -131,7 +132,7 @@ export function ReceiveDialog({ order, model, actions, draft }: DialogProps & { 
                 cells: [
                   `${row.item.code} ${row.item.name}${row.colour ? ` · ${row.colour.code}` : ''}`,
                   row.lot?.code ?? row.hide?.code ?? '—',
-                  `${quantity(row.onHand, locale, 4)} ${t(`uom.${row.item.baseUom}`)}`,
+                  `${counted(quantity(row.onHand, locale, 4), t(`uom.${row.item.baseUom}`))}`,
                   <Input key="q" size="sm" inputMode="decimal" aria-label={t('receive.returnOf', { code: row.item.code })} placeholder={plainQuantity(row.onHand)} value={entry.quantity} onChange={(event) => update({ quantity: event.target.value })} />,
                   draft.locations.value ? (
                     <Select key="l" size="sm" aria-label={t('receive.toOf', { code: row.item.code })} value={entry.toLocationId} onChange={(event) => update({ toLocationId: event.target.value })}>

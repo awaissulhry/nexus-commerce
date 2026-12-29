@@ -26,8 +26,11 @@ import { useLocale, useT } from '../../i18n/provider'
 import { formatNumber } from '../../i18n/format'
 import { shortWhenOf } from '../../change-log/model' // owr-s2-15: "last change 26/11 07:40" (the day and the time)
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
-import type { ListKey } from '../../../list-frame/model'
+import { onOwnControl, type ListKey } from '../../../list-frame/model'
 import { letRowsStand } from '../../grid-fit/rows-stand'
+import { useOneStop } from '../../one-stop/one-stop'
+import { begunCells } from '../../typed-cell/model'
+import { useHand } from '../../typed-cell/use-hand'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import { ORDER_LIFE_NS } from '../../order-cells/words'
 import { departmentToneClass, fixedDepartments, type Department } from '../../department/model'
@@ -48,6 +51,7 @@ import {
   cellValueOf,
   commitOf,
   groupsOf,
+  hasTwoButtons,
   heldWhyOf,
   isPhoneRoom,
   isUnreadRow,
@@ -64,7 +68,7 @@ import {
   type SheetRow,
 } from '../rows'
 import { widthsForRoom, type RoomColumnId } from '../room'
-import { IdentityCell, ValueCell, actColumnOf, type SheetContext } from './SheetCells'
+import { IdentityCell, ValueCell, actColumnOf, dayWords, type SheetContext } from './SheetCells'
 import { DayCellEditor } from './DayCellEditor' // owr-s5-f1011 (row 38): "Wanted for" picks a day
 import { SheetCards } from './SheetCards'
 import { BulkBand } from './BulkBand'
@@ -148,6 +152,7 @@ function Sheet(props: OrdersSheetProps) {
   const dayEditorOf = useCallback(() => ({ component: DayCellEditor, params: { label: t('part.col.wanted') }, popup: true, popupPosition: 'under' as const }), [t])
   const apiRef = useRef<GridApi<SheetRow> | null>(null)
   const { ref, value: phone } = useRoomWidth(isPhoneRoom, false)
+  useOneStop(ref, () => !!apiRef.current && !apiRef.current.isDestroyed() && apiRef.current.getEditingCells().length > 0)
 
   const [shut, setShut] = useState<ReadonlySet<string>>(() => new Set())
   const [selected, setSelected] = useState<readonly string[]>([])
@@ -191,9 +196,45 @@ function Sheet(props: OrdersSheetProps) {
   }, [context])
 
   // ---- typing: ONE commit per typed cell, its answer in the autosave state ------------------------------------------------------
+  // What a cell said when its typing began, and what a person typed that was not taken because somebody else had changed the order: it stays in the
+  // cell's editor until it is saved or Esc lets it go.
+  const begun = useRef(begunCells()).current
+  const hand = useHand()
+  const typedRef = useRef(new Map<string, string>())
+  /** The value comes from a list (a product, a leather), not from the keys: it is picked again, no text waits in the cell. */
+  const isPicked = useCallback((row: SheetRow, column: SheetColumnId, raw: string) => {
+    if (row.kind !== 'C' || !row.line || !row.order) return false
+    if (column === 'what') return !!propsRef.current.productPick?.(row.line, row.order)
+    return column === 'material' && !!row.line.leather && (raw === '' || row.line.leather.options.includes(raw))
+  }, [])
+  /** The cell is drawn again: it is marked while a text waits in it. */
+  const redraw = useCallback((rowKey: string, column: string) => {
+    const api = apiRef.current
+    const node = api && !api.isDestroyed() ? api.getRowNode(rowKey) : null
+    if (api && node) api.refreshCells({ rowNodes: [node], columns: [column], force: true, suppressFlash: true })
+  }, [])
+  /** What was typed stays; the cell opens on it again, unless the person already does something else (`still`): then it waits, marked. */
+  const keepTyped = useCallback(
+    (row: SheetRow, column: SheetColumnId, raw: string, still: () => boolean) => {
+      typedRef.current.set(`${row.key}|${column}`, raw)
+      redraw(row.key, column)
+      setTimeout(() => {
+        if (!still()) return
+        const api = apiRef.current
+        const node = api && !api.isDestroyed() ? api.getRowNode(row.key) : null
+        if (api && node && node.rowIndex !== null) api.startEditingCell({ rowIndex: node.rowIndex, colKey: column })
+      }, 0)
+    },
+    [redraw],
+  )
   const commit = useCallback(
     async (row: SheetRow, column: SheetColumnId, raw: string) => {
       const current = propsRef.current
+      const cell = `${row.key}|${column}`
+      const says = cellValueOf(row, column)
+      const { changed, seen } = begun.ended(cell, says)
+      const still = hand()
+      if (typedRef.current.delete(cell)) redraw(row.key, column)
       // owr-s5-f1011 (row 38): "Other…" writes nothing — it opens the cell for the words.
       if (column === 'material' && raw === OTHER_WORDS && row.kind === 'C') {
         typeWords(row.key)
@@ -205,6 +246,20 @@ function Sheet(props: OrdersSheetProps) {
         setSave({ kind: 'refused', words: t(`part.refused.${plan.why}`) })
         return
       }
+      // Somebody else changed this very cell while it was typed in: their words are never written over unseen.
+      const keep = (words: string, more: boolean) => {
+        const picked = isPicked(row, column, raw)
+        const open = !picked && still()
+        const next = picked ? 'pick' : open ? 'enter' : 'waits'
+        const place = `${t(`part.col.${column}`)}${row.kind === 'C' ? `, ${t('part.refused.line', { n: row.index + 1 })}` : ''}`
+        setSave({ kind: 'refused', words: more || next === 'waits' ? `${words} ${t(`part.refused.${next}`, { place })}` : words })
+        if (!picked) keepTyped(row, column, raw, still)
+      }
+      const theirs = (now: string) => {
+        begun.knows(cell, now)
+        keep(now.trim() === '' ? t('part.refused.emptied') : t('part.refused.changed', { now: column === 'wanted' ? dayWords(now, locale) : now }), true)
+      }
+      if (plan.kind === 'commit' && changed) return theirs(says)
       setSave({ kind: 'saving' })
       try {
         if (plan.kind === 'new') {
@@ -212,12 +267,42 @@ function Sheet(props: OrdersSheetProps) {
           setSave({ kind: 'saved' })
           return
         }
-        setSave(saveStateOf(await current.onCommit(plan.commit)))
+        begun.knows(cell, plan.commit.value)
+        const answer = await current.onCommit({ ...plan.commit, seen })
+        if (answer.kind === 'CHANGED') return theirs(answer.says)
+        if (answer.kind === 'REFUSED' && answer.stale) return keep(answer.words, false)
+        setSave(saveStateOf(answer))
+        // The save is in the row at the next drawing: the cell says it in the row's own words (a picked product, sizes put in order). A row that is read
+        // again later still says the old words: then what was typed stays known.
+        if (answer.kind === 'SAVED')
+          setTimeout(() => {
+            const now = apiRef.current?.isDestroyed() ? undefined : apiRef.current?.getRowNode(row.key)?.data
+            if (now && cellValueOf(now, column) !== says) begun.knows(cell, cellValueOf(now, column))
+          }, 0)
       } catch {
         setSave({ kind: 'refused', words: t('part.refused.failed') })
       }
     },
-    [t, typeWords],
+    [t, locale, typeWords, begun, hand, isPicked, keepTyped, redraw],
+  )
+  const onCellEditingStarted = useCallback(
+    (event: { data?: SheetRow; column?: { getColId(): string } }) => {
+      const id = event.column?.getColId() as SheetColumnId | undefined
+      if (event.data && id && id in COLUMN_GROUP) begun.began(`${event.data.key}|${id}`, cellValueOf(event.data, id))
+    },
+    [begun],
+  )
+  // Enter on a text that stayed in the cell: the grid sees no change in it and asks nothing, so it is sent from here.
+  const onCellEditingStopped = useCallback(
+    (event: { data?: SheetRow; column?: { getColId(): string }; event?: Event | null; valueChanged?: boolean }) => {
+      const id = event.column?.getColId() as SheetColumnId | undefined
+      if (!event.data || !id || event.valueChanged) return
+      const cell = `${event.data.key}|${id}`
+      const text = (event.event as KeyboardEvent | null | undefined)?.key === 'Enter' ? typedRef.current.get(cell) : undefined
+      if (text !== undefined) void commit(event.data, id, text)
+      else begun.closed(cell)
+    },
+    [begun, commit],
   )
   const onCellEditRequest = useCallback(
     (event: { data?: SheetRow; column?: { getColId(): string }; newValue?: unknown }) => {
@@ -232,10 +317,11 @@ function Sheet(props: OrdersSheetProps) {
     const key = (event.event as KeyboardEvent | undefined)?.key
     const row = event.data
     const id = event.column?.getColId()
-    if (key !== 'Enter' || !row) return
+    if (key === 'Escape' && row && id && typedRef.current.delete(`${row.key}|${id}`)) redraw(row.key, id)
+    if (key !== 'Enter' || !row || onOwnControl(event.event?.target as Element | null | undefined)) return
     if (row.kind === 'N' && (id === 'identity' || id === 'customer') && propsRef.current.kind === 'office') onNewOrderAt('customer')
     else if (row.kind === 'P' && row.order && (id === 'identity' || id === 'where')) propsRef.current.onOpen(`open:${row.order.key}`)
-  }, [onNewOrderAt])
+  }, [onNewOrderAt, redraw])
 
   // ---- the columns: the strip's bands, the pinned first column, one renderer per data column ---------------------------------------
   const columnDefs = useMemo(() => {
@@ -259,7 +345,7 @@ function Sheet(props: OrdersSheetProps) {
       minWidth: 64,
       // The chips take the lines they need and the row grows to them: none is cut, none runs under the pinned buttons.
       ...(id === 'news' ? { autoHeight: true } : {}),
-      valueGetter: (params) => (params.data ? cellValueOf(params.data, id) : ''),
+      valueGetter: (params) => (params.data ? (typedRef.current.get(`${params.data.key}|${id}`) ?? cellValueOf(params.data, id)) : ''),
       editable: (params) => !!params.data && mayType(params.data, id, kind, withNew),
       cellEditor: 'agTextCellEditor',
       // owr-s1-f4a (F4 row 10; prototype sheet.js:118): a line's product cell the door gives a product list picks from it (the DS select
@@ -270,7 +356,10 @@ function Sheet(props: OrdersSheetProps) {
       ...(id === 'wanted' ? { cellEditorSelector: dayEditorOf } : {}),
       cellRenderer: ValueCell,
       cellRendererParams: { sheetColumn: id },
+      cellClassRules: { 'fw-osh-cell-waits': (params) => !!params.data && typedRef.current.has(`${params.data.key}|${id}`) },
       tooltipValueGetter: (params) => {
+        const waits = params.data ? typedRef.current.get(`${params.data.key}|${id}`) : undefined
+        if (waits !== undefined) return t('part.refused.typed', { typed: waits })
         const why = params.data ? heldWhyOf(params.data, id, kind) : null
         return why ? t(`part.held.${why}`) : undefined
       },
@@ -362,6 +451,7 @@ function Sheet(props: OrdersSheetProps) {
   // (its middle and the pinned Order), so the ticks, the buttons and a scroll bar are never counted in. A width that a person pulled stays theirs.
   const pulled = useRef<Partial<Record<RoomColumnId, number>>>({})
   const resizing = useRef(false)
+  const two = useMemo(() => orders.some((order) => hasTwoButtons(order, kind)), [orders, kind])
   const fit = useCallback(() => {
     const api = apiRef.current
     // Never under a hand that still holds a column's edge.
@@ -373,10 +463,10 @@ function Sheet(props: OrdersSheetProps) {
     pulled.current = Object.fromEntries(shown.filter((column) => column.getColId() in pulled.current).map((column) => [column.getColId(), column.getActualWidth()]))
     const news = shown.findIndex((column) => column.getColId() === 'news')
     const others = shown.slice(0, Math.max(0, news)).filter((column) => column.getColId().startsWith('extra:')).reduce((sum, column) => sum + column.getActualWidth(), 0)
-    const widths = widthsForRoom(middle.right - middle.left + (identity?.getActualWidth() ?? 0), columns, kind, pulled.current, others)
+    const widths = widthsForRoom(middle.right - middle.left + (identity?.getActualWidth() ?? 0), columns, kind, pulled.current, others, two)
     const state = Object.entries(widths).flatMap(([colId, width]) => (api.getColumn(colId) && api.getColumn(colId)!.getActualWidth() !== width ? [{ colId, width }] : []))
     if (state.length > 0) api.applyColumnState({ state })
-  }, [columns, kind])
+  }, [columns, kind, two])
   // More rows can bring a scroll bar, and the middle is then narrower by it: one look more, once it is drawn.
   const soon = useRef(0)
   const onColumns = useCallback(
@@ -390,6 +480,8 @@ function Sheet(props: OrdersSheetProps) {
     cancelAnimationFrame(soon.current)
     soon.current = requestAnimationFrame(fit)
   }, [fit])
+  // The first order with both buttons came, or the last one went: the order's column has another least width.
+  useEffect(fitSoon, [fitSoon])
   useEffect(() => () => cancelAnimationFrame(soon.current), [])
   const onColumnResized = useCallback(
     (event: { readonly finished?: boolean; readonly source?: string; readonly columns?: readonly { getColId(): string; getActualWidth(): number }[] | null }) => {
@@ -544,6 +636,8 @@ function Sheet(props: OrdersSheetProps) {
             onColumnResized={onColumnResized}
             onDisplayedColumnsChanged={onColumns}
             onModelUpdated={fitSoon}
+            onCellEditingStarted={onCellEditingStarted}
+            onCellEditingStopped={onCellEditingStopped}
             onCellEditRequest={onCellEditRequest}
             onCellKeyDown={onCellKeyDown}
             onSelectionChanged={onSelectionChanged}

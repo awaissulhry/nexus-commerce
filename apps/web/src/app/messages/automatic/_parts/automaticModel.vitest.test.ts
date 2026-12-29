@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { AutomationView, RuleView, RunView, TextWindowView } from '@nexus/shared/messages'
-import { channelsOf, delayWords, hasDrafts, missingWords, pageNumbers, putPart, ruleCells, ruleChanges, ruleProblem, runLine, runPress, runTime, savesOf, shownText, sourceLanguage, startLevel, stateWords, type Drafts } from './automaticModel'
+import type { AutomationView, RuleView, RunView, SendAsk, SendAskKind, TextWindowView } from '@nexus/shared/messages'
+import { channelsOf, delayWords, hasDrafts, holdWords, missingWords, mostChoices, ownerHeld, pageNumbers, promises, putPart, ruleCells, ruleChanges, ruleProblem, runLine, runPress, runTime, savesOf, shownText, sourceLanguage, startLevel, startTicks, stateWords, yesHeld, type Drafts } from './automaticModel'
 
 const NOW = new Date('2026-12-24T09:00:00.000Z')
 const scope = { all: false, types: ['OUTERWEAR'], familyIds: [], lineIds: [], productIds: [], never: [] }
@@ -14,6 +14,20 @@ describe('the state and the numbers', () => {
   it('says what goes out, and who paused it; Off wins over a pause', () => {
     expect([stateWords(state()).title, stateWords(state({ mode: 'OFF', pausedAt: 'x' })).title, stateWords(state({ mode: 'SEND' })).title]).toEqual(['On · writes drafts first', 'Off', 'On · sends by itself'])
     expect(stateWords(state({ pausedAt: 'x', pausedBy: 'Test person' })).words).toContain('By Test person.')
+  })
+  it('by itself: how many went today; paused by Nexus itself: why', () => {
+    expect(stateWords(state({ mode: 'SEND', today: { sent: 3, most: 10, refused: 0 } })).words).toBe('Today 3 of at most 10. You see each one in the list below.')
+    expect(stateWords(state({ mode: 'SEND', pausedAt: 'x', pausedWhy: '3 messages did not go.' }))).toMatchObject({ title: 'Nexus paused itself', words: '3 messages did not go. Look at the red lines below.', look: 'paused' })
+  })
+  it('🔴 what keeps the messages here is said: a choice that never ran, a channel that is off', () => {
+    expect([holdWords(state()), holdWords(state({ mode: 'OFF' })), holdWords(state({ pausedAt: 'x', shut: ['eBay'] }))]).toEqual([null, null, null])
+    expect(holdWords(state({ mode: 'OFF', asleep: 'DRAFT' }))!.words).toContain('“Drafts first” before, but it never ran')
+    expect(holdWords(state({ shut: ['eBay'] }))).toMatchObject({ title: 'Answers from Nexus are off for eBay.', words: expect.stringContaining('Switch it on first'), settings: true })
+    expect(holdWords(state({ shut: ['Amazon', 'eBay', 'Shopify'] }))!.title).toBe('Answers from Nexus are off for Amazon, eBay and Shopify.')
+    expect(holdWords(state({ engineHeld: 'The server stops it.', shut: ['eBay'] }))).toMatchObject({ words: 'The server stops it.', settings: false })
+  })
+  it('only an owner opens "Sends by itself"', () => {
+    expect([ownerHeld(state({ isOwner: true })), ownerHeld(state({ isOwner: false })), ownerHeld(state({ isOwner: true, sendHeld: 'The server stops it.' }))]).toEqual([null, 'Only an owner can let messages go by themselves.', 'The server stops it.'])
   })
   it('an unknown number says so; percent only of something', () => {
     expect(pageNumbers([rule()]).map((n) => [n.value, n.more])).toEqual([['0', null], ['0', null], ['0', null], ['Not known yet', null]])
@@ -42,12 +56,43 @@ describe('a rule as words', () => {
   })
 })
 
+describe('🔴 before "Sends by itself"', () => {
+  const kind = (over: Partial<SendAskKind> = {}): SendAskKind => ({ id: 'a', name: 'Size check', stamp: 's', isOn: true, yes: false, held: null, week: 3, sent: 2, changed: 0, stopped: 0, hours: '', channels: [], drafts: [], ...over })
+  const ask = (over: Partial<SendAsk> = {}): SendAsk => ({ kinds: [kind()], most: 10, mostEver: 200, waiting: 0, refusals: 3, held: null, readAt: '2026-12-24T09:00:00.000Z', ...over })
+  it('nothing is ticked for the owner; only what goes already stays ticked', () => {
+    expect([...startTicks(ask())]).toEqual([])
+    expect([...startTicks(ask({ kinds: [kind({ yes: true }), kind({ id: 'b' }), kind({ id: 'c', yes: true, held: 'It was changed.' })] }))]).toEqual(['a'])
+  })
+  it('the yes waits for the window, for a tick, and for something to read', () => {
+    expect(yesHeld(null, new Set())).toMatch(/being read/)
+    expect(yesHeld(ask(), new Set())).toMatch(/Tick at least one/)
+    expect(yesHeld(ask({ kinds: [kind({ held: 'Nothing to read yet.' })] }), new Set(['a']))).toMatch(/Tick at least one/)
+    expect(yesHeld(ask({ held: 'First read some drafts.' }), new Set(['a']))).toBe('First read some drafts.')
+    expect(yesHeld(ask(), new Set(['a']))).toBeNull()
+  })
+  it('the choices of the day never pass the most, and hold the number that stands', () => {
+    expect(mostChoices(7, 200).map((c) => c.value)).toEqual(['1', '5', '7', '10', '20', '50', '100', '200'])
+    expect(mostChoices(10, 20).map((c) => c.value)).toEqual(['1', '5', '10', '20'])
+  })
+  it('the promises count the drafts of today and name the brake', () => {
+    expect(promises(ask())[0]).toBe('Only for orders that come in after your yes.')
+    expect(promises(ask({ waiting: 1 }))[0]).toBe('Only for orders that come in after your yes. The draft of today stays a draft: you send it.')
+    expect(promises(ask({ waiting: 4 }))[0]).toContain('The 4 drafts of today stay drafts: you send them.')
+    expect(promises(ask()).join(' ')).toMatch(/One order gets one message by itself, never two\..*When 3 messages of one day do not go, Nexus stops by itself/)
+  })
+  it('a rule says whether it goes by itself', () => {
+    expect([ruleCells(rule()).what, ruleCells(rule({ alone: { yes: true, at: null, words: 'Goes by itself' } })).what, ruleCells(rule({ alone: { yes: false, at: null, words: 'Drafts: no yes yet' } })).what]).toEqual(['Asks: is this the right size?', 'Goes by itself', 'Drafts: no yes yet'])
+  })
+})
+
 describe('one line of the log', () => {
   const run = (over: Partial<RunView>): RunView => ({ id: 'x', kind: 'SIZE_CHECK', rule: 'Size check', orderId: 'o', orderNumber: '1', threadId: 't', channel: 'EBAY', marketplace: 'IT', buyer: 'Test', product: 'Jacket · M', state: 'DRAFT', at: null, words: 'Waits for you', reason: null, answer: null, answerSize: null, ...over })
   it('the time and the button follow the state', () => {
     expect([runTime(run({ lastMoment: '2026-12-25T09:00:00Z' }), NOW), runTime(run({ state: 'PLANNED', at: '2026-12-24T09:15:00Z' }), NOW), runTime(run({ state: 'SENT', at: '2026-12-23T21:10:00Z' }), NOW), runTime(run({ state: 'SENT', at: '2026-12-24T07:56:00Z' }), NOW)]).toEqual(['until tomorrow 10:00', 'Comes today 10:15', 'Yesterday 22:10', '08:56'])
     expect([run({}), run({ words: 'Not sent: sending is off' }), run({ words: 'Goes out now' }), run({ state: 'PLANNED' }), run({ state: 'SENT' }), run({ state: 'SKIPPED', threadId: null })].map(runPress)).toEqual(['send', 'again', 'open', 'stop', 'open', null])
     expect([runLine(run({})), runLine(run({ state: 'SKIPPED', reason: 'Amazon ships it.' }))]).toEqual(['Size check · Jacket · M', 'Amazon ships it.'])
+    // By itself: it can be stopped in its 10 seconds, and a draft of that time says why it did not go.
+    expect([runPress(run({ words: 'Goes out now', alone: true })), runLine(run({ state: 'SENT', alone: true })), runLine(run({ reason: 'This order came in before the yes.' }))]).toEqual(['stop', 'Size check · Jacket · M · by itself', 'Size check · Jacket · M. This order came in before the yes.'])
   })
 })
 

@@ -37,6 +37,11 @@ describe('a pallet between our plants', () => {
     expect(goes).not.toContain('Less came')
   })
 
+  it('from the press on, not only once nobody answered: no number changes and no photo is taken of what is on its way already', () => {
+    const held = (html: string) => html.split(' inert').length - 1
+    expect([held(text()), held(text({ busy: 'say' })), held(text({ waits: true })), held(text({ busy: 'undo' }))]).toEqual([0, 1, 1, 0])
+  })
+
   it('after it: its new numbers beside the old ones, what is missing, Undo; no network holds the press and says why', () => {
     const came = { number: 'TRF-DEMO-1', things: 2, toMark: [{ name: 'Demo calf', code: 'HD-9', place: 'DOOR', old: 'HD-1' }], placed: [], missing: [{ name: 'Demo zip', quantity: '2', uom: 'PCS' }], labels: 1, undoUntil: '2026-12-23T10:00:00.000Z' }
     const done = text({ done: { came, undoUntil: came.undoUntil }, undoOpen: true, told: 'told' })
@@ -44,7 +49,7 @@ describe('a pallet between our plants', () => {
     expect(text({ online: false })).toContain('This needs the network')
     // Nobody answered: the numbers are held, and it says what happens.
     const waits = text({ online: false, waits: true })
-    expect(waits).toContain('it goes by itself when the network is back')
+    expect(waits).toContain('It goes by itself when the network is back, also when you leave this page')
     expect(waits).toContain('inert')
     expect(waits).not.toContain('This needs the network')
     expect(text({}, 'it')).toContain('È arrivato')

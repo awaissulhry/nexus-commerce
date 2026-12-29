@@ -23,6 +23,7 @@ import { added, changesOf, knownStops, MADE_NS, moved, mustBeSeen, NO_CHANGE, pl
 import { getLeathers } from '../api'
 import { useLook } from './use-look'
 import { MadeView, type MadeActions, type MadeModel } from './view/MadeView'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 export interface MadeTabProps {
   readonly style: StyleView
@@ -151,7 +152,7 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
   const bomValue = bom.status === 'ready' && bom.value.revision.id === revision?.id ? bom.value : null
   const routingValue = routing.status === 'ready' && routing.value.revision.id === revision?.id ? routing.value : null
   const count = bomValue?.revision.version ?? routingValue?.revision.version ?? 0
-  const facts = useMemo(() => ({ bom: bomValue, routing: routingValue, departments, amount: (value: string, uom: string) => `${decimalText(value, locale)} ${tp(`uom.${uom}`)}` }), [bomValue, routingValue, departments, locale, tp])
+  const facts = useMemo(() => ({ bom: bomValue, routing: routingValue, departments, amount: (value: string, uom: string) => `${counted(decimalText(value, locale), tp(`uom.${uom}`))}` }), [bomValue, routingValue, departments, locale, tp])
 
   useEffect(() => {
     const controller = new AbortController()

@@ -26,7 +26,7 @@ export interface SupplierPick {
 export function SupplierWindow({ model, onFind, onRemember, onPick, onClose }: { readonly model: SupplierPick; readonly onFind: (q: string) => void; readonly onRemember: (on: boolean) => void; readonly onPick: (supplier: SupplierOption) => void; readonly onClose: () => void }) {
   const t = useBuyingWords()
   return (
-    <WindowShell open onClose={onClose} width={520} icon={Truck} tone="violet" title={t('supplierWindow.title')} subtitle={model.names.join(', ')}>
+    <WindowShell open onClose={onClose} width={520} icon={Truck} tone="violet" title={t('supplierWindow.title')} subtitle={[model.names.slice(0, 2).join(', '), model.names.length > 2 ? t('andMore', { count: model.names.length - 2 }) : null].filter(Boolean).join(' ')}>
       <div className="fw-bn-stack">
         {model.failed ? <Banner tone="danger" title={t('supplierWindow.failed')} /> : null}
         <Field label={t('window.from')}>

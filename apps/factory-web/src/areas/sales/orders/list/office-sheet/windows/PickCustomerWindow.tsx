@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type KeyboardEvent } from 'react'
 import { Search, UserPlus, Users } from 'lucide-react'
 import { Button, Input } from '@nexus/ui/primitives'
 import { Banner, KeyValue } from '@nexus/ui/components'
@@ -11,7 +11,7 @@ import { useNewCustomer } from '../../../../customers/new-brand/use-new-customer
 import { findCustomers, type PartyRow } from '../../../../quotes/api'
 import type { SheetColumnId } from '../../../../../../lib/orders-sheet/model'
 import { NS } from '../map'
-import { chosenStartOf, readChosenCustomer, searches, startOrderOf, type ChosenCustomer } from '../new-order'
+import { chosenStartOf, onlyOf, readChosenCustomer, searches, startOrderOf, type ChosenCustomer } from '../new-order'
 import { refusalWordsOf } from '../use-office-sheet'
 
 /**
@@ -24,11 +24,13 @@ import { refusalWordsOf } from '../use-office-sheet'
  * that customer chosen — read only (../new-order.ts), shown with "Start the order" (one press makes the draft) and "Pick another customer".
  * A customer that cannot be read (not reached, gone) is said, and the search is as before. Never a write on open: a reload makes no draft.
  */
-export function PickCustomerWindow({ seed, party = null, product, onStarted, companyId, onClose, onDone }: { seed: { readonly column: SheetColumnId; readonly value: string }; party?: string | null; product?: string | undefined; onStarted?: ((id: string) => void) | undefined; companyId: string; onClose: () => void; onDone: (words: string | null) => void }) {
+export function PickCustomerWindow({ seed, party = null, product, onStarted, companyId, onClose, onDone }: { seed: { readonly column: SheetColumnId; readonly value: string }; party?: string | null; product?: string | undefined; onStarted?: ((id: string) => void) | undefined; companyId: string; onClose: () => void; onDone: (words: string, tone: 'success', made: string) => void }) {
   const api = useOfficeApi()
   const t = useT(NS)
   const [q, setQ] = useState('')
   const [found, setFound] = useState<readonly PartyRow[] | null>(null)
+  /** The words `found` answers: Enter takes the one customer of the words that stand there now, never of the ones before. */
+  const [foundFor, setFoundFor] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [chosen, setChosen] = useState<ChosenCustomer>(() => chosenStartOf(party))
@@ -47,7 +49,11 @@ export function PickCustomerWindow({ seed, party = null, product, onStarted, com
     const control = new AbortController()
     const timer = setTimeout(() => {
       findCustomers(api, q, companyId || null, control.signal)
-        .then((rows) => !control.signal.aborted && setFound(rows))
+        .then((rows) => {
+          if (control.signal.aborted) return
+          setFound(rows)
+          setFoundFor(q)
+        })
         .catch((error: unknown) => !control.signal.aborted && setProblem(refusalWordsOf(error, t)))
     }, 250)
     return () => {
@@ -72,11 +78,20 @@ export function PickCustomerWindow({ seed, party = null, product, onStarted, com
       const id = await startOrderOf(api, { companyId, partyId: customer.id, ...(subject ? { subject } : {}) }, product)
       // From a product's page the person goes on in the order itself: its colour, sizes and pieces are still to say.
       if (product && onStarted) return onStarted(id)
-      onDone(t('office.pick.started', { customer: customer.tradeName ?? customer.legalName }))
+      onDone(t('office.pick.started', { customer: customer.tradeName ?? customer.legalName }), 'success', id)
     } catch (error) {
       setProblem(refusalWordsOf(error, t))
       setBusy(false)
     }
+  }
+
+  // Typed, one customer left: Enter takes it. Several: the person picks. A key that is held down answers nothing.
+  const onEnter = (event: KeyboardEvent) => {
+    if (event.key !== 'Enter' || event.repeat || event.nativeEvent.isComposing || busy) return
+    const only = onlyOf(found, foundFor, q)
+    if (!only) return
+    event.preventDefault()
+    void start(only)
   }
 
   const footer =
@@ -106,7 +121,7 @@ export function PickCustomerWindow({ seed, party = null, product, onStarted, com
       ) : (
         <>
           {chosen.state === 'unread' && <Banner tone="warning" title={t('office.pick.notRead')} />}
-          <Input autoFocus value={q} onChange={(event) => setQ(event.target.value)} leadingIcon={<Search size={14} aria-hidden />} placeholder={t('office.pick.search')} aria-label={t('office.pick.search')} />
+          <Input autoFocus value={q} onChange={(event) => setQ(event.target.value)} onKeyDown={onEnter} leadingIcon={<Search size={14} aria-hidden />} placeholder={t('office.pick.search')} aria-label={t('office.pick.search')} />
           {found === null ? (
             <p className="fw-osp-muted">{t('office.reading')}</p>
           ) : (

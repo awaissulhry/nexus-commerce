@@ -1,3 +1,4 @@
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
@@ -11,6 +12,8 @@ import { assertMay, assertSees, assertSeesPage, officeContextOf, type OrderScope
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions' // owb- po2.4; owb-of-wf3: + ORDERS_MANAGE
 import { portalReader } from '../portal-orders/access'
 import { readRequest, type RequestRow } from './store'
+import { companyDay } from '../../../core/zones'
+import { appClock } from '../../../platform/portal/tasks/clock'
 
 /**
  * od-s s.2 (order start, 13-backend § 2; Owner yes 1a): who writes a draft order. ONE draft (PortalOrderRequest) is filled from two
@@ -57,6 +60,9 @@ export interface DraftWriter {
   /** A read of the tenant's rows (portal: the office scope as the portal person; office: its own scope). */
   inTenant<T>(work: (client: FactoryClient) => Promise<T>): Promise<T>
 }
+
+/** Today at the draft's company: its prices, and the first day it may be wanted. */
+export const draftDay = (writer: DraftWriter): Promise<BusinessDate> => writer.inTenant((db) => companyDay(db, writer.companyId, appClock(writer.app).now()))
 
 /** The portal's writer: today's reader (the session, its party, its company, its price grain), nothing else. */
 export function portalWriter(app: FastifyInstance, request: FastifyRequest): DraftWriter {

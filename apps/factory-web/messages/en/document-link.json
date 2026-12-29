@@ -1,5 +1,5 @@
 {
-  "title": "Documents of shipment {number}",
+  "title": "Documents of your delivery{named}",
   "status": {
     "works": "Works until {date}",
     "opensLeft_one": "{count} open left",
@@ -8,7 +8,7 @@
   "list": {
     "title_one": "{count} document for this shipment",
     "title_other": "{count} documents for this shipment",
-    "for": "Shipment {number} · {sent}. Choose a document to read it here."
+    "for": "Your delivery{named} · {sent}. Choose a document to read it here."
   },
   "shipment": {
     "shipped": "shipped on {date}",
@@ -29,7 +29,7 @@
   },
   "fact": {
     "file": "File",
-    "shipment": "Shipment",
+    "shipment": "Delivery",
     "style": "Product",
     "styleRevision": "{code} · {name} · version {revision}",
     "number": "Number",
@@ -52,7 +52,7 @@
   },
   "empty": {
     "title": "No document shared yet",
-    "body": "The sender has not shared any document of shipment {number} on this link yet."
+    "body": "The sender has not shared any document of your delivery{named} on this link yet."
   },
   "loading": {
     "label": "Reading the documents…",

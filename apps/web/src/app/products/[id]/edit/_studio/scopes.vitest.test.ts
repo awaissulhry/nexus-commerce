@@ -69,9 +69,9 @@ it('mirrors the optional ordered language array on every SheetCoordinate wire ty
   }
 })
 
-it('mirrors the wizard language metadata from its payload producer', () => {
+it('the plans of the old list wizard still say their language', () => {
   const root = new URL('../../../../../../../../', import.meta.url)
-  for (const path of ['apps/api/src/services/listing-wizard/submission.service.ts', 'apps/web/src/app/products/[id]/list-wizard/steps/Step9Review.tsx']) {
+  for (const path of ['apps/api/src/services/listing-wizard/submission.service.ts']) {
     const file = ts.createSourceFile(path, readFileSync(new URL(path, root), 'utf8'), ts.ScriptTarget.Latest, true)
     const declaration = file.statements.find((node): node is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(node) && node.name.text === 'ChannelPayloadEntry')!
     const property = declaration.members.find(node => node.name?.getText(file) === 'language') as ts.PropertySignature

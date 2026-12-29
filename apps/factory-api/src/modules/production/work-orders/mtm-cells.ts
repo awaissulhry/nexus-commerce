@@ -3,6 +3,7 @@ import { toMeasureSize } from '@nexus/factory-domain/product/styles/to-measure'
 import type { ReleaseCheck } from '@nexus/factory-domain/production/work-orders/release'
 import { styleRefusal } from '../../sales/fittings/store'
 import type { CellRow, Header, LineRow, Reader } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * A made-to-measure unit on a W1 work order (B-W2b-368, XF1:01; MES-003; W1 refused it with MADE_TO_MEASURE_LATER). A unit is
@@ -113,10 +114,10 @@ export async function readUnitCells(db: Reader, workOrder: Pick<Header, 'kind' |
     const profile = profiles.get(rows.find((row) => row.id === cell.id)?.measurementProfileId ?? '')
     // owr-ov-bmig (BLOCKS B4): a unit with no profile is named (the release's MEASUREMENTS warning).
     if (!profile) {
-      out.push({ cellId: cell.id, label: `${cell.colourwayCode} ${cell.size}`, riderName: '', garmentType: '', revision: 0, review: 'CONFIRMED', refusal: null, noProfile: true })
+      out.push({ cellId: cell.id, label: `${cell.colourwayCode} ${sizeShown(cell.size)}`, riderName: '', garmentType: '', revision: 0, review: 'CONFIRMED', refusal: null, noProfile: true })
       continue
     }
-    out.push({ cellId: cell.id, label: `${cell.colourwayCode} ${cell.size}`, riderName: profile.riderName, garmentType: profile.garmentType, revision: profile.revision, review: profile.reviewStatus, refusal: await styleRefusal(db, workOrder.styleId, profile.garmentType) })
+    out.push({ cellId: cell.id, label: `${cell.colourwayCode} ${sizeShown(cell.size)}`, riderName: profile.riderName, garmentType: profile.garmentType, revision: profile.revision, review: profile.reviewStatus, refusal: await styleRefusal(db, workOrder.styleId, profile.garmentType) })
   }
   return out
 }

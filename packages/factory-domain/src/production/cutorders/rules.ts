@@ -1,6 +1,7 @@
 import type { Issue } from '../../core/errors'
 import { isLengthUom, lengthIn, numberText, type Language, type LengthUom } from '../../inventory/rolls/rolls'
 import { Dec, type Decimal } from '../../tax/decimal'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Cut orders (B-W2b-112; MES-034 "Cut order plan"; design production.cutting "Cut orders", pop "New cut order", record tab "Lay
@@ -201,7 +202,7 @@ export const cellLeft = (cellQuantity: number, onLiveCutOrders: number): number 
 export function ratioText(lines: readonly { readonly size: string; readonly ratio: number | null }[]): string {
   const sizes = new Map<string, number>()
   for (const line of lines) if (line.ratio !== null) sizes.set(line.size, (sizes.get(line.size) ?? 0) + line.ratio)
-  return [...sizes].map(([size, ratio]) => `${size}:${ratio}`).join(' · ')
+  return [...sizes].map(([size, ratio]) => `${sizeShown(size)}:${ratio}`).join(' · ')
 }
 
 /** Garments one ply of the marker gives (the ratios added up). */
@@ -231,7 +232,7 @@ export function cellFullRefusal(cell: { readonly workOrderNumber: string; readon
   const left = cellLeft(cell.quantity, cell.elsewhere)
   return {
     code: 'CELL_FULL',
-    message: `${cell.workOrderNumber} ${cell.colourway} ${cell.size} makes ${cell.quantity}; other cut orders of this material cut ${cell.elsewhere}, so ${left} ${left === 1 ? 'is' : 'are'} left, not ${asked}.`,
+    message: `${cell.workOrderNumber} ${cell.colourway} ${sizeShown(cell.size)} makes ${cell.quantity}; other cut orders of this material cut ${cell.elsewhere}, so ${left} ${left === 1 ? 'is' : 'are'} left, not ${asked}.`,
   }
 }
 

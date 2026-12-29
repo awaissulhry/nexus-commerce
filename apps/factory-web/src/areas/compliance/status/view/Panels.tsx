@@ -25,6 +25,8 @@ import {
   crViHref,
   FEED_TONE,
   feedCsvRows,
+  inOwn,
+  reasonOf,
   firstCellOf,
   fixHeld,
   fixHref,
@@ -42,6 +44,7 @@ import {
   type TileKey,
 } from '../model'
 import type { Read, StatusActions, StatusModel } from './types'
+import { sized } from '../../../../lib/size'
 
 type Props = { model: StatusModel; actions?: StatusActions | undefined }
 type T = ReturnType<typeof useT>
@@ -170,14 +173,14 @@ export function lineChecks(t: T, lines: readonly ActionLine[], board: Board | nu
     const cell = cellOfLine(board, line)
     const href = fixHref(line.fixPlace, model.prefix, model.can)
     const held = href ? null : fixHeld(line.fixPlace, model.can)
-    const message = cell?.first?.code === line.requirementCode ? cell.first.message : null
+    const message = cell?.first?.code === line.requirementCode ? inOwn(cell.first.said.message, locale) : null
     return {
       id: `${line.styleId}|${line.marketCode}`,
       state: 'fail',
       stateLabel: t(`severity.${line.severity}`),
       label: [lineHead(t, line, cell, marketName(line.marketCode, markets, locale)), message ? `${line.requirementCode} · ${message}` : line.requirementCode].join(': '),
       who: t(`who.${line.who}`),
-      ...(cell?.first?.fix ? { how: cell.first.fix } : {}),
+      ...(cell?.first?.said.fix ? { how: inOwn(cell.first.said.fix, locale) } : {}),
       fix: { label: t(`fixPlace.${line.fixPlace}`), ...(href ? { href } : { heldReason: t(held ?? 'fix.held.settings') }) },
     }
   })
@@ -333,7 +336,7 @@ export function MatrixPanel({ model, actions }: Props) {
           rowId={(row) => row.style.id}
           columns={columns}
           count={rows ? t('matrix.count', { count: rows.length }) : '—'}
-          search={<Input size="sm" type="search" leadingIcon={<Search size={14} aria-hidden />} aria-label={t('matrix.search')} placeholder={t('matrix.search')} {...search.field} />}
+          search={<Input size="sm" type="search" leadingIcon={<Search size={14} aria-hidden />} aria-label={t('matrix.searchAll')} title={t('matrix.searchAll')} placeholder={t('matrix.search')} {...search.field} />}
           filter={listFilter(STATUS_BOARD_FILTERS, { term: model.address.f, onTerm: (f) => actions?.onAddress?.({ f }), words: { gap: (value) => t(`gap.${value}`), status: (value) => t(`matrix.status.${value}`) }, drawn: true })}
           selection={{
             selected,
@@ -415,7 +418,7 @@ export function GatesPanel({ model, actions }: Props) {
     }
     const WhatCell = ({ data }: ICellRendererParams<GateEvent>) => {
       if (!data) return null
-      const parts = [data.style?.code, data.colourway, data.size].filter(Boolean).join(' · ')
+      const parts = [data.style?.code, data.colourway, sized(data.size)].filter(Boolean).join(' · ')
       return (
         <span className="fw-cs-style">
           <span>{parts || '—'}</span>
@@ -425,7 +428,7 @@ export function GatesPanel({ model, actions }: Props) {
     }
     const ReasonCell = ({ data }: ICellRendererParams<GateEvent>) => {
       if (!data) return null
-      const reason = data.outcome === 'OVERRIDDEN' ? t('feed.overrideReason', { reason: data.reason }) : data.reason
+      const reason = data.outcome === 'OVERRIDDEN' ? t('feed.overrideReason', { reason: data.reason }) : reasonOf(data, locale)
       // One line in the row (the whole sentence on hover, in the file, on the phone card and in the print window).
       return (
         <span className="fw-cs-style" title={reason}>
@@ -467,8 +470,8 @@ export function GatesPanel({ model, actions }: Props) {
     return [
       column('when', t('feed.col.when'), WhenCell, { flex: 0.9, minWidth: 150 }, (row) => formatDateTime(row.at, { locale })),
       column('where', t('feed.col.where'), WhereCell, { flex: 1.2, minWidth: 180 }, (row) => `${t(`gate.${row.gate}`)} · ${row.subject.number ?? ''}`),
-      column('what', t('feed.col.what'), WhatCell, { flex: 1, minWidth: 150 }, (row) => [row.style?.code, row.colourway, row.size, row.marketCode].filter(Boolean).join(' · ')),
-      column('reason', t('feed.col.reason'), ReasonCell, { flex: 2.2, minWidth: 260 }, (row) => `${row.requirement.code} · ${row.reason}`),
+      column('what', t('feed.col.what'), WhatCell, { flex: 1, minWidth: 150 }, (row) => [row.style?.code, row.colourway, sized(row.size), row.marketCode].filter(Boolean).join(' · ')),
+      column('reason', t('feed.col.reason'), ReasonCell, { flex: 2.2, minWidth: 260 }, (row) => `${row.requirement.code} · ${reasonOf(row, locale)}`),
       column('state', t('feed.col.state'), StateCell, { flex: 1.6, minWidth: 230 }, (row) => t(`feed.state.${row.state}`)),
       actionsColumn<GateEvent>({ items: rowItems, menuLabel: (data) => t('feed.menu', { number: data.subject.number ?? data.requirement.code }) }),
     ]
@@ -493,7 +496,7 @@ export function GatesPanel({ model, actions }: Props) {
     actions?.onExport?.(
       'refusals',
       [t('csv.at'), t('csv.gate'), t('csv.subject'), t('csv.style'), t('csv.colourway'), t('csv.size'), t('csv.market'), t('csv.requirement'), t('csv.state'), t('csv.reason')],
-      feedCsvRows(chosen, { gate: (gate) => t(`gate.${gate}`), state: (feedState) => t(`feed.state.${feedState}`) }),
+      feedCsvRows(chosen, { gate: (gate) => t(`gate.${gate}`), state: (feedState) => t(`feed.state.${feedState}`), locale }),
     )
   }
 

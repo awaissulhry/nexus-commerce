@@ -53,6 +53,8 @@ const SEEN = call(MATERIAL, { status: 'SEEN', timeline: [{ step: 'SENT', at: AT,
 const COMING = call(MATERIAL, { status: 'ON_THE_WAY', timeline: [...SEEN.timeline, { step: 'ON_THE_WAY', at: '2026-10-31T08:45:00.000Z', by: { kind: 'WORKER', name: 'Paolo Demo' } }], coming: { step: 'ON_THE_WAY', by: { kind: 'WORKER', name: 'Paolo Demo' }, team: TEAM } })
 const OFFICE = call(MATERIAL, { status: 'ON_THE_WAY', timeline: [{ step: 'SENT', at: AT, by: null }, { step: 'ON_THE_WAY', at: '2026-10-31T08:45:00.000Z', by: { kind: 'USER', name: null } }], coming: { step: 'ON_THE_WAY', by: { kind: 'USER', name: null }, team: TEAM } })
 
+/** A person hurt: two people said that they come, long ago, and nobody is there. */
+const HURT_WAITS = call(SAFETY, { status: 'ON_THE_WAY', comers: [{ by: { kind: 'WORKER', name: 'Paolo Demo' }, at: '2026-10-31T08:43:00.000Z', here: null }, { by: { kind: 'USER', name: null }, at: '2026-10-31T08:45:00.000Z', here: null }] })
 /** Sent from an own phone at no station: the place is not known yet. */
 const NOWHERE = call(SAFETY, { saidPlace: { name: null }, line: null })
 const DEPARTMENTS: readonly Department[] = [
@@ -97,6 +99,8 @@ export const designScreen = defineDesignScreen<HelpViewModel>({
     { id: 'call-office', label: 'On the way from the office: no name on the floor', model: openCall(OFFICE) },
     { id: 'call-machine', label: 'Machine: says what is wrong next', model: openCall(call(MACHINE)) },
     { id: 'call-safety', label: 'Safety: followed by Report an incident (SCR-230, B-W2b-137)', model: openCall(call(SAFETY)) },
+    { id: 'call-hurt-nobody-came', label: 'A person hurt: they said that they come, and nobody came: what to do now', model: openCall(HURT_WAITS), note: 'The number, the red line, then who said it. Two minutes after the first "I am coming" with nobody there.' },
+    { id: 'call-hurt-here', label: 'A person hurt: one of them is there', model: openCall({ ...HURT_WAITS, comers: [HURT_WAITS.comers![0]!, { ...HURT_WAITS.comers![1]!, here: '2026-10-31T08:47:00.000Z' }] }) },
     { id: 'call-words', label: 'With words added', model: openCall(call(MATERIAL, { note: 'Mancano le fodere per il fascio 12.' }), { done: 'details' }) },
     { id: 'call-offline', label: 'Your call offline: as of', model: model({ kind: 'call', callId: SEEN.id }, station([SEEN]), { online: false, asOf: AT }) },
     { id: 'call-asked', label: 'Material: the call says why and how much', model: openCall(ASKED, { done: 'ask' }), note: 'MES-137. The quantity has no unit on purpose: the tile and the words say of what.' },

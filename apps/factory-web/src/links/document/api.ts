@@ -42,7 +42,7 @@ export const linkDocumentSchema = z.object({
 export type LinkDocument = z.infer<typeof linkDocumentSchema>
 
 export const linkDocumentsSchema = z.object({
-  shipment: z.object({ number: z.string(), status: z.string(), shippedAt: z.string().nullable(), deliveredAt: z.string().nullable() }),
+  shipment: z.object({ name: z.object({ noteNumber: z.string().nullable(), orderRef: z.string().nullable() }), status: z.string(), shippedAt: z.string().nullable(), deliveredAt: z.string().nullable() }),
   link: z.object({ expiresAt: z.string(), usesLeft: z.number() }),
   documents: z.array(linkDocumentSchema),
 })

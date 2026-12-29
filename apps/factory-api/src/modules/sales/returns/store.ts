@@ -2,7 +2,7 @@ import { onlyWordsOf } from '@nexus/factory-domain/compliance/recall/register-wo
 import { namedFor, type ReaderLocale } from '../../../platform/portal/product-name'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import {
   closeWarningsOf,
@@ -42,6 +42,7 @@ import { LIVE_FILE_STATUS } from '../../../platform/files/live'
 import { reasonWords } from '../../../platform/reasons/service'
 import { sourceDdtsOf } from '../../shipping/ddt/sources-store'
 import { policyOf } from './policy'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The customer returns' reads (factory-db returns.prisma ReturnAuthorisation, ReturnLine, ReturnReceipt; B-W2a-43). Every
@@ -266,7 +267,7 @@ export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOr
 
 /** A garment by what was sold, in the words of its order line ("Jacket, red, size 52"). */
 export const soldName = (sold: { readonly description: string | null; readonly style?: string | null | undefined; readonly colourway?: string | null | undefined }, size: string | null): string =>
-  [sold.description ?? [sold.style, sold.colourway].filter(Boolean).join(', '), size ? `size ${size}` : null].filter(Boolean).join(', ')
+  [sold.description ?? [sold.style, sold.colourway].filter(Boolean).join(', '), size ? `size ${sizeShown(size)}` : null].filter(Boolean).join(', ')
 
 /** The garment for the PPE register: its style, colour and size, nothing that anybody typed. Null: no garment is named. */
 export const garmentName = (sold: SoldFacts | undefined, size: string | null): string | null =>
@@ -533,9 +534,8 @@ export const judgedOf = (
 export const gradedOf = (...[line, ppe, product]: Parameters<typeof judgedOf>): GradedLine | null => (line.grade ? { ...judgedOf(line, ppe, product), grade: line.grade as ReturnGrade } : null)
 
 /** The record: header, lines, receipts, status steps, what it offers now, the policy in force (office). */
-export function returnView(facts: RecordFacts, now: Date) {
+export function returnView(facts: RecordFacts, /** Today at the return's company. */ today: BusinessDate) {
   const { rma } = facts
-  const today = businessDate(now)
   const received = facts.lines.filter((line) => line.receivedQuantity > 0)
   const decided = received.filter((line) => line.disposition !== null)
   const lines = facts.lines.map((line) => lineView(line, facts))

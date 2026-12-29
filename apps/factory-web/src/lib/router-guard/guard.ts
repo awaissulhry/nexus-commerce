@@ -25,6 +25,8 @@
  * no app, no number and no red button for a person hurt.
  */
 
+import { sayNavigation } from './navigation'
+
 /** The header the server names its build with (next.config.ts). */
 export const WEB_BUILD_HEADER = 'x-factory-web-build'
 
@@ -126,14 +128,19 @@ export function installRouterGuard(win: Pick<Window, 'fetch' | 'location'>, own:
     }
     throw refusal()
   }
-  const guarded = (async (input: FetchInput, init?: FetchInit) => {
-    if (!isRouterRequest(input, init)) return original(input, init)
+  const ask = async (input: FetchInput, init?: FetchInit) => {
     if (state.before(routerTarget(input, win.location.origin), now()).kind === 'refuse') return refuse(input, init)
     const answer = await original(input, init)
     if (state.after(answer.headers.get(WEB_BUILD_HEADER))) {
       void answer.body?.cancel().catch(() => {})
       throw refusal()
     }
+    return answer
+  }
+  const guarded = ((input: FetchInput, init?: FetchInit) => {
+    if (!isRouterRequest(input, init)) return original(input, init)
+    const answer = ask(input, init)
+    if (isNavigation(input, init)) sayNavigation(routerTarget(input, win.location.origin), answer)
     return answer
   }) as typeof fetch & { __fx12Guard?: true }
   guarded.__fx12Guard = true

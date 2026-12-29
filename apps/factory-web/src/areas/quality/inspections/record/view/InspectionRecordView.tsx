@@ -56,6 +56,7 @@ import { AqlTab } from '../../depth/view/AqlTab'
 import { MeasurementsTab } from '../../depth/view/MeasurementsTab'
 import { IdentitySection, PlanChecks } from '../../depth/view/PlanChecks'
 import { PhotoSet } from '../../depth/view/PhotoSet'
+import { sized } from '../../../../../lib/size'
 
 /** B-W2b-127: the record's W2b state (the container's hooks) and the rights it reads. */
 export type RecordDepth = NonNullable<InspectionRecordModel['depth']>
@@ -538,7 +539,7 @@ function ChecksTab({ model, actions, recordHeld, signHeld, planHolds }: { model:
                       {defect.code}
                     </span>,
                     defect.quantity,
-                    cell ? `${cell.colourwayCode} ${cell.size}` : '—',
+                    cell ? `${cell.colourwayCode} ${sized(cell.size)}` : '—',
                     dash(defect.note),
                   ],
                 }
@@ -720,7 +721,7 @@ function DecisionTab({ model, actions, signHeld }: { model: InspectionRecordMode
                 return {
                   id: cell.workOrderSizeId,
                   cells: [
-                    `${cell.colourwayCode} ${cell.size}`,
+                    `${cell.colourwayCode} ${sized(cell.size)}`,
                     cell.pieces,
                     cell.released,
                     cell.releasable,
@@ -729,7 +730,7 @@ function DecisionTab({ model, actions, signHeld }: { model: InspectionRecordMode
                       <GateExplainer
                         key="g"
                         form="popover"
-                        title={td('gate.title', { cell: `${cell.colourwayCode} ${cell.size}` })}
+                        title={td('gate.title', { cell: `${cell.colourwayCode} ${sized(cell.size)}` })}
                         rule={td('gate.rule')}
                         checks={gateChecks(cell).map((check) => ({ id: check.id, label: t(`gate.${check.code}`), state: check.state, stateLabel: td(`gate.state.${check.state}`), reason: check.state === 'fail' ? td(`gate.open.${check.code}`) : undefined, who: check.state === 'fail' ? td(`gate.who.${check.code}`) : undefined }))}
                         labels={ds.gateExplainer}

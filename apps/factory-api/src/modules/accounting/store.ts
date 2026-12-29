@@ -7,6 +7,7 @@ import { serverClock, type Clock } from '../../core/time'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSpec, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import type { Period } from '@nexus/factory-domain/accounting/periods'
+import { readableZone } from '../../core/zones'
 
 /**
  * What the accounting module reads and writes of its own tables (B-W2a-39; accounting.prisma: AccountingExport,
@@ -44,14 +45,18 @@ export function officeOf(caller: CommandCaller): OfficeContext {
 
 export const grainsOf = (context: OfficeContext): ReadonlySet<Grain> => heldGrains(actorOf(context))
 
-export const COMPANY_SELECT = { id: true, code: true, legalName: true, fiscalYearStartMonth: true, currency: true } as const
+export const COMPANY_SELECT = { id: true, code: true, legalName: true, fiscalYearStartMonth: true, currency: true, timezone: true } as const
 export interface CompanyRow {
   readonly id: string
   readonly code: string
   readonly legalName: string
   readonly fiscalYearStartMonth: number
   readonly currency: string
+  /** As kept; the books ask `bookZone`. */
+  readonly timezone: string
 }
+/** The clock of a company's books: a month begins and ends, and an entry is of a day, where the company is. */
+export const bookZone = (company: Pick<CompanyRow, 'timezone'>): string => readableZone(company.timezone)
 export const companyRef = (company: Pick<CompanyRow, 'id' | 'code' | 'legalName'>) => ({ id: company.id, code: company.code, name: company.legalName })
 
 /** The company the caller works on with this permission (one it may not see is not found; one its grants miss, 403). */
@@ -92,7 +97,7 @@ export const EXPORT_SELECT = {
   version: true,
   createdAt: true,
   createdById: true,
-  company: { select: { id: true, code: true, legalName: true, fiscalYearStartMonth: true, currency: true } },
+  company: { select: COMPANY_SELECT },
   files: { select: FILE_SELECT, orderBy: { seq: 'asc' } },
 } as const satisfies Prisma.AccountingExportSelect
 

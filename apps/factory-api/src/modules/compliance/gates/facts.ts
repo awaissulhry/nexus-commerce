@@ -24,6 +24,7 @@ import { gatePlugOf, type GateCheck, type GateCheckPlug } from './plugs'
 import './label-plug'
 import { documentsInForce } from '../../product/compliance/read'
 import type { Reader } from '../register-of-rules/common'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * What the one gate reads (B-W2b-254): the style (its product type with the type profile's ancestors, its PPE category,
@@ -251,7 +252,7 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
     }
     // Every active colourway × size: the first refusal says what is missing; else the earliest end.
     const results = certificate.colourways.flatMap((colourway) =>
-      sizes.map((size) => ({ label: `${colourway.code} ${size}`, result: certificateCoverageResult(certificateGate({ ...certificate!.request, colourwayId: colourway.id, size }), day) })),
+      sizes.map((size) => ({ label: `${colourway.code} ${sizeShown(size)}`, result: certificateCoverageResult(certificateGate({ ...certificate!.request, colourwayId: colourway.id, size }), day) })),
     )
     const lacking = results.filter((entry) => entry.result.state === 'MISSING')
     if (lacking.length > 0) {

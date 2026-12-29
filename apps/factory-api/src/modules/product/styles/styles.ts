@@ -1,7 +1,8 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { anyOf, scopeWhere, type WhereClause } from '@nexus/factory-domain/core/permissions'
+import { anyOf, can, scopeWhere, type WhereClause } from '@nexus/factory-domain/core/permissions'
+import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { colourwayListProblems, normaliseColourway } from '@nexus/factory-domain/product/styles/colourways'
 import type { CreateStyleBody, GarmentTrackingBody, ListStylesQuery, StyleRow, StyleView, UpdateStyleBody } from '@nexus/factory-domain/product/styles/contracts'
 import { followPlan, generatePlan } from '@nexus/factory-domain/product/styles/matrix'
@@ -22,6 +23,7 @@ import {
   type StyleInput,
   type StylePatch,
 } from '@nexus/factory-domain/product/styles/rules'
+import { namesAgain } from '../commerce-import/take-back'
 import { labelRoomOf } from '../../compliance/labels/room'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -49,7 +51,7 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/where'
 import { coloursFor } from './colours-of-others'
-import { declarationStop, madeOrSold, protectionStop } from './protection'
+import { declarationStop, madeOrSold, protectionStop, unsureNoes } from './protection'
 import { applyMatrixPlan, emitSkus } from './skus'
 import {
   assertMayWrite,
@@ -105,6 +107,18 @@ async function statusWhere(client: FactoryClient, filters: readonly Prisma.Style
   return { OR: [{ status: { in: [...kept, ...(draft && ready ? (['DRAFT'] as const) : [])] } }, ...(draft !== ready ? [await draftsThat(client, filters, ready)] : [])] }
 }
 
+/** What the bar asks about the protection: some categories, "nobody said it yet", and "no, without a reason, and it can protect" (what the words say is no column: asked of the same rows). */
+async function ppeWhere(client: FactoryClient, filters: readonly Prisma.StyleWhereInput[], asked: readonly string[]): Promise<Prisma.StyleWhereInput> {
+  const categories = asked.filter((value) => value !== 'NOT_SAID' && value !== 'NO_CAN_PROTECT') as NonNullable<ListStylesQuery['ppeCategory']>
+  return {
+    OR: [
+      { protectionSaid: true, ppeCategory: { in: categories } },
+      ...(asked.includes('NOT_SAID') ? [{ protectionSaid: false }] : []),
+      ...(asked.includes('NO_CAN_PROTECT') ? [{ id: { in: (await unsureNoes(client, { AND: [...filters] })).map((row) => row.id) } }] : []),
+    ],
+  }
+}
+
 /** The styles the caller may see, by code, one page at a time (SCR-040). */
 export async function listStyles(caller: CommandCaller, query: ListStylesQuery): Promise<{ styles: StyleRow[]; nextCursor: string | null; count: number }> {
   const context = contextOf(caller)
@@ -152,7 +166,7 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
       customer: ({ values }) => ({ brandPartyId: { in: [...values] } }),
       type: ({ values }) => ({ productTypeProfileId: { in: [...values] } }),
       status: null, // statusWhere, below
-      ppe: ({ values }) => ({ OR: [{ protectionSaid: true, ppeCategory: { in: values.filter((value) => value !== 'NOT_SAID') as NonNullable<ListStylesQuery['ppeCategory']> } }, ...(values.includes('NOT_SAID') ? [{ protectionSaid: false }] : [])] }),
+      ppe: null, // ppeWhere, below
       season: ({ values }) => ({ season: { in: [...values] } }),
       family: ({ values }) => ({ OR: [...(values.includes('OUR_RANGE') ? [{ brandPartyId: null }] : []), ...(values.includes('FOR_CUSTOMER') ? [{ brandPartyId: { not: null } }] : [])] }),
       sizeScale: ({ values }) => ({ sizeScaleId: { in: [...values] } }),
@@ -166,6 +180,8 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
     if (query.ready !== undefined) filters.push(await draftsThat(client, filters, query.ready))
     const states = choiceOf(asks, 'status')
     if (states) filters.push(await statusWhere(client, filters, states)) // N33
+    const protection = choiceOf(asks, 'ppe')
+    if (protection) filters.push(await ppeWhere(client, filters, protection))
     const rows = await client.style.findMany({ where: { AND: [...filters, afterCursor(cursor)] }, select: STYLE_COLUMNS, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: query.limit + 1 })
     const count = await client.style.count({ where: { AND: filters } })
     const page = await withRefs(client, rows.slice(0, query.limit))
@@ -174,11 +190,12 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
     const revisions = await client.styleRevision.findMany({ where: { styleId: { in: ids } }, select: { styleId: true, revision: true, status: true } })
     const skuCount = new Map(skus.map((entry) => [entry.styleId, entry._count._all]))
     // W2b (B-W2b-25): thumbnail, certificate coverage and cost per garment, each as far as the caller may see it.
+    const unsure = new Set((await unsureNoes(client, { id: { in: page.filter((row) => row.protectionSaid && row.ppeCategory === 'NOT_PPE').map((row) => row.id) } })).map((row) => row.id))
     const extras = await rowExtras(client, context, page, query.companyId ?? null) // owb-pd1 1.2: the context (own orders)
     const colourways = forOrder ? await forOrder.colourwaysOf(client, ids) : null // B-OL-033
     const last = page.at(-1)
     return {
-      styles: page.map((row) => ({ ...alsoCalled(row), ...styleSummaryView(row, { skuCount: skuCount.get(row.id) ?? 0, revisions: revisions.filter((entry) => entry.styleId === row.id) }), ...extras.get(row.id)!, ...(colourways ? { colourways: colourways.get(row.id) ?? [] } : {}) })),
+      styles: page.map((row) => ({ ...alsoCalled(row), ...(unsure.has(row.id) ? { unsureNo: true as const } : {}), ...styleSummaryView(row, { skuCount: skuCount.get(row.id) ?? 0, revisions: revisions.filter((entry) => entry.styleId === row.id) }), ...extras.get(row.id)!, ...(colourways ? { colourways: colourways.get(row.id) ?? [] } : {}) })),
       nextCursor: rows.length > query.limit && last ? encodeCursor(last) : null,
       count,
     }
@@ -482,10 +499,11 @@ export async function setGarmentTracking(caller: CommandCaller, styleId: string,
       if (refusal) throw new ConflictError(refusal)
       // Work that runs already keeps the label it froze: a number that has no room on it would never print.
       if (body.tracking === 'SERIAL') {
-        const running = await tx.workOrder.findMany({ where: { styleId, labelTemplateId: { not: null }, status: { in: ['RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'] } }, select: { number: true, labelTemplateId: true, companyId: true }, distinct: ['labelTemplateId'], orderBy: { number: 'asc' } })
+        const running = await tx.workOrder.findMany({ where: { styleId, labelTemplateId: { not: null }, status: { in: ['RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'] } }, select: { number: true, labelTemplateId: true, companyId: true, partyId: true }, distinct: ['labelTemplateId'], orderBy: { number: 'asc' } })
         for (const work of running) {
           const words = await labelRoomOf(tx, styleId, work.labelTemplateId, { tracking: 'SERIAL', companyId: work.companyId, frozen: 'work' })
-          if (words) throw new ConflictError(`Work order ${work.number} runs already with its label. ${words.en}`)
+          // Which work order it is, is for who may open it.
+          if (words) throw new ConflictError(`${can(actorOf(context), WORKORDERS_VIEW, { companyId: work.companyId, partyId: work.partyId }) ? `Work order ${work.number}` : 'A work order'} runs already with its label. ${words.en}`)
         }
       }
       await tx.style.update({ where: { id: styleId }, data: { garmentTracking: body.tracking }, select: { id: true } })
@@ -533,6 +551,7 @@ export async function moveStyle(caller: CommandCaller, styleId: string, directio
       // Archived, it is for every customer no more: brought back, somebody ticks it again and sees whom it reaches.
       const ticked = direction === 'archive' && (await tools.tx.style.updateMany({ where: { id: styleId, forEveryCustomer: true }, data: { forEveryCustomer: false } })).count > 0
       tools.audit({ recordType: 'Style', recordId: styleId, companyId: seen.companyId, before: { status: record!.from, ...(ticked ? { forEveryCustomer: true } : {}) }, after: { status: to, ...(ticked ? { forEveryCustomer: false } : {}) }, ...(body.reason ? { reason: body.reason } : {}) })
+      if (direction === 'reactivate') await namesAgain(tools, styleId)
       tools.emit({ type: 'style.status_changed', subject: styleId, companyId: seen.companyId, payload: { styleId, code: seen.code, status: to } })
       return styleViewInTx(tools, styleId)
     },

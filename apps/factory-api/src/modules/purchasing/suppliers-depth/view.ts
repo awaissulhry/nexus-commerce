@@ -7,6 +7,7 @@ import { supplierCalendarsFor } from '../../../platform/calendars/service'
 import type { Reader } from '../store'
 import { CONTACT_COLUMNS, nameOf, peopleNames, standingOf, statusView, type ContactRow, type SupplierRow } from './store'
 import { companyDay } from '../../../core/zones'
+import { groupToday, zoneToSay } from '../../../core/today'
 
 /**
  * The supplier's depth as the record shows it (GET /purchasing/suppliers/:partyId/profile, and every write's answer): its
@@ -40,7 +41,7 @@ export async function supplierView(db: Reader, row: SupplierRow, now: Date) {
     partyStatus: row.status,
     kinds: [...row.supplierKinds] as SupplierKind[],
     standing: statusView(row, names),
-    newOrderProblem: newOrderProblem(standingOf(row)),
+    newOrderProblem: newOrderProblem(standingOf(row, zoneToSay(await groupToday(db, now), row.companyId))),
     leadTimeDays: row.leadTimeDays,
     origin: { country: row.originCountry, region: row.originRegion, note: row.originNote, hideCountries: [...row.hideOriginCountries], tannages: [...row.tannages] },
     closures: {

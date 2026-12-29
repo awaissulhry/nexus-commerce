@@ -8,6 +8,8 @@ import { discountOf, STATUS_WORDS, type QuoteVersionStatus } from '@nexus/factor
 import type { CommandCaller } from '../../../core/command'
 import { dayOf } from '../quotes/frozen'
 import { day, decimal, grainsOf, officeContextOf, officeQuote, readLineRecords, VERSION_COLUMNS, type Reader } from '../quotes/store'
+import { companyDay } from '../../../core/zones'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Two versions of a quote compared (B-W2b-302; SAL-158; design sales.quotes quote.versions.compare "Compare two versions",
@@ -19,7 +21,7 @@ import { day, decimal, grainsOf, officeContextOf, officeQuote, readLineRecords, 
  * change note from what the reader may see ("Use as change note").
  */
 
-const EXTRA_VERSION = { incoterm: true, incotermPlace: true, shipComplete: true, acceptanceMode: true, sentAt: true } as const
+const EXTRA_VERSION = { incoterm: true, incotermPlace: true, shipComplete: true, acceptanceMode: true, sentAt: true, quote: { select: { companyId: true } } } as const
 
 /** A section as the contract writes it (mutable arrays). */
 const plain = (section: CompareSection) => ({ ...section, fields: [...section.fields], sizes: [...section.sizes], lines: [...section.lines], totals: [...section.totals] })
@@ -45,7 +47,7 @@ async function versionFacts(db: Reader, versionId: string): Promise<{ facts: Quo
     return own
       .map((delivery) => {
         const sizes = delivery.sizeQuantities && typeof delivery.sizeQuantities === 'object' && !Array.isArray(delivery.sizeQuantities) ? Object.entries(delivery.sizeQuantities as Record<string, unknown>).filter((entry): entry is [string, number] => typeof entry[1] === 'number') : []
-        return `${day(delivery.deliveryDate)}: ${sizes.length > 0 ? sizes.map(([size, pieces]) => `${size} ×${pieces}`).join(', ') : `×${delivery.quantity}`}`
+        return `${day(delivery.deliveryDate)}: ${sizes.length > 0 ? sizes.map(([size, pieces]) => `${sizeShown(size)} ×${pieces}`).join(', ') : `×${delivery.quantity}`}`
       })
       .join(' · ')
   }
@@ -111,7 +113,7 @@ async function versionFacts(db: Reader, versionId: string): Promise<{ facts: Quo
     marginPct: row.marginPct === null ? null : decimal(row.marginPct),
     lines: lines.map(factsOfLine),
   }
-  const sent = row.sentAt ? `sent ${day(row.sentAt)}` : null
+  const sent = row.sentAt ? `sent ${await companyDay(db, row.quote.companyId, row.sentAt)}` : null
   const note = [STATUS_WORDS[row.status as QuoteVersionStatus] ?? row.status, sent].filter(Boolean).join(' · ')
   return { facts, note, ranges: new Map([...styles.values()].map((style) => [style.id, style.sizes])) }
 }

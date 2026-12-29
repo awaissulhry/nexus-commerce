@@ -47,6 +47,7 @@ export function LockPanel({ model, can, actions, withLift = false }: { model: Lo
               : t('lock.now.open', { month: label })}
         </p>
       ) : null}
+      {current?.status === 'LOCKED' && model.pricedAfter?.map((line) => <Banner key={line.key + String(line.params?.amount)} tone="info" title={t(line.key, line.params)} />)}
       {model.done ? (
         <Banner tone="success" title={t(model.done.lock.level === 'HARD' ? 'lock.done.hard' : 'lock.done.soft', { month: monthWords(model.done.lock.period.month, locale) })}>
           {model.done.warnings.length > 0 ? (

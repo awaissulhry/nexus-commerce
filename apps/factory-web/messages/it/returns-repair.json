@@ -130,7 +130,7 @@
       "where": "A che punto è",
       "steps": "Avanzamento della riparazione {number}",
       "sendTo": "Mandate il capo a",
-      "sendToHint": "Scrivete il numero {number} sul documento di trasporto (DDT) che viaggia con il capo."
+      "sendToHint": "Scrivete «Riparazione {number}» sul documento di trasporto (DDT) che viaggia con il capo."
     },
     "estimate": {
       "title": "Preventivo",

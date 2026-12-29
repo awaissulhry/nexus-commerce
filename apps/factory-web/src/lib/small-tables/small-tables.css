@@ -1,0 +1,226 @@
+/* The small tables (the design system's SummaryTable) by their own box: lib/small-tables. `measured` stands only while a table is measured. */
+
+/* The three shapes are for the screen: paper has its own rules below. */
+@media screen {
+  /* A word breaks only when it is longer than its whole box; a field keeps room for its number. */
+  .nds-summary-table[data-fits] > * > tr > :is(th, td),
+  .nds-summary-table[data-fits] > * > tr > :is(th, td) * {
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+  }
+  /* On a card a name that is a button (a file to open) breaks as the design system lets it: it never stands outside its row. */
+  .nds-summary-table[data-fits='cards'] > tbody > tr > td .nds-btn.wrap {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere !important;
+  }
+  .nds-summary-table[data-fits] td :is(input, select, textarea):not([type='checkbox'], [type='radio'], [type='range']) {
+    min-width: 7ch;
+  }
+
+  /* A date, a code, a sum with its unit stays on one line. */
+  .nds-summary-table[data-fits] [data-fits-whole] {
+    white-space: nowrap !important;
+  }
+
+  /* ── Beside each other: each column at least its longest word ── */
+  .nds-summary-table:is([data-fits='words'], [data-fits='measured']) {
+    table-layout: auto !important;
+  }
+  .nds-summary-table[data-fits='measured'] {
+    width: min-content !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+  .nds-summary-table[data-fits='measured'] > colgroup > col,
+  .nds-summary-table[data-fits='measured'] > * > tr > :is(th, td) {
+    width: auto !important;
+    min-width: 0 !important;
+  }
+  .nds-summary-table[data-fits='measured'] td :is(input, select) {
+    field-sizing: content;
+    width: auto !important;
+    max-width: 30ch;
+  }
+  /* A browser that cannot size a field by its words: room for a number; what is longer is seen when the shape stands. */
+  @supports not (field-sizing: content) {
+    .nds-summary-table[data-fits='measured'] td :is(input, select) {
+      width: 11ch !important;
+    }
+  }
+
+  /* ── Cards: a row is a card, a cell a line with its column's name. A cell stays ONE piece (a table of two cells), whatever stands in it. ── */
+  .nds-summary-table[data-fits='cards'],
+  .nds-summary-table[data-fits='cards'] > tbody {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none;
+  }
+  .nds-summary-table[data-fits='cards'] > colgroup {
+    display: none;
+  }
+  .nds-summary-table[data-fits='cards'] > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .nds-summary-table[data-fits='cards'] > tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: 0 var(--nds-space-24);
+    align-items: start;
+    width: 100%;
+    padding: var(--nds-space-8) 0;
+    border-bottom: 1px solid var(--nds-border-subtle);
+  }
+  .nds-summary-table[data-fits='cards'] > tbody > tr[data-tone] {
+    padding-inline: var(--nds-space-8);
+    background: var(--nds-surface-sunken);
+  }
+  .nds-summary-table.nds-summary-table[data-fits='cards'] > tbody > tr > td {
+    display: table;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    padding: var(--nds-space-2) 0;
+    border: 0;
+    background: none;
+    text-align: start;
+  }
+  /* What the row is about stands over the rest. */
+  .nds-summary-table[data-fits='cards'] > tbody > tr > td[data-fits-wide] {
+    grid-column: 1 / -1;
+  }
+  .nds-summary-table[data-fits='cards'] > tbody > tr > td:first-child {
+    grid-column: 1 / -1;
+  }
+  .nds-summary-table[data-fits='cards'] > tbody > tr > td::before {
+    content: attr(data-fits-label);
+    content: attr(data-fits-label) / '';
+    display: table-cell;
+    width: var(--fits-name, 40%);
+    padding-inline-end: var(--nds-space-8);
+    vertical-align: baseline;
+    color: var(--nds-text-2);
+    font-weight: 500;
+    white-space: normal;
+  }
+  .nds-summary-table.nds-summary-table[data-fits-names='above'] > tbody > tr > td,
+  .nds-summary-table.nds-summary-table[data-fits-names='above'] > tbody > tr > td::before {
+    display: block;
+    width: auto;
+  }
+  .nds-summary-table.nds-summary-table[data-fits-names='above'] > tbody > tr > td {
+    padding: var(--nds-space-4) 0;
+  }
+  .nds-summary-table[data-fits='cards'] > tbody > tr > td[data-fits-label='']::before {
+    content: none;
+  }
+  .nds-summary-table[data-fits='cards'] > tbody > tr > td:empty {
+    display: none;
+  }
+
+  /* A pill is as wide as its word, also inside a part of its cell. */
+  .nds-summary-table[data-fits='cards'] > tbody > tr > td :is(.nds-pill, .nds-tag) {
+    justify-self: start;
+  }
+
+  /* A text its page keeps on one line goes on in a second one where it would stand outside its card, or end in dots. */
+  .nds-summary-table td[data-fits-wrap] *:not(.nds-btn, .nds-btn *, [data-fits-whole]) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: break-word;
+    text-overflow: clip;
+    white-space: normal !important;
+  }
+}
+
+/* The cards the design system draws on a phone, where a page asked for them. */
+@media (max-width: 760px) {
+  .nds-summary-table.stack-phone :is(th, td) {
+    overflow-wrap: break-word;
+  }
+  /* A cell of several parts stays one piece beside its name (the design system's card is a grid of a name and one value). */
+  .nds-summary-table.stack-phone td[data-fits-parts] {
+    display: table;
+    table-layout: fixed;
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .nds-summary-table.stack-phone td[data-fits-parts]::before {
+    display: table-cell;
+    width: calc(40% + 5px);
+    padding-inline-end: var(--nds-space-8);
+  }
+}
+
+/* A pill is as wide as its word, on those cards too. */
+@media (max-width: 760px) {
+  .nds-summary-table.stack-phone td > :is(.nds-pill, .nds-tag) {
+    justify-self: start;
+  }
+}
+
+/* On paper a table stays a table, with whole words, when they fit the paper (watch.ts measured them); one that does not is printed as before. */
+@media print {
+  .nds-summary-table[data-fits-paper='upright'],
+  .nds-summary-table[data-fits-paper='upright'] > * > tr > :is(th, td) {
+    table-layout: auto;
+    overflow-wrap: break-word;
+  }
+  .nds-summary-table[data-fits-paper='upright'] [data-fits-whole] {
+    white-space: nowrap;
+  }
+}
+@media print and (min-width: 761px) {
+  .nds-summary-table[data-fits-paper='lying'],
+  .nds-summary-table[data-fits-paper='lying'] > * > tr > :is(th, td) {
+    table-layout: auto;
+    overflow-wrap: break-word;
+  }
+  .nds-summary-table[data-fits-paper='lying'] [data-fits-whole] {
+    white-space: nowrap;
+  }
+}
+/* An upright A4 is as narrow as a phone for a style sheet: the design system's cards are taken back there. */
+@media print and (max-width: 760px) {
+  .nds-summary-table.stack-phone[data-fits-paper='upright'] {
+    display: table !important;
+  }
+  .nds-summary-table.stack-phone[data-fits-paper='upright'] > thead {
+    display: table-header-group !important;
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+  .nds-summary-table.stack-phone[data-fits-paper='upright'] > tbody {
+    display: table-row-group !important;
+  }
+  .nds-summary-table.stack-phone[data-fits-paper='upright'] > * > tr {
+    display: table-row !important;
+  }
+  .nds-summary-table.stack-phone[data-fits-paper='upright'] > tbody > tr > td {
+    display: table-cell !important;
+    height: 24px;
+    padding: var(--nds-space-2) var(--nds-space-8);
+    border-bottom: 1px solid var(--nds-border-subtle);
+  }
+  .nds-summary-table.stack-phone[data-fits-paper='upright'] > tbody > tr > td::before {
+    content: none !important;
+  }
+  .nds-summary-table.stack-phone[data-fits-paper='upright'] > tbody > tr > :is(td:last-child:not([data-align]), td[data-align='right']) {
+    text-align: right;
+  }
+}

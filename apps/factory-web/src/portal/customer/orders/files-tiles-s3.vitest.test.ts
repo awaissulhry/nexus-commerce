@@ -114,13 +114,13 @@ describe('s3-files: several files at once — which were not added, which wait f
     const reload = vi.fn()
     const port = { ask: () => Promise.resolve(), zip: null, add: async (one: File) => (await new Promise((next) => setTimeout(next, 5)), sent.push(one.name), { status: 'AVAILABLE' }) }
     const side = { asks: [], may: { add: true, ask: false, zip: false } }
-    const tab = held(() => useFilesTabActs({ api: {} as ApiClient, orderId: 'r-1', side, held: null, reload, port }))
+    const tab = held(() => useFilesTabActs({ onDesign: () => undefined, api: {} as ApiClient, orderId: 'r-1', side, held: null, reload, port }))
     tab.actions.onAddFiles?.([pdf('one.pdf')])
     tab.actions.onAddFiles?.([pdf('two.pdf'), pdf('three.pdf')])
     await settle(() => reload.mock.calls.length > 0)
     expect(sent).toEqual(['one.pdf', 'two.pdf', 'three.pdf'])
     expect(reload).toHaveBeenCalledTimes(1)
-    held(() => useFilesTabActs({ api: {} as ApiClient, orderId: 'r-1', side, held: 'You are offline.', reload, port })).actions.onAddFiles?.([pdf('four.pdf')])
+    held(() => useFilesTabActs({ onDesign: () => undefined, api: {} as ApiClient, orderId: 'r-1', side, held: 'You are offline.', reload, port })).actions.onAddFiles?.([pdf('four.pdf')])
     await new Promise((next) => setTimeout(next, 20))
     expect(sent).toHaveLength(3)
   })

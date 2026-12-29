@@ -1,6 +1,6 @@
 import type { PanelRead } from '../../../../record-panels/model'
 import type { ReadPictures } from '../../../../lib/record-picture/cache' // owr-s5-f5a (rows 7 + 9)
-import type { Assignable, TaskDraft } from '../../../../record-panels/tasks/model'
+import type { Assignable, TaskDraft, TaskMade } from '../../../../record-panels/tasks/model'
 import type { WizardActions } from '../../../admin/import/view/ImportWizard'
 import type {
   BomExportFormat,
@@ -212,7 +212,7 @@ export interface StyleRecordViewModel {
   /** The open order lines of the product (Where it is used, the riders' sheets); absent: no orders read in the person's role. */
   orders?: Part<StyleOrders>
   /** What it costs for every customer today, and whether this reader may type the first price; absent: not read (no price right). */
-  everyone?: { readonly price: string | null; readonly currency: string; readonly listHref: string | null; readonly priced: boolean; /** Some customers have a list of their own that never reads this price. */ readonly notAll?: boolean; /** Customers with a price of their own in their own list: the first ones, and how many more. */ readonly own?: readonly { readonly id: string; readonly name: string; readonly price: string | null }[]; readonly ownMore?: number }
+  everyone?: { readonly price: string | null; /** Beside it, some colours or days have one of their own. */ readonly others?: boolean; readonly currency: string; readonly listHref: string | null; readonly priced: boolean; /** Some customers have a list of their own that never reads this price. */ readonly notAll?: boolean; /** Customers with a price of their own in their own list: the first ones, and how many more. */ readonly own?: readonly { readonly id: string; readonly name: string; readonly price: string | null; readonly others?: boolean }[]; readonly ownMore?: number }
   /** The product's own list row (its agreed price range: price grain); absent: not read (no price grain). */
   agreed?: Part<ProductRow | null>
   /** owb-pd5 (step 5.2): the released revision's BOM while a draft's Materials show (the CE re-check); idle otherwise. */
@@ -289,7 +289,7 @@ export interface StyleRecordActions {
   onAddPapers?: () => void
   onAssignLabel?: (templateId: string | null) => Promise<boolean>
   /** W2a: the task for Compliance (resolves true when it was made). */
-  onTellCompliance?: (draft: TaskDraft) => Promise<boolean>
+  onTellCompliance?: (draft: TaskDraft, key: string) => Promise<TaskMade>
   // W2a
   onDuplicate?: () => void
   duplicate?: DuplicateActions

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import type { SupplyLate } from '../../planning/exceptions/supply-late/api'
-import type { CameRow } from './api'
+import { readAlways, type CameRow } from './api'
 import type { BuyRequest } from '../requests/api'
 import { askedRow, buyRow, orderedRow, orderThing, shelfRow, windowFacts } from './fixtures'
 import { lateLinesOf } from './late'
@@ -25,6 +25,15 @@ const render = (node: ReactElement, locale: 'en' | 'it' = 'en') => renderToStati
 const BUYER = ['purchasing.view', 'purchasing.manage', 'purchasing.send', 'purchasing.requests.ask', 'money.cost', 'planning.view', 'planning.decide', 'planning.run', 'planning.items.manage', 'parties.view', 'tasks.manage']
 const WAREHOUSE = ['purchasing.view', 'purchasing.requests.ask', 'inventory.receive', 'parties.view', 'tasks.manage']
 
+describe('"How many do you always want?"', () => {
+  it('is asked for the material alone: a colour goes with the row, not with the question', async () => {
+    const get = vi.fn(() => Promise.resolve({}))
+    const row = { siteId: 's-1', itemId: 'i-1', itemColourId: 'c-1' }
+    await readAlways({ get } as never, row)
+    expect(get).toHaveBeenCalledWith('/planning/always', expect.objectContaining({ query: { siteId: 's-1', itemId: 'i-1' } }))
+  })
+})
+
 describe('the tabs', () => {
   it('are the four pages at the addresses they always had; a person sees the ones they may open', () => {
     expect(tabsFor(new Set(BUYER)).map((tab) => tab.path)).toEqual(['/purchasing/requests', '/purchasing/orders', '/purchasing/claims', '/purchasing/suppliers'])
@@ -37,6 +46,9 @@ describe('the tabs', () => {
     expect(opensLongList('ordered', new URLSearchParams('show=late'))).toBe(false)
     expect(opensLongList('ordered', new URLSearchParams('waitingOver48h=true'))).toBe(true)
     expect(opensLongList('ordered', null)).toBe(false)
+    // The price of goods that are here opens its window on the tab.
+    expect(opensLongList('ordered', new URLSearchParams('came=gr-7&invoice=inv-1'))).toBe(false)
+    expect(opensLongList('ordered', new URLSearchParams('until=2026-11-30'))).toBe(false)
   })
 })
 
@@ -276,7 +288,7 @@ describe('the page "To buy"', () => {
 })
 
 describe('the page "Ordered"', () => {
-  const model = (permissions: readonly string[], over: Partial<OrderedModel> = {}, came: readonly CameRow[] = []): OrderedModel => ({ prefix: '/w/SCA', permissions, rights: buyingRights(permissions), counts: null, list: { asOf: '', today: TODAY, more: false, came: [...came], cameMore: false, orders: [orderedRow({ daysLate: 2 }), orderedRow({ id: 'po-35', number: 'SEED-PO-0035', state: 'NOT_SENT', status: 'DRAFT', sentAt: null })] }, failed: false, q: '', show: 'all', showCame: false, going: [], notice: null, ...over })
+  const model = (permissions: readonly string[], over: Partial<OrderedModel> = {}, came: readonly CameRow[] = []): OrderedModel => ({ prefix: '/w/SCA', permissions, rights: buyingRights(permissions), counts: null, list: { asOf: '', today: TODAY, more: false, came: [...came], cameMore: false, orders: [orderedRow({ daysLate: 2 }), orderedRow({ id: 'po-35', number: 'SEED-PO-0035', state: 'NOT_SENT', status: 'DRAFT', sentAt: null })] }, failed: false, q: '', show: 'all', showCame: false, price: { until: null, waiting: [], more: false }, going: [], notice: null, ...over })
   it('gives each person the button they may press: the buyer asks the supplier, the warehouse tells the buyer and takes the goods in', () => {
     const buyer = render(createElement(OrderedView, { model: model(BUYER), onAction: nothing }))
     for (const text of ['Ask them…', 'They said yes…', 'Send…', '2 days late', 'order SEED-SO-0112 waits']) expect(buyer).toContain(text)

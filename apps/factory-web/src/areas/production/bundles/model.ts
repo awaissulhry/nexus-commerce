@@ -13,6 +13,7 @@ import type { WorkOrderStatus } from '../_shared/api'
 import type { BundleRecord, BundlesQuery, BundleTiles, ChecksState, Finding, FindingsSummary, SummaryRow, TrackedBundle } from './api'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
+import { sized } from '../../../lib/size'
 
 /**
  * Production › Cutting room › Bundles (B-W2b-59; SCR-259; design production.bundles), pure: what this person may do, the
@@ -360,7 +361,7 @@ export function ticketLayout(record: Pick<BundleRecord, 'bundle' | 'workOrder' |
   const { bundle, workOrder, style } = record
   const fields = [
     { label: words.workOrder, value: workOrder.batchNumber ? `${workOrder.number} · ${workOrder.batchNumber}` : workOrder.number },
-    { label: words.size, value: bundle.size, size: 'xl' as const },
+    { label: sized(words.size), value: sized(bundle.size), size: 'xl' as const },
     { label: words.colour, value: `${bundle.colourwayCode} ${bundle.colourwayName}`.trim() },
     { label: words.pieces, value: bundle.part ? `${bundle.quantity} · ${bundle.part}` : String(bundle.quantity), size: 'xl' as const },
   ]

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Check, Lock, Plus, Users, X } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
-import { Banner } from '@nexus/ui/components'
+import { Banner, useNarrow } from '@nexus/ui/components'
 import {
   GridFooterSpacer,
   GridFooterStrip,
@@ -38,7 +38,7 @@ import { listFilter, rowChoices, termOfAddress } from '../../../list-frame/filte
 import { OpenContacts } from '../../../lib/designer-contact/OpenContacts'
 import { PageRefused } from '../../../list-frame/ListRefused' // gh-b-34 (VS9)
 import { readByCustomer, setEveryCustomer, setExtra, setGiven, type ByCustomer, type ExtraRight, type PoolCustomer, type PoolPerson } from './api'
-import { NS, bulkStepOf, byCustomerReads, customerLetterOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, roleChipOf, shownUnder, withEvery, withExtra, withTick, workRightOf } from './model'
+import { NS, bulkStepOf, byCustomerReads, customerLetterOf, customerWidthOf, givenKey, givenSetOf, hasExtra, headHeightOf, nextGiven, rightsLineOf, roleChipOf, shownUnder, withEvery, withExtra, withTick, workRightOf } from './model'
 import './people-by-customer.css'
 
 /**
@@ -206,19 +206,20 @@ function Page() {
   const customers = shown?.customers ?? []
   const customersRef = useRef(customers)
   customersRef.current = customers
+  const phone = useNarrow()
   // The columns follow the customers' ids (a tick does not draw them again); their words come with `t`.
   const customersKey = customers.map((customer) => customer.partyId).join(',')
   const columnDefs = useMemo(() => {
     const customers = customersRef.current
     // owr-s2-10b step 4 (M-20 leftover; prototype chat.js peoplePage): the role as the design's black chip — the work (Sales · Designer)
     // for a person given to customers, else the role's own words.
-    const person: ColDef<PoolPerson> = { colId: 'person', headerName: t('col.person'), pinned: 'left', lockPinned: true, width: 260, minWidth: 200, valueGetter: (params) => params.data?.name ?? '', cellRenderer: PersonCell, cellRendererParams: { roleOf: (entry: PoolPerson) => roleChipOf(entry, t) } }
+    const person: ColDef<PoolPerson> = { colId: 'person', headerName: t('col.person'), pinned: 'left', lockPinned: true, ...(phone ? { width: PERSON_PHONE, minWidth: PERSON_PHONE, cellClass: 'fw-pbc-narrow' } : { width: 264, minWidth: 200 }), valueGetter: (params) => params.data?.name ?? '', cellRenderer: PersonCell, cellRendererParams: { roleOf: (entry: PoolPerson) => roleChipOf(entry, t) } }
     const ticks: Array<ColDef<PoolPerson>> = customers.map((customer) => ({
       colId: `party:${customer.partyId}`,
       headerName: customer.name,
       headerTooltip: `${customer.name} · ${customer.code}`,
       flex: 1, // owb-of-lm11: the customers share the width (no empty band on the right)
-      minWidth: 140,
+      minWidth: phone ? CUSTOMER_PHONE : customerWidthOf(customer.name),
       valueGetter: (params) => (params.data && readRef.current ? (givenSetOf(readRef.current.given).has(givenKey(customer.partyId, params.data.userId)) ? 'yes' : '') : ''),
       cellRenderer: TickCell,
       cellRendererParams: { customer },
@@ -230,7 +231,7 @@ function Page() {
       { groupId: 'customers', headerName: t('group.customers'), headerClass: groupToneClasses('blue'), children: ticks },
     ]
     return bands
-  }, [customersKey, t])
+  }, [customersKey, t, phone])
 
   const rowSelection = useMemo(() => ({ mode: 'multiRow', checkboxes: true, headerCheckbox: false, enableClickSelection: false }) as const, [])
   const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader, headerName: lists('selectAll'), pinned: 'left' as const }), [lists])
@@ -320,6 +321,8 @@ function Page() {
             <NexusGrid<PoolPerson>
               domLayout="autoHeight"
               rows="media"
+              rowHeight={phone ? ROW_PHONE : undefined}
+              headerHeight={headHeightOf(customers.map((customer) => customer.name), phone)}
               rowData={shown.people as PoolPerson[]}
               columnDefs={columnDefs}
               defaultColDef={{ sortable: false, resizable: true, suppressMovable: true, suppressHeaderMenuButton: true, suppressHeaderContextMenu: true }}
@@ -369,6 +372,16 @@ function Page() {
     </div>
   )
 }
+
+/**
+ * The person stays beside the ticks on a phone too: the grid lets a pinned column go when it leaves no room for another, and then one gave a person to a customer without
+ * seeing whom. 43 (the tick) + 150 leave room for one customer on the narrowest phone. The name has two lines there, the role stands under it.
+ */
+const PERSON_PHONE = 150
+/** One customer beside the person on the narrowest phone, also one with a very long word. */
+const CUSTOMER_PHONE = 140
+/** Two lines of a name and the role under them. */
+const ROW_PHONE = 64
 
 function PersonCell(params: CellParams & { readonly roleOf?: (person: PoolPerson) => string }) {
   const person = params.data

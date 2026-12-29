@@ -455,6 +455,74 @@ describe('s2-grid: a write whose rows are all refused, and the customer’s own 
     expect(line).toMatchObject({ kind: 'DESCRIBED', style: { id: range } })
     expect((line.problems as Json[]).map((problem) => problem.code)).toContain('STYLE_NOT_SOLD')
     expect((await liveLines(made.id)).map((entry) => entry.key)).toEqual(['o-1'])
+    // What it lacks stands in the same answer: it is a draft, and nobody gave it a price. Nobody here holds the rights for it.
+    const lacks = (request: Json) => (request.missing as Json[]).map(({ what, may, who, lineIds, style }) => [style.id, lineIds, what, may, who])
+    expect(lacks(office.request)).toEqual([[range, [line.id], 'NOT_IN_USE', false, null], [range, [line.id], 'NO_PRICE', false, null]])
+    // In use now, and still without a colour that has a size: that is the next thing. Who holds the right does it.
+    await turned(range!, `status = 'ACTIVE'`)
+    const again = async (permissions: Parameters<typeof officeAs>[0], note: string) => {
+      const { version } = (await h.db.admin.query<{ version: number }>(`SELECT version FROM "PortalOrderRequest" WHERE id = $1`, [made.id])).rows[0]!
+      return ((await officeSaveRows(h.app, officeAs(permissions), made.id, { version, rows: [{ key: 'o-1', lineId: line.id, note }] })) as Json).request as Json
+    }
+    expect(lacks(await again(['orders.view', 'orders.manage', 'product.styles.view', 'product.styles.manage', 'pricelists.view', 'pricelists.manage', 'money.price'], 'Made-up 1'))).toEqual([[range, [line.id], 'NO_SIZES', true, null], [range, [line.id], 'NO_PRICE', true, null]])
+    // Keeping price lists without the price right types no price.
+    expect(lacks(await again(['orders.view', 'orders.manage', 'pricelists.view', 'pricelists.manage'], 'Made-up 2'))[1]).toEqual([range, [line.id], 'NO_PRICE', false, null])
+    // Who can put it right is named, and only who really can: somebody held to another customer is never named here:
+    // their name says whose person they are.
+    const holds = async (name: string, key: string, parties: string[], over: { userId?: string; companyIds?: string[] } = {}) => {
+      const id = over.userId ?? newId()
+      await h.database.withScope({ audience: 'office', tenantId: T, actorId: officeId }, async (client) => {
+        if (!over.userId) await client.user.create({ data: { id, email: `${id}@example.test`, displayName: name, locale: 'en', status: 'ACTIVE', audience: 'OFFICE' }, select: { id: true } })
+        const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: T, key } }, select: { id: true } })
+        await client.roleAssignment.create({ data: { id: newId(), userId: id, roleId: role.id, allCompanies: !over.companyIds, companyIds: over.companyIds ?? [], partyIds: parties, validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+      })
+      return id
+    }
+    const who = async (note: string) => ((await again(['orders.view', 'orders.manage'], note)).missing as Json[]).map((entry) => entry.who)
+    const { partyId: here } = await one<{ partyId: string }>(`SELECT "partyId" FROM "PortalOrderRequest" WHERE id = $1`, [made.id])
+    const { partyId: elsewhere } = await one<{ partyId: string }>(`SELECT "brandPartyId" AS "partyId" FROM "Style" WHERE id = $1`, [theirs])
+    expect(elsewhere).not.toBe(here)
+    // Made-up roles: one keeps the price lists and sees the price; one keeps them and sees no price, so it types none; one changes customers too.
+    const LISTS = ['pricelists.manage', 'pricelists.view']
+    await h.database.withScope({ audience: 'office', tenantId: T, actorId: officeId }, async (client) => {
+      const roles = [['custom.lists', LISTS, ['price']], ['custom.blind', LISTS, []], ['custom.keeper', [...LISTS, 'parties.manage'].sort(), ['price']], ['custom.price', [], ['price']]] as const
+      for (const [key, permissions, grains] of roles) await client.role.create({ data: { id: newId(), key, name: `Made-up ${key}`, audience: 'OFFICE', permissions: [...permissions], grains: [...grains] }, select: { id: true } })
+    })
+    const blind = await holds('Made-up blind', 'custom.blind', [])
+    // The same person sees prices, at another company alone: that is no price seen here.
+    await holds('Made-up blind', 'custom.price', [], { userId: blind, companyIds: [newId()] })
+    await holds('Made-up of the other', 'production_manager', [elsewhere])
+    await holds('Made-up prices of the other', 'custom.lists', [elsewhere])
+    expect(await who('Made-up 3')).toEqual([null, null])
+    // This customer has a price list: who keeps it for them types the price in it.
+    await holds('Made-up lists of this one', 'custom.lists', [here])
+    expect(await who('Made-up 4')).toEqual([null, 'Made-up lists of this one'])
+    // Held to this customer alone, a person types their price: in a list of theirs with the right to it, without a list with the right to change customers too.
+    const rights = ['orders.view', 'orders.manage', 'product.styles.view', 'product.styles.manage', 'pricelists.view', 'pricelists.manage', 'money.price']
+    const may = async (permissions: string[], note: string) => {
+      const { version } = await one<{ version: number }>(`SELECT version FROM "PortalOrderRequest" WHERE id = $1`, [made.id])
+      const answer = (await officeSaveRows(h.app, officeAs(permissions, [here]), made.id, { version, rows: [{ key: 'o-1', lineId: line.id, note }] })) as Json
+      return (answer.request.missing as Json[]).map((entry) => entry.may)
+    }
+    expect(await may(rights, 'Made-up 4a')).toEqual([true, true])
+    // The standard list given to them by name is everybody's: nobody held to this customer writes there, whatever they may do with the customer.
+    const listed = async (listId: string | null) => h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Party" SET "priceListId" = ${listId ? `'${listId}'` : 'NULL'} WHERE id = '${here}'; COMMIT`)
+    await holds('Made-up prices of this one', 'custom.keeper', [here])
+    await listed((await one<{ id: string }>(`SELECT id FROM "PriceList" WHERE kind = 'BASE' AND status = 'ACTIVE' AND ("companyId" IS NULL OR "companyId" = $1) ORDER BY id LIMIT 1`, [companyA])).id)
+    expect(await who('Made-up 4b')).toEqual([null, null])
+    expect(await may([...rights, 'parties.manage'], 'Made-up 4c')).toEqual([true, false])
+    // Without a list a price for them alone makes one, which is a change of the customer.
+    await listed(null)
+    // Our range is every customer's. Somebody held to this one may change it as the server stands, and is named while nobody else is there.
+    await holds('Made-up range of this one', 'production_manager', [here])
+    expect(await who('Made-up 5')).toEqual(['Made-up range of this one', 'Made-up prices of this one'])
+    await holds('Made-up planner', 'production_manager', [])
+    expect(await who('Made-up 5b')).toEqual(['Made-up planner', 'Made-up prices of this one'])
+    expect(await may(rights, 'Made-up 6')).toEqual([true, false])
+    expect(await may([...rights, 'parties.manage'], 'Made-up 7')).toEqual([true, true])
+    // The customer reads that it is not sold to them, and nothing of the reason.
+    const own = await ok(browsers.buyer, 'GET', `/portal/order-requests/${made.id}`)
+    expect(JSON.stringify(own)).not.toMatch(/"missing"|NOT_IN_USE|NO_PRICE|NO_SIZES/)
   })
 })
 

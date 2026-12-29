@@ -1,0 +1,23 @@
+/* Above a draft's lines: a product a line, its words, then its press; on a phone the press goes on below. */
+.fw-mp {
+  display: grid;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-mp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6) var(--nds-space-12);
+}
+.fw-mp-words {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-mp-who {
+  min-width: 0;
+  color: var(--nds-text-2);
+  overflow-wrap: anywhere;
+}

@@ -61,6 +61,9 @@ const ROWS: QueueMail[] = [
   mail(4, { status: 'MATCHED', thread: { id: id(304), recordType: 'Inquiry', recordId: id(404) }, subject: 'Preventivo giacche squadra', inquiry: { id: id(404), number: 'INQ-2026-0012' } }),
   mail(5, { status: 'HELD', thread: null, subject: 'Nuove coordinate bancarie', verdicts: { dmarc: 'FAIL', spam: 'PASS' }, from: { address: 'amministrazione@marchio-demo.example.invalid', name: null } }),
 ]
+/** Of a customer the reader does not look after: the API sends nothing of who wrote it or what it says. */
+const NOT_THEIRS: Partial<QueueMail> = { closed: true, may: { passOn: true }, from: { address: null, name: null }, subject: null, thread: null }
+const WITH_OTHERS: QueueMail[] = [ROWS[0]!, mail(8, { ...NOT_THEIRS, assignee: BRUNO }), ROWS[2]!, mail(9, { ...NOT_THEIRS, status: 'TRIAGE' })]
 const SNOOZED: QueueMail[] = [mail(6, { state: 'SNOOZED', snoozedUntil: at(17, 8), subject: 'Listino 2027 da rivedere', assignee: ME, mine: true })]
 const CLOSED: QueueMail[] = [mail(7, { state: 'CLOSED', closedAt: at(13, 17, 30), subject: 'Grazie per la consegna', assignee: FIONA })]
 
@@ -95,6 +98,11 @@ const summary = (n: number, extra: Partial<MailSummary> & Pick<MailSummary, 'sta
 const MAILS: MailSummary[] = [
   summary(1, { status: 'TRIAGE', from: { address: 'buyer@negozio-esempio.example.invalid', name: 'Giulia Esempio' }, subject: 'Preventivo 200 giacche in pelle', excerpt: 'Vorremmo un preventivo per 200 giacche, taglie 46–56.' }),
   summary(2, { status: 'HELD', heldReason: 'UNKNOWN_SENDER', subject: 'Re: certificato aggiornato', threadId: id(600) }),
+]
+const OTHERS: MailSummary[] = [
+  MAILS[0]!,
+  summary(3, { status: 'TRIAGE', closed: true, may: { passOn: true }, from: { address: null, name: null }, subject: null, excerpt: '', teamInboxId: ORDERS.id }),
+  summary(4, { status: 'HELD', closed: true, may: { passOn: true }, from: { address: null, name: null }, subject: null, excerpt: '', teamInboxId: null }),
 ]
 const TRIAGE_DETAIL: MailDetail = {
   ...MAILS[0]!,
@@ -131,6 +139,9 @@ export const designScreen = defineDesignScreen<MailToSortViewModel>({
     { id: 'inbox-open', label: 'A team inbox: Open', model: page({ inboxes: inboxes() }), note: 'From, Subject (opens the mail), Received, Record (or the inquiry made), State with the follow-up, Assignee, ⋯ with every verb held with its reason.' },
     { id: 'inbox-selected', label: 'Two mails selected', model: page({ inboxes: inboxes({ queue: { inboxId: ORDERS.id, view: 'OPEN', rows: ROWS, more: false, problem: null, selected: [ROWS[1]!.id, ROWS[2]!.id], updates: 0 } }) }), note: 'Take 2 · Assign 2… · Close 2 replace the toolbar.' },
     { id: 'assign', label: 'Assign to…', model: page({ inboxes: inboxes({ dialog: { kind: 'assign', ids: [ROWS[1]!.id] } }) }), note: 'A member of the inbox, or nobody (back to the queue).' },
+    { id: 'assign-refused', label: 'Assign to… refused: they do not look after that customer', model: page({ inboxes: inboxes({ dialog: { kind: 'assign', ids: [ROWS[1]!.id] }, notice: { key: 'inbox.notice.notTheirs', tone: 'danger' } }) }), note: 'The window says why, and another person is chosen there.' },
+    { id: 'not-theirs', label: 'Mails of customers the person does not look after', model: page({ inboxes: inboxes({ queue: { inboxId: ORDERS.id, view: 'OPEN', rows: WITH_OTHERS, more: false, problem: null, selected: [], updates: 0 } }) }), note: 'One line, when it came, where it stands and who has it; nothing of who wrote it or what it says. Pass it on… is all there is.' },
+    { id: 'pass-on', label: 'Pass it on…', model: page({ inboxes: inboxes({ queue: { inboxId: ORDERS.id, view: 'OPEN', rows: WITH_OTHERS, more: false, problem: null, selected: [], updates: 0 }, dialog: { kind: 'passOn', id: WITH_OTHERS[3]!.id } }) }), note: 'A colleague of this inbox, or another team inbox.' },
     { id: 'move', label: 'Move to another inbox', model: page({ inboxes: inboxes({ dialog: { kind: 'move', ids: [ROWS[1]!.id] } }) }) },
     { id: 'snooze', label: 'Snooze', model: page({ inboxes: inboxes({ dialog: { kind: 'snooze', id: ROWS[0]!.id } }) }), note: 'Today’s snooze choices, 90 days at most.' },
     { id: 'follow-up', label: 'Follow up', model: page({ inboxes: inboxes({ dialog: { kind: 'followUp', id: ROWS[0]!.id } }) }), note: 'Back in Open at the time unless the customer answers in the thread first.' },
@@ -148,6 +159,9 @@ export const designScreen = defineDesignScreen<MailToSortViewModel>({
     { id: 'not-in', label: 'In no team inbox (may not keep them)', model: page({ inboxes: inboxes({ inboxes: { status: 'ready', data: { inboxes: [], mayManage: false } }, queue: null }) }), note: 'gh-b-33 (V02-P11): the list holds the inboxes this person works: "None of yours", never "None yet".' },
     { id: 'capture-none', label: 'No capture address yet', model: page({ capture: { status: 'ready', address: null, receivingDomain: 'reply.officina-demo.example.invalid', mayManage: true } }), note: 'Copy is held with its reason; Set it up opens Admin › Connections.' },
     { id: 'capture-no-domain', label: 'No mail domain yet', model: page({ capture: { status: 'ready', address: null, receivingDomain: null, mayManage: false } }) },
+    { id: 'sort-not-theirs', label: 'Mail to sort: mails of customers the person does not look after', model: page({ mails: { items: OTHERS, more: false }, toSort: { count: 1, more: false } }), note: 'One line each and the way to pass it on. The tile counts only what the person can sort.' },
+    { id: 'sort-pass-on', label: 'Mail to sort: Pass it on…', model: page({ mails: { items: OTHERS, more: false }, toSort: { count: 1, more: false }, open: { id: OTHERS[2]!.id, detail: null } }), note: 'It is in no team inbox yet: one of them is chosen.' },
+    { id: 'sort-pass-on-nobody', label: 'Mail to sort: nobody to pass it to', model: page({ mails: { items: OTHERS, more: false }, toSort: { count: 1, more: false }, open: { id: OTHERS[2]!.id, detail: null }, inboxes: inboxes({ inboxes: { status: 'ready', data: { inboxes: [], mayManage: false } }, queue: null }) }), note: 'It says that nothing is to be done.' },
     { id: 'create-inquiry', label: 'A mail: Create an inquiry', model: page({ open: { id: TRIAGE_DETAIL.id, detail: TRIAGE_DETAIL } }), note: 'One link to Sales › Inquiries’ “Make an inquiry” with this mail.' },
     { id: 'create-inquiry-held', label: 'Create an inquiry held (no right)', model: page({ open: { id: TRIAGE_DETAIL.id, detail: TRIAGE_DETAIL }, canInquiry: false }) },
     { id: 'no-permission', label: 'Without team inboxes', model: page({ inboxes: null, capture: null, canInquiry: undefined }), note: 'No email.triage over the inboxes and no email.send: the parts are absent, Mail to sort as before.' },

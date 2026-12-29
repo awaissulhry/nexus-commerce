@@ -4,7 +4,7 @@ import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import Link from 'next/link'
 import { Archive, RotateCcw } from 'lucide-react'
 import { Banner, Field, type MenuItemDef } from '@nexus/ui/components'
-import { Button, Input, Kbd, Pill, Tag } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { chipClassOf } from '../../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
 import { RecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
@@ -20,6 +20,7 @@ import { WhereUsedTab } from './WhereUsedTab'
 // B-W2b-371: the rule editor (XF2:05), the styles and open orders a template serves (XF2:04).
 import type { WhereUsedView } from '@nexus/factory-domain/sales/mtm/where-used'
 import type { RulesEditActions, RulesEditModel } from '../../rules/use-rules'
+import { Kbd } from '../../../../../../lib/keys/keys'
 
 export type TemplateLoad = { status: 'loading' } | { status: 'ready'; value: TemplateView } | { status: 'error'; problem: string } | { status: 'notFound' } | { status: 'forbidden' }
 

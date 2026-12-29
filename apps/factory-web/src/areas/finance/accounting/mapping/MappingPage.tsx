@@ -7,7 +7,7 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { downloadText, isStepUpCancelled, useLive, useStepUp } from '../../_shared/hooks'
-import { romeToday } from '../model'
+import { companyToday } from '../model'
 import { addMapping, changeMapping, getMapping, removeMapping, saveSettings, type MappingAnswer, type MappingKey, type MappingRow } from './api'
 import {
   addBody,
@@ -71,7 +71,7 @@ export function MappingPage() {
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const answer = state.answer
   const can = useMemo(() => mappingCanOf(session.permissions, answer), [session.permissions, answer])
-  const today = answer?.today ?? romeToday()
+  const today = answer?.today ?? companyToday()
 
   const turn = useRef(0)
   const load = useCallback(async () => {

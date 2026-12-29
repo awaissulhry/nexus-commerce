@@ -107,7 +107,8 @@
   },
   "list": {
     "tableLabel": "Ordini di vendita",
-    "search": "Cerca numero, numero d'ordine del cliente, cliente, modello o marchio",
+    "search": "Cerca numero, cliente…",
+    "searchAll": "Cerca numero, numero d'ordine del cliente, cliente, modello o marchio",
     "rowsLabel": "Righe",
     "layoutLabel": "Mostra gli ordini come",
     "keyView": "Elenco o bacheca",
@@ -2944,11 +2945,13 @@
       "restoreRow": "Ripristinato com'era prima della versione {restores} · Versione {revision}",
       "restoredBy": "Ripristinata com'era nella versione {revision}",
       "why": "Perché: {reason}",
+      "whyHeld": "Perché: questa modifica riguarda i soldi. Lo legge chi vede i prezzi.",
       "noWhy": "Nessun motivo indicato",
       "whyRequest": "Fatta per la richiesta del cliente",
       "whyPutBack": "Ripristina com'era la versione {revision}",
       "whyPutBackAny": "Ripristina com'era una versione precedente",
       "saidYes": "Il cliente ha detto sì · {when}",
+      "wordsHeld": "Ci sono delle parole scritte: le legge chi vede i prezzi.",
       "saidNo": "Il cliente ha detto no · {when}",
       "via": {
         "LINK": "dal link del cliente",
@@ -3698,7 +3701,8 @@
         "actualFinal": "Definitivo: ogni ordine di lavoro è finito",
         "actualOpen": "Risulta alto finché il lavoro è aperto",
         "actualNone": "Ancora nessun costo registrato",
-        "differenceHint": "attuale rispetto all'offerta"
+        "differenceHint": "attuale rispetto all'offerta",
+        "noPrice": "Un materiale non ha ancora un prezzo"
       },
       "value": {
         "pct": "{pct}",
@@ -3837,7 +3841,8 @@
     "menu": "Sposta a una fase…",
     "menuMany": "Sposta a una fase…",
     "title": "Sposta {number} a una fase",
-    "titleMany": "Sposta {count} ordini a una fase",
+    "titleMany_one": "Sposta {count} ordine a una fase",
+    "titleMany_other": "Sposta {count} ordini a una fase",
     "subFacts": "i fatti dicono: {step}",
     "subMany": "La fase mostrata su ogni ordine. Il lavoro reale non si sposta.",
     "pick": "La fase da mostrare",
@@ -3930,9 +3935,12 @@
     "undoing": "Annullo…",
     "done": {
       "one": "{number} ora mostra “{step}”. Nient'altro si è spostato.",
-      "many": "{count} ordini ora mostrano “{step}”. Nient'altro si è spostato.",
-      "stay": "{count} restano come sono: {list}",
-      "unseen": "{count} sono fuori dalla tua portata.",
+      "many_one": "{count} ordine ora mostra “{step}”. Nient'altro si è spostato.",
+      "many_other": "{count} ordini ora mostrano “{step}”. Nient'altro si è spostato.",
+      "stay_one": "{count} resta com’è: {list}",
+      "stay_other": "{count} restano come sono: {list}",
+      "unseen_one": "{count} è fuori dalla tua portata.",
+      "unseen_other": "{count} sono fuori dalla tua portata.",
       "undone": "Di nuovo i fatti."
     },
     "failed": "La fase non è stata spostata: {why}",
@@ -3941,8 +3949,10 @@
     "refusedOther": "Il server l'ha rifiutato. Rileggi l'ordine e riprova.",
     "menuCount": "Sposta {count} a una fase…",
     "stays": {
-      "later": "Al massimo {max} ordini alla volta: altri {count} restano come sono. Spostali dopo.",
-      "other": "{count} righe scelte restano: una bozza, un ordine inviato, oppure chiuse, annullate o in attesa di un sì."
+      "later_one": "Al massimo {max} ordini alla volta: un altro ({count}) resta com’è. Spostalo dopo.",
+      "later_other": "Al massimo {max} ordini alla volta: altri {count} restano come sono. Spostali dopo.",
+      "other_one": "{count} riga scelta resta: una bozza, un ordine inviato, oppure chiusa, annullata o in attesa di un sì.",
+      "other_other": "{count} righe scelte restano: una bozza, un ordine inviato, oppure chiuse, annullate o in attesa di un sì."
     }
   }
 }

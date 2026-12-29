@@ -22,6 +22,9 @@ export interface ReadyView {
   also: Array<{ spot: string; place: string; language: string; accountId: string; ready: boolean }>; productIds: string[]
 }
 
+/** The facts as the server reads them now; what the person typed before stays where the place still asks it and nothing stands. */
+export const keptTyped = (facts: readonly AskedFact[], typed: Readonly<Record<string, string>>): Record<string, string> => Object.fromEntries(facts.map((f) => [f.field, typed[f.field]?.trim() ? typed[f.field] : f.value]))
+
 export type CellTone = 'ok' | 'warn' | 'bad' | 'off'
 export interface Cell { t: string; tone: CellTone; sub?: string }
 export interface MarketRow {

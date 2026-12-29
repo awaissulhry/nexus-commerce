@@ -487,7 +487,7 @@ p.fw-by-hint[role='status'] {
 
 .fw-by-sticky {
   position: sticky;
-  top: var(--nds-space-14);
+  top: calc(var(--fw-head-room, 0px) + var(--nds-space-6));
 }
 
 /* Read by a screen reader, not drawn (a column header whose cells are buttons). */
@@ -504,6 +504,12 @@ p.fw-by-hint[role='status'] {
   .fw-by-keys {
     display: none;
   }
+}
+
+/* Only a grid's row has one height: in a window or a card of the page a second line is read whole, on the desk, too. */
+.fw-by-cell-sub:not(.ag-cell *) {
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 /* On a phone a row is a card and grows: its lines say all of themselves ("202.16 − 0 − 0 = 202.16 ft²": the number that counts stands last). */

@@ -1,6 +1,6 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { chooseNumbers, DEFAULT_DASHBOARD_PERIOD, mayReadKpi, SPARK_PERIODS, type Board, type DashboardPeriod } from '@nexus/factory-domain/insights/dashboards/boards'
 import { measuresOfCalc } from '@nexus/factory-domain/insights/kpis/calc'
 import type { KpiFile } from '@nexus/factory-domain/insights/kpis/catalogue'
@@ -13,6 +13,7 @@ import type { Place } from '../facts/reads'
 import { inForce, versionsOf } from '../kpis/store'
 import { kpiReading, markedValue, type KpiReading } from '../kpis/value'
 import { boardFor, checkScope, dashboardActor, scopeCompanies } from './picker'
+import { placeToday } from '../viewer'
 
 /**
  * The numbers of a dashboard (B-W2b-434; design home.dashboards `numbers` and `by-company`; ANA-002, ANA-003, ANA-004): five KPIs
@@ -81,7 +82,7 @@ export async function numbersAnswer(caller: CommandCaller, boardKey: string, que
   const actor = dashboardActor(caller)
   const scope = await checkScope(caller, actor, query)
   const kind = query.period ?? DEFAULT_DASHBOARD_PERIOD
-  const periods = periodsBack(kind, businessDate(serverClock.now()), SPARK_PERIODS)
+  const periods = periodsBack(kind, await placeToday(caller, scope), SPARK_PERIODS)
   const shown = shownOf(actor, entry)
   const words = await wordsOf(caller, [...shown.files.map((item) => item.kpiKey), ...shown.withheld])
   const numbers = []
@@ -114,7 +115,7 @@ export async function byCompanyAnswer(caller: CommandCaller, boardKey: string, q
   if (!entry.group) throw new NotFoundError('This dashboard has no view by company and site.')
   const actor = dashboardActor(caller)
   const kind = query.period ?? DEFAULT_DASHBOARD_PERIOD
-  const period = periodsBack(kind, businessDate(serverClock.now()), 1)
+  const period = periodsBack(kind, await placeToday(caller, {}), 1) // one period for all of them: the one the head says
   const shown = shownOf(actor, entry)
   const words = await wordsOf(caller, shown.files.map((item) => item.kpiKey))
   const { companies, siteCounts } = await caller.withClient(async (db) => {

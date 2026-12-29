@@ -1,5 +1,6 @@
 import type { Issue } from '../../core/errors'
 import { sizeFitsStyle } from '../../product/styles/to-measure'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * A work order's cells from sales order lines (B-W1-38; features MES-001, MES-002; plan A1 §2.4 E), pure. A work order
@@ -161,15 +162,15 @@ export function cellProblems(line: OrderLineFacts, target: Pick<CellTarget, 'sty
   if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > MAX_CELL_PIECES) {
     return [{ path: `${path}/quantity`, message: `Expected whole pieces from 0 (0 removes the cell) to ${MAX_CELL_PIECES}.` }]
   }
-  if (!target.anySize && !sizeFitsStyle(size, { sizes: target.styleSizes })) return [{ path: `${path}/size`, message: `Size ${size} is not in the style's size range.` }]
+  if (!target.anySize && !sizeFitsStyle(size, { sizes: target.styleSizes })) return [{ path: `${path}/size`, message: `Size ${sizeShown(size)} is not in the style's size range.` }]
   const open = openSizes(line).find((entry) => entry.size === size)
-  if (!open) return [{ path: `${path}/size`, message: `${label} orders no size ${size}.` }]
+  if (!open) return [{ path: `${path}/size`, message: `${label} orders no size ${sizeShown(size)}.` }]
   if (quantity > open.open && line.closed) return [{ path: `${path}/quantity`, message: `${label} is closed: no more of it is made. Reopen the line first.` }]
   if (quantity > open.open) {
     return [
       {
         path: `${path}/quantity`,
-        message: `${label} size ${size}: ${open.ordered} ordered, ${open.onWorkOrders} already on other work orders, so ${open.open} can still be made; ${quantity} asked.`,
+        message: `${label} size ${sizeShown(size)}: ${open.ordered} ordered, ${open.onWorkOrders} already on other work orders, so ${open.open} can still be made; ${quantity} asked.`,
       },
     ]
   }
@@ -199,7 +200,7 @@ export function clashProblems(
     const key = `${request.colourwayId}\u0000${request.size}`
     const current = owner.get(key)
     if (current !== undefined && current !== request.salesOrderLineId) {
-      problems.push({ path: `${path}/${index}`, message: `Size ${request.size} of this colourway is already made for another order line on this work order: one cell per colourway and size.` })
+      problems.push({ path: `${path}/${index}`, message: `Size ${sizeShown(request.size)} of this colourway is already made for another order line on this work order: one cell per colourway and size.` })
     } else {
       owner.set(key, request.salesOrderLineId)
     }
@@ -220,7 +221,7 @@ export function duplicateRequests(requests: readonly CellRequest[], path: string
   const problems: Issue[] = []
   requests.forEach((request, index) => {
     const key = `${request.salesOrderLineId}\u0000${request.size}`
-    if (seen.has(key)) problems.push({ path: `${path}/${index}`, message: `Size ${request.size} of this order line is named twice.` })
+    if (seen.has(key)) problems.push({ path: `${path}/${index}`, message: `Size ${sizeShown(request.size)} of this order line is named twice.` })
     seen.add(key)
   })
   return problems

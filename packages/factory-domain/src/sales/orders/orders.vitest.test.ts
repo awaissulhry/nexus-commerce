@@ -284,7 +284,7 @@ describe('dates and the promise (SAL-206): the first promise is never overwritte
     expect(promiseProblems({ ...base, reason: 'x'.repeat(1001) }).map((issue) => issue.path)).toEqual(['body/reason'])
     // owr-s4-f7 (pin moved; OFFICE-ORDERS row 33): a day in the past is no stop here — the kit's warning PROMISE_DAY_PAST (promiseDayChecks).
     expect(promiseProblems({ ...base, promiseDate: '2026-10-31' })).toEqual([])
-    expect(promiseDayChecks({ promiseDate: '2026-10-31', today: base.today })).toEqual([{ code: PROMISE_DAY_PAST, words: '2026-10-31 is in the past: the order says "Late" at once, and the customer sees this date.', overridable: true }])
+    expect(promiseDayChecks({ promiseDate: '2026-10-31', today: base.today })).toEqual([{ code: PROMISE_DAY_PAST, words: '2026-10-31 is in the past: the order says "Late" at once, and the customer sees this date.', said: { en: '31/10/2026 is in the past: the order says "Late" at once, and the customer sees this day.', it: 'Il 31/10/2026 è già passato: l’ordine dice subito «In ritardo» e il cliente vede questo giorno.' }, overridable: true }])
     expect(promiseDayChecks({ promiseDate: base.today, today: base.today })).toEqual([])
     expect(promiseProblems({ ...base, promiseDate: '2026-12-10' })).toEqual([{ path: 'body/promiseDate', message: 'The order is already promised for 2026-12-10.' }])
     // A line may get the order's day.
@@ -474,17 +474,22 @@ describe('what a person may do next', () => {
   })
 })
 
-// owr-s4-f7b (the lead's pick A): ONE rule of "past" for a promise day — the order's business day (Europe/Rome) on the given clock.
+// owr-s4-f7b (the lead's pick A): ONE rule of "past" for a promise day — the day at the order's company on the given clock.
 describe('owr-s4-f7b: promiseDayChecksAt — the promise command\'s own rule, on a clock', () => {
   it('a site west of Rome in its evening: its own day is already "yesterday" in Rome, so that day is past', () => {
     const evening = new Date('2026-12-06T01:30:00.000Z') // 20:30 in New York on 5 Dec; 02:30 in Rome on 6 Dec
     expect(businessDate(evening, 'America/New_York')).toBe('2026-12-05')
-    expect(promiseDayChecksAt(evening, '2026-12-05').map((check) => check.code)).toEqual([PROMISE_DAY_PAST])
-    expect(promiseDayChecksAt(evening, '2026-12-06')).toEqual([])
+    expect(promiseDayChecksAt(evening, '2026-12-05', 'Europe/Rome').map((check) => check.code)).toEqual([PROMISE_DAY_PAST])
+    expect(promiseDayChecksAt(evening, '2026-12-06', 'Europe/Rome')).toEqual([])
+  })
+  it('at 01:30 in Karachi the day before is past there, while a company in Italy still has it', () => {
+    const night = new Date('2025-12-31T20:30:00.000Z')
+    expect(promiseDayChecksAt(night, '2025-12-31', 'Asia/Karachi').map((check) => check.code)).toEqual([PROMISE_DAY_PAST])
+    expect(promiseDayChecksAt(night, '2025-12-31', 'Europe/Rome')).toEqual([])
   })
   it('a check just before midnight and the command just after read two days: the command\'s clock decides', () => {
-    expect(promiseDayChecksAt(new Date('2026-12-05T22:59:59.900Z'), '2026-12-05')).toEqual([]) // 23:59:59.9 in Rome
-    expect(promiseDayChecksAt(new Date('2026-12-05T23:00:00.100Z'), '2026-12-05').map((check) => check.code)).toEqual([PROMISE_DAY_PAST]) // 00:00:00.1
+    expect(promiseDayChecksAt(new Date('2026-12-05T22:59:59.900Z'), '2026-12-05', 'Europe/Rome')).toEqual([]) // 23:59:59.9 in Rome
+    expect(promiseDayChecksAt(new Date('2026-12-05T23:00:00.100Z'), '2026-12-05', 'Europe/Rome').map((check) => check.code)).toEqual([PROMISE_DAY_PAST]) // 00:00:00.1
   })
 })
 

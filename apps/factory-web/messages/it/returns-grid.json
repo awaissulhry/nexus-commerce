@@ -77,8 +77,10 @@
     "differ_one": "Importi: {count} diverso",
     "differ_other": "Importi: {count} diversi",
     "find": {
-      "office": "Cerca una pratica o un cliente",
-      "portal": "Cercate una pratica o un articolo"
+      "office": "Pratica o cliente",
+      "officeAll": "Cerca una pratica o un cliente",
+      "portal": "Pratica o articolo",
+      "portalAll": "Cercate una pratica o un articolo"
     },
     "customise": "Personalizza",
     "export": "Esporta",
@@ -460,7 +462,7 @@
     },
     "pick": {
       "title": "Aggiungere dagli ordini",
-      "find": "Cerca un articolo, una taglia o un ordine",
+      "find": "Articolo, taglia o ordine",
       "group": "Tutti gli articoli di {order}",
       "noOrder": "Senza un ordine",
       "left_one": "può tornare {count} pezzo",

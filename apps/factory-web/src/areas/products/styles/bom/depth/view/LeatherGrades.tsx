@@ -7,6 +7,7 @@ import { useT } from '../../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import type { PiecesModel } from '../../../record/pieces/pieces-model'
 import { leatherPieces } from '../model'
+import { sized } from '../../../../../../lib/size'
 import '../bom-depth.css'
 
 /**
@@ -68,7 +69,7 @@ function Grades({ pieces, lineId, filesHref, locale }: { pieces?: PiecesModel; l
         align={[undefined, 'right', undefined, undefined]}
         rows={read.pieces.map((piece) => ({
           id: piece.id,
-          cells: [piece.name, String(piece.quantity), piece.minGrade ? t('grades.orBetter', { grade: piece.minGrade.label }) : t('grades.any'), piece.sizes.length === 0 ? t('grades.everySize') : piece.sizes.join(', ')],
+          cells: [piece.name, String(piece.quantity), piece.minGrade ? t('grades.orBetter', { grade: piece.minGrade.label }) : t('grades.any'), piece.sizes.length === 0 ? t('grades.everySize') : sized(piece.sizes.join(', '))],
         }))}
       />
       <p className="fw-bmd-hint">

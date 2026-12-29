@@ -1,4 +1,23 @@
 {
+  "missing": {
+    "title_one": "{customer} non trova ancora {count} prodotto di questo ordine.",
+    "title_other": "{customer} non trova ancora {count} prodotti di questo ordine.",
+    "NOT_IN_USE": "{product} non è ancora in uso.",
+    "NO_SIZES": "Nessun colore di {product} ha una taglia in uso.",
+    "NO_PRICE": "{product} non ha un prezzo per {customer}.",
+    "goOn": "Alla conferma puoi continuare lo stesso.",
+    "nobody": "Nessuno ne ha il permesso: chiedi a chi dà i permessi.",
+    "who": {
+      "NOT_IN_USE": "Lo mette in uso {name}.",
+      "NO_SIZES": "Le taglie le aggiunge {name}.",
+      "NO_PRICE": "Il prezzo lo scrive {name}."
+    },
+    "open": {
+      "NOT_IN_USE": "Mettilo in uso…",
+      "NO_SIZES": "Aggiungi le taglie…",
+      "NO_PRICE": "Scrivi il prezzo…"
+    }
+  },
   "flowProblem": {
     "changed": "L’ordine è cambiato nel frattempo: è stato riletto. Controllalo e riprova.",
     "state": "Lo stato dell’ordine ora non lo permette (annullato o chiuso, per esempio): è stato riletto.",
@@ -781,7 +800,7 @@
       "why": "Perché (se vuoi)",
       "sees": "Il cliente vede subito la nuova data. La cronologia tiene quella vecchia.",
       "save": "Salva la promessa",
-      "whyPh": "Per esempio: la pelle è arrivata in ritardo",
+      "whyPh": "Per esempio: pelle in ritardo",
       "anyway": "Salvala comunque",
       "whyNeeded": "Perché",
       "whyHeld": "Scrivi perché: almeno 3 caratteri.",
@@ -1006,10 +1025,16 @@
       "notConfirmed": "Non hai ancora confermato l’ordine.",
       "agreed": "Il cliente e voi siete d’accordo su questo ordine.",
       "designWaits": "La grafica attende ancora l’approvazione del cliente.",
+      "designBack": "Il loro sì alla grafica non vale più: si chiede di nuovo.",
       "theirs": "Il loro ordine",
       "design": "La loro approvazione della grafica",
       "accepted": "Hanno accettato l’ordine modificato",
       "recordedBy": "Registrato per loro da {name} · {date}",
+      "designFor": "{products}: {said}",
+      "product": "Riga {line} · {name}",
+      "more": "altri {count}",
+      "takenBack": "Ripreso da {name} · {date}: «{reason}»",
+      "takenBackUs": "Ripreso da noi · {date}: «{reason}»",
       "ours": "La nostra conferma",
       "sentBy": "Inviato da {name} · {date}",
       "sent": "{number} inviato · {date}",

@@ -41,6 +41,7 @@
 .fw-fpy-h2,
 .fw-fpy-h3 {
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--nds-text-strong);
   font-weight: var(--nds-font-weight-semibold);
 }
@@ -130,8 +131,9 @@ p.fw-fpy-muted[role='status'] {
   flex-direction: column;
   justify-content: center;
   gap: var(--nds-space-2);
-  width: 100%;
-  min-width: 0;
+  /* It fills its cell, and asks for no more than this. */
+  width: 156px;
+  min-width: 100%;
   padding: var(--nds-space-4) 0;
 }
 
@@ -140,6 +142,23 @@ p.fw-fpy-muted[role='status'] {
   align-items: center;
   gap: var(--nds-space-6);
   min-width: 0;
+}
+
+/* What a line is, and what it bills, are both read on a tablet: the words go on in a second line, and the choice has room for its own (`.fw-fpy-map`).
+   With more it would stand beyond the edge of the list. */
+.fw-fpy-cell:has(> .fw-fpy-says) {
+  padding-block: var(--nds-space-6);
+}
+.fw-fpy-says {
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+/* Why a line was refused is read whole: the row grows with it. */
+.fw-fpy-map > .fw-fpy-cell-sub {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .fw-fpy-combo {

@@ -3,6 +3,7 @@ import { fitsDecimal } from '../../core/money'
 import { decimalText } from '../../product/units/units'
 import { Dec, HUNDRED, ZERO, parseDecimal, sum, type Decimal } from '../../tax/decimal'
 import { MAX_SIZE_QUANTITY } from '../quotes/quotes'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Size curves and filling a size run (B-W2b-302; SAL-269 "Size curve fill speeds daily brand orders", follow-up QT2:01 "Fill a
@@ -46,10 +47,10 @@ export function sharesProblems(shares: Readonly<Record<string, string>>, scaleSi
   if (entries.length === 0 || entries.length > SIZE_CURVE_LIMITS.sizes) return [{ path: at, message: `A curve shares 1 to ${SIZE_CURVE_LIMITS.sizes} sizes of its scale.` }]
   let total: Decimal = ZERO
   for (const [size, share] of entries) {
-    if (!scaleSizes.includes(size)) issues.push({ path: `${at}/${size}`, message: `Size ${size} is not a size of the scale (${scaleSizes.join(', ')}).` })
+    if (!scaleSizes.includes(size)) issues.push({ path: `${at}/${size}`, message: `Size ${sizeShown(size)} is not a size of the scale (${sizeShown(scaleSizes.join(', '))}).` })
     const value = SHARE.test(share.trim()) ? parseDecimal(share.trim()) : null
     if (value === null || value.lte(0) || value.gt(100) || !fitsDecimal(share.trim(), 7, 4)) {
-      issues.push({ path: `${at}/${size}`, message: `Size ${size}: a share above 0 and at most 100 percent, at most 4 decimals.` })
+      issues.push({ path: `${at}/${size}`, message: `Size ${sizeShown(size)}: a share above 0 and at most 100 percent, at most 4 decimals.` })
       continue
     }
     total = total.plus(value)
@@ -77,7 +78,7 @@ export function storedShares(value: unknown): Record<string, string> {
 /** "50 20 % · 52 40 % · 54 25 %". */
 export const curveWords = (shares: Readonly<Record<string, string>>): string =>
   Object.entries(shares)
-    .map(([size, share]) => `${size} ${decimalText(share)} %`)
+    .map(([size, share]) => `${sizeShown(size)} ${decimalText(share)} %`)
     .join(' · ')
 
 // ---- a fill ------------------------------------------------------------------------------------------------------------
@@ -101,7 +102,7 @@ export function curveFill(input: { readonly shares: Readonly<Record<string, stri
   if (!Number.isInteger(input.total) || input.total < 1 || input.total > SIZE_CURVE_LIMITS.total) return [{ path: `${at}/total`, message: `A total of whole pieces from 1 to ${SIZE_CURVE_LIMITS.total}.` }]
   const kept = input.offered.filter((size) => input.shares[size] !== undefined && new Dec(input.shares[size]!).gt(0))
   const leftOut = Object.keys(input.shares).filter((size) => !kept.includes(size))
-  if (kept.length === 0) return [{ path: `${at}/curveId`, message: `The curve shares none of the sizes this line takes (${input.offered.join(', ')}).` }]
+  if (kept.length === 0) return [{ path: `${at}/curveId`, message: `The curve shares none of the sizes this line takes (${sizeShown(input.offered.join(', '))}).` }]
   const shares = kept.map((size) => new Dec(input.shares[size]!))
   const weight = sum(shares)
   const total = new Dec(input.total)
@@ -113,14 +114,14 @@ export function curveFill(input: { readonly shares: Readonly<Record<string, stri
   pieces[baseIndex] = pieces[baseIndex]! + left
   const issues: Issue[] = []
   kept.forEach((size, index) => {
-    if (pieces[index]! > MAX_SIZE_QUANTITY) issues.push({ path: `${at}/total`, message: `Size ${size} would take ${pieces[index]} pieces: at most ${MAX_SIZE_QUANTITY} a size.` })
+    if (pieces[index]! > MAX_SIZE_QUANTITY) issues.push({ path: `${at}/total`, message: `Size ${sizeShown(size)} would take ${pieces[index]} pieces: at most ${MAX_SIZE_QUANTITY} a size.` })
   })
   if (issues.length > 0) return issues
   const sizes = kept.map((size, index) => ({ size, quantity: pieces[index]! })).filter((row) => row.quantity > 0)
   const remainder = left > 0 ? { size: kept[baseIndex]!, pieces: left } : null
   const parts = [
-    `${input.total} pieces: ${sizes.map((row) => `${row.size} × ${row.quantity}`).join(', ')}`,
-    remainder ? `${remainder.pieces} left by rounding on size ${remainder.size}` : null,
+    `${input.total} pieces: ${sizes.map((row) => `${sizeShown(row.size)} × ${row.quantity}`).join(', ')}`,
+    remainder ? `${remainder.pieces} left by rounding on size ${sizeShown(remainder.size)}` : null,
     leftOut.length > 0 ? `the curve's sizes ${leftOut.join(', ')} are not on this line: the rest share the total` : null,
   ].filter((part): part is string => part !== null)
   return { sizes, leftOut, remainder, words: parts.join(' · ') }
@@ -148,8 +149,8 @@ export function packFill(input: { readonly lines: readonly PackLine[]; readonly 
   if (leftOut.length > 0) return [{ path: `${at}/prepackId`, message: `The prepack has sizes this line does not take (${leftOut.join(', ')}): choose a pack of the style's range.` }]
   const issues: Issue[] = []
   const sizes = input.offered.filter((size) => perSize.has(size)).map((size) => ({ size, quantity: perSize.get(size)! * input.packs }))
-  for (const row of sizes) if (row.quantity > MAX_SIZE_QUANTITY) issues.push({ path: `${at}/packs`, message: `Size ${row.size} would take ${row.quantity} pieces: at most ${MAX_SIZE_QUANTITY} a size.` })
+  for (const row of sizes) if (row.quantity > MAX_SIZE_QUANTITY) issues.push({ path: `${at}/packs`, message: `Size ${sizeShown(row.size)} would take ${row.quantity} pieces: at most ${MAX_SIZE_QUANTITY} a size.` })
   if (issues.length > 0) return issues
   const pieces = sizes.reduce((total, row) => total + row.quantity, 0)
-  return { sizes, leftOut: [], remainder: null, words: `${input.packs} pack(s): ${sizes.map((row) => `${row.size} × ${row.quantity}`).join(', ')} (${pieces} pieces)` }
+  return { sizes, leftOut: [], remainder: null, words: `${input.packs} pack(s): ${sizes.map((row) => `${sizeShown(row.size)} × ${row.quantity}`).join(', ')} (${pieces} pieces)` }
 }

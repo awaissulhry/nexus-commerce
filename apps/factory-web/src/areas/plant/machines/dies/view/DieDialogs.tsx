@@ -9,6 +9,7 @@ import { costMinorOf } from '../../../_shared/model'
 import { dieDraftHeld } from '../model'
 import type { DiesActions, DiesDialog, DiesModel } from '../view-model'
 import { sayDie, useDieWords } from './words'
+import { sized } from '../../../../../lib/size'
 
 /**
  * The register's dialogs (design plant.machines "Clicking dies"): New die (`c`, `?dnew=1`: the site when there are more,
@@ -132,7 +133,7 @@ function NewDie({ model, dialog, actions }: { model: DiesModel; dialog: Extract<
               <option value="">{t('die.everySize')}</option>
               {sizes.map((size) => (
                 <option key={size} value={size}>
-                  {size}
+                  {sized(size)}
                 </option>
               ))}
             </Select>

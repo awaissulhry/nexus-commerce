@@ -5,6 +5,7 @@ import { officeContextOf } from '../../../modules/planning/access'
 import { listSettings } from '../../../modules/planning/settings/settings'
 import { listStrategy, type ListStrategyQuery } from '../../../modules/planning/strategy/strategy'
 import { barTermWith, defineExportSource, /* B-PR-09 */ everyCustomerRefusal } from '../source'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Planning › Long range › Master schedule & S&OP, its production strategy per item (SCR-202 sec:strategy, `/planning/mps`, the
@@ -56,7 +57,7 @@ export const mps = defineExportSource<Query, Row>({
   },
   idOf: (row) => row.item.id,
   columns: {
-    item: { value: (row, words) => [row.item.code, row.item.name, row.sku ? `${row.sku.style.code} · ${row.sku.colourway.name} · ${row.sku.size}` : words(`kind.${row.item.kind}`)].join(' · ') },
+    item: { value: (row, words) => [row.item.code, row.item.name, row.sku ? `${row.sku.style.code} · ${row.sku.colourway.name} · ${sizeShown(row.sku.size)}` : words(`kind.${row.item.kind}`)].join(' · ') },
     strategy: { value: (row, words) => (row.set ? words(`strategy.${row.strategy}`) : `${words(`strategy.${row.strategy}`)} · ${words('cell.default')}`) },
     colours: {
       value: (row, words) => {

@@ -1,4 +1,5 @@
 import { newIdempotencyKey } from '../api/client'
+import { askTwice } from '../api/sure'
 import { contentTypeOf } from '../record-thread/attachments/model'
 import { putToStore, sha256Hex } from '../../record-panels/store'
 import { heldProblem } from '../request-compose/files'
@@ -16,7 +17,7 @@ export async function putDraftFile(port: FilesPort, requestId: string, file: Fil
   const bytes = await file.arrayBuffer()
   const { file: announced, upload } = await port.announceFile(requestId, { part: place.part, ...(place.lineId ? { lineId: place.lineId } : {}), originalName: place.name ?? file.name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) }, key)
   await putToStore(upload, new Blob([bytes], { type: contentType }))
-  return port.completeFile(requestId, announced.id, newIdempotencyKey())
+  return askTwice((completeKey) => port.completeFile(requestId, announced.id, completeKey), announced.id)
 }
 
 /**
@@ -48,8 +49,10 @@ export async function sendDraftFiles(input: {
     room -= 1
     onRows((rows) => [...rows, { ...row, state: 'uploading' }])
     try {
-      await putDraftFile(port, request.id, file, { part, lineId }, key)
-      onRows((rows) => rows.filter((entry) => entry.key !== key))
+      const sent = await putDraftFile(port, request.id, file, { part, lineId }, key)
+      // It went, and it is not there: it did not arrive whole, or it is not safe. One that the virus check still looks at is on its way.
+      const bad = sent.held === false && sent.status !== 'AVAILABLE'
+      onRows((rows) => (bad ? rows.map((entry) => (entry.key === key ? { ...entry, state: 'failed' as const, failure: words.problem('files.problem.bad') } : entry)) : rows.filter((entry) => entry.key !== key)))
     } catch (error) {
       onRows((rows) => rows.map((entry) => (entry.key === key ? { ...entry, state: 'failed' as const, failure: words.failure(error) } : entry)))
     }

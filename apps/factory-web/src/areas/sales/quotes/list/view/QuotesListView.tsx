@@ -45,6 +45,8 @@ import { unreadValue } from '../../../../../lib/last-message-cell/model'
 // F-SA-212: the ONE picture part (the cell and the picture large).
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture'
 import { PictureViewer } from '../../../../../lib/record-picture/view/PictureViewer'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { KeyText } from '../../../../../lib/keys/keys'
 
 export type { QuotesListViewModel, QuotesListActions } from '../list-model'
 
@@ -357,9 +359,11 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
       )}
 
       {model.notice && (
-        <Banner
+        <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
+          onSaid={actions?.onDismissNotice}
           action={
             actions?.onDismissNotice ? (
               <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>
@@ -525,7 +529,7 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
           <ul className="fw-quo-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

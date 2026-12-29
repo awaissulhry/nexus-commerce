@@ -4,7 +4,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_SERIALS } from '@nexus/factory-domain/production/serials/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import { deviceStationOf, scanWorkOrderLock } from '../../production/scans/store'
+import { workStationOf, scanWorkOrderLock } from '../../production/scans/store'
 import { asTenantSystem, assertFloorReady, labelFacts, labelWorkOrder, mayLabel, workerOf, type LabelFacts, type Worker } from '../../production/serials/facts'
 import { readLabelSpoils, recordLabelSpoil, type LabelSpoilEntry } from '../../production/serials/label-log'
 import { lockLabelCells, readHeader, type LabelHeader } from '../../production/serials/store'
@@ -12,6 +12,7 @@ import { floorRecordSubjectFor } from '../../production/settings/subject'
 import { gateRequirements } from '../requirements/store'
 import type { ReconciliationView } from './contract'
 import { guarded, readArtwork, type Reader } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The label reconciliation of a work order (B-W2b-259; MES-140 controlled issue of certified labels; design floor.labels
@@ -33,7 +34,7 @@ const at = (value: Date) => toUtcIso(value)
 async function namedBy(tools: CommandTools, siteId: string): Promise<string | null> {
   const context = tools.context as Worker
   if (context.audience === 'office') return context.actorId
-  const subject = await floorRecordSubjectFor(tools.tx, { siteId, workerId: context.actorId, stationId: await deviceStationOf(tools.tx, context.deviceId) })
+  const subject = await floorRecordSubjectFor(tools.tx, { siteId, workerId: context.actorId, stationId: await workStationOf(tools.tx, context.deviceId) })
   return subject.workerId ? context.actorId : null
 }
 
@@ -113,7 +114,7 @@ export async function logSpoiledLabels(caller: CommandCaller, workOrderId: strin
       if (!cell) throw new ValidationError('Not a size of this work order.', [{ path: 'body/workOrderSizeId', message: 'Pick a size of this work order.' }])
       const spoils = await readLabelSpoils(tx, current.id)
       const prints = facts.log.map((entry) => ({ id: entry.id, cellId: entry.cellId, kind: entry.kind, quantity: entry.quantity, at: entry.at }))
-      const what = `${cell.colourwayCode} ${cell.size}`
+      const what = `${cell.colourwayCode} ${sizeShown(cell.size)}`
       const plan = allocateSpoil(prints, spoils, cell.cellId, body.quantity)
       if (plan.rows === null) {
         const printed = prints.filter((print) => print.cellId === cell.cellId).reduce((total, print) => total + print.quantity, 0)

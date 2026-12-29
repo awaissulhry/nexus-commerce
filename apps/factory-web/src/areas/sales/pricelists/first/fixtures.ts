@@ -8,8 +8,8 @@ import { FirstPriceView } from './view/FirstPriceView'
 /** "What does it cost?" with made-up data: empty, typed, for one customer, and each thing that stands in the way. */
 
 const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
-export const FREE: PricePlace = { no: null, price: null, list: null, until: null }
-export const place = (no: PricePlace['no'], price: string | null = null): PricePlace => ({ no, price: asMoney('price', price), list: { id: id(9), name: 'Standard prices' }, until: null })
+export const FREE: PricePlace = { no: null, price: null, others: false, list: null, until: null }
+export const place = (no: PricePlace['no'], price: string | null = null): PricePlace => ({ no, price: asMoney('price', price), others: false, list: { id: id(9), name: 'Standard prices' }, until: null })
 export const JACKET = { id: id(1), code: 'DEMO-JKT', name: 'Demo jacket' }
 export const SUIT = { id: id(2), code: 'DEMO-SUIT', name: 'Demo race suit' }
 const CUSTOMERS = [{ id: id(5), name: 'Demo Racing' }, { id: id(6), name: 'Demo Moto' }]

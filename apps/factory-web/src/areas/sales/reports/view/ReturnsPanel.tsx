@@ -10,6 +10,7 @@ import type { Returns } from '../api'
 import { ALSO_BY, countText, groupName, pctText, reasonWords, valueText, type AlsoBy } from '../model'
 import { Head, NAMESPACE, stateOf } from './Parts'
 import type { ReportsActions, ReportsModel } from './types'
+import { sized } from '../../../../lib/size'
 
 type Props = { model: ReportsModel; actions?: ReportsActions | undefined }
 
@@ -72,7 +73,7 @@ export function ReturnsPanel({ model, actions }: Props) {
   const also = model.address.also
   const map = answer.heatmap
   const styleLabels = map.styles.map((style) => style.code || words.none)
-  const sizeLabels = map.sizes.map((size) => (size === 'none' ? t('returns.noSize') : size))
+  const sizeLabels = map.sizes.map((size) => (size === 'none' ? t('returns.noSize') : sized(size)))
   return (
     <section className="fw-slr-panel" aria-labelledby="slr-returns">
       {head}
@@ -102,7 +103,7 @@ export function ReturnsPanel({ model, actions }: Props) {
             labels={ds.barList}
             label={t(`returns.alsoTitle.${also}`)}
             format={(value) => pieces(value)}
-            items={groupsOf(answer, also).map((group) => ({ id: group.key, label: also === 'size' ? (group.key === 'none' ? t('returns.noSize') : group.key) : also === 'group' ? (group.key === 'none' ? t('returns.noGroup') : group.key) : groupName(group, words), value: group.figures.pieces, sub: t('returns.barSub', { returns: group.figures.returns, lines: group.figures.lines }) }))}
+            items={groupsOf(answer, also).map((group) => ({ id: group.key, label: also === 'size' ? (group.key === 'none' ? t('returns.noSize') : sized(group.key)) : also === 'group' ? (group.key === 'none' ? t('returns.noGroup') : group.key) : groupName(group, words), value: group.figures.pieces, sub: t('returns.barSub', { returns: group.figures.returns, lines: group.figures.lines }) }))}
             onPick={(key) => actions?.onDrill?.({ section: 'returns', by: also, key })}
           />
         </div>

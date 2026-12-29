@@ -3,6 +3,7 @@ import type { BusinessDate } from '../../core/time'
 import { decimalOf } from '../../product/units/units'
 import type { DemandPart, PartCoverage } from '../mrp/net'
 import { usableFromArrival } from '../schedule-depth/material'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Calculated delays (B-W2b-318; PLN-082), pure: when the supply cannot meet a demand's day, the earliest day it can, and
@@ -77,7 +78,7 @@ export function calculatedDelays(coverage: readonly PartCoverage[], facts: Delay
 
 /** "SEED-SO-0001 line 10, size 52 needs SEED-LTH-100 BLK on 2026-11-20; it can be used on 2026-11-30 at the earliest: 10 days late." */
 export function delayWords(delayed: DelayedPart, label: string, leadTimeDays: number | null): string {
-  const who = `${delayed.part.orderNumber} line ${delayed.part.lineSeq}${delayed.part.size ? `, size ${delayed.part.size}` : ''}${delayed.part.workOrderNumber ? ` (${delayed.part.workOrderNumber})` : ''}`
+  const who = `${delayed.part.orderNumber} line ${delayed.part.lineSeq}${delayed.part.size ? `, size ${sizeShown(delayed.part.size)}` : ''}${delayed.part.workOrderNumber ? ` (${delayed.part.workOrderNumber})` : ''}`
   const why =
     delayed.source === 'PLANNED'
       ? leadTimeDays === null

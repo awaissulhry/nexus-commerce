@@ -15,6 +15,7 @@ import type { PickOption } from '../api'
 import { GARMENT_CATEGORIES, MATERIAL_CATEGORIES, type ChipKind, type PlanStage } from '../constants'
 import { chipHref, chipKey, planState, type ChipDraft, type Problem, type Words } from '../model'
 import type { PlanRow } from '../api'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../plans.css'
 
 /**
@@ -262,7 +263,7 @@ export function KeysDialog({ open, keys, onClose }: { open: boolean; keys: reado
         {keys.map((entry) => (
           <div key={entry.keys}>
             <dt>
-              <kbd>{entry.keys}</kbd>
+              <kbd><KeyText>{entry.keys}</KeyText></kbd>
             </dt>
             <dd>{entry.does}</dd>
           </div>

@@ -2,13 +2,14 @@
 
 import { useEffect, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Input, Kbd, Select } from '@nexus/ui/primitives'
+import { Button, Input, Select } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import type { ShortProject } from '../api'
 import type { PartyOption, SeasonOption } from '../list-api'
 import { nameCounterShown, nameProblem, goalProblem, newDraftHeld, partyGroupsOf, partyNameOf, setOnceLine, type ListAddress, type NewDraft } from '../list-model'
 import { PROJECT_LIMITS, projectHref, type Notice, type Phrase, type ProjectsCan } from '../model'
 import { NoticeLine, useWords } from '../parts'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * New project (design PROJ.new-F01 … F06; picture 32 never drawn): the rule in one line at the top; Name (required, one line);

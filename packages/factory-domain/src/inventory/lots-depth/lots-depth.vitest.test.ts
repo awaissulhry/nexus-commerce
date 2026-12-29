@@ -171,7 +171,7 @@ describe('the dated trace report (SCM-242)', () => {
     restricted: [{ permission: 'parties.view', nodes: 1 }],
   }
   const request = { audience: 'AUTHORITY' as const, recipient: 'Market surveillance office', reference: 'REQ-7', requestedOn: '2026-11-09', asOf: '2026-11-05' }
-  const context = { language: 'en' as const, company: { name: 'Factory One', lines: ['Via Roma 1'], legal: 'Factory One · VAT IT0' }, madeAt: new Date('2026-11-11T09:30:00.000Z'), madeBy: 'Quality Person' }
+  const context = { language: 'en' as const, timeZone: 'Europe/Rome', company: { name: 'Factory One', lines: ['Via Roma 1'], legal: 'Factory One · VAT IT0' }, madeAt: new Date('2026-11-11T09:30:00.000Z'), madeBy: 'Quality Person' }
 
   it('checks what was asked and when', () => {
     expect(requestProblems({ ...request, recipient: ' ' }, '2026-11-11').map((problem) => problem.path)).toEqual(['recipient'])

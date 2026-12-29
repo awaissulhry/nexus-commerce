@@ -4,7 +4,7 @@ import { useId } from 'react'
 import { Check, Lock, LockOpen, Search, UserRound, X } from 'lucide-react'
 import { Banner, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
-import { Button, Input, Kbd, SegmentedControl, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { Button, Input, SegmentedControl, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { DISPUTE_OUTCOMES, LABOUR_LIMITS, type DisputeOutcome } from '@nexus/factory-domain/production/labour/rules'
 import { DateField, DateTimeField, Modal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatTime } from '../../../../lib/i18n/format'
@@ -14,6 +14,7 @@ import { listKeys } from '../../../../list-frame/model'
 import { answerHeld, closeHeld, codeWords, minutesText, OPEN_REASONS, reasonHeld, reasonLimits, reopenHeld, sheetHeld, type OpenReason } from '../model'
 import type { LabourActions, LabourDialog, LabourModel } from './LabourView'
 import { ChangeList, dayText, say, useLabourT, useValueWords } from './parts'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * The page's dialogs (design pop:lb-reject, pop:lb-close, pop:lb-sheet): Reject (the reason is required and reaches the

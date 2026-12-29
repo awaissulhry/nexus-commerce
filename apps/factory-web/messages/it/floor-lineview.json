@@ -239,6 +239,7 @@
     "offline": "Serve la rete: firma un documento. Aspetta che la rete torni.",
     "saved": "La tua risposta è salvata su questo dispositivo.",
     "noAnswer": "Il tuo ruolo non risponde alle chiamate.",
+    "next": "Questa è la prossima. Prima leggila.",
     "own": "È un tuo lavoro: decide un altro capo squadra.",
     "withOffice": "L'hai mandato all'ufficio: decide lì.",
     "reject": {

@@ -331,10 +331,11 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
     } catch (error) {
       if (isApiError(error) && error.kind === 'conflict') {
         const typed = draft.withTax ? draft.identity.vatNumber.trim() || draft.identity.fiscalCode.trim() : ''
-        const found = typed ? await findParties(api, typed).catch(() => []) : []
-        setDuplicates(found)
-        setDialogProblem(found.length > 0 ? 'new.conflictNumber' : 'new.conflictCode')
-        if (found.length === 0) setRefused(['code'])
+        const found = typed ? await findParties(api, typed).catch(() => null) : []
+        setDuplicates(found ?? [])
+        // Unread: which of the two is taken is not known, so neither is blamed.
+        setDialogProblem(!found ? 'new.conflictUnread' : found.length > 0 ? 'new.conflictNumber' : 'new.conflictCode')
+        if (found?.length === 0) setRefused(['code'])
       } else {
         setDialogProblem(isApiError(error) && error.kind === 'forbidden' && !draft.companyId && session.companies.length > 1 ? 'new.forbiddenEvery' : problemKey(error))
         setRefused(refusedFields(error))

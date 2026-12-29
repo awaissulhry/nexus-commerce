@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { expectsGoods, OPEN_RETURN_STATUSES, RETURN_LIMITS, RETURN_REASON_LIST, RETURN_STATUSES, statusWords, type ReturnListView, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -11,6 +11,7 @@ import { reasonWords } from '../../../platform/reasons/service'
 import { officeOf } from './access'
 import { GOODS_AWAITED, returnsBarWhere, returnWall } from './bar'
 import { currencyOf, dayOrNull, lineKeyOf, RMA_COLUMNS, soldFactsOf, w2aDispositionOf } from './store'
+import { groupToday, type GroupToday, onItsDay } from '../../../core/today'
 
 /**
  * The returns list and its tiles (B-W2a-43; design sales.returns returns.tiles "Waiting for goods", "Received — to
@@ -40,14 +41,14 @@ export interface ListQuery {
   readonly f?: string | undefined
 }
 
-function viewWhere(view: ReturnListView, today: Date): Prisma.ReturnAuthorisationWhereInput {
+function viewWhere(view: ReturnListView, today: GroupToday): Prisma.ReturnAuthorisationWhereInput {
   switch (view) {
     case 'open':
       return { status: { in: [...OPEN_RETURN_STATUSES] } }
     case 'waiting':
       return { status: 'AUTHORISED' }
     case 'late':
-      return { AND: [GOODS_AWAITED, { goodsDueBy: { lt: today } }] }
+      return { AND: [GOODS_AWAITED, onItsDay<Prisma.ReturnAuthorisationWhereInput>(today, (day) => ({ goodsDueBy: { lt: new Date(`${day}T00:00:00.000Z`) } }))] }
     case 'toInspect':
       return { status: 'RECEIVED', lines: { some: { removedAt: null, receivedQuantity: { gt: 0 }, grade: null } } }
     case 'toDecide':
@@ -61,9 +62,8 @@ function viewWhere(view: ReturnListView, today: Date): Prisma.ReturnAuthorisatio
   }
 }
 
-function whereOf(caller: CommandCaller, query: ListQuery): Prisma.ReturnAuthorisationWhereInput {
+function whereOf(caller: CommandCaller, query: ListQuery, today: GroupToday): Prisma.ReturnAuthorisationWhereInput {
   const context = officeOf(caller)
-  const today = new Date(`${businessDate(serverClock.now())}T00:00:00.000Z`)
   const statuses = query.status ? query.status.split(',').map((entry) => entry.trim()).filter(Boolean) : []
   const bad = statuses.find((status) => !(RETURN_STATUSES as readonly string[]).includes(status))
   if (bad) throw new ValidationError('Not a return status.', [{ path: 'querystring/status', message: `One or more of ${RETURN_STATUSES.join(', ')}.` }])
@@ -72,7 +72,7 @@ function whereOf(caller: CommandCaller, query: ListQuery): Prisma.ReturnAuthoris
   return {
     AND: [
       returnWall(actorOf(context)),
-      returnsBarWhere(actorOf(context), query.f),
+      returnsBarWhere(actorOf(context), query.f, today),
       statuses.length > 0 ? { status: { in: statuses as ReturnStatus[] } } : viewWhere(query.view ?? 'open', today),
       query.partyId ? { partyId: query.partyId } : {},
       query.salesOrderId ? { OR: [{ salesOrderId: query.salesOrderId }, { lines: { some: { removedAt: null, salesOrderLine: { orderId: query.salesOrderId } } } }] } : {},
@@ -87,9 +87,9 @@ function whereOf(caller: CommandCaller, query: ListQuery): Prisma.ReturnAuthoris
 
 /** GET /sales/returns */
 export async function listReturns(caller: CommandCaller, query: ListQuery) {
-  const where = whereOf(caller, query)
   return caller.withClient(async (client) => {
-    const today = businessDate(serverClock.now())
+    const today = await groupToday(client, serverClock.now())
+    const where = whereOf(caller, query, today)
     const rows = await client.returnAuthorisation.findMany({ where, select: RMA_COLUMNS, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], take: RETURN_LIMITS.list + 1 })
     const shown = rows.slice(0, RETURN_LIMITS.list)
     const ids = shown.map((row) => row.id)
@@ -132,11 +132,11 @@ export async function listReturns(caller: CommandCaller, query: ListQuery) {
           reasonCodes: [...new Set(own.map((line) => line.reasonCode))],
           reason: first && reason ? { code: first.reasonCode, labelIt: reason.labelIt, labelEn: reason.labelEn } : null,
           status: row.status,
-          statusWords: statusWords({ status: row.status as ReturnStatus, goodsDueBy: dayOrNull(row.goodsDueBy), linesReceived: received.length, linesDecided: decided.length }, today),
+          statusWords: statusWords({ status: row.status as ReturnStatus, goodsDueBy: dayOrNull(row.goodsDueBy), linesReceived: received.length, linesDecided: decided.length }, today.of(row.companyId)),
           dispositions: [...new Set(own.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : [])))],
           receivedAt: row.receivedAt ? toUtcIso(row.receivedAt) : null,
           goodsDueBy: dayOrNull(row.goodsDueBy),
-          late: row.status === 'AUTHORISED' && row.goodsDueBy !== null && dayOrNull(row.goodsDueBy)! < today && own.some((line) => expectsGoods(line)),
+          late: row.status === 'AUTHORISED' && row.goodsDueBy !== null && dayOrNull(row.goodsDueBy)! < today.of(row.companyId) && own.some((line) => expectsGoods(line)),
           currency: currencyOf(first ? sold.get(lineKeyOf(first)) : undefined),
           creditTotal: asMoney('price', own.reduce((sum, line) => sum + (line.creditAmount ?? 0), 0)),
           replacementOrder: replacement ? { id: replacement.id, number: replacement.number } : null,
@@ -153,11 +153,11 @@ export async function listReturns(caller: CommandCaller, query: ListQuery) {
 /** GET /sales/returns/counts */
 export async function returnCounts(caller: CommandCaller, query: { readonly partyId?: string | undefined; readonly f?: string | undefined } = {}) {
   const actor = actorOf(officeOf(caller))
-  const scope = { AND: [returnWall(actor), returnsBarWhere(actor, query.f)] } // N33: the tiles count under the bar
-  const today = new Date(`${businessDate(serverClock.now())}T00:00:00.000Z`)
   // B-TH-201: one customer's tiles, as the list it sits on (`?partyId=`).
   const party: Prisma.ReturnAuthorisationWhereInput = query.partyId ? { partyId: query.partyId } : {}
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, serverClock.now())
+    const scope = { AND: [returnWall(actor), returnsBarWhere(actor, query.f, today)] } // N33: the tiles count under the bar
     const count = (view: ReturnListView) => client.returnAuthorisation.count({ where: { AND: [scope, party, viewWhere(view, today)] } })
     const waiting = await count('waiting')
     const late = await count('late')

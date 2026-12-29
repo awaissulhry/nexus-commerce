@@ -5,7 +5,7 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { csvOf, money } from '../../_shared/stock/model'
 import { monthText } from '../../purchasing/reports/model'
 import { pctText, weekLabel, weekShort } from '../../planning/reports/model'
-import { dateOfDay, dayOfDate, lastMonth, QUICK_PERIODS, quickRange, romeToday, thisMonth, type QuickPeriod } from '../../warehouse/reports/model'
+import { dateOfDay, dayOfDate, lastMonth, QUICK_PERIODS, quickRange, companyToday, thisMonth, type QuickPeriod } from '../../warehouse/reports/model'
 import {
   BACKLOG_GROUPS,
   BACKLOG_HORIZONS,
@@ -32,6 +32,7 @@ import {
 import { PROSPECTS_KEY, REQUEST_FIGURES, type RequestBucketRow, type RequestFigure, type RequestGroupRow, type Requests } from './api'
 import type { RequestOutcome } from '@nexus/factory-domain/sales/inquiries/rules'
 import { listHref as incomingHref } from '../inquiries/model'
+import { sizedCsv } from '../../../lib/size'
 
 /**
  * The pure rules of Sales › Reports (B-W2b-348, SCR-250 and its print view SCR-427): what this person may open (from the
@@ -41,7 +42,7 @@ import { listHref as incomingHref } from '../inquiries/model'
  * price grain; no person anywhere.
  */
 
-export { csvOf, dateOfDay, dayOfDate, lastMonth, monthText, pctText, QUICK_PERIODS, quickRange, romeToday, thisMonth, weekLabel, weekShort, type QuickPeriod }
+export { csvOf, dateOfDay, dayOfDate, lastMonth, monthText, pctText, QUICK_PERIODS, quickRange, companyToday, thisMonth, weekLabel, weekShort, type QuickPeriod }
 
 // ---- rights ------------------------------------------------------------------------------------------------------------------
 
@@ -409,7 +410,7 @@ export function backlogCsvRows(answer: Backlog, words: { group: (group: Backlog[
 
 /** The returns panel's rows: one per return line. */
 export function returnsCsvRows(answer: Returns, words: { reason: (code: string) => string; price: boolean; locale: Locale }): (string | number | null)[][] {
-  return answer.lines.map((line) => [line.number, line.seq, line.requestedOn, words.reason(line.reason), line.style?.code ?? '', line.colour?.name ?? '', line.size ?? '', `${line.customer.code} ${line.customer.name}`, line.pieces, ...(words.price ? [typeof line.credited === 'number' ? money(line.credited, line.currency, words.locale) : ''] : [])])
+  return answer.lines.map((line) => [line.number, line.seq, line.requestedOn, words.reason(line.reason), line.style?.code ?? '', line.colour?.name ?? '', sizedCsv(line.size) ?? '', `${line.customer.code} ${line.customer.name}`, line.pieces, ...(words.price ? [typeof line.credited === 'number' ? money(line.credited, line.currency, words.locale) : ''] : [])])
 }
 
 /** A file's name: the panel and the period. */

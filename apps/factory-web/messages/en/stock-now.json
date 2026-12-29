@@ -12,7 +12,8 @@
   "busy": "It is being written…",
   "readFailed": "This could not be read.",
   "noMatch": "Nothing here fits what you typed or chose.",
-  "andMore": "and {count} more",
+  "andMore_one": "and 1 more",
+  "andMore_other": "and {count} more",
   "things_one": "{count} thing",
   "things_other": "{count} things",
   "hides_one": "{count} hide",
@@ -78,7 +79,7 @@
     "takeBack": "Take back…",
     "tellThem": "Tell them…",
     "badDelivery": "Bad delivery",
-    "sayWhat": "Say which order…",
+    "sayWhat": "Decide…",
     "aCustomer": "{name}, a customer",
     "noDay": "no day known",
     "orderDue": "their order is due {day}",
@@ -99,7 +100,9 @@
     "saidAllBy": "That is all, said {name} on {day}",
     "saidOfRest": "For the rest: {said}",
     "nothingMore": "nothing more comes",
-    "moreComes": "More comes after all"
+    "moreComes": "More comes after all",
+    "noWorth": "price not known yet",
+    "tags": "Labels of the hides, on paper"
   },
   "pick": {
     "title": "What came?",
@@ -266,7 +269,11 @@
   "back": {
     "title": "Take back: {from}",
     "press": "Take back",
-    "what": "The goods leave the stock and order {number} waits for them again.",
+    "order": {
+      "WAITS": "The goods leave the stock and order {number} waits for them again.",
+      "GOES": "The goods leave the stock. Order {number} was written for them, so it goes too.",
+      "STAYS": "The goods leave the stock. Order {number} was written for them and stays: the office decides about it."
+    },
     "whatNoOrder": "The goods leave the stock.",
     "others": "What came for their other orders stays with those orders.",
     "badGoes": "The bad delivery nobody told them about goes too.",
@@ -276,6 +283,7 @@
     "whyExample": "for example: the wrong order",
     "held": "Say why in a word.",
     "after": "To put it in again, press “It came…” once more.",
+    "afterNoOrder": "To put it in again, press “Goods without an order…”.",
     "usedTitle": "Something of it was used, so it can not go back as a whole.",
     "usedHint": "Bring these back first, then take the delivery back.",
     "used": {
@@ -296,25 +304,82 @@
     "who": "Who brought it?",
     "whoType": "type the supplier",
     "another": "Somebody else",
-    "nobody": "No supplier of ours has this name. The buyer adds new ones under Suppliers.",
+    "nobody": "No supplier has this name. Who keeps the suppliers adds a new one.",
     "what": "What is it?",
     "whatType": "type a material, then the next one",
-    "nothing": "No material of ours has this name.",
-    "colour": "which colour?",
-    "colourOf": "Colour of {thing}",
+    "nothing": "No material has this name. Who keeps the materials adds a new one.",
+    "colour": "Colour",
     "unitOf": "Unit of {thing}",
-    "hidesWord": "hides",
     "remove": "Take {thing} off",
     "note": "A word for the buyer, if you want",
-    "waits": "It waits at {place}. Nobody can use it before the buyer said what it is.",
+    "waits": "It waits aside, at this place: {place}. Nobody can use it before the buyer said what it is.",
     "held": {
       "who": "Say who brought it.",
       "what": "Say what it is.",
-      "colour": "Choose the colour of {thing}."
+      "colour": "Choose the colour of {thing}.",
+      "kind": "Say what {thing} is.",
+      "areas": "Write the area of each hide of {thing}, with a space between."
     },
     "done": "It waits at {place}. {name} is asked which order it is.",
     "doneNobody": "It waits at {place}. Nobody could be asked: it stands under Deliveries.",
-    "problem": "It could not be taken in. Look at the numbers and the colours and try again."
+    "problem": "It could not be taken in. Look at the numbers and the colours and try again.",
+    "hintKeep": "Nobody wrote an order for it: that is fine. It goes straight into stock.",
+    "whatMore": "What else came?",
+    "makeNew": "New: {name}",
+    "isNew": "new",
+    "newSupplierDesc": "nobody wrote this supplier down yet",
+    "newItemDesc": "nobody wrote this material down yet",
+    "newSupplierHint": "It is written down with this name. The rest is asked later.",
+    "kind": "What is it?",
+    "choose": "choose…",
+    "howMuch": "How much?",
+    "unit": "Counted in",
+    "place": "Where it lies",
+    "areas": "Area of each hide, in {uom}",
+    "areasHint": "One number for each hide, with a space between.",
+    "areasSum": "{hides}, {quantity} {uom} together",
+    "shares": "Every hide gets the same share of the sum. It is measured when it is used.",
+    "eachHide": "Write each hide on its own",
+    "onlySum": "Only the sum",
+    "waitsTest": "It is in stock, but nobody can use it before its chromium test is written.",
+    "whose": "Is it ours?",
+    "ours": "It is ours",
+    "oursHint": "In stock now, without an order.",
+    "aside": "Not sure",
+    "asideHint": "It waits aside until somebody says what it is.",
+    "full": "{count} things are the most in one delivery. Take these in, then the rest.",
+    "noSite": "Your company has no plant yet. Make it first under Admin.",
+    "noPrinter_one": "{count} label for the hide waits: there is no label printer yet.",
+    "noPrinter_other": "{count} labels for the hides wait: there is no label printer yet.",
+    "undone": "Nothing of it is in stock any more.",
+    "undoneNames": "Nothing of it is in stock any more. The new names stay in the lists.",
+    "refused": {
+      "BLOCKED": "{name} is blocked: nothing is taken from them. Unblock them on their page, or put another name.",
+      "ARCHIVED": "{name} is in the archive. Bring them back on their page, or put another name.",
+      "NO_SUPPLIER": "{name} is in your lists, but not as a supplier. Add that on their page, then try again.",
+      "place": "This place is not in use any more. Choose another one.",
+      "hides": "Say how many hides came, at most 500 in one line.",
+      "thingOTHER": "One of the new materials has the name of one you have already, but as something else or in another unit. Take it off and pick yours from the list, or give it another name.",
+      "thingARCHIVED": "One of the new materials has the name of one in the archive. Bring that one back on its page, or give the new one another name.",
+      "tooMany": "This is too much for one delivery: at most 500 hides and things together. Take it in as two."
+    },
+    "kinds": {
+      "LEATHER": "Leather, hides",
+      "LINING": "Lining",
+      "TRIM": "Zip, tape, velcro",
+      "TEXTILE": "Fabric",
+      "HARDWARE": "Buttons, buckles, rivets",
+      "THREAD": "Thread",
+      "LABEL": "Labels",
+      "PROTECTOR": "Protectors",
+      "PADDING": "Padding",
+      "MEMBRANE": "Membrane",
+      "PACKAGING": "Boxes, bags"
+    },
+    "onPaper": "Print them on paper",
+    "theirOrders_one": "An order of {name} still waits here. Did these goods come for it?",
+    "theirOrders_other": "{count} orders of {name} still wait here. Did these goods come for one of them?",
+    "ofOrder": "Yes, for order {number}"
   },
   "customer": {
     "hint": "It belongs to {customer} and is kept for this order. Change only what is different.",
@@ -441,7 +506,8 @@
       "written": "{quantity} are on {order}, which did not go yet",
       "waitsYes": "{quantity} are on {order}, which waits for a yes"
     },
-    "openOrder": "Open {order}"
+    "openOrder": "Open {order}",
+    "findShort": "Scan or type: material"
   },
   "pane": {
     "from": "bought from {name}",
@@ -706,7 +772,8 @@
       "moved": "Moved",
       "counted": "Counted",
       "came": "Came in"
-    }
+    },
+    "findShort": "Material, place, lot"
   },
   "which": {
     "title": "Which one?",
@@ -727,5 +794,22 @@
     "tooMany": "So many do not lie there: at most {count}.",
     "upTo": "up to {count} pieces",
     "all": "All {count}"
+  },
+  "hideTags": {
+    "title_one": "{count} label for a hide",
+    "title_other": "{count} labels for hides",
+    "meta": "{number} · {supplier}",
+    "print": "Print",
+    "held": "There is nothing to print.",
+    "none": "This delivery brought no hides.",
+    "foot": "Cut them out and fasten one to each hide. The scanner reads them as it reads a printed label.",
+    "qr": "Code of hide {code}",
+    "reading": "Reading…",
+    "failed": "The labels could not be read. Open this page again.",
+    "again": "Try again",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Could not be copied",
+    "tooLong": "Too long"
   }
 }

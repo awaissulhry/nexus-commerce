@@ -314,11 +314,11 @@
       "does": "Open the card"
     },
     "undo": {
-      "key": "⌘Z or Ctrl+Z",
+      "key": "⌘Z",
       "does": "Undo the last move"
     },
     "redo": {
-      "key": "⌘⇧Z or Ctrl+Y",
+      "key": "⌘⇧Z",
       "does": "Redo it"
     }
   },

@@ -143,7 +143,7 @@ describe('owr-s2-44 item 4b — W-14e: the tick a grey card, Discard the design\
 describe('owr-s2-44 item 4c — S2-41 phone: People\'s doors stay inside the card; the ⓘ keeps the head\'s row', () => {
   it('in a narrow card the doors take the row under the head, the card\'s width, and wrap there', () => {
     const css = read('./record/view/overview/people.css')
-    expect(css).toMatch(/@container fw-so-ov-card \(max-width: 520px\) \{\s*\.fw-so-people\.fw-ro-marked > \.fw-ro-head > \.fw-flow-peopledoors \{\s*order: 1;\s*flex: 1 1 100%;\s*min-width: 0;\s*max-width: 100%;\s*flex-wrap: wrap;/)
+    expect(css).toMatch(/@container fw-so-ov-card \(max-width: 520px\) \{\s*\.fw-so-people\.fw-ro-marked > \.fw-ro-head > \.fw-flow-peopledoors \{\s*order: 2;[^}]*?flex: 1 1 100%;\s*min-width: 0;\s*max-width: 100%;\s*flex-wrap: wrap;/)
     // the card is the People card's (its test hook), the doors S2's own; the kit's file is not touched.
     expect(read('./record/view/overview/PeopleCard.tsx')).toContain('className="fw-so-people"')
     expect(read('./record/view/overview/FlowParts.tsx')).toContain('<div className="fw-flow-peopledoors">')

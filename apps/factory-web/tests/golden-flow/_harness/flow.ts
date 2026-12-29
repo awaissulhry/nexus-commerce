@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type Response } from '@playwright/test'
 import { messageKeys, words } from './words'
 
 /**
@@ -158,12 +158,19 @@ export class Flow {
   private readonly visitors = new Map<string, Visitor>()
   private readonly contexts: { name: string; context: BrowserContext }[] = []
   private readonly closing: (() => Promise<void>)[] = []
+  private readonly refused = new Set<string>()
 
   private constructor(
     readonly browser: Browser,
     ready: Json,
   ) {
     this.companyId = ready.companies.A.id
+    const open = browser.newContext.bind(browser)
+    browser.newContext = async (options) => {
+      const context = await open(options)
+      context.on('response', (response) => void this.noteRefused(response))
+      return context
+    }
     const saved = process.env.FACTORY_BGF_RESUME === '1' && existsSync(`${this.out}/state.json`) ? (JSON.parse(readFileSync(`${this.out}/state.json`, 'utf8')) as Json) : null
     Object.assign(this.state, saved?.state ?? {})
     // An --attach run adds to what the earlier runs on this stack captured (the end checks read all of it).
@@ -343,6 +350,24 @@ export class Flow {
     this.closing.push(work)
   }
 
+  /**
+   * Every answer 400, 404 or 5xx that a PAGE got, whichever window of the run it stands in: one line for each address of a stage in `refused.jsonl`. The page
+   * may go on (an empty part, a window that never opens), so no stage is red of it: people read the list. What a stage asks itself is not in it.
+   */
+  private async noteRefused(response: Response): Promise<void> {
+    const status = response.status()
+    if (status !== 400 && status !== 404 && status < 500) return
+    const { stage } = this
+    const plain = (address: string): string => address.replace(/^https?:\/\/[^/]+/, '').replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, 'ID').replace(/token=[^&]+/, 'token=…')
+    const request = response.request()
+    const page = plain(request.headers().referer ?? '')
+    const line = [stage, status, request.method(), plain(response.url()), page].join(' ')
+    if (this.refused.has(line)) return
+    this.refused.add(line)
+    const says = (await response.text().catch(() => '')).slice(0, 300)
+    appendFileSync(`${this.out}/refused.jsonl`, `${JSON.stringify({ stage, status, method: request.method(), address: plain(response.url()), page, says })}\n`)
+  }
+
   private async newContext(name: string, kind: ContextKind, options: Parameters<Browser['newContext']>[0]): Promise<BrowserContext> {
     const context = await this.browser.newContext({ baseURL: this.web, locale: 'en-GB', timezoneId: 'Europe/Rome', colorScheme: 'light', ...options })
     await context.addCookies([{ name: 'factory_locale', value: 'en', url: this.web }])
@@ -401,6 +426,8 @@ export class Flow {
       const found: string[] = []
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        // A part whose words are still on their way is made out of sight (record-panels/i18n.tsx): nobody reads it there.
+        if (!node.parentElement?.checkVisibility()) continue
         const text = (node.textContent ?? '').trim()
         if (/^[A-Za-z][\w-]*(\.[\w-]+)+$/.test(text)) found.push(text)
       }

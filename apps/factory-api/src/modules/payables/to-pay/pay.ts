@@ -7,7 +7,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { reverseMoneyOut } from '../../payments/matching/accept'
 import { payInvoice } from '../approval'
 import { detailInCommand, RefusedError } from '../invoices'
-import { invoiceInCommand, officeInvoice, officeOf, RECORD } from '../store'
+import { invoiceInCommand, invoiceRecord, officeInvoice, officeOf } from '../store'
 import type { DetailView } from '../views'
 import { invoicesOfMatch, namesSupplierInvoice } from './bank-says'
 import { heldByKept } from './claims'
@@ -59,7 +59,7 @@ export async function payMany(caller: CommandCaller, input: { readonly items: re
 /** payables.pay: one wrong "paid" taken back. */
 async function takeBackOne(caller: CommandCaller, item: PayItem, input: { readonly reason: string; readonly bankLine?: boolean | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined }, key: string | undefined): Promise<DetailView> {
   const { context } = await officeInvoice(caller, item.id, PAYABLES_PAY)
-  const { result } = await command(caller, { name: 'payables.takeBackPaid', idempotencyKey: key, input: { invoiceId: item.id, ...input }, record: { type: RECORD, id: item.id, expectedVersion: item.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.takeBackPaid', idempotencyKey: key, input: { invoiceId: item.id, ...input }, record: invoiceRecord(item.id, item.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, item.id)
     if (invoice.status !== 'PAID' || invoice.paidOn === null) throw new RefusedError([{ code: 'NOT_PAID', message: `Invoice ${invoice.number} is not paid: there is nothing to take back.` }])
     // One that is settled with a payment its claim was kept back from goes back with that payment, never alone.

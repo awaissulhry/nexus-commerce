@@ -10,7 +10,7 @@ import { labRowReason } from './lab/ListFrameLab'
 import { ListKeysInfo } from './ListKeysInfo'
 import { ListFrame } from './ListFrame' // owb-pd-wf1
 import { FIT_ROWS, FRAME_KEYS, gridLayout, isListKey, listKeys, nextRowIndex, ownsKeys, rangeIds, sameIds, selectAllState, toggleAll, toggleId } from './model'
-import { clickedColumn, type ClickTarget } from './model' // end check (B-TH-245)
+import { clickedColumn, onOwnControl, type ClickTarget } from './model' // end check (B-TH-245)
 import { ACTIVE_KEYS, ACTIVE_ROW_CLASS, focusReported, isNewTabKey, POINTER_FOCUS_MS } from './model' // F-SA-279
 
 /**
@@ -21,6 +21,14 @@ import { ACTIVE_KEYS, ACTIVE_ROW_CLASS, focusReported, isNewTabKey, POINTER_FOCU
 const ids = ['a', 'b', 'c', 'd', 'e']
 
 describe('the right edge of a list (Owner 2026-12-24)', () => {
+  it('rows are ticked and the line is too short: every act keeps its words and the bar takes a second line, on every page', () => {
+    const css = readFileSync(new URL('../shell/base.css', import.meta.url), 'utf8')
+    const bar = ".nds-grid-selbar.nds-grid-selbar[data-fit~='icons']"
+    expect(css).toContain(`${bar} {\n  flex-wrap: wrap;`)
+    expect(css).toContain(`${bar} .nds-grid-selbar-lbl {\n  display: inline;`)
+    // What the design system does alone there: only the pictures stay. When that goes, so can this.
+    expect(readFileSync(new URL('../../../../packages/ui/src/grid/theme/grid.css', import.meta.url), 'utf8')).toContain('.nds-grid-selbar[data-fit~="icons"] .nds-grid-selbar-lbl { display: none; }')
+  })
   it('the strip that the grid keeps for a scroll bar without room of its own has no colour and takes no press: no button lies under it', () => {
     const css = readFileSync(new URL('../shell/grid-edges.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     expect(css).toMatch(/:is\(\.ag-body-vertical-scroll, \.ag-body-horizontal-scroll\)\.ag-scrollbar-invisible > \* \{\s*background: none;/)
@@ -352,6 +360,7 @@ describe('F-SA-279: a list that drives a dock (opt-in active)', () => {
 // ---- B-TH-245 (cp-fx13, walk L1): the row's ⋯ answers Enter / Space while the list tools are mounted (the cells edit)
 import { readsOnly } from '@nexus/ui/grid/gridDefaults'
 import { CELL_CONTROL, type ReadKeyFacts } from '@nexus/ui/grid/readGridKeys'
+import { rendererOwnsKeyboard } from '@nexus/ui/grid/rendererKeyboard'
 import type { GridApi } from '@nexus/ui/grid'
 import { plainCellKey, plainCellKeyDown, type PlainCellGrid } from './w2b/cell-keys'
 
@@ -365,7 +374,7 @@ describe('B-TH-245 (cp-fx13): a cell that never edits keeps its keys in a list w
     expect(readsOnly({ cellSelection: true, columnDefs: [{ colId: 'note', editable: () => true }, { colId: 'more', pinned: 'right' }] })).toBe(false)
     expect(readsOnly({ cellSelection: undefined, columnDefs: [{ colId: 'number' }, { colId: 'more', pinned: 'right' }] })).toBe(true)
     // The fix: while the cells edit, the frame gives the cells that do not edit their keys back (on its grid, not the page's).
-    expect(frame).toContain('usePlainCellKeys<T>(gridEl, inline.active, { api: () => apiRef.current, edits: (row, colId) => isGroupMarker(row) || inlineRef.current.editableFor(row, colId) })') // owr-b-21 (pin moved)
+    expect(frame).toContain('usePlainCellKeys<T>(gridEl, { api: () => apiRef.current, edits: (row, colId) => isGroupMarker(row) || inlineRef.current.editableFor(row, colId) })') // owr-b-21 (pin moved)
     expect(frame).toContain('ref={setGridEl')
   })
 
@@ -400,7 +409,7 @@ describe('B-TH-245 (cp-fx13): a cell that never edits keeps its keys in a list w
   // A made-up grid with the tools mounted: row 0's ⋯ cell holds the DS Menu's trigger (one button; a click opens its menu), and
   // its note cell edits (the inline edit's rule says so).
   type Row = { id: string }
-  const madeUpGrid = (editing = false) => {
+  const madeUpGrid = (editing = false, column: { colDef?: object; isCellEditable?: () => boolean } = {}) => {
     const menu = { open: false }
     const focused: string[] = []
     const asked: string[] = []
@@ -428,7 +437,7 @@ describe('B-TH-245 (cp-fx13): a cell that never edits keeps its keys in a list w
       isDestroyed: () => false,
       getEditingCells: () => (editing ? [{}] : []),
       getDisplayedRowAtIndex: (index: number) => (index === 0 ? { data: { id: 'so-1' } } : undefined),
-      getColumn: () => ({ getColDef: () => ({}) }),
+      getColumn: () => ({ getColDef: () => column.colDef ?? {}, isCellEditable: column.isCellEditable }),
       getGridOption: () => undefined,
     } as unknown as GridApi<Row>
     const grid: PlainCellGrid<Row> = { api: () => api, edits: (_row, colId) => colId === 'note' }
@@ -460,6 +469,21 @@ describe('B-TH-245 (cp-fx13): a cell that never edits keeps its keys in a list w
     const busy = madeUpGrid(true)
     expect(busy.press('Enter', busy.more)).toBe(false)
     expect(busy.menu.open).toBe(false)
+  })
+
+  it('a list that edits by the grid\'s own `editable` has the same keys: the cell that edits its editor\'s, the ⋯ its menu\'s', () => {
+    const edits = madeUpGrid(false, { isCellEditable: () => true })
+    expect(edits.press('Enter', edits.more)).toBe(false)
+    const reads = madeUpGrid(false, { isCellEditable: () => false })
+    expect(reads.press('Enter', reads.more)).toBe(true)
+    expect(reads.menu.open).toBe(true)
+  })
+
+  it('a cell with a key of its own keeps it; "the keys on my buttons are theirs" is no key of the cell', () => {
+    const own = madeUpGrid(false, { colDef: { suppressKeyboardEvent: () => true } })
+    expect(own.press('Enter', own.more)).toBe(false)
+    const buttons = madeUpGrid(false, { colDef: { suppressKeyboardEvent: rendererOwnsKeyboard } })
+    expect(buttons.press('Enter', buttons.more)).toBe(true)
   })
 })
 // ---- end B-TH-245 (cp-fx13)
@@ -589,3 +613,24 @@ describe('owr-s2-23: ticked rows make the toolbar the design’s selection strip
   })
 })
 // ---- end owr-s2-23
+
+describe('a key or a click on a control of the row is the control\'s', () => {
+  const inside = (...what: string[]) => ({ closest: (selector: string) => (what.some((one) => selector.split(', ').includes(one)) ? {} : null) })
+  it('a button, a link, a box or a field answers itself; the cell itself is the row\'s', () => {
+    for (const control of ['button', 'a', 'input', 'select', 'textarea', '[role="switch"]', '[role="checkbox"]']) expect(onOwnControl(inside(control)), control).toBe(true)
+    expect(onOwnControl(inside('.ag-cell'))).toBe(false)
+    expect(onOwnControl(null)).toBe(false)
+  })
+
+  it('Enter on the row\'s ⋯ opens its menu and never the record too: every list asks before it opens a row', () => {
+    const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+    const frame = read('./ListFrame.tsx')
+    const key = frame.slice(frame.indexOf('const onCellKeyDown = useCallback('))
+    expect(key.indexOf('onOwnControl(event.event?.target')).toBeGreaterThan(0)
+    expect(key.indexOf('onOwnControl(event.event?.target')).toBeLessThan(key.indexOf('onOpenNewTab(event.data)'))
+    for (const path of ['../areas/sales/orders/list/office-sheet/OfficeListView.tsx', '../portal/customer/orders/view/PortalListView.tsx', '../lib/orders-sheet/view/OrdersSheet.tsx']) {
+      const view = read(path)
+      expect(view.slice(view.indexOf('const onCellKeyDown')), path).toMatch(/^[^\n]*\n(?:[^\n]*\n){0,5}?[^\n]*onOwnControl\(event\.event\?\.target/)
+    }
+  })
+})

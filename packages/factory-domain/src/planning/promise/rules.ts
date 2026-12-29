@@ -3,6 +3,8 @@ import type { BusinessDate } from '../../core/time'
 import { PROMISE_REASON_CODES as CUSTOMER_REASON_CODES, PROMISE_REASON_WORDS as CUSTOMER_REASON_WORDS } from '../../sales/portal-orders/promise'
 import { Dec, type Decimal } from '../../tax/decimal'
 import type { Bridge, PromiseProblem } from './ctp'
+import { sizeShown } from '../../product/sizes/shown'
+import { dayWords as dayIn } from '../../sales/change-requests/rules'
 
 /**
  * Promise dates (B-W2b-301; PLN-168, PLN-169, PLN-171, PLN-179), pure: where a size's material comes from and when, the
@@ -214,18 +216,24 @@ export const groupsWords = (groups: readonly SizeGroup[]): string => groups.map(
 
 // ---- one size's answer -------------------------------------------------------------------------------------------------
 
+/** Why a size gets no promise for a day, where no valid certificate covers it then: in both languages, for the page (the gate's own words name the certificate, in English). */
+export const notCertifiedWords = (size: string, day: BusinessDate): { readonly en: string; readonly it: string } => ({
+  en: `Size ${sizeShown(size)} can not be promised for ${dayIn(day, 'en')}: no valid certificate covers it on that day.`,
+  it: `La taglia ${sizeShown(size)} non si può promettere per il ${dayIn(day, 'it')}: quel giorno nessun certificato valido la copre.`,
+})
+
 /** SHIPPED: an order line's size with nothing left to ship (only an order line's view says it). */
 export const SIZE_STATES = ['FROM_STOCK', 'MAKE', 'STOCK_AND_MAKE', 'NOT_CERTIFIED', 'NO_DATE', 'SHIPPED'] as const
 export type SizeState = (typeof SIZE_STATES)[number]
 
 /** The words of a size's answer. */
 export function sizeWords(input: { readonly size: string; readonly state: SizeState; readonly date: BusinessDate | null; readonly fromStock: number; readonly toMake: number; readonly why?: string | null }, today: BusinessDate): string {
-  if (input.state === 'NOT_CERTIFIED') return `Size ${input.size} is not promised: ${input.why ?? 'no valid certificate covers it.'}`
-  if (input.state === 'NO_DATE' || input.date === null) return `Size ${input.size} has no date: ${input.why ?? 'it does not fit within the horizon.'}`
+  if (input.state === 'NOT_CERTIFIED') return `Size ${sizeShown(input.size)} is not promised: ${input.why ?? 'no valid certificate covers it.'}`
+  if (input.state === 'NO_DATE' || input.date === null) return `Size ${sizeShown(input.size)} has no date: ${input.why ?? 'it does not fit within the horizon.'}`
   const when = dayWords(input.date, today)
-  if (input.state === 'FROM_STOCK') return `Size ${input.size}: ${input.fromStock} from stock by ${when}.`
-  if (input.state === 'STOCK_AND_MAKE') return `Size ${input.size}: ${input.fromStock} from stock, ${input.toMake} to make, all by ${when}.`
-  return `Size ${input.size}: ${input.toMake} to make by ${when}.`
+  if (input.state === 'FROM_STOCK') return `Size ${sizeShown(input.size)}: ${input.fromStock} from stock by ${when}.`
+  if (input.state === 'STOCK_AND_MAKE') return `Size ${sizeShown(input.size)}: ${input.fromStock} from stock, ${input.toMake} to make, all by ${when}.`
+  return `Size ${sizeShown(input.size)}: ${input.toMake} to make by ${when}.`
 }
 
 /** The wanted date is met (null: none asked). */
@@ -335,7 +343,7 @@ export function promisePlanOf(input: {
 
 /** Words for a planned row. */
 export const promiseRowWords = (row: PromiseRow, today: BusinessDate): string =>
-  `${row.size === null ? 'Every size' : `Size ${row.size}`}: ${row.kind === 'FIRST' ? (row.backfill ? 'first promise (as typed)' : 'first promise') : 're-promised'} ${dayWords(row.promisedDate, today)}.`
+  `${row.size === null ? 'Every size' : `Size ${sizeShown(row.size)}`}: ${row.kind === 'FIRST' ? (row.backfill ? 'first promise (as typed)' : 'first promise') : 're-promised'} ${dayWords(row.promisedDate, today)}.`
 
 /** Every problem of the planner's per-size dates at once (sizes of the line, each once, today or later, a size still open). */
 export function promiseAskProblems(input: {
@@ -351,11 +359,11 @@ export function promiseAskProblems(input: {
   input.asks.forEach((ask, index) => {
     const path = `body/sizes/${index}`
     const key = ask.size ?? '*'
-    if (seen.has(key)) problems.push({ path: `${path}/size`, message: `Size ${ask.size ?? '(every size)'} is named twice.` })
+    if (seen.has(key)) problems.push({ path: `${path}/size`, message: `Size ${sizeShown(ask.size) ?? '(every size)'} is named twice.` })
     seen.add(key)
     if (input.madeToMeasure && ask.size !== null) problems.push({ path: `${path}/size`, message: 'A made-to-measure line is promised as one unit: leave the size out.' })
-    if (!input.madeToMeasure && ask.size !== null && !input.sizes.includes(ask.size)) problems.push({ path: `${path}/size`, message: `Size ${ask.size} is not on the line (${input.sizes.join(', ') || 'no sizes'}).` })
-    if (!input.madeToMeasure && ask.size !== null && input.sizes.includes(ask.size) && input.openOf(ask.size) <= 0) problems.push({ path: `${path}/size`, message: `Size ${ask.size} has shipped: nothing is left to promise.` })
+    if (!input.madeToMeasure && ask.size !== null && !input.sizes.includes(ask.size)) problems.push({ path: `${path}/size`, message: `Size ${sizeShown(ask.size)} is not on the line (${sizeShown(input.sizes.join(', ')) || 'no sizes'}).` })
+    if (!input.madeToMeasure && ask.size !== null && input.sizes.includes(ask.size) && input.openOf(ask.size) <= 0) problems.push({ path: `${path}/size`, message: `Size ${sizeShown(ask.size)} has shipped: nothing is left to promise.` })
     if (ask.date < input.today) problems.push({ path: `${path}/date`, message: 'A promise is today or later.' })
     if (ask.date < input.orderDate) problems.push({ path: `${path}/date`, message: `A promise is on or after the order's date (${input.orderDate}).` })
   })

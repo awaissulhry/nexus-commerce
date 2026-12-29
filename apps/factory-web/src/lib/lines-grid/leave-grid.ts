@@ -6,7 +6,7 @@
 const CONTROLS = 'a[href], button, input, select, textarea, summary, [tabindex]'
 
 const reached = (control: HTMLElement): boolean =>
-  control.tabIndex >= 0 && !(control as HTMLButtonElement).disabled && control.getClientRects().length > 0 && control.closest('[inert], [aria-hidden="true"]') === null
+  control.tabIndex >= 0 && !(control as HTMLButtonElement).disabled && control.getClientRects().length > 0 && getComputedStyle(control).visibility !== 'hidden' && control.closest('[inert], [aria-hidden="true"]') === null
 
 /** The control beside the grid in the order of the page (of its window, when it stands in one); null: there is none. */
 export function controlBeside(grid: Element, backwards: boolean): HTMLElement | null {

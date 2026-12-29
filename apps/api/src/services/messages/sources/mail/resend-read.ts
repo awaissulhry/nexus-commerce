@@ -1,11 +1,13 @@
 /**
  * Messages › mail — reads one received mail from the mail provider (Resend). Its webhook names only the mail; the words, the
- * headers and the files are asked for here, with the same key that sends (RESEND_API_KEY; it needs full access, a key that
- * may only send is refused). READ ONLY. Nothing of a mail is logged or put into an error.
+ * headers and the files are asked for here, with the key of the business (Settings › Mail), else of the server (RESEND_API_KEY);
+ * it needs full access, a key that may only send is refused. READ ONLY. Nothing of a mail is logged or put into an error.
  *
  * Not proven with a real mail yet: the field names of the answer and which headers it carries. So every field is read
  * with care, and a missing one is "not known", never a guess.
  */
+import { readingKeys } from './own-box.js'
+
 const API = 'https://api.resend.com/emails/receiving'
 const TIMEOUT_MS = 15_000
 const MAX_BYTES = 25 * 1024 * 1024
@@ -29,7 +31,7 @@ export interface ReceivedMail {
 export type MailReadProblem = 'unavailable' | 'key' | 'gone' | 'invalid'
 const WORDS: Record<MailReadProblem, string> = {
   unavailable: 'The mail service did not answer.',
-  key: 'The key of the mail service may not read mails. Make a key with full access there and set it as RESEND_API_KEY.',
+  key: 'The key of the mail service may not read mails. Paste a key with “Full access” in Settings › Mail.',
   gone: 'The mail service does not have this mail any more.',
   invalid: 'The mail service answered in a form Nexus cannot read.',
 }
@@ -67,10 +69,20 @@ export function mailOf(id: string, body: unknown): ReceivedMail {
   }
 }
 
-export async function readMail(id: string): Promise<ReceivedMail> {
-  const key = process.env.RESEND_API_KEY?.trim()
-  if (!key) throw new MailReadError('key')
+/** `door` BUSINESS: the mail was named with the secret of this business alone, so a mail that only the server's account knows is none of it. */
+export async function readMail(id: string, door?: 'BUSINESS'): Promise<ReceivedMail> {
   if (!/^[\w-]{6,100}$/.test(id)) throw new MailReadError('invalid')
+  let no = new MailReadError('key')
+  // A mail that came in by the mailbox of the server is not known to the account of the business: the next key is asked.
+  for (const key of await readingKeys(door)) {
+    try { return await readWith(key, id) } catch (error) {
+      if (!(error instanceof MailReadError) || (error.problem !== 'key' && error.problem !== 'gone')) throw error
+      no = error
+    }
+  }
+  throw no
+}
+async function readWith(key: string, id: string): Promise<ReceivedMail> {
   let status = 0
   let answer = ''
   try {

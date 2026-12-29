@@ -28,6 +28,8 @@ import '../../../stock/depth/depth.css'
 // ---- owr-b-6c (plan § 3 D12, pattern M): the place on the shared record frame (the design band in the shell's band row) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
+import { pageDayOf } from '../../../../../lib/i18n/clock'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 
 export interface LocationRecordModel {
   prefix: string
@@ -270,9 +272,11 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
         </Banner>
       )}
       {model.notice && (
-        <Banner
+        <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={model.notice.key.startsWith('wd.') ? w(model.notice.key, model.notice.params) : t(model.notice.key, model.notice.params)}
+          onSaid={actions?.onDismissNotice}
           action={
             actions?.onDismissNotice ? (
               <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>
@@ -370,7 +374,7 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
       <DepthDialogs
         dialog={depthDialog}
         places={site.locations as PlaceView[]}
-        today={model.today ?? new Date().toISOString().slice(0, 10)}
+        today={model.today ?? pageDayOf(new Date())}
         onClose={() => setDepthDialog(null)}
         actions={{
           onBlock: async (target, draft) => {
@@ -456,7 +460,7 @@ function PlaceCard({ model, actions, location, parent, editable, parentHref, sit
           >
             {refusal && !refusal.field && <Banner tone="danger" title={t(refusal.key)} />}
             <div className="fw-lc-pair">
-              <Field label={t('lc.field.name')} required error={problem ? t(problem) : refusal?.field === 'name' ? t(refusal.key) : undefined}>
+              <Field className="fw-lc-whole" label={t('lc.field.name')} required error={problem ? t(problem) : refusal?.field === 'name' ? t(refusal.key) : undefined}>
                 <Input value={draft.name} maxLength={120} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} />
               </Field>
               <Field label={t('lc.field.kind')} hint={kindFixed(location.kind) ? w('wd.loc.record.kindFixed') : undefined}>

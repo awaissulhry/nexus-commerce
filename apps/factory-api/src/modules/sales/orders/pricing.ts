@@ -1,7 +1,6 @@
 import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors' // B-OL-033: + NotFoundError
 import { targetStopIssues } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
 import { toMinorUnits, type CurrencyCode, type MinorUnits } from '@nexus/factory-domain/core/money'
-import { businessDate } from '@nexus/factory-domain/core/time' // B-OL-033
 import type { SnapshotHeader, SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments'
 import { isIssueList, madeToMeasureGrid, piecesOf, priceBasisOf, priceText, priceVersion, resolvePrice, sizeGrid, type SaleTaxMode, type SizeInput, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
 import { QUOTE_RULE_DEFAULTS } from '@nexus/factory-domain/sales/quotes/rules'
@@ -90,6 +89,10 @@ const priceToFollowNamed = (override: OverrideInput | null | undefined): boolean
 const priceToFollowIssue = (styleCode: string, colourwayName: string): Issue => ({
   path: `override/${PRICE_TO_FOLLOW}`,
   message: `No price list prices ${styleCode} in ${colourwayName} for this customer: type its unit price, or save the line with its price to follow (a price holder sets it later; it is not invoiced before).`,
+  words: {
+    en: `${styleCode} in ${colourwayName} has no price for this customer yet. Type the price, or save the line and give its price later: until then nobody can invoice it.`,
+    it: `${styleCode} in ${colourwayName} non ha ancora un prezzo per questo cliente. Scrivi il prezzo, oppure salva la riga e dallo più tardi: fino ad allora nessuno può fatturarla.`,
+  },
 })
 
 export interface PricedDraft extends LineDraft {
@@ -163,7 +166,7 @@ export function priceLines(basis: PriceBasis, currency: string, treatment: VatTr
  * (./style-search.ts). `styleIds`: the styles asked (none: every style of the lists).
  */
 export async function orderPriceChain(db: Reader, order: Pick<OrderRow, 'companyId' | 'partyId' | 'currency' | 'quoteVersionId'>, now: Date, styleIds?: readonly string[]): Promise<{ party: QuoteParty; chain: PriceChain }> {
-  const party = await quotePartyOf(db, order.partyId, businessDate(now), now, order.companyId)
+  const party = await quotePartyOf(db, order.partyId, now, order.companyId)
   if (!party) throw new NotFoundError('Customer not found.')
   const pinned = order.quoteVersionId ? ((await db.quoteVersion.findUnique({ where: { id: order.quoteVersionId }, select: { priceListVersionId: true } }))?.priceListVersionId ?? null) : null
   return { party, chain: await chainForQuote(db, order, { currency: order.currency, priceListVersionId: pinned }, party, now, styleIds) }

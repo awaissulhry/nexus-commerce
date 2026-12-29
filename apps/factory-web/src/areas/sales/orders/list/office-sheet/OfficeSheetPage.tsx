@@ -27,8 +27,10 @@ import { PrintStartWindow } from '../../record/print/PrintStartWindow'
 import { PrintAgainWindow } from '../../record/print/PrintAgainWindow'
 import { ShipWholeOrderWindow } from '../../record/shipments/ShipWholeOrderWindow'
 import { isSheetFilter, type SheetRowRead } from './api'
-import { sheetPairOf } from '../../../../../lib/orders-sheet/rows' // N16
-import { NS, OFFICE_COLUMNS, TILES, filtersOf, pageOf, tilePressed, tilesOf } from './map'
+import { useCardList } from '@nexus/ui/grid/card-list/index'
+import { useRoomWidth } from '../../../../../lib/order-cells/use-room-width'
+import { isPhoneRoom, sheetPairOf } from '../../../../../lib/orders-sheet/rows' // N16
+import { NS, OFFICE_COLUMNS, TILES, filtersOf, pageOf, tilePressed, tilesOf, tilesOnAPhone } from './map'
 import { TILE_LOOK } from './tile-look'
 import { OfficeTiles } from '../../../../../lib/orders-sheet/view/OfficeCards'
 import { useOfficeSheet } from './use-office-sheet'
@@ -110,6 +112,7 @@ function Page() {
       fallback={<RecordPicture source={model.pictures.sourceOf({ kind: row.kind })} recordId={row.id} number={row.number ?? ''} size="cell" read={model.pictures.read} />}
     />
   )
+  const { ref, value: phone } = useRoomWidth(isPhoneRoom, false)
   const done = actions.onDone
   const close = actions.onCloseWindow
   // owb-of-wf2 (W1–W3): the design's 8 tabs with their counts, and its view switch "Sheet | List" — the same for both views.
@@ -151,36 +154,56 @@ function Page() {
   const empty = instead ?? (none ? <EmptyStart title={t('office.first.title')} line={t('office.first.line')} press={model.manage ? { words: t('office.first.press'), onPress: () => void actions.onNewOrder({ column: 'customer', value: '' }) } : null} /> : undefined)
   const firstOrder = model.rows?.find((row) => row.kind !== 'REQUEST') ?? null
   const problem = refused ? null : model.problem
+  const tiles = model.tiles ? tilesOf(model.tiles, t, actions.onFilter, session.permissions.includes('workorders.view')) : []
+
+  /* owb-of-lm1 (LOOK MATCH, prototype office.js officeOrders): the six counter tiles (a press filters), then the sheet's card — the tabs with the view
+     switch at their right, the toolbar (count · search · Autosave · New row · Export), the grid. */
+  const counters = model.tiles && (
+    <OfficeTiles
+      label={t('part.filters')}
+      tiles={(phone ? tilesOnAPhone(tiles) : tiles).map((tile) => {
+        const id = tile.id as keyof typeof TILE_LOOK
+        const own = TILES.find((item) => item.id === id)
+        // The tiles that are the filter they set, pressed while it is shown (map.ts tilePressed; video fix PR-1: Late too).
+        return { key: tile.id, count: tile.count, label: tile.words, icon: TILE_LOOK[id].icon, tone: TILE_LOOK[id].tone, onClick: tile.onPick, pressed: own ? tilePressed(own, model.filter, model.bar) : false }
+      })}
+    />
+  )
+  // The bar is one press ("Filters") in a phone's window; in a wider one with little room for the list (a wide chat) it is a panel, on a line of its own.
+  const filtersInLine = useCardList()
+  const filterBar = <ListFilterBar filter={bar} />
 
   return (
-    <div className="fw-osp">
-      {/* owb-of-lm1 (LOOK MATCH, prototype office.js officeOrders): the six counter tiles first (a press filters), then the sheet's
-          card — the tabs with the view switch at their right, the toolbar (count · search · Autosave · New row · Export), the grid. */}
-      {model.tiles && (
-        <OfficeTiles
-          label={t('part.filters')}
-          tiles={tilesOf(model.tiles, t, actions.onFilter, session.permissions.includes('workorders.view')).map((tile) => {
-            const id = tile.id as keyof typeof TILE_LOOK
-            const own = TILES.find((item) => item.id === id)
-            // The tiles that are the filter they set, pressed while it is shown (map.ts tilePressed; video fix PR-1: Late too).
-            return { key: tile.id, count: tile.count, label: tile.words, icon: TILE_LOOK[id].icon, tone: TILE_LOOK[id].tone, onClick: tile.onPick, pressed: own ? tilePressed(own, model.filter, model.bar) : false }
-          })}
-        />
+    <div className={phone ? 'fw-osp is-phone' : 'fw-osp'} ref={ref}>
+      {/* A phone draws the orders as cards, without the sheet's toolbar: its search, a new order and what changed meanwhile stand here, before the counters.
+          So the eye, the Tab key and a reader's voice go one way. What changed comes into the row of the counters: no order moves under the finger. */}
+      {phone ? (
+        <>
+          <div className="fw-osp-first">
+            <Input value={q} onChange={(event) => setQ(event.target.value)} leadingIcon={<Search size={16} aria-hidden />} placeholder={t('office.search')} aria-label={t('office.search')} />
+            {filtersInLine && filterBar}
+            {model.manage ? (
+              <Button variant="primary" className="fw-osp-pnew" aria-label={t('office.first.press')} title={t('office.first.press')} onClick={() => void actions.onNewOrder({ column: 'customer', value: '' })}>
+                <Plus size={18} aria-hidden />
+              </Button>
+            ) : null}
+          </div>
+          {!filtersInLine && filterBar}
+          <div className="fw-osp-counts">
+            {model.updates > 0 && (
+              <Button variant="tonal" className="fw-osp-pupdates" onClick={actions.onShowUpdates}>
+                <RefreshCw size={14} aria-hidden /> {t('office.updates', { count: model.updates })}
+              </Button>
+            )}
+            {counters}
+          </div>
+        </>
+      ) : (
+        <>
+          {counters}
+          {filterBar}
+        </>
       )}
-
-      {model.notice && (
-        <Banner
-          tone={model.notice.tone}
-          title={model.notice.words}
-          action={
-            <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>
-              {t('office.dismiss')}
-            </Button>
-          }
-        />
-      )}
-
-      <ListFilterBar filter={bar} />
 
       {/* The first click into an order opens as fast as the second. */}
       <BringNext page="office.order" href={firstOrder ? pageOf(model.prefix, firstOrder) : null} lists={ORDER_FIRST_LISTS} />

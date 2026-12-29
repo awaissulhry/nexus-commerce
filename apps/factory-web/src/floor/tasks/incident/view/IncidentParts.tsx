@@ -13,7 +13,7 @@ import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
 import type { Department } from '../../../../lib/department/model'
-import { heardLineOf, type HeardWords } from '../../../calls/heard'
+import { heardLineOf, type HeardCallLine, type HeardWords } from '../../../calls/heard'
 import { AnotherPerson } from '../../../calls/view/AnotherPerson'
 import { AskMistake } from '../../../calls/view/AskMistake'
 import { ComingLines, type ComerLine } from '../../../calls/view/ComingLines'
@@ -22,7 +22,7 @@ import type { SamePersonModel } from '../../../calls/same'
 import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
-import { WhatNowLine } from '../../../calls/view/WhatNowLine'
+import { useWhatNow, WhatNowLine } from '../../../calls/view/WhatNowLine'
 import { WhereAreYou } from '../../../calls/view/WhereAreYou'
 import { TaskLine, Ticks, type TickState } from '../../shared/view/TaskParts'
 import type { PersonDraft } from '../model'
@@ -145,7 +145,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
   const tc = useT('floor-calls')
   const { help } = model
   const sendButton = (label: string, busy = false) => (
-    <FloorButton size="lg" variant="danger" icon={<BellRing />} heldReason={busy ? t('held.busy') : null} onClick={() => onAction({ type: 'callHelp' })}>
+    <FloorButton size="lg" variant="danger" data-hurt-button="true" icon={<BellRing />} heldReason={busy ? t('held.busy') : null} onClick={() => onAction({ type: 'callHelp' })}>
       {t('emergency.helpCall', { call: label })}
     </FloorButton>
   )
@@ -194,14 +194,12 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
       )
     case 'open': {
       // What to do now stands first, above the question and its keys, which fill the screen of a phone. Then where the hurt person is, before who has the call.
-      const call = { status: help.status, heard: help.heard ?? null, hurt: true }
+      const call = { status: help.status, heard: help.heard ?? null, hurt: true, comers: help.comers ?? [] }
       const ask = help.place ? <WhereAreYou hurt departments={model.departments ?? []} last={model.stoodAt ?? null} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null
       const nobody = ask !== null && heardLineOf(call)?.tone === 'danger'
       return (
         <div className="fw-in-help" role="status">
-          <p className="fw-in-emergency-line">
-            <strong>{t(`emergency.helpOpen.${help.status}`, { call: help.label })}</strong>
-          </p>
+          <HelpOpen call={call} status={help.status} since={help.sentAt ?? null} label={help.label} t={t} />
           {help.notOver ? <p className="fw-in-emergency-line" role="alert">{tc('calledAgain')}</p> : null}
           <WhatNowLine call={call} since={help.sentAt ?? null} number={model.number} otherwise={nobody ? <p className="fw-in-emergency-line"><strong>{model.number === null ? tc('notSent.doAmbulance') : tc('notSent.do', { number: model.number })}</strong></p> : null} />
           {ask}
@@ -210,7 +208,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
           <ComingLines comers={help.comers ?? []} />
           {/* Until somebody says that they come: who only marked it seen in the office helps nobody. The first line above says that it was seen. */}
           {nobodyComes(help) ? <HeardLine call={call} hurtSince={help.sentAt ?? null} emergency={model.number} seenSaid nowSaid /> : null}
-          <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => onAction({ type: 'callHelp' })}>
+          <FloorButton size="lg" variant="danger" data-hurt-button="true" icon={<BellRing />} onClick={() => onAction({ type: 'callHelp' })}>
             {tc('callAgain')}
           </FloorButton>
           {help.sentAt ? <AnotherPerson sentAt={help.sentAt} onPress={() => onAction({ type: 'callAnother' })} /> : null}
@@ -224,6 +222,16 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
       )
     }
   }
+}
+
+/** The call is out, and whether somebody comes. Two minutes later nobody is there: then only that it is out, for "somebody is coming" is a comfort that is not true. */
+function HelpOpen({ call, status, since, label, t }: { readonly call: HeardCallLine; readonly status: 'SENT' | 'SEEN' | 'ON_THE_WAY'; readonly since: string | null; readonly label: string; readonly t: Translate }) {
+  const now = useWhatNow(call, since)
+  return (
+    <p className="fw-in-emergency-line">
+      <strong>{t(`emergency.helpOpen.${now === 'nobodyCame' ? 'SENT' : status}`, { call: label })}</strong>
+    </p>
+  )
 }
 
 /** The line every later step keeps: 112, and the first aiders' count (design "Emergency number always shown"). */

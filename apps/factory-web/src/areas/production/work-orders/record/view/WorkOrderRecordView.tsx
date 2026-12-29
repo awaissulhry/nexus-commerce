@@ -1,5 +1,6 @@
 'use client'
 
+import { reasonSaid } from '@nexus/factory-domain/sales/amendments/reasons'
 import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Clock, FileX, PackageCheck, PauseCircle, ShieldOff, Unlock, Zap } from 'lucide-react'
@@ -432,7 +433,7 @@ function ReadyRecord({ workOrder, model, actions, thread, fields }: { workOrder:
               }
             />
           )}
-          {workOrder.status === 'CANCELLED' && <Banner tone="danger" title={t('record.cancelled', { reason: workOrder.cancelReason ?? '—' })} />}
+          {workOrder.status === 'CANCELLED' && <Banner tone="danger" title={t('record.cancelled', { reason: workOrder.cancelReason === null ? '—' : reasonSaid(workOrder.cancelReason, locale) })} />}
           {workOrder.status === 'ON_HOLD' && workOrder.hold && (
             <Banner tone="danger" title={tw('holds.banner', { reason: holdWords ?? '—', back: tw(`status.${workOrder.hold.fromStatus ?? 'DRAFT'}`) })}>
               {tw('holds.floorRefuses')}

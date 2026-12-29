@@ -10,6 +10,7 @@ import { assertDraft } from '../quotes/quotes'
 import { day, decimal, officeQuote, readCurrentVersion, readLineRecords, readQuote, type QuoteRow, type Reader, type VersionRow } from '../quotes/store'
 // B-W2b-F38: whether the quote reminder goes for the quote's company.
 import { reminderOnFor } from '../quotes/reminder-switches'
+import { companyDay, companyZone } from '../../../core/zones'
 
 /**
  * A quote's delivery terms and delivery schedule (B-W2b-294; SAL-151 "Delivery schedule on a line", SAL-162 "Incoterms and
@@ -41,7 +42,8 @@ const sizesOf = (value: unknown): Record<string, number> | null => {
 
 /** The terms read of a version (the record's Terms & delivery tab). */
 export async function termsViewOf(db: Reader, quote: QuoteRow, version: VersionRow, now: Date): Promise<TermsView> {
-  const today = businessDate(now)
+  const zone = await companyZone(db, quote.companyId)
+  const today = businessDate(now, zone)
   const extra = await db.quoteVersion.findUniqueOrThrow({ where: { id: version.id }, select: TERMS_COLUMNS })
   const lines = await readLineRecords(db, version.id)
   const deliveries = lines.length === 0 ? [] : await db.quoteLineDelivery.findMany({ where: { lineId: { in: lines.map((line) => line.id) } }, select: { id: true, lineId: true, deliveryDate: true, sizeQuantities: true, quantity: true, note: true }, orderBy: [{ deliveryDate: 'asc' }, { id: 'asc' }] })
@@ -50,7 +52,7 @@ export async function termsViewOf(db: Reader, quote: QuoteRow, version: VersionR
   const party = await db.party.findUnique({ where: { id: quote.partyId }, select: { incoterm: true } })
   const language = version.language === 'en' ? 'en' : 'it'
   const validUntil = day(version.validUntil)
-  const validity = validityOf({ status: version.status, validUntil, sentOn: extra.sentAt ? businessDate(extra.sentAt) : null, reminderSentAt: extra.reminderSentAt, current: version.revision === quote.currentRevision }, today)
+  const validity = validityOf({ status: version.status, validUntil, sentOn: extra.sentAt ? businessDate(extra.sentAt, zone) : null, reminderSentAt: extra.reminderSentAt, current: version.revision === quote.currentRevision }, today)
   return {
     quoteId: quote.id,
     versionId: version.id,
@@ -145,7 +147,7 @@ export async function saveSchedule(caller: CommandCaller, quoteId: string, lineI
     const { tx, now } = tools
     const line = (await readLineRecords(tx, version.id)).find((entry) => entry.id === lineId)
     if (!line) throw new NotFoundError('Quote line not found.')
-    const { deliveries, issues } = planSchedule({ seq: line.seq, kind: line.kind, sizes: line.sizes }, body.deliveries, businessDate(now))
+    const { deliveries, issues } = planSchedule({ seq: line.seq, kind: line.kind, sizes: line.sizes }, body.deliveries, await companyDay(tx, quote.companyId, now))
     if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : `The delivery schedule of line ${line.seq} cannot be saved.`, issues)
     const before = await tx.quoteLineDelivery.findMany({ where: { lineId: line.id }, select: { deliveryDate: true, sizeQuantities: true, quantity: true, note: true }, orderBy: [{ deliveryDate: 'asc' }, { id: 'asc' }] })
     await tx.quoteLineDelivery.deleteMany({ where: { lineId: line.id } })

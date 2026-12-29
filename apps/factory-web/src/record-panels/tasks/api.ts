@@ -70,8 +70,8 @@ export async function getTask(api: ApiClient, id: string, signal?: AbortSignal):
 }
 
 /** POST /tasks (the body from model.ts createBody). */
-export async function createTask(api: ApiClient, body: Record<string, unknown>): Promise<TaskItem> {
-  return (await api.post('/tasks', { body, schema: oneTaskSchema, idempotencyKey: newIdempotencyKey() })).task
+export async function createTask(api: ApiClient, body: Record<string, unknown>, idempotencyKey: string = newIdempotencyKey()): Promise<TaskItem> {
+  return (await api.post('/tasks', { body, schema: oneTaskSchema, idempotencyKey })).task
 }
 
 /** F-SA-281: POST /tasks/batch — one task on each record (the body from model.ts batchBody); one batch: each assignee's bell, one item. */
@@ -89,8 +89,8 @@ export async function assignTask(api: ApiClient, task: Pick<TaskItem, 'id' | 've
 }
 
 /** DONE (done), OPEN (reopen, Undo), CANCELLED. */
-export async function setTaskStatus(api: ApiClient, task: Pick<TaskItem, 'id' | 'version'>, status: TaskStatus): Promise<TaskItem> {
-  return (await api.post(taskPath(task.id, 'status'), { body: { version: task.version, status }, schema: oneTaskSchema, idempotencyKey: newIdempotencyKey() })).task
+export async function setTaskStatus(api: ApiClient, task: Pick<TaskItem, 'id' | 'version'>, status: TaskStatus, idempotencyKey: string = newIdempotencyKey()): Promise<TaskItem> {
+  return (await api.post(taskPath(task.id, 'status'), { body: { version: task.version, status }, schema: oneTaskSchema, idempotencyKey })).task
 }
 
 /** Off Today until then (null: awake again). */
@@ -152,4 +152,15 @@ export function taskWriteProblem(error: unknown): { key: string; tone: 'warning'
   if (error.kind === 'step_up') return { key: 'tasks.problem.stepUp', tone: 'warning', reload: false }
   if (error.kind === 'unavailable') return { key: 'tasks.problem.offline', tone: 'danger', reload: false }
   return { key: 'tasks.problem.failed', tone: 'danger', reload: false }
+}
+
+/**
+ * The same for a NEW task, sent with its window's key. No answer: nobody knows if it was made, and another press makes no second one. The key
+ * refused (a new task has no version): it was made at an earlier press, and its words were changed since.
+ */
+export function taskMakeProblem(error: unknown): ReturnType<typeof taskWriteProblem> {
+  if (!isApiError(error) || error.kind === 'unavailable' || error.kind === 'internal' || error.kind === 'contract') return { key: 'tasks.problem.notKnown', tone: 'warning', reload: false }
+  // A rule of the database is a conflict too, with its name (`refusal/DATABASE_RULE`): then nothing was made.
+  if (error.kind === 'conflict') return { key: error.issues.length === 0 ? 'tasks.problem.madeBefore' : 'tasks.problem.failed', tone: 'warning', reload: error.issues.length === 0 }
+  return taskWriteProblem(error)
 }

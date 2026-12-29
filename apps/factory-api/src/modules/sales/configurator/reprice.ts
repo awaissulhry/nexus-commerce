@@ -17,7 +17,7 @@ import { decimal, type LineRecord, type Reader, type VersionRow } from '../quote
  *                        discount W1 typed off the list (the same net before the options)
  *   none, typed by hand  not priced again (`NO_START`): the person gives the line a start in its waterfall first (Price &
  *                        margin); the options' surcharges are frozen on the line meanwhile and join it then
- *   a fee / a unit       `FEE` / `NOT_SIZE_GRID` (B-W2b-330 prices size-grid lines only)
+ *   a fee                `FEE` (a line made to measure is priced again like any other line of goods)
  *
  * The percent of an option is taken once of the start's net (`baseOf`): the price before any change.
  */
@@ -34,7 +34,6 @@ const same = (a: string | null, b: string | null): boolean => a !== null && b !=
 /** How a quote line is priced again (see the file's head). */
 export function restartOf(line: Pick<LineRecord, 'kind' | 'unitPrice' | 'listUnitPrice'> & { readonly feeKind?: string | null }, stored: WaterfallStep[] | null, listPrice: string | null): Restart {
   if (line.kind === 'FEE') return { kind: 'HELD', held: 'FEE' }
-  if (line.kind !== 'SIZE_GRID') return { kind: 'HELD', held: 'NOT_SIZE_GRID' }
   if (stored && stored.length >= 2 && stored[0]!.unitPrice !== undefined) return { kind: 'STORED', steps: stored, start: stored[0]!.unitPrice }
   const unit = decimal(line.unitPrice)
   const list = decimal(line.listUnitPrice)

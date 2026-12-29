@@ -31,8 +31,9 @@ export const designScreen = defineDesignScreen<PackWindowModel>({
   cases: [
     { id: 'normal', label: 'Warehouse: what the pack holds, its versions, the PDF and the ZIP', model: base(), note: 'The buyer reads German: the Italian documents are a fallback (warning). Make a version; Make and share gives its PDF to the customer.' },
     { id: 'made', label: 'After Make: nothing changed, the newest again', model: base({ notice: { tone: 'success', key: 'pack.same', params: { version: 2 } } }) },
-    { id: 'refused', label: 'A signed leaflet is missing: the pack is refused, Make held', model: base({ pack: ready({ ...PACK, refusals: [{ code: 'DOCUMENT_MISSING' }], versions: [] }), versionId: null, pdf: null }) },
-    { id: 'no-versions', label: 'No version yet', model: base({ pack: ready({ ...PACK, versions: [] }), versionId: null, pdf: null }) },
+    { id: 'outdated', label: 'Another delivery note since the newest version, which the customer has', model: base({ pack: ready({ ...PACK, current: false }) }), note: 'One click, as before: Make and share.' },
+    { id: 'refused', label: 'A signed leaflet is missing: the pack is refused, Make held', model: base({ pack: ready({ ...PACK, refusals: [{ code: 'DOCUMENT_MISSING' }], versions: [], current: null }), versionId: null, pdf: null }) },
+    { id: 'no-versions', label: 'No version yet', model: base({ pack: ready({ ...PACK, versions: [], current: null }), versionId: null, pdf: null }) },
     { id: 'read-only', label: 'Read-only role: reads; Make held with the reason', model: base({ can: declarationsCan(ROLES_DEMO.readOnly) }) },
     { id: 'zip', label: 'The ZIP being made', model: base({ busy: 'zip' }) },
     { id: 'failed-make', label: 'Make refused by the database', model: base({ problem: { key: 'refusal.DATABASE', field: null } }) },

@@ -28,6 +28,12 @@ export const overMost = (line: PriceLine, typed: TypedPrices): boolean => {
   const price = priceIn(line, typed)
   return typed[line.lineId] !== undefined && price !== null && new Dec(price).greaterThan(PRICE_MOST)
 }
+/** Why this one field cannot be sent, said under it as it is typed: no price at all, or one too high. */
+export const fieldProblem = (line: PriceLine, typed: TypedPrices): 'held.wrong' | 'held.most' | null => {
+  const text = (typed[line.lineId] ?? '').trim()
+  if (text !== '' && parsePrice(text) === null) return 'held.wrong'
+  return overMost(line, typed) ? 'held.most' : null
+}
 
 /** The line's total as the invoice counts it: each size at its own price, until another price is typed for the whole line. */
 export const lineTotal = (line: PriceLine, typed: TypedPrices): number | null => {
@@ -108,6 +114,6 @@ export function problemOf(error: unknown, locale: string): Problem {
   if (changedSince(error)) return { key: 'problem.changed' }
   if (error.kind === 'forbidden') return { key: 'problem.forbidden' }
   if (error.issues[0]?.raw || isShapeSentence(error.issues[0]?.message ?? error.message)) return { key: 'problem.shape' }
-  if (error.kind === 'conflict' || error.kind === 'invalid') return { words: priceRefusalWords(error.issues[0]?.message ?? error.message, locale) }
+  if (error.kind === 'conflict' || error.kind === 'invalid') return { words: error.issues[0]?.words?.[locale === 'it' ? 'it' : 'en'] ?? priceRefusalWords(error.issues[0]?.message ?? error.message, locale) }
   return { key: 'problem.failed' }
 }

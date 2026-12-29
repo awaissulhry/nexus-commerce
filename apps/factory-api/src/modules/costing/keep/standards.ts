@@ -1,5 +1,4 @@
 import type { Prisma } from '@nexus/factory-db'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { standardPartsOf } from '@nexus/factory-domain/costing/keep/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
@@ -7,6 +6,7 @@ import type { CommandTools } from '../../../core/command'
 import { finishedItemFor } from '../../inventory/finished/post'
 import { linesOf } from '../sheet-versions/store'
 import { keepStandardInCommand } from '../standards/standards'
+import { companyDay } from '../../../core/zones'
 
 /**
  * owb-pd3 (S4; pd3 addendum "Keep must leave a StandardCost behind") — the standards a kept cost leaves: when a cost sheet made by
@@ -51,7 +51,7 @@ export async function keptTodayOf(tools: CommandTools, styleId: string, companyI
   const { variants, itemOf } = await skusOf(tools, styleId)
   const items = variants.flatMap((variant) => (itemOf.has(variant.id) ? [itemOf.get(variant.id)!] : []))
   if (items.length === 0) return false
-  const today = new Date(`${businessDate(tools.now)}T00:00:00.000Z`)
+  const today = new Date(`${await companyDay(tools.tx, companyId, tools.now)}T00:00:00.000Z`)
   return (await tools.tx.standardCost.count({ where: { companyId, itemId: { in: items }, status: 'FROZEN', validFrom: { gte: today } } })) > 0
 }
 
@@ -63,7 +63,7 @@ export async function keepStandardsInCommand(tools: CommandTools, sheet: KeptShe
   if (variants.length === 0) return { written: 0, keptToday: false }
   const lines = await linesOf(tx, sheet.id)
   const colourways = new Map((await tx.colourway.findMany({ where: { styleId: sheet.styleId }, select: { id: true, name: true } })).map((row) => [row.id, row.name]))
-  const day = businessDate(tools.now)
+  const day = await companyDay(tx, sheet.companyId, tools.now)
   let written = 0
   for (const variant of variants) {
     const itemId =

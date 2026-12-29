@@ -138,7 +138,8 @@
     "notYet": "Not read yet",
     "new": "New shipment",
     "keyNew": "New shipment",
-    "search": "Search number, order, customer's order number, customer or tracking",
+    "search": "Number, order, customer, tracking",
+    "searchAll": "Search number, order, customer's order number, customer or tracking",
     "rowsLabel": "Rows",
     "tableLabel": "Shipments",
     "count_one": "{count} shipment",
@@ -212,7 +213,7 @@
     "create_one": "Create shipment ({count} garment)",
     "create_other": "Create shipment ({count} garments)",
     "step": {
-      "order": "Order and who carries it",
+      "order": "Order and carrier",
       "quantities": "Garments per size"
     },
     "loading": "Reading what quality released…",
@@ -221,20 +222,27 @@
       "title": "Nothing released to ship",
       "body": "Garments can ship once quality released them at final inspection."
     },
-    "search": "Search order, customer's order number or customer",
+    "search": "Search an order or a customer",
+    "searchAll": "Search order, customer's order number or customer",
     "noMatch": "No order matches.",
     "customerRef": "Customer's order number {ref}",
     "shippable_one": "{count} garment released, not shipped",
     "shippable_other": "{count} garments released, not shipped",
     "transportBy": "Who carries the goods",
-    "carrierCode": "Carrier (Sendcloud code)",
-    "carrierHint": "As the aggregator names it, e.g. brt, gls, poste_italiane. Empty: the site's default.",
+    "carrierLater": "You pick the carrier later, when you pack it.",
+    "carrierNow": "Type its code now…",
+    "carrierCode": "Carrier (its code)",
+    "carrierHint": "As your carrier service calls it: brt, gls, poste_italiane. Empty: the site’s usual one.",
     "serviceCode": "Service",
-    "serviceHint": "Sendcloud's shipping option code. Empty: the site's default service, when the carrier is the site's default.",
+    "serviceHint": "The code of the shipping service. Empty: the site’s usual one, with its usual carrier.",
     "capNote": "Each size can take what quality released and no shipment holds yet.",
     "all": "All released",
     "size": "Size {size}",
     "cap": "Up to {count} · {batch}",
+    "apart": {
+      "SITE": "from another site: make a shipment of its own",
+      "ADDRESS": "goes to another address: {place}"
+    },
     "beforeRelease_one": "{count} not released yet",
     "beforeRelease_other": "{count} not released yet",
     "capNoteBefore": "Each size can take what quality released and no shipment holds yet, and — where a size says so — garments not released yet: Create shipment then asks why.",
@@ -872,7 +880,7 @@
     "shipUndone": "{number} is packed again.",
     "deliveryUndone": "{number} is on its way again.",
     "packTakenBack": "The delivery note is annulled and the boxes are open again.",
-    "printFailed": "The papers could not be opened"
+    "printFailed": "The papers could not be opened."
   },
   "problem": {
     "read": {
@@ -1084,6 +1092,7 @@
       "reading": "Reading the documents",
       "files": "The documents are still being read"
     },
+    "unread": "Could not be read: {documents}. Nothing is printed. Try again, or untick it.",
     "reading": "Reading the shipment…",
     "readingDocuments": "Reading the documents…",
     "noAccess": "Your role does not reach shipments.",

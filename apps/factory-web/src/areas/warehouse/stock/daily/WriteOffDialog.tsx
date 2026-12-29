@@ -19,6 +19,7 @@ import { pickedPieces } from '../../stock-now/now/which'
 import { writeOffWaits, type WriteOffActions, type WriteOffDialogModel } from './dialog-model'
 import { DAILY_NAMESPACE, NCR_SEVERITIES, reasonLabel, valueLeaving, writeOffHeld } from './model'
 import { DailyMessages, useSay } from './parts'
+import { KeyHint } from '../../../../lib/keys/keys'
 
 /**
  * Write off (design warehouse.moves pop:mv-writeoff) and Scrap N hides (warehouse.hides pop:hd-scrap) — ONE dialog: what
@@ -151,7 +152,7 @@ function Dialog({ model, actions }: { model: WriteOffDialogModel; actions?: Writ
       subtitle={target.kind === 'quantity' ? t('wo.what', { material: `${target.item.code} · ${target.item.name}${target.lot ? ` · ${target.lot.code}` : ''}`, place: target.location.code, quantity: quantity(target.onHand, locale), unit }) : undefined}
       footer={
         <>
-          <span className="fw-sdaily-hint">{t('wo.keys')}</span>
+          <KeyHint className="fw-sdaily-hint">{t('wo.keys')}</KeyHint>
           <span className="grow" />
           <Button size="sm" onClick={close}>
             {s('common.cancel')}

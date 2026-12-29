@@ -1,7 +1,8 @@
 'use client'
 
 import { MapPin, X } from 'lucide-react'
-import { Field, SuggestField } from '@nexus/ui/components'
+import { Field } from '@nexus/ui/components'
+import { SuggestField } from '../../../../../lib/suggest-field/SuggestField'
 import { Button } from '@nexus/ui/primitives'
 import type { StockPlace } from '../api'
 import { findPlaces, placeOf } from '../model'

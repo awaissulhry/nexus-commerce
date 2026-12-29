@@ -10,6 +10,7 @@ import type { PurchaseOrder, SupplierAnswer } from '../../api'
 import { confirmationDraftOf, placedOutside, type OrderRecordActions, type OrderRecordModel } from '../../model'
 import { RemindersCard, RevisionsCard } from './ChangesSections'
 import { PartState } from './OrderRecordView'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Supplier's answer (SCR-059 "Confirmations & changes"; B-W1-31): what came back on the confirm link — confirmed as
@@ -140,15 +141,15 @@ function Answer({ answer, order, model, actions }: { answer: SupplierAnswer; ord
               cells: [
                 String(line.seq),
                 `${line.item.code} ${line.item.name}${line.colour ? ` · ${line.colour}` : ''}`,
-                `${q(line.asked.quantity)} ${t(`uom.${line.asked.uom}`)} · ${formatDate(dayAt(line.asked.needDate), place)}`,
+                `${counted(q(line.asked.quantity), t(`uom.${line.asked.uom}`))} · ${formatDate(dayAt(line.asked.needDate), place)}`,
                 line.proposed
                   ? line.proposed.kind === 'SPLIT'
-                    ? line.proposed.deliveries.map((delivery) => `${q(delivery.quantity)} ${t(`uom.${line.asked.uom}`)} · ${delivery.date ? formatDate(dayAt(delivery.date), place) : '—'}`).join(' + ')
+                    ? line.proposed.deliveries.map((delivery) => `${counted(q(delivery.quantity), t(`uom.${line.asked.uom}`))} · ${delivery.date ? formatDate(dayAt(delivery.date), place) : '—'}`).join(' + ')
                     : line.proposed.kind === 'CANNOT_DELIVER'
                       ? t('po.answer.change.CANNOT_DELIVER')
-                      : `${q(line.proposed.quantity)} ${t(`uom.${line.asked.uom}`)} · ${line.proposed.date ? formatDate(dayAt(line.proposed.date), place) : '—'}`
+                      : `${counted(q(line.proposed.quantity), t(`uom.${line.asked.uom}`))} · ${line.proposed.date ? formatDate(dayAt(line.proposed.date), place) : '—'}`
                   : '—',
-                line.confirmed ? `${q(line.confirmed.quantity)} ${t(`uom.${line.asked.uom}`)} · ${line.confirmed.date ? formatDate(dayAt(line.confirmed.date), place) : '—'}` : '—',
+                line.confirmed ? `${counted(q(line.confirmed.quantity), t(`uom.${line.asked.uom}`))} · ${line.confirmed.date ? formatDate(dayAt(line.confirmed.date), place) : '—'}` : '—',
                 <span key="what" className="fw-by-cell">
                   <span>{line.proposed ? changeWords(line.proposed.changes) : line.confirmed ? t('po.answer.asAsked') : '—'}</span>
                   {line.proposed?.reason && <span className="fw-by-cell-sub">{t('po.answer.reason', { reason: line.proposed.reason })}</span>}

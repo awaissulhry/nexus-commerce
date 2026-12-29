@@ -45,6 +45,7 @@ import { COST_STATE_TONE, useCostStateWords } from '../closed/view/CostState'
 import '../costing.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
+import { KeyText } from '../../../../lib/keys/keys'
 
 export type LiveState = 'connecting' | 'live' | 'offline'
 
@@ -622,7 +623,7 @@ function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel
           <ul className="fw-fco-notes">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={`${entry.keys.join('+')}-${entry.does}`}>
-                <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

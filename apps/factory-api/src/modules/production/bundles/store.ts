@@ -2,6 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scannedBundleRefusal, type BundleRefusal } from '@nexus/factory-domain/production/bundles/rules'
 import type { CommandTx } from '../../../core/command'
+import { deviceStationOf } from '../scans/store'
 
 /**
  * The bundles' reads and locks (B-W1-41): a work order as the bundles see it, its operations, its bundles, a bundle by
@@ -112,12 +113,6 @@ export async function readCellLabels(db: Reader, workOrderId: string): Promise<M
   return new Map(
     cells.map((cell) => [cell.id, { id: cell.id, colourwayId: cell.colourwayId, colourwayCode: colourways.get(cell.colourwayId)?.code ?? '', colourwayName: colourways.get(cell.colourwayId)?.name ?? '', size: cell.size, quantity: cell.quantity }]),
   )
-}
-
-/** The station of the floor device (null: a roaming tablet). */
-export async function deviceStationOf(db: Reader, deviceId: string): Promise<string | null> {
-  const device = await db.device.findUnique({ where: { id: deviceId }, select: { stationId: true } })
-  return device?.stationId ?? null
 }
 
 /**

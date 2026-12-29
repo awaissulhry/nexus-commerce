@@ -96,8 +96,14 @@
   white-space: nowrap;
 }
 
+/* As a card (a phone, a narrow list) there is room below and no hover: a long name goes on in the next line. */
+.nds-cardlist .fw-inq-cell > * {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .fw-inq-link {
-  color: var(--nds-text-link, var(--nds-accent));
+  color: var(--nds-text-link);
   text-decoration: none;
 }
 
@@ -351,7 +357,7 @@
 /* The pane stays in view while the list scrolls (the page scrolls under the shell's sticky band, 48 px). */
 .fw-inq-pane {
   position: sticky;
-  top: calc(48px + var(--nds-space-12));
+  top: calc(var(--fw-head-room, 0px) + var(--nds-space-4));
   height: calc(100dvh - var(--nds-topbar-h) - 48px - var(--nds-space-24) - var(--nds-space-12));
   min-height: 560px;
   min-width: 0;

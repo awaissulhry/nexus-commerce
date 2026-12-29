@@ -1,3 +1,4 @@
+import { oneDay } from '../../core/today'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -237,7 +238,7 @@ describe('PW-06: a view that mixes customers needs every customer', { timeout: 1
       else expect(reading.problem).not.toBe('NO_ACCESS')
     }
     const held = async (session: string) => {
-      const viewer = { actor: actorOf(officeOf(session)), personId: officeOf(session).actorId, today, now: new Date() }
+      const viewer = { actor: actorOf(officeOf(session)), personId: officeOf(session).actorId, today, zone: 'Europe/Rome', days: oneDay(today), sites: oneDay(today), now: new Date() }
       return (await workOrderHeld({ caller: callerOf(session), viewer })).candidates.map((candidate) => candidate.record.id)
     }
     const ofB = await held('office.p2')

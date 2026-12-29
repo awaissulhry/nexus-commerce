@@ -3,6 +3,7 @@ import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { events as mailDepthEvents } from '@nexus/factory-domain/mail-depth/events'
 import type { Draft, FanOutRule, RuleContext } from '../../notifications/fan-out'
+import { partiesOfMails } from '../whose'
 
 /**
  * The notifications of team inboxes (B-W2b-394; COL-027; B-W2b-385: "a team-inbox mail given to a person → ASSIGNMENT with a
@@ -26,10 +27,11 @@ async function mailOf(context: RuleContext, inboundEmailId: string) {
 
 const labelOf = (subject: string | null): string => (subject?.trim() ? subject.trim().slice(0, 120) : '—')
 
-/** May this person be told of the mail now: home and the company's mail. */
-async function mayHear(context: RuleContext, userId: string, companyId: string | null): Promise<boolean> {
+/** May this person be told of the mail now: home and the company's mail, of a customer they work for (../whose.ts). */
+async function mayHear(context: RuleContext, userId: string, mail: { readonly id: string; readonly companyId: string | null }): Promise<boolean> {
   const reader = await context.reader(userId)
-  return reader !== null && holds(reader.actor, HOME_VIEW) && can(reader.actor, EMAIL_TRIAGE, { companyId })
+  if (reader === null || !holds(reader.actor, HOME_VIEW)) return false
+  return can(reader.actor, EMAIL_TRIAGE, { companyId: mail.companyId, partyId: (await partiesOfMails(context.tx, [mail.id])).get(mail.id) ?? null })
 }
 
 export const TEAM_INBOX_RULES: readonly FanOutRule[] = Object.freeze([
@@ -40,7 +42,7 @@ export const TEAM_INBOX_RULES: readonly FanOutRule[] = Object.freeze([
       const payload = workedPayload.parse(raw)
       if (payload.change !== 'ASSIGNED' || payload.assigneeId === null || payload.assigneeId === payload.byId) return []
       const found = await mailOf(context, payload.inboundEmailId)
-      if (!found || found.mail.assigneeId !== payload.assigneeId || !(await mayHear(context, payload.assigneeId, found.mail.companyId))) return []
+      if (!found || found.mail.assigneeId !== payload.assigneeId || !(await mayHear(context, payload.assigneeId, found.mail))) return []
       return [
         {
           userId: payload.assigneeId,
@@ -66,7 +68,7 @@ export const TEAM_INBOX_RULES: readonly FanOutRule[] = Object.freeze([
       const people = found.mail.assigneeId ? [found.mail.assigneeId] : found.inbox.memberIds
       const drafts: Draft[] = []
       for (const userId of people) {
-        if (!(await mayHear(context, userId, found.mail.companyId))) continue
+        if (!(await mayHear(context, userId, found.mail))) continue
         drafts.push({ userId, category: 'ASSIGNMENT', record: { type: 'InboundEmail', id: found.mail.id, label: labelOf(found.mail.subject) }, companyId: found.mail.companyId, anchor: null, messageKey: 'notifications.mail.followUpDue', params: { title: found.inbox.name }, actorId: null })
       }
       return drafts

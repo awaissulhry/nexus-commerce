@@ -50,6 +50,7 @@ import {
 // N33: the filter bar above the list.
 import { SIZE_SCALE_FILTERS, yesNo } from '@nexus/factory-domain/views/filters/lists/products'
 import { asksOf, filterWhere } from '../../../platform/list-filters/where'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The size scale library (A2 SCR-049, size scales tab; features PRD-047, PRD-022): scales with their ordered sizes and
@@ -355,7 +356,7 @@ export async function addSizes(caller: CommandCaller, scaleId: string, body: Add
       openScale(row.status)
       const current = await readSizes(tx, scaleId)
       const archived = sizes.filter((size) => current.some((entry) => entry.code === size.code && entry.status === 'ARCHIVED'))
-      if (archived.length > 0) throw new ConflictError(`The scale had size ${archived.map((size) => size.code).join(', ')}; restore it instead.`)
+      if (archived.length > 0) throw new ConflictError(`The scale had size ${archived.map((size) => sizeShown(size.code)).join(', ')}; restore it instead.`)
       const problems = prefixed(sizeListProblems(sizes, { taken: current.map((entry) => entry.code), units: measureUnitsOf(current.map((entry) => ({ bodyMeasures: (entry.bodyMeasures as BodyMeasures | null) ?? null }))) }))
       const order = insertSizes(current, sizes.map((size) => size.code), body.before)
       if (!order.ok) problems.push(...prefixed(order.issues))

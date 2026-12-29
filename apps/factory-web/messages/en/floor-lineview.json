@@ -239,6 +239,7 @@
     "offline": "This needs the network: it signs a record. It waits until the network is back.",
     "saved": "Your answer is saved on this device.",
     "noAnswer": "Your role does not answer calls.",
+    "next": "This is the next one. Read it first.",
     "own": "This is your own work: another team leader decides it.",
     "withOffice": "You sent this to the office: it decides there.",
     "reject": {

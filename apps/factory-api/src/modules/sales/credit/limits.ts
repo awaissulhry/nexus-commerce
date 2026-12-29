@@ -16,7 +16,7 @@ import { serverClock } from '../../../core/time'
 import { companyTermsRow } from '../../parties/company-terms/in-force'
 import { assertWritable, lockParty } from '../../parties/store'
 import { mayOn, officeOf, seesPrices } from './access'
-import { newestCheck } from './check'
+import { newestCheck, standingYes } from './check'
 import { recheckHeldOrders } from './override'
 import { readAmounts, type Reader } from './reading'
 
@@ -72,6 +72,8 @@ async function heldOf(db: Reader, partyId: string, companyId: string) {
     seen.add(key)
     const last = await newestCheck(db, { step: hold.step as CreditStep, recordType: hold.recordType, recordId: hold.recordId, partyId })
     if (last?.id !== hold.id) continue
+    // Asked about pieces that are off again: the yes before that stands.
+    if (hold.recordType === 'Shipment' && (await standingYes(db, { step: 'SHIPMENT', recordType: hold.recordType, recordId: hold.recordId, partyId }))) continue
     const open =
       hold.recordType === 'WorkOrder'
         ? ['DRAFT', 'ON_HOLD'].includes((await db.workOrder.findUnique({ where: { id: hold.recordId }, select: { status: true } }))?.status ?? 'GONE')

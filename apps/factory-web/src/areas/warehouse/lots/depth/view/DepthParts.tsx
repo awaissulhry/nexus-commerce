@@ -15,6 +15,7 @@ import type { Lifecycle, LotDepth } from '../api'
 import { DEPTH_NAMESPACE, HISTORY_TONE, historyWords, LIFECYCLE_TONE, lifecycleBehind } from '../model'
 import type { LotDepthActions, LotDepthModel } from '../view-model'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the record band's chips (owr-b-16)
+import { ActLine } from '../../../../../lib/undo/ActLine'
 
 /**
  * B-W2b-320 — the lot's W2b parts drawn inside W1's lot record (SCR-201-record): the lifecycle pill and card (state, since,
@@ -50,9 +51,11 @@ export function DepthNotice({ model, actions }: { model: LotDepthModel; actions?
   const { t, say } = useDepthWords()
   if (!model.notice) return null
   return (
-    <Banner
+    <ActLine
+      said={model.notice}
       tone={model.notice.tone}
       title={say(model.notice.words) ?? ''}
+      onSaid={actions?.onDismissNotice}
       action={
         <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
           {t('ld.common.close')}

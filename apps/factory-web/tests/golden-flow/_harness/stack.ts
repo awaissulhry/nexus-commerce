@@ -194,8 +194,19 @@ const CHANGES_TAB_HANDLERS = [brandKeeperHandler()]
 // ── end F-OC T.2 ──
 // A customer's yes waits ten seconds on the server (its Undo); background.ts's `approvalsOut.heldAnswer` (W2B_184_HANDLERS) gives it then.
 const { heldAnswerHandler } = await imp<typeof import('../../../../factory-api/src/platform/approvals-out/hold-give')>('platform/approvals-out/hold-give.ts')
-const WAITED_ANSWER_HANDLERS = [heldAnswerHandler()]
-const workers = startEventWorkers({ kit, handlers: [...handlers(), ...THREADS_HANDLERS, /* PT fx3 */ ...PRODUCTION_TAB_HANDLERS, /* F-OC T.2 */ ...CHANGES_TAB_HANDLERS, ...WAITED_ANSWER_HANDLERS], database, live: queueRedis, log: workerLog, handlerBackoffMs: 300 })
+// A yes that the office takes back is told to the customer when its own time for Undo is over (the same list there): design-yes-back walks it.
+const { tellReversalHandler } = await imp<typeof import('../../../../factory-api/src/platform/approvals-out/tell-reversal')>('platform/approvals-out/tell-reversal.ts')
+const WAITED_ANSWER_HANDLERS = [heldAnswerHandler(), tellReversalHandler()]
+// What the office and the floor read of a change on an order (its line on the order's thread, a note on the work): background.ts's
+// `sales.orderChangeNotes` (W2B_SA52_HANDLERS). line-design walks it: a new design after the print reaches the floor.
+const { orderChangeNotesHandler } = await imp<typeof import('../../../../factory-api/src/modules/sales/orders/change-notes')>('modules/sales/orders/change-notes.ts')
+const CHANGE_NOTE_HANDLERS = [orderChangeNotesHandler()]
+// A price that is written after the goods: when its Undo is over its order goes, as received, and what waited is valued (W2B_305_HANDLERS there).
+const { orderGoesHandler } = await imp<typeof import('../../../../factory-api/src/modules/purchasing/order-now/going')>('modules/purchasing/order-now/going.ts')
+const { pricesGoHandler } = await imp<typeof import('../../../../factory-api/src/modules/purchasing/price-after/write')>('modules/purchasing/price-after/write.ts')
+const { goodsValueHandler } = await imp<typeof import('../../../../factory-api/src/modules/purchasing/price-after/value')>('modules/purchasing/price-after/value.ts')
+const PRICE_AFTER_HANDLERS = [orderGoesHandler(), pricesGoHandler(), goodsValueHandler()]
+const workers = startEventWorkers({ kit, handlers: [...handlers(), ...THREADS_HANDLERS, /* PT fx3 */ ...PRODUCTION_TAB_HANDLERS, /* F-OC T.2 */ ...CHANGES_TAB_HANDLERS, ...WAITED_ANSWER_HANDLERS, ...CHANGE_NOTE_HANDLERS, ...PRICE_AFTER_HANDLERS], database, live: queueRedis, log: workerLog, handlerBackoffMs: 300 })
 
 // ---- control ---------------------------------------------------------------------------------------------------------------
 interface Person {

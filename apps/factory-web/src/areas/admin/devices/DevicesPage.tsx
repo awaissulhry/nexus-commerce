@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { orWithout } from '../../../lib/api/unread'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -42,7 +43,7 @@ async function sitesWithStations(api: ReturnType<typeof useOfficeApi>, held: Rea
   const sites = companies.flatMap((company) => company.sites.filter((site) => site.status === 'ACTIVE'))
   return Promise.all(
     sites.map(async (site) => {
-      const structure = await getSite(api, site.id).catch(() => null)
+      const structure = await orWithout(getSite(api, site.id), null)
       return {
         id: site.id,
         name: site.name,

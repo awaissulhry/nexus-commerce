@@ -21,6 +21,7 @@ import { readPlanned, type PlannedRow } from './store'
 // B-W2b-365: the steps a planned subcontract order sends are those its cells are for.
 import { STEP_VARIANT_COLUMNS } from '../capacity/steps'
 import { cellsOfDemand, lineOptionsOf, stepsForCells } from './steps'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Making planned orders real (B-W2b-293; PLN-067, PLN-069, PLN-089; design planning.mrp "To make": "Create 4 work orders" /
@@ -96,7 +97,7 @@ async function previewProblems(db: Reader, office: OfficeContext, row: PlannedRo
       continue
     }
     const open = openSizes(line).find((size) => size.size === entry.size)?.open ?? 0
-    if (open < entry.pieces) problems.push(`${line.orderNumber} line ${line.seq} size ${entry.size}: ${open} piece(s) still open, it asks ${entry.pieces} (work was made since the plan): run the plan again.`)
+    if (open < entry.pieces) problems.push(`${line.orderNumber} line ${line.seq} size ${sizeShown(entry.size)}: ${open} piece(s) still open, it asks ${entry.pieces} (work was made since the plan): run the plan again.`)
   }
   if (!(await hasSeries(db, row.companyId, 'WORK_ORDER'))) problems.push('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).')
   if (row.kind === 'SUBCONTRACT') {
@@ -205,7 +206,7 @@ async function convertSubcontract(caller: CommandCaller, row: PlannedRow, ref: B
     // It makes what the planned order pegs: each order line and size, at least the pieces asked.
     const cells = await caller.withClient((db) => db.workOrderSize.findMany({ where: { workOrderId: named.id }, select: { salesOrderLineId: true, size: true, quantity: true } }))
     const missing = demandOf(row.demand).filter((entry) => !cells.some((cell) => cell.salesOrderLineId === entry.orderLineId && cell.size === entry.size && cell.quantity >= entry.pieces))
-    if (missing.length > 0) throw new ConflictError(`Work order ${named.number} does not make what this planned order pegs (size ${missing.map((entry) => entry.size).join(', ')} of its order lines): name the work order made from it.`)
+    if (missing.length > 0) throw new ConflictError(`Work order ${named.number} does not make what this planned order pegs (size ${missing.map((entry) => sizeShown(entry.size)).join(', ')} of its order lines): name the work order made from it.`)
   } else {
     const { workOrder } = await createWorkOrder(caller, workOrderBody(row), step('work-order'))
     workOrderId = workOrder.id

@@ -77,8 +77,10 @@
     "differ_one": "Amounts: {count} differs",
     "differ_other": "Amounts: {count} differ",
     "find": {
-      "office": "Find a case or customer",
-      "portal": "Find a case or item"
+      "office": "Find a case",
+      "officeAll": "Find a case or customer",
+      "portal": "Find a case",
+      "portalAll": "Find a case or item"
     },
     "customise": "Customise",
     "export": "Export",
@@ -460,7 +462,7 @@
     },
     "pick": {
       "title": "Add from orders",
-      "find": "Find an item, a size or an order",
+      "find": "Item, size or order",
       "group": "Every item of {order}",
       "noOrder": "Without an order",
       "left_one": "{count} piece can come back",

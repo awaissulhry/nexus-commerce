@@ -6,8 +6,8 @@ import { Field, KeyValue } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import type { CustomerRow, OpenItem } from '../../_shared/api'
-import { allocationsOf, dayInstant, knownName, leftToPlace, money, placementProblems } from '../../_shared/model'
+import type { AheadOrder, CustomerRow, OpenItem } from '../../_shared/api'
+import { allocationsOf, dayInstant, knownName, leftToPlace, money, placementProblems, takesAhead } from '../../_shared/model'
 import { DialogFrame } from '../../_shared/parts'
 import { Placement, planOf } from '../../_shared/placement'
 import { WRITE_OFF_REASONS, type BankLine, type WriteOffReason } from '../api'
@@ -24,6 +24,9 @@ export interface ChooseModel {
   readonly customersProblem: string | null
   readonly items: readonly OpenItem[] | null
   readonly itemsProblem: string | null
+  /** The customer's orders that asked for no deposit; the one that what is left was paid ahead for. */
+  readonly orders?: readonly AheadOrder[]
+  readonly order?: string | null
   /** The amounts typed per open item (text, the person's own way of writing them). */
   readonly typed: Readonly<Record<string, string>>
   readonly writeOff: WriteOffDraft
@@ -37,6 +40,7 @@ export interface ChooseActions {
   onSearch?: (q: string) => void
   onCustomer?: (customer: { id: string; name: string } | null) => void
   onTyped?: (typed: Record<string, string>) => void
+  onOrder?: (orderId: string | null) => void
   onWriteOff?: (next: WriteOffDraft) => void
   onLockReason?: (text: string) => void
   onRetryItems?: () => void
@@ -69,12 +73,14 @@ export function ChooseDialog({ model, can, actions }: { model: ChooseModel; can:
   const allocations = model.items ? allocationsOf(model.items, plan) : []
   const placement = model.items ? placementProblems(model.items, plan, amount) : { items: {}, total: null }
   const left = leftToPlace(amount, plan)
+  const takes = takesAhead(model.orders ?? [], left)
+  const ahead = takes.find((order) => order.id === model.order) ?? null
   const phrase = (entry: Phrase) => t(entry.key, entry.params)
   const held = model.busy
     ? t('held.busy')
     : !model.customer
       ? t('choose.held.customer')
-      : allocations.length === 0
+      : allocations.length === 0 && !ahead
         ? t('choose.held.items')
         : Object.keys(placement.items).length > 0 || placement.total
           ? t('choose.held.amounts')
@@ -153,8 +159,20 @@ export function ChooseDialog({ model, can, actions }: { model: ChooseModel; can:
         <>
           <h3 className="fw-bank-h3">{t('choose.where')}</h3>
           <Placement items={model.items} problem={model.itemsProblem} amount={amount} currency={line.currency} typed={model.typed} setTyped={(next) => actions?.onTyped?.(next)} onRetry={() => actions?.onRetryItems?.()} price={can.price} />
-          {left > 0 && allocations.length > 0 && <p className="fw-bank-muted">{t('choose.rest', { amount: money(left, line.currency, locale) })}</p>}
-          {left > 0 && allocations.length > 0 && can.writeOff && (
+          {takes.length > 0 && (
+            <Field label={t('ahead.choose', { amount: money(left, line.currency, locale) })} hint={ahead ? t('ahead.chosen') : undefined}>
+              <Select value={ahead?.id ?? ''} onChange={(event) => actions?.onOrder?.(event.target.value || null)}>
+                <option value="">{t('ahead.none')}</option>
+                {takes.map((order) => (
+                  <option key={order.id} value={order.id}>
+                    {[order.number, order.reference].filter(Boolean).join(' · ')}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          {left > 0 && !ahead && allocations.length > 0 && <p className="fw-bank-muted">{t('choose.rest', { amount: money(left, line.currency, locale) })}</p>}
+          {left > 0 && !ahead && allocations.length > 0 && can.writeOff && (
             <div className="fw-bank-stack">
               <Checkbox checked={model.writeOff.on} onChange={(event) => actions?.onWriteOff?.({ ...model.writeOff, on: event.target.checked })} label={t('choose.writeOff')} />
               {model.writeOff.on && (

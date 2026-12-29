@@ -359,3 +359,11 @@
 .fw-dash-explain {
   flex: none;
 }
+
+/* On a phone there is no hover: a company's name stands whole. */
+@media (max-width: 719px) {
+  .fw-dash-series-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

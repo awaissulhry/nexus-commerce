@@ -183,7 +183,7 @@
 }
 
 @media print {
-  .fw-hs-print-group {
+  .nds-printview-section.fw-hs-print-group {
     break-inside: avoid;
   }
 }

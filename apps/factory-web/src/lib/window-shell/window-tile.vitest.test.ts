@@ -33,11 +33,11 @@ describe('owr-b-10 — the window icon tile', () => {
     expect(source('../../../../../packages/ui/src/components/Modal.tsx')).toMatch(/title\?: ReactNode/)
   })
 
-  it('the design’s sizes, centred on the name and Close; the tone’s background and SOLID step; DS tokens only', () => {
+  it('the design’s sizes, centred on the name and Close; the tone’s background and its icon step (lighter in the dark look); DS tokens only', () => {
     const css = uncommented(source('./window-tile.css'))
     expect(css).toMatch(/\.nds-modal-h:has\(\.fw-wtile\) \{\s*align-items: center;/)
     expect(css).toMatch(/\.nds-modal-hl:has\(\.fw-wtile\) \{[^}]*padding-inline-start: calc\(40px \+ var\(--nds-space-12\)\);/)
-    expect(css).toMatch(/\.fw-wtile \{[^}]*width: 40px;[^}]*height: 40px;[^}]*border-radius: var\(--nds-radius-2xl\);[^}]*background: var\(--fw-dept-bg\);[^}]*color: var\(--fw-dept-solid, var\(--fw-dept-fg\)\);/)
+    expect(css).toMatch(/\.fw-wtile \{[^}]*width: 40px;[^}]*height: 40px;[^}]*border-radius: var\(--nds-radius-2xl\);[^}]*background: var\(--fw-dept-bg\);[^}]*color: var\(--fw-dept-icon, var\(--fw-dept-solid, var\(--fw-dept-fg\)\)\);/)
     expect(css).toMatch(/\.fw-wtile > svg \{\s*width: 19px;\s*height: 19px;/)
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
   })

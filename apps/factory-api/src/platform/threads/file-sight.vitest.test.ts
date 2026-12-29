@@ -107,4 +107,16 @@ describe('the files a record’s timeline names', () => {
     expect(await namedFilesOn(fakeDb(), officeWith('money.price'), record)).toEqual({ AND: [noSheets] })
     expect(await namedFilesOn(fakeDb(), officeWith(), record)).toEqual({ AND: [{ priced: false }, noSheets] })
   })
+
+  it('of a record that is money: only what its page shows, and of an order to a supplier all but the order itself', async () => {
+    const rest = ['ATTACHMENT', 'DOCUMENT', 'PHOTO', 'CERTIFICATE', 'FISCAL_ARCHIVE', 'AUDIO']
+    const kindsOf = async (type: string, ...rights: Parameters<typeof officeWith>) => {
+      const none = { findUnique: async () => null }
+      const where = (await namedFilesOn(Object.assign(fakeDb() as object, { supplierInvoice: none, purchaseOrder: none }) as ReturnType<typeof fakeDb>, officeWith('money.price', 'sales.measurements.view', ...rights), { type, id: order, companyId: company })).AND as { OR?: { kind?: { notIn: string[] } }[] }[]
+      return where.map((part) => part.OR?.[0]?.kind?.notIn)
+    }
+    expect(await kindsOf('SupplierInvoice', 'payables.view')).toEqual([rest])
+    expect(await kindsOf('SupplierInvoice', 'payables.view', 'money.cost')).toEqual([])
+    expect(await kindsOf('PurchaseOrder')).toEqual([['FISCAL_ARCHIVE']])
+  })
 })

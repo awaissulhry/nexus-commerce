@@ -33,6 +33,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 320 px: half a phone is narrower than "Tutto il reparto": its words take two lines */
+@container nds-floor-frame (max-width: 339.98px) {
+  .nds-floor-btn.fw-fb-scope-btn {
+    padding-inline: var(--nds-space-8);
+  }
+  .fw-fb-scope-btn .nds-floor-btn-label {
+    white-space: normal;
+  }
+}
 .nds-floor-btn.fw-fb-scope-btn[aria-pressed='true'] {
   border-color: var(--nds-primary);
   background: var(--nds-primary-soft);
@@ -212,7 +221,7 @@
 }
 .fw-fb-bcard-id {
   font-family: var(--nds-font-mono);
-  font-size: var(--nds-font-size-sm);
+  font-size: 1rem;
   font-weight: var(--nds-font-weight-bold);
 }
 /* owb-fl-lm10 row 26 (P/ui.js basketCard `.bs`): the customer's line 0.9em of the card's words, grey */
@@ -224,11 +233,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Marks and words take the card's whole width, under the picture too (40 px and its gap): "In lavorazione" stands whole in a column of 190 px. */
 .fw-fb-bcard-meta {
   margin-block-start: var(--nds-space-4);
+  margin-inline-start: -48px;
 }
 .fw-fb-bcard-meta .fw-ld-chip {
-  font-size: var(--nds-font-size-sm);
+  max-width: 100%;
+  padding-inline: var(--nds-space-8);
+  font-size: 1rem;
+  white-space: normal; /* longer words take two lines, never the card's edge */
 }
 
 /* ── a chain (owb-fl-lm3b, P/lines.js chainHead + chainSteps): the head card, the steps as chips that wrap, ONE step's lots ─── */

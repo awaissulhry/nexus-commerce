@@ -8,7 +8,7 @@ import { isYearEndPeriod, monthLabel, periodOfDays, periodOfMonth, type Period }
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { ACCOUNTING_EXPORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { asksOf, dayWhere, filterWhere } from '../../platform/list-filters/where' // N33
 import { StaleVersionError, type CommandCaller, type CommandTools } from '../../core/command'
@@ -21,6 +21,7 @@ import type { FastifyRequest } from 'fastify'
 import { checksOf, documentsOf, readPeriodFacts, type PeriodFacts } from './facts'
 import { planFiles, type PlannedFile } from './files'
 import {
+  bookZone,
   accountingClock,
   accountingCommand,
   companyFor,
@@ -42,6 +43,7 @@ import {
 // B-W2b-408 (FIN-154): the documents a batch hands over, marked once each.
 import { writeHandedOver } from './journals/handed-over'
 import { accountantsNow } from './guest/readers'
+import { groupToday, onItsClock, type GroupToday } from '../../core/today'
 
 /**
  * Numbered accounting exports (B-W2a-39; FIN-046, LOG-098, LOG-100; design finance.accounting "Exports", "5 · Export
@@ -167,28 +169,29 @@ export const exportWall = (actor: Actor): Prisma.AccountingExportWhereInput => s
 const ofYear = (year: number): Prisma.AccountingExportWhereInput => ({ periodStart: { gte: dateOf(`${year}-01-01`), lte: dateOf(`${year}-12-31`) } })
 
 /** N33: the filter bar, beside the wall. */
-const barWhere = (actor: Actor, term: string | undefined): Prisma.AccountingExportWhereInput =>
+const barWhere = (actor: Actor, term: string | undefined, /** Each batch on the clock of its company. */ today: GroupToday): Prisma.AccountingExportWhereInput =>
   filterWhere<typeof ACCOUNTING_EXPORT_FILTERS, Prisma.AccountingExportWhereInput>(ACCOUNTING_EXPORT_FILTERS, asksOf(actor, ACCOUNTING_EXPORT_FILTERS, term), {
     status: ({ values }) => ({ status: { in: values as ExportRow['status'][] } }),
     year: ({ values }) => ({ OR: values.map(Number).filter((year) => Number.isInteger(year) && year >= 2000 && year <= 2999).map(ofYear) }),
     package: ({ values }) => ({ packages: { hasSome: values as AccountingPackage[] } }),
-    exported: (ask) => dayWhere<Prisma.AccountingExportWhereInput>(ask, { today: businessDate(accountingClock().now()), zone: BUSINESS_TIME_ZONE, column: (exportedAt) => ({ exportedAt }) }),
+    exported: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.AccountingExportWhereInput>(ask, { today: day, zone, column: (exportedAt) => ({ exportedAt }) })),
     amends: ({ values }) => (values.length === 2 ? {} : { supersedesId: values[0] === 'yes' ? { not: null } : null }),
   })
 
 /** GET /accounting/exports: the batches of the companies the caller may see, newest period first. */
 export async function listExports(caller: CommandCaller, query: ExportsQuery) {
   const context = officeOf(caller)
-  const where: Prisma.AccountingExportWhereInput = {
-    AND: [
-      exportWall(actorOf(context)),
-      query.companyId ? { companyId: query.companyId } : {},
-      query.status ? { status: query.status } : {},
-      query.year ? ofYear(query.year) : {},
-      barWhere(actorOf(context), query.f),
-    ],
-  }
   return caller.withClient(async (db) => {
+    const today = await groupToday(db, accountingClock().now())
+    const where: Prisma.AccountingExportWhereInput = {
+      AND: [
+        exportWall(actorOf(context)),
+        query.companyId ? { companyId: query.companyId } : {},
+        query.status ? { status: query.status } : {},
+        query.year ? ofYear(query.year) : {},
+        barWhere(actorOf(context), query.f, today),
+      ],
+    }
     const rows = await db.accountingExport.findMany({
       where,
       select: EXPORT_SELECT,
@@ -282,7 +285,7 @@ async function prepare(caller: CommandCaller, body: CreateExportBody): Promise<P
   const period = periodOfMonth(body.month)
   const asked = sortPackages(body.packages)
   packagesProblemsOrThrow(context, company, period, body.packages)
-  const today = businessDate(accountingClock().now())
+  const today = businessDate(accountingClock().now(), bookZone(company))
   return caller.withClient(async (db) => {
     const state = periodState(await periodExports(db, company.id, period))
     const latest = state.latest
@@ -487,7 +490,7 @@ export async function downloadExportFile(request: FastifyRequest, exportId: stri
   const rule = PACKAGE_RULES[file.package as AccountingPackage]
   const missing = packageGrains(file.package as AccountingPackage).filter((grain) => !grainsOf(context).has(grain))
   if (missing.length > 0) throw new ForbiddenError(`${rule.words.en} carries ${missing.map((grain) => (grain === 'cost' ? 'costs' : 'prices')).join(' and ')}: downloading it needs the ${missing.join(' and the ')} grain.`)
-  return { download: await downloadFile(processFiles(), { caller: request, system: systemCallerOf(request) }, file.file.id) }
+  return { download: await downloadFile(processFiles(), { caller: request, system: systemCallerOf(request) }, file.file.id, { askedByPage: true }) }
 }
 
 export { periodOfRow }

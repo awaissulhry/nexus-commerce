@@ -1,7 +1,7 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { usableForOrders } from '@nexus/factory-domain/parties/address-approval'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { addDays, piecesOf, priceBasisOf, priceText, type DepositKind, type SalesLineKind, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
 import { quoteDefaultsOf } from '@nexus/factory-domain/sales/terms/terms'
@@ -21,6 +21,8 @@ import { forCaller, type QuoteDetail } from './views'
 import { seasonOfCopySource } from '../seasons/store'
 // B-W2b-374 (XF3:01): the line options travel with the copy.
 import { carryOptionsToCopies, type LineCopy } from './copy-options'
+import { companyDay } from '../../../core/zones'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Duplicate a quote (B-W2a-30; SAL-155 "copying quotes speeds daily work"; the design's row verb "Duplicate", the cancel
@@ -127,12 +129,12 @@ const basisWarning = (from: PriceBasis, to: PriceBasis): Words => ({
  */
 export async function duplicateInto(tools: CommandTools, source: Source, body: DuplicateBody): Promise<{ quoteId: string; dropped: Dropped[]; warnings: Words[] }> {
   const { tx, now } = tools
-  const today = businessDate(now)
+  const today = await companyDay(tx, source.companyId, now)
   const targetPartyId = body.partyId ?? source.partyId
   const same = targetPartyId === source.partyId
   const company = await tx.company.findUnique({ where: { id: source.companyId }, select: { id: true, currency: true } })
   if (!company) throw new NotFoundError('Company not found.')
-  const party = await quotePartyOf(tx, targetPartyId, today, now, company.id)
+  const party = await quotePartyOf(tx, targetPartyId, now, company.id)
   if (!party || (party.row.companyId !== null && party.row.companyId !== company.id)) throw new NotFoundError('Customer not found.')
   assertQuotable(party)
   decideTreatment(party)
@@ -219,7 +221,7 @@ export async function duplicateInto(tools: CommandTools, source: Source, body: D
     }
     const sizes = line.sizes.filter((size) => {
       if (target.grid.range.includes(size.size) && target.grid.offered.has(size.size)) return true
-      dropped.push({ seq: line.seq, size: size.size, reason: `Size ${size.size} is no longer offered in this colourway.` })
+      dropped.push({ seq: line.seq, size: size.size, reason: `Size ${sizeShown(size.size)} is no longer offered in this colourway.` })
       return false
     })
     if (sizes.length === 0) {
@@ -260,7 +262,7 @@ export async function duplicateInto(tools: CommandTools, source: Source, body: D
   // B-W2b-374 (XF3:01): the options of the source lines, checked and priced again on the copy (what no longer passes is said).
   const carried = await carryOptionsToCopies(tools, id, copies)
   dropped.push(...carried.leftOut.map((entry) => ({ seq: entry.seq, size: null, reason: entry.reason })))
-  if (seq === 0 && !source.emptyAllowed) throw new ValidationError('Nothing could be copied: every line was left out.', dropped.map((entry) => ({ path: 'body', message: `Line ${entry.seq}${entry.size ? ` size ${entry.size}` : ''}: ${entry.reason}` })))
+  if (seq === 0 && !source.emptyAllowed) throw new ValidationError('Nothing could be copied: every line was left out.', dropped.map((entry) => ({ path: 'body', message: `Line ${entry.seq}${entry.size ? ` size ${sizeShown(entry.size)}` : ''}: ${entry.reason}` })))
   await refreshVersion(tools, quote, await readCurrentVersion(tx, quote), 'all')
   tools.audit({
     action: source.action ?? 'quotes.duplicate',

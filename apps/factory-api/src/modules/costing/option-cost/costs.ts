@@ -2,7 +2,7 @@ import { Decimal } from 'decimal.js'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { costingCurrency, pickRate } from '@nexus/factory-domain/costing/inputs'
 import type { GroupCostsQuery, GroupCostsView, SetValueDeltaBody, StyleOptionCostsQuery, StyleOptionCostsView, ValueDeltaView } from '@nexus/factory-domain/costing/option-cost/contracts'
@@ -23,6 +23,7 @@ import { processCostingInputs } from '../inputs'
 import { refused } from '../sheet-components/refusals'
 import { companyFor, readCostingMaterials, readStyleFor } from '../store'
 import { loadGarment, offeredValues, readEffectOperations, readValueCosts, VALUE_COST_COLUMNS } from './store'
+import { ownDay } from '../../../core/today'
 
 /**
  * An option's own cost (B-W2b-423; FIN-018; design products.options › Price & BOM effects "Cost delta (cost)", and the
@@ -64,8 +65,8 @@ export async function styleOptionCosts(caller: CommandCaller, styleId: string, q
   if (company.id === null) throw new ValidationError(COMPONENT_REFUSAL_WORDS.NO_COMPANY, [{ path: 'querystring/companyId', message: COMPONENT_REFUSAL_WORDS.NO_COMPANY }])
   const companyId = company.id
   const now = serverClock.now()
-  const on = businessDate(now)
   return caller.withClient(async (db) => {
+    const on = await ownDay(db, companyId, now)
     const revision = await revisionOf(db, styleId, query.revisionId)
     const { values, groups } = await offeredValues(db, style.id)
     const { loaded, garment } = await loadGarment(db, style, revision, { id: companyId, currency: company.currency }, on, { colourwayId: query.colourwayId }, values.map((value) => value.id))
@@ -116,8 +117,8 @@ export async function groupOptionCosts(caller: CommandCaller, groupId: string, q
   const companyId = group.companyId ?? query.companyId ?? null
   if (companyId !== null && !can(actor, COSTING_VIEW, { companyId })) throw new NotFoundError('Company not found.')
   const now = serverClock.now()
-  const on = businessDate(now)
   return caller.withClient(async (db) => {
+    const on = await ownDay(db, companyId, now)
     const companyRow = companyId === null ? null : await db.company.findUnique({ where: { id: companyId }, select: { currency: true } })
     if (companyId !== null && !companyRow) throw new NotFoundError('Company not found.')
     const currency = costingCurrency(companyRow?.currency ?? null)

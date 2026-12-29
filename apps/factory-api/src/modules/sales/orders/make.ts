@@ -2,7 +2,6 @@ import type { Prisma } from '@nexus/factory-db'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { ORDER_OF_QUOTE_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import { orderFromVersion, type AcceptedLine } from '@nexus/factory-domain/sales/orders/orders'
@@ -26,6 +25,7 @@ import { openSeasonOrNull } from '../seasons/store'
 import { mtmOrderPlan } from '../mtm/order-gate'
 // B-W2b-340 (SAL-133; CF1:03): the quote lines' options go to the order's lines.
 import { carryOptionsToOrder } from '../configurator/copy'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The order of an accepted quote version (B-W1-25; SAL-200 "quote to order in one step", SAL-203; Owner answer S1: made
@@ -128,7 +128,7 @@ export async function makeOrderInCommand(tools: CommandTools, versionId: string,
   }
 
   const acceptance = await tx.quoteAcceptance.findFirst({ where: { versionId }, select: { acceptedAt: true }, orderBy: [{ acceptedAt: 'asc' }, { id: 'asc' }] })
-  const acceptedOn = businessDate(acceptance?.acceptedAt ?? now)
+  const acceptedOn = await companyDay(tx, quote.companyId, acceptance?.acceptedAt ?? now)
   const quoteLines = await tx.quoteLine.findMany({
     where: { versionId },
     select: {

@@ -70,7 +70,8 @@
       "noMatch": "No hide matches",
       "empty": "No hides yet",
       "emptyBody": "Hides come in one by one with their receipt, each with its own measured area.",
-      "selectedLeft": "Left: {area}"
+      "selectedLeft": "Left: {area}",
+      "searchShort": "Scan or type: tag, lot"
     },
     "view": {
       "inStock": "In stock",
@@ -555,7 +556,8 @@
       "empty": "No lots yet",
       "emptyBody": "Lots are made when goods are received (or with the opening stock).",
       "receive": "Receive goods",
-      "decideWhere": "Several lots that pass their checks are released here (select them: Release N lots); blocking, rejecting, a single release and the Cr VI result happen in Compliance › Tests & substances (the Actions menu on the lot’s row)."
+      "decideWhere": "Several lots that pass their checks are released here (select them: Release N lots); blocking, rejecting, a single release and the Cr VI result happen in Compliance › Tests & substances (the Actions menu on the lot’s row).",
+      "searchShort": "Scan or type: lot, dye batch"
     },
     "view": {
       "waiting": "Waiting for release (on hold)",
@@ -656,6 +658,7 @@
     "checkName": {
       "STATE": "Lot state",
       "RECEIPT": "Receipt",
+      "MATERIAL": "What it is",
       "CR_VI": "Chromium VI",
       "PPE_CERTIFICATE": "PPE certificate",
       "SUPPLIER_DOCUMENTS": "Supplier's documents",
@@ -677,6 +680,11 @@
         "OK": "received with a posted receipt",
         "OPEN": "its receipt is not posted (or was reversed)",
         "NOT_NEEDED": "opening stock: no receipt"
+      },
+      "MATERIAL": {
+        "OK": "known",
+        "OPEN": "nobody wrote yet what leather this is (animal, tannage, selection, thickness)",
+        "NOT_NEEDED": "known"
       },
       "CR_VI": {
         "OK": "result recorded and below the limit",

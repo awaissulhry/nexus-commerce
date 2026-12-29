@@ -174,7 +174,9 @@ describe('the @ button and the list’s place (owr-s1-11)', () => {
   it('one line per person: the name, then what the person does (search.css)', () => {
     const css = source('./search.css')
     expect(css).toContain('.fw-cps-atwho { display: flex; align-items: baseline; gap: 9px;')
-    expect(css).toContain('.fw-cps-atname { flex: none; white-space: nowrap; font-weight: var(--nds-font-weight-semibold);')
+    expect(css).toContain('.fw-cps-atname { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--nds-font-weight-semibold);')
+    // On a phone there is no hover: what finds no room goes on below.
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.fw-cps-atwho \{ flex-wrap: wrap;/)
   })
 })
 

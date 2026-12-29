@@ -38,6 +38,11 @@
   display: none;
 }
 
+/* A view named by its chip stands under the filter bar, with the room of a row between them. */
+.fw-rgr-filterslot > .fw-q-chips {
+  margin-block-start: var(--nds-space-8);
+}
+
 /* ---- the case column: the P row's main photo at the C row's size (42 x 30, the photo whole) ---- */
 .fw-rgr-id > .nds-thumb > :is(.nds-thumb-img, .nds-thumb-skel, .nds-thumb-empty) {
   width: 42px !important;
@@ -253,7 +258,7 @@
   overflow-wrap: anywhere;
 }
 /* what the focused cell says about itself stands in the lock's place: its words in full, on as many lines as they need */
-.fw-rgr-says {
+.fw-prs-lock.fw-rgr-says {
   color: var(--nds-text);
   white-space: pre-line;
 }
@@ -649,7 +654,7 @@
 .fw-rgr-small {
   position: fixed;
   right: var(--nds-space-24);
-  bottom: var(--nds-space-24);
+  bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-24) + env(safe-area-inset-bottom));
   z-index: var(--nds-z-overlay);
   display: flex;
   align-items: center;

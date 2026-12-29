@@ -14,6 +14,8 @@ import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { OwnToasts } from '../../../../../lib/undo/place'
+import { useSaidAtFoot } from '../../../../../lib/undo/said-at-foot'
+import { goes } from '../said-at-foot'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { WithSalesCard, withSalesBandOf } from './WithSalesPage' // owr-s2-39a step 4: the ONE With-sales face (both pages)
 import type { Order } from '../../api'
@@ -262,6 +264,13 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
   // F-OS-204: the one notice says words of the order page's catalogue or of the Shipments tab's own (`order-shipments`, L11).
   const os = useT('order-shipments')
   const noticeSay = (words: NoticeWords): string => (words.ns === 'order-shipments' ? os(words.key, words.params) : t(words.key, words.params))
+  // An act that is only done is said at the foot (../said-at-foot.ts). All else stays at the top until it is read, and comes into sight.
+  const done = model.notice && goes(model.notice) ? noticeSay(model.notice.words) : null
+  useSaidAtFoot(done, actions?.onDismissNotice)
+  const stays = done === null ? model.notice : null
+  useEffect(() => {
+    if (stays) document.querySelector('.fw-rcf-notices')?.scrollIntoView({ block: 'nearest' })
+  }, [stays])
   const createDoor = createShipmentDoor(order, model.can, model.prefix, !!actions?.onCreateShipment) // F-OP-121
   // `?confirm=1` (the sheet's Confirm chip): the window opens once, and the address drops it, so a reload or Back never opens it again.
   const confirmAsked = new URLSearchParams(search).get('confirm') !== null
@@ -682,7 +691,10 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
           // shell's Live stands in Where it is now, the acts on the facts alone under "Change…" in Order facts (BandDoors); no Print, no Keyboard
           // line. `chatInBand` — the design draws Chat in the order's band.
           // owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `ref: custOf(o).name`): the customer's SHORT name (its trade name), else its legal name.
-          ...(model.flow ? { design: true, chatInBand: true, ref: order.party ? customerNameOf(order.party) : undefined /* owr-s2-37a: the ONE rule */ } : {}),
+          // The one head of an order: the made-up cases draw it too.
+          design: true,
+          chatInBand: true,
+          ref: order.party ? customerNameOf(order.party) : undefined /* owr-s2-37a: the ONE rule */,
         }}
       >
         <BandDoorsContext.Provider value={model.flow ? { live: shellSlot.status, more: factsMenu, moreLabel: f('tb.factsMenu'), label: f('tb.change') } : null}>

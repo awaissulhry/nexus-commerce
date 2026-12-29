@@ -578,6 +578,7 @@ export const CANCEL_CHECK: CancelCheck = {
   leatherCut: [{ workOrderId: WO_21.id, number: WO_21.number, hides: 3, area: '61.5' }],
   // F-OP-107 (B-OP-013): no extra pieces, no plan read (the design cases add their own).
   workOrders: null,
+  forGood: false,
 }
 
 /** An order the cancel stops at: a draft work order, a shipment being packed, an invoice issued. */

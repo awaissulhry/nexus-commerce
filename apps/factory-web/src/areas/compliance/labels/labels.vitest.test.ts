@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { NO_DEPTH } from './depth/model'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { renderLabel } from '@nexus/factory-domain/compliance/labels/render'
 import type { DesignScreen } from '../../../lib/design/design-screen'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
@@ -11,6 +11,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { recordAddress } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { CAN, GLOVES_R1, JACKET_R1, JACKET_R2, job, MANY, previewOf, ROWS, SHARED_R1, TSHIRT_R1, valuesFor, VEST_R1, detailOf } from './demo'
+import { retryPrintJob } from './api'
 import { designScreen as listScreen } from './fixtures'
 import {
   activateHeld,
@@ -274,6 +275,12 @@ describe('held reasons, said before the click', () => {
 })
 
 describe('print jobs', () => {
+  it('"again" names the version of the job that failed', async () => {
+    const failed = job('FAILED')
+    const post = vi.fn(() => Promise.resolve({ job: failed }))
+    await retryPrintJob({ post } as never, failed)
+    expect(post).toHaveBeenCalledWith(`/print/jobs/${failed.id}/retry`, expect.objectContaining({ body: { version: failed.version } }))
+  })
   it('a job as the DS print state; asked about until printed or failed', () => {
     expect(printStateOf(job('FAILED'), (status) => status.toLowerCase(), 'jam')).toEqual({ status: 'failed', label: 'failed', detail: 'jam' })
     expect([jobSettled(job('QUEUED')), jobSettled(job('SENT')), jobSettled(job('PRINTED')), jobSettled(null)]).toEqual([false, false, true, false])

@@ -124,7 +124,7 @@
   width: 100%;
 }
 
-.fw-qd-keys {
+.fw-quo-hint.fw-qd-keys {
   display: inline-flex;
   gap: 2px;
   margin-left: auto;
@@ -144,6 +144,11 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--nds-space-8);
+}
+
+/* The words beside it wrap; a tick keeps its own whole. */
+.fw-qd-delivery-head > :last-child {
+  flex: none;
 }
 
 .fw-qd-delivery-fields {

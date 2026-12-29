@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
 import { useT } from '../../../../../lib/i18n/provider'
-import { intakeBodyOf, patchIntake, refusedFields, romeToday } from '../../../../../lib/safety-reports/intake'
+import { intakeBodyOf, patchIntake, refusedFields, companyToday } from '../../../../../lib/safety-reports/intake'
 import { companyPrefix } from '../../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { downloadText, liveMatches, useLive } from '../../../../quality/_shared/hooks'
@@ -54,7 +54,7 @@ function ReportsContainer() {
   const [creating, setCreating] = useState<NewState | null>(null)
   const reading = useRef<AbortController | null>(null)
   const writeKey = useRef<{ body: string; key: string } | null>(null)
-  const today = romeToday()
+  const today = companyToday()
 
   const { view, f, q } = reportsApiQuery(address)
   const effective = useMemo(() => ({ view, f, q }), [view, f, q])

@@ -13,10 +13,11 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useLiveBus } from '../../../shell/live/use-live'
-import { addCoverage, createCertificate, getStyleFacts, listCertificates, moveCertificate, pickedFile, updateCertificate, uploadPdf } from '../certificates/api'
-import { listBodies, setNotifiedBody } from '../certificates/depth/api'
+import { addCoverage, createCertificate, getStyleFacts, moveCertificate, pickedFile, updateCertificate, uploadPdf } from '../certificates/api'
+import { setNotifiedBody } from '../certificates/depth/api'
 import { createDraft } from '../declarations/api'
 import { paperTabsFor } from '../_tabs/PaperTabs'
+import { certificateFacts } from './certificate-facts'
 import { addSigned, askForPaper, readMissing, takeBackAsk, type Missing, type Paper, type Product } from './api'
 import { freshProgress, openWindow, register, windowHeld, type CertificateWindow, type Progress } from './certificate'
 import { MissingView } from './MissingView'
@@ -57,6 +58,8 @@ function Container() {
   const [dialogProblem, setDialogProblem] = useState<string | null>(null)
 
   const [certificate, setCertificate] = useState<CertificateWindow | null>(null)
+  /** The product whose certificate window could not be filled in: said on top until it opens. */
+  const [unread, setUnread] = useState<Pick<Product, 'style'> | null>(null)
   /** How far the certificate of the open window came: pressed again, it goes on there. */
   const progress = useRef<Progress>(freshProgress())
 
@@ -111,15 +114,13 @@ function Container() {
     doneWithUndo({ message: t('said.asked', { who: answer.who }), undo: (key) => takeBackAsk(api, answer.taskId, key), undone: t('said.back'), refusal: (error) => t(problemOf(error)), onAnswer: () => void load() })
   }
 
-  // What the window fills in by itself; a read that fails leaves its field for the person.
+  // What the window fills in by itself. What this person may not see is left for them to fill in; what could not be read opens nothing.
   const addCertificate = async (of: Pick<Product, 'style'>) => {
     progress.current = freshProgress()
-    const [style, bodies, register] = await Promise.all([
-      getStyleFacts(api, of.style.id).catch(() => null),
-      listBodies(api, { status: 'ACTIVE' }).then((answer) => answer.bodies, () => []),
-      listCertificates(api).then((answer) => answer.certificates, () => []),
-    ])
-    setCertificate(openWindow({ ...UNASKED, ...of }, session.company?.id ?? null, { style, bodies, register }))
+    const facts = await certificateFacts(api, of.style.id)
+    setUnread(facts === 'UNREAD' ? of : null)
+    if (facts === 'UNREAD') return
+    setCertificate(openWindow({ ...UNASKED, ...of }, session.company?.id ?? null, facts))
   }
   // The address names a product: its window opens once, and a reload does not open it again.
   const router = useRouter()
@@ -212,8 +213,9 @@ function Container() {
     if (action.type === 'close') setDialog(null)
     if (action.type === 'send') void send()
     if (action.type === 'retry') void load()
+    if (action.type === 'certificateAgain' && unread) void addCertificate(unread)
   }
   const tabs = useMemo(() => paperTabsFor(session.permissions), [session.permissions])
-  const model: MissingModel = { all, problem, prefix, tabs, busy, dialog, certificate, dialogBusy, dialogProblem }
+  const model: MissingModel = { all, problem, prefix, tabs, busy, dialog, certificate, certificateUnread: unread !== null, dialogBusy, dialogProblem }
   return <MissingView model={model} onAction={onAction} />
 }

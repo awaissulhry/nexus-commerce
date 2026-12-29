@@ -1,7 +1,6 @@
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CogsEntryView, CogsWaitingView } from '@nexus/factory-domain/costing/cost-of-sales/contracts'
 import { cogsKeys, negated, type CogsRefusal } from '@nexus/factory-domain/costing/cost-of-sales/rules'
 import { COSTING_LEDGER_MANAGE, COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
@@ -14,6 +13,7 @@ import type { Reader } from '../actual/store'
 import { actualSettingsOf, hardLockWords, refusalOf } from '../ppv/settings'
 import { planShipment, writeEntries, type CogsPlan } from './post'
 import { cogsViews, ENTRY_COLUMNS } from './reads'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The writes of cost of goods sold (B-W2b-407; FIN-043): post a shipment's entries now (the catch-up of what the worker
@@ -28,7 +28,7 @@ const refused = (code: CogsRefusal, message: string): DomainError => new DomainE
 async function blockOf(db: Reader, plan: CogsPlan, now: Date): Promise<DomainError | null> {
   if (!(await actualSettingsOf(db, plan.companyId)).postingsOn) return refused('WAITS_FOR_ACCOUNTANT', ACCOUNTANT_WAITS)
   if (!plan.ready) return refused('NOT_LEFT', `Shipment ${plan.number} is ${plan.status}: its cost of goods sold posts when it leaves (SHIPPED).`)
-  const locked = await hardLockWords(db, plan.companyId, businessDate(now))
+  const locked = await hardLockWords(db, plan.companyId, now)
   return locked ? refused('LOCKED', locked) : null
 }
 
@@ -102,8 +102,8 @@ export async function reverseEntry(caller: CommandCaller, entryId: string, reaso
     const row = await tx.costOfSalesEntry.findUniqueOrThrow({ where: { id: entryId }, select: ENTRY_COLUMNS })
     if (row.reversalOfId) throw refused('IS_REVERSAL', 'This entry takes back another one: it is not reversed in turn (post the shipment again).')
     const taken = await tx.costOfSalesEntry.findFirst({ where: { reversalOfId: entryId }, select: { postedAt: true, reason: true } })
-    if (taken) throw refused('REVERSED_ALREADY', `This entry was taken back on ${businessDate(taken.postedAt)}${taken.reason ? ` (${taken.reason})` : ''}: an entry is reversed once.`)
-    const locked = await hardLockWords(tx, row.companyId, businessDate(now))
+    if (taken) throw refused('REVERSED_ALREADY', `This entry was taken back on ${await companyDay(tx, row.companyId, taken.postedAt)}${taken.reason ? ` (${taken.reason})` : ''}: an entry is reversed once.`)
+    const locked = await hardLockWords(tx, row.companyId, now)
     if (locked) throw refused('LOCKED', locked)
     const [reversalId] = await reverseInCommand(tools, [entryId], reason)
     const shipmentId = row.shipmentLineId ? (await tx.shipmentLine.findUniqueOrThrow({ where: { id: row.shipmentLineId }, select: { shipmentId: true } })).shipmentId : entryId

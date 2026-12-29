@@ -1,3 +1,4 @@
+import type { Prisma } from '@nexus/factory-db'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -8,6 +9,7 @@ import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
 import { processEmail, type EmailRuntime } from '../../../platform/email-out/service'
+import { whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
 // B-W2b-385 (NT1:05): the reminder carries a new accept link, made as the send makes one, delivered in this process.
 import { acceptLinkTerms, insertAcceptLink, mintAcceptLink } from '../quotes/accept-links'
 import { deliverLinkMail, queueLinkMail } from '../quotes/mail'
@@ -15,6 +17,8 @@ import { activeTenants, asSystem, systemContext } from '../../../platform/outbox
 import { day } from '../quotes/store'
 // B-W2b-F38: the quote reminder goes only for a company whose switch is on (off by default).
 import { reminderOnFor, reminderSwitchBook, ReminderSwitchedOff } from '../quotes/reminder-switches'
+import { companyZone } from '../../../core/zones'
+import { groupToday, onTheirDay } from '../../../core/today'
 
 /**
  * A sent quote's validity, run daily (B-W2b-294; SAL-145 "Quote validity and expiry: reminders and auto-expiry"): the
@@ -55,7 +59,6 @@ export interface ValidityOptions {
 
 export interface ValidityRun {
   readonly tenants: number
-  readonly today: BusinessDate
   readonly expired: number
   readonly reminded: number
   readonly skipped: number
@@ -103,14 +106,16 @@ async function remindVersion(caller: CommandCaller, settings: CommandSettings, v
       const version = await tx.quoteVersion.findUniqueOrThrow({ where: { id: versionId }, select: VERSION_FACTS })
       const quote = await tx.quote.findUniqueOrThrow({ where: { id: version.quoteId }, select: { id: true, companyId: true, partyId: true, number: true, customerSeq: true, contactId: true, currentRevision: true } })
       const validUntil = day(version.validUntil)
-      const state = validityOf({ status: version.status, validUntil, sentOn: version.sentAt ? businessDate(version.sentAt) : null, reminderSentAt: version.reminderSentAt, current: version.revision === quote.currentRevision }, today)
+      const zone = await companyZone(tx, quote.companyId)
+      const state = validityOf({ status: version.status, validUntil, sentOn: version.sentAt ? businessDate(version.sentAt, zone) : null, reminderSentAt: version.reminderSentAt, current: version.revision === quote.currentRevision }, today)
       if (!state.reminderDue || validUntil === null || version.sentAt === null) return { outcome: 'not due' as const }
       // B-W2b-F38: the company's switch, read again in the command (the job listed it a moment before).
       if (!(await reminderOnFor(tx, quote.companyId, 'QUOTE'))) throw new ReminderSwitchedOff('QUOTE')
       // The address its accept link went to (the newest link of the version's quote), else its contact's.
       const link = await tx.oneOffLink.findFirst({ where: { recordType: 'Quote', recordId: quote.id, purpose: 'QUOTE_ACCEPT', createdAt: { gte: version.sentAt } }, select: { email: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
       const contact = quote.contactId ? await tx.partyContact.findUnique({ where: { id: quote.contactId }, select: { email: true, status: true } }) : null
-      const to = link?.email ?? (contact && contact.status === 'ACTIVE' ? contact.email : null)
+      const [reader = null] = await whoMayReadPrices(tx, quote, [link?.email, contact && contact.status === 'ACTIVE' ? contact.email : null].flatMap((email) => (email ? [{ email }] : [])))
+      const to = reader?.email ?? null
       const sender = version.sentById ? await tx.user.findUnique({ where: { id: version.sentById }, select: { id: true, displayName: true, email: true } }) : null
       if (!to || !sender) {
         tools.audit({ action: REMIND_COMMAND, recordType: 'Quote', recordId: quote.id, companyId: quote.companyId, after: { versionId: version.id, revision: version.revision, mailed: false, why: !to ? 'no address' : 'no sender' } })
@@ -123,7 +128,7 @@ async function remindVersion(caller: CommandCaller, settings: CommandSettings, v
       const minted = mintAcceptLink(tenantId, quote.partyId)
       await insertAcceptLink(tools, minted, quote, { email: to, terms, actorId: sender.id })
       // Q2 = A (next round PR-12, D6): the reminder names the customer's own number ("#3 v2"), never the office's QT-….
-      const mail = reminderMail({ language, customerSeq: quote.customerSeq, revision: version.revision, validUntil, sentOn: businessDate(version.sentAt), firmOffer: version.firmOffer, linkUntil: businessDate(terms.expiresAt) })
+      const mail = reminderMail({ language, customerSeq: quote.customerSeq, revision: version.revision, validUntil, sentOn: businessDate(version.sentAt, zone), firmOffer: version.firmOffer, linkUntil: businessDate(terms.expiresAt, zone) })
       const sent = await queueLinkMail(tools, { quoteId: quote.id, sender: { userId: sender.id, name: sender.displayName, email: sender.email }, to, cc: [], subject: mail.subject, storedText: mail.stored, attachments: [], locale: language })
       const url = `${runtime().webOrigin}/l#token=${encodeURIComponent(minted.token)}`
       pending.delivery = { outboundId: sent.outbound.id, text: mail.withLink(url), link: url }
@@ -149,7 +154,6 @@ async function remindVersion(caller: CommandCaller, settings: CommandSettings, v
 export async function runQuoteValidity(options: ValidityOptions): Promise<ValidityRun> {
   const clock = options.clock ?? serverClock
   const settings: CommandSettings = { ...COMMAND_SETTINGS, clock }
-  const today = businessDate(clock.now())
   const requestId = `quote-validity-${newId()}`
   let expired = 0
   let reminded = 0
@@ -160,20 +164,26 @@ export async function runQuoteValidity(options: ValidityOptions): Promise<Validi
   for (const tenantId of tenants) {
     try {
       const caller = callerFor(options.database, systemContext(tenantId, requestId))
-      const due = await asSystem(options.database, tenantId, requestId, async (client) => ({
-        ended: await client.quoteVersion.findMany({ where: { status: 'SENT', validUntil: { lt: new Date(`${today}T00:00:00.000Z`) } }, select: { id: true, quoteId: true }, orderBy: [{ validUntil: 'asc' }, { id: 'asc' }] }),
-        ending: await client.quoteVersion.findMany({
-          where: { status: 'SENT', reminderSentAt: null, validUntil: { gte: new Date(`${today}T00:00:00.000Z`), lte: new Date(`${addDays(today, REMINDER_DAYS_BEFORE)}T00:00:00.000Z`) } },
-          // B-W2b-F38: the quote's company, for its reminder switch.
-          select: { id: true, quote: { select: { companyId: true } } },
-          orderBy: [{ validUntil: 'asc' }, { id: 'asc' }],
-        }),
-        // B-W2b-F38: every company's quote reminder switch, read once for the tenant.
-        quoteReminderOn: await reminderSwitchBook(client, 'QUOTE'),
-      }))
+      const due = await asSystem(options.database, tenantId, requestId, async (client) => {
+        // An offer ends when its last day ends at its company.
+        const today = await groupToday(client, clock.now())
+        const ofCompanies = (ids: string[]): Prisma.QuoteVersionWhereInput => ({ quote: { companyId: { in: ids } } })
+        return {
+          today,
+          ended: await client.quoteVersion.findMany({ where: { status: 'SENT', ...onTheirDay(today, ofCompanies, (day) => ({ validUntil: { lt: new Date(`${day}T00:00:00.000Z`) } })) }, select: { id: true, quoteId: true, quote: { select: { companyId: true } } }, orderBy: [{ validUntil: 'asc' }, { id: 'asc' }] }),
+          ending: await client.quoteVersion.findMany({
+            where: { status: 'SENT', reminderSentAt: null, ...onTheirDay(today, ofCompanies, (day) => ({ validUntil: { gte: new Date(`${day}T00:00:00.000Z`), lte: new Date(`${addDays(day, REMINDER_DAYS_BEFORE)}T00:00:00.000Z`) } })) },
+            // B-W2b-F38: the quote's company, for its reminder switch.
+            select: { id: true, quote: { select: { companyId: true } } },
+            orderBy: [{ validUntil: 'asc' }, { id: 'asc' }],
+          }),
+          // B-W2b-F38: every company's quote reminder switch, read once for the tenant.
+          quoteReminderOn: await reminderSwitchBook(client, 'QUOTE'),
+        }
+      })
       for (const version of due.ended) {
         try {
-          if (await expireVersion(caller, settings, version.id, version.quoteId, today)) expired++
+          if (await expireVersion(caller, settings, version.id, version.quoteId, due.today.of(version.quote.companyId))) expired++
         } catch (error) {
           failed++
           options.log.error({ err: error, tenantId, versionId: version.id }, 'a quote past its validity could not be marked expired')
@@ -186,7 +196,7 @@ export async function runQuoteValidity(options: ValidityOptions): Promise<Validi
           continue
         }
         try {
-          const outcome = await remindVersion(caller, settings, version.id, today, options.runtime ?? processEmail)
+          const outcome = await remindVersion(caller, settings, version.id, due.today.of(version.quote.companyId), options.runtime ?? processEmail)
           if (outcome === 'sent') reminded++
           else if (outcome === 'switched off') switchedOff++
           else if (outcome !== 'not due') skipped++
@@ -200,7 +210,7 @@ export async function runQuoteValidity(options: ValidityOptions): Promise<Validi
       options.log.error({ err: error, tenantId }, 'the quotes of a tenant could not be checked for their validity')
     }
   }
-  const result = { tenants: tenants.length, today, expired, reminded, skipped, switchedOff, failed }
+  const result = { tenants: tenants.length, expired, reminded, skipped, switchedOff, failed }
   options.log.info({ ...result }, 'quote validity checked')
   return result
 }

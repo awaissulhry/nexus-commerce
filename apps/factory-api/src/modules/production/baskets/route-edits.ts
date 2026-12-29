@@ -12,7 +12,7 @@ import { checkStopsParting } from '../../quality/final/basket-check'
 import { lockBundleForScan } from '../bundles/store'
 import { addExtraOperation } from '../extraops/extra'
 import { floorOrOffice, refuse, scanWorkOrder, systemView } from '../scans/access'
-import { deviceStationOf, lockBundleScans, readBundleScans, readOperations, scanWorkOrderLock, type OperationRow, type Reader, type ScanHeader } from '../scans/store'
+import { workStationOf, lockBundleScans, readBundleScans, readOperations, scanWorkOrderLock, type OperationRow, type Reader, type ScanHeader } from '../scans/store'
 import { floorRecordSubjectFor } from '../settings/subject'
 import { employeesOf } from '../terminal/store'
 import { auditUnchanged } from './moves'
@@ -102,7 +102,7 @@ async function ordersOf(caller: CommandCaller, cellIds: readonly string[]): Prom
 /** Who a route change names: the team leader where the site names workers, else no person; the office user. */
 async function editorOf(tools: CommandTools, context: FloorContext | OfficeContext, siteId: string) {
   if (context.audience === 'office') return { workerId: null, employeeId: null, userId: context.actorId, deviceId: null }
-  const stationId = await deviceStationOf(tools.tx, context.deviceId)
+  const stationId = await workStationOf(tools.tx, context.deviceId)
   const subject = await floorRecordSubjectFor(tools.tx, { siteId, workerId: context.actorId, stationId })
   const employees = subject.workerId ? await employeesOf(tools.tx, [subject.workerId]) : new Map<string, string | null>()
   return { workerId: subject.workerId, employeeId: subject.workerId ? (employees.get(subject.workerId) ?? null) : null, userId: null, deviceId: context.deviceId }

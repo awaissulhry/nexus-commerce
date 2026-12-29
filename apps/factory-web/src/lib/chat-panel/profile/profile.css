@@ -61,6 +61,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* On a phone there is no hover: the whole name stands there. */
+@media (max-width: 719px) {
+  .fw-cpp-head-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
 .fw-cpp-ibtn {
   flex: none;
   display: inline-flex;
@@ -261,7 +268,7 @@
   border-block-start: 1px solid var(--nds-border-subtle);
 }
 .fw-cpp-rows > .fw-cpp-p:first-child { border-block-start: 0; }
-.fw-cpp-p.is-new { padding-inline: 8px; border-radius: 10px; background: var(--nds-pill-ok-bg); animation: fw-cpp-rowin 0.5s ease; }
+.fw-cpp-p.is-new { padding-inline: 8px; border-radius: 10px; background: var(--nds-success-soft); animation: fw-cpp-rowin 0.5s ease; }
 @keyframes fw-cpp-rowin { from { transform: translateY(-4px); opacity: 0.4; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .fw-cpp-p.is-new { animation: none; } }
 .fw-cpp-avb {
@@ -276,9 +283,8 @@
 .fw-cpp-avb:hover .fw-cpp-face { box-shadow: 0 0 0 2px var(--nds-primary-soft); }
 .fw-cpp-avb:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 .fw-cpp-p-text { display: grid; flex: 1 1 180px; min-inline-size: 0; }
-.fw-cpp-p.has-contact .fw-cpp-p-text { flex-basis: 110px; }
 .fw-cpp-p-name,
-.fw-cpp-p-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw-cpp-p-sub { overflow-wrap: anywhere; }
 .fw-cpp-p-name { font-weight: var(--nds-font-weight-bold); }
 .fw-cpp-p-sub { font-size: 12px; color: var(--nds-text-2); }
 .fw-cpp-made { font-size: 12px; color: var(--nds-text-2); white-space: nowrap; }
@@ -292,8 +298,8 @@
   font-size: 10.5px;
   font-weight: var(--nds-font-weight-bold);
   line-height: 18px;
-  background: var(--nds-pill-ok-bg);
-  color: var(--nds-pill-ok-fg);
+  background: var(--nds-success-soft);
+  color: var(--nds-success-text);
 }
 .fw-cpp-flag {
   flex: none;
@@ -384,7 +390,7 @@
   border-radius: 8px;
   overflow: hidden;
 }
-.fw-cpp-hit-pic.is-voice { border-radius: 50%; background: var(--nds-pill-ok-bg); color: var(--nds-pill-ok-fg); }
+.fw-cpp-hit-pic.is-voice { border-radius: 50%; background: var(--nds-success-soft); color: var(--nds-success-text); }
 .fw-cpp-hit-pic.is-chat { border-radius: 50%; }
 .fw-cpp-tag {
   display: inline-flex;
@@ -427,3 +433,8 @@
 .fw-cpp.is-beside .fw-cpp-sec-h svg { flex: none; }
 .fw-cpp.is-beside .fw-cpp-p { flex-wrap: nowrap; gap: 8px; }
 .fw-cpp.is-beside .fw-cpp-p-text { flex: 1 1 0; }
+/* a designer whose contact with the customer stands in the row: the name has the row for itself (in the room beside the button a long one stood on five
+   lines), the button its own line under it; the × stays beside the name */
+.fw-cpp .fw-cpp-p.has-contact { flex-wrap: wrap; row-gap: 4px; }
+.fw-cpp .fw-cpp-p.has-contact > .fw-cpp-p-text { flex: 1 1 calc(100% - 100px); }
+.fw-cpp .fw-cpp-p.has-contact > :is(.fw-dc-chip, .nds-detailpop-trigger) { order: 1; margin-inline-start: 46px; }

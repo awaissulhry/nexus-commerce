@@ -9,7 +9,7 @@ import { issuedInvoiceOf } from '../invoice-files'
 import { draftChecks } from '../issue'
 import { lookAtIssue } from '../paper-facts'
 import { officeContextOf, readLines } from '../store'
-import { depositsUnsentOf, taxOfficeOf } from '../tax-office'
+import { depositsUnsentOf, goesThere, taxOfficeOf } from '../tax-office'
 import { draftOfGoods, goodsPlan, type GoodsInput } from './ask'
 import { invoiceContacts, mailHindrance, depositMoneyOf } from './mail'
 
@@ -38,10 +38,10 @@ export async function checkInvoice(caller: CommandCaller, goods: GoodsInput) {
     const first = await tx.invoice.findMany({ where: { id: { in: lines.flatMap((line) => (line.depositInvoiceId ? [line.depositInvoiceId] : [])) }, issuedAt: tools.now }, select: { number: true, grossTotal: true }, orderBy: { number: 'asc' } })
     const orderIds = [...new Set([...(invoice.salesOrderId ? [invoice.salesOrderId] : []), ...(await tx.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { orderId: true } })).map((line) => line.orderId)])]
     const orders = await tx.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true }, orderBy: { number: 'asc' } })
-    const contacts = await invoiceContacts(tx, invoice.buyerPartyId)
+    const contacts = await invoiceContacts(tx, { companyId: invoice.companyId, partyId: invoice.buyerPartyId })
     const money = await depositMoneyOf(tx, invoice)
     const taxOffice = await taxOfficeOf(tx, invoice.companyId)
-    const deposits = taxOffice === 'linked' || taxOffice === 'practice' ? await depositsUnsentOf(tx, invoice.id) : []
+    const deposits = goesThere(taxOffice) ? await depositsUnsentOf(tx, invoice.id) : []
     const paper = (invoice.billTo as { address?: unknown } | null)?.address ? await issuedInvoiceOf(tx, invoice.id, { draftAs: { number: checks.numberPreview ?? '—', issueDate: checks.issueDate } }) : null
     const language = paper ? paperLanguageOf(paper.language) : 'it'
     const due = (invoice.paymentTerms as { installments?: readonly { dueDate?: string }[] } | null)?.installments?.find((entry) => typeof entry.dueDate === 'string')?.dueDate ?? null

@@ -53,6 +53,15 @@
   max-block-size: 45dvh;
   overflow-y: auto;
 }
+/* On a low phone's page too, who, what and where stand over the buttons; under the cards a strip of the page is always seen (its head, its foot and
+   "Make it small" take 15rem). */
+.fw-calls-page[data-waits='true'] .fw-calls-whole {
+  max-block-size: calc(max(45dvh, min(20rem * var(--fw-page-zoom, 1), 100dvh - 15rem)) / var(--fw-page-zoom, 1));
+}
+/* More than one call: the box is higher, so that "1 more call", or the edge of the next card, is seen as well. */
+.fw-calls-page[data-waits='true'] .fw-calls-whole:has(.fw-call ~ :is(.fw-call, [aria-expanded])) {
+  max-block-size: calc(max(45dvh, min(70dvh, 100dvh - 13.5rem)) / var(--fw-page-zoom, 1));
+}
 .fw-calls-whole:empty {
   display: none;
 }
@@ -61,9 +70,18 @@
   inset-block-end: 0;
   background: inherit;
 }
+/* Two cards or more in the box: each one's buttons stand after its own words. At the foot they lay over the words of the card they belong to: who presses
+   "I am coming" there does not know where to go. */
+:is(.fw-calls-over-card, .fw-calls-page[data-waits='true']) .fw-calls-whole:has(:is(.fw-call, .fw-call-unsent) ~ .fw-call) .fw-call-acts {
+  position: static;
+}
 :is(.fw-calls-over-card, .fw-calls-page) {
   display: grid;
-  gap: var(--nds-space-4);
+  gap: var(--nds-space-8);
+}
+/* In a window the words of the card are as large as on the page. */
+.fw-calls-over-card .fw-call-what {
+  font-size: 1rem;
 }
 .fw-calls-page {
   margin-block-end: var(--nds-density-gap);

@@ -30,7 +30,7 @@ import { useDsLabels } from '../lib/i18n/ds-labels'
 import { useLocale, useT } from '../lib/i18n/provider'
 import { WithMessages } from '../record-panels/i18n'
 import { ListKeysInfo } from './ListKeysInfo'
-import { clickedColumn, FIT_ROWS, gridLayout, isListKey, listKeys, nextRowIndex, ownsKeys, sameIds, toggleId, type ListKey } from './model'
+import { clickedColumn, FIT_ROWS, gridLayout, isListKey, listKeys, nextRowIndex, onOwnControl, ownsKeys, sameIds, toggleId, type ListKey } from './model'
 import { ACTIVE_KEYS, ACTIVE_ROW_CLASS, focusReported, isNewTabKey } from './model' // F-SA-279
 import { ListToolsBar, type ExportAbout, type ListBuiltInViews, type WithheldColumn } from './tools/ListToolsBar'
 import { useListTools } from './tools/useListTools'
@@ -56,7 +56,7 @@ import { useListFilterHost } from './filters/host'
 import { readFilter, unusable, type ListFilter } from './filters/model'
 import './list-frame.css'
 import './tools/tools.css'
-import { SERVER_DAY_ZONE } from '../lib/i18n/clock'
+import { pageDayOf } from '../lib/i18n/clock'
 import './w2b/w2b.css'
 
 /** AG's own selection column (the row checkboxes and the header's select-all). */
@@ -306,8 +306,8 @@ export interface ListActive<T> {
   readonly cardDoor?: { readonly column: string; readonly label: string; readonly onOpen: (row: T) => void } | null
 }
 
-/** Today in the site's zone (YYYY-MM-DD). */
-const todayInZone = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+/** Today at the company of the page (YYYY-MM-DD). */
+const todayInZone = (): string => pageDayOf(new Date())
 
 /** The DS toast, or nothing when no provider is mounted. */
 function useReceipt(): (message: string, tone?: 'success' | 'danger') => void {
@@ -561,6 +561,8 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
       const key = (event.event as KeyboardEvent | null | undefined)?.key
       const colId = event.column?.getColId()
       if (key !== 'Enter' || !event.data || colId === SELECTION_COLUMN) return
+      // Enter ON a button of the row (its ⋯, after Esc closed the menu) is that button's, never the row's.
+      if (onOwnControl(event.event?.target as HTMLElement | null | undefined)) return
       // F-SA-279: ⌘↵ opens the row in a new tab (a list that drives a dock).
       const pressed = event.event as KeyboardEvent | null | undefined
       if (pressed && isNewTabKey(pressed) && activeRef.current?.onOpenNewTab && !isGroupMarker(event.data)) {
@@ -590,7 +592,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   // ── B-TH-245 (cp-fx13, walk L1): while the cells edit (the tools are mounted) the grid is a spreadsheet, so the DS's reading keys
   // are off; a cell that does not edit (the row's ⋯, a door) gets them back: Enter / Space press its button, Esc back to the cell ──
   const [gridEl, setGridEl] = useState<HTMLDivElement | null>(null)
-  usePlainCellKeys<T>(gridEl, inline.active, { api: () => apiRef.current, edits: (row, colId) => isGroupMarker(row) || inlineRef.current.editableFor(row, colId) })
+  usePlainCellKeys<T>(gridEl, { api: () => apiRef.current, edits: (row, colId) => isGroupMarker(row) || inlineRef.current.editableFor(row, colId) })
   // ── end B-TH-245 (cp-fx13) ──
   // B-TH-225: the rest of the row opens the record; a link, a button, a box or a field in the cell keeps its own click.
   const rowClickRef = useRef(onRowClick)
@@ -599,7 +601,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
     const click = event.event as MouseEvent | null | undefined
     const target = click?.target as HTMLElement | null | undefined
     if (!event.data || !click || !rowClickRef.current || isGroupMarker(event.data)) return
-    if (target?.closest('a, button, input, select, textarea, label, [role="button"], [role="checkbox"], .ag-selection-checkbox, [contenteditable="true"]')) return
+    if (onOwnControl(target)) return
     // B-TH-245 (one rule: door = link, editable cell = its editor, the rest of the row = the record): a click on a cell that edits stays.
     // End check: the double click that opens a cell's editor reaches here after the editor replaced the clicked element — a cell
     // editing keeps the click, and a clicked element no longer on the page is read as the grid's focused cell.

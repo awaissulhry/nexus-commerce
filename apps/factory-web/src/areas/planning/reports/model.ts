@@ -3,7 +3,7 @@ import type { Locale } from '../../../lib/i18n/locales'
 import { recordAddress } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { csvOf, quantity } from '../../_shared/stock/model'
-import { dateOfDay, dayOfDate, lastMonth, QUICK_PERIODS, quickRange, romeToday, thisMonth, type QuickPeriod } from '../../warehouse/reports/model'
+import { dateOfDay, dayOfDate, lastMonth, QUICK_PERIODS, quickRange, companyToday, thisMonth, type QuickPeriod } from '../../warehouse/reports/model'
 import type { Adherence, AdherenceFigures, AdherenceRows, Cover, CoverRow, Utilisation, UtilisationLane, UtilisationRows } from './api'
 
 /**
@@ -13,7 +13,7 @@ import type { Adherence, AdherenceFigures, AdherenceRows, Cover, CoverRow, Utili
  * neighbours, where a row leads, the CSV files and the live events. No money and no person on this page.
  */
 
-export { csvOf, dateOfDay, dayOfDate, lastMonth, QUICK_PERIODS, quickRange, romeToday, thisMonth, type QuickPeriod }
+export { csvOf, dateOfDay, dayOfDate, lastMonth, QUICK_PERIODS, quickRange, companyToday, thisMonth, type QuickPeriod }
 
 // ---- rights ------------------------------------------------------------------------------------------------------------------
 

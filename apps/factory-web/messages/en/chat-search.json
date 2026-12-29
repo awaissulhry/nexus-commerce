@@ -2,6 +2,7 @@
   "search": {
     "office": {
       "list": "Search a chat, a word, a file, a person",
+      "hint": "Search the chats",
       "chat": "Search in this chat",
       "clear": "Clear the search",
       "none": "Nothing found. Try another word, person or kind.",
@@ -13,6 +14,7 @@
     },
     "portal": {
       "list": "Search a chat, a word, a file, a person",
+      "hint": "Search the chats",
       "chat": "Search in this chat",
       "clear": "Clear the search",
       "none": "Nothing found. Try another word, person or kind.",

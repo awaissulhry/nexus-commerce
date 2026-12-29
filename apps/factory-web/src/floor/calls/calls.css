@@ -101,7 +101,7 @@
   margin: 0;
 }
 .fw-call-unsent-goes {
-  font-weight: var(--nds-font-weight-regular);
+  font-weight: var(--nds-font-weight-normal);
 }
 .fw-call-state {
   font-weight: var(--nds-font-weight-bold);
@@ -128,6 +128,12 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: var(--nds-space-8);
 }
+/* A basket's number is one word: never "B-" on one line and the rest on the next. */
+.nds-floor-btn.nds-floor-btn.fw-call-basket {
+  gap: var(--nds-space-6);
+  padding-inline: var(--nds-space-6);
+  white-space: nowrap;
+}
 @container nds-floor-frame (min-width: 760px) {
   .fw-call {
     grid-template-columns: auto minmax(0, 1fr) minmax(12rem, auto);
@@ -145,7 +151,7 @@
   min-width: 0;
   border-radius: var(--nds-density-radius);
 }
-.fw-call-said > .nds-floor-btn {
+.fw-call-said > .nds-floor-btn.nds-floor-btn {
   height: auto;
   padding: var(--nds-space-4) var(--nds-space-8);
   color: inherit;

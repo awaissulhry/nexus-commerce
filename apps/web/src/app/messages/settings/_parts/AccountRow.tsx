@@ -59,6 +59,7 @@ export function AccountRow({ source, now, busy, held, connecting, actions, onCon
     ...(source.address ? [{ id: 'copy', label: 'Copy our reading address', description: source.address, onSelect: () => void copy(source.address!) }] : []),
     ...(steps.length > 0 && !showsSteps(source) ? [{ id: 'steps', label: shown ? 'Hide the steps' : 'Show the steps', onSelect: () => setShown(!shown) }] : []),
     ...(source.kind === 'AMAZON_MAIL' ? [{ id: 'sending', label: 'Change our sending address', description: held ?? source.sendingAddress ?? 'None yet', disabled: !!held, onSelect: onSendingAddress }] : []),
+    ...(source.kind === 'WHATSAPP_API' ? [{ id: 'number', label: 'Change our WhatsApp number', description: held ?? source.sendingAddress ?? 'None yet', disabled: !!held, onSelect: onSendingAddress }] : []),
     source.isOn
       ? { id: 'off', label: 'Switch off', description: held ?? 'Nexus stops reading this account', disabled: !!held, onSelect: () => void flip(false) }
       : { id: 'on', label: 'Switch on', description: held ?? 'Nexus reads this account again', disabled: !!held, onSelect: () => void flip(true) },
@@ -72,7 +73,7 @@ export function AccountRow({ source, now, busy, held, connecting, actions, onCon
         <span className={s.two}><span className={s.label}>We send</span><span className={s.main} title={source.send?.words}>{source.send?.locked && <Lock size={12} aria-hidden />}<span>{source.send?.words}</span></span><span title={source.send?.detail}>{source.send?.detail}</span></span>
         <StateMark {...stateOf(source)} />
         <span className={s.act}>
-          <MainButton source={source} held={held ?? waiting} connecting={connecting} actions={actions} onConnect={onConnect} />
+          <MainButton source={source} held={held ?? waiting} connecting={connecting} actions={actions} onConnect={onConnect} onNumber={onSendingAddress} />
           {items.length > 0 && <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': `More for ${source.label}, ${source.place ?? ''}` }} items={items} />}
         </span>
       </div>
@@ -101,14 +102,14 @@ export function AccountRow({ source, now, busy, held, connecting, actions, onCon
 }
 
 /** The one button of the row, as the server says it. */
-function MainButton({ source, held, connecting, actions, onConnect }: Pick<AccountRowProps, 'source' | 'connecting' | 'actions' | 'onConnect'> & { held: string | null }) {
+function MainButton({ source, held, connecting, actions, onConnect, onNumber }: Pick<AccountRowProps, 'source' | 'connecting' | 'actions' | 'onConnect'> & { held: string | null; onNumber: () => void }) {
   const action = source.action
   if (!action) return null
   const reason = held ?? action.held
   switch (action.kind) {
     case 'OPEN': return <Button asChild size="sm" variant="primary"><a href={action.url ?? '#'} target="_blank" rel="noopener noreferrer">{action.words}<ExternalLink size={13} aria-hidden /></a></Button>
     case 'CONNECT': return <Button size="sm" variant="primary" heldReason={connecting ? 'The sign-in window is open.' : reason} onClick={onConnect}>{action.words}<ExternalLink size={13} aria-hidden /></Button>
-    case 'SETUP': return <Button size="sm" variant="primary" heldReason={reason} onClick={() => void actions.setUp(source)}>{action.words}</Button>
+    case 'SETUP': return <Button size="sm" variant="primary" heldReason={reason} onClick={() => (source.kind === 'WHATSAPP_API' ? onNumber() : void actions.setUp(source))}>{action.words}</Button>
     default: return <Button size="sm" heldReason={reason ?? (waits(source) ? 'Nexus waits for the next mail already.' : null)} onClick={() => void actions.test(source)}>{action.words}</Button>
   }
 }

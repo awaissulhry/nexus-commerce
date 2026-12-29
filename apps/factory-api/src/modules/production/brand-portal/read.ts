@@ -71,6 +71,7 @@ import {
   type ProductionSettings,
 } from './access'
 import { PRODUCTION_CHIPS, type ProductionChip } from './contract'
+import { portalTimeZone } from '../../../platform/portal/clock'
 
 /**
  * B-PR-18 (production plan §2 the brand wall, §3 "Customer urgency", §4 "What a brand sees", §5 Portal; lead picks L17, L20, L24,
@@ -140,6 +141,8 @@ export interface ProductionRead {
   readonly reader: PortalReader
   readonly partyId: string
   readonly today: BusinessDate
+  /** The clock its days are said on: its company's. */
+  readonly zone: string
   readonly settings: ProductionSettings
   readonly orders: readonly BrandOrderRow[]
   readonly rows: ReadonlyMap<string, PartnerProductionRow>
@@ -169,6 +172,7 @@ export async function readProduction(app: FastifyInstance, request: FastifyReque
     const ids = orders.map((order) => order.id)
     return { orders, rows: await readProductionRows(client, ids), lines: await readLines(client, ids), requests: await readOpenRequests(client, ids) }
   })
+  const zone = await portalTimeZone(request)
   // The wall: every order the partner read found is the session's party's (row-level security); nothing else is read.
   const orders = partner.orders.filter((order) => order.partyId === partyId)
   const ids = orders.map((order) => order.id)
@@ -176,8 +180,8 @@ export async function readProduction(app: FastifyInstance, request: FastifyReque
   const tenant = await reader.inTenant(async (client) => {
     const settings = await readProductionSettings(client, partyId)
     const problems = await readProblems(client, partyId, wanted)
-    const work = await readWork(client, partyId, partner.lines.filter((line) => wanted.includes(line.orderId)), { words: false })
-    const gates = shares(settings.level, 'gates') ? await readGates(client, partyId, wanted) : new Map<string, BrandGate[]>()
+    const work = await readWork(client, partyId, partner.lines.filter((line) => wanted.includes(line.orderId)), { words: false, zone })
+    const gates = shares(settings.level, 'gates') ? await readGates(client, partyId, wanted, zone) : new Map<string, BrandGate[]>()
     const planned = shares(settings.level, 'gates') ? await readPlanned(client, new Map(wanted.map((orderId) => [orderId, workOf(work, orderId).ownWorkOrderIds] as const))) : new Map<string, PlannedDates>()
     // B-MS-007: one read of the live cut facts for the page's own order ids (the Home's counts need none).
     const cuts = scope.cuts === false ? new Set<string>() : new Set((await liveCutsOf(client, wanted)).keys())
@@ -188,13 +192,13 @@ export async function readProduction(app: FastifyInstance, request: FastifyReque
   const facts = scope.facts === false ? new Map<string, { stage: OrderStage | null; waiting: Waiting }>() : await liveStagesOf(reader, request, wanted.filter((orderId) => !partner.rows.has(orderId)), now)
   const answeredIn = [...new Set(tenant.problems.flatMap((problem) => (problem.answeredInOrderId && problem.answeredInOrderId !== problem.orderId ? [problem.answeredInOrderId] : [])))]
   const names = await request.withClient((client) => readOwnOrderNames(client, answeredIn))
-  return { reader, partyId, today: businessDate(now), ...tenant, orders, rows: partner.rows, lines: partner.lines, requests: partner.requests, facts, names }
+  return { reader, partyId, today: businessDate(now, zone), zone, ...tenant, orders, rows: partner.rows, lines: partner.lines, requests: partner.requests, facts, names }
 }
 
 // ---- one order's parts ------------------------------------------------------------------------------------------------------
 
 function stageOf(read: ProductionRead, orderId: string) {
-  const stage = customerStageOf(read.rows.get(orderId), read.facts.get(orderId))
+  const stage = customerStageOf(read.rows.get(orderId), read.facts.get(orderId), read.zone)
   if (stage === null) return null
   const { code, since } = stage
   const next = nextStageOf(code)
@@ -218,7 +222,7 @@ function waitingOf(read: ProductionRead, orderId: string) {
   const on = row ? (row.waitingOn ?? 'US') : (facts?.waiting.on ?? 'US')
   const since = row ? row.waitingSince : (facts?.waiting.since ?? null)
   const side = brandSideOf(on)
-  return { code: side, words: BRAND_WAITING_WORDS[side], since: since ? businessDate(since) : null }
+  return { code: side, words: BRAND_WAITING_WORDS[side], since: since ? businessDate(since, read.zone) : null }
 }
 
 function marksOf(read: ProductionRead, order: BrandOrderRow) {
@@ -279,7 +283,7 @@ function urgentUseOf(read: ProductionRead) {
 }
 
 function problemOf(read: ProductionRead, orderId: string) {
-  const state = problemStateOf(orderId, read.partyId, read.problems)
+  const state = problemStateOf(orderId, read.partyId, read.problems, read.zone)
   if (state === null) return null
   const named = state.state === 'ANSWERED_IN' ? read.names.get(state.orderId) : undefined
   // An answer in an order it cannot read (none: a batch is one customer's) reads as plainly answered.
@@ -561,7 +565,8 @@ async function progressSection(reader: PortalReader, orderId: string, lines: rea
 
 /** + Gates & dates: its real gates, its swatch answers (approvals, not gates), its own work's days in the published plan. */
 async function gatesSection(request: FastifyRequest, read: ProductionRead, orderId: string, lines: readonly PortalLine[]) {
-  const answers = await request.withClient((client) => readSwatchAnswers(client, [...new Set(lines.map((line) => line.styleId))]))
+  const zone = await portalTimeZone(request)
+  const answers = await request.withClient((client) => readSwatchAnswers(client, [...new Set(lines.map((line) => line.styleId))], zone))
   return {
     gates: [...(read.gates.get(orderId) ?? [])].sort(gateOrder).map((gate) => ({ kind: gate.kind, words: GATE_WORDS[gate.kind], state: gate.state, stateWords: GATE_STATE_WORDS[gate.state], targetDate: gate.targetDate, doneOn: gate.doneOn })),
     approvals: answers.map((answer) => ({ kind: answer.kind, words: swatchWords(answer.kind), state: answer.state, stateWords: APPROVAL_STATE_WORDS[answer.state], sentOn: answer.sentOn, answeredOn: answer.answeredOn })),
@@ -580,7 +585,7 @@ export async function productionOrder(app: FastifyInstance, request: FastifyRequ
   if (!hasProductionPart(order.status, own.row)) throw new NotFoundError(NOT_IN_PRODUCTION)
   const read = await readProduction(app, request, now, { orderIds: [order.id], facts: false })
   const tenant = await reader.inTenant(async (client) => ({
-    work: await readWork(client, read.partyId, own.lines, { words: true }),
+    work: await readWork(client, read.partyId, own.lines, { words: true, zone: read.zone }),
     history: await orderHistory(client, order.id),
     names: await namesOf(client, [...new Set(own.lines.map((line) => line.styleId))], [...new Set(own.lines.map((line) => line.colourwayId))], reader.locale),
     facts: goodsOf(own.lines).length > 0 ? await readOrderProductionFacts(client, keeperPlanningContext(reader.session.tenantId, String(request.id)), order.id, now, { health: false }) : null,
@@ -641,7 +646,7 @@ export async function productionOrder(app: FastifyInstance, request: FastifyRequ
     holds: [...work.holds],
     urgency: inProduction ? urgencyOf(view, brandOrder) : null,
     problem: problemOf(view, order.id),
-    promiseHistory: customerPromiseHistory(said.moves, (lineId) => seqOf.get(lineId)).map((move) => ({ ...move, lines: [...move.lines] })),
+    promiseHistory: customerPromiseHistory(said.moves, (lineId) => seqOf.get(lineId), await portalTimeZone(request)).map((move) => ({ ...move, lines: [...move.lines] })),
     progress: sections.progress,
     gates: sections.gates,
     ...(departments ? { departments: departments.departments } : {}),

@@ -1,7 +1,8 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import type { AttentionCandidate, AttentionKind, Viewer } from '@nexus/factory-domain/insights/attention'
+import type { AttentionCandidate, AttentionKind } from '@nexus/factory-domain/insights/attention'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../../core/command'
+import { type OfficeViewer } from '../viewer'
 
 /**
  * What every source of Today shares (B-W1-52). A source reads ONLY the rows its kind's view permission reaches
@@ -12,12 +13,17 @@ import type { CommandCaller } from '../../../core/command'
 
 export interface SourceInput {
   readonly caller: CommandCaller
-  readonly viewer: Viewer
+  readonly viewer: OfficeViewer
   /**
    * B-PR-33: read every row, not only the first SOURCE_LIMIT (a source that honours it says `complete: true`). Production ›
    * Overview counts its Customer requests tile in full from the very rows Home › Approvals shows; Today never sets it.
    */
   readonly all?: boolean | undefined
+  /**
+   * The row of this one record is asked for (its own page, or an act on it), also where it was put away. A source that leaves out what was put away, or
+   * whose rows can be more than SOURCE_LIMIT, reads that record alone; the others may read as always.
+   */
+  readonly record?: string | undefined
 }
 
 export interface SourceAnswer {

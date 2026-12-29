@@ -30,6 +30,7 @@ import { isBatchGroup, leadOf, said, teamOf } from '../requests/model'
 import { FollowUpButton, LiftDialog, RequestReview } from '../requests/view/RequestReview'
 // F-SA-245: a work-order change's decide window.
 import { WorkOrderChangeReview } from '../work-order-changes/view/WorkOrderChangeReview'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../approvals.css'
 
 export type { InboxViewModel, InboxActions } from '../model'
@@ -140,7 +141,7 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
   // ---- columns -------------------------------------------------------------------------------------------------------------
   const multiCompany = Object.keys(model.companies).length > 1
   const columns = useMemo<ColDef<InboxRow>[]>(() => {
-    const KindCell = ({ data }: ICellRendererParams<InboxRow>) => (data ? <Tag tone={data.source === 'attention' ? 'neutral' : 'info'}>{kindWords(data)}</Tag> : null)
+    const KindCell = ({ data }: ICellRendererParams<InboxRow>) => (data ? <Tag className="fw-apv-kind" tone={data.source === 'attention' ? 'neutral' : 'info'}>{kindWords(data)}</Tag> : null)
     const RequestCell = ({ data }: ICellRendererParams<InboxRow>) => {
       if (!data) return null
       const id = openIdOf(data)
@@ -228,9 +229,9 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
     const DueCell = ({ data }: ICellRendererParams<InboxRow>) => {
       if (!data) return null
       return (
-        <span className="fw-apv-cell">
+        <span className="fw-apv-cell fw-apv-when">
           <span>{t('since', { when: formatDateTime(data.since, { locale }) })}</span>
-          {data.due && <span className={`fw-apv-sub${data.overdue ? ' is-danger' : ''}`}>{t(data.overdue ? 'dueWas' : 'due', { when: data.due.length === 10 ? data.due : formatDateTime(data.due, { locale }) })}</span>}
+          {data.due && <span className={`fw-apv-sub${data.overdue ? ' is-danger' : ''}`}>{t(data.overdue ? 'dueWas' : 'due', { when: data.due.length === 10 ? production.day(data.due) : formatDateTime(data.due, { locale }) })}</span>}
         </span>
       )
     }
@@ -247,8 +248,8 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
     }
     const decidedView = controls.view === 'mine' || controls.view === 'decided'
     return [
-      { colId: 'kind', headerName: t('col.kind'), flex: 1, minWidth: 140, valueGetter: (params) => (params.data ? kindWords(params.data) : ''), cellRenderer: KindCell },
-      { colId: 'request', headerName: t('col.request'), flex: 3, minWidth: 300, valueGetter: (params) => (params.data ? sentenceOf(params.data) : ''), cellRenderer: RequestCell },
+      { colId: 'kind', headerName: t('col.kind'), flex: 1, minWidth: 140, maxWidth: 190, autoHeight: true, valueGetter: (params) => (params.data ? kindWords(params.data) : ''), cellRenderer: KindCell },
+      { colId: 'request', headerName: t('col.request'), flex: 3, minWidth: 300, context: { says: true } /* what is asked: the others give first (lib/grid-fit) */, valueGetter: (params) => (params.data ? sentenceOf(params.data) : ''), cellRenderer: RequestCell },
       // gh-b-32 (V02-P03): the head "Change size" is 70 px (Inter 11.5 px bold) + 50 px for padding and its menu, so 125 (it read
       // "Change …" at 110); "Since 14/11/2026, 16:00" is 147 px + 28 px of padding, so 180. Record gives 15 px back ("SEED-SO-0004"
       // 97 px), so the columns together grow by 10 px only.
@@ -258,7 +259,7 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
       { colId: 'rule', headerName: t('col.rule'), flex: 1.4, minWidth: 170, valueGetter: (params) => params.data?.task?.rule?.name ?? '', cellRenderer: RuleCell },
       { colId: 'size', headerName: t('col.size'), flex: 1, minWidth: 125, valueGetter: (params) => (params.data?.task ? (locale === 'it' ? params.data.task.changeSize.it : params.data.task.changeSize.en) : '') },
       ...(model.grains.price ? ([{ colId: 'amount', headerName: t('col.amount'), flex: 1, minWidth: 120, type: 'rightAligned', valueGetter: (params) => amount(params.data) }] satisfies ColDef<InboxRow>[]) : []),
-      { colId: 'waiting', headerName: t('col.waiting'), flex: 1.2, minWidth: 180, valueGetter: (params) => params.data?.since ?? '', cellRenderer: DueCell },
+      { colId: 'waiting', headerName: t('col.waiting'), flex: 1.2, minWidth: 180, autoHeight: true, valueGetter: (params) => params.data?.since ?? '', cellRenderer: DueCell },
       ...(decidedView ? ([{ colId: 'state', headerName: t('col.state'), flex: 1, minWidth: 120, valueGetter: (params) => params.data?.task?.status ?? params.data?.quote?.status ?? '', cellRenderer: StateCell }] satisfies ColDef<InboxRow>[]) : []),
       ...(multiCompany ? ([{ colId: 'company', headerName: t('col.company'), flex: 1, minWidth: 130, valueGetter: (params) => (params.data?.companyId ? (model.companies[params.data.companyId] ?? '') : '') }] satisfies ColDef<InboxRow>[]) : []),
     ]
@@ -426,7 +427,7 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
           <ul className="fw-apv-list">
             {[...listKeys([], selecting), { keys: ['Enter'], does: t('keys.open') }, { keys: ['A'], does: t('keys.approve') }, { keys: ['R'], does: t('keys.reject') }, { keys: ['J', 'K'], does: t('keys.walk') }, { keys: ['⌘', 'Enter'], does: t('keys.confirm') }].map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

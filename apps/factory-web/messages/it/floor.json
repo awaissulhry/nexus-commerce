@@ -46,6 +46,25 @@
       "body": "Quello che hai scritto o scelto qui va perso, se non l’hai salvato.",
       "stay": "Resta qui",
       "close": "Chiudi, non salvare"
+    },
+    "lost": {
+      "report": {
+        "title": "Non ancora mandata",
+        "body": "Questa segnalazione è senza nome, quindi non resta salvata da nessuna parte. Se lasci adesso questa pagina, si perde.",
+        "leave": "Esci, non mandarla"
+      },
+      "photo": {
+        "title": "Una foto non è ancora partita",
+        "body": "Se lasci adesso questa pagina, la foto si perde. La segnalazione parte lo stesso.",
+        "leave": "Esci senza la foto"
+      }
+    },
+    "leftHere": {
+      "own_one": "{count} cosa che hai fatto aspetta ancora qui. Accedi: parte quando c’è la rete.",
+      "own_other": "{count} cose che hai fatto aspettano ancora qui. Accedi: partono quando c’è la rete.",
+      "shared_one": "{count} cosa aspetta ancora qui. Parte quando chi l’ha fatta accede di nuovo.",
+      "shared_other": "{count} cose aspettano ancora qui. Ognuna parte quando chi l’ha fatta accede di nuovo.",
+      "opens": "Poi apri quello che la pagina ti mostra: allora parte."
     }
   },
   "mode": {
@@ -107,6 +126,7 @@
       "confirm": "Cambia"
     },
     "binding": {
+      "speaks": "Dopo questa configurazione parla {language} finché qualcuno non accede. Per tenere un’altra lingua, premila in questa pagina.",
       "noStation": "Non ha ancora una postazione: fino ad allora lavora per il magazzino. Per darne una, l’ufficio apre Sistema › Dispositivi e stampanti › {device} › Postazione e modalità.",
       "title": "Questo tablet ora è",
       "device": "Dispositivo",

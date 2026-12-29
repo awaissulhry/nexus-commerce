@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { releasedOfCells } from './released'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { riskOf, type RiskState } from '@nexus/factory-domain/planning/promise-keep/risk'
 import { computedHealth, type BrandHealth } from '@nexus/factory-domain/production-brand/health'
 import { orderStageOf, type LineStageFacts, type OrderStage } from '@nexus/factory-domain/production-brand/stages'
@@ -18,6 +18,8 @@ import { readOrderFacts, type OrderFacts, type Reader } from '../../sales/orders
 import { DEPOSIT_REQUEST_SOURCE, REST_REQUEST_SOURCE } from '../../sales/orders/ask-sources' // owr-s3-asks
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records' // owr-s1-r5-2
 import { openAboutBefore } from '../../../platform/approvals-out/picture-before'
+import { groupToday } from '../../../core/today'
+import { companyDay } from '../../../core/zones'
 
 /**
  * B-PR-17 (production plan §4 "5 plain stages", "Health", "Waiting on"; 08-backend §3 "Keeper"; review fixes R-21, R-31, R-35;
@@ -183,9 +185,9 @@ async function lineRisksOf(db: Reader, context: OfficeContext, lines: readonly R
       }
     }
   }
-  const today = businessDate(now)
+  const days = await groupToday(db, now)
   for (const line of open) {
-    if (!risks.has(line.id)) risks.set(line.id, promiseOnlyRisk(line, today))
+    if (!risks.has(line.id)) risks.set(line.id, promiseOnlyRisk(line, days.of(line.companyId)))
   }
   return risks
 }
@@ -230,7 +232,7 @@ const ORDER_SELECT = { id: true, companyId: true, partyId: true, number: true, s
 export async function readOrderProductionFacts(db: Reader, context: OfficeContext, orderId: string, now: Date, options: FactsOptions = {}): Promise<OrderProductionFacts | null> {
   const order = await db.salesOrder.findUnique({ where: { id: orderId }, select: ORDER_SELECT })
   if (!order) return null
-  const today = businessDate(now)
+  const today = await companyDay(db, order.companyId, now)
   const facts = options.orderFacts ? await options.orderFacts() : await readOrderFacts(db, order)
   const goods = facts.lines.filter((line) => (GOODS_LINE_KINDS as readonly string[]).includes(line.kind))
   const goodsIds = goods.map((line) => line.id)

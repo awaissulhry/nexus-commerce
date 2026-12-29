@@ -8,9 +8,20 @@ import type { OrderLife } from './overview/look'
  * `piecesToFollow`: S2's ONE rule on the server, A11 / A13). Pure.
  */
 export function waitsForMockup(line: Pick<OrderLine, 'mockup' | 'pictures' | 'picture'>): boolean {
-  const pair = Boolean(line.pictures?.front?.small?.url || line.pictures?.back?.small?.url)
-  return !line.mockup && !pair && !line.picture?.small?.url
+  return hasNoDesign(line) && !line.picture?.small?.url
 }
+
+/** The line shows no design of its own: no design file, no front / back pair. */
+const hasNoDesign = (line: Pick<OrderLine, 'mockup' | 'pictures'>): boolean => !line.mockup && !(line.pictures?.front?.small?.url || line.pictures?.back?.small?.url)
+
+/**
+ * The customer may put a design on this line. The photo of its product does not stand in the way: it shows the product, not what is made on THIS
+ * line (such a line waits for nothing, so it is no row of what waits). One that has a design is changed where it is: Files, Replace.
+ */
+export const takesDesign = (line: Pick<OrderLine, 'kind' | 'takenOut' | 'mockup' | 'pictures'>): boolean => line.kind !== 'FEE' && !line.takenOut && hasNoDesign(line)
+
+/** The lines that a design can go on now: not once the order left the factory or ended, and not after the customer's yes to its design (a change is then asked). */
+export const designLinesOf = (lines: readonly OrderLine[], life: OrderLife, designApproved: boolean): OrderLine[] => (designApproved || !linesWaitRowShown(life) ? [] : lines.filter(takesDesign))
 
 /** owr-s1-ordwait: some pieces of the line wait for their sizes (an older answer without the fact: none). */
 export const sizesLaterOf = (line: Pick<OrderLine, 'piecesToFollow'>): boolean => (line.piecesToFollow ?? 0) > 0

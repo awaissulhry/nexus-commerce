@@ -26,6 +26,7 @@
 }
 
 .fw-qc-scroll {
+  container: qc-scroll / inline-size;
   overflow-x: auto;
   border-top: 1px solid var(--nds-border-subtle);
 }
@@ -133,7 +134,7 @@
   padding: var(--nds-space-14);
 }
 
-.fw-qc-pick {
+.fw-q-hint.fw-qc-pick {
   margin: auto;
 }
 
@@ -289,4 +290,53 @@
   gap: var(--nds-space-8);
   max-width: 34rem;
   margin-block-start: var(--nds-space-8);
+}
+
+/* The head of its column, said in each card; a table side by side has its heads. */
+.fw-qc-label {
+  display: none;
+  color: var(--nds-text-2);
+}
+
+/* In a narrow place each row is a card: side by side the name of a piece had 70 px, so a row was 225 px high and stood half outside the phone. */
+@container qc-scroll (max-width: 560px) {
+  .fw-qc-cards,
+  .fw-qc-cards > tbody {
+    display: block;
+  }
+  .fw-qc-cards > thead {
+    display: none;
+  }
+  .fw-qc-cards > tbody > tr:not(.fw-qc-group) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--nds-space-2) var(--nds-space-12);
+    padding: var(--nds-space-10) var(--nds-space-14);
+    border-top: 1px solid var(--nds-border-subtle);
+  }
+  .fw-qc-cards > tbody > tr.fw-qc-group,
+  .fw-qc-cards > tbody > tr.fw-qc-group > th {
+    display: block;
+  }
+  .fw-qc-cards > tbody > tr > td {
+    grid-column: 1 / -1;
+    padding: 0;
+    border: 0;
+  }
+  .fw-qc-cards > tbody > tr > td:has(> .fw-qc-label) {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    gap: var(--nds-space-8);
+  }
+  .fw-qc-label {
+    display: inline;
+  }
+  .fw-qc-cards > tbody > tr > td:nth-child(5) {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .fw-qc-cards > tbody > tr:has(> td:nth-child(5)) > td:first-child {
+    grid-row: 1;
+    grid-column: 1;
+  }
 }

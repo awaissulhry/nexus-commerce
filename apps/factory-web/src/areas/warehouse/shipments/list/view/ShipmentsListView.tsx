@@ -33,6 +33,7 @@ import { destinationClassOf } from '@nexus/factory-domain/shipping/customs/rules
 import type { DispatchPick } from '../../end-of-day/list-model'
 import { DispatchBand, DispatchDialogs, DispatchSelection, PickupCardLine, pickupsOf } from '../../end-of-day/view/DispatchParts'
 import { DISPATCH_NS } from '../../pickup/dispatch'
+import { KeyText } from '../../../../../lib/keys/keys'
 import '../../shipments.css'
 
 export type { ShipmentsListActions, ShipmentsListModel } from '../list-model'
@@ -109,7 +110,7 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
       size="sm"
       type="search"
       leadingIcon={<Search size={13} aria-hidden />}
-      aria-label={t('list.search')}
+      aria-label={t('list.searchAll')} title={t('list.searchAll')}
       placeholder={t('list.search')}
       value={query}
       onChange={(event) => {
@@ -439,7 +440,7 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
           <ul className="fw-sh-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

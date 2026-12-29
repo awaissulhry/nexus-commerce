@@ -17,8 +17,8 @@
   }
 }
 
-.fw-fam-journals,
-.fw-fam-facts {
+.fw-fac-card.fw-fam-journals,
+.fw-fac-card.fw-fam-facts {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);

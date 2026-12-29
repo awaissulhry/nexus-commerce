@@ -57,7 +57,9 @@ export function ChatSearchView({ model, actions = {} }: { readonly model: ChatSe
   const field = useRef<HTMLInputElement | null>(null)
   const { door, inChat, criteria, run } = model
   const floor = door === 'floor'
-  const placeholder = t(doorKey(door, inChat ? 'chat' : 'list'))
+  // The field is as narrow as a phone's panel: a short hint in it, the whole sentence for a screen reader and on hover.
+  const label = t(doorKey(door, inChat ? 'chat' : 'list'))
+  const hint = inChat ? label : t(doorKey(door, 'hint'))
   const searching = criteria.q.trim() !== '' || criteria.kind !== 'ALL' || criteria.from !== null
   // What to look for stands there once somebody looks: the field in use, or a search on.
   const [inUse, setInUse] = useState(false)
@@ -186,8 +188,9 @@ export function ChatSearchView({ model, actions = {} }: { readonly model: ChatSe
             type="text"
             enterKeyHint="search"
             value={criteria.q}
-            placeholder={placeholder}
-            aria-label={placeholder}
+            placeholder={hint}
+            aria-label={label}
+            title={label}
             maxLength={100}
             onChange={(event) => actions.onWords?.(event.currentTarget.value)}
             onFocus={() => setInUse(true)}

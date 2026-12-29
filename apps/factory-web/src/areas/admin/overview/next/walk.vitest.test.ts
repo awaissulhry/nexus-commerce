@@ -6,7 +6,7 @@ import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import type { Point, PointId, PointState, ReadyLists } from '../model'
 import { NextLine } from './view/NextLine'
-import { forgetPoint, keepPoint, keptPoint, nextAfter } from './walk'
+import { forgetPoint, isHere, keepPoint, keptPoint, nextAfter } from './walk'
 
 /** From a point that is done to the next one, without the way back to the list. Every name is made up. */
 const point = (id: PointId, state: PointState, href?: string): Point => ({ id, state, detail: { key: 'detail.checking' }, ...(href ? { action: { label: 'open', href } } : {}) })
@@ -53,6 +53,16 @@ describe('the next point', () => {
     expect(nextAfter(lists(others, [], road(point('product', 'done')).map((each) => ({ ...each, state: 'done' as const }))), at('print'))).toEqual({ kind: 'point', id: 'company', href: '/c' })
   })
 
+  it('on the page of the new order itself no line leads to it; another part of the same page is another place', () => {
+    const order = { id: 'firstOrder' as const, href: '/w/A/sales/orders/new?draft=o1&tab=lines' }
+    expect(isHere(order, { pathname: '/w/A/sales/orders/new', search: '' })).toBe(true)
+    expect(isHere(order, { pathname: '/w/A/sales/orders/new', search: '?draft=o1&tab=addresses' })).toBe(true)
+    expect(isHere(order, { pathname: '/w/A/products/styles/s1', search: '' })).toBe(false)
+    const certificate = { id: 'product' as const, href: '/w/A/products/styles/s1?tab=compliance#pd' }
+    expect(isHere(certificate, { pathname: '/w/A/products/styles/s1', search: '' })).toBe(false)
+    expect(isHere(certificate, { pathname: '/w/A/products/styles/s1', search: '?tab=compliance' })).toBe(true)
+  })
+
   it('is kept for this company in this tab, and forgotten; a memory that is not there breaks nothing', () => {
     const kept = new Map<string, string>()
     const memory = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) }
@@ -76,7 +86,7 @@ describe('the next point', () => {
     expect(certificate).not.toContain('Next: ')
     expect(draw('it', { kind: 'list' })).toContain('href="/w/A/admin"')
     // On the phone it stands over the bottom bar.
-    expect(readFileSync(new URL('./view/next.css', import.meta.url), 'utf8')).toMatch(/@media \(max-width: 719px\) \{\n {2}\.fw-ready-next \{ bottom: calc\(64px \+ env\(safe-area-inset-bottom\)/)
+    expect(readFileSync(new URL('./view/next.css', import.meta.url), 'utf8')).toContain('bottom: calc(var(--fw-foot-bar, 0px) + var(--nds-space-12) + env(safe-area-inset-bottom))')
     expect(draw('en', { kind: 'all', later: 0 })).toContain('Every point is done')
     expect(draw('en', { kind: 'all', later: 2 })).toContain('What is left stands on Later: 2 points')
     const wait = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['factory-setup']) }, createElement(NextLine, { done: 'product', next: { kind: 'point', id: 'mail', href: '/m' }, listHref: '/w/A/admin', onLater: () => undefined }))).replace(/<!-- -->/g, '')

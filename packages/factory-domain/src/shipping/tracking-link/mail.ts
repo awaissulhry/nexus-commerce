@@ -11,7 +11,8 @@ import { BUSINESS_TIME_ZONE } from '../../core/time'
 export interface TrackingLinkMail {
   readonly locale: Locale
   readonly companyName: string
-  readonly shipmentNumber: string
+  /** The delivery note's legal number (DDT), when there is one: what the customer holds in its hands. Never the office's number of the shipment. */
+  readonly deliveryNote: string | null
   readonly orderNumber: string | null
   /** The customer's own reference of the order, said first when known. */
   readonly customerRef: string | null
@@ -29,15 +30,17 @@ const day = (instant: Date, locale: Locale, timeZone: string = BUSINESS_TIME_ZON
 
 const TEXT = {
   it: {
-    subject: (order: string, company: string) => `Il vostro ordine ${order} — ${company}`,
+    state: (status: ShipmentStatus) => (status === 'PACKED' ? 'è pronto' : status === 'DELIVERED' ? 'è consegnato' : 'è in viaggio'),
+    subject: (order: string, state: string) => `Il vostro ordine${order} ${state}`,
+    note: (number: string) => ` (DDT ${number})`,
     hello: 'Buongiorno,',
-    where: (status: ShipmentStatus, order: string, shipment: string) =>
+    where: (status: ShipmentStatus, order: string, note: string) =>
       status === 'PACKED'
-        ? `il vostro ordine ${order} è imballato e attende il corriere (spedizione ${shipment}).`
+        ? `il vostro ordine${order} è imballato e attende il corriere${note}.`
         : status === 'DELIVERED'
-          ? `il vostro ordine ${order} è stato consegnato (spedizione ${shipment}).`
-          : `il vostro ordine ${order} è in viaggio (spedizione ${shipment}).`,
-    renewal: (order: string, shipment: string) => `come richiesto, ecco un nuovo link per seguire il vostro ordine ${order} (spedizione ${shipment}).`,
+          ? `il vostro ordine${order} è stato consegnato${note}.`
+          : `il vostro ordine${order} è in viaggio${note}.`,
+    renewal: (order: string, note: string) => `come richiesto, ecco un nuovo link per seguire il vostro ordine${order}${note}.`,
     carrier: (name: string) => `Corriere: ${name}.`,
     eta: (when: string) => `Consegna prevista: ${when}.`,
     follow: 'Seguitelo da questa pagina, nella vostra lingua: dove si trova, le notizie del corriere e i documenti della spedizione.',
@@ -45,15 +48,17 @@ const TEXT = {
     ends: 'La pagina resta aperta fino a 60 giorni dopo la consegna. Se qualcosa non va, dalla stessa pagina potete segnalarcelo.',
   },
   en: {
-    subject: (order: string, company: string) => `Your order ${order} — ${company}`,
+    state: (status: ShipmentStatus) => (status === 'PACKED' ? 'is ready' : status === 'DELIVERED' ? 'was delivered' : 'is on its way'),
+    subject: (order: string, state: string) => `Your order${order} ${state}`,
+    note: (number: string) => ` (delivery note ${number})`,
     hello: 'Hello,',
-    where: (status: ShipmentStatus, order: string, shipment: string) =>
+    where: (status: ShipmentStatus, order: string, note: string) =>
       status === 'PACKED'
-        ? `your order ${order} is packed and waits for the carrier (shipment ${shipment}).`
+        ? `your order${order} is packed and waits for the carrier${note}.`
         : status === 'DELIVERED'
-          ? `your order ${order} was delivered (shipment ${shipment}).`
-          : `your order ${order} is on its way (shipment ${shipment}).`,
-    renewal: (order: string, shipment: string) => `as you asked, here is a new link to follow your order ${order} (shipment ${shipment}).`,
+          ? `your order${order} was delivered${note}.`
+          : `your order${order} is on its way${note}.`,
+    renewal: (order: string, note: string) => `as you asked, here is a new link to follow your order${order}${note}.`,
     carrier: (name: string) => `Carrier: ${name}.`,
     eta: (when: string) => `Expected delivery: ${when}.`,
     follow: "Follow it on this page, in your language: where it is, the carrier's news and the shipment's papers.",
@@ -61,6 +66,12 @@ const TEXT = {
     ends: 'The page stays open until 60 days after delivery. If something is wrong, you can tell us from the same page.',
   },
 } as const
+
+/** How the mail names the goods: the order by the customer's own reference, else its own count, else no number at all; and the delivery note. */
+const namesOf = (input: TrackingLinkMail): { readonly order: string; readonly note: string } => {
+  const order = input.customerRef?.trim() || input.orderNumber
+  return { order: order ? ` ${order}` : '', note: input.deliveryNote ? TEXT[input.locale].note(input.deliveryNote) : '' }
+}
 
 /**
  * B-W2b-422 (PLT-232): the values of the e-mail template `shipping.tracking_link` (factory-domain templates/mail.ts), so a
@@ -70,13 +81,14 @@ const TEXT = {
  */
 export function trackingLinkMailValues(input: TrackingLinkMail, url: string | null): Readonly<Record<string, string>> {
   const words = TEXT[input.locale]
-  const order = input.customerRef ?? input.orderNumber ?? input.shipmentNumber
+  const { order, note } = namesOf(input)
   const expected = input.expectedDeliveryAt ? day(input.expectedDeliveryAt, input.locale, input.timeZone) : ''
   const facts = [input.carrierName ? words.carrier(input.carrierName) : null, expected ? words.eta(expected) : null].filter((line): line is string => line !== null)
   return {
-    'order.number': order,
-    'shipment.number': input.shipmentNumber,
-    'shipment.where': input.renewal ? words.renewal(order, input.shipmentNumber) : words.where(input.status, order, input.shipmentNumber),
+    'order.number': order.trim(),
+    'shipment.number': input.deliveryNote ?? '',
+    'shipment.status': words.state(input.status),
+    'shipment.where': input.renewal ? words.renewal(order, note) : words.where(input.status, order, note),
     'shipment.facts': facts.join('\n'),
     'carrier.name': input.carrierName ?? '',
     'delivery.expected': expected,
@@ -88,9 +100,9 @@ export function trackingLinkMailValues(input: TrackingLinkMail, url: string | nu
 /** The subject and text; `url` null gives the text without the link (never stored with it). */
 export function trackingLinkMail(input: TrackingLinkMail, url: string | null): { readonly subject: string; readonly body: string } {
   const words = TEXT[input.locale]
-  const order = input.customerRef ?? input.orderNumber ?? input.shipmentNumber
-  const opening = input.renewal ? words.renewal(order, input.shipmentNumber) : words.where(input.status, order, input.shipmentNumber)
+  const { order, note } = namesOf(input)
+  const opening = input.renewal ? words.renewal(order, note) : words.where(input.status, order, note)
   const facts = [input.carrierName ? words.carrier(input.carrierName) : null, input.expectedDeliveryAt ? words.eta(day(input.expectedDeliveryAt, input.locale, input.timeZone)) : null].filter((line): line is string => line !== null)
   const body = [words.hello, opening, ...(facts.length > 0 ? [facts.join('\n')] : []), `${words.follow}\n${url ?? `[${words.kept}]`}`, words.ends].join('\n\n')
-  return { subject: words.subject(order, input.companyName), body }
+  return { subject: words.subject(order, words.state(input.status)), body }
 }

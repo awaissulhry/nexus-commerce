@@ -8,8 +8,9 @@ import { nearestSize, SIZE_ON_LINE_ONLY, sizeOnLineOnlyWords, withCustomSizes, t
 import type { CommandTools } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
-import { applyMatrixPlan, emitSkus } from '../../product/styles/skus'
+import { applyMatrixPlan, emitSkus, skusAtFirstOrder } from '../../product/styles/skus'
 import type { Reader } from '../quotes/store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * owr-s4-ov4b (design/finish-audit-2026-12-03 BLOCKS A20; lead d3 2026-12-04; the override kit) — "Add this size / colour to the
@@ -68,7 +69,13 @@ async function factsOf(db: Reader, companyId: string, wanted: TargetWanted): Pro
   return { style, colourway, scale, variants, outsideRange, withoutSku }
 }
 
-const listOf = (sizes: readonly string[]): string => (sizes.length === 1 ? `Size ${sizes[0]}` : `Sizes ${sizes.join(', ')}`)
+/** "Size 58 is …" / "La taglia 58 non è …", one or many. */
+const sizesSaid = (sizes: readonly string[], rest: (one: boolean) => { readonly en: string; readonly it: string }): { en: string; it: string } => {
+  const one = sizes.length === 1
+  const words = rest(one)
+  return { en: `${listOf(sizes)} ${one ? 'is' : 'are'} ${words.en}`, it: `${one ? 'La taglia' : 'Le taglie'} ${sizeShown(sizes.join(', '))} non ${one ? 'è' : 'sono'} ${words.it}` }
+}
+const listOf = (sizes: readonly string[]): string => (sizes.length === 1 ? `Size ${sizeShown(sizes[0]!)}` : `Sizes ${sizeShown(sizes.join(', '))}`)
 
 /** The person may change a style: its sizes, its SKUs, its state (product.styles.manage over the company). */
 const mayManageStyles = (context: RequestContext, companyId: string): boolean => context.audience === 'office' && can(actorOf(context), PRODUCT_STYLES_MANAGE, { companyId })
@@ -104,11 +111,27 @@ function orderStopsOf(facts: TargetFacts): CheckResult[] {
 function stopsOf(facts: TargetFacts): CheckResult[] {
   const stops: CheckResult[] = []
   const { style, colourway } = facts
-  if (style.status === 'ARCHIVED') stops.push({ code: 'STYLE_ARCHIVED', words: `${style.code} is archived: going on restores it.`, overridable: true })
-  if (colourway.status !== 'ACTIVE') stops.push({ code: 'COLOURWAY_NOT_ACTIVE', words: `Colourway ${colourway.code} of ${style.code} is not active: going on makes it active.`, overridable: true })
-  if (facts.outsideRange.length > 0) stops.push({ code: 'SIZE_NOT_IN_RANGE', words: `${listOf(facts.outsideRange)} ${facts.outsideRange.length === 1 ? 'is' : 'are'} not in the range of ${style.code}: going on adds ${facts.outsideRange.length === 1 ? 'it' : 'them'} to the range.`, overridable: true })
-  if (facts.withoutSku.length > 0) stops.push({ code: 'SIZE_NOT_OFFERED', words: `${listOf(facts.withoutSku)} ${facts.withoutSku.length === 1 ? 'is' : 'are'} not offered in colourway ${colourway.code} (no active SKU): going on makes the SKU.`, overridable: true })
+  if (style.status === 'ARCHIVED') stops.push({ code: 'STYLE_ARCHIVED', words: `${style.code} is archived: going on restores it.`, said: { en: `${style.code} was put away: going on brings it back.`, it: `${style.code} è archiviato: andando avanti torna in uso.` }, overridable: true })
+  if (colourway.status !== 'ACTIVE') stops.push({ code: 'COLOURWAY_NOT_ACTIVE', words: `Colourway ${colourway.code} of ${style.code} is not active: going on makes it active.`, said: { en: `The colour ${colourway.code} of ${style.code} is switched off: going on switches it on.`, it: `Il colore ${colourway.code} di ${style.code} è spento: andando avanti si riaccende.` }, overridable: true })
+  if (facts.outsideRange.length > 0) stops.push({ code: 'SIZE_NOT_IN_RANGE', words: `${listOf(facts.outsideRange)} ${facts.outsideRange.length === 1 ? 'is' : 'are'} not in the range of ${style.code}: going on adds ${facts.outsideRange.length === 1 ? 'it' : 'them'} to the range.`, said: sizesSaid(facts.outsideRange, (one) => ({ en: `not among the sizes of ${style.code}: going on adds ${one ? 'it' : 'them'}.`, it: `tra le taglie di ${style.code}: andando avanti ${one ? 'si aggiunge' : 'si aggiungono'}.` })), overridable: true })
+  if (facts.withoutSku.length > 0) stops.push({ code: 'SIZE_NOT_OFFERED', words: `${listOf(facts.withoutSku)} ${facts.withoutSku.length === 1 ? 'is' : 'are'} not offered in colourway ${colourway.code} (no active SKU): going on makes the SKU.`, said: sizesSaid(facts.withoutSku, () => ({ en: `not made in the colour ${colourway.code} yet: going on makes this possible.`, it: `ancora nel colore ${colourway.code}: andando avanti diventa possibile.` })), overridable: true })
   return stops
+}
+
+/**
+ * Inside a command, before a line is planned: a product that nobody ordered yet and nobody made a SKU of gets those of its own sizes and colours, so
+ * "this colour does not have this size yet" is never said of a size it was made with. Only for who manages the styles, and only for what the
+ * product says itself: a size outside its range, a colour that is off, a SKU that somebody switched off, is asked as before.
+ */
+export async function readyForFirstOrder(tools: CommandTools, companyId: string, lines: readonly TargetWanted[]): Promise<void> {
+  if (!mayManageStyles(tools.context, companyId)) return
+  // In one order for everybody: two orders with the same two products never wait for each other.
+  for (const wanted of [...lines].sort((a, b) => a.styleId.localeCompare(b.styleId))) {
+    if (wanted.sizes.length === 0) continue
+    const facts = await factsOf(tools.tx, companyId, wanted)
+    if (!facts || facts.style.status === 'ARCHIVED' || facts.colourway.status !== 'ACTIVE' || facts.variants.size > 0 || !wanted.sizes.some((size) => facts.style.sizes.includes(size))) continue
+    await skusAtFirstOrder(tools, { id: facts.style.id, code: facts.style.code, companyId: facts.style.companyId })
+  }
 }
 
 /**
@@ -194,6 +217,7 @@ export async function customSizesFor<Row extends CustomSizeRow>(
   // FR-2 (R2 #14): a made-to-measure line asks no size of its product (its archived style or colourway still asks who manages the styles).
   const wantedOf = (line: OrderLineSizes<Row>): TargetWanted => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.madeToMeasure === true ? [] : line.sizes.filter((row) => row.quantity > 0).map((row) => row.size) })
   if (mayManageStyles(tools.context, companyId)) {
+    await readyForFirstOrder(tools, companyId, lines.flatMap((line) => (line ? [wantedOf(line)] : [])))
     await addToStyleAnyway(tools, companyId, lines.flatMap((line) => (line ? [wantedOf(line)] : [])), override)
     return out
   }

@@ -61,7 +61,8 @@ import { askDoorsOf, type DoorId } from './ask-doors'
 import { asksOf, changedAsksOf, colleagueAsksOf, isLook, nounOf, NS as ANSWERS_NS } from '../answers/model'
 import { NS as HOME_NS } from '../home/model'
 import { useAnswers } from '../answers/use-answers'
-import { yesDoor } from '../answers/yes-door'
+import { yesDoor, type YesDoor } from '../answers/yes-door'
+import { ReadingAskProvider, type ReadingAsk } from '../../../lib/order-waits/reading'
 import { ChangedAsks } from '../answers/ChangedAsks'
 import { ColleagueAsks } from '../answers/ColleagueAsks'
 import { useAnswerWords } from '../answers/words'
@@ -69,6 +70,10 @@ import { useWork } from './use-work'
 import { saveBytes, useOffline, usePortalOrderFiles } from './hooks'
 import { browserClipboard, tryCopy } from './copy-text' // FR-3 (R1 CUS-08): a copy says whether it copied
 import { useFilesTabActs } from './files-tab' // owb-po-lm4
+import { useDesignSaid } from './line-design'
+import { linesToLookAt } from './approved-design'
+import { designLinesOf } from './line-waits'
+import { lifeOf } from './overview/look'
 import { usePortalFileTiles } from './files-tiles' // s3-files (N11, N31): the ONE files list's own doors
 // owr-s1-f14a (FINISH CHAT 11; P dl.js:80): the Files tab's ONE viewer — the office's hook (lib), on the customer's own files route.
 import { useOrderFileViewer } from '../../../lib/record-thread/files-view/use-order-file-viewer'
@@ -173,7 +178,7 @@ import { useOrderBook } from './book-doors' // owr-s2-7 step 1: For your custome
 import { OrderDesignersSee } from '../designers/OrderDesignersSee' // N22 (session 6)
 import { BOOK_NS } from '../book/model' // owr-s2-28 step 6
 // ---- owner round 2026-12-17, Session 3 PR 2: the message card (N32), "Things that wait" (N14), not read (N15), who chose the picture (N9)
-import { pictureChangeOf } from '../../../lib/order-message/model'
+import { pictureChangeOutside } from '../../../lib/order-message/model'
 import { useMessageWords } from '../../../lib/order-message/words'
 import { WaitsButton } from '../../../lib/order-waits/view/WaitsButton'
 import { WaitsWindow } from '../../../lib/order-waits/view/WaitsWindow'
@@ -187,7 +192,7 @@ import { NS as PRODUCTION_NS, rowName } from '../production/model'
 import { problemChipOf } from '../production/problem/model'
 import { useReportProblem } from '../production/problem/useReportProblem'
 import { useProductionPageWords } from '../production/words'
-import { pageDayOf, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 // ---- end F-PR-24
 
 /**
@@ -303,7 +308,7 @@ function OrderContainer({ id }: { id: string }) {
   const designOpen = designFrame !== null && design.model({ ...designFrame, sheets: null }) !== null
   // ---- end owr-s1-p1
   const sheets = useMockupSheets(api, [
-    ...((tab === 'overview' || designOpen || zoomAt !== null) /* owr-s1-p1: the design window draws them too; owr-s1-f14b: and Zoom… */ && record ? record.lines.flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : []),
+    ...((tab === 'overview' || designOpen || zoomAt !== null) /* owr-s1-p1: the design window draws them too; owr-s1-f14b: and Zoom… */ && record ? linesToLookAt(record.lines, record.order.approvedDesigns).flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : []),
     // gh-s1-words (E10): the design request's own files (a picture or a PDF), drawn in its window.
     ...design.askedFiles,
   ])
@@ -335,11 +340,11 @@ function OrderContainer({ id }: { id: string }) {
     // pp-w1: an order without a number of its own yet cannot be named by a revised order (nothing to read).
     if (numbers.length === 0) return setRevision({ state: 'ready', page: null })
     try {
-      setRevision({ state: 'ready', page: await findRevision(api, numbers) })
+      setRevision({ state: 'ready', page: await findRevision(api, numbers, id) })
     } catch (error) {
       setRevision({ state: isApiError(error) && error.kind === 'forbidden' ? 'noAccess' : 'error', page: null })
     }
-  }, [api, readsApprovals])
+  }, [api, readsApprovals, id])
 
   const loadProgress = useCallback(async () => {
     try {
@@ -515,7 +520,17 @@ function OrderContainer({ id }: { id: string }) {
   // owr-s2-31 (look M-40): the frame's ONE task list (its open tasks of this order are read below). PR-20: "Upload for this ask…" on the
   // factory's open ask in the Files tab opens the frame's window for it.
   const frameTasks = usePortalTasks()
-  const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload, asked: frameTasks })
+  // A design on one line, from its menu (Lines) or the window (Files): the page says it with its Undo, and reads the order again.
+  const onDesign = useDesignSaid({
+    api,
+    lines: record?.lines ?? [],
+    reload: () => {
+      orderFiles.reload()
+      return load()
+    },
+  })
+  const designOn = useCallback(async (lineId: string) => (await fetchOrder(api, id)).lines.find((line) => line.id === lineId)?.mockup?.fileId ?? null, [api, id])
+  const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload, asked: frameTasks, onDesign, designOn })
   // s3-files (N11, N31): the ONE list's own doors — tick boxes, "Removed (n)" and Put back, Remove with Undo, Rename… / Replace… on your
   // own files (the read's `canChange`), the tiles' previews.
   const fileTiles = usePortalFileTiles({ api, orderId: id, read: orderFiles.model.read, reload: orderFiles.reload, held: preview ? t('held.preview') : offline ? t('held.offline') : null })
@@ -640,7 +655,7 @@ function OrderContainer({ id }: { id: string }) {
   }
 
   // ---- F-PR-13: the Ask dialog — what, the details of a production ask, what it means before Send ----
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  const today = pageDayOf(Date.now())
   // The day they paid is said on the company's clock, as the factory counts its money.
   const payDay = pageDayOf(Date.now())
   const choices = useMemo(() => (rules.read ? askChoicesOf(rules.read, requests.items) : []), [rules.read, requests.items])
@@ -1326,7 +1341,7 @@ function OrderContainer({ id }: { id: string }) {
   }
   const acceptId = revision.page?.request.id ?? null
   // Every yes of this person on this order: the same window as on Home and in the list, answered here, with its seconds to take it back.
-  const work = useWork(api, { board: seesProduction, approvals: readsApprovals })
+  const work = useWork(api, { board: seesProduction, approvals: readsApprovals, order: id })
   const answerWords = useAnswerWords()
   const answers = useAnswers({
     held: preview ? t('held.preview') : offline ? t('held.offline') : null,
@@ -1341,7 +1356,7 @@ function OrderContainer({ id }: { id: string }) {
   const changedAsks = useMemo(() => changedAsksOf(work.approvals, locale).filter((ask) => ask.order?.id === id), [work.approvals, locale, id])
   const yesTo = (approvalId: string | null | undefined): (() => void) | null => {
     const ask = yesAsks.find((one) => one.id === approvalId)
-    return ask ? () => answers.open([ask]) : null
+    return ask ? () => openYes([ask]) : null
   }
   // A press before the list of what waits is there opens the same window a moment later, never the older one without a way back.
   const readYesAsks = async () => {
@@ -1349,9 +1364,34 @@ function OrderContainer({ id }: { id: string }) {
     return items && asksOf(items, locale).filter((ask) => ask.order?.id === id)
   }
   const readingAsks = useRef<object | null>(null)
-  const door = { known: yesAsks, read: readYesAsks, mayRead: readsApprovals, reading: readingAsks, open: answers.open, worked: () => setNotice((now) => (now && NOT_READ.has(now.key) ? null : now)) }
-  const openDesign = yesDoor(door, record?.order.designApproval?.requestId, design.open, () => setNotice({ tone: 'danger', key: 'designWindow.failed' }))
-  const openAccept = yesDoor(door, acceptId, () => void openReconfirm(), () => setNotice({ tone: 'danger', key: 'reconfirm.failed' }))
+  // What a press is still reading: its button says "Reading…", and the window it was pressed in stays until the answer is there. Closed before that,
+  // the press is over too: nothing opens by itself later.
+  const [readingAsk, setReadingAsk] = useState<ReadingAsk | null>(null)
+  const shutWindows = useRef<() => void>(() => undefined)
+  const stopReading = () => {
+    readingAsks.current = null
+    setReadingAsk(null)
+  }
+  const notReadGoes = () => setNotice((now) => (now && NOT_READ.has(now.key) ? null : now))
+  /** The ONE way into the window of every yes: a press that still reads is over, and "could not be read" goes: here it is. */
+  const openYes = (asks: Parameters<typeof answers.open>[0]) => {
+    stopReading()
+    notReadGoes()
+    answers.open(asks)
+  }
+  const doorOf = (what: ReadingAsk['what'], askId: string | null | undefined): YesDoor => ({
+    known: yesAsks,
+    read: readYesAsks,
+    mayRead: readsApprovals,
+    reading: readingAsks,
+    open: openYes,
+    worked: notReadGoes,
+    onReading: (reading) => setReadingAsk(reading && askId ? { id: askId, what } : null),
+    settled: () => shutWindows.current(),
+  })
+  const designId = record?.order.designApproval?.requestId
+  const openDesign = yesDoor(doorOf('design', designId), designId, design.open, () => setNotice({ tone: 'danger', key: 'designWindow.failed' }))
+  const openAccept = yesDoor(doorOf('accept', acceptId), acceptId, () => void openReconfirm(), () => setNotice({ tone: 'danger', key: 'reconfirm.failed' }))
   // One yes for the looks (designs, samples, materials). A changed order, a price and a new date keep a row and a window of their own: what they
   // ask is read before the yes.
   const looks = yesAsks.filter((ask) => isLook(ask.kind))
@@ -1362,7 +1402,7 @@ function OrderContainer({ id }: { id: string }) {
           words: answerWords.t(`strip.${nounOf(looks.map((ask) => ask.kind))}`, { count: looks.length }),
           under: answerWords.t('strip.waits'),
           act: answerWords.t('strip.lookAll', { count: looks.length }),
-          onOpen: () => answers.open(looks),
+          onOpen: () => openYes(looks),
         }
       : null
   const page = usePortalOrderPage({
@@ -1376,7 +1416,7 @@ function OrderContainer({ id }: { id: string }) {
       waitingHref: `${frame.prefix}/waiting`,
       readsApprovals,
       yes: yesTo,
-      design: { id: record?.order.designApproval?.requestId ?? null, open: openDesign },
+      design: { id: designId ?? null, open: openDesign },
       accept: acceptId && openAccept ? { id: acceptId, open: openAccept } : null,
       tasks: orderTasks,
       pay: (depositId) => (pay[depositId] && pay[depositId].held === null ? () => openPay(depositId) : null),
@@ -1389,6 +1429,10 @@ function OrderContainer({ id }: { id: string }) {
     colleagues: colleagueAsks.length + changedAsks.length > 0 ? <><ColleagueAsks asks={colleagueAsks} api={api} held={preview ? t('held.preview') : offline ? t('held.offline') : null} /><ChangedAsks asks={changedAsks} /></> : null,
     onAllChanges: () => setChangesOpen(true),
   })
+  shutWindows.current = () => {
+    setChangesOpen(false)
+    page.waits.onClose()
+  }
   const mt = useMessageWords()
 
   /** What waits for the customer: one thing opens itself, some approvals alone their one window; else the list of them. */
@@ -1417,6 +1461,8 @@ function OrderContainer({ id }: { id: string }) {
   })
   const tActs = useT(ACTS_NS)
   const life = record ? lifeOfStatus(record.order.status).life : null
+  /** The lines that a design can go on now. */
+  const designLines = new Set(record ? designLinesOf(record.lines, lifeOf(record.order.status), record.order.designApproved === true).map((line) => line.id) : [])
   const target: ActTarget | null = record && life ? { id, kind: 'ORDER', life, row: work.board?.items.find((row) => row.id === id) ?? null } : null
   /** What is wrong: in work a problem the factory answers; once it left, a complaint with this order filled in. */
   const mayTell = record !== null && (mayAskChangeOf(record.order.status) ? reportFacts !== null : claimDoor)
@@ -1507,7 +1553,7 @@ function OrderContainer({ id }: { id: string }) {
           // owb-po5.1: the picture button — the window for who may change it (portal.orderDrafts.edit: ONE right for every portal
           // picture route), a plain picture for anyone else; never in a preview or on a closed order.
           picture: { onOpen: mayPicture ? () => setPictureOpen(true) : null },
-          lead: <WaitsButton waits={page.waits.rows} side="portal" other={null} onOpen={openWaits} />,
+          lead: <WaitsButton waits={page.waits.rows} side="portal" other={null} onOpen={openWaits} reading={readingAsk !== null} />,
           more: [
             // On a phone what waits for the customer takes the place of "Ask…": every ask is one press away here.
             ...(mayAskChangeOf(record.order.status) && (page.waits.rows?.forYou.length ?? 0) > 0 && !preview && !offline ? [{ id: 'ASK', label: pageT('askFactory.menu'), icon: <ArrowLeftRight size={16} aria-hidden />, onSelect: openAskWindow }] : []),
@@ -1598,7 +1644,7 @@ function OrderContainer({ id }: { id: string }) {
                 : { kind: 'preview', model: { title: dialog.title, state: dialog.state, bytes: dialog.bytes } }
 
   return (
-    <>
+    <ReadingAskProvider value={readingAsk}>
     <OrderRecordView
       model={{
         state,
@@ -1649,6 +1695,16 @@ function OrderContainer({ id }: { id: string }) {
               onFiles: () => router.push(recordHref(frame.prefix, id, 'files')),
               onWaiting: () => router.push(waitingHrefOf(frame.prefix)),
               onMockup: mockupBig.open,
+              design: filesActs.model.may.add
+                ? {
+                    takes: (lineId: string) => designLines.has(lineId),
+                    goes: (lineId: string) => filesActs.actions.designGoes!(lineId),
+                    put: async (lineId: string, file: File) => {
+                      const outcome = await filesActs.actions.onDesignNow!(lineId, file)
+                      return outcome.state !== 'no' ? null : 'words' in outcome.why ? outcome.why.words : pageT(`filesTab.design.${outcome.why.key}`)
+                    },
+                  }
+                : null,
             })
           : null,
         // B-W2b-374 (XF3:04): the lines' options and the artwork the office shows here.
@@ -1714,8 +1770,8 @@ function OrderContainer({ id }: { id: string }) {
           void loadShipments()
         },
         onReconfirm: () => openAccept?.(),
-        // owr-s1-p1 (FINISH PORTAL H4): from the notice or the "Asks & changes" row (that window closes first: one window at a time).
-        ...(design.open ? { onDesign: () => { setChangesOpen(false); openDesign?.() } } : {}),
+        // owr-s1-p1 (FINISH PORTAL H4): from the notice or the "Asks & changes" row (that window closes when the answer is there: one window at a time).
+        ...(design.open ? { onDesign: () => openDesign?.() } : {}),
         onPay: openPay,
         onWithdraw: withdraw,
         onLine: (lineId) => setOpenLine(lineId),
@@ -1792,8 +1848,12 @@ function OrderContainer({ id }: { id: string }) {
         // ---- end F-PR-12c
         // ---- owr-s2-6 (P7): Report a complaint or a return — the order's window
         onClaim: openClaim,
-        onChangesClose: () => setChangesOpen(false), // owr-s2-6 (walks 7 + 119)
+        onChangesClose: () => {
+          stopReading()
+          setChangesOpen(false)
+        }, // owr-s2-6 (walks 7 + 119)
         onAskChange: () => {
+          stopReading()
           setChangesOpen(false)
           openAskWindow() // the same window as the band's
         },
@@ -1804,7 +1864,7 @@ function OrderContainer({ id }: { id: string }) {
           onSuggested: () => {
             setAskChangeOpen(false)
             const suggestion = yesAsks.find((ask) => ask.kind === 'COUNTER_OFFER')
-            if (suggestion) answers.open([suggestion])
+            if (suggestion) openYes([suggestion])
             else router.push(waitingHrefOf(frame.prefix))
           },
           onRetry: () => void loadRules(),
@@ -1938,19 +1998,19 @@ function OrderContainer({ id }: { id: string }) {
         // owr-s2-11 (walk 109): "Choose an image or a PDF…" on a confirmed order too — today's upload of an order file, then used.
         upload={mayUploadPicture ? uploadPicture : null}
         onSaved={() => void load()}
-        changed={pictureChangeOf(record)}
+        changed={pictureChangeOutside(record)}
       />
     ) : null}
     {/* N14 (pictures 08, 09): "Things that wait" — the ONE window of both doors; each row opens the window or tab that exists. */}
     {record ? (
       <WaitsWindow
         model={{ open: page.waits.open, side: 'portal', order: orderNameOf(record.order, locale, t), subject: record.order.subject ?? null, other: null, waits: page.waits.rows }}
-        actions={{ onClose: page.waits.onClose, doors: page.waits.doors, onAllChanges: page.waits.onAllChanges }}
+        actions={{ onClose: () => { stopReading(); page.waits.onClose() }, doors: page.waits.doors, onAllChanges: page.waits.onAllChanges }}
       />
     ) : null}
     {orderActs.windows}
     {answers.window}
     {wholeAsk.window}
-    </>
+    </ReadingAskProvider>
   )
 }

@@ -29,6 +29,7 @@ import type {
 } from './api'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
+import { sized } from '../../../../lib/size'
 
 /**
  * Cutting in depth (B-W2b-129; design production.cutting, W2b parts): the rules without a screen for cut orders of several work
@@ -281,14 +282,14 @@ export function newOrderHeld(draft: NewOrderDraft, group: WaitingGroup | null, c
     if (Math.max(...split) > CUT_ORDER_LIMITS.pliesPerLay) return phrase('newOrder.held.layTooHigh', { max: CUT_ORDER_LIMITS.pliesPerLay })
     for (const cell of picked) {
       const ratio = whole(draft.ratio[cell.workOrderSizeId] ?? '1')
-      if (!ratio || ratio > CUT_ORDER_LIMITS.ratio) return phrase('newOrder.held.ratio', { cell: `${cell.workOrder.number} ${cell.colourway.code} ${cell.size}`, max: CUT_ORDER_LIMITS.ratio })
-      if (ratio * plies > cell.left) return phrase('newOrder.held.beyond', { cell: `${cell.workOrder.number} ${cell.colourway.code} ${cell.size}`, garments: ratio * plies, left: cell.left })
+      if (!ratio || ratio > CUT_ORDER_LIMITS.ratio) return phrase('newOrder.held.ratio', { cell: `${cell.workOrder.number} ${cell.colourway.code} ${sized(cell.size)}`, max: CUT_ORDER_LIMITS.ratio })
+      if (ratio * plies > cell.left) return phrase('newOrder.held.beyond', { cell: `${cell.workOrder.number} ${cell.colourway.code} ${sized(cell.size)}`, garments: ratio * plies, left: cell.left })
     }
   } else {
     for (const cell of picked) {
       const garments = cellGarments(draft, group, cell)
-      if (!garments || garments < 1) return phrase('newOrder.held.quantity', { cell: `${cell.workOrder.number} ${cell.colourway.code} ${cell.size}` })
-      if (garments > cell.left) return phrase('newOrder.held.beyond', { cell: `${cell.workOrder.number} ${cell.colourway.code} ${cell.size}`, garments, left: cell.left })
+      if (!garments || garments < 1) return phrase('newOrder.held.quantity', { cell: `${cell.workOrder.number} ${cell.colourway.code} ${sized(cell.size)}` })
+      if (garments > cell.left) return phrase('newOrder.held.beyond', { cell: `${cell.workOrder.number} ${cell.colourway.code} ${sized(cell.size)}`, garments, left: cell.left })
     }
   }
   if (draft.dueDate !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(draft.dueDate)) return phrase('newOrder.held.due')

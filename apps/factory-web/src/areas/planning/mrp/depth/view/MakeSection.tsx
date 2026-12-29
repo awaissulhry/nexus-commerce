@@ -41,6 +41,7 @@ import {
   type DepthModel,
 } from '../model'
 import { useDepthSay } from './words'
+import { sized } from '../../../../../lib/size'
 import '../depth.css'
 
 const MESSAGE_TONE = { EXPEDITE: 'warning', DEFER: 'info', CANCEL: 'danger', INCREASE: 'warning', DECREASE: 'info', NEW: 'neutral' } as const
@@ -110,7 +111,7 @@ function PlannedList({ model, actions, prefix, timeZone, tools }: { model: Depth
             </Pill>{' '}
             {data.style.code} · {data.style.name}
           </span>
-          <span className="fw-mrd-sub">{[data.colourway.code, data.sizeGroup ? t('sizeGroup', { group: data.sizeGroup }) : null, data.revision ? t('revision', { revision: data.revision.revision }) : null].filter(Boolean).join(' · ')}</span>
+          <span className="fw-mrd-sub">{[data.colourway.code, data.sizeGroup ? t('sizeGroup', { group: sized(data.sizeGroup) }) : null, data.revision ? t('revision', { revision: data.revision.revision }) : null].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null
     const SizesCell = ({ data }: ICellRendererParams<PlannedOrder>) =>
@@ -120,7 +121,7 @@ function PlannedList({ model, actions, prefix, timeZone, tools }: { model: Depth
             <div className="fw-mrd-popbody">
               <SizeGridView
                 colours={[{ key: data.colourway.id, label: data.colourway.code }]}
-                sizes={data.sizes.map((entry) => ({ key: entry.size, label: entry.size }))}
+                sizes={data.sizes.map((entry) => ({ key: entry.size, label: sized(entry.size) }))}
                 value={{ [data.colourway.id]: Object.fromEntries(data.sizes.map((entry) => [entry.size, entry.quantity])) }}
                 caption={t('sizes.caption', { label: `${data.style.code} ${data.colourway.code}` })}
                 showCaption
@@ -304,7 +305,7 @@ function PlannedList({ model, actions, prefix, timeZone, tools }: { model: Depth
           columns={columns}
           rowKind="two-line"
           count={rows ? t('make.count', { count: rows.length }) : '—'}
-          search={<Input size="sm" type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('make.search')} placeholder={t('make.search')} maxLength={100} value={query} onChange={(event) => setQuery(event.target.value)} />}
+          search={<Input size="sm" type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('make.searchAll')} title={t('make.searchAll')} placeholder={t('make.search')} maxLength={100} value={query} onChange={(event) => setQuery(event.target.value)} />}
           filter={bar}
           tools={tools}
           selection={{

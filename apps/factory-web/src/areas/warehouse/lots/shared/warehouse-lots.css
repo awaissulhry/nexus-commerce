@@ -33,10 +33,7 @@
 }
 
 .fw-wl-status {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-6);
+  /* One sentence, not boxes in a row: a dot stays at the end of the line before. */
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
 }
@@ -146,7 +143,7 @@ p.fw-wl-hint[role='status'] {
 
 /* owr-gh-s2-s4v-warehouse (V12-P09): a hold's reason is read whole — it wraps on its line under the hold ("A grain crack across the
    butt, seen when the hide was laid on the ta…" was cut on one line). */
-.fw-stock-sub.fw-wl-note {
+.fw-stock-sub.fw-wl-note.fw-wl-note {
   white-space: normal;
   overflow-wrap: break-word;
 }
@@ -300,7 +297,7 @@ p.fw-wl-hint[role='status'] {
 }
 
 /* A hold's reason under the lot: the warning text tone (words, never colour alone). */
-.fw-wl-held {
+.fw-stock-sub.fw-wl-held {
   color: var(--nds-warning-text);
   font-weight: var(--nds-font-weight-medium);
 }

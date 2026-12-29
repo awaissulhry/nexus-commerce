@@ -9,7 +9,8 @@ import { closedShortLinesOf, lockOrderLinesForShipping } from './backorder'
 import { applyFreightInCommand } from './freight'
 import { shippedCells, takeFromFinishedGoodsInCommand } from './stock'
 // B-W2b-304 (SAL-241): the customer's credit checked again before the goods leave.
-import { creditGateInCommand, type GateInput } from '../../sales/credit/check'
+import { creditGateInCommand } from '../../sales/credit/check'
+import { creditOf } from './credit-of'
 import { shipmentGate } from '../../compliance/gates/at-steps'
 import { syncSystemHoldsInCommand } from '../holds/system'
 // B-W2b-395 (LOG-053): a shipment the customer's own carrier collects leaves only with who collected, the plate and the signed DDT.
@@ -52,8 +53,7 @@ export interface LeaveOptions {
 }
 // ---- end B-OP-032
 
-/** What a check of the customer's credit is about when goods leave. */
-export const creditOf = (shipment: ShipmentHeader): GateInput => ({ step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, label: `Shipment ${shipment.number}`, companyId: shipment.companyId, partyIds: [shipment.partyId] })
+export { creditOf }
 
 function assertNoRepair(cells: Awaited<ReturnType<typeof shippedCells>>): void {
   const repairs = cells.filter((cell) => cell.repair)

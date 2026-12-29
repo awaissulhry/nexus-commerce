@@ -6,6 +6,7 @@ import { Download, Eye, Pencil, RefreshCcw, RotateCcw, Trash2 } from 'lucide-rea
 import { Button, Input } from '@nexus/ui/primitives'
 import { Banner } from '@nexus/ui/components'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
+import { pdfViewerLabels } from '../../pdf/labels'
 import { FileDropzone, FileRow, Lightbox, Modal } from '../../i18n/ds-parts'
 import { useT } from '../../i18n/provider'
 import { FILES_ACCEPT, FILES_CELL_NS, FILES_PER_ORDER, fileActsOf, fileRefusalOf, fileSignOf, liveFiles, madeByWindow, removedFiles, renamedOf, type CellFile, type FileAct } from '../model'
@@ -53,6 +54,7 @@ export interface FilesRules {
  * checked before a file is sent (the server checks again).
  */
 export function FilesWindow({ title, files, uploads, door, onMeasures, addHeld, filesInOrder, note, rules, lead, start = null, onClose }: { readonly title: string; readonly files: readonly CellFile[]; readonly uploads: readonly FileUpload[]; readonly door: FilesDoor; /** A made-to-measure line: the measurements have their own place beside the design's. */ readonly onMeasures?: (files: File[]) => void; readonly addHeld: string | null; readonly filesInOrder: number; /** The host's line above the drop (a measurement sheet is personal data). */ readonly note?: ReactNode; /** Absent: an order's files. */ readonly rules?: FilesRules; /** The host's own part above the list (the photos in their order). */ readonly lead?: ReactNode; /** The file that is shown big at once. */ readonly start?: string | null; readonly onClose: () => void }): ReactElement {
+  const shell = useT('shell')
   const t = useT(FILES_CELL_NS)
   const live = liveFiles(files)
   const removed = removedFiles(files)
@@ -313,7 +315,7 @@ export function FilesWindow({ title, files, uploads, door, onMeasures, addHeld, 
       ) : null}
       {big && fileSignOf(big) === 'pdf' && big.url ? (
         <Modal open onClose={closeBig} title={big.name ?? ''} size="xl">
-          <PdfViewer src={big.url} title={big.name ?? ''} fileName={big.name ?? undefined} />
+          <PdfViewer labels={pdfViewerLabels(shell)} src={big.url} title={big.name ?? ''} fileName={big.name ?? undefined} />
         </Modal>
       ) : null}
     </Modal>

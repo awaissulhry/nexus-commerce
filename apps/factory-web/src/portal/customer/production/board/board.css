@@ -68,12 +68,14 @@
   border: 1px solid var(--nds-border-subtle);
   border-radius: var(--nds-radius-lg);
   background: var(--nds-surface-raised);
+  container: fw-pboard-lane / inline-size;
 }
 
 .fw-pboard-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-6);
+  gap: var(--nds-space-2) var(--nds-space-6);
   padding: var(--nds-space-8) var(--nds-space-6);
   border-bottom: 2px solid var(--fw-dept-solid, var(--fw-dept-fg));
   border-radius: var(--nds-radius-lg) var(--nds-radius-lg) 0 0;
@@ -83,11 +85,12 @@
   font-weight: var(--nds-font-weight-bold);
 }
 
+/* Its longest word stays whole; where the count has no room beside it, the count goes below. */
 .fw-pboard-headname {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 1 min-content;
+  min-width: min-content;
+  max-width: 100%;
   line-height: 1.25;
-  overflow-wrap: break-word;
 }
 
 .fw-pboard-count {
@@ -213,11 +216,72 @@
   max-width: 100%;
 }
 
-/* why it is on hold is read whole, on two lines when it must */
-.fw-pboard-chips > .fw-pboard-hold {
+/* what needs a look is read whole, on two lines when it must */
+.fw-pboard-chips .nds-pill {
   height: auto;
-  border-radius: var(--nds-radius-md);
+  max-width: 100%;
+  border-radius: var(--nds-space-12);
   white-space: normal;
+}
+
+.fw-pboard-chips .nds-pill > .nds-pill-text {
+  white-space: normal;
+}
+
+.fw-pboard-chips > small {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+
+/*
+ * In a narrow lane the picture leaves little room beside it: the title stands there only when its longest word fits, else under the picture; what the
+ * order is about stands under both, as wide as the card. A word is cut only when it is longer than the whole card.
+ */
+@container fw-pboard-lane (max-width: 11rem) {
+  .fw-pboard-card:not(.is-row) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .fw-pboard-card:not(.is-row) > .fw-rpic {
+    flex: none;
+  }
+
+  .fw-pboard-card:not(.is-row) > .fw-pboard-words {
+    display: contents;
+  }
+
+  .fw-pboard-card:not(.is-row) .fw-pboard-open {
+    flex: 1 1 0;
+    min-width: min-content;
+    max-width: 100%;
+    overflow-wrap: break-word;
+  }
+
+  .fw-pboard-card:not(.is-row) .fw-pboard-style:empty {
+    display: none;
+  }
+
+  .fw-pboard-card:not(.is-row) .fw-pboard-style {
+    flex: 1 1 100%;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+
+  /* the pieces and the menu are a line of their own, also when nothing stands above them but the title */
+  .fw-pboard-card:not(.is-row) > .fw-pboard-pieces {
+    flex: 1 1 calc(100% - 44px - var(--nds-space-8));
+  }
+
+  .fw-pboard-card:not(.is-row) > .fw-pboard-menu {
+    flex: none;
+    margin-inline-start: auto;
+  }
+
+  .fw-pboard-card:not(.is-row) > .fw-pboard-chips {
+    flex: 1 1 100%;
+  }
 }
 
 /* on a phone a card is a row: the picture beside its lines, the menu at the end */

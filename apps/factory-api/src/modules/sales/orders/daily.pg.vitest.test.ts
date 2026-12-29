@@ -696,7 +696,10 @@ describe('B-OP-013: the previews say what the work orders will do — and the ap
       ['CANCEL_WORK_ORDER', true, null],
       ['CANCEL_WORK_ORDER', false, null],
     ])
+    // What applies now for them is the draft alone, which they may not see: the cancel can be taken back.
+    expect(sales.forGood).toBe(false)
     const owner = await ok('owner', 'GET', `${orderUrl(order.id)}/cancel-check`)
+    expect(owner.forGood).toBe(true)
     expect((owner.workOrders.plan as Json[]).map((row) => [row.workOrderId, row.appliesNow]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))).toEqual(
       [
         [order.draft, true],
@@ -893,6 +896,7 @@ describe('the cancel with its impact check (SAL-211)', () => {
     // B-CP-011: the amounts it touches are the Owner's read.
     const check = await ok('owner', 'GET', `${orderUrl(second.id)}/cancel-check`)
     expect(check.impact).toMatchObject({ cancellable: true, blocks: [], leavesBehind: [] })
+    expect(check.forGood).toBe(false)
     // B-W2a-F2: the deposit and the balance's own request, both open, are cancelled with it.
     expect(check.impact.touches.map((item: Json) => [item.code, item.amount, item.message])).toEqual([
       ['DEPOSITS_CANCELLED', 204_960, 'The deposit and the balance before shipping not paid yet are cancelled with the order: the customer is no longer asked for them.'],
@@ -1125,7 +1129,7 @@ describe('owr-ov-a5: a line changed in place before print; an order cancelled wi
     const version = (await recordOf(order.id)).version
     // The draft is the one thing that stops it: the kit's warning (409 override/…), nothing written.
     const warned = await refused('sales', 'POST', `${orderUrl(order.id)}/cancel`, { version, reason: 'Made-up: the customer withdrew.' }, 409)
-    expect(warned.issues).toEqual([{ path: 'override/CANCEL_DRAFT_WORK_ORDERS', message: expect.stringMatching(/draft work orders are cancelled first .*They are cancelled with the order\./) }])
+    expect(warned.issues).toEqual([{ path: 'override/CANCEL_DRAFT_WORK_ORDERS', message: expect.stringMatching(/draft work orders are cancelled first .*They are cancelled with the order\./), words: { en: expect.stringMatching(/are cancelled with it: /), it: expect.stringMatching(/si annullano con lui: /) } }])
     expect((await recordOf(order.id)).status).toBe('CONFIRMED')
     const reason = 'Made-up: the customer withdrew before print.'
     await ok('sales', 'POST', `${orderUrl(order.id)}/cancel`, { version, reason, override: { reason, codes: ['CANCEL_DRAFT_WORK_ORDERS'] } })
@@ -1159,7 +1163,7 @@ describe('owr-ov-a5: a line changed in place before print; an order cancelled wi
     expect((await ok('sales', 'GET', `/sales/change-requests/${askId}/apply-plan`)).request).toMatchObject({ kind: 'CANCEL', cancelsOrder: true })
     const reason = 'Made-up: the event was called off, told on the phone.'
     const warned = await refused('sales', 'POST', `/sales/change-requests/${askId}/accept`, { version: 1, reason }, 409)
-    expect(warned.issues).toEqual([{ path: 'override/CANCEL_DRAFT_WORK_ORDERS', message: expect.stringMatching(/They are cancelled with the order\./) }])
+    expect(warned.issues).toEqual([{ path: 'override/CANCEL_DRAFT_WORK_ORDERS', message: expect.stringMatching(/They are cancelled with the order\./), words: { en: expect.stringMatching(/are cancelled with it: /), it: expect.stringMatching(/si annullano con lui: /) } }])
     expect((await recordOf(order.id)).status).toBe('CONFIRMED')
     const accepted = await ok('sales', 'POST', `/sales/change-requests/${askId}/accept`, { version: 1, reason, override: { reason: 'Made-up: nothing was started.', codes: ['CANCEL_DRAFT_WORK_ORDERS'] } })
     expect(accepted).toMatchObject({ orderCancelled: true, request: { status: 'ACCEPTED' } })

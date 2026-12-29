@@ -11,6 +11,7 @@ import { listIncoming } from '../incoming/incoming'
 // B-TH-094: the Production column's words.
 import { PRODUCTION_EXPORT_WORDS } from '@nexus/factory-domain/sales/inquiries/production-answer'
 import { ValidationError } from '@nexus/factory-domain/core/errors' // B-CQ-021
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Sales › Incoming (`/sales/incoming`, the list of SCR-105; once Sales › Inquiries — the list key stays `sales.inquiries`, PR-11,
@@ -115,7 +116,7 @@ export const inquiries = defineExportSource<IncomingListQuery, IncomingRow>({
     summary: { value: (row) => row.summary },
     source: { value: (row, words) => words(`source.${row.kind === 'REQUEST' && row.request ? row.request.source : 'PORTAL'}`) },
     products: { value: (row) => (row.request ? row.request.products.join(', ') : (row.catalogueOrder?.styles.join(', ') ?? '')) },
-    sizes: { value: (row) => row.request?.sizes ?? '' },
+    sizes: { value: (row) => sizeShown(row.request?.sizes) ?? '' },
     pieces: { value: (row) => row.pieces },
     targetPrice: { grain: 'price', value: (row) => (row.request && row.request.targetUnitPrice !== null ? `${row.request.targetUnitPrice} ${row.request.currency}` : null) },
     wantedDate: { value: (row) => row.wantedDate },

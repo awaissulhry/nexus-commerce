@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { listAddress } from '../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
-import { romeToday } from '../../../finance/costing/model'
+import { companyToday } from '../../../finance/costing/model'
 import { readProblem } from '../../../finance/receivables/model'
 import type { AgeingRow } from '../../../finance/receivables/api'
 import { failed, loaded, loading, type Loaded } from '../../../parties/_shared/model'
@@ -126,7 +126,7 @@ export function useCustomerMoney(partyId: string, prefix: string): CustomerMoney
       can,
       prefix,
       partyId,
-      year: romeToday().slice(0, 4),
+      year: companyToday().slice(0, 4),
       ageing,
       returns,
       complaints,

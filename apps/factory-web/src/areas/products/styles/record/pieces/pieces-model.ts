@@ -1,5 +1,6 @@
 import { MAX_PIECE_NAME, MAX_PIECE_NOTE, MAX_PIECE_QUANTITY, nameKey, PATTERN_GRAINS, type PatternGrain, type PieceIssueCode } from '@nexus/factory-domain/product/pieces/rules'
 import type { Piece, PieceGradeRow, PieceLineRow, PiecePatch, PiecesView } from './api'
+import { sized } from '../../../../../lib/size'
 
 /**
  * The Pattern pieces section's rules, pure (B-W2b-95; SCR-271; design products.styles › Style › Files & patterns ›
@@ -91,7 +92,7 @@ export function sizesText(sizes: readonly string[], range: readonly string[]): {
   const outside = sizes.filter((size) => !range.includes(size))
   const first = range.indexOf(inRange[0] ?? '')
   const run = inRange.length >= 3 && outside.length === 0 && inRange.every((size, index) => range[first + index] === size)
-  if (run) return { key: 'pieces.sizes.run', params: { from: inRange[0]!, to: inRange[inRange.length - 1]! } }
+  if (run) return { key: 'pieces.sizes.run', params: { from: sized(inRange[0]!), to: sized(inRange[inRange.length - 1]!) } }
   return { key: 'pieces.sizes.some', params: { sizes: [...inRange, ...outside].join(', ') } }
 }
 

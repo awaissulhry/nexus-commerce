@@ -28,7 +28,7 @@ const linkAnswerSchema = z.object({
 })
 export type PayLinkAnswer = z.infer<typeof linkAnswerSchema>
 
-/** Mails the deposit's pay-online page (bank transfer or card) to the quote's contact; an older live page of the address stops. */
-export function sendPayLink(api: ApiClient, depositRequestId: string): Promise<PayLinkAnswer> {
-  return api.post(`/payments/deposit-requests/${encodeURIComponent(depositRequestId)}/link`, { body: {}, schema: linkAnswerSchema, idempotencyKey: newIdempotencyKey() })
+/** Mails the deposit's pay-online page (bank transfer or card) to the quote's contact, or to the person named instead; an older live page of the address stops. */
+export function sendPayLink(api: ApiClient, depositRequestId: string, contactId?: string | null): Promise<PayLinkAnswer> {
+  return api.post(`/payments/deposit-requests/${encodeURIComponent(depositRequestId)}/link`, { body: contactId ? { contactId } : {}, schema: linkAnswerSchema, idempotencyKey: newIdempotencyKey() })
 }

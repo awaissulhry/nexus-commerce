@@ -3,7 +3,7 @@ import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { costingCurrency, pickOverhead } from '@nexus/factory-domain/costing/inputs'
 import type {
   ArchiveOverheadRuleBody,
@@ -40,6 +40,8 @@ import { serverClock } from '../../../core/time'
 import { contextOf, mayWrite } from '../../product/materials/store'
 import { costRateRefusalOf, refused } from '../cost-per-minute/refusals'
 import { companyOrTenant, dayOf, ownOverheadRows, SETTINGS_COLUMNS } from '../inputs'
+import { dayToSay, groupToday, ownDay } from '../../../core/today'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Overhead absorption rules (B-W2b-419; FIN-007; design finance.settings › Costing; OverheadRule of B-W2b-378): a percent of
@@ -76,7 +78,6 @@ type Reader = FactoryClient | CommandTx
 const RULE_SCOPE = { company: { field: 'companyId', nullable: true } } as const
 const text = (value: { toString(): string }): string => decimalText(value.toString())
 const dateOf = (day: string): Date => new Date(`${day}T00:00:00.000Z`)
-const today = (): string => businessDate(serverClock.now())
 const invalid = (issues: ValidationError['issues']): ValidationError => new ValidationError('The overhead rule is not valid.', issues ?? [])
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 const refusedRule = (code: keyof typeof OVERHEAD_REFUSAL_WORDS) => refused(code, OVERHEAD_REFUSAL_WORDS[code])
@@ -151,8 +152,8 @@ const order = (a: RuleRow, b: RuleRow): number =>
 export async function listOverheadRules(caller: CommandCaller, query: OverheadRulesQuery): Promise<{ rules: OverheadRuleView[]; unverified: string }> {
   const context = contextOf(caller)
   if (query.companyId !== undefined) await assertCompany(caller, query.companyId)
-  const on = today()
   return caller.withClient(async (db) => {
+    const days = await groupToday(db, serverClock.now())
     const scope = query.companyId === undefined ? (scopeWhere(actorOf(context), COSTING_VIEW, RULE_SCOPE) as Prisma.OverheadRuleWhereInput) : companyOrTenant(query.companyId)
     const rows = await db.overheadRule.findMany({
       where: { AND: [scope, query.basis ? { basis: query.basis } : {}, query.workCentreKind ? { workCentreKind: query.workCentreKind } : {}, query.status === 'ALL' ? {} : { status: query.status }] },
@@ -161,13 +162,14 @@ export async function listOverheadRules(caller: CommandCaller, query: OverheadRu
       take: 500,
     })
     const shown = query.on ? rows.filter((row) => holds(factsOf(row), query.on!)) : rows
-    return { rules: [...shown].sort(order).map((row) => viewOf(row, on)), unverified: OVERHEAD_UNVERIFIED }
+    return { rules: [...shown].sort(order).map((row) => viewOf(row, dayToSay(days, row.companyId ?? query.companyId))), unverified: OVERHEAD_UNVERIFIED }
   })
 }
 
 /** GET /costing/overhead-rules/:ruleId */
 export async function overheadRuleRecord(caller: CommandCaller, ruleId: string): Promise<{ rule: OverheadRuleView; unverified: string }> {
-  return { rule: viewOf(await readRule(caller, ruleId), today()), unverified: OVERHEAD_UNVERIFIED }
+  const row = await readRule(caller, ruleId)
+  return { rule: viewOf(row, await caller.withClient((db) => ownDay(db, row.companyId, serverClock.now()))), unverified: OVERHEAD_UNVERIFIED }
 }
 
 /** The key's advisory lock, the one the database's guard takes: two writers of one key take turns. */
@@ -251,7 +253,7 @@ export async function createOverheadRule(caller: CommandCaller, body: CreateOver
     })
     tools.audit({ recordType: 'OverheadRule', recordId: id, companyId, after: { companyId, key, basis: body.basis, workCentreKind: kind, ...audited({ ...figure, ...period, note }), status: 'ACTIVE' } })
     tools.emit({ type: 'overhead_rule.changed', subject: id, companyId, payload: { ruleId: id, basis: body.basis, workCentreKind: kind, change: 'created' } })
-    const on = businessDate(now)
+    const on = await ownDay(tx, companyId, now)
     return { rule: viewOf(row, on), ended: ended && viewOf(ended, on), unverified: OVERHEAD_UNVERIFIED }
   }).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw refusedRule('START_TAKEN')
@@ -295,7 +297,7 @@ export async function updateOverheadRule(caller: CommandCaller, ruleId: string, 
       const pick = (values: Record<RuleField, string | null>) => Object.fromEntries(changed.map((field) => [field, field === 'value' ? markMoney('cost', values[field]) : values[field]]))
       tools.audit({ recordType: 'OverheadRule', recordId: ruleId, companyId: row.companyId, before: pick(current), after: pick(next) })
       tools.emit({ type: 'overhead_rule.changed', subject: ruleId, companyId: row.companyId, payload: { ruleId, basis: row.basis, workCentreKind: row.workCentreKind, change: 'updated' } })
-      return { rule: viewOf(updated, businessDate(now)), ended: null, unverified: OVERHEAD_UNVERIFIED }
+      return { rule: viewOf(updated, await ownDay(tx, updated.companyId, now)), ended: null, unverified: OVERHEAD_UNVERIFIED }
     },
   ).catch((error: unknown) => {
     throw costRateRefusalOf(error)
@@ -316,7 +318,7 @@ export async function archiveOverheadRule(caller: CommandCaller, ruleId: string,
       tools.audit({ recordType: 'OverheadRule', recordId: ruleId, companyId: seen.companyId, before: { status: tools.record!.from }, after: { status: 'ARCHIVED' }, ...(body.reason ? { reason: body.reason } : {}) })
       tools.emit({ type: 'overhead_rule.changed', subject: ruleId, companyId: seen.companyId, payload: { ruleId, basis: seen.basis, workCentreKind: seen.workCentreKind, change: 'archived' } })
       const row = await tools.tx.overheadRule.findUniqueOrThrow({ where: { id: ruleId }, select: RULE_COLUMNS })
-      return { rule: viewOf(row, businessDate(tools.now)), ended: null, unverified: OVERHEAD_UNVERIFIED }
+      return { rule: viewOf(row, await ownDay(tools.tx, row.companyId, tools.now)), ended: null, unverified: OVERHEAD_UNVERIFIED }
     },
   )
   return result
@@ -334,9 +336,9 @@ export async function activeRulesOf(db: Reader, companyId: string): Promise<Over
  */
 export async function overheadInForce(caller: CommandCaller, query: InForceQuery): Promise<InForceView> {
   const context = await assertCompany(caller, query.companyId)
-  const on = query.on ?? today()
   const kind = query.workCentreKind ?? null
   return caller.withClient(async (db) => {
+    const on = query.on ?? (await companyDay(db, query.companyId, serverClock.now()))
     const company = await db.company.findUniqueOrThrow({ where: { id: query.companyId }, select: { currency: true } })
     const currency = costingCurrency(company.currency)
     const rows = await db.overheadRule.findMany({ where: { AND: [companyOrTenant(query.companyId), { status: 'ACTIVE' }] }, select: RULE_COLUMNS })

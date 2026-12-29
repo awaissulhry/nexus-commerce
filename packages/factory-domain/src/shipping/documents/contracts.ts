@@ -119,7 +119,7 @@ export const linkDocumentView = output({
 })
 
 export const linkDocumentsView = output({
-  shipment: output({ number: z.string(), status: z.enum(SHIPMENT_STATUSES), shippedAt: instant().nullable(), deliveredAt: instant().nullable() }),
+  shipment: output({ /** The delivery as the customer names it, never by the office's number. */ name: output({ noteNumber: z.string().nullable(), orderRef: z.string().nullable() }), status: z.enum(SHIPMENT_STATUSES), shippedAt: instant().nullable(), deliveredAt: instant().nullable() }),
   link: output({ expiresAt: instant(), usesLeft: z.number().int() }),
   documents: z.array(linkDocumentView),
 })

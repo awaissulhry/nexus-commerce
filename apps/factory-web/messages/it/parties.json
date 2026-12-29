@@ -164,6 +164,7 @@
         "late": "{count} in ritardo"
       },
       "addTask": "Aggiungi attività per {customer}…",
+      "taskAdded": "Una nuova attività per {customer}:",
       "putOnHold": "Metti in blocco…",
       "importOrders": "Importa ordini per {customer}…",
       "workOrders": "Ordini di lavoro di {customer} ›"
@@ -786,6 +787,7 @@
     "right": "Serve il permesso {right}."
   },
   "new": {
+    "conflictUnread": "Il codice o il numero fiscale è già usato. Non è stato possibile leggere quale dei due. Non è stato salvato niente. Riprova.",
     "who": "Chi sono",
     "tax": "Dati fiscali (facoltativi)",
     "noTax": "Ancora nessun dato fiscale",

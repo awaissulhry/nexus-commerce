@@ -36,7 +36,8 @@
     "title": "Margine per ordine, dall'offerta all'effettivo",
     "hint": "Il margine di ogni ordine come a offerta, come stimato ora e come si chiude.",
     "fileTitle": "Margini",
-    "search": "Cerca un ordine o un numero d'ordine del cliente",
+    "search": "Cerca un ordine, nostro o del cliente",
+    "searchAll": "Cerca un ordine o un numero d'ordine del cliente",
     "count_one": "{count} ordine",
     "count_other": "{count} ordini",
     "more": "Mostra altri",
@@ -125,7 +126,8 @@
     "actualOpen": "Risulta alto finché il lavoro è aperto",
     "actualNone": "Ancora nessun costo registrato",
     "difference": "Differenza",
-    "differenceHint": "Margine attuale meno il margine a offerta"
+    "differenceHint": "Margine attuale meno il margine a offerta",
+    "noPrice": "Un materiale non ha ancora un prezzo"
   },
   "meter": {
     "label": "Margine attuale {now} contro {quoted} a offerta",

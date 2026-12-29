@@ -66,6 +66,8 @@ const PEOPLE: Record<string, Person> = {
   product: { permissions: [...STYLES, ...IMPORTS, 'audit.read'], companies: 'all' },
   companyOne: { permissions: [...STYLES, ...IMPORTS], companies: [companyA] },
   oneCustomer: { permissions: [...STYLES, ...IMPORTS], companies: 'all', parties: [newId()] },
+  otherCompany: { permissions: [...STYLES, ...IMPORTS], companies: [seedId('company:B')] },
+  applier: { permissions: ['imports.view', 'imports.apply'], companies: 'all' },
   viewer: { permissions: ['product.styles.view'], companies: 'all' },
   planner: { permissions: ['workorders.view'], companies: 'all' },
 }
@@ -318,7 +320,7 @@ describe('a Commerce family becomes a draft style (PRD-265)', () => {
       `SELECT s.name, s.code, array_agg(z.code ORDER BY z.seq) AS sizes, array_agg(z.label ORDER BY z.seq) AS labels, s."companyId" AS owner, bool_or(z."bodyMeasures" IS NOT NULL) AS measured FROM "SizeScale" s JOIN "Size" z ON z."scaleId" = s.id WHERE s.name IN ('Boots 36 to 39', 'Socks 39-42 to 43-46', '6-8 to 8-10 anni') GROUP BY s.id ORDER BY s.name`,
     )
     expect(made).toEqual([
-      { name: '6-8 to 8-10 anni', code: '6-8-8-10-ANNI', sizes: ['6_8Y', '8_10Y'], labels: ['6-8 anni', '8-10 anni'], owner: companyA, measured: false },
+      { name: '6-8 to 8-10 anni', code: '6-8-8-10-ANNI', sizes: ['6_8Y', '8_10Y'], labels: [null, null] /* years are said in the reader's language */, owner: companyA, measured: false },
       { name: 'Boots 36 to 39', code: 'BOOTS-36-39', sizes: ['36', '37', '38', '39'], labels: [null, null, null, null], owner: companyA, measured: false },
       { name: 'Socks 39-42 to 43-46', code: 'SOCKS-39-42-43-46', sizes: ['39_42', '43_46'], labels: ['39-42', '43-46'], owner: companyA, measured: false },
     ])
@@ -441,5 +443,314 @@ describe('a Commerce family becomes a draft style (PRD-265)', () => {
 
     // A job for every company needs the right over every company.
     expect((await start('companyOne', csv(EXPORT))).statusCode).toBeGreaterThanOrEqual(400)
+  })
+})
+
+describe('"Take this import back"', () => {
+  /** Made-up socks in sizes no list has: the import makes the list. The second file is the corrected one. */
+  const KEYS = 'sku,version,parentSku,name,productType,color,size,ean'
+  const family = (parent: string, name: string, cells: readonly (readonly [string, string, string?])[]) => [
+    `${parent},1,,${name},socks,,,`,
+    ...cells.map(([color, size, ean]) => `${parent}-${color.toUpperCase()}-${size},1,${parent},${name},,${color},${size},${ean ?? ''}`),
+  ]
+  const ONE = family('TB-ONE', 'Calze Uno Demo', [['Nero', '27-30', '2009001000109'], ['Nero', '31-34']])
+  const TWO = family('TB-TWO', 'Calze Due Demo', [['Nero', '27-30'], ['Rosso', '31-34']])
+  const sheet = (...families: string[][]) => csv([KEYS, ...families.flat()])
+  const bringIn = async (...families: string[][]) => apply('product', await upload('product', sheet(...families), { companyId: companyA }))
+  const look = async (job: Json, session = 'product') => (await call(session, 'GET', `/imports/${job.id}/take-back`)).json().takeBack as Json
+  const press = async (way: 'take-back' | 'bring-back', job: Json, session = 'product') => {
+    const { version } = (await call('product', 'GET', `/imports/${job.id}`)).json().job
+    return call(session, 'POST', `/imports/${job.id}/${way}`, { version })
+  }
+  /** After every press: no SKU is on whose colour is away or whose size is not of the product, and no product is here with a list that is away. */
+  const whole = async () => {
+    expect(await admin(`SELECT v.sku FROM "Variant" v JOIN "Style" s ON s.id = v."styleId" JOIN "Colourway" c ON c.id = v."colourwayId" WHERE v.status = 'ACTIVE' AND s.status <> 'ARCHIVED' AND s.name LIKE 'Calze %' AND (c.status <> 'ACTIVE' OR NOT v.size = ANY(s.sizes))`)).toEqual([])
+    expect(await admin(`SELECT s.code FROM "Style" s JOIN "SizeScale" z ON z.id = s."sizeScaleId" WHERE s.status <> 'ARCHIVED' AND z.status <> 'ACTIVE' AND s.name LIKE 'Calze %'`)).toEqual([])
+  }
+  const done = async (way: 'take-back' | 'bring-back', job: Json): Promise<Json> => {
+    const response = await press(way, job)
+    expect(response.statusCode, response.body).toBe(200)
+    await whole()
+    return response.json()
+  }
+  const force = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
+  const styles = () => admin<{ id: string; code: string; status: string; sizes: string[] }>(`SELECT id::text, code, status::text, sizes FROM "Style" WHERE name LIKE 'Calze % Demo' ORDER BY code`)
+  const skus = (styleId: string) => admin<{ sku: string; gtin: string | null; status: string }>('SELECT sku, gtin, status::text FROM "Variant" WHERE "styleId" = $1 ORDER BY sku', [styleId])
+  const lists = () => admin<{ code: string; status: string }>(`SELECT code, status::text FROM "SizeScale" WHERE name LIKE 'Socks 27-30%' ORDER BY status, code`)
+  let first: Json
+  let one = ''
+  let two = ''
+
+  it('says before the press what goes; who may not apply an import may not press', async () => {
+    first = await bringIn(ONE, TWO)
+    expect(first).toMatchObject({ status: 'APPLIED', canTakeBack: true, takenBackAt: null })
+    const [a, b] = await styles()
+    ;[one, two] = [a!.id, b!.id]
+    expect(await look(first)).toEqual({ state: 'READY', may: true, at: null, products: 2, lists: 1, skus: 0, options: 0, names: [{ id: one, code: 'TB-ONE', name: 'Calze Uno Demo' }, { id: two, code: 'TB-TWO', name: 'Calze Due Demo' }], changed: [], changedCount: 0, stays: [], staysCount: 0, lost: [], rest: null })
+    expect((await call('viewer', 'GET', `/imports/${first.id}/take-back`)).statusCode).toBe(403)
+    expect((await press('take-back', first, 'viewer')).statusCode).toBe(403)
+    // An import they may not see is one nobody knows, at each of the three doors as at the import itself: who is kept to some customers, who is of
+    // another company, and who may apply imports but sees no products.
+    for (const who of ['oneCustomer', 'otherCompany', 'applier']) {
+      const answers = [await call(who, 'GET', `/imports/${first.id}`), await call(who, 'GET', `/imports/${first.id}/take-back`), await press('take-back', first, who), await press('bring-back', first, who)]
+      expect(answers.map((answer) => [answer.statusCode, answer.json().error.code]), who).toEqual(answers.map(() => [404, 'not_found']))
+    }
+    // One that nobody has at all answers the same.
+    for (const way of ['take-back', 'bring-back']) expect((await call('product', 'POST', `/imports/${newId()}/${way}`, { version: 1 })).statusCode).toBe(404)
+    // The look writes nothing; an import that was only checked has nothing to take back.
+    expect((await styles()).map((style) => style.status)).toEqual(['DRAFT', 'DRAFT'])
+    const checked = await upload('product', sheet(family('TB-NOT', 'Calze Mai Demo', [['Nero', '27-30']])), { companyId: companyA })
+    expect([checked.canTakeBack, (await call('product', 'GET', `/imports/${checked.id}/take-back`)).statusCode]).toEqual([false, 409])
+  })
+
+  it('what nobody used goes and its codes are free; what is used stays and says why; the way back brings all of it as it was', async () => {
+    const prices = newId()
+    await force(`INSERT INTO "PriceListEntry" (id, "tenantId", "versionId", "styleId", "unitPrice") VALUES ('${prices}', '${tenant}', '${newId()}', '${two}', 10)`)
+    const before = { one: await skus(one), two: await skus(two), list: await lists() }
+    expect(await look(first)).toMatchObject({ products: 1, lists: 0, stays: [{ kind: 'PRODUCT', code: 'TB-TWO', why: 'PRICE' }, { kind: 'LIST', why: 'LIST_USED' }], staysCount: 2 })
+    const taken = await done('take-back', first)
+    expect(taken).toMatchObject({ job: { takenBackAt: expect.any(String) }, takeBack: { state: 'TAKEN', products: 1, staysCount: 2 } })
+    const [gone] = await admin<{ code: string; status: string }>('SELECT code, status::text FROM "Style" WHERE id = $1', [one])
+    expect(gone).toEqual({ status: 'ARCHIVED', code: expect.stringMatching(/^TB-ONE-[0-9A-F]{7}$/) })
+    expect((await skus(one)).every((row) => row.gtin === null && /-[0-9A-F]{7}$/.test(row.sku))).toBe(true)
+    expect([await skus(two), await lists()]).toEqual([before.two, before.list])
+    expect((await press('take-back', first)).statusCode).toBe(409)
+    expect((await call('product', 'GET', '/imports?importerKey=product.commerceStyles')).json().jobs.find((job: Json) => job.id === first.id).takenBackAt).toBe(taken.job.takenBackAt)
+
+    // Reopened later it still says what comes back.
+    expect(await look(first)).toMatchObject({ state: 'TAKEN', products: 1, names: [{ code: 'TB-ONE' }], stays: [{ code: 'TB-TWO', why: 'PRICE' }, { why: 'LIST_USED' }], lost: [] })
+    expect(await done('bring-back', first)).toMatchObject({ job: { takenBackAt: null }, takeBack: { state: 'READY', products: 1, lost: [] } })
+    expect((await styles()).map((style) => [style.code, style.status])).toEqual([['TB-ONE', 'DRAFT'], ['TB-TWO', 'DRAFT']])
+    expect(await skus(one)).toEqual(before.one)
+    await force(`DELETE FROM "PriceListEntry" WHERE id = '${prices}'`)
+  })
+
+  it('after it the corrected file comes in like new; then the old one cannot come back, and says so', async () => {
+    await call('product', 'PATCH', `/product/styles/${one}`, { version: (await styleByCode('TB-ONE')).version, season: 'Demo 27' })
+    expect(await look(first)).toMatchObject({ products: 2, lists: 1, changed: [{ id: one, code: 'TB-ONE' }], changedCount: 1 })
+    expect(await done('take-back', first)).toMatchObject({ takeBack: { products: 2, lists: 1, stays: [] } })
+    expect(await lists()).toEqual([{ status: 'ARCHIVED', code: expect.stringMatching(/-[0-9A-F]{7}$/) }])
+
+    const right = await bringIn(family('TB-ONE', 'Calze Uno Demo', [['Blu', '27-30', '2009001000109'], ['Nero', '31-34']]))
+    expect(right).toMatchObject({ status: 'APPLIED', appliedCount: 3, skippedCount: 0, errorCount: 0 })
+    // Its list of sizes too, by the same name and code as the first time.
+    const named = () => admin<{ name: string; code: string }>(`SELECT name, code FROM "SizeScale" WHERE name LIKE 'Socks 27-30%' AND status = 'ACTIVE' ORDER BY name`)
+    expect((await lists()).map((list) => list.status)).toEqual(['ACTIVE', 'ARCHIVED'])
+    expect(await named()).toEqual([{ name: 'Socks 27-30 to 31-34', code: 'SOCKS-27-30-31-34' }])
+    expect(await look(first)).toMatchObject({ state: 'TAKEN', products: 1, names: [{ code: 'TB-TWO' }], lost: [{ code: 'TB-ONE', why: 'CODE_TAKEN' }] })
+    // Brought back beside the right file: the product that comes keeps its own list, which gets a name of its own.
+    expect(await done('bring-back', first)).toMatchObject({ job: { takenBackAt: null }, takeBack: { state: 'READY', products: 1, lost: [{ code: 'TB-ONE' }], rest: null } })
+    expect(await named()).toEqual([{ name: 'Socks 27-30 to 31-34', code: 'SOCKS-27-30-31-34' }, { name: 'Socks 27-30 to 31-34 (2)', code: 'SOCKS-27-30-31-34-2' }])
+    await done('take-back', first)
+    expect((await named()).map((list) => list.code)).toEqual(['SOCKS-27-30-31-34'])
+    // The corrected one goes too: now all of the first can come again, with its list, its barcode and what somebody changed on it.
+    await done('take-back', right)
+    expect(await done('bring-back', first)).toMatchObject({ takeBack: { products: 2, lost: [] } })
+    expect((await named()).map((list) => list.name)).toEqual(['Socks 27-30 to 31-34'])
+    expect(await styleByCode('TB-ONE')).toMatchObject({ id: one, status: 'DRAFT', season: 'Demo 27' })
+    expect((await skus(one)).map((row) => row.gtin)).toContain('2009001000109')
+    expect((await press('bring-back', right)).json().error.code).toBe('conflict')
+    expect((await press('bring-back', first)).statusCode).toBe(409)
+  })
+
+  it('of a product that was there only what the import added goes; the product stays for the import that made it while another added to it', async () => {
+    const MORE = family('TB-ONE', 'Calze Uno Demo', [['Nero', '27-30', '2009001000109'], ['Nero', '31-34'], ['Nero', '35-38'], ['Verde', '27-30', '2009001000116']])
+    // The list has no 35-38: a size it needs is one of the list first.
+    const [list] = await admin<{ id: string; version: number }>(`SELECT id::text, version FROM "SizeScale" WHERE name LIKE 'Socks 27-30%' AND status = 'ACTIVE'`)
+    expect((await call('product', 'POST', `/product/size-scales/${list!.id}/sizes`, { version: list!.version, sizes: [{ code: '35_38', label: '35-38' }] })).statusCode).toBeLessThan(300)
+    const before = { sizes: (await styleByCode('TB-ONE')).sizes, skus: await skus(one) }
+    const second = await bringIn(MORE)
+    expect(second).toMatchObject({ status: 'APPLIED', appliedCount: 2 })
+    const after = { sizes: (await styleByCode('TB-ONE')).sizes, skus: await skus(one) }
+    expect(await look(first)).toMatchObject({ products: 1, stays: [{ code: 'TB-ONE', why: 'ADDED' }, { kind: 'LIST', why: 'LIST_USED' }] })
+    expect(await look(second)).toMatchObject({ state: 'READY', products: 0, skus: 2, stays: [] })
+
+    await done('take-back', second)
+    const left = await styleByCode('TB-ONE')
+    expect([left.sizes, (await skus(one)).filter((row) => row.status === 'ACTIVE')]).toEqual([before.sizes, before.skus])
+    expect(left.colourways.filter((colour: Json) => colour.status === 'ACTIVE').map((colour: Json) => colour.name)).toEqual(['Nero'])
+    // Nobody else added to it any more: the first import may take it. (The list was changed by hand: it stays.)
+    expect(await look(first)).toMatchObject({ products: 2, lists: 0, stays: [{ kind: 'LIST', why: 'LIST_CHANGED' }] })
+
+    await done('bring-back', second)
+    expect([(await styleByCode('TB-ONE')).sizes, await skus(one)]).toEqual([after.sizes, after.skus])
+    // Taken back and brought in again by the same file: the cell comes on again, one SKU for one cell.
+    await done('take-back', second)
+    expect(await bringIn(MORE)).toMatchObject({ status: 'APPLIED', appliedCount: 2, errorCount: 0 })
+    expect((await skus(one)).filter((row) => row.status === 'ACTIVE')).toEqual(after.skus)
+    expect((await press('bring-back', second)).statusCode).toBe(409)
+  })
+
+  it('switched on again by hand, a product has its own codes again, and its list of sizes', async () => {
+    const third = await bringIn(family('TB-SIX', 'Calze Sei Demo', [['Nero', '15-18', '2009001000123'], ['Nero', '19-22']]))
+    const { id } = await styleByCode('TB-SIX')
+    const before = await skus(id)
+    await done('take-back', third)
+    const { version } = (await call('product', 'GET', `/product/styles/${id}`)).json().style
+    const back = await call('product', 'POST', `/product/styles/${id}/reactivate`, { version })
+    expect([back.statusCode, back.json().style?.code]).toEqual([200, 'TB-SIX'])
+    expect(await skus(id)).toEqual(before)
+    expect(await admin(`SELECT z.status::text FROM "SizeScale" z JOIN "Style" s ON s."sizeScaleId" = z.id WHERE s.id = $1`, [id])).toEqual([{ status: 'ACTIVE' }])
+  })
+
+  describe('several imports of the same products', () => {
+    const jobs: Record<string, Json> = {}
+    const line = (parent: string, name: string, color: string, size: string, ean = '') => `${parent}-${color.toUpperCase()}-${size},1,${parent},${name},,${color},${size},${ean}`
+    const head = (parent: string, name: string) => `${parent},1,,${name},socks,,,`
+    /** Every row of these products as it stands, without what only counts the changes. */
+    const rowsNow = async () => ({
+      styles: await admin(`SELECT code, status::text, sizes FROM "Style" WHERE name LIKE 'Calze % Prova' ORDER BY id`),
+      colours: await admin(`SELECT c.code, c.status::text FROM "Colourway" c JOIN "Style" s ON s.id = c."styleId" WHERE s.name LIKE 'Calze % Prova' ORDER BY c.id`),
+      skus: await admin(`SELECT v.sku, v.gtin, v.size, v.status::text FROM "Variant" v JOIN "Style" s ON s.id = v."styleId" WHERE s.name LIKE 'Calze % Prova' ORDER BY v.id`),
+      lists: await admin(`SELECT z.code, z.name, z.status::text FROM "SizeScale" z WHERE z.id IN (SELECT "sizeScaleId" FROM "Style" WHERE name LIKE 'Calze % Prova') ORDER BY z.id`),
+    })
+    let start: Awaited<ReturnType<typeof rowsNow>>
+    const orders = <T,>(of: readonly T[]): T[][] => (of.length < 2 ? [[...of]] : of.flatMap((first, at) => orders([...of.slice(0, at), ...of.slice(at + 1)]).map((rest) => [first, ...rest])))
+
+    beforeAll(async () => {
+      // A makes a product and one more, with a list of three sizes. B and C each add a colour to the first, B also a size of the list; B makes one with the same list.
+      const A = csv([KEYS, head('TC-ONE', 'Calze Uno Prova'), line('TC-ONE', 'Calze Uno Prova', 'Nero', '23-26', '2009001000208'), line('TC-ONE', 'Calze Uno Prova', 'Nero', '27-30'), head('TC-TWO', 'Calze Due Prova'), ...['23-26', '27-30', '31-34'].map((size) => line('TC-TWO', 'Calze Due Prova', 'Nero', size))])
+      const B = csv([KEYS, head('TC-ONE', 'Calze Uno Prova'), line('TC-ONE', 'Calze Uno Prova', 'Rosso', '31-34', '2009001000215'), line('TC-ONE', 'Calze Uno Prova', 'Nero', '31-34'), head('TC-SIX', 'Calze Sei Prova'), ...['23-26', '27-30', '31-34'].map((size) => line('TC-SIX', 'Calze Sei Prova', 'Nero', size))])
+      const C = csv([KEYS, head('TC-ONE', 'Calze Uno Prova'), line('TC-ONE', 'Calze Uno Prova', 'Blu', '23-26', '2009001000222')])
+      for (const [name, body] of [['A', A], ['B', B], ['C', C]] as const) {
+        const job = await upload('product', body, { companyId: companyA })
+        expect(job.errorCount, JSON.stringify(await rowsOf('product', job.id))).toBe(0)
+        jobs[name] = await apply('product', job)
+        expect(jobs[name], name).toMatchObject({ status: 'APPLIED', skippedCount: 0 })
+      }
+      start = await rowsNow()
+      expect(start.lists).toHaveLength(1)
+    })
+
+    /** Presses each in this order; who may not go yet waits for the others, as the page says. Answers how often something had to wait. */
+    async function all(way: 'take-back' | 'bring-back', order: readonly string[]): Promise<void> {
+      let left = [...order]
+      for (let turn = 0; left.length > 0 && turn < 6; turn += 1) {
+        const waits: string[] = []
+        for (const name of left) {
+          const response = await press(way, jobs[name]!)
+          expect([200, 409], response.body).toContain(response.statusCode)
+          await whole()
+          const now = await look(jobs[name]!)
+          const open = way === 'take-back' ? now.state !== 'TAKEN' || now.rest !== null || now.staysCount > 0 : now.state === 'TAKEN' || now.rest !== null || now.lost.length > 0
+          if (open) waits.push(name)
+        }
+        left = waits
+      }
+      expect(left, `${way} ${order.join()}`).toEqual([])
+    }
+
+    it('in every order of taking and bringing back, all of it goes, and all of it is there again as it was', async () => {
+      const every = orders(['A', 'B', 'C'])
+      for (const [at, take] of every.entries()) {
+        // Each order of taking with two of bringing back, and each of these twice (all 36 pairs were run once by hand).
+        for (const bring of [every[at]!, every[(at + 3) % every.length]!]) {
+          await all('take-back', take)
+          const away = await rowsNow()
+          expect(away.styles.map((row) => row.status), take.join()).toEqual(['ARCHIVED', 'ARCHIVED', 'ARCHIVED'])
+          expect([...away.styles, ...away.colours, ...away.lists].filter((row) => /^TC-|^SOCKS-23-26-31-34$/.test(String(row.code)) && !/-[0-9A-F]{7}$/.test(String(row.code)))).toEqual([])
+          expect(away.skus.every((row) => row.gtin === null && /-[0-9A-F]{7}$/.test(String(row.sku))), take.join()).toBe(true)
+          await all('bring-back', bring)
+          expect(await rowsNow(), `${take.join()} then ${bring.join()}`).toEqual(start)
+        }
+      }
+    }, 120_000)
+
+    it('also one of them alone, while the others are in place', async () => {
+      for (const [take, bring] of [[['B', 'C'], ['B', 'C']], [['B', 'C'], ['C', 'B']], [['C', 'B'], ['B', 'C']], [['B'], ['B']], [['C'], ['C']]] as const) {
+        for (const name of take) await done('take-back', jobs[name]!)
+        for (const name of bring) await done('bring-back', jobs[name]!)
+        expect(await rowsNow(), `${take.join()} then ${bring.join()}`).toEqual(start)
+      }
+    })
+
+    it('a part whose product is away waits and is said; what can come does not wait for it, and the part comes later with one press', async () => {
+      for (const name of ['B', 'C', 'A']) await done('take-back', jobs[name]!)
+      // Only a part: nothing can come.
+      expect(await look(jobs['C']!)).toMatchObject({ state: 'TAKEN', products: 0, skus: 0, lost: [{ code: 'TC-ONE', why: 'PRODUCT_AWAY' }] })
+      const waits = await press('bring-back', jobs['C']!)
+      expect([waits.statusCode, waits.json().error.message]).toEqual([409, expect.stringContaining('Bring that one back first')])
+      // A product of its own beside it: that one comes at once.
+      expect(await look(jobs['B']!)).toMatchObject({ state: 'TAKEN', products: 1, names: [{ code: 'TC-SIX' }], lost: [{ code: 'TC-ONE', why: 'PRODUCT_AWAY' }] })
+      expect(await done('bring-back', jobs['B']!)).toMatchObject({ job: { takenBackAt: null }, takeBack: { state: 'READY', products: 1, rest: null, lost: [{ code: 'TC-ONE', why: 'PRODUCT_AWAY' }] } })
+      await done('bring-back', jobs['A']!)
+      expect(await look(jobs['B']!)).toMatchObject({ state: 'READY', rest: { products: 0, skus: 2 }, lost: [] })
+      for (const name of ['B', 'C']) await done('bring-back', jobs[name]!)
+      expect(await look(jobs['B']!)).toMatchObject({ rest: null, lost: [] })
+      expect(await rowsNow()).toEqual(start)
+    })
+
+    it('a cell waits for its colour and its size, where another import added these', async () => {
+      const bring = async (...lines: string[]) => apply('product', await upload('product', csv([KEYS, ...lines]), { companyId: companyA }))
+      const [name, other] = ['Calze Nove Rete', 'Calze Dieci Rete']
+      await bring(head('TD-ONE', name), line('TD-ONE', name, 'Nero', '23-26'), head('TD-TWO', other), ...['23-26', '27-30', '31-34'].map((size) => line('TD-TWO', other, 'Nero', size)))
+      const colours = await bring(head('TD-ONE', name), line('TD-ONE', name, 'Rosso', '31-34'))
+      const cells = await bring(head('TD-ONE', name), line('TD-ONE', name, 'Rosso', '23-26'), line('TD-ONE', name, 'Nero', '31-34'), line('TD-ONE', name, 'Blu', '23-26'))
+      expect([colours.appliedCount, cells.appliedCount]).toEqual([1, 3])
+      const now = () => admin(`SELECT v.sku, v.status::text, v.gtin, c.code, c.status::text AS colour, s.sizes FROM "Variant" v JOIN "Style" s ON s.id = v."styleId" JOIN "Colourway" c ON c.id = v."colourwayId" WHERE s.name = '${name}' ORDER BY v.id`)
+      const before = await now()
+      await done('take-back', cells)
+      await done('take-back', colours)
+      expect(await done('bring-back', cells)).toMatchObject({ takeBack: { state: 'READY', skus: 1, lost: [{ code: 'TD-ONE', why: 'PART_AWAY' }] } })
+      await done('bring-back', colours)
+      expect(await look(cells)).toMatchObject({ rest: { skus: 2 }, lost: [] })
+      await done('bring-back', cells)
+      expect(await now()).toEqual(before)
+
+      // The other way round: the red one stays while a cell of the other import is in it, and goes when that is gone.
+      expect(await done('take-back', colours)).toMatchObject({ takeBack: { state: 'TAKEN', rest: null } })
+      await done('take-back', cells)
+      expect(await look(colours)).toMatchObject({ state: 'TAKEN', rest: { products: 0, skus: 0, options: 2 } })
+      await done('take-back', colours)
+      expect((await admin(`SELECT c.name, s.sizes FROM "Colourway" c JOIN "Style" s ON s.id = c."styleId" WHERE s.name = '${name}' AND c.status = 'ACTIVE'`))).toEqual([{ name: 'Nero', sizes: ['23_26'] }])
+      for (const job of [cells, colours, cells]) await done('bring-back', job)
+      expect(await now()).toEqual(before)
+    })
+
+    it('of a product that was there, what a paper, a pattern or a file names stays, and is said', async () => {
+      const [product] = await admin<{ id: string; rosso: string; revision: string }>(`SELECT s.id::text, c.id::text AS rosso, r.id::text AS revision FROM "Style" s JOIN "Colourway" c ON c."styleId" = s.id AND c.name = 'Rosso' JOIN "StyleRevision" r ON r."styleId" = s.id WHERE s.code = 'TC-ONE'`)
+      const { id, rosso, revision } = product!
+      const with1 = async (table: string, values: Readonly<Record<string, string>>, work: () => Promise<void>) => {
+        const row = newId()
+        const all: Record<string, string> = { id: `'${row}'`, '"tenantId"': `'${tenant}'`, ...values }
+        await force(`INSERT INTO "${table}" (${Object.keys(all).join()}) VALUES (${Object.values(all).join()})`)
+        await work()
+        await force(`DELETE FROM "${table}" WHERE id = '${row}'`)
+      }
+      const of = { '"styleId"': `'${id}'` }
+      expect(await look(jobs['B']!)).toMatchObject({ products: 1, skus: 2, stays: [{ kind: 'LIST' }] })
+      // A size that only the cutting pattern names: its cells stay, and so does the size.
+      await with1('PatternPiece', { ...of, '"revisionId"': `'${revision}'`, sizes: `ARRAY['31_34']`, seq: '1', name: `'Piece'`, quantity: '1' }, async () => {
+        expect(await look(jobs['B']!)).toMatchObject({ products: 1, skus: 0, stays: [{ kind: 'PART', code: 'TC-ONE', count: 2, why: 'MATERIALS' }, { kind: 'LIST' }] })
+      })
+      // A price for the size.
+      await with1('SizeSurcharge', { ...of, size: `'31_34'` }, async () => {
+        expect(await look(jobs['B']!)).toMatchObject({ skus: 0, stays: [{ kind: 'PART', count: 2, why: 'PRICE' }, { kind: 'LIST' }] })
+      })
+      // A picture of the red one: only the red cell stays.
+      await with1('StyleImage', { ...of, '"colourwayId"': `'${rosso}'`, '"fileId"': `'${newId()}'`, kind: `(enum_range(NULL::"StyleImageKind"))[1]` }, async () => {
+        expect(await look(jobs['B']!)).toMatchObject({ skus: 1, stays: [{ kind: 'PART', count: 1, why: 'PICTURE' }, { kind: 'LIST' }] })
+      })
+      // A certificate is a safety paper: nothing of the product changes under it.
+      await with1('CertificateCoverage', { ...of, '"certificateId"': `'${newId()}'`, '"colourwayIds"': `ARRAY['${rosso}']::uuid[]`, sizes: `ARRAY['31_34']` }, async () => {
+        expect(await look(jobs['B']!)).toMatchObject({ skus: 0, stays: [{ kind: 'PART', count: 2, why: 'PAPER' }, { kind: 'LIST' }] })
+      })
+      // A tech pack is a paper of the VERSION, and names the product by no key.
+      await with1('GeneratedDocument', { '"recordType"': `'StyleRevision'`, '"recordId"': `'${revision}'`, '"companyId"': `'${companyA}'`, kind: `(enum_range(NULL::"GeneratedDocumentKind"))[1]`, version: '1', fingerprint: `'made-up'`, language: `'en'`, '"fileId"': `'${newId()}'` }, async () => {
+        const six = await look(jobs['A']!)
+        expect(six.stays.find((entry: Json) => entry.code === 'TC-ONE')).toMatchObject({ why: 'PAPER' })
+      })
+      expect(await rowsNow()).toEqual(start)
+    })
+
+    it('a product that was archived by hand gives its codes free too, and comes back archived', async () => {
+      const { id, version } = await styleByCode('TC-SIX')
+      expect((await call('product', 'POST', `/product/styles/${id}/archive`, { version })).statusCode).toBe(200)
+      expect(await look(jobs['B']!)).toMatchObject({ products: 1, names: [{ code: 'TC-SIX' }] })
+      await done('take-back', jobs['B']!)
+      expect(await admin(`SELECT 1 FROM "Style" WHERE code = 'TC-SIX'`)).toEqual([])
+      await done('bring-back', jobs['B']!)
+      expect(await admin(`SELECT status::text FROM "Style" WHERE code = 'TC-SIX'`)).toEqual([{ status: 'ARCHIVED' }])
+    })
   })
 })

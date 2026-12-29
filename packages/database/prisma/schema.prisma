@@ -7264,7 +7264,7 @@ model MessageSource {
   workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
   id          String @id @default(cuid())
 
-  /// AMAZON_MAIL | ETSY_MAIL | SHOP_MAIL | EBAY_API | META_API.
+  /// AMAZON_MAIL | ETSY_MAIL | SHOP_MAIL | EBAY_API | INSTAGRAM_API | MESSENGER_API | WHATSAPP_API.
   kind             String
   connection       ChannelConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
   connectionId     String?
@@ -7329,6 +7329,8 @@ model MessageRule {
   sendFrom     Int       @default(8)
   sendTo       Int       @default(21)
   dailyCap     Int       @default(20)
+  /// When an owner read the last drafts and said: this message may go by itself. Every change of the message takes it away.
+  sendYesAt    DateTime?
   version      Int       @default(1)
   createdBy    String?
   updatedBy    String?
@@ -7452,6 +7454,15 @@ model MessageSettings {
   sendYesAt      DateTime?
   pausedAt       DateTime?
   pausedBy       String?
+  /// Why Nexus paused itself, in words; null = a person paused it, or it is not paused.
+  pausedWhy      String?
+  /// When a person last chose Off, Drafts first or Sends by itself, or went on after a pause. Null = a choice from before 29 December 2026:
+  /// it never ran without a line on the server, so it sleeps until somebody chooses again.
+  automationSetAt DateTime?
+  /// How many messages may go to buyers by themselves in one day, all kinds together; null = 10.
+  sendDailyMax   Int?
+  /// "Answers from Nexus go out", one word per channel: { "EBAY": { "on": true, "at": ISO, "by": userId } }. No word = Off.
+  ways           Json?
   /// Own reply goals in hours per channel: { "EBAY": 24, … }.
   goals          Json      @default("{}")
   redBeforeHours Int       @default(4)
@@ -13749,6 +13760,9 @@ model ReturnPolicy {
   swapFree       Boolean?
   /// When the new size leaves: NOW | POSTED | HERE.
   swapLeaves     String?
+  /// When a person switched "Label by itself" on since a label needs no line on the server any more (29 December 2026). Null: the rule
+  /// is from before and sleeps until somebody saves it again.
+  autoLabelAt    DateTime?
 
   isActive Boolean @default(true)
   notes    String?
@@ -16669,6 +16683,58 @@ model ReviewReplyTemplate {
 /// Reviews (2026-10-27, PR I) — the store's review app a business connected to Nexus (Shopify keeps no reviews itself:
 /// they live in the store's review app). One row per business and app. Nexus reads the app's reviews every 30 minutes and,
 /// where the app allows it (Judge.me), posts a person's reply. The key is stored encrypted and never shown back.
+/// Settings › Mail (29 December 2026): the mail service of ONE business. Its key, the domain it sends from, the domain that takes the
+/// mails of the chats in. At most one row for a business; no row = the lines of the server count, as before.
+model BusinessMail {
+  // Business ownership comes from verified database context.
+  workspaceId      String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id               String    @id @default(cuid())
+  /// encryptCredentials blob of { apiKey }; null = no key. Never returned by the API, never logged, never in the history.
+  credentials      String?
+  /// The KMS key that wrapped `credentials`, or 'env'.
+  credentialsKeyId String?
+  /// The mail service refused the key: no mail leaves until a person pastes a new one.
+  keyRefusedAt     DateTime?
+  /// The sending domain, its id at the mail service, and what the service says of it (its own word).
+  domain           String?
+  domainId         String?
+  domainStatus     String?
+  /// The mail service saw every line that sending needs.
+  sendingOk        Boolean   @default(false)
+  /// The lines of the domain (DNS) as the mail service gave them: [{ kind, type, name, value, priority, state }].
+  records          Json?
+  /// The one-press way at the company that holds the domain, when it has one: { name, url }.
+  connect          Json?
+  /// The part of the address before the @.
+  senderName       String    @default("mail")
+  /// When a person said yes: mails leave by this row from then on. Null = the server's lines still count.
+  startedAt        DateTime?
+  /// Mails to buyers that nobody pressed for (the parcel is on its way, a request for a review). Null = nobody decided here.
+  buyerMails       Boolean?
+  buyerMailsAt     DateTime?
+  /// The mailbox of the chats: the domain that takes mails in, and the webhook that tells Nexus about them.
+  boxDomain        String?
+  boxDomainId      String?
+  boxStatus        String?
+  boxOk            Boolean   @default(false)
+  boxRecords       Json?
+  boxConnect       Json?
+  boxHookId        String?
+  /// encryptCredentials blob of { signingSecret }. Never returned, never logged.
+  boxHookSecret    String?
+  boxHookKeyId     String?
+  /// Nexus asks the mail service again by itself: the last time, what went wrong, and until when it goes on.
+  lookedAt         DateTime?
+  lookError        String?
+  lookUntil        DateTime?
+  createdBy        String?
+  updatedBy        String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([workspaceId], map: "BusinessMail_workspaceId_key")
+}
+
 model ReviewAppConnection {
   // Business ownership comes from verified database context.
   workspaceId      String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
@@ -17354,6 +17420,8 @@ model DashboardLayout {
   // hiddenWidgets + widgetOrder into the columns above and sets
   // this pointer.
   activeViewId  String?
+  /// "Later" on the card "What is left to set up": it stays away from this person until then.
+  setupLaterUntil DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -21610,6 +21678,32 @@ model AdsAutomationState {
   lastCheckedAt DateTime?
   updatedAt     DateTime  @updatedAt
 
+  @@index([workspaceId])
+}
+
+/// The older days of Amazon's money records (sales, fees, refunds) are read again once, by night, 30 days a night: until 24 December 2026
+/// a second parcel or a second refund of an order was not kept, and a refund did not say its fees (apps/api services/amazon-money-again.service.ts).
+/// One row per Amazon account: how far back the read came. No money stands here.
+model AmazonMoneyAgain {
+  // Business ownership comes from verified database context.
+  workspaceId  String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id           String    @id @default(cuid())
+  /// ChannelConnection.id of the Amazon account.
+  connectionId String
+  startedAt    DateTime  @default(now())
+  /// The days from `goal` to `upTo` are read, the newest first; from `doneTo` to `upTo` they are read.
+  upTo         DateTime
+  goal         DateTime
+  doneTo       DateTime
+  /// Records that were missing, and refunds that now say their fees.
+  added        Int       @default(0)
+  completed    Int       @default(0)
+  lastRunAt    DateTime?
+  /// Why the last night stopped early: TOO_OFTEN | NO_ANSWER; null = it did not.
+  lastStop     String?
+  finishedAt   DateTime?
+
+  @@unique([workspaceId, connectionId], name: "workspace_connection", map: "AmazonMoneyAgain_workspace_connection_key")
   @@index([workspaceId])
 }
 

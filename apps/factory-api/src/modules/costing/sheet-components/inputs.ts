@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayRange, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDayRange, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { COSTING_RATES_MANAGE, COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import type {
@@ -43,6 +43,8 @@ import { ownedLots } from '../valuation/customer-owned'
 import { companyOrTenant, dayOf } from '../inputs'
 import { componentRefusalOf, refused } from './refusals'
 import { payingSitesOf } from './store'
+import { companyDay, readableZone } from '../../../core/zones'
+import { dayToSay, groupToday } from '../../../core/today'
 
 /**
  * What the cost sheet's components read (B-W2b-418; FIN-003, FIN-006, FIN-008, FIN-009): each leather's cost basis, the
@@ -58,7 +60,12 @@ type Reader = FactoryClient | CommandTx
 const text = (value: { toString(): string }): string => decimalText(value.toString())
 const textOrNull = (value: { toString(): string } | null): string | null => (value === null ? null : text(value))
 const dateOf = (day: string): Date => new Date(`${day}T00:00:00.000Z`)
-const today = (): string => businessDate(serverClock.now())
+/** Each row holds from a day of its company; one of every company from the day all share. */
+type OnOf = (companyId: string | null) => string
+const onOf = async (db: Reader, now: Date, asked?: string | null): Promise<OnOf> => {
+  const days = await groupToday(db, now)
+  return (companyId) => dayToSay(days, companyId ?? asked)
+}
 const COMPANY_SCOPE = { company: { field: 'companyId', nullable: true } } as const
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 const refusedWith = (code: keyof typeof COMPONENT_REFUSAL_WORDS) => refused(code, COMPONENT_REFUSAL_WORDS[code])
@@ -81,7 +88,7 @@ function assertMayKeep(context: RequestContext, companyId: string | null): void 
 const BASIS_COLUMNS = { id: true, companyId: true, itemId: true, styleId: true, key: true, areaUnit: true, expectedYieldPct: true, gradeMix: true, validFrom: true, status: true, note: true, version: true, createdAt: true, updatedAt: true } as const satisfies Prisma.LeatherCostBasisSelect
 type BasisRow = Prisma.LeatherCostBasisGetPayload<{ select: typeof BASIS_COLUMNS }>
 
-async function basisViews(db: Reader, rows: readonly BasisRow[], on: string): Promise<LeatherBasisView[]> {
+async function basisViews(db: Reader, rows: readonly BasisRow[], on: OnOf): Promise<LeatherBasisView[]> {
   const items = new Map((rows.length === 0 ? [] : await db.item.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.itemId))] } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
   return rows.map((row) => {
     const validFrom = dayOf(row.validFrom)
@@ -98,7 +105,7 @@ async function basisViews(db: Reader, rows: readonly BasisRow[], on: string): Pr
       validFrom,
       status: row.status,
       note: row.note,
-      inForce: row.status === 'ACTIVE' && validFrom <= on,
+      inForce: row.status === 'ACTIVE' && validFrom <= on(row.companyId),
       version: row.version,
       createdAt: toUtcIso(row.createdAt),
       updatedAt: toUtcIso(row.updatedAt),
@@ -106,10 +113,17 @@ async function basisViews(db: Reader, rows: readonly BasisRow[], on: string): Pr
   })
 }
 
+/** Of these rows, those the person may read: the basis of one product is that of the customer the product is made for. */
+async function reachedBases(db: Reader, context: RequestContext, rows: readonly BasisRow[]): Promise<BasisRow[]> {
+  const styleIds = [...new Set(rows.flatMap((row) => (row.styleId ? [row.styleId] : [])))]
+  const brandOf = new Map((styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, brandPartyId: true } })).map((style) => [style.id, style.brandPartyId]))
+  return rows.filter((row) => can(actorOf(context), COSTING_VIEW, { companyId: row.companyId, partyId: row.styleId ? (brandOf.get(row.styleId) ?? null) : null }))
+}
+
 async function readBasis(caller: CommandCaller, basisId: string): Promise<BasisRow> {
   const context = contextOf(caller)
   const row = isUuid(basisId) ? await caller.withClient((db) => db.leatherCostBasis.findUnique({ where: { id: basisId }, select: BASIS_COLUMNS })) : null
-  if (!row || !can(actorOf(context), COSTING_VIEW, { companyId: row.companyId })) throw new NotFoundError('Leather cost basis not found.')
+  if (!row || (await caller.withClient((db) => reachedBases(db, context, [row]))).length === 0) throw new NotFoundError('Leather cost basis not found.')
   return row
 }
 
@@ -125,14 +139,14 @@ export async function listLeatherBases(caller: CommandCaller, query: LeatherBase
       orderBy: [{ validFrom: 'desc' }, { id: 'asc' }],
       take: 500,
     })
-    return { bases: await basisViews(db, rows, today()) }
+    return { bases: await basisViews(db, await reachedBases(db, context, rows), await onOf(db, serverClock.now(), query.companyId)) }
   })
 }
 
 /** GET /costing/leather-bases/:basisId */
 export async function leatherBasisRecord(caller: CommandCaller, basisId: string): Promise<{ basis: LeatherBasisView }> {
   const row = await readBasis(caller, basisId)
-  return { basis: (await caller.withClient((db) => basisViews(db, [row], today())))[0]! }
+  return { basis: (await caller.withClient(async (db) => basisViews(db, [row], await onOf(db, serverClock.now()))))[0]! }
 }
 
 /** The grades a mix names that the tenant has no longer active, as problems (the database refuses them too). */
@@ -160,8 +174,8 @@ export async function createLeatherBasis(caller: CommandCaller, body: CreateLeat
     if (item.kind !== 'LEATHER') issues.push({ path: 'body/itemId', message: 'A cost basis is for a leather article.' })
     if (item.companyId !== null && item.companyId !== companyId) issues.push({ path: 'body/itemId', message: "This leather is one company's: its basis is that company's." })
     if (styleId !== null) {
-      const style = await tx.style.findUnique({ where: { id: styleId }, select: { companyId: true } })
-      if (!style) throw new NotFoundError('Style not found.')
+      const style = await tx.style.findUnique({ where: { id: styleId }, select: { companyId: true, brandPartyId: true } })
+      if (!style || !can(actorOf(context), COSTING_VIEW, { companyId, partyId: style.brandPartyId })) throw new NotFoundError('Style not found.')
       if (style.companyId !== null && style.companyId !== companyId) issues.push({ path: 'body/styleId', message: "This style is one company's: its basis is that company's." })
     }
     issues.push(...(await gradeProblems(tx, mix, 'body')))
@@ -174,7 +188,7 @@ export async function createLeatherBasis(caller: CommandCaller, body: CreateLeat
     })
     tools.audit({ recordType: 'LeatherCostBasis', recordId: id, companyId, after: { companyId, itemId: body.itemId, styleId, key, areaUnit: body.areaUnit, expectedYieldPct: body.expectedYieldPct, gradeMix: mix, validFrom: body.validFrom, note: body.note ?? null, status: 'ACTIVE' } })
     tools.emit({ type: 'leather_cost_basis.changed', subject: id, companyId, payload: { basisId: id, itemId: body.itemId, styleId, change: 'created' } })
-    return { basis: (await basisViews(tx, [row], businessDate(now)))[0]! }
+    return { basis: (await basisViews(tx, [row], await onOf(tx, now)))[0]! }
   }).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw refusedWith('START_TAKEN')
     throw componentRefusalOf(error)
@@ -213,7 +227,7 @@ export async function updateLeatherBasis(caller: CommandCaller, basisId: string,
     const updated = await tx.leatherCostBasis.update({ where: { id: basisId }, data: { ...data, updatedAt: now }, select: BASIS_COLUMNS })
     tools.audit({ recordType: 'LeatherCostBasis', recordId: basisId, companyId: row.companyId, before: Object.fromEntries(changed.map((field) => [field, current[field]])), after: Object.fromEntries(changed.map((field) => [field, sent[field]])) })
     tools.emit({ type: 'leather_cost_basis.changed', subject: basisId, companyId: row.companyId, payload: { basisId, itemId: row.itemId, styleId: row.styleId, change: 'updated' } })
-    return { basis: (await basisViews(tx, [updated], businessDate(now)))[0]! }
+    return { basis: (await basisViews(tx, [updated], await onOf(tx, now)))[0]! }
   }).catch((error: unknown) => {
     throw componentRefusalOf(error)
   })
@@ -233,7 +247,7 @@ export async function archiveLeatherBasis(caller: CommandCaller, basisId: string
       tools.audit({ recordType: 'LeatherCostBasis', recordId: basisId, companyId: seen.companyId, before: { status: tools.record!.from }, after: { status: 'ARCHIVED' }, ...(body.reason ? { reason: body.reason } : {}) })
       tools.emit({ type: 'leather_cost_basis.changed', subject: basisId, companyId: seen.companyId, payload: { basisId, itemId: seen.itemId, styleId: seen.styleId, change: 'archived' } })
       const row = await tools.tx.leatherCostBasis.findUniqueOrThrow({ where: { id: basisId }, select: BASIS_COLUMNS })
-      return { basis: (await basisViews(tools.tx, [row], businessDate(tools.now)))[0]! }
+      return { basis: (await basisViews(tools.tx, [row], await onOf(tools.tx, tools.now)))[0]! }
     },
   )
   return result
@@ -270,7 +284,7 @@ type UpliftRow = Prisma.MaterialCostUpliftGetPayload<{ select: typeof UPLIFT_COL
 const pctOf = (value: { toString(): string } | null): string | null => (value === null ? null : text(value))
 const dayOrNull = (value: Date | null): string | null => (value === null ? null : dayOf(value))
 
-function upliftView(row: UpliftRow, on: string): UpliftView {
+function upliftView(row: UpliftRow, onOf: OnOf): UpliftView {
   const validFrom = dayOf(row.validFrom)
   return {
     id: row.id,
@@ -293,7 +307,7 @@ function upliftView(row: UpliftRow, on: string): UpliftView {
     validFrom,
     status: row.status,
     note: row.note,
-    inForce: row.status === 'ACTIVE' && validFrom <= on,
+    inForce: row.status === 'ACTIVE' && validFrom <= onOf(row.companyId),
     version: row.version,
     createdAt: toUtcIso(row.createdAt),
     updatedAt: toUtcIso(row.updatedAt),
@@ -328,14 +342,15 @@ export async function listUplifts(caller: CommandCaller, query: UpliftsQuery): P
       orderBy: [{ validFrom: 'desc' }, { id: 'asc' }],
       take: 500,
     })
-    const on = today()
+    const on = await onOf(db, serverClock.now(), query.companyId)
     return { uplifts: rows.map((row) => upliftView(row, on)) }
   })
 }
 
 /** GET /costing/uplifts/:upliftId */
 export async function upliftRecord(caller: CommandCaller, upliftId: string): Promise<{ uplift: UpliftView }> {
-  return { uplift: upliftView(await readUplift(caller, upliftId), today()) }
+  const row = await readUplift(caller, upliftId)
+  return { uplift: upliftView(row, await caller.withClient((db) => onOf(db, serverClock.now()))) }
 }
 
 /**
@@ -344,13 +359,14 @@ export async function upliftRecord(caller: CommandCaller, upliftId: string): Pro
  * the other.
  */
 async function landedOf(db: Reader, companyId: string, which: { readonly itemId: string | null; readonly itemKind: ItemKind | null }, from: string, to: string) {
-  const company = await db.company.findUniqueOrThrow({ where: { id: companyId }, select: { currency: true } })
+  const company = await db.company.findUniqueOrThrow({ where: { id: companyId }, select: { currency: true, timezone: true } })
+  const zone = readableZone(company.timezone)
   const currency = costingCurrency(company.currency)
   const items = which.itemId !== null ? [which.itemId] : (await db.item.findMany({ where: { kind: which.itemKind ?? undefined, OR: [{ companyId: null }, { companyId }] }, select: { id: true } })).map((row) => row.id)
   const moves = items.length === 0
     ? []
     : await db.stockMove.findMany({
-        where: { companyId, reason: 'RECEIPT', reversalOfId: null, receiptLineId: { not: null }, lotId: { not: null }, itemId: { in: items }, occurredAt: { gte: businessDayStart(from), lt: businessDayRange(to).end } },
+        where: { companyId, reason: 'RECEIPT', reversalOfId: null, receiptLineId: { not: null }, lotId: { not: null }, itemId: { in: items }, occurredAt: { gte: businessDayStart(from, zone), lt: businessDayRange(to, zone).end } },
         select: { id: true, lotId: true },
       })
   const reversed = new Set((moves.length === 0 ? [] : await db.stockMove.findMany({ where: { reversalOfId: { in: moves.map((move) => move.id) } }, select: { reversalOfId: true } })).map((row) => row.reversalOfId))
@@ -493,7 +509,7 @@ export async function createUplift(caller: CommandCaller, body: CreateUpliftBody
       },
     })
     tools.emit({ type: 'cost_uplift.changed', subject: id, companyId, payload: { upliftId: id, target: body.target, change: 'created' } })
-    return { uplift: upliftView(row, businessDate(now)) }
+    return { uplift: upliftView(row, await onOf(tx, now)) }
   }).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw refusedWith('START_TAKEN')
     throw componentRefusalOf(error)
@@ -543,7 +559,7 @@ export async function updateUplift(caller: CommandCaller, upliftId: string, body
     const pick = (values: Record<UpliftField, string | null>) => Object.fromEntries(changed.map((field) => [field, TRANSPORT_FIELDS.includes(field) ? markMoney('cost', values[field]) : values[field]]))
     tools.audit({ recordType: 'MaterialCostUplift', recordId: upliftId, companyId: row.companyId, before: pick(current), after: pick(next) })
     tools.emit({ type: 'cost_uplift.changed', subject: upliftId, companyId: row.companyId, payload: { upliftId, target: row.target, change: 'updated' } })
-    return { uplift: upliftView(updated, businessDate(now)) }
+    return { uplift: upliftView(updated, await onOf(tx, now)) }
   }).catch((error: unknown) => {
     throw componentRefusalOf(error)
   })
@@ -562,7 +578,7 @@ export async function archiveUplift(caller: CommandCaller, upliftId: string, bod
     async (tools) => {
       tools.audit({ recordType: 'MaterialCostUplift', recordId: upliftId, companyId: seen.companyId, before: { status: tools.record!.from }, after: { status: 'ARCHIVED' }, ...(body.reason ? { reason: body.reason } : {}) })
       tools.emit({ type: 'cost_uplift.changed', subject: upliftId, companyId: seen.companyId, payload: { upliftId, target: seen.target, change: 'archived' } })
-      return { uplift: upliftView(await tools.tx.materialCostUplift.findUniqueOrThrow({ where: { id: upliftId }, select: UPLIFT_COLUMNS }), businessDate(tools.now)) }
+      return { uplift: upliftView(await tools.tx.materialCostUplift.findUniqueOrThrow({ where: { id: upliftId }, select: UPLIFT_COLUMNS }), await onOf(tools.tx, tools.now)) }
     },
   )
   return result
@@ -599,7 +615,7 @@ async function pieceRateView(db: Reader, context: RequestContext, companyId: str
 /** GET /costing/piece-rate-labour?companyId */
 export async function pieceRateLabour(caller: CommandCaller, companyId: string) {
   const context = await assertCompany(caller, companyId)
-  return caller.withClient((db) => pieceRateView(db, context, companyId, today()))
+  return caller.withClient(async (db) => pieceRateView(db, context, companyId, await companyDay(db, companyId, serverClock.now())))
 }
 
 /**
@@ -632,7 +648,7 @@ export async function setPieceRateLabour(caller: CommandCaller, body: SetPieceRa
       }
       tools.audit({ recordType: 'CostingSettings', recordId: body.companyId, companyId: body.companyId, before: { pieceRateLabour: own?.pieceRateLabour ?? false }, after: { pieceRateLabour: body.on, ...(own ? {} : { overheadFromTenant: true }) } })
       tools.emit({ type: 'costing_settings.changed', subject: body.companyId, companyId: body.companyId, payload: { settingsId: body.companyId, fields: ['pieceRateLabour'] } })
-      return pieceRateView(tx, tools.context, body.companyId, businessDate(now))
+      return pieceRateView(tx, tools.context, body.companyId, await companyDay(tx, body.companyId, now))
     },
   ).catch((error: unknown) => {
     throw componentRefusalOf(error)

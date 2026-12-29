@@ -1,0 +1,158 @@
+/* The head of a record on a phone (head-line.ts). While it is whole it moves with the page; when the page has taken all of it but one line, that line
+   stays at the top. What the line leaves out is still there for a screen reader and for the Tab key: with the keyboard in the head it is whole. */
+@media (max-width: 719px) {
+  html :is(.fw-office-subheader, .fw-pband)[data-line='no'] {
+    position: relative;
+    top: auto;
+  }
+
+  html :is(.fw-office-subheader, .fw-pband)[data-line='yes'] {
+    position: sticky;
+    top: 0;
+    box-shadow: var(--nds-shadow-card);
+  }
+
+  html :is(.fw-office-subheader, .fw-pband)[data-line='yes']:not(:has(:focus-visible)) {
+    box-sizing: border-box;
+    flex: none;
+    height: 56px;
+    margin-block-end: var(--fw-head-gone, 0px);
+  }
+
+  /* ---- the line itself: 56 px, one row */
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) :is(.fw-rcf-dband, .nds-detailhdr.dense) {
+    box-sizing: border-box;
+    height: 55px;
+    min-height: 0;
+    padding: 0 var(--nds-space-8) 0 var(--nds-space-4);
+  }
+
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) :is(.fw-rcf-dband, .nds-detailhdr-row, .nds-detailhdr-title, .nds-detailhdr-right, .nds-pagehdr-actions, .fw-rcf-dacts, .fw-pband-actions, .fw-pband-buttons) {
+    display: flex;
+    flex-flow: row nowrap;
+    align-items: center;
+    gap: var(--nds-space-6);
+    margin: 0;
+  }
+
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) :is(.nds-detailhdr-row, .nds-detailhdr-title) {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+  }
+
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) :is(.nds-detailhdr-right, .nds-pagehdr-actions, .fw-rcf-dacts, .fw-pband-actions, .fw-pband-buttons) {
+    flex: 0 0 auto;
+    width: auto;
+    padding: 0;
+    order: 0;
+  }
+
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) .fw-rcf-dband::before,
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) .nds-detailhdr.dense .nds-detailhdr-row .nds-detailhdr-title::before {
+    content: none;
+  }
+
+  /* back: its sign alone, 44 px for a finger; its words are still read aloud */
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) :is(.fw-rcf-dback, .back) {
+    position: relative;
+    display: flex;
+    flex: 0 0 44px;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    overflow: hidden;
+    font-size: 0;
+    order: 0;
+  }
+
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) .fw-rcf-dback > a {
+    position: absolute;
+    inset: 0;
+    font-size: 0;
+  }
+
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) :is(.fw-rcf-dback, .back) > svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+
+  /* the number: two lines at most, then dots */
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) :is(.fw-rcf-dtitle, .nds-detailhdr-title > h1) {
+    display: -webkit-box;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    overflow: hidden;
+    order: 0;
+    font-size: var(--nds-font-size-md);
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) h1 :not(svg, svg *) {
+    white-space: normal;
+  }
+
+  /* the one button that is needed now: its words whole, on two lines when they are long */
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) :is(.fw-rcf-dacts, .fw-pband-buttons) .nds-btn.primary {
+    width: auto;
+    max-width: 150px;
+    height: auto;
+    min-height: 44px;
+    padding: var(--nds-space-4) var(--nds-space-12);
+    font-size: var(--nds-font-size-sm-plus);
+    line-height: 1.15;
+    white-space: normal;
+  }
+
+  /* its sign makes room for its words */
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) .nds-btn.primary:not(.icon) > svg {
+    display: none;
+  }
+
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) .fw-pmore {
+    position: relative;
+    margin: 0;
+  }
+
+  /* the rest is not seen, and still there */
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) :is(.fw-rcf-pic, .fw-rcf-dref, .fw-rcf-dchips, .fw-rcf-dstatus, .fw-rcf-people, .nds-detailhdr-meta, .fw-pband-pic, .fw-pband-thread, .fw-pband-people, .nds-workspace-subheader-tabs, .nds-workspace-subheader-toggle, .nds-tabs-scroller, .fw-ptabs),
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) :is(.fw-rcf-dacts, .fw-pband-actions) .nds-btn:not(.primary, .nds-menu-wrap > .nds-btn),
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) :is(.fw-rcf-dacts, .fw-pband-actions) :not(.nds-btn, .nds-btn *, .nds-menu-wrap, .nds-menu-wrap *, :has(.nds-btn.primary)) {
+    position: absolute;
+    width: 1px;
+    min-width: 0;
+    height: 1px;
+    min-height: 0;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    border: 0;
+    white-space: nowrap;
+  }
+}
+
+/* The smallest phones: the number is read whole, the button keeps to two lines. */
+@media (max-width: 359px) {
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) :is(.fw-rcf-dtitle, .nds-detailhdr-title > h1) {
+    font-size: var(--nds-font-size-base);
+    overflow-wrap: break-word;
+  }
+
+  html :is(.fw-office-page, .fw-ppage) :is(.fw-office-subheader, .fw-pband)[data-line='yes'][data-line]:not(:has(:focus-visible)) :is(.fw-rcf-dacts, .fw-pband-buttons) .nds-btn.primary:not(.icon) {
+    max-width: 118px;
+    padding-inline: var(--nds-space-8);
+    font-size: var(--nds-font-size-sm);
+  }
+}

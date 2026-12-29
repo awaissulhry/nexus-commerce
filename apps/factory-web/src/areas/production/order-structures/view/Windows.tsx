@@ -4,7 +4,7 @@ import { useId, type ReactElement, type ReactNode } from 'react'
 import { AlertTriangle, ArrowLeftRight, ArrowRight, Check, ChevronRight, Hand, Info, Layers, List, Lock, MoreHorizontal, Plus, Route, Search, SlidersVertical, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, RadioCard, Select, Tag } from '@nexus/ui/primitives'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { Note } from '../../../../lib/note/Note'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
@@ -42,6 +42,7 @@ import {
 } from '../model'
 import { categoryWordOf, deptNamesOf, Lead, RouteFlags, summaryWordsOf, whenWordsOf } from './OrderStructuresView'
 import '../order-structures.css'
+import { roleNames } from '../../../../lib/role-name/role-name'
 
 /**
  * owb-ss8 (8.3 + 8.4; design § 5zj C; prototype rules.js planModal, ruleModal, oplanModal) — the windows of Order structures, on the
@@ -153,6 +154,7 @@ function RoutePart({ model, draft, actions }: { model: StructureWindowModel; dra
 
 export function StructureWindow({ model, actions }: { model: StructureWindowModel; actions: StructureWindowActions }): ReactElement | null {
   const t = useT(ORDER_STRUCTURES_NS)
+  const locale = useLocale()
   const draft = model.draft
   if (!draft) return null
   const row = model.row
@@ -240,7 +242,7 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
                 <Button key={person.id} size="sm" className="fw-ostr-pick" variant={on ? 'tonal' : 'secondary'} aria-pressed={on} onClick={() => actions.onPerson(person.id)}>
                   <PeoplePicture source={sourceOfPicture(person.name, null, 'person')} size="sm" nameBeside />
                   {person.name}
-                  {person.role ? <small className="fw-ostr-pick-s">{person.role}</small> : null}
+                  {person.role ? <small className="fw-ostr-pick-s">{roleNames(person.role, locale)}</small> : null}
                 </Button>
               )
             })}
@@ -252,7 +254,7 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
               <Tag key={person.userId} tone="info" className="fw-ostr-chip">
                 <PeoplePicture source={sourceOfPicture(person.name, null, 'person')} size="sm" nameBeside />
                 {person.name}
-                {person.role ? <small className="fw-ostr-pick-s">{person.role}</small> : null}
+                {person.role ? <small className="fw-ostr-pick-s">{roleNames(person.role, locale)}</small> : null}
               </Tag>
             ))}
           </span>

@@ -2,6 +2,7 @@ import { Decimal } from 'decimal.js'
 import type { Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { isOpenStage, type SampleDecision, type SampleKind, type SampleStage } from '../samples/rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Sample decisions (B-W2b-252; SAL-312 the approval record, SAL-314 leather swatch and colour approval, PRD-070 sample
@@ -153,9 +154,18 @@ export function answerHeldWords(round: { readonly stage: SampleStage; readonly a
   return null
 }
 
+/** Why the next round is asked about before it is made, in both languages: the person may go on anyway, so they read it in theirs. */
+export function nextRoundWords(round: { readonly number: string; readonly decision: SampleDecision | null }): { readonly en: string; readonly it: string } {
+  const now = round.decision === null ? { en: 'not decided', it: 'non è ancora deciso' } : { en: DECISION_WORDS[round.decision].en.toLowerCase(), it: `è ${DECISION_WORDS[round.decision].it.toLowerCase()}` }
+  return {
+    en: `Sample round ${round.number} is ${now.en}: the next round follows a rejection (ask for a new round otherwise).`,
+    it: `Il giro di campioni ${round.number} ${now.it}: il giro successivo segue un giro respinto (altrimenti chiedi un giro nuovo).`,
+  }
+}
+
 /** "Make round 3": only after a rejection. */
 export function nextRoundRefusal(round: { readonly number: string; readonly decision: SampleDecision | null }): DecisionRefusal | null {
-  return round.decision === 'REJECTED' ? null : refusal('NOT_REJECTED', `Sample round ${round.number} is ${round.decision === null ? 'not decided' : DECISION_WORDS[round.decision].en.toLowerCase()}: the next round follows a rejection (ask for a new round otherwise).`)
+  return round.decision === 'REJECTED' ? null : refusal('NOT_REJECTED', nextRoundWords(round).en)
 }
 
 /** What a decision must say (400 at the field): the comments for APPROVED_WITH_COMMENTS and REJECTED. */
@@ -201,7 +211,7 @@ export const noSpecRefusal = (revision: number): DecisionRefusal =>
   refusal('NO_SPEC', `Version ${revision} has no measurement spec: start one (Products › Styles › Sizes & measurements) before measuring the fit against it.`)
 
 export const pointRefusal = (code: string, size: string, revision: number): DecisionRefusal =>
-  refusal('POINT_NOT_IN_SPEC', `The measurement spec of version ${revision} has no value for ${code} in size ${size}: add it to the spec first.`)
+  refusal('POINT_NOT_IN_SPEC', `The measurement spec of version ${revision} has no value for ${code} in size ${sizeShown(size)}: add it to the spec first.`)
 
 /** A fit comment about a point names one of the revision spec's points. */
 export const specPointRefusal = (code: string, revision: number): DecisionRefusal =>
@@ -214,7 +224,7 @@ export const specPointRefusal = (code: string, revision: number): DecisionRefusa
 export const notASpecPointRefusal = (revision: number): DecisionRefusal =>
   refusal('POINT_NOT_IN_SPEC', `That point of measure is not in the measurement spec of version ${revision}: pick one of its points.`)
 
-export const sizeRefusal = (size: string, number: string): DecisionRefusal => refusal('SIZE_NOT_IN_ROUND', `Size ${size} is not made in sample round ${number}: measure one of its sizes.`)
+export const sizeRefusal = (size: string, number: string): DecisionRefusal => refusal('SIZE_NOT_IN_ROUND', `Size ${sizeShown(size)} is not made in sample round ${number}: measure one of its sizes.`)
 
 const D = Decimal.clone({ precision: 40, rounding: Decimal.ROUND_HALF_UP, toExpNeg: -40, toExpPos: 40 })
 
@@ -253,7 +263,7 @@ export function outsideWords(cell: { readonly pomCode: string; readonly size: st
   const difference = new D(cell.measured).minus(new D(cell.nominal))
   const how = `${plain(difference.abs())} ${difference.gt(0) ? 'over' : 'under'}`
   const band = plain(cell.toleranceMinus) === plain(cell.tolerancePlus) ? `± ${plain(cell.tolerancePlus)}` : `−${plain(cell.toleranceMinus)}/+${plain(cell.tolerancePlus)}`
-  return `${cell.pomCode} ${cell.size}: ${plain(cell.measured)} ${unit}, ${how} ${plain(cell.nominal)} ${band}`
+  return `${cell.pomCode} ${sizeShown(cell.size)}: ${plain(cell.measured)} ${unit}, ${how} ${plain(cell.nominal)} ${band}`
 }
 
 // ---- swatches (SAL-314) ---------------------------------------------------------------------------------------------------

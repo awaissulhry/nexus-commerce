@@ -9,6 +9,7 @@ import { formatDate } from '../../i18n/format'
 import { useLocale, useT } from '../../i18n/provider'
 import { asksDayAndPlace, LIMITS, NS, sendsInjuryWords, type Door, type FieldProblems, type IntakeDraft, type IntakeField, type Worn } from '../intake'
 import '../safety-intake.css'
+import { sized } from '../../size'
 
 /**
  * The form every safety-report door shares (design links.claim "Safety: what happened, when, how; was it worn as intended;
@@ -75,7 +76,7 @@ export function IntakeFields({ model, actions }: { model: IntakeFieldsModel; act
             </Field>
           )}
           <Field label={t('intake.size')} error={problem('size')}>
-            <Input value={draft.size} onChange={(event) => set({ size: event.target.value })} maxLength={LIMITS.size} autoComplete="off" className="fw-sri-size" />
+            <Input value={sized(draft.size)} onChange={(event) => set({ size: event.target.value })} maxLength={LIMITS.size} autoComplete="off" className="fw-sri-size" />
           </Field>
         </div>
       </fieldset>

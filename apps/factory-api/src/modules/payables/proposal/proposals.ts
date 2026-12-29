@@ -25,7 +25,7 @@ import {
   type ProposalStatus,
 } from '@nexus/factory-domain/payables/proposal/rules'
 import { maskedIban } from '@nexus/factory-domain/purchasing/bank/rules'
-import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { historyLine } from '../../../platform/approvals/engine'
@@ -34,7 +34,7 @@ import { payableAccountOf } from '../../purchasing/bank/store'
 import { RefusedError } from '../invoices'
 import { creditsOffOf, openCreditsOf, settleCountedCredits } from '../pay-with'
 import { bankSaysOf, type BankSays } from '../to-pay/bank-says'
-import { officeOf, peopleNames, type Reader } from '../store'
+import { holdCreditNotes, holdInvoices, officeOf, peopleNames, type Reader } from '../store'
 import { remittanceOf, sendRemittances, type RemittanceOutcome } from './remittance'
 import { companyDay } from '../../../core/zones'
 
@@ -89,7 +89,7 @@ type ProposalRow = Prisma.PaymentProposalGetPayload<{ select: typeof PROPOSAL_CO
 const LINE_COLUMNS = { id: true, proposalId: true, partyId: true, supplierInvoiceId: true, amount: true, discountAmount: true, supplierBankAccountId: true, version: true } as const satisfies Prisma.PaymentProposalLineSelect
 type LineRow = Prisma.PaymentProposalLineGetPayload<{ select: typeof LINE_COLUMNS }>
 
-const INVOICE_COLUMNS = { id: true, companyId: true, partyId: true, number: true, kind: true, status: true, matchStatus: true, currency: true, issueDate: true, dueDate: true, grossTotal: true, withholdingAmount: true, createdById: true, version: true } as const satisfies Prisma.SupplierInvoiceSelect
+const INVOICE_COLUMNS = { id: true, companyId: true, partyId: true, number: true, kind: true, status: true, matchStatus: true, currency: true, issueDate: true, dueDate: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true, createdById: true, version: true } as const satisfies Prisma.SupplierInvoiceSelect
 type InvoiceFacts = Prisma.SupplierInvoiceGetPayload<{ select: typeof INVOICE_COLUMNS }>
 
 export const PROPOSAL_RECORD = 'PaymentProposal'
@@ -107,15 +107,19 @@ export async function lockProposals(tools: Pick<CommandTools, 'tx' | 'context'>,
   await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.money.payment-proposal'::text, ${tenantId}::uuid, ${companyId}::uuid), 0))`
 }
 
+/** A list of payments is read by who reads every supplier it pays. */
+const readsAll = (context: OfficeContext, companyId: string, lines: readonly { readonly partyId: string }[]): boolean => lines.every((line) => mayAt(context, PAYABLES_VIEW, companyId, line.partyId))
+
 async function readProposal(db: Reader, proposalId: string): Promise<ProposalRow | null> {
   return isUuid(proposalId) ? db.paymentProposal.findUnique({ where: { id: proposalId }, select: PROPOSAL_COLUMNS }) : null
 }
 
-/** The proposal the caller may see (payables.view over its company, else 404) and act on (`permission`, else 403). */
+/** The proposal the caller may see (payables.view over its company and every supplier on it, else 404) and act on (`permission`, else 403). */
 async function officeProposal(caller: CommandCaller, proposalId: string, permission: Parameters<typeof can>[1] = PAYABLES_VIEW): Promise<{ context: OfficeContext; proposal: ProposalRow }> {
   const context = officeOf(caller)
   const proposal = await caller.withClient((client) => readProposal(client, proposalId))
-  if (!proposal || !mayAt(context, PAYABLES_VIEW, proposal.companyId)) throw new NotFoundError('Payment proposal not found.')
+  const lines = proposal ? await caller.withClient((client) => client.paymentProposalLine.findMany({ where: { proposalId: proposal.id }, select: { partyId: true }, distinct: ['partyId'] })) : []
+  if (!proposal || !mayAt(context, PAYABLES_VIEW, proposal.companyId) || !readsAll(context, proposal.companyId, lines)) throw new NotFoundError('Payment proposal not found.')
   if (!mayAt(context, permission, proposal.companyId)) throw new ForbiddenError()
   return { context, proposal }
 }
@@ -273,11 +277,11 @@ export async function listProposals(caller: CommandCaller, query: { readonly com
   return caller.withClient(async (client) => {
     const rows = await client.paymentProposal.findMany({
       where: { ...(query.companyId ? { companyId: query.companyId } : {}), ...(query.status ? { status: query.status } : {}) },
-      select: { ...PROPOSAL_COLUMNS, lines: { select: { amount: true, supplierBankAccountId: true } } },
+      select: { ...PROPOSAL_COLUMNS, lines: { select: { partyId: true, amount: true, supplierBankAccountId: true } } },
       orderBy: [{ weekStart: 'desc' }, { createdAt: 'desc' }],
       take: 200,
     })
-    const visible = rows.filter((row) => mayAt(context, PAYABLES_VIEW, row.companyId))
+    const visible = rows.filter((row) => mayAt(context, PAYABLES_VIEW, row.companyId) && readsAll(context, row.companyId, row.lines))
     return {
       items: visible.map((row) => ({
         id: row.id,
@@ -562,6 +566,13 @@ export interface PaidInput {
   readonly periodLockOverride?: PeriodLockOverride | undefined
 }
 
+/** The invoices of a list and their credit notes, held before the list itself: in the order every press on one of them takes them in. */
+async function holdListed(tx: CommandTx, proposalId: string): Promise<void> {
+  const ids = (await tx.paymentProposalLine.findMany({ where: { proposalId }, select: { supplierInvoiceId: true } })).map((line) => line.supplierInvoiceId)
+  await holdInvoices(tx, ids)
+  await holdCreditNotes(tx, ids)
+}
+
 /**
  * POST /payables/proposals/:proposalId/paid (proposals.manage + payables.pay over every invoice): every invoice PAID (the
  * bank's day and reference, W2a's columns) and the proposal PAID in ONE command; then the remittance advices.
@@ -570,11 +581,11 @@ export async function recordProposalPaid(caller: CommandCaller, proposalId: stri
   const { context, proposal: seen } = await officeProposal(caller, proposalId, PAYABLES_PROPOSALS_MANAGE)
   if (seen.status !== 'APPROVED') throw refuse(['NOT_APPROVED'])
   if (input.paidOn > (await caller.withClient((client) => companyDay(client, seen.companyId, now())))) throw new ValidationError(PROPOSAL_WORDS.NOT_PAID_YET.en, [{ path: 'body/paidOn', message: 'The transfers are recorded once they left the bank.' }])
-  const { result } = await command(caller, { name: 'payables.proposals.paid', idempotencyKey, input: { proposalId, ...input }, record: { type: 'PaymentProposal', id: proposalId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.proposals.paid', idempotencyKey, input: { proposalId, ...input }, record: { type: 'PaymentProposal', id: proposalId, expectedVersion: input.version, holdFirst: (tx) => holdListed(tx, proposalId) } }, async (tools) => {
     const proposal = (await readProposal(tools.tx, proposalId))!
     if (proposal.status !== 'APPROVED') throw refuse(['NOT_APPROVED'])
     const lines = await tools.tx.paymentProposalLine.findMany({ where: { proposalId }, select: LINE_COLUMNS })
-    const invoices = await tools.tx.supplierInvoice.findMany({ where: { id: { in: lines.map((line) => line.supplierInvoiceId) } }, select: INVOICE_COLUMNS })
+    const invoices = await tools.tx.supplierInvoice.findMany({ where: { id: { in: lines.map((line) => line.supplierInvoiceId) } }, select: INVOICE_COLUMNS, orderBy: { id: 'asc' } })
     const missing = invoices.filter((invoice) => !mayAt(context, PAYABLES_PAY, invoice.companyId, invoice.partyId))
     if (missing.length > 0) throw new ForbiddenError(`Recording the payment of ${missing.map((invoice) => invoice.number).join(', ')} needs the right to record supplier payments over its supplier.`)
     const early = invoices.filter((invoice) => input.paidOn < dayOf(invoice.issueDate)!)

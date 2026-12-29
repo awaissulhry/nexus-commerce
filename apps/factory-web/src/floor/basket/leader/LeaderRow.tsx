@@ -6,6 +6,7 @@ import { FloorButton, useConfirmFeedback } from '@nexus/ui/floor'
 import { departmentToneClass } from '../../../lib/department/model'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
+import { useWhenGone } from '../../queue/when-gone'
 import { useFloor } from '../../FloorApp'
 import { GiveWindow } from '../../leader/GiveWindow'
 import { setFirst, tellLate, type LATE_DAYS, type LateReason } from '../api'
@@ -25,7 +26,7 @@ import '../basket.css'
  * late outlined red, Do this first violet while on.
  */
 export function LeaderRow({ view, onChanged }: { readonly view: BasketView; readonly onChanged: () => void }) {
-  const { api, queue, online, sessionEnded } = useFloor()
+  const { api, queue, queueSnapshot, online, sessionEnded } = useFloor()
   const tb = useT(BASKET_NS)
   const feedback = useConfirmFeedback()
   const fw = useFloorWords(BASKET_NS)
@@ -33,6 +34,13 @@ export function LeaderRow({ view, onChanged }: { readonly view: BasketView; read
   const [late, setLate] = useState<{ readonly days: (typeof LATE_DAYS)[number] | null; readonly said: string | null } | null>(null)
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
+  /** What `said` says of waits on this phone: gone, and it says nothing (queue/when-gone.ts). */
+  const [keptId, setKeptId] = useState<string | null>(null)
+  useWhenGone(queueSnapshot.items, keptId === null ? [] : [keptId], () => {
+    setKeptId(null)
+    setSaid(null)
+    onChanged()
+  })
   const { can, basket, flags } = view
   if (!can.give && !can.flag && !can.late) return null
 
@@ -50,6 +58,7 @@ export function LeaderRow({ view, onChanged }: { readonly view: BasketView; read
     }
     if (sent.kept) {
       feedback('success')
+      setKeptId(sent.kept.clientEventId)
       return setSaid(tb('homePage.flash.saved', { code: basketNameOf(basket.code) }))
     }
     const answer = sent.answer
@@ -75,6 +84,7 @@ export function LeaderRow({ view, onChanged }: { readonly view: BasketView; read
     if (sent.kept) {
       feedback('success')
       setLate(null)
+      setKeptId(sent.kept.clientEventId)
       return setSaid(tb('homePage.flash.saved', { code: basketNameOf(basket.code) }))
     }
     const answer = sent.answer

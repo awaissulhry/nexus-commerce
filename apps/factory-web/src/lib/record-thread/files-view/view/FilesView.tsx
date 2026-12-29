@@ -338,7 +338,7 @@ function View({ model, actions, slots }: { model: FilesViewModel; actions?: File
                     />
                   </div>
                   {chosen.length > 0 && (
-                    <BulkActionBar count={chosen.length} noun={t('bulk.noun', { count: chosen.length }) /* F-OF-102 (P0-B4): "1 file" */} onClear={() => actions?.onSelect?.([])}>
+                    <BulkActionBar count={chosen.length} noun={t('bulk.noun', { count: chosen.length }) /* F-OF-102 (P0-B4): "1 file" */}>
                       <Button size="sm" heldReason={reach.download.length === 0 ? t('bulk.noneDownload') : null} onClick={() => actions?.onBulk?.('download', reach.download)}>
                         <Download size={14} aria-hidden /> {t('bulk.download', { count: reach.download.length })}
                       </Button>
@@ -364,6 +364,10 @@ function View({ model, actions, slots }: { model: FilesViewModel; actions?: File
                         </Button>
                       )}
                       {reach.onHold > 0 && <span className="fw-rtv-muted">{t('bulk.onHold', { count: reach.onHold })}</span>}
+                      {/* In the reader's language: the design system's own Clear says it in English. */}
+                      <Button size="sm" variant="quiet" onClick={() => actions?.onSelect?.([])}>
+                        {t('bulk.clear')}
+                      </Button>
                     </BulkActionBar>
                   )}
                   <div ref={listRef} className="fw-rtv-groups" onKeyDown={keys}>
@@ -1150,8 +1154,9 @@ function Tile({ file, face, chosen, onChoose, preview, flag, menu, busy, actions
   const { t, locale } = words
   const card = cardKindOf(file)
   const from = fromWordsOf(file, face)
-  // a library paper says what it is first ("Delivery note"), as its card did
-  const paper = file.documentWords ? (locale === 'it' ? file.documentWords.it : file.documentWords.en) : null
+  // a library paper says what it is first ("Delivery note"), as its card did; so does the design the customer said yes to
+  const what = file.documentWords ?? file.said ?? null
+  const paper = what ? (locale === 'it' ? what.it : what.en) : null
   const meta = [paper, from ? t(from.key, from.params) : null, ddmmOf(file.at, locale), sizeWords(file.sizeBytes, locale)].filter(Boolean).join(' · ')
   const kind = tileKindOf(file)
   const word = tileWordOf(file)

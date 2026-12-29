@@ -12,14 +12,17 @@ import { useUndo } from '../../../../../lib/undo/use-undo'
 import { waLink } from '../../../../../lib/whatsapp'
 import type { OverrideWarning } from '../../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
+import { noPricesFor } from '../../../../../lib/no-prices/model'
+import { useNoPrices } from '../../../../../lib/no-prices/use-no-prices'
 import { getInvoicePaper } from '../../../../admin/documents/looks/api'
 import { allocatePayment, createCreditNote, getPayment, normalInvoiceNow, reverseAllocation, updateDraft, type Checks, type CreditAsk, type CreditReason, type Invoice, type Related, type Sdi } from '../../../_shared/api'
 import { isStepUpCancelled, type useStepUp } from '../../../_shared/hooks'
 import { knownName, money, writeProblem, type FinanceAbilities, type Phrase } from '../../../_shared/model'
-import { readPriceCheck, type PriceCheck } from '../../../../sales/orders/price-check/api'
+import type { PriceCheck } from '../../../../sales/orders/price-check/api'
+import { pricesSaid } from './prices-said'
 import { getMoneyTopics } from '../../../settings/topics/api'
 import { askInvoices, getMailState, getPaperFrame, listPresses, lookBefore, mailInvoice, paperLink, undoPresses, type Look, type MailState, type PaperFrame, type Press } from '../../desk/api'
-import { answerOf, beforeOf, pressProblemOf, saidOf, warningsOf, type Before } from '../../desk/model'
+import { answerOf, beforeOf, pressProblemOf, saidOf, saidOfTaxOffice, warningsOf, type Before } from '../../desk/model'
 import { getLanguage, putLanguage, type InvoiceLanguage } from './api'
 import { cameInOf, checkRows, happenedOf, pressOn, theirPricesOf, type CameIn, type TaxOffice } from './model'
 import { FrontView, type FrontModel, type FrontWindow } from './view/FrontView'
@@ -33,6 +36,7 @@ export function useInvoiceFront({
   invoice,
   checks,
   related,
+  relatedUnread,
   sdi,
   can,
   prefix,
@@ -52,6 +56,8 @@ export function useInvoiceFront({
   readonly invoice: Invoice | null
   readonly checks: Checks | null
   readonly related: Related | null
+  /** The orders and the rest beside it could not be read. */
+  readonly relatedUnread: boolean
   readonly sdi: Sdi | null
   readonly can: FinanceAbilities
   readonly prefix: string
@@ -70,7 +76,7 @@ export function useInvoiceFront({
   /** "Ask for more…"; null: not on this one. */
   readonly onDebit: (() => void) | null
   readonly slots: { readonly precheck?: ReactNode; readonly look?: ReactNode }
-}): { readonly node: ReactNode; readonly press: (() => void) | null; readonly pressing: boolean; readonly taxOffice: TaxOffice | undefined; readonly waiting: Press | null; readonly undo: (() => void) | null; /** "Money came in…" for this invoice; null: nothing is open, or not this person's. */ readonly money: (() => void) | null; readonly creditNote: (body: { reason: CreditReason; reasonText: string | null } & CreditAsk, go: boolean) => Promise<void> } {
+}): { readonly node: ReactNode; readonly press: (() => void) | null; readonly pressing: boolean; readonly held: string | null; readonly taxOffice: TaxOffice | undefined; readonly waiting: Press | null; readonly undo: (() => void) | null; /** "Money came in…" for this invoice; null: nothing is open, or not this person's. */ readonly money: (() => void) | null; readonly creditNote: (body: { reason: CreditReason; reasonText: string | null } & CreditAsk, go: boolean) => Promise<void> } {
   const session = useOfficeSession()
   const t = useT('finance-desk')
   const locale = useLocale()
@@ -83,10 +89,13 @@ export function useInvoiceFront({
   const [paper, setPaper] = useState<{ document: Record<string, unknown>; language: 'it' | 'en'; frame: PaperFrame } | null | 'hidden'>(null)
   const [presses, setPresses] = useState<readonly Press[]>([])
   const [mail, setMail] = useState<MailState | null>(null)
+  const noPrices = useNoPrices(invoice?.buyerPartyId, invoice?.companyId)
   const [tax, setTax] = useState<TaxOffice | undefined>(undefined)
   const [language, setLanguage] = useState<InvoiceLanguage | null>(null)
   const [link, setLink] = useState<string | null>(null)
-  const [prices, setPrices] = useState<PriceCheck | null>(null)
+  const [prices, setPrices] = useState<readonly PriceCheck[]>([])
+  /** It could not be asked: that is not "the customer agrees", and the page says so. */
+  const [pricesUnread, setPricesUnread] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<Phrase | null>(null)
   const [open, setOpen] = useState<FrontWindow | null>(null)
@@ -130,21 +139,28 @@ export function useInvoiceFront({
   useEffect(() => {
     if (!companyId || draft) return
     getMoneyTopics(api, companyId)
-      .then(({ topics, inItaly }) => setTax(!inItaly ? null : topics.taxOffice?.accountant ? 'accountant' : topics.taxOffice?.practice ? 'practice' : topics.taxOffice?.linked ? 'linked' : 'none'))
+      .then(({ topics, inItaly }) => setTax(!inItaly ? null : topics.taxOffice?.accountant ? 'accountant' : topics.taxOffice?.stopped ? topics.taxOffice.stopped : topics.taxOffice?.practice ? 'practice' : topics.taxOffice?.linked ? 'linked' : 'none'))
       .catch(() => undefined)
   }, [api, companyId, draft])
 
-  // What the customer says it costs, where they said it (a person who sees prices and the order).
-  const orderId = draft && can.price && can.viewOrders ? (related?.orders[0]?.id ?? null) : null
+  // What the customer says it costs, where they said it (a person who sees prices and the orders): EVERY order of a collective invoice. Orders or
+  // prices that could not be read are said: nobody agreed.
+  const asksPrices = draft && can.price && can.viewOrders
+  const orderIds = asksPrices ? (related?.orders ?? []).map((order) => order.id).join(',') : ''
   useEffect(() => {
-    setPrices(null)
-    if (!orderId) return
+    setPrices([])
+    setPricesUnread(false)
+    if (orderIds === '') return
     let gone = false
-    readPriceCheck(api, orderId).then((check) => !gone && setPrices(check)).catch(() => undefined)
+    void pricesSaid(api, orderIds.split(',')).then((said) => {
+      if (gone) return
+      if (said === 'UNREAD') setPricesUnread(true)
+      else setPrices(said)
+    })
     return () => {
       gone = true
     }
-  }, [api, orderId])
+  }, [api, orderIds])
 
   const act = async (name: string, run: () => Promise<void>) => {
     if (busy) return
@@ -173,8 +189,8 @@ export function useInvoiceFront({
     return answer.takenBack === 0 ? ('said' as const) : undefined
   }
   /** The one press for a draft of this customer: this invoice, or the credit note just made for it. */
-  const send = async (goods: { invoiceId: string; version: number }, ticks: { mail: boolean; taxOffice: boolean; contactId: string | null; message: string }, override?: OverrideInput): Promise<boolean> => {
-    const asked = await stepUp.guard('stepUp.sentence.issue', () => askInvoices(api, { items: [{ ...goods, ...(ticks.mail && ticks.contactId ? { contactId: ticks.contactId } : {}) }], mail: ticks.mail, taxOffice: ticks.taxOffice, ...(ticks.message ? { message: ticks.message } : {}), ...(override ? { override } : {}) }, newIdempotencyKey()))
+  const send = async (goods: { invoiceId: string; version: number }, ticks: { mail: boolean; taxOffice?: boolean; contactId: string | null; message: string }, override?: OverrideInput): Promise<boolean> => {
+    const asked = await stepUp.guard('stepUp.sentence.issue', () => askInvoices(api, { items: [{ ...goods, ...(ticks.mail && ticks.contactId ? { contactId: ticks.contactId } : {}) }], mail: ticks.mail, ...(ticks.taxOffice === undefined ? {} : { taxOffice: ticks.taxOffice }), ...(ticks.message ? { message: ticks.message } : {}), ...(override ? { override } : {}) }, newIdempotencyKey()))
     const { going, refused } = answerOf(asked)
     setAnyway(null)
     if (going.length > 0) {
@@ -195,7 +211,7 @@ export function useInvoiceFront({
     }
     return false
   }
-  const ticksOf = (seen: Look, now: Before) => ({ mail: now.mail && seen.mail.contacts.length > 0, taxOffice: now.taxOffice, contactId: now.contactId, message: now.message })
+  const ticksOf = (seen: Look, now: Before) => ({ mail: now.mail && seen.mail.contacts.length > 0, ...saidOfTaxOffice(now), contactId: now.contactId, message: now.message })
   const press = () =>
     void act('go', async () => {
       if (!invoice || !look || !before) return
@@ -243,7 +259,8 @@ export function useInvoiceFront({
         paperHidden: paper === 'hidden',
         checks: draft ? checkRows(invoice, checks) : [],
         checksRead: checks !== null,
-        theirPrices: theirPricesOf(invoice, prices, (amount) => money(amount, invoice.currency, locale)),
+        pricesUnread: pricesUnread || (asksPrices && relatedUnread),
+        theirPrices: prices.flatMap((check) => theirPricesOf(invoice, check, (amount) => money(amount, invoice.currency, locale))),
         look,
         before,
         taxOffice: tax,
@@ -253,6 +270,7 @@ export function useInvoiceFront({
         cameIn: cameInOf(related),
         related,
         mail,
+        noPrices,
         link,
         busy,
         problem,
@@ -266,6 +284,8 @@ export function useInvoiceFront({
   return {
     press: draft && can.issueInvoices && look && before ? press : null,
     pressing: busy === 'go',
+    /** Why the press waits: the person named for the mail sees no prices. */
+    held: before?.mail && noPricesFor(noPrices, { contactId: before.contactId }) ? t('held.noPrices') : null,
     taxOffice: tax,
     waiting,
     undo,

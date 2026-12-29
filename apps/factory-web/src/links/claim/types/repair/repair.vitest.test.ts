@@ -61,7 +61,7 @@ describe('the repair on the claim link (RR1:01)', () => {
     const repair = form({ itemKey: JACKET.key, problem: 'x' })
     expect(issueProblem({ path: 'body/workWanted', message: 'x' }, repair)).toMatchObject({ step: 'details', field: 'repair.workWanted' })
     expect(issueProblem({ path: 'body/serial', message: 'x' }, repair)).toMatchObject({ step: 'item', field: 'repair.serial', key: 'returns-repair:refusal.serial' })
-    const open = sendRefusal(new ApiError('conflict', 409, 'conflict', 'Repair REP-1 is open', null, [{ path: 'body/serial', message: 'x' }]), repair)
+    const open = sendRefusal(new ApiError('conflict', 409, 'conflict', 'Repair #1 is open', null, [{ path: 'body/serial', message: 'x' }]), repair)
     expect(open).toMatchObject({ key: 'returns-repair:refusal.open', reload: false, keepKey: false })
   })
 

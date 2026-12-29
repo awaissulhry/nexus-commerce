@@ -14,6 +14,7 @@ import { useLocale, useT } from '../../lib/i18n/provider'
 import { failureKey, isActiveJob, layoutOfPreferences, preferenceColumnsOf, preferencesOf, sizeText, termCount, type ToolColumn } from './model'
 import type { ExportJob, RoleRef, SavedView, ToolsProblem, ViewDraft, ViewsAnswer, WorkingLayout } from './transport'
 import './tools.css'
+import { roleName } from '../../lib/role-name/role-name'
 
 /**
  * The list tools' pop-ups (B-W2a-23; design shell.lists pop:customise, pop:save-view, pop:export-job), each a DS
@@ -58,6 +59,7 @@ export interface SaveViewDialogProps {
 /** Save view (design pop:save-view): name, who sees it, what it keeps; Copy link once it exists. ⌘Enter saves. */
 export function SaveViewDialog({ view, answer, state, busy, problem, link, onCopy, onSave, onClose, suggested }: SaveViewDialogProps) {
   const t = useT('lists')
+  const locale = useLocale()
   const [name, setName] = useState(view?.name ?? suggested ?? '')
   const [audience, setAudience] = useState<ViewAudience | 'DEFAULT'>(view ? (view.roleDefault ? 'DEFAULT' : view.audience) : 'ONLY_ME')
   const heldRoles: readonly RoleRef[] = answer.roles
@@ -129,7 +131,7 @@ export function SaveViewDialog({ view, answer, state, busy, problem, link, onCop
               <Select size="sm" value={roleId} onChange={(event) => setRoleId(event.target.value)}>
                 {rolesFor.map((role) => (
                   <option key={role.id} value={role.id}>
-                    {role.name}
+                    {roleName(role, locale)}
                   </option>
                 ))}
               </Select>

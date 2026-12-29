@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import type { Ask } from './model'
-import { READ_WAITS_MS, yesDoor, type YesDoor } from './yes-door'
+import { READ_SAID_MS, READ_WAITS_MS, yesDoor, type YesDoor } from './yes-door'
 
 const DESIGN = { id: 'ask-1', kind: 'ARTWORK' } as unknown as Ask
 const OTHER = { id: 'ask-2', kind: 'SAMPLE' } as unknown as Ask
@@ -123,11 +124,79 @@ describe('the press for one question opens the one window of every yes', () => {
     }
   })
 
+  it('says that it reads, only when it takes a moment, and is quiet again with the answer, whatever it is', async () => {
+    vi.useFakeTimers()
+    try {
+      for (const answer of [[DESIGN], [OTHER], null]) {
+        const said: boolean[] = []
+        let come: (asks: readonly Ask[] | null) => void = () => undefined
+        const { door, older, failed } = page({ read: () => new Promise((resolve) => (come = resolve)), onReading: (reading) => void said.push(reading) })
+        yesDoor(door, 'ask-1', older, failed)!()
+        await vi.advanceTimersByTimeAsync(READ_SAID_MS - 1)
+        expect(said).toEqual([])
+        await vi.advanceTimersByTimeAsync(1)
+        expect(said).toEqual([true])
+        come(answer)
+        await vi.advanceTimersByTimeAsync(READ_WAITS_MS)
+        expect(said).toEqual([true, false])
+      }
+      // A quick answer is never said, also not afterwards.
+      const said: boolean[] = []
+      const quick = page({ onReading: (reading) => void said.push(reading) })
+      yesDoor(quick.door, 'ask-1', quick.older, quick.failed)!()
+      await vi.advanceTimersByTimeAsync(READ_WAITS_MS)
+      expect(said).not.toContain(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('the window it was pressed in closes with the answer, just before the next one opens or the refusal is said', async () => {
+    for (const [read, then] of [[async () => [DESIGN], 'open'], [async () => [OTHER], 'older'], [async () => null, 'failed']] as const) {
+      const order: string[] = []
+      const { door } = page({ read, open: () => void order.push('open'), settled: () => void order.push('settled') })
+      yesDoor(door, 'ask-1', () => void order.push('older'), () => void order.push('failed'))!()
+      expect(order).toEqual([])
+      await settled()
+      expect(order).toEqual(['settled', then])
+    }
+    const known: string[] = []
+    const { door } = page({ known: [DESIGN], open: () => void known.push('open'), settled: () => void known.push('settled') })
+    yesDoor(door, 'ask-1', null, () => undefined)!()
+    expect(known).toEqual(['settled', 'open'])
+  })
+
+  it('a press that the person ended (its window was closed) opens nothing and says nothing later', async () => {
+    vi.useFakeTimers()
+    try {
+      let come: (asks: readonly Ask[]) => void = () => undefined
+      const onReading = vi.fn<(reading: boolean) => void>()
+      const { door, open, older, failed } = page({ read: () => new Promise((resolve) => (come = resolve)), onReading })
+      yesDoor(door, 'ask-1', older, failed)!()
+      door.reading.current = null
+      come([DESIGN])
+      await vi.advanceTimersByTimeAsync(READ_WAITS_MS)
+      for (const act of [open, older, failed, onReading]) expect(act).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('who may not read what waits gets the older window at once; no question or no window is no press', () => {
     const { door, read, older, failed } = page({ mayRead: false })
     expect(yesDoor(door, 'ask-1', older, failed)).toBe(older)
     expect(yesDoor(door, null, older, failed)).toBe(older)
     expect(yesDoor(door, 'ask-1', null, failed)).toBeNull()
     expect(read).not.toHaveBeenCalled()
+  })
+
+  it('every button of the confirmed order goes through one door into that window: whatever could not be read before is not said beside it any more', () => {
+    const page = readFileSync(new URL('../orders/OrderPage.tsx', import.meta.url), 'utf8')
+    expect(page.match(/answers\.open\(/g)).toHaveLength(1)
+    expect(page).toMatch(/const openYes = [^{]*\{\s*stopReading\(\)\s*notReadGoes\(\)\s*answers\.open\(asks\)/)
+    // The sent order has one such button, and it is this door.
+    const sent = readFileSync(new URL('../orders/RequestOrderPage.tsx', import.meta.url), 'utf8')
+    expect(sent).not.toMatch(/answers\.open\(/)
+    expect(sent).toMatch(/worked: \(\) => setNotice\(/)
   })
 })

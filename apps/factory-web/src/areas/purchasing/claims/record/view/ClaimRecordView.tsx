@@ -21,6 +21,11 @@ import { rightRef } from '../../../../../lib/i18n/rights'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['notice.sentMail', 'notice.sent', 'notice.accepted', 'notice.rejected', 'notice.closed', 'notice.cancelled']
 
 export type { ClaimRecordActions, ClaimRecordModel } from '../../model'
 
@@ -175,9 +180,11 @@ function Ready({ claim, model, actions, thread, credits }: { claim: Claim; model
         {/* B-TH-263: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
         <RecordNotices>
           {model.notice && (
-            <Banner
+            <ActLine
+              said={model.notice}
               tone={model.notice.tone}
               title={say(t, model.notice.words)}
+              onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}
               action={
                 <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
                   {t('common.dismiss')}

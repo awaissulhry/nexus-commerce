@@ -18,6 +18,7 @@ import type { SheetRowRead } from '../api'
 import { NS } from '../map'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-b2 (B45)
 import { overrideWarningsOf } from '../../../../../../lib/window-shell/override'
+import { sized } from '../../../../../../lib/size'
 
 /**
  * owb-of3 step 3 (L2) — a typed cell of a CONFIRMED order is ONE change (a line's sizes) and opens "Review and save"; never a silent write.
@@ -43,7 +44,7 @@ export function reviewLinesOf(order: Pick<Order, 'lines'>, lineId: string, sizes
   if (!line || moved.length === 0) return []
   const what = lineNameOf(order, lineId, t)
   if (!Object.values(sizes).some((pieces) => pieces > 0)) return [{ key: `${lineId}|removed`, what, field: t('review.field.removed'), before: t('review.piecesN', { count: line.quantity }), after: t(line.progress.inWorkOrders > 0 ? 'review.closesShort' : 'review.removed') }]
-  const words = (of: 'before' | 'after') => moved.map((size) => `${size.size}: ${size[of]}`).join(' · ')
+  const words = (of: 'before' | 'after') => moved.map((size) => `${sized(size.size)}: ${size[of]}`).join(' · ')
   return [{ key: `${lineId}|sizes`, what, field: t('review.field.sizes'), before: words('before'), after: words('after') }]
 }
 

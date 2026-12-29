@@ -21,8 +21,10 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import { mayOn, officeOf } from './access'
 import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
 import type { CUSTOMER_TEXTS } from '../repairs-depth/own-words'
+import { repairMadeAt } from '../repairs-depth/their-number'
 import { garmentFor, hiddenWords, namedStylesOf, type GarmentHidden, type Sight } from '../service/store' // FR-1
 import { asDay, garmentOf, historyOf, readRepair, repairView, type GarmentFacts, type Reader, type RepairView } from './store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * Making a repair or an alteration (B-W2a-57; SAL-383 "Repair order from a case"; design returns.newRepair "Garment serial
@@ -161,11 +163,11 @@ export async function openRepairWords(db: Reader, actor: Actor, serial: string, 
 export const OPEN_ELSEWHERE_WORDS = 'This garment is with us for a repair already.'
 
 /** The inbound DDT and arrival time as typed: problems at body/<at>/…. */
-function arrivalProblems(at: Date | null, number: string | null, date: BusinessDate | null, now: Date, path: string, problems: Issue[]): void {
+function arrivalProblems(at: Date | null, number: string | null, date: BusinessDate | null, now: Date, path: string, problems: Issue[], /** The clock of the repair's company. */ zone: string): void {
   if (at && at.getTime() > now.getTime() + GRACE_MS) problems.push({ path: `${path}/at`, message: 'The garment arrived now or earlier.' })
   if (tooLong(number, REPAIR_LIMITS.ddtNumber)) problems.push({ path: `${path}/inboundDdtNumber`, message: `At most ${REPAIR_LIMITS.ddtNumber} characters.` })
   if (date && !number) problems.push({ path: `${path}/inboundDdtNumber`, message: "The customer's DDT number, with its date." })
-  if (date && at && date > businessDate(at)) problems.push({ path: `${path}/inboundDdtDate`, message: "The customer's DDT is dated on or before the day the garment arrived." })
+  if (date && at && date > businessDate(at, zone)) problems.push({ path: `${path}/inboundDdtDate`, message: "The customer's DDT is dated on or before the day the garment arrived." })
 }
 
 /** PR-1d: a person limited to other customers names a garment of a customer's private-label style (./access.ts officeRepair walls it). */
@@ -324,7 +326,7 @@ async function planRepair(db: Reader, context: OfficeContext, body: CreateBody, 
     inboundDdtDate = body.received.inboundDdtDate ?? null
   }
   // The line's arrival is the dock's record; only what the body types is checked.
-  if (!line && receivedAt) arrivalProblems(receivedAt, inboundDdtNumber, inboundDdtDate, now, 'body/received', problems)
+  if (!line && receivedAt) arrivalProblems(receivedAt, inboundDdtNumber, inboundDdtDate, now, 'body/received', problems, await companyZone(db, companyId))
   if (stage === 'RECEIVED' && !inboundDdtNumber) warnings.push({ path: 'body/received/inboundDdtNumber', message: NO_INBOUND_DDT_WORDS })
 
   if (problems.length > 0 || !siteId || !problem) return { plan: null, problems, conflicts }
@@ -454,6 +456,7 @@ export async function createRepairInCommand(tools: CommandTools, context: Office
     const p = plan!
     const id = newId()
     const number = await allocateNumber(tools, { companyId: p.companyId, kind: REPAIR_NUMBER_KIND }, { type: 'RepairOrder', id })
+    const madeAt = await repairMadeAt(tx, p, now)
     await tx.repairOrder.create({
       data: {
         id,
@@ -479,8 +482,8 @@ export async function createRepairInCommand(tools: CommandTools, context: Office
         // B-W2b-342 (SAL-384, SAL-391): the work wanted, and the garment of ours its serial names (the garment's history).
         workWanted: blank(body.workWanted),
         garmentSerial: p.garment?.serial ?? null,
-        createdAt: now,
-        updatedAt: now,
+        createdAt: madeAt,
+        updatedAt: madeAt,
         createdById: context.actorId,
       },
       select: { id: true },

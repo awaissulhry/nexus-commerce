@@ -8,6 +8,7 @@ import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { DocumentReference } from '@nexus/factory-domain/documents/model'
 import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { assertMay, mayOn, officeContextOf } from '../access'
+import { liveDdts } from '../ddt/live'
 import { readShipment, type ShipmentHeader } from '../store'
 
 /**
@@ -292,3 +293,15 @@ export async function joinableShipments(caller: CommandCaller, query: { readonly
     return { salesOrderId: order.id, number: order.number, shipments }
   })
 }
+
+/**
+ * The shipment's FIRST order as the customer names it, for a page that may be passed on (a link): it names one order and never says which
+ * others travel with it. A mail to the customer names them all (`orderWordsOf`).
+ */
+export async function firstOrderRefOf(db: Reader, shipment: ShipmentKey): Promise<string | null> {
+  const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { customerRef: true, customerSeq: true } })
+  return order ? customerOrderRefOf(order) : null
+}
+
+/** The number of the delivery note that counts now, as the portal knows it (../ddt/live); null: none. */
+export const liveNoteNumberOf = async (db: Reader, shipmentId: string): Promise<string | null> => (await liveDdts(db, [shipmentId])).get(shipmentId)?.number ?? null

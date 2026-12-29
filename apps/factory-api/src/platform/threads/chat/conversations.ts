@@ -11,7 +11,7 @@ import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/erro
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, grantsFor, holds, scopeWhere, type Actor, type Permission, type ScopeColumns, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced'
+import { mayOpenPriced, opensMoneyPaper, seesPrices } from '@nexus/factory-domain/files/priced'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { orderLifeOf, type LifeNoteKind, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
@@ -698,7 +698,7 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
   const files = new Map(
     fileRows
       .filter((file) => (office ? can(reader.actor, FILES_READ, { companyId: file.companyId }) : file.status === 'AVAILABLE' && (file.visibility as string[]).includes('PARTNER') && !walled.has(file.id)))
-      .map((file) => [file.id, { kind: file.kind as string, name: mayOpenPriced(file, sees) ? file.originalName : null, seconds: file.durationSeconds }] as const),
+      .map((file) => [file.id, { kind: file.kind as string, name: mayOpenPriced(file, sees) && opensMoneyPaper(reader.actor, file) ? file.originalName : null, seconds: file.durationSeconds }] as const),
   )
   // The face rule of the last line's writer: the office reads every name; the portal its own people's and the pool's only.
   const factoryRows = lastRows.filter((row) => row.direction !== 'INBOUND')

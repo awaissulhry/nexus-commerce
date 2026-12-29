@@ -4,7 +4,7 @@ import { dropEmptyRowsInCommand, filledByMap, valuedLines } from './empty-rows' 
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, NO_ROWS, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney, type Money } from '@nexus/factory-domain/money/marked'
 import { ORDERS_MANAGE, ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
 // od-s s.3: Make style draft on a draft or a sent request (the style library's right; at most 50 per request).
@@ -84,7 +84,7 @@ import { confirmSendChecks, dateClearedWords, MTM_AS_ORDER, mtmAsOrderCheck } fr
 import type { Words } from '@nexus/factory-domain/sales/change-requests/rules' // s2-lines-tabs: the answer's warnings in both languages
 import { isIssueList } from '@nexus/factory-domain/sales/quotes/quotes'
 import { passChecks } from '../../../platform/overrides/overrides'
-import { targetStopIssues } from '../line-checks/target-overrides'
+import { readyForFirstOrder, targetStopIssues } from '../line-checks/target-overrides'
 // owr-s2-ov2b (BLOCKS A11, A13): a row with its count and not every size is an order line whose sizes follow (SIZES_TO_FOLLOW).
 import { countedRow, countOfRow } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { SIZES_TO_FOLLOW, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
@@ -97,6 +97,9 @@ import { SIZE_NOT_NAMED, sizeToPickCheck } from '@nexus/factory-domain/sales/oth
 import { assertBrandWall, makeOtherProductsInCommand, makesOther, type MadeFor, type MadeTarget, type NewProductInput, type WantedTarget } from '../other-products/make'
 import { completeDesignsInCommand, designsToComplete, type DesignRow } from '../other-products/own-design'
 import { sizeFactsOf } from '../other-products/sizes'
+import { companyDay } from '../../../core/zones'
+import { groupToday } from '../../../core/today'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The office's side of portal order requests (B-W2b-190, SAL-074; design home.approvals, sales.orders "the request waits
@@ -297,7 +300,7 @@ const openFacts = (open: StillOpen): { readonly openCount: number; readonly conf
 async function draftViews(caller: CommandCaller, actor: Actor, rows: readonly RequestRow[], lines: readonly LineRow[], /* B-CP-075 */ people: readonly PersonRow[]): Promise<Map<string, DraftView>> {
   const out = new Map<string, DraftView>()
   if (rows.length === 0) return out
-  const day = businessDate(serverClock.now())
+  const days = await caller.withClient((client) => groupToday(client, serverClock.now()))
   const ids = rows.map((row) => row.id)
   // B-CP-075: who saved it last is the draft's own column (lastEditedById); a draft saved before the column, its newest portal audit row.
   const editors = await lastEditors(caller, rows.filter((row) => row.lastEditedById === null).map((row) => row.id))
@@ -309,7 +312,7 @@ async function draftViews(caller: CommandCaller, actor: Actor, rows: readonly Re
     // the customer's own lines name.
     const ofCompany = lines.filter((line) => rows.some((row) => row.id === line.requestId && row.companyId === companyId))
     const styleIds = [...catalogueLines(ofCompany).map((line) => line.styleId), ...ofCompany.filter(isCustomLine).flatMap((line) => (line.styleId ? [line.styleId] : []))]
-    catalogues.set(companyId, await caller.withClient((client) => readCatalogue(client, { companyId, partyId: rows[0]!.partyId, day, styleIds })))
+    catalogues.set(companyId, await caller.withClient((client) => readCatalogue(client, { companyId, partyId: rows[0]!.partyId, day: days.of(companyId), styleIds })))
     mtms.set(companyId, await caller.withClient((client) => madeToMeasureOf(client, companyId, rows[0]!.partyId)))
   }
   const addressIds = [...new Set(rows.flatMap((row) => (row.shipToAddressId ? [row.shipToAddressId] : [])))]
@@ -327,7 +330,7 @@ async function draftViews(caller: CommandCaller, actor: Actor, rows: readonly Re
     const catalogue = catalogues.get(row.companyId)!
     const mtm = mtms.get(row.companyId)! // B-CP-075
     const scope = { companyId: row.companyId, partyId: row.partyId }
-    const header = headerProblems({ requestedDate: dayText(row.requestedDate), shipToActive: row.shipToAddressId === null ? null : addresses.get(row.shipToAddressId) === 'ACTIVE', lineCount: own.length }, day)
+    const header = headerProblems({ requestedDate: dayText(row.requestedDate), shipToActive: row.shipToAddressId === null ? null : addresses.get(row.shipToAddressId) === 'ACTIVE', lineCount: own.length }, days.of(row.companyId))
     // B-CP-072/075: this draft's own files and its lines' (a sheet on a line stands for its roster).
     const lineIds = new Set(own.map((line) => line.id))
     const ofDraft = storedFiles.filter((file) => (file.recordType === 'PortalOrderRequest' ? file.recordId === row.id : lineIds.has(file.recordId)))
@@ -369,7 +372,7 @@ async function draftViews(caller: CommandCaller, actor: Actor, rows: readonly Re
       // B-CP-076: each line at the price shown, else the customer's own, × its pieces — only for a price holder.
       draftValueAmount: asMoney('price', seesPrice ? draftValueOf(own.map((line) => ({ priceShown: isCatalogueLine(line) ? priceOrNull(line.unitPriceShown) : null, brandUnitPrice: priceOrNull(line.brandUnitPrice), pieces: piecesOfLine(line, roster) })), row.currency) : null),
       // od-s s.4 (lead addition B)
-      ...openFacts(draftStillOpen(own, roster, row, row.shipToAddressId === null ? defaults.has(row.partyId) : addresses.get(row.shipToAddressId) === 'ACTIVE', day, undefined, sheetLines)),
+      ...openFacts(draftStillOpen(own, roster, row, row.shipToAddressId === null ? defaults.has(row.partyId) : addresses.get(row.shipToAddressId) === 'ACTIVE', days.of(row.companyId), undefined, sheetLines)),
       savedBy: savers(row.partyId, row.lastEditedById ?? row.createdById),
       savedAt: iso(row.lastEditedAt ?? row.updatedAt)!,
     })
@@ -445,7 +448,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
   const { context, row } = await officeRequest(caller, requestId)
   // N22 (session 6): the factory's designer reads it without its addresses, unless the customer's Admin shares them.
   const sees = await caller.withClient((client) => officeSees(client, context, row, { requestId: row.id, salesOrderId: row.salesOrderId }))
-  const day = businessDate(serverClock.now())
+  const day = await caller.withClient((client) => companyDay(client, row.companyId, serverClock.now()))
   const lines = await caller.withClient((client) => readLines(client, [row.id]))
   // B-CP-005: the catalogue lines are read with the catalogue; a described or made-to-measure line is the office's to map
   // first (B-CP-077) and is shown by its kind there, not as a style it does not have (it counts in the totals).
@@ -754,7 +757,7 @@ async function checkMapped(tx: CommandTx, row: Pick<RequestRow, 'companyId' | 'p
       const target = stops.length > 0 ? null : await lineTarget(tx, row.companyId, { styleId: line.styleId, colourwayId: line.colourwayId, styleRevisionId: undefined }, null, line.at)
       const style = await tx.style.findUnique({ where: { id: line.styleId }, select: { code: true, brandPartyId: true } })
       if (style && style.brandPartyId !== null && style.brandPartyId !== row.partyId) issues.push({ path: `${line.at}/styleId`, message: `${style.code} is another customer's own label: it is not made for this customer.` })
-      if (target && !madeToMeasure) for (const ask of line.sizes) if (!target.grid.range.includes(ask.size) || !target.grid.offered.has(ask.size)) issues.push({ path: `${line.at}/sizes`, message: `Size ${ask.size} is not offered for ${target.style.code} in this colourway.` })
+      if (target && !madeToMeasure) for (const ask of line.sizes) if (!target.grid.range.includes(ask.size) || !target.grid.offered.has(ask.size)) issues.push({ path: `${line.at}/sizes`, message: `Size ${sizeShown(ask.size)} is not offered for ${target.style.code} in this colourway.` })
     } catch (error) {
       if (!(error instanceof ValidationError)) throw error
       issues.push(...(error.issues && error.issues.length > 0 ? error.issues : [{ path: line.at, message: error.message }]))
@@ -886,7 +889,7 @@ async function orderBodyOf(db: Reader, current: RequestRow, plan: Extract<Accept
     companyId: current.companyId,
     partyId: current.partyId,
     customerRef: body.customerRef ?? current.customerRef,
-    requestedDate: requested !== null && requested >= businessDate(now) ? requested : null,
+    requestedDate: requested !== null && requested >= (await companyDay(db, current.companyId, now)) ? requested : null,
     promiseDate: body.promiseDate ?? null,
     ...(shipTo?.status === 'ACTIVE' ? { shipToAddressId: current.shipToAddressId } : {}),
     // S4-B1 (od-s s.4): the customer's note labelled as theirs (the customer keeps reading it on its request).
@@ -1221,12 +1224,13 @@ const addressesOf = async (tx: CommandTx, current: RequestRow) => ({ partyId: cu
 /** The checks themselves, one for each code, and the sizes the window asks at their lines: the Confirm passes them, its look only reads them. */
 async function confirmChecksOf(tools: CommandTools, current: RequestRow, body: AcceptBody, made: readonly CheckResult[]): Promise<{ readonly planned: readonly PlannedLine[]; readonly checks: readonly CheckResult[]; readonly sizeQuestions: readonly SizeQuestion[]; readonly problems: readonly Issue[]; /** The addresses the customer added that this order goes to, as they were before this yes. */ readonly newAddresses: readonly AddressShown[] }> {
   const { tx, now } = tools
-  const checks: CheckResult[] = [...made, ...(current.status === 'DRAFT' ? await sendChecksOf(tx, current, businessDate(now)) : [])]
+  const checks: CheckResult[] = [...made, ...(current.status === 'DRAFT' ? await sendChecksOf(tx, current, await companyDay(tx, current.companyId, now)) : [])]
   const problems: Issue[] = []
   // The yes to the order is the yes to an address the customer added for it, so the order is planned with it (a look is rolled back, it approves nothing).
   // The press refuses one that was not read (passConfirmChecks), and nothing of this stays.
   const { waiting: newAddresses } = await approveReadAddresses(tools, { ...(await addressesOf(tx, current)), read: 'LOOK' })
   const { read, plan, mtm, sizes, sizeQuestions } = await acceptPlanIn(tx, current, body, true)
+  if (body.as === 'ORDER') await readyForFirstOrder(tools, current.companyId, plan.lines.filter((line) => line.kind !== 'MADE_TO_MEASURE' && line.madeToMeasure !== true).map((line) => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((row) => row.size) })))
   if (mtm) checks.push(mtm)
   if (sizes) checks.push(sizes) // s2-lines-tabs: "as the sample" names no size
   // The order's own stops while nothing hard stops the Confirm (TOO_MANY_LINES refuses as it is; the rest is asked once it is fixed).
@@ -1275,7 +1279,7 @@ async function confirmHold(db: Reader, row: RequestRow, body: AcceptBody): Promi
   const lines = await valuedLines(db, row.id, filledByMap(body)) // s2-grid (N3): a row with no value is dropped in the command, never held for (one the map fills has its value)
   const people = await readPeople(db, [row.id])
   const address = row.shipToAddressId === null ? await db.partyAddress.findFirst({ where: { partyId: row.partyId, status: 'ACTIVE', isDefaultShipTo: true, kinds: { has: 'SHIP_TO' } }, select: { id: true, status: true, isDefaultShipTo: true } }) : await db.partyAddress.findFirst({ where: { id: row.shipToAddressId, partyId: row.partyId }, select: { id: true, status: true, isDefaultShipTo: true } })
-  const draft = draftStillOpen(lines, people, row, shipToInUseOf(row, address ? [address] : []), businessDate(serverClock.now()), typedByBody(lines, people, body))
+  const draft = draftStillOpen(lines, people, row, shipToInUseOf(row, address ? [address] : []), await companyDay(db, row.companyId, serverClock.now()), typedByBody(lines, people, body))
   // owr-s2-ov2b (BLOCKS A11, A13): nor for the pieces by size of a row with its count (its people, or its total) — "Sizes to follow"
   // is the order's warning (SIZES_TO_FOLLOW, asked in the Confirm's ONE 409); a row with no count at all stays held (a line has a piece).
   const counted = new Set(acceptFactsOf(lines, people).filter((line) => countOfRow(line) !== null).map((line) => line.seq))
@@ -1395,7 +1399,7 @@ export async function confirmRequest(caller: CommandCaller, requestId: string, t
     await passConfirmChecks(tools, current, body, checks) // owr-s2-ov2a: every check this Confirm may pass, ONE 409, before anything is written
     let cleared: BusinessDate | null = null
     if (current.status === 'DRAFT') {
-      const day = businessDate(now)
+      const day = await companyDay(tx, current.companyId, now)
       const lines = await readLines(tx, [current.id])
       const people = await readPeople(tx, [current.id])
       // owr-s2-ov2a (BLOCKS A9, a bug): a wanted day that has passed is cleared first — the draft's own column (DRAFT → DRAFT, audited),
@@ -1408,7 +1412,7 @@ export async function confirmRequest(caller: CommandCaller, requestId: string, t
         cleared = wanted
       }
       // owb- po1.2 (G1 (d)): a draft the customer took back keeps the number of its first Send (never a new one).
-      const number = current.number ?? (await allocateNumber(tools, { companyId: current.companyId, kind: 'PORTAL_REQUEST' }, { type: 'PortalOrderRequest', id: current.id, date: day })).formatted
+      const number = current.number ?? (await allocateNumber(tools, { companyId: current.companyId, kind: 'PORTAL_REQUEST' }, { type: 'PortalOrderRequest', id: current.id })).formatted
       await tx.portalOrderRequest.update({ where: { id: current.id }, data: { status: 'SENT', number, sentAt: now, sentById: context.actorId, version: current.version + 1 }, select: { id: true } })
       const pieces = Math.max(1, lines.reduce((sum, line) => sum + piecesOfLine(line, people), 0))
       tools.audit({ recordType: 'PortalOrderRequest', recordId: current.id, companyId: current.companyId, before: { status: 'DRAFT' }, after: { status: 'SENT', number, lines: lines.length, pieces, byOffice: true } })

@@ -127,6 +127,7 @@ import { UrgencyNotice, UrgencyWindow } from './UrgencyWindow'
 // ---- end F-CW-202
 import { OrderCommandManyDialog } from '../commands/view/OrderCommandManyDialog'
 import { lateKeyOf, lateOfOrder } from '../../../../../lib/production/late'
+import { KeyText } from '../../../../../lib/keys/keys'
 // ---- end F-CP-109
 
 export type { OrdersListActions, OrdersListModel } from '../list-model'
@@ -343,7 +344,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
           />
         ) : (
           // The words stay on the button at every width (no DS SelectionLabel): the frame's own Edit N, Export N and Clear give way first.
-          <Button key={act.id} size="sm" variant={act.id === 'ship' ? 'primary' : undefined /* F-CW-301: the leading act */} heldReason={sayBar(act.held)} onClick={barRun[act.id]}>
+          <Button key={act.id} size="sm" wrap variant={act.id === 'ship' ? 'primary' : undefined /* F-CW-301: the leading act */} heldReason={sayBar(act.held)} onClick={barRun[act.id]}>
             <BarIcon id={act.id} /> {barLabel[act.id]}
           </Button>
         ),
@@ -388,7 +389,8 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       size="sm"
       type="search"
       leadingIcon={<Search size={13} aria-hidden />}
-      aria-label={model.searchLabel ?? t('list.search') /* F-CW-104: the host's own shorter words */}
+      aria-label={model.searchLabel ?? t('list.searchAll') /* F-CW-104: the host's own shorter words */}
+      title={model.searchLabel ?? t('list.searchAll')}
       // cw fx5 (walk W-23): in a room below 480 px the long words were cut ("Search number, PO or"): the short ones there; the
       // field's name stays whole.
       placeholder={barRoom !== null && barRoom < SEARCH_SHORT_BELOW ? s('searchShort') : (model.searchLabel ?? t('list.search'))}
@@ -877,7 +879,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
           <ul className="fw-so-list">
             {listKeys(model.layout === 'board' ? [...ownKeys, { keys: ['j', 'k'], does: t('board.keyWalk') }] : ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

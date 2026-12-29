@@ -1,4 +1,4 @@
-import { hideAreasOf } from '@nexus/factory-domain/inventory/unplanned/rules'
+import { hideAreasOf, UNPLANNED_LIMITS } from '@nexus/factory-domain/inventory/unplanned/rules'
 import type { Phrase } from '../../../_shared/buying/model'
 import { phrase } from '../../../_shared/buying/model'
 import type { NameLine, ReceptionReport, ReportLine, Serve, Unplanned, UnplannedOrder } from './api'
@@ -174,4 +174,16 @@ export function mayBeUnplanned(receipt: { readonly id: string; readonly kind?: s
   if (!receipt) return false
   if (known === receipt.id) return true
   return receipt.kind ? receipt.kind === 'UNPLANNED' : receipt.purchaseOrder === null
+}
+
+/** Leather nobody counted at the door: "it is ours" asks how many hides there are. */
+export const uncounted = (unplanned: Unplanned) => unplanned.lines.filter((line) => line.item.tracking === 'HIDE' && line.hideCount === null)
+/** What "it is ours" sends, or null while a count is missing (1 to 500 hides in a line). */
+export function keepBody(unplanned: Unplanned, counts: Readonly<Record<string, string>>): { version: number; hides: { receiptLineId: string; count: number }[] } | null {
+  const lines = uncounted(unplanned)
+  const hides = lines.flatMap((line) => {
+    const typed = (counts[line.id] ?? '').trim()
+    return /^[1-9]\d{0,2}$/.test(typed) && Number(typed) <= UNPLANNED_LIMITS.hides ? [{ receiptLineId: line.id, count: Number(typed) }] : []
+  })
+  return hides.length < lines.length ? null : { version: unplanned.receipt.version, hides }
 }

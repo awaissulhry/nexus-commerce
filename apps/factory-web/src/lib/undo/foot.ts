@@ -28,6 +28,8 @@ export interface Stand {
   readonly off: number
   /** So much at the end of the page is taken. */
   readonly side: number
+  /** It stands in what begins here, not in the page: inside a wide chat, never across its edge. */
+  readonly start?: number
 }
 
 /** The least room a message is read in; a chat that leaves less has the page for itself. */
@@ -42,7 +44,7 @@ export function standOf(seen: Seen): Stand {
   }
   const { chat } = seen
   // The box where one writes is at the foot, with the newest message over it: the message stands under the head.
-  if (chat && (chat.whole || chat.left < ROOM)) return { at: 'top', off: Math.min(chat.headEnds, seen.height / 2), side: 0 }
+  if (chat && (chat.whole || chat.left < ROOM)) return { at: 'top', off: Math.min(chat.headEnds, seen.height / 2), side: 0, ...(chat.left > 0 ? { start: chat.left } : {}) }
   const right = Math.min(chat?.left ?? seen.width, seen.dockLeft !== null && seen.dockLeft >= ROOM ? seen.dockLeft : seen.width)
   return { at: 'foot', off: Math.min(seen.height - seen.barsBegin(0, right), seen.height / 2), side: seen.width - right }
 }
@@ -115,10 +117,11 @@ export function keepClear(page: Document = document): () => void {
   const stand = () => {
     if (!host?.querySelector(LIVE)) return
     pulled?.()
-    const { at, off, side } = standOf(look(page))
+    const { at, off, side, start = 0 } = standOf(look(page))
     host.dataset.stands = at
     host.style.setProperty('--fw-msg-off', `${Math.round(off)}px`)
     host.style.setProperty('--fw-msg-side', `${Math.round(side)}px`)
+    host.style.setProperty('--fw-msg-start', `${Math.round(start)}px`)
   }
   const follow = () => {
     if (!host?.querySelector(OVER)) {

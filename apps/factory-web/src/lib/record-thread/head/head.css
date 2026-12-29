@@ -85,9 +85,15 @@
 
 /* On a phone there is no hover: the whole of it stands there. */
 @media (max-width: 719px) {
-  .fw-rth-title-words {
+  .fw-rth-title-words,
+  .fw-rth-linepart,
+  .fw-rth-project-name {
     overflow: visible;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  .fw-rth-line {
+    flex-wrap: wrap;
+    row-gap: 0;
   }
 }

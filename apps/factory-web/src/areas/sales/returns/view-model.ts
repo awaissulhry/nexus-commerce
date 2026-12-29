@@ -62,6 +62,8 @@ export interface NewRepairModel {
   readonly customers: { readonly items: readonly PartyOption[] | null; readonly problem: string | null }
   readonly preview: RepairPreview | null
   readonly previewing: boolean
+  /** The garment could not be looked up: an open repair or an earlier one may be there and is not shown. */
+  readonly previewUnread?: boolean
   readonly showProblems: boolean
   readonly busy: boolean
   readonly problem: Words | null
@@ -329,6 +331,8 @@ export interface RepairModel {
   readonly changedAt: string | null
   readonly edit: { readonly draft: IntakeDraft; readonly busy: boolean; readonly problem: Words | null } | null
   readonly photos: readonly PhotoView[]
+  /** The list of photos could not be read: that is not "no photos". */
+  readonly photosUnread?: boolean
   readonly uploading: boolean
   readonly checklist: ChecklistDraft
   readonly checkProblem: Words | null
@@ -348,6 +352,7 @@ export interface RepairActions extends EstimateActions {
   /** The next act is somebody else's: ask them. */
   readonly onAsk?: (act: 'REPAIR_PRICE' | 'REPAIR_SEND') => void
   onReload?: () => void
+  onPhotosRetry?: () => void
   onDismissReceipt?: () => void
   onEdit?: () => void
   onEditDraft?: (patch: Partial<IntakeDraft>) => void

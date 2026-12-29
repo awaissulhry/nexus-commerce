@@ -46,7 +46,7 @@ import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owb-of
 import { closeRequestsInCancel } from '../change-requests/close-on-cancel' // gh-s1-cancel-requests (F8)
 import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
 import { orderAddressesFor } from '../../brand-privacy/mask' // N22
-import { companyZone } from '../../../core/zones'
+import { companyZone, companyDay } from '../../../core/zones'
 
 /**
  * The sales order's moves (B-W1-25; SAL-204: one writer per move; factory-domain sales/orders salesOrderMachine), each
@@ -69,7 +69,6 @@ import { companyZone } from '../../../core/zones'
  *                       B-OO-001 (Owner D2): READY back to IN_PRODUCTION only on a release taken back (`reversal`)
  */
 
-const today = (tools: Pick<CommandTools, 'now'>): BusinessDate => businessDate(tools.now)
 
 /**
  * The order the office may see (else 404) and act on with `permission` (else 403). owb-of1a (R20): "may see" is orders.view, or
@@ -184,11 +183,11 @@ export async function changePromiseInCommand(tools: CommandTools, order: Pick<Or
     if (stateProblem) throw new InvalidStateError(stateProblem)
     const current = (await readOrder(tx, order.id))!
     const lines = await readLines(tx, order.id)
-    const problems = promiseProblems({ status: locked.status, current: dayOrNull(current.promiseDate), promiseDate: body.promiseDate, reason: body.reason, lineIds, knownLineIds: lines.map((line) => line.id), today: today(tools) })
+    const problems = promiseProblems({ status: locked.status, current: dayOrNull(current.promiseDate), promiseDate: body.promiseDate, reason: body.reason, lineIds, knownLineIds: lines.map((line) => line.id), today: await companyDay(tx, current.companyId, tools.now) })
     if (problems.length > 0) throw new ValidationError('The promise date cannot change like this.', problems)
     // owr-s4-f7 (OFFICE-ORDERS row 33): a day in the past is the kit's warning — refused (409 override/PROMISE_DAY_PAST) unless the
     // office passes it with a reason (its audit row carries `overridden`). Every caller without an override is refused, as before.
-    await passChecks(tools, promiseDayChecksAt(tools.now, body.promiseDate) /* owr-s4-f7b: the ONE rule, its callers ask it too */, body.override)
+    await passChecks(tools, promiseDayChecksAt(tools.now, body.promiseDate, await companyZone(tx, order.companyId)) /* owr-s4-f7b: the ONE rule, its callers ask it too */, body.override)
     const reason = body.reason.trim()
     const original = dayOrNull(current.originalPromiseDate)
     if (lineIds.length === 0) {
@@ -242,7 +241,15 @@ export async function markReady(caller: CommandCaller, orderId: string, body: { 
 
 /** owr-ov-a5 (BLOCKS A44): the kit's code of an order cancelled with its draft work orders. */
 export const CANCEL_DRAFT_WORK_ORDERS = 'CANCEL_DRAFT_WORK_ORDERS'
-const draftsCheck = (message: string): CheckResult => ({ code: CANCEL_DRAFT_WORK_ORDERS, words: `${message} They are cancelled with the order.`, overridable: true })
+const draftsCheck = (message: string, drafts: readonly { readonly number?: string | null }[]): CheckResult => {
+  const named = drafts.map((draft) => draft.number).filter(Boolean).join(', ')
+  return {
+    code: CANCEL_DRAFT_WORK_ORDERS,
+    words: `${message} They are cancelled with the order.`,
+    said: { en: `Its work orders that are not started yet are cancelled with it${named ? `: ${named}` : ''}.`, it: `I suoi ordini di lavoro non ancora iniziati si annullano con lui${named ? `: ${named}` : ''}.` },
+    overridable: true,
+  }
+}
 /** The office person who cancels the order (orders.manage over it) cancels its drafts with it: no other right (nothing released). */
 const mayCancelDrafts = (tools: Pick<CommandTools, 'context'>, order: Pick<OrderRow, 'companyId' | 'partyId'>): boolean =>
   tools.context.audience === 'office' && can(actorOf(tools.context), ORDERS_MANAGE, { companyId: order.companyId, partyId: order.partyId })
@@ -349,7 +356,7 @@ export async function cancelOrderInCommand(
     // owr-ov-a5 (BLOCKS A44; the lead's decision 12-04): offered only when every draft is this order's alone; a shared one stops
     // the whole cancel (check/DRAFT_WORK_ORDER_SHARED, never passed), nothing written.
     const shared = await sharedDraftsCheck(tx, order.id, draftBlock.refs)
-    await passChecks(tools, shared ? [shared] : [draftsCheck(draftBlock.message)], options.drafts.override)
+    await passChecks(tools, shared ? [shared] : [draftsCheck(draftBlock.message, draftBlock.refs)], options.drafts.override)
     for (const ref of draftBlock.refs) {
       // As the work order's own cancel: its issue lock, then its row (version), then the move.
       await lockWorkOrderIssues(tx, tenantId, ref.id)

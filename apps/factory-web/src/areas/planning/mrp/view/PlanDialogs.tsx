@@ -16,6 +16,8 @@ import '../mrp.css'
 // B-W2b-335 (design pop:run-log "Per run: inputs snapshot and warnings").
 import { DEPTH_NAMESPACE } from '../depth/model'
 import { RunLogPanel } from '../depth/view/RunLogPanel'
+import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
+import { KeyText } from '../../../../lib/keys/keys'
 
 /**
  * The plan's dialogs: Draft purchase orders (one card per supplier: its lines, its open draft or a new one, the lines
@@ -50,7 +52,7 @@ export function PlanDialogs({ model, actions, ownKeys }: { model: PlanModel; act
       <ul className="fw-by-list">
         {listKeys(ownKeys, true).map((entry) => (
           <li key={entry.does}>
-            <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
         <li>
@@ -155,7 +157,7 @@ function DraftPurchaseOrders({ draft, model, actions }: { draft: DraftDialog; mo
                   id: line.id,
                   cells: [
                     `${line.item.code} ${line.item.name}${line.colour ? ` · ${line.colour.name}` : ''}`,
-                    `${quantity(line.suggestedQuantity, locale)} ${t(`uom.${line.suggestedUom}`)}${line.estimatedHides !== null && line.suggestedUom !== 'HIDE' ? ` (${t('plan.hides', { count: line.estimatedHides })})` : ''}`,
+                    `${counted(quantity(line.suggestedQuantity, locale), t(`uom.${line.suggestedUom}`))}${line.estimatedHides !== null && line.suggestedUom !== 'HIDE' ? ` (${t('plan.hides', { count: line.estimatedHides })})` : ''}`,
                     formatDate(dayAt(line.needDate), place),
                     ...(model.can.cost ? [money(line.expectedAmount ?? null, line.currency, locale)] : []),
                     ...(card.supplierId === null
@@ -468,7 +470,7 @@ function MoveFirm({ model, actions }: { model: PlanModel; actions?: PlanActions 
     >
       <div className="fw-by-dialog">
         {line?.firm ? (
-          <p className="fw-by-text">{w('move.body', { quantity: quantity(line.firm.quantity, locale), unit: t(`uom.${line.firm.uom}`), date: formatDate(dayAt(line.firm.date), place) })}</p>
+          <p className="fw-by-text">{w('move.body', { quantity: quantity(line.firm.quantity, locale), unit: wordFor(quantity(line.firm.quantity, locale), t(`uom.${line.firm.uom}`)), date: formatDate(dayAt(line.firm.date), place) })}</p>
         ) : (
           <Banner tone="warning" title={w('held.notFirm')} />
         )}

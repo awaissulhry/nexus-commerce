@@ -1,6 +1,7 @@
+import { priceRefusalWords } from '@nexus/factory-domain/pricing/write-words'
 import type { ApiClient } from '../../../../lib/api/client'
 import { sameAmount } from '../../../../lib/prices-sheet/decimal-sum'
-import { orderKey, type PriceTab } from '../../../../lib/prices-sheet/model'
+import { orderKey, refusalToastOf, refusedAnswerOf, type PriceTab } from '../../../../lib/prices-sheet/model'
 import type { PriceLine, PriceOrder, PricesRead } from '../../../../lib/prices-sheet/schema'
 import { backToAgreed, setOurPrice } from '../../prices-by-customer/api'
 
@@ -82,9 +83,39 @@ export async function setPrice(api: ApiClient, row: Pick<AgreeRow, 'order' | 'li
   const { line } = await setOurPrice(api, row.line.lineId, { orderId: row.order.id, price, version: row.line.factory.version ?? 0 })
   return { was: wasOf(row.order, row.line), version: line.factory.version ?? 0 }
 }
-export async function putBack(api: ApiClient, set: Set): Promise<void> {
+/** `wasFree`: why a price of 0 stands there again (0 always wants its words). */
+export async function putBack(api: ApiClient, set: Set, wasFree: string): Promise<void> {
   const { was, version } = set
   if (!was.back) return
-  if (was.back.kind === 'agreed') await backToAgreed(api, was.lineId, { orderId: was.orderId, version })
-  else await setOurPrice(api, was.lineId, { orderId: was.orderId, price: was.back.price, version })
+  if (was.back.kind === 'agreed') await backToAgreed(api, was.lineId, { orderId: was.orderId, version, undo: true })
+  else await setOurPrice(api, was.lineId, { orderId: was.orderId, price: was.back.price, version, undo: true, ...(sameAmount(was.back.price, '0') ? { freeReason: wasFree } : {}) })
 }
+
+/** Each of `left` back; one that is refused never stops the others, and stays in the list for another press. Throws the first refusal. */
+export async function putAllBack(api: ApiClient, left: Set[], wasFree: string): Promise<void> {
+  let refused: unknown = null
+  for (const set of [...left]) {
+    try {
+      await putBack(api, set, wasFree)
+      left.splice(left.indexOf(set), 1)
+    } catch (error) {
+      refused ??= error
+    }
+  }
+  if (refused !== null) throw refused
+}
+
+/** Why a price did not go: the server's own reason in the reader's language, or a key of this page (`key`) or of the prices sheet (`sheet`). */
+export function noOf(error: unknown, locale: string): { readonly words?: string; readonly key?: 'no.moved' | 'no.failed' | 'no.order'; readonly sheet?: string } {
+  const answer = refusedAnswerOf(error)
+  if (answer.ok || answer.why === 'stale') return { key: 'no.moved' }
+  // "Try again" only where another try can help.
+  if (answer.why === 'failed') return { key: 'no.failed' }
+  if (!answer.words) return { sheet: refusalToastOf(answer.why, 'office').key }
+  if (answer.said) return { words: answer.words }
+  const words = priceRefusalWords(answer.words, locale)
+  return locale !== 'en' && words === answer.words ? { key: 'no.order' } : { words }
+}
+
+/** Why some lines of many did not go: the first two by name, how many more. */
+export const whyOf = (why: readonly string[], more: (count: number) => string): string => [...why.slice(0, 2), ...(why.length > 2 ? [more(why.length - 2)] : [])].join(' ')

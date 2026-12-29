@@ -2,7 +2,7 @@
 
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { OpenPoints } from '../../../leaving/view/OpenPoints'
-import { useState, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import Link from 'next/link'
 import { Boxes, Check, CheckCheck, FileText, Landmark, Package, Pause, Play, Plus, Route, Truck, Undo2, Warehouse, X, XCircle, type LucideIcon } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
@@ -15,6 +15,8 @@ import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPict
 import { PartReading, Section } from '../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import type { MoveTargets } from '../../queue/move/api'
+import type { CreditYes } from '../../holds/api'
+import { CREDIT_NS, CreditYesPart, leadOf, type CreditYesActions, type CreditYesState } from '../../holds/view/CreditYes'
 import type { CollectionModel } from '../../collection/model'
 import { CollectionPart, type CollectionActions } from '../../collection/view/CollectionPart'
 import { cancelReasonOf, CARRIER_CHIPS, splitOk, type CarrierChip, type FootAct, type FootMore, type MoreOrder, type ParcelBox, type ShipmentLife } from '../model'
@@ -50,7 +52,7 @@ export interface ShipmentWindowModel {
    * its own words (Draft · Packed · Returned · Cancelled) on a line chip in the head tile's tone.
    */
   readonly chip: { readonly life: ShipmentLife } | { readonly words: string }
-  readonly hold: { readonly by: string | null; readonly why: string | null; readonly mayLift: boolean } | null
+  readonly hold: { readonly by: string | null; readonly why: string | null; readonly mayLift: boolean; /** The app's own for the credit: who asked, who says yes, and the press. */ readonly yes?: { readonly of: CreditYes; readonly state: CreditYesState } | null } | null
   /** The orders with a payment that is due (after a 409 of warnings): "for SO-…". */
   readonly owing: readonly string[] | null
   /** All that leaving asks about it; what is no payment stands under it. */
@@ -86,7 +88,7 @@ export interface ShipmentWindowModel {
   readonly collection?: CollectionModel | null
   /** The read of the collection failed: its reason (a key of `shipments`); null or absent: read. */
   readonly collectionFailed?: string | null
-  readonly may: { readonly edit: boolean; readonly open: boolean; readonly track: boolean }
+  readonly may: { readonly edit: boolean; readonly open: boolean; readonly track: boolean; /** Parcels are made and filled; left out: as `edit`. */ readonly boxes?: boolean }
   readonly foot: { readonly act: FootAct; readonly more: FootMore; readonly planner: boolean }
   /** The shipment's page in Warehouse (the DDT, the labels, the papers: one path) and its Documents tab. */
   readonly href: string | null
@@ -113,6 +115,8 @@ export interface ShipmentWindowActions {
   readonly onUnpack?: () => void
   /** owr-b-69 (BLOCKS D47): Undo delivered… / Undo returned… — the API asks why ("Do it anyway…"). */
   readonly onUndo?: () => void
+  /** "Yes, let it go" and "Ask for a yes" on goods held for credit. */
+  readonly credit?: CreditYesActions
   readonly onAct?: () => void
   /** owr-s2-collect: the collection's writes (a typed part, the signed DDT) and its Open. */
   readonly collect?: CollectionActions
@@ -127,13 +131,22 @@ const WHY_MAX = 200
 export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: ShipmentWindowModel; actions?: ShipmentWindowActions }): ReactElement {
   const t = useT('shipment-window')
   const s = useT('shipments')
+  const c = useT(CREDIT_NS)
+  // A refusal stands at the top of the window; whoever pressed further down is brought to it.
+  const refused = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (model.problem) refused.current?.scrollIntoView({ block: 'center' })
+  }, [model.problem])
   const [why, setWhy] = useState('')
   const [liftWhy, setLiftWhy] = useState('')
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  const [ticked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>({})
   const ready = model.state === 'ready'
   const ChipIcon = HEAD_ICON[model.head.icon]
+  const boxes = model.may.boxes ?? model.may.edit
   const pieces = model.parcels.reduce((n, box) => n + box.rows.length, 0)
+  // Only what is on it still: a piece that moved away is ticked no more.
+  const picked = new Set(model.parcels.flatMap((box) => box.rows.map((row) => row.lineId)).filter((id) => ticked.has(id)))
   const toggle = (lineId: string) =>
     setPicked((now) => {
       const next = new Set(now)
@@ -193,7 +206,11 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
           <>
             {/* owr-s3-10 (owr-b-13 13.2; prototype ship.js:182 `.note.warn`): the window's notes are the design's note — its icon, the bold
                 first sentence, the rest in one paragraph. */}
-            {model.hold ? (
+            {model.hold?.yes ? (
+              <Note tone="warn" icon={<Pause aria-hidden />} lead={c(leadOf(model.hold.yes.of))}>
+                <CreditYesPart yes={model.hold.yes.of} state={{ ...model.hold.yes.state, busy: model.busy || model.hold.yes.state.busy }} actions={actions.credit} />
+              </Note>
+            ) : model.hold ? (
               <Note tone="warn" icon={<Pause aria-hidden />} lead={t('hold.on')}>
                 {[model.hold.by, model.hold.why].filter(Boolean).join(': ')}
                 {model.hold.mayLift && model.may.open ? (
@@ -219,14 +236,16 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
               </Note>
             ) : null}
             {model.problem ? (
-              <Note tone="stop" icon={<XCircle aria-hidden />} lead={s(model.problem.key)}>
-                {model.problem.detail}{' '}
-                {model.docsHref ? (
-                  <Link className="fw-sw-link" href={model.docsHref}>
-                    {t('problem.link', { number: model.number })}
-                  </Link>
-                ) : null}
-              </Note>
+              <div ref={refused} role="alert">
+                <Note tone="stop" icon={<XCircle aria-hidden />} lead={s(model.problem.key)}>
+                  {model.problem.detail}{' '}
+                  {model.docsHref ? (
+                    <Link className="fw-sw-link" href={model.docsHref}>
+                      {t('problem.link', { number: model.number })}
+                    </Link>
+                  ) : null}
+                </Note>
+              </div>
             ) : null}
 
             <Section id="fw-sw-travel" title={t('travel.title')} icon={<Route />} tone="blue" info={<p>{t('travel.info')}</p>}>
@@ -287,7 +306,7 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
               count={model.parcels.filter((box) => box.id !== null).length}
               info={<p>{t('parcels.info')}</p>}
               buttons={
-                model.may.edit
+                boxes
                   ? [
                       <Button key="add" size="sm" onClick={actions.onAddParcel} disabled={model.busy}>
                         <Plus size={14} aria-hidden />
@@ -332,7 +351,7 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
                       />
                     ) : null}
                   </div>
-                  {box.rows.length === 0 ? <p className="fw-sw-empty">{t('parcel.empty')}</p> : null}
+                  {box.rows.length === 0 && boxes ? <p className="fw-sw-empty">{t('parcel.empty')}</p> : null}
                   {box.rows.map((row) => (
                     <div key={row.lineId} className="fw-sw-row">
                       {model.may.edit && pieces > 1 ? <Checkbox checked={picked.has(row.lineId)} onChange={() => toggle(row.lineId)} aria-label={t('parcel.pick', { label: row.label })} /> : null}
@@ -343,7 +362,7 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
                         {row.quantity > 1 ? ` · ${t('parcel.pieces', { count: row.quantity })}` : ''}
                       </span>
                       {/* a loose piece goes into the only parcel too */}
-                      {model.may.edit && model.parcels.some((other) => other.id !== null && other.id !== box.id) ? (
+                      {boxes && model.parcels.some((other) => other.id !== null && other.id !== box.id) ? (
                         <span className="fw-sw-pmove" role="group" aria-label={t('parcel.moveTo')}>
                           {model.parcels
                             .filter((other) => other.id !== null)

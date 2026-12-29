@@ -21,7 +21,7 @@ import { RecordCustomFields } from '../../../../record-panels/custom-fields/Reco
 // ---- B-TH-261: the style's thread docked beside every tab (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
 import { putToStore, storeUrl } from '../../../../record-panels/store'
-import { createTask, listAssignees, taskReadProblem } from '../../../../record-panels/tasks/api'
+import { createTask, listAssignees, taskMakeProblem, taskReadProblem } from '../../../../record-panels/tasks/api'
 import { checklistLines, type Assignable } from '../../../../record-panels/tasks/model'
 import type { PanelRead } from '../../../../record-panels/model'
 import {
@@ -899,7 +899,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     routeSummary,
     ...(readsOrders ? { orders } : {}),
     ...(grains.price ? { agreed } : {}),
-    ...(price.answer && everyone ? { everyone: { price: everyone.price ?? null, currency: price.answer.currency, listHref: everyone.list ? `${prefix}/sales/price-lists/${encodeURIComponent(everyone.list.id)}?tab=prices` : null, priced: everyone.no === 'PRICED', notAll: price.answer.notReached > 0, own: price.answer.own.map((row) => ({ ...row, price: row.price ?? null })), ownMore: price.answer.ownMore } } : {}),
+    ...(price.answer && everyone ? { everyone: { price: everyone.price ?? null, others: everyone.others, currency: price.answer.currency, listHref: everyone.list ? `${prefix}/sales/price-lists/${encodeURIComponent(everyone.list.id)}?tab=prices` : null, priced: everyone.no === 'PRICED', notAll: price.answer.notReached > 0, own: price.answer.own.map((row) => ({ ...row, price: row.price ?? null })), ownMore: price.answer.ownMore } } : {}),
     ordersOpen: readsOrders,
     orderPictures, // owr-s5-f5a (rows 7 + 9)
     // owb-pd5
@@ -1211,12 +1211,20 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
               setWentOut(before)
               setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
             }, { key: 'notice.uploaded', tone: 'success' }),
-          onTellCompliance: (draft) =>
-            run(async () => {
+          onTellCompliance: async (draft, key) => {
+            setBusy(true)
+            try {
               const checklist = checklistLines(draft.checklist).map((text) => ({ text }))
-              await createTask(api, { title: draft.title, description: draft.description.trim() || null, record: { type: 'Style', id: styleId }, assigneeId: draft.assigneeId, dueDate: draft.dueDate || null, checklist })
-              setDialog(null)
-            }, { key: 'notice.toldCompliance', tone: 'success' }),
+              await createTask(api, { title: draft.title, description: draft.description.trim() || null, record: { type: 'Style', id: styleId }, assigneeId: draft.assigneeId, dueDate: draft.dueDate || null, checklist }, key)
+            } catch (error) {
+              return taskMakeProblem(error)
+            } finally {
+              setBusy(false)
+            }
+            setDialog(null)
+            setNotice({ key: 'notice.toldCompliance', tone: 'success' })
+            return true
+          },
           onTakeBackPaper: (documentId, fileId) => {
             const again = async () => setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
             void run(async () => {

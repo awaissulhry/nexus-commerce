@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -169,6 +170,15 @@ describe("a typed order's deposit: its event and its page (Z4:06)", () => {
     expect(page.statusCode, page.body).toBe(200)
     expect(page.json()).toMatchObject({ quote: null, order: { number: ownOrder }, deposit: { depositPct: '30', paid: false } })
     expect(page.json().instructions.reference).toContain(typed.number)
+    // Who sees no prices: refused when named by hand, passed over when nobody is named.
+    await withLoginWithoutPrices(h.database, { tenantId: T, partyId: P1, email: 'accounts.p1@example.com' }, async () => {
+      const [accounts] = await admin(`SELECT id FROM "PartyContact" WHERE "partyId" = $1 AND email = 'accounts.p1@example.com'`, [P1])
+      const named = await owner.browser.send('POST', `/payments/deposit-requests/${deposit.id}/link`, { contactId: accounts!.id }, { headers: { 'idempotency-key': key('link') } })
+      expect(named.status, JSON.stringify(named.body)).toBe(409)
+      expect((named.body as Json).error.issues[0].path).toBe('refusal/NO_PRICES')
+      const byItself = await owner.browser.send('POST', `/payments/deposit-requests/${deposit.id}/link`, {}, { headers: { 'idempotency-key': key('link') } })
+      expect(byItself.status === 201 ? (byItself.body as Json).link.to : 'nobody').not.toBe('accounts.p1@example.com')
+    })
     // A contact of another customer is refused in words.
     const foreign = idIn('party-contact:P3:buyer')
     const other = await owner.browser.send('POST', `/payments/deposit-requests/${deposit.id}/link`, { contactId: foreign }, { headers: { 'idempotency-key': key('link') } })

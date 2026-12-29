@@ -229,11 +229,8 @@ export async function generateForecastForSeries(
     // the existing drawer semantics don't change; `season` is additive.
     const sigOut = { ...sig, season: Math.round(season * 1000) / 1000, ...(baseline.kind ? { kind: baseline.kind } : {}) }
 
-    // R.16 — unique key includes model to support champion +
-    // challenger dual-write. v1 still always uses HOLT_WINTERS_V1
-    // as the model identifier; model A/B happens by registering
-    // alternate forecaster modules and routing via
-    // forecast-routing.service.
+    // The unique key holds the model. There is one: HOLT_WINTERS_V1 (a way to try a second one was
+    // never used by a page and is gone since 29 December 2026).
     const modelId = 'HOLT_WINTERS_V1'
     await prisma.replenishmentForecast.upsert({
       where: {

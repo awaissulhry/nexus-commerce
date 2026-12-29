@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Inquiries and requests for quotation (B-W2b-295; SAL-032 inquiry and RFQ intake, SAL-033 inquiry from email, SAL-305 the
@@ -216,9 +217,11 @@ export function reopenRefusal(facts: InquiryFacts): InquiryRefusal | null {
 
 /** owr-s2-ov1b: the warning of a reopen (`override/REOPEN_DECLINED` | `override/REOPEN_LOST`), passed with a reason. */
 export const reopenCodeOf = (status: 'DECLINED' | 'LOST'): string => `REOPEN_${status}`
-export function reopenCheck(facts: InquiryFacts): { readonly code: string; readonly words: string; readonly overridable: true } {
+export function reopenCheck(facts: InquiryFacts): { readonly code: string; readonly words: string; readonly said: { readonly en: string; readonly it: string }; readonly overridable: true } {
   const status = facts.status === 'LOST' ? 'LOST' : 'DECLINED'
-  return { code: reopenCodeOf(status), words: `${facts.number} was ${status === 'LOST' ? 'marked lost' : 'declined'}: reopening it puts it back with the open requests.`, overridable: true }
+  const words = `${facts.number} was ${status === 'LOST' ? 'marked lost' : 'declined'}: reopening it puts it back with the open requests.`
+  const it = `${facts.number} era ${status === 'LOST' ? 'segnata come persa' : 'rifiutata'}: se la riapri torna fra le richieste aperte.`
+  return { code: reopenCodeOf(status), words, said: { en: words, it }, overridable: true }
 }
 
 // ---- B-TH-043 (threads plan G6, N13): Decline with one message, and Not an order ------------------------------------------
@@ -302,7 +305,7 @@ export const statusAfterResume = (assigneeId: string | null): InquiryStatus => (
 
 /** Pieces per size code, as the database keeps them: { "50": 5, "52": 10 }. */
 export type SizePieces = Readonly<Record<string, number>>
-export const SIZE_CODE = /^[A-Za-z0-9][A-Za-z0-9 ./+-]{0,19}$/
+export const SIZE_CODE = /^[A-Za-z0-9][A-Za-z0-9 ._/+-]{0,19}$/
 
 export function sizesProblems(sizes: SizePieces, path: string): Issue[] {
   const entries = Object.entries(sizes)
@@ -365,7 +368,7 @@ export function sizesOf(value: unknown): Record<string, number> {
 /** "Quantity by size (short)" of the list: 50:5 52:10 54:5, up to six sizes, then "…". */
 export function sizesShort(sizes: SizePieces): string {
   const entries = Object.entries(sizes)
-  const shown = entries.slice(0, 6).map(([code, pieces]) => `${code}:${pieces}`)
+  const shown = entries.slice(0, 6).map(([code, pieces]) => `${sizeShown(code)}:${pieces}`)
   return entries.length > 6 ? `${shown.join(' ')} …` : shown.join(' ')
 }
 

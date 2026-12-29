@@ -225,7 +225,7 @@ function Container() {
     setBusy(`bank:${row.id}`)
     setRefused(null)
     try {
-      const paid = await payFromBank(api, { id: row.id, version: row.version }, row.bankSays.matchId, lockReason, newIdempotencyKey())
+      const paid = await payFromBank(api, { id: row.id, version: row.version }, row.bankSays.matchId, row.bankSays.fits ? [] : row.bankSays.less, lockReason, newIdempotencyKey())
       setBankLock(null)
       doneWithUndo({
         message: t('bank.done', { number: row.number, day: formatDate(dayInstant(row.bankSays.day), { locale }) }),

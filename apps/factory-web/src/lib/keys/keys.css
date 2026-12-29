@@ -1,0 +1,7 @@
+/* A phone or a tablet alone has no keys to press. */
+@media (hover: none) and (pointer: coarse) {
+  .nds-btn .fw-kbd,
+  .fw-keyhint.fw-keyhint.fw-keyhint {
+    display: none;
+  }
+}

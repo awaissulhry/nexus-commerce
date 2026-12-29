@@ -66,7 +66,7 @@ describe('the price list PDF (XF6:01)', () => {
     expect(priceListPdfFingerprint({ ...input, date: '2026-12-24', version: 7 })).toBe(priceListPdfFingerprint(input))
     expect(priceListPdfFingerprint({ ...input, prices: [{ ...input.prices[0]!, unitPrice: '436' }] })).not.toBe(priceListPdfFingerprint(input))
     expect(priceListPdfNumber('PL-CLI', 2, 3)).toBe('PL-CLI v2 · 3')
-    expect(priceListMail({ language: 'en', code: 'PL-CLI', name: 'Customer list', revision: 2, message: null })).toEqual({ subject: 'Price list PL-CLI - Customer list', body: 'Hello,\n\nplease find attached our price list PL-CLI (version 2).' })
+    expect(priceListMail({ language: 'en', code: 'PL-CLI', name: 'Customer list', revision: 2, message: null })).toEqual({ subject: 'Price list PL-CLI', body: 'Hello,\n\nplease find attached our price list PL-CLI (version 2).' })
     expect(priceListMail({ language: 'it', code: 'PL-CLI', name: 'Listino', revision: 2, message: '  Ecco il listino.  ' }).body).toBe('Ecco il listino.')
   })
 })

@@ -74,7 +74,7 @@ describe('the chase', () => {
       { label: 'Line 20 · Lining grey', needDate: '2026-11-30', confirmedDate: null, reasons: ['NOT_CONFIRMED'] as const },
     ]
     const it = chaseMail({ language: 'it', number: 'SEED-PO-0007', recipientName: 'Mario Rossi', lines, message: 'Grazie.' })
-    expect(it.subject).toBe('Sollecito: ordine di acquisto SEED-PO-0007')
+    expect(it.subject).toBe('Sollecito: ordine SEED-PO-0007')
     expect(it.body).toBe(
       [
         'Gentile Mario Rossi,',

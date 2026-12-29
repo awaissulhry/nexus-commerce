@@ -3,27 +3,30 @@
  * days, and the log: what goes out next, what was sent, what was not sent and why. READ ONLY.
  */
 import { MESSAGE_LANGUAGES } from '@nexus/shared/message-language'
-import { RULE_KIND_WORDS, type AutomationView, type RuleKind, type RuleView, type RunView } from '@nexus/shared/messages'
+import { channelName, RULE_KIND_WORDS, type AutomationView, type RuleKind, type MessageRoute, type RuleView, type RunView } from '@nexus/shared/messages'
 import prisma from '../../../db.js'
 import { findReviewMailerState } from '../../reviews/review-mailer-state.service.js'
 import { aiProblem } from '../ai-state.js'
-import { routeIsLive } from '../message-route.js'
+import { readSwitches, routeState } from '../message-ways.js'
 import { readPeople } from '../people.js'
 import { marketOf, shownName } from '../thread-rules.js'
 import { shortName } from './compose.js'
 import { sizesOf, twoSizesOf } from './decide.js'
 import { linesOf } from './facts.js'
+import { aloneToday, refusedToday } from './send-alone.js'
 import { choicesOf, lineInScope, linesOfKind, readLines, typeName, wrongSizeReturns, type Line } from './lines.js'
-import { engineHeld, sendHeld } from './locks.js'
+import { engineHeld, sendHeld, shutLocks } from './locks.js'
 import { cellState, joined } from './rule-text.js'
-import { readRules, readState, type EngineRule } from './rule-store.js'
+import { readRules, readState, type AutomationState, type EngineRule } from './rule-store.js'
 import { runAfter } from './run-store.js'
 
 const DAY = 86_400_000
+/** The way a FIRST message takes on a channel a rule can be ticked for. Etsy has none. */
+const FIRST_WAY: Record<string, MessageRoute> = { AMAZON: 'AMAZON', EBAY: 'EBAY', SHOPIFY: 'EMAIL' }
 const PRODUCT = { select: { id: true, sku: true, name: true, parentId: true, familyId: true, productType: true, categoryAttributes: true, variantAttributes: true, parent: { select: { id: true, name: true, familyId: true, productType: true } } } } as const
 const RUN_SELECT = {
   id: true, kind: true, orderId: true, threadId: true, state: true, plannedFor: true, lastMoment: true, waitUntil: true, reason: true, reasonWords: true, answer: true, answerSize: true, answeredAt: true, updatedAt: true, orderItemId: true, rule: { select: { name: true } },
-  messages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' as const }, take: 1, select: { id: true, status: true, error: true, errorCode: true, sentAt: true } },
+  messages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' as const }, take: 1, select: { id: true, status: true, error: true, errorCode: true, sentAt: true, sentByUserId: true } },
   order: { select: { channelOrderId: true, channel: true, marketplace: true, customerName: true, items: { select: { id: true, sku: true, quantity: true, productId: true, ebayMetadata: true, product: PRODUCT } } } },
 } as const
 
@@ -56,6 +59,7 @@ function viewOf(run: RunRow, now: Date): RunView {
     id: run.id, kind: run.kind as RuleKind, rule: run.rule?.name ?? RULE_KIND_WORDS[run.kind as RuleKind] ?? run.kind, orderId: run.orderId, orderNumber: run.order.channelOrderId, threadId: run.threadId, channel: run.order.channel, marketplace: marketOf(run.order.marketplace),
     buyer: shownName(run.order.customerName) ?? 'Buyer', product: line ? [shortName(line.name), two?.some((l) => l.itemId === line.itemId) ? joined(sizesOf(two), 'en') : line.size].filter(Boolean).join(' · ') : null,
     state, at: at?.toISOString() ?? null, reason: next ? next.words : run.reasonWords, answer: run.answer as RunView['answer'], answerSize: run.answerSize, messageId: run.messages[0]?.id ?? null, lastMoment: run.lastMoment?.toISOString() ?? null, ...wordsOf(run, state, now),
+    ...(run.messages[0] && !run.messages[0].sentByUserId && ['QUEUED', 'SENDING', 'SENT', 'UNKNOWN', 'FAILED'].includes(run.messages[0].status) ? { alone: true } : {}),
   }
 }
 
@@ -68,11 +72,19 @@ function coversOf(rule: EngineRule, lines: readonly Line[]): string[] {
   return [...types.map(typeName), ...familyIds.map((id) => families.get(id) ?? 'A family that is gone'), ...(single ? [single === 1 ? lines.find((l) => l.id === lineIds[0])?.name ?? '1 product' : `${single} products`] : [])]
 }
 
+/** Does this message go by itself? While it does not, it makes drafts, and the page says why. */
+function aloneOf(rule: EngineRule, state: Pick<AutomationState, 'automation' | 'sendYesAt' | 'pausedAt'>): NonNullable<RuleView['alone']> {
+  const shut = shutLocks({ ...state, rule, open: true })
+  const at = rule.sendYesAt?.toISOString() ?? null
+  if (!shut.length) return { yes: true, at, words: 'Goes by itself' }
+  return { yes: false, at: null, words: rule.mode === 'DRAFT' ? 'Drafts first' : state.pausedAt ? 'Paused' : shut.includes('YES') ? 'Drafts: no owner said yes yet' : 'Drafts' }
+}
+
 export async function readAutomation(options: { all?: boolean } = {}, now = new Date()): Promise<AutomationView> {
   const since = new Date(now.getTime() - 30 * DAY)
   const recent = { messages: { some: { status: 'SENT', sentAt: { gte: since } } } }
-  const [state, rules, people, lines, next, sent, notSent, asked, answered, changed, counted, mailer, reviews, aiHeld] = await Promise.all([
-    readState(), readRules(), readPeople(), readLines(), readRuns(['PLANNED', 'DRAFT'], 'asc', 200, null), readRuns(['SENT'], 'desc', options.all ? 300 : 20, since), readRuns(['SKIPPED', 'REFUSED'], 'desc', options.all ? 300 : 20, since),
+  const [switches, state, rules, people, lines, next, sent, notSent, asked, answered, changed, counted, mailer, reviews, aiHeld] = await Promise.all([
+    readSwitches(), readState(), readRules(), readPeople(), readLines(), readRuns(['PLANNED', 'DRAFT'], 'asc', 200, null), readRuns(['SENT'], 'desc', options.all ? 300 : 20, since), readRuns(['SKIPPED', 'REFUSED'], 'desc', options.all ? 300 : 20, since),
     prisma.messageRuleRun.groupBy({ by: ['ruleId'], where: recent, _count: { _all: true } }), prisma.messageRuleRun.groupBy({ by: ['ruleId'], where: { ...recent, answeredAt: { not: null } }, _count: { _all: true } }),
     // "Took another size" counts only what a person confirmed; an answer alone changes nothing.
     prisma.messageRuleRun.groupBy({ by: ['ruleId'], where: { ...recent, answer: 'OTHER', confirmedBy: { not: null } }, _count: { _all: true } }),
@@ -83,17 +95,22 @@ export async function readAutomation(options: { all?: boolean } = {}, now = new 
   const inState = (...states: string[]) => counted.filter((row) => states.includes(row.state)).reduce((sum, row) => sum + row._count._all, 0)
   const returns = await Promise.all(rules.map((rule) => (rule.kind === 'SIZE_CHECK' ? wrongSizeReturns(rule.version ? rule.id : null, rule.scope, now) : null)))
   const runs = [...next, ...sent, ...notSent].map((run) => viewOf(run, now))
+  const open = (channel: string) => { const route = FIRST_WAY[channel]; return !!route && routeState(route, switches).open }
+  const onChannels = [...new Set(rules.filter((rule) => rule.isOn).flatMap((rule) => rule.channels))].filter((channel) => FIRST_WAY[channel])
+  const [today, refused] = await Promise.all([aloneToday(prisma, now), refusedToday(state, now)])
   const waiting = runs.filter((run) => run.state === 'PLANNED' || run.state === 'DRAFT')
   return {
     state: {
       mode: state.automation, pausedAt: state.pausedAt?.toISOString() ?? null, pausedBy: people.people.find((p) => p.id === state.pausedBy)?.name ?? null, sendYesAt: state.sendYesAt?.toISOString() ?? null,
-      engineHeld: engineHeld(), sendHeld: sendHeld(), aiHeld, sendingOn: (['AMAZON', 'EBAY', 'EMAIL'] as const).some(routeIsLive),
+      engineHeld: engineHeld(), sendHeld: sendHeld(), aiHeld, sendingOn: (['AMAZON', 'EBAY', 'EMAIL'] as const).some((route) => routeState(route, switches).open),
+      pausedWhy: state.pausedWhy, asleep: state.asleep, today: { sent: today, most: state.dailyMax, refused }, shut: onChannels.filter((channel) => !open(channel)).map(channelName),
     },
     rules: rules.map((rule, i): RuleView => {
       const mine = linesOfKind(lines, rule.kind).filter((line) => lineInScope(rule.scope, line))
-      const { texts, ...settings } = rule
+      const { texts, sendYesAt: _yes, ...settings } = rule
       return {
         ...(settings as Omit<RuleView, 'numbers'>), numbers: { sent: countOf(asked, rule.id), answered: countOf(answered, rule.id), changed: rule.kind === 'SIZE_CHECK' ? countOf(changed, rule.id) : null },
+        ...(state.automation === 'SEND' && rule.isOn ? { alone: aloneOf(rule, state) } : {}),
         ...(returns[i] ? { returns: returns[i]! } : {}), products: mine.length, covers: coversOf(rule, lines),
         missing: mine.reduce((sum, line) => sum + MESSAGE_LANGUAGES.filter((l) => cellState(texts, { productId: null, lineId: line.id, familyId: line.familyId, type: line.type }, l) === 'MISSING').length, 0),
       }

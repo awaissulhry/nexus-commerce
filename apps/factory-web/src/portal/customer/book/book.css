@@ -419,6 +419,12 @@ a.fw-book-tk:focus-visible {
   gap: var(--nds-space-12);
   min-width: 0;
 }
+/* A tablet: two and two; four in a row broke a word of a tile in its middle. */
+@media (min-width: 720px) and (max-width: 899px) {
+  .fw-book-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .fw-book-kpi {
   display: flex;
   align-items: flex-start;
@@ -445,13 +451,17 @@ a.fw-book-tk:focus-visible {
   background: var(--fw-bk-bg);
   color: var(--fw-bk-solid);
 }
+/* A sum stays whole inside its tile: it is drawn smaller in a narrow one, by the room and by its length (as lib/kpi-tile does). */
 .fw-book-kbody {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
+  align-self: stretch;
   min-width: 0;
+  container-type: inline-size;
 }
 .fw-book-kn {
-  font-size: 26px;
+  font-size: clamp(12px, calc(100cqi / (var(--fw-bk-chars, 1) * 0.58)), 26px);
   font-weight: var(--nds-font-weight-bold);
   line-height: 1;
   letter-spacing: -0.02em;
@@ -489,6 +499,11 @@ a.fw-book-tk:focus-visible {
 }
 .fw-book-block.is-total {
   border-top: 2px solid var(--nds-border-strong);
+}
+/* A phone's block: an address is read whole, on two lines when it must; a finger has no hover that shows the rest. */
+.fw-book-bl-row .fw-book-ell {
+  overflow-wrap: break-word;
+  white-space: normal;
 }
 .fw-book-bl-head {
   display: flex;
@@ -585,9 +600,10 @@ a.fw-book-tk:focus-visible {
   flex-direction: column;
   gap: var(--nds-space-14);
 }
+/* The sums of a window: beside each other where they fit whole, else one goes to the next line; on a phone each on its own line. */
 .fw-book-money {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--nds-space-12);
   align-items: center;
   padding: var(--nds-space-12) var(--nds-space-14);
@@ -595,8 +611,9 @@ a.fw-book-tk:focus-visible {
   border-radius: var(--nds-radius-xl);
   background: var(--nds-surface-raised);
 }
-.fw-book-money.is-three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+/* a fifth at least: three parts share the row, and so do the four of a customer's own page (its last is the flag with its bar) */
+.fw-book-money > div {
+  flex: 1 0 20%;
 }
 .fw-book-money-k {
   color: var(--nds-text-2);
@@ -687,6 +704,18 @@ a.fw-book-tk:focus-visible {
   border-radius: var(--nds-radius-lg);
   background: var(--nds-surface-raised);
 }
+/* The button names the company: a long name takes a second line, it never leaves the card. */
+.fw-book-accept-foot > .nds-btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 40px;
+  padding-block: var(--nds-space-8);
+  white-space: normal;
+  text-align: start;
+}
+.fw-book-accept-foot > .nds-btn > svg {
+  flex: none;
+}
 .fw-book-accept-texthead {
   display: flex;
   flex-wrap: wrap;
@@ -713,9 +742,21 @@ a.fw-book-tk:focus-visible {
     padding: var(--nds-space-12);
     gap: var(--nds-space-10);
   }
-  .fw-book-grid2,
   .fw-book-money {
-    grid-template-columns: 1fr 1fr;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--nds-space-4);
+  }
+  .fw-book-money > div {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: var(--nds-space-12);
+  }
+  .fw-book-money-v {
+    margin-inline-start: auto;
   }
   .fw-book-grid2 {
     grid-template-columns: 1fr;
@@ -743,6 +784,7 @@ a.fw-book-tk:focus-visible {
   background: var(--nds-grid-tone-yellow-fg);
 }
 .fw-book-tabbody {
+  container: pt / inline-size; /* the room its cards ask (lib/record-sections): two of them stand side by side */
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-14);

@@ -13,6 +13,7 @@ import { DdtFields } from '../../parts/DdtFields'
 import { PhotoGrid } from './ClaimTab'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../lib/i18n/rights'
+import { wordFor } from '@nexus/factory-domain/product/units/words'
 
 interface Props {
   claim: Claim
@@ -216,7 +217,7 @@ function GoodsDialog({ claim, model, actions, draft }: Props & { draft: GoodsDra
             <Checkbox
               checked={draft.lineIds.includes(line.id)}
               onChange={(event) => set({ lineIds: event.target.checked ? [...draft.lineIds, line.id] : draft.lineIds.filter((id) => id !== line.id) })}
-              label={t('goodsBack.line', { seq: line.seq, what: [line.lot?.code, line.hide?.code, line.item.code].filter(Boolean).join(' · '), quantity: quantity(line.quantity, locale, 4), unit: t(`uom.${line.uom}`) })}
+              label={t('goodsBack.line', { seq: line.seq, what: [line.lot?.code, line.hide?.code, line.item.code].filter(Boolean).join(' · '), quantity: quantity(line.quantity, locale, 4), unit: wordFor(quantity(line.quantity, locale, 4), t(`uom.${line.uom}`)) })}
             />
           </li>
         ))}

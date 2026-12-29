@@ -16,6 +16,7 @@ import { deliverLinkMail } from '../../../platform/links/mail'
 import { mailTargetOf } from './profiles'
 import { ordersAfterReview } from './orders'
 import { assertMayProfile, latestOf, namesOf, officeOf, PROFILE_RECORD, profileNotFound, profileOf, revisionViewOf, type Reader } from './store'
+import { groupToday, zoneToSay } from '../../../core/today'
 
 /**
  * The factory review of a rider's measurements (B-W2b-358; SAL-292; design sales.mtm › Measurements › Factory review and the
@@ -38,8 +39,8 @@ export const NEED_MORE_TEMPLATE = 'mtm.need_more'
 
 const needMoreMail = (language: 'it' | 'en', input: { readonly riderName: string; readonly garment: string; readonly revision: number; readonly note: string }) =>
   language === 'it'
-    ? { subject: `Misure di ${input.riderName}: ci servono altre misure`, body: `Buongiorno,\n\nabbiamo controllato le misure di ${input.riderName} per ${input.garment} (versione ${input.revision}). Prima di andare avanti ci serve ancora questo:\n\n${input.note}\n\nGrazie.` }
-    : { subject: `${input.riderName}'s measurements: we need a little more`, body: `Hello,\n\nwe checked ${input.riderName}'s measurements for ${input.garment} (version ${input.revision}). Before we go on we still need this:\n\n${input.note}\n\nThank you.` }
+    ? { subject: `Misure da rifare: ${input.riderName}`, body: `Buongiorno,\n\nabbiamo controllato le misure di ${input.riderName} per ${input.garment} (versione ${input.revision}). Prima di andare avanti ci serve ancora questo:\n\n${input.note}\n\nGrazie.` }
+    : { subject: `Please measure again: ${input.riderName}`, body: `Hello,\n\nwe checked ${input.riderName}'s measurements for ${input.garment} (version ${input.revision}). Before we go on we still need this:\n\n${input.note}\n\nThank you.` }
 
 /** The company the mail goes from (see the file's head), or null. */
 async function senderCompanyOf(db: Reader, profile: { readonly id: string; readonly partyId: string; readonly submittedViaLinkId: string | null; readonly riderName: string; readonly garmentType: string }, asked: string | undefined): Promise<string | null> {
@@ -148,6 +149,6 @@ export async function reviewProfile(request: FastifyRequest, profileId: string, 
   return request.withClient(async (db) => {
     const fresh = (await profileOf(db, row.id))!
     const names = await namesOf(db, [fresh.measuredByUserId, fresh.reviewedById])
-    return { profile: revisionViewOf(fresh, names, serverClock.now()), mailed: result.outboundId !== null, delivery, ordersGoneOn: result.gone }
+    return { profile: revisionViewOf(fresh, names, zoneToSay(await groupToday(db, serverClock.now()), fresh.party.companyId), serverClock.now()), mailed: result.outboundId !== null, delivery, ordersGoneOn: result.gone }
   })
 }

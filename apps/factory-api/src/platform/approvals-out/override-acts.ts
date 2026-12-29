@@ -2,10 +2,12 @@ import { HOLD_REFUSALS } from '@nexus/factory-domain/approvals-out/hold'
 import { waitingHoldOf } from './hold'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { KIND_RULES, type ApprovalKind, type ApprovalStatus, type Words } from '@nexus/factory-domain/approvals-out/kinds'
-import { decideForChecks, decideForPartyProblems, decideForRefusal, reversedWords, reverseProblems, reverseRefusal } from '@nexus/factory-domain/approvals-out/rules' // owr-ov-a39a48: + decideForChecks
+import { decideForChecks, decideForPartyProblems, decideForRefusal, reversalLines, reverseProblems, reverseRefusal } from '@nexus/factory-domain/approvals-out/rules' // owr-ov-a39a48: + decideForChecks
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { REVERSE_EFFECT_WORDS, reverseVerdict, type OverrideOrder, type ReverseEffect } from '@nexus/factory-domain/production-brand/override'
+import { UNDO_NOTICE_WAIT_MS } from '@nexus/factory-domain/portal/notifications/undo-wait'
+import { isOrderDesign, REVERSE_EFFECT_WORDS, reverseVerdict, type OverrideOrder, type ReverseEffect } from '@nexus/factory-domain/production-brand/override'
+import { tellsOfMoney } from '@nexus/factory-domain/sales/order-log/questions'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import type { CommandTools, CommandTx } from '../../core/command'
 import { counterReverseFacts } from '../../modules/sales/change-requests/counter-reverse'
@@ -14,7 +16,7 @@ import { closeTasksInCommand } from '../portal/tasks/store'
 import { ensureThread, writeMessage } from '../threads/threads'
 import type { RecordAdapter, RecordReverseFacts, ReverseInput } from './adapter'
 import { adapterOf } from './records'
-import { partyLocaleOf, settleInCommand } from './settle'
+import { settleInCommand, theirLocaleOf, theirRecordWords } from './settle'
 import { officeHeldOf } from './page'
 import { localeOf, lockRequest, RECORD, refOf, REQUEST_GONE, revokeLinksInCommand, sourceKeyOf, type PartnerRow } from './store'
 
@@ -66,7 +68,7 @@ async function askerOf(tx: Client, requestId: string): Promise<string | null> {
 }
 
 /** The request's adapter, or 404 (a kind nobody registered is never acted on: fail closed). */
-function adapterFor(row: Pick<PartnerRow, 'kind' | 'recordType'>): RecordAdapter {
+export function adapterFor(row: Pick<PartnerRow, 'kind' | 'recordType'>): RecordAdapter {
   const adapter = adapterOf(row.kind as ApprovalKind, row.recordType)
   if (!adapter) throw new NotFoundError(REQUEST_GONE)
   return adapter
@@ -140,6 +142,34 @@ export async function decideForPartyInCommand(
   return { settled: settled.settled }
 }
 
+/** OUR words about a request on its record's thread, in the language of its reader, under the party's own number (never who of us, never one of our series); an internal note where the thread is not the party's. */
+export async function tellParty(
+  tools: CommandTools,
+  request: PartnerRow,
+  adapter: RecordAdapter,
+  wordsIn: (locale: 'it' | 'en') => readonly string[],
+  /** Who hears of the same act by a note of the office. */
+  alreadyTold: readonly string[] = [],
+): Promise<{ readonly messageId: string; readonly thread: { readonly type: string; readonly id: string }; readonly shared: boolean }> {
+  const { tx, now } = tools
+  const kind = request.kind as ApprovalKind
+  const record = await adapter.read(tx, request.recordId, kind, { partyId: request.partyId, now })
+  const { type, id } = record?.thread ?? { type: RECORD, id: request.id }
+  const { thread } = await ensureThread(tools, { type, id }, null)
+  const locale = localeOf(await theirLocaleOf(tx, request))
+  const shared = thread.partyId === request.partyId
+  const label = record && shared ? await theirRecordWords(tx, request, record.label) : record?.label
+  const company = shared ? await tx.company.findUnique({ where: { id: request.companyId }, select: { legalName: true, tradeName: true } }) : null
+  const text = [`${KIND_RULES[kind].name[locale]} · ${label?.[locale] ?? ''}`, ...wordsIn(locale)].join('\n')
+  const message = await writeMessage(tools, thread, { direction: shared ? 'OUTBOUND' : 'INTERNAL_NOTE', channel: shared ? 'PORTAL' : 'APP', author: { kind: 'SYSTEM', id: null, name: company ? (company.tradeName ?? company.legalName) : null }, bodyText: cleanBody(text), ...(alreadyTold.length > 0 ? { alreadyTold } : {}) })
+  return { messageId: message.id, thread: { type, id }, shared }
+}
+
+/** What the party reads of a taken-back answer: why, and what it did. Null: the chat does not say why (the question can hold an amount). */
+export const reversalWords = (reason: string | null, effects: readonly ReverseEffect[], locale: 'it' | 'en'): string[] => reversalLines(reason, effects.map((effect) => REVERSE_EFFECT_WORDS[effect][locale]).join(' '), locale)
+/** From when on the party is told of one that can be undone. */
+export const tellAtOf = (reversedAt: Date): string => toUtcIso(new Date(reversedAt.getTime() + UNDO_NOTICE_WAIT_MS))
+
 // ---- put the party's answer back -------------------------------------------------------------------------------------------
 
 export type ReverseCheck =
@@ -190,15 +220,10 @@ export async function reverseInCommand(
   if (count !== 1) throw new InvalidStateError('This request changed meanwhile: read it again.')
   const done = adapter.reverse ? await adapter.reverse(tools, refOf(current), { effects: check.effects, actorId: input.reverserId, ask: input.ask }) : null
 
-  // OUR message on the record's thread, in the party's language (never who of us): why, and what it did.
-  const record = await adapter.read(tx, current.recordId, kind, { partyId: current.partyId, now })
-  const where = record?.thread ?? { type: RECORD, id: current.id }
-  const { thread } = await ensureThread(tools, where, null)
-  const locale = localeOf(await partyLocaleOf(tx, current))
-  const shared = thread.partyId === current.partyId
-  const company = shared ? await tx.company.findUnique({ where: { id: current.companyId }, select: { legalName: true, tradeName: true } }) : null
-  const text = [`${KIND_RULES[kind].name[locale]} · ${record?.label[locale] ?? ''}`, reversedWords(reason, locale), check.effects.map((effect) => REVERSE_EFFECT_WORDS[effect][locale]).join(' ')].join('\n')
-  await writeMessage(tools, thread, { direction: shared ? 'OUTBOUND' : 'INTERNAL_NOTE', channel: shared ? 'PORTAL' : 'APP', author: { kind: 'SYSTEM', id: null, name: company ? (company.tradeName ?? company.legalName) : null }, bodyText: cleanBody(text) })
+  // OUR message on the record's thread, in the party's language (never who of us): why, and what it did. The one about an order's design can be undone: then nobody
+  // is told for a few seconds, and not at all once it is (./tell-reversal.ts).
+  const waits = isOrderDesign(kind, current.recordType)
+  const told = waits ? null : await tellParty(tools, current, adapter, (locale) => reversalWords(tellsOfMoney(kind) ? null : reason, check.effects, locale))
 
   const askedAgain = typeof done?.askedAgain === 'string' ? done.askedAgain : null
   tools.audit({
@@ -208,8 +233,8 @@ export async function reverseInCommand(
     companyId: current.companyId,
     reason,
     before: { status, reversedAt: null },
-    after: { status, reversedAt: toUtcIso(now), reversedById: input.reverserId, grantedById: input.grantedById, effects: [...check.effects], thread: { type: where.type, id: where.id }, shared, ...(done ? { done: done as Prisma.InputJsonObject } : {}) },
+    after: { status, reversedAt: toUtcIso(now), reversedById: input.reverserId, grantedById: input.grantedById, effects: [...check.effects], ...(told ? { thread: told.thread, shared: told.shared, messageId: told.messageId } : {}), ...(done ? { done: done as Prisma.InputJsonObject } : {}) },
   })
-  tools.emit({ type: 'approval_request.reversed', subject: current.id, companyId: current.companyId, payload: { requestId: current.id, kind, recordType: current.recordType, recordId: current.recordId, partyId: current.partyId } })
+  tools.emit({ type: 'approval_request.reversed', subject: current.id, companyId: current.companyId, payload: { requestId: current.id, kind, recordType: current.recordType, recordId: current.recordId, partyId: current.partyId, ...(waits ? { tellAt: tellAtOf(now) } : {}) } })
   return { effects: check.effects, askedAgain }
 }

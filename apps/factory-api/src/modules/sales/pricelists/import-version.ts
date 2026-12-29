@@ -6,6 +6,7 @@ import { listPriceText } from '@nexus/factory-domain/sales/pricelists/pricelists
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { BREAK_COLUMNS, SURCHARGE_COLUMNS, type BreakRecord, type SurchargeRecord } from '../pricing-depth/store'
 import { priceOf } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The price import's version-wide parts (B-W2b-380, XF6:04; SAL-183 with SAL-166 and SAL-180): what B-W2b-325's file left
@@ -75,7 +76,7 @@ export function surchargeIssues(text: string, style: { readonly code: string; re
   const issues: RowIssue[] = surchargeProblems(rows, false).map((issue) => ({ column: 'sizeSurcharges', message: issue.message }))
   if (style && style.sizes.length > 0) {
     const other = rows.map((row) => sizeCodeOf(row.size)).filter((size) => !style.sizes.includes(size))
-    if (other.length > 0) issues.push({ column: 'sizeSurcharges', message: `${other.join(', ')} ${other.length === 1 ? 'is not a size' : 'are not sizes'} of ${style.code} (${style.sizes.join(', ')}).` })
+    if (other.length > 0) issues.push({ column: 'sizeSurcharges', message: `${other.join(', ')} ${other.length === 1 ? 'is not a size' : 'are not sizes'} of ${style.code} (${sizeShown(style.sizes.join(', '))}).` })
   }
   return issues
 }

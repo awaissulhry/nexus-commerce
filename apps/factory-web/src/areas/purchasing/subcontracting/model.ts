@@ -6,6 +6,7 @@ import { rightRef } from '../../../lib/i18n/rights'
 // N33: the filter bars of the page's three grids.
 import { SUBCONTRACT_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
+import { sized } from '../../../lib/size'
 
 /**
  * Purchasing › Subcontract orders (SCR-128 list + record, SCR-129 stock at the subcontractors; design
@@ -339,8 +340,8 @@ export function sizeRun(sizes: readonly OperationSize[]): { colours: { key: stri
   }
   const order = (a: string, b: string) => (/^\d+$/.test(a) && /^\d+$/.test(b) ? Number(a) - Number(b) : 0)
   sizeKeys.sort(order)
-  return { colours: colourKeys.map((key) => ({ key, label: key, offered: offered[key] ?? [] })), sizes: sizeKeys.map((key) => ({ key, label: key })), value }
+  return { colours: colourKeys.map((key) => ({ key, label: key, offered: offered[key] ?? [] })), sizes: sizeKeys.map((key) => ({ key, label: sized(key) })), value }
 }
 
 /** "BLK 50 ×1 · BLK 52 ×2" for a short line (a list cell, a dialog's summary). */
-export const sizesLine = (sizes: readonly OperationSize[]): string => sizes.map((size) => `${size.colourway} ${size.size} ×${size.pieces}`).join(' · ')
+export const sizesLine = (sizes: readonly OperationSize[]): string => sizes.map((size) => `${size.colourway} ${sized(size.size)} ×${size.pieces}`).join(' · ')

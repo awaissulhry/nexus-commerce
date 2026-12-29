@@ -4,7 +4,6 @@ import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-lin
 import { actorOf } from '../../../core/context'
 import { DomainError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { MAX_BLOCK_SIZE } from '@nexus/factory-domain/numbering/blocks'
 import { sizeFitsStyle } from '@nexus/factory-domain/product/styles/to-measure'
 import { basketsAtPrint, MAX_BASKET_BLOCK, tooManyBasketsWords } from '@nexus/factory-domain/production/baskets/at-print'
@@ -48,7 +47,7 @@ import { shareDesignsWithFloor } from '../../sales/orders/floor-designs'
 import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { hasSeries, readWorkOrder } from '../work-orders/store'
-import { createWorkOrderInCommand, todayOfCommand, type ChangeWorkOrderSource } from '../work-orders/work-orders'
+import { createWorkOrderInCommand, type ChangeWorkOrderSource } from '../work-orders/work-orders'
 import { basketsAtPrintBySite, customerAsksProblems, designFilesOf, designAnswerOf, draftGroupsOf, goodsLinesOf, measurementFilesOf, measuresToCome, orderNow, priceYesProblems, printOrder, printsOf, sizesToFollowProblems, workOrdersOf, type PrintLine } from './store'
 import { keepToMeasureInCommand } from './to-measure'
 import { unitProblems } from './units'
@@ -58,6 +57,7 @@ import { dropMaterialMemo } from '../dispatch/material-memo'
 import { giveToOnlyTeam } from '../order-teams/no-team'
 import { certificateProblems } from '../../compliance/type-changes/waiting'
 import { holdFirstPieces, keepWithoutYes, linesAtStart, startProblems } from '../one-first/yes'
+import { companyDay } from '../../../core/zones'
 
 /**
  * POST /production/orders/:orderId/print-and-start (production.print.start; owb- order workflow, S3 ss2 step 2.2; settles L1, L6,
@@ -140,14 +140,14 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // 1. Only a confirmed order, printed once.
         if (!PRINT_START_ORDER_STATUSES.includes(current.status)) refusedPrint('NOT_CONFIRMED', notConfirmedWords(current.status))
         const earlier = (await printsOf(tx, current.id)).find((row) => row.kind === 'FIRST')
-        if (earlier && !options.kit) refusedPrint('PRINTED', printedAlreadyWords(businessDate(earlier.createdAt)))
+        if (earlier && !options.kit) refusedPrint('PRINTED', printedAlreadyWords(await companyDay(tx, current.companyId, earlier.createdAt)))
 
         // What this press starts: the lines that wait for the yes to their own first piece stay ("Make the rest" starts them later, also after
         // the others were printed); when nothing else is left, the press asks. Read before the print's own row stands there.
         await holdFirstPieces(tx, [current.id])
         const at = await linesAtStart(tx, current, await goodsLinesOf(tx, current.id, true), earlier !== undefined, options.withoutYes === true)
         if (earlier && at.over && at.noSize) throw new DomainError('conflict', NO_SIZE_YET_WORDS.en, [{ path: 'refusal/NO_SIZE', message: NO_SIZE_YET_WORDS.en, words: NO_SIZE_YET_WORDS }])
-        if (earlier && at.over) refusedPrint('PRINTED', printedAlreadyWords(businessDate(earlier.createdAt)))
+        if (earlier && at.over) refusedPrint('PRINTED', printedAlreadyWords(await companyDay(tx, current.companyId, earlier.createdAt)))
         const yes = startProblems(at)
 
         // 2. The FIRST print, first. Of an order that starts in parts each part has its own, with a page row for every line of it.
@@ -390,7 +390,7 @@ export async function printChecksInCommand(
   for (const workOrder of await workOrdersOf(tx, lines.map((line) => line.id))) {
     const header = (await readWorkOrder(tx, workOrder.id))!
     if (!beforeRelease(header)) continue
-    const facts = await readReleaseFacts(tx, await readBasics(tx, header), todayOfCommand(tools), undefined, 'whenShort', tools.now)
+    const facts = await readReleaseFacts(tx, await readBasics(tx, header), tools.now, undefined, 'whenShort')
     for (const cell of facts.cells) if (cell.salesOrderLineId) starting.add(cell.salesOrderLineId)
     sizeIds.push(...facts.cells.map((cell) => cell.id))
     // vid PR-17: a cell out of the style's range — its line, size and the range, for SIZE_RANGE's words (the CELLS check's path).
@@ -412,12 +412,13 @@ export async function printChecksInCommand(
     checks[index] = { ...entry, checklist: { ...entry.checklist, checks: entry.checklist.checks.map((check) => (check.code === 'CERTIFICATE' && check.state === 'BLOCKED' ? { ...check, state: 'NOT_REQUIRED', problems: [] } : check)) } }
   }
   // A version that its certificate does not cover yet: asked before its work starts, of one piece too.
+  const today = await companyDay(tx, current.companyId, tools.now) // a question of the order: on its company's clock
   const numbers = can(actorOf(context), CERTIFICATES_VIEW, { companyId: current.companyId, partyId: current.partyId })
-  refusals.push(...(await certificateProblems(tx, { sizeIds, numbers }, todayOfCommand(tools))))
+  refusals.push(...(await certificateProblems(tx, { sizeIds, numbers }, today)))
   // Whose measures: every line this print PRINTS a page of, whatever became of its work order before (prepared, or released by hand).
   refusals.push(...(await measuresToCome(tx, onePiece ? null : current.id, lines)))
   // What a made-to-measure piece says of itself before the leather is cut: only of the lines this press starts.
-  refusals.push(...(await unitProblems(tx, [...starting].map((id) => ({ id })), todayOfCommand(tools))))
+  refusals.push(...(await unitProblems(tx, [...starting].map((id) => ({ id })), today)))
   return { drafts, checks, refusals, divided }
 }
 

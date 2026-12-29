@@ -116,7 +116,7 @@
     "level": "Level {level}",
     "offline": "Offline: {count} change(s) wait on this page and go when the connection is back.",
     "position": {
-      "placeholder": "e.g. left and right, 2 cm above the elbow seam"
+      "placeholder": "e.g. 2 cm above the seam"
     },
     "col": {
       "pocket": "Pocket",

@@ -117,3 +117,10 @@ button.fw-cw-wait:focus-visible {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* "Show all" beside the tiles: in the card's head; on a phone under the tiles, so that no tile moves when it comes. */
+.fw-cw-all.is-below { display: none; }
+@media (max-width: 719px) {
+  .fw-cw-all.is-head { display: none; }
+  .fw-cw-all.is-below { display: inline-flex; align-self: flex-start; }
+}

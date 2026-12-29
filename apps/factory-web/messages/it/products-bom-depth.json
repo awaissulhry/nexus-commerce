@@ -277,6 +277,8 @@
     "loading": "Lettura di dove è usato…",
     "failed": "Impossibile leggere dove è usato.",
     "none": "Nessun altro prodotto lo usa come sottoassieme.",
+    "more": "E in prodotti di clienti che non segui.",
+    "moreOnly": "Lo usano come sottoassieme prodotti di clienti che non segui.",
     "line": "Riga {seq} · {qty} {unit}",
     "col": {
       "style": "Prodotto",

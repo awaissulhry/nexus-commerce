@@ -13,6 +13,7 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { reachesWorkOrder } from '../../production/work-orders/scope' // B-PR-10
 import { incomingLotWalled, LOT_OWNER } from '../incoming/lot-wall' // FR-1g
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The records a correction is of, and the rows of each it may be on (B-W2b-123; factory-db quality.prisma Inspection and
@@ -151,7 +152,7 @@ export async function amendableRows(db: Reader, record: AmendedRecordRow): Promi
     rows.push({
       type: 'InspectionMeasurement',
       id: row.id,
-      label: `${row.pointCode}${row.size ? ` · size ${row.size}` : ''} · unit ${row.sampleIndex}`,
+      label: `${row.pointCode}${row.size ? ` · size ${sizeShown(row.size)}` : ''} · unit ${row.sampleIndex}`,
       values: { measured: normalValue('decimal', row.measured.toFixed(3)) },
       facts: { measurement: { pointCode: row.pointCode, nominal: row.nominal.toFixed(3), tolerance: row.tolerance.toFixed(3), band: row.toleranceMinus && row.tolerancePlus ? { minus: row.toleranceMinus.toFixed(3), plus: row.tolerancePlus.toFixed(3) } : null, pass: row.pass } },
     })

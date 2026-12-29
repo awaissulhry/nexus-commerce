@@ -80,14 +80,15 @@ import {
 } from './model'
 import { RefusedScanWindow } from './refused/RefusedScanWindow'
 import { LabourView, type LabourDialog, type LabourModel, type RejectTarget } from './view/LabourView'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf, pageTimeZone } from '../../../lib/i18n/clock'
+import { STANDS_MS } from '../../home/approvals/read-first'
 
 const PAGE = 200
 const EDITS_PAGE = 100
 /** Own writes come back as live messages: for this long they are not "updates". */
 const OWN_WRITE_MS = 2500
 
-const dayIn = (at: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
+const dayIn = (at: Date): string => pageDayOf(at)
 
 /**
  * `/w/<company>/production/labour?kind=&line=&q=&open=&f=&f2=&f3=` (N33: a filter bar per list; older `state`, `from`, `editKind` …
@@ -337,10 +338,15 @@ function Container() {
     })
   }, [])
 
+  // The row that is decided goes, and the next one stands under the pointer: the second half of a double click never answers that one.
+  const decidedAt = useRef(0)
+  const isTooSoon = () => Date.now() - decidedAt.current < STANDS_MS
+
   /** A decision is done: the row goes, the next item opens when one was open (design "then the next item"). */
   const decided = useCallback(
     (key: string, words: Phrase) => {
       wrote()
+      decidedAt.current = Date.now()
       const keys = (rowsRef.current ?? []).map(itemKey)
       setRows((current) => (current.items ? { ...current, items: current.items.filter((item) => itemKey(item) !== key) } : current))
       setNotice({ tone: 'success', words })
@@ -421,6 +427,7 @@ function Container() {
 
   const approveItem = useCallback(
     (item: InboxItem) => {
+      if (isTooSoon()) return
       const key = itemKey(item)
       if (item.kind === 'CORRECTION') approveCorrectionOf(item.id, key)
       else if (item.kind === 'OFF_STANDARD') void run(() => approveBlock(api, item.id, item.version ?? 1, newIdempotencyKey()), key, { key: 'notice.approved' }, refused)
@@ -435,6 +442,7 @@ function Container() {
 
   const rejectItem = useCallback(
     (item: InboxItem) => {
+      if (isTooSoon()) return
       const key = itemKey(item)
       if (item.kind === 'DISPUTE') draftOf('REJECTED', key)
       else if (item.kind === 'CORRECTION' || item.kind === 'OFF_STANDARD') openDialog({ kind: 'reject', target: { kind: item.kind, id: item.id, version: item.version, open: key }, reason: '', problem: null })

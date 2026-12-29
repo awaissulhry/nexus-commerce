@@ -47,6 +47,12 @@ export const inboundSummaryView = output({
   /** The party (and contact) the sender is, or the party its company domain suggests. */
   suggestion: output({ partyId: id().nullable(), contactId: id().nullable() }),
   attachmentCount: z.number().int(),
+  /** The team inbox it lies in, if any (who can take it is a member there). */
+  teamInboxId: id().nullable(),
+  /** A mail of a customer this person does not work for: who wrote it, what it says, its files and its record are left out. */
+  closed: z.boolean(),
+  /** What they may do with a closed one, as with any: pass it on, to a colleague or into another team inbox. */
+  may: output({ passOn: z.boolean() }),
   version: z.number().int(),
 })
 export type InboundSummaryView = z.infer<typeof inboundSummaryView>

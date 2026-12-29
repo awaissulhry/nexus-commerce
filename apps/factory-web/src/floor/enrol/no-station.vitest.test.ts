@@ -27,6 +27,13 @@ describe('a tablet with no station', () => {
     expect(page('binding-no-station', 'it')).toContain('Non ha ancora una postazione')
   })
 
+  it('one that the office said stands at the warehouse says so, and asks for nothing', () => {
+    for (const [locale, word, asks] of [['en', 'Warehouse', 'It has no station yet'], ['it', 'Magazzino', 'Non ha ancora una postazione']] as const) {
+      expect(page('binding-warehouse', locale)).toContain(`>${word}<`)
+      expect(page('binding-warehouse', locale)).not.toContain(asks)
+    }
+  })
+
   it('one with a station says what its station does, as before', () => {
     expect(page('binding', 'en')).toContain('Station tablet · Cutting')
     expect(page('binding', 'en')).not.toContain('It has no station yet')

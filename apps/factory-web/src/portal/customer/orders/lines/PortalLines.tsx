@@ -42,8 +42,10 @@ import { useOrderWords } from '../words'
 import './portal-lines.css'
 import { addAskFile, askAgain, fetchLineAsks, putAskRows, saveOrderLayout, withdrawAsk, type LineAsksRead, type PortalLineAsk } from './api'
 import { askRulesOf, heldOfCell, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, someFixed, type HeldContext } from './model'
+import { chooseDesign, designNameOf } from '../line-design'
 import { changeBodyOf, readFirst, sendAsks, type AsksSent } from './send-asks'
 import { useProductMaterials } from './use-product-materials'
+import { sized } from '../../../../lib/size'
 
 /** What the order's page gives its Lines tab. */
 export interface PortalLinesHost {
@@ -78,6 +80,11 @@ export interface PortalLinesHost {
   readonly onFiles: () => void
   /** Where our counter-offer is answered. */
   readonly onWaiting: () => void
+  /**
+   * A design of its own for a line that has none (../line-waits.ts takesDesign): `put` sends the chosen file; null: it is on the line and the page said
+   * so, with its Undo; else why not, in words. null: this person may add no file, or it is too late for one.
+   */
+  readonly design: { readonly takes: (lineId: string) => boolean; /** One is on its way to this line. */ readonly goes: (lineId: string) => boolean; readonly put: (lineId: string, file: File) => Promise<string | null> } | null
   /** A line's own design file, big. */
   readonly onMockup: (file: { readonly fileId: string; readonly name: string }, returnTo: HTMLElement | null) => void
 }
@@ -364,9 +371,23 @@ function Lines(host: PortalLinesHost): ReactElement {
     const mockup = mockupOf(row)
     return mockup?.fileId ? (from: HTMLElement | null) => now.current.onMockup({ fileId: mockup.fileId!, name: mockup.name }, from) : null
   }
+  /** One file and nothing to fill in: chosen, it goes to the line. */
+  const putDesign = async (lineId: string) => {
+    const { design } = now.current
+    if (design?.goes(lineId)) return door.current?.note(page('filesTab.design.going'))
+    const file = design ? await chooseDesign() : null
+    if (!design || !file) return
+    door.current?.note(page('filesTab.design.adding', { name: designNameOf(record.lines.find((one) => one.id === lineId)) }))
+    const refused = await design.put(lineId, file)
+    if (refused === null) door.current?.note('')
+    else say(refused)
+  }
   const more: GridRowActions<TypedLine>['more'] = ({ line }) => {
     const mockup = line ? mockupOf(line) : null
+    const lineId = line?.lineId ?? null
+    const takes = writes && lineId !== null && now.current.design?.takes(lineId) === true
     return [
+      ...(takes ? [{ id: 'putDesign', label: page('filesTab.design.row'), onSelect: () => void putDesign(lineId) }] : []),
       ...(mockup?.fileId ? [{ id: 'design', label: t('row.openDesign'), onSelect: () => now.current.onMockup({ fileId: mockup.fileId!, name: mockup.name }, null) }] : []),
       ...askPriceActs(line, priceAsk, t, (said, tone) => (tone === 'note' ? door.current?.note(said) : say(said))),
     ]
@@ -451,7 +472,7 @@ function Lines(host: PortalLinesHost): ReactElement {
     if (row.lineId) return record.ownColumns?.values[row.lineId]?.[columnId]?.value ?? null
     return askOf(row)?.ownValues.find((value) => value.columnId === columnId)?.value ?? null
   }
-  const outWords = ({ row }: OutLine): string => [row.seq !== null ? t('removed.line', { n: row.seq }) : t(`state.${row.state}`), row.product?.name ?? row.words, row.size].filter(Boolean).join(' · ')
+  const outWords = ({ row }: OutLine): string => [row.seq !== null ? t('removed.line', { n: row.seq }) : t(`state.${row.state}`), row.product?.name ?? row.words, sized(row.size)].filter(Boolean).join(' · ')
   const out = read.out.map((line) => {
     const again = line.back === 'ASK_AGAIN' && line.row.ask !== null && may.ask ? line.row.ask.id : null
     return { id: line.row.id, label: again ? t('removed.askAgain', { line: outWords(line) }) : outWords(line), disabled: again === null || newHeld !== null || !writes, onSelect: () => again !== null && void act(() => askAgain(api, orderId, again), 'notice.askedAgain') }
@@ -551,7 +572,7 @@ function Lines(host: PortalLinesHost): ReactElement {
       ) : null}
       {filesAsk ? (
         <FilesWindow
-          title={[filesAsk.style?.name ?? filesAsk.description, filesAsk.size].filter(Boolean).join(' · ') || t('col.files')}
+          title={[filesAsk.style?.name ?? filesAsk.description, sized(filesAsk.size)].filter(Boolean).join(' · ') || t('col.files')}
           files={files.withPictures(askCellFilesOf(filesAsk))}
           uploads={uploads}
           door={{

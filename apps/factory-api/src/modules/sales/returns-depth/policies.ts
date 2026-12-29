@@ -1,7 +1,7 @@
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SALES_SETTINGS_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { POLICY_CHANNELS, policyDraftProblems, type PolicyChannel, type PolicyDraft } from '@nexus/factory-domain/sales/returns-depth/rules'
 import { SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissions'
@@ -12,6 +12,7 @@ import { mayWrite } from '../../product/materials/store'
 import { officeOf } from '../returns/access'
 import { asDay } from '../returns/store'
 import { livePolicyOf, POLICY_COLUMNS, POLICY_RECORD, policyUse, policyView, readPolicies, type PolicyRow, type PolicyView } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The return policies per company and channel (B-W2b-341; SAL-338; design sales.settings ssettings.returns "Return window
@@ -105,7 +106,7 @@ export async function createPolicy(caller: CommandCaller, body: NewPolicyBody, i
   if (!mayWrite(actorOf(context), SALES_SETTINGS_MANAGE, company.id)) throw new ForbiddenError()
   const { result } = await command(caller, { name: 'returnsDepth.createPolicy', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    const today = businessDate(now)
+    const today = await companyDay(tx, company.id, now)
     const draft = draftOf(body, today)
     const problems = policyDraftProblems(draft)
     if (draft.effectiveFrom > today) problems.push({ path: 'effectiveFrom', message: 'A new policy applies at once: today or an earlier day (it replaces the live one now).' })
@@ -147,7 +148,8 @@ export async function changePolicy(caller: CommandCaller, policyId: string, body
     const row = await policyFor(tools, seen.id)
     if (row.version !== body.version) throw new StaleVersionError('ReturnPolicy', row.id, row.version, body.version)
     if (row.retiredAt !== null) throw new InvalidStateError(`Return policy "${row.name}" was retired: make a new one.`)
-    const before = draftOf({ channel: row.channel as PolicyChannel, name: row.name, windowDays: row.windowDays, goodsDueDays: row.goodsDueDays, freightPaidBy: row.freightPaidBy as FreightPayer, conditions: row.conditions, withdrawalWords: row.withdrawalWords, effectiveFrom: row.effectiveFrom.toISOString().slice(0, 10) }, businessDate(now))
+    const today = await companyDay(tx, row.companyId, now)
+    const before = draftOf({ channel: row.channel as PolicyChannel, name: row.name, windowDays: row.windowDays, goodsDueDays: row.goodsDueDays, freightPaidBy: row.freightPaidBy as FreightPayer, conditions: row.conditions, withdrawalWords: row.withdrawalWords, effectiveFrom: row.effectiveFrom.toISOString().slice(0, 10) }, today)
     const after: PolicyDraft = {
       ...before,
       ...(body.name !== undefined ? { name: body.name.trim() } : {}),
@@ -159,7 +161,7 @@ export async function changePolicy(caller: CommandCaller, policyId: string, body
       ...(body.effectiveFrom !== undefined ? { effectiveFrom: body.effectiveFrom } : {}),
     }
     const problems = policyDraftProblems(after)
-    if (after.effectiveFrom > businessDate(now)) problems.push({ path: 'effectiveFrom', message: 'Today or an earlier day.' })
+    if (after.effectiveFrom > today) problems.push({ path: 'effectiveFrom', message: 'Today or an earlier day.' })
     if (problems.length > 0) refuse(problems, 'The return policy is not valid.')
     const fields = (['name', ...TERMS] as const).filter((field) => before[field] !== after[field])
     const terms = fields.filter((field) => (TERMS as readonly string[]).includes(field))

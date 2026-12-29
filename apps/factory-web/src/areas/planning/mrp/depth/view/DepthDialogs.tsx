@@ -13,6 +13,7 @@ import { dayAt } from '../../../../_shared/buying/model'
 import { PROTECTABLE, type ConvertResult, type PlannedOrder } from '../api'
 import { DEPTH_NAMESPACE, heldOf, protection, sizesText, type ConvertDialog, type DepthActions, type DepthModel, type ShiftDialog } from '../model'
 import { useDepthSay } from './words'
+import { sized } from '../../../../../lib/size'
 
 /**
  * The W2b parts' dialogs: "Create n work orders" / "Create n subcontract orders" (the DS ReviewChangesModal over the API's
@@ -30,7 +31,7 @@ export function DepthDialogs({ model, actions, today, timeZone }: { model: Depth
   return <DecideDialog model={model} actions={actions} />
 }
 
-const rowLabel = (row: Pick<PlannedOrder, 'style' | 'colourway' | 'sizeGroup'>): string => [`${row.style.code} ${row.colourway.code}`, row.sizeGroup].filter(Boolean).join(' · ')
+const rowLabel = (row: Pick<PlannedOrder, 'style' | 'colourway' | 'sizeGroup'>): string => [`${row.style.code} ${row.colourway.code}`, sized(row.sizeGroup)].filter(Boolean).join(' · ')
 
 function reviewState(phase: ConvertDialog['phase'], problem: string | null, results: Record<string, { ok: boolean; words: string }> | null, t: (key: string) => string): ReviewState {
   if (phase === 'reading') return { phase: 'reading' }

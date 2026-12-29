@@ -14,6 +14,7 @@ import { categoryMark, itemName } from '../../model'
 import '../../ppe.css'
 import { NoPpeAccess, PPE_NAMESPACES, useDay, useWhen, useWords } from '../../view/parts'
 import { usePrintedWhen } from '../../../../../lib/session/printed-when'
+import { sized } from '../../../../../lib/size'
 
 /** SCR-211-card — the PPE card window's view model: one card per person asked (Gaps › card, Print PPE cards). */
 export interface CardTabModel {
@@ -122,7 +123,7 @@ function Card({ card }: { card: PersonCard }) {
             cells: [
               when(receipt.issuedAt),
               `${t(`method.${receipt.method}`)} · ${t(`receiptState.${receipt.state}`)}`,
-              receipt.lines.map((line) => `${itemName(line.item, locale)}${line.size ? ` ${line.size}` : ''} ×${line.quantity}${line.voided ? ` (${t('issues.voided')})` : ''}`).join('; '),
+              receipt.lines.map((line) => `${itemName(line.item, locale)}${line.size ? ` ${sized(line.size)}` : ''} ×${line.quantity}${line.voided ? ` (${t('issues.voided')})` : ''}`).join('; '),
               String(receipt.units),
             ],
           }))}

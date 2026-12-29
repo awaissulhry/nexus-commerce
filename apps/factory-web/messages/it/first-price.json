@@ -57,6 +57,8 @@
     "everyone": "{product} costa {price} per ogni cliente.",
     "but": "{product} costa {price} per ogni cliente senza un listino suo.",
     "one": "{product} costa {price} per {customer}.",
+    "took_one": "Annullato. Il prezzo non è più nel listino. Intanto {count} ordine o offerta l’ha preso e lo tiene: guardalo.",
+    "took_other": "Annullato. Il prezzo non è più nel listino. Intanto {count} ordini o offerte l’hanno preso e lo tengono: guardali.",
     "undone": "Annullato. Il prezzo non c'è più."
   },
   "problem": {

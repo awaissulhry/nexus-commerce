@@ -32,7 +32,7 @@ describe('PR-25 fault 1: a product of our range the customer is not offered — 
   })
   it('the office’s draft page gives its grid these warnings', () => {
     const page = readFileSync(new URL('./OfficeDraftPage.tsx', import.meta.url), 'utf8')
-    expect(page).toContain('holds: officeLineWarningsOf(record?.request, { t, price: () => null, locale }),')
+    expect(page).toContain('holds: saidMissing(officeLineWarningsOf(record?.request, { t, price: () => null, locale }), record?.request.missing ?? [],')
   })
 })
 

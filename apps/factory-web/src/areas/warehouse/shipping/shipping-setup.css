@@ -114,6 +114,9 @@
 .fw-shipset-wide {
   column-span: all;
 }
+.fw-shipset-fields > .fw-shipset-wide {
+  grid-column: 1 / -1;
+}
 
 .fw-shipset-grid > .nds-card {
   break-inside: avoid;

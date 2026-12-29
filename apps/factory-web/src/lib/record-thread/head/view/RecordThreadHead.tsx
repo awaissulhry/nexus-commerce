@@ -16,6 +16,7 @@ import { ThreadSearch, type ThreadSearchActions } from './ThreadSearch'
 // owr-s1-4 (4.2): in the chat panel the head joins the panel's head as ONE row; the pick's rows become a "Chat of" group in the ⋮.
 import { usePanelPlace, usePickRows, withPickRows } from '../panel-place'
 import { PanelHead, PanelKeyRows } from './PanelHead'
+import { KeyText } from '../../../keys/keys'
 import '../head.css'
 
 export const HEAD_NS = 'record-thread-head'
@@ -131,7 +132,7 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
         {HEAD_KEYS.map((row) => (
           <div key={row.key} className="fw-rth-keyrow">
             <dt>
-              <kbd className="nds-kbd">{typeof row.glyph === 'string' ? row.glyph : t(row.glyph.key)}</kbd>
+              <kbd className="nds-kbd"><KeyText>{typeof row.glyph === 'string' ? row.glyph : t(row.glyph.key)}</KeyText></kbd>
             </dt>
             <dd>{t(row.key)}</dd>
           </div>
@@ -216,7 +217,7 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
             {HEAD_KEYS.map((row) => (
               <div key={row.key} className="fw-rth-keyrow">
                 <dt>
-                  <kbd className="nds-kbd">{typeof row.glyph === 'string' ? row.glyph : t(row.glyph.key)}</kbd>
+                  <kbd className="nds-kbd"><KeyText>{typeof row.glyph === 'string' ? row.glyph : t(row.glyph.key)}</KeyText></kbd>
                 </dt>
                 <dd>{t(row.key)}</dd>
               </div>

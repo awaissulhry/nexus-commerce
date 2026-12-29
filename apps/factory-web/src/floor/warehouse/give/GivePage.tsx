@@ -9,6 +9,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { useLiveChanges } from '../../../record-panels/live'
 import { zxingCamera } from '../../camera'
 import { useFloor, useFloorRouter } from '../../FloorApp'
+import { useEachGone } from '../../queue/when-gone'
 import { undoStore } from '../../basket/undo/store'
 import { PHONE_PATHS } from '../../frame/phone-nav'
 import { readScan } from '../../scan/scan-model'
@@ -20,7 +21,7 @@ import type { CameraSaid } from '../../tasks/pack/phone/view/PackCamera'
 import { keptHome, takeBack, tellOffice } from '../api'
 import { officeLanguage } from '../office-words'
 import { doneOf, giveLines, giveScan, GIVE_UNDO_MS, linesInOrder, refusedWords, shownFirst, leftHere, type GiveLine } from '../model'
-import { amount, WAREHOUSE_NS } from '../view/parts'
+import { amount, dotted, WAREHOUSE_NS } from '../view/parts'
 import { GiveView, type GiveAction, type GiveViewModel } from './GiveView'
 import { heldByNotice } from '../../model'
 
@@ -67,6 +68,12 @@ export function GivePage() {
   const [open, setOpen] = useState<WalkStop | null>(null)
   const [other, setOther] = useState<string | null>(null)
   const [told, setTold] = useState<Readonly<Record<string, 'sending' | 'told' | 'saved' | 'failed'>>>({})
+  /** What was told to the office and waits on this phone, by its line. */
+  const [toldIds, setToldIds] = useState<Readonly<Record<string, string>>>({})
+  useEachGone(queueSnapshot.items, toldIds, (key, how) => {
+    setToldIds(({ [key]: _gone, ...rest }) => rest)
+    setTold((before) => ({ ...before, [key]: how === 'refused' ? 'failed' : 'told' }))
+  })
   const [now, setNow] = useState(() => Date.now())
   /** The things on their way: a second scan of the same one before the answer is no second give. */
   const going = useRef(new Set<string>())
@@ -146,7 +153,7 @@ export function GivePage() {
     going.current.add(key)
     const bounds = stopBounds(stop)
     const body = stopBody(stop, takesWhole(stop) ? undefined : { value: quantity ?? bounds.suggested, decimals: 4 })
-    const words = `${stop.itemName} · ${amount(tu, quantity ?? stop.quantity, stop.baseUom, locale)}`
+    const words = dotted([stop.itemName, amount(tu, quantity ?? stop.quantity, stop.baseUom, locale)], locale)
     try {
       const outcome = await (stop.substitutionId ? substituteOrKeep(api, queue, online, deviceId, stop.substitutionId, body) : pickOrKeep(api, queue, online, deviceId, work, body))
       setOpen(null)
@@ -255,6 +262,7 @@ export function GivePage() {
     const outcome = await tellOffice(api, queue, online, words).catch(() => null)
     const state = outcome === null ? 'failed' : outcome.kept ? 'saved' : outcome.answer.ok ? 'told' : 'failed'
     feedback(state === 'failed' ? 'error' : 'success')
+    if (outcome?.kept) setToldIds((before) => ({ ...before, [line.key]: outcome.kept.clientEventId }))
     setTold((before) => ({ ...before, [line.key]: state }))
   }
 

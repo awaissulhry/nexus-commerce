@@ -25,9 +25,11 @@ const ruleOf = (css: string, selector: string): string => {
 }
 
 describe('gh-b-21 VS7 — the window bar: the page name first, the live notice second', () => {
-  it('the name keeps its whole width (up to 60 % of the bar, then "…"); it no longer shrinks for the notice', () => {
+  it('the name keeps up to 60 % of the bar, then "…"; the notice gives before it does, and the buttons (Close) never', () => {
     const title = ruleOf(shellCss, '.fw-window-title')
-    expect(title).toMatch(/flex: 0 0 auto;\s*max-width: 60%;\s*min-width: 0;/)
+    expect(title).toMatch(/flex: 0 1 auto;\s*max-width: 60%;\s*min-width: 0;/)
+    expect(ruleOf(shellCss, '.fw-window-bar:has(.fw-live) .fw-topbar-utility')).toMatch(/flex: 0 8 auto;\s*min-width: 10\.5rem;/)
+    expect(ruleOf(shellCss, '.fw-window-bar:not(:has(.fw-live)) .fw-topbar-utility')).toMatch(/flex: 0 0 auto;/)
     expect(title).toContain('text-overflow: ellipsis;')
     expect(title).toContain('white-space: nowrap;')
   })
@@ -43,10 +45,10 @@ describe('gh-b-21 VS7 — the window bar: the page name first, the live notice s
     expect(shellCss).not.toMatch(/(^|\n)\.fw-live-word \{[^}]*line-clamp/)
   })
 
-  it('on a phone the company chip keeps its size (it no longer grows into the name\'s room) and shows its icon only under 480 px', () => {
+  it('on a phone the company chip keeps its size (it no longer grows into the name\'s room) and shows its icon only under 600 px', () => {
     const phone = shellCss.slice(shellCss.indexOf('@media (max-width: 719px)'))
     expect(ruleOf(phone, '.fw-window .fw-topbar-scope')).toMatch(/flex: 0 0 auto;\s*padding-inline: 0;/)
-    expect(shellCss).toMatch(/@media \(max-width: 479px\) \{\s*\.fw-window \.fw-switcher-name \{\s*display: none;\s*\}\s*\}/)
+    expect(shellCss).toMatch(/@media \(max-width: 599px\) \{\s*\.fw-window \.fw-switcher-name \{\s*display: none;\s*\}\s*\}/)
   })
 
   it('the bar reads: Back · the page name · the company chip · the live notice; the chip\'s button still names the company and site', () => {

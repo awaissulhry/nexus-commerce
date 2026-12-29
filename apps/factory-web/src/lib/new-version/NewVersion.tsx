@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { usePathname } from 'next/navigation'
 import { sayNewVersion } from '#word-lists'
 import { watchMade, wouldLose } from '../../areas/production/calls/alarm/leaving'
+import { followFoot } from './foot'
 import { hearPresses } from './presses'
 import { partMissing, watchVersion } from './watch'
 
@@ -23,6 +24,7 @@ export function NewVersion({ version }: { /** The version this page was made wit
     const page = document.documentElement
     const presses = hearPresses(page.dataset, () => wouldLose(made.current))
     document.addEventListener('click', presses.press, true)
+    const away = followFoot(page)
     // The floor watches for itself and takes a new version when nothing can be lost (floor/FloorApp.tsx).
     const watch = version === 'dev' || location.pathname.startsWith('/floor') ? null : watchVersion({ running: version, hidden: () => document.visibilityState === 'hidden', say: sayNewVersion })
     const seen = () => document.visibilityState === 'visible' && watch?.glance()
@@ -34,6 +36,7 @@ export function NewVersion({ version }: { /** The version this page was made wit
     addEventListener('unhandledrejection', missed)
     return () => {
       presses.stop()
+      away()
       watch?.stop()
       document.removeEventListener('click', presses.press, true)
       document.removeEventListener('visibilitychange', seen)

@@ -1,3 +1,4 @@
+import { formatDate } from '@nexus/factory-domain/documents/format'
 import type { FastifyRequest } from 'fastify'
 import { DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -5,7 +6,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { linkTerms } from '@nexus/factory-domain/links/purposes'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
-import { acceptedWords, declinedWords, shortDay, type DeclineReason, type Locale } from '@nexus/factory-domain/purchasing/portal-jobs/jobs'
+import { acceptedWords, declinedWords, type DeclineReason, type Locale } from '@nexus/factory-domain/purchasing/portal-jobs/jobs'
 import { PURCHASING_SUBCONTRACT_MANAGE } from '@nexus/factory-domain/purchasing/subcontracting/permissions'
 import { command, idempotencyKeyFrom, type CommandTools } from '../../../core/command'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
@@ -49,11 +50,11 @@ export interface JobLinkBody {
 }
 
 function jobMail(locale: Locale, input: { readonly companyName: string; readonly number: string; readonly operations: string; readonly pieces: number; readonly due: string | null; readonly expiresAt: Date }, url: string) {
-  const until = shortDay(toUtcIso(input.expiresAt).slice(0, 10), locale)
-  const due = input.due ? shortDay(input.due, locale) : null
+  const until = formatDate(toUtcIso(input.expiresAt).slice(0, 10), locale)
+  const due = input.due ? formatDate(input.due, locale) : null
   if (locale === 'it') {
     return {
-      subject: `Lavorazione ${input.number} da accettare — ${input.companyName}`,
+      subject: `Lavorazione ${input.number}: accettate?`,
       body: [
         `Buongiorno,`,
         ``,
@@ -66,7 +67,7 @@ function jobMail(locale: Locale, input: { readonly companyName: string; readonly
     }
   }
   return {
-    subject: `Job ${input.number} to accept — ${input.companyName}`,
+    subject: `Job ${input.number}: can you do it?`,
     body: [
       `Hello,`,
       ``,

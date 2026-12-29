@@ -10,6 +10,7 @@ import { latestDoneRun } from '../inputs'
 import { livePlanOf } from '../readiness/service'
 import type { AllocationQuery } from './contract'
 import { withUnit } from '@nexus/factory-domain/product/units/words'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Who gets scarce material (B-W2b-318; PLN-088; ./contract): planning.view over the site; the site's plan computed now
@@ -37,7 +38,7 @@ function partWords(entry: PartCoverage, uom: string): string {
     decimalOf(gets.purchaseOrders).gt(0) ? `${trim(gets.purchaseOrders)} on purchase orders in time` : null,
     decimalOf(gets.firm).gt(0) ? `${trim(gets.firm)} from the firm planned order` : null,
   ].filter(Boolean)
-  const who = `${part.orderNumber} (${rankWords(part.rank)}) line ${part.lineSeq}${part.size ? `, size ${part.size}` : ''}${part.workOrderNumber ? ` (${part.workOrderNumber})` : ''}`
+  const who = `${part.orderNumber} (${rankWords(part.rank)}) line ${part.lineSeq}${part.size ? `, size ${sizeShown(part.size)}` : ''}${part.workOrderNumber ? ` (${part.workOrderNumber})` : ''}`
   const short = decimalOf(entry.uncovered)
   return `${who} needs ${withUnit(trim(q(need)), uom, 'en')} on ${entry.day}; ${got.length > 0 ? `it gets ${got.join(', ')}` : 'it gets nothing yet'}${short.gt(0) ? `: short ${trim(q(short))}.` : ': covered.'}`
 }

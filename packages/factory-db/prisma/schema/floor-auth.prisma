@@ -25,6 +25,9 @@ model Device {
   siteId           String       @db.Uuid
   /// The station it sits at, on the same site; empty for a device that moves around the site.
   stationId        String?      @db.Uuid
+  /// The office said that it stands at the warehouse: it receives and moves goods, and needs no station. Only a tablet (mode STATION) without one
+  /// (…_device_at_warehouse_guards). False with no station: nobody has said yet where it stands.
+  atWarehouse      Boolean      @default(false)
   name             String
   kind             DeviceKind   @default(TABLET)
   status           DeviceStatus @default(PENDING)

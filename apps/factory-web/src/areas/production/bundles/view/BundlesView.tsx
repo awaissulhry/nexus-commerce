@@ -29,6 +29,8 @@ import '../bundles.css'
 import { useProductionWords } from '../../../../lib/production/words'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
+import { sized } from '../../../../lib/size'
+import { KeyText } from '../../../../lib/keys/keys'
 
 export type { BundlesActions, BundlesModel } from '../list-model'
 
@@ -127,7 +129,7 @@ function Bundles({ model, actions }: { model: BundlesModel; actions?: BundlesAct
       { colId: 'customer', headerName: words.t('customer.column'), minWidth: 120, flex: 0.6, valueGetter: (params) => (params.data ? (params.data.customerCode ?? '—') : '') },
       { colId: 'style', headerName: t('col.style'), minWidth: 150, flex: 1.2, cellRenderer: StyleCell },
       { colId: 'colour', headerName: t('col.colour'), minWidth: 104, flex: 0.7, cellRenderer: ColourCell },
-      { colId: 'size', headerName: t('col.size'), field: 'size', minWidth: 96, flex: 0.4 },
+      { colId: 'size', headerName: t('col.size'), field: 'size', valueFormatter: ({ value }) => sized(value as string | null) ?? '', minWidth: 96, flex: 0.4 },
       { colId: 'part', headerName: t('col.part'), minWidth: 130, flex: 0.7, valueGetter: (params) => params.data?.part ?? t('col.whole') },
       { colId: 'pieces', headerName: t('col.pieces'), field: 'quantity', minWidth: 96, flex: 0.4, type: 'rightAligned' },
       { colId: 'place', headerName: t('col.place'), minWidth: 190, flex: 1.5, cellRenderer: WhereCell },
@@ -312,7 +314,7 @@ function Bundles({ model, actions }: { model: BundlesModel; actions?: BundlesAct
           <ul className="fw-pr-list">
             {listKeys([], true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

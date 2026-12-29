@@ -429,9 +429,6 @@ describe('the API’s command receipts', () => {
       // insights/_tax/SendWindow.tsx: one key per open window).
       '/api/insights/tabs/notes',
       '/api/insights/tabs/tax/export/send',
-      // The listing wizard: Submit, and Retry of one channel or of all failed ones (list-wizard/steps/Step9Submit.tsx).
-      '/api/listing-wizard/:id/retry',
-      '/api/listing-wizard/:id/submit',
       // Item ID control (step I1) — Link and Clear on the product sheet's eBay Item ID cell.
       '/api/listings/:id/channel-id/link',
       '/api/listings/:id/channel-id/unlink',
@@ -477,6 +474,11 @@ describe('the API’s command receipts', () => {
       '/api/pricing/sales/:id/put-back',
       '/api/pricing/sales/:id/undo-end',
       '/api/pricing/sales/leftovers/end',
+      // Products — "AI fills the facts" (products/_ai-facts/AiFacts.tsx, through copy-markets/pressOnce.ts): an answer that is paid for is never lost.
+      '/api/products-tabs/ai-facts/:id/ask',
+      '/api/products-tabs/ai-facts/:id/kind',
+      '/api/products-tabs/ai-facts/:id/save',
+      '/api/products-tabs/ai-facts/undo',
       // Products — "Copy to other markets" and its Undo, for one product and for many (_studio/copy-markets/pressOnce.ts: one key for
       // each product and press, asked again with the same key when no answer comes).
       '/api/products-tabs/copy/:id/do',

@@ -26,6 +26,7 @@ import { DocumentsSection } from '../documents/view/DocumentsSection'
 import '../margins.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
+import { KeyText } from '../../../../lib/keys/keys'
 
 export type LiveState = 'connecting' | 'live' | 'offline'
 
@@ -226,7 +227,7 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
       size="sm"
       type="search"
       leadingIcon={<Search size={13} aria-hidden />}
-      aria-label={t('list.search')}
+      aria-label={t('list.searchAll')} title={t('list.searchAll')}
       placeholder={t('list.search')}
       value={typed ?? model.address.q ?? ''}
       onChange={(event) => {
@@ -386,7 +387,7 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
           <ul className="fw-fmg-muted">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={`${entry.keys.join('+')}-${entry.does}`}>
-                <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

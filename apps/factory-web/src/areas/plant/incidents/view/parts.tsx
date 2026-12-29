@@ -16,6 +16,7 @@ import type { Countdown as CountdownValue } from '../api'
 import { deadlineTone, FILING_TONE, KIND_TONE, leftAfter, SEVERITY_TONE, spanWords, STATUS_TONE } from '../model'
 // owr-b-6c (plan § 3 D12): the ONE way a record band draws its chips.
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
+import { KeyText } from '../../../../lib/keys/keys'
 
 /**
  * The parts every SCR-210 view shares (B-W2b-149): the catalogues (`plant-incidents`; `lists` for the list frame; `shell` for
@@ -235,7 +236,7 @@ export function KeysModal({ keys, onClose, withList = true }: { keys: readonly L
       <ul className="fw-inc-list">
         {entries.map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

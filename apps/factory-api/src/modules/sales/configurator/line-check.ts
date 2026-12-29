@@ -41,7 +41,7 @@ export const configuratorLineCheck: LineCheck = {
       const own = rows.filter((row) => row.lineId === line.id)
       if (own.length === 0 && !offered.has(line.styleId)) continue
       const check = await checkStyleOptions(db, line.styleId, own.map((row) => ({ valueId: row.valueId, text: row.freeText })), { useDefaults: own.length === 0 })
-      if (!check.check.ok) add(own.length === 0 ? 'OPTIONS_MISSING' : 'OPTIONS_REFUSED', line, check.check.blocks[0]?.message.en ?? null, { codes: check.check.blocks.map((block) => block.code) })
+      if (!check.check.ok) add(own.length === 0 ? 'OPTIONS_MISSING' : 'OPTIONS_REFUSED', line, check.check.blocks[0]?.message.en ?? null, { codes: check.check.blocks.map((block) => block.code), it: check.check.blocks[0]?.message.it ?? null })
       if (check.summary.outsideCertificate) add('OPTIONS_OUTSIDE_CERTIFICATE', line, check.summary.certificateNotes.map((note) => note.note).filter((note) => note !== '').join(' ') || null, { valueIds: check.summary.certificateNotes.map((note) => note.valueId) })
       if (quote && line.kind === 'SIZE_GRID' && own.length > 0) {
         const steps: WaterfallStep[] | null = storedSteps(line.priceSteps)

@@ -91,7 +91,7 @@ describe('the link while the page is open', () => {
     expect(msUntilExpiry({ expiresAt: '2026-11-30T17:00:00.000Z' }, now)).toBe(3_600_000)
     expect(msUntilExpiry({ expiresAt: '2026-11-30T15:00:00.000Z' }, now)).toBe(0)
     expect(msUntilExpiry({ expiresAt: '2027-11-30T17:00:00.000Z' }, now)).toBe(MAX_TIMER_MS)
-    expect(stateOfDocuments({ shipment: { number: 'S', status: 'SHIPPED', shippedAt: null, deliveredAt: null }, link: { expiresAt: '2026-11-30T15:00:00.000Z', usesLeft: 3 }, documents: [] }, now)).toBe('expired')
+    expect(stateOfDocuments({ shipment: { name: { noteNumber: null, orderRef: null }, status: 'SHIPPED', shippedAt: null, deliveredAt: null }, link: { expiresAt: '2026-11-30T15:00:00.000Z', usesLeft: 3 }, documents: [] }, now)).toBe('expired')
   })
 
   it('reads the one 404 of a dead link as "no longer opens", anything else as an error', () => {
@@ -127,7 +127,7 @@ describe('words and files', () => {
   })
 
   it('reads an unknown document kind as OTHER (a new API kind never breaks the page)', () => {
-    const parsed = linkDocumentsSchema.parse({ shipment: { number: 'S', status: 'SHIPPED', shippedAt: null, deliveredAt: null }, link: { expiresAt: '2026-11-30T17:00:00.000Z', usesLeft: 3 }, documents: [{ ...DDT, kind: 'SOMETHING_NEW' }] })
+    const parsed = linkDocumentsSchema.parse({ shipment: { name: { noteNumber: null, orderRef: null }, status: 'SHIPPED', shippedAt: null, deliveredAt: null }, link: { expiresAt: '2026-11-30T17:00:00.000Z', usesLeft: 3 }, documents: [{ ...DDT, kind: 'SOMETHING_NEW' }] })
     expect(parsed.documents[0]?.kind).toBe('OTHER')
   })
 

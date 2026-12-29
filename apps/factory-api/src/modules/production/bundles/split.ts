@@ -14,7 +14,8 @@ import { floorRecordSubjectFor } from '../settings/subject'
 import { labelsAtSplit } from '../serials/label-log'
 import { assertFloorReady, bundleView, mayBundle, postedBy, printTickets, refused, ticketBase, ticketOf, ticketPrinter, workerOf } from './bundles'
 import { withTicketCodes, type TicketCodes } from './codes'
-import { deviceStationOf, lockBundle, lockCells, readBundle, readBundleByClientEvent, readCellLabels, readHeader, type BundleHeader, type BundleRow } from './store'
+import { workStationOf } from '../scans/store'
+import { lockBundle, lockCells, readBundle, readBundleByClientEvent, readCellLabels, readHeader, type BundleHeader, type BundleRow } from './store'
 
 /**
  * Split a bundle (B-W2a-13; MES-071; design floor.bundles "Split a bundle", production.bundles "Split bundle"): some
@@ -85,7 +86,7 @@ export async function splitInCommand(
   // Who it names: on the floor the site's rules (409 in words; at a station site nobody); in the office the user.
   const createdById =
     context.audience === 'floor'
-      ? (await floorRecordSubjectFor(tx, { siteId: workOrder.siteId, workerId: context.actorId, stationId: await deviceStationOf(tx, context.deviceId) })).workerId
+      ? (await floorRecordSubjectFor(tx, { siteId: workOrder.siteId, workerId: context.actorId, stationId: await workStationOf(tx, context.deviceId) })).workerId
         ? context.actorId
         : null
       : context.actorId

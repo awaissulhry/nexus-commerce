@@ -108,8 +108,8 @@ describe('L1 row 3 — the portal band from 720 to 1279 px: the title never shri
     expect(readFileSync(new URL('./view/PortalShellView.tsx', import.meta.url), 'utf8')).toContain('className={keepCodeRefs(band.refs)}')
   })
 
-  it('720–1279 px, every band but an order’s: the title keeps 10 em and its "…", the identity wraps to its own full line, the buttons stay on the first', () => {
-    const at = css.indexOf('@media (min-width: 720px) and (max-width: 1279px) {')
+  it('720–1279 px, every band but an order’s: the title keeps 10 em and is read whole (two lines when it must), the identity wraps to its own full line, the buttons stay on the first', () => {
+    const at = css.indexOf('@media (min-width: 720px) and (max-width: 1279px) {', css.indexOf('.fw-pband {'))
     expect(at).toBeGreaterThan(-1)
     const block = css.slice(at, css.indexOf('\n}\n', at))
     const rule = (selector: string) => {
@@ -119,9 +119,8 @@ describe('L1 row 3 — the portal band from 720 to 1279 px: the title never shri
     }
     const band = '.fw-pband:not(.is-two-rows) .nds-detailhdr.dense'
     expect(rule(`${band} .nds-detailhdr-title`)).toMatch(/flex-wrap: wrap;/)
-    // the title: 10 em before it may shrink, no wider than its words (the identity follows it), cut with the DS's "…"
-    expect(rule(`${band} .nds-detailhdr-title h1`)).toMatch(/flex: 1 1 10em;\s*max-width: max-content;/)
-    expect(rule(`${band} .nds-detailhdr-title h1`)).not.toMatch(/overflow|white-space|text-overflow/)
+    // the title: 10 em before it may shrink, no wider than its words (the identity follows it), and never behind the DS's "…": a tablet has no pointer
+    expect(rule(`${band} .nds-detailhdr-title h1`)).toMatch(/flex: 1 1 10em;\s*max-width: max-content;\s*overflow: visible;\s*white-space: normal;\s*overflow-wrap: break-word;/)
     // the identity may take the title's whole room (the DS's half kept it beside a one-letter title)
     expect(rule(`${band} .nds-detailhdr-meta`)).toMatch(/max-width: 100%;/)
     // the first line is a button high and the buttons stay on it: one centre line (N17)

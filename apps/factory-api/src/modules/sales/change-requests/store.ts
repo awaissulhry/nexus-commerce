@@ -31,6 +31,7 @@ import { isDesignAppliesTo, type DesignAppliesTo } from '@nexus/factory-domain/s
 import { counteredWords, counterPriced, counterStateOf, COUNTER_STATE_WORDS, type Counter, type CounterState } from '@nexus/factory-domain/sales/change-requests/counter'
 // owb- (order workflow, S3 ss2 step 2.4, guard 3): a basket made at print counts as cut once its first cuts are on it.
 import { BUNDLE_IS_CUT } from '../../production/print-start/cut-filter'
+import { zoneOfLines } from '../order-changes/stages'
 
 /**
  * The reads of change and cancel requests (B-W2b-183). Two kinds, never mixed in one query:
@@ -78,6 +79,18 @@ export async function readCutoffs(db: Reader, tenantId: string, companyId: strin
  */
 export async function readCuts(db: Reader, lineIds: readonly string[]): Promise<Map<string, CutStart>> {
   const found = new Map<string, CutStart>()
+  const zone = await zoneOfLines(db, lineIds) // the day of a cut is the day at the company of the order
+  for (const { lineId, at, leather } of await everyCut(db, lineIds)) {
+    const day = businessDate(at, zone)
+    const known = found.get(lineId)
+    if (!known || day < known.day || (day === known.day && leather && !known.leather)) found.set(lineId, { day, leather })
+  }
+  return found
+}
+
+/** Each of those cuts, with its time. */
+export async function everyCut(db: Reader, lineIds: readonly string[]): Promise<{ readonly lineId: string; readonly at: Date; readonly leather: boolean }[]> {
+  const found: { lineId: string; at: Date; leather: boolean }[] = []
   if (lineIds.length === 0) return found
   const cells = await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: [...lineIds] }, workOrder: { kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' } } }, select: { id: true, salesOrderLineId: true } })
   if (cells.length === 0) return found
@@ -85,10 +98,7 @@ export async function readCuts(db: Reader, lineIds: readonly string[]): Promise<
   const cellIds = cells.map((cell) => cell.id)
   const note = (cellId: string, at: Date, leather: boolean) => {
     const lineId = lineOf.get(cellId)
-    if (!lineId) return
-    const day = businessDate(at)
-    const known = found.get(lineId)
-    if (!known || day < known.day || (day === known.day && leather && !known.leather)) found.set(lineId, { day, leather })
+    if (lineId) found.push({ lineId, at, leather })
   }
   const pieces = await db.cutLogPiece.findMany({ where: { workOrderSizeId: { in: cellIds }, pieces: { gt: 0 }, cutLog: { reversalOfId: null, reversals: { none: {} } } }, select: { workOrderSizeId: true, serverTime: true } })
   for (const piece of pieces) note(piece.workOrderSizeId, piece.serverTime, true)
@@ -187,8 +197,8 @@ export const REQUEST_COLUMNS = {
 } as const satisfies Prisma.OrderChangeRequestSelect
 export type RequestRow = Prisma.OrderChangeRequestGetPayload<{ select: typeof REQUEST_COLUMNS }>
 
-/** The office's read: who answered, too. */
-export const OFFICE_REQUEST_COLUMNS = { ...REQUEST_COLUMNS, answeredById: true } as const satisfies Prisma.OrderChangeRequestSelect
+/** The office's read: who answered and who made our counter-offer, too. */
+export const OFFICE_REQUEST_COLUMNS = { ...REQUEST_COLUMNS, answeredById: true, counteredById: true } as const satisfies Prisma.OrderChangeRequestSelect
 export type OfficeRequestRow = Prisma.OrderChangeRequestGetPayload<{ select: typeof OFFICE_REQUEST_COLUMNS }>
 
 /**
@@ -334,6 +344,8 @@ export interface ViewFacts {
   readonly counterDues?: ReadonlyMap<string, Date> | undefined
   /** B-PR-26: whose words the counter's state is said in (the customer's portal, or the office). */
   readonly audience?: 'customer' | 'office' | undefined
+  /** The reader reads what was typed about prices: our note on a counter-offer can hold an amount. */
+  readonly readsPrices: boolean
 }
 
 /**
@@ -443,7 +455,7 @@ export async function readCounterFacts(db: Reader, rows: readonly { readonly cou
  * that a price applies), our words, where it stands (factory-domain counter COUNTER_STATES) in the reader's words. null: never
  * countered.
  */
-export function counterView(row: Pick<RequestRow, 'counterApprovalId' | 'counteredAt' | 'counterDate' | 'counterFee' | 'counterNote'>, facts: Pick<ViewFacts, 'counters' | 'audience' | /* B-OC-003 */ 'counterDues'>) {
+export function counterView(row: Pick<RequestRow, 'counterApprovalId' | 'counteredAt' | 'counterDate' | 'counterFee' | 'counterNote'>, facts: Pick<ViewFacts, 'readsPrices' | 'counters' | 'audience' | /* B-OC-003 */ 'counterDues'>) {
   if (!row.counterApprovalId || !row.counteredAt) return null
   const counter: Counter = { date: dayOrNull(row.counterDate), fee: row.counterFee, note: row.counterNote }
   const state: CounterState = facts.counters?.get(row.counterApprovalId) ?? 'WAITING'
@@ -454,7 +466,8 @@ export function counterView(row: Pick<RequestRow, 'counterApprovalId' | 'counter
     at: toUtcIso(row.counteredAt),
     date: counter.date,
     fee: asMoney('price', counter.fee),
-    note: counter.note,
+    // To the customer an offer with no price is said whole: any of their people may answer it.
+    note: facts.readsPrices || (facts.audience !== 'office' && !counterPriced(counter)) ? counter.note : null,
     priced: counterPriced(counter),
     /** "Our counter-offer · 10 Dec · a price applies" (never the amount). */
     offer: counteredWords(counter),

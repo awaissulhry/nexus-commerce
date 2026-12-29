@@ -2,13 +2,14 @@
 
 import { useEffect } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Kbd, RadioCard, Skeleton } from '@nexus/ui/primitives'
+import { Button, RadioCard, Skeleton } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { Read } from '../../_shared/model'
 import type { HoldSettingsAnswer } from '../api'
 import { settingsChanged, settingsHeld, settingsInForceKey, settingsLoosens, settingsSourceKey, type HoldSettingsDraft } from '../model'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * Who releases holds (B-W2b-17; design quality.settings qs-sod "A hold is released by someone other than the person who

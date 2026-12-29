@@ -3,7 +3,8 @@ import { isProvisional, type CostingMethod, type CostEntryKind } from '@nexus/fa
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { decimalOf } from '@nexus/factory-domain/product/units/units'
-import { romeDay, textOrNull, unique, type Reader } from './store'
+import { bookDay, textOrNull, unique, type Reader } from './store'
+import { companyZones } from '../../../core/zones'
 
 /**
  * The cost ledger's rows as the screens read them (design finance.costing "Cost ledger": date, event, document,
@@ -15,6 +16,7 @@ import { romeDay, textOrNull, unique, type Reader } from './store'
 /** An entry row of any shape that carries the ledger's columns (a stored row, or a draft just posted). */
 export interface LedgerRowFacts {
   readonly id: string
+  readonly companyId: string
   readonly workOrderId: string
   readonly kind: CostEntryKind
   readonly occurredAt: Date
@@ -92,6 +94,7 @@ export async function ledgerViews(db: Reader, rows: readonly LedgerRowFacts[]): 
     return null
   }
 
+  const zoneOf = await companyZones(db)
   return rows.map((row) => {
     const item = row.itemId ? items.get(row.itemId) : undefined
     const reversal = reversals.get(row.id)
@@ -101,7 +104,7 @@ export async function ledgerViews(db: Reader, rows: readonly LedgerRowFacts[]): 
       kind: row.kind,
       event: eventOf(row),
       occurredAt: toUtcIso(row.occurredAt),
-      day: romeDay(row.occurredAt),
+      day: bookDay(row.occurredAt, zoneOf(row.companyId)),
       item: item ? { id: item.id, code: item.code, name: item.name, baseUom: item.baseUom } : null,
       quantity: textOrNull(row.quantity),
       minutes: textOrNull(row.minutes),

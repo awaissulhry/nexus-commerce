@@ -3,6 +3,7 @@ import type { Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import type { Compared } from '../../compliance/cert-gate/gate'
 import { pointWords } from '../../compliance/cert-gate/points'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * Made-to-measure rules (B-W2b-248; PRD-017, PRD-201, PRD-202, PRD-203, PRD-204), pure: ONE check of a rider's measures
@@ -511,13 +512,13 @@ export function suggestBaseSize(rule: BaseSizeRule | null, sizes: readonly SizeF
   })
   const said = measured.map(({ point, value }) => `${point.name} ${shown(value, point.uom)}`).join(', ')
   const passed = unmeasured.length > 0 ? ` (${unmeasured.join(', ')} not measured: passed over)` : ''
-  const tieWords = equal.length > 1 ? `; ${equal.map((entry) => entry.size.code).join(' and ')} were as close, the ${rule.tie === 'SMALLER' ? 'smaller' : 'larger'} is taken` : ''
+  const tieWords = equal.length > 1 ? `; ${equal.map((entry) => sizeShown(entry.size.code)).join(' and ')} were as close, the ${rule.tie === 'SMALLER' ? 'smaller' : 'larger'} is taken` : ''
   return {
     size: chosen.size.code,
     how: inside ? 'INSIDE' : 'NEAREST',
     tie: equal.length > 1,
     points: rows,
-    detail: `${said}${passed}: size ${chosen.size.code} ${inside ? 'holds the measures' : 'is the nearest'}${tieWords}.`,
+    detail: `${said}${passed}: size ${sizeShown(chosen.size.code)} ${inside ? 'holds the measures' : 'is the nearest'}${tieWords}.`,
   }
 }
 
@@ -554,7 +555,7 @@ export function alterationsOf(points: readonly TemplatePoint[], baseSize: SizeFa
       const read = readMeasure(measures, point)
       if ('missing' in read) return { ...limits, ...empty, outcome: 'NOT_MEASURED', detail: read.missing === 'NOT_MEASURED' ? `${point.name} is not measured.` : `${point.name} is not in a unit that can be compared (${point.uom}).` }
       const range = rangeOf(baseSize, point)
-      if (!range) return { ...limits, ...empty, value: plain(read.value), outcome: 'NO_BASE_MEASURE', detail: `Size ${baseSize.code} gives no body measure for ${point.name}: its alteration is not checked.` }
+      if (!range) return { ...limits, ...empty, value: plain(read.value), outcome: 'NO_BASE_MEASURE', detail: `Size ${sizeShown(baseSize.code)} gives no body measure for ${point.name}: its alteration is not checked.` }
       const base = range.min.plus(range.max).div(2)
       const difference = read.value.minus(base)
       const under = point.alterationMinus !== null && difference.lt(new D(point.alterationMinus).neg())
@@ -567,7 +568,7 @@ export function alterationsOf(points: readonly TemplatePoint[], baseSize: SizeFa
         base: plain(base),
         difference: plain(difference),
         outcome: under || over ? 'BEYOND' : 'WITHIN',
-        detail: `${point.name} ${shown(read.value, point.uom)} is ${signed} ${point.uom.toLowerCase()} from size ${baseSize.code} (${plain(base)}): ${under || over ? 'beyond' : 'within'} its limits ${limit}.`,
+        detail: `${point.name} ${shown(read.value, point.uom)} is ${signed} ${point.uom.toLowerCase()} from size ${sizeShown(baseSize.code)} (${plain(base)}): ${under || over ? 'beyond' : 'within'} its limits ${limit}.`,
       }
     })
 }
@@ -617,22 +618,22 @@ export function consumptionOf(lines: readonly ConsumptionLine[], points: readonl
     .map((line): ConsumptionRow => {
       const head = { lineId: line.id, seq: line.seq, item: line.item, placement: line.placement, uom: line.uom, wastagePct: plain(line.wastagePct) }
       const baseText = line.sizeDependent ? (line.sizes[baseSize.code] ?? null) : line.qty
-      if (baseText === null) return { ...head, baseQty: null, unitQty: null, scaled: null, detail: `Size ${baseSize.code} does not use this line.` }
+      if (baseText === null) return { ...head, baseQty: null, unitQty: null, scaled: null, detail: `Size ${sizeShown(baseSize.code)} does not use this line.` }
       const baseQty = new D(baseText)
       const kept = (detail: string): ConsumptionRow => ({ ...head, baseQty: plain(baseQty), unitQty: plain(baseQty), scaled: null, detail })
-      if (!line.scale) return kept(`Not marked to scale: size ${baseSize.code}'s quantity.`)
+      if (!line.scale) return kept(`Not marked to scale: size ${sizeShown(baseSize.code)}'s quantity.`)
       const point = byCode.get(line.scale.pointCode)
-      if (!point) return kept(`Its point ${line.scale.pointCode} is not in the template any more: size ${baseSize.code}'s quantity.`)
+      if (!point) return kept(`Its point ${line.scale.pointCode} is not in the template any more: size ${sizeShown(baseSize.code)}'s quantity.`)
       const read = readMeasure(measures, point)
-      if ('missing' in read) return kept(`${point.name} is not measured: size ${baseSize.code}'s quantity.`)
+      if ('missing' in read) return kept(`${point.name} is not measured: size ${sizeShown(baseSize.code)}'s quantity.`)
       const range = rangeOf(baseSize, point)
-      if (!range) return kept(`Size ${baseSize.code} gives no body measure for ${point.name}: its quantity.`)
+      if (!range) return kept(`Size ${sizeShown(baseSize.code)} gives no body measure for ${point.name}: its quantity.`)
       const base = range.min.plus(range.max).div(2)
-      if (base.lte(0)) return kept(`Size ${baseSize.code}'s ${point.name} is 0: its quantity.`)
+      if (base.lte(0)) return kept(`Size ${sizeShown(baseSize.code)}'s ${point.name} is 0: its quantity.`)
       const factor = new D(line.scale.factor)
       const unit = baseQty.times(new D(1).plus(factor.times(read.value.div(base).minus(1)))).toDecimalPlaces(4)
       const scaled = { pointCode: point.code, factor: plain(factor), value: plain(read.value), base: plain(base) }
-      if (unit.lte(0)) return { ...head, baseQty: plain(baseQty), unitQty: plain(baseQty), scaled, detail: `Scaled by ${point.name} it would be 0 or less: size ${baseSize.code}'s quantity is kept.` }
+      if (unit.lte(0)) return { ...head, baseQty: plain(baseQty), unitQty: plain(baseQty), scaled, detail: `Scaled by ${point.name} it would be 0 or less: size ${sizeShown(baseSize.code)}'s quantity is kept.` }
       return {
         ...head,
         baseQty: plain(baseQty),
@@ -765,7 +766,7 @@ export function mtmCheck(input: MtmCheckInput): MtmCheck {
   const typed = input.baseSize
   const used = typed ?? suggestion.size
   if (typed !== null && suggestion.size !== null && typed !== suggestion.size) {
-    warnings.push({ kind: 'BASE_SIZE', ref: typed, message: `Base size ${typed} is typed; the measures point to ${suggestion.size} (${suggestion.detail})`, words: null })
+    warnings.push({ kind: 'BASE_SIZE', ref: typed, message: `Base size ${typed} is typed; the measures point to ${sizeShown(suggestion.size)} (${suggestion.detail})`, words: null })
   }
   const baseFacts = used === null ? null : (sizes.find((size) => size.code === used) ?? null)
 

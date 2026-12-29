@@ -250,6 +250,26 @@ describe('a priced change after the start, its extra deposit (SAL-219, SAL-221)'
     await refreshLines()
   })
 
+  it('why it was changed: of a change about money for who reads prices, at every door; of more pieces for everybody who reads the order', async () => {
+    const [PIECES, MONEY] = ['Made-up: one more in the open size.', 'Made-up: two more in the cut size, cut on their own.']
+    const log = [{ permissions: ['audit.read', 'orders.view'] as never, companies: 'all' as const, sites: 'all' as const, parties: 'all' as const }]
+    SESSIONS['log.only'] = { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: log }
+    SESSIONS['log.prices'] = { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ ...log[0]!, permissions: ['audit.read', 'orders.view', grainPermission('price')] as never }] }
+    const read = async (who: string) => {
+      const [changes, amendments, log, audit, search] = [await ok(who, 'GET', `/sales/orders/${order.id}/changes`), await ok(who, 'GET', `/sales/orders/${order.id}/amendments`), await ok(who, 'GET', `/sales/orders/${order.id}/log?limit=100`), await ok(who, 'GET', `/audit/SalesOrder/${order.id}?limit=200`), await ok(who, 'GET', '/audit/search?limit=50&action=orders.amend')]
+      const of = (list: Json[], revision: number) => { const row = list.find((entry) => entry.revision === revision)!; return [row.reason, row.reasonHeld] }
+      const bodies = JSON.stringify([changes, amendments, log, audit, search])
+      return { pieces: [of(changes.changes, 1), of(amendments.amendments, 1)], money: [of(changes.changes, 2), of(amendments.amendments, 2)], says: [bodies.includes(PIECES), bodies.includes(MONEY)], rows: (audit.entries as Json[]).filter((row) => row.action === 'orders.amend').length }
+    }
+    expect(await read('log.only')).toEqual({ pieces: [[PIECES, false], [PIECES, false]], money: [[null, true], [null, true]], says: [true, false], rows: 2 })
+    expect(await read('log.prices')).toEqual({ pieces: [[PIECES, false], [PIECES, false]], money: [[MONEY, false], [MONEY, false]], says: [true, true], rows: 2 })
+    // The customer's page: by who of them sees prices (the page itself: platform/approvals-out).
+    const change = (await one<{ id: string }>('SELECT id FROM "SalesOrderAmendment" WHERE "orderId" = $1 AND revision = 2', [order.id])).id
+    const content = await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: PEOPLE.sales }, (client) => REACCEPTANCE_ADAPTER.content(client as never, { recordId: change } as RequestRef, 'en'))
+    expect(content.revisedOrder?.reasonOfMoney).toBe(true)
+    expect(content.facts.find((fact) => fact.label === 'Why it changed')).toMatchObject({ value: MONEY, typed: true })
+  })
+
   // owr-ov-b2 (design/finish-audit-2026-12-03 BLOCKS B45; the Owner, 2026-12-04: "everything should be able to be overridden"): a change
   // a freeze rule locks for good (BLOCKED) is made anyway by a holder of orders.freeze.override with a reason; without the right it is
   // refused as today. (A price of its own here, so the next case still meets a change of line 10's price.)
@@ -266,10 +286,10 @@ describe('a priced change after the start, its extra deposit (SAL-219, SAL-221)'
     expect(plain).toMatchObject({ ok: false, problems: [{ path: 'body/lines/10/PRICE', message: locked }] })
     expect(plain).not.toHaveProperty('frozenPassable')
     const refusedPlain = await no('owner.noFreeze', 'POST', `/sales/orders/${order.id}/amendments`, body, 409)
-    expect(refusedPlain.issues).toEqual([{ path: 'body/lines/10/PRICE', message: locked }])
+    expect(refusedPlain.issues).toEqual([{ path: 'body/lines/10/PRICE', message: locked, words: { en: locked, it: locked.replace('Line 10', 'Riga 10') } }])
     // With it: the preview says it may be passed; the apply asks why (409 override/FROZEN); a reason too short is refused (400).
     expect(await ok('owner', 'POST', `/sales/orders/${order.id}/amendments/preview`, body)).toMatchObject({ ok: false, frozenPassable: true })
-    expect((await no('owner', 'POST', `/sales/orders/${order.id}/amendments`, body, 409)).issues).toEqual([{ path: 'override/FROZEN', message: locked }])
+    expect((await no('owner', 'POST', `/sales/orders/${order.id}/amendments`, body, 409)).issues).toEqual([{ path: 'override/FROZEN', message: locked, words: { en: locked, it: locked.replace('Line 10', 'Riga 10') } }])
     await no('owner', 'POST', `/sales/orders/${order.id}/amendments`, { ...body, override: { reason: 'no', codes: ['FROZEN'] } }, 400)
     const reason = 'The customer agreed the new price by mail (made up)'
     const done = await ok('owner', 'POST', `/sales/orders/${order.id}/amendments`, { ...body, override: { reason, codes: ['FROZEN'] } }, 201)
@@ -757,3 +777,53 @@ describe('B-OC-013: a change the customer did not answer in time may be restored
   })
 })
 // ── end B-OC-013 ──
+
+describe('a price while the work runs, where a rule wants the customer\'s yes for it', () => {
+  it('goes on the Prices page, which asks the customer by itself when it goes up; at the order\'s lines the refusal says where to change it, in both languages', async () => {
+    await refreshLines()
+    const line = () => one<{ price: number; version: number }>('SELECT "unitPrice"::float8 AS price, version FROM "SalesOrderLine" WHERE id = $1', [line10.id])
+    const waits = async () => (await one<{ waits: boolean }>('SELECT "reapprovalNeededAt" IS NOT NULL AS waits FROM "SalesOrder" WHERE id = $1', [order.id])).waits
+    const before = await line()
+    // Every rule about the price: from the release on, it wants the customer's yes.
+    const rules = await admin<{ id: string; action: string; note: string | null }>(`SELECT id, action::text AS action, note FROM "OrderFreezeRule" WHERE "companyId" = $1 AND field = 'PRICE'`, [A.companyA])
+    expect(rules.length).toBeGreaterThan(0)
+    await force(`UPDATE "OrderFreezeRule" SET action = 'CHANGE_REQUEST', note = NULL WHERE id = ANY($1::uuid[])`, [rules.map((rule) => rule.id)])
+    const refused = await no('owner', 'POST', `/sales/orders/${order.id}/amendments`, { version: (await orderRow(order.id)).version, reason: 'Made-up: a lower price.', lines: [{ id: line10.id, unitPrice: String(before.price - 1) }, { id: line20.id }] }, 409)
+    expect(refused.issues[0]).toMatchObject({ path: 'body/lines/10/PRICE', words: { en: expect.stringMatching(/^Line 10: .*change it on the order, in Lines\.$/), it: expect.stringMatching(/^Riga 10: .*nell’ordine, in Righe\.$/) } })
+    const typed = async (price: number) => ok('owner', 'PUT', `/pricing/prices/lines/${line10.id}`, { orderId: order.id, version: (await line()).version, price: String(price) })
+    await force('UPDATE "SalesOrder" SET "reapprovalNeededAt" = NULL WHERE id = $1', [order.id])
+    await typed(before.price - 1)
+    expect([(await line()).price, await waits()]).toEqual([before.price - 1, false])
+    await typed(before.price + 1)
+    expect([(await line()).price, await waits()]).toEqual([before.price + 1, true])
+    // Locked for good: this page has no way round it either.
+    await force(`UPDATE "OrderFreezeRule" SET action = 'BLOCKED' WHERE id = ANY($1::uuid[])`, [rules.map((rule) => rule.id)])
+    try {
+      const held = await no('owner', 'PUT', `/pricing/prices/lines/${line10.id}`, { orderId: order.id, version: (await line()).version, price: String(before.price) }, 409)
+      expect(JSON.stringify(held)).toMatch(/price frozen/)
+      expect((await line()).price).toBe(before.price + 1)
+    } finally {
+      for (const rule of rules) await force('UPDATE "OrderFreezeRule" SET action = $2::"OrderFreezeAction", note = $3 WHERE id = $1', [rule.id, rule.action, rule.note])
+      await refreshLines()
+    }
+  })
+
+  it('a line that was sold already is not asked for its product again because its price moves; more pieces of it are', async () => {
+    await refreshLines()
+    const other = await one<{ id: string }>('SELECT id FROM "Party" WHERE "tenantId" = $1 AND id <> $2 LIMIT 1', [A.tenant, p1])
+    const style = await one<{ id: string; brand: string | null }>('SELECT s.id, s."brandPartyId" AS brand FROM "Style" s JOIN "SalesOrderLine" l ON l."styleId" = s.id WHERE l.id = $1', [line20.id])
+    await force('UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1', [style.id, other.id])
+    try {
+      const line = () => one<{ price: number; version: number }>('SELECT "unitPrice"::float8 AS price, version FROM "SalesOrderLine" WHERE id = $1', [line20.id])
+      const before = await line()
+      await ok('owner', 'PUT', `/pricing/prices/lines/${line20.id}`, { orderId: order.id, version: before.version, price: String(before.price - 1) })
+      expect((await line()).price).toBe(before.price - 1)
+      const [size, pieces] = Object.entries(line20.sizes as Record<string, number>)[0]!
+      const more = sizesOf(line20, { [size]: pieces + 1 })
+      expect(JSON.stringify(await no('owner', 'POST', `/sales/orders/${order.id}/amendments`, { version: (await orderRow(order.id)).version, reason: 'Made-up: one more.', lines: [{ id: line10.id }, { id: line20.id, sizes: more }] }, 400))).toMatch(/private-label/)
+    } finally {
+      await force('UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1', [style.id, style.brand])
+      await refreshLines()
+    }
+  })
+})

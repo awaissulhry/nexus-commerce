@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import Link from 'next/link'
 import { Copy, ExternalLink, Gavel, Paperclip, Undo2 } from 'lucide-react'
 import { KIND_RULES } from '@nexus/factory-domain/approvals-out/kinds'
-import { Banner, Field } from '@nexus/ui/components'
+import { Banner, Field, useToast } from '@nexus/ui/components'
 import { Button, Checkbox, Input, RadioCard, Spinner, Tag } from '@nexus/ui/primitives'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { formatDateTime } from '../../../lib/i18n/format'
@@ -14,13 +14,14 @@ import type { Locale } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
+import { useUndo } from '../../../lib/undo/use-undo'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useLiveBus } from '../../../shell/live/use-live'
 import { isStepUpCancelled, runWithStepUp, StepUpCancelled } from '../../admin/shared/step-up'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-a39a48 (BLOCKS A48): the override kit
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
-import { decideForParty, evidenceLink, readOverrideRequest, readRecordRequests, reverseAnswer, stepUpWith, uploadEvidence, type OverrideRequest } from './api' // owr-buildc-ns9f: + the mail or PDF
+import { decideForParty, evidenceLink, readOverrideRequest, readRecordRequests, readReverseOutlook, reverseAnswer, stepUpWith, undoReverse, uploadEvidence, type OverrideRequest } from './api' // owr-buildc-ns9f: + the mail or PDF
 import {
   actOf,
   anywayWarningKey,
@@ -30,6 +31,8 @@ import {
   effectKey,
   emptyDecideDraft,
   factsOf,
+  isDesignYes,
+  madeSince,
   NAMESPACES,
   NS,
   outcomeKey,
@@ -42,6 +45,7 @@ import {
   pickRequest,
   readOutcomeOf,
   reasonHeld,
+  refusalCodeOf,
   reverseWhatKey,
   stepUpProblemOf,
   taskHref,
@@ -53,7 +57,9 @@ import {
   type OverrideOutcome,
   type Phrase,
 } from './model'
+import { endMessage, messageStands } from '../../sales/orders/record/take-back/standing'
 import { CustomerOverrideContext, type CustomerOverrideProps, type CustomerOverrideScope } from './slot'
+import { TakeBackYesWindow, type OutlookRead } from './TakeBackYes'
 import './customer-override.css'
 
 /**
@@ -137,7 +143,7 @@ const STEP_UP_CLOSED: StepUpState = Object.freeze({ open: false, busy: false, pr
 
 const subtitleOf = (request: OverrideRequest, locale: Locale): string => `${KIND_RULES[request.kind].name[locale]} · ${request.record.words[locale]}`
 
-function Part({ source, customer, version, layout = 'block', host }: CustomerOverrideProps & { readonly host: Host }) {
+function Part({ source, customer, version, layout = 'block', about = null, host }: CustomerOverrideProps & { readonly host: Host }) {
   const t = useT(NS)
   const locale = useLocale()
   const { api } = host
@@ -154,6 +160,10 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
   const [anyway, setAnyway] = useState<readonly OverrideWarning[] | null>(null)
   const waiting = useRef<{ resolve: () => void; reject: (error: unknown) => void } | null>(null)
   const turn = useRef(0)
+  // The design of an order: what was made with it already, read when its window opens.
+  const [outlook, setOutlook] = useState<OutlookRead>({ status: 'loading' })
+  const { doneWithUndo } = useUndo()
+  const { toast } = useToast()
   const shown = read.status === 'ready' ? read.request : null
   const shownRef = useRef(shown)
   shownRef.current = shown
@@ -290,12 +300,52 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
     const key = newIdempotencyKey()
     try {
       const answer = await runWithStepUp(() => reverseAnswer(api, request.id, { version: request.version, reason: current.reason.trim() }, key), askForCode)
-      finish(outcomeOfReverse(answer), answer.request)
+      const outcome = outcomeOfReverse(answer)
+      finish(outcome, answer.request)
+      if (isDesignYes(request) && !outcome.secondPerson) {
+        setOutcome(null)
+        sayTakenBack(answer.request, madeSince(outlook.status === 'ready' ? outlook.value.made : null, answer.made ?? null))
+      }
     } catch (error) {
       refused(error)
     } finally {
       setBusy(false)
     }
+  }
+  // ---- the design of an order: a slip is undone, at the foot of the page or beside the answer ----
+  const refusalWords = (error: unknown): string | null => {
+    const { key, params } = overrideProblem(error).phrase
+    return refusalCodeOf(error) || key === 'refusal.stepUp' ? t(key, { customer, ...params }) : null
+  }
+  const readAgain = () => {
+    void load()
+    host.onDone()
+  }
+  const sayTakenBack = (taken: OverrideRequest, since: ReturnType<typeof madeSince>) => {
+    const message = [t('takeBack.done', { customer }), ...(since.papers.length > 0 ? [t('takeBack.meanwhilePrinted', { papers: since.papers.join(', ') })] : []), ...(since.cut.length > 0 ? [t('takeBack.meanwhileCut', { products: since.cut.join(', ') })] : [])].join(' ')
+    if (!taken.may.undoReverse) return void toast(message, 'success')
+    const bar = doneWithUndo({ message, undo: (key) => undoReverse(api, taken.id, taken.version, key).then(() => undefined), undone: t('takeBack.undone'), refusal: refusalWords, onAnswer: readAgain })
+    messageStands('DESIGN_BACK', taken.id, bar)
+  }
+  const sendUndo = async (request: OverrideRequest) => {
+    if (busy) return
+    setBusy(true)
+    const key = newIdempotencyKey()
+    try {
+      await runWithStepUp(() => undoReverse(api, request.id, request.version, key), askForCode)
+      // The message of the taking back is not true any more.
+      endMessage('DESIGN_BACK', request.id)
+      toast(t(isDesignYes(request) ? 'takeBack.undone' : 'takeBack.undoneAnswer'), 'success')
+    } catch (error) {
+      if (!isStepUpCancelled(error)) toast(refusalWords(error) ?? t(overrideProblem(error).phrase.key, { customer }), 'danger')
+    } finally {
+      setBusy(false)
+      readAgain()
+    }
+  }
+  const readOutlook = (request: OverrideRequest) => {
+    setOutlook({ status: 'loading' })
+    readReverseOutlook(api, request.id).then((value) => setOutlook({ status: 'ready', value }), () => setOutlook({ status: 'failed' }))
   }
   // owr-buildc-ns9f: the kept mail or PDF opens in a new tab (a presigned link of 60 seconds, the office's own read).
   const openEvidence = (fileId: string) => {
@@ -304,6 +354,7 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
   const openAct = (act: OverrideAct) => {
     setOutcome(null)
     setAnyway(null)
+    if (act === 'reverse' && shown && isDesignYes(shown)) readOutlook(shown)
     setDialog(act === 'decide' ? { act: 'decide', draft: emptyDecideDraft(host.typedName), problem: null, fields: {} } : { act: 'reverse', reason: '', problem: null, fields: {} })
   }
   const copyLink = (link: string) => {
@@ -314,7 +365,7 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
   }
 
   if (read.status === 'hidden') return null
-  if (read.status === 'loading') return layout === 'row' ? null : <p className="fw-cov-hint" aria-busy="true">{t('read.loading')}</p>
+  if (read.status === 'loading') return layout !== 'block' ? null : <p className="fw-cov-hint" aria-busy="true">{t('read.loading')}</p>
   if (read.status === 'failed') {
     return (
       <span className="fw-cov-line">
@@ -329,12 +380,17 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
   if (!request) return null
   const act = actOf(request)
   const facts = factsOf(request)
+  const undo = request.may.undoReverse === true && host.can
   if (act === null && facts.length === 0 && outcome === null) return null
   const say = (phrase: Phrase | null): string | null => (phrase ? t(phrase.key, { customer, ...phrase.params }) : null)
   const held = act ? overrideHeld(request, act, { can: host.can, offline: live === 'offline', busy, locale }) : null
   const button = act ? (
-    <Button size="sm" variant={act === 'decide' ? 'secondary' : 'quiet'} heldReason={say(held)} aria-haspopup="dialog" onClick={() => openAct(act)}>
-      {act === 'decide' ? <Gavel size={13} aria-hidden /> : <Undo2 size={13} aria-hidden />} {t(act === 'decide' ? 'act.decide' : 'act.reverse', { customer })}
+    <Button size="sm" variant={act === 'decide' || layout === 'beside' ? 'secondary' : 'quiet'} heldReason={say(held)} aria-haspopup="dialog" onClick={() => openAct(act)}>
+      {act === 'decide' ? <Gavel size={13} aria-hidden /> : <Undo2 size={13} aria-hidden />} {t(act === 'decide' ? 'act.decide' : isDesignYes(request) ? 'takeBack.act' : 'act.reverse', { customer })}
+    </Button>
+  ) : undo ? (
+    <Button size="sm" variant="secondary" heldReason={live === 'offline' ? t('held.offline') : null} disabled={busy} onClick={() => void sendUndo(request)}>
+      <Undo2 size={13} aria-hidden /> {t('takeBack.undo')}
     </Button>
   ) : null
   // owr-ov-a39a48 (BLOCKS A48): the warnings in our words (the customer's own word with its kind; any other as the API said it).
@@ -360,7 +416,23 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
       {dialog?.act === 'decide' && anyway !== null && (
         <DoItAnywayWindow open onClose={() => setAnyway(null)} warnings={anywayWarnings} act={{ words: t('decide.go', { customer }), run: (override) => void sendDecide(override), busy }} />
       )}
-      {dialog?.act === 'reverse' && (
+      {dialog?.act === 'reverse' && isDesignYes(request) && (
+        <TakeBackYesWindow
+          request={request}
+          customer={customer}
+          about={about}
+          outlook={outlook}
+          reason={dialog.reason}
+          problem={dialog.problem}
+          reasonProblem={dialog.fields.reason ?? null}
+          busy={busy}
+          onReason={(reason) => setDialog((now) => (now?.act === 'reverse' ? { ...now, reason, problem: null, fields: {} } : now))}
+          onRetry={() => readOutlook(request)}
+          onSend={() => void sendReverse()}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.act === 'reverse' && !isDesignYes(request) && (
         <ReverseDialog
           request={request}
           customer={customer}
@@ -386,6 +458,17 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
     </>
   )
 
+  // The page says the answer in its own words: only what it can not know stands beside it.
+  if (layout === 'beside') {
+    const pending = facts.some((fact) => fact.kind === 'pending') || outcome?.secondPerson
+    if (!button && !pending) return null
+    return (
+      <span className="fw-cov-row">
+        {pending ? <Tag tone="info">{t('row.pending')}</Tag> : button}
+        {dialogs}
+      </span>
+    )
+  }
   if (layout === 'row') {
     return (
       <span className="fw-cov-row">
@@ -403,6 +486,7 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
 
   return (
     <div className="fw-cov-part">
+      {request.moneyHeld && <p className="fw-cov-hint">{t('moneyHeld')}</p>}
       {facts.map((fact) => (
         <FactLine key={fact.kind} fact={fact} customer={customer} prefix={host.prefix} onOpen={openEvidence} />
       ))}
@@ -430,7 +514,7 @@ function FactLine({ fact, customer, prefix, onOpen }: { readonly fact: OverrideF
     )
   }
   if (fact.kind === 'decidedFor') {
-    const said = <p className="fw-cov-text">{t(fact.name ? 'fact.decidedFor' : 'fact.decidedForUs', { customer, name: fact.name ?? '', reason: fact.reason })}</p>
+    const said = <p className="fw-cov-text">{t(`${fact.name ? 'fact.decidedFor' : 'fact.decidedForUs'}${fact.reason === null ? 'NoWhy' : ''}`, { customer, name: fact.name ?? '', reason: fact.reason ?? '' })}</p>
     // owr-buildc-ns9f (no-stops § 3): the customer's own mail or PDF it was recorded from, one click from the yes (a dispute).
     if (!fact.evidence || !onOpen) return said
     const evidence = fact.evidence
@@ -454,7 +538,7 @@ function FactLine({ fact, customer, prefix, onOpen }: { readonly fact: OverrideF
       </>
     )
   }
-  return <p className="fw-cov-text">{t(fact.name ? 'fact.reversed' : 'fact.reversedUs', { name: fact.name ?? '', when: formatDateTime(fact.at, { locale }), reason: fact.reason })}</p>
+  return <p className="fw-cov-text">{t(`${fact.name ? 'fact.reversed' : 'fact.reversedUs'}${fact.reason === null ? 'NoWhy' : ''}`, { name: fact.name ?? '', when: formatDateTime(fact.at, { locale }), reason: fact.reason ?? '' })}</p>
 }
 
 /** What happened: done (and what a reversal did), or asked of a second person (its task); a new date's link once, to pass on. */
@@ -567,7 +651,7 @@ export function DecideDialog({
       <div className="fw-cov-form" onKeyDown={sendKeys(heldText, onSend)}>
         {dialog.problem && <Banner tone="danger" title={t(dialog.problem.key, { customer, ...dialog.problem.params })} />}
         <p className="fw-cov-text">{t('decide.body', { customer })}</p>
-        {request.question.trim() !== '' && <p className="fw-cov-hint">{t('decide.asked', { question: questionIn(request.question, locale), due: formatDateTime(request.dueAt, { locale }) })}</p>}
+        {request.question && request.question.trim() !== '' && <p className="fw-cov-hint">{t('decide.asked', { question: questionIn(request.question, locale), due: formatDateTime(request.dueAt, { locale }) })}</p>}
         <fieldset className="fw-cov-radios">
           <legend className="fw-cov-legend">{t('decide.legend')}</legend>
           {decisionsFor(request.kind).map((decision) => (

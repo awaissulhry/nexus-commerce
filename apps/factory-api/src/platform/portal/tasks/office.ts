@@ -1,3 +1,4 @@
+import { groupToday } from '../../../core/today'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { PARTNERS_VIEW } from '@nexus/factory-domain/auth/partners/permissions'
 import { ConflictError, DomainError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -16,6 +17,7 @@ import { closeOne, moveDueInCommand, openTaskInCommand, reopenInCommand, taskByI
 import { assigneeNames, taskView } from './views'
 // owr-s3-21: an approval's label in both languages (it is kept in the one it was asked in), the office's own numbers.
 import { officeTaskLabelsOf } from './office-label'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The office's side of the requests to partners (B-W2b-167, COL-043; design office home.tasks "tasks staff give the customer",
@@ -46,7 +48,7 @@ export async function partyTasks(app: FastifyInstance, request: FastifyRequest, 
   const context = officeOf(request)
   const actor = actorOf(context)
   const now = appClock(app).now()
-  const { party, rows, names, labels } = await request.withClient(async (client) => {
+  const { party, rows, names, labels, days } = await request.withClient(async (client) => {
     const found = await client.partnerTask.findMany({ where: { partyId, ...(status === 'ALL' ? {} : { status }) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: OFFICE_LIST_MAX + 1, select: TASK_COLUMNS })
     return {
       party: await client.party.findUnique({ where: { id: partyId }, select: { id: true, companyId: true } }),
@@ -54,12 +56,13 @@ export async function partyTasks(app: FastifyInstance, request: FastifyRequest, 
       // B-W2b-F14: who of the partner has each request (the colleague it was handed to).
       names: await assigneeNames(client, found),
       labels: await officeTaskLabelsOf(client, found), // owr-s3-21
+      days: await groupToday(client, now),
     }
   })
   if (!party || !can(actor, PARTNERS_VIEW, { companyId: party.companyId, partyId })) throw new NotFoundError('Partner not found.')
   const visible = rows.slice(0, OFFICE_LIST_MAX).filter((row) => can(actor, PARTNERS_VIEW, { companyId: row.companyId, partyId }))
   if (status === 'OPEN') visible.sort(byDue)
-  return { asOf: toUtcIso(now), items: visible.map((row) => taskView(row, now, names, labels.get(row.id))), complete: rows.length <= OFFICE_LIST_MAX }
+  return { asOf: toUtcIso(now), items: visible.map((row) => taskView(row, now, days.zone(row.companyId), names, labels.get(row.id))), complete: rows.length <= OFFICE_LIST_MAX }
 }
 
 export interface AskBody {
@@ -111,7 +114,7 @@ export async function askPartner(app: FastifyInstance, request: FastifyRequest, 
       dueAt,
       askedBy: { id: context.actorId, name: me?.displayName ?? 'Office' },
     })
-    return { task: taskView(task, tools.now), made }
+    return { task: taskView(task, tools.now, await companyZone(tools.tx, task.companyId)), made }
   })
   return result
 }
@@ -142,7 +145,7 @@ async function change(app: FastifyInstance, request: FastifyRequest, name: 'part
     if (task.version !== version) throw new ConflictError(`This request changed since you read it (now version ${task.version}). Read it again.`)
     await work(tools, task)
     const after = (await taskById(tools.tx, taskId))!
-    return { task: taskView(after, tools.now, await assigneeNames(tools.tx, [after]), (await officeTaskLabelsOf(tools.tx, [after])).get(after.id)) }
+    return { task: taskView(after, tools.now, await companyZone(tools.tx, after.companyId), await assigneeNames(tools.tx, [after]), (await officeTaskLabelsOf(tools.tx, [after])).get(after.id)) }
   })
   return result
 }

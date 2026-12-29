@@ -61,7 +61,7 @@
 /* owr-s2-32 step 5c (C-O10c; prototype v2.css:884 .linkrow): To collect — one row per order, the design's link row (the picture, the
    number in bold over one small line of its steps, the arrow), its More actions menu beside it. The whole row opens the order's Money. */
 .fw-cm-orders { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; min-width: 0; }
-.fw-cm-orow { display: flex; align-items: center; gap: var(--nds-space-4); min-width: 0; scroll-margin-top: 96px; }
+.fw-cm-orow { display: flex; align-items: center; gap: var(--nds-space-4); min-width: 0; scroll-margin-top: var(--nds-space-8); }
 .fw-cm-orow:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; border-radius: var(--nds-radius-sm); }
 .fw-cm-olink { flex: 1 1 auto; display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; min-height: 44px; padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); color: var(--nds-text); text-decoration: none; }
 .fw-cm-olink:hover { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
@@ -75,7 +75,7 @@
    columns have a fixed width so they line up row to row — the order's plan row's own numbers (560 / 1000 / 1500; 150 / 216). A list
    without amounts (no price grain) or without acts gives those columns back to the words: no empty column. */
 .fw-cm-list { container: cmls / inline-size; display: flex; flex-direction: column; min-width: 0; }
-.fw-cm-row { border-bottom: 1px solid var(--nds-border-subtle); padding: var(--nds-space-10) var(--nds-space-2); min-width: 0; scroll-margin-top: 96px; }
+.fw-cm-row { border-bottom: 1px solid var(--nds-border-subtle); padding: var(--nds-space-10) var(--nds-space-2); min-width: 0; scroll-margin-top: var(--nds-space-8); }
 .fw-cm-row:last-child { border-bottom: 0; }
 .fw-cm-row:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; border-radius: var(--nds-radius-xs); }
 .fw-cm-row-g { --m: 150px; --a: 216px; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "k o" "d d" "n n" "m m" "a a"; gap: var(--nds-space-2) 0; align-items: start; min-width: 0; }
@@ -148,7 +148,7 @@
 .fw-cm-chips { display: flex; flex-wrap: wrap; gap: var(--nds-space-4) var(--nds-space-6); align-items: center; min-width: 0; }
 
 /* (4) F-CM-203: money on account — the amount that sits on no invoice, with its two acts (one line when the room has it) */
-.fw-cm-acct { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8) var(--nds-space-16); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-left: 3px solid var(--nds-warning); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); min-width: 0; scroll-margin-top: 96px; }
+.fw-cm-acct { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8) var(--nds-space-16); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-left: 3px solid var(--nds-warning); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); min-width: 0; scroll-margin-top: var(--nds-space-8); }
 .fw-cm-acct-t { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: var(--nds-space-2); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .fw-cm-acct-t > b { font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text); font-variant-numeric: tabular-nums; }
 .fw-cm-acct-a { display: flex; gap: var(--nds-space-6); flex-wrap: wrap; align-items: center; }
@@ -156,7 +156,7 @@
   .fw-cm-acct-a { flex: 1 1 100%; }
   .fw-cm-acct-a > * { min-height: 44px; flex: 1 1 auto; justify-content: center; }
 }
-.fw-cm-blk[id] { scroll-margin-top: 96px; }
+.fw-cm-blk[id] { scroll-margin-top: var(--nds-space-8); }
 
 /* (5) F-CM-301 / 302: two parts side by side — Credit | Terms from 900 px of the section, Reminders | Stops from 1200 px; one under
    the other below (each half keeps its own columns) */
@@ -178,13 +178,13 @@
 
 /* (6) the sections with nothing: their quiet lines share ONE card at the foot of the tab */
 .fw-cm-none { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.fw-cm-none > li { display: flex; flex-wrap: wrap; gap: var(--nds-space-2) var(--nds-space-10); padding: var(--nds-space-6) var(--nds-space-2); border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); scroll-margin-top: 96px; }
+.fw-cm-none > li { display: flex; flex-wrap: wrap; gap: var(--nds-space-2) var(--nds-space-10); padding: var(--nds-space-6) var(--nds-space-2); border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); scroll-margin-top: var(--nds-space-8); }
 .fw-cm-none > li:last-child { border-bottom: 0; }
 .fw-cm-none > li > b { flex: 0 0 230px; max-width: 100%; font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
 .fw-cm-none > li > span { flex: 1 1 260px; min-width: 0; }
 
 /* owr-s2-10c step 4 (O10c): the money wall under the tab's green line, quiet, on one line with its lock. */
-.fw-cm-wall {
+.fw-cm .fw-cm-wall {
   display: flex;
   align-items: center;
   gap: var(--nds-space-6);

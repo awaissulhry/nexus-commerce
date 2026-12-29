@@ -12,6 +12,7 @@ import type { Person } from '../../api'
 import { quantityText, type Say } from '../../model'
 import { sayWith, useNcrWords, type NcrNotice } from '../../parts'
 import type { CellState } from '../view-model'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 export const RECORD_NAMESPACE = 'ncr-record'
 
@@ -53,7 +54,7 @@ export function useRecordWords(people: readonly Person[] | null, timeZone: strin
         return own !== null && own !== words.key && !own.startsWith(`${words.key}_`) ? own : say(words)
       },
       locale,
-      amount: (quantity, uom) => (quantity === null || quantity === undefined || quantity === '' ? '—' : `${quantityText(quantity, locale)} ${t(`uom.${uom}`)}`),
+      amount: (quantity, uom) => (quantity === null || quantity === undefined || quantity === '' ? '—' : `${counted(quantityText(quantity, locale), t(`uom.${uom}`))}`),
       when: (instant) => (instant ? formatDateTime(instant, { locale: lang, timeZone }) : '—'),
       person: (id) => {
         if (!id) return t('common.nobody')

@@ -30,7 +30,7 @@ import { followInCommand } from '../../platform/threads/followers'
 import { resolveRecord } from '../../platform/threads/records'
 import { countHandled, lockAction, peopleNames, readAction, readHandled, writeAction, writeLog, type ActionChange, type ActionIdentity, type ActionRow, type LogEntry } from './actions-store'
 import { SOURCES } from './sources'
-import { officeContextOf, viewerOf } from './viewer'
+import { officeContextOf, viewerOf, type OfficeViewer } from './viewer'
 
 /**
  * Acting on Today's alerts (B-W1-52 actions; ANA-037; design home.today needs-me "alert → Acknowledge · Assign ·
@@ -54,10 +54,10 @@ const refused = (refusal: ActionRefusal): DomainError => new DomainError('confli
 export const MAX_ASSIGNABLE = 500
 
 /** The row of the viewer's Today with this key, as it is now, with the candidate it came from. */
-export async function rowFor(caller: CommandCaller, viewer: Viewer, key: string): Promise<{ readonly candidate: AttentionCandidate; readonly item: AttentionItem }> {
+export async function rowFor(caller: CommandCaller, viewer: OfficeViewer, key: string): Promise<{ readonly candidate: AttentionCandidate; readonly item: AttentionItem }> {
   const parsed = parseRowKey(key)
   if (!parsed || !sourcesFor(viewer.actor).includes(parsed.kind)) throw new NotFoundError(NOT_ON_TODAY)
-  const answer = await SOURCES[parsed.kind]({ caller, viewer })
+  const answer = await SOURCES[parsed.kind]({ caller, viewer, record: parsed.recordId })
   const candidate = answer.candidates.find((entry) => rowKeyOf(entry) === key)
   const item = candidate ? attentionFor(viewer, [candidate])[0] : undefined
   if (!candidate || !item) throw new NotFoundError(NOT_ON_TODAY)
@@ -65,9 +65,9 @@ export async function rowFor(caller: CommandCaller, viewer: Viewer, key: string)
 }
 
 /** A person as Today's rules see them: their live office roles (two-factor taken as proved: they prove it to sign in). */
-async function personViewer(db: FactoryClient | CommandTx, context: OfficeContext, viewer: Viewer, userId: string): Promise<Viewer> {
+async function personViewer(db: FactoryClient | CommandTx, context: OfficeContext, viewer: OfficeViewer, userId: string): Promise<OfficeViewer> {
   const actor: Actor = { audience: 'office', tenantId: context.tenantId, grants: sessionGrants({ requireMfa: false }, await heldRoles(db, userId, viewer.now), true) }
-  return { actor, personId: userId, today: viewer.today, now: viewer.now }
+  return { ...viewer, actor, personId: userId }
 }
 
 /** Whether this person may act on the row (and reaches Today to see it). */
@@ -76,7 +76,7 @@ const mayAct = (person: Viewer, candidate: AttentionCandidate): boolean => holds
 /** GET /home/today/rows/:key/assignees: the ACTIVE people the row may be assigned to, the responsible ones first. */
 export async function assignees(caller: CommandCaller, key: string) {
   const context = officeContextOf(caller)
-  const viewer = viewerOf(caller)
+  const viewer = await viewerOf(caller)
   const { candidate, item } = await rowFor(caller, viewer, key)
   if (!takesActions(item)) throw refused('NOT_AN_ALERT')
   return caller.withClient(async (db) => {
@@ -105,7 +105,7 @@ export async function assignees(caller: CommandCaller, key: string) {
  * record's own page, which says the same as Today and has the same press.
  */
 export async function oneRow(caller: CommandCaller, key: string) {
-  const viewer = viewerOf(caller)
+  const viewer = await viewerOf(caller)
   const { item } = await rowFor(caller, viewer, key)
   return caller.withClient(async (db) => {
     const stored = (await readAction(db, key)) ?? undefined
@@ -153,7 +153,7 @@ const auditView = (row: ActionRow | null) =>
 /** POST /home/today/rows/:key/assign | resolve | acknowledge. */
 export async function actOnRow(caller: CommandCaller, key: string, verb: ActionVerb, body: ActionBody, idempotencyKey?: string) {
   const context = officeContextOf(caller)
-  const viewer = viewerOf(caller)
+  const viewer = await viewerOf(caller)
   const { candidate, item } = await rowFor(caller, viewer, key)
 
   let note: string | null = null
@@ -248,7 +248,7 @@ export interface SnoozeBody {
  */
 export async function snoozeRow(caller: CommandCaller, key: string, body: SnoozeBody, idempotencyKey?: string) {
   const context = officeContextOf(caller)
-  const viewer = viewerOf(caller)
+  const viewer = await viewerOf(caller)
   const { candidate, item } = await rowFor(caller, viewer, key)
   const until = body.until === null ? null : new Date(body.until)
   const identity: ActionIdentity = {
@@ -297,7 +297,7 @@ export async function snoozeRow(caller: CommandCaller, key: string, body: Snooze
 export const HANDLED_LIMIT = 200
 
 /** What the viewer decided today: the quote approvals they decided (Today decides them in place) and Today's verbs. */
-async function quoteDecisions(caller: CommandCaller, viewer: Viewer, range: { start: Date; end: Date }) {
+async function quoteDecisions(caller: CommandCaller, viewer: OfficeViewer, range: { start: Date; end: Date }) {
   if (!holds(viewer.actor, QUOTES_VIEW)) return []
   const rows = await caller.withClient((db) =>
     db.quoteApproval.findMany({
@@ -311,16 +311,16 @@ async function quoteDecisions(caller: CommandCaller, viewer: Viewer, range: { st
 }
 
 /** "Handled today: N" (the footer of Needs me now). */
-export async function handledCount(caller: CommandCaller, viewer: Viewer): Promise<number> {
-  const range = businessDayRange(viewer.today)
+export async function handledCount(caller: CommandCaller, viewer: OfficeViewer): Promise<number> {
+  const range = businessDayRange(viewer.today, viewer.zone)
   const verbs = await caller.withClient((db) => countHandled(db, viewer.personId, range.start, range.end))
   return verbs + (await quoteDecisions(caller, viewer, range)).length
 }
 
 /** GET /home/today/handled: what I decided today, newest first, for my own record. */
 export async function handledToday(caller: CommandCaller) {
-  const viewer = viewerOf(caller)
-  const range = businessDayRange(viewer.today)
+  const viewer = await viewerOf(caller)
+  const range = businessDayRange(viewer.today, viewer.zone)
   const logged = await caller.withClient((db) => readHandled(db, viewer.personId, range.start, range.end, HANDLED_LIMIT))
   const quotes = await quoteDecisions(caller, viewer, range)
   const names = await caller.withClient((db) => peopleNames(db, logged.map((row) => row.assigneeId)))

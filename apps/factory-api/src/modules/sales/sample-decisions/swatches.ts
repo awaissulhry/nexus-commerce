@@ -240,7 +240,11 @@ export async function removeSwatch(caller: CommandCaller, swatchId: string, vers
 }
 
 /** owr-s4-ov7a: the stop "Sent and decided in one step" passes (BLOCKS A53). */
-const notSentCheck = { code: 'SWATCH_NOT_SENT', words: 'The swatch is not sent yet: if the brand saw it in person, it is recorded sent and decided in one step.', overridable: true } as const
+const NOT_SENT = {
+  en: 'The swatch is not sent yet: if the brand saw it in person, it is recorded sent and decided in one step.',
+  it: 'Il campione colore non è ancora inviato: se il cliente lo ha visto di persona, si registra inviato e deciso in un solo passo.',
+}
+const notSentCheck = { code: 'SWATCH_NOT_SENT', words: NOT_SENT.en, said: NOT_SENT, overridable: true } as const
 
 /** POST /sales/samples/swatches/:swatchId/decision: the office records the brand's word, once the swatch is sent. */
 export async function decideSwatch(caller: CommandCaller, swatchId: string, body: SwatchDecisionBody, idempotencyKey?: string): Promise<SwatchView> {

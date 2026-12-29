@@ -24,7 +24,7 @@ import { MovesView } from './view/MovesView'
 import { readPostedLedger, waitingAdjustments, whyFigure, type WaitingAdjustment, type Why } from '../stock/depth/api'
 import { DEPTH_NAMESPACE } from '../stock/depth/model'
 import { wallOf } from '../stock/daily/model'
-import { pageTimeZone } from '../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../lib/i18n/clock'
 
 const PAGE = 500
 
@@ -331,7 +331,7 @@ function MovesContainer() {
         row.reversedById ?? '',
         ...(can.cost ? [row.valuation ? t(`mv.method.${row.valuation.method}`) : '', row.valuation?.valueAmount !== undefined ? (row.valuation.valueAmount / 100).toFixed(2) : '', row.valuation?.currency ?? ''] : []),
       ])
-      downloadText(`movements-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(header, csvRows))
+      downloadText(`movements-${pageDayOf(new Date())}.csv`, csvOf(header, csvRows))
     },
     [can.cost, locale, s, t],
   )

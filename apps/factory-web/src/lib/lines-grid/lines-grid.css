@@ -102,6 +102,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* In a card there is room below, and nothing to press that shows the rest: a rider's name goes on there, its size with it. */
+.fw-lg-card :is(.fw-lg-celltext, .fw-lg-cellsub) {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
 .fw-lg-cellsub {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-xs);
@@ -135,10 +141,25 @@
 .fw-lg-celltext.is-nothing {
   color: var(--nds-text-2);
 }
+/* The state, and under it what to do with it where both do not fit side by side ("Modifica · in attesa", "Rispondi…"): the row has room for two lines,
+   and neither is ever cut. A long state takes the two lines itself. */
 .fw-lg-state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--nds-space-4);
+  max-width: 100%;
+  line-height: 1.2;
+}
+.fw-lg-state > .nds-tag {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-4);
+  max-width: 100%;
+  white-space: normal;
+}
+.fw-lg-state > .nds-tag > svg {
+  flex: none;
 }
 
 /* the list in the cell (design 1: 330 wide; New… and Other under a line, in the link's colour) */
@@ -324,10 +345,34 @@ button.fw-lg-chipsline {
 }
 
 /* the Columns window's names */
+/* the own names over both lists, side by side, and under them the two lists beside each other: in the left column alone they pushed the lists down and
+   left an empty hole over the right one. The parts of the window's left column stand in the window's own grid for that. */
 .fw-lg-names {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  grid-column: 1 / -1;
+  gap: var(--nds-space-8) var(--nds-space-24);
+  margin-bottom: var(--nds-space-20);
+}
+.fw-lg-names > :is(.fw-lg-quiet, .nds-btn) {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.nds-prefs-paired:has(.fw-lg-names) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.nds-prefs-pair:has(.fw-lg-names),
+.nds-prefs-head:has(> .fw-lg-names) {
+  display: contents;
+}
+.nds-prefs-pair:has(.fw-lg-names) + .nds-prefs-pair {
+  grid-row: span 2;
+}
+@media (min-width: 721px) {
+  .nds-prefs-pair:has(.fw-lg-names) + .nds-prefs-pair {
+    grid-row: 2 / span 2;
+    grid-column: 2;
+  }
 }
 .fw-lg-name {
   display: grid;
@@ -437,16 +482,21 @@ button.fw-lg-chipsline {
   color: var(--nds-danger-text);
   font-size: var(--nds-font-size-sm);
 }
-/* the reason stands under the name and the menu, never beside them: there it squeezed the name */
-.fw-lg-cardhead:has(> .fw-lg-cardreason) {
+/* the state and the reason stand under the name and the menu, never beside them: there they squeezed the name into six short lines */
+.fw-lg-cardhead:has(> :is(.fw-lg-cardreason, .fw-lg-cardchip)) {
   flex-wrap: wrap;
 }
-.fw-lg-cardhead:has(> .fw-lg-cardreason) > :first-child:not(.fw-lg-cardtick),
-.fw-lg-cardhead:has(> .fw-lg-cardreason) > .fw-lg-cardtick + * {
+.fw-lg-cardhead:has(> :is(.fw-lg-cardreason, .fw-lg-cardchip)) > :first-child:not(.fw-lg-cardtick),
+.fw-lg-cardhead:has(> :is(.fw-lg-cardreason, .fw-lg-cardchip)) > .fw-lg-cardtick + * {
   flex-basis: 0;
 }
-.fw-lg-cardreason {
+.fw-lg-cardchip {
+  flex: 1 1 100%;
+  min-width: 0;
   order: 1;
+}
+.fw-lg-cardreason {
+  order: 2;
 }
 
 /* PR 4 (design 3 and 4) — what is not the line's yet. Amber: the customer asks for it; blue: typed here and not saved. The whole row has a
@@ -497,7 +547,7 @@ button.fw-lg-chipsline {
 /* the dark bar over the page's foot while something typed has not gone (design 3 and 4) */
 .fw-lg-changes {
   position: sticky;
-  bottom: var(--nds-space-12);
+  bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-12) + var(--fw-foot-safe, env(safe-area-inset-bottom)));
   z-index: 5;
   display: flex;
   flex-wrap: wrap;

@@ -42,7 +42,7 @@ import { X } from 'lucide-react'
 import { Banner } from '@/design-system/components'
 import { axesCellFromProjection, variationThemeChange } from '@/design-system/grid/editors'
 import { Button } from '@/design-system/primitives'
-import { usePresentationNavigationGuard } from '@/app/products/ebay-flat-file/Presentation/usePresentationNavigationGuard'
+import { usePresentationNavigationGuard } from '@/app/products/[id]/edit/_studio/ebay-look/Presentation/usePresentationNavigationGuard'
 
 import { useStudioProduct, useStudioScope } from '../../contracts'
 import { dockSubtitle, dockTitle } from './copy'

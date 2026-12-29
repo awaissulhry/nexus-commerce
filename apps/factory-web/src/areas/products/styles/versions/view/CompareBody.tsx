@@ -3,6 +3,7 @@
 import { ArrowLeftRight } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { VersionCompare } from '@nexus/ui/patterns/VersionCompare/index'
+import { sizedLines, sizedList } from '../../../../../lib/size-columns'
 import { Button, Select, Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -102,9 +103,9 @@ function CostPart({ model }: { model: VersionsModel }) {
         <VersionCompare
           before={{ label: tv('ver.rev', { revision: compare.before.revision }), note: tr(`revisionStatus.${compare.before.status}`) }}
           after={{ label: tv('ver.rev', { revision: compare.after.revision }), note: tr(`revisionStatus.${compare.after.status}`) }}
-          lines={costLines(cost, money)}
+          lines={sizedLines(costLines(cost, money))}
           fields={cost.fields.map((field) => ({ id: field.id, label: ['material', 'labour', 'overhead'].includes(field.id) ? tv(`costCmp.field.${field.id}`) : field.label }))}
-          sizes={cost.sizes}
+          sizes={sizedList(cost.sizes)}
           totals={cost.totals.map((total) => ({ ...total, label: tv('costCmp.total'), before: total.before === null ? null : money(total.before), after: total.after === null ? null : money(total.after) }))}
           locale={INTL_LOCALE[locale]}
           formatQuantity={money}

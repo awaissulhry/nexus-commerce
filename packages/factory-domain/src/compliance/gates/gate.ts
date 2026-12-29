@@ -15,6 +15,7 @@ import {
   type Who,
   PROTECTION_SAID_REQUIREMENT,
 } from '../requirements/rules'
+import { checkInBoth, stopInItalian } from './in-italian'
 
 /**
  * THE compliance gate (B-W2b-254; PRD-272, PRD-271; design compliance.status › cs-gates, cs-cell, cs-override), pure.
@@ -135,6 +136,8 @@ export interface GateRefusal {
   readonly line: GateLine
   /** The GateExplainer's words: what, where, who can fix it, how, the law. */
   readonly words: string
+  /** The same in Italian, out of the facts (./in-italian.ts). */
+  readonly italian: string
 }
 
 export interface GateDecision {
@@ -216,7 +219,13 @@ export function decide(question: GateQuestion): GateDecision {
   const order = new Map(byGateOrder(question.requirements).map((requirement, index) => [requirement.code, index]))
   const lines = perTarget.flat().sort((a, b) => (order.get(a.requirement.code) ?? 0) - (order.get(b.requirement.code) ?? 0) || question.targets.indexOf(a.target) - question.targets.indexOf(b.target))
   const refusing = (line: GateLine) => line.blocks && line.state === 'MISSING'
-  const toRefusal = (line: GateLine): GateRefusal => ({ line, words: explain(question.gate, question.subjectWords, line) })
+  // "Work order WO-00012", "Shipment SHP-0091"; anything else (a promise, a style's code) is named as it is.
+  const named = /^(Work order|Shipment) (.+)$/u.exec(question.subjectWords)
+  const toRefusal = (line: GateLine): GateRefusal => {
+    const words = explain(question.gate, question.subjectWords, line)
+    const italian = stopInItalian({ gate: question.gate, subjectType: named ? (named[1] === 'Shipment' ? 'Shipment' : 'WorkOrder') : question.subjectWords, subjectNumber: named?.[2] ?? null, marketCode: line.target.market?.code ?? null, requirement: line.requirement, facts: explanationOf(line) })
+    return { line, words, italian: italian ?? words }
+  }
   const first = lines.find(refusing) ?? null
   const refusedTargets = perTarget.flatMap((targetLines) => {
     const line = targetLines.find(refusing)
@@ -247,5 +256,5 @@ export function explanationOf(line: GateLine): Record<string, unknown> {
 
 /** The 409's issues for a refusal: `gate/<CODE>` with the words (and the target, for a screen to point at it). */
 export function refusalIssues(refusal: GateRefusal): Issue[] {
-  return [{ path: `gate/${refusal.line.requirement.code}`, message: refusal.words }, ...(refusal.line.target.key ? [{ path: `gate/${refusal.line.requirement.code}/${refusal.line.target.key}`, message: refusal.line.message }] : [])]
+  return [{ path: `gate/${refusal.line.requirement.code}`, message: refusal.words, words: { en: refusal.words, it: refusal.italian } }, ...(refusal.line.target.key ? [{ path: `gate/${refusal.line.requirement.code}/${refusal.line.target.key}`, message: refusal.line.message, words: checkInBoth(refusal.line).message }] : [])]
 }

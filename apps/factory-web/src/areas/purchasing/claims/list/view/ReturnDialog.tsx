@@ -13,6 +13,7 @@ import { isHideLot, newClaimHeld, plain, returnHeld, say, type ClaimsCan, type R
 import { DdtFields } from '../../parts/DdtFields'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../lib/i18n/rights'
+import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 
 const QUALITY_TONE = { QUARANTINE: 'warning', RELEASED: 'success', BLOCKED: 'danger', REJECTED: 'danger' } as const
 
@@ -145,7 +146,7 @@ export function ReturnDialog({ model, can, prefix, actions }: { model: ReturnDia
                   <b>{lot.code}</b> · {lot.item.code} {lot.item.name}
                   {lot.colour ? ` · ${lot.colour.name}` : ''}
                 </span>
-                <span className="fw-by-cell-sub">{[lot.supplier?.name ?? t('ret.noSupplier'), lot.receipt ? t('ret.fromReceipt', { number: lot.receipt.number }) : null, t('ret.onHand', { quantity: quantity(lot.onHand, locale), unit: t(`uom.${lot.item.baseUom}`) })].filter(Boolean).join(' · ')}</span>
+                <span className="fw-by-cell-sub">{[lot.supplier?.name ?? t('ret.noSupplier'), lot.receipt ? t('ret.fromReceipt', { number: lot.receipt.number }) : null, t('ret.onHand', { quantity: quantity(lot.onHand, locale), unit: wordFor(quantity(lot.onHand, locale), t(`uom.${lot.item.baseUom}`)) })].filter(Boolean).join(' · ')}</span>
               </span>
               <Button size="sm" variant="quiet" onClick={() => actions?.onPick?.(null)}>
                 {t('ret.change')}
@@ -157,7 +158,7 @@ export function ReturnDialog({ model, can, prefix, actions }: { model: ReturnDia
                 size="sm"
                 type="search"
                 leadingIcon={<Search size={13} aria-hidden />}
-                aria-label={t('ret.search')}
+                aria-label={t('ret.searchAll')} title={t('ret.searchAll')}
                 placeholder={t('ret.search')}
                 value={query}
                 autoFocus
@@ -185,7 +186,7 @@ export function ReturnDialog({ model, can, prefix, actions }: { model: ReturnDia
                         <span className="fw-by-ellipsis">
                           <b>{option.code}</b> · {option.item.code} {option.item.name}
                         </span>
-                        <span className="fw-by-cell-sub">{[option.supplier?.name ?? t('ret.noSupplier'), t('ret.onHand', { quantity: quantity(option.onHand, locale), unit: t(`uom.${option.item.baseUom}`) }), option.hides > 0 ? t('ret.hides', { count: option.hides }) : null].filter(Boolean).join(' · ')}</span>
+                        <span className="fw-by-cell-sub">{[option.supplier?.name ?? t('ret.noSupplier'), t('ret.onHand', { quantity: quantity(option.onHand, locale), unit: wordFor(quantity(option.onHand, locale), t(`uom.${option.item.baseUom}`)) }), option.hides > 0 ? t('ret.hides', { count: option.hides }) : null].filter(Boolean).join(' · ')}</span>
                       </span>
                       <Button size="sm" onClick={() => actions?.onPick?.(option)} aria-label={t('ret.pickLot', { lot: option.code })}>
                         {t('ret.pick')}
@@ -229,7 +230,7 @@ export function ReturnDialog({ model, can, prefix, actions }: { model: ReturnDia
                           <span className="fw-by-cell-sub">{[hide.location?.code ?? null, hide.grade ? t('ret.grade', { grade: hide.grade }) : null, hide.defects].filter(Boolean).join(' · ')}</span>
                         </span>
                         <span className="fw-by-num">
-                          {quantity(hide.left, locale)} {t(`uom.${hide.item.baseUom}`)}
+                          {counted(quantity(hide.left, locale), t(`uom.${hide.item.baseUom}`))}
                         </span>
                       </li>
                     ))}
@@ -247,7 +248,7 @@ export function ReturnDialog({ model, can, prefix, actions }: { model: ReturnDia
                 {draft.stock.value
                   .filter((row) => Number(row.onHand) > 0)
                   .map((row) => (
-                    <Field key={row.location.id} label={t('ret.fromPlace', { place: row.location.code })} hint={t('ret.placeOnHand', { quantity: quantity(row.onHand, locale, 4), unit: t(`uom.${lot.item.baseUom}`) })}>
+                    <Field key={row.location.id} label={t('ret.fromPlace', { place: row.location.code })} hint={t('ret.placeOnHand', { quantity: quantity(row.onHand, locale, 4), unit: wordFor(quantity(row.onHand, locale, 4), t(`uom.${lot.item.baseUom}`)) })}>
                       <Input size="sm" inputMode="decimal" value={draft.quantities[row.location.id] ?? ''} onChange={(event) => set({ quantities: { ...draft.quantities, [row.location.id]: event.target.value } })} suffix={t(`uom.${lot.item.baseUom}`)} />
                     </Field>
                   ))}

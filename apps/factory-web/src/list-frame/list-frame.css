@@ -147,7 +147,7 @@
 /* The grand total, pinned under the grid while the page scrolls (the list's own figures; doors). */
 .fw-list-total {
   position: sticky;
-  bottom: 0;
+  bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + env(safe-area-inset-bottom));
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
@@ -215,6 +215,15 @@
   margin-bottom: calc(-1 * var(--nds-space-8));
   padding-bottom: var(--nds-space-8);
   background: var(--nds-bg);
+}
+/* The customer's name can be in an act: a long one goes on below, inside its button. */
+.fw-list-cards > .nds-cardlist-bulk .nds-btn {
+  max-width: 100%;
+  height: auto;
+  /* …and it is never lower than a thumb: without this a button was as high as its letters (17 px). */
+  min-height: 44px;
+  padding-block: var(--nds-space-6);
+  white-space: normal;
 }
 .fw-rcf .fw-list-cards > .nds-cardlist-bulk {
   top: calc(var(--fw-rcf-top, 16px) - 16px + 28px + var(--nds-space-8));
@@ -291,7 +300,7 @@
     max-width: 100%;
   }
   .fw-list .nds-toolbar .nds-seg-opt {
-    min-height: 28px;
+    min-height: 44px;
   }
 }
 

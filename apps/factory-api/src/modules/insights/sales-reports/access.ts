@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SALES_REPORTS_VIEW } from '@nexus/factory-domain/insights/sales-reports/permissions'
 import { periodOf, periodProblems, spanOf, type Period } from '@nexus/factory-domain/insights/sales-reports/rules'
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
@@ -14,6 +14,7 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officeContextOf } from '../viewer'
+import { dayToSay, groupToday, zoneToSay } from '../../../core/today'
 
 /**
  * Who reads a sales report and of what (B-W2b-348). The office caller needs sales.reports.view over the screen's company (else
@@ -42,6 +43,8 @@ export interface Place {
   readonly period: Period
   readonly span: { readonly start: Date; readonly end: Date }
   readonly today: BusinessDate
+  /** The clock the period begins and ends on: the company's asked for, else the one all share. */
+  readonly zone: string
   readonly now: Date
   /** B-TH-052: `requests` — the caller reaches requests (sales.inquiries.view) in the company. */
   readonly sight: { readonly orders: boolean; readonly quotes: boolean; readonly returns: boolean; readonly values: boolean; readonly requests: boolean }
@@ -86,7 +89,9 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
     companyCurrency = row.currency
   }
   const now = serverClock.now()
-  const today = businessDate(now)
+  const days = await groupToday(db, now)
+  const today = dayToSay(days, companyId)
+  const zone = zoneToSay(days, companyId)
   const period = periodOf(query, today)
   const problems = periodProblems(period, today)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
@@ -98,7 +103,8 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
     company,
     companyCurrency,
     period,
-    span: spanOf(period),
+    span: spanOf(period, zone),
+    zone,
     today,
     now,
     sight: { orders: reaches(actor, ORDERS_VIEW, companyId), quotes: reaches(actor, QUOTES_VIEW, companyId), returns: reaches(actor, SALES_RETURNS_VIEW, companyId), values: heldGrains(actor).has('price'), requests: reaches(actor, SALES_INQUIRIES_VIEW, companyId) },

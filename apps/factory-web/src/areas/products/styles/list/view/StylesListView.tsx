@@ -16,7 +16,7 @@ import { EmptyStart } from '../../../../../lib/empty/EmptyStart'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { ProductRow, StyleRow } from '../../api'
 import { decimalText } from '../../model'
-import { agreedText, askedOf, CHIP_VIEWS, familyWords, marginHintKey, pictureSrcOf, productColumns, protectionWords, waitsForWord, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, STYLE_BAR, withTypeChoice, type ListWords, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
+import { agreedText, askedOf, CHIP_VIEWS, familyWords, marginHintKey, pictureSrcOf, productColumns, protectionWords, waitsForAnswer, waitsForWord, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, STYLE_BAR, withTypeChoice, type ListWords, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
 import { usePhoneList } from '../use-phone'
 // N33: the filter bar above the table and the phone's cards.
 import { SAY_PROTECTION_MAX } from '@nexus/factory-domain/product/styles/say-protection'
@@ -34,6 +34,7 @@ import { SetSeasonDialog } from '../depth/view/ListDepth'
 // B-TH-251: "Add to project" on the selected styles.
 import { addToHeld } from '../../../projects/add-to/model'
 import { AddToProjectButton, AddToProjectDialog } from '../../../projects/add-to/view/AddToProjectDialog'
+import { KeyText } from '../../../../../lib/keys/keys'
 import '../../styles.css'
 
 export type { StylesListViewModel, StylesListActions } from '../list-model'
@@ -90,7 +91,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
   const recordHref = useCallback((row: StyleRow) => `${model.prefix}/products/styles/${row.id}`, [model.prefix])
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const archived = picked.filter((row) => row.status === 'ARCHIVED').length
-  const notSaid = picked.filter((row) => !row.protectionSaid && row.status !== 'ARCHIVED')
+  const notSaid = picked.filter(waitsForAnswer)
   // owb-pd4 (S4 settle 6): a new product — product.styles.manage, or the designer's right (product.drafts.edit).
   const mayCreate = model.can.manage || model.can.draftsEdit
   // owr-s4-f11 (walk W15; prototype prod.js `mayProdEdit`: the designer and the owner): who may not make one sees no "New product…" and no key.
@@ -201,11 +202,11 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       product: { colId: 'product', headerName: t('list.col.product'), field: 'name', minWidth: 160, flex: 1.3, cellRenderer: ProductCell, ...WRAP },
       type: { colId: 'type', headerName: t('list.col.type'), field: 'productType', minWidth: 170, flex: 1.2, cellRenderer: TypeCell, ...WRAP },
       status: { colId: 'status', headerName: t('list.col.status'), field: 'status', minWidth: 170, flex: 1.1, cellRenderer: StatusCell, ...WRAP },
-      revision: { colId: 'revision', headerName: t('list.col.revision'), field: 'revisionState', minWidth: 120, flex: 0.8, cellRenderer: RevisionCell },
+      revision: { colId: 'revision', headerName: t('list.col.revision'), field: 'revisionState', minWidth: 120, flex: 0.8, cellRenderer: RevisionCell, ...WRAP },
       sizes: { colId: 'sizes', headerName: t('list.col.sizes'), field: 'baseSize', cellDataType: false, minWidth: 135, flex: 0.9, cellRenderer: SizesCell, ...WRAP },
-      protection: { colId: 'protection', headerName: t('list.col.protection'), field: 'ppeClass', cellDataType: false, minWidth: 100, flex: 0.6, cellRenderer: ProtectionCell },
+      protection: { colId: 'protection', headerName: t('list.col.protection'), field: 'ppeClass', cellDataType: false, minWidth: 100, flex: 0.6, cellRenderer: ProtectionCell, ...WRAP },
       orders: { colId: 'orders', headerName: t('list.col.orders'), field: 'orders' /* owr-s5-f5a (row 7): every order but a cancelled or withdrawn one */, cellDataType: false, minWidth: 74, flex: 0.4, type: 'rightAligned', cellRenderer: OrdersCell },
-      price: { colId: 'price', headerName: t('list.col.agreed'), field: 'id', cellDataType: false, minWidth: 120, flex: 0.9, type: 'rightAligned', sortable: false, cellRenderer: PriceCell },
+      price: { colId: 'price', headerName: t('list.col.agreed'), field: 'id', cellDataType: false, minWidth: 120, flex: 0.9, type: 'rightAligned', sortable: false, cellRenderer: PriceCell, ...WRAP },
       margin: { colId: 'margin', headerName: t('list.col.margin'), field: 'id', cellDataType: false, minWidth: 74, flex: 0.5, type: 'rightAligned', sortable: false, cellRenderer: MarginCell },
     }
     return productColumns(model.grains).map((column) => ({ ...DEFS[column], ...NO_MENU }))
@@ -485,7 +486,7 @@ function KeyList({ keys }: { keys: readonly ListKey[] }) {
     <ul className="fw-st-list">
       {listKeys(keys, true).map((entry) => (
         <li key={entry.does}>
-          <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+          <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
         </li>
       ))}
     </ul>

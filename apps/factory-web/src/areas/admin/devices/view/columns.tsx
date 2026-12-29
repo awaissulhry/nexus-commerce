@@ -30,7 +30,7 @@ export function inUseSinceWords(device: Pick<Device, 'inUse' | 'inUseSince'>, ct
 export function deviceColumns(ctx: { t: Translate; locale: Locale; prefix: string; sites: readonly SiteChoice[]; now: number; currentVersion?: string | null }): ColDef<Device>[] {
   const { t, locale } = ctx
   const site = (device: Device) => ctx.sites.find((item) => item.id === device.siteId)
-  const station = (device: Device) => site(device)?.stations.find((item) => item.id === device.stationId)?.name ?? '—'
+  const station = (device: Device) => site(device)?.stations.find((item) => item.id === device.stationId)?.name ?? (device.atWarehouse ? t('devices.standsAtWarehouse') : '—')
   // gh-b-32 (V01-P10): widths from the words (Inter): a name "Look tablet - Sewing station 1" is 184 px + 28 px of cell padding
   // (it was cut at 200); Kind, Site, Station, Last seen, App version, Battery and Network had 25–50 px more than their longest
   // words or heads need (a head + 50 px for padding and the menu): "Tipo" 26 px, "Stabilimento" 71, "Sewing station 1" 100,

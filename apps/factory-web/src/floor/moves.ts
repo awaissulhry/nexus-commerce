@@ -43,10 +43,16 @@ export const HELD_SHOWN_MS = 8_000
 export interface MoveDeps {
   readonly push: (path: string) => void
   readonly replace: (path: string) => void
+  /** True: the person is asked whether they leave this page, and `go` waits for their answer. */
+  readonly asks?: (go: () => void, to: string) => boolean
   /** Where the screen is now (path and terms). */
   readonly at: () => string
   /** Whether the server answers. */
   readonly reachable: () => Promise<boolean>
+  /** It is known already that it does not (server-watch.ts). Absent: never known. */
+  readonly away?: () => boolean
+  /** This device holds that page. */
+  readonly holds?: (path: string) => boolean
   /** The frame says that this page (`to`) opens when the network is back. */
   readonly held: (held: boolean, to?: string) => void
 }
@@ -58,7 +64,11 @@ export class FloorMoves {
 
   constructor(private readonly deps: MoveDeps) {}
 
-  readonly push = (path: string): void => this.go(path, 'push')
+  /** The person's own tap. What this page alone holds would be lost with it: they are asked first (leave-page.ts). */
+  readonly push = (path: string): void => {
+    const go = () => this.go(path, 'push')
+    if (!this.deps.asks?.(go, path)) go()
+  }
   readonly replace = (path: string): void => this.go(path, 'replace')
 
   /** The screen changed: the move landed. */
@@ -71,6 +81,8 @@ export class FloorMoves {
     this.stop()
     this.release()
     const from = this.deps.at()
+    // The server is away and the page is not here: Next would load the whole app anew from a server that does not answer, and this page would be gone.
+    if (from !== path && this.deps.away?.() && this.deps.holds && !this.deps.holds(path)) return this.hold(path)
     this.deps[how](path)
     if (from === path) return
     this.waiting = { from, to: path }
@@ -91,7 +103,11 @@ export class FloorMoves {
     this.waiting = null
     // Back to where the screen is: the waiting move is dropped, and nothing jumps when the network returns.
     this.deps.replace(move.from)
-    this.deps.held(true, move.to)
+    this.hold(move.to)
+  }
+
+  private hold(to: string): void {
+    this.deps.held(true, to)
     this.shown = setTimeout(() => this.release(), HELD_SHOWN_MS)
   }
 
@@ -112,8 +128,9 @@ export class FloorMoves {
 export async function serverAnswers(): Promise<boolean> {
   if (!navigator.onLine) return false
   try {
-    await fetch('/floor/version', { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(REACHABLE_WAIT_MS) })
-    return true
+    const answer = await fetch('/floor/version', { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(REACHABLE_WAIT_MS) })
+    // The page of the way there ("Bad gateway") is no answer of the server.
+    return answer.status < 500
   } catch {
     return false
   }

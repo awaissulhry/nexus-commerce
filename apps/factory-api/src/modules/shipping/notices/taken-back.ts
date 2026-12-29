@@ -71,8 +71,7 @@ export function takenBackNoticeHandler(runtime: { readonly email?: () => EmailRu
       const words = await caller.withClient(async (client) => {
         const shipment = await readShipment(client, payload.shipmentId)
         if (!shipment || shipment.shippedAt !== null || (await believersOf(client, shipment.id)).length === 0) return null
-        const company = await client.company.findUnique({ where: { id: shipment.companyId }, select: { legalName: true, tradeName: true } })
-        return { customerRef: orderWordsOf(await orderRefsOfShipment(client, shipment)), companyName: company?.tradeName ?? company?.legalName ?? '' }
+        return { customerRef: orderWordsOf(await orderRefsOfShipment(client, shipment)) }
       })
       if (!words) return
       const outcome = await runCommand(
@@ -97,7 +96,7 @@ export function takenBackNoticeHandler(runtime: { readonly email?: () => EmailRu
           const mails: { readonly outboundId: string; readonly text: string }[] = []
           for (const person of going) {
             const locale = noticeLocaleOf(person.locale)
-            const mail = takenBackMail({ locale, companyName: words.companyName, shipmentNumber: shipment.number, customerRef: words.customerRef })
+            const mail = takenBackMail({ locale, customerRef: words.customerRef })
             const outboundId = newId()
             await tx.emailOutbound.create({
               data: { id: outboundId, companyId: identity.companyId, identityId: identity.id, recordType: 'Shipment', recordId: shipment.id, templateKey: TAKEN_BACK_TEMPLATE, locale, fromAddress: from.address, fromName: from.name, to: [person.email], subject: mail.subject, emailMessageId: messageIdFor(outboundId, identity.domain), status: 'QUEUED', queuedAt: now, createdAt: now, updatedAt: now, createdById: null },

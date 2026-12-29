@@ -2,6 +2,7 @@ import { lockPhrases, monthLabel, phraseMatches } from '@nexus/factory-domain/ac
 import { ACCOUNTING_EXPORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { termOfAddress, withOlder } from '../../../list-frame/filters/model' // N33
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { formatLegalMoney } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import {
   ACCOUNTING_PACKAGES,
@@ -23,7 +24,7 @@ import {
   type PeriodLock,
   type Periods,
 } from './api'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * Finance › Close › Accounting export (SCR-156): the pure rules — who may do what (read: accounting.view; a batch:
@@ -77,9 +78,9 @@ export const isMonth = (value: string | null | undefined): value is string => ty
 /** `October 2026` / `ottobre 2026` (the month's own words). */
 export const monthWords = (month: string, locale: Locale): string => monthLabel(month, locale === 'it' ? 'it' : 'en')
 
-/** Today in Rome, YYYY-MM-DD. */
-export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+/** Today at the company of the page, YYYY-MM-DD. */
+export function companyToday(now: Date = new Date()): string {
+  return pageDayOf(now)
 }
 
 /** The month `delta` months from this one (`2026-01`, −1 → `2025-12`). */
@@ -425,7 +426,18 @@ export function waitingRows(waiting: LocksWaiting, locale: Locale): WaitingRow[]
   if (waiting.creditNotes) rows.push({ ...phrase('waiting.creditNotes', { count: waiting.creditNotes }), href: `/finance/payables?show=all&f=${encodeURIComponent('kind:CREDIT_NOTE;status:RECEIVED')}` })
   if (waiting.taxOfficePapers) rows.push({ ...phrase('waiting.taxOfficePapers', { count: waiting.taxOfficePapers }), href: '/finance/payables?show=all&sdi=all' })
   if (waiting.bankLines) rows.push({ ...phrase('waiting.bankLines', { count: waiting.bankLines }), href: '/finance/bank' })
+  if (waiting.goodsWithoutPrice?.count) rows.push({ ...phrase('waiting.goodsWithoutPrice', { count: waiting.goodsWithoutPrice.count }), href: waiting.goodsWithoutPrice.href })
   return rows
+}
+
+/** What a locked month says of the goods that got their price after its lock, a line for each currency: its stock value is no longer the one of that day. */
+export function pricedAfterLock(waiting: LocksWaiting, locale: Locale): Phrase[] {
+  return (waiting.pricedAfter ?? []).flatMap(({ deliveries, amount, currency }) => {
+    if (!amount) return []
+    const way = amount < 0 ? 'less' : 'more'
+    const text = formatLegalMoney(Math.abs(amount) / 100, currency, locale)
+    return [deliveries > 0 ? phrase(`lock.pricedAfter.${way}`, { count: deliveries, amount: text }) : phrase(`lock.pricedAfter.other.${way}`, { amount: text })]
+  })
 }
 
 // ---- the history ---------------------------------------------------------------------------------------------------------------

@@ -4,6 +4,7 @@ import type { WorkCentreKind } from '../../product/routing/operations'
 import { inOrder, type StepData } from '../../product/routing/rules'
 import { decimalText, QUANTITY_SCALE, roundTo, type ItemUnits, type RoundTo, type Uom } from '../../product/units/units'
 import { unitShort } from '../../product/units/words'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The frozen specification's parts (B-W1-38 "B6 frozen spec builder"; features MES-005, PRD-192; plan A1 §2.4 E), pure:
@@ -128,7 +129,7 @@ export function planMaterials(
   const materials: PlannedMaterial[] = []
   const gaps: BomGap[] = []
   for (const cell of cells) {
-    const label = `${cell.colourwayCode} ${cell.size}`
+    const label = `${cell.colourwayCode} ${sizeShown(cell.size)}`
     for (const line of ordered) {
       const what = `line ${line.seq} (${itemCode(line.itemId)})`
       if (line.colourwayId !== null && line.colourwayId !== cell.colourwayId) continue
@@ -138,7 +139,7 @@ export function planMaterials(
         continue
       }
       if (line.sizeDependent && !line.sizes.some((entry) => entry.size === cell.size)) {
-        gaps.push({ code: 'SIZE_NOT_IN_BOM', cellId: cell.id, bomLineId: line.id, message: `${label}: size ${cell.size} is not in the version's BOM (${what} has no quantity for it).` })
+        gaps.push({ code: 'SIZE_NOT_IN_BOM', cellId: cell.id, bomLineId: line.id, message: `${label}: size ${sizeShown(cell.size)} is not in the version's BOM (${what} has no quantity for it).` })
         continue
       }
       const units = unitsOf(line.itemId)

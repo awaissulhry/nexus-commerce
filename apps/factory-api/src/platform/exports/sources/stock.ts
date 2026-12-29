@@ -1,7 +1,7 @@
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
-import { businessDate, parseInstant } from '@nexus/factory-domain/core/time'
+import { parseInstant } from '@nexus/factory-domain/core/time'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { QUALITY_HOLDS_VIEW } from '@nexus/factory-domain/quality/holds/permissions'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
@@ -13,7 +13,7 @@ import { listHolds } from '../../../modules/quality/holds/reads'
 // N33: the filter bar.
 import { STOCK_FILTERS, stockLineTest } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { asksOf } from '../../list-filters/where'
-import { barTerm, defineExportSource, /* B-PR-10 */ everyCustomerRefusal } from '../source'
+import { barTerm, defineExportSource, /* B-PR-10 */ everyCustomerRefusal, dayOfRow } from '../source'
 
 /**
  * Warehouse › Stock (SCR-060, `/warehouse/stock`): the export of the grid as the screen shows it. The address is the
@@ -274,11 +274,11 @@ export const stock = defineExportSource<Query, Row>({
       },
     },
     quality: {
-      value: (row, words) => {
+      value: (row, words, clock) => {
         if (!row.lot) return words('noQuality')
         const status = row.lot.qualityStatus
         const wait = row.hold
-          ? fill(words('heldBy'), { reason: row.holdReason ?? row.hold.reasonCode, day: businessDate(new Date(row.hold.placedAt)) })
+          ? fill(words('heldBy'), { reason: row.holdReason ?? row.hold.reasonCode, day: dayOfRow(clock, row.hold.placedAt, row) })
           : status === 'RELEASED'
             ? null
             : words(row.crViWaits ? 'wait.crVi' : status === 'QUARANTINE' ? 'wait.release' : status === 'BLOCKED' ? 'wait.blocked' : 'wait.rejected')

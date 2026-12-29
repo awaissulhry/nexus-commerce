@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { COUNTER_OFFER_RECORD, KIND_RULES, type ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
 import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import {
   acceptedWithCounter, // B-PR-27b
@@ -24,6 +24,7 @@ import type { AnswererFacts, ApprovalRecord, RecordAdapter, RequestRef } from '.
 import { RECORD, sourceKeyOf } from '../../../platform/approvals-out/store'
 import { openTaskInCommand } from '../../../platform/portal/tasks/store'
 import { asDay, dayOrNull, lockRequest, OFFICE_REQUEST_COLUMNS, type OfficeRequestRow, type Reader } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * B-PR-26 (production plan §3 "We accept, counter or refuse with words it reads", "Money: a priced counter-offer is answered
@@ -201,8 +202,8 @@ export const COUNTER_OFFER_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>
     const found = await counteredRequest(client, request)
     if (!found) return { facts: [], revisedOrder: null }
     const { row, orderNumber } = found
-    const facts = counterFactsOf({ kind: row.kind as OrderRequestKind, orderNumber, askedOn: businessDate(row.createdAt), requestedDate: dayOrNull(row.requestedDate), counter: counterOfRow(row) }, locale)
-    return { facts: facts.map((fact) => ({ label: fact.label, value: fact.value })), revisedOrder: null }
+    const facts = counterFactsOf({ kind: row.kind as OrderRequestKind, orderNumber, askedOn: await companyDay(client, row.companyId, row.createdAt), requestedDate: dayOrNull(row.requestedDate), counter: counterOfRow(row) }, locale)
+    return { facts: facts.map((fact) => ({ label: fact.label, value: fact.value, ...(fact.typed ? { typed: true } : {}) })), revisedOrder: null }
   },
   async answerHeld(client, request, locale) {
     const found = await counteredRequest(client, request)

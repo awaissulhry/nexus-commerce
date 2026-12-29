@@ -6,6 +6,91 @@
   gap: var(--nds-space-16);
   min-width: 0;
 }
+/* A phone (the room in which the orders are cards, lib/orders-sheet isPhoneRoom): search, Filters and a new order in one line; the six counters as one row
+   that slides; then the orders. So the first whole order stands in the upper half of the screen (it stood under three rows of tiles). Every control is
+   44 px high, for a finger. */
+.fw-osp.is-phone {
+  gap: var(--nds-space-8);
+}
+.fw-osp-first {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+.fw-osp-first > .nds-field {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  box-sizing: border-box;
+}
+.fw-osp-first > .nds-field > input {
+  text-overflow: ellipsis;
+  font-size: 16px; /* under 16 px an iPhone makes the whole page bigger as the field takes the focus */
+}
+/* Its press stands in the line; what it warns of has a line of its own under it. */
+.fw-osp-first > .fw-filters {
+  display: contents;
+}
+.fw-osp-first > .fw-filters > .nds-banner {
+  flex: 1 0 100%;
+  order: 1;
+}
+.fw-osp-first > .fw-filters .nds-btn {
+  min-height: 44px;
+}
+.nds-btn.fw-osp-pnew {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.nds-btn.fw-osp-pupdates {
+  position: sticky; /* it comes by itself: seen wherever the row was slid to */
+  left: 0;
+  z-index: 1;
+  flex: none;
+  height: 44px;
+}
+.fw-osp-counts {
+  display: flex;
+  gap: var(--nds-space-8);
+  margin-inline: calc(-1 * var(--nds-space-16));
+  padding: 2px var(--nds-space-16);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.fw-osp-counts > .fw-oc-tiles {
+  display: contents;
+}
+.fw-osp-counts .fw-oc-tile {
+  flex: none;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-height: 44px;
+  padding: var(--nds-space-4) var(--nds-space-12) var(--nds-space-4) var(--nds-space-8);
+  border-left-width: 3px;
+  border-radius: var(--nds-radius-lg);
+  box-shadow: none;
+}
+.fw-osp-counts .fw-oc-tile-ic {
+  width: 26px;
+  height: 26px;
+}
+.fw-osp-counts .fw-oc-tile-ic > svg {
+  width: 16px;
+  height: 16px;
+}
+.fw-osp-counts .fw-oc-tile-words {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--nds-space-6);
+  white-space: nowrap;
+}
+.fw-osp-counts .fw-oc-tile-n {
+  font-size: var(--nds-font-size-lg);
+  line-height: 1.2;
+}
 /* owb-of-lm1: the search sits in the sheet's toolbar, after the count (prototype "Find an order…"). */
 .fw-osp-search {
   flex: 0 1 220px;
@@ -32,6 +117,7 @@
   color: var(--nds-text-2);
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-xs);
+  white-space: nowrap; /* a customer's code stands in one piece; the long name beside it takes the lines */
 }
 .fw-osp-done {
   display: flex;

@@ -14,6 +14,7 @@ import { DASHBOARD_KEYS_MAP, isBoardPanel, pinnedOf, presentHref, recordsHrefOf,
 import { ArrangeDialog } from './ArrangeDialog'
 import { ByCompanyPanel, NeedsPanel, NumbersPanel, PinnedReportPanel, TrendsPanel, WipPanel } from './Panels'
 import type { DashboardsActions, DashboardsModel } from './types'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../dashboards.css'
 
 export type { DashboardsActions, DashboardsModel, Read } from './types'
@@ -243,7 +244,7 @@ function Dashboards({ model, actions }: { model: DashboardsModel; actions?: Dash
               {DASHBOARD_KEYS_MAP.map(([key, does]) => (
                 <div key={key}>
                   <dt>
-                    <kbd>{key}</kbd>
+                    <kbd><KeyText>{key}</KeyText></kbd>
                   </dt>
                   <dd>{t(does)}</dd>
                 </div>
@@ -271,7 +272,7 @@ function Dashboards({ model, actions }: { model: DashboardsModel; actions?: Dash
             {DASHBOARD_KEYS_MAP.map(([key, does]) => (
               <div key={key}>
                 <dt>
-                  <kbd>{key}</kbd>
+                  <kbd><KeyText>{key}</KeyText></kbd>
                 </dt>
                 <dd>{t(does)}</dd>
               </div>

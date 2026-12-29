@@ -725,6 +725,7 @@
   },
   "held": {
     "busy": "Wait: the last change is still being saved.",
+    "reading": "Reading the request…",
     "noTriage": "Your role cannot triage machine requests.",
     "noReport": "Your role cannot report a machine problem.",
     "noSignSafe": "Only a technician signs a machine safe.",

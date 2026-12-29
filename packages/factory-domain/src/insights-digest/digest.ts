@@ -187,6 +187,12 @@ export const productsNotSaid = (count: number, company: string | null): Readonly
   it: `${plural(count, 'prodotto', 'prodotti')} senza risposta sulla protezione${company ? ` (${company})` : ''}`,
 })
 
+/** Products somebody said "no" about without a reason, though they can protect. */
+export const productsSaidNo = (count: number, company: string | null): Readonly<Record<DigestLocale, string>> => ({
+  en: `${plural(count, 'product', 'products')} said not to protect, without a reason${company ? ` (${company})` : ''}`,
+  it: `${plural(count, 'prodotto detto non protettivo', 'prodotti detti non protettivi')}, senza motivo${company ? ` (${company})` : ''}`,
+})
+
 /** The records a section names: "SO-0012, SO-0015 and 3 more". */
 function itemsText(content: DigestSectionContent, locale: DigestLocale, detail: (item: DigestItem) => string): string {
   if (content.items.length === 0) return ''
@@ -274,7 +280,7 @@ export interface DigestMail {
 export function digestMail(content: DigestContent, locale: DigestLocale, links: { readonly today: string; readonly settings: string }, test = false): DigestMail {
   const it = locale === 'it'
   const when = digestDayWords(content.today, locale)
-  const subject = `${test ? (it ? '[Prova] ' : '[Test] ') : ''}${it ? `Il riepilogo del mattino · ${when}` : `Your morning summary · ${when}`}`
+  const subject = `${test ? (it ? '[Prova] ' : '[Test] ') : ''}${it ? `Riepilogo di ${when}` : `Summary of ${when}`}`
   const lines: string[] = []
   const where = content.companies.length === 0 ? '' : ` · ${content.companies.join(', ')}`
   lines.push(it ? `Ieri, ${digestDayWords(content.day, locale)}${where}.` : `Yesterday, ${digestDayWords(content.day, locale)}${where}.`)

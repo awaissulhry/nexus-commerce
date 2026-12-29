@@ -76,6 +76,9 @@ function useColumns(model: DuplicatesSectionModel, actions?: DuplicatesSectionAc
         headerName: t('dup.list.col.kept'),
         flex: 1.4,
         minWidth: 200,
+        // The end of a name is what tells two records apart: it is read whole.
+        wrapText: true,
+        autoHeight: true,
         valueGetter: ({ data }) => (data ? `${data.a.code} · ${data.a.name}` : ''),
         cellRenderer: ({ data }: ICellRendererParams<DuplicatePair>) => (data ? <RecordLink prefix={model.prefix} record={data.a} /> : null),
       },
@@ -84,6 +87,9 @@ function useColumns(model: DuplicatesSectionModel, actions?: DuplicatesSectionAc
         headerName: t('dup.list.col.duplicate'),
         flex: 1.4,
         minWidth: 200,
+        // The end of a name is what tells two records apart: it is read whole.
+        wrapText: true,
+        autoHeight: true,
         valueGetter: ({ data }) => (data ? `${data.b.code} · ${data.b.name}` : ''),
         cellRenderer: ({ data }: ICellRendererParams<DuplicatePair>) => (data ? <RecordLink prefix={model.prefix} record={data.b} /> : null),
       },

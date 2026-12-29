@@ -17,6 +17,7 @@ import { piecesOfCells } from '../model'
 import { useOrderingWords } from '../words'
 import { useSizeCopy } from '../../../../lib/order-draft/view/RowWindows' // od-w1.1: the size grid's words are the draft part's
 import { Loading, PricesNote, ReadFailed } from './parts'
+import { sized } from '../../../../lib/size'
 
 /**
  * The pop-ups of New order & reorder (design portal.customer.neworder pop:style-picker, pop:new-address, pop:discard): each a
@@ -194,7 +195,7 @@ export function StylePickerDialog({ model, actions }: { model: PickerModel; acti
                   <SizeGridEditor
                     layout="auto"
                     colours={free.map((colourway) => ({ key: colourway.id, label: colourway.name, offered: colourway.sizes.filter((row) => row.offered).map((row) => row.size) }))}
-                    sizes={sizes.map((size) => ({ key: size, label: size }))}
+                    sizes={sizes.map((size) => ({ key: size, label: sized(size) }))}
                     value={model.cells[styleId] ?? {}}
                     onChange={(next) => actions?.onCells?.(styleId, next)}
                     caption={t('picker.gridCaption', { style: title })}

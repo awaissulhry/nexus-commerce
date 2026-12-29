@@ -5,6 +5,7 @@ import type { VatTreatment } from '../../tax/vat-treatment'
 import type { IssueProblem } from '../checks'
 import { lineProblems, type CoreLine } from '../invoices'
 import { sizeSaid, TO_MEASURE_SIZE } from '../../product/styles/to-measure'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Shipped, not invoiced (B-W1-51; FIN-054, FIN-116; A1 §2.4 G), pure. "Shipped" is the garments on the lines of SHIPPED
@@ -113,7 +114,7 @@ export function pickPart(rows: readonly NotInvoicedRow[], asked: readonly AskedP
   asked.forEach((part, index) => {
     const at = `body/lines/${index}`
     const key = shippedKey(part.ddtId, part.salesOrderLineId, part.size)
-    const label = `DDT ${ddtNumbers.get(part.ddtId) ?? '?'} size ${part.size}`
+    const label = `DDT ${ddtNumbers.get(part.ddtId) ?? '?'} size ${sizeShown(part.size)}`
     const row = byKey.get(key)
     if (!Number.isInteger(part.quantity) || part.quantity <= 0) problems.push({ path: `${at}/quantity`, message: 'Whole garments, 1 or more.' })
     else if (seen.has(key)) problems.push({ path: at, message: `${label} of this order line is asked twice: ask it once, with the garments to invoice.` })
@@ -265,7 +266,7 @@ export function ddtInvoiceProblems(lines: readonly BilledLine[], ddts: ReadonlyM
     const label = ddt ? `DDT ${ddt.number}` : 'its DDT'
     const row = rows.get(key)
     if (!row) {
-      add('DDT_NOT_CARRIED', `lines/${entry.index}/quantity`, `Line ${entry.index + 1} bills size ${size} of an order line that ${label} did not carry.`)
+      add('DDT_NOT_CARRIED', `lines/${entry.index}/quantity`, `Line ${entry.index + 1} bills size ${sizeShown(size)} of an order line that ${label} did not carry.`)
       continue
     }
     if (entry.quantity.gt(row.notInvoiced)) {
@@ -273,7 +274,7 @@ export function ddtInvoiceProblems(lines: readonly BilledLine[], ddts: ReadonlyM
       add(
         'DDT_INVOICED',
         `lines/${entry.index}/quantity`,
-        `${label} carried ${row.shipped.toString()} of size ${size} of this order line and ${row.invoiced.toString()} ${row.invoiced.eq(1) ? 'is' : 'are'} invoiced already${by.length > 0 ? ` (${by.join(', ')})` : ''}: line ${entry.index + 1} bills ${entry.quantity.toString()}. Shipped goods are invoiced once; a correction is a credit note.`,
+        `${label} carried ${row.shipped.toString()} of size ${sizeShown(size)} of this order line and ${row.invoiced.toString()} ${row.invoiced.eq(1) ? 'is' : 'are'} invoiced already${by.length > 0 ? ` (${by.join(', ')})` : ''}: line ${entry.index + 1} bills ${entry.quantity.toString()}. Shipped goods are invoiced once; a correction is a credit note.`,
       )
     }
   }

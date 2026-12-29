@@ -157,6 +157,10 @@ describe('a designer invited to an order: shared fields, files and the thread, c
     expect(page.share).toMatchObject({ id: shareId, permissions: ['VIEW', 'COMMENT'], notifyByEmail: true, invitedBy: expect.any(String) })
     expect(page.record.type).toBe('SalesOrder')
     expect(page.record.fields.map((field: Json) => field.key)).toEqual(SHARE_FIELDS.SalesOrder!.map(([name]) => name))
+    // The order by the customer's own number, on the page and in the mail that brought it: never by the office's, which counts everybody's.
+    const named = await one<{ number: string; seq: number }>('SELECT number, "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1', [order])
+    expect(page.record.reference).toBe(`#${named.seq}`)
+    for (const said of [JSON.stringify(page), textOf(lastMail('shares.invite', DESIGNER)!.raw)]) expect(said).not.toContain(named.number)
     expect(page.files.map((file: Json) => file.id)).toEqual([shared])
     expect(page.files.map((file: Json) => file.id)).not.toContain(officeOnly)
     expect(page.thread).toMatchObject({ shared: true, canPost: true, held: null })

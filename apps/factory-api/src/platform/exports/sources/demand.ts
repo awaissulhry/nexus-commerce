@@ -7,6 +7,7 @@ import type { DemandSourceView } from '../../../modules/planning/demand/contract
 import { readDemandRows, type DemandRowsQuery } from '../../../modules/planning/demand/demand'
 import { listSettings } from '../../../modules/planning/settings/settings'
 import { barTerm, defineExportSource } from '../source'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Planning › Long range › Demand & forecast, its "Demand rows" (SCR-374 sec:list, `/planning/demand`, the page's second list
@@ -84,7 +85,7 @@ export const demandRows = defineExportSource<Query, Row>({
           .join(' · '),
     },
     style: { value: (row, words) => `${row.style.code} · ${row.colourway ? row.colourway.name : words('any.colour')} · ${row.style.name}` },
-    size: { value: (row, words) => row.size ?? words('size.mtm') },
+    size: { value: (row, words) => (row.size === null ? words('size.mtm') : { size: sizeShown(row.size) }) },
     pieces: { value: (row) => row.pieces },
     date: { value: (row) => (row.date ? { day: row.date } : null) },
     status: { value: (row, words) => [Object.hasOwn(STATUS_WORDS.en, row.status) ? words(`status.${row.status}`) : row.status, row.planned ? words('plan.yes') : words('plan.no')].join(' · ') },

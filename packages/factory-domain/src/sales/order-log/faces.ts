@@ -3,6 +3,7 @@ import { DRAWING_PAGES_ACTION } from '../../production/print-start/pages'
 import { PRINT_DRAWING_ACTION } from '../../production/print-start/untold'
 import { PRICE_BACK_ACTION, PRICE_GIVEN_ACTION } from '../order-price/rules'
 import { CONFIRM_AGAIN_ACTION, CONFIRM_BACK_ACTION } from '../orders/confirm-back'
+import { CANCEL_BACK_ACTION, CLOSE_BACK_ACTION, REFUSE_BACK_ACTION } from '../orders/end-back'
 /**
  * The ONE order log, three faces (owb- order workflow, research R-base D; design plan § 5zk C, § 5zl; prototype core.js whoFace
  * and P_WHAT). The log is the AuditLog rows of one order's records (the order, its lines, its request, its shipments, its
@@ -256,6 +257,7 @@ export const ORDER_LOG_ACTIONS = [
   // ALLOW-list below (the customer never reads the floor restriction, who answered a notice, a download, who was given the order,
   // a basket's move or a route change).
   'RESTRICTION_CHANGED',
+  'TASK_MADE',
   'NOTICE_ANSWERED',
   'FILES_DOWNLOADED',
   'DESIGNER_GIVEN',
@@ -264,9 +266,15 @@ export const ORDER_LOG_ACTIONS = [
   'DESIGN_READY',
   // The confirm, and the start of the work, taken back.
   'CONFIRM_TAKEN_BACK',
+  // Our no, a cancel and a close, taken back.
+  'NO_TAKEN_BACK',
+  'CANCEL_TAKEN_BACK',
+  'CLOSE_TAKEN_BACK',
   // The price of the order set, and taken back: never an amount.
   'PRICE_GIVEN',
   'PRICE_TAKEN_BACK',
+  // Which part is paid when: for who hears of payments (./payments), never an amount.
+  'PAYMENT_PLAN',
   'PRINT_STARTED',
   'DRAWING_PRINTED',
   'PAGES_CHOSEN',
@@ -308,6 +316,17 @@ export const ORDER_LOG_ACTIONS = [
   'LINES_CLOSED',
   'LINES_REOPENED',
   'CHARGE_ADDED',
+  // A question of ours to the customer, and what became of it (./questions). The office's only.
+  'CUSTOMER_ASKED',
+  'CUSTOMER_ANSWERED',
+  'CUSTOMER_SAID_YES',
+  'CUSTOMER_SAID_YES_CHANGES',
+  'CUSTOMER_SAID_NO',
+  'CUSTOMER_YES_WRITTEN',
+  'CUSTOMER_NO_WRITTEN',
+  'CUSTOMER_ANSWER_TAKEN_BACK',
+  'CUSTOMER_ANSWER_COUNTS',
+  'QUESTION_TAKEN_BACK',
   'OTHER',
 ] as const
 export type OrderLogAction = (typeof ORDER_LOG_ACTIONS)[number]
@@ -363,6 +382,7 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   FILE_REMOVED: 'archive',
   FILE_PUT_BACK: 'undo-2',
   RESTRICTION_CHANGED: 'lock',
+  TASK_MADE: 'list-checks',
   NOTICE_ANSWERED: 'hand-coins',
   FILES_DOWNLOADED: 'download',
   DESIGNER_GIVEN: 'user-plus',
@@ -370,8 +390,12 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   DESIGN_READY: 'image',
   // Icons the log already draws (LOG_ICONS): no new icon.
   CONFIRM_TAKEN_BACK: 'rotate-ccw',
+  NO_TAKEN_BACK: 'rotate-ccw',
+  CANCEL_TAKEN_BACK: 'rotate-ccw',
+  CLOSE_TAKEN_BACK: 'rotate-ccw',
   PRICE_GIVEN: 'tag',
   PRICE_TAKEN_BACK: 'rotate-ccw',
+  PAYMENT_PLAN: 'calendar-clock',
   PRINT_STARTED: 'circle-check',
   DRAWING_PRINTED: 'image',
   PAGES_CHOSEN: 'image',
@@ -405,6 +429,16 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   LINES_CLOSED: 'list-minus',
   LINES_REOPENED: 'undo-2',
   CHARGE_ADDED: 'tag',
+  CUSTOMER_ASKED: 'send',
+  CUSTOMER_ANSWERED: 'circle-check',
+  CUSTOMER_SAID_YES: 'circle-check',
+  CUSTOMER_SAID_YES_CHANGES: 'circle-check',
+  CUSTOMER_SAID_NO: 'circle-x',
+  CUSTOMER_YES_WRITTEN: 'circle-check',
+  CUSTOMER_NO_WRITTEN: 'circle-x',
+  CUSTOMER_ANSWER_TAKEN_BACK: 'rotate-ccw',
+  CUSTOMER_ANSWER_COUNTS: 'circle-check',
+  QUESTION_TAKEN_BACK: 'undo-2',
   OTHER: 'history',
 })
 
@@ -444,8 +478,13 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'orders.approvalYes': 'CONFIRMED',
   [CONFIRM_AGAIN_ACTION]: 'CONFIRMED',
   [CONFIRM_BACK_ACTION]: 'CONFIRM_TAKEN_BACK',
+  [REFUSE_BACK_ACTION]: 'NO_TAKEN_BACK',
+  [CANCEL_BACK_ACTION]: 'CANCEL_TAKEN_BACK',
+  [CLOSE_BACK_ACTION]: 'CLOSE_TAKEN_BACK',
   [PRICE_GIVEN_ACTION]: 'PRICE_GIVEN',
   [PRICE_BACK_ACTION]: 'PRICE_TAKEN_BACK',
+  'orders.schedule': 'PAYMENT_PLAN',
+  'orders.carrySchedule': 'PAYMENT_PLAN',
   'orders.changePromise': 'PROMISE_MOVED',
   [PICTURE_SET_ACTION]: 'PICTURE_SET',
   'orders.changeShipTo': 'DELIVER_TO',
@@ -527,6 +566,15 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   [LINES_CLOSED_ACTION]: 'LINES_CLOSED',
   [LINES_REOPENED_ACTION]: 'LINES_REOPENED',
   [CHARGE_ADDED_ACTION]: 'CHARGE_ADDED',
+  // A question to the customer: the row says it by what it did (./questions questionActOf); these are the words when nothing more is known of it.
+  'partners.approvals.ask': 'CUSTOMER_ASKED',
+  'approvalsOut.answer': 'CUSTOMER_ANSWERED',
+  'approvalsOut.decideForParty': 'CUSTOMER_YES_WRITTEN',
+  'approvalsOut.reverse': 'CUSTOMER_ANSWER_TAKEN_BACK',
+  'approvalsOut.undoReverse': 'CUSTOMER_ANSWER_COUNTS',
+  // A to-do on the order: that one was made, never its words (they are for the people it is for).
+  'tasks.create': 'TASK_MADE',
+  'partners.approvals.withdraw': 'QUESTION_TAKEN_BACK',
   // ---- end owb-b7 ----
   // S5 owr-s5-33 (S2's yes 2026-12-02; P fplus.js:213 fphShare { what 'Photo', from 'From the floor', to 'Shared with the customer' }):
   // Share with the customer of a floor photo (production/baskets/from-the-floor.ts shareFloorPhoto). Its ONE row is the copy's own
@@ -534,6 +582,17 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   // owr-s5-35: an OFFICE row only (never on CUSTOMER_ALLOWED_ACTIONS: P's portalSees has no 'Photo').
   'production.shareFloorPhoto': 'FLOOR_PHOTO_SHARED',
 })
+
+/** Who on the floor sees an order: its department, or the named workers alone ("Restrict on the floor"). */
+export const FLOOR_READERS = ['DEPARTMENT', 'NAMED'] as const
+export type FloorReaders = (typeof FLOOR_READERS)[number]
+
+/**
+ * Steps of the machine inside an act that has a row of its own: an upload that begins (the file added says it), the copy without its hidden data, the
+ * message that a change writes, the tasks that follow a payment plan, the way through the floor that a confirmed order gets, what a first price does to
+ * the order ("Price set" says it). A person did nothing there, so the log does not say "A change".
+ */
+export const SILENT_ACTIONS = ['files.requestUpload', 'files.recordStrippedCopy', 'sales.orderChangeNotes', 'orders.payRequestTasks', 'production.structuresAtConfirm', 'orders.firstPrice'] as const
 
 /** The per-action map: an audit action → its word key and ONE lucide icon. */
 export function actionFaceOf(action: string): ActionFace {

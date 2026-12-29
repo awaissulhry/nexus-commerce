@@ -39,7 +39,7 @@ export interface InviteMailFacts {
   readonly companyName: string
   /** Who invites (the office person's name), or null for the company itself. */
   readonly inviterName: string | null
-  /** The record as the partner reads it ("Ordine SO-2026-0042" / "Order SO-2026-0042"). */
+  /** The record as the partner reads it ("Ordine PO-4471" / "Order PO-4471"). */
   readonly label: string
   readonly permissions: readonly SharePermission[]
   readonly expiresAt: Date
@@ -54,32 +54,32 @@ export function inviteMail(locale: ShareLocale, facts: InviteMailFacts, url: str
   const may = mayWords(facts.permissions, locale)
   if (locale === 'it') {
     return {
-      subject: `${facts.companyName} vi invita: ${facts.label}`,
+      subject: `Vi invitiamo: ${facts.label}`,
       body: [
         'Buongiorno,',
         '',
-        `${who} vi ha aggiunto a ${facts.label}.`,
+        `${who} condivide con voi: ${facts.label}.`,
         ...(facts.note ? ['', facts.note] : []),
         '',
         `Con questo link potete ${may} fino al ${until}, senza creare un account:`,
         url,
         '',
-        'Vedete solo i dati e i file che condividiamo con voi su questo record. Il link è solo per voi: non inoltratelo.',
+        'Vedete solo i dati e i file che condividiamo con voi. Il link è solo per voi: non inoltratelo.',
       ].join('\n'),
     }
   }
   return {
-    subject: `${facts.companyName} invites you: ${facts.label}`,
+    subject: `We invite you: ${facts.label}`,
     body: [
       'Hello,',
       '',
-      `${who} added you to ${facts.label}.`,
+      `${who} shares with you: ${facts.label}.`,
       ...(facts.note ? ['', facts.note] : []),
       '',
       `With this link you can ${may} until ${until}, without an account:`,
       url,
       '',
-      'You see only the details and files we share with you on this record. The link is for you only: please do not forward it.',
+      'You see only the details and files we share with you. The link is for you only: please do not forward it.',
     ].join('\n'),
   }
 }
@@ -96,7 +96,7 @@ export interface MessageMailFacts {
 export function newMessageMail(locale: ShareLocale, facts: MessageMailFacts): Mail {
   if (locale === 'it') {
     return {
-      subject: `Nuovo messaggio: ${facts.label} — ${facts.companyName}`,
+      subject: `Nuovo messaggio: ${facts.label}`,
       body: [
         'Buongiorno,',
         '',
@@ -109,7 +109,7 @@ export function newMessageMail(locale: ShareLocale, facts: MessageMailFacts): Ma
     }
   }
   return {
-    subject: `New message: ${facts.label} — ${facts.companyName}`,
+    subject: `New message: ${facts.label}`,
     body: [
       'Hello,',
       '',
@@ -122,7 +122,7 @@ export function newMessageMail(locale: ShareLocale, facts: MessageMailFacts): Ma
   }
 }
 
-/** The record as a mail names it: its kind and number ("Ordine SO-2026-0042"). */
+/** The record as a mail names it: its kind and the number the partner knows ("Ordine PO-4471"). */
 const RECORD_WORDS: Readonly<Record<string, { readonly it: string; readonly en: string }>> = Object.freeze({
   Style: { it: 'Modello', en: 'Style' },
   Quote: { it: 'Offerta', en: 'Quote' },
@@ -137,7 +137,12 @@ const RECORD_WORDS: Readonly<Record<string, { readonly it: string; readonly en: 
   Project: { it: 'Progetto', en: 'Project' },
 })
 
-export function recordLabelOf(recordType: string, reference: string, locale: ShareLocale): string {
+/** An order and its goods are named by the customer's own reference first, as in all our mails. */
+const BY_THEIR_REFERENCE: ReadonlySet<string> = new Set(['SalesOrder', 'Shipment'])
+
+export function recordLabelOf(recordType: string, record: { readonly reference: string; readonly theirRef: string | null }, locale: ShareLocale): string {
   const kind = RECORD_WORDS[recordType]?.[locale]
-  return kind ? `${kind} ${reference}` : reference
+  const number = (BY_THEIR_REFERENCE.has(recordType) && record.theirRef?.trim()) || record.reference
+  // Without a number of its own ("—") the kind alone.
+  return !kind ? number : number === '—' ? kind : `${kind} ${number}`
 }

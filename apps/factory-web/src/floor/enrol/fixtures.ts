@@ -41,6 +41,7 @@ export const designScreen = defineDesignScreen<EnrolViewModel>({
     },
     { id: 'binding', label: 'What this tablet is now', model: enrol({ kind: 'binding', binding }), note: 'Shown right after the code is traded (the API has no preview of a code). Changed in the office.' },
     { id: 'binding-no-station', label: 'A device with no station', model: enrol({ kind: 'binding', binding: { ...binding, device: 'Palmare magazzino 1', station: null, mode: 'warehouse' } }) },
+    { id: 'binding-warehouse', label: 'The office said that it stands at the warehouse: no station, and none is asked', model: enrol({ kind: 'binding', binding: { ...binding, device: 'Palmare magazzino 1', station: null, mode: 'warehouse', atWarehouse: true } }) },
     {
       id: 'install',
       label: 'Install and check',

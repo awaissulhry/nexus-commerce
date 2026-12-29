@@ -9,7 +9,7 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { bumpRevision, lockStyleRow } from '../../product/bom/store'
-import { COLOURS_DIFFER, labelInUse, planStandardLabel, standardContent, type LabelQuestion, type StandardLabelPlan } from './plan'
+import { COLOURS_DIFFER, labelInUse, planStandardLabel, standardContent, type LabelQuestion, type StandardLabelSaid } from './plan'
 import { assertMayManage, factsOf, labelCommand, labelStyleOf, markingProblems, officeOf, readVisibleStyle, STYLE_SELECT, TEMPLATE_SELECT, type TemplateRow } from './store'
 import { usualNumberOf } from './usual-number'
 
@@ -32,7 +32,7 @@ export interface StandardLabel {
   readonly made: boolean
 }
 
-export interface StandardLabelAnswer extends StandardLabel, Omit<StandardLabelPlan, 'label' | 'others'> {
+export interface StandardLabelAnswer extends StandardLabel, Omit<StandardLabelSaid, 'label' | 'others'> {
   /** The other products of the order: their labels, or the paths of what is missing on each. */
   readonly others: { styleId: string; code: string; name: string; made: boolean; missing: string[] }[]
 }

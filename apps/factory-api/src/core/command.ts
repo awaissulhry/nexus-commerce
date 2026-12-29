@@ -88,6 +88,11 @@ export interface CommandRecord<State extends string = string, Facts = undefined>
   /** The version the caller read (edit-conflict guard). Without it, the version read in the transaction is used. */
   readonly expectedVersion?: number
   readonly transition?: CommandTransition<State, Facts>
+  /**
+   * Rows this command needs that other commands take BEFORE this record: taken here first, in their order, so that two presses at once wait for each
+   * other instead of blocking each other. It locks and reads; it writes nothing.
+   */
+  readonly holdFirst?: (tx: CommandTx) => Promise<unknown>
 }
 
 export interface CommandSpec<State extends string = string, Facts = undefined> {
@@ -405,6 +410,7 @@ function delegateOf(tx: CommandTx, type: string): RecordDelegate {
 
 /** Step 2: exists, expected version, allowed move; then compare-and-set the version (and the state). */
 async function guardRecord(tx: CommandTx, record: CommandRecord<string, unknown>): Promise<GuardedRecord> {
+  await record.holdFirst?.(tx)
   const delegate = delegateOf(tx, record.type)
   const field = record.transition?.field ?? 'status'
   const select: Record<string, true> = record.transition ? { version: true, [field]: true } : { version: true }

@@ -348,3 +348,8 @@
   margin: 0;
   font-size: var(--nds-font-size-sm);
 }
+
+/* A rule in force is a sentence: on a narrow card it goes on below, it does not end in "…". */
+.fw-whs-inforce-row > .nds-pill {
+  white-space: normal;
+}

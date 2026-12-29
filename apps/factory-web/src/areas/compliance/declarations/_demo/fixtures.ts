@@ -239,6 +239,7 @@ export const PACK: PackView = {
     { id: uid('9211', 1), version: 1, language: 'en', number: 'CP-DEMO-0001', fingerprint: 'f1', file: { id: uid('9210', 3), originalName: 'DDT-DEMO-0007 compliance pack v1.pdf', sha256: 'c5f3', sizeBytes: 96000 }, shared: false, documents: 2, createdAt: '2026-11-06T15:00:00.000Z', createdBy: MARTA },
     { id: uid('9211', 2), version: 2, language: 'en', number: 'CP-DEMO-0002', fingerprint: 'f2', file: { id: uid('9210', 4), originalName: 'DDT-DEMO-0007 compliance pack v2.pdf', sha256: 'd6a4', sizeBytes: 97000 }, shared: true, documents: 2, createdAt: '2026-11-07T08:30:00.000Z', createdBy: LUCA },
   ],
+  current: true,
 }
 
 /**

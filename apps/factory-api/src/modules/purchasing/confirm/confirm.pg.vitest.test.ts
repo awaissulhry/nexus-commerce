@@ -420,7 +420,7 @@ describe('changes per line are a proposal: the buyer accepts or refuses it (SCM-
     ])
     expect(await one('SELECT "confirmLinkId", "confirmedByUserId", "proposalDecision", "proposalDecidedById", "proposalDecidedAt" IS NOT NULL AS at FROM "PurchaseOrder" WHERE id = $1', [order.id])).toEqual({ confirmLinkId: linkId, confirmedByUserId: null, proposalDecision: 'ACCEPTED', proposalDecidedById: buyerId, at: true })
     const mail = await one<{ subject: string; to: string[]; bodyText: string }>(`SELECT o.subject, o.to, m."bodyText" FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o."recordId" = $1 AND o.subject LIKE '%modifiche accettate'`, [order.id])
-    expect(mail).toMatchObject({ subject: `Ordine di acquisto ${order.number}: modifiche accettate`, to: [ORDERS_P2] })
+    expect(mail).toMatchObject({ subject: `Ordine ${order.number}: modifiche accettate`, to: [ORDERS_P2] })
     expect(mail.bodyText).toContain('A presto.')
     const event = await one<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE subject = $1 AND type = 'purchase_order.confirmed'`, [order.id])
     expect(event.payload).toMatchObject({ channel: 'LINK', linkId, proposalAccepted: true })

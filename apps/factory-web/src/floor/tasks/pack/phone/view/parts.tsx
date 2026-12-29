@@ -8,6 +8,7 @@ import { basketNameOf } from '../../../../basket/model'
 import { BasketPic } from '../../../../basket/parts'
 import type { BoxPiece, BoxRow } from '../api'
 import { progressOf, type PieceRow, type Progress } from '../model'
+import { sized } from '../../../../../lib/size'
 import './box.css'
 
 /** What the parts of the packing pages share: the head of a box, its bars, a piece's row. */
@@ -100,14 +101,14 @@ export function PieceLine({ row, t, now, choose, onOpen }: { readonly row: Piece
   const state = row.done ? (row.saved > 0 ? 'saved' : 'in') : 'out'
   return (
     <li>
-      <button type="button" className="fw-px-piece" data-state={state} data-choose={choose && !row.done ? 'true' : undefined} onClick={onOpen} aria-label={`${pieceName(t, row.name)}${row.size ? `, ${t('size')} ${row.size}` : ''}: ${t('box.in', { packed: inside, pieces: row.quantity })}`}>
+      <button type="button" className="fw-px-piece" data-state={state} data-choose={choose && !row.done ? 'true' : undefined} onClick={onOpen} aria-label={`${pieceName(t, row.name)}${row.size ? `, ${t('size')} ${sized(row.size)}` : ''}: ${t('box.in', { packed: inside, pieces: row.quantity })}`}>
         <PiecePic piece={row} size="lineLarge" now={now} />
         <span className="fw-px-piece-text">
           <strong>{pieceName(t, row.name)}</strong>
           <bdi className="fw-px-piece-codes">
             <CodesLine t={t} row={row} />
           </bdi>
-          {isSizeCode(row.size) ? null : <span className="fw-px-mtm">{row.size ? <bdi>{row.size}</bdi> : t('madeToMeasure')}</span>}
+          {isSizeCode(row.size) ? null : <span className="fw-px-mtm">{row.size ? <bdi>{sized(row.size)}</bdi> : t('madeToMeasure')}</span>}
         </span>
         {isSizeCode(row.size) ? <SizeChip size={row.size} stacked /> : null}
         <span className="fw-px-tick" aria-hidden="true">
@@ -127,7 +128,7 @@ export function WaitingLine({ name, size, where, until, t }: { readonly name: st
       </span>
       <span className="fw-px-piece-text">
         <strong>{name}</strong>
-        {size && !isSizeCode(size) ? <bdi className="fw-px-mtm">{size}</bdi> : null}
+        {size && !isSizeCode(size) ? <bdi className="fw-px-mtm">{sized(size)}</bdi> : null}
         <span className="fw-px-piece-note">{[where ? t('box.at', { where }) : null, until ? t('box.waitsUntil', { day: until }) : t('box.waitsAgreed')].filter(Boolean).join('. ')}</span>
       </span>
       {isSizeCode(size) ? <SizeChip size={size} stacked /> : null}

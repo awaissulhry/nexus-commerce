@@ -15,6 +15,7 @@ import { heldByQualityHolds } from '../quality/holds/stock'
 import { scheduledOperationStartsOf, scheduledStartsOf } from './pegging/starts' // B-W2b-GB29 (G218): + the operations' starts
 // B-W2b-293 (MR1:01, MR1:02): every garment through its multi-level explosion, with the order line's options.
 import type { Garments } from '@nexus/factory-domain/planning/planned-orders/multilevel'
+import { standInOfHide, standInOfHoldPlace } from './held'
 import { readGarments } from './planned-orders/store'
 // B-W2b-306 (PLN-072): the hard pegs carried from the latest plan, and the purchase lines bought for one order line.
 import { readOrderPegs } from './actions/pegs'
@@ -266,7 +267,7 @@ async function withHoldPlace(db: Reader, siteId: string, stock: readonly PlanSto
     const entry = next[index]!
     const left = new Dec(entry.quantity.toString()).minus(held)
     next[index] = { ...entry, quantity: (left.gt(0) ? left : new Dec(0)).toFixed(4) }
-    next.push({ itemId: row.itemId, itemColourId: row.itemColourId, lotId: `hold-place:${row.itemId}:${row.itemColourId ?? ''}`, quantity: held.toFixed(4), hides: 0 })
+    next.push({ itemId: row.itemId, itemColourId: row.itemColourId, lotId: standInOfHoldPlace(row.itemId, row.itemColourId), quantity: held.toFixed(4), hides: 0 })
   }
   return next.filter((entry) => new Dec(entry.quantity.toString()).gt(0))
 }
@@ -311,7 +312,7 @@ async function withLotHolds(db: Reader, siteId: string, stock: readonly PlanStoc
     const entry = next[index]!
     const left = new Dec(entry.quantity.toString()).minus(quantity)
     next[index] = { ...entry, quantity: (left.gt(0) ? left : new Dec(0)).toFixed(4), hides: Math.max(0, entry.hides - 1) }
-    next.push({ itemId: entry.itemId, itemColourId: entry.itemColourId, lotId: `quality-hold:${hide.id}`, quantity: quantity.toFixed(4), hides: 1 })
+    next.push({ itemId: entry.itemId, itemColourId: entry.itemColourId, lotId: standInOfHide(hide.id), quantity: quantity.toFixed(4), hides: 1 })
   }
   return { stock: next.filter((entry) => new Dec(entry.quantity.toString()).gt(0)), lots: lotFacts }
 }

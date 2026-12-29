@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Banner, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
-import { Button, Kbd, SegmentedControl, Skeleton, Spinner, Tag, Toggle } from '@nexus/ui/primitives' // B-W2b-GB29 (G217): + Toggle
+import { Button, SegmentedControl, Skeleton, Spinner, Tag, Toggle } from '@nexus/ui/primitives' // B-W2b-GB29 (G217): + Toggle
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import type { Board, PlaceByDueDate, PublishPreview } from '../api'
@@ -23,6 +23,8 @@ import { floorSentence, materialWords } from '../depth/model'
 // F-SA-283 (sales page plan N8, R9; review OW-4): the ONE picture part — the work order's style picture in the bar's window (the DS
 // board's bars draw text only, and the design system is frozen: a picture ON the bar needs a DS slot). Office only.
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
+import { sized } from '../../../../lib/size'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * The planning board's pop-ups (design planning.board): the bar's detail (pop:bar), the drop warning (pop:drop-warning),
@@ -147,7 +149,7 @@ function BarDialog({ dialog, board, model, actions, words, onClose }: { dialog: 
                 <SummaryTable
                   label={t('bar.sizes')}
                   columns={[t('bar.colourway'), t('bar.size'), t('bar.pieces')]}
-                  rows={detail!.sizes.map((size, index) => ({ id: `${size.colourway}-${size.size}-${index}`, cells: [size.colourway, size.size, String(size.quantity)] }))}
+                  rows={detail!.sizes.map((size, index) => ({ id: `${size.colourway}-${size.size}-${index}`, cells: [size.colourway, sized(size.size), String(size.quantity)] }))}
                 />
                 <SummaryTable
                   label={t('bar.operations')}

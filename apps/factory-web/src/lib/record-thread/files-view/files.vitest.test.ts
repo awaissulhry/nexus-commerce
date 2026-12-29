@@ -139,6 +139,7 @@ describe('the words', () => {
       for (const locale of LOCALES) {
         const html = renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(designScreen.view as ComponentType<{ model: unknown }>, { model: item.model })))
         expect(html, `${item.id} ${locale}`).not.toMatch(KEY_ON_SCREEN)
+        if (item.id === 'chosen') expect(html).toContain(locale === 'it' ? '>Deseleziona<' : '>Clear<') // never the English word in Italian
       }
     }
   })

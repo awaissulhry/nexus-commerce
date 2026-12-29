@@ -198,7 +198,10 @@
     "failed": "The lot could not be read",
     "dockLabel": "The lot’s thread",
     "tabsLabel": "Parts of the lot",
-    "sameThread": "Same conversation as Warehouse › Lots & traceability"
+    "sameThread": "Same conversation as Warehouse › Lots & traceability",
+    "onlyYou": "Another person must release this lot. You are the only one here who may.",
+    "onlyYouBody": "You took it in, and who takes it in never releases it. Add a second person who may release lots.",
+    "addSecond": "Add a second person…"
   },
   "results": {
     "title": "Chromium VI results",
@@ -371,6 +374,7 @@
   "check": {
     "STATE": "Lot state",
     "RECEIPT": "Receipt",
+    "MATERIAL": "What it is",
     "CR_VI": "Chromium VI",
     "PPE_CERTIFICATE": "PPE certificate",
     "SUPPLIER_DOCUMENTS": "Supplier's documents",

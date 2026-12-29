@@ -105,6 +105,9 @@ describe('words of the list', () => {
   it('the channel filter offers only what the server can filter by', () => {
     const source = (kind: SourceView['kind'], markets: string[]) => ({ kind, markets }) as SourceView
     expect(placeOptions([source('AMAZON_MAIL', ['IT']), source('AMAZON_MAIL', ['DE']), source('EBAY_API', ['IT', 'DE'])], []).map((o) => o.value)).toEqual(['AMAZON', 'AMAZON:DE', 'AMAZON:IT', 'EBAY'])
+    // WhatsApp is offered once a chat is there: its row stands in Settings also for a shop that has none.
+    expect(placeOptions([source('INSTAGRAM_API', []), source('MESSENGER_API', []), source('WHATSAPP_API', [])], []).map((o) => o.label)).toEqual(['Instagram', 'Messenger'])
+    expect(placeOptions([source('WHATSAPP_API', [])], [{ channel: 'WHATSAPP' } as never]).map((o) => o.label)).toEqual(['WhatsApp'])
   })
   it('on a phone the channel that needs a look comes first; none when all is well', () => {
     const line = (id: string, tone: HealthView['tone']): HealthView => ({ id, name: id, tone, words: 'last mail 09:05', steps: [] })

@@ -80,6 +80,7 @@
       "more_one": "Ancora {count} cliente ha un prezzo suo.",
       "more_other": "Ancora {count} clienti hanno un prezzo loro.",
       "typeOne": "Un prezzo per un cliente…",
+      "others": "Alcuni colori o alcuni giorni hanno un altro prezzo.",
       "everyoneSome": "Ha un prezzo per alcuni colori o per alcuni giorni.",
       "list": "Apri il suo listino",
       "type": "Scrivi il prezzo…",

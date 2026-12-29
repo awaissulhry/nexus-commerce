@@ -41,6 +41,7 @@ import {
 import type { DeclarationsPageActions, DeclarationsPageModel } from '../view-model'
 import { LanguageCheckDialog, NewDeclarationDialog, TranslateDialog, UnrecordedDialog } from './dialogs'
 import { CellPill, DeclarationsMessages, GateBanner, KeysModal, LanguageTag, NoAccess, PAGE_KEYS, PartFailed, PartLoading, SectionHead, StatusPill, useDay, useLanguage, useWords } from './parts'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
 
 export type { DeclarationsPageActions, DeclarationsPageModel } from '../view-model'
 
@@ -71,7 +72,7 @@ function Page({ model, actions }: { model: DeclarationsPageModel; actions?: Decl
   const dialogOpen = address.add || address.check || address.unrecorded || !!model.translate || keysOpen
   const newHeld = !mayGenerateAny(can) ? t('held.generateAny') : !model.online ? t('held.offline') : null
   const goTo = (ref: { current: HTMLElement | null }) => {
-    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    ref.current?.scrollIntoView({ behavior: scrollWay(), block: 'start' })
     ref.current?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
   }
 

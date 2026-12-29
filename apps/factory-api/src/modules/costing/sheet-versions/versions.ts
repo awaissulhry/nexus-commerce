@@ -3,7 +3,7 @@ import { Decimal } from 'decimal.js'
 import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import { componentsOf, numbered, type ComponentLine } from '@nexus/factory-domain/costing/sheet-components/components'
@@ -38,6 +38,7 @@ import {
   type SheetRow,
   type StoredLine,
 } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Cost sheet versions (B-W2b-420; FIN-014; design products.styles › Cost "Cost sheet versions and approval"): a style's
@@ -268,7 +269,7 @@ export async function createVersion(caller: CommandCaller, body: CreateVersionBo
       inputs = { ...inputsObject(basedOn!.inputs), copiedFrom: basedOn!.id }
     } else {
       const fresh = await tx.style.findUniqueOrThrow({ where: { id: style.id }, select: STYLE_COLUMNS })
-      const on = businessDate(now)
+      const on = await companyDay(tx, companyId, now)
       const loaded = await loadComponentFacts(tx, fresh, revision, { id: companyId, currency: costingCurrency(company.currency) }, on, { colourwayId: body.colourwayId, siteId: body.siteId, piecesPerCarton: body.piecesPerCarton })
       const computed = componentsOf(loaded.facts)
       if (computed.missing.length > 0 && !body.leaveOutMissing) {

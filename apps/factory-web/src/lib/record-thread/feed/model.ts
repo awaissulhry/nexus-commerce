@@ -42,7 +42,8 @@ export interface FeedEvent {
   action?: string
   status: { from: string | null; to: string | null } | null
   /** The values, only when the API gave them (audit.read; money only with its grain). */
-  values: ReadonlyArray<{ field: string; before: string; after: string }>
+  /** `data`: the value is a list or an inner id, which nobody can read: only the field is said. */
+  values: ReadonlyArray<{ field: string; before: string; after: string; data?: boolean }>
   fields: readonly string[]
 }
 

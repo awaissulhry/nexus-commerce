@@ -11,6 +11,7 @@ import type { MoveTargets } from '../api'
 import { MOVE_REASONS, moveHeld, moveTotals, REASON_LIMITS, targetHeld, type MoveActions, type MoveModel } from '../model'
 import type { SplitPreview } from '../../split/api'
 import { splitReasonKey } from '../../split/model' // os-fx7 (W-03)
+import { sized } from '../../../../../../lib/size'
 import '../../../shipments.css'
 import '../../shared/depth.css'
 
@@ -75,7 +76,7 @@ function Body({ number, model, actions }: { number: string; model: MoveModel; ac
         <div className="fw-shd-stack">
           <div className="fw-sh-size-grid">
             {preview.lines.map((line) => (
-              <Field key={line.id} label={`${line.label} · ${line.size}`} hint={t('split.lineFacts', { quantity: line.quantity, packed: line.packed, serials: line.serials })}>
+              <Field key={line.id} label={`${line.label} · ${sized(line.size)}`} hint={t('split.lineFacts', { quantity: line.quantity, packed: line.packed, serials: line.serials })}>
                 {line.movable > 0 ? (
                   <NumberStepper emptied="zero" size="sm" min={0} max={line.movable} value={Math.min(model.quantities[line.id] ?? 0, line.movable)} onChange={(next) => actions?.onQuantity?.(line.id, next)} aria-label={t('split.movesOf', { line: line.label, size: line.size })} decrementLabel={t('split.fewer')} incrementLabel={t('split.more')} />
                 ) : (

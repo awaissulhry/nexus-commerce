@@ -138,7 +138,8 @@
     "notYet": "Non ancora letto",
     "new": "Nuova spedizione",
     "keyNew": "Nuova spedizione",
-    "search": "Cerca numero, ordine, numero d'ordine del cliente, cliente o numero di tracciamento",
+    "search": "Numero, ordine, cliente, tracking",
+    "searchAll": "Cerca numero, ordine, numero d'ordine del cliente, cliente o numero di tracciamento",
     "rowsLabel": "Righe",
     "tableLabel": "Spedizioni",
     "count_one": "{count} spedizione",
@@ -221,20 +222,27 @@
       "title": "Niente di rilasciato da spedire",
       "body": "I capi possono partire quando la qualità li ha rilasciati al collaudo finale."
     },
-    "search": "Cerca ordine, numero d'ordine del cliente o cliente",
+    "search": "Cerca un ordine o un cliente",
+    "searchAll": "Cerca ordine, numero d'ordine del cliente o cliente",
     "noMatch": "Nessun ordine corrisponde.",
     "customerRef": "Numero d'ordine del cliente {ref}",
     "shippable_one": "{count} capo rilasciato, non spedito",
     "shippable_other": "{count} capi rilasciati, non spediti",
     "transportBy": "Chi trasporta la merce",
-    "carrierCode": "Corriere (codice Sendcloud)",
-    "carrierHint": "Come lo chiama l'aggregatore, ad es. brt, gls, poste_italiane. Vuoto: quello dello stabilimento.",
+    "carrierLater": "Il corriere lo scegli dopo, quando la imballi.",
+    "carrierNow": "Scrivi ora il suo codice…",
+    "carrierCode": "Corriere (il suo codice)",
+    "carrierHint": "Come lo chiama il tuo servizio di spedizione: brt, gls, poste_italiane. Vuoto: quello di sempre dello stabilimento.",
     "serviceCode": "Servizio",
-    "serviceHint": "Il codice dell'opzione di spedizione Sendcloud. Vuoto: il servizio predefinito dello stabilimento, se il corriere è quello predefinito.",
+    "serviceHint": "Il codice del servizio di spedizione. Vuoto: quello di sempre dello stabilimento, con il suo corriere di sempre.",
     "capNote": "Ogni taglia può prendere ciò che la qualità ha rilasciato e nessuna spedizione tiene ancora.",
     "all": "Tutto il rilasciato",
     "size": "Taglia {size}",
     "cap": "Fino a {count} · {batch}",
+    "apart": {
+      "SITE": "parte da un altro stabilimento: fai una spedizione a parte",
+      "ADDRESS": "va a un altro indirizzo: {place}"
+    },
     "beforeRelease_one": "{count} non ancora rilasciato",
     "beforeRelease_other": "{count} non ancora rilasciati",
     "capNoteBefore": "Ogni taglia può prendere ciò che la qualità ha rilasciato e nessuna spedizione tiene ancora e, dove la taglia lo dice, capi non ancora rilasciati: Crea spedizione chiede allora il motivo.",
@@ -872,7 +880,7 @@
     "shipUndone": "{number} è di nuovo imballata.",
     "deliveryUndone": "{number} è di nuovo in viaggio.",
     "packTakenBack": "Il documento di trasporto è annullato e le scatole sono di nuovo aperte.",
-    "printFailed": "Non è stato possibile aprire i documenti"
+    "printFailed": "Non è stato possibile aprire i documenti."
   },
   "problem": {
     "read": {
@@ -1084,6 +1092,7 @@
       "reading": "Lettura dei documenti",
       "files": "I documenti sono ancora in lettura"
     },
+    "unread": "Non è stato possibile leggere: {documents}. Non si stampa niente. Riprova, oppure togli la spunta.",
     "reading": "Lettura della spedizione…",
     "readingDocuments": "Lettura dei documenti…",
     "noAccess": "Il tuo ruolo non vede le spedizioni.",

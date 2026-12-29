@@ -16,7 +16,7 @@ export function useGoodsCame({ api, companyId, onChanged }: { readonly api: ApiC
   const [rows, setRows] = useState<readonly Coming[] | null>(null)
   const [busy, setBusy] = useState(false)
   const came = useCameWindow({ api, onChanged })
-  const loose = useLooseWindow({ api, companyId, onChanged })
+  const loose = useLooseWindow({ api, companyId, onChanged, onOrder: came.open })
 
   const openCame = came.open
   const open = useCallback(() => {

@@ -93,18 +93,18 @@ export function reminderText(template: string | null, facts: WordingFacts): Remi
   // No day stands on the invoices: only that they are still to pay.
   const undated = one ? (it ? `fattura ${one.number} ancora da pagare` : `invoice ${one.number} is still to pay`) : it ? `${facts.lines.length} fatture ancora da pagare` : `${facts.lines.length} invoices are still to pay`
   const subject = named.length === 0
-    ? `${key === 'LATE_30' ? (it ? 'Secondo sollecito' : 'Second reminder') : key === 'LATE_7' ? (it ? 'Sollecito di pagamento' : 'Payment reminder') : it ? 'Promemoria' : 'Reminder'}: ${undated}`
+    ? `${key === 'LATE_30' ? (it ? 'Secondo sollecito' : 'Second reminder') : key === 'LATE_7' ? (it ? 'Sollecito' : 'Payment reminder') : it ? 'Promemoria' : 'Reminder'}: ${undated}`
     : it
     ? key === 'BEFORE_DUE'
-      ? one ? `Promemoria: fattura ${one.number} in scadenza il ${day(one.dueDate)}` : `Promemoria: ${facts.lines.length} fatture in scadenza`
+      ? one ? `Fattura ${one.number}: scade il ${day(one.dueDate)}` : `Promemoria: ${facts.lines.length} fatture in scadenza`
       : key === 'LATE_7'
-        ? one ? `Sollecito di pagamento: fattura ${one.number} scaduta il ${day(one.dueDate)}` : `Sollecito di pagamento: ${facts.lines.length} fatture scadute`
-        : one ? `Secondo sollecito: fattura ${one.number} scaduta il ${day(one.dueDate)}` : `Secondo sollecito: ${facts.lines.length} fatture scadute`
+        ? one ? `Sollecito: fattura ${one.number} da pagare` : `Sollecito: ${facts.lines.length} fatture scadute`
+        : one ? `Secondo sollecito: fattura ${one.number}` : `Secondo sollecito: ${facts.lines.length} fatture scadute`
     : key === 'BEFORE_DUE'
-      ? one ? `Reminder: invoice ${one.number} is due on ${day(one.dueDate)}` : `Reminder: ${facts.lines.length} invoices falling due`
+      ? one ? `Invoice ${one.number}: due on ${day(one.dueDate)}` : `Reminder: ${facts.lines.length} invoices falling due`
       : key === 'LATE_7'
-        ? one ? `Payment reminder: invoice ${one.number} was due on ${day(one.dueDate)}` : `Payment reminder: ${facts.lines.length} overdue invoices`
-        : one ? `Second reminder: invoice ${one.number} was due on ${day(one.dueDate)}` : `Second reminder: ${facts.lines.length} overdue invoices`
+        ? one ? `Payment reminder: invoice ${one.number}` : `Payment reminder: ${facts.lines.length} overdue invoices`
+        : one ? `Second reminder: invoice ${one.number}` : `Second reminder: ${facts.lines.length} overdue invoices`
 
   const lineText = (line: WordingFacts['lines'][number]) => {
     const dated = line.dueDateKnown !== false

@@ -16,6 +16,7 @@ import { say } from '../../overview/model'
 import { priorityRushBodyOf, priorityRushHeld, sizeTableOf, workshopsOf, PRIORITY_MAX, PRIORITY_MIN } from '../../production/work-detail'
 import { statusKeyOf, unitStateKeyOf, unitsOf, workDatesOf, WO_TONE } from '../../production/work'
 import { LineMenuButton } from '../LineMenu'
+import { sized } from '../../../../../../lib/size'
 
 const WORK_ORDERS_NS = 'production-work-orders'
 
@@ -114,7 +115,7 @@ function WorkOrderBody({ row, readiness, toldAt }: { row: WorkOrderOwn; readines
                 <th scope="col">{t('productionTab.detail.sizes')}</th>
                 {table.sizes.map((size) => (
                   <th key={size} scope="col">
-                    {size}
+                    {sized(size)}
                   </th>
                 ))}
                 <th scope="col">{t('productionTab.detail.total')}</th>

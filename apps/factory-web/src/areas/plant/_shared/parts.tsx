@@ -19,6 +19,7 @@ import { rightRef } from '../../../lib/i18n/rights'
 // owr-b-19 (19.1): the pattern-M look of a Plant record before the read (the shared RecordWaiting).
 import type { WaitingLook } from '../../_shared/record-frame/pattern-m'
 import { pageTimeZone } from '../../../lib/i18n/clock'
+import { KeyText } from '../../../lib/keys/keys'
 
 /**
  * View parts every Plant maintenance page shares (B-W2a-53): the catalogue wrapper (`plant`, the list frame's `lists`,
@@ -195,7 +196,7 @@ export function KeysModal({ own, withSelection = true, onClose }: { own: readonl
       <ul className="fw-pl-list">
         {listKeys(own, withSelection).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

@@ -53,44 +53,46 @@ export function IntegrityPanel({ model, prefix, actions }: { model: IntegrityMod
       ) : (
         <>
           {model.runProblem && <Banner tone="danger" title={t(model.runProblem.key, model.runProblem.params)} />}
-          <DsCheckList
-            label={t('integrity.title')}
-            summary={false}
-            labels={ds.checkList}
-            checks={value.checks.map((check) => {
-              const sentence = integrityPhrase(check)
-              const earlier = historyPhrase(check)
-              const when = check.ranAt ? t(check.ranBy ? 'integrity.ranBy' : 'integrity.ranNightly', { at: formatDateTime(check.ranAt, { locale }), who: check.ranBy?.name ?? t('history.someone') }) : null
-              return {
-                id: check.code,
-                state: integrityState(check.result, model.running),
-                name: t(`integrity.check.${check.code}.title`),
-                detail: <span className="fw-fac-stack">{[t(sentence.key, sentence.params), when, earlier ? t(earlier.key, earlier.params) : null].filter(Boolean).join(' · ')}</span>,
-                ...(check.result === 'FAILED' && check.failures.length > 0
-                  ? {
-                      fix: (
-                        <div className="fw-fac-check-fix">
-                        <ul className="fw-fac-fixes" aria-label={t('integrity.failuresLabel', { check: t(`integrity.check.${check.code}.title`) })}>
-                          {check.failures.map((failure) => {
-                            const label = fixLabel(failure)
-                            return (
-                              <li key={`${failure.recordType}|${failure.recordId}|${failure.code ?? ''}`}>
-                                <Link className="fw-fac-link" href={`${prefix}${fixAddress(failure)}`} target="_blank" rel="noopener noreferrer">
-                                  {t(label.key, label.params)}
-                                </Link>
-                                {failure.code && <span className="fw-fac-muted">{` · ${t(`integrity.failure.${failure.code}`)}`}</span>}
-                              </li>
-                            )
-                          })}
-                          {check.failureCount > check.failures.length && <li className="fw-fac-muted">{t('check.moreFixes', { count: check.failureCount - check.failures.length })}</li>}
-                        </ul>
-                        </div>
-                      ),
-                    }
-                  : {}),
-              }
-            })}
-          />
+          <div className="fw-fin-checks">
+            <DsCheckList
+              label={t('integrity.title')}
+              summary={false}
+              labels={ds.checkList}
+              checks={value.checks.map((check) => {
+                const sentence = integrityPhrase(check)
+                const earlier = historyPhrase(check)
+                const when = check.ranAt ? t(check.ranBy ? 'integrity.ranBy' : 'integrity.ranNightly', { at: formatDateTime(check.ranAt, { locale }), who: check.ranBy?.name ?? t('history.someone') }) : null
+                return {
+                  id: check.code,
+                  state: integrityState(check.result, model.running),
+                  name: t(`integrity.check.${check.code}.title`),
+                  detail: <span className="fw-fac-stack">{[t(sentence.key, sentence.params), when, earlier ? t(earlier.key, earlier.params) : null].filter(Boolean).join(' · ')}</span>,
+                  ...(check.result === 'FAILED' && check.failures.length > 0
+                    ? {
+                        fix: (
+                          <div className="fw-fac-check-fix">
+                          <ul className="fw-fac-fixes" aria-label={t('integrity.failuresLabel', { check: t(`integrity.check.${check.code}.title`) })}>
+                            {check.failures.map((failure) => {
+                              const label = fixLabel(failure)
+                              return (
+                                <li key={`${failure.recordType}|${failure.recordId}|${failure.code ?? ''}`}>
+                                  <Link className="fw-fac-link" href={`${prefix}${fixAddress(failure)}`} target="_blank" rel="noopener noreferrer">
+                                    {t(label.key, label.params)}
+                                  </Link>
+                                  {failure.code && <span className="fw-fac-muted">{` · ${t(`integrity.failure.${failure.code}`)}`}</span>}
+                                </li>
+                              )
+                            })}
+                            {check.failureCount > check.failures.length && <li className="fw-fac-muted">{t('check.moreFixes', { count: check.failureCount - check.failures.length })}</li>}
+                          </ul>
+                          </div>
+                        ),
+                      }
+                    : {}),
+                }
+              })}
+            />
+          </div>
           <p className="fw-fac-muted">{t('integrity.export')}</p>
         </>
       )}

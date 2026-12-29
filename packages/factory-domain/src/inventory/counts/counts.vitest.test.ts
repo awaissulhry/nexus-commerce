@@ -56,12 +56,12 @@ describe('making and starting', () => {
 
   it('the snapshot: a cycle count at its start; a year-end inventory at the end of its day (Europe/Rome) when taken later', () => {
     const now = new Date('2027-01-04T08:00:00.000Z')
-    expect(snapshotFor('CYCLE', null, now)).toEqual({ at: now })
+    expect(snapshotFor('CYCLE', null, now, 'Europe/Rome')).toEqual({ at: now })
     // 31 Dec 2026 ends at 1 Jan 00:00 in Rome (CET, UTC+1): 22:59:59.999Z.
-    expect(snapshotFor('YEAR_END', '2026-12-31', now).at?.toISOString()).toBe('2026-12-31T22:59:59.999Z')
+    expect(snapshotFor('YEAR_END', '2026-12-31', now, 'Europe/Rome').at?.toISOString()).toBe('2026-12-31T22:59:59.999Z')
     const onTheDay = new Date('2026-12-31T15:00:00.000Z')
-    expect(snapshotFor('YEAR_END', '2026-12-31', onTheDay)).toEqual({ at: onTheDay })
-    expect(snapshotFor('YEAR_END', '2026-12-31', new Date('2026-12-30T22:59:59.000Z')).problem).toMatch(/starts on its inventory date/)
+    expect(snapshotFor('YEAR_END', '2026-12-31', onTheDay, 'Europe/Rome')).toEqual({ at: onTheDay })
+    expect(snapshotFor('YEAR_END', '2026-12-31', new Date('2026-12-30T22:59:59.000Z'), 'Europe/Rome').problem).toMatch(/starts on its inventory date/)
   })
 
   it('the snapshot lines: only what is held, in walking order, numbered 10, 20, …', () => {

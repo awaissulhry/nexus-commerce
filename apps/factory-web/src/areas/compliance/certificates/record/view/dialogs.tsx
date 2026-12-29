@@ -10,6 +10,7 @@ import type { CertificateDetail } from '../../api'
 import { coverageHeld, coversUnnamed, registerChecks, registerHeld, type CertificateRecordModel } from '../../model'
 import { useProblemWords } from '../../view/parts'
 import type { CertificateRecordActions } from './CertificateRecordView'
+import { sized } from '../../../../../lib/size'
 
 /** The register checklist in words (pdf, data, validity, coverage). */
 export function useRegisterLines(certificate: CertificateDetail, today: string): CheckLine[] {
@@ -246,7 +247,7 @@ export function AddCoverageDialog({ certificate, model, actions }: { certificate
               {!draft.wholeRange && (
                 <div className="fw-ce-ticks">
                   {style.sizes.map((size) => (
-                    <Checkbox key={size} label={size} checked={draft.sizes.includes(size)} onChange={() => set({ sizes: toggle(draft.sizes, size) })} />
+                    <Checkbox key={size} label={sized(size)} checked={draft.sizes.includes(size)} onChange={() => set({ sizes: toggle(draft.sizes, size) })} />
                   ))}
                 </div>
               )}

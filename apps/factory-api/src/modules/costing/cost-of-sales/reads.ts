@@ -10,6 +10,9 @@ import { actorOf } from '../../../core/context'
 import { contextOf } from '../../product/materials/store'
 import { unique, type Reader } from '../actual/store'
 import { waitsOf } from '../ppv/settings'
+import { companyZones } from '../../../core/zones'
+import { groupToday, onItsClock } from '../../../core/today'
+import { serverClock } from '../../../core/time'
 
 /**
  * The cost of goods sold (B-W2b-407; FIN-043; design finance.accounting "cost of goods sold and variances"), office reads
@@ -48,6 +51,7 @@ export async function cogsViews(db: Reader, rows: readonly EntryRow[]): Promise<
   const shipments = new Map((await db.shipment.findMany({ where: { id: { in: unique([...lines.values()].map((row) => row.shipmentId)) } }, select: { id: true, number: true } })).map((row) => [row.id, row.number]))
   const workOrders = new Map((await db.workOrder.findMany({ where: { id: { in: unique([...lines.values()].map((row) => row.workOrderId)) } }, select: { id: true, number: true } })).map((row) => [row.id, row.number]))
   const reversals = new Map((await db.costOfSalesEntry.findMany({ where: { reversalOfId: { in: rows.map((row) => row.id) } }, select: { id: true, reversalOfId: true, postedAt: true, reason: true } })).map((row) => [row.reversalOfId!, row]))
+  const zoneOf = await companyZones(db)
   return rows.map((row) => {
     const line = lines.get(row.shipmentLineId ?? '')
     const reversedBy = reversals.get(row.id)
@@ -60,7 +64,7 @@ export async function cogsViews(db: Reader, rows: readonly EntryRow[]): Promise<
       line: { id: row.shipmentLineId ?? '', size: line?.size ?? '', salesOrderLineId: line?.salesOrderLineId ?? '', workOrder: { id: line?.workOrderId ?? '', number: workOrders.get(line?.workOrderId ?? '') ?? '' } },
       stockMoveId: row.stockMoveId,
       postedAt: toUtcIso(row.postedAt),
-      day: businessDate(row.postedAt),
+      day: businessDate(row.postedAt, zoneOf(row.companyId)),
       quantity,
       materialAmount: asMoney('cost', row.materialAmount),
       labourAmount: asMoney('cost', row.labourAmount),
@@ -82,12 +86,13 @@ export async function cogsList(caller: CommandCaller, query: CogsQuery): Promise
   const limit = query.limit ?? PAGE
   return caller.withClient(async (db) => {
     const lineIds = query.shipmentId ? (await db.shipmentLine.findMany({ where: { shipmentId: query.shipmentId }, select: { id: true } })).map((row) => row.id) : null
+    const today = await groupToday(db, serverClock.now())
     const base: Prisma.CostOfSalesEntryWhereInput[] = [
       scopeWhere(actor, COSTING_VIEW, SCOPE) as Prisma.CostOfSalesEntryWhereInput,
       query.companyId ? { companyId: query.companyId } : {},
       query.partyId ? { partyId: query.partyId } : {},
-      query.from ? { postedAt: { gte: businessDayStart(query.from) } } : {},
-      query.to ? { postedAt: { lt: businessDayRange(query.to).end } } : {},
+      query.from ? onItsClock<Prisma.CostOfSalesEntryWhereInput>(today, (_day, zone) => ({ postedAt: { gte: businessDayStart(query.from!, zone) } })) : {},
+      query.to ? onItsClock<Prisma.CostOfSalesEntryWhereInput>(today, (_day, zone) => ({ postedAt: { lt: businessDayRange(query.to!, zone).end } })) : {},
       lineIds ? { shipmentLineId: { in: lineIds } } : {},
     ]
     const rows = await db.costOfSalesEntry.findMany({ where: { AND: [...base, query.cursor ? { id: { lt: query.cursor } } : {}] }, select: ENTRY_COLUMNS, orderBy: { id: 'desc' }, take: limit + 1 })

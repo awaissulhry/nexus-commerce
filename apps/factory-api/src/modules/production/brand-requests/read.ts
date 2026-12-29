@@ -21,6 +21,7 @@ import { readLines, readOrder } from '../../sales/orders/store'
 import { officeContextOf } from '../work-orders/access'
 import { workOrderWhere } from '../work-orders/scope'
 import { OFFICE_BATCH_NOT_FOUND } from '@nexus/factory-domain/production-brand/bulk' // B-PR-46a
+import { readsPriceWords } from '../../sales/orders/money-waits'
 
 /**
  * B-PR-26 — the office's ONE read of every customer request (production plan §5 Home › Approvals "the one place brand requests
@@ -179,7 +180,7 @@ export async function brandRequestRecord(caller: CommandCaller, requestId: strin
     return {
       asOf: toUtcIso(now),
       request: request!,
-      counterApproval: approval ? { id: approval.id, status: approval.status as string, dueAt: toUtcIso(approval.dueAt), answeredAt: approval.answeredAt ? toUtcIso(approval.answeredAt) : null, typedName: approval.typedName, answer: approval.answer } : null,
+      counterApproval: approval ? { id: approval.id, status: approval.status as string, dueAt: toUtcIso(approval.dueAt), answeredAt: approval.answeredAt ? toUtcIso(approval.answeredAt) : null, typedName: approval.typedName, answer: readsPriceWords(actor, row) ? approval.answer : null, wordsHeld: approval.answer !== null && !readsPriceWords(actor, row) } : null,
       batch: siblings.map((entry) => ({ id: entry.id, orderId: entry.orderId, orderNumber: numbers.get(entry.orderId) ?? '', status: entry.status as RequestStatus, version: entry.version })),
       live: LIVE,
     }

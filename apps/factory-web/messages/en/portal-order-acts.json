@@ -47,7 +47,15 @@
     "deleted_one": "The draft is deleted.",
     "deleted_other": "{count} drafts are deleted.",
     "broughtBack": "It is there again.",
-    "making": "Making your new order…"
+    "making": "Making your new order…",
+    "cannot": {
+      "MADE_TO_MEASURE": "This order was made to measure: it cannot be ordered again from here. Ask the factory in the chat.",
+      "STYLE_NOT_SOLD": "You cannot order this product from here now. Ask the factory in the chat.",
+      "COLOUR_DISCONTINUED": "This colour is gone. Make a new order and choose another colour.",
+      "NO_SIZES_LEFT": "These sizes are gone. Make a new order and choose other sizes.",
+      "NO_SIZES_RECORDED": "This order does not say its sizes. Make a new order and choose the sizes.",
+      "SEVERAL": "These products cannot be ordered again from here as they were. Make a new order, or ask the factory in the chat."
+    }
   },
   "bulk": {
     "sooner": "I need them sooner",

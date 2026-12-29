@@ -259,7 +259,10 @@
     "heldNotice_one": "{count} line is short although stock exists that the plan may not use",
     "heldNotice_other": "{count} lines are short although stock exists that the plan may not use",
     "heldShow": "Show them",
+    "heldFailed": "Which stock it is could not be read.",
     "heldReason": {
+      "HOLD_PLACE_one": "{count} material without lots lies at the hold place",
+      "HOLD_PLACE_other": "{count} materials without lots lie at the hold place",
       "CR_VI_PENDING_one": "{count} lot waits for its chromium VI result",
       "CR_VI_PENDING_other": "{count} lots wait for their chromium VI result",
       "CR_VI_FAILED_one": "{count} lot failed its chromium VI test",

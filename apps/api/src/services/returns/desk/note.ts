@@ -11,7 +11,8 @@ import { languageName, languageOfPlace } from '@nexus/shared/message-language'
 import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
 import { loadPanelOrder } from '../../messages/order-panel.js'
-import { routeIsLive, routeOf } from '../../messages/message-route.js'
+import { routeOf } from '../../messages/message-route.js'
+import { readRouteState } from '../../messages/message-ways.js'
 import { MessageRefusal } from '../../messages/refusal.js'
 import { composerFor, readThreadRow } from '../../messages/thread-read.js'
 import { firstNameOf } from '../../messages/automation/rule-text.js'
@@ -72,7 +73,8 @@ export function noteText(kind: ReturnTextKind, language: NoteLanguage, book: Pic
   return text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '').replace(/ +([,.!?])/g, '$1').replace(/ {2,}/g, ' ').trim()
 }
 
-const OFF = 'Sending messages is off here. Nothing goes to the buyer.'
+const OFF = 'Answers from Nexus are off for this channel (Messages › Settings). Nothing goes to the buyer.'
+const BEFORE = 'The note was not sent: it was written before answers were switched on. Write in the chat.'
 export interface NoteState { mode: 'SEND' | 'COPY' | 'NONE'; held: string | null; language: NoteLanguage; words: string; threadId: string | null }
 /** Can a note go to this buyer now? Opens nothing and writes nothing. */
 export async function noteState(desk: Desk): Promise<NoteState> {
@@ -84,7 +86,7 @@ export async function noteState(desk: Desk): Promise<NoteState> {
   const thread = await prisma.buyerThread.findFirst({ where: { orderId: order.id, deletedAt: null, kind: 'BUYER' }, orderBy: [{ lastAt: 'desc' }, { id: 'desc' }], select: { id: true, state: true } })
   if (channel === 'ETSY') return { mode: 'COPY', held: null, language, words: 'Etsy lets no tool write. Copy the text.', threadId: thread?.id ?? null }
   // The locks of Messages first: a note that cannot leave is not offered.
-  if (!routeIsLive(routeOf({ channel, replyTo: null, lastInAt: null }))) return { mode: 'NONE', held: OFF, language, words: OFF, threadId: thread?.id ?? null }
+  if (!(await readRouteState(routeOf({ channel, replyTo: null, lastInAt: null }))).open) return { mode: 'NONE', held: OFF, language, words: OFF, threadId: thread?.id ?? null }
   if (!thread) return { mode: 'SEND', held: null, language, words: `In ${languageName(language)}`, threadId: null }
   if (thread.state === 'TO_ANSWER') return { mode: 'NONE', held: 'The buyer wrote and waits for an answer. Answer in the chat.', language, words: 'The buyer wrote and waits for an answer. Answer in the chat.', threadId: thread.id }
   const held = await composerHeld(thread.id)
@@ -97,12 +99,17 @@ async function composerHeld(threadId: string): Promise<string | null> {
   return composer.live ? null : composer.held ?? OFF
 }
 
-/** Sends one note through Messages. `sendKey`: the same press never sends two. Never throws: the money and the stock are done already. */
-export async function sendNote(desk: Desk, text: string, language: NoteLanguage, sendKey: string, actor: string | null): Promise<{ ok: boolean; words: string; undoUntil: string | null; messageId: string | null }> {
+/**
+ * Sends one note through Messages. `sendKey`: the same press never sends two. Never throws: the money and the stock are done already.
+ * `writtenAt` = when somebody asked for it: a note from before a person switched the channel's answers on never leaves.
+ */
+export async function sendNote(desk: Desk, text: string, language: NoteLanguage, sendKey: string, actor: string | null, writtenAt: Date | null = null): Promise<{ ok: boolean; words: string; undoUntil: string | null; messageId: string | null }> {
   const no = (words: string) => ({ ok: false, words, undoUntil: null, messageId: null })
   try {
     const state = await noteState(desk)
     if (state.mode !== 'SEND') return no(state.words)
+    const { since } = await readRouteState(routeOf({ channel: desk.row.channel, replyTo: null, lastInAt: null }))
+    if (writtenAt && since && writtenAt < since) return no(BEFORE)
     const { ensureThreadForOrder } = await import('../../messages/thread-store.js')
     const threadId = state.threadId ?? await ensureThreadForOrder(desk.row.order!.id)
     if (!threadId) return no('Nexus could not open a chat for this order.')

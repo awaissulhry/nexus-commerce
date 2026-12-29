@@ -1,3 +1,4 @@
+import { serverClock } from '../../../core/time'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { OverrideNeededError, type CheckResult } from '@nexus/factory-domain/core/overrides'
 import { beforeRelease, blockingCodes } from '@nexus/factory-domain/production/work-orders/bulk'
@@ -14,7 +15,7 @@ import { newPlanCache } from './release/blockers'
 import { workOrderWhere } from './scope'
 import { HEADER } from './store'
 import { lookAtDesignsOf } from '../print-start/page-counts'
-import { todayNow } from './work-orders'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The bulk release's rows (B-W2b-51; MES-017; design wo-grid selection row "'Release 4 work orders' (W2b,
@@ -57,7 +58,6 @@ export async function releaseRowsFor(caller: CommandCaller, ids: readonly string
   const context = officeContextOf(caller)
   const wanted = ids.filter(isUuid)
   if (wanted.length === 0) return []
-  const today = todayNow()
   await lookAtDesignsOf(caller, wanted)
   return caller.withClient(async (client) => {
     const rows = await client.workOrder.findMany({
@@ -65,15 +65,16 @@ export async function releaseRowsFor(caller: CommandCaller, ids: readonly string
       select: HEADER,
     })
     const plans = newPlanCache()
+    const now = serverClock.now()
     const out: ReleaseRow[] = []
     for (const row of rows) {
       let blocking: ReleaseCheckCode[] = []
       let passable = false
       let asks: readonly CheckResult[] = []
       if (beforeRelease(row) && mayOn(context, WORKORDERS_RELEASE, row)) {
-        const facts = await readReleaseFacts(client, await readBasics(client, row), today, plans)
+        const facts = await readReleaseFacts(client, await readBasics(client, row), now, plans)
         const checklist = checklistOf(facts, null)
-        if (row.kind !== 'REPAIR') asks = (await orderQuestions(client, context, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.cells.map((cell) => cell.id), today)).checks
+        if (row.kind !== 'REPAIR') asks = (await orderQuestions(client, context, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.cells.map((cell) => cell.id), await companyDay(client, row.companyId, now))).checks
         blocking = blockingCodes(checklist.checks)
         // owr-ov-b2 (BLOCKS B19): held only by stops this person passes with a reason (a short material has its own: not passable here).
         const sorted = releaseOverrides(checklist, releaseRightsOf(context, row.companyId))

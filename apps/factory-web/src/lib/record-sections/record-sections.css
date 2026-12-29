@@ -10,11 +10,18 @@
 
 /* ── the kit ── */
 .fw-pt { container: pt / inline-size; display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
+/* A state in more words than its place has goes on below, inside its own colour: it lies on nothing and is never cut ("Needs the customer's yes" in a
+   narrow column, "Pronto per la spedizione" on a tablet). Beside a text it keeps its one line. */
+.fw-pt :is(.nds-pill, .nds-tag):not(.is-truncated) { flex-shrink: 0; max-width: 100%; white-space: normal; overflow-wrap: break-word; }
+.fw-pt .nds-pill:not(.is-truncated) > .nds-pill-text { overflow: visible; }
 .fw-pt-pairs { display: grid; gap: var(--nds-space-16); grid-template-columns: minmax(0, 1fr); min-width: 0; align-items: stretch; }
 @container pt (min-width: 900px) {
   .fw-pt-pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .fw-pt-sec { container: sec / inline-size; min-width: 0; scroll-margin-top: var(--nds-space-4); }
+/* A section on a page with no `pt` around it (a list, a window) is that room itself: else its head asks nobody, and its narrow form never comes.
+   The list is every box that is a `pt`; the test keeps it whole. */
+.fw-pt-sec:not(:is(.fw-pt, .fw-lt, .fw-ct-room, .fw-ostr-page, .fw-fs-page, .fw-book-tabbody) *) { container-name: sec pt; }
 .fw-pt-body { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
 .fw-pt-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--nds-space-6) var(--nds-space-14); min-width: 0; }
 .fw-pt-head-t { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: var(--nds-space-2); }
@@ -122,6 +129,9 @@
   .fw-pt-head.is-marked:has(> .fw-pt-head-i) { padding-right: var(--nds-space-48); }
   .fw-pt-head.is-marked .fw-pt-head-r { flex: 1 0 100%; justify-content: flex-start; }
   .fw-pt-head.is-marked:has(> .fw-pt-head-i) > .fw-pt-head-r { margin-right: calc(-1 * var(--nds-space-48)); }
+  /* …only the ⋯: it stands beside the ⓘ, never alone on a line of its own */
+  .fw-pt-head.is-marked .fw-pt-head-r:not(:has(> :not(.nds-menu-wrap))) { flex: none; margin: 0 0 0 auto; }
+  .fw-pt-head.is-marked:has(> .fw-pt-head-r > .nds-menu-wrap:only-child) { flex-wrap: nowrap; }
 }
 /* owr-s2-kit: the ⓘ's phone size (prototype q-order.css:77 `.recpage .ibtn{min-width:44px;min-height:44px}`) */
 @container pt (max-width: 619px) {

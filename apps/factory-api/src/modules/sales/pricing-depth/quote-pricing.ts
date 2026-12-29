@@ -1,4 +1,3 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { listPriceOnBasis, listPriceText } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { breakQuantityOf, linePriceOf } from '@nexus/factory-domain/sales/pricing-depth/line-price'
@@ -13,6 +12,7 @@ import { chainForQuote, listPriceOf } from '../quotes/list-price'
 import { officeQuote, quotePartyOf, readCurrentVersion, readLineRecords, treatmentFor, type QuoteParty, type QuoteRow, type Reader, type VersionRow } from '../quotes/store'
 import { serverClock } from '../../../core/time'
 import { breakRowOf, breaksOf, discountShownFor, surchargeRowOf, surchargesOf } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * What a quote's lines take from their price list (B-W2b-325; SAL-166, SAL-167, SAL-180; design quote › Price & margin:
@@ -41,9 +41,9 @@ function rateOf(party: QuoteParty | null): string | null {
  * price waterfall's writes (modules/sales/price-waterfall) share it.
  */
 export async function linePricesOf(client: Reader, quote: QuoteRow, version: VersionRow, now: Date) {
-  const day = businessDate(version.createdAt)
+  const day = await companyDay(client, quote.companyId, version.createdAt)
   const lines = (await readLineRecords(client, version.id)).filter((line) => isGoodsLine(line))
-  const party = await quotePartyOf(client, quote.partyId, businessDate(now), now, quote.companyId)
+  const party = await quotePartyOf(client, quote.partyId, now, quote.companyId)
   const basis = priceBasisOf(version.taxMode)
   const rate = rateOf(party)
   const onBasis = (net: string) => listPriceOnBasis(net, basis, rate)
@@ -130,7 +130,7 @@ export async function quoteLineCheckView(caller: CommandCaller, quoteId: string)
   return caller.withClient(async (client) => {
     const version = await readCurrentVersion(client, quote)
     const lines = await readLineRecords(client, version.id)
-    const party = await quotePartyOf(client, quote.partyId, businessDate(now), now, quote.companyId)
+    const party = await quotePartyOf(client, quote.partyId, now, quote.companyId)
     const document = await quoteDocumentOf(client, quote, version, lines, party, now)
     return { versionId: version.id, priceListId: document.priceListId, findings: (await runLineChecks(client, document)).map(findingViewOf) }
   })

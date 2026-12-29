@@ -33,7 +33,7 @@
     "submit": "Chiudi",
     "title": "Chiudi il reso {number}",
     "warningsBody": "Guarda il reso: righe da sostituire senza ordine di sostituzione, o merce tal quale senza DDT di reso.",
-    "checking": "Lettura di ciò che la chiusura lascerebbe aperto…",
+    "checking": "Lettura di cosa resta aperto…",
     "pendingTitle_one": "La chiusura lascia {count} cosa aperta",
     "pendingTitle_other": "La chiusura lascia {count} cose aperte",
     "pendingBody": "Puoi chiuderlo comunque: restano da fare dopo la chiusura.",
@@ -466,6 +466,7 @@
     "safetyOut": "Non ha niente che non va? Cambia la valutazione: causa «Nessun difetto»."
   },
   "intake": {
+    "photosUnread": "Non è stato possibile leggere le foto. Potrebbero essercene. Riprova.",
     "addPhotos": "Aggiungi foto",
     "dateHint": "Non oltre oggi",
     "ddt": "DDT del cliente",
@@ -578,6 +579,7 @@
     }
   },
   "newRepair": {
+    "previewUnread": "Non è stato possibile cercare questo capo. Potrebbe avere una riparazione aperta. Riprova.",
     "customer": "Cliente",
     "ddt": "Numero DDT del cliente",
     "ddtDate": "Data DDT",

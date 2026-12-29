@@ -7,7 +7,7 @@ import { companyPrefix } from '../../../../lib/session/session'
 import { downloadLink, listFiles, type ApiFile } from '../../../../record-panels/api'
 import type { PanelRead } from '../../../../record-panels/model'
 import { storeUrl } from '../../../../record-panels/store'
-import { createTask, listAssignees, listTasks, taskReadProblem } from '../../../../record-panels/tasks/api'
+import { createTask, listAssignees, listTasks, taskMakeProblem, taskReadProblem } from '../../../../record-panels/tasks/api'
 import { addTaskHeld, createBody, type TaskItem } from '../../../../record-panels/tasks/model'
 import { useLiveBus } from '../../../../shell/live/use-live'
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
@@ -68,7 +68,8 @@ export function ProjectRecord({ projectId }: { projectId: string }) {
     try {
       setTasks({ status: 'ready', data: (await listTasks(api, { scope: 'RECORD', record, status: 'OPEN', limit: 50 })).items })
     } catch (error) {
-      setTasks({ status: 'error', problem: taskReadProblem(error) })
+      // A list that stands is not taken away by a read that failed.
+      setTasks((now) => (now.status === 'ready' ? now : { status: 'error', problem: taskReadProblem(error) }))
     }
   }, [api, record, seesTasks])
   const loadFiles = useCallback(async () => {
@@ -311,19 +312,19 @@ export function ProjectRecord({ projectId }: { projectId: string }) {
             setDialog({ kind: 'task', people: { status: 'loading' }, busy: false })
             void readAssignees()
           },
-          onCreate: async (draft) => {
+          onCreate: async (draft, key) => {
             setDialog((now) => (now?.kind === 'task' ? { ...now, busy: true } : now))
             try {
-              await createTask(api, createBody(draft, record))
+              await createTask(api, createBody(draft, record), key)
               setDialog(null)
               setNotice({ key: 'notice.taskMade', tone: 'success' })
               void loadTasks()
               void load()
               return true
-            } catch {
+            } catch (error) {
               setDialog((now) => (now?.kind === 'task' ? { ...now, busy: false } : now))
-              setNotice({ key: 'notice.taskFailed', tone: 'danger' })
-              return false
+              void loadTasks()
+              return taskMakeProblem(error)
             }
           },
           onRetryPeople: () => void readAssignees(),

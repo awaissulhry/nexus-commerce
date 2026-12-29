@@ -102,3 +102,9 @@ export const toNameOf = (model: Pick<MessageCardModel, 'message' | 'customer' | 
 /** "Changed by <who> · <when>" of the order's picture; null: not known (an older answer), or never set by hand. */
 export const pictureChangeOf = (read: { readonly pictureSetBy?: { readonly name: string } | null; readonly pictureSetAt?: string | null } | null | undefined): { readonly name: string; readonly at: string } | null =>
   read?.pictureSetBy && read.pictureSetAt ? { name: read.pictureSetBy.name, at: read.pictureSetAt } : null
+
+/** The same for the customer's side: a change of the factory names nobody (`factory`: the window says it in the reader's language). */
+export const pictureChangeOutside = (read: { readonly pictureSetBy?: { readonly name: string; readonly side?: 'CUSTOMER' | 'FACTORY' } | null; readonly pictureSetAt?: string | null } | null | undefined): { readonly name: string; readonly at: string; readonly factory?: true } | null => {
+  const change = pictureChangeOf(read)
+  return change && read?.pictureSetBy?.side === 'FACTORY' ? { ...change, factory: true } : change
+}

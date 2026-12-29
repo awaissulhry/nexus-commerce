@@ -8,7 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { listSites } from '../../_shared/buying/api'
 import { downloadText, useCoalesced, useLive } from '../_shared/hooks'
 import { getLedger, getMethod, getStandards, getWorkOrderCost, getWorkOrderCosts, reverseEntry, type CostTiles, type LedgerEntry, type MethodView, type StandardCost, type WorkOrderCostRow, type WorkOrderCosts } from './api'
-import { addressOf, costingCanOf, costingHref, liveTouches, periodOf, readProblem, recentMonths, romeToday, rowsQuery, workOrdersCsv, type CostingAddress, type CsvWords } from './model'
+import { addressOf, costingCanOf, costingHref, liveTouches, periodOf, readProblem, recentMonths, companyToday, rowsQuery, workOrdersCsv, type CostingAddress, type CsvWords } from './model'
 import { CostingView, type CostingModel, type CostingPart, type ListPart } from './view/CostingView'
 import type { DetailState, ReverseState } from './view/CostDialogs'
 // B-W2b-424: Purchase price variance (sec:ppv) and the closed status's live update (page.live "finance.cost.closed → Status").
@@ -48,7 +48,7 @@ export function CostingPage() {
   const can = useMemo(() => costingCanOf(session.permissions), [session.permissions])
   const address = useMemo(() => addressOf(params), [params])
   const companyId = session.company?.id ?? null
-  const today = romeToday()
+  const today = companyToday()
   const period = useMemo(() => periodOf(address.month, today), [address.month, today])
   const months = useMemo(() => recentMonths(today), [today])
 

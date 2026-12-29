@@ -185,8 +185,9 @@ describe('the code around it', () => {
   })
 
   it('a file that reads words by itself says so at its top, so they come with its program', () => {
-    // Who brings them another way: the page's own words (WithMessages, the layouts), the floor (it holds all its lists), the design index and its cases.
-    const other = /\/lib\/i18n\/|\/app\/|\/floor\/|\/lib\/floor-words\/|\/record-panels\/i18n\.tsx$|design-data\.ts$/
+    // Who brings them another way: the page's own words (WithMessages, the layouts), the floor (it holds all its lists), the design index and its cases;
+    // and a part that only the server draws (the root's layout: lib/going), so the browser never reads for it.
+    const other = /\/lib\/i18n\/|\/lib\/going\/GoingLine\.tsx$|\/app\/|\/floor\/|\/lib\/floor-words\/|\/record-panels\/i18n\.tsx$|design-data\.ts$/
     const wrong: string[] = []
     for (const file of files(SRC)) {
       const text = readFileSync(file, 'utf8').replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, '')

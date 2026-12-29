@@ -1,7 +1,7 @@
 /*
  * owr-b-10 (design `prototype/css/v2.css:849-850` `.mhead` / `.micon`; `prototype/js/ui.js:285` modalShell + M_ICON) — a window's
  * icon tile, left of its name (view/WindowTitle.tsx, drawn by the factory Modal of lib/i18n/ds-parts when a window names its `icon`):
- * 40 px square, corner 12 px, the icon 19 px, 12 px before the name; the tone's background, the icon in the tone's SOLID step
+ * 40 px square, corner 12 px, the icon 19 px, 12 px before the name; the tone's background, the icon in the tone's ICON step
  * (lib/department sets `--fw-dept-bg|fg|rule` on the tone class, lib/dept-solid `--fw-dept-solid` — the design's `--t-bg` and
  * `--t-solid`, light and dark). The tile centres on the name and the line under it; the head's Close centres with them (design
  * `.mhead{align-items:center}`). The DS Modal draws the head (packages/ui untouched): this only places what its title holds.
@@ -22,6 +22,7 @@
 }
 .nds-modal-hl:has(.fw-wtile) > .t {
   margin-top: 0;
+  text-wrap: balance; /* a name on two lines breaks between its words, not inside the number at its end ("SO-" / "2026-0009") */
 }
 .fw-wtile {
   position: absolute;
@@ -35,7 +36,8 @@
   height: 40px;
   border-radius: var(--nds-radius-2xl);
   background: var(--fw-dept-bg);
-  color: var(--fw-dept-solid, var(--fw-dept-fg));
+  /* The icon's own step: the solid one in light, the lighter one in dark (the solid lay dark on dark, 1.9 : 1). */
+  color: var(--fw-dept-icon, var(--fw-dept-solid, var(--fw-dept-fg)));
 }
 .fw-wtile > svg {
   width: 19px;

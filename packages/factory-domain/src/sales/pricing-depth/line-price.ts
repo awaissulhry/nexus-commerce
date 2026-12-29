@@ -3,6 +3,7 @@ import { decimalText } from '../../product/units/units'
 import { Dec } from '../../tax/decimal'
 import { listPriceText } from '../pricelists/pricelists'
 import { breakFor, surchargeFor, type AppliedBreak, type AppliedSurcharge, type BreakRow, type SurchargeRow } from './rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * A line's price from its price list (B-W2b-325; SAL-166, SAL-167, SAL-180), pure: the list price on the document's day
@@ -85,7 +86,7 @@ export function linePriceOf(input: LinePriceInput): LinePrice {
   }
   const bySource = new Map<string, Record<string, string>>()
   for (const row of sizeSurcharges) bySource.set(row.surchargeId, { ...(bySource.get(row.surchargeId) ?? {}), [row.size]: row.onBasis })
-  for (const [id, sizes] of bySource) steps.push({ kind: 'SIZE_SURCHARGE', sizes, source: { type: 'SizeSurcharge', id }, label: `Size ${Object.keys(sizes).join(', ')}` })
+  for (const [id, sizes] of bySource) steps.push({ kind: 'SIZE_SURCHARGE', sizes, source: { type: 'SizeSurcharge', id }, label: `Size ${sizeShown(Object.keys(sizes).join(', '))}` })
   steps.push({ kind: 'NET', unitPrice })
   return { listPrice, break: brk, unitPrice, sizeSurcharges, steps }
 }

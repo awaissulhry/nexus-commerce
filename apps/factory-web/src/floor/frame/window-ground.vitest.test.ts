@@ -50,7 +50,7 @@ describe('a window whose inside moved a moment ago', () => {
     return went
   }
   const WORK = '.a-reason'
-  const HELPS = ['[data-hurt-button]', 'a[href^="tel:"]', '[data-to-help]', '[data-help]', '.nds-floor-help']
+  const HELPS = ['[data-hurt-button]', 'a[href^="tel:"]', '[data-help]', '.nds-floor-help']
   it('in the first 100 ms, and at every moment after: the red button for a person hurt, the number to call and Help go; a button that writes work rests', () => {
     vi.useFakeTimers({ now: 1_000_000 })
     restInside()

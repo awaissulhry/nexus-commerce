@@ -35,6 +35,10 @@ vi.mock('../db.js', () => {
       brandSettings: { findFirst: vi.fn(async () => h.brand) },
       // The country of the business: an invoice asks it before it says a VAT (fiscal-place.ts). Never set = Italy.
       accountSettings: { findFirst: vi.fn(async () => null) },
+      // No mail service of its own (Settings › Mail): the lines of the server count.
+      businessMail: { findFirst: vi.fn(async () => null) },
+      // Nobody pressed a switch of the channels (Messages › Settings): the lines of the server count.
+      messageSettings: { findFirst: vi.fn(async () => null) },
       order: {
         findUnique: vi.fn(async () => h.order),
         findFirst: vi.fn(async () => h.order),

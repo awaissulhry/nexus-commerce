@@ -18,7 +18,7 @@ import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, Validati
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1a
 import { passChecks } from '../../../platform/overrides/overrides' // owr-s2-ov1a
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { approvalView } from '@nexus/factory-domain/parties/address-approval'
 import { withdrawProblem } from '@nexus/factory-domain/sales/portal-ordering/office'
@@ -58,7 +58,7 @@ import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr
 import { requestLinePricesOf, requestLineUnitPricesOf, type LinePrice } from '../../pricing/portal'
 // od-s s.2 (order start, 13-backend § 2): every draft command takes ONE writer (the portal's session, or an office person over the
 // draft's company and customer); the party reads name the writer's party (W1); who saved it (W2); who stamps the price (W4).
-import { portalWriter, type DraftWriter } from './writer'
+import { portalWriter, type DraftWriter, draftDay } from './writer'
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
@@ -90,6 +90,7 @@ import { StaleVersionError } from '../../../core/command'
 import { isBlankPerson, PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { customLineProblems, draftStaleWords, MTM_CLOSED_WORDS, type CustomLineInput, type CustomLineKind } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { markEdited, PERSON_COLUMNS, readPeople, type PersonRow } from './store'
+import { missingOf } from './missing'
 import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, piecesOfLine, problemView, readsPeople, sheetLinesOf, sheetNamesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
 // B-CP-076 (customer page plan 11 §1.3 D3): "Your price" — the customer's own net unit price per line, the price grain.
 import { ownPriceView, type OwnPriced } from './people'
@@ -110,6 +111,8 @@ import { hiddenFilesOf } from './shown-files' // s2-request-files
 import { messageOf, pictureSetOf } from '../orders/message' // s3-page (N9, N32)
 import { openAboutBefore } from '../../../platform/approvals-out/picture-before'
 import { orderWaitsOf, waitsView, writerWaitsReader } from '../orders/waits' // s3-page (N14)
+import { companyDay } from '../../../core/zones'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The customer's order requests in the portal (B-W2b-190; SAL-074 "portal orders arrive as requests", the draft of
@@ -164,7 +167,6 @@ const LIST_MAX = 200
 export const SUBJECT_MAX = 200
 
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
-const today = (app: FastifyInstance): BusinessDate => businessDate(appClock(app).now())
 
 // ---- reads -----------------------------------------------------------------------------------------------------------
 
@@ -398,7 +400,7 @@ const NO_MTM: MadeToMeasure = { open: false, garmentTypes: [] }
  * grain-filtered alike; a measurement sheet named only with sales.measurements.view; who saved it from the reader's side.
  */
 export async function requestView(writer: DraftWriter, row: RequestRow) {
-  const day = today(writer.app)
+  const day = await draftDay(writer)
   const { sees, seesPrices } = await draftPrivacy(writer, { requestId: row.id, salesOrderId: row.salesOrderId }) // N22 (session 6): a designer's view
   const lines = await writer.scoped((client) => readLines(client, [row.id]))
   // B-CP-005: the catalogue lines are read with the catalogue; a described or made-to-measure line is shown by its kind
@@ -525,6 +527,8 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       ]
     : []
   const totals = draftTotals(lines.map((line) => ({ sizes: sizesOf(line), unitPriceShown: priceOrNull(line.unitPriceShown), pieces: piecesOfLine(line, people) /* B-CP-075 */ })), seesPrices)
+  // What a product of our range lacks before this customer finds it: the office alone reads it, with the row's own warning.
+  const missing = draft && writer.door === 'office' ? await missingOf(writer.request, writer.actor, row, lines, catalogue) : []
   const outcome = await outcomeOf(writer, row)
   const may = await mayOn(writer, row) // B-CP-070; od-s s.2: the office's own rule
   // owb- po1.2: the portal reads whether the factory works on the design once (a yes/no); a SENT request is taken back only before.
@@ -600,7 +604,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       // od-s s.4: what is not decided yet (information only; `confirmHeld`: the office's Confirm window will ask what the order needs).
       stillOpen: draftStillOpen(lines, people, row, shipToInUseOf(row, addresses), day, undefined, sheetLines),
       // od-s s.3 (L5): the portal reads only whether the factory works on the design, never a style id (the office reads its own styles).
-      ...(writer.door === 'portal' ? { designStarted } : {}),
+      ...(writer.door === 'portal' ? { designStarted } : { missing }),
     }),
     addresses: (sees.address ? (sees.people === false ? addresses.map(withoutPerson) : addresses) : []).map(({ approvalStatus, refuseReason, ...address }) => ({ ...address, isDefault: address.isDefaultShipTo, approval: approvalView({ approvalStatus, refuseReason }) })),
     ...(sees.address ? {} : { addressesHidden: true }), // N22: the page says "Hidden by …", never "no address yet"
@@ -631,7 +635,7 @@ export const CUSTOMER_DRAFT = 'CUSTOMER_DRAFT'
 /** owr-s2-ov1a: the office's delete of a draft the customer started — one warning (`override/CUSTOMER_DRAFT`); the portal: none. */
 async function discardChecks(writer: DraftWriter, row: Pick<RequestRow, 'createdById'>): Promise<CheckResult[]> {
   if (writer.door !== 'office' || (await startedByOffice(writer, row.createdById))) return []
-  return [{ code: CUSTOMER_DRAFT, words: OFFICE_DRAFT_WORDS.CUSTOMER_DRAFT.en, overridable: true }]
+  return [{ code: CUSTOMER_DRAFT, words: OFFICE_DRAFT_WORDS.CUSTOMER_DRAFT.en, said: OFFICE_DRAFT_WORDS.CUSTOMER_DRAFT, overridable: true }]
 }
 
 /** The refusal of a discard by a colleague who neither orders nor started the draft (the page names who may). */
@@ -759,7 +763,7 @@ export async function listRequests(writer: DraftWriter, query: { readonly status
   const whoSaved = await savedByAll(writer, writer.partyId, drafts.flatMap((row) => [row.createdById, row.lastEditedById]))
   // od-s s.4 (lead addition B): each draft's Still open count (information only) for the "Continue a draft" row.
   const addresses = drafts.length === 0 ? [] : await shipToAddresses(writer)
-  const day = today(writer.app)
+  const day = await draftDay(writer)
   const draftOf = (row: RequestRow) => {
     if (row.status !== 'DRAFT') return null
     const open = draftStillOpen(lines.filter((line) => line.requestId === row.id), people.filter((person) => person.requestId === row.id), row, shipToInUseOf(row, addresses), day)
@@ -845,7 +849,7 @@ const headerData = (body: HeaderBody) => ({
 })
 
 export async function createDraft(writer: DraftWriter, body: HeaderBody & { readonly source?: RequestSource | undefined }, idempotencyKey?: string) {
-  const day = today(writer.app)
+  const day = await draftDay(writer)
   const issues = await headerIssues(writer, body, day)
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   // od-s s.2 (W1): the cap counts this customer's drafts (the office scope would count every customer's). owr-s2-ov1a (BLOCKS A5; P
@@ -1005,7 +1009,7 @@ export async function changeHeader(writer: DraftWriter, requestId: string, body:
   const row = await editableRequest(writer, requestId) // owb-of-wf5: a SENT request for the office too
   const { version, ...header } = body
   if (row.status === 'SENT') return changeSentHeader(writer, row, version, header, idempotencyKey) // owb-of-wf5
-  const issues = await headerIssues(writer, header, today(writer.app))
+  const issues = await headerIssues(writer, header, await draftDay(writer))
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   await onDraft(writer, 'portalOrdering.changeDraft', row, version, { requestId, ...body }, idempotencyKey, async (tools) => {
     const data = headerData(header)
@@ -1027,7 +1031,7 @@ async function changeSentHeader(writer: DraftWriter, row: RequestRow, version: n
   const others = (Object.keys(header) as (keyof HeaderBody)[]).filter((key) => header[key] !== undefined && key !== 'subject' && key !== 'requestedDate')
   if (others.length > 0) throw new ValidationError(OFFICE_DRAFT_WORDS.SENT_HEADER.en, others.map((key) => ({ path: `body/${key}`, message: OFFICE_DRAFT_WORDS.SENT_HEADER.en })))
   const asked: HeaderBody = { ...(header.subject !== undefined ? { subject: header.subject } : {}), ...(header.requestedDate !== undefined ? { requestedDate: header.requestedDate } : {}) }
-  const issues = await headerIssues(writer, asked, today(writer.app))
+  const issues = await headerIssues(writer, asked, await draftDay(writer))
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   await onEdit(writer, { draft: 'portalOrdering.changeDraft', sent: SENT_HEADER_CHANGED_ACTION }, row, version, { requestId: row.id, ...asked, version }, idempotencyKey, async (tools) => {
     const data = headerData(asked)
@@ -1054,7 +1058,7 @@ export function checkNewLines(lines: readonly NewLine[], catalogue: CustomerCata
     const facts = factsOf(catalogue, line.styleId, line.colourwayId)
     if (!facts || !facts.sold) issues.push({ path: `${at}/${index}/styleId`, message: 'Not a style of your catalogue.' })
     else if (catalogue.colourways.get(line.colourwayId)?.styleId !== line.styleId || !facts.colourwayActive) issues.push({ path: `${at}/${index}/colourwayId`, message: `Not an available colour of ${facts.styleCode}.` })
-    else for (const ask of line.sizes) if (!facts.offered.includes(ask.size.trim())) issues.push({ path: `${at}/${index}/sizes`, message: `Size ${ask.size} is not offered for ${facts.styleCode}.` })
+    else for (const ask of line.sizes) if (!facts.offered.includes(ask.size.trim())) issues.push({ path: `${at}/${index}/sizes`, message: `Size ${sizeShown(ask.size)} is not offered for ${facts.styleCode}.` })
   }
   return issues
 }
@@ -1148,7 +1152,7 @@ const trimmed = (lines: readonly NewLine[]): NewLine[] => lines.map((line) => ({
 export async function addLines(writer: DraftWriter, requestId: string, body: { readonly version: number; readonly lines: readonly NewLine[] }, idempotencyKey?: string) {
   const row = await ownDraft(writer, requestId)
   const lines = trimmed(body.lines.map((line) => ({ ...line, sourceOrderLineId: null })))
-  const catalogue = await writer.inTenant((db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: today(writer.app), styleIds: lines.map((line) => line.styleId) }))
+  const catalogue = await writer.inTenant(async (db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: await companyDay(db, row.companyId, appClock(writer.app).now()), styleIds: lines.map((line) => line.styleId) }))
   const issues = checkNewLines(lines, catalogue)
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   const prices = pricesFor(lines, catalogue, writer.stampsPrices) // od-s s.2 (W4): who stamps the price shown
@@ -1205,7 +1209,7 @@ export async function changeLine(
   if (productChanged && body.colourwayId === undefined) throw new ValidationError(NEW_PRODUCT_NEEDS_COLOUR, [{ path: 'body/colourwayId', message: NEW_PRODUCT_NEEDS_COLOUR }])
   const next: NewLine = { styleId: productChanged ? body.styleId! : line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, sizes: (body.sizes ?? sizesOf(line)).map((ask) => ({ size: ask.size.trim(), quantity: ask.quantity })), note: body.note === undefined ? line.note : body.note }
   // owr-s2-2 P13: today's catalogue of the line's product (the new one when it changes: the customer's own label or our collection only).
-  const catalogue = await writer.inTenant((db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: today(writer.app), styleIds: [next.styleId] }))
+  const catalogue = await writer.inTenant(async (db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: await companyDay(db, row.companyId, appClock(writer.app).now()), styleIds: [next.styleId] }))
   // Only a change of product, sizes or colour is checked against today's catalogue: a note alone keeps the line as it was.
   const touchesCatalogue = productChanged || body.sizes !== undefined || body.colourwayId !== undefined
   const issues = touchesCatalogue ? checkNewLines([next], catalogue, 'body/line') : lineShapeProblems(next).filter((message) => message.includes('note')).map((message) => ({ path: 'body/note', message }))
@@ -1220,7 +1224,7 @@ export async function changeLine(
   let price = priceOrNull(line.unitPriceShown) // od-s s.2 (W4)
   if (colourChanged && !sent) { // owb-of-wf5: a sent line keeps the price it was shown
     const all = catalogueLines(await writer.scoped((client) => readLines(client, [row.id]))).map((entry) => (entry.id === line.id ? { ...entry, styleId: next.styleId, colourwayId: next.colourwayId, sizes: next.sizes } : entry))
-    const ofLine = writer.stampsPrices ? (await writer.inTenant((db) => requestLinePricesOf(db, row, today(writer.app), catalogue.chain.levels, all))).get(line.id) : undefined
+    const ofLine = writer.stampsPrices ? (await writer.inTenant(async (db) => requestLinePricesOf(db, row, await companyDay(db, row.companyId, appClock(writer.app).now()), catalogue.chain.levels, all))).get(line.id) : undefined
     price = writer.stampsPrices ? (factsOfLine(catalogue, next.styleId, next.colourwayId, ofLine)?.priceNow ?? null) : null
   }
   // owr-b-78 (the lead's B, 12-05 — a data bug: the customer's leather picked as a choice was dropped at Confirm): the line's leather
@@ -1423,9 +1427,9 @@ export async function takeTodaysPrices(writer: DraftWriter, requestId: string, v
   if (!writer.seesPrices) throw new InvalidStateError('Prices are not part of your access: the factory confirms them.')
   // B-CP-005: a list price is a catalogue line's; a described or made-to-measure line has none to take.
   const lines = catalogueLines(await writer.scoped((client) => readLines(client, [row.id])))
-  const catalogue = await writer.inTenant((db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: today(writer.app), styleIds: lines.map((line) => line.styleId) }))
+  const catalogue = await writer.inTenant(async (db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: await companyDay(db, row.companyId, appClock(writer.app).now()), styleIds: lines.map((line) => line.styleId) }))
   // owr-s4-1: each line's ONE price (its leather, the pieces of its key over the request), while its colour is available.
-  const ofLines = await writer.inTenant((db) => requestLinePricesOf(db, row, today(writer.app), catalogue.chain.levels, lines))
+  const ofLines = await writer.inTenant(async (db) => requestLinePricesOf(db, row, await companyDay(db, row.companyId, appClock(writer.app).now()), catalogue.chain.levels, lines))
   const prices = new Map(lines.map((line) => [line.id, factsOfLine(catalogue, line.styleId, line.colourwayId, ofLines.get(line.id))?.priceNow ?? null]))
   await onDraft(writer, 'portalOrdering.takePrices', row, version, { requestId, version }, idempotencyKey, async (tools) => {
     const changed: { lineId: string; before: string | null; after: string | null }[] = []
@@ -1538,14 +1542,14 @@ export async function sendRequest(app: FastifyInstance, request: FastifyRequest,
     const current = await lockRequest(tx, requestId, version)
     if (current.partyId !== session.partyId || current.companyId !== session.company.id) throw new NotFoundError('Order request not found.')
     if (current.status !== 'DRAFT') throw new InvalidStateError('This request was already sent.')
-    const day = businessDate(now)
+    const day = await companyDay(tx, current.companyId, now)
     await dropEmptyRowsInCommand(tools, current, session.userId) // s2-grid (N3): a row with no value is never sent
     const lines = await readLines(tx, [current.id])
     const people = await readPeople(tx, [current.id]) // B-CP-075
     const problems = (await sendProblems(tx, current, lines, day, reader.seesPrices, people)).filter((entry) => holdsSend(entry.code)) // od-s s.4
     if (problems.length > 0) throw new DomainError('invalid_state', `${problems.length === 1 ? '1 problem holds' : `${problems.length} problems hold`} the send: fix ${problems.length === 1 ? 'it' : 'them'} first.`, problems.map((entry) => ({ path: entry.lineId ? `lines/${entry.lineId}` : 'request', message: entry.words.en })))
     // owb- po1.2 (G1 (d)): a draft taken back keeps the number of its first Send — sent again under the same number, never a new one.
-    const number = current.number ?? (await allocateNumber(tools, { companyId: current.companyId, kind: 'PORTAL_REQUEST' }, { type: 'PortalOrderRequest', id: current.id, date: day })).formatted
+    const number = current.number ?? (await allocateNumber(tools, { companyId: current.companyId, kind: 'PORTAL_REQUEST' }, { type: 'PortalOrderRequest', id: current.id })).formatted
     await tx.portalOrderRequest.update({ where: { id: current.id }, data: { status: 'SENT', number, sentAt: now, sentById: session.userId, version: current.version + 1 }, select: { id: true } })
     // B-CP-075: each line's pieces by its kind; a request whose only people are in an attached sheet counts one (at least one person).
     const pieces = Math.max(1, lines.reduce((sum, line) => sum + piecesOfLine(line, people), 0))
@@ -1646,7 +1650,7 @@ export type CustomLineBody = Omit<CustomLineInput, 'kind'>
 /** The catalogue (the styles a custom line names) and made to measure for the customer, in the tenant's scope. */
 async function customFactsOf(writer: DraftWriter, row: RequestRow, styleIds: readonly (string | null | undefined)[]) {
   const wanted = styleIds.filter((id): id is string => typeof id === 'string' && isUuid(id))
-  return writer.inTenant(async (db) => ({ catalogue: await readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: today(writer.app), styleIds: wanted }), mtm: await madeToMeasureOf(db, row.companyId, row.partyId) }))
+  return writer.inTenant(async (db) => ({ catalogue: await readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: await companyDay(db, row.companyId, appClock(writer.app).now()), styleIds: wanted }), mtm: await madeToMeasureOf(db, row.companyId, row.partyId) }))
 }
 
 /** Made to measure switched off for the customer: a made-to-measure line or its people are not written (409 in its words). */

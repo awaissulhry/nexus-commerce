@@ -19,6 +19,7 @@ import { ImportView } from './view/ImportView'
 import { markFirstLoadDone, readFirstLoad, type FirstLoad } from './guided/api'
 import { firstLoadLoading, reasonProblem, stepNumber, type FirstLoadModel } from './guided/model'
 // B-W2b-427: the possible duplicates (the page's list, and the wizard's check and result).
+import { TakeBack } from './take-back/TakeBack'
 import { ImportDuplicates, PossibleDuplicates } from './duplicates/use-duplicates'
 
 const NONE: Loaded<ImportRow> = { items: [], problem: null }
@@ -227,7 +228,7 @@ export function ImportPage() {
 
   return (
     <ImportView
-      slots={{ duplicates: can.view ? <PossibleDuplicates /> : null, wizardDuplicates: wizard?.job ? <ImportDuplicates job={wizard.job} /> : null }}
+      slots={{ duplicates: can.view ? <PossibleDuplicates /> : null, wizardDuplicates: wizard?.job ? <ImportDuplicates job={wizard.job} /> : null, wizardTakeBack: wizard?.job ? <TakeBack job={wizard.job} onJob={(job) => { setWizard((current) => (current?.job?.id === job.id ? { ...current, job } : current)); void loadJobs() }} /> : null }}
       model={{ prefix, can, importers, jobs, listed, f, companies, people, asOf, wizard, selected, cancelMany, bulkBusy, notice, firstLoad: can.view ? firstLoad : null, templatesOpen }}
       actions={{
         onTemplates: setTemplatesOpen,

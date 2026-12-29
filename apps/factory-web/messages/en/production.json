@@ -25,7 +25,8 @@
   },
   "list": {
     "tableLabel": "Work orders",
-    "search": "Search number, batch, style, customer, our order number or theirs",
+    "search": "Search number, batch, style or customer",
+    "searchAll": "Search number, batch, style, customer, our order number or theirs",
     "searchShort": "Number, batch, style, customer, order",
     "viewLabel": "Rows",
     "new": "New work order",

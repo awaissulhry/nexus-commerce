@@ -62,9 +62,13 @@ const SESSIONS: Record<string, SessionContext> = {
   teller: office(['payables.view', 'payables.pay', 'money.cost']),
   /** Matches the bank's lines and pays the suppliers; `watcher` matches lines and sees the invoices, and pays nobody. */
   both: office([...FINANCE, 'payables.view', 'payables.pay', 'money.cost']),
+  /** Says yes to the suppliers' papers, and touches no bank. */
+  yes: office(['payables.view', 'payables.approve', 'money.cost', 'purchasing.view']),
   watcher: office(['payments.view', 'payables.view', 'payments.bank.view', 'payments.bank.match', 'money.cost', 'money.price']),
   /** gh-c WS-PA-1: the finance rights over the customer P1 only (never every customer). */
   kept: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: FINANCE, companies: 'all', sites: 'all', parties: [A.P1] }] },
+  /** The same, of one other customer. */
+  elsewhere: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: FINANCE, companies: 'all', sites: 'all', parties: [newId()] }] },
 }
 
 type Json = Record<string, any>
@@ -382,6 +386,9 @@ describe('matching with how sure and why, the unapplied queue, write-offs (FIN-1
     const after = await month()
     const sum = (answer: Json) => answer.people.flatMap((row: Json) => row.sums).reduce((total: Json, row: Json) => ({ short: total.short + row.short, over: total.over + row.over }), { short: 0, over: 0 })
     expect(sum(after)).toEqual({ short: sum(before).short, over: sum(before).over + 4200 })
+    // Of the customers a reader works for: these are one customer's, nobody else's.
+    expect(sum(await month('kept'))).toEqual(sum(after))
+    expect((await month('elsewhere')).people).toEqual([])
     // The write-off of the bank's line above is there too: 0.30 too little, given up.
     expect(sum(after).short).toBeGreaterThanOrEqual(30)
     expect(after.people.every((row: Json) => row.person.id && row.count > 0)).toBe(true)
@@ -859,6 +866,56 @@ describe("one transfer for several of a supplier's invoices", () => {
     await away(less.id)
   })
 
+  it('the first went less its credit note while the second waited for its yes, and then the second gets a credit note too: it is paid whole, as the bank paid it', async () => {
+    const taken = await copy('T-SEV-NC1', 5_000, { kind: 'CREDIT_NOTE', creditOfId: first })
+    await free('SupplierInvoice', `UPDATE "SupplierInvoice" SET status = 'RECEIVED', "approvedAt" = NULL, "approvedById" = NULL WHERE id = $1`, [second])
+    const less = await moved('-570,00', 'Pagamento fatture T-SEV-A1 e T-SEV-B2')
+    const match = await less.suggestion()
+    const said = await ok('payer', 'POST', `/payments/bank/matches/${match.id}/accept`, { version: match.version })
+    expect(said.suppliers).toMatchObject([{ did: 'PAID' }, { did: 'WAITS_YES' }])
+    // Its history names both invoices, as when a person chose them.
+    expect(await admin(`SELECT after->'supplierInvoiceId' AS one, after->'moreSupplierInvoiceIds' AS more FROM "AuditLog" WHERE action = 'payments.bank.accept' AND "recordId" = $1`, [match.id])).toEqual([{ one: first, more: [second] }])
+    const later = await copy('T-SEV-NC2', 2_000, { kind: 'CREDIT_NOTE', creditOfId: second })
+    await free('SupplierInvoice', `UPDATE "SupplierInvoice" SET status = 'APPROVED', "approvedAt" = now(), "approvedById" = $2 WHERE id = $1`, [second, newId()])
+    const { bankSays, version } = await row(second)
+    expect(bankSays).toMatchObject({ accepted: true, fits: true, together: ['T-SEV-A1'] })
+    expect((await ok('payer', 'POST', `/payables/invoices/${second}/pay-from-bank`, { version, matchId: bankSays.matchId })).invoice).toMatchObject({ status: 'PAID' })
+    // The bank took nothing off for the second one: its credit note comes off another time.
+    expect([(await invoice(taken)).status, (await invoice(later)).status]).toEqual(['PAID', 'APPROVED'])
+    expect(await back(second, { bankLine: true })).toMatchObject({ takenBack: true })
+    expect([...(await states()), (await invoice(taken)).status]).toEqual(['APPROVED', 'APPROVED', 'APPROVED'])
+    await free('SupplierInvoice', `UPDATE "SupplierInvoice" SET status = 'VOIDED', "voidedAt" = now(), "voidReason" = 'Made up' WHERE id = ANY($1::uuid[])`, [[taken, later]])
+    await away(less.id)
+  })
+
+  it('a yes to the credit note of the second while the line is accepted: both are paid, and the credit note went with them or waits, never half', async () => {
+    const source = await admin<{ id: string }>('SELECT id FROM "SupplierInvoiceLine" WHERE "invoiceId" = $1 ORDER BY seq LIMIT 1', [bank.supplierInvoiceId])
+    expect(source).toHaveLength(1)
+    const linesFor = (noteId: string) => free('SupplierInvoiceLine', `INSERT INTO "SupplierInvoiceLine" SELECT (jsonb_populate_record(NULL::"SupplierInvoiceLine", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'invoiceId', $2::text))).* FROM "SupplierInvoiceLine" l WHERE l.id = $1`, [source[0]!.id, noteId])
+    const seen = new Set<string>()
+    for (let round = 0; round < 12; round += 1) {
+      const note = await copy(`T-SEV-Y${round}`, 2_000, { kind: 'CREDIT_NOTE', creditOfId: second, status: 'RECEIVED', approvedAt: null, approvedById: null })
+      await linesFor(note)
+      // Even rounds: the bank paid the whole. Odd ones: it took the credit note off, so the line fits only once the yes is there.
+      const paid = await moved(round % 2 === 0 ? '-620,00' : '-600,00', 'Pagamento fatture T-SEV-A1 e T-SEV-B2')
+      const match = await paid.suggestion()
+      const noteVersion = (await invoice(note)).version
+      const presses = [() => call('yes', 'POST', `/payables/invoices/${note}/approve`, { version: noteVersion }), () => call('payer', 'POST', `/payments/bank/matches/${match.id}/accept`, { version: match.version })]
+      const turned = round % 4 >= 2
+      const answers = await Promise.all((turned ? presses.toReversed() : presses).map((press) => press()))
+      const [yes, accepted] = turned ? answers.toReversed() : answers
+      expect(yes!.statusCode, yes!.body).toBe(200)
+      const after = [...(await states()), (await invoice(note)).status].join(' ')
+      seen.add(`${round % 2 === 0 ? 'whole' : 'less'}: ${accepted!.statusCode} ${after}`)
+      if (accepted!.statusCode === 200) expect(await back(first, { bankLine: true })).toMatchObject({ takenBack: true })
+      expect([...(await states()), (await invoice(note)).status]).toEqual(['APPROVED', 'APPROVED', 'APPROVED'])
+      await free('SupplierInvoice', `UPDATE "SupplierInvoice" SET status = 'VOIDED', "voidedAt" = now(), "voidReason" = 'Made up' WHERE id = $1`, [note])
+      await away(paid.id)
+    }
+    const allowed = ['whole: 200 PAID PAID APPROVED', 'less: 200 PAID PAID PAID', 'less: 409 APPROVED APPROVED APPROVED']
+    expect([...seen].filter((end) => !allowed.includes(end))).toEqual([])
+  }, 120_000)
+
   it('by hand: a person names the invoices of a line without words; another sum needs a word, and only invoices of one supplier, each once', async () => {
     const [plain, other] = [await moved('-620,00', 'Bonifico'), await moved('-600,00', 'Bonifico')]
     const { partyId } = (await admin<{ partyId: string }>('SELECT "partyId" FROM "SupplierInvoice" WHERE id = $1', [first]))[0]!
@@ -883,7 +940,8 @@ describe("one transfer for several of a supplier's invoices", () => {
       await ok('payer', 'POST', `/payments/bank/matches/${match.id}/accept`, { version: match.version })
       const versions = [(await invoice(first)).version, (await invoice(second)).version]
       const answers = await Promise.all([first, second].map((id, index) => call('payer', 'POST', '/payables/invoices/take-back', { items: [{ id, version: versions[index] }], reason: 'Made-up: at once', bankLine: true })))
-      expect(answers.map((answer) => answer.statusCode)).not.toContain(500)
+      // Nobody waits for the other in a circle: one is after the other, and none reads "busy".
+      expect(answers.map((answer) => answer.statusCode).filter((code) => code >= 500)).toEqual([])
       if ((await states()).includes('PAID')) expect(await back((await states())[0] === 'PAID' ? first : second, { bankLine: true })).toMatchObject({ takenBack: true })
       expect(await states()).toEqual(['APPROVED', 'APPROVED'])
       await away(paid.id)

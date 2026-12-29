@@ -63,6 +63,8 @@
 }
 .fw-floor-title-main,
 .fw-floor-title-where {
+  margin: 0;
+  font: inherit;
   max-width: 100%;
   overflow-wrap: anywhere;
   text-align: center;
@@ -92,7 +94,8 @@
   opacity: 0.45;
 }
 /* A word is never cut in the middle ("Answer-ed", "Ho-me"): a button is never narrower than its longest word, and no word gets a hyphen. */
-:is(.nds-floor-frame, .fw-floor-dialog) .nds-floor-btn-label {
+/* Weaker than any page's own rule for its label, stronger than the design system's: so it is the same whichever style file comes last. */
+:where(.nds-floor-frame, .fw-floor-dialog) span.nds-floor-btn-label {
   min-width: min-content;
   overflow-wrap: break-word;
   hyphens: manual;
@@ -110,6 +113,10 @@
   }
   .nds-floor-frame :is(.nds-floor-tile, .nds-floor-reason) {
     padding: var(--nds-space-12);
+  }
+  /* The room under a counted reason's words is for its minus button: the smaller padding of a phone never takes it. */
+  .nds-floor-frame .nds-floor-reason-cell[data-has-count] > .nds-floor-reason {
+    padding-block-end: calc(var(--nds-density-control-h-sm) + var(--nds-space-8));
   }
   .nds-floor-frame :is(.nds-floor-tile-label, .nds-floor-reason-label) {
     font-size: var(--nds-density-font-body);
@@ -680,7 +687,9 @@
 
 /* ── owb-fl8: Large words (a setting of this phone only, Floor › Me): every screen's body a size larger, still no sideways scroll ── */
 .fw-floor-large .nds-floor-frame-main {
-  zoom: 1.2;
+  container: nds-floor-frame / inline-size; /* its rules for a small phone ask how much room the larger page has, not how wide the phone is */
+  --fw-page-zoom: 1.2; /* what is measured by the screen's height is divided by it */
+  zoom: var(--fw-page-zoom);
 }
 
 /* ── owb-fl7 (pick J): Urdu, right to left — the floor only ──────────────────────────────────────────────────────────────
@@ -806,15 +815,55 @@
 /* VS23 — at desktop width a bottom-bar button had a fixed 240 px basis: "Chiedi una correzione" wrapped with the bar empty beside it.
    Each takes its own width, never under the old basis. */
 @container nds-floor-frame (min-width: 760px) {
-  .nds-floor-frame .nds-floor-actionbar-actions > .nds-floor-btn {
+  .nds-floor-frame .nds-floor-actionbar-actions > .nds-floor-btn.nds-floor-btn {
     flex: 0 1 auto;
     min-inline-size: 10rem;
   }
-  .nds-floor-frame .nds-floor-actionbar-actions > .nds-floor-btn.is-main {
+  .nds-floor-frame .nds-floor-actionbar-actions > .nds-floor-btn.nds-floor-btn.is-main {
     min-inline-size: 15rem;
   }
 }
 /* VS23 — the PIN keys' focus ring sat 2 px off the keys and read as a frame touching them. */
 html[data-density='floor'] .nds-floor-pin-keys:focus-visible {
   outline-offset: var(--nds-space-12);
+}
+/* Two parts of the design system say two sizes for one element, equally strong: which one came last changed from build to build. The part that is
+   meant, with its element’s name (or the button’s): stronger than both, and a page still has the last word. The same for a page’s own button
+   elsewhere: `.nds-floor-btn.nds-floor-btn.fw-x` is twice the button’s name, so no size or colour of the design system comes back over it. */
+span.nds-floor-reason-icon {
+  width: calc(var(--nds-density-icon) * 2);
+  height: calc(var(--nds-density-icon) * 2);
+}
+span.nds-floor-card-icon {
+  width: calc(var(--nds-density-icon) * 1.6);
+  height: calc(var(--nds-density-icon) * 1.6);
+}
+.nds-floor-btn.nds-floor-reason-minus {
+  min-width: var(--nds-density-control-h-sm);
+}
+.nds-floor-btn.nds-floor-btn.nds-floor-qty-step {
+  min-height: calc(var(--nds-density-control-h-primary) * 1.25);
+}
+div.nds-camscan-view {
+  border-radius: var(--nds-radius-xl);
+}
+/* The finger is on it (frame/press-look.ts): a thick line inside and a darker ground, on every button of the floor, before the page has worked out
+   anything. No movement, so it is the same where less movement is asked for. */
+html[data-density='floor'] :is(button, a, [role='button'], [role='radio'], [role='tab'])[data-pressed='true'] {
+  box-shadow: inset 0 0 0 3px currentcolor;
+  filter: brightness(0.92);
+}
+:root.dark[data-density='floor'] :is(button, a, [role='button'], [role='radio'], [role='tab'])[data-pressed='true'] {
+  filter: brightness(1.18);
+}
+/* The design system's small parts on the floor are read at arm's length, and a field under 16 px makes an iPhone zoom into the page. */
+:is(.nds-floor-frame, .fw-floor-dialog) :is(.nds-textarea, .nds-field-lbl) {
+  font-size: 1rem;
+}
+:is(.nds-floor-frame, .fw-floor-dialog) :is(.nds-field-hint, .nds-textarea-count, .nds-banner-desc) {
+  font-size: 0.9375rem;
+}
+.nds-floor-frame .nds-metric,
+.nds-floor-frame .nds-metric .nds-metric-body {
+  font-size: 0.9375rem;
 }

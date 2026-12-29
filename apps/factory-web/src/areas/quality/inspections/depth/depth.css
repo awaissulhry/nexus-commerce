@@ -76,7 +76,7 @@
   gap: var(--nds-space-4);
 }
 
-.fw-qd-chain {
+.fw-q-lines.fw-qd-chain {
   margin: 0;
 }
 
@@ -91,6 +91,10 @@
   table-layout: auto;
   width: max-content;
   min-width: 100%;
+}
+
+.fw-qd-chart :is(th, td) {
+  overflow-wrap: break-word;
 }
 
 .fw-qd-chart :is(th, td):first-child {
@@ -110,12 +114,12 @@
   }
 
   .fw-qd-chart :is(th, td):nth-child(2) {
-    max-width: 5.5rem;
+    max-width: 7rem;
     white-space: normal;
   }
 }
 
-.fw-qd-cell {
+.fw-q-cell.fw-qd-cell {
   min-width: 7rem;
 }
 
@@ -125,7 +129,7 @@
 
 /* On a phone narrow enough that the next unit peeks in: there is more to the right. */
 @media (max-width: 760px) {
-  .fw-qd-cell {
+  .fw-q-cell.fw-qd-cell {
     min-width: 5rem;
   }
 

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { drawn } from '../../../lib/testing/drawn'
 import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
@@ -322,7 +322,7 @@ describe('owr-s3-2 — the book\'s rules (design crm.js)', () => {
 
 describe('owr-s3-2 — words (en + it, voi) and the acceptance screen', () => {
   const draw = (locale: 'en' | 'it', mayAccept: boolean) =>
-    renderToStaticMarkup(
+    drawn(
       createElement(
         I18nProvider,
         { locale, messages: messagesFor(locale, [BOOK_NS]) },
@@ -335,8 +335,9 @@ describe('owr-s3-2 — words (en + it, voi) and the acceptance screen', () => {
     expect(html).toContain('Before you open Your customers')
     expect(html).toContain('The text comes from the factory')
     expect(html).toContain('Accept for Seed Racing')
-    expect(html).toContain('Version adviser-pending')
+    expect(html).not.toContain('Version') // no version of a text that is not there yet
     const other = draw('en', false)
+    expect(other).toContain('Version adviser-pending')
     expect(other).not.toContain('Accept for')
     expect(other).toContain('Ask Bianca Brand')
     expect(draw('it', true)).toContain('Accettate per Seed Racing')
@@ -347,12 +348,12 @@ describe('owr-s3-2 — words (en + it, voi) and the acceptance screen', () => {
     const it_ = JSON.parse(readFileSync(join(HERE, '../../../../messages/it/portal-book.json'), 'utf8'))
     const keys = (value: unknown, at = ''): string[] => (value && typeof value === 'object' ? Object.entries(value).flatMap(([key, inner]) => keys(inner, at ? `${at}.${key}` : key)) : [at])
     expect(keys(it_).sort()).toEqual(keys(en).sort())
-    expect(en.grid.newRow).toBe('Type a name to add a customer')
+    expect(en.grid.newRow).toBe('New customer: the name')
     expect(en.own.lead).toBe('This is your own book.')
     expect(en.pay.lock).toBe('Your own money. The factory does not see it. It is not the factory price.')
     expect(en.win.full).toBe('Full payment · {amount}')
     expect(en.win.warn).toBe('This is {more} more than the {open} that is open. Save it only if your customer really paid it.')
-    expect(it_.grid.search).toMatch(/Cercate/)
+    expect(it_.grid.search).toMatch(/^Nome/)
   })
 })
 
@@ -433,7 +434,7 @@ describe('L1 row 8 — Your customers: the search is the DS search slot, with th
   const draw = (locale: 'en' | 'it') => {
     const t = createTranslator(locale, messagesFor(locale, [BOOK_NS])[BOOK_NS] ?? {})
     const customers = BOOK.customers
-    return renderToStaticMarkup(
+    return drawn(
       createElement(I18nProvider, { locale, messages: messagesFor(locale, [BOOK_NS]) },
         createElement(CustomersGrid, {
           t, customers, shown: customers, counts: kindChipCounts(COUNTS.kinds), filter: 'ALL', onFilter: () => undefined, query: '', onQuery: () => undefined,
@@ -445,8 +446,8 @@ describe('L1 row 8 — Your customers: the search is the DS search slot, with th
   }
 
   it('the toolbar’s search is the DS GridSearchSlot in Italian and English, its whole hint the placeholder; no fixed width of its own', () => {
-    expect(draw('it').match(SLOT)?.[1]).toBe('Cercate un nome, un telefono, una città…')
-    expect(draw('en').match(SLOT)?.[1]).toBe('Find a name, a phone, a city…')
+    expect(draw('it').match(SLOT)?.[1]).toBe('Nome, telefono, città…')
+    expect(draw('en').match(SLOT)?.[1]).toBe('Name, phone, city…')
     for (const locale of ['it', 'en'] as const) expect(draw(locale)).not.toContain('fw-bk-search')
     expect(readFileSync(join(HERE, 'view/CustomersGrid.tsx'), 'utf8')).not.toContain('fw-bk-search')
   })

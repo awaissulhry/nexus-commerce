@@ -24,6 +24,7 @@
     "made": "creato qui il {at}",
     "ready": "{ready} di {all} pronti",
     "toPack": "da preparare",
+    "onHold": "fermo",
     "packing": "lo prepara {name}",
     "packingHidden": "è in preparazione",
     "waits": "aspetta {customer}",

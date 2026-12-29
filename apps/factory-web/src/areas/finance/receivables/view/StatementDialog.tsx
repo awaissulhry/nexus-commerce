@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Mail, Printer } from 'lucide-react'
 import { Banner, Card, Field, SummaryTable } from '@nexus/ui/components'
@@ -45,6 +45,7 @@ export function StatementDialog({
   onPrint,
   onSend,
   onCurrency,
+  why,
 }: {
   state: StatementState
   ids: readonly string[]
@@ -58,6 +59,8 @@ export function StatementDialog({
   onPrint?: (ref: StatementRef, period: { from: string | null; to: string | null }) => void
   onSend?: (message: string) => Promise<boolean>
   onCurrency?: (currency: string) => void
+  /** Why nobody gets it by itself (lib/no-prices), drawn when it has no reader. */
+  why?: ReactNode
 }) {
   const t = useT(RECEIVABLES_NAMESPACE)
   const locale = useLocale()
@@ -135,6 +138,7 @@ export function StatementDialog({
           ) : undefined
         }
       >
+        {statement && statement.recipients.length === 0 && why && <div className="fw-frv-why">{why}</div>}
         {statement && <StatementBody statement={statement} can={can} prefix={prefix} onPeriod={onPeriod} onCurrency={onCurrency} />}
       </DetailModal>
       {sending && statement && (

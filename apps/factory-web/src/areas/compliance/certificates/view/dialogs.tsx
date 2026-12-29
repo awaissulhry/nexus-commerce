@@ -12,6 +12,7 @@ import { dateLocale, FiveYears, GateAnswer, PdfChooser, useDay, useProblemWords 
 import type { NotifiedBody } from '../depth/api'
 import { DEPTH_NS, fiveYearWords } from '../depth/model'
 import { useSpanText } from '../depth/view/parts'
+import { sized } from '../../../../lib/size'
 
 // ---- the certificate's fields (Add certificate and a draft's Details) ------------------------------------------------
 
@@ -383,7 +384,7 @@ export function CheckGarmentDialog({ model, can, today, actions }: { model: Chec
                 <option value="">{t('check.pick')}</option>
                 {style.sizes.map((size) => (
                   <option key={size} value={size}>
-                    {size}
+                    {sized(size)}
                   </option>
                 ))}
               </Select>

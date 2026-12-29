@@ -108,8 +108,8 @@ const confirmAnswer = z.object({
 export type ConfirmAnswer = z.infer<typeof confirmAnswer>
 
 /** owr-s2-fl4 (full list row 10): POST /sales/order-requests/:id/restrict — Restrict on the floor (or open it again) before Confirm. */
-export const restrictRequest = (api: ApiClient, id: string, body: { readonly version: number; readonly restricted: boolean }, idempotencyKey: string = newIdempotencyKey()): Promise<DraftRecord> =>
-  api.post(`/sales/order-requests/${encodeURIComponent(id)}/restrict`, { body, schema: recordSchema, idempotencyKey })
+export const restrictRequest = (api: ApiClient, id: string, body: { readonly version: number; readonly restricted: boolean }, idempotencyKey: string = newIdempotencyKey()): Promise<DraftRecord & { readonly changed?: boolean | undefined }> =>
+  api.post(`/sales/order-requests/${encodeURIComponent(id)}/restrict`, { body, schema: recordSchema.extend({ changed: z.boolean().optional() }), idempotencyKey })
 
 export const confirmDraft = (api: ApiClient, id: string, body: ConfirmBody, idempotencyKey: string = newIdempotencyKey()): Promise<ConfirmAnswer> =>
   api.post(`${path(id)}/confirm`, { body, schema: confirmAnswer, idempotencyKey })

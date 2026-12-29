@@ -5,6 +5,7 @@ import type { BusinessDate } from '../../core/time'
 import { isLanguageCode } from '../../parties/geo'
 import { certificateCheck, labelCheck, revisionCheck, type CellGate, type LabelFacts, type ReleaseCheck, type RevisionFacts } from '../../production/work-orders/release'
 import { classOfStandard, type PpeCategory, type ProductType } from '../styles/rules'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * The style's compliance (B-W1-20; A2 SCR-045 "Style › Compliance"; features PRD-270, PRD-288, QHS-103, LOG-020;
@@ -206,7 +207,7 @@ const STATUS_REASONS: ReadonlySet<GateReason['code']> = new Set(['certificate_ex
  * size: B-W1-12's certificateGate decides, this only sorts a refusal into EXPIRED, SUSPENDED or NOT_COVERED.
  */
 export function coverageCell(base: SizeGateRequest, cell: GridCell): CoverageCell {
-  const label = `${cell.colourwayCode} ${cell.size}`
+  const label = `${cell.colourwayCode} ${sizeShown(cell.size)}`
   const result = certificateGate({ ...base, colourwayId: cell.colourwayId, size: cell.size })
   const certificateOf = (id: string): CellCertificate | null => {
     const found = base.covers.find((cover) => cover.certificate.id === id)?.certificate

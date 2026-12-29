@@ -211,6 +211,14 @@ describe('a sample asked on an order, answered by link with changes and a marked
     expect(page.link.usesLeft).toBe(1)
   })
 
+  it('a file with prices on a link: the link holds the price right, so the page names it and it opens; nothing is said to be missing', async () => {
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET priced = true WHERE id = '${photoCopy}'; COMMIT;`)
+    const page = await viaLink(token, 'GET', '/link/approval?language=en')
+    expect(page).toMatchObject({ moreFiles: 0, files: [{ id: photoCopy }] })
+    expect((await viaLink(token, 'GET', `/files/${photoCopy}`)).file?.id ?? photoCopy).toBe(photoCopy)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET priced = false WHERE id = '${photoCopy}'; COMMIT;`)
+  })
+
   it('REFUSED in words: changes without saying which; the answer then signs, marks the photo and closes the link', async () => {
     const empty = await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED_WITH_CHANGES', answer: '', typedName: 'Anna Demo' }, 400)
     expect(pathsOf(empty)).toEqual(['body/answer'])
@@ -241,7 +249,7 @@ describe('a sample asked on an order, answered by link with changes and a marked
     expect(receipt).toContain(`we received your answer on sample, ${named}, for `)
     expect(receipt).not.toContain(order.number)
     const subject = await one<{ subject: string }>(`SELECT subject FROM "EmailOutbound" WHERE "templateKey" = 'approvals.receipt' AND "recordId" = $1`, [requestId])
-    expect(subject.subject).toBe(`Receipt of your answer: sample — ${named.replace(/^y/, 'Y')}`)
+    expect(subject.subject).toBe(`Your answer: sample, ${named.replace(/^your /, '')}`)
     expect(message.bodyText.split('\n')[0]).toBe(`Sample · ${mine}`)
     expect(message.bodyText).not.toContain(order.number)
     // ---- end fix-pr-10
@@ -623,7 +631,7 @@ describe('F-PR-16 — the customer reads its own order and quote numbers, never 
       // gh-s1-walk2-order (E16): the request mail — its subject and its text — names the customer's own number, never the office's.
       const mailed = lastMail('approvals.request', BRAND_QA)!
       const subject = await one<{ subject: string }>(`SELECT subject FROM "EmailOutbound" WHERE "templateKey" = 'approvals.request' AND "recordId" = (SELECT id FROM "OneOffLink" WHERE "recordId" = $1 AND purpose = 'APPROVAL')`, [id])
-      expect(subject.subject, recordType).toContain(recordType === 'Quote' ? ` — Your quote ${quote.customerSeq} — ` : ` — Your order ${order.customerSeq} — `)
+      expect(subject.subject, recordType).toMatch(new RegExp(recordType === 'Quote' ? `, quote ${quote.customerSeq}$` : `, order ${order.customerSeq}$`))
       expect(subject.subject, recordType).not.toContain(office)
       expect(textOf(mailed.raw), recordType).toContain(asked)
       expect(textOf(mailed.raw), recordType).not.toContain(office)

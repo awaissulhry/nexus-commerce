@@ -18,7 +18,7 @@ import type { BoardLane } from '../api' // F-SA-214
 import { kindFromAddress } from '../model' // F-SA-221
 import { profileFromAddress } from '../model' // F-SA-222
 import { getProfile } from '../../mtm/api' // F-SA-222: the rider chip's name
-import { abilitiesOf, brandFromAddress, cfFromAddress, companyFromAddress, laneQuery, sortFromAddress, layoutFromAddress, listAddress, listTouches, partyFromAddress, readProblem, romeToday, rowsFromAddress, rowsQuery, type Lane, type Layout, type Narrowing, type RowView } from '../model'
+import { abilitiesOf, brandFromAddress, cfFromAddress, companyFromAddress, laneQuery, sortFromAddress, layoutFromAddress, listAddress, listTouches, partyFromAddress, readProblem, companyToday, rowsFromAddress, rowsQuery, type Lane, type Layout, type Narrowing, type RowView } from '../model'
 import type { OrderSort } from '../api' // B-TH-057
 import type { OrdersListActions, OrdersListModel } from './list-model'
 import { useListMargins } from './margin/use-list-margins'
@@ -55,7 +55,7 @@ import { useShipTogether } from './use-ship-together' // F-CW-301
 // ---- end F-SA-280
 // ---- F-SA-281: Add task… on one order and Add task to N… (one batch: POST /tasks/batch) ----
 import { newIdempotencyKey } from '../../../../lib/api/client'
-import { createTask, createTasks, listAssignees, taskReadProblem } from '../../../../record-panels/tasks/api'
+import { createTask, createTasks, listAssignees, taskMakeProblem, taskReadProblem } from '../../../../record-panels/tasks/api'
 import { addTaskHeld, batchBody, createBody, type Assignable, type BatchAnswer, type BatchAssignee, type BatchRecord, type TaskDraft } from '../../../../record-panels/tasks/model'
 import type { PanelRead } from '../../../../record-panels/model'
 // ---- end F-SA-281
@@ -668,17 +668,17 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
     readTaskPeople(many ? { type: 'Party', id: rows[0]!.partyId } : { type: 'SalesOrder', id: rows[0]!.id })
   }
   const taskActions: NonNullable<OrdersListActions['task']> = {
-    onCreate: async (draft: TaskDraft) => {
+    onCreate: async (draft: TaskDraft, key: string) => {
       const record = task?.records[0]
       if (!record) return false
       setTask((now) => (now ? { ...now, busy: true } : now))
       try {
-        await createTask(api, createBody(draft, record))
+        await createTask(api, createBody(draft, record), key)
         setTask(null)
         return true
-      } catch {
+      } catch (error) {
         setTask((now) => (now ? { ...now, busy: false } : now))
-        return false
+        return taskMakeProblem(error)
       }
     },
     onSend: async (draft: TaskDraft, assignee: BatchAssignee): Promise<BatchAnswer | null> => {
@@ -822,7 +822,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
   // ---- end B-TH-230
 
   const model: OrdersListModel = {
-    prefix, can, today: romeToday(), layout, rows, q, lanes, board: boardFromHost ? (host.board ?? null) : board /* cw fx5: the host's own read */, asOf, live, updates, notice, margins,
+    prefix, can, today: companyToday(), layout, rows, q, lanes, board: boardFromHost ? (host.board ?? null) : board /* cw fx5: the host's own read */, asOf, live, updates, notice, margins,
     // B-TH-244: the grouped view's rows are its groups' own reads.
     list: grouped ? { items: groupedRows, more: false, problem: summary?.problem ?? null } : list,
     group: grouped ? 'party' : null,
