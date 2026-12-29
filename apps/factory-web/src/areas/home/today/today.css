@@ -248,13 +248,17 @@ a.fw-today-stage-box:hover {
 }
 
 .fw-today-panel-row {
-  display: grid;
-  grid-template-columns: minmax(min-content, auto) minmax(0, 1fr) auto auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-8);
+  gap: var(--nds-space-4) var(--nds-space-8);
   padding: var(--nds-space-4) 0;
   color: inherit;
   text-decoration: none;
+}
+/* What it is and when stand at the end of their line, also when the line is a second one. */
+.fw-today-panel-row > :last-child:not(.fw-today-panel-label, .fw-today-panel-sub) {
+  margin-inline-start: auto;
 }
 
 .fw-today-panel-row:hover .fw-today-panel-label {
@@ -262,13 +266,15 @@ a.fw-today-stage-box:hover {
 }
 
 .fw-today-panel-label {
+  min-width: 0;
   font-weight: var(--nds-font-weight-medium);
 }
 
-/* What a line is about (a standard, a customer) reads to its end: on the next line when it must. */
+/* What a line is about (a standard, a customer) reads to its end, in whole words: what follows it goes to the next line before it gets too narrow. */
 .fw-today-panel-sub {
+  flex: 1 1 8rem;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .fw-today-panel-foot,
@@ -314,10 +320,6 @@ a.fw-today-stage-box:hover {
 
   .fw-today-stage-arrow {
     display: none;
-  }
-
-  .fw-today-panel-row {
-    grid-template-columns: auto minmax(0, 1fr);
   }
 }
 
