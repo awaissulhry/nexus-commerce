@@ -36,7 +36,7 @@ describe('the card on top', () => {
   it('one shop stopped: both buttons; both stopped: only Start', () => { const stop = { ...dial, stopped: true }; expect(card({ ...room, ebay: stop })).toMatch(/Start again[^]*Stop everything/); expect(card({ ...room, ebay: stop, amazon: { ...room.amazon!, stopped: true } })).not.toContain('Stop everything') })
   it('🔴 one market of eBay at its month limit: eBay is not called stopped, the market is named, and the way to raise it stands there', () => {
     const markets = [{ market: 'IT', since: '2031-12-28T10:00:00.000Z' }], html = card({ ...room, ebay: { ...dial, markets } }); expect(html).toContain('Italy stopped'); expect(html).not.toMatch(/eBay is stopped|Start again/)
-    const says = renderToStaticMarkup(createElement(HeldByLimit, { markets })); expect(says).toContain('eBay Italy is stopped by its month limit'); expect(says).toMatch(/href="[^"]*\/marketing\/ads\/ebay\/automation"[^>]*>Raise the limit…/); expect(says).toMatch(/It starts again by itself on 1 \w+, or when you raise the limit\./)
+    const says = renderToStaticMarkup(createElement(HeldByLimit, { markets })); expect(says).toContain('eBay Italy is stopped by its month limit'); expect(says).toMatch(/href="[^"]*\/marketing\/ads\/ebay\/automation\?raise=first"[^>]*>Raise the limit…/); expect(says).toMatch(/It starts again by itself on 1 \w+, or when you raise the limit\./)
     expect(renderToStaticMarkup(createElement(HeldByLimit, { markets: undefined }))).toBe('')
     const both = renderToStaticMarkup(createElement(HeldByLimit, { markets, allStopped: true })); expect(both).toContain('eBay is stopped by a person too'); expect(both).not.toMatch(/starts again by itself|goes on too/)
   })

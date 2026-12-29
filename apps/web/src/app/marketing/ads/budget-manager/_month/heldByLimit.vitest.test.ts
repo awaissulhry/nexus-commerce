@@ -9,6 +9,8 @@ vi.mock('next/link', () => ({ default: ({ href, children, prefetch: _p, ...rest 
 vi.mock('@/design-system/patterns', async (original) => ({ ...(await original<object>()), DetailModal: (p: { title?: unknown; children?: unknown }) => createElement('section', null, p.title as never, p.children as never) }))
 const { MonthWindow } = await import('./MonthWindow'), { PostureBand } = await import('../../ebay/automation/PostureBand')
 
+const { lineOf, notFitting } = await import('../_model/month')
+
 const plan: AdsMonthPlan = { id: 'c', budgetCents: 100_000, pace: null, stop: true, calendar: [] }, no = () => undefined
 const row = (heldSince: string | null, more: Partial<AdsMonthRow> = {}): AdsMonthRow => ({ id: 'ebay-IT', place: 'ebay-IT', channel: 'EBAY', market: 'IT', name: 'Italy', currency: 'EUR', tag: null, standing: true, plan, next: plan, last: { spendCents: 90_000, budgetCents: null }, settingsLimitCents: null, spendCents: 104_000, dailySpendCents: Array(26).fill(4_000), campaigns: 4, withBudget: 4, withLimit: 0, closed: 0, noWrite: null, stopped: null, goesOn: null, heldSince, ...more })
 const month = (r: AdsMonthRow): AdsMonthAnswer => ({ month: '2031-12', kind: 'now', days: 31, done: 26, firstMonth: '2031-10', test: false, engine: { state: 'on', why: null, lastLookAt: null, nextLookAt: null }, rows: [r] })
@@ -27,4 +29,12 @@ it('🔴 the eBay rules name each stopped market beside its money, and say what 
   const html = renderToStaticMarkup(createElement(PostureBand, { state: { state: { globalMode: 'AUTO', halted: false, haltReason: null }, ceilings }, busy: false, act: async () => {} })).replace(/<!-- -->/g, '')
   expect(html).toContain('Italy stopped: €1,040.00 of €1,000.00'); expect(html).toContain('Germany: €500.00 of €1,000.00, 50%'); expect(html).toContain('At 100% Nexus stops in that market, until the 1st or a higher limit. The other markets and all ads go on.')
   expect(html).toMatch(/<button[^>]*>\s*Stop all eBay rules/)
+})
+it('without the money right the eBay rules say who is stopped and how full the month is, with no empty places', () => {
+  const ceilings = [{ marketplace: 'EBAY_IT', pct: 104, halted: true, since: '2031-12-27T10:00:00.000Z' }, { marketplace: 'EBAY_DE', pct: 58, halted: false, since: null }]
+  const html = renderToStaticMarkup(createElement(PostureBand, { state: { state: { globalMode: 'AUTO', halted: false, haltReason: null }, ceilings }, busy: false, act: async () => {} })).replace(/<!-- -->/g, '')
+  expect(html).toMatch(/>Italy stopped</); expect(html).toMatch(/>Germany: 58%</); expect(html).not.toContain('— of')
+})
+it('🔴 the Budget Manager does not say "does not fit" about a market that is stopped already', () => {
+  const lines = [row(null), row('2031-12-27T10:00:00.000Z', { id: 'ebay-DE' })].map((r) => lineOf(r, {}, month(r))); expect(lines.map((l) => l.fits)).toEqual([false, false]); expect(notFitting(lines).map((l) => l.id)).toEqual(['ebay-IT'])
 })

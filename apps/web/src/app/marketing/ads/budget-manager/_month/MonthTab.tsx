@@ -30,7 +30,7 @@ import { useRead, type Read } from '../../rules-automation/dayparting/_data/api'
 import { BarNum, Curve, LowTag, Unsaved } from '../_parts'
 import { sendSaves } from '../_data/save'
 import { guardWords,
-  campaignWords, curveOf, dayWords, endAt, firstFault, goesOnWords, lineOf, listWords, monthFault, monthLong, monthName, placeWords, reviewOf, savesOf, shopOf, sums, sumWords, TAG_HELD, troubleWords, withChange, withoutPlan,
+  campaignWords, curveOf, dayWords, endAt, firstFault, goesOnWords, lineOf, listWords, monthFault, monthLong, monthName, placeWords, reviewOf, savesOf, shopOf, sums, sumWords, TAG_HELD, notFitting, troubleWords, withChange, withoutPlan,
   type MonthDraft, type MonthField, type MonthLine, type MonthSave,
 } from '../_model/month'
 import { EngineLine } from './Engine'
@@ -60,7 +60,7 @@ export function modeCol(held: string | null, pending: (l: MonthLine) => boolean)
 }
 export function stopCol(held: string | null, pending: (l: MonthLine) => boolean): ColDef<MonthLine> {
   const sw = switchColumn<MonthLine>('stop', { header: 'Stop at limit', label: (l) => `Stop at the limit, ${placeWords(l.row)}`, disabledReason: (l) => l.held ?? (l.row.tag ? TAG_HELD : held) }), Cell = sw.cellRenderer as ComponentType<Record<string, unknown>>
-  return { ...sw, width: 116, ...SLIM, cellRenderer: (p: { data: MonthLine }) => (p.data.row.standing ? <span className="ads-muted" title="At the limit only Nexus stops: it changes nothing more in this market until the next month. The ads go on.">{!p.data.cap ? 'No limit' : p.data.row.heldSince ? `Stopped, ${dayShort(p.data.row.heldSince)}` : 'Only Nexus'}</span>
+  return { ...sw, width: 116, ...SLIM, cellRenderer: (p: { data: MonthLine }) => (p.data.row.standing ? <span className="ads-muted" title={`${p.data.row.heldSince ? `Stopped since ${dayShort(p.data.row.heldSince)}. ` : ''}At the limit only Nexus stops: it changes nothing more in this market until the next month. The ads go on.`}>{!p.data.cap ? 'No limit' : p.data.row.heldSince ? 'Stopped' : 'Only Nexus'}</span>
     : <span className="ads-m-sw"><Cell {...(sw.cellRendererParams as object)} {...(p as object)} />{pending(p.data) ? <Unsaved /> : p.data.row.settingsLimitCents != null && !p.data.stop && <em title={`This switch is Off, but your month limit of ${euro0(p.data.row.settingsLimitCents, p.data.row.currency)} in Ads settings stops the market too`}>{euro0(p.data.row.settingsLimitCents, p.data.row.currency)} stops</em>}</span>) }
 }
 export const whereCol = (minWidth = 192): ColDef<MonthLine> => ({ colId: 'name', headerName: 'Where', flex: 1, minWidth, cellClass: CELL, valueGetter: (p) => p.data && placeWords(p.data.row), cellRenderer: (p: { data: MonthLine }) => <span className="ads-m-rn"><ChannelMark channel={p.data.row.channel.toLowerCase()} size={18} /><span className="ads-two-line"><b>{shopOf(p.data.row.channel)} {p.data.row.name}</b><em>{p.data.row.tag ? `“${p.data.row.tag}”, only counted` : campaignWords(p.data.row)}</em></span></span> })
@@ -113,7 +113,7 @@ export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabPro
   const users = useRead<AdsManagerAnswer<AdsManagerCampaignLine>>(m.done > 0 ? `manager/lines?${new URLSearchParams({ ...where.query, level: 'campaigns', from, to, sort: 'spend', size: '25', status: 'on,sleeping,paused,archived,ended' })}` : null)
 
   // ── the words on top ──
-  const bad = whole.filter((l) => !l.fits && !l.row.stopped), stopped = whole.filter((l) => l.row.stopped), begun = withoutPlan(whole, (l) => l.budget).filter((l) => l.row.last.budgetCents != null), names = (ls: MonthLine[]) => listWords(ls.map((l) => placeWords(l.row)))
+  const bad = notFitting(whole), stopped = whole.filter((l) => l.row.stopped), begun = withoutPlan(whole, (l) => l.budget).filter((l) => l.row.last.budgetCents != null), names = (ls: MonthLine[]) => listWords(ls.map((l) => placeWords(l.row)))
   const sum = (f: (l: MonthLine) => number | null | undefined) => sums(whole, f), spent = sum((l) => l.row.spendCents), caps = sum((l) => (l.budget != null && l.budget > 0 ? l.budget : null)), ends = sum((l) => l.look.endsCents), free = sum((l) => l.look.lineCents), one = caps.length === 1 && spent.length <= 1 ? { cap: caps[0]!.cents, spent: spent[0]?.cents ?? 0, end: ends[0]?.cents ?? null, currency: caps[0]!.currency } : null
   const withCap = sum((l) => (l.cap ? l.look.leftPerDayCents : null)), rate = sum((l) => l.look.perDayCents), days = whole[0] ? whole.reduce<number[]>((a, l) => (l.row.dailySpendCents ?? []).map((v, i) => (a[i] ?? 0) + (v ?? 0)), []) : []
   /** Counted in "Left for each day", and no budget of this month. */

@@ -8,6 +8,8 @@ import { euro } from '../_parts/money/format'
 import { listWords } from '../_where/whereModel'
 import { ebayMarket } from './ebayMarket'
 
+/** Where a limit is raised: the eBay rules, with the pointer in the box of that market (`IT`), or of the first one that waits. */
+export const raiseHref = (market?: string | null): string => `/marketing/ads/ebay/automation?raise=${market ?? 'first'}`
 /** Who may not see costs gets no cents, only how full the month is. */
 export interface MonthOf { marketplace: string; mtdCents?: number; /** Fees of it that Nexus did not count before. */ newCents?: number; capCents?: number; pct?: number; /** The limit holds this market now, and since when. */ halted?: boolean; since?: string | null }
 const isSpent = (c: MonthOf) => (c.mtdCents != null && c.capCents != null ? c.capCents > 0 && c.mtdCents >= c.capCents : (c.pct ?? 0) >= 100)

@@ -86,12 +86,13 @@ export function actionLogChange(row: {
   return { ...base, kind: 'other', what: note ?? row.actionType, from: null, to: null }
 }
 
-const LIMIT_WHY: Record<string, string> = { used_up: 'it reached its month limit', new_month: 'a new month began', raised: 'its limit was raised', removed: 'its limit was taken away', corrected: 'eBay corrected the sum down' }
+/** Short: "eBay United Kingdom: limit removed" must fit the column. */
+const LIMIT_WHY: Record<string, string> = { used_up: 'limit reached', new_month: 'new month', raised: 'limit raised', removed: 'limit removed', corrected: 'sum corrected' }
 /** A market that its month limit stopped, or that started again by itself; null: the line is about something else. Pure. */
 export function ebayLimitSaid(row: { actionType: string; entityId?: string | null; payloadAfter: unknown }): Pick<ControlChange, 'kind' | 'what' | 'from' | 'to'> | null {
   const stop = row.actionType === 'limit_stop'
   if (!stop && row.actionType !== 'limit_start') return null
-  return { kind: stop ? 'stop' : 'start', what: `eBay ${ebayMarketName(row.entityId ?? '')}: ${LIMIT_WHY[String(obj(row.payloadAfter).reason)] ?? 'its month limit'}`, from: stop ? 'Running' : 'Stopped', to: stop ? 'Stopped' : 'Running' }
+  return { kind: stop ? 'stop' : 'start', what: `eBay ${ebayMarketName(row.entityId ?? '')}: ${LIMIT_WHY[String(obj(row.payloadAfter).reason)] ?? 'month limit'}`, from: stop ? 'Running' : 'Stopped', to: stop ? 'Stopped' : 'Running' }
 }
 
 /** One line of eBay's own log about eBay's switch, in plain words. Pure. */

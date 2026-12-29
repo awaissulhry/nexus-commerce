@@ -18,6 +18,7 @@ import { whenCap } from '../../../campaigns/_manager/format'
 import { NotRead } from '../../../_parts/states'
 import { Table } from '../../../_parts/Table'
 import { Wraps } from '../../../_parts/Wraps'
+import { raiseHref } from '../../../_shared/ebayMonth'
 import { plainWords } from '../../../_shared/serverWords'
 import { changeWords, titleOf, underOf, whyOf, WENT } from '../../../_today/change'
 import { plural } from '../../../_today/values'
@@ -131,7 +132,7 @@ export function HelperWindow({ h, room, step: drafted, nav, tab, onTab, held, he
         footer={<>{h.waits > 0 && <Button asChild><AdsLink href={asksHref(h, h.job)}>Look at {h.waits === 1 ? 'the question' : `the ${h.waits} questions`}</AdsLink></Button>}{h.kind === 'rule' && h.channel === 'amazon' && <Button variant="danger-outline" heldReason={shelfHeld} onClick={onArchive}><Archive size={13} aria-hidden /> Archive…</Button>}{h.href && h.kind !== 'rule' && <Button variant="link" asChild><AdsLink href={h.href}>Open its page</AdsLink></Button>}<span className="ads-grow" />{n > 0 && <span className="ads-sub">Not saved</span>}<Button onClick={onClose}>Close</Button>{(can || rule) && <Button variant="primary" heldReason={why} onClick={() => setLook(true)}>Look and save…</Button>}</>}>
         <div className="ads-col ads-gap">
           {ran && <Banner tone="success" title="Started" onDismiss={() => setRan(false)}>It stands in “Last looks” in a moment.</Banner>}
-          {holds && <Banner tone="warning" icon={<ShieldAlert size={16} aria-hidden />} title={`It is set to ${WORD[step]}. ${holds}`} action={now.held !== 'server' ? <Button size="sm" onClick={onClose}>To the switches</Button> : undefined}>{roomRank(now.step) < roomRank(step) ? 'Your step stays. It works again as soon as nothing holds it.' : null}</Banner>}
+          {holds && <Banner tone="warning" icon={<ShieldAlert size={16} aria-hidden />} title={`It is set to ${WORD[step]}. ${holds}`} action={now.held === 'month_limit' ? <Button size="sm" asChild><AdsLink href={raiseHref(h.market)}>Raise the limit…</AdsLink></Button> : now.held !== 'server' ? <Button size="sm" onClick={onClose}>To the switches</Button> : undefined}>{roomRank(now.step) < roomRank(step) ? 'Your step stays. It works again as soon as nothing holds it.' : null}</Banner>}
           {h.trouble && <Banner tone="danger" title={TROUBLE[h.trouble].word} action={h.trouble === 'failed' || h.trouble === 'late' ? <Button size="sm" onClick={() => onTab('runs')}>See its last looks</Button> : undefined}>{TROUBLE[h.trouble].says}</Banner>}
           {tab === 'what' ? what : tab === 'runs' ? runs : tab === 'did' ? didTab : limitsTab}
         </div>
