@@ -13,8 +13,8 @@ import type { CommandTx } from '../../../core/command'
 import { liveAssignment } from '../../../platform/auth/roles/access'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
 import { basketNameOfCode } from '../baskets/name'
+import { bellsOfIt } from './bells'
 import { kindForUsers } from './place-words'
-import { toldAndDone } from './notices'
 import { asksRoutedTo } from './routing'
 import { placeLocalesOf } from './store'
 
@@ -146,16 +146,19 @@ async function openAsksOf(tx: RuleContext['tx'], recordType: string, recordId: s
   return order ? { order, asks } : null
 }
 
-/** A question as it is told when it is asked: to the designers on the order; while nobody is, to who may give it to one. `only`: to some of them alone. */
-async function tellAsk(context: RuleContext, callId: string, only?: (orderId: string) => Promise<ReadonlySet<string>>): Promise<Draft[]> {
+/**
+ * A question as it is told when it is asked: to the designers on the order; while nobody is, to who may give it to one. `again`: it was answered by mistake and
+ * waits once more: every designer on the order hears it who has no open notice of it (one may have come meanwhile), of the office only who had it.
+ */
+async function tellAsk(context: RuleContext, callId: string, again = false): Promise<Draft[]> {
   const ask = await context.tx.helpCall.findUnique({ where: { id: callId }, select: ASK })
   if (!ask?.bundle || !(OPEN_CALL_STATUSES as readonly string[]).includes(ask.status) || askTo(ask.type.code, ask.askTo) !== 'DESIGNER') return []
   const order = await orderOfBasket(context.tx, ask.bundle.id)
   if (!order) return []
   const on = (await designersOn(context.tx, [order], context.now)).get(order.id) ?? []
   const as = on.length > 0 ? 'DESIGNER' : 'OFFICE'
-  const again = await only?.(order.id)
-  const people = (on.length > 0 ? on.map((person) => person.id) : await context.people()).filter((userId) => again === undefined || again.has(userId))
+  const bells = again ? await bellsOfIt(context, { recordType: ORDER_RECORD, recordId: order.id, anchor: anchorOf(callId) }) : null
+  const people = on.length > 0 ? on.map((person) => person.id).filter((userId) => !bells?.open.has(userId)) : (await context.people()).filter((userId) => bells === null || bells.over.has(userId))
   const title = await titleFor(context.tx, ask, order.companyId, people)
   const drafts: Draft[] = []
   for (const userId of people) if (await hears(context, userId, order, as)) drafts.push(noticeOf(order, ask, userId, on.length > 0 ? ASKED_DESIGNER : ASKED_NO_DESIGNER, title(userId)))
@@ -174,7 +177,7 @@ export const DESIGNER_ASK_RULES: readonly FanOutRule[] = Object.freeze([
     events: ['help_call.changed'],
     drafts: async (context: RuleContext, raw: unknown) => {
       const { callId, change } = changed.parse(raw) as { callId: string; change: string }
-      return change === 'REOPENED' ? tellAsk(context, callId, (orderId) => toldAndDone(context, { recordType: ORDER_RECORD, recordId: orderId, anchor: anchorOf(callId) })) : []
+      return change === 'REOPENED' ? tellAsk(context, callId, true) : []
     },
   },
   // Answered, or taken back: the question waits for nobody, and its notices leave the bell.
