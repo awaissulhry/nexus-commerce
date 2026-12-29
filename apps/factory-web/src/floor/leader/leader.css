@@ -101,7 +101,7 @@
 .fw-ld-word {
   max-width: 100%;
   overflow: hidden;
-  font-size: var(--nds-font-size-sm);
+  font-size: 1rem;
   font-weight: var(--nds-font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -856,3 +856,14 @@ html[data-density='floor'] :is(button, a, [role='button'], [role='radio'], [role
 :root.dark[data-density='floor'] :is(button, a, [role='button'], [role='radio'], [role='tab'])[data-pressed='true'] {
   filter: brightness(1.18);
 }
+/* The design system's small parts on the floor are read at arm's length, and a field under 16 px makes an iPhone zoom into the page. */
+:is(.nds-floor-frame, .fw-floor-dialog) :is(.nds-textarea, .nds-field-lbl) {
+  font-size: 1rem;
+}
+:is(.nds-floor-frame, .fw-floor-dialog) :is(.nds-field-hint, .nds-textarea-count, .nds-banner-desc) {
+  font-size: 0.9375rem;
+}
+.nds-floor-frame .nds-metric,
+.nds-floor-frame .nds-metric .nds-metric-body {
+  font-size: 0.9375rem;
+}

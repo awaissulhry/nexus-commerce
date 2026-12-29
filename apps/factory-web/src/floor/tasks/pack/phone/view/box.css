@@ -631,7 +631,7 @@ button.fw-px-line {
 }
 .fw-px-number small {
   color: var(--nds-text-2);
-  font-size: 13px;
+  font-size: clamp(12px, 3.5cqi, 15px); /* four in a line: "Lunghezza, cm" has a quarter of a phone */
   line-height: 1.2;
 }
 @media (max-width: 379.98px) {

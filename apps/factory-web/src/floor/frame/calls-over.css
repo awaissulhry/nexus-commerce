@@ -77,7 +77,11 @@
 }
 :is(.fw-calls-over-card, .fw-calls-page) {
   display: grid;
-  gap: var(--nds-space-4);
+  gap: var(--nds-space-8);
+}
+/* In a window the words of the card are as large as on the page. */
+.fw-calls-over-card .fw-call-what {
+  font-size: 1rem;
 }
 .fw-calls-page {
   margin-block-end: var(--nds-density-gap);
