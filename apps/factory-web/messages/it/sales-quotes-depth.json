@@ -441,6 +441,7 @@
     "failed": "La mail a {to} non è partita: riprova più tardi (la pagina resta aperta fino al {until}).",
     "noMail": "La pagina è pronta per {to}, aperta fino al {until}. Nessuna e-mail è partita: questa azienda non ha ancora un indirizzo di invio.",
     "held": {
+      "noPrices": "L’accesso di questa persona non mostra i prezzi: scegli un’altra persona.",
       "notOpen": "L’acconto non è più aperto.",
       "right": "La invia l’amministrazione: serve il permesso di registrare i pagamenti."
     },

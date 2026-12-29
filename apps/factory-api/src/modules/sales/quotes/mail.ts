@@ -58,6 +58,8 @@ export async function queueLinkMail(tools: CommandTools, input: LinkMailInput) {
     body: input.storedText,
     attachments: [...input.attachments],
     locale: input.locale,
+    // Its link opens the offer, with or without the PDF.
+    showsPrices: true,
   })
 }
 

@@ -42,6 +42,7 @@ export const pressWaitMs = (goesAt: Date | string, now: Date): number => Math.ma
 export const MAIL_NOT_SENT = {
   NO_MAILBOX: 'No e-mail can go out from this company yet: it has no sending address.',
   NO_CONTACT: 'No person of the customer has an e-mail address for invoices or orders.',
+  NO_PRICES: 'The login of this person shows no prices, and the invoice shows prices: choose another person.',
   BOUNCED: 'The address bounced or complained before: correct it at the customer first.',
   NO_PAPER: 'The PDF is not made yet.',
   NO_RIGHT: 'The person who pressed may not write e-mails.',

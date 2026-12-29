@@ -41,6 +41,7 @@ import { CUSTOMER_VERSION_COLUMNS, customerQuoteOf, dayOf, lineLabels, readCusto
 // B-W2b-374: the lines' options on the PDF.
 import { quoteLinesPrinted } from '../configurator/printed'
 import { deliverLinkMail, queueLinkMail } from './mail'
+import { assertReadPrices, mayReadPrices } from '../../../platform/portal/tasks/price-sight'
 import { refreshVersion } from './pricing'
 import { detailInCommand, onQuote } from './quotes'
 import { quoteRulesFor } from './rules'
@@ -194,6 +195,7 @@ export async function readSendFacts(db: Reader, quote: QuoteRow, now: Date, comp
     depositAsked: version.depositAmount !== null && version.depositAmount > 0,
     bankDetailsKnown: bank !== null,
     strangeAccount: await strangeAccountOf(db, quote, version, facts.lines),
+    readsNoPrices: facts.contact?.email && !(await mayReadPrices(db, quote, facts.contact.email)) ? facts.contact.name : null,
   })
   const proofChecks = await proofSendChecks(db, version.id, anyway ? { ...anyway.sender, partyId: quote.partyId, override: anyway.override } : undefined)
   if (proofChecks.length > 0) checks = { ready: checks.ready && proofChecks.every((check) => check.severity !== 'BLOCKS'), checks: [...checks.checks, ...proofChecks] }
@@ -507,6 +509,7 @@ export async function sendNewLink(request: FastifyRequest, quoteId: string, body
     if (!version) throw new NotFoundError('Quote version not found.')
     const contact = quote.contactId ? await client.partyContact.findUnique({ where: { id: quote.contactId }, select: { name: true, email: true } }) : null
     const file = version.documentSha256 ? await client.storedFile.findFirst({ where: { recordType: 'Quote', recordId: quote.id, sha256: version.documentSha256, status: 'AVAILABLE' }, select: { id: true, originalName: true, sizeBytes: true, storeAccountId: true, storageKey: true } }) : null
+    if (contact?.email) await assertReadPrices(client, quote, [contact.email])
     return { version, contact, file }
   })
   const { version, contact, file } = facts

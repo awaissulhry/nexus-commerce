@@ -30,6 +30,7 @@ import { officeContextOf } from '../orders/access'
 import { officeOrder } from '../orders/moves'
 import { readLines, readOrder, type OrderRow, type Reader } from '../orders/store'
 import { discountShownFor } from '../pricing-depth/store'
+import { whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
 
 /**
  * The order confirmation (B-W2b-303; SAL-208 "W1 emailed accepted quote confirms the order; confirmation PDF later"; design
@@ -330,10 +331,9 @@ export async function sendConfirmation(files: FilesRuntime, caller: CommandCalle
     // F-CA-S3 (ca-s S.3; R-B11): the quote's contact only while it is ACTIVE and not erased (the delay notice's own check,
     // planning/promise-keep/store.ts recipientsOf); else the oldest ACTIVE ORDERS contact with an e-mail, as a typed order.
     const quoted = version?.quote.contactId ? await db.partyContact.findUnique({ where: { id: version.quote.contactId }, select: { name: true, email: true, status: true, erasedAt: true } }) : null
-    const contact =
-      quoted && quoted.status === 'ACTIVE' && quoted.erasedAt === null
-        ? { name: quoted.name, email: quoted.email }
-        : await db.partyContact.findFirst({ where: { partyId: order.partyId, status: 'ACTIVE', erasedAt: null, roles: { has: 'ORDERS' }, email: { not: null } }, select: { name: true, email: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+    const orders = await db.partyContact.findMany({ where: { partyId: order.partyId, status: 'ACTIVE', erasedAt: null, roles: { has: 'ORDERS' }, email: { not: null } }, select: { name: true, email: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+    // It shows prices: a login without them never gets it by itself.
+    const [contact = null] = await whoMayReadPrices(db, { companyId: order.companyId, partyId: order.partyId }, [...(quoted && quoted.status === 'ACTIVE' && quoted.erasedAt === null ? [{ name: quoted.name, email: quoted.email }] : []), ...orders])
     // F-CA-S3 end
     const sender = await db.user.findUnique({ where: { id: context.actorId }, select: { id: true, displayName: true, email: true } })
     return { contact, sender }

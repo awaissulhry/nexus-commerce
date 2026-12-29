@@ -22,6 +22,7 @@ import { depositInvoicesLeft } from '../../payments/deposit-waiting'
 import { paidBeforeOn } from '../../payments/paid-before'
 import { underpaymentWrittenOff } from '../../payments/write-offs/sums'
 import { mayOn, officeContextOf, officeInvoice, readInvoice, readLines, balanceOf, type InvoiceRow, type Reader } from '../store'
+import { whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
 
 /**
  * The invoice's way to the customer: the mail with its PDF (from "Invoice and send", or pressed again on the invoice), and a link to the
@@ -43,11 +44,13 @@ export interface MailContact {
 }
 
 /** Who an invoice goes to: the customer's people for invoices, else those for orders, with an address, by name. */
-export async function invoiceContacts(db: Reader, partyId: string): Promise<MailContact[]> {
+export async function invoiceContacts(db: Reader, { companyId, partyId }: { readonly companyId: string; readonly partyId: string }): Promise<MailContact[]> {
   for (const role of ['INVOICES', 'ORDERS'] as const) {
     const rows = await db.partyContact.findMany({ where: { partyId, status: 'ACTIVE', roles: { has: role }, email: { not: null } }, select: { id: true, name: true, email: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] })
     const found = rows.flatMap((row) => (row.email?.trim() ? [{ id: row.id, name: row.name, email: row.email.trim().toLowerCase() }] : []))
-    if (found.length > 0) return found
+    // An invoice is all sums: a login without prices never gets one by itself.
+    const may = await whoMayReadPrices(db, { companyId, partyId }, found)
+    if (may.length > 0) return may
   }
   return []
 }
@@ -56,8 +59,10 @@ export async function invoiceContacts(db: Reader, partyId: string): Promise<Mail
 export async function mailHindrance(db: Reader, context: OfficeContext, invoice: Pick<InvoiceRow, 'companyId' | 'buyerPartyId'>, contacts: readonly MailContact[]): Promise<MailNotSent | null> {
   if (!mayOn(context, EMAIL_SEND, { companyId: invoice.companyId, partyId: invoice.buyerPartyId }) || !heldGrains(actorOf(context)).has('price')) return 'NO_RIGHT'
   if (!(await companyMailReady(db, invoice.companyId))) return 'NO_MAILBOX'
-  if (contacts.length === 0) return 'NO_CONTACT'
-  return null
+  const at = { companyId: invoice.companyId, partyId: invoice.buyerPartyId }
+  if ((await whoMayReadPrices(db, at, contacts)).length > 0) return null
+  // Somebody has an address, but their login shows no prices: the way out is another one.
+  return contacts.length > 0 || (await db.partyContact.count({ where: { partyId: at.partyId, status: 'ACTIVE', roles: { hasSome: ['INVOICES', 'ORDERS'] }, email: { not: null } } })) > 0 ? 'NO_PRICES' : 'NO_CONTACT'
 }
 
 const ordersOf = async (db: Reader, invoice: InvoiceRow): Promise<string[]> => {
@@ -101,7 +106,7 @@ export async function mailInvoice(caller: CommandCaller, invoiceId: string, inpu
   const invoice = await officeInvoice(caller, invoiceId)
   if (invoice.status === 'DRAFT') throw new InvalidStateError('It is a draft: it goes to the customer once it has its number.')
   const facts = await caller.withClient(async (db) => {
-    const all = await invoiceContacts(db, invoice.buyerPartyId)
+    const all = await invoiceContacts(db, { companyId: invoice.companyId, partyId: invoice.buyerPartyId })
     const named = input.contactId ? await db.partyContact.findUnique({ where: { id: input.contactId }, select: { id: true, partyId: true, name: true, email: true, status: true } }) : null
     if (input.contactId && (!named || named.partyId !== invoice.buyerPartyId || named.status !== 'ACTIVE' || !named.email?.trim())) throw new ValidationError('This person is no contact of the customer with an e-mail address.', [{ path: 'body/contactId', message: 'Pick a person of the customer.' }])
     const to = named ? { id: named.id, name: named.name, email: named.email!.trim().toLowerCase() } : (all[0] ?? null)
@@ -125,7 +130,7 @@ export async function mailInvoice(caller: CommandCaller, invoiceId: string, inpu
       if ((await suppressedAmong(tools.tx, [to.email])).size > 0) throw new MailNotSentError('BOUNCED')
       const current = (await readInvoice(tools.tx, invoice.id))!
       await shareWithParty(tools, current.pdfFileId!, invoice.buyerPartyId)
-      const sent = await sendEmail(tools, { record: { type: 'Invoice', id: invoice.id }, sender: { userId: context.actorId, name: facts.user.displayName, email: facts.user.email }, to: [to.email], subject: text.subject, body: text.body, attachments: [current.pdfFileId!], locale: language })
+      const sent = await sendEmail(tools, { record: { type: 'Invoice', id: invoice.id }, sender: { userId: context.actorId, name: facts.user.displayName, email: facts.user.email }, to: [to.email], showsPrices: true, subject: text.subject, body: text.body, attachments: [current.pdfFileId!], locale: language })
       tools.audit({ action: 'invoices.mail', recordType: 'Invoice', recordId: invoice.id, companyId: invoice.companyId, after: { outboundId: sent.outbound.id, contactId: to.id, ...(input.message?.trim() ? { withWords: true } : {}) } })
       return { emailId: sent.outbound.id, to: [to.email] }
     })
@@ -142,7 +147,7 @@ export async function mailState(caller: CommandCaller, invoiceId: string) {
   const context = officeContextOf(caller)
   const invoice = await officeInvoice(caller, invoiceId)
   return caller.withClient(async (db) => {
-    const contacts = await invoiceContacts(db, invoice.buyerPartyId)
+    const contacts = await invoiceContacts(db, { companyId: invoice.companyId, partyId: invoice.buyerPartyId })
     const phone = (await db.partyContact.findFirst({ where: { partyId: invoice.buyerPartyId, status: 'ACTIVE', phone: { not: null } }, select: { phone: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] }))?.phone ?? null
     const mails = await db.emailOutbound.findMany({ where: { recordType: 'Invoice', recordId: invoice.id }, select: { id: true, queuedAt: true, to: true, status: true, createdById: true }, orderBy: [{ queuedAt: 'desc' }, { id: 'desc' }], take: 20 })
     const people = new Map((await db.user.findMany({ where: { id: { in: mails.flatMap((mail) => (mail.createdById ? [mail.createdById] : [])) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName]))

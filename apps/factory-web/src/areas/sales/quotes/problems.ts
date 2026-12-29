@@ -35,6 +35,8 @@ export function writeProblem(error: unknown): WriteProblem {
   if (isBlindPriceRefusal(error)) return { key: BLIND_PRICE_KEY, reload: false }
   // gh-s1-quote (glitch hunt 12-07, D7): no order number series (`numbering/SALES_ORDER`) — the real reason and where to fix it.
   if (error.kind === 'conflict' && error.issues.some((issue) => issuePath(issue).startsWith('numbering'))) return { key: 'problem.write.noSeries', reload: false }
+  // Their login shows no prices: nothing went, another contact gets it.
+  if (error.issues.some((issue) => issuePath(issue) === 'refusal/NO_PRICES')) return { key: 'check.READS_NO_PRICES', reload: false }
   if (error.kind === 'conflict') {
     const moved = error.code === 'version_conflict' || error.issues.some((issue) => issuePath(issue).split(/[./]/).includes('version'))
     return { key: moved ? 'problem.write.moved' : 'problem.write.state', reload: true }

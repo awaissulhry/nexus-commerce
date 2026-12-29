@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { withLoginWithoutPrices } from '../../testing/login-without-prices'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -381,6 +382,12 @@ describe("the Owner's switch, sending, a letter by hand, skip, the statement e-m
     await fireAndHandle()
     expect(await admin(`SELECT id FROM "EmailOutbound" WHERE "recordType" = 'PaymentReminder'`)).toEqual([])
     expect((await reminders()).find((row) => row.id === level2.id)!.status).toBe('PREPARED')
+    // Who sees no prices gets no reminder: said before the press, refused at it, and nothing changed.
+    await withLoginWithoutPrices(h.database, { tenantId: ids.tenant, partyId: ids.P1, email: 'accounts.p1@example.com' }, async () => {
+      expect((await ok(call('finance', 'GET', `/receivables/reminders/${level2.id}`))).reminder.held.map((held: Json) => held.code)).toContain('NO_CONTACT')
+      expect(await refusal(call('finance', 'POST', `/receivables/reminders/${level2.id}/approve`, { version: level2.version, send: true }), 409)).toEqual(['reminder/NO_CONTACT'])
+      expect(await admin(`SELECT id FROM "EmailOutbound" WHERE "recordType" = 'PaymentReminder'`)).toEqual([])
+    })
     const sent = (await ok(call('finance', 'POST', `/receivables/reminders/${level2.id}/approve`, { version: level2.version, send: true }))).reminder
     expect(sent).toMatchObject({ status: 'SENT', email: { status: 'QUEUED', to: ['accounts.p1@example.com'] }, actions: { send: false, cancel: false } })
     expect(sent.sentAt).toBe('2026-12-10T09:00:00.000Z')
@@ -473,6 +480,16 @@ describe("the Owner's switch, sending, a letter by hand, skip, the statement e-m
     expect(sent).toMatchObject({ status: 'SENT', letterFileId: expect.any(String), email: null })
     const [file] = await admin<{ kind: string; recordType: string; contentType: string }>(`SELECT kind::text AS kind, "recordType", "contentType" FROM "StoredFile" WHERE id = $1`, [sent.letterFileId])
     expect(file).toEqual({ kind: 'DOCUMENT', recordType: 'PaymentReminder', contentType: 'application/pdf' })
+  })
+
+  it('a statement goes to nobody who sees no prices: no reader is named, and none is mailed', async () => {
+    const accounts = 'accounts.p1@example.com'
+    await withLoginWithoutPrices(h.database, { tenantId: ids.tenant, partyId: ids.P1, email: accounts }, async () => {
+      const read = await ok(call('finance', 'GET', `/receivables/customers/${ids.P1}/statement?companyId=${ids.companyA}`))
+      expect((read.statement ?? read).recipients).toEqual([])
+      expect((await call('finance', 'POST', `/receivables/customers/${ids.P1}/statement/send`, { companyId: ids.companyA })).statusCode).toBeGreaterThanOrEqual(400)
+      expect(await admin(`SELECT id FROM "EmailOutbound" WHERE $1 = ANY("to") AND "recordType" = 'Party'`, [accounts])).toEqual([])
+    })
   })
 
   it('all or none in bulk; skip with a reason; the statement e-mailed with its PDF on the customer', async () => {

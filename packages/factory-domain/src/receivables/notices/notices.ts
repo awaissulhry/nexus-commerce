@@ -85,7 +85,7 @@ export const NOTICE_HELD = {
   SWITCHED_OFF: "The company's payment received notice to customers is switched off (the Owner's switch).",
   NOT_A_TRANSFER: 'Only a bank transfer (typed, matched from the bank or a Ri.Ba. paid) is told this way: the card provider tells its own.',
   VOIDED: 'The payment was voided before the notice went.',
-  NO_CONTACT: 'No active contact of the customer receives invoices with an e-mail address.',
+  NO_CONTACT: 'Nobody of the customer who sees prices gets invoices by e-mail.',
 } as const
 export type NoticeHeld = keyof typeof NOTICE_HELD
 

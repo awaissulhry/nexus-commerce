@@ -5,6 +5,7 @@ import { acceptanceMail, customerPaperNumber } from '@nexus/factory-domain/sales
 import { command, type CommandCaller } from '../../../core/command'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { sendEmail } from '../../../platform/email-out/outbound'
+import { whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
 import { depositOfVersion, depositViewOf, instructionsFor, requestDepositInCommand, type DepositView } from '../deposits/deposits'
 import { makeOrderInCommand, type OrderWait } from '../orders/make'
 import { quotePartyOf } from './store'
@@ -100,7 +101,9 @@ export async function confirmAccept(caller: CommandCaller, ids: AcceptedIds, cau
     const link = await tx.quoteAcceptance.findFirst({ where: { versionId: version.id }, select: { link: { select: { email: true } } } })
     // F-CA-S3 (ca-s S.3; R-B11): the link's address first (the person who accepted); the quote's contact only while it is
     // ACTIVE and not erased — an archived or erased contact is never mailed by default (no address: audited, not mailed).
-    const to = link?.link?.email ?? (contact && contact.status === 'ACTIVE' && contact.erasedAt === null ? contact.email : null) ?? null
+    // The paper and the deposit show prices: the first of the two who reads them.
+    const [reader = null] = await whoMayReadPrices(tx, { companyId: quote.companyId, partyId: version.partyId }, [link?.link?.email ?? null, contact && contact.status === 'ACTIVE' && contact.erasedAt === null ? contact.email : null].flatMap((email) => (email ? [{ email }] : [])))
+    const to = reader?.email ?? null
     const language = version.language === 'en' ? 'en' : 'it'
     // Q2 = A (next round PR-12, D6): the mail names the customer's own number ("#3 v2"); the bank's reference inside the deposit's
     // words KEEPS the office's (unique for the factory's bank).

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { FactoryClient } from '@nexus/factory-db'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 // The factory-db seeds are no package export: a test reads them where they live.
@@ -278,6 +279,24 @@ describe('paying an invoice by link, on the FAKE provider (FIN-123)', { timeout:
     const [stored] = await admin<{ body: string }>(`SELECT m."bodyText" AS body FROM "Message" m JOIN "EmailOutbound" o ON o."messageId" = m.id WHERE o.id = $1`, [sent.body.emailId])
     expect(stored!.body).not.toContain('#token=')
     expect(await admin(`SELECT purpose, "recordType" FROM "OneOffLink" WHERE id = $1`, [sent.body.link.id])).toEqual([{ purpose: 'PAYMENT', recordType: 'Invoice' }])
+  })
+
+  it('the page to pay goes to who sees prices: a person named by hand who does not is refused, by itself the next one gets it', async () => {
+    const [accounts] = await admin<{ id: string; email: string }>(`SELECT id, email FROM "PartyContact" WHERE "partyId" = $1 AND 'INVOICES' = ANY(roles) AND status = 'ACTIVE' AND email IS NOT NULL ORDER BY name, id LIMIT 1`, [A.P1])
+    await withLoginWithoutPrices(h.database, { tenantId: A.tenant, partyId: A.P1, email: accounts!.email }, async () => {
+      const mails = h.ses.mails.length
+      const named = await office.post(`/payments/invoices/${A.FT1}/link`, { contactId: accounts!.id }, { headers: { 'idempotency-key': key() } })
+      expect(named.status, JSON.stringify(named.body)).toBe(409)
+      expect(named.body.error.issues).toEqual([{ path: 'refusal/NO_PRICES', message: 'Paolo Esempio' }])
+      expect(h.ses.mails).toHaveLength(mails)
+      const byItself = await office.post(`/payments/invoices/${A.FT1}/link`, {}, { headers: { 'idempotency-key': key() } })
+      expect(byItself.status === 201 ? byItself.body.link.to : byItself.body.error.message).not.toBe(accounts!.email)
+    })
+    // With their prices back it is theirs again; the page the next test reads is this one.
+    const again = await office.post(`/payments/invoices/${A.FT1}/link`, {}, { headers: { 'idempotency-key': key() } })
+    expect(again.body.link.to).toBe(accounts!.email)
+    const mail = h.ses.mails.filter((entry) => entry.to[0] === accounts!.email).at(-1)!
+    token = decodeURIComponent(/https?:\/\/\S+#token=(\S+)/.exec(textOf(mail.raw))![1]!)
   })
 
   it('the request to pay opens for the customer’s Finance (not its Buyer), due with the invoice', async () => {

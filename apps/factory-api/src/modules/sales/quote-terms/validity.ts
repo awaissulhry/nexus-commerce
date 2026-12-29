@@ -8,6 +8,7 @@ import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
 import { processEmail, type EmailRuntime } from '../../../platform/email-out/service'
+import { whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
 // B-W2b-385 (NT1:05): the reminder carries a new accept link, made as the send makes one, delivered in this process.
 import { acceptLinkTerms, insertAcceptLink, mintAcceptLink } from '../quotes/accept-links'
 import { deliverLinkMail, queueLinkMail } from '../quotes/mail'
@@ -110,7 +111,8 @@ async function remindVersion(caller: CommandCaller, settings: CommandSettings, v
       // The address its accept link went to (the newest link of the version's quote), else its contact's.
       const link = await tx.oneOffLink.findFirst({ where: { recordType: 'Quote', recordId: quote.id, purpose: 'QUOTE_ACCEPT', createdAt: { gte: version.sentAt } }, select: { email: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
       const contact = quote.contactId ? await tx.partyContact.findUnique({ where: { id: quote.contactId }, select: { email: true, status: true } }) : null
-      const to = link?.email ?? (contact && contact.status === 'ACTIVE' ? contact.email : null)
+      const [reader = null] = await whoMayReadPrices(tx, quote, [link?.email, contact && contact.status === 'ACTIVE' ? contact.email : null].flatMap((email) => (email ? [{ email }] : [])))
+      const to = reader?.email ?? null
       const sender = version.sentById ? await tx.user.findUnique({ where: { id: version.sentById }, select: { id: true, displayName: true, email: true } }) : null
       if (!to || !sender) {
         tools.audit({ action: REMIND_COMMAND, recordType: 'Quote', recordId: quote.id, companyId: quote.companyId, after: { versionId: version.id, revision: version.revision, mailed: false, why: !to ? 'no address' : 'no sender' } })

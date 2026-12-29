@@ -14,6 +14,7 @@ import { companyLegalOf } from '../../../platform/documents/documents'
 import { sendEmail } from '../../../platform/email-out/outbound'
 import { prepareFileCopy, putGeneratedFile, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
+import { whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
 import { renderEightD } from '../../quality/capa/report-pdf'
 import { readVersionFor } from '../pricing-depth/store'
 import { officeContextOf, type Reader } from '../quotes/store'
@@ -259,7 +260,10 @@ export async function sendPriceListPdf(caller: CommandCaller, listId: string, ve
   const facts = await caller.withClient(async (db) => {
     const party = await db.party.findUnique({ where: { id: body.partyId }, select: { id: true, code: true, companyId: true } })
     const contact = party
-      ? await db.partyContact.findFirst({ where: { partyId: party.id, status: 'ACTIVE', email: { not: null } }, select: { email: true, roles: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }).then(async (first) => (await db.partyContact.findFirst({ where: { partyId: party.id, status: 'ACTIVE', roles: { has: 'ORDERS' }, email: { not: null } }, select: { email: true, roles: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) ?? first)
+      ? await db.partyContact
+          .findMany({ where: { partyId: party.id, status: 'ACTIVE', email: { not: null } }, select: { email: true, roles: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+          .then((all) => whoMayReadPrices(db, { companyId: list.companyId!, partyId: party.id }, all))
+          .then((all) => all.find((row) => row.roles.includes('ORDERS')) ?? all[0] ?? null)
       : null
     const sender = await db.user.findUnique({ where: { id: context.actorId }, select: { id: true, displayName: true, email: true } })
     // The list's company sends it (a customer of every company has a thread without a company: its address is named here).

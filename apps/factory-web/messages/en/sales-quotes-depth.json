@@ -441,6 +441,7 @@
     "failed": "The mail to {to} did not go: try again later (the page stays open until {until}).",
     "noMail": "The page is made for {to}, open until {until}. No e-mail went: this company has no sending address yet.",
     "held": {
+      "noPrices": "This person’s login shows no prices: choose another person.",
       "notOpen": "The deposit is no longer open.",
       "right": "Finance sends it: it needs the right to record payments."
     },

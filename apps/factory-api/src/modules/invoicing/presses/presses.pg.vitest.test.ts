@@ -29,6 +29,8 @@ import { portalWorld } from '../../../platform/auth/portal/testing/portal'
 import { NOT_CARRIED } from '../../../platform/portal/notifications/digest'
 import { mailPaperNewsAfterAll, paperMailNotGoneHandler, partnerFanOut, partnerFanOutEvents } from '../../../platform/portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
+import { assertReadPrices, loginsWithoutPrices, whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
+import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import { onlinePaymentHandlers as paymentFollowUpHandlers } from '../../payments/online/follow-up'
 import { goPress, pressHandlers } from './go'
 import { runMoneySweep } from './sweep'
@@ -792,6 +794,19 @@ describe('without a mailbox', () => {
     expect(opened.json().files).toHaveLength(1)
 
     await admin(`UPDATE "EmailIdentity" SET status = 'ACTIVE' WHERE "tenantId" = $1 AND "companyId" = $2`, [A.tenant, A.companyA])
+    // Who sees no prices gets no invoice: the next person by itself, and by hand it is said which way is open.
+    await withLoginWithoutPrices(h.database, { tenantId: A.tenant, partyId: A.brand, email: 'accounts.p1@example.com' }, async () => {
+      const [accounts] = await admin<{ id: string }>(`SELECT id FROM "PartyContact" WHERE "partyId" = $1 AND email = 'accounts.p1@example.com'`, [A.brand])
+      const next = (await as('GET', `/invoicing/invoices/${one.id}/mail`)).contacts as { id: string; email: string }[]
+      expect(next.map((contact) => contact.email)).not.toContain('accounts.p1@example.com')
+      expect((await as('POST', `/invoicing/invoices/${one.id}/mail`, { contactId: accounts!.id }, 409)).error.issues[0].path).toBe('mail/NO_PRICES')
+      const rest = async (emails: readonly string[]): Promise<void> => {
+        const [email, ...others] = emails
+        if (email) return withLoginWithoutPrices(h.database, { tenantId: A.tenant, partyId: A.brand, email }, () => rest(others))
+        expect(await as('GET', `/invoicing/invoices/${one.id}/mail`)).toMatchObject({ contacts: [], problem: 'NO_PRICES', maySend: false })
+      }
+      await rest([...new Set(next.map((contact) => contact.email))])
+    })
     expect((await as('POST', `/invoicing/invoices/${one.id}/mail`, { message: 'Here it is.' }, 201)).to).toEqual(['accounts.p1@example.com'])
     expect((await as('GET', '/invoicing/presses')).presses).toEqual([])
     expect((await as('GET', `/invoicing/invoices/${one.id}/mail`)).sent).toHaveLength(1)
@@ -965,6 +980,19 @@ describe('one paper, one piece of news for its customer', () => {
     await work(false) // what came before is not this part's news
   })
 
+  it('who sees no prices: the role says it, for a customer’s login only; who is invited counts already', async () => {
+    const at = { partyId: A.brand, companyId: A.companyA }
+    await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => {
+      expect([...(await loginsWithoutPrices(client, at)).keys()]).toEqual([people.looks])
+      await client.user.update({ where: { id: ids.looks }, data: { status: 'INVITED' }, select: { id: true } })
+      expect([...(await loginsWithoutPrices(client, at)).keys()]).toEqual([people.looks])
+      await client.user.update({ where: { id: ids.looks }, data: { status: 'ACTIVE' }, select: { id: true } })
+      // A contact without a login was never told "no prices"; the others keep their order.
+      expect(await whoMayReadPrices(client, at, [{ email: 'made-up.nobody@example.com' }, { email: people.looks.toUpperCase() }, { email: people.pays }])).toEqual([{ email: 'made-up.nobody@example.com' }, { email: people.pays }])
+      await expect(assertReadPrices(client, at, [people.pays, people.looks])).rejects.toMatchObject({ issues: [{ path: 'refusal/NO_PRICES', message: 'looks' }] })
+    })
+  })
+
   it('an invoice: who pays hears it once, with its day; the request stands on their Home; who has the paper by mail gets no second mail', async () => {
     const one = await draft()
     const number = await pressed(one)
@@ -972,7 +1000,7 @@ describe('one paper, one piece of news for its customer', () => {
     expect(await admin(`SELECT status::text AS status FROM "PartnerTask" WHERE "recordId" = $1 AND kind = 'PAY_INVOICE'`, [one.id])).toEqual([{ status: 'OPEN' }])
     expect(await mailed('pays', number)).toEqual([`Invoice ${number} was issued: please pay it by 31 Dec`])
     // The invoice itself went to this address, with its PDF: that is their one mail.
-    expect(await mailed('sameAddress', number)).toEqual([expect.stringMatching(new RegExp(`^(Invoice|Fattura) ${number} — `))])
+    expect(await mailed('sameAddress', number)).toEqual([expect.stringMatching(new RegExp(`^(Invoice|Fattura) ${number}$`))])
     expect((await news('sameAddress', one.id)).map((row) => row.messageKey)).toEqual(['portal.invoice.issued'])
     // Who sees the prices and may not pay is told, and asked for nothing.
     expect(await news('buys', one.id)).toEqual([{ messageKey: 'portal.invoice.issued', params: { toPay: true, toPayBy: expect.any(String), pays: false } }])
@@ -988,7 +1016,7 @@ describe('one paper, one piece of news for its customer', () => {
     expect(await news('pays', note.id)).toEqual([{ messageKey: 'portal.credit_note.issued', params: { ofInvoice: S.toCredit.number, forReturn: null } }])
     expect(await news('pays', S.toCredit.id)).toHaveLength(1)
     expect(await mailed('pays', number)).toEqual([`Credit note ${number} was issued: it lowers invoice ${S.toCredit.number}`])
-    expect(await mailed('sameAddress', number)).toEqual([expect.stringMatching(new RegExp(`^(Credit note|Nota di credito) ${number} — `))])
+    expect(await mailed('sameAddress', number)).toEqual([expect.stringMatching(new RegExp(`^(Credit note|Nota di credito) ${number}$`))])
   })
 
   it('a company on another clock: the news, the request and the invoice name the same day to pay', async () => {
@@ -1022,7 +1050,7 @@ describe('one paper, one piece of news for its customer', () => {
     const fails = async (invoiceId: string) => admin(`UPDATE "EmailOutbound" SET status = 'FAILED', "failedAt" = now(), "lastError" = 'Made-up: refused' WHERE "recordId" = $1`, [invoiceId])
     const one = await draft()
     const number = await pressed(one)
-    const own = expect.stringMatching(new RegExp(`^(Invoice|Fattura) ${number} — `))
+    const own = expect.stringMatching(new RegExp(`^(Invoice|Fattura) ${number}$`))
     expect(await after(one.id), 'it still goes').toBe(0)
     await fails(one.id)
     const handler = paperMailNotGoneHandler({ cookieSecret: () => LOCAL_COOKIE_SECRET })

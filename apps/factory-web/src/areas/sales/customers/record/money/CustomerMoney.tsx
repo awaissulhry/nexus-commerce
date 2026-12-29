@@ -21,6 +21,7 @@ import { useCustomerMoneyTab } from './use-customer-money-tab'
 import { useMoneyWindows } from './use-money-windows' // F-CM-201
 import { useAccountWindows } from './use-account-windows' // F-CM-301, F-CM-302: Finance's Change limit and Statement windows
 import { AccountWindowsView } from './AccountWindowsView' // F-CM-301, F-CM-302
+import { NoPricesWhy } from '../../../../../lib/no-prices/NoPricesWhy'
 import { useCustomerHold } from '../../depth/CustomerDepth' // F-CM-301: the Terms tab's own hold window, one state with Terms
 
 /**
@@ -153,7 +154,7 @@ function CustomerMoneyReads({ party, prefix, money, priceDiffer, glance, onPick,
       />
       {windows.stop ? <StopWindow partyId={party.id} ask={windows.stop} onClose={windows.closeStop} onChanged={onBurst} /> : null}
       <RefundWindowsView windows={windows.refunds} targets={targets} today={today} />
-      <AccountWindowsView limit={account.limit} statement={account.statement} companyCode={session.company?.code ?? ''} prefix={prefix} />
+      <AccountWindowsView limit={account.limit} statement={account.statement} companyCode={session.company?.code ?? ''} prefix={prefix} why={account.statement.state ? <NoPricesWhy partyId={account.statement.state.ref.partyId} companyId={account.statement.state.ref.companyId} /> : null} />
       {/* F-CM-301: Release… / Put on hold… open the Terms tab's own hold window — owr-s2-20: mounted ONCE by the record, not here. */}
     </>
   )

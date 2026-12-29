@@ -48,6 +48,8 @@ export interface SendParts {
   language?: ReactNode
   messageTemplate?: ReactNode
   held?: string | null
+  /** Said under who it goes to (that person sees no prices: lib/no-prices). */
+  who?: ReactNode
 }
 
 /** The design index's cases: one model per language, so each language shows the host's own words too. */
@@ -147,6 +149,7 @@ function DocumentSend({ open, model, actions, extra, parts }: { open: boolean; m
                     { label: t('how.label'), value: model.how.kind === 'acceptLink' ? (model.how.until ? t('how.acceptLinkUntil', { date: formatDate(model.how.until, place) }) : t('how.acceptLink')) : t('how.pdfOnly') },
                   ]}
                 />
+                {parts?.who}
                 {/* gh-s1-mail-links (glitch hunt T1): from whose address it goes, or that nothing goes — in view before anything is typed. */}
                 {model.noMail ? (
                   <Banner tone="warning" title={t('noMail.title')}>

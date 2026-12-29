@@ -179,6 +179,7 @@
     "answer": "Il tuo ruolo non registra pagamenti. Chiedi ad Amministrazione.",
     "issue": "Il tuo ruolo non dà il numero alle fatture. Chiedi ad Amministrazione o al titolare.",
     "manage": "Questa fattura la fa Amministrazione.",
+    "noPrices": "Scegli una persona che vede i prezzi.",
     "remind": "Il tuo ruolo non invia solleciti. Chiedi ad Amministrazione o al titolare.",
     "repair": "Fai prima quello che sta sopra il documento."
   },
@@ -223,6 +224,7 @@
   },
   "mail": {
     "noMailbox": "Nessuna casella e-mail è ancora collegata. La fattura prende il numero, e qui copi il link, la scarichi o usi WhatsApp.",
+    "noPrices": "non vede i prezzi",
     "nobody": "E-mail al cliente",
     "to": "E-mail a {name}",
     "who": "A chi va l’e-mail",
@@ -232,6 +234,7 @@
       "NO_CONTACT": "Non inviata: il cliente non ha una persona con indirizzo e-mail.",
       "NO_MAILBOX": "Non inviata: nessuna casella e-mail è ancora collegata.",
       "NO_PAPER": "Non inviata: il PDF non è ancora pronto.",
+      "NO_PRICES": "Non inviata: l’accesso di questa persona non mostra i prezzi.",
       "NO_RIGHT": "Il tuo ruolo non invia e-mail.",
       "REFUSED": "Non inviata: l’e-mail non è stata accettata."
     },

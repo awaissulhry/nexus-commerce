@@ -13,6 +13,7 @@ import { ROWS as OWING } from '../../../receivables/demo/fixtures'
 import { InvoicesListView } from '../../list/view/InvoicesListView'
 import type { DraftRow, Found, GoodsRow, LateRow, NotSentRow, Look, MailState, PaperFrame, Press, SaidRow, Work } from '../api'
 import { beforeOf, groupsOf, mayTick, picksOf, rowOf, waitingCount, type DeskTab, type Row } from '../model'
+import type { NoPrices } from '../../../../../lib/no-prices/model'
 import { DeskView, type DeskModel } from '../view/DeskView'
 import { InvoicePanel } from '../view/InvoicePanel'
 import { LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, VatPanel, WaitsForFinance } from '../view/OtherPanels'
@@ -83,7 +84,11 @@ interface DeskCase {
   readonly problem?: string
   readonly notice?: DeskModel['notice']
   readonly mail?: MailState
+  /** Somebody of the customer sees no prices; `chosen`: that person was named by hand. */
+  readonly noPrices?: { readonly chosen: boolean }
 }
+/** Made-up: one person of the customer with a login that shows no prices. */
+export const NO_PRICES: NoPrices = { people: [{ contactId: uid('c0a7', 77), name: 'Paolo Esempio', email: 'paolo@example.com' }], loginsHref: '#?tab=people' }
 const base = (over: Partial<DeskCase> = {}): DeskCase => ({ role: 'finance', tab: 'todo', work: WORK, presses: [], show: 'goods', ...over })
 
 const pickOf = (rows: readonly Row[], show: Show | null): Row | null => {
@@ -108,7 +113,7 @@ function sideOf(row: Row | null, model: DeskCase): ReactNode {
       if (row.kind === 'goods' && row.row.noPrice) return createElement(NoPricePanel, { row: row.row, href: nowhere })
       if (!may) return createElement(WaitsForFinance, { name: row.row.party.name, href: null })
       const look = { ...LOOK, party: row.row.party, ...model.look }
-      return createElement(InvoicePanel, { model: { look, frame: FRAME, problem: null, before: beforeOf(look) }, busy: false, mayIssue: may, problem: null, openHref: row.kind === 'draft' ? nowhere : null, more: [{ id: 'order', label: 'Open order SO-2026-014', href: nowhere }], linkOf: () => ({ href: nowhere, key: 'fix.party' }) })
+      return createElement(InvoicePanel, { model: { look, frame: FRAME, problem: null, before: { ...beforeOf(look), ...(model.noPrices?.chosen ? { contactId: NO_PRICES.people[0]!.contactId } : {}) } }, noPrices: model.noPrices ? NO_PRICES : null, busy: false, mayIssue: may, problem: null, openHref: row.kind === 'draft' ? nowhere : null, more: [{ id: 'order', label: 'Open order SO-2026-014', href: nowhere }], linkOf: () => ({ href: nowhere, key: 'fix.party' }) })
     }
     case 'late':
       return createElement(LatePanel, { row: row.row, reminder: row.row.reminder ? REMINDER : null, reading: false, text: row.row.reminder ? { subject: REMINDER.text!.subject!, body: row.row.dueDateKnown === false ? NO_DAY_TEXT : REMINDER.text!.body! } : null, busy: false, problem: null, mayRemind: may, mayWrite: may, asOf: WORK.asOf, off: (model.remindersOff ?? 0) > 0, invoiceHref: nowhere, onMoney: () => undefined, more: [{ id: 'list', label: 'Send a list…', href: nowhere }] })
@@ -168,6 +173,8 @@ export const designScreen = defineDesignScreen<DeskCase>({
     { id: 'abroad', label: 'Finance · A company outside Italy: no tax office at all', model: base({ look: { taxOffice: null } }) },
     { id: 'no-mailbox', label: 'Finance · No mailbox yet: said before the press', model: base({ look: { mail: { ...LOOK.mail, problem: 'NO_MAILBOX' } } }) },
     { id: 'no-contact', label: 'Finance · The customer has no address', model: base({ look: { mail: { contacts: [], problem: 'NO_CONTACT' } } }) },
+    { id: 'sees-no-prices', label: 'Finance · A person named by hand who sees no prices: said before the press, the others one press', model: base({ noPrices: { chosen: true } }) },
+    { id: 'nobody-sees-prices', label: 'Finance · Nobody of the customer sees prices: why, and where it is changed', model: base({ noPrices: { chosen: false }, look: { mail: { contacts: [], problem: 'NO_PRICES' } } }) },
     { id: 'stopped', label: 'Finance · Something is missing first: said with the place that repairs it', model: base({ look: { ready: false, problems: [{ code: 'BUYER', path: 'party/taxIdentity', message: 'x' }, { code: 'SELLER', path: 'company/reaNumber', message: 'x' }] } }) },
     { id: 'no-price', label: 'Finance · Goods without a price', model: base({ show: 'noPrice' }) },
     { id: 'picked', label: 'Finance · Two goods and a reminder picked', model: base({ ticked: [WORK.goods!.rows[0]!.key, WORK.goods!.rows[1]!.key, `late|${late.id}`] }) },

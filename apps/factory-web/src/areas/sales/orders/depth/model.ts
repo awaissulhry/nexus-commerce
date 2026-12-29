@@ -301,8 +301,15 @@ export function printHeld(status: OrderStatus): Phrase | null {
 
 export const confirmationHref = (prefix: string, orderId: string): string => `${prefix}/sales/orders/${encodeURIComponent(orderId)}/confirmation`
 
+export interface ConfirmationContact {
+  readonly id: string
+  readonly name: string
+  readonly email: string | null
+  readonly status: string
+  readonly roles: readonly string[]
+}
 /** The recipient of a confirmation: the quote's contact when it has an e-mail, else the customer's orders contact, else none. */
-export function confirmationRecipient(contacts: ReadonlyArray<{ id: string; name: string; email: string | null; status: string; roles: readonly string[] }>, quoteContactId: string | null): { name: string; email: string } | null {
+export function confirmationRecipient(contacts: readonly ConfirmationContact[], quoteContactId: string | null): { name: string; email: string } | null {
   const live = contacts.filter((contact) => contact.status === 'ACTIVE' && !!contact.email)
   const quote = quoteContactId ? live.find((contact) => contact.id === quoteContactId) : undefined
   const pick = quote ?? live.find((contact) => contact.roles.includes('ORDERS'))
@@ -358,6 +365,7 @@ export function writeProblemOf(error: unknown): Phrase & { reload: boolean } {
     if (paths.some((path) => path.split(/[./]/).includes('version'))) return { key: 'problem.write.moved', reload: true }
     // The confirmation's PDF needs the company's letterhead (legal name, address, VAT number, codice fiscale, REA).
     if (paths.some((path) => path.startsWith('company/'))) return { key: 'problem.write.letterhead', reload: false }
+    if (paths.includes('refusal/NO_PRICES')) return { key: 'problem.write.noPrices', reload: false }
     return { key: 'problem.write.state', reload: true }
   }
   if (error.kind === 'invalid') {

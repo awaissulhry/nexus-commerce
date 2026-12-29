@@ -11,6 +11,7 @@ import { invoiceLiveParty } from '../store' // B-SA-004
 import { readSend } from './store'
 // B-W2b-401 (FIN-096): no courtesy copy reaches a customer for a send simulated in test mode.
 import { isTestRef } from '@nexus/factory-domain/invoicing/test-mode/test-mode'
+import { whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
 
 /**
  * The courtesy copy of an invoice SDI could not deliver (FIN-088; Provv. AdE 89757/2018: the seller tells the customer
@@ -83,7 +84,7 @@ export async function sendCourtesyCopy(caller: CommandCaller, invoiceId: string,
     const invoice = await readInvoice(client, invoiceId)
     if (!invoice) return null
     const send = await readSend(client, submissionId)
-    const contacts = await client.partyContact.findMany({ where: { partyId: invoice.buyerPartyId, status: 'ACTIVE', roles: { has: 'INVOICES' }, email: { not: null } }, select: { email: true, language: true }, orderBy: { name: 'asc' } })
+    const contacts = await whoMayReadPrices(client, { companyId: invoice.companyId, partyId: invoice.buyerPartyId }, await client.partyContact.findMany({ where: { partyId: invoice.buyerPartyId, status: 'ACTIVE', roles: { has: 'INVOICES' }, email: { not: null } }, select: { email: true, language: true }, orderBy: { name: 'asc' } }))
     const party = await client.party.findUnique({ where: { id: invoice.buyerPartyId }, select: { language: true } })
     const senderId = send?.createdById ?? invoice.issuedById
     const sender = senderId ? await client.user.findUnique({ where: { id: senderId }, select: { id: true, displayName: true, email: true, status: true } }) : null

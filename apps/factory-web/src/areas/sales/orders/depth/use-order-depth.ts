@@ -8,6 +8,8 @@ import { downloadLink } from '../../../../record-panels/api'
 import { storeUrl } from '../../../../record-panels/store'
 import type { OfficeSession } from '../../../../lib/session/session'
 import { useStateOf } from '../../../../lib/use-state-of'
+import { noPricesFor, readersOf, type NoPrices, type NoPricesPerson, type Reader } from '../../../../lib/no-prices/model'
+import { useNoPrices } from '../../../../lib/no-prices/use-no-prices'
 import { getParty, getQuote } from '../../quotes/api'
 import type { Order } from '../api'
 import type { RecordTab } from '../model'
@@ -39,7 +41,7 @@ import {
   type TechPack,
 } from './api'
 import { outsideRefusalOf } from '../../../_shared/document-send/model'
-import { confirmationRecipient, confirmationSendBody, depthCanOf, priorityBody, readProblemOf, writeProblemOf, type DepthCan } from './model'
+import { confirmationRecipient, confirmationSendBody, type ConfirmationContact, depthCanOf, priorityBody, readProblemOf, writeProblemOf, type DepthCan } from './model'
 import type { Phrase } from '../model'
 // ---- F-OC-201 / 203 (L5, L9): the confirmation in the order's language; "Ask {customer}…" on a revision never asked ----
 import { bringCustomerWords, customerLocaleOf, customerQuestionOf } from '../record/lines-draft'
@@ -69,6 +71,11 @@ export interface SendState {
   result: { to: string; at: string } | null
   /** TH-0 follow-up (B-TH-004): the API named an address of another customer — its lines and the person's tick. */
   outside?: { lines: string[]; checked: boolean } | null
+  /** The customer's people, read when the window opens, the quote's contact, and who was chosen by hand. */
+  people?: { readonly contacts: readonly ConfirmationContact[]; readonly quoteContactId: string | null } | null
+  chosenId?: string | null
+  /** Somebody it would go to sees no prices: who else can have it. */
+  noPrices?: { readonly person: NoPricesPerson; readonly answer: NoPrices; readonly others: readonly Reader[] | undefined } | null
 }
 
 /** F-OC-203 (L5): who the ask goes to (read when the window opens; null: no e-mail on file — the portal only) and where it went. */
@@ -116,6 +123,8 @@ export interface OrderDepthActions {
   onCloseWithdrawAnyway?: () => void
   onMakeConfirmation?: () => void
   onSend?: () => void
+  /** The confirmation goes to this person of the customer. */
+  onSendTo?: (contactId: string) => void
   /** TH-0 follow-up (B-TH-004): the "Send outside this customer" tick. */
   onSendOutside?: (checked: boolean) => void
   onPlan?: () => void
@@ -224,13 +233,26 @@ export function useOrderDepth(input: { api: ApiClient; session: OfficeSession; o
     setSend({ recipient: undefined, pdf: confirmationPdf?.value ?? null, result: null })
     const quoteId = order.chain.quote?.id ?? null
     Promise.all([getParty(api, order.partyId), quoteId && session.permissions.includes('quotes.view') ? getQuote(api, quoteId).then((quote) => quote.contactId).catch(() => null) : Promise.resolve(null)])
-      .then(([party, contactId]) => !gone && setSend((known) => (known ? { ...known, recipient: confirmationRecipient(party.contacts, contactId) } : known)))
+      .then(([party, contactId]) => !gone && setSend((known) => (known ? { ...known, people: { contacts: party.contacts, quoteContactId: contactId } } : known)))
       .catch(() => !gone && setSend((known) => (known ? { ...known, recipient: null } : known)))
     return () => {
       gone = true
     }
     // The order's id is what the recipient depends on.
   }, [sendOpen, id])
+
+  // The paper shows prices: it goes to the first person who sees them; when nobody does, or a typed copy does not, the window says who.
+  const noPrices = useNoPrices(sendOpen ? order?.partyId : null, order?.companyId)
+  const sending: SendState | null = !send?.people
+    ? send
+    : (() => {
+        const readers = readersOf(send.people.contacts, noPrices)
+        const may = send.people.contacts.filter((contact) => readers.some((reader) => reader.id === contact.id))
+        const recipient = readers.find((reader) => reader.id === send.chosenId) ?? confirmationRecipient(may, send.people.quoteContactId)
+        const copies = dialog?.kind === 'send' ? dialog.cc.split(/[;,\s]+/) : []
+        const person = noPricesFor(noPrices, { emails: copies }) ?? (recipient ? null : (noPrices?.people[0] ?? null))
+        return { ...send, recipient, noPrices: person && noPrices ? { person, answer: noPrices, others: recipient ? undefined : readers } : null }
+      })()
 
   // ---- F-OC-203 (L5): "Ask {customer}…" — who it goes to, read when the window opens (the confirmation's own rule) ----
   const [askRevision, setAskRevision] = useStateOf<AskRevisionState | null>([id], null)
@@ -357,7 +379,7 @@ export function useOrderDepth(input: { api: ApiClient; session: OfficeSession; o
     },
     onSend: () => {
       const now = dialogRef.current
-      const recipient = send?.recipient
+      const recipient = sending?.recipient
       if (now?.kind !== 'send' || !order || !recipient) return
       void write(
         async (key) => {
@@ -379,6 +401,7 @@ export function useOrderDepth(input: { api: ApiClient; session: OfficeSession; o
         true,
       )
     },
+    onSendTo: (contactId) => setSend((known) => (known ? { ...known, chosenId: contactId } : known)),
     onSendOutside: (checked) => setSend((known) => (known?.outside ? { ...known, outside: { ...known.outside, checked } } : known)),
     onPlan: () => {
       if (!order) return
@@ -433,7 +456,7 @@ export function useOrderDepth(input: { api: ApiClient; session: OfficeSession; o
       busy,
       problem,
       notice,
-      send: send ? { ...send, pdf: send.pdf ?? confirmationPdf?.value ?? null } : null,
+      send: sending ? { ...sending, pdf: sending.pdf ?? confirmationPdf?.value ?? null } : null,
       askRevision: dialog?.kind === 'askRevision' ? askRevision : null, // F-OC-203
       withdrawAnyway, // owr-ov-a5 (A29)
     },

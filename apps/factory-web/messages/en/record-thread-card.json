@@ -103,6 +103,7 @@
     "network": "the connection dropped",
     "refused": "the factory refused it as it is",
     "noSender": "no mail can go from here yet",
+    "noPrices": "one of these people sees no prices",
     "forbidden": "you may not write here",
     "conflict": "the thread changed meanwhile",
     "unavailable": "Nexus could not be reached",

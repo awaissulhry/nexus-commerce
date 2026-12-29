@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -533,6 +534,30 @@ describe('the office withdraws, sends a new link; the customer declines, asks fo
     } finally {
       h.clock.set(now)
     }
+  })
+})
+
+describe('an offer and who sees prices', () => {
+  it('its contact sees none: said by the check, refused at the press and for a new link; a copy too', async () => {
+    const quote = await newQuote({ customerRef: 'RFQ-NP' })
+    await withLoginWithoutPrices(h.database, { tenantId: tenant, partyId: P1, email: BUYER }, async () => {
+      const check = await as(owner, 'GET', `${quoteUrl(quote.id)}/send-check`)
+      expect(check.ready).toBe(false)
+      expect(check.checks.filter((entry: Json) => entry.code === 'READS_NO_PRICES')).toEqual([expect.objectContaining({ path: 'contactId', severity: 'BLOCKS' })])
+      const mails = h.ses.mails.length
+      expect((await owner.send('POST', `${quoteUrl(quote.id)}/send`, { version: quote.version }, { headers: { 'idempotency-key': key('np') } })).status).toBe(409)
+      expect(h.ses.mails).toHaveLength(mails)
+    })
+    const sent = await send(quote)
+    tokens.push(sent.token)
+    await withLoginWithoutPrices(h.database, { tenantId: tenant, partyId: P1, email: BUYER }, async () => {
+      const mails = h.ses.mails.length
+      const again = await owner.send('POST', `${quoteUrl(quote.id)}/send-link`, { version: sent.answer.quote.version }, { headers: { 'idempotency-key': key('np-link') } })
+      expect(again.status).toBe(409)
+      expect((again.body as Json).error.issues[0].path).toBe('refusal/NO_PRICES')
+      expect(h.ses.mails).toHaveLength(mails)
+      expect((await admin('SELECT "revokedAt" FROM "OneOffLink" WHERE id = $1', [sent.answer.sent.link.id]))[0]).toEqual({ revokedAt: null })
+    })
   })
 })
 

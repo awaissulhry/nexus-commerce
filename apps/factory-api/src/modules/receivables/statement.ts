@@ -133,7 +133,7 @@ export async function statementData(db: Reader, scope: CustomerScope, query: { f
     ageing,
     paper: { ...ageing, overdue: agreed.overdue },
     remindersSent,
-    recipients: await invoiceContactsOf(db, scope.partyId),
+    recipients: await invoiceContactsOf(db, scope),
   }
 }
 
