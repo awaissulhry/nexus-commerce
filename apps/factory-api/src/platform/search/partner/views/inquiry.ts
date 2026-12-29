@@ -2,7 +2,7 @@ import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import type { InquiryStatus } from '@nexus/factory-domain/sales/inquiries/rules'
 import { subjectOf } from '@nexus/factory-domain/sales/portal-requests/rules'
 import { requestStateOf } from '@nexus/factory-domain/sales/portal-requests/state'
-import { definePartnerView, equalsTyped, holdsTyped, idsOf, type PartnerReader, type PartnerRecord } from '../view'
+import { definePartnerView, equalsTyped, holdsTyped, idsOf, type PartnerReader, type PartnerRecord, ownNumberTyped } from '../view'
 
 // ---- follow-up th-backend-d (Not an order → Closed): a closed request reads with the customer's own word, as the portal's request
 // page and list say it (factory-domain sales/portal-requests/state.ts requestStateOf): LOST reads CLOSED; WITHDRAWN reads WITHDRAWN
@@ -45,6 +45,6 @@ export default definePartnerView({
     return rows.map((row) => ({ id: row.id, companyId: row.companyId, theirRef: row.customerRef, ourRef: customerRefOf('REQUEST', row.customerSeq), subtitle: subjectOf(null, row.request), status: partnerStatusOf(row.status, notAnOrder.has(row.id) ? 'NOT_AN_ORDER' : null), date: row.receivedAt, words: [subjectOf(null, row.request)] }))
   },
   async lookup(client, typed, take) {
-    return idsOf(await client.inquiry.findMany({ where: { OR: [{ number: equalsTyped(typed) }, { customerRef: holdsTyped(typed) }] }, select: { id: true }, orderBy: { receivedAt: 'desc' }, take }))
+    return idsOf(await client.inquiry.findMany({ where: { OR: [...ownNumberTyped(typed), { number: equalsTyped(typed) }, { customerRef: holdsTyped(typed) }] }, select: { id: true }, orderBy: { receivedAt: 'desc' }, take }))
   },
 })
