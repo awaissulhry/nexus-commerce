@@ -1,6 +1,6 @@
 import PDFDocument from 'pdfkit'
 import { code128Bars } from '@nexus/factory-domain/labels/code128'
-import { fitText, LABEL_LAYOUT, MAX_LABEL_COPIES, type LaidOutLabel } from '@nexus/factory-domain/labels/zpl'
+import { LABEL_LAYOUT, MAX_LABEL_COPIES, type LaidOutLabel } from '@nexus/factory-domain/labels/zpl'
 import { PDF_CREATOR } from './pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
 import { FONT, oneLine, printableText, useFonts } from './fonts'
@@ -16,6 +16,9 @@ export interface LabelPage {
   readonly widthMm: number
   readonly heightMm: number
 }
+
+/** Letters pressed together more than this are hard to read at arm's length. */
+const NARROWEST = 0.75
 
 /** Hundredths of a millimetre → PDF points (1 inch = 72 points = 2540 hundredths). */
 const pt = (hundredths: number): number => (hundredths * 72) / 2540
@@ -44,14 +47,22 @@ export async function renderLabelPdf(given: LaidOutLabel | readonly LaidOutLabel
     pdf.on('error', reject)
   })
 
+  // Measured in the letters it prints: whole while it stays readable, condensed to three quarters at most (oneLine); then its beginning
+  // and "…". The printer's own font is estimated instead (labels/zpl fitText), and leaves off sooner.
+  const held = (value: string, width: number): string => {
+    const fits = (text: string): boolean => pdf.widthOfString(printableText(text)) * NARROWEST <= width
+    if (fits(value)) return value
+    const chars = [...value]
+    while (chars.length > 1 && !fits(`${chars.join('').trimEnd()}…`)) chars.pop()
+    return `${chars.join('').trimEnd()}…`
+  }
+
   const L = LABEL_LAYOUT
   const margin = pt(L.margin)
   const inner = size[0] - 2 * margin
   const line = (value: string, x: number, y: number, height: number, width: number, bold = false): void => {
-    // A character is about 0.55 of the font height wide, as for the printer's font 0 (fitText); what Inter draws wider than
-    // the box is condensed to fit (oneLine), never cut.
     pdf.font(bold ? FONT.bold : FONT.regular).fontSize(height).fillColor('#000000')
-    oneLine(pdf, fitText(value, Math.round(width), Math.round(height)), x, y, width)
+    oneLine(pdf, held(value, width), x, y, width)
   }
 
   for (const label of labels) {

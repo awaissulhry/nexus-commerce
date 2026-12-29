@@ -5,7 +5,7 @@ import type { ComposedColumn, ComposedDocument } from '../documents/compose'
 import { formatDate, formatMoney } from '../documents/format'
 import { DOCUMENT_WORDS } from '../documents/i18n'
 import { addressLine, legalFooter, legalLines, legalName, legalProblems } from '../documents/legal'
-import { clockOf, type CompanyLegal, type DocumentLanguage, type DocumentType, type PostalAddress } from '../documents/model'
+import { attachDocumentLogo, clockOf, type CompanyLegal, type DocumentLanguage, type DocumentType, type PostalAddress } from '../documents/model'
 import type { AgeingTotals, Statement, StatementLine } from './ledger'
 import type { ReminderAction } from './ladder'
 
@@ -42,7 +42,7 @@ const WORDS = {
     date: 'Data',
     period: 'Periodo',
     code: 'Codice cliente',
-    vat: 'P.IVA',
+    vat: 'P. IVA',
     columns: { date: 'Data', document: 'Documento', due: 'Scadenza', debit: 'Dare', credit: 'Avere', balance: 'Saldo' },
     letterColumns: { invoice: 'Fattura', date: 'Data', due: 'Scadenza', late: 'Giorni di ritardo', amount: 'Importo' },
     kinds: { TD01: 'Fattura', TD24: 'Fattura differita', TD02: 'Fattura di acconto', TD04: 'Nota di credito', /* B-W2b-GB02 (G150) */ TD05: 'Nota di debito', PAYMENT: 'Pagamento ricevuto', REFUND: 'Rimborso al cliente' },
@@ -163,7 +163,7 @@ export function statementDocument(input: StatementDocumentInput): ComposedDocume
     language,
     layout: STATEMENT_LAYOUT,
     title: words.statement,
-    issuer: { heading: words.issuer, name: head.name, lines: head.lines },
+    issuer: attachDocumentLogo({ heading: words.issuer, name: head.name, lines: head.lines }, input.company.logo),
     identity: [
       { label: words.date, value: formatDate(input.printedOn, language) },
       { label: words.period, value: period },
@@ -232,7 +232,7 @@ export function letterDocument(input: LetterDocumentInput): ComposedDocument {
     language,
     layout: LETTER_LAYOUT,
     title: words.letter,
-    issuer: { heading: words.issuer, name: head.name, lines: head.lines },
+    issuer: attachDocumentLogo({ heading: words.issuer, name: head.name, lines: head.lines }, input.company.logo),
     identity: [
       { label: words.date, value: formatDate(input.printedOn, language) },
       { label: words.level, value: String(input.level) },
@@ -248,7 +248,8 @@ export function letterDocument(input: LetterDocumentInput): ComposedDocument {
       { label: words.total, value: money(input.amountDue), strong: true },
       ...(input.interestAmount ? [{ label: words.interest, value: money(input.interestAmount), strong: false }] : []),
     ],
-    notes: { label: words.text, value: input.body },
+    // The letter speaks for itself: no word before it, its paragraphs as they were written.
+    notes: { label: '', value: input.body },
     notices: [],
     signatures: [],
     footer: footerOf(input.company, language),
