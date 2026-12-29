@@ -63,7 +63,7 @@ async function usualPlacesMade(tools: CommandTools, site: { readonly id: string;
 }
 
 /** The places a site starts with, those it lacks, in one press (locations/usual). None missing: nothing is made, and it says so. */
-export async function startPlaces(caller: CommandCaller, siteId: string, idempotencyKey?: string): Promise<{ readonly made: readonly { readonly id: string; readonly code: string; readonly name: string }[] }> {
+export async function startPlaces(caller: CommandCaller, siteId: string, idempotencyKey?: string): Promise<{ made: { id: string; code: string; name: string }[] }> {
   const context = officeContextOf(caller)
   assertWholeAnywhere(context, INVENTORY_LOCATIONS_MANAGE)
   const site = await siteFor(caller, siteId, INVENTORY_LOCATIONS_MANAGE, 'body/siteId')
