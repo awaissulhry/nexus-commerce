@@ -30,8 +30,9 @@ export function usePriceAfter({ api, may, companyId, supplierId, until, onChange
   const { doneWithUndo } = useUndo()
   const [list, setList] = useState<PriceList | null>(null)
   const [state, setState] = useState<PriceWindowState | null>(null)
-  /** Pressed a moment ago: the row is gone from the list until the Undo is over. */
-  const [going, setGoing] = useState<readonly string[]>([])
+  /** Pressed a moment ago, the goods and their order: the goods are gone from the list, and the order says that its price is being written, until the Undo is over. */
+  const [presses, setPresses] = useState<readonly (readonly string[])[]>([])
+  const going = presses.flat()
   const reading = useRef(0)
   const key = useRef(newIdempotencyKey())
 
@@ -42,6 +43,22 @@ export function usePriceAfter({ api, may, companyId, supplierId, until, onChange
       .catch(() => setList((shown) => shown)) // the orders below are the page: this group is not shown when it cannot be read
   }, [api, companyId, may, supplierId, until])
   useEffect(load, [load])
+
+  /** Taken back, or over: the goods and their order of this press speak for themselves again. */
+  const free = useCallback((id: string) => setPresses((shown) => shown.filter((ids) => !ids.includes(id))), [])
+  /** These are on their way. When the seconds are over the lists are read once more, and only then the rows speak for themselves again. */
+  const goes = useCallback(
+    (...ids: readonly string[]) => {
+      setPresses((shown) => [...shown, ids])
+      setTimeout(() => {
+        load()
+        onChanged()
+      }, UNDO_NOTICE_WAIT_MS + 3_500)
+      // This press alone: the same goods may have been pressed once more since.
+      setTimeout(() => setPresses((shown) => shown.filter((press) => press !== ids)), UNDO_NOTICE_WAIT_MS + 5_000)
+    },
+    [load, onChanged],
+  )
 
   const open = useCallback(
     (of: PriceOf) => {
@@ -67,10 +84,7 @@ export function usePriceAfter({ api, may, companyId, supplierId, until, onChange
     try {
       const which = facts.receipt ? { receiptId: facts.receipt.id } : { purchaseOrderId: facts.order!.id }
       const done = await writePrice(api, { ...which, version: (facts.receipt ?? facts.order)!.version, lines: facts.lines.map((line) => ({ id: line.id, unitPrice: priceTyped(state.typed[line.id])! })) }, key.current)
-      const mark = facts.receipt?.id ?? facts.order!.id
-      setGoing((ids) => [...ids, mark])
-      const free = () => setGoing((ids) => ids.filter((entry) => entry !== mark))
-      setTimeout(free, UNDO_NOTICE_WAIT_MS + 5_000)
+      goes(...(facts.receipt ? [facts.receipt.id] : []), done.order.id)
       setState(null)
       const number = done.order.number
       const said = done.waitsForYes ? t(done.waitsForYes.approver ? 'price.done.yesOf' : 'price.done.yes', { number, person: done.waitsForYes.approver ?? '' }) : t(`price.done.${done.why}`, { number, supplier: facts.supplier.name })
@@ -79,7 +93,7 @@ export function usePriceAfter({ api, may, companyId, supplierId, until, onChange
         undone: t('price.done.back'),
         undo: async (undoKey) => {
           await takePriceBack(api, done, undoKey)
-          free()
+          free(done.order.id)
         },
         onAnswer: () => {
           load()
@@ -93,11 +107,11 @@ export function usePriceAfter({ api, may, companyId, supplierId, until, onChange
       key.current = newIdempotencyKey()
       setState((current) => (current ? { ...current, busy: false, problem: priceRefusal(error) } : current))
     }
-  }, [api, doneWithUndo, load, onChanged, state, t])
+  }, [api, doneWithUndo, free, goes, load, onChanged, state, t])
 
   const element: ReactNode = state ? (
     <PriceAfterWindow model={state} onType={(id, text) => setState((current) => (current ? { ...current, typed: { ...current.typed, [id]: text }, problem: null } : current))} onPress={() => void press()} onRetry={() => open(state.of)} onClose={close} />
   ) : null
   const waiting = (list?.waiting ?? []).filter((row) => !going.includes(row.why === 'NO_ORDER' ? row.receipt.id : row.order!.id))
-  return { waiting, more: list?.more ?? false, open, reload: load, element }
+  return { waiting, more: list?.more ?? false, open, reload: load, going, goes, free, element }
 }
