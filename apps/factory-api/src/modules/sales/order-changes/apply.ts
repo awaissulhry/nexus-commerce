@@ -92,7 +92,7 @@ export async function beforeAmendmentWrites(tools: CommandTools, order: OrderRow
     // owr-ov-b2 (BLOCKS B45): locked for good only, and the person holds orders.freeze.override: "Change anyway" with a reason
     // (409 override/FROZEN without one; with it the change goes on, every audit row of the act keeping `after.overridden`).
     if (frozenBlockedOnly(changes, pricedOrBack) && mayChangeFrozen(tools, order)) {
-      warnings.push({ code: FROZEN_OVERRIDE, words: issues.map((issue) => issue.message).join(' '), overridable: true })
+      warnings.push({ code: FROZEN_OVERRIDE, words: issues.map((issue) => issue.message).join(' '), said: { en: issues.map((issue) => issue.words?.en ?? issue.message).join(' '), it: issues.map((issue) => issue.words?.it ?? issue.message).join(' ') }, overridable: true })
     } else {
       throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : `${issues.length} changes are frozen at the stage production reached: ${issues[0]!.message}`, issues)
     }

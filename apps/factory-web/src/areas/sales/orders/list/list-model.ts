@@ -25,7 +25,7 @@ import type { InvoiceDraftsState } from './sheet/overall-parts'
 import type { WaitingMarks } from './sheet/model' // F-SA-275
 import type { AssignSupervisorActions, AssignSupervisorModel } from '../../../_shared/production-supervisor/model' // F-SA-280
 import type { NoteDialogActions, NoteDialogModel } from '../../../production/_shared/notes/model' // F-SA-280
-import type { Assignable, BatchAnswer, BatchAssignee, BatchRecord, TaskDraft } from '../../../../record-panels/tasks/model' // F-SA-281
+import type { Assignable, BatchAnswer, BatchAssignee, BatchRecord, TaskDraft, TaskMade } from '../../../../record-panels/tasks/model' // F-SA-281
 import type { PanelRead } from '../../../../record-panels/model' // F-SA-281
 import type { ReplyManyActions, ReplyManyModel } from './reply-many' // F-SA-282
 import type { PriceCheckDialogActions, PriceCheckDialogModel } from '../price-check/use-price-check' // F-CP-114
@@ -354,7 +354,7 @@ export interface OrdersListActions {
   /** F-SA-275 / F-SA-281: Add task… on these orders (a row's ⋯: one order; the selection's Add task to N…: one batch); absent: no such door. */
   onAddTask?: (ids: readonly string[], from?: 'row' | 'selection') => void
   /** F-SA-281: the New task window's own actions. */
-  task?: { readonly onCreate: (draft: TaskDraft, key: string) => Promise<boolean>; readonly onSend: (draft: TaskDraft, assignee: BatchAssignee) => Promise<BatchAnswer | null>; readonly onRetryPeople: () => void; readonly onClose: () => void }
+  task?: { readonly onCreate: (draft: TaskDraft, key: string) => Promise<TaskMade>; readonly onSend: (draft: TaskDraft, assignee: BatchAssignee) => Promise<BatchAnswer | null>; readonly onRetryPeople: () => void; readonly onClose: () => void }
   /** F-SA-276: the waiting term (null clears it); `rows` with it (the built-in view "Waiting on us": the open ones). */
   onWaiting?: (waiting: 'us' | null, rows?: RowView) => void
   /** F-CP-102: one of the host's own views picked in Views ▾ (model.hostViews). */

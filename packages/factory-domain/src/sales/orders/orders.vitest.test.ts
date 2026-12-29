@@ -284,7 +284,7 @@ describe('dates and the promise (SAL-206): the first promise is never overwritte
     expect(promiseProblems({ ...base, reason: 'x'.repeat(1001) }).map((issue) => issue.path)).toEqual(['body/reason'])
     // owr-s4-f7 (pin moved; OFFICE-ORDERS row 33): a day in the past is no stop here — the kit's warning PROMISE_DAY_PAST (promiseDayChecks).
     expect(promiseProblems({ ...base, promiseDate: '2026-10-31' })).toEqual([])
-    expect(promiseDayChecks({ promiseDate: '2026-10-31', today: base.today })).toEqual([{ code: PROMISE_DAY_PAST, words: '2026-10-31 is in the past: the order says "Late" at once, and the customer sees this date.', overridable: true }])
+    expect(promiseDayChecks({ promiseDate: '2026-10-31', today: base.today })).toEqual([{ code: PROMISE_DAY_PAST, words: '2026-10-31 is in the past: the order says "Late" at once, and the customer sees this date.', said: { en: '31/10/2026 is in the past: the order says "Late" at once, and the customer sees this day.', it: 'Il 31/10/2026 è già passato: l’ordine dice subito «In ritardo» e il cliente vede questo giorno.' }, overridable: true }])
     expect(promiseDayChecks({ promiseDate: base.today, today: base.today })).toEqual([])
     expect(promiseProblems({ ...base, promiseDate: '2026-12-10' })).toEqual([{ path: 'body/promiseDate', message: 'The order is already promised for 2026-12-10.' }])
     // A line may get the order's day.

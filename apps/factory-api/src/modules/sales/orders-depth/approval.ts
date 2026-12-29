@@ -482,6 +482,7 @@ export const WITHDRAW_OTHERS_REQUEST = 'WITHDRAW_OTHERS_REQUEST'
 const othersRequestCheck = (asker: string | null): CheckResult => ({
   code: WITHDRAW_OTHERS_REQUEST,
   words: `${asker ?? 'Another person'} asked for this yes: you take the request back for them.`,
+  said: { en: `${asker ?? 'Another person'} asked for this yes: you take the request back for them.`, it: `Questo sì l’ha chiesto ${asker ?? 'un’altra persona'}: ritiri la richiesta al suo posto.` },
   overridable: true,
 })
 const requesterNameOf = async (tx: CommandTx, userId: string | null): Promise<string | null> =>

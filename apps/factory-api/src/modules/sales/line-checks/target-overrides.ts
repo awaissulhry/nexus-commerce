@@ -69,6 +69,12 @@ async function factsOf(db: Reader, companyId: string, wanted: TargetWanted): Pro
   return { style, colourway, scale, variants, outsideRange, withoutSku }
 }
 
+/** "Size 58 is …" / "La taglia 58 non è …", one or many. */
+const sizesSaid = (sizes: readonly string[], rest: (one: boolean) => { readonly en: string; readonly it: string }): { en: string; it: string } => {
+  const one = sizes.length === 1
+  const words = rest(one)
+  return { en: `${listOf(sizes)} ${one ? 'is' : 'are'} ${words.en}`, it: `${one ? 'La taglia' : 'Le taglie'} ${sizeShown(sizes.join(', '))} non ${one ? 'è' : 'sono'} ${words.it}` }
+}
 const listOf = (sizes: readonly string[]): string => (sizes.length === 1 ? `Size ${sizeShown(sizes[0]!)}` : `Sizes ${sizeShown(sizes.join(', '))}`)
 
 /** The person may change a style: its sizes, its SKUs, its state (product.styles.manage over the company). */
@@ -105,10 +111,10 @@ function orderStopsOf(facts: TargetFacts): CheckResult[] {
 function stopsOf(facts: TargetFacts): CheckResult[] {
   const stops: CheckResult[] = []
   const { style, colourway } = facts
-  if (style.status === 'ARCHIVED') stops.push({ code: 'STYLE_ARCHIVED', words: `${style.code} is archived: going on restores it.`, overridable: true })
-  if (colourway.status !== 'ACTIVE') stops.push({ code: 'COLOURWAY_NOT_ACTIVE', words: `Colourway ${colourway.code} of ${style.code} is not active: going on makes it active.`, overridable: true })
-  if (facts.outsideRange.length > 0) stops.push({ code: 'SIZE_NOT_IN_RANGE', words: `${listOf(facts.outsideRange)} ${facts.outsideRange.length === 1 ? 'is' : 'are'} not in the range of ${style.code}: going on adds ${facts.outsideRange.length === 1 ? 'it' : 'them'} to the range.`, overridable: true })
-  if (facts.withoutSku.length > 0) stops.push({ code: 'SIZE_NOT_OFFERED', words: `${listOf(facts.withoutSku)} ${facts.withoutSku.length === 1 ? 'is' : 'are'} not offered in colourway ${colourway.code} (no active SKU): going on makes the SKU.`, overridable: true })
+  if (style.status === 'ARCHIVED') stops.push({ code: 'STYLE_ARCHIVED', words: `${style.code} is archived: going on restores it.`, said: { en: `${style.code} was put away: going on brings it back.`, it: `${style.code} è archiviato: andando avanti torna in uso.` }, overridable: true })
+  if (colourway.status !== 'ACTIVE') stops.push({ code: 'COLOURWAY_NOT_ACTIVE', words: `Colourway ${colourway.code} of ${style.code} is not active: going on makes it active.`, said: { en: `The colour ${colourway.code} of ${style.code} is switched off: going on switches it on.`, it: `Il colore ${colourway.code} di ${style.code} è spento: andando avanti si riaccende.` }, overridable: true })
+  if (facts.outsideRange.length > 0) stops.push({ code: 'SIZE_NOT_IN_RANGE', words: `${listOf(facts.outsideRange)} ${facts.outsideRange.length === 1 ? 'is' : 'are'} not in the range of ${style.code}: going on adds ${facts.outsideRange.length === 1 ? 'it' : 'them'} to the range.`, said: sizesSaid(facts.outsideRange, (one) => ({ en: `not among the sizes of ${style.code}: going on adds ${one ? 'it' : 'them'}.`, it: `tra le taglie di ${style.code}: andando avanti ${one ? 'si aggiunge' : 'si aggiungono'}.` })), overridable: true })
+  if (facts.withoutSku.length > 0) stops.push({ code: 'SIZE_NOT_OFFERED', words: `${listOf(facts.withoutSku)} ${facts.withoutSku.length === 1 ? 'is' : 'are'} not offered in colourway ${colourway.code} (no active SKU): going on makes the SKU.`, said: sizesSaid(facts.withoutSku, () => ({ en: `not made in the colour ${colourway.code} yet: going on makes this possible.`, it: `ancora nel colore ${colourway.code}: andando avanti diventa possibile.` })), overridable: true })
   return stops
 }
 

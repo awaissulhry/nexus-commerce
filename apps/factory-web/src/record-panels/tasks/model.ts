@@ -112,6 +112,9 @@ export const followReasonKey = (reason: FollowReason): string => `followers.reas
 
 // ---- the New task dialog --------------------------------------------------------------------------------------------
 
+/** What became of a new task: made; or why not, a key of the `records` words that its window shows. `false`: the page has said it itself. */
+export type TaskMade = boolean | { readonly key: string; readonly tone: 'warning' | 'danger' }
+
 export interface TaskDraft {
   readonly title: string
   /** null: nobody's yet; the dialog starts on the person themself. */

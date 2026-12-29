@@ -187,7 +187,7 @@ describe('B-PR-27a: a line in another colourway, asked from the portal and accep
     expect(record.preview.workOrders).toMatchObject({ needsOutcome: true })
     const refused = await send(sales, 'POST', `/sales/change-requests/${requestId}/accept`, { version: 1, extraOutcome: 'LEFTOVER' })
     expect(refused.status).toBe(409)
-    expect(refused.body.error.issues).toEqual([{ path: 'override/COLOUR_CUT', message: expect.stringMatching(/^Already cut in .+: 1 pieces\. Suggest something else or refuse\.$/) }])
+    expect(refused.body.error.issues).toEqual([{ path: 'override/COLOUR_CUT', message: expect.stringMatching(/^Already cut in .+: 1 pieces\. Suggest something else or refuse\.$/), words: { en: expect.stringMatching(/^Already cut in /), it: expect.stringMatching(/^Già tagliat/) } }])
     expect(await linesOf(orders.cut.orderId)).toHaveLength(1)
     expect(await requestRow(requestId)).toMatchObject({ status: 'OPEN', version: 1, amendmentId: null })
     expect(await admin('SELECT id FROM "WorkOrderChange" WHERE "salesOrderId" = $1', [orders.cut.orderId])).toEqual([])

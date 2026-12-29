@@ -446,7 +446,7 @@ describe('owr-s2-ov2a: the office Confirm passes the Send checks and a made-to-m
     ])
     expect(planned.lines[1]!.note).toBe('Request RQ-0002, line 2 (made to measure): JACKET · People: 3 on the request (their names stay there)')
     // Its check: ONE code (orders.manage, the Confirm's right), its lines named; none without a made-to-measure row.
-    expect(mtmAsOrderCheck([catalogue, tailored])).toEqual({ code: MTM_AS_ORDER, words: CONFIRM_WORDS.MTM_AS_ORDER([2]), overridable: true })
+    expect(mtmAsOrderCheck([catalogue, tailored])).toMatchObject({ code: MTM_AS_ORDER, words: CONFIRM_WORDS.MTM_AS_ORDER([2]), said: { en: CONFIRM_WORDS.MTM_AS_ORDER([2]), it: expect.stringContaining('La riga 2 è su misura') }, overridable: true })
     expect(CONFIRM_WORDS.MTM_AS_ORDER([2])).toBe("Line 2 is made to measure: as an order, it becomes a line by the people's base sizes; the people and their measures stay on the request.")
     expect(mtmAsOrderCheck([catalogue])).toBeNull()
   })
@@ -466,14 +466,17 @@ describe('owr-s2-ov2a: the office Confirm passes the Send checks and a made-to-m
       { code: 'GARMENT_TYPE_GONE', seq: 8 },
       { code: 'SHIP_TO_ARCHIVED', seq: null },
     ])
-    expect(checks).toEqual([
+    expect(checks.map(({ said: _said, ...check }) => check)).toEqual([
       { code: 'SHIP_TO_ARCHIVED', words: 'The delivery address of the draft is no longer active.', overridable: true },
       { code: 'STYLE_NOT_SOLD', words: "Line 4: the style is not in this customer's catalogue.", overridable: true },
       { code: 'SIZES_NOT_TOTAL', words: 'Lines 1, 3: the sizes do not add up to the total asked.', overridable: true },
       { code: 'MTM_CLOSED', words: 'Line 7: made to measure is not open for this customer yet.', overridable: true },
       { code: 'GARMENT_TYPE_GONE', words: 'Line 8: the garment type is no longer offered made to measure.', overridable: true },
     ])
-    expect(confirmSendChecks([{ code: 'TOO_MANY_LINES', seq: null }])).toEqual([{ code: 'TOO_MANY_LINES', words: CONFIRM_WORDS.TOO_MANY_LINES([]), overridable: false }])
+    // Each one in both languages, for the window that asks.
+    expect(checks.every((check) => check.said?.en === check.words && check.said.it !== check.words)).toBe(true)
+    expect(checks.find((check) => check.code === 'SIZES_NOT_TOTAL')?.said?.it).toBe('Righe 1, 3: le taglie non fanno il totale chiesto.')
+    expect(confirmSendChecks([{ code: 'TOO_MANY_LINES', seq: null }])).toMatchObject([{ code: 'TOO_MANY_LINES', words: CONFIRM_WORDS.TOO_MANY_LINES([]), overridable: false }])
     expect(confirmSendChecks([{ code: 'STYLE_NOT_SOLD', seq: 5, styleArchived: true }, { code: 'DATE_PAST', seq: null }])).toEqual([])
     // Never a code of S4's A20 (its addToStyleAnyway needs the styles right): one problem, one code.
     expect(checks.map((check) => check.code)).not.toContain('SIZE_NOT_OFFERED')
