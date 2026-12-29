@@ -102,6 +102,12 @@ describe('computeBlastRadius — matched vs allowed, on the widest real row', ()
     expect(r.byReason.no_change).toBe(30)
   })
 
+  it('🔴 an hour has made this very number, and the normal bid is another one: that is a change', () => {
+    const of = (over: Partial<Kt6Target>) => computeBlastRadius([target({ id: 'x', bidCents: 60, ...over })], 60)
+    expect(of({ baseBidFromCents: 50 }).actionable.map((t) => t.id)).toEqual(['x'])
+    for (const same of [{ baseBidFromCents: 60 }, { baseBidFromCents: null }, {}]) expect(of(same).byReason.no_change).toBe(1)
+  })
+
   it('reports FR honestly: 17 matched, 2 writable', () => {
     // Measured: FR's widest row is `veste moto` — 9 campaigns, 17 targets, 2 writable.
     const fr: Kt6Target[] = []

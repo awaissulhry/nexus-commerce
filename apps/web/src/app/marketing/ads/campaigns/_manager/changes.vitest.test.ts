@@ -10,7 +10,7 @@ import { setSendAnywayAsker, type SendAnywayAsk } from '../../_shared/sendAnyway
 import { bundlesOf, canStop, canTakeBack, readAnswer, sendSteps, stopWaiting, takeBack, type Outcome, type Post } from './send'
 import { isGoingBack, lowShort } from './levels'
 import { outsideShop } from './lowest'
-import { bidPlan, isProductNumber, nextBid, runPlan } from './small'
+import { bidPlan, bidsWait, isProductNumber, nextBid, runPlan } from './small'
 
 const line = (over: Partial<Line> = {}): Line => ({
   level: 'campaigns', key: 'amazon:c1', id: 'c1', channel: 'AMAZON', market: 'IT', place: 'amazon-IT', currency: 'EUR', name: 'Boots | IT | Exact', notRead: null, kind: 'sp_manual', status: 'on', shopId: '9', low: null, setBy: null,
@@ -269,6 +269,12 @@ describe('what lies under a campaign', () => {
     const p = bidPlan(keyword({ bid: { bidCents: 35, lowNowCents: 2 } }), 40)
     expect(p.state === 'change' && [p.step.now, p.step.next, p.step.note]).toEqual(['€0.35', '€0.40', 'Held low now (€0.02). Your new bid waits, and comes when the stop ends'])
   })
+  it('🔴 an own bid as low as a stop\'s, while the stop is on: a new one waits too, and it is said before the press; a lower one goes now', () => {
+    const at = (bid: AdsManagerKeywordLine['bid'], cents: number) => { const p = bidPlan(keyword({ bid }), cents); return p.state === 'change' ? p.step.note : p.state }
+    expect(at({ bidCents: 2, waits: true }, 45)).toBe('A stop is on. Your new bid waits, and comes when it ends'); expect(at({ bidCents: 40, waits: true }, 30)).toBe('−€0.10 for a click'); expect(at({ bidCents: 2 }, 45)).toBe('+€0.43 for a click')
+    expect([[{ bidCents: 35, lowNowCents: 2 }], [{ bidCents: 2, waits: true as const }, { bidCents: 35, lowNowCents: 2 }], [{ bidCents: 2 }]].map((bids) => bidsWait(bids.map((bid) => keyword({ bid }))))).toEqual([
+      '1 bid is held very low now', '2 new bids wait for the end of a stop', null])
+  })
   it('up, down and set, never under what a shop takes', () => expect([nextBid(35, 'up', 10, 'EUR'), nextBid(35, 'down', 99, 'EUR'), nextBid(35, 'set', 0.47, 'EUR')]).toEqual([39, 2, 47]))
   it('a number under what the shop takes is said at its field, in the words of the server', () => {
     const at = { channel: 'AMAZON', market: 'IT', currency: 'EUR', kind: 'sp_manual' }
@@ -302,6 +308,21 @@ describe('what lies under a campaign', () => {
     const kept = { ok: true, outboundQueueId: null, actionLogId: 'l1', keptForAfterStop: { bidCents: 40, nowCents: 2 } }, [job] = jobsOf([at(40)])
     expect(readAnswer(job!, 200, { ok: true, outcomes: [kept] })[0]).toMatchObject({ state: 'saved', logId: 'l1', why: 'It waits: the shop gets it when the stop ends' })
     expect(readAnswer(job!, 200, kept)[0]).toMatchObject({ state: 'saved', logId: 'l1', why: 'It waits: the shop gets it when the stop ends' })
+  })
+  it('a bid that an hour had in force already is the normal bid now, not on its way: for one, for many, and without the right to see money', () => {
+    const at = (bid: number) => { const p = bidPlan(keyword({ bid: { bidCents: 50 } }), bid); if (p.state !== 'change') throw new Error('no change'); return p.step }
+    const normal = { ok: true, outboundQueueId: null, actionLogId: 'l1', becameNormal: { bidCents: 60, wasCents: 50 } }, [job] = jobsOf([at(60)]), is = { state: 'saved', logId: 'l1', why: 'Your normal bid is €0.60 now' }
+    expect(readAnswer(job!, 200, { ok: true, outcomes: [normal] })[0]).toMatchObject(is); expect(readAnswer(job!, 200, normal)[0]).toMatchObject(is); expect(readAnswer(job!, 200, { ok: true, results: [{ entityId: at(60).line.id, ...normal }] })[0]).toMatchObject(is)
+    // Somebody else was quicker with the same number: nothing changed, and it says who.
+    const so = { ok: true, error: 'no_changes', outboundQueueId: null, actionLogId: null, alreadyNormal: { bidCents: 60, by: 'Lee' } }, says = { state: 'nothing', why: 'It is €0.60 already, set by Lee' }
+    expect(readAnswer(job!, 200, { ok: true, outcomes: [so] })[0]).toMatchObject(says); expect(readAnswer(job!, 200, so)[0]).toMatchObject(says); expect(readAnswer(job!, 200, { ok: true, outcomes: [{ ...so, alreadyNormal: { by: null } }] })[0]).toMatchObject({ why: 'It is like this already' })
+    expect(readAnswer(job!, 200, { ok: true, outcomes: [{ ...normal, becameNormal: {} }] })[0]).toMatchObject({ ...is, why: 'It is your normal bid now' })
+  })
+  it('🔴 "Stop" means nothing of the press: a bid that Nexus had only saved is stopped with the one that waited; without that word of the server it stands', async () => {
+    const at = (id: string): Outcome => { const p = bidPlan(keyword({ id, key: id, bid: { bidCents: 50 } }), 60); if (p.state !== 'change') throw new Error('no change'); return { step: p.step, state: 'saved', logId: `log-${id}`, why: 'Your normal bid is €0.60 now' } }
+    const waits: Outcome = { ...at('b'), state: 'on_its_way', why: undefined, queueId: 'q1', pressId: 'press-1', stopAt: Date.now() + 15_000 }, answer = (body: object) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: true, stopped: ['q1'], count: 1, ...body }), { status: 200, headers: { 'content-type': 'application/json' } })))
+    answer({ tookBack: ['log-a'] }); expect((await stopWaiting([at('a'), waits])).map((o) => [o.state, o.why])).toEqual([['stopped', undefined], ['stopped', undefined]])
+    answer({}); expect((await stopWaiting([at('a'), waits])).map((o) => o.state)).toEqual(['saved', 'stopped']); vi.unstubAllGlobals()
   })
   it('a keyword a person keeps off is not turned on with many others', () => {
     const kept = keyword({ status: 'paused', keptOff: { since: '', until: null, why: null } })

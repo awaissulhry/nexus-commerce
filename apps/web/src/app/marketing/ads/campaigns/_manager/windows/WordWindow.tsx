@@ -19,7 +19,7 @@ import { acosWords, count, money, ordersWords, percent, readNumber, whenWords } 
 import { Go, NotRead, Reading, Table } from '../parts'
 import { getJson } from '../read'
 import { post, type Outcome } from '../send'
-import { bidPlan } from '../small'
+import { bidPlan, bidWaits } from '../small'
 import { DoneFoot, PastLimits, Results, useFlow } from './flow'
 import type { WindowProps } from './Windows'
 import { askedBack } from '../../../_shared/askedBack'
@@ -69,10 +69,11 @@ export function WordWindow({ line, all, onClose, onChanged, onOpen, days }: Wind
         {tab === 'bid' && <div className="am-col am-gap">
           {done && <Results outcomes={flow.outcomes} noun="Keyword" />}
           {k.bid?.lowNowCents != null && <Banner tone="info" title={isGoingBack(k.low) ? `The old bid of ${money(k.bid.bidCents, k.currency)} is coming back now.` : `The bid is very low now (${money(k.bid.lowNowCents, k.currency)}). ${money(k.bid.bidCents, k.currency)} comes back.`}>{k.low && !isGoingBack(k.low) ? `${k.low.by.kind === 'nobody' ? 'Since' : `By ${k.low.by.name ?? SETTER_WORDS[k.low.by.kind]}, since`} ${whenWords(k.low.since)}. ` : ''}A new bid you type now waits, and comes when the stop ends.</Banner>}
+          {k.bid?.waits && <Banner tone="info" title="A stop is on">A new bid you type now waits, and comes when the stop ends.</Banner>}
           {k.keptOff && <Banner tone="info" title="You keep this word off">Since {whenWords(k.keptOff.since)}{k.keptOff.until ? `, until ${whenWords(k.keptOff.until)}` : ', until you turn it on again'}. No rule and no plan does it.</Banner>}
           {bidHeld && <Banner tone="info" title="Its bid cannot be changed from here">{bidHeld}</Banner>}
           <Numbers l={k} over={k.targetAcosPct} />
-          {!done && <div className="am-setbox"><Field label="Bid"><span className="am-w136"><Input size="sm" prefix={currencySymbol(k.currency)} inputMode="decimal" value={text} disabled={!!bidHeld} onChange={(e) => setText(e.target.value)} aria-label="Bid" /></span></Field>{idea != null && <Button size="sm" heldReason={bidHeld} onClick={() => setText((idea / 100).toFixed(2))}>Amazon’s idea {money(idea, k.currency)}</Button>}<span className="am-sub">{!k.setBy || k.setBy.kind === 'nobody' ? <>Nobody sets it now.</> : <>Now set by <b>{setterWords(k.setBy)}</b>{k.setBy.name && k.setBy.kind !== 'engine' ? ` (${k.setBy.name})` : ''}.</>} {isTest(k) ? 'Test mode: a new bid stays in Nexus.' : k.bid?.lowNowCents != null ? 'A new bid waits for the end of the stop.' : goesSays([{ to: 'shop', line: k }])}</span></div>}
+          {!done && <div className="am-setbox"><Field label="Bid"><span className="am-w136"><Input size="sm" prefix={currencySymbol(k.currency)} inputMode="decimal" value={text} disabled={!!bidHeld} onChange={(e) => setText(e.target.value)} aria-label="Bid" /></span></Field>{idea != null && <Button size="sm" heldReason={bidHeld} onClick={() => setText((idea / 100).toFixed(2))}>Amazon’s idea {money(idea, k.currency)}</Button>}<span className="am-sub">{!k.setBy || k.setBy.kind === 'nobody' ? <>Nobody sets it now.</> : <>Now set by <b>{setterWords(k.setBy)}</b>{k.setBy.name && k.setBy.kind !== 'engine' ? ` (${k.setBy.name})` : ''}.</>} {isTest(k) ? 'Test mode: a new bid stays in Nexus.' : bidWaits(k.bid) ? 'A new bid waits for the end of the stop.' : goesSays([{ to: 'shop', line: k }])}</span></div>}
           {!done && low && <p className="am-check bad"><Info size={14} aria-hidden /><span>{low}</span></p>}
           {!done && step?.past && <p className="am-check warn"><Info size={14} aria-hidden /><span>{step.past}. It is your own limit: you are asked before it is sent.</span></p>}
         </div>}

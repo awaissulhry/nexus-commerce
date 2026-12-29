@@ -27,6 +27,7 @@ import {
   updateAdTargetWithSync,
   type AdsActor,
 } from './ads-mutation.service.js'
+import { NOT_SAVED_STOPPED } from '../ads-core/ad-mutation-state.js'
 import { NON_CHANGE_ACTION_TYPES } from './ads-engine-actors.js'
 import type { AdWriteEvidence } from './ads-evidence.js'
 import { ownLimitsSentence } from './ads-write-gate.js'
@@ -35,7 +36,7 @@ import { asksFirst, oldValueOf, type AsksFirst, type OldValue } from './undo-own
 import { whoSet } from './who-set.js'
 import { changedSinceSaid } from './yes-shown.js'
 import { takeBackStands } from './take-back-end.js'
-import { BRAIN_HOLDS, NOT_KNOWN, bidNow, changeOfAll, holdersOf, hourChangeOf, isBidEntity, normalNow, normalSetBy, notedChange, nothingHolds, rememberBack, runsHours, stillNormal, wayBackInHour, type BidNow, type HourChange, type NormalBack, type RunsHours, type WayBack } from './take-back-hour.js'
+import { BRAIN_HOLDS, NOT_KNOWN, bidNow, changeOfAll, higherBack, holdersOf, hourChangeOf, isBidEntity, isNormalEdit, normalNow, normalSetBy, notedChange, nothingHolds, rememberBack, runsHours, stillNormal, wayBackInHour, type BidNow, type HourChange, type NormalBack, type RunsHours, type WayBack } from './take-back-hour.js'
 
 const ROLLBACK_WINDOW_MS = 24 * 60 * 60 * 1000
 /** Surfaced to the UI so the button can explain itself rather than no-op. */
@@ -254,11 +255,11 @@ function stepsOf<L extends AdLog>(logs: readonly L[], args: { onlyIfStillStands?
   const thing = (l: AdLog) => `${l.entityType}:${l.entityId}`, steps: L[][] = [], half: Array<{ last: L; middle: L }> = [], open = new Map<string, L[]>(), newer = new Map<string, L>(), goes = new Set<L>()
   const mixed = new Set(logs.filter((l) => { const f = undoFieldsOf(l); return f.length > 1 && f.includes(STEP_FIELD[l.entityType] ?? '') }).map(thing))
   /** The row changes the one value of a step, alone or with more of its thing. */
-  const moves = (l: L) => !isGiveBackLog(l) && !isPlainCreateLog(l) && !l.actionType.startsWith('bulksheet_create_') && (undoFieldsOf(l).includes(STEP_FIELD[l.entityType] ?? '') || isMemoryEdit(l))
+  const moves = (l: L) => !isGiveBackLog(l) && !isPlainCreateLog(l) && !l.actionType.startsWith('bulksheet_create_') && (undoFieldsOf(l).includes(STEP_FIELD[l.entityType] ?? '') || isMemoryEdit(l) || isNormalEdit(l))
   const says = (l: L) => isMemoryEdit(l) || !(isBidEntity(l.entityType) && l.userId?.startsWith('user:') && !('normalBidCents' in ((l.payloadBefore ?? {}) as object)))
   const ends = (l: L) => { const c = notedChange(l, isMemoryEdit(l)), field = STEP_FIELD[l.entityType] ?? ''; return c ?? { was: (l.payloadBefore as Payload | null)?.[field], set: (l.payloadAfter as Payload | null)?.[field] } }
   /** A bid of a person that waited goes back by itself while it is the normal bid (`stillNormal`). */
-  const alone = (l: L) => landed(l) || (l.amazonResponseStatus === 'SUPERSEDED' && isBidEntity(l.entityType) && l.userId?.startsWith('user:') === true && says(l))
+  const alone = (l: L) => landed(l) || isNormalEdit(l) || (l.amazonResponseStatus === 'SUPERSEDED' && isBidEntity(l.entityType) && l.userId?.startsWith('user:') === true && says(l))
   for (const l of logs) {
     const key = thing(l)
     if (args.onlyIfStillStands !== true || !moves(l)) { steps.push([l]); continue }
@@ -288,11 +289,14 @@ async function hourWayBack(log: Pick<StandRow, 'entityType' | 'entityId' | 'payl
     return now.base === to ? { no: NOT_KNOWN(money(to / 100, (await currentValues(log.entityType, log.entityId))?.currency)) } : null
   }
   // It is the normal bid itself, and goes back as every change. But not to the 2 cents of a stop: the memory that would bring the old bid back is gone once Amazon took the new one.
-  if (!c.hour && !c.stuck && nothingHolds(now)) return null
+  const plain = !c.hour && !c.stuck && nothingHolds(now)
+  if (plain && c.was <= now.bid) return null
   const who = await holdersOf(log.entityType, log.entityId, now, runs), way = wayBackInHour(c, now, who)
+  // A higher one in the middle of a stop waits for its end, as if the person set it now (ads-mutation.service.ts goesToMemory).
+  if (plain && (!who.stop || who.brain)) return null
   if (way.do === 'moved') return 'moved'
   if (who.brain && way.do === 'remember') return { no: BRAIN_HOLDS }
-  return { now, way, waits: way.do === 'send' ? null : way.base == null || now.bid < normalNow(now) && who.stop ? 'stop' : who.hour === 'dayparting' ? 'schedule' : who.fixed ? 'fixed' : 'plan', was: c.was }
+  return { now, way, waits: way.do === 'send' ? null : way.base == null || now.bid < Math.max(normalNow(now), higherBack(c)) && who.stop ? 'stop' : who.hour === 'dayparting' ? 'schedule' : who.fixed ? 'fixed' : 'plan', was: c.was }
 }
 
 interface Reversed { ok: boolean; reason?: string; skipped?: boolean; actionLogId?: string | null; changedSince?: boolean; /** Only the normal bid went back (`HourWay.waits`). */ normalBack?: { waits: Waits; cents: number } }
@@ -373,8 +377,8 @@ async function reverseOne(
   // — there's nothing to undo on the Amazon side, and re-applying the
   // before-state via the worker would create noise.
   // But a bid of a person that waited, and an hour or a stop sent theirs in its place, is the normal bid all the same, and comes back later: that goes back.
-  // The same for a step whose last bid a stop kept.
-  if (!landed(log) && !((log.amazonResponseStatus === 'SUPERSEDED' || log.change) && manual && await stillNormal(log))) {
+  // The same for a step whose last bid a stop kept. And a bid that was in force already: only the normal bid changed, and that goes back.
+  if (!landed(log) && !isNormalEdit(log) && !((log.amazonResponseStatus === 'SUPERSEDED' || log.change) && manual && await stillNormal(log))) {
     return { ok: false, skipped: true, reason: `this change never reached Amazon (${log.amazonResponseStatus ?? 'no state'}), so there is nothing to put back.` }
   }
   const before = log.payloadBefore as Record<string, unknown> | null
@@ -623,7 +627,7 @@ export async function previewRollbackOfAction(actionLogId: string): Promise<{
   if (log.rolledBackAt) return { ...base, eligible: false, reason: 'Already undone.' }
   if (isArchiveLog(log)) return { ...base, eligible: false, reason: ARCHIVE_IS_FINAL }
   if (isGiveBackLog(log)) return { ...base, eligible: false, reason: `Not undone: ${GIVE_BACK_NOT_UNDONE}` }
-  if (!landed(log) && !isMemoryEdit(log) && !(log.amazonResponseStatus === 'SUPERSEDED' && await stillNormal(log))) {
+  if (!landed(log) && !isMemoryEdit(log) && !isNormalEdit(log) && !(log.amazonResponseStatus === 'SUPERSEDED' && await stillNormal(log))) {
     // Nothing reached Amazon, so there is nothing to put back.
     return { ...base, eligible: false, reason: `This change never landed (${log.amazonResponseStatus ?? 'unknown'}) — there is nothing to reverse.` }
   }
@@ -651,8 +655,8 @@ async function askedFirst(logs: readonly AdLog[], args: { actor: AdsActor; manua
   // The value that really goes out: after the hour that is the old normal bid, and while another hour or a stop holds the bid, nothing.
   const values: OldValue[] = []
   for (const l of logs) {
-    if (!goesBack(l) && !((l.amazonResponseStatus === 'SUPERSEDED' || l.change) && await stillNormal(l))) continue
-    const old = oldValueOf(l), hour = old && await hourWayBack(l, runs)
+    if (!goesBack(l) && !isNormalEdit(l) && !((l.amazonResponseStatus === 'SUPERSEDED' || l.change) && await stillNormal(l))) continue
+    const old = oldValueOf(isNormalEdit(l) ? { ...l, payloadBefore: { ...(l.payloadBefore as Payload), [STEP_FIELD[l.entityType]!]: (l.payloadBefore as Payload).normalBidCents } } : l), hour = old && await hourWayBack(l, runs)
     if (old && (!hour || hour === 'moved')) values.push(old)
     else if (old && hour && hour !== 'moved' && 'way' in hour && hour.way.do === 'send') values.push({ ...old, cents: hour.way.bid })
   }
@@ -739,7 +743,7 @@ export async function judgedWriteStands(log: { id: string; entityType: string; e
       entityType: log.entityType, entityId: log.entityId, id: { not: log.id }, createdAt: { gt: log.createdAt },
       // A row that records something other than a change (a would-do, a receipt) is never a later change.
       actionType: { notIn: [...NON_CHANGE_ACTION_TYPES] },
-      OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { not: 'FAILED' } }],
+      OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { not: 'FAILED' } }], AND: [NOT_SAVED_STOPPED],
     },
   })
   if (later) return `a later change on the same ${log.entityType.toLowerCase().replace('_', ' ')} superseded it (${later} since)`
@@ -916,7 +920,7 @@ async function judgedByNormalBid(entityType: string, entityId: string, rows: rea
   if (entityType !== 'AD_TARGET' && entityType !== 'AD_GROUP') return null
   const field = entityType === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'
   let set: number | null = null, hour = false, newest: StandRow | null = null
-  const several = rows.filter((r) => isMemoryEdit(r as AdLog) || undoFieldsOf(r).includes(field)).length > 1
+  const several = rows.filter((r) => isMemoryEdit(r as AdLog) || isNormalEdit(r) || undoFieldsOf(r).includes(field)).length > 1
   for (const r of rows) {
     const c = await hourChangeOf(r)
     const way = c === 'unknown' ? await hourWayBack(r) : null
