@@ -1,6 +1,7 @@
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { isStalePrice } from '@nexus/factory-domain/pricing/write-words'
-import { isApiError, issuePath, type ApiError } from '../api/errors'
+import { isApiError, issuePath, type ApiError, type ApiIssue } from '../api/errors'
+import { pageLanguage } from '../api/shape-sentence'
 import type { Locale } from '../i18n/locales'
 import type { SheetDepartmentStep } from '../orders-sheet/model'
 import { ADD_TERM } from '../order-draft/add-door' // owr-s4-35: S2's add=1 door of the request pages
@@ -395,7 +396,7 @@ export type PricesAct =
 /** `held`: the server has its own reason (`words`), said as it is. */
 export type RefusalWhy = 'price' | 'negative' | 'big' | 'forbidden' | 'stale' | 'held' | 'gone' | 'offline' | 'failed'
 
-export type PricesAnswer = { readonly ok: true; readonly count: number; /** The page said it already, with its Undo. */ readonly said?: true } | { readonly ok: false; readonly why: RefusalWhy; readonly words?: string }
+export type PricesAnswer = { readonly ok: true; readonly count: number; /** The page said it already, with its Undo. */ readonly said?: true } | { readonly ok: false; readonly why: RefusalWhy; readonly words?: string; /** The words are in the reader's language already. */ readonly said?: true }
 
 /** A typed price's refusal (the typed text stays). */
 export function typedRefusalOf(typed: PriceTyped): RefusalWhy | null {
@@ -409,7 +410,7 @@ export function typedRefusalOf(typed: PriceTyped): RefusalWhy | null {
 export const changedSince = (error: unknown): boolean => isApiError(error) && error.kind === 'conflict' && (isStalePrice(error.message) || error.issues.some((issue) => issuePath(issue) === 'version'))
 
 /** The rule of the order that said no to this line; null: what was typed is no price. */
-const ruleOf = (error: ApiError): string | null => error.issues.find((issue) => /^body[/.]lines/.test(issuePath(issue)))?.message ?? null
+const ruleOf = (error: ApiError): ApiIssue | null => error.issues.find((issue) => /^body[/.](lines|freeReason)/.test(issuePath(issue)) && !!issue.message) ?? null
 
 /** An error of the door's call, as the reason the person reads (never a 500 page). */
 export function refusalWhyOf(error: unknown): RefusalWhy {
@@ -425,7 +426,9 @@ export function refusalWhyOf(error: unknown): RefusalWhy {
 /** An error as the sheet's answer: the server's own reason goes with it. */
 export function refusedAnswerOf(error: unknown): PricesAnswer {
   const why = refusalWhyOf(error)
-  return { ok: false, why, ...(why === 'held' && isApiError(error) ? { words: ruleOf(error) ?? error.message } : {}) }
+  if (why !== 'held' || !isApiError(error)) return { ok: false, why }
+  const rule = ruleOf(error)
+  return rule?.words ? { ok: false, why, words: rule.words[pageLanguage()], said: true } : { ok: false, why, words: rule?.message ?? error.message }
 }
 
 export type ToastTone = 'success' | 'info' | 'warning' | 'danger'
