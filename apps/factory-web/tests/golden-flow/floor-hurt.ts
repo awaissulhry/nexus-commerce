@@ -12,6 +12,8 @@ import { startsWith, words } from './_harness/words'
  * calls again: the two minutes start at that press for both, also for the one who said it long ago and never came. At the end the call is closed,
  * so that no later page of the floor carries it.
  *
+ * First, on a screen as small as a phone's, with real taps: who taps "A piece is bad" twice calls only for the piece.
+ *
  * The two minutes are the caller's own clock against the server's time, so only the caller's browser clock is moved on (Playwright's clock);
  * the server is asked at each point what is true. It runs after the stages of the floor or alone (`--stages floor-hurt`).
  */
@@ -74,6 +76,46 @@ export default defineStage({
       await helper.page.waitForTimeout(PAUSE_MS)
       await press(button)
     }
+
+    await flow.step('a phone in the hand: "A piece is bad", tapped twice, calls nobody for a person who is hurt, though the red button stands under the second tap', async () => {
+      const screen = page.viewportSize()!
+      await page.setViewportSize({ width: 390, height: 844 })
+      const picture = page.locator('.nds-floor-frame-main').getByRole('button', { name: startsWith(HELP('six.piece')) }).first()
+      const mistake = page.getByRole('button', { name: HELP('action.mistake'), exact: true }).first()
+      let tapped = false
+      // On a slow machine the page may draw the red button too late for a double tap: then the call is taken back and it is tried again.
+      for (let turn = 0; turn < 5 && !tapped; turn++) {
+        await gotoSettled(page, '/floor/help')
+        await quiet(page)
+        await picture.waitFor({ timeout: 60_000 })
+        const box = (await picture.boundingBox())!
+        // In the lower part of the picture, where the red button stands from the first moment of the call until its card is there.
+        const [x, y] = [box.x + box.width / 2, box.y + box.height * 0.8]
+        await page.evaluate(() => addEventListener('click', () => Object.assign(window, { tappedAt: performance.now() }), { capture: true, once: true }))
+        await page.touchscreen.tap(x, y)
+        // The red button stands under the finger: how long after the first tap?
+        const after = await page.evaluate(async ([left, top]) => {
+          const since = () => performance.now() - ((window as { tappedAt?: number }).tappedAt ?? performance.now())
+          while (since() < 600 && !document.elementFromPoint(left!, top!)?.closest('[data-hurt-button]')) await new Promise(requestAnimationFrame)
+          return since()
+        }, [x, y])
+        if (after > 400) {
+          await press(mistake)
+          await quiet(page)
+          continue
+        }
+        await page.touchscreen.tap(x, y)
+        tapped = true
+      }
+      expect(tapped, 'the red button stood where the picture was, a moment after the first tap (does it stand elsewhere now? then this step has nothing to prove)').toBe(true)
+      await page.waitForTimeout(1_500)
+      expect(new URL(page.url()).pathname, 'the page of an accident did not open').toBe('/floor/help')
+      expect(await own(), 'the server: nobody was called for a person hurt').toBeNull()
+      await flow.shot(page, 'floor-hurt-tapped-twice')
+      await press(mistake)
+      await quiet(page)
+      await page.setViewportSize(screen)
+    })
 
     await flow.step('one press calls: the caller stands on the accident page, the call is out', async () => {
       await gotoSettled(page, '/floor/help')

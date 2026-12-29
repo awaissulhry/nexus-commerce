@@ -58,15 +58,14 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
         <NotSentYet number={number} ticks={hurt.unsent} count={hurt.unsentCount ?? 1} />
         {/* No network: a second person hurt is kept too. */}
         {hurt.unsent === 'saved' ? (
-          <FloorButton size="lg" variant="danger" block icon={<UserPlus />} heldReason={hurt.rests ? t('notSent.rests') : null} onClick={hurt.another}>
+          <FloorButton size="lg" variant="danger" block data-hurt-button="true" icon={<UserPlus />} heldReason={hurt.rests ? t('notSent.rests') : null} onClick={hurt.another}>
             {fw('alone.another')}
           </FloorButton>
         ) : null}
       </>
     )
   }
-  // In the section of the calls, where acts are done (../../frame/same-place.ts): after "Yes, it was a mistake" the red button comes back under the finger,
-  // and the second tap of the same hand must not call everybody again.
+  // After "Yes, it was a mistake" the red button comes back under the finger: the second tap of the same hand calls nobody again (../../frame/red-button.ts).
   if (closed && calls.length === 0)
     return (
       <section ref={card} className="fw-calls" aria-label={th('hurt')}>
@@ -83,7 +82,7 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
   if (below && calls.length === 0 && !hurt.failed) {
     return (
       <section className="fw-calls fw-calls-below" aria-label={th('hurt')}>
-        <FloorButton size="md" variant="secondary" data-to-help="true" icon={<ShieldAlert />} onClick={hurt.press}>
+        <FloorButton size="md" variant="secondary" data-hurt-button="true" icon={<ShieldAlert />} onClick={hurt.press}>
           {th('hurt')}
         </FloorButton>
       </section>
@@ -180,11 +179,11 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
           ) : null}
         </article>
       ))}
-      <FloorButton size="lg" variant="danger" block data-to-help="true" icon={calls.length > 0 ? <BellRing /> : <ShieldAlert />} onClick={hurt.press}>
+      <FloorButton size="lg" variant="danger" block data-hurt-button="true" icon={calls.length > 0 ? <BellRing /> : <ShieldAlert />} onClick={hurt.press}>
         {calls.length > 0 ? t('callAgain') : th('hurt')}
       </FloorButton>
       {another ? (
-        <FloorButton size="lg" variant="danger" block icon={<UserPlus />} heldReason={hurt.rests ? t('alone.rests') : null} onClick={hurt.another}>
+        <FloorButton size="lg" variant="danger" block data-hurt-button="true" icon={<UserPlus />} heldReason={hurt.rests ? t('alone.rests') : null} onClick={hurt.another}>
           {fw('alone.another')}
         </FloorButton>
       ) : null}
