@@ -89,7 +89,7 @@ type ProposalRow = Prisma.PaymentProposalGetPayload<{ select: typeof PROPOSAL_CO
 const LINE_COLUMNS = { id: true, proposalId: true, partyId: true, supplierInvoiceId: true, amount: true, discountAmount: true, supplierBankAccountId: true, version: true } as const satisfies Prisma.PaymentProposalLineSelect
 type LineRow = Prisma.PaymentProposalLineGetPayload<{ select: typeof LINE_COLUMNS }>
 
-const INVOICE_COLUMNS = { id: true, companyId: true, partyId: true, number: true, kind: true, status: true, matchStatus: true, currency: true, issueDate: true, dueDate: true, grossTotal: true, withholdingAmount: true, createdById: true, version: true } as const satisfies Prisma.SupplierInvoiceSelect
+const INVOICE_COLUMNS = { id: true, companyId: true, partyId: true, number: true, kind: true, status: true, matchStatus: true, currency: true, issueDate: true, dueDate: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true, createdById: true, version: true } as const satisfies Prisma.SupplierInvoiceSelect
 type InvoiceFacts = Prisma.SupplierInvoiceGetPayload<{ select: typeof INVOICE_COLUMNS }>
 
 export const PROPOSAL_RECORD = 'PaymentProposal'

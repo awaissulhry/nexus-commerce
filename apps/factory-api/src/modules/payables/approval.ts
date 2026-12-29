@@ -23,7 +23,7 @@ import { lockClaims, settleWithKept, takeClaimsOff } from './to-pay/claims'
 import { sdiRuleRefusals } from './settings'
 // B-W2b-403 (FIN-142): above the amount, two people approve.
 import { dualApprovalInCommand, type DualOutcome } from './approve'
-import { invoiceInCommand, officeInvoice, officeOf, readLines, readMatches, RECORD, type InvoiceRow } from './store'
+import { invoiceInCommand, invoiceRecord, officeInvoice, officeOf, readLines, readMatches, RECORD, type InvoiceRow } from './store'
 import { bankSaysOf } from './to-pay/bank-says'
 import { lockSupplierInvoices, paidWithLine, payWithLines } from './to-pay/paid-by-bank'
 import { approvalFactsOf, newSupplierRefusals } from './to-pay/who-says-yes'
@@ -46,7 +46,7 @@ const now = (): Date => serverClock.now()
 /** payables.approve: approved for payment, once matched and every difference accepted, never by who prepared it. */
 export async function approveInvoice(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly note?: string | null | undefined; /** The first invoice of a supplier they added themself, and nobody else may say yes: they know them. */ readonly knowsSupplier?: boolean | undefined }, idempotencyKey?: string): Promise<{ invoice: DetailView; dualApproval: DualOutcome }> {
   const { context } = await officeInvoice(caller, invoiceId, PAYABLES_APPROVE)
-  const { result } = await command(caller, { name: 'payables.approve', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.approve', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     // B-W2b-21 (Z8:03): the payables settings' rule for what SDI delivered (LISTED approvers, not the buyer) after the four eyes.
     const problems = [...approvalProblems(await approvalFactsOf(tools.tx, invoice), context.actorId), ...(await sdiRuleRefusals(tools.tx, invoice, context.actorId)), ...(await receiverRefusals(tools.tx, invoice, context.actorId, 'APPROVE')), ...(await newSupplierRefusals(tools.tx, invoice, context.actorId, tools.now, input.knowsSupplier === true))]
@@ -98,7 +98,7 @@ export async function withdrawApproval(caller: CommandCaller, invoiceId: string,
   const { invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_APPROVE)
   const held = actionProblems({ number: seen.number, status: seen.status as InvoiceStatus, source: seen.source as InvoiceSource }).withdraw
   if (held) throw new RefusedError([{ code: 'NOT_APPROVED', message: held }])
-  const { result } = await command(caller, { name: 'payables.withdrawApproval', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.withdrawApproval', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     if (invoice.status !== 'APPROVED') throw new RefusedError([{ code: 'NOT_APPROVED', message: 'Only an approved invoice not paid yet has its approval withdrawn.' }])
     await keptByApprovedList(tools.tx, invoice)
@@ -153,7 +153,7 @@ export async function payInvoice(caller: CommandCaller, invoiceId: string, input
   if (input.paidOn > (await caller.withClient((client) => companyDay(client, seen.companyId, now())))) throw new ValidationError('The payment is dated in the future.', [{ path: 'body/paidOn', message: 'Record a payment once the transfer left the bank.' }])
   // Without the bank's words the payment gets a reference of its own, as money that comes in does.
   const paymentRef = input.paymentRef?.trim() || ownReference(invoiceId)
-  const { result } = await command(caller, { name: 'payables.pay', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.pay', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     if (input.paidOn < invoice.issueDate.toISOString().slice(0, 10)) throw new ValidationError('The payment is dated before the invoice.', [{ path: 'body/paidOn', message: 'Paid before it was issued.' }])
     if (invoice.status === 'APPROVED' && input.bankOther !== true) await notPaidByBank(tools, invoice, input.paidOn)
@@ -176,16 +176,23 @@ async function notPaidByBank(tools: Pick<CommandTools, 'tx'>, invoice: InvoiceRo
  */
 export async function payFromBank(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly matchId: string; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ invoice: DetailView }> {
   const { context } = await officeInvoice(caller, invoiceId, PAYABLES_PAY)
-  const { result } = await command(caller, { name: 'payables.payFromBank', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.payFromBank', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
-    const says = (await bankSaysOf(tools.tx, [invoice])).get(invoice.id)
-    if (!says || says.matchId !== input.matchId) throw new RefusedError([{ code: 'BANK_LINE_CHANGED', message: `What the bank says of invoice ${invoice.number} changed meanwhile: look again.` }])
+    const read = async () => {
+      const says = (await bankSaysOf(tools.tx, [invoice])).get(invoice.id)
+      if (!says || says.matchId !== input.matchId) throw new RefusedError([{ code: 'BANK_LINE_CHANGED', message: `What the bank says of invoice ${invoice.number} changed meanwhile: look again.` }])
+      return says
+    }
+    // The other invoices of the transfer, then the credit notes of all of them; read again once they are held: a yes may have come meanwhile.
+    const others = (await read()).together.map((other) => other.id)
+    await lockSupplierInvoices(tools, others)
+    for (const id of [invoiceId, ...others].sort()) await lockCredits(tools, id)
+    const says = await read()
     if (says.fits === null) throw new RefusedError([{ code: 'BANK_AMOUNT', message: `The bank paid another amount than invoice ${invoice.number} asks: look at the two in Bank.` }])
-    await lockSupplierInvoices(tools, says.together.map((other) => other.id))
     const line = await acceptMoneyOut(tools, context, says.matchId)
     await paidInCommand(tools, invoice, { ...paidWithLine(invoice, says), whole: says.whole, periodLockOverride: input.periodLockOverride }, says.lineId)
     // One transfer for several: the others are paid with it, those that can be.
-    await payWithLines(tools, context, says.together.map((other) => other.id), line, input.periodLockOverride)
+    await payWithLines(tools, context, others, line, input.periodLockOverride)
     return { invoice: await detailInCommand(tools, invoiceId) }
   })
   return result
@@ -196,7 +203,7 @@ export async function acceptDifference(caller: CommandCaller, invoiceId: string,
   const { context, invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_DIFFERENCES_ACCEPT)
   const held = actionProblems({ number: seen.number, status: seen.status as InvoiceStatus, source: seen.source as InvoiceSource }).map
   if (held) throw new RefusedError([{ code: 'NOT_OPEN', message: held }])
-  const { result } = await command(caller, { name: 'payables.acceptDifference', idempotencyKey, input: { invoiceId, matchId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.acceptDifference', idempotencyKey, input: { invoiceId, matchId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     const match = isUuid(matchId) ? await tools.tx.supplierInvoiceMatch.findUnique({ where: { id: matchId }, select: { id: true, invoiceId: true, withinTolerance: true, acceptedAt: true, invoiceLineId: true } }) : null
     if (!match || match.invoiceId !== invoiceId) throw new NotFoundError('Match not found.')
@@ -223,7 +230,7 @@ export async function acceptDifference(caller: CommandCaller, invoiceId: string,
  */
 export async function sendToBuyer(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly message?: string | null | undefined }, idempotencyKey?: string) {
   const { context } = await officeInvoice(caller, invoiceId, PAYABLES_MANAGE)
-  const { result } = await command(caller, { name: 'payables.sendToBuyer', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.sendToBuyer', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const { tx } = tools
     const invoice = await invoiceInCommand(tx, invoiceId)
     const lines = await readLines(tx, invoiceId)

@@ -50,7 +50,7 @@ export function toPayPartOf(state: ToPayState, dueDate: BusinessDate | null, wee
 /** What the bank paid beside what the invoice asks: the same (whole, or with its credit notes off), more, or less. */
 export const LINE_BESIDE = ['FITS', 'MORE', 'LESS'] as const
 export type LineBeside = (typeof LINE_BESIDE)[number]
-export const lineBeside = (paid: number, asks: { readonly transfer: number; readonly whole: number }): LineBeside => (bankFits(paid, asks) ? 'FITS' : paid > asks.whole ? 'MORE' : 'LESS')
+export const lineBeside = (paid: number, asks: Asks): LineBeside => (bankFits(paid, asks) ? 'FITS' : paid > asks.whole ? 'MORE' : 'LESS')
 
 /**
  * What an accepted line of the bank does to the supplier's invoice it names: PAID (with it); PAID_BEFORE (it was said paid already, about that
@@ -61,11 +61,19 @@ export const lineBeside = (paid: number, asks: { readonly transfer: number; read
 export const LINE_PAYS = ['PAID', 'PAID_BEFORE', 'PAID_TWICE', 'WAITS_YES', 'IN_LIST', 'AMOUNT', 'NO_RIGHT'] as const
 export type LinePays = (typeof LINE_PAYS)[number]
 
+/** What a transfer of the bank can be for its invoices. `rest`: those said paid with what went out for them then, and the open ones whole. */
+export interface Asks {
+  readonly transfer: number
+  readonly whole: number
+  readonly rest?: number
+}
+
 /**
- * How a movement of the bank fits an open invoice it seems to have paid: what is transferred for it (its credit notes off), the whole invoice
- * (they stay open), or neither (null: a person looks at the two).
+ * How a movement of the bank fits the open invoice it seems to have paid (or several together): what is transferred for it (its credit notes off), the
+ * whole invoice (they stay open), or neither (null: a person looks at the two). WHOLE too when one of several went less its credit note before and
+ * the others are whole in the same transfer.
  */
-export const bankFits = (paid: number, invoice: { readonly transfer: number; readonly whole: number }): 'TRANSFER' | 'WHOLE' | null => (paid === invoice.transfer ? 'TRANSFER' : paid === invoice.whole ? 'WHOLE' : null)
+export const bankFits = (paid: number, asks: Asks): 'TRANSFER' | 'WHOLE' | null => (paid === asks.transfer ? 'TRANSFER' : paid === asks.whole || paid === asks.rest ? 'WHOLE' : null)
 
 /** The order of a part: the day it is to pay first, one without a day last, then its number. */
 export const byDueDay = (a: { readonly dueDate: string | null; readonly number: string }, b: { readonly dueDate: string | null; readonly number: string }): number =>
@@ -80,4 +88,8 @@ export const LINE_LEFT = ['CLOSED_MONTH', 'AMOUNT'] as const
 export type LineLeft = (typeof LINE_LEFT)[number]
 
 /** One transfer for several invoices: what all of them ask together. */
-export const asksTogether = (invoices: readonly { readonly transfer: number; readonly whole: number }[]): { transfer: number; whole: number } => ({ transfer: invoices.reduce((sum, invoice) => sum + invoice.transfer, 0), whole: invoices.reduce((sum, invoice) => sum + invoice.whole, 0) })
+export const asksTogether = (invoices: readonly Asks[]): Required<Asks> => ({
+  transfer: invoices.reduce((sum, invoice) => sum + invoice.transfer, 0),
+  whole: invoices.reduce((sum, invoice) => sum + invoice.whole, 0),
+  rest: invoices.reduce((sum, invoice) => sum + (invoice.rest ?? invoice.whole), 0),
+})

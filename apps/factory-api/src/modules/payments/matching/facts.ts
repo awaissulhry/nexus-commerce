@@ -1,5 +1,4 @@
-import { openCreditsOf, transferOf } from '../../payables/pay-with'
-import { wentOutOf } from '../../payables/to-pay/claims'
+import { askedOf } from '../../payables/to-pay/claims'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { HandPayment, MatchFacts, OpenItem, PartyFacts, SupplierItem } from '@nexus/factory-domain/payments/matching/match'
 import { openOnDeposit, openOnInvoice } from '@nexus/factory-domain/payments/payments'
@@ -102,11 +101,10 @@ export async function matchFacts(db: Reader, companyId: string): Promise<MatchFa
   const payments: HandPayment[] = paymentRows.filter((row) => !taken.payments.has(row.id))
   const supplierRows = await db.supplierInvoice.findMany({ where: { companyId, kind: 'INVOICE', status: { not: 'VOIDED' } }, select: { id: true, partyId: true, companyId: true, number: true, currency: true, status: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })
   const seen = supplierRows.filter((row) => !taken.supplierInvoices.has(row.id))
-  // What goes to the bank: less its credit notes with a yes; said paid already: what went, the credit notes and claims of that payment taken off.
-  const credits = await openCreditsOf(db, seen.map((row) => row.id))
-  const went = await wentOutOf(db, seen.filter((row) => row.status === 'PAID'))
+  // What goes to the bank for it, with its credit notes off or whole; said paid already: what went.
+  const asks = await askedOf(db, seen)
   const supplierInvoices: SupplierItem[] = seen
-    .map((row) => ({ id: row.id, partyId: row.partyId, number: row.number, currency: row.currency, due: row.grossTotal - (row.withholdingAmount ?? 0), transfer: went.get(row.id) ?? transferOf(row, credits.get(row.id) ?? []) }))
+    .map((row) => ({ id: row.id, partyId: row.partyId, number: row.number, currency: row.currency, due: asks.get(row.id)!.whole, transfer: asks.get(row.id)!.transfer }))
     .filter((row) => row.due > 0)
   const parties = await partiesOf(db, companyId, [...items.map((item) => item.partyId), ...payments.map((payment) => payment.partyId), ...supplierInvoices.map((invoice) => invoice.partyId)])
   return { items, payments, supplierInvoices, parties, tolerance: (await toleranceOf(db, companyId)).amount }

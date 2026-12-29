@@ -8,14 +8,15 @@ import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
 import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
+import type { Asks } from '@nexus/factory-domain/payables/to-pay/rules'
 import { claimWithVat, creditSettles, keptOpen, keptStateOf, sureClaim, type KeptState } from '@nexus/factory-domain/payables/to-pay/claims'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { honourPeriodLocks, periodLockPreview } from '../../accounting/period-guard'
-import { keptByApprovedList, lockCredits, refreshDraftLines, settleCreditOf, settledWithInvoice } from '../pay-with'
+import { keptByApprovedList, lockCredits, openCreditsOf, refreshDraftLines, settleCreditOf, settledWithInvoice, transferOf } from '../pay-with'
 import { RefusedError } from '../invoices'
-import { invoiceInCommand, officeInvoice, type InvoiceRow, type Reader } from '../store'
+import { invoiceInCommand, invoiceRecord, officeInvoice, type InvoiceRow, type Reader } from '../store'
 import { CLAIM_RECORD, KEPT_ACTIONS, keptOf, keptOfSuppliers, keptStep, type Kept } from './kept-state'
 import { saidOf } from './tie-state'
 import { companyDay, companyZones, readableZone } from '../../../core/zones'
@@ -195,6 +196,24 @@ export async function wentOutOf(db: Reader, invoices: readonly Paid[]): Promise<
 export const wentOutFor = async (db: Reader, invoice: Paid): Promise<number> => (await wentOutOf(db, [invoice])).get(invoice.id)!
 
 /**
+ * What each invoice asks of one transfer of the bank: what goes out for it (`transfer`: its credit notes with a yes off), or the whole. One that is
+ * said paid already asks what went out then; `rest` is that sum for it and the whole for an open one, so that beside a paid one another may still
+ * be paid whole.
+ */
+export async function askedOf(db: Reader, invoices: readonly Paid[], credits?: Awaited<ReturnType<typeof openCreditsOf>>): Promise<Map<string, Required<Asks>>> {
+  const open = invoices.filter((invoice) => invoice.status !== 'PAID')
+  const missing = open.filter((invoice) => !credits?.has(invoice.id)).map((invoice) => invoice.id)
+  const off = new Map([...(await openCreditsOf(db, missing)), ...(credits ?? [])])
+  const went = await wentOutOf(db, invoices.filter((invoice) => invoice.status === 'PAID'))
+  return new Map(
+    invoices.map((invoice) => {
+      const [out, whole] = [went.get(invoice.id), payableOf(invoice)]
+      return [invoice.id, out === undefined ? { transfer: transferOf(invoice, off.get(invoice.id) ?? []), whole, rest: whole } : { transfer: out, whole, rest: out }]
+    }),
+  )
+}
+
+/**
  * A credit note names a claim that was kept back: it belongs to that payment, and comes off no other invoice. With its yes it is settled with it: on
  * the payment's day, or on its own when it is later, or today when that month is closed. What it gives more or less stays said (`keptStateOf`).
  * Called when it names the claim, and when it gets its yes. One that an approved payment list counts stays where it is: refused in words.
@@ -275,7 +294,7 @@ export async function keptBackDone(caller: CommandCaller, claimId: string, input
   const today = await caller.withClient((db) => companyDay(db, paid.companyId, serverClock.now()))
   const day = input.paidOn ?? today
   if (day > today) throw new ValidationError('The payment is dated in the future.', [{ path: 'body/paidOn', message: 'Record it once the money moved.' }])
-  const { result } = await command(caller, { name: 'payables.keptBackDone', idempotencyKey, input: { claimId, ...input }, record: { type: 'SupplierInvoice', id: seen.invoiceId, expectedVersion: input.invoiceVersion } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.keptBackDone', idempotencyKey, input: { claimId, ...input }, record: invoiceRecord(seen.invoiceId, input.invoiceVersion) }, async (tools) => {
     await lockClaims(tools, [claimId])
     const invoice = await invoiceInCommand(tools.tx, seen.invoiceId)
     const kept = (await keptOf(tools.tx, [claimId])).get(claimId)
