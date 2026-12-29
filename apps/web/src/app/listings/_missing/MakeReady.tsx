@@ -10,17 +10,18 @@ import { EmptyState, Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Checkbox, Input, RadioCard, Select, Skeleton } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { AiFacts } from '../../products/_ai-facts/AiFacts'
 import { read, send } from '../../products/_tabs/api'
 import { ChannelMark } from '../../products/_tabs/ChannelMark'
 import { CHANNEL_NAME, placeWord, plural, textsFor } from '../../products/_tabs/places'
 import { useSay } from '../../products/_tabs/useUndoBar'
-import { asksWords, rulesOf, studioAt, type AskedFact, type CategoryOption, type ReadyCheck, type ReadyView } from './model'
+import { asksWords, keptTyped, rulesOf, studioAt, type AskedFact, type CategoryOption, type ReadyCheck, type ReadyView } from './model'
 import s from './listings.module.css'
 
 export function MakeReady({ id, spot, name, held, onClose, onChanged, onPublish }: { id: string; spot: string; name: string; held: string | null; onClose: () => void; onChanged: () => void; onPublish: (productIds: string[], spots: Array<{ spot: string; accountId: string }>) => void }) {
   const narrow = useNarrow(), size = narrow ? 'md' as const : 'sm' as const, router = useRouter(), say = useSay(), { has } = useAuth()
   const [view, setView] = useState<ReadyView | null>(null), [problem, setProblem] = useState<string | null>(null), [busy, setBusy] = useState(false), [asking, setAsking] = useState<string | null>(null), [noWord, setNoWord] = useState<{ field: string; words: string } | null>(null), [also, setAlso] = useState(false)
-  const [cat, setCat] = useState<CategoryOption | null>(null), [facts, setFacts] = useState<Record<string, string>>({}), [seek, setSeek] = useState<string | null>(null), [hits, setHits] = useState<{ items: Array<{ id: string; name: string; path: string }>; known: boolean } | null>(null)
+  const [cat, setCat] = useState<CategoryOption | null>(null), [facts, setFacts] = useState<Record<string, string>>({}), [seek, setSeek] = useState<string | null>(null), [hits, setHits] = useState<{ items: Array<{ id: string; name: string; path: string }>; known: boolean } | null>(null), [ai, setAi] = useState(false)
   const take = useCallback((v: ReadyView) => { setView(v); setProblem(null); setFacts(Object.fromEntries(v.facts.map((f) => [f.field, f.value]))); setCat((was) => was ?? (v.category && !v.category.current ? v.category.options[0] ?? null : null)) }, [])
   const load = useCallback(async () => { const a = await read<ReadyView>(`/products-tabs/missing/${id}?place=${spot}`); if (a.data) take(a.data); else setProblem(a.error) }, [id, spot, take])
   useEffect(() => { void load() }, [load])
@@ -30,6 +31,9 @@ export function MakeReady({ id, spot, name, held, onClose, onChanged, onPublish 
     return () => window.clearTimeout(timer)
   }, [seek, spot])
 
+  /** The AI's window saved something: the open part is read again, and what the person typed here stays. */
+  const again = async () => { onChanged(); const mine = facts, a = await read<ReadyView>(`/products-tabs/missing/${id}?place=${spot}`); if (a.data) { take(a.data); setFacts(keptTyped(a.data.facts, mine)) } }
+  const aiHelps = !!view && ['AMAZON', 'EBAY'].includes(view.channel) && (view.facts.length > 0 || (!!view.category && !view.category.current))
   /** Saves what is chosen here into the draft. Answers a problem, or null. */
   const save = async (): Promise<string | null> => {
     if (!view) return 'Nexus is still reading.'
@@ -78,6 +82,7 @@ export function MakeReady({ id, spot, name, held, onClose, onChanged, onPublish 
   const open = (c: ReadyCheck) => c.id === 'category' && !c.ok && !!view?.category
   const ordered = view ? [...view.checks].sort((a, b) => Number(a.ok) - Number(b.ok)) : []
   const options = view?.category ? [...view.category.options, ...(cat && !view.category.options.some((o) => o.id === cat.id) ? [cat] : [])] : []
+  if (ai && view) return <AiFacts target={{ productId: id, channel: view.channel, market: view.market, accountId: view.accountId, place }} onClose={() => setAi(false)} onSaved={() => void again()} />
   return (
     <Modal open onClose={onClose} size="xxl" sheet={narrow} title={view ? `${name} on ${view.place}` : name} subtitle={view ? `${view.colours ? `${plural(view.colours, 'colour')}, ` : ''}${plural(view.sizes, 'size')}. ${asksWords(channel, view.checks)}` : undefined}
       footer={<>{other && <Checkbox label={`Also on ${other.place}, with the ${other.language} text`} checked={also} disabled={!other.ready} onChange={() => setAlso((x) => !x)} />}<span className="grow" /><Button touch={narrow} heldReason={held ?? (busy ? 'Saving…' : !view ? 'Nexus is still reading.' : null)} onClick={() => void later()}>Save, publish later</Button><Button touch={narrow} variant="primary" heldReason={held ?? (busy ? 'Saving…' : !view ? 'Nexus is still reading.' : !willDo ? `First: ${view.checks.filter((c) => !c.ok).map((c) => c.label.toLowerCase()).join(', ')}.` : null)} onClick={() => void publish()}><Send size={14} aria-hidden /> Publish on {place}…</Button></>}>
@@ -89,6 +94,7 @@ export function MakeReady({ id, spot, name, held, onClose, onChanged, onPublish 
               <div className={s.check} data-open="" key={c.id}>
                 <i className={s.sign} role="img" aria-label="missing"><Plus size={13} aria-hidden /></i><b>{c.label}</b>
                 <div>
+                  {aiHelps && <div className={s.aiAsk}><span>{view.category!.current ? `The AI can look for the ${view.facts.length === 1 ? 'fact' : 'facts'} in what the product says.` : `The AI can look for the ${view.channel === 'AMAZON' ? 'kind' : 'category'} and the facts.`} You see the cost first, and you tick what is right.</span><Button size={size} touch={narrow} heldReason={has('ai.run') ? held ?? (busy ? 'Saving…' : null) : 'You do not have the right to use the AI. Ask an owner.'} onClick={() => setAi(true)}><Sparkles size={13} aria-hidden /> AI fills the facts…</Button></div>}
                   {view.category!.current && !view.facts.length ? null : options.map((o) => <RadioCard key={o.id} name="cat" title={o.name} description={[o.path.split(/\s*[›>]\s*/).slice(0, -1).join(' › '), o.of ? `${o.like} of ${o.of} like this one ${o.like === 1 ? 'is' : 'are'} here` : ''].filter(Boolean).join(' · ') || undefined} checked={(cat?.id ?? view.category!.current?.id) === o.id} selected={(cat?.id ?? view.category!.current?.id) === o.id} onChange={() => setCat(o)} />)}
                   {!options.length && <span className={s.quiet}>No product like this one is on {view.place} yet, so Nexus has no suggestion.</span>}
                   {view.channel === 'AMAZON' && <p className={s.note}>A product has one kind on Amazon. What you choose here counts for this product on ALL Amazon markets, not only on {view.place}.</p>}

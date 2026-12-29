@@ -68,6 +68,7 @@
  *     another market, and a preset in a draft listing: two presses at once are one change, an Undo gives back only its own.
  *   · `products-tabs/save-preset-postgres.vitest.test.ts` (Products, 2026-12-28) — a listing saved as a preset: what is saved is what
  *     another product is filled with; six people with one name make one preset, six Undos take it back once.
+ *   · `products-tabs/ai-facts-postgres.vitest.test.ts` (Products, 2026-12-29) — what the AI proposed and a person ticked, once, with its Undo
  *   · `fulfillment/part-ship-race-postgres.vitest.test.ts` (part shipments, 2026-12-10) — "Ship what we have" clicked twice or
  *     five times at once splits the order once; an Amazon partial read never takes the held parcel's holds.
  *   · `fulfillment/outbound-events-postgres.vitest.test.ts` (Outbound T7, 2026-12-09) — shipment.created from the one creator and
@@ -362,6 +363,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'family moves at the same moment (five moves into five families all go; one size wanted by two goes once)', file: 'src/services/pim/family-moves-race-postgres.vitest.test.ts', expect: 2 },
   { name: 'a purchase order moves once (08 S9: five sends at once, one e-mail; a send racing a cancel, one wins)', file: 'src/services/supply/po-transition-concurrency.vitest.test.ts', expect: 3 },
   { name: 'the create_po rule action drafts once (Replenishment PR 2: five runs on one recommendation at once, one DRAFT)', file: 'src/services/replenishment/automation-create-po-postgres.vitest.test.ts', expect: 2 },
+  { name: 'AI fills the facts (nothing is saved by asking; two people who choose a category or save one fact at once: one is saved; a kind goes only where none stands; Undo leaves what somebody chose since; no legal word, price or size; another business sees nothing of it)', file: 'src/services/products-tabs/ai-facts-postgres.vitest.test.ts', expect: 10 },
   { name: 'replenishment draft once per supplier (ISR v2 RP-1a: five presses at once, one DRAFT, the line once; a later product joins it; five raises at once set the line once; a raise never changes a sent PO)', file: 'src/services/replenishment/draft-po-postgres.vitest.test.ts', expect: 4 },
   { name: 'one receive per arrival through the route (08 S10: five identical receives add the stock once; two different ones end at one; two receivers who saw the same total both count)', file: 'src/services/supply/receive-concurrency.vitest.test.ts', expect: 4 },
   { name: 'one paid label per shipment (T11: two and eight simultaneous print-label clicks, one carrier call, one audit row)', file: 'src/services/fulfillment/label-purchase-race-postgres.vitest.test.ts', expect: 2 },

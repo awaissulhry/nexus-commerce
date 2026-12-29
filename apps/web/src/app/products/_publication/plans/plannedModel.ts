@@ -16,6 +16,8 @@ export interface PlannedPublish {
   why: string[]; askKind: string | null; triesAgainAt: string | null
   canMove: boolean; here: boolean
   sentAt: string | null; batchId: string | null; result: 'OK' | 'PART' | 'NOT' | 'UNSURE' | null; resultWords: string | null
+  /** Planned in the old list wizard, whose page is closed: it can be taken back, not moved. */
+  old?: true
 }
 export interface PlansAnswer { on: boolean; timeZone: string; today: string; lastDay: string; plans: PlannedPublish[]; more: number }
 export interface PlannedAnswer { plans: PlannedPublish[]; left: Array<{ sku: string; reason: string }> }
@@ -81,7 +83,9 @@ export const needsYou = (plan: Pick<PlannedPublish, 'status' | 'result'>) => pla
 export const isOpen = (plan: Pick<PlannedPublish, 'status'>) => plan.status === 'WAITING' || plan.status === 'CHECKING' || plan.status === 'ASKED'
 
 /** What happened, or what will happen, in one sentence. */
-export function sentenceOf(plan: Pick<PlannedPublish, 'status' | 'when' | 'result' | 'resultWords' | 'triesAgainAt' | 'canMove' | 'here'>): string {
+export function sentenceOf(plan: Pick<PlannedPublish, 'status' | 'when' | 'result' | 'resultWords' | 'triesAgainAt' | 'canMove' | 'here' | 'old'>): string {
+  // Its own words say the rest: such a plan goes out without a look, or not at all.
+  if (plan.old && plan.status === 'WAITING') return `Its hour is ${plan.when}.`
   switch (plan.status) {
     case 'WAITING': return plan.triesAgainAt ? 'The channel gave no answer. Nothing was sent. Nexus tries again in a few minutes.' : `It goes out on ${plan.when}, only when nothing changed until then.`
     case 'CHECKING': return 'Its hour has come. Nexus checks everything again before it sends.'

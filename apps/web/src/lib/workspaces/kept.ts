@@ -64,15 +64,14 @@ export const longStore = (): Storage | null => storeOf('localStorage')
 
 /** Rows that a person typed and did not save begin with this name: signing out asks before they go. */
 export const UNSAVED = 'unsaved:'
-/** The same from the time without a business in the name (`components/flat-file/oldDrafts.ts` offers them). */
-export const OLD_UNSAVED = ['ff-ebay-draft-', 'ff-rows-'] as const
-/** The Amazon file keeps its whole sheet as a list, typed in or not; every other draft is kept only while something is unsaved. */
-const holdsWork = (value: string | null): boolean => !!value && (!value.startsWith('[') || /"_(?:dirty|isNew)":true/.test(value))
+/** Rows of the two old file pages, closed on 29 December 2026: no page opens them any more, so a sign-out does not ask about them, it takes them along. */
+const CLOSED = ['amazon-file:', 'ebay-file:'] as const
+const OLD_UNSAVED = ['ff-ebay-draft-', 'ff-rows-'] as const
 /** How many drafts this person would lose by signing out, in all their businesses. */
 export function unsavedDrafts(): number {
   const mine = `:${browserPerson() ?? '-'}:${UNSAVED}`
-  return [storeOf('localStorage'), storeOf('sessionStorage')].flatMap((store) => [...namesIn(store, KEPT).filter((name) => name.includes(mine)), ...OLD_UNSAVED.flatMap((start) => namesIn(store, start))]
-    .filter((name) => { try { return holdsWork(store?.getItem(name) ?? null) } catch { return false } })).length
+  return [storeOf('localStorage'), storeOf('sessionStorage')].flatMap((store) => namesIn(store, KEPT).filter((name) => name.includes(mine) && !CLOSED.some((page) => name.includes(`${mine}${page}`)))
+    .filter((name) => { try { return !!store?.getItem(name) } catch { return false } })).length
 }
 
 /** The names from before the business stood in them that hold content. Signing out takes them too; a choice of taste is not here. */

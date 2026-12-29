@@ -67,6 +67,12 @@ const COMMAND_SCOPES: Record<string, string> = {
   // resend still brings the Undo. The studio: a preset fills one draft listing once, and is taken back once.
   '/api/products-tabs/copy/:id/do': 'copy-markets-do',
   '/api/products-tabs/copy/undo': 'copy-markets-undo',
+  // "AI fills the facts": one press asks the AI once (it costs money), saves once, is taken back once; after a lost answer a resend
+  // brings the answer that is paid for, and the Undo.
+  '/api/products-tabs/ai-facts/:id/ask': 'ai-facts-ask',
+  '/api/products-tabs/ai-facts/:id/kind': 'ai-facts-kind',
+  '/api/products-tabs/ai-facts/:id/save': 'ai-facts-save',
+  '/api/products-tabs/ai-facts/undo': 'ai-facts-undo',
   '/api/wizard-templates/:id/listing/do': 'preset-listing-do',
   '/api/wizard-templates/listing/undo': 'preset-listing-undo',
   // The studio: a listing is saved as a preset once for one press, and that is taken back once.
@@ -85,9 +91,6 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/listings/bulk-action': 'listings-bulk',
   '/api/pim/attach-to-parent': 'pim-attach',
   '/api/pim/promote-to-parent': 'pim-promote',
-  '/api/listing-wizard/:id/submit': 'wizard-submit',
-  // "Retry" of one channel or of all failed ones: a press after a lost answer reads the answer of the first one.
-  '/api/listing-wizard/:id/retry': 'wizard-retry',
   // Attribute parity P3 — one "Download rules" click, one sequential run of provider fetches.
   '/api/categories/schema/download': 'schema-download',
   // "Fill other eBay sites" — one Assign press, one run of rules downloads and category reviews.
@@ -508,17 +511,6 @@ function canonical(value: unknown): unknown {
   return value ?? null
 }
 
-/**
- * A keyless wizard submit is keyed on the wizard's saved state. Two submits of the same
- * state coalesce; a submit changes `updatedAt`, so a deliberate retry after a FAILED
- * result is a new command rather than a replay of the failure.
- */
-async function wizardFallbackKey(request: FastifyRequest): Promise<string | null> {
-  const { id } = request.params as { id: string }
-  const wizard = await prisma.listingWizard.findUnique({ where: { id }, select: { updatedAt: true } })
-  return wizard ? `wizard:${id}:${wizard.updatedAt.toISOString()}` : null // no row: the route answers 404
-}
-
 type Claim =
   | { kind: 'owner'; id: string }
   | { kind: 'replay'; httpStatus: number; response: unknown }
@@ -571,7 +563,7 @@ export function registerCommandIdempotency(app: FastifyInstance): void {
     // profiles are off). A route outside it has no receipt to claim.
     const context = workspaceContext()
     if (!context) return
-    const key = typeof header === 'string' ? header : scope === 'wizard-submit' ? await wizardFallbackKey(request) : null
+    const key = typeof header === 'string' ? header : null
     if (!key) return
 
     const actorUserId = context.actorUserId ?? null

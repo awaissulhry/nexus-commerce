@@ -497,7 +497,7 @@ const N10: AutomationAdapter = {
 
 const N11: AutomationAdapter = {
   id: 'N11', key: 'scheduled-publish', name: 'Scheduled image and wizard publish',
-  what: 'Publishes photos or a listing wizard on a date.',
+  what: 'Publishes photos on a date, and the plans that still wait from the old list wizard.',
   area: 'listings', writesTo: ['channels'], view: FEATURES.listingsView, claude: 'see', preview: 'none',
   previewNote: 'Each schedule names what it publishes and when.',
   crons: [], schedule: 'every minute',
@@ -521,7 +521,7 @@ const N11: AutomationAdapter = {
     const wizard = isOne('NEXUS_ENABLE_SCHEDULED_WIZARD_PUBLISH')
     return [
       ...images.map((i) => ({ id: i.id, name: `Photos of product ${i.productId} to ${i.channel}${i.marketplace ? ` ${i.marketplace}` : ''}`, level: on(image), scheduledFor: iso(i.scheduledFor) })),
-      ...wizards.map((w) => ({ id: w.id, name: `Listing wizard ${w.wizardId}`, level: on(wizard), scheduledFor: iso(w.scheduledFor) })),
+      ...wizards.map((w) => ({ id: w.id, name: `Plan of the old list wizard ${w.wizardId}`, level: on(wizard), scheduledFor: iso(w.scheduledFor) })),
     ]
   },
   async state() {

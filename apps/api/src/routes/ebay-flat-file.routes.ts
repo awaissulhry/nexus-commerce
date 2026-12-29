@@ -12,18 +12,9 @@ import { readPushControls } from '../services/listing-push-controls.js'
 import { WorkspaceCache } from '../lib/workspace-cache.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
- * eBay Flat-File Spreadsheet API
- *
- * Endpoints that power the /products/ebay-flat-file page:
- *
- *   GET  /api/ebay/flat-file/rows            — load from Product table + join all market ChannelListings
- *   PATCH /api/ebay/flat-file/rows           — update all market ChannelListings from flat row
- *   POST /api/ebay/flat-file/push            — push rows to eBay (api or feed mode, multi-market)
- *   POST /api/ebay/flat-file/publish         — publish offer for selected rows + markets
- *   GET  /api/ebay/flat-file/category-schema — fetch rich aspect schema for a category
- *   GET  /api/ebay/flat-file/category-search — search eBay categories by keyword
- *   GET  /api/ebay/flat-file/feed/:taskId    — poll Sell Feed task status
- *   GET  /api/ebay/flat-file/amazon-import   — Amazon ChannelListing pre-fill data
+ * What is left of the eBay file page (closed on 29 December 2026). The web calls one door, `category-breadcrumbs` (the names of categories in the
+ * sheets and in the import); the others are named by scripts and services: rows, category-schema, push, publish, offer, delete, verify-item,
+ * reconcile-item, relabel-item, apply-variation-order. People use the product studio, Products and Listings.
  */
 
 import type { FastifyInstance } from 'fastify';
@@ -36,22 +27,10 @@ import { EbayCategoryService } from '../services/ebay-category.service.js';
 import { syncActivatedListings } from '../services/listing-activation-sync.service.js';
 import { enqueueContentSyncIfEnabled } from '../services/content-auto-publish.service.js';
 import { productEventService } from '../services/product-event.service.js';
-import { runFlatFileAiInstruction } from '../services/flat-file-ai.service.js';
 import { computeAvailableToPublish } from '../services/available-to-publish.service.js';
 import { MARKETPLACE_ID_TO_CODE } from '../utils/marketplace-code.js';
 import { getPendingMcfReservedByProduct } from '../services/amazon-mcf.service.js';
-import {
-  buildInventoryNdjson,
-  createInventoryTask,
-  uploadFeedFile,
-  getTaskStatus,
-  type EbayFlatRow,
-} from '../services/ebay-feed.service.js';
-import { amazonListingBullets } from '../services/amazon/listing-bullets.js';
-import {
-  startEbayPullPreviewJob,
-  getEbayPullPreviewJobStatus,
-} from '../services/ebay-flat-file-pull-preview.service.js';
+import { buildInventoryNdjson, createInventoryTask, uploadFeedFile, type EbayFlatRow } from '../services/ebay-feed.service.js'
 import { pushVariationGroup, pushOffersOnly, buildPackageWeightAndSize, CONDITION_ID_TO_ENUM } from '../services/ebay-variation-push.service.js';
 import { EBAY_CONDITION_NOT_GUESSED } from '../services/ebay-condition.js';
 import { familyPushRefusal } from '../services/ebay-push-lock.js';
@@ -72,9 +51,6 @@ import { decideEbayPushMode } from '../services/ebay-push-mode.js';
 import { publishOrderEvent } from '../services/order-events.service.js';
 import { computeCuratedImageOverrides } from '../services/images/ebay-inventory-image-publish.service.js';
 import { relinkEbayItemId } from '../services/ebay-itemid-relink.service.js';
-import { renderExport } from '../services/export/renderers.js';
-import { parseCsv, parseFile, sniffDelimiter, detectFileKind, type ParsedFile } from '../services/import/parsers.js';
-import { detectAmazonTemplate, parseOoxmlSheet, listOoxmlSheets } from '../services/amazon/template-workbook.js';
 import { upsertSharedMembershipsFromRows, normalizeEbaySharedFlags, type SharedMembershipUpsertResult } from '../services/ebay-shared-membership-upsert.service.js';
 import { assertWriteAccount, assertWriteAccountPerSku, isWrongAccountWriteError, ownListingFor } from '../services/write-account-guard.js';
 // P1.2 — eBay flat-file create/reparent pre-pass (new products persist under their parent before ChannelListing loop runs)
@@ -98,7 +74,6 @@ import { NOT_STORE_PHOTO } from '../services/images/store-photos.js'
 // P1.2 — every eBay REST send in this file goes through the channel gateway (ebaySend).
 const EBAY_API_BASE = process.env.EBAY_API_BASE ?? 'https://api.ebay.com';
 
-
 // Singleton category service (holds in-memory cache)
 const ebayCategoryService = new EbayCategoryService();
 
@@ -109,8 +84,6 @@ interface CachedSchema {
 }
 const schemaCache = new WorkspaceCache<string, CachedSchema>();
 const SCHEMA_CACHE_TTL = 24 * 60 * 60 * 1000;
-
-
 
 // ── Route plugin ───────────────────────────────────────────────────────
 
@@ -298,7 +271,6 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
         const excl = attrs && typeof attrs === 'object' ? (attrs as { ebayFileExcluded?: Record<string, unknown> }).ebayFileExcluded : undefined
         return !(excl && excl[mktKey] === true)
       })
-
 
       // FFP.1 — deterministic listing order: the ACTIVE market's listing first,
       // then most-recently-updated. Both buildFlatRow's shared-field source
@@ -737,40 +709,6 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
       return reply
         .code(500)
         .send({ error: err instanceof Error ? err.message : 'Failed to fetch category schema' });
-    }
-  });
-
-  // ── GET /api/ebay/flat-file/category-search ──────────────────────────
-  // Search eBay categories by keyword.
-  fastify.get<{
-    Querystring: { q: string; marketplace?: string }
-  }>('/ebay/flat-file/category-search', async (request, reply) => {
-    const { q, marketplace = 'EBAY_IT' } = request.query;
-
-    if (!q || q.trim().length < 2) {
-      return reply.send({ categories: [] });
-    }
-
-    try {
-      const items = await ebayCategoryService.searchCategories(
-        marketplace,
-        q.trim(),
-        { throwOnError: false, limit: 15 },
-      );
-
-      const categories = items.map((item) => ({
-        id: item.productType,
-        name: item.displayName.split(' › ').pop() ?? item.displayName,
-        path: item.displayName,
-        matchScore: item.matchPercentage ?? 0,
-      }));
-
-      return reply.send({ categories });
-    } catch (err: unknown) {
-      request.log.error(err, 'ebay/flat-file/category-search failed');
-      return reply
-        .code(500)
-        .send({ error: err instanceof Error ? err.message : 'Category search failed' });
     }
   });
 
@@ -1954,7 +1892,6 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
     // is lost and a later publish mints a new one).
     const actionOf = (r: Record<string, unknown>) =>
       String((r as { row_action?: unknown }).row_action ?? '').trim().toLowerCase();
-    const skippedCount = rows.filter((r) => actionOf(r) === 'skip').length;
     const deactivateRows = rows.filter((r) => actionOf(r) === 'deactivate' && r._shared !== true);
     const endRows = rows.filter((r) => actionOf(r) === 'end' && r._shared !== true);
     const pushableRows = rows.filter((r) => !['skip', 'deactivate', 'end'].includes(actionOf(r)));
@@ -2960,7 +2897,6 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
 
     const pushed = perRowResults.filter((r) => r.status === 'PUSHED').length;
     const errors = perRowResults.filter((r) => r.status === 'ERROR').length;
-    const pooled = perRowResults.filter((r) => r.status === 'POOL').length;
 
     // Durable push-history record (mirrors AmazonFlatFileFeedJob) so a failed push
     // is inspectable forever, not a 3-second toast. Non-fatal.
@@ -3024,68 +2960,6 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
     });
 
     return reply.send({ mode: 'api', async: true, jobId: asyncJobId, message: 'Publishing in the background — live results in Push History.' });
-  });
-
-  // ── GET /api/ebay/flat-file/pushes ──────────────────────────────────
-  // Durable push history so a failed "Push to eBay" is inspectable forever
-  // (the eBay parallel of GET /amazon/flat-file/feeds).
-  fastify.get<{ Querystring: { limit?: string } }>('/ebay/flat-file/pushes', async (request, reply) => {
-    const limit = Math.min(Number(request.query.limit ?? 25) || 25, 100);
-    const pushes = await prisma.ebayPushJob.findMany({
-      orderBy: { submittedAt: 'desc' },
-      take: limit,
-    });
-    return reply.send({ pushes });
-  });
-
-  // ── POST /api/ebay/flat-file/export ─────────────────────────────────
-  // A1 (XLSM hybrid) — spreadsheet-sized JSON bodies (base64 Excel / row arrays)
-  // breach Fastify's default 1 MB bodyLimit long before the inline guards run.
-  // (FFT.1 — FX_BODY_LIMIT is declared above the PATCH /rows route, shared with
-  // save/push/publish.)
-
-  // IE.1 — export the current grid to a downloadable file (tsv / csv / xlsx),
-  // reusing the shared renderExport. The client sends the column list (id+label,
-  // derived from its eBay column model) + the rows to export (all or a subset),
-  // so partial export and a blank template (zero rows) are just a smaller `rows`.
-  fastify.post<{
-    Body: { rows?: Record<string, unknown>[]; columns: { id: string; label: string }[]; format?: 'tsv' | 'csv' | 'xlsx'; marketplace?: string }
-  }>('/ebay/flat-file/export', { bodyLimit: FX_BODY_LIMIT }, async (request, reply) => {
-    const { rows = [], columns = [], format = 'csv', marketplace = '' } = request.body ?? {};
-    if (!Array.isArray(columns) || columns.length === 0) {
-      return reply.code(400).send({ error: 'columns required' });
-    }
-    if (format !== 'tsv' && format !== 'csv' && format !== 'xlsx') {
-      return reply.code(400).send({ error: `Unsupported export format "${format}"` });
-    }
-    const mp = String(marketplace || 'all').toLowerCase();
-    const stamp = Date.now();
-    try {
-      // Collapse embedded tabs/newlines so one record never splits across lines.
-      const flatRows = (rows as Record<string, unknown>[]).map((r) => {
-        const o: Record<string, unknown> = {};
-        for (const k of Object.keys(r)) {
-          const v = r[k];
-          o[k] = typeof v === 'string' ? v.replace(/[\t\r\n]+/g, ' ').replace(/ {2,}/g, ' ').trim() : v;
-        }
-        return o;
-      });
-      const { bytes, contentType } = await renderExport({ format, columns, rows: flatRows, filename: `ebay_${mp}` });
-      let outBytes = bytes;
-      if (format === 'csv') {
-        // UTF-8 BOM so Numbers/Excel open as UTF-8 (Italian accents render correctly).
-        const bom = new Uint8Array([0xef, 0xbb, 0xbf]);
-        outBytes = new Uint8Array(bom.length + bytes.length);
-        outBytes.set(bom);
-        outBytes.set(bytes, bom.length);
-      }
-      reply.header('Content-Type', format === 'csv' ? 'text/csv; charset=utf-8' : contentType);
-      reply.header('Content-Disposition', `attachment; filename="ebay_${mp}_${stamp}.${format}"`);
-      return reply.send(Buffer.from(outBytes));
-    } catch (err: unknown) {
-      request.log.error(err, 'ebay/flat-file/export failed');
-      return reply.code(500).send({ error: err instanceof Error ? err.message : 'Export failed' });
-    }
   });
 
   // ── GET /api/ebay/flat-file/verify-item ─────────────────────────────
@@ -3216,65 +3090,6 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
     },
   )
 
-
-  // ── POST /api/ebay/flat-file/convert-axes-italian ───────────────────
-  // Rename a LIVE listing's variation AXIS NAMES to the operator's Italian
-  // standard (Color→Colore, Size→Taglia) via ReviseFixedPriceItem — matched by
-  // SKU, each variation's EAN carried (eBay IT requires it). On success we
-  // reconcile so our store reflects the new names and the drift flag clears.
-  // Inventory-managed listings reject Trading revises and are reported as
-  // needing an Inventory re-publish (the push already emits Italian).
-  fastify.post<{ Body: { itemId?: string; marketplace?: string } }>(
-    '/ebay/flat-file/convert-axes-italian',
-    async (request, reply) => {
-      const itemId = String(request.body?.itemId ?? '').trim()
-      const marketplace = String(request.body?.marketplace ?? 'IT').toUpperCase()
-      if (!/^\d+$/.test(itemId)) return reply.code(400).send({ error: 'numeric itemId required' })
-      // MAP.6 — DERIVED from the eBay ItemID being worked on, with the channel's
-      // primary as a fallback. The fallback is load-bearing, not laziness: an item
-      // with no SharedListingMembership row yet cannot be derived FROM, and these
-      // routes exist partly to create those rows — deriving strictly would 503 on
-      // exactly the adoption case they are for. With one account both paths return
-      // the same row, so today's behaviour is unchanged.
-      const connection =
-        (await tryResolveConnection({ itemId, marketplace })) ??
-        (await tryResolveConnection({ channel: 'EBAY', primary: true }))
-      if (!connection) return reply.code(503).send({ error: 'No active eBay connection' })
-      // P0.7 — refuse (409, nothing sent) when this item belongs only to another eBay account; the
-      // primary fallback above exists for items with no recorded account yet, not for those.
-      try {
-        await assertWriteAccount('EBAY', connection.id, { itemIds: [itemId] })
-      } catch (err) {
-        if (isWrongAccountWriteError(err)) return reply.code(409).send({ error: err.code, message: err.message })
-        throw err
-      }
-      let token: string
-      try {
-        token = await ebayAuthService.getValidToken(connection.id)
-      } catch (err: unknown) {
-        return reply.code(503).send({ error: `Failed to get eBay token: ${err instanceof Error ? err.message : String(err)}` })
-      }
-      try {
-        const { convertListingAxesToItalian } = await import('../services/ebay-axes-convert.service.js')
-        const result = await convertListingAxesToItalian(itemId, marketplace, { oauthToken: token, connectionId: connection.id })
-        // A live rename changes the axis names — reconcile so our store (and the
-        // drift flag that reads it) reflect the new Italian names.
-        if (result.outcome === 'converted') {
-          try {
-            await reconcileMembershipsFromEbay(itemId, marketplace, { oauthToken: token, connectionId: connection.id })
-          } catch (e) {
-            request.log.warn({ err: e }, 'post-convert reconcile failed (non-fatal)')
-          }
-        }
-        return reply.send(result)
-      } catch (err: unknown) {
-        request.log.error(err, 'convert-axes-italian failed')
-        return reply.code(502).send({ error: err instanceof Error ? err.message : 'Convert failed' })
-      }
-    },
-  )
-
-
   // Audit R7 — adopting/reconciling a live listing must UN-HIDE its pool
   // products: a file-excluded product whose listing the operator just adopted
   // would stay invisible in GET /rows until an unrelated save cleared the
@@ -3387,66 +3202,6 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
       }
     },
   )
-
-  // ── POST /api/ebay/flat-file/parse ──────────────────────────────────
-  // IE.2 — parse an uploaded CSV/TSV/XLSX/JSON into { headers, rows } for the
-  // import wizard, reusing the shared parsers. Text for csv/tsv/json; base64 for
-  // xlsx. Header→eBay-column mapping happens client-side in the wizard.
-  // EI.4 — full operator control on Excel workbooks: every response carries a
-  // `workbook` block (all sheet names + what was parsed), and `sheet` /
-  // `headerRow` overrides re-parse exactly what was asked (fast OOXML walker —
-  // same machinery as the Amazon wizard's A2b).
-  fastify.post<{
-    Body: {
-      content?: string; base64?: string; filename?: string;
-      kind?: 'csv' | 'xlsx' | 'json'; sheet?: string; headerRow?: number
-    }
-  }>('/ebay/flat-file/parse', { bodyLimit: FX_BODY_LIMIT }, async (request, reply) => {
-    const { content, base64, filename, kind, sheet, headerRow } = request.body ?? {};
-    const fileKind = kind ?? detectFileKind(filename);
-    try {
-      let result: ParsedFile;
-      if (fileKind === 'xlsx') {
-        if (!base64) return reply.code(400).send({ error: 'Excel upload needs base64 bytes' });
-        const bytes = new Uint8Array(Buffer.from(base64, 'base64'));
-        // A2 (XLSM hybrid) — an Amazon official listings template dropped on the
-        // eBay page would otherwise parse its first sheet into garbage rows.
-        // Detect it (fast jszip walk) and point the operator at the right page.
-        if (await detectAmazonTemplate(bytes)) {
-          return reply.code(400).send({
-            error: 'This looks like an Amazon listing template — import it on the Amazon flat-file page instead.',
-          });
-        }
-        if (sheet || headerRow) {
-          const generic = await parseOoxmlSheet(bytes, { sheet, headerRow });
-          if (generic) {
-            return reply.send({
-              kind: fileKind, headers: generic.headers, rows: generic.rows,
-              workbook: { sheets: generic.sheets, sheet: generic.sheet, headerRow: generic.headerRow, detected: 'override' },
-            });
-          }
-        }
-        result = await parseFile('xlsx', { bytes });
-        const sheets = await listOoxmlSheets(bytes);
-        if (sheets && sheets.length > 0) {
-          return reply.send({
-            kind: fileKind, headers: result.headers, rows: result.rows,
-            workbook: { sheets, sheet: sheets[0], headerRow: 1, detected: 'first-sheet' },
-          });
-        }
-      } else {
-        const text = content ?? (base64 ? Buffer.from(base64, 'base64').toString('utf-8') : '');
-        if (!text.trim()) return reply.code(400).send({ error: 'empty file' });
-        result = fileKind === 'json'
-          ? await parseFile('json', { text })
-          : parseCsv(text, sniffDelimiter(filename, text)); // csv + tsv (delimiter sniffed)
-      }
-      return reply.send({ headers: result.headers, rows: result.rows, kind: fileKind });
-    } catch (err: unknown) {
-      request.log.error(err, 'ebay/flat-file/parse failed');
-      return reply.code(400).send({ error: err instanceof Error ? err.message : 'Parse failed' });
-    }
-  });
 
   // ── POST /api/ebay/flat-file/publish ────────────────────────────────
   // Publish existing offers for selected rows + markets.
@@ -3767,32 +3522,6 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
     return reply.send({ deleted, errors: errors2, results });
   });
 
-  // ── GET /api/ebay/flat-file/feed/:taskId ────────────────────────────
-  fastify.get<{
-    Params: { taskId: string };
-    Querystring: { marketplace?: string }
-  }>('/ebay/flat-file/feed/:taskId', async (request, reply) => {
-    const { taskId } = request.params;
-
-    // MAP.6 — DECLARED: no row in scope here names an account.
-    const connection = await tryResolveConnection({ channel: 'EBAY', primary: true });
-
-    if (!connection) {
-      return reply.code(503).send({ error: 'No active eBay connection' });
-    }
-
-    try {
-      const token = await ebayAuthService.getValidToken(connection.id);
-      const status = await getTaskStatus(taskId, token, connection.id);
-      return reply.send({ taskId, ...status });
-    } catch (err: unknown) {
-      request.log.error(err, 'ebay/flat-file/feed poll failed');
-      return reply
-        .code(500)
-        .send({ error: err instanceof Error ? err.message : 'Poll failed' });
-    }
-  });
-
   // ── GET /api/ebay/flat-file/category-breadcrumbs ────────────────────
   // Full breadcrumb paths from the selected market's tree. The cell keeps the
   // numeric ID as its VALUE (pushes unchanged) and only the DISPLAY changes.
@@ -3808,189 +3537,6 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
       return reply.code(503).send({ error: 'Category names are unavailable. Check the eBay connection and retry.' })
     }
   })
-
-  // ── GET /api/ebay/flat-file/policies ────────────────────────────────
-  // Returns the seller's eBay business policies (fulfillment, payment, return)
-  // for a given marketplace so the frontend can show them as dropdown options.
-  fastify.get<{
-    Querystring: { marketplace?: string }
-  }>('/ebay/flat-file/policies', async (request, reply) => {
-    const marketplace = toMarketplaceId(request.query.marketplace ?? 'IT');
-
-    // MAP.6 — DECLARED: no row in scope here names an account.
-    const connection = await tryResolveConnection({ channel: 'EBAY', primary: true });
-    if (!connection) {
-      return reply.code(503).send({ error: 'No active eBay connection' });
-    }
-
-    try {
-      const token = await ebayAuthService.getValidToken(connection.id);
-      const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-      const base = `${EBAY_API_BASE}/sell/account/v1`;
-
-      const [fRes, pmRes, rRes] = await Promise.allSettled([
-        ebaySend(connection.id, `${base}/fulfillment_policy?marketplace_id=${marketplace}`, { headers }),
-        ebaySend(connection.id, `${base}/payment_policy?marketplace_id=${marketplace}`,     { headers }),
-        ebaySend(connection.id, `${base}/return_policy?marketplace_id=${marketplace}`,      { headers }),
-      ]);
-
-      async function extract<T>(r: PromiseSettledResult<Response>, key: string): Promise<T[]> {
-        if (r.status !== 'fulfilled' || !r.value.ok) return [];
-        try { const d = await r.value.json() as Record<string, T[]>; return d[key] ?? []; } catch { return []; }
-      }
-
-      const [fulfillment, payment, ret] = await Promise.all([
-        extract<{ fulfillmentPolicyId: string; name: string }>(fRes,  'fulfillmentPolicies'),
-        extract<{ paymentPolicyId: string;     name: string }>(pmRes, 'paymentPolicies'),
-        extract<{ returnPolicyId: string;      name: string }>(rRes,  'returnPolicies'),
-      ]);
-
-      return reply.send({
-        fulfillment: fulfillment.map((p) => ({ id: p.fulfillmentPolicyId, name: p.name })),
-        payment:     payment.map((p)     => ({ id: p.paymentPolicyId,     name: p.name })),
-        return:      ret.map((p)         => ({ id: p.returnPolicyId,      name: p.name })),
-      });
-    } catch (err: unknown) {
-      request.log.error(err, 'ebay/flat-file/policies failed');
-      return reply.code(500).send({ error: err instanceof Error ? err.message : 'Failed to fetch policies' });
-    }
-  });
-
-  // ── GET /api/ebay/flat-file/amazon-import ───────────────────────────
-  // Returns Amazon ChannelListing data mapped to eBay fields for pre-fill.
-  fastify.get<{
-    Querystring: { marketplace?: string; productIds?: string }
-  }>('/ebay/flat-file/amazon-import', async (request, reply) => {
-    const marketplace = (request.query.marketplace ?? 'IT').toUpperCase();
-    const productIds = request.query.productIds
-      ? request.query.productIds.split(',').filter(Boolean)
-      : [];
-
-    try {
-      const amazonListings = await prisma.channelListing.findMany({
-        where: {
-          channel: 'AMAZON',
-          region: marketplace,
-          product: { deletedAt: null },
-          ...(productIds.length > 0 ? { productId: { in: productIds } } : {}),
-        },
-        include: {
-          product: { select: { sku: true, name: true, ean: true } },
-        },
-      });
-
-      const rows = amazonListings.map((l) => {
-        const attrs = (l.platformAttributes ?? {}) as Record<string, unknown>;
-        const bulletPoints = amazonListingBullets(l);
-        const imageUrls = (attrs.main_product_image_locator ?? attrs.imageUrls ?? []) as string[];
-
-        return {
-          _productId: l.productId,
-          sku: l.product.sku,
-          ean: l.product.ean ?? '',
-          mpn: '',
-          amazon_title: l.title ?? '',
-          title: (l.title ?? '').slice(0, 80),
-          amazon_description: l.description ?? '',
-          description: [l.description ?? '', ...bulletPoints].filter(Boolean).join('<br>'),
-          amazon_price: l.price?.toNumber() ?? 0,
-          price: l.price?.toNumber() ?? 0,
-          amazon_quantity: l.quantity ?? 0,
-          quantity: l.quantity ?? 0,
-          image_1: imageUrls[0] ?? '',
-          image_2: imageUrls[1] ?? '',
-          image_3: imageUrls[2] ?? '',
-          image_4: imageUrls[3] ?? '',
-          image_5: imageUrls[4] ?? '',
-          image_6: imageUrls[5] ?? '',
-          brand: (attrs.brand as string | undefined) ?? '',
-          colour: ((attrs.color ?? attrs.colour) as string) ?? '',
-          size: ((attrs.size ?? attrs.size_name) as string) ?? '',
-          material: ((attrs.material ?? attrs.material_type) as string) ?? '',
-          model_number: ((attrs.model_number ?? attrs.part_number) as string) ?? '',
-        };
-      });
-
-      return reply.send({ rows, marketplace, source: 'AMAZON' });
-    } catch (err: unknown) {
-      request.log.error(err, 'ebay/flat-file/amazon-import failed');
-      return reply
-        .code(500)
-        .send({ error: err instanceof Error ? err.message : 'Amazon import failed' });
-    }
-  });
-
-  // ── A4.1 — Flat File AI Assistant ──────────────────────────────────────────
-  // POST /api/ebay/flat-file/ai-assist
-  fastify.post<{
-    Body: {
-      instruction: string
-      rows: Array<Record<string, unknown>>
-      columnMeta: Array<{ id: string; label: string; description?: string }>
-      marketplace?: string
-      model?: string
-    }
-  }>('/ebay/flat-file/ai-assist', {
-    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
-  }, async (request, reply) => {
-    const { instruction, rows, columnMeta, marketplace = 'IT', model } = request.body ?? {}
-
-    if (!instruction || typeof instruction !== 'string' || instruction.trim().length === 0) {
-      return reply.code(400).send({ error: 'instruction is required' })
-    }
-    if (instruction.length > 2000) {
-      return reply.code(400).send({ error: 'instruction must be ≤ 2000 characters' })
-    }
-    if (!Array.isArray(rows) || rows.length === 0) {
-      return reply.code(400).send({ error: 'rows must be a non-empty array' })
-    }
-    if (rows.length > 300) {
-      return reply.code(400).send({ error: 'Max 300 rows per request' })
-    }
-
-    try {
-      const result = await runFlatFileAiInstruction({
-        instruction: instruction.trim(),
-        rows,
-        columnMeta: Array.isArray(columnMeta) ? columnMeta : [],
-        marketplace: (marketplace ?? 'IT').toUpperCase(),
-        channel: 'EBAY',
-        model: model || undefined,
-      })
-      return reply.send(result)
-    } catch (err: any) {
-      request.log.error(err, '[ebay/flat-file/ai-assist] failed')
-      return reply.code(500).send({ error: err?.message ?? 'AI assistant failed' })
-    }
-  })
-
-  // ── POST /api/ebay/flat-file/pull-preview/start ─────────────────────
-  // In-editor pull from eBay. Fetches live inventory items + offers per
-  // SKU for the requested marketplace, builds expanded EbayRow shapes
-  // in memory, and returns them through the status endpoint. Does NOT
-  // touch the database — the editor merges the rows into its local
-  // state via PullDiffModal where the operator can review, undo
-  // (Cmd+Z), and Save on their own terms.
-  fastify.post<{
-    Body: { marketplace?: string; skus?: string[] }
-  }>('/ebay/flat-file/pull-preview/start', async (request, reply) => {
-    const { marketplace = 'IT', skus } = request.body ?? {};
-    const jobId = startEbayPullPreviewJob({
-      marketplace,
-      skus: Array.isArray(skus) ? skus : undefined,
-    });
-    return reply.send({ jobId });
-  });
-
-  // ── GET /api/ebay/flat-file/pull-preview/status/:jobId ──────────────
-  fastify.get<{ Params: { jobId: string } }>(
-    '/ebay/flat-file/pull-preview/status/:jobId',
-    async (request, reply) => {
-      const job = getEbayPullPreviewJobStatus(request.params.jobId);
-      if (!job) return reply.code(404).send({ error: 'Job not found or expired' });
-      return reply.send(job);
-    },
-  );
 
   // ── POST /api/ebay/flat-file/delete ─────────────────────────────────
   // P2.D1 — Soft-delete one or more eBay flat-file targets.
@@ -4036,60 +3582,5 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
         .send({ error: err instanceof Error ? err.message : 'Delete failed' })
     }
   })
-
-  // ── POST /api/ebay/flat-file/pull-preview/apply ─────────────────────
-  // Audit-log endpoint. Called after the operator confirms what to
-  // merge in PullDiffModal. Writes one FlatFilePullRecord row with
-  // channel='EBAY'. Does NOT touch product or listing data; those
-  // writes flow through the editor's normal Save path.
-  fastify.post<{
-    Body: {
-      jobId?: string
-      marketplace?: string
-      skusRequested?: string[]
-      skusReturned?: number
-      columnsApplied?: string[]
-      rowsApplied?: number
-      fieldsApplied?: number
-      operatorNote?: string
-    }
-  }>('/ebay/flat-file/pull-preview/apply', async (request, reply) => {
-    const {
-      jobId,
-      marketplace = 'IT',
-      skusRequested = [],
-      skusReturned = 0,
-      columnsApplied = [],
-      rowsApplied = 0,
-      fieldsApplied = 0,
-      operatorNote,
-    } = request.body ?? {};
-
-    try {
-      const record = await prisma.flatFilePullRecord.create({
-        data: {
-          channel: 'EBAY',
-          marketplace: marketplace.toUpperCase(),
-          // eBay editor isn't scoped by productType — store a marker so
-          // the (channel, marketplace, pulledAt) index still discriminates
-          // eBay rows from Amazon's pre-existing entries.
-          productType: 'EBAY_ANY',
-          jobId: jobId ?? null,
-          skusRequested,
-          skusReturned,
-          columnsApplied,
-          rowsApplied,
-          fieldsApplied,
-          appliedAt: new Date(),
-          operatorNote: operatorNote ?? null,
-        },
-        select: { id: true, pulledAt: true, appliedAt: true },
-      });
-      return reply.send({ ok: true, id: record.id });
-    } catch (err: any) {
-      request.log.error(err, '[ebay/flat-file/pull-preview/apply] failed');
-      return reply.code(500).send({ error: err?.message ?? 'Audit write failed' });
-    }
-  });
 
 }

@@ -47,7 +47,7 @@ export function PlanWindow({ plan: given, answer, inProduct = false, onChanged, 
     finally { sending.current = false; setBusy(null) }
   }
   const count = (n: number, one: string) => (n > 1 ? ` ${n} plans` : one)
-  const backWords = plan.status === 'ASKED' ? `Close${count(picked.length, ' this plan')}` : `Take back${count(picked.length, '')}`, moveWords = `Move${count(movers.length, ' it')}`
+  const backWords = plan.status === 'ASKED' && !plan.old ? `Close${count(picked.length, ' this plan')}` : `Take back${count(picked.length, '')}`, moveWords = `Move${count(movers.length, ' it')}`
 
   return <Modal open size="md" title={plan.sku} subtitle={plan.name ?? undefined} onClose={onClose} closeHeld={busy ? 'This window can close once the answer is there.' : null}
     footer={<>
@@ -57,14 +57,14 @@ export function PlanWindow({ plan: given, answer, inProduct = false, onChanged, 
         <SteadyWords now={busy === 'back' ? 'One moment…' : backWords} all={[backWords, 'One moment…']} /></Button>}
       {open && plan.canMove && <Button size="sm" variant="primary" disabled={!!busy || !!held} aria-describedby={held ? whyId : undefined} onClick={() => void press('move')}>
         <SteadyWords now={busy === 'move' ? 'Moving…' : moveWords} all={[moveWords, 'Moving…']} /></Button>}
-      {!inProduct && plan.here && (done ? false : plan.status === 'ASKED' && !plan.canMove) && <Button asChild size="sm" variant="primary"><Link href={`/products/${encodeURIComponent(plan.familyId)}/edit`}>Open the product</Link></Button>}
+      {!inProduct && plan.here && (done ? !!plan.old : (plan.status === 'ASKED' || !!plan.old) && !plan.canMove) && <Button asChild size="sm" variant="primary"><Link href={`/products/${encodeURIComponent(plan.familyId)}/edit`}>Open the product</Link></Button>}
     </>}>
     <div className={styles.window} aria-busy={!!busy}>
       {error && <Banner tone="danger" title="Nothing was changed">{error}</Banner>}
       {done ? <Banner tone={done.left.length ? 'warning' : 'success'} title={done.title}>{done.left.length > 0 && <ul className={styles.reasons}>{done.left.map(line => <li key={line}>{line}</li>)}</ul>}</Banner> : <>
         <p><Pill tone={state.tone} dot>{state.label}</Pill> {sentenceOf(plan)}</p>
-        {plan.why.length > 0 && <ul className={styles.reasons} aria-label="Why it was not sent">{plan.why.map(line => <li key={line}>{line}</li>)}</ul>}
-        <KeyValue labelCase="sentence" columns={2} items={[{ label: 'When', value: plan.when }, { label: 'In the name of', value: plan.person ?? 'somebody who left' }, { label: 'Where', value: plan.places.join(', ') }, { label: 'What', value: plan.summary }]} />
+        {plan.why.length > 0 && <ul className={styles.reasons} aria-label={plan.status === 'WAITING' ? 'About this plan' : 'Why it was not sent'}>{plan.why.map(line => <li key={line}>{line}</li>)}</ul>}
+        <KeyValue labelCase="sentence" columns={2} items={[{ label: 'When', value: plan.when }, { label: 'In the name of', value: plan.person ?? (plan.old ? 'not written down then' : 'somebody who left') }, { label: 'Where', value: plan.places.join(', ') }, { label: 'What', value: plan.summary }]} />
         {open && plan.canMove && <div className={styles.move}>
           <strong>Another hour</strong>
           <DayAndHour clock={answer} choice={choice} onChange={setChoice} disabled={!!busy || !canPublish || !answer.on} />

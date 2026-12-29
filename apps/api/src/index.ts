@@ -295,7 +295,6 @@ import cxConnectionsRoutes from "./routes/cx-connections.routes.js";
 import { seedChannelApps } from "./services/cx/apps.service.js";
 import { jobMonitorRoutes } from "./routes/job-monitor.routes.js";
 import reconciliationRoutes from "./routes/reconciliation.routes.js";
-import ebayPhase3Routes from "./routes/ebay-phase3.routes.js";
 import amazonNotificationsRoutes from "./routes/amazon-notifications.routes.js";
 import ebayNotificationRoutes from "./routes/ebay-notification.routes.js";
 // P5.1 verification — ONE read-only live Orders 2026-01-01 call, at the Owner's yes.
@@ -978,7 +977,6 @@ app.register(stockPoolRoutes, { prefix: '/api' });
 app.register(cxConnectRoutes, { prefix: '/api' });
 app.register(cxConnectionsRoutes, { prefix: '/api' });
 app.register(reconciliationRoutes, { prefix: '/api' });
-app.register(ebayPhase3Routes, { prefix: '/api' });
 // IS.2 — real-time cross-channel inventory sync routes
 app.register(amazonNotificationsRoutes, { prefix: '/api' });
 app.register(ebayNotificationRoutes, { prefix: '/api' });

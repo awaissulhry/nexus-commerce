@@ -1,5 +1,5 @@
 import { getBackendUrl } from '@/lib/backend-url'
-import { serverReason } from '@/app/products/ebay-flat-file/DescriptionStudio/fetchJson'
+import { serverReason } from '@/app/products/[id]/edit/_studio/ebay-look/DescriptionStudio/fetchJson'
 
 export const linkedEndpoint = (path: string, suffix: string, params: Record<string, string | undefined> = {}) => {
   const [base, query] = path.split('?'), search = new URLSearchParams(query)

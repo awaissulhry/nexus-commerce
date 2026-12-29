@@ -2,7 +2,7 @@
 
 /** eBay look: the frame around our text on eBay (photos, details, policies), and the rules that give a look to many listings. The words come from the product. */
 import { Tag, SegmentedControl } from '@/design-system/primitives'
-import { EbayDescriptionStudio } from '@/app/products/ebay-flat-file/DescriptionStudio'
+import { EbayDescriptionStudio } from '@/app/products/[id]/edit/_studio/ebay-look/DescriptionStudio'
 import { usePathname, useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { MappingFrame } from '../files/MappingViews'
 import { OrderRules } from './OrderRules'

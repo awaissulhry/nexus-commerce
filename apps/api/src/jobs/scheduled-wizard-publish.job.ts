@@ -2,6 +2,10 @@ import { runProfileTimer } from '../lib/cron/workspace-timer.js'
 /**
  * SP.3 (list-wizard) — scheduled wizard publish cron.
  *
+ * 29 December 2026: the old list wizard is closed and nothing makes these rows any more ("On a day" of the publish window took its place:
+ * services/publish-plan). This job goes on only for the rows that still wait; they stand in the list of planned publishes, where a person
+ * can take one back. When none is left, this file and its table can go.
+ *
  * Picks PENDING ScheduledWizardPublish rows where scheduledFor <= now
  * and fires the same orchestration the /listing-wizard/:id/submit
  * route runs. v1 keeps the firing logic narrow (compose → dispatch
@@ -47,7 +51,7 @@ let cronTimer: NodeJS.Timeout | null = null
 export async function runScheduledWizardPublishOnce(): Promise<string> {
   const now = new Date()
   const due = await prisma.scheduledWizardPublish.findMany({
-    where: { status: 'PENDING', scheduledFor: { lte: now } },
+    where: { status: 'PENDING', firedAt: null, scheduledFor: { lte: now } },
     orderBy: [{ scheduledFor: 'asc' }],
     take: 25, // cap one tick at 25 rows so a backlog doesn't pin the worker
   })
@@ -83,10 +87,10 @@ async function fireOneSchedule(
     const schedule = await prisma.scheduledWizardPublish.findUnique({
       where: { id: scheduleId },
     })
-    if (!schedule || schedule.status !== 'PENDING') {
-      // Raced with another tick or cancellation; skip silently.
-      return 'fired'
-    }
+    // It takes the plan before it sends: a plan a person took back at this moment, or that another tick has, is left alone, and one whose
+    // sending stopped in the middle is never sent a second time (services/publish-plan/old-plans.ts shows it).
+    const taken = schedule ? await prisma.scheduledWizardPublish.updateMany({ where: { id: scheduleId, status: 'PENDING', firedAt: null }, data: { firedAt: new Date() } }) : null
+    if (!schedule || !taken?.count) return 'fired'
 
     const wizard = await prisma.listingWizard.findUnique({
       where: { id: schedule.wizardId },
