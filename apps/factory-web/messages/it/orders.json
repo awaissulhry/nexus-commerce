@@ -2216,7 +2216,8 @@
         "check": "Verifica",
         "diff": "Differenza"
       },
-      "missing": "{missing} righe su {lines} senza prezzo del cliente",
+      "missing_one": "{count} riga su {lines} senza prezzo del cliente",
+      "missing_other": "{count} righe su {lines} senza prezzo del cliente",
       "notChecked": "Non verificata: una riga senza pezzi o senza prezzo",
       "linesOf_one": "riga {list}",
       "linesOf_other": "righe {list}",

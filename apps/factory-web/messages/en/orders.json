@@ -2216,7 +2216,8 @@
         "check": "Check",
         "diff": "Difference"
       },
-      "missing": "{missing} of {lines} lines without the customer's price",
+      "missing_one": "{count} of {lines} lines without the customer's price",
+      "missing_other": "{count} of {lines} lines without the customer's price",
       "notChecked": "Not checked: a line without pieces or without a price",
       "linesOf_one": "line {list}",
       "linesOf_other": "lines {list}",

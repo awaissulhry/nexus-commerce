@@ -83,7 +83,7 @@ export function complaintsRead(over: Partial<ComplaintsRead> = {}): ComplaintsRe
         opened: at(-24 * 12),
         status: 'INVESTIGATING',
         words: COMPLAINT_STATE_WORDS.INVESTIGATING,
-        stepReached: { en: 'D4 Root cause', it: 'D4 Causa radice' },
+        stepReached: { en: 'Why it happened', it: 'Perché è successo' },
         answerDueOn: dayAt(4),
         answeredAt: null,
       },
@@ -95,7 +95,7 @@ export function complaintsRead(over: Partial<ComplaintsRead> = {}): ComplaintsRe
         opened: at(-24 * 40),
         status: 'ANSWERED',
         words: COMPLAINT_STATE_WORDS.ANSWERED,
-        stepReached: { en: 'D8 Closure — done', it: 'D8 Chiusura — fatto' },
+        stepReached: { en: 'All steps done', it: 'Tutti i passi fatti' },
         answerDueOn: dayAt(-30),
         answeredAt: at(-24 * 31),
       },
@@ -235,14 +235,14 @@ export function complaintRecord(status: 'NEW' | 'INVESTIGATING' | 'ANSWERED' | '
   const stages = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8'] as const
   const reachedAt = answered ? 8 : 3
   const stageWords: Readonly<Record<(typeof stages)[number], Words>> = {
-    D1: { en: 'D1 Team', it: 'D1 Team' },
-    D2: { en: 'D2 Problem described', it: 'D2 Descrizione del problema' },
-    D3: { en: 'D3 Containment', it: 'D3 Contenimento' },
-    D4: { en: 'D4 Root cause', it: 'D4 Causa radice' },
-    D5: { en: 'D5 Corrective actions chosen', it: 'D5 Azioni correttive scelte' },
-    D6: { en: 'D6 Corrective actions in place', it: 'D6 Azioni correttive attuate' },
-    D7: { en: 'D7 Prevention', it: 'D7 Prevenzione' },
-    D8: { en: 'D8 Closure', it: 'D8 Chiusura' },
+    D1: { en: 'Who looks into it', it: 'Chi se ne occupa' },
+    D2: { en: 'What happened', it: 'Che cosa è successo' },
+    D3: { en: 'Stopped at once', it: 'Fermato subito' },
+    D4: { en: 'Why it happened', it: 'Perché è successo' },
+    D5: { en: 'What we will change', it: 'Che cosa cambieremo' },
+    D6: { en: 'We make the change', it: 'Facciamo il cambiamento' },
+    D7: { en: 'So it does not happen again', it: 'Perché non succeda più' },
+    D8: { en: 'Closed', it: 'Chiuso' },
   }
   return {
     type: 'COMPLAINT',
@@ -267,7 +267,7 @@ export function complaintRecord(status: 'NEW' | 'INVESTIGATING' | 'ANSWERED' | '
     },
     progress: { answerBy: dayAt(4), answeredAt: answered ? at(-24) : null },
     investigation: {
-      capa: { type: 'EIGHT_D', stepReached: answered ? { en: 'D8 Closure — done', it: 'D8 Chiusura — fatto' } : stageWords.D4 },
+      capa: { type: 'EIGHT_D', stepReached: answered ? { en: 'All steps done', it: 'Tutti i passi fatti' } : stageWords.D4 },
       steps: stages.map((stage, index) => ({ stage, state: index < reachedAt ? ('DONE' as const) : index === reachedAt ? ('CURRENT' as const) : ('TODO' as const), on: index < reachedAt ? dayAt(-11 + index) : null, words: stageWords[stage] })),
       answeredAt: answered ? at(-24) : null,
       answeredVia: answered ? 'PORTAL' : null,

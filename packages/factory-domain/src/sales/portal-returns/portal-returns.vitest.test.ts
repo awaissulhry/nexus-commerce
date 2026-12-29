@@ -110,7 +110,7 @@ describe('a complaint in customer words', () => {
     expect(steps).toHaveLength(8)
     expect(disciplinesOf('EIGHT_D', 'CANCELLED', reached)).toBeNull()
     expect(disciplinesOf('EIGHT_D', 'CLOSED', reached)!.every((step) => step.state === 'DONE')).toBe(true)
-    expect(stageReachedWords('EIGHT_D', 'D4')?.en).toBe('D4 Root cause')
+    expect(stageReachedWords('EIGHT_D', 'D4')?.en).toBe('Why it happened')
   })
 })
 

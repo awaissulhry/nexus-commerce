@@ -80,7 +80,7 @@ describe('F-OM-301: the head\'s one line in each state', () => {
     const partial: PriceCheck = { ...PRICE_CHECK, total: { ...PRICE_CHECK.total, priceMatch: 'NO_BRAND_PRICE' } }
     const model = view(partial)
     expect(model.state).toBe('partial')
-    expect(model.answer).toEqual([{ key: 'priceCheck.card.missing', params: { missing: 1, lines: 3 } }, { key: 'moneyTab.price.answer.differ', params: { count: 1 } }])
+    expect(model.answer).toEqual([{ key: 'priceCheck.card.missing', params: { count: 1, lines: 3 } }, { key: 'moneyTab.price.answer.differ', params: { count: 1 } }])
   })
 })
 
