@@ -213,10 +213,12 @@ describe('the message tools (card.css): beside the bubble in the panel, in its c
   })
   it('elsewhere: in the top-right corner, and the first line keeps that corner free before the mouse comes', () => {
     expect(css).toMatch(/\n\.fw-rt-tools \{\s*position: absolute;\s*top: 2px;\s*inset-inline-end: 2px;/)
-    const corner = css.slice(css.indexOf('--fw-rt-corner: 28px;'), css.indexOf('.fw-cp .fw-rt-bub > .fw-rt-name {'))
-    expect(corner).toMatch(/> \.fw-rt-quick\)\) \{\s*--fw-rt-corner: 52px;/)
-    expect(corner).toMatch(/> \.fw-rt-quick ~ \.fw-rt-quick\)\) \{\s*--fw-rt-corner: 76px;/)
-    expect(corner).toMatch(/> \.fw-rt-name \{\s*padding-inline-end: var\(--fw-rt-corner\);/)
+    const corner = css.slice(css.indexOf('--fw-rt-corner: 21px;'), css.indexOf('.fw-cp .fw-rt-bub {'))
+    expect(corner).toMatch(/> \.fw-rt-quick\)\) \{\s*--fw-rt-corner: 45px;/)
+    expect(corner).toMatch(/> \.fw-rt-quick ~ \.fw-rt-quick\)\) \{\s*--fw-rt-corner: 69px;/)
+    // Whatever stands first: a name, a correction, a line, a quote's name, a file's name, a voice's length, or the words.
+    for (const first of ['name', 'corr', 'bline', 'erased', 'quote-name', 'file-name', 'voice-sec', 'body']) expect(corner, first).toContain(`.fw-rt-${first}`)
+    expect(css).toMatch(/\.fw-cp \.fw-rt-bub \{\s*--fw-rt-corner: 0px;\s*\}/)
     expect(corner).not.toContain(':hover')
   })
   it('a name is read whole: it goes on below, and never ends in dots', () => {

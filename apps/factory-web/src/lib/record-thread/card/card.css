@@ -337,30 +337,33 @@ button.fw-rt-corrected:hover {
 }
 
 /*
- * No word lies under them: with a mouse the bubble's first line leaves the corner free, always, so nothing moves when the mouse comes. The room is what
- * stands there: the arrow (28 px), and 24 more for each round button beside it (never more than two).
+ * No word lies under them: with a mouse the bubble's first line, whatever it is, leaves the corner free, always, so nothing moves when the mouse comes. The
+ * room is what stands there beyond the bubble's own edge (9 px): the arrow, and 24 px more for each round button beside it (never more than two).
  */
 @media (hover: hover) {
-  .fw-rt-bub {
-    --fw-rt-corner: 28px;
+  .fw-rt-bub:where(:has(> .fw-rt-tools)) {
+    --fw-rt-corner: 21px;
   }
 
   .fw-rt-bub:where(:has(> .fw-rt-tools > .fw-rt-quick)) {
-    --fw-rt-corner: 52px;
+    --fw-rt-corner: 45px;
   }
 
   .fw-rt-bub:where(:has(> .fw-rt-tools > .fw-rt-quick ~ .fw-rt-quick)) {
-    --fw-rt-corner: 76px;
+    --fw-rt-corner: 69px;
   }
 
-  .fw-rt-bub:where(:has(> .fw-rt-tools)) > .fw-rt-name {
-    padding-inline-end: var(--fw-rt-corner);
+  .fw-rt-bub > :is(.fw-rt-name, .fw-rt-corr, .fw-rt-bline, .fw-rt-erased):first-child,
+  .fw-rt-bub > .fw-rt-quote:first-child .fw-rt-quote-name,
+  .fw-rt-bub > .fw-rt-attach:first-child > .fw-rt-held-file:first-child,
+  .fw-rt-bub > .fw-rt-attach:first-child > :first-child :is(.fw-rt-file-name, .fw-rt-voice-sec) {
+    padding-inline-end: var(--fw-rt-corner, 0);
   }
 
-  .fw-rt-bub:where(:has(> .fw-rt-tools):not(:has(> .fw-rt-name))) > .fw-rt-body:first-child::before {
+  .fw-rt-bub > .fw-rt-body:first-child::before {
     content: '';
     float: inline-end;
-    inline-size: calc(var(--fw-rt-corner) - 7px);
+    inline-size: var(--fw-rt-corner, 0);
     block-size: 18px;
   }
 
@@ -373,12 +376,8 @@ button.fw-rt-corrected:hover {
 }
 
 /* In the panel they stand beside the bubble (below): no room is kept inside it. */
-.fw-cp .fw-rt-bub > .fw-rt-name {
-  padding-inline-end: 0;
-}
-
-.fw-cp .fw-rt-bub > .fw-rt-body:first-child::before {
-  content: none;
+.fw-cp .fw-rt-bub {
+  --fw-rt-corner: 0px;
 }
 
 /*
