@@ -23,6 +23,9 @@ interface Said {
   readonly at: string
 }
 
+/** The Italian of `{ en, it }`, or the plain second word. */
+const italianOf = (words: ts.Expression | undefined): ts.Expression | undefined =>
+  words && ts.isObjectLiteralExpression(words) ? words.properties.flatMap((one) => (ts.isPropertyAssignment(one) && one.name.getText() === 'it' ? [one.initializer] : []))[0] : words
 const text = (node: ts.Expression | undefined): string | null => (node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : null)
 
 /** The refusals of a file, and its other sentences in both languages. */
@@ -36,6 +39,8 @@ function read(file: string, source: string): { readonly refusals: Said[]; readon
   }
   const walk = (node: ts.Node): void => {
     if (ts.isNewExpression(node) && node.expression.getText() === 'NotFoundError' && node.arguments && node.arguments.length > 0) say(refusals, node.arguments[0], node.arguments[1])
+    // The same answer by another class: the list decides for it too, when the answer goes out.
+    if (ts.isNewExpression(node) && node.expression.getText() === 'DomainError' && text(node.arguments?.[0]) === 'not_found') say(refusals, node.arguments![1], italianOf(node.arguments![3]))
     if (ts.isCallExpression(node) && node.expression.getText() === 'inWords') say(pairs, node.arguments[0], node.arguments[1])
     if (ts.isObjectLiteralExpression(node)) {
       const of = (name: string) => node.properties.flatMap((property) => (ts.isPropertyAssignment(property) && property.name.getText() === name ? [property.initializer] : []))[0]
