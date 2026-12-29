@@ -5,6 +5,7 @@ import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time
 import type { CommandTools, CommandTx } from '../../core/command'
 import type { RequestContext } from '../../core/context'
 import { dayOf, liveLocksOver, peopleNames, type LockRow, type Reader } from './store'
+import { readableZone } from '../../core/zones'
 
 /**
  * The month locks on every write that dates money or stock into a month (B-W2a-F1: HARD; B-W2a-F8: SOFT). One call per
@@ -26,7 +27,7 @@ import { dayOf, liveLocksOver, peopleNames, type LockRow, type Reader } from './
  *   payables register / change / pay       payables/invoices.ts, payables/approval.ts: receivedOn (old and new), paidOn
  *   payables.sdiReceive (system)           payables/sdi.ts: the day SDI delivered it (a refusal waits for the next pickup)
  *   every office and system stock move     inventory/ledger/post-moves.ts postMoves (options.periodLockOverride): each
- *                                          move's day (Europe/Rome). The floor's moves are dated now and the floor reads
+ *                                          move's day at its company. The floor's moves are dated now and the floor reads
  *                                          no lock: the trigger skips them, and so does this check.
  *   costing posts                          not here: costing/actual/post.ts dates an event of a locked month (SOFT or
  *                                          HARD) now, and waits while today is locked too (B-W2a-21).
@@ -73,8 +74,8 @@ export class SoftLockedError extends ConflictError {
   }
 }
 
-/** The Europe/Rome day of an instant (factory_money_rome_day's). */
-export const lockDayOf = (at: Date): BusinessDate => businessDate(at)
+/** The day of an instant in the books of a company (its clock): what a month's lock is asked for. The database asks Italy's day beside it. */
+export const lockDayOf = (at: Date, zone: string): BusinessDate => businessDate(at, zone)
 
 interface LocksFound {
   /** The first HARD lock met, with the write it refuses. */
@@ -108,9 +109,9 @@ async function locksOn(tx: CommandTx, context: RequestContext, writes: readonly 
 
 /** A lock as its refusal names it: the company, the day it was locked, by whom. */
 async function factsOf(tx: Reader, lock: LockRow): Promise<HardLockFacts> {
-  const company = await tx.company.findUnique({ where: { id: lock.companyId }, select: { legalName: true } })
+  const company = await tx.company.findUnique({ where: { id: lock.companyId }, select: { legalName: true, timezone: true } })
   const names = await peopleNames(tx, [lock.lockedById])
-  return { start: dayOf(lock.periodStart), end: dayOf(lock.periodEnd), company: company?.legalName ?? 'its company', lockedOn: lockDayOf(lock.lockedAt), lockedBy: names.get(lock.lockedById) ?? null }
+  return { start: dayOf(lock.periodStart), end: dayOf(lock.periodEnd), company: company?.legalName ?? 'its company', lockedOn: lockDayOf(lock.lockedAt, readableZone(company?.timezone)), lockedBy: names.get(lock.lockedById) ?? null }
 }
 
 /** The words of the first write a HARD lock refuses (with that write), or null. SOFT locks are not read here. */

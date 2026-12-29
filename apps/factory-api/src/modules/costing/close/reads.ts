@@ -19,13 +19,14 @@ import { contextOf } from '../../product/materials/store'
 import { officeContextOf } from '../../production/work-orders/access'
 import { officeWorkOrder } from '../../production/work-orders/work-orders'
 import { reachesWorkOrder } from '../../production/work-orders/scope' // B-PR-10
-import { ENTRY_COLUMNS, ratesOf, readWorkOrder, romeDay, unique, type CostedWorkOrder, type Reader } from '../actual/store'
+import { ENTRY_COLUMNS, ratesOf, readWorkOrder, bookDay, unique, type CostedWorkOrder, type Reader } from '../actual/store'
 import { ledgerViews } from '../actual/views'
 // B-W2b-F46: the costs that arrived after the close, in words, until a reopen.
 import { afterCloseOf } from '../actual/after-close'
 import { actualSettingsOf } from '../ppv/settings'
 import { closeFactsOf } from './facts'
 import { CLOSE_COLUMNS, closeRecordViews, figuresView, itemsOf, splitViewOf, VARIANCE_COLUMNS, varianceLineOf } from './views'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The close's reads (B-W2b-411; MES-012, FIN-029, FIN-030, FIN-034):
@@ -186,10 +187,11 @@ export async function scrapReworkCost(caller: CommandCaller, workOrderId: string
     )
     const kinds = new Map((await db.workCentre.findMany({ where: { id: { in: unique([...operations.values()].map((row) => row.workCentreId)) } }, select: { id: true, kind: true } })).map((row) => [row.id, row.kind]))
     const rates = await ratesOf(db, workOrder.companyId)
+    const zone = await companyZone(db, workOrder.companyId)
     const reworkFacts: ReworkFact[] = reworks.map((rework) => {
       const operation = operations.get(rework.reworkAtOperationId)
       const kind = operation ? kinds.get(operation.workCentreId) : undefined
-      const rate = kind ? pickRate(rates, kind, workOrder.companyId, romeDay(rework.doneAt ?? new Date())) : null
+      const rate = kind ? pickRate(rates, kind, workOrder.companyId, bookDay(rework.doneAt ?? new Date(), zone)) : null
       return {
         reworkId: rework.id,
         reasonCode: rework.reasonCode,

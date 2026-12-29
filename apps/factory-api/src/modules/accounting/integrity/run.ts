@@ -26,7 +26,7 @@ import { overpaymentsWrittenOff, underpaymentsWrittenOff } from '../../payments/
 import { documentsOf, readPeriodFacts } from '../facts'
 import { journalEntriesOf, roundingOf } from '../journals/entries'
 import { fingerprintNow } from '../journals/handed-over'
-import { accountingCommand, dateOf, dayOf, type CompanyRow, type Reader } from '../store'
+import { bookZone, accountingCommand, dateOf, dayOf, type CompanyRow, type Reader } from '../store'
 
 /**
  * One run of a company's named integrity checks (B-W2b-408; FIN-157): nightly through the clustered scheduler
@@ -199,7 +199,7 @@ export interface IntegrityRun {
 
 /** Runs the checks of one company and keeps the results (one command). `ranById` null: the nightly run. */
 export async function runCompanyChecks(caller: CommandCaller, company: CompanyRow, ranById: string | null, idempotencyKey?: string): Promise<IntegrityRun> {
-  const today = businessDate(await caller.withClient((db) => databaseNow(db)))
+  const today = businessDate(await caller.withClient((db) => databaseNow(db)), bookZone(company))
   const readings = await caller.withClient((db) => readChecks(db, company, today))
   const { result } = await accountingCommand(caller, { name: 'accounting.runIntegrityChecks', idempotencyKey, input: { companyId: company.id, today } }, async (tools) => {
     const ranAt = await databaseNow(tools.tx)

@@ -70,9 +70,9 @@ describe('stock ageing', () => {
 
   it('a lot is as old as the lot; an untracked article is aged by its parts; the value shared by quantity, to the cent', () => {
     const lot: AgeingPosition = { itemId: 'i1', kind: 'LINING', uom: 'M', onHand: '120', value: 37_200, currency: 'EUR', lotSince: at('2025-10-01'), tracked: true, ins: [{ at: at('2026-11-01'), quantity: '120' }] }
-    expect(slicesOf(lot, '2026-11-30').map((slice) => [slice.bucket, slice.days, slice.quantity.toString(), slice.value])).toEqual([['overYear', 425, '120', 37_200]])
+    expect(slicesOf(lot, '2026-11-30', 'Europe/Rome').map((slice) => [slice.bucket, slice.days, slice.quantity.toString(), slice.value])).toEqual([['overYear', 425, '120', 37_200]])
     // A lot without a received day (opening stock): its first move into stock.
-    expect(slicesOf({ ...lot, lotSince: null }, '2026-11-30')[0]).toMatchObject({ bucket: 'd0to90', days: 29 })
+    expect(slicesOf({ ...lot, lotSince: null }, '2026-11-30', 'Europe/Rome')[0]).toMatchObject({ bucket: 'd0to90', days: 29 })
     const trims: AgeingPosition = {
       itemId: 'i2',
       kind: 'TRIM',
@@ -87,13 +87,13 @@ describe('stock ageing', () => {
         { at: at('2026-09-01'), quantity: '2' },
       ],
     }
-    const parts = slicesOf(trims, '2026-11-30')
+    const parts = slicesOf(trims, '2026-11-30', 'Europe/Rome')
     expect(parts.map((slice) => [slice.bucket, slice.quantity.toString(), slice.value])).toEqual([
       ['d0to90', '2', 67],
       ['d181to365', '1', 33],
     ])
     expect(parts.reduce((sum, slice) => sum + (slice.value ?? 0), 0)).toBe(100)
-    expect(slicesOf({ ...trims, value: null }, '2026-11-30').every((slice) => slice.value === null)).toBe(true)
+    expect(slicesOf({ ...trims, value: null }, '2026-11-30', 'Europe/Rome').every((slice) => slice.value === null)).toBe(true)
   })
 
   it('a group in one unit has shares and an average age; several units have neither; values per currency only', () => {

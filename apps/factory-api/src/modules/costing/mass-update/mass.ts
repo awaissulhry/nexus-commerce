@@ -1,6 +1,6 @@
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { can, EVERY_PARTY_WORDS, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import type { MassApplyBody, MassApplyView, MassPreviewBody, MassPreviewView } from '@nexus/factory-domain/costing/mass-update/contracts'
@@ -23,6 +23,7 @@ import { linesOf, textOrNull, type StoredLine } from '../sheet-versions/store'
 import { insertVersion } from '../sheet-versions/versions'
 import { loadComponentFacts } from '../sheet-components/store'
 import { massRefused, previewOf } from './preview'
+import { groupToday } from '../../../core/today'
 
 /**
  * The mass cost update (B-W2b-423; FIN-022; design finance.costing › "Mass cost update", "Approve update"):
@@ -96,7 +97,7 @@ export async function applyMassUpdate(caller: CommandCaller, body: MassApplyBody
       written.push({ itemId: material.id, code: material.code, version: row.version })
     }
 
-    const on = businessDate(now)
+    const days = await groupToday(tx, now)
     const created: MassApplyView['created'] = []
     const skipped: MassApplyView['skipped'] = []
     const codes = changed.map((material) => material.code).join(', ')
@@ -106,6 +107,7 @@ export async function applyMassUpdate(caller: CommandCaller, body: MassApplyBody
         continue
       }
       const { sheet, style } = entry
+      const on = days.of(sheet.companyId)
       const revision = await findRevision(tx, style.id, sheet.revisionId)
       const loaded = await loadComponentFacts(tx, style, revision, { id: sheet.companyId, currency: costingCurrency(sheet.currency) }, on, entry.options)
       const computed = componentsOf(loaded.facts)

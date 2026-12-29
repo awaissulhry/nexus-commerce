@@ -233,8 +233,8 @@ export async function readColours(db: Reader, colourIds: readonly string[]): Pro
   return byId(colourIds.length === 0 ? [] : await db.itemColour.findMany({ where: { id: { in: [...colourIds] } }, select: { id: true, code: true, name: true } }))
 }
 
-export async function readLocations(db: Reader, locationIds: readonly string[]): Promise<Map<string, { id: string; code: string; name: string; siteId: string; status: string; blockedAt: Date | null; blockReason: LocationBlockReason | null; blockedUntil: Date | null }>> {
-  return byId(locationIds.length === 0 ? [] : await db.location.findMany({ where: { id: { in: [...locationIds] } }, select: { id: true, code: true, name: true, siteId: true, status: true, blockedAt: true, blockReason: true, blockedUntil: true } }))
+export async function readLocations(db: Reader, locationIds: readonly string[]): Promise<Map<string, { id: string; code: string; name: string; siteId: string; status: string; blockedAt: Date | null; blockReason: LocationBlockReason | null; blockedUntil: Date | null; site: { timezone: string } }>> {
+  return byId(locationIds.length === 0 ? [] : await db.location.findMany({ where: { id: { in: [...locationIds] } }, select: { id: true, code: true, name: true, siteId: true, status: true, blockedAt: true, blockReason: true, blockedUntil: true, site: { select: { timezone: true } } } }))
 }
 
 export const pickItemOf = (item: ItemRow): PickItem => ({ id: item.id, code: item.code, name: item.name, baseUom: item.baseUom, tracking: item.tracking })

@@ -45,6 +45,7 @@ import { placeRefusals, type ByHand } from '../locations-depth/moves'
 // B-W2b-314 (SCM-196): a posting date apart from the time it happened.
 import { honourPostingDate, postingDateColumn } from '../posting/store'
 import { withUnit } from '@nexus/factory-domain/product/units/words'
+import { companyZones } from '../../../core/zones'
 
 /**
  * postMoves(): the ONE writer of the stock ledger (plan A1 §2.1, §2.6; SCM-189, SCM-192, SCM-194), called INSIDE the
@@ -241,7 +242,7 @@ type ItemRow = {
 const LOT_SELECT = { id: true, siteId: true, itemId: true, itemColourId: true, code: true, qualityStatus: true, receiptLineId: true, requiresCrViTest: true, crViStatus: true, ownerPartyId: true } as const
 const HIDE_SELECT = { id: true, siteId: true, lotId: true, itemId: true, code: true, state: true } as const
 // B-W2b-289: its kind and block too.
-const LOCATION_SELECT = { id: true, siteId: true, code: true, status: true, kind: true, parentId: true, blockedAt: true, blockReason: true, blockedUntil: true } as const
+const LOCATION_SELECT = { id: true, siteId: true, code: true, status: true, kind: true, parentId: true, blockedAt: true, blockReason: true, blockedUntil: true, site: { select: { timezone: true } } } as const
 export const LEDGER_SELECT = {
   id: true,
   companyId: true,
@@ -414,11 +415,12 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
   // the database's StockMove_period_lock; B-W2a-F8: inside a SOFT one it needs the caller's override reason. The floor's
   // moves are dated now and the floor reads no lock (the trigger skips them).
   if (context.audience !== 'floor') {
+    const zoneOf = await companyZones(tx)
     await honourPeriodLocks(
       tools,
       // B-W2b-314: the day it counts on (its posting date, else the day it happened), as the database's period lock reads it.
       rows.map((row, index) => {
-        const day = postingDay ?? lockDayOf(row.occurredAt)
+        const day = postingDay ?? lockDayOf(row.occurredAt, zoneOf(row.companyId))
         return { companyId: row.companyId, day, refused: `the stock move (${row.reason.toLowerCase().replace(/_/g, ' ')}) dated ${dayWords(day)} is not posted`, path: postingDay ? (options.postingDatePath ?? 'body/postingDate') : `${at(index)}/occurredAt`, record: { type: 'StockMove', id: row.id } }
       }),
       options.periodLockOverride,
@@ -822,12 +824,13 @@ export async function valueMovesInCommand(
   // adjustment, a count) is valued at its company's FROZEN standard in force on the move's day (standardCostFor, the one
   // valuation of a finished garment), when it has one; else it stays unvalued until a freeze in its period values it.
   type Dated = { readonly companyId: string; readonly itemId: string; readonly lotId: string | null; readonly occurredAt?: Date }
-  const frozenKey = (move: Dated) => `${move.companyId}|${move.itemId}|${lockDayOf(move.occurredAt!)}`
+  const zoneOf = await companyZones(tx)
+  const frozenKey = (move: Dated) => `${move.companyId}|${move.itemId}|${lockDayOf(move.occurredAt!, zoneOf(move.companyId))}`
   const frozen = new Map<string, string | null>()
   for (const move of [...changing.filter(({ cost }) => !cost).map(({ move }): Dated => move), ...originals.values()]) {
     const item = items.get(move.itemId)
     if (move.lotId || !move.occurredAt || !item || (item.standardCost !== null && item.standardCost !== undefined) || frozen.has(frozenKey(move))) continue
-    frozen.set(frozenKey(move), (await standardCostFor(tx, move.companyId, move.itemId, lockDayOf(move.occurredAt)))?.unitCost ?? null)
+    frozen.set(frozenKey(move), (await standardCostFor(tx, move.companyId, move.itemId, lockDayOf(move.occurredAt, zoneOf(move.companyId))))?.unitCost ?? null)
   }
   const basisOf = (move: ValuedMove, explicit: MoveDraft['cost'], reversed: { readonly method: ValuationMethod; readonly unitCost: string } | undefined) =>
     costBasis({

@@ -6,7 +6,7 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { databaseNow } from '../../../platform/audit/security-events/record'
-import { companyFor, companyRef, officeOf, peopleNames, type CompanyRow, type Reader } from '../store'
+import { bookZone, companyFor, companyRef, officeOf, peopleNames, type CompanyRow, type Reader } from '../store'
 import { runCompanyChecks } from './run'
 
 /**
@@ -69,7 +69,7 @@ async function numbersOf(db: Reader, failures: readonly { recordType: string; re
 async function answerOf(db: Reader, caller: CommandCaller, company: CompanyRow): Promise<IntegrityAnswer> {
   const context = officeOf(caller)
   const runs = await latestRuns(db, company.id, HISTORY + 1)
-  const today = businessDate(await databaseNow(db))
+  const today = businessDate(await databaseNow(db), bookZone(company))
   const all = [...runs.values()].flatMap((rows) => failuresOf(rows[0]!.failures))
   const [numbers, names] = await Promise.all([numbersOf(db, all), peopleNames(db, [...runs.values()].map((rows) => rows[0]!.createdById))])
   const checks = INTEGRITY_CHECK_CODES.map((code) => {

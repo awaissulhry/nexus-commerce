@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { getMethod, getWorkOrderCosts, type MethodView, type WorkOrderCostRow, type CostTiles } from '../api'
-import { addressOf, costingCanOf, periodOf, readProblem, romeToday, rowsQuery } from '../model'
+import { addressOf, costingCanOf, periodOf, readProblem, companyToday, rowsQuery } from '../model'
 import { CostingPrintView } from './view/CostingPrintView'
 
 /** At most this many pages of 50 work orders on paper (the note says when there are more). */
@@ -22,7 +22,7 @@ export function CostingPrint() {
   const address = useMemo(() => addressOf(params), [params])
   const can = useMemo(() => costingCanOf(session.permissions), [session.permissions])
   const companyId = session.company?.id ?? null
-  const today = romeToday()
+  const today = companyToday()
   const period = useMemo(() => periodOf(address.month, today), [address.month, today])
   const [read, setRead] = useState<{ rows: WorkOrderCostRow[] | null; tiles: CostTiles | null; more: boolean; problem: string | null }>({ rows: null, tiles: null, more: false, problem: null })
   const [method, setMethod] = useState<MethodView | null>(null)

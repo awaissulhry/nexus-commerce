@@ -310,7 +310,7 @@ export function overheadEntry(id: string, entry: Pick<EntryDraft, 'id' | 'kind' 
   }
 }
 
-/** A period lock as the dating needs it (whole Europe/Rome days). */
+/** A period lock as the dating needs it (whole days of the company's books). */
 export interface LockedPeriod {
   readonly periodStart: BusinessDate
   readonly periodEnd: BusinessDate
@@ -322,9 +322,9 @@ const lockOf = (locks: readonly LockedPeriod[], day: BusinessDate): LockedPeriod
  * When an entry is dated: its event's time, or now when that day is inside a locked period (a late event of a closed
  * month is posted in the open one, and says so); null when today is locked too (it waits).
  */
-export function datedFor(occurredAt: Date, now: Date, locks: readonly LockedPeriod[]): { readonly at: Date; readonly note: string | null } | null {
-  const lock = lockOf(locks, businessDate(occurredAt))
+export function datedFor(occurredAt: Date, now: Date, locks: readonly LockedPeriod[], /** The clock of the company's books. */ zone: string): { readonly at: Date; readonly note: string | null } | null {
+  const lock = lockOf(locks, businessDate(occurredAt, zone))
   if (lock === null) return { at: occurredAt, note: null }
-  if (lockOf(locks, businessDate(now)) !== null) return null
-  return { at: now, note: `Dated ${businessDate(now)}: ${businessDate(occurredAt)} is in the locked period ${lock.periodStart} to ${lock.periodEnd}.` }
+  if (lockOf(locks, businessDate(now, zone)) !== null) return null
+  return { at: now, note: `Dated ${businessDate(now, zone)}: ${businessDate(occurredAt, zone)} is in the locked period ${lock.periodStart} to ${lock.periodEnd}.` }
 }

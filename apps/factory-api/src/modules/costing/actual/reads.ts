@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, businessDayRange, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, businessDayRange, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { fromMinorUnits, toMinorUnits } from '@nexus/factory-domain/core/money'
 import { pickRate, type LabourRate } from '@nexus/factory-domain/costing/inputs'
 import type { LedgerEntryView, LedgerQuery, WorkOrderCostRowView, WorkOrderCostsQuery, WorkOrderCostView } from '@nexus/factory-domain/costing/ledger/contracts'
@@ -43,7 +43,7 @@ import {
   ratesOf,
   readEntries,
   readWorkOrders,
-  romeDay,
+  bookDay,
   standardFor,
   unique,
   type CostedWorkOrder,
@@ -56,6 +56,8 @@ import { ledgerViews } from './views'
 import type { AfterCloseView } from '@nexus/factory-domain/costing/close/after-close'
 import { afterCloseOf } from './after-close'
 import { reachesWorkOrder, viaWorkOrder, workOrderWhere } from '../../production/work-orders/scope' // B-PR-05
+import { dayToSay, groupToday, onItsClock, type GroupToday } from '../../../core/today'
+import { companyZone } from '../../../core/zones'
 
 /**
  * Estimated vs actual and the cost ledger, read (B-W2a-21; FIN-026, FIN-027, FIN-033, FIN-038; design finance.costing
@@ -131,10 +133,12 @@ export async function costFactsOf(db: Reader, workOrders: readonly CostedWorkOrd
     overheads.set(companyId, await overheadPctOf(db, companyId))
     methods.set(companyId, await methodInForce(db, companyId))
   }
-  const today = romeDay(now)
+  const days = await groupToday(db, now)
 
   return workOrders.map((workOrder) => {
-    const releaseDay = romeDay(workOrder.releasedAt ?? workOrder.createdAt)
+    const zone = days.zone(workOrder.companyId)
+    const today = days.of(workOrder.companyId)
+    const releaseDay = bookDay(workOrder.releasedAt ?? workOrder.createdAt, zone)
     const currency = workOrder.currency
     const myCells: CellFacts[] = cells
       .filter((cell) => cell.workOrderId === workOrder.id)
@@ -175,7 +179,7 @@ export async function costFactsOf(db: Reader, workOrders: readonly CostedWorkOrd
     // standard never changes); a reversal with what its original was compared with.
     const resolved = new Map<string, string | null>()
     for (const entry of mine.filter((row) => row.reversalOfId === null)) {
-      resolved.set(entry.id, entry.standardUnitCost ?? standardFor(standards, workOrder.companyId, entry.itemId, romeDay(entry.occurredAt), currency)?.unitCost ?? null)
+      resolved.set(entry.id, entry.standardUnitCost ?? standardFor(standards, workOrder.companyId, entry.itemId, bookDay(entry.occurredAt, zone), currency)?.unitCost ?? null)
     }
     const variance: EntryFacts[] = mine.map((entry) => ({
       kind: entry.kind,
@@ -260,7 +264,7 @@ function rowOf(computed: Computed): WorkOrderCostRowView {
   }
 }
 
-const orderWhere = (caller: CommandCaller, query: Pick<WorkOrderCostsQuery, 'companyId' | 'siteId' | 'status' | 'q' | 'completedFrom' | 'completedTo' | 'closedFrom' | 'closedTo'> & PartyFilter): Prisma.WorkOrderWhereInput => {
+const orderWhere = (caller: CommandCaller, query: Pick<WorkOrderCostsQuery, 'companyId' | 'siteId' | 'status' | 'q' | 'completedFrom' | 'completedTo' | 'closedFrom' | 'closedTo'> & PartyFilter, /** The days asked for begin and end at each company. */ today: GroupToday): Prisma.WorkOrderWhereInput => {
   const actor = actorOf(contextOf(caller))
   return {
     AND: [
@@ -271,27 +275,27 @@ const orderWhere = (caller: CommandCaller, query: Pick<WorkOrderCostsQuery, 'com
       query.siteId ? { siteId: query.siteId } : {},
       { status: { in: query.status && query.status.length > 0 ? [...query.status] : [...COSTED_WORK_ORDER_STATUSES] } },
       query.q ? { OR: [{ number: { contains: query.q, mode: 'insensitive' } }, { batchNumber: { contains: query.q, mode: 'insensitive' } }] } : {},
-      // B-W2b-22 (Z9:05): completed on these Europe/Rome days ("Closed in <month>"); the tiles then count the same work orders.
-      query.completedFrom ? { completedAt: { gte: businessDayStart(query.completedFrom) } } : {},
-      query.completedTo ? { completedAt: { lt: businessDayRange(query.completedTo).end } } : {},
+      // B-W2b-22 (Z9:05): completed on these days of its company ("Closed in <month>"); the tiles then count the same work orders.
+      query.completedFrom ? onItsClock<Prisma.WorkOrderWhereInput>(today, (_day, zone) => ({ completedAt: { gte: businessDayStart(query.completedFrom!, zone) } })) : {},
+      query.completedTo ? onItsClock<Prisma.WorkOrderWhereInput>(today, (_day, zone) => ({ completedAt: { lt: businessDayRange(query.completedTo!, zone).end } })) : {},
       // ---- B-W2b-GB02 (G053; B-W2b-424's gap 3): closed on these days ("Closed in <month>"): CLOSED, by its close that stands.
       query.closedFrom || query.closedTo ? { status: 'CLOSED' as const } : {},
-      query.closedFrom ? { closedAt: { gte: businessDayStart(query.closedFrom) } } : {},
-      query.closedTo ? { closedAt: { lt: businessDayRange(query.closedTo).end } } : {},
+      query.closedFrom ? onItsClock<Prisma.WorkOrderWhereInput>(today, (_day, zone) => ({ closedAt: { gte: businessDayStart(query.closedFrom!, zone) } })) : {},
+      query.closedTo ? onItsClock<Prisma.WorkOrderWhereInput>(today, (_day, zone) => ({ closedAt: { lt: businessDayRange(query.closedTo!, zone).end } })) : {},
       // ---- end B-W2b-GB02
     ],
   }
 }
 
 /** N33: the filter bar's columns, beside the wall. Over its standard and the biggest reason are computed: the list keeps those rows itself. */
-const barWhere = (asks: ReadonlyMap<string, Ask>, now: Date): Prisma.WorkOrderWhereInput =>
+const barWhere = (asks: ReadonlyMap<string, Ask>, today: GroupToday): Prisma.WorkOrderWhereInput =>
   filterWhere<typeof WORK_ORDER_COST_FILTERS, Prisma.WorkOrderWhereInput>(WORK_ORDER_COST_FILTERS, asks, {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
     product: ({ values }) => ({ styleId: { in: [...values] } }),
     status: ({ values }) => ({ status: { in: values as (typeof COSTED_WORK_ORDER_STATUSES)[number][] } }),
     over: null,
     reason: null,
-    closed: (ask) => dayWhere<Prisma.WorkOrderWhereInput>(ask, { today: businessDate(now), zone: BUSINESS_TIME_ZONE, column: (closedAt) => ({ status: 'CLOSED', closedAt }) }),
+    closed: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.WorkOrderWhereInput>(ask, { today: day, zone, column: (closedAt) => ({ status: 'CLOSED', closedAt }) })),
   })
 
 /** N33: the work orders whose cost a person may list (the choices of the bar). */
@@ -303,6 +307,7 @@ interface Costed {
   readonly row: WorkOrderCostRowView
   readonly variance: number | null
   readonly completedAt: Date | null
+  readonly companyId: string
 }
 
 const CHUNK = 100
@@ -316,28 +321,28 @@ export async function workOrderCosts(caller: CommandCaller, query: WorkOrderCost
   const now = serverClock.now()
   const asks = asksOf(actorOf(contextOf(caller)), WORK_ORDER_COST_FILTERS, query.f)
   const [over, reasons] = [choiceOf(asks, 'over'), choiceOf(asks, 'reason')]
-  const where: Prisma.WorkOrderWhereInput = { AND: [orderWhere(caller, query), barWhere(asks, now)] }
   return caller.withClient(async (db) => {
+    const today = await groupToday(db, now)
+    const where: Prisma.WorkOrderWhereInput = { AND: [orderWhere(caller, query, today), barWhere(asks, today)] }
     const all = await readWorkOrders(db, where)
     const costed: Costed[] = []
     for (let index = 0; index < all.length; index += CHUNK) {
       for (const computed of (await costFactsOf(db, all.slice(index, index + CHUNK), now)).map(compute)) {
         const row = rowOf(computed)
         if (reasons && !(row.biggestReason && reasons.includes(row.biggestReason))) continue
-        costed.push({ row, variance: computed.variance, completedAt: computed.facts.workOrder.completedAt })
+        costed.push({ row, variance: computed.variance, completedAt: computed.facts.workOrder.completedAt, companyId: computed.facts.workOrder.companyId })
       }
     }
     const kept = costed.filter(({ row }) => (!query.over || row.over) && (!over || over.includes(row.over ? 'yes' : 'no')) && (!query.cursor || row.workOrder.id < query.cursor))
     const page = kept.slice(0, query.limit).map(({ row }) => row)
-    return { rows: page, nextCursor: kept.length > query.limit ? page.at(-1)!.workOrder.id : null, tiles: await tilesOf(caller, db, costed, now) }
+    return { rows: page, nextCursor: kept.length > query.limit ? page.at(-1)!.workOrder.id : null, tiles: await tilesOf(caller, db, costed, today) }
   })
 }
 
-async function tilesOf(caller: CommandCaller, db: Reader, all: readonly Costed[], now: Date) {
+async function tilesOf(caller: CommandCaller, db: Reader, all: readonly Costed[], today: GroupToday) {
   const actor = actorOf(contextOf(caller))
-  const month = romeDay(now).slice(0, 7)
   const overStandard = all.filter(({ row }) => row.over).length
-  const varianceThisMonth = all.reduce((sum, { variance, completedAt }) => sum + (variance !== null && completedAt && romeDay(completedAt).slice(0, 7) === month ? variance : 0), 0)
+  const varianceThisMonth = all.reduce((sum, { variance, completedAt, companyId }) => sum + (variance !== null && completedAt && bookDay(completedAt, today.zone(companyId)).slice(0, 7) === today.of(companyId).slice(0, 7) ? variance : 0), 0)
   const currencies = unique(all.map(({ row }) => row.currency))
   // B-PR-05 (the brand wall): the stock's value and its unvalued moves are totals that mix customers: only over the places the
   // caller reaches EVERY customer at (its grants of every party); a person limited to some customers gets no stock value.
@@ -362,7 +367,7 @@ async function tilesOf(caller: CommandCaller, db: Reader, all: readonly Costed[]
     unvaluedMoves,
     wipValue: asMoney('cost', null),
     currency: oneCurrency ? (currencies[0] ?? values[0]?.currency ?? null) : null,
-    month,
+    month: dayToSay(today).slice(0, 7),
     words: !oneCurrency || values.length > 1 ? 'The companies in view keep their costs in different currencies: choose one company to see the totals.' : null,
   }
 }
@@ -450,9 +455,10 @@ export async function workOrderCost(caller: CommandCaller, workOrderId: string):
     const plan = await planCosts(db, workOrder, undefined)
     const planned = (part: keyof Omit<MinorParts, 'total'>) => (basisParts ? basisParts[part] : null)
     const actualOfPart = { material: actual.material, labour: actual.labour, subcontract: actual.subcontract, overhead: actual.overhead }
-    const releaseDay = romeDay(workOrder.releasedAt ?? workOrder.createdAt)
+    const zone = await companyZone(db, workOrder.companyId)
+    const releaseDay = bookDay(workOrder.releasedAt ?? workOrder.createdAt, zone)
     const words = [
-      methodWords(facts!.method, facts!.methodLockedAt ? businessDate(facts!.methodLockedAt) : null),
+      methodWords(facts!.method, facts!.methodLockedAt ? businessDate(facts!.methodLockedAt, zone) : null),
       FINAL.has(workOrder.status) ? 'The work order is done: this is its final cost.' : 'The work order is open: the actual grows as work is reported, so labour and material read low until every garment is done.',
       computed.basis === 'STANDARD' ? 'Compared with the frozen standards of its garments.' : computed.basis === 'ESTIMATE' ? 'No frozen standard for every garment yet: compared with the estimate at release.' : 'No frozen standard and no complete estimate: there is nothing to compare the actual with yet.',
     ].join(' ')
@@ -494,39 +500,40 @@ export async function workOrderCost(caller: CommandCaller, workOrderId: string):
 /** GET /costing/ledger: the entries the caller may see, newest first, in pages. */
 export async function ledger(caller: CommandCaller, query: LedgerQuery & PartyFilter): Promise<{ entries: LedgerEntryView[]; nextCursor: string | null }> {
   const actor = actorOf(contextOf(caller))
-  const where: Prisma.WorkOrderCostEntryWhereInput = {
-    AND: [
-      // B-PR-05 (the brand wall): through the entry's work order (company, site and customer), of one customer when asked.
-      viaWorkOrder(actor, COSTING_VIEW) as Prisma.WorkOrderCostEntryWhereInput,
-      query.partyId ? { workOrder: { is: { partyId: query.partyId } } } : {},
-      query.companyId ? { companyId: query.companyId } : {},
-      query.siteId ? { siteId: query.siteId } : {},
-      query.workOrderId ? { workOrderId: query.workOrderId } : {},
-      query.kind && query.kind.length > 0 ? { kind: { in: [...query.kind] } } : {},
-      query.from ? { occurredAt: { gte: businessDayStart(query.from) } } : {},
-      query.to ? { occurredAt: { lt: businessDayRange(query.to).end } } : {},
-      // B-W2b-22 (Z9:05): words — the work order's number, the item's code or name, the entry's reason (no person anywhere).
-      query.q
-        ? {
-            OR: [
-              { workOrder: { number: { contains: query.q, mode: 'insensitive' } } },
-              { item: { OR: [{ code: { contains: query.q, mode: 'insensitive' } }, { name: { contains: query.q, mode: 'insensitive' } }] } },
-              { reason: { contains: query.q, mode: 'insensitive' } },
-            ],
-          }
-        : {},
-      // N33: the filter bar.
-      filterWhere<typeof COST_LEDGER_FILTERS, Prisma.WorkOrderCostEntryWhereInput>(COST_LEDGER_FILTERS, asksOf(actor, COST_LEDGER_FILTERS, query.f), {
-        kind: ({ values }) => ({ kind: { in: values as LedgerEntryView['kind'][] } }),
-        workOrder: ({ values }) => ({ workOrderId: { in: [...values] } }),
-        customer: ({ values }) => ({ workOrder: { is: { partyId: { in: [...values] } } } }),
-        item: ({ values }) => ({ itemId: { in: [...values] } }),
-        date: (ask) => dayWhere<Prisma.WorkOrderCostEntryWhereInput>(ask, { today: businessDate(serverClock.now()), zone: BUSINESS_TIME_ZONE, column: (occurredAt) => (occurredAt ? { occurredAt } : { id: { in: [] } }) }),
-      }),
-      query.cursor ? { id: { lt: query.cursor } } : {},
-    ],
-  }
   return caller.withClient(async (db) => {
+    const today = await groupToday(db, serverClock.now())
+    const where: Prisma.WorkOrderCostEntryWhereInput = {
+      AND: [
+        // B-PR-05 (the brand wall): through the entry's work order (company, site and customer), of one customer when asked.
+        viaWorkOrder(actor, COSTING_VIEW) as Prisma.WorkOrderCostEntryWhereInput,
+        query.partyId ? { workOrder: { is: { partyId: query.partyId } } } : {},
+        query.companyId ? { companyId: query.companyId } : {},
+        query.siteId ? { siteId: query.siteId } : {},
+        query.workOrderId ? { workOrderId: query.workOrderId } : {},
+        query.kind && query.kind.length > 0 ? { kind: { in: [...query.kind] } } : {},
+        query.from ? onItsClock<Prisma.WorkOrderCostEntryWhereInput>(today, (_day, zone) => ({ occurredAt: { gte: businessDayStart(query.from!, zone) } })) : {},
+        query.to ? onItsClock<Prisma.WorkOrderCostEntryWhereInput>(today, (_day, zone) => ({ occurredAt: { lt: businessDayRange(query.to!, zone).end } })) : {},
+        // B-W2b-22 (Z9:05): words — the work order's number, the item's code or name, the entry's reason (no person anywhere).
+        query.q
+          ? {
+              OR: [
+                { workOrder: { number: { contains: query.q, mode: 'insensitive' } } },
+                { item: { OR: [{ code: { contains: query.q, mode: 'insensitive' } }, { name: { contains: query.q, mode: 'insensitive' } }] } },
+                { reason: { contains: query.q, mode: 'insensitive' } },
+              ],
+            }
+          : {},
+        // N33: the filter bar.
+        filterWhere<typeof COST_LEDGER_FILTERS, Prisma.WorkOrderCostEntryWhereInput>(COST_LEDGER_FILTERS, asksOf(actor, COST_LEDGER_FILTERS, query.f), {
+          kind: ({ values }) => ({ kind: { in: values as LedgerEntryView['kind'][] } }),
+          workOrder: ({ values }) => ({ workOrderId: { in: [...values] } }),
+          customer: ({ values }) => ({ workOrder: { is: { partyId: { in: [...values] } } } }),
+          item: ({ values }) => ({ itemId: { in: [...values] } }),
+          date: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.WorkOrderCostEntryWhereInput>(ask, { today: day, zone, column: (occurredAt) => (occurredAt ? { occurredAt } : { id: { in: [] } }) })),
+        }),
+        query.cursor ? { id: { lt: query.cursor } } : {},
+      ],
+    }
     const rows = await db.workOrderCostEntry.findMany({ where, select: ENTRY_COLUMNS, orderBy: { id: 'desc' }, take: query.limit + 1 })
     const page = rows.slice(0, query.limit)
     return { entries: await ledgerViews(db, page), nextCursor: rows.length > query.limit ? page.at(-1)!.id : null }

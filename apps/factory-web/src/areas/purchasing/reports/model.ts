@@ -4,7 +4,7 @@ import type { Locale } from '../../../lib/i18n/locales'
 import { recordAddress } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { csvOf, money } from '../../_shared/stock/model'
-import { dateOfDay, dayOfDate, lastMonth, QUICK_PERIODS, quickRange, romeToday, thisMonth, type QuickPeriod } from '../../warehouse/reports/model'
+import { dateOfDay, dayOfDate, lastMonth, QUICK_PERIODS, quickRange, companyToday, thisMonth, type QuickPeriod } from '../../warehouse/reports/model'
 import { EXPEDITE_REASONS, SPEND_GROUPS, type ExpediteReason, type LateRow, type Spend, type SpendFigures, type SpendGroup, type SpendGroupRow, type SpendLine, type SpendLines } from './api'
 
 /**
@@ -15,7 +15,7 @@ import { EXPEDITE_REASONS, SPEND_GROUPS, type ExpediteReason, type LateRow, type
  * and the CSV files. Amounts are never summed across currencies; nothing here names a person.
  */
 
-export { csvOf, dateOfDay, dayOfDate, lastMonth, QUICK_PERIODS, quickRange, romeToday, thisMonth, type QuickPeriod }
+export { csvOf, dateOfDay, dayOfDate, lastMonth, QUICK_PERIODS, quickRange, companyToday, thisMonth, type QuickPeriod }
 
 // ---- rights ------------------------------------------------------------------------------------------------------------------
 

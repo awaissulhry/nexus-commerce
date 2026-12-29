@@ -3,7 +3,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { Decimal } from 'decimal.js'
 import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import type { MassPreviewView } from '@nexus/factory-domain/costing/mass-update/contracts'
 import { changesProblems, entryEffect, MASS_LIMITS, MASS_REFUSAL_WORDS, orderLineEffect, priceChangePct, SERIES_WORDS, stableJson, type MassChange, type MassRefusal, type SeriesState } from '@nexus/factory-domain/costing/mass-update/rules'
@@ -20,6 +20,7 @@ import { findRevision } from '../../product/bom/store'
 import { costsOf, inputsPart, linesOf, SHEET_COLUMNS, weightsOf, type SheetRow } from '../sheet-versions/store'
 import { loadComponentFacts, type ComponentOptions } from '../sheet-components/store'
 import { STYLE_COLUMNS, type CostingStyleRow } from '../store'
+import { groupToday, dayToSay, onTheirDay } from '../../../core/today'
 
 /**
  * The mass cost update's preview (B-W2b-423; FIN-022; design finance.costing › "Mass cost update"): what new standard prices of
@@ -94,7 +95,7 @@ const sizeTotals = (components: Components, sizes: readonly string[]) => splitBy
 export async function previewOf(db: Reader, actor: Actor, changes: readonly MassChange[], now: Date): Promise<Preview> {
   const problems = changesProblems(changes)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
-  const on = businessDate(now)
+  const days = await groupToday(db, now) // each sheet is costed on the day of its company
   const ids = changes.map((change) => change.itemId)
   const rows = await db.item.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, name: true, companyId: true, kind: true, status: true, baseUom: true, currency: true, standardCost: true, version: true } })
   const issues = changes.flatMap((change, index) => {
@@ -147,8 +148,8 @@ export async function previewOf(db: Reader, actor: Actor, changes: readonly Mass
       piecesPerCarton: typeof components?.piecesPerCarton === 'number' ? components.piecesPerCarton : undefined,
     }
     const season = sheet.seasonId ? await db.season.findUnique({ where: { id: sheet.seasonId }, select: { status: true } }) : null
-    const before = await componentsNow(db, sheet, style, on, options)
-    const after = await componentsNow(db, sheet, style, on, { ...options, priceOverrides: overrides })
+    const before = await componentsNow(db, sheet, style, days.of(sheet.companyId), options)
+    const after = await componentsNow(db, sheet, style, days.of(sheet.companyId), { ...options, priceOverrides: overrides })
     const stored = costsOf(sheet, await linesOf(db, sheet.id), style.sizes)
     const missing = 'problem' in after ? [after.problem] : [...new Set(after.components.missing.map((entry) => entry.message))]
     const state: SeriesState = sheet.seasonId !== null && season?.status !== 'OPEN' ? 'SEASON_CLOSED' : missing.length > 0 ? 'INCOMPLETE' : 'RECOMPUTED'
@@ -190,15 +191,27 @@ export async function previewOf(db: Reader, actor: Actor, changes: readonly Mass
 
   // Open price lists: the active entries of the affected styles, against the cost before and after.
   const styleIds = [...new Set(sheets.map((sheet) => sheet.styleId))]
-  const today = new Date(`${on}T00:00:00.000Z`)
+  // A price counts on the day of its list's company; a list of the whole group on the day all companies share.
+  const valid = (day: BusinessDate): Prisma.PriceListEntryWhereInput => {
+    const today = new Date(`${day}T00:00:00.000Z`)
+    const open = [{ OR: [{ validFrom: null }, { validFrom: { lte: today } }] }, { OR: [{ validTo: null }, { validTo: { gte: today } }] }]
+    return { AND: open, listVersion: { AND: open } }
+  }
   const entries =
     styleIds.length === 0
       ? []
       : await db.priceListEntry.findMany({
           where: {
             styleId: { in: styleIds },
-            AND: [{ OR: [{ validFrom: null }, { validFrom: { lte: today } }] }, { OR: [{ validTo: null }, { validTo: { gte: today } }] }],
-            listVersion: { status: 'ACTIVE', AND: [{ OR: [{ validFrom: null }, { validFrom: { lte: today } }] }, { OR: [{ validTo: null }, { validTo: { gte: today } }] }], list: { status: 'ACTIVE' } },
+            listVersion: { status: 'ACTIVE', list: { status: 'ACTIVE' } },
+            AND: [
+              {
+                OR: [
+                  onTheirDay<Prisma.PriceListEntryWhereInput>(days, (ids) => ({ listVersion: { list: { companyId: { in: ids } } } }), valid),
+                  { AND: [{ listVersion: { list: { companyId: null } } }, valid(dayToSay(days))] },
+                ],
+              },
+            ],
           },
           select: { id: true, styleId: true, colourwayId: true, unitPrice: true, version: true, listVersion: { select: { id: true, revision: true, list: { select: { id: true, code: true, name: true, companyId: true, currency: true } } } }, style: { select: { code: true } } },
           orderBy: [{ id: 'asc' }],
@@ -312,7 +325,7 @@ export async function previewOf(db: Reader, actor: Actor, changes: readonly Mass
     materials,
     series,
     view: {
-      on,
+      on: dayToSay(days),
       materials: materialViews,
       series: seriesViews,
       withoutSheet,

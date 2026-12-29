@@ -8,8 +8,9 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { StaleVersionError, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { accountingClock, accountingCommand, companyFor, companyRef, dateOf, officeOf, peopleNames, type Reader } from '../store'
+import { bookZone, accountingClock, accountingCommand, companyFor, companyRef, dateOf, officeOf, peopleNames, type Reader } from '../store'
 import { bridgeRefusal, journalsSettingsOf, MAPPING_SELECT, mappingRowsOf, SETTINGS_SELECT, storedOf, taxCodesOf, type StoredMapping } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The account mapping in one place and the journals switch (B-W2b-408; FIN-151, FIN-152; design finance.accounting
@@ -27,7 +28,8 @@ import { bridgeRefusal, journalsSettingsOf, MAPPING_SELECT, mappingRowsOf, SETTI
  * come back in words. Every write is a command: audited, an Idempotency-Key, an event.
  */
 
-const today = (): string => businessDate(accountingClock().now())
+/** Today in the books of the company the row is of. */
+const today = (db: Reader, companyId: string): Promise<string> => companyDay(db, companyId, accountingClock().now())
 
 const refused = (code: string, message: string): DomainError => new DomainError('conflict', message, [{ path: `problem/${code}`, message }])
 
@@ -68,7 +70,7 @@ async function settingsViewOf(db: Reader, context: OfficeContext, companyId: str
 export async function mappingOf(caller: CommandCaller, query: MappingQuery): Promise<MappingAnswer> {
   const context = officeOf(caller)
   const company = await companyFor(caller, query.companyId, ACCOUNTING_VIEW)
-  const day = today()
+  const day = businessDate(accountingClock().now(), bookZone(company))
   return caller.withClient(async (db) => {
     const [rows, codes] = await Promise.all([mappingRowsOf(db, company.id), taxCodesOf(db, company.id)])
     const names = await peopleNames(
@@ -116,8 +118,9 @@ async function visibleRow(caller: CommandCaller, mappingId: string): Promise<Sto
 
 async function oneRowView(caller: CommandCaller, mappingId: string): Promise<MappingRowView> {
   return caller.withClient(async (db) => {
-    const row = storedOf(await db.accountMapping.findUniqueOrThrow({ where: { id: mappingId }, select: MAPPING_SELECT }))
-    return rowView(row, await peopleNames(db, [row.createdById]), today())
+    const found = await db.accountMapping.findUniqueOrThrow({ where: { id: mappingId }, select: MAPPING_SELECT })
+    const row = storedOf(found)
+    return rowView(row, await peopleNames(db, [row.createdById]), await today(db, found.companyId))
   })
 }
 
@@ -125,7 +128,7 @@ async function oneRowView(caller: CommandCaller, mappingId: string): Promise<Map
 export async function addMapping(caller: CommandCaller, body: AddMappingBody, idempotencyKey?: string): Promise<MappingRowView> {
   const context = officeOf(caller)
   const company = await companyFor(caller, body.companyId, ACCOUNTING_MAPPING_MANAGE)
-  const day = today()
+  const day = businessDate(accountingClock().now(), bookZone(company))
   const { codes, earlier } = await caller.withClient(async (db) => ({ codes: await taxCodesOf(db, company.id), earlier: (await mappingRowsOf(db, company.id)).filter((row) => row.kind === body.kind && row.key === body.key) }))
   if (!keysOf(body.kind, codes).includes(body.key)) {
     throw new ValidationError('Nexus posts no such key.', [{ path: 'body/key', message: `Nexus posts no ${body.kind} key "${body.key}": pick one of the keys the mapping lists.` }])
@@ -155,7 +158,7 @@ export async function addMapping(caller: CommandCaller, body: AddMappingBody, id
 export async function changeMapping(caller: CommandCaller, mappingId: string, body: ChangeMappingBody, idempotencyKey?: string): Promise<MappingRowView> {
   const row = await visibleRow(caller, mappingId)
   if (row.version !== body.version) throw new StaleVersionError('AccountMapping', mappingId, row.version, body.version)
-  const day = today()
+  const day = await caller.withClient((db) => today(db, row.companyId))
   if (row.validFrom <= day) throw refused('FIXED', `This row applies since ${row.validFrom}: it is fixed. A change is a new row from a later day.`)
   const accountCode = body.accountCode ?? row.accountCode
   const note = body.note === undefined ? row.note : body.note
@@ -177,7 +180,7 @@ export async function changeMapping(caller: CommandCaller, mappingId: string, bo
 export async function removeMapping(caller: CommandCaller, mappingId: string, version: number, idempotencyKey?: string): Promise<{ removed: string }> {
   const row = await visibleRow(caller, mappingId)
   if (row.version !== version) throw new StaleVersionError('AccountMapping', mappingId, row.version, version)
-  if (row.validFrom <= today()) throw refused('FIXED', `This row applies since ${row.validFrom}: it is kept. A change is a new row from a later day.`)
+  if (row.validFrom <= (await caller.withClient((db) => today(db, row.companyId)))) throw refused('FIXED', `This row applies since ${row.validFrom}: it is kept. A change is a new row from a later day.`)
   try {
     await accountingCommand(caller, { name: 'accounting.removeMapping', idempotencyKey, input: { mappingId, version }, record: { type: 'AccountMapping', id: mappingId, expectedVersion: version } }, async (tools) => {
       await tools.tx.accountMapping.delete({ where: { id: mappingId }, select: { id: true } })

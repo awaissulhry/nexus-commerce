@@ -6,7 +6,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOfficeScope } from '../../../../shell/scope/scope-context'
 import { readProblem } from '../../../_shared/stock/model'
 import { getLate, getSpend, type LateRow, type Spend } from '../api'
-import { rangeShown, reportsAddressOf, reportsCan, romeToday } from '../model'
+import { rangeShown, reportsAddressOf, reportsCan, companyToday } from '../model'
 import { ReportsPrintView } from './view/ReportsPrintView'
 
 interface PrintRead {
@@ -31,7 +31,7 @@ export function ReportsPrint() {
   const pathname = usePathname()
   const can = useMemo(() => reportsCan(session.permissions), [session.permissions])
   const address = useMemo(() => reportsAddressOf(params), [params])
-  const [today] = useState(() => romeToday())
+  const [today] = useState(() => companyToday())
   const [at] = useState(() => new Date().toISOString())
   const [read, setRead] = useState<PrintRead>(EMPTY)
   const siteId = scope.siteId

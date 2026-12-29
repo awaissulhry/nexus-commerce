@@ -1,6 +1,5 @@
 import { ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { entryKeys, reversalEntry } from '@nexus/factory-domain/costing/ledger/entries'
 import type { LedgerEntryView } from '@nexus/factory-domain/costing/ledger/contracts'
 import { COSTING_LEDGER_MANAGE, COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
@@ -14,6 +13,7 @@ import { ENTRY_COLUMNS, entryFacts, lockedPeriods, lockWorkOrderCosts, readWorkO
 import { ledgerViews } from './views'
 
 import { reachesWorkOrder } from '../../production/work-orders/scope' // B-PR-05
+import { companyDay } from '../../../core/zones'
 /**
  * The person's two writes on the cost ledger (B-W2a-21; FIN-038; design finance.costing "Cost ledger" › "Reverse entry
  * (reason, ActionConfirm)"), costing.ledger.manage over the work order's company and site:
@@ -57,8 +57,8 @@ export async function reverseEntry(caller: CommandCaller, entryId: string, reaso
     const entry = await tx.workOrderCostEntry.findUniqueOrThrow({ where: { id: entryId }, select: ENTRY_COLUMNS })
     if (entry.reversalOfId) throw new ConflictError('This entry is a reversal: it is not reversed in turn (post the cost again through its source).')
     const taken = await tx.workOrderCostEntry.findFirst({ where: { reversalOfId: entryId }, select: { occurredAt: true, reason: true } })
-    if (taken) throw new ConflictError(`This entry was reversed on ${businessDate(taken.occurredAt)}${taken.reason ? ` (${taken.reason})` : ''}: an entry is reversed once.`)
-    const today = businessDate(now)
+    if (taken) throw new ConflictError(`This entry was reversed on ${await companyDay(tx, workOrder.companyId, taken.occurredAt)}${taken.reason ? ` (${taken.reason})` : ''}: an entry is reversed once.`)
+    const today = await companyDay(tx, workOrder.companyId, now)
     const locked = (await lockedPeriods(tx, workOrder.companyId)).find((lock) => lock.periodStart <= today && today <= lock.periodEnd)
     if (locked) throw new ConflictError(`Today is in the locked period ${locked.periodStart} to ${locked.periodEnd}: a reversal is dated today, so it waits until the period opens.`)
     const facts = entryFacts(entry)

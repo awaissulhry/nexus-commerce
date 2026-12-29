@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import { COSTING_ACTUALS_MANAGE } from '@nexus/factory-domain/costing/landed/permissions'
 import type { PpvAt } from '@nexus/factory-domain/costing/ppv/rules'
@@ -12,6 +12,7 @@ import { actorOf, type RequestContext } from '../../../core/context'
 import { peopleNames } from '../../accounting/store'
 import { contextOf } from '../../product/materials/store'
 import type { Reader } from '../actual/store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The actual-cost settings of a company (B-W2b-407; GATE-ACCOUNTANT; ActualCostSettings, B-W2b-376): read by the purchase
@@ -95,7 +96,7 @@ async function viewOf(db: Reader, context: RequestContext, settings: ActualSetti
     postingsOnAt: settings.postingsOnAt ? toUtcIso(settings.postingsOnAt) : null,
     postingsOnBy: settings.postingsOnById ? { id: settings.postingsOnById, name: names.get(settings.postingsOnById) ?? '' } : null,
     waits: settings.postingsOn ? null : ACCOUNTANT_WAITS,
-    words: settingsWords({ ppvAt: settings.ppvAt, postingsOn: settings.postingsOn, postingsOnDay: settings.postingsOnAt ? businessDate(settings.postingsOnAt) : null }),
+    words: settingsWords({ ppvAt: settings.ppvAt, postingsOn: settings.postingsOn, postingsOnDay: settings.postingsOnAt ? await companyDay(db, settings.companyId, settings.postingsOnAt) : null }),
     can: { manage, changePpvAt: manage && !settings.postingsOn },
   }
 }

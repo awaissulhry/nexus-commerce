@@ -52,7 +52,7 @@ import {
   historyTouches,
   readProblem,
   recentMonths,
-  romeToday,
+  companyToday,
   showMeStep,
   stepsFor,
   togglePackage,
@@ -117,7 +117,7 @@ export function AccountingPage() {
   const address = useMemo(() => addressOf(params), [params])
   const companyId = session.company?.id ?? null
   const locale = useLocale()
-  const today = romeToday()
+  const today = companyToday()
   const thisYear = Number(today.slice(0, 4))
 
   // ---- the history and the band ----

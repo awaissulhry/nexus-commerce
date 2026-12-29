@@ -21,6 +21,7 @@ import { passChecks } from '../../platform/overrides/overrides'
 // B-W2b-347: plan and request lines go on production orders only.
 import { assertTakesPlanLines, productionOrderWhere } from './sample-orders/store'
 import { groupToday } from '../../core/today'
+import { companyZone } from '../../core/zones'
 
 /**
  * "Draft PO" from What to buy & make (B-W1-30; design 02: the Requirements grid's one-click Draft PO, the band's "Draft POs
@@ -137,7 +138,7 @@ export async function draftLines(
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.purchase-draft', ${context.tenantId}::uuid, ${siteId}::uuid, ${supplierId}::uuid), 0))`
     const party = await tx.party.findUnique({ where: { id: supplierId }, select: PARTY_COLUMNS })
     if (!party || (party.companyId !== null && party.companyId !== companyId)) throw new NotFoundError('Supplier not found.')
-    assertBuyable(party, 'body/lines', { standingPassed: options.standingPassed?.has(party.id) })
+    assertBuyable(party, await companyZone(tx, companyId), 'body/lines', { standingPassed: options.standingPassed?.has(party.id) })
 
     const named = into.find((entry) => entry.supplierId === supplierId && (entry.siteId === undefined || entry.siteId === siteId))
     let order: OrderRow | null = null

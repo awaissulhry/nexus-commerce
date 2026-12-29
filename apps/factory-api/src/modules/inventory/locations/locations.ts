@@ -57,6 +57,7 @@ export const LOCATION_SELECT = {
   blockReason: true,
   blockNote: true,
   blockedUntil: true,
+  site: { select: { timezone: true } },
 } as const satisfies Prisma.LocationSelect
 export type LocationRow = Prisma.LocationGetPayload<{ select: typeof LOCATION_SELECT }>
 

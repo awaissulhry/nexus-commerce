@@ -71,7 +71,7 @@ export async function workshopWorld(db: Reader, site: SiteRow, today: BusinessDa
   const supplierProblem = new Map<string, string | null>()
   const active = new Map<string, boolean>()
   for (const party of parties) {
-    supplierProblem.set(party.id, newOrderProblem(standingOf(party)))
+    supplierProblem.set(party.id, newOrderProblem(standingOf(party, site.timezone)))
     active.set(party.id, party.status === 'ACTIVE')
     if (!party.supplierKinds.includes('SUBCONTRACTOR')) {
       durc.set(party.id, { checked: false, state: 'MISSING', expiresOn: null })
