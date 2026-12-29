@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { fromMinorUnits, isCurrencyCode, minorPlaces, toMinorUnits } from '@nexus/factory-domain/core/money'
@@ -9,7 +10,7 @@ import { importRecordValues, machinesImporter } from '@nexus/factory-domain/plan
 import { normalAssetNumber, type MachineStatus } from '@nexus/factory-domain/plant/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import type { CommandTx } from '../../../core/command'
-import { inWords, ApiError } from '../../../core/errors'
+import { ApiError } from '../../../core/errors'
 // Types only: platform/imports/registry.ts lists this adapter, so a value import back from it would be a cycle.
 import type { CheckRow, ImportAdapter, ImportScope } from '../../../platform/imports/registry'
 import { mayWrite } from '../../product/materials/store'

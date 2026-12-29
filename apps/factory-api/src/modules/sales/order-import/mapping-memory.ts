@@ -59,7 +59,7 @@ export async function rememberedMapping(caller: CommandCaller, importId: string,
   return caller.withClient(async (client) => {
     const job = await client.importJob.findUnique({ where: { id: importId }, select: { id: true, importerKey: true, companyId: true, layout: true } })
     const companyId = job?.companyId ?? null
-    if (!job || job.importerKey !== ORDER_IMPORT_KEY || companyId === null || !can(actor, IMPORTS_VIEW, { companyId }) || !can(actor, ORDERS_VIEW, { companyId })) throw new NotFoundError('Import not found.')
+    if (!job || job.importerKey !== ORDER_IMPORT_KEY || companyId === null || !can(actor, IMPORTS_VIEW, { companyId }) || !can(actor, ORDERS_VIEW, { companyId })) throw new NotFoundError('Import not found.', 'Questa importazione non si trova.')
     const none: RememberedMapping = { remembered: null }
     if (!can(actor, IMPORTS_RUN, { companyId }) || !can(actor, ORDERS_MANAGE, { companyId, partyId })) return none
     const headers = layoutOf(job.layout)?.headers

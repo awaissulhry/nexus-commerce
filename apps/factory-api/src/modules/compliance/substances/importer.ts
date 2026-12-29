@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import type { Prisma } from '@nexus/factory-db'
 import {
   IMPORTED_OFF_REASON,
@@ -14,7 +15,7 @@ import { SUBSTANCES_MANAGE, SUBSTANCES_VIEW } from '@nexus/factory-domain/compli
 import { looksLikeCas, ruleProblems, substanceProblems, type EvidenceKind, type LimitBound, type RuleCode, type RuleSource, type SubstanceList, type SubstanceStatus, type SubstanceUnit } from '@nexus/factory-domain/compliance/substances/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CommandTx } from '../../../core/command'
-import { inWords, ApiError } from '../../../core/errors'
+import { ApiError } from '../../../core/errors'
 // Types only: platform/imports/registry.ts lists these adapters, so a value import back from it would be a cycle.
 import type { ImportAdapter } from '../../../platform/imports/registry'
 import { mayWrite } from '../../product/materials/store'
