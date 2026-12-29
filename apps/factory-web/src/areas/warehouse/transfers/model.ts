@@ -21,6 +21,8 @@ import { TRANSFER_FILTERS, withTransferStatus } from '@nexus/factory-domain/view
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 import { pageTimeZone } from '../../../lib/i18n/clock'
+import { quantityInField, readQuantity, readTwoWays } from '../../../lib/typed-quantity'
+import type { Locale } from '../../../lib/i18n/locales'
 
 /**
  * Warehouse › In the warehouse › Transfers (SCR-360 the list, SCR-361 a transfer; design warehouse.transfers, SCR-133;
@@ -240,8 +242,13 @@ export const emptyShipDraft = (transfer: Pick<TransferView, 'expectedOn' | 'inte
 
 /** A decimal typed in either language ("12,5" or "12.5"), as the API writes it; else null. */
 export function decimalText(text: string, zero = false): string | null {
-  const value = typedQuantity(text.trim().replace(',', '.'), zero)
-  return value === null ? null : text.trim().replace(',', '.')
+  const read = readQuantity(text)
+  return read === null || typedQuantity(read, zero) === null ? null : read
+}
+/** Why a typed quantity is none: it could be two (how to write each), else the words of the field. */
+export const quantityHeld = (text: string, otherwise: Phrase): Phrase => {
+  const two = readTwoWays(text)
+  return two ? { key: 'held.twoWays', params: two } : otherwise
 }
 
 export function shipHeld(draft: ShipDraft, transfer: TransferView, today: string, offline: boolean): Phrase | null {
@@ -251,7 +258,7 @@ export function shipHeld(draft: ShipDraft, transfer: TransferView, today: string
   if (draft.reason === 'OTHER' && !draft.reasonText.trim()) return { key: 'held.reasonText' }
   const packages = Number(draft.packages)
   if (!Number.isInteger(packages) || packages < 1 || packages > 9999) return { key: 'held.packages' }
-  if (decimalText(draft.grossWeightKg) === null) return { key: 'held.weight' }
+  if (decimalText(draft.grossWeightKg) === null) return quantityHeld(draft.grossWeightKg, { key: 'held.weight' })
   if (draft.trackingUrl.trim() && !/^https:\/\/\S+$/.test(draft.trackingUrl.trim())) return { key: 'held.trackingUrl' }
   if (draft.expectedOn && draft.expectedOn < today) return { key: 'held.expectedPast' }
   return null
@@ -287,11 +294,11 @@ export interface ReceiveEntry {
 export type ReceiveDraft = Readonly<Record<string, ReceiveEntry>>
 
 /** Every line still in transit, with all of it arriving (a hide: whole, ticked by its scan). */
-export function receiveDraftOf(transfer: TransferView): ReceiveDraft {
+export function receiveDraftOf(transfer: TransferView, locale: Locale): ReceiveDraft {
   const draft: Record<string, ReceiveEntry> = {}
   for (const line of transfer.lines) {
     if (line.inTransit === '0' || line.state === 'SHORT' || line.state === 'SETTLED') continue
-    draft[line.id] = { quantity: line.hide ? '0' : line.inTransit, reason: null, note: '', toLocationId: null }
+    draft[line.id] = { quantity: line.hide ? '0' : quantityInField(line.inTransit, locale), reason: null, note: '', toLocationId: null }
   }
   return draft
 }
@@ -305,10 +312,13 @@ export const lineOfTag = (transfer: TransferView, tag: string): LineView | null 
   return wanted ? (receivableLines(transfer).find((line) => line.hide?.code.toUpperCase() === wanted) ?? null) : null
 }
 
+/** What arrives of a line: a hide whole, at the area it has (nobody types it); else what is typed. */
+const arrivesOf = (line: LineView, entry: ReceiveEntry): string | null => (line.hide ? entry.quantity : decimalText(entry.quantity, true))
+
 /** What a line of the dialog says: short (arrives less than in transit) and needs a reason only to close it. */
 export function entryShort(line: LineView, entry: ReceiveEntry | undefined): boolean {
   if (!entry) return false
-  const arrives = decimalText(entry.quantity, true)
+  const arrives = arrivesOf(line, entry)
   return arrives !== null && Number(arrives) < Number(line.inTransit)
 }
 
@@ -319,8 +329,8 @@ export function receiveHeld(draft: ReceiveDraft, transfer: TransferView, offline
   for (const line of receivableLines(transfer)) {
     const entry = draft[line.id]
     if (!entry) continue
-    const arrives = decimalText(entry.quantity, true)
-    if (arrives === null) return { key: 'held.quantity', params: { seq: line.seq } }
+    const arrives = arrivesOf(line, entry)
+    if (arrives === null) return quantityHeld(entry.quantity, { key: 'held.quantity', params: { seq: line.seq } })
     if (Number(arrives) > Number(line.inTransit)) return { key: 'held.moreThanInTransit', params: { seq: line.seq } }
     if (line.hide && Number(arrives) !== 0 && arrives !== line.inTransit) return { key: 'refusal.HIDE_WHOLE' }
     if (Number(arrives) > 0 && !entry.toLocationId && !line.toLocation && !transfer.toLocation) return { key: 'held.putPlace', params: { seq: line.seq } }
@@ -333,7 +343,7 @@ export function receiveBodyOf(draft: ReceiveDraft, transfer: TransferView) {
   const lines = receivableLines(transfer).flatMap((line) => {
     const entry = draft[line.id]
     if (!entry) return []
-    const quantity = decimalText(entry.quantity, true) ?? '0'
+    const quantity = arrivesOf(line, entry) ?? '0'
     if (Number(quantity) === 0 && !entry.reason) return []
     return [
       {

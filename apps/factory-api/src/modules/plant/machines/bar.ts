@@ -1,11 +1,11 @@
 import type { Prisma } from '@nexus/factory-db'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { MACHINE_RECORD } from '@nexus/factory-domain/plant/machines/documents'
 import type { MachineStatus } from '@nexus/factory-domain/plant/rules'
 import { MACHINE_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import type { CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { onItsDay, sitesToday } from '../../../core/today'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 
 /**
@@ -17,6 +17,7 @@ export async function machineBar(db: Pick<CommandTx, 'storedFile'>, context: Off
   const ce = choiceOf(asks, 'ce')
   // A file names its record by its id, without a relation: the machines with a declaration on file are read first (a register of hundreds).
   const onFile = ce?.length === 1 ? (await db.storedFile.findMany({ where: { recordType: MACHINE_RECORD, category: 'MACHINE_CE', status: 'AVAILABLE' }, distinct: ['recordId'], select: { recordId: true } })).map((row) => row.recordId) : []
+  const clock = asks.has('nextCheck') ? await sitesToday(db, serverClock.now()) : null
   return filterWhere<typeof MACHINE_FILTERS, Prisma.MachineWhereInput>(MACHINE_FILTERS, asks, {
     machineType: ({ values }) => ({ classId: { in: [...values] } }),
     status: ({ values }) => ({ status: { in: values as MachineStatus[] } }),
@@ -24,13 +25,13 @@ export async function machineBar(db: Pick<CommandTx, 'storedFile'>, context: Off
     line: ({ values }) => ({ station: { is: { lineId: { in: [...values] } } } }),
     // The machine's next check (the column): the first of its plans in force.
     nextCheck: (ask) =>
-      dayWhere<Prisma.MachineWhereInput>(ask, {
-        today: businessDate(serverClock.now()),
+      onItsDay<Prisma.MachineWhereInput>(clock!, (today) => dayWhere<Prisma.MachineWhereInput>(ask, {
+        today,
         column: (value) =>
           value
             ? { checkPlans: { some: { status: 'ACTIVE', nextDueOn: value }, ...(value.gte ? { none: { status: 'ACTIVE', nextDueOn: { lt: value.gte } } } : {}) } }
             : { checkPlans: { none: { status: 'ACTIVE' } } },
-      }),
+      })),
     ce: ({ values }) => (values.length === 2 ? {} : values[0] === 'yes' ? { id: { in: onFile } } : { id: { notIn: onFile } }),
     site: ({ values }) => ({ siteId: { in: [...values] } }),
   })

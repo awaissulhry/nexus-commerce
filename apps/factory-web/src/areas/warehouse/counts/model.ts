@@ -7,6 +7,7 @@ import type { CountLine, CountQuery, CountRecord, CountRow, CountStatus, CountTi
 import { COUNT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 import { pageTimeZone } from '../../../lib/i18n/clock'
+import { quantityInField, readQuantity, readTwoWays } from '../../../lib/typed-quantity'
 
 /**
  * Warehouse › Counts (SCR-132) — the pure rules of the list, the count record and its dialogs: what this person may do
@@ -292,26 +293,20 @@ export const typedField = (line: Pick<CountLine, 'recount'>): 'recount' | 'count
 /** The value the cell shows (what was typed, as the API wrote it). */
 export const typedValue = (line: Pick<CountLine, 'recount' | 'counted'>): string | null => (line.recount ? line.recount.quantity : line.counted)
 
-/** A quantity as the count field shows it: no thousands mark, trailing zeros dropped, the language's decimal mark. */
-export function typedText(value: string | null, locale: 'it' | 'en'): string {
-  if (value === null || value.trim() === '') return ''
-  const [whole, fraction = ''] = value.trim().split('.')
-  const kept = fraction.replace(/0+$/, '')
-  return kept ? `${whole}${locale === 'it' ? ',' : '.'}${kept}` : whole!
-}
+/** A quantity as the count field shows it, in the way the field reads it back. */
+export const typedText = (value: string | null, locale: 'it' | 'en'): string => quantityInField(value, locale)
 
 /**
- * A typed count, read in either language's way ("12,5" or "12.5"; a thousands mark is refused, not guessed): the
+ * A typed count, read in either language's way ("12,5" or "12.5"; a mark that could be for thousands is refused, not guessed): the
  * decimal the API takes, '' for "take back", or the problem's key. At most 4 decimals, never below 0; a hide no more than
  * the area it measured.
  */
 export function readCount(text: string, hideArea: string | null = null): { value: string | null; problem: string | null } {
-  const raw = text.trim().replace(/\s+/g, '')
-  if (raw === '') return { value: null, problem: null }
-  if (!/^\d+([.,]\d+)?$/.test(raw)) return { value: null, problem: 'line.problem.number' }
-  const [whole, fraction = ''] = raw.split(/[.,]/)
-  if (fraction.length > 4) return { value: null, problem: 'line.problem.decimals' }
-  const value = fraction ? `${whole}.${fraction}` : whole!
+  if (text.trim() === '') return { value: null, problem: null }
+  if (readTwoWays(text)) return { value: null, problem: 'line.problem.twoWays' }
+  if (/^\s*\d+[.,]\d{5,}\s*$/.test(text)) return { value: null, problem: 'line.problem.decimals' }
+  const value = readQuantity(text)
+  if (value === null) return { value: null, problem: 'line.problem.number' }
   if (hideArea !== null && Number(value) > Number(hideArea)) return { value: null, problem: 'line.problem.hideArea' }
   return { value, problem: null }
 }

@@ -41,6 +41,7 @@ import { demoCompare, demoGate, designScreen as versionsScreen, emptyGate, RELEA
 import { historyDetail, historyIcon, historyRowsOf, historyWhat, historyWhen, historyWho, peopleOf, shortDay, shownRows, type ProductHistoryView } from './history-model'
 import { revisionLinesOfStyle } from './model'
 import { HistorySection } from './view/HistorySection'
+import { sums } from '../../../../lib/testing/sums'
 
 const CW = { BLK: '0190f0e2-7777-7000-8000-000000000011', ANT: '0190f0e2-7777-7000-8000-000000000012', RED: '0190f0e2-7777-7000-8000-000000000013' }
 const ready = (over: Partial<ReleaseState> = {}, gate = demoGate()): ReleaseState => ({ mode: 'release', gate: { status: 'ready', value: gate }, pick: WHOLE, none: { colourways: false, sizes: false }, partial: false, previewing: false, busy: false, problem: null, ...over })
@@ -76,7 +77,7 @@ describe('Versions & changes: who reads what, the revisions and the pair compare
     const lines = costLines(demoCompare().cost!, money)
     expect(lines[0]!.after!.fields.material).toBe(money('196.80'))
     expect(lines[0]!.after!.sizes!['52']).toBe('295.70')
-    expect(moneyOf('EUR', 'en')('7.30')).toBe('€ 7.30')
+    expect(moneyOf('EUR', 'en')('7.30')).toBe(sums('€ 7.30'))
   })
   it("the style's requests and orders as one table, newest first, a person as You or A colleague", () => {
     const lines = changeLines({ requests: STYLE_REQUESTS, orders: STYLE_ORDERS, complete: true }, '/w/DEMO', 'nobody')

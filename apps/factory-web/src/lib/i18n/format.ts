@@ -37,7 +37,8 @@ export function formatNumber(value: number, locale: Locale, options?: Intl.Numbe
  * owr-b-10 (design `prototype/js/sheet.js:8` eur(); the legal twin `prototype/js/cost.js:18` eur2) — money as the design writes it, the
  * factory's ONE money rule (both doors, every screen):
  * - English: the currency's sign, a SPACE, the number as en-GB writes it: `€ 560`, `€ 1,080`, `€ 4,099.20`, `€ 12.50` (a minus before
- *   the sign: `-€ 5`). Italian: as Intl writes it-IT: `560 €`, `4099,20 €`, `18.450,50 €` (Italian groups from five digits).
+ *   the sign: `-€ 5`); the space does not break, so no line ends with the sign alone. Italian: as Intl writes it-IT: `560 €`, `4099,20 €`,
+ *   `18.450,50 €` (Italian groups from five digits; its space does not break either).
  * - `formatMoney`: the cents only when the amount has them, and then both places (`€ 12.50`, never `€ 12.5`); a whole amount has none.
  * - `formatLegalMoney` — the LAW: invoices, credit notes, payments, DDTs and every printed / legal document keep the currency's cents,
  *   on a whole amount too: `€ 560.00`, `560,00 €`.
@@ -75,7 +76,7 @@ function writeMoney(value: number, currency: string, locale: Locale, min: number
     parts = new Intl.NumberFormat(INTL_LOCALE[locale], { style: 'currency', currency, currencyDisplay, minimumFractionDigits: min, maximumFractionDigits: max }).formatToParts(value)
   } catch {
     noteMark(currency) // N18: the eye hides `12.50 XYZ` too
-    return `${new Intl.NumberFormat(INTL_LOCALE[locale], { minimumFractionDigits: min, maximumFractionDigits: max }).format(value)} ${currency}`
+    return `${new Intl.NumberFormat(INTL_LOCALE[locale], { minimumFractionDigits: min, maximumFractionDigits: max }).format(value)}\u00a0${currency}`
   }
   for (const part of parts) if (part.type === 'currency') noteMark(part.value) // N18: every mark this writer writes
   if (locale !== 'en') return parts.map((part) => part.value).join('')
@@ -83,7 +84,7 @@ function writeMoney(value: number, currency: string, locale: Locale, min: number
   return parts
     .map((part, index) => {
       const next = parts[index + 1]
-      return part.type === 'currency' && next !== undefined && next.type !== 'literal' ? `${part.value} ` : part.value
+      return part.type === 'currency' && next !== undefined && next.type !== 'literal' ? `${part.value}\u00a0` : part.value
     })
     .join('')
 }

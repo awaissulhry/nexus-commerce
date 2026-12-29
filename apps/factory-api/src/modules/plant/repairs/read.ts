@@ -1,11 +1,13 @@
 import type { Prisma } from '@nexus/factory-db'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PLANT_REPORT, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import { actsOf, isOpenRepair, NOTHING_FOUND_CODE, repairStateOf, type RepairState } from '@nexus/factory-domain/plant/repairs/rules'
 import { OPEN_JOB_STATUSES, OPEN_REQUEST_STATUSES } from '@nexus/factory-domain/plant/rules'
 import { PRODUCTION_CALLS_VIEW } from '@nexus/factory-domain/production/calls/permissions'
 import { PURCHASING_REQUESTS_ASK } from '@nexus/factory-domain/purchasing/ask-to-buy/permissions'
+import { addDays } from '@nexus/factory-domain/planning/buy'
 import type { CommandCaller } from '../../../core/command'
+import { onItsDay, sitesToday } from '../../../core/today'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { callWall, siteScopeOf } from '../../production/calls/access'
 import { CALL_COLUMNS, type CallRow } from '../../production/calls/store'
@@ -204,9 +206,8 @@ export async function listRepairs(caller: CommandCaller, query: { readonly siteI
     })
 
     const machineWall = wall as Prisma.MachineWhereInput
-    const today = businessDate(now)
-    const ahead = new Date(`${today}T00:00:00.000Z`)
-    ahead.setUTCDate(ahead.getUTCDate() + CHECKS_AHEAD_DAYS)
+    // The checks of the next days, each on the day it is at its plant.
+    const checksAhead = onItsDay<Prisma.MachineCheckPlanWhereInput>(await sitesToday(client, now), (today) => ({ nextDueOn: { lte: new Date(`${addDays(today, CHECKS_AHEAD_DAYS)}T00:00:00.000Z`) } }))
     return {
       asOf: toUtcIso(now),
       repairs,
@@ -215,7 +216,7 @@ export async function listRepairs(caller: CommandCaller, query: { readonly siteI
         locked: await client.machine.count({ where: { AND: [machineWall, { status: { not: 'RETIRED' }, requests: { some: { unsafe: true, signedSafeAt: null } } }] } }),
         inWork: repairs.filter((row) => row.state === 'GOING' || row.state === 'WAITS').length,
         nobodyGoes: repairs.filter((row) => row.state === 'REPORTED' || row.state === 'CALLED').length,
-        checksDue: await client.machineCheckPlan.count({ where: { AND: [wall as Prisma.MachineCheckPlanWhereInput, { status: 'ACTIVE', nextDueOn: { lte: ahead } }] } }),
+        checksDue: await client.machineCheckPlan.count({ where: { AND: [wall as Prisma.MachineCheckPlanWhereInput, { status: 'ACTIVE' }, checksAhead] } }),
         machinesWork: await client.machine.count({ where: { AND: [machineWall, { status: 'RUNNING' }] } }),
         machines: await client.machine.count({ where: { AND: [machineWall, { status: { not: 'RETIRED' } }] } }),
       },

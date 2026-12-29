@@ -318,11 +318,12 @@
       "differs": "Differisce"
     },
     "problem": {
-    "TAKEN_BACK": "È stato annullato: le sue differenze non sono più nella giacenza.",
+      "TAKEN_BACK": "È stato annullato: le sue differenze non sono più nella giacenza.",
       "number": "Digita un numero (0 se non trovato).",
       "decimals": "Al massimo 4 decimali.",
       "hideArea": "Una pelle si conta per area: non più di quanto misurato.",
-      "recountBack": "Un riconteggio non si annulla: digitalo di nuovo."
+      "recountBack": "Un riconteggio non si annulla: digitalo di nuovo.",
+      "twoWays": "Potrebbero essere due numeri. Scrivi le migliaia senza segno (1250), un numero piccolo con quattro cifre (1,2500)."
     }
   },
   "diff": {

@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FLOOR_PAGES, FloorMoves, HELD_SHOWN_MS, MOVE_WAIT_MS, PAGE_STALE_SECONDS, serverAnswers } from './moves'
+import { waitsForItsTurn } from '../lib/router-guard/turn'
 import { TILE_RULES } from './model'
 import { TASK_ROUTES, taskOfTile } from './tasks/routes'
 import { NO_COUNTS, type Counts } from './tasks/scans/model'
@@ -170,6 +171,15 @@ describe('what a tablet holds for a move', () => {
     const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? files(join(dir, entry.name)) : /\.tsx?$/.test(entry.name) && !entry.name.includes('.vitest.') ? [join(dir, entry.name)] : []))
     const direct = files(HERE).filter((file) => /useRouter\b[^\n]*from 'next\/navigation'/.test(readFileSync(file, 'utf8')) && !file.endsWith('FloorApp.tsx'))
     expect(direct).toEqual([])
+  })
+
+  it('Help and the report of an accident are held first and alone, before the turn of the others comes', () => {
+    const app = readFileSync(join(HERE, 'FloorApp.tsx'), 'utf8')
+    expect(app).toMatch(/const hold = \(\) => \{[^}]*for \(const path of ABOUT_HELP\) holdPage\(path\)\n\s*void pageTurns\(\)\s*\.comes\(\)\s*\.then\(\(\) => \{\s*if \(!gone\) for \(const path of FLOOR_PAGES\)/)
+    for (const page of ['/floor/help', '/floor/incident']) {
+      expect(FLOOR_PAGES).toContain(page)
+      expect(waitsForItsTurn(page)).toBe(false)
+    }
   })
 })
 

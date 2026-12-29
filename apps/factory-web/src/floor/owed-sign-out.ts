@@ -40,11 +40,18 @@ export function owe(what: OwedSignOut | null): void {
  * What is still owed after this answer. Only "nobody is signed in" is an end of it. Every other no may come from something between the device and the server
  * (a tunnel, a guest Wi-Fi), or ended nothing: taken for an end, the person would be in again.
  */
-export function owedAfter(what: OwedSignOut, error: unknown): OwedSignOut | null {
+function owedAfter(what: OwedSignOut, error: unknown): OwedSignOut | null {
   if (!isApiError(error)) return what
   if (error.kind === 'signed_out') return null
   // There is no crew any more to leave or to end: the plain sign-out ends whatever is left.
   return error.kind === 'conflict' ? 'sign-out' : what
+}
+
+/** Notes what this answer leaves. Nothing new is not written again: another tab may have said it meanwhile, and the next person may be in. */
+export function answered(what: OwedSignOut, error: unknown): OwedSignOut | null {
+  const left = owedAfter(what, error)
+  if (left !== what) owe(left)
+  return left
 }
 
 let saying: Promise<void> | null = null
@@ -60,8 +67,7 @@ export function settleSignOut(say: (what: OwedSignOut) => Promise<unknown>): Pro
       await say(what)
       owe(null)
     } catch (error) {
-      const left = owedAfter(what, error)
-      owe(left)
+      const left = answered(what, error)
       if (left === null) return
       if (left !== what) return run(left)
       throw error

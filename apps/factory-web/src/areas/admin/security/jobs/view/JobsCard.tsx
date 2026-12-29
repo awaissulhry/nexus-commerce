@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { CalendarClock, Play } from 'lucide-react'
 import { Banner, Card, KeyValue } from '@nexus/ui/components'
-import { type ColDef } from '@nexus/ui/grid'
+import type { ColDef } from '@nexus/ui/grid'
 import { Button, Pill, Spinner, Tag } from '@nexus/ui/primitives'
 import { ActionConfirm, DetailModal } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
