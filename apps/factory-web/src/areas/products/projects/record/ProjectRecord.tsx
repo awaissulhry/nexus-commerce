@@ -322,6 +322,7 @@ export function ProjectRecord({ projectId }: { projectId: string }) {
               return true
             } catch (error) {
               setDialog((now) => (now?.kind === 'task' ? { ...now, busy: false } : now))
+              void loadTasks()
               return taskMakeProblem(error)
             }
           },

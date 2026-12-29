@@ -1077,6 +1077,7 @@ function Docked({ host, model, actions, base, reminder, wall, talk }: { host: Do
               void loadFollowers()
               return true
             } catch (error) {
+              void loadTasks()
               return taskMakeProblem(error)
             } finally {
               setTaskBusy(false)

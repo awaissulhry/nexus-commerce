@@ -376,6 +376,8 @@ export function Tasks() {
           try {
             await createTask(api, createBody(draft, null), key)
           } catch (error) {
+            // It may be made all the same: the list behind the window shows it.
+            void load()
             return taskMakeProblem(error)
           } finally {
             setBusy(false)

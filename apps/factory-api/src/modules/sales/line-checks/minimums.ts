@@ -1,6 +1,6 @@
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import type { ProductType } from '@nexus/factory-domain/product/styles/rules'
-import { minimumFindings, PRODUCT_TYPE_WORDS, type MinimumLine } from '@nexus/factory-domain/sales/pricing-depth/rules'
+import { minimumFindings, PRODUCT_TYPE_WORDS, PRODUCT_TYPE_WORDS_IT, type MinimumLine } from '@nexus/factory-domain/sales/pricing-depth/rules'
 import { activeMinimumsOf, minimumRuleOf } from '../pricing-depth/store'
 import type { Reader } from '../quotes/store'
 import type { LineCheck, LineCheckDocument, LineFinding } from './index'
@@ -58,6 +58,10 @@ export const minimumsCheck: LineCheck = {
     const items = new Map((await db.item.findMany({ where: { id: { in: binding.flatMap((rule) => (rule.itemId ? [rule.itemId] : [])) } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
     const subjectOf = (rule: (typeof binding)[number]): string =>
       rule.styleId ? (styles.get(rule.styleId) ?? 'The style') : rule.productType ? `${PRODUCT_TYPE_WORDS[rule.productType].charAt(0).toUpperCase()}${PRODUCT_TYPE_WORDS[rule.productType].slice(1)}` : `Material ${items.get(rule.itemId!) ?? ''}`.trim()
+    const subjectIt = (ruleId: string): string | null => {
+      const rule = binding.find((one) => one.id === ruleId)
+      return !rule ? null : rule.styleId ? (styles.get(rule.styleId) ?? null) : rule.productType ? PRODUCT_TYPE_WORDS_IT[rule.productType] : `materiale ${items.get(rule.itemId!) ?? ''}`.trim()
+    }
     return minimumFindings(binding, { kind: document.kind, companyId: document.companyId, priceListId: document.priceListId, lines }, subjectOf).map(
       (finding): LineFinding => ({
         check: 'minimums',
@@ -73,6 +77,8 @@ export const minimumsCheck: LineCheck = {
           minQuantity: finding.minQuantity,
           quantity: finding.quantity,
           colourwayId: finding.colourwayId,
+          subjectIt: subjectIt(finding.ruleId),
+          note: finding.note,
           // Each amount marked on its own: inside free JSON a key that looks like money is never shown unmarked.
           surcharge: finding.surcharge === null ? null : { amount: markMoney('price', finding.surcharge.amount), currency: finding.surcharge.currency, pct: markMoney('price', finding.surcharge.pct) },
         },

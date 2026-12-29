@@ -297,7 +297,7 @@ async function checkRevision(db: Reader, plan: RevisionPlan, now: Date) {
     if (!contact) problems.push({ path: 'body/contactId', message: 'Not an active contact of this customer.' })
   }
   // B-W2b-248: the template's made-to-measure rules, only while they are on (a broken BLOCK rule refuses the revision at its point).
-  const checks = await linkRuleChecks(db, plan.garmentType, values.measurements as Measures, 'en')
+  const checks = await linkRuleChecks(db, plan.garmentType, values.measurements as Measures, 'en', true)
   if (checks.blocks.length > 0) stops.push({ code: 'MEASURE_RULE_BROKEN', words: checks.blocks.map((issue) => issue.message).join(' '), said: { en: checks.blocks.map((issue) => issue.message).join(' '), it: checks.blocks.map((issue) => issue.words?.it ?? issue.message).join(' ') }, overridable: true })
   if (problems.length > 0) throw invalid(problems)
   const { refused } = overrideOutcome(stops, plan.body.override)

@@ -294,7 +294,7 @@ describe('B-W2b-248: the template’s made-to-measure rules on the send (PRD-201
     // Pin moved (owr-s4-ov6b, BLOCKS A34): 409 — the rule's own words first; the rider may correct, or save anyway (the next case).
     const blocked = await linkCall(fresh, 'POST', '/link/measure', form({}, noticeId))
     expect(blocked.statusCode, blocked.body).toBe(409)
-    expect((blocked.json() as Json).error.issues).toEqual([{ path: 'body/values/chest', message: 'Il torace non sembra giusto: misuralo di nuovo', words: { en: expect.any(String), it: 'Il torace non sembra giusto: misuralo di nuovo' } }])
+    expect((blocked.json() as Json).error.issues).toEqual([{ path: 'body/values/chest', message: 'Il torace non sembra giusto: misuralo di nuovo' }])
     expect((await one(`SELECT uses FROM "OneOffLink" WHERE id = $1`, [linkRow.id])).uses).toBe(0)
 
     const sent = await linkCall(fresh, 'POST', '/link/measure', { ...form({}, noticeId), values: { chest: '100', waist: '86', sleeve: '64.5' } })
