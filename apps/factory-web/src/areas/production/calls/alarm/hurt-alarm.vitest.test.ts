@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -8,7 +9,7 @@ import type { OfficeSession } from '../../../../lib/session/session'
 import type { Call } from '../api'
 import { phonesLineOf, type CallPhone } from '../phones/model'
 import { HurtScreen } from './HurtScreen'
-import { elapsedOf, hurtAlarmOf, nextTurn } from './model'
+import { elapsedOf, hurtAlarmOf, loudAtOf, nextTurn, type LoudAt } from './model'
 
 const page = vi.hoisted(() => ({ inserted: [] as (() => unknown)[] }))
 vi.mock('next/navigation', () => ({ useServerInsertedHTML: (line: () => unknown) => void page.inserted.push(line), useRouter: () => ({ push: () => undefined }), usePathname: () => '/w/SEED/home/today' }))
@@ -28,15 +29,46 @@ describe('a person is hurt and nobody answers', () => {
     expect(hurtAlarmOf([call({ code: 'MACHINE' })], none, at(300)).alarm).toBeNull()
   })
 
-  it('no phone of the floor has the call: it stands there at once, also when the clock of this machine is behind; a phone takes it: it waits like every other', () => {
-    for (const seconds of [0, 1, -20]) expect(hurtAlarmOf([call({ noPhone: true })], none, at(seconds)).alarm, String(seconds)).toMatchObject({ call: { id: 'c1' }, nobodyThere: false })
-    expect(hurtAlarmOf([call({ noPhone: false })], none, at(10))).toEqual({ alarm: null, lines: [], lookAt: T + 30_000 })
-    // Somebody comes: the phones are not asked any more.
-    expect(hurtAlarmOf([call({ status: 'ON_THE_WAY', coming: 5, noPhone: true })], none, at(10)).alarm).toBeNull()
-    expect(hurtAlarmOf([call({ code: 'MACHINE', noPhone: true })], none, at(10)).alarm).toBeNull()
+  /** The page through its readings: [second by the server's clock, what it reads or null for a look at the clock only]; `behind`: how far this machine's clock is behind. */
+  const loud = (story: readonly (readonly [number, Call | null])[], behind = 0) => {
+    let loudAt: LoudAt = new Map()
+    let calls: Call[] = []
+    return story.map(([seconds, read]) => {
+      const now = at(seconds - behind)
+      if (read) loudAt = loudAtOf(loudAt, (calls = [read]), now.getTime())
+      return hurtAlarmOf(calls, none, now, loudAt).alarm !== null
+    })
+  }
+
+  it('no phone of the floor has the call: it stands there at once, and stays when a phone takes a later ring; only somebody who comes ends it', () => {
+    const no = call({ noPhone: true })
+    expect(loud([[0, call()], [1, no], [2, null], [12, call()], [20, null], [31, null]])).toEqual([false, true, true, true, true, true])
+    expect(loud([[1, no], [12, call({ status: 'ON_THE_WAY', coming: 12 })], [60, null]])).toEqual([true, false, false])
+    // They take it back: at once again.
+    expect(loud([[1, no], [12, call({ status: 'ON_THE_WAY', coming: 12 })], [20, call()]])).toEqual([true, false, true])
+    expect(loud([[1, call({ code: 'MACHINE', noPhone: true })]])).toEqual([false])
+    // A phone has it from the start: half a minute, as ever.
+    expect(loud([[1, call()], [29, null], [31, null]])).toEqual([false, false, true])
     // Put aside by this person it stays a line.
-    const first = hurtAlarmOf([call({ noPhone: true })], none, at(1)).alarm!
-    expect(hurtAlarmOf([call({ noPhone: true })], new Set([first.key]), at(2))).toMatchObject({ alarm: null, lines: [{ key: first.key }] })
+    const first = hurtAlarmOf([no], none, at(1), loudAtOf(new Map(), [no], T)).alarm!
+    expect(hurtAlarmOf([no], new Set([first.key]), at(2), loudAtOf(new Map(), [no], T))).toMatchObject({ alarm: null, lines: [{ key: first.key }] })
+  })
+
+  it('the clock of this machine is ten minutes behind: half a minute is half a minute after it was first read here; and two minutes are two', () => {
+    expect(loud([[1, call()], [20, call()], [30, null], [31, null]], 600)).toEqual([false, false, false, true])
+    const coming = call({ status: 'ON_THE_WAY', coming: 40 })
+    expect(loud([[41, coming], [100, coming], [160, null], [161, null]], 600)).toEqual([false, false, false, true])
+    // Another one comes after them: their two minutes begin anew.
+    expect(loud([[41, coming], [150, call({ status: 'ON_THE_WAY', coming: 150 })], [165, null], [270, null]], 600)).toEqual([false, false, false, true])
+    // A call that is over is forgotten, one that is new begins with itself.
+    const over = loudAtOf(loudAtOf(new Map(), [call()], T), [call({ id: 'c2' })], T + 5_000)
+    expect([...over]).toEqual([['c2|', T + 35_000]])
+    // The page keeps it from reading to reading, before it shows what it read.
+    const screen = readFileSync(new URL('./HurtScreen.tsx', import.meta.url), 'utf8')
+    expect(screen).toMatch(/loudAt\.current = loudAtOf\(loudAt\.current, answer\.calls, Date\.now\(\)\)\n\s+setCalls\(answer\.calls\)/)
+    expect(screen).toContain('hurtAlarmOf(calls, closed, new Date(now), loudAt.current)')
+    // When to look again is by this clock too.
+    expect(hurtAlarmOf([call()], none, at(-599), loudAtOf(new Map(), [call()], at(-599).getTime())).lookAt).toBe(at(-569).getTime())
   })
 
   it('goes when somebody comes, and is back when nobody is there two minutes later', () => {
