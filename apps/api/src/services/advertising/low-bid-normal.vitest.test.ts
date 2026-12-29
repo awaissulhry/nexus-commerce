@@ -188,7 +188,7 @@ describe('what is listed, and what starts from a listed bid', () => {
     expect((await nexus()).t1).toEqual([2, 42])
   })
 
-  it('a harvested keyword that starts at "the ad group\'s bid" starts at the normal one', async () => {
+  it('a harvested keyword that starts at "the ad group\'s bid" has the normal one: low now, as everything there, and the normal bid when the stop ends', async () => {
     await goLow()
     // Found by an automatic campaign; it goes to the ad group that is low now.
     await inside(async () => {
@@ -200,7 +200,7 @@ describe('what is listed, and what starts from a listed bid', () => {
       graduations: [{ query: 'made up term', externalAdGroupId: 'X-g-auto', externalCampaignId: 'X-auto', clicks: 0, orders: 0, costCents: 0, salesCents: 0, impressions: 10 } as never],
       plan: { 'X-g-auto': { graduate: ['EXACT'], negate: [], bid: { mode: 'adGroupDefault' } } } as never, destinations: { EXACT: 'g' }, userId: 'user:u-1',
     }))
-    expect((await inside(() => db().adTarget.findFirstOrThrow({ where: { expressionValue: 'made up term', isNegative: false } }))).bidCents).toBe(40)
+    expect((await inside(() => db().adTarget.findFirstOrThrow({ where: { expressionValue: 'made up term', isNegative: false } })))).toMatchObject({ bidCents: 2, suppressedFromBidCents: 40 })
   })
 })
 
