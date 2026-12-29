@@ -87,8 +87,8 @@ export function portalWaitDoorsOf(input: {
       const { id } = row.door
       const yes = input.yes?.(id) ?? null
       if (yes) return { run: yes }
-      if (input.design.open && input.design.id === id) return { run: input.design.open }
-      if (input.accept && input.accept.id === id) return { run: input.accept.open }
+      if (input.design.open && input.design.id === id) return { run: input.design.open, reads: true }
+      if (input.accept && input.accept.id === id) return { run: input.accept.open, reads: true }
       return input.readsApprovals ? { href: `${input.waitingHref}?decide=${encodeURIComponent(id)}` } : changes()
     },
     CHANGE_REQUEST: (row) => {

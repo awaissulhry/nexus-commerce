@@ -329,7 +329,7 @@ function CertificateSection({ page, ppe }: { page: PublicDocPage; ppe: NonNullab
             label: t('certificate.validity'),
             value: t('certificate.validityValue', { from: day(certificate.validFrom), to: day(certificate.validTo) }),
             hint: (
-              <Pill tone={certificate.validOnDay ? 'success' : 'warning'}>
+              <Pill tone={certificate.validOnDay ? 'success' : 'warning'} className="fw-pubdoc-valid">
                 {page.kind === 'BATCH'
                   ? certificate.validOnDay
                     ? t('certificate.validOnBatch', { day: day(certificate.day) })

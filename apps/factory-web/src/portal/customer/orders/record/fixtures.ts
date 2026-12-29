@@ -29,6 +29,7 @@ import { cancelHeld, EMPTY_CANCEL, recordHref, type CancelDraft, type RecordTab 
 // B-TH-275: the customer's own reference in the pop-ups; what the order was made from.
 import { orderNameOf, orderRefOf, orderTitleOf } from '../model'
 import { CUSTOMER_STATUS_WORDS } from '@nexus/factory-domain/sales/portal-orders/status'
+import type { ReadingAsk } from '../../../../lib/order-waits/reading'
 import { linesHostOf, typedPieces } from '../lines/design-data'
 import { PortalLines } from '../lines/PortalLines'
 import { CustomerCase, type CustomerCaseBuilder } from '../view/CustomerCase'
@@ -104,6 +105,8 @@ interface CaseInput {
   thread?: (locale: Locale) => Partial<ThreadViewModel>
   /** owb-po-lm4: the doors the case shows (a door is drawn only with its action). */
   actions?: OrderRecordActions
+  /** A press is still reading this question. */
+  reading?: ReadingAsk
 }
 
 /** ⋯ of the order's page: the acts of its card and its row, for a person who may do all of them. */
@@ -129,7 +132,7 @@ function recordCase(input: CaseInput = {}): CustomerCaseBuilder {
       // owb-po6.4 / owb-f1d (lead decision, design § 5d): the order page docks no conversation — the band's Chat (with its new messages)
       // opens the top bar's panel at this order; a case about the conversation itself draws that panel open (F-CP-158).
       shell: shellOf(locale, orderBandOf({ words: orderWords(locale), record, prefix: PREFIX, facts, onAsk: () => undefined, onWrong: () => undefined, onAgain: () => undefined, more: moreOf(record, locale) }), { path: `/orders/${record.order.id}`, preview: input.preview ?? false, chat: { count: 2, open: input.thread !== undefined, here: 2 } }),
-      body: { kind: 'record', model, thread: input.thread ? { ...threadOf(locale), ...input.thread(locale) } : null /* F-CP-158: in the Chat panel */, ...(input.actions ? { actions: input.actions } : {}) /* owb-po-lm4 */ },
+      body: { kind: 'record', model, thread: input.thread ? { ...threadOf(locale), ...input.thread(locale) } : null /* F-CP-158: in the Chat panel */, ...(input.actions ? { actions: input.actions } : {}) /* owb-po-lm4 */, ...(input.reading ? { reading: input.reading } : {}) },
     }
   }
 }
@@ -313,7 +316,11 @@ function FILES(over: { groups?: Parameters<typeof portalFilesRead>[0]['groups'];
 }
 const FILES_ACTS = (over: Partial<FilesActsModel> = {}): FilesActsModel => ({ window: null, zipping: false, said: null, held: null, may: { add: true, zip: true }, ...over })
 /** The doors the page wires (a design case draws a door only when its action is there). */
-const FILES_DOORS = { onOpenPicture: () => undefined, onAddFile: () => undefined, onDownloadAll: () => undefined }
+const FILES_DOORS = { onOpenPicture: () => undefined, onAddFile: () => undefined, onDownloadAll: () => undefined, onAttachMockup: () => undefined }
+const PHOTO = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="#eef0f2"/><path d="M20 14 L30 11 L40 14 L50 22 L46 34 L42 31 L42 50 L18 50 L18 31 L14 34 L10 22 Z" fill="#334155"/></svg>')}`
+/** The order whose products have photos and whose lines have no design yet: a design can still go on each of them. */
+const PHOTOS_ONLY = orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED } as Partial<OrderRecord['order']>, { lines: RECORD.lines.map((line) => ({ ...line, mockup: null, pictures: null, picture: { small: { url: PHOTO, expiresAt: dayAt(1) } } })) } as Partial<OrderRecord>)
+const DESIGN_WINDOW = { fileName: null, name: '', group: 'LINES' as const, lineId: null, busy: false, problem: null, failed: false, mockup: true }
 
 export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
   screen: 'SCR-184-record',
@@ -387,6 +394,20 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     },
     { id: 'lm4-files-add', label: 'Files: Add a file (the window)', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ window: { fileName: null, name: '', group: 'ORDER', lineId: null, busy: false, problem: null, failed: false } }) }), actions: FILES_DOORS }) },
     { id: 'lm4-files-add-line', label: 'Files: Add a file on a line (the window: Lines & mockups, no line chosen yet)', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ window: { fileName: 'Giacca-city-retro.pdf', name: 'Giacca-city-retro.pdf', group: 'LINES', lineId: null, busy: false, problem: 'needLine', failed: false } }) }), actions: FILES_DOORS }) },
+    { id: 'files-design-line', label: 'Files: a design for one product, also when it has a photo (the window)', model: recordCase({ record: PHOTOS_ONLY, tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ window: DESIGN_WINDOW }) }), actions: FILES_DOORS }) },
+    { id: 'files-design-type', label: 'Files: a design for one product · this file is no design', model: recordCase({ record: PHOTOS_ONLY, tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ window: { ...DESIGN_WINDOW, fileName: 'Notes.docx', name: 'Notes.docx', lineId: PHOTOS_ONLY.lines[0]!.id, problem: 'type' } }) }), actions: FILES_DOORS }) },
+    { id: 'files-design-refused', label: 'Files: a design for one product · the server says no in words', model: recordCase({ record: PHOTOS_ONLY, tab: 'files', model: (locale) => ({ files: FILES(), filesActs: FILES_ACTS({ window: { ...DESIGN_WINDOW, fileName: 'Race-suit-front.pdf', name: 'Race-suit-front.pdf', lineId: PHOTOS_ONLY.lines[0]!.id, refused: locale === 'it' ? 'Questo ordine è chiuso: non si aggiungono file.' : 'This order is closed: no file can be added.' } }) }), actions: FILES_DOORS }) },
+    { id: 'files-photos-only', label: 'Files: the button “A design for one product…” (products with photos, nothing waits)', model: recordCase({ record: PHOTOS_ONLY, tab: 'files', model: () => ({ files: FILES({ asks: [] }), filesActs: FILES_ACTS() }), actions: FILES_DOORS }) },
+    { id: 'lines-photos-only', label: 'Lines: “Put a design on this product…” in the row’s menu (products with photos)', model: recordCase({ record: PHOTOS_ONLY, tab: 'lines' }) },
+    {
+      id: 'ov-design-reading',
+      label: 'Overview: “Look at the design” is pressed and its question is still read (“Reading…”)',
+      model: recordCase({
+        record: orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, design: 'WAITING_YOU', designApproval: { requestId: '0190f0e2-1910-7000-8000-000000000911' } } as Partial<OrderRecord['order']>),
+        actions: { onDesign: () => undefined },
+        reading: { id: '0190f0e2-1910-7000-8000-000000000911', what: 'design' },
+      }),
+    },
     { id: 'lm4-files-no-prices', label: 'Files: a colleague without prices (no door they may not use; the prices line once)', model: recordCase({ record: withoutPrices(RECORD), tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ may: { add: false, zip: true } }) }), actions: { onDownloadAll: () => undefined } }) },
     { id: 'files-not-found', label: 'Files: another customer’s order (the neutral “not found”)', model: recordCase({ tab: 'files', model: () => ({ files: { ...FILES(), read: null, notFound: true } }) }) },
     { id: 'files-error', label: 'Files: the files could not be read (Try again)', model: recordCase({ tab: 'files', model: () => ({ files: { ...FILES(), read: null, problem: 'read' } }) }) },

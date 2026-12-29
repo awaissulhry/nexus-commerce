@@ -21,7 +21,8 @@ export interface Work {
   readonly reload: () => Promise<ProductionBoard | null>
 }
 
-export function useWork(api: ApiClient, may: { readonly board: boolean; readonly approvals: boolean }): Work {
+/** `order`: a page of ONE order knows only what is asked about it. */
+export function useWork(api: ApiClient, may: { readonly board: boolean; readonly approvals: boolean; readonly order?: string }): Work {
   const [board, setBoard] = useState<ProductionBoard | null>(null)
   const [state, setState] = useState<Work['state']>(may.board ? 'loading' : 'none')
   const [updates, setUpdates] = useState(0)
@@ -31,13 +32,13 @@ export function useWork(api: ApiClient, may: { readonly board: boolean; readonly
   const waiting = useCallback(async (): Promise<readonly WaitingApproval[] | null> => {
     if (!may.approvals) return null
     try {
-      const { items } = await fetchWaiting(api)
+      const { items } = await fetchWaiting(api, may.order === undefined ? {} : { order: may.order })
       setApprovals(items)
       return items
     } catch {
       return null
     }
-  }, [api, may.approvals])
+  }, [api, may.approvals, may.order])
   const readApprovals = useCallback(() => void waiting(), [waiting])
 
   const readBoard = useCallback(async (): Promise<ProductionBoard | null> => {

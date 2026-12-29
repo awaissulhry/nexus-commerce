@@ -213,7 +213,7 @@ describe('s3-files: the notice after the print — "<customer> replaced <file> a
   const change = { at: '2026-12-16T15:00:00Z', act: 'REPLACED', fileId: 'sizes', fileName: 'Sizes v2.xlsx', by: 'Ada Seed' }
 
   it('the act in our words; the sentence names the file (by the change, else the list), the person (else the customer)', () => {
-    expect(['REPLACED', 'new_version', 'REMOVED', 'PUT_BACK', 'restored', 'RENAMED'].map(afterPrintActOf)).toEqual(['replaced', 'replaced', 'removed', 'putBack', 'putBack', 'changed'])
+    expect(['REPLACED', 'new_version', 'REMOVED', 'PUT_BACK', 'restored', 'RENAMED', 'ADDED'].map(afterPrintActOf)).toEqual(['replaced', 'replaced', 'removed', 'putBack', 'putBack', 'changed', 'added'])
     expect(afterPrintNoticeOf(change, null, 'Seed Customer One')).toEqual({ key: 'tiles.after.replaced', params: { who: 'Ada Seed', file: 'Sizes v2.xlsx' }, fileId: 'sizes' })
     expect(afterPrintNoticeOf({ ...change, fileName: null, by: null }, [{ id: 'sizes', name: 'Sizes.xlsx' }], 'Seed Customer One')).toEqual({ key: 'tiles.after.replaced', params: { who: 'Seed Customer One', file: 'Sizes.xlsx' }, fileId: 'sizes' })
     expect(afterPrintNoticeOf({ ...change, act: 'REMOVED', fileName: null }, [], 'Seed Customer One')).toEqual({ key: 'tiles.after.removedSome', params: { who: 'Ada Seed' }, fileId: 'sizes' })
