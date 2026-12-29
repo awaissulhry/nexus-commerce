@@ -56,7 +56,11 @@ github=${FACTORY_AUTO_API:-https://api.github.com}/repos/$project
 place="$home/auto" # its own folder: the tools, the state (on or off), the log, what failed
 running() { setting FACTORY_IMAGE_TAG "$settings"; }
 # An update needs minutes. A lock that stands for more than half an hour belongs to one that was cut.
-CUT="ASK FOR HELP: an update was cut in the middle. The way back stands in the newest folder update-…, in update.log"
+cut_words() {
+  local folder one
+  for one in "$home"/update-2*/factory.dump; do if [ -f "$one" ]; then folder=$(dirname "$one"); fi; done
+  echo "ASK FOR HELP: an update was cut in the middle. If the factory runs: rmdir '$home/.update.lock'. If it stands still, this brings back the build and the data from before it: rmdir '$home/.update.lock'; bash ${folder:-FOLDER}/update.sh back ${folder:-FOLDER}"
+}
 was_cut() { [ -n "$(find "$home/.update.lock" -maxdepth 0 -mmin +30 2>/dev/null)" ]; }
 api_runs() { [ "$(docker inspect -f '{{ .State.Running }}' "$(service factory-api)" 2>/dev/null)" = true ]; }
 is_on() { [ "$(head -c 2 "$place/state" 2>/dev/null)" = on ]; }
@@ -119,6 +123,8 @@ old_images_go() { # old_images_go NEW OLD
 look() {
   local tag old before hour folder
   is_on || { say "it is off. To start it: bash $self on"; return 0; }
+  # First of all: after a cut the settings can name the new build already, and then nothing seems to wait.
+  if was_cut; then say "$(date -u '+%Y-%m-%d %H:%M UTC'): $(cut_words)"; return 1; fi
   read_live
   case $? in
     0) ;;
@@ -134,10 +140,7 @@ look() {
   if [ "$when" = quiet ]; then hour=$((10#$(date -u +%H))); [ "$hour" -ge 20 ] || [ "$hour" -lt 3 ] || return 0; fi
   # The nightly backup reads the data now ("activating" is systemd's word for a unit of this kind that works).
   case "$(systemctl show -p ActiveState --value factory-backup.service 2>/dev/null)" in active|activating|reloading) return 0 ;; esac
-  if [ -d "$home/.update.lock" ]; then # an update by hand runs; or one was cut in the middle, by the power for example
-    if was_cut; then say "$(date -u '+%Y-%m-%d %H:%M UTC'): $CUT"; return 1; fi
-    return 0
-  fi
+  if [ -d "$home/.update.lock" ]; then return 0; fi # an update by hand runs
   # These two can change (GitHub is slow, a merge is on its way): they are asked again at the next look, not written down.
   case "$(stands "$head" "$commit")" in identical|behind) ;; '') return 0 ;; *) say "$tag is not on the main branch: it does not go in"; return 1 ;; esac
   before=$(whole_name "${old#sha-}"); [ -n "$before" ] || return 0
@@ -248,7 +251,7 @@ status() {
   echo "auto: $(cat "$place/state" 2>/dev/null || echo 'never switched on')"
   echo "      runs:  $(running)"
   if ! api_runs; then echo "      LOOK:  the API does not run now"; fi
-  if was_cut; then echo "      $CUT"; fi
+  if was_cut; then echo "      $(cut_words)"; fi
   read_live; case $? in 0) echo "      waits: sha-${commit:0:10} ($when)" ;; 2) echo "      waits: GitHub does not answer, or names no build yet" ;; *) echo "      waits: the file LIVE on GitHub is not as it must be" ;; esac
   [ ! -s "$place/failed" ] || echo "      did not go in: $(sort -u "$place/failed" | tr '\n' ' ')"
   copies=$(ls -1d "$home"/update-2* 2>/dev/null)
