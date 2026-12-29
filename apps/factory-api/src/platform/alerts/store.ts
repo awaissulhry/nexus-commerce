@@ -6,7 +6,7 @@ import { can, holds, scopeWhere, type Actor, type Permission, type ScopeColumns 
 import { ForbiddenError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller, CommandTx } from '../../core/command'
 import type { OfficeContext, RequestContext } from '../../core/context'
-import { heldRoles } from '../auth/roles/access'
+import { heldWithStandIn } from './stand-in'
 
 /**
  * The stored alerts' reads (B-W2a-33): who sees which alert, the columns the lists and the record read, the rule rows,
@@ -126,10 +126,8 @@ export async function placeNames(db: Reader, rules: readonly Pick<RuleRow, 'comp
   }
 }
 
-/** A person's live office role assignments, as the recipient rule reads them. */
-export async function heldOf(db: Reader, userId: string, now: Date): Promise<HeldRole[]> {
-  return (await heldRoles(db, userId, now)).map((held) => ({ roleId: held.roleId, scope: held.scope }))
-}
+/** A person's live office roles, as the recipient rule reads them; an Owner stands in for those nobody holds (./stand-in.ts). */
+export const heldOf = (db: Reader, userId: string, now: Date): Promise<HeldRole[]> => heldWithStandIn(db, userId, now)
 
 /** The kind's advisory lock (one evaluation, timer firing or recheck of a kind at a time per tenant). */
 export async function lockKind(tx: CommandTx, tenantId: string, kind: string): Promise<void> {
