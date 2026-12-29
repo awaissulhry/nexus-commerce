@@ -12,6 +12,7 @@ import { actorOf } from '../../core/context'
 import { honourPeriodLocks } from '../accounting/period-guard'
 import { ordersOfInvoices, settleOrders } from '../invoicing/from-shipment/settlement'
 import { reopenDepositInCommand } from '../sales/deposits/deposits'
+import { lockTakenBack, unaskPaidAheadInCommand } from '../sales/orders/paid-ahead'
 import { lockAll, lockMoney } from './locks'
 import { letTheInvoiceAsk } from './deposit-asked'
 import { paidOnDeposits } from './paid-on-deposit'
@@ -25,7 +26,8 @@ import { allocatedOf, officeContextOf, officePayment, paymentDetail, readPayment
  * allocation of the payment on THIS request, and every part of it that was moved from here onto an invoice, reversed (append-only rows, the
  * reason in their note): it was this deposit's money, wherever it lies now; when the payment then pays nothing, voided with the same reason (the
  * void's checks: nothing refunded, the month's HARD lock refused, a SOFT one with an override reason); the request's order settled
- * again at the end. A request it had paid in full is asked for again. Held in words (the plan read's verdict, factory-domain money-plan
+ * again at the end. A request it had paid in full is asked for again; one the payment had asked for by itself (money paid ahead) is not
+ * asked at all, as when it is taken back in Money or in Bank. Held in words (the plan read's verdict, factory-domain money-plan
  * `undoVerdictOf`): a deposit invoice (TD02) of the request issued and not credited in full ("a credit note first, in Finance"),
  * its draft, a write-off standing on the payment. Never deleted: reversed and voided rows stay. Audit payments.undoDepositPayment.
  */
@@ -87,7 +89,8 @@ export async function undoDepositPayment(caller: CommandCaller, paymentId: strin
       const { tx, now } = tools
       await lockMoney(tx, tools.context, 'payment', payment.id)
       if (!isUuid(body.depositRequestId)) throw new NotFoundError('Deposit request not found on this payment.')
-      await lockMoney(tx, tools.context, 'deposit', body.depositRequestId)
+      // With what its order asks beside it, when this payment had asked for it by itself.
+      const asked = await lockTakenBack(tools, payment.id, [body.depositRequestId])
       const current = (await readPayment(tx, payment.id))!
       if (current.status !== 'RECEIVED') throw new InvalidStateError('This payment is voided already: there is nothing to undo.')
       const request = await tx.depositRequest.findUnique({ where: { id: body.depositRequestId }, select: { id: true, status: true, fiscalDocument: true, orderId: true, partyId: true } })
@@ -117,6 +120,7 @@ export async function undoDepositPayment(caller: CommandCaller, paymentId: strin
       }
       // Once all goods are invoiced their invoice asks for it, not the deposit as well.
       await letTheInvoiceAsk(tools, [request.id])
+      if (asked?.requestId === request.id) await unaskPaidAheadInCommand(tools, asked, reason)
       // A payment that pays nothing now is voided with the same reason (the rest of one that pays more stays on it, in Finance).
       let voided = false
       if ((await allocatedOf(tx, current.id)) === 0) {

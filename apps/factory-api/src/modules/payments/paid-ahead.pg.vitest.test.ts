@@ -200,6 +200,42 @@ describe('a line of the bank for an order nobody asked a deposit for', () => {
     expect([await plan(), (await requests()).at(-1), (await line.read()).paidAhead?.orderId]).toEqual([[`ON_INVOICE OPEN ${gross}`], 'CANCELLED 30000', orderId])
   })
 
+  it('by whichever of the three doors it goes back, in Money, in Bank or on the order, the order stands as if it had never come', async () => {
+    const stands = async () => [
+      await plan(),
+      (await offered())?.upTo,
+      (await papers()).items.filter((item: Json) => item.orderId === orderId),
+      await admin('SELECT "depositRequired", status::text AS status FROM "SalesOrder" WHERE id = $1', [orderId]),
+      await admin(`SELECT count(*)::int AS open FROM "DepositRequest" WHERE "orderId" = $1 AND status IN ('OPEN', 'PAID')`, [orderId]),
+    ]
+    const before = await stands()
+    const requestOf = async (paymentId: string) => (await admin<{ id: string }>('SELECT "depositRequestId" AS id FROM "PaymentAllocation" WHERE "paymentId" = $1 AND "depositRequestId" IS NOT NULL LIMIT 1', [paymentId]))[0]!.id
+    const undo = async (paymentId: string) => ok('finance', 'POST', `/payments/${paymentId}/undo`, { depositRequestId: await requestOf(paymentId), reason: 'Made-up: not this one' })
+    const byHand = async () => (await ok('finance', 'POST', '/payments', money({ forOrder: { orderId, amount: 30_000 } }), 201)).payment.id as string
+    const doors: Record<string, () => Promise<unknown>> = {
+      money: async () => takeBack({ id: await byHand() }),
+      order: async () => undo(await byHand()),
+      bank: async () => {
+        const line = await cameIn(30_000, `Deposit ${orderNumber}`)
+        await ok('finance', 'POST', `/payments/bank/lines/${line.id}/match`, { partyId: A.P1, forOrder: { orderId, amount: 30_000 } }, 201)
+        const { accepted } = await line.read()
+        await ok('finance', 'POST', `/payments/bank/matches/${accepted.id}/reverse`, { version: accepted.version, reason: 'Made-up: not this one' })
+      },
+    }
+    for (const [door, back] of Object.entries(doors)) {
+      await back()
+      expect(await stands(), door).toEqual(before)
+    }
+    // Money for an invoice and for the order in one: on the order its own part goes back, the invoice keeps the other.
+    const invoice = (await papers()).items.find((item: Json) => item.target === 'INVOICE' && item.openAmount > 1_000)
+    const { payment } = await ok('finance', 'POST', '/payments', money({ amount: 21_000, allocations: [{ invoiceId: invoice.id, amount: 1_000 }], forOrder: { orderId, amount: 20_000 } }), 201)
+    expect((await undo(payment.id)).payment).toMatchObject({ status: 'RECEIVED' })
+    const kept = await admin<{ sum: number }>('SELECT sum(amount)::int AS sum FROM "PaymentAllocation" WHERE "paymentId" = $1', [payment.id])
+    expect([await plan(), (await offered())?.upTo, kept[0]!.sum]).toEqual([before[0], before[1], 1_000])
+    await takeBack(payment)
+    expect(await stands()).toEqual(before)
+  })
+
   it('from Money it goes the same way back; the clerk is told no; money out is no deposit', async () => {
     const line = await cameIn(12_345, `Deposit ${orderNumber}`)
     const said = await ok('finance', 'POST', `/payments/bank/lines/${line.id}/match`, { partyId: A.P1, forOrder: { orderId, amount: 12_345 } }, 201)
