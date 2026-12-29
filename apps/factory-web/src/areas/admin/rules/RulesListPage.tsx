@@ -43,6 +43,8 @@ export function RulesListPage() {
   const asked = wanted ?? changedWord(params?.get('show') === 'changed', params?.get('by') === 'me', params?.get('when') === 'month')
   const [address] = useState(() => addressAsks(asked))
   const [open, setOpen] = useState<RuleId | null>(isRuleId(wanted) ? wanted : null)
+  /** Asked for while the window of another rule is open: it opens when that one is closed. */
+  const [next, setNext] = useState<RuleId | null>(null)
   const [tab, setTab] = useState<RuleTab>(() => (isRuleId(wanted) ? tabOfRule(wanted) : isTab(params?.get('in')) ? (params!.get('in') as RuleTab) : 'selling'))
   const [show, setShow] = useState<Show>(params?.get('show') === 'changed' ? 'changed' : 'all')
   const [only, setOnly] = useState({ mine: params?.get('by') === 'me', month: params?.get('when') === 'month' })
@@ -124,13 +126,22 @@ export function RulesListPage() {
     if (open) write({ tab, show, rule: open })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page opens on a rule, or its site is known
   }, [siteId])
+  const openRule = (rule: RuleId) => {
+    setNext(null)
+    setOpen(rule)
+    setTab(tabOfRule(rule))
+    write({ tab: tabOfRule(rule), show, rule })
+  }
   // Asked for while the list stands open already (the search, the bell): the rule's window opens, or what was changed is shown.
   useEffect(() => {
     if (!address.asks(asked)) return
     if (isRuleId(wanted)) {
-      setOpen(wanted)
-      setTab(tabOfRule(wanted))
-      write({ tab: tabOfRule(wanted), show, rule: wanted })
+      if (open && open !== wanted) {
+        setNext(wanted)
+        // The page in the open window goes on reading its own terms.
+        return write({ tab, show, rule: open })
+      }
+      openRule(wanted)
     } else if (params?.get('show') === 'changed') {
       setOpen(null)
       setShow('changed')
@@ -193,7 +204,12 @@ export function RulesListPage() {
           row={row}
           siteId={siteId}
           currency={rows.map((entry) => entry.cost?.currency ?? entry.price?.currency).find(Boolean) ?? null}
+          leaving={next !== null}
           onClose={() => {
+            if (next) {
+              read()
+              return openRule(next)
+            }
             setOpen(null)
             write({ tab, show, rule: null })
             read()
