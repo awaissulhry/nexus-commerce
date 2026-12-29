@@ -6,6 +6,8 @@
  * that has too much to do is not asked three times. The floor asks once: it has to know within a second or two that the office does not answer.
  */
 export const READ_AGAIN_MS = [400, 1_200] as const
+/** A no that came only after this long: the server has heavy work with this question, and is not asked to do it three times. */
+export const HEAVY_MS = 5_000
 
 export interface Answer {
   readonly status: number
@@ -34,11 +36,13 @@ const pause = (ms: number, signal: AbortSignal | undefined): Promise<void> =>
 
 export async function readAgain<T extends Answer>(ask: () => Promise<T>, signal?: AbortSignal, waits: readonly number[] = READ_AGAIN_MS): Promise<T> {
   for (const wait of waits) {
+    const began = Date.now()
+    const over = () => networkGone() || Date.now() - began >= HEAVY_MS
     try {
       const answer = await ask()
-      if (!unreached(answer) || networkGone()) return answer
+      if (!unreached(answer) || over()) return answer
     } catch (cause) {
-      if (signal?.aborted || networkGone()) throw cause
+      if (signal?.aborted || over()) throw cause
     }
     // Not all pages in the same moment, when a server comes back.
     await pause(wait * (0.75 + Math.random() / 2), signal)

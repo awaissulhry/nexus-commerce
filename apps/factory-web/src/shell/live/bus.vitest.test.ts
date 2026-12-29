@@ -221,6 +221,23 @@ describe('one live bus per browser tab (B-W2b-05, COL-077)', () => {
     expect([bus.state(), reads]).toEqual(['connecting', 2])
   })
 
+  it('the last page leaves while the turn waits for an answer: the next page is not told to read what it has just read', async () => {
+    const api = { answers: false, asked: 0 }
+    const { bus, sources, tick } = harness({ api })
+    const leave = bus.subscribe({})
+    sources[0]!.fire('error')
+    await settle()
+    tick()
+    await settle()
+    leave()
+    api.answers = true
+    let reads = 0
+    bus.subscribe({ onResync: () => void (reads += 1) })
+    sources.at(-1)!.fire('error')
+    await settle()
+    expect([bus.state(), reads]).toEqual(['connecting', 0])
+  })
+
   it('the API stops answering between two turns: the turn asks first, so no page reads into the void', async () => {
     const api = { answers: true, asked: 0 }
     const { bus, sources, tick } = harness({ api })

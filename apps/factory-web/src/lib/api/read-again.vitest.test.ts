@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApiClient } from './client'
-import { READ_AGAIN_MS } from './read-again'
+import { HEAVY_MS, READ_AGAIN_MS } from './read-again'
 
 /** A question whose answer was lost is asked again by itself; an act never is. Made-up data. */
 
@@ -73,6 +73,21 @@ describe('a question whose answer was lost', () => {
       const told = api.get('/orders').then(() => 'there', () => 'told')
       await vi.advanceTimersByTimeAsync(0)
       expect([await told, asked()], way).toEqual(['told', 1])
+    }
+  })
+
+  it('a heavy question is not asked three times: a no that came late, or a line that was cut after a long wait, is told at once', async () => {
+    for (const [ms, tries] of [[HEAVY_MS + 1_000, 1], [HEAVY_MS - 2_000, 3]] as const) for (const lost of [true, false]) {
+      let asked = 0
+      const fetch = (async () => {
+        asked += 1
+        await new Promise((done) => setTimeout(done, ms))
+        if (lost) throw new TypeError('network')
+        return new Response('<html>504</html>', { status: 504 })
+      }) as unknown as typeof globalThis.fetch
+      const told = createApiClient({ baseUrl: '/api', fetch, readAgain: true }).get('/reports/heavy').then(() => 'there', (error: { kind: string }) => error.kind)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect([await told, asked], `${ms} ${lost}`).toEqual(['unavailable', tries])
     }
   })
 

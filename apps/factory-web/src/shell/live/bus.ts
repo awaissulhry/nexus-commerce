@@ -256,7 +256,8 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
     resyncAll()
   }
   // gh-b-2: the poll asks the API whether it answers, and then every page reads again. While it does not answer nobody is told to read: a page would only
-  // lose what stands there, with what somebody types in it.
+  // lose what stands there, with what somebody types in it. (On a way so weak that this small question gets no answer in ten seconds, "updates paused"
+  // stands there, and that is true.)
   const pollTick = () => {
     if (!options.probe) return readAgain()
     readsWhenItAnswers = true
@@ -348,7 +349,7 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
     if (reopenTimer !== null) clearTimeout(reopenTimer)
     reopenTimer = null
     reopenTries = 0
-    checking = false
+    checking = readsWhenItAnswers = false
     session += 1
     // gh-b-2: also when the stream was already let go (a new try was waiting): the tab starts afresh next time.
     if (!source && current === (options.open ? 'connecting' : 'offline') && !staleNow) return
