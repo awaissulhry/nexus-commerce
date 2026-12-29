@@ -401,6 +401,10 @@ export function addLineOf(order: Pick<OrdersSheetOrder, 'life' | 'may'>, kind: S
   return order.life === 'SENT' && order.may.confirm ? 'go' : null
 }
 
+/** The order cell holds a whole number and two buttons beside it: "+" and the bin (an order the office is still writing). */
+export const hasTwoButtons = (order: Pick<OrdersSheetOrder, 'number' | 'life' | 'may'>, kind: SheetKind): boolean =>
+  order.number !== null && order.life === 'DRAFT' && order.may.deleteDraft && addLineOf(order, kind) === 'go'
+
 /**
  * The customer's second button, the act cell's "x" (prototype sheet.js:91-92): a draft or a sent order — Withdraw (kept under
  * "Withdrawn") where the door may; after Confirm — ask the factory to cancel (once). The office has none. owr-s2-3 (P5, the S2 lead's
