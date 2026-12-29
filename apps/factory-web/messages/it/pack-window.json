@@ -9,7 +9,8 @@
   "pieces_other": "{count} pezzi",
   "readFailed": "Non è stato possibile leggerlo.",
   "retry": "Riprova",
-  "hold": "Questa spedizione è bloccata. Aprila per vedere perché.",
+  "hold": "Questa spedizione è bloccata.",
+  "openIt": "Apri {number}",
   "other": {
     "named": "Ora la prepara {name}",
     "somebody": "Ora la prepara qualcun altro",

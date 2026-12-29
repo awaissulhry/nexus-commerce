@@ -45,6 +45,9 @@ export const inForce = (holds: Holds): Hold[] => holds.holds.filter((hold) => ho
 /** The app's own hold for the customer's credit that is in force. */
 export const creditHoldOf = (holds: Holds | null): Hold | null => holds?.holds.find((hold) => hold.inForce && hold.yes !== null) ?? null
 
+/** A yes over the credit limit was asked, said, refused or taken away somewhere: what stands on held goods may be old. It names no shipment. */
+export const movesCredit = (change: { readonly type: string; readonly fields: Readonly<Record<string, unknown>> }): boolean => change.type.startsWith('approval.') && change.fields.kind === 'CREDIT_OVERRIDE'
+
 /** How the app's own hold for credit ended: somebody said yes (who), or the credit let the goods go; null: any other hold, or its own words. */
 export function creditEndOf(hold: Pick<Hold, 'reason' | 'bySystem' | 'releasedBySystem' | 'releaseWords'>): { readonly yes: string } | 'credit' | null {
   if (hold.reason !== 'CREDIT' || !hold.bySystem || !hold.releasedBySystem) return null

@@ -1,10 +1,12 @@
 'use client'
 
+import Link from 'next/link'
 import { useRef, type ReactElement, type ReactNode } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, FilterChip, Input, RadioCard } from '@nexus/ui/primitives'
-import { Box, FileUp, Hand, MapPin, Package, Plus, Printer, ScanLine, Shirt, X } from 'lucide-react'
+import { Box, FileUp, Hand, MapPin, Package, Pause, Plus, Printer, ScanLine, Shirt, X } from 'lucide-react'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { Note } from '../../../../lib/note/Note'
 import { NumberStepper } from '../../../../lib/number-field/NumberField'
 import { PartReading } from '../../../../lib/record-sections/Kit'
 import { StoreImage } from '../../../../lib/store-address/StoreImage'
@@ -12,6 +14,8 @@ import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { PaperRow } from '../../papers-needed/api'
 import { openPapers } from '../../papers-needed/model'
 import { PapersList } from '../../papers-needed/view/PapersList'
+import type { CreditYes } from '../../shipments/holds/api'
+import { CREDIT_NS, CreditYesPart, leadOf, type CreditYesActions, type CreditYesState } from '../../shipments/holds/view/CreditYes'
 import type { PackFacts } from '../api'
 import { OpenPoints } from '../../leaving/view/OpenPoints'
 import { asksOf, leavesNow, leavesWith, anotherBox, contentsOf, isPacked, PACK_NS, piecesOf, putIn, waysFor, weightText, withoutBox, type BoxDraft, type PackDraft, type PackFor, type PackProblem, type Said } from '../model'
@@ -37,6 +41,8 @@ export interface PackWindowModel {
   /** The company's address in the web, for the way to a paper; `asking`: a question is on its way. */
   readonly prefix?: string
   readonly asking?: boolean
+  /** Why it is on hold, once that is read: the app's own hold for the credit with its press, or who holds it and why. */
+  readonly hold?: { readonly yes: { readonly of: CreditYes; readonly state: CreditYesState } } | { readonly yes?: undefined; readonly by: string | null; readonly why: string | null } | null
 }
 export interface PackWindowActions {
   readonly onClose: () => void
@@ -49,6 +55,8 @@ export interface PackWindowActions {
   readonly onAsk?: (row: PaperRow) => void
   /** Goods nobody planned yet: only planned, to pack later. */
   readonly onDraftOnly?: () => void
+  /** "Yes, let it go" and "Ask for a yes". */
+  readonly credit?: CreditYesActions
 }
 
 export function PackWindowView({ model, actions }: { readonly model: PackWindowModel; readonly actions: PackWindowActions }): ReactElement {
@@ -87,7 +95,7 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
             {t('other.why')}
           </Banner>
         ) : null}
-        {facts?.hold ? <Banner tone="danger" title={t('hold')} /> : null}
+        {facts?.hold ? <Held {...{ model, actions, facts }} /> : null}
         {facts && draft && !taken ? <Parts {...{ model, actions, facts, draft }} /> : null}
         {model.problem ? (
           <Banner tone={taken ? 'warning' : 'danger'} title={t(model.problem.key)}>
@@ -96,6 +104,25 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
         ) : null}
       </div>
     </WindowShell>
+  )
+}
+
+/** On hold: why, and the way out where it stands. A person's hold is lifted on the shipment. */
+function Held({ model, actions, facts }: { readonly model: PackWindowModel; readonly actions: PackWindowActions; readonly facts: PackFacts }): ReactElement {
+  const t = useT(PACK_NS)
+  const c = useT(CREDIT_NS)
+  const { hold } = model
+  if (hold?.yes)
+    return (
+      <Note tone="warn" icon={<Pause aria-hidden />} lead={c(leadOf(hold.yes.of))}>
+        <CreditYesPart yes={hold.yes.of} state={{ ...hold.yes.state, busy: model.busy || hold.yes.state.busy }} actions={actions.credit} />
+      </Note>
+    )
+  return (
+    <Note tone="warn" icon={<Pause aria-hidden />} lead={t('hold')}>
+      {[hold?.by, hold?.why].filter(Boolean).join(': ')}{' '}
+      {facts.shipment && model.prefix ? <Link href={`${model.prefix}/warehouse/shipments/${encodeURIComponent(facts.shipment.id)}`}>{t('openIt', { number: facts.shipment.number })}</Link> : null}
+    </Note>
   )
 }
 

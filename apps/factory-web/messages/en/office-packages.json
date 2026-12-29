@@ -24,6 +24,7 @@
     "made": "made here on {at}",
     "ready": "{ready} of {all} ready",
     "toPack": "to pack",
+    "onHold": "on hold",
     "packing": "{name} packs it",
     "packingHidden": "it is packed now",
     "waits": "waits for {customer}",

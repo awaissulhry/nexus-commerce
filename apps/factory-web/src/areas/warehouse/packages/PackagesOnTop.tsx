@@ -61,6 +61,8 @@ export interface PackagesOnTopProps {
   readonly order?: { readonly id: string; readonly companyId: string }
   /** "Pack…" opens the page's window; without it the card links to the shipment. */
   readonly onPack?: (shipmentId: string, name: string) => void
+  /** The shipments that are on hold, by id: the card says so. */
+  readonly onHold?: ReadonlySet<string>
 }
 export function PackagesOnTop(props: PackagesOnTopProps) {
   return (
@@ -80,7 +82,7 @@ type Todo = { readonly state: 'reading' | 'failed' } | { readonly state: 'ready'
 type Window = { readonly kind: 'change' | 'no' | 'back'; readonly id: string } | { readonly kind: 'new' }
 const LIVE = new Set(['shipment.part_sent', 'shipment.part_taken_back', 'package.moved', 'package.reminded', 'shipment.status_changed', 'shipment.packing_changed', 'shipment.packer_changed'])
 
-function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOnTopProps) {
+function Container({ customers, onPackages, onMoved, order, onPack, onHold }: PackagesOnTopProps) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const words = useOfficeWords()
@@ -274,7 +276,7 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
   const now = useMemo(() => new Date(), [todo])
   if (!sees || !companyId) return null
   if (order && (todo.state !== 'ready' || answer.length + pack.length === 0) && !over) return null
-  const card = (entry: OfficePackage) => <PackageCard key={entry.id} words={words} prefix={prefix} pack={entry} choices={own(entry)} payer={payers[entry.id]} busy={busy === entry.id} mayAnswer={mayAnswer} mayPack={mayPack} late={kindOf(entry) !== 'WAITS' && isLate(entry.askedAt, now)} marked={entry.id === wanted} actions={actions} {...(onPack ? { onPack } : {})} onPieces={session.permissions.includes('shipping.manage') ? (shipmentId, packageId) => setSending({ shipmentId, packageId }) : undefined} />
+  const card = (entry: OfficePackage) => <PackageCard key={entry.id} words={words} prefix={prefix} pack={entry} choices={own(entry)} payer={payers[entry.id]} busy={busy === entry.id} mayAnswer={mayAnswer} mayPack={mayPack} late={kindOf(entry) !== 'WAITS' && isLate(entry.askedAt, now)} marked={entry.id === wanted} onHold={entry.shipments.some((shipment) => onHold?.has(shipment.shipmentId))} actions={actions} {...(onPack ? { onPack } : {})} onPieces={session.permissions.includes('shipping.manage') ? (shipmentId, packageId) => setSending({ shipmentId, packageId }) : undefined} />
   const newButton = mayAnswer && !order ? (
     <Button
       onClick={() => {
