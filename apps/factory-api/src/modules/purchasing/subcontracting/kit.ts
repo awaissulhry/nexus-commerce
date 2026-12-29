@@ -77,9 +77,9 @@ export interface SendAnswer {
 /** A location of the order's site the kit leaves from (not a workshop's: that is a move between workshops). */
 async function fromLocation(tools: CommandTools, order: OrderRow, locationId: string, path: string) {
   const location = await readLocationRow(tools.tx, locationId)
-  if (!location || location.siteId !== order.siteId) throw refuse([{ path, ...inWords('Not a location of the order’s site.', 'Questo posto non è della sede dell’ordine.') }])
-  if (location.status !== 'ACTIVE') throw refuse([{ path, ...inWords(`Location ${location.code} is archived.`, `Il posto ${location.code} è archiviato.`) }])
-  if (location.kind === 'SUBCONTRACTOR') throw refuse([{ path, ...inWords(`Location ${location.code} is a workshop's: the kit leaves from one of our places.`, `Il posto ${location.code} è di un laboratorio: il kit parte da un posto nostro.`) }])
+  if (!location || location.siteId !== order.siteId) throw refuse([{ path, ...inWords('Not a location of the order’s site.', 'Questa ubicazione non è della sede dell’ordine.') }])
+  if (location.status !== 'ACTIVE') throw refuse([{ path, ...inWords(`Location ${location.code} is archived.`, `L’ubicazione ${location.code} è archiviata.`) }])
+  if (location.kind === 'SUBCONTRACTOR') throw refuse([{ path, ...inWords(`Location ${location.code} is a workshop's: the kit leaves from one of our places.`, `L’ubicazione ${location.code} è di un terzista: il kit parte da una nostra.`) }])
   return location
 }
 
@@ -87,7 +87,7 @@ async function fromLocation(tools: CommandTools, order: OrderRow, locationId: st
 export async function sendKit(files: FilesRuntime, caller: CommandCaller, orderId: string, input: SendInput, idempotencyKey?: string, onPdfError?: (error: unknown) => void): Promise<SendAnswer> {
   const { context, order: seen } = await officeOrder(caller, orderId, PURCHASING_SUBCONTRACT_KIT)
   if (input.ddt && !can(actorOf(context), SHIPPING_DDT_ISSUE, { companyId: seen.companyId, siteId: seen.siteId })) {
-    throw new ForbiddenError("Issuing the kit's DDT needs the permission to issue DDTs; send without one, or ask the warehouse.", 'Per il DDT del kit ti serve il diritto di fare DDT: manda senza, o chiedi al magazzino.')
+    throw new ForbiddenError("Issuing the kit's DDT needs the permission to issue DDTs; send without one, or ask the warehouse.", 'Per il DDT del kit ti serve il permesso di fare DDT: manda senza, o chiedi al magazzino.')
   }
   return sendKitAs(files, { caller, printer: caller }, seen, input, idempotencyKey, onPdfError)
 }
@@ -142,10 +142,10 @@ export async function sendKitAs(
         await assertOwnGoods(tools.tx, order, goods.lotId, at)
         // Held by Quality now, also when the list was read before the hold: the lot, the hide, or a hold place for goods without a lot.
         const held = await heldByQualityHolds(tools.tx, { lotIds: [goods.lotId], hideIds: [goods.hideId], placeIds: goods.lotId ? [] : [from.id] })
-        if (held.holds({ lotId: goods.lotId, hideId: goods.hideId, locationId: from.id })) throw refuse([{ path: `${at}/${goods.lotId ? 'lotId' : 'fromLocationId'}`, ...inWords(`${goods.item.code} is on hold there: Quality releases it before it goes to a workshop.`, `${goods.item.code} lì è fermo: prima di andare a un laboratorio lo libera la Qualità.`) }])
+        if (held.holds({ lotId: goods.lotId, hideId: goods.hideId, locationId: from.id })) throw refuse([{ path: `${at}/${goods.lotId ? 'lotId' : 'fromLocationId'}`, ...inWords(`${goods.item.code} is on hold there: Quality releases it before it goes to a workshop.`, `${goods.item.code} lì è fermo: prima di andare a un terzista lo libera la Qualità.`) }])
         if (goods.lotId) {
           const lot = await tools.tx.lot.findUnique({ where: { id: goods.lotId }, select: { code: true, qualityStatus: true } })
-          if (lot && lot.qualityStatus !== 'RELEASED') throw refuse([{ path: `${at}/lotId`, ...inWords(`Lot ${lot.code} is ${lot.qualityStatus.toLowerCase()}; only a released lot goes to a workshop.`, `Il lotto ${lot.code} non è ancora liberato dalla Qualità: a un laboratorio va solo un lotto liberato.`) }])
+          if (lot && lot.qualityStatus !== 'RELEASED') throw refuse([{ path: `${at}/lotId`, ...inWords(`Lot ${lot.code} is ${lot.qualityStatus.toLowerCase()}; only a released lot goes to a workshop.`, `Il lotto ${lot.code} non è ancora liberato dalla Qualità: a un terzista va solo un lotto liberato.`) }])
         }
         await tools.tx.subcontractKitLine.update({
           where: { id: row.id },

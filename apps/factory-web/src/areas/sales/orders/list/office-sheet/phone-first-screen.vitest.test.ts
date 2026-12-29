@@ -40,7 +40,7 @@ describe('the orders on a phone', () => {
   })
 
   it('where the filters are a panel (a wider window with little room for the list) they have a line of their own; an iPhone does not make the page bigger', () => {
-    expect(page).toContain('const filtersInLine = useCardList()')
+    expect(page).toContain('const filtersInLine = useListAsCards()')
     expect(css).toMatch(/\.fw-osp-first > \.nds-field > input \{[^}]*font-size: 16px;/)
     expect(css).toMatch(/\.fw-osp-first > \.fw-filters > \.nds-banner \{\s*flex: 1 0 100%;/)
   })

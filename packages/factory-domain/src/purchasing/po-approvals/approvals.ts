@@ -1,4 +1,4 @@
-import { saidAlways, said } from '../../core/errors'
+import { saidAlways, said, type BothWords } from '../../core/errors'
 import type { PreviewChange } from '../../approvals/rules'
 import { fromMinorUnits } from '../../core/money'
 import { OVERRIDE_CODE, OVERRIDE_REASON, type OverrideInput } from '../../core/overrides'
@@ -144,6 +144,9 @@ export const PO_APPROVAL_WORDS = Object.freeze({
   waiting: (approver: string | null) => said(`The order waits for a yes${approver ? ` from ${approver}` : ''} before it is sent: take the request back to change it.`, `L’ordine aspetta un sì${approver ? ` di ${approver}` : ''} prima di partire: per cambiarlo ritira la richiesta.`),
   noLongerAsked: saidAlways('No approval rule asks for a yes on this order any more: send it again.', 'Nessuna regola chiede più un sì per questo ordine: mandalo di nuovo.'),
   notCurrent: saidAlways('The approved order changed since its yes: send it again to ask a new one.', 'L’ordine è cambiato dopo il suo sì: mandalo di nuovo per chiederne un altro.'),
-  heldSend: (reasons: string) => `It was approved, but it could not be sent: ${reasons} Fix it and press Send: the yes still stands while the order does not change.`,
+  heldSend: (reasons: BothWords): BothWords => ({
+    en: `It was approved, but it could not be sent: ${reasons.en} Fix it and press Send: the yes still stands while the order does not change.`,
+    it: `È stato approvato, ma non è potuto partire: ${reasons.it} Sistemalo e premi Invia: il sì vale finché l'ordine non cambia.`,
+  }),
   backToDraft: { REJECTED: 'Refused: the order is a draft again.', WITHDRAWN: 'The request was taken back: the order is a draft again.', STALE: 'It changed since the yes was asked: the order is a draft again.' },
 })

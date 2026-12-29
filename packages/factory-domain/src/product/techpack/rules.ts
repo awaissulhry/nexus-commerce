@@ -168,7 +168,7 @@ export function copyPartyProblem(audience: TechPackAudience, style: { readonly c
   if (party !== null) {
     const roles = PARTY_ROLES_OF[audience]
     if (!party.roles.some((role) => roles.includes(role))) {
-      return { path: 'body/partyId', ...inWords(audience === 'BRAND' ? `${party.code} is not a customer or a brand: a brand copy goes to a customer or a brand.` : `${party.code} is not a workshop or a supplier: a subcontractor copy goes to a workshop.`, audience === 'BRAND' ? `${party.code} non è un cliente né un marchio: la copia per il marchio va a uno di loro.` : `${party.code} non è un laboratorio né un fornitore: la copia per il terzista va a un laboratorio.`) }
+      return { path: 'body/partyId', ...inWords(audience === 'BRAND' ? `${party.code} is not a customer or a brand: a brand copy goes to a customer or a brand.` : `${party.code} is not a workshop or a supplier: a subcontractor copy goes to a workshop.`, audience === 'BRAND' ? `${party.code} non è un cliente né un marchio: la copia per il marchio va a uno di loro.` : `${party.code} non è un terzista né un fornitore: la copia per il terzista va a uno di loro.`) }
     }
     if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return { path: 'body/partyId', ...inWords(`${party.code} is ${party.status === 'BLOCKED' ? 'blocked' : 'archived'}: no copy goes to it.`, `${party.code} è ${party.status === 'BLOCKED' ? 'bloccato' : 'archiviato'}: non riceve copie.`) }
   }

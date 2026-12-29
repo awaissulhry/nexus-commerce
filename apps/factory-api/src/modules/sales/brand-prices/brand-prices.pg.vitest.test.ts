@@ -263,7 +263,7 @@ describe('as Owner: the customer’s price per line and for the order, and the p
 
   it('the brand wall in the store: Brand Beta’s PO never prices Brand Alpha’s order (400, its name unsaid)', async () => {
     const refused = await no('owner', 'PUT', `/sales/orders/${order.id}/brand-prices`, { rows: [{ lineId: order.lines[0]!.id, unitPrice: '100', source: 'CUSTOMER_PO', sourceFileId: beta.fileId, version: 1 }] }, 400)
-    expect(refused.issues).toMatchObject([{ path: 'body/rows/0/sourceFileId', message: 'Not a file of this order.' }])
+    expect(refused.issues).toEqual([{ path: 'body/rows/0/sourceFileId', message: 'Not a file of this order.', words: { en: 'Not a file of this order.', it: 'Questo file non è di questo ordine.' } }])
     expect(JSON.stringify(refused)).not.toContain('Seed second brand')
     expect(await one(`SELECT priced FROM "StoredFile" WHERE id = $1`, [beta.fileId])).toEqual({ priced: false })
   })

@@ -9,14 +9,15 @@ import { mayStayEmpty, type MayStayEmpty } from './rules'
  *   ASKS      the print asks first; a person who may passes it
  *   RELEASE   the product stays a draft until it is there
  *   LAW       the first print stops until it is there: nobody passes it
+ *   LEAVES    it is ordered, printed and sewn; the finished garment is not released and does not leave until it is there
  */
-export const OPEN_CODES = ['PROTECTION', 'SIZES', 'COLOURWAY', 'CLASS', 'LEATHER', 'CHECK', 'CERTIFICATE', 'RELEASE', 'LABEL', 'PICTURE', 'PRICE', 'MATERIALS', 'AMOUNTS', 'COLOUR', 'ROUTE', 'MINUTES'] as const
+export const OPEN_CODES = ['PROTECTION', 'SIZES', 'COLOURWAY', 'CLASS', 'LEATHER', 'CHECK', 'CERTIFICATE', 'RELEASE', 'LABEL', 'DECLARATION', 'LEAFLET', 'PICTURE', 'PRICE', 'MATERIALS', 'AMOUNTS', 'COLOUR', 'ROUTE', 'MINUTES'] as const
 export type OpenCode = (typeof OPEN_CODES)[number]
-export const OPEN_STOPS = ['NOTHING', 'ASKS', 'RELEASE', 'LAW'] as const
+export const OPEN_STOPS = ['NOTHING', 'ASKS', 'RELEASE', 'LAW', 'LEAVES'] as const
 export type OpenStop = (typeof OPEN_STOPS)[number]
 
 /** Who can solve it: the right it needs. DRAFT: whoever may write the product's draft (its manager, or the designer while it is a draft). */
-export const OPEN_SOLVERS = ['DRAFT', 'RELEASE', 'CERTIFICATE', 'LABEL', 'PRICE'] as const
+export const OPEN_SOLVERS = ['DRAFT', 'RELEASE', 'CERTIFICATE', 'LABEL', 'PAPER', 'PRICE'] as const
 export type OpenSolver = (typeof OPEN_SOLVERS)[number]
 
 const RULES: Readonly<Record<OpenCode, { readonly stops: OpenStop; readonly solver: OpenSolver }>> = Object.freeze({
@@ -30,6 +31,8 @@ const RULES: Readonly<Record<OpenCode, { readonly stops: OpenStop; readonly solv
   CERTIFICATE: { stops: 'LAW', solver: 'CERTIFICATE' },
   RELEASE: { stops: 'ASKS', solver: 'RELEASE' },
   LABEL: { stops: 'ASKS', solver: 'LABEL' },
+  DECLARATION: { stops: 'LEAVES', solver: 'PAPER' },
+  LEAFLET: { stops: 'LEAVES', solver: 'PAPER' },
   PICTURE: { stops: 'NOTHING', solver: 'DRAFT' },
   PRICE: { stops: 'NOTHING', solver: 'PRICE' },
   MATERIALS: { stops: 'NOTHING', solver: 'DRAFT' },
@@ -67,6 +70,8 @@ export interface OpenFacts {
   /** The law asks a certificate, and none covers every colour and size today. */
   readonly certificateMissing: boolean
   readonly label: boolean
+  /** The papers of the version in use that are missing (papersOpen). Left out: not read, or nothing is in use yet. */
+  readonly papers?: readonly OpenCode[] | undefined
   readonly pictures: number
   /** Somebody typed a price of it. Never the amount. */
   readonly priced: boolean
@@ -81,6 +86,14 @@ export interface OpenThing {
   /** CHECK: what is wrong, in the release check's own words. */
   readonly words: string | null
 }
+
+/** The papers a finished garment waits for, as the product's documents say them. */
+const PAPERS: readonly (readonly [string, OpenCode])[] = [
+  ['DECLARATION_OF_CONFORMITY', 'DECLARATION'],
+  ['USER_INFORMATION', 'LEAFLET'],
+]
+/** Of what the product's documents block, the papers a person adds. */
+export const papersOpen = (blockers: readonly string[]): readonly OpenCode[] => PAPERS.flatMap(([blocker, code]) => (blockers.includes(blocker) ? [code] : []))
 
 /** What stops the release and has a place of its own to be filled in; every other stop is said in the release check's own words (CHECK). */
 const NAMED: readonly (readonly [string, OpenCode])[] = [
@@ -112,11 +125,12 @@ export function openThings(facts: OpenFacts): OpenThing[] {
   if (facts.certificateMissing) out.push(thing('CERTIFICATE'))
   if (!facts.released) out.push(thing('RELEASE'))
   if (!facts.label) out.push(thing('LABEL'))
+  for (const code of facts.papers ?? []) out.push(thing(code))
   if (facts.pictures === 0) out.push(thing('PICTURE'))
   if (!facts.priced) out.push(thing('PRICE'))
   if (facts.materials === 0) out.push(thing('MATERIALS'))
   if (facts.steps === 0) out.push(thing('ROUTE'))
   for (const code of facts.empty ?? []) if (!out.some((one) => one.code === code)) out.push(thing(code))
-  const rank = (row: OpenThing): number => (row.stops === 'LAW' ? 0 : row.stops === 'RELEASE' ? 1 : row.stops === 'ASKS' ? 2 : 3)
+  const rank = (row: OpenThing): number => (row.stops === 'LAW' ? 0 : row.stops === 'RELEASE' ? 1 : row.stops === 'ASKS' ? 2 : row.stops === 'LEAVES' ? 3 : 4)
   return [...out].sort((a, b) => rank(a) - rank(b))
 }

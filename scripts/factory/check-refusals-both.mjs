@@ -42,7 +42,7 @@ import ts from 'typescript'
 
 /** The folders (or files) where every refusal has both languages. */
 export const DONE = [
-  'apps/factory-api/src/modules/compliance/substances/importer.ts',
+  'apps/factory-api/src/modules/compliance/',
   'apps/factory-api/src/modules/inventory/opening/importer.ts',
   'apps/factory-api/src/modules/inventory/receipts/hide-list.ts',
   'apps/factory-api/src/modules/parties/importer.ts',
@@ -56,6 +56,7 @@ export const DONE = [
   'apps/factory-api/src/modules/production/scans/',
   'apps/factory-api/src/modules/production/terminal/',
   'apps/factory-api/src/modules/purchasing/',
+  'apps/factory-api/src/modules/quality/',
   'apps/factory-api/src/modules/safety/incidents/',
   'apps/factory-api/src/modules/sales/change-requests/',
   'apps/factory-api/src/modules/sales/customer-file-asks/',
@@ -91,7 +92,7 @@ export const DONE = [
   'packages/factory-domain/src/auth/floor/',
   'packages/factory-domain/src/auth/partners/',
   'packages/factory-domain/src/branding/',
-  'packages/factory-domain/src/compliance/substances/importer.ts',
+  'packages/factory-domain/src/compliance/',
   'packages/factory-domain/src/fields/importer.ts',
   'packages/factory-domain/src/imports/',
   'packages/factory-domain/src/inventory/locations/importer.ts',
@@ -107,6 +108,24 @@ export const DONE = [
   'packages/factory-domain/src/production/baskets/',
   'packages/factory-domain/src/production/calls/',
   'packages/factory-domain/src/purchasing/',
+  'packages/factory-domain/src/quality/amendments/',
+  'packages/factory-domain/src/quality/aql/',
+  'packages/factory-domain/src/quality/capa/',
+  'packages/factory-domain/src/quality/complaints/',
+  'packages/factory-domain/src/quality/defects/',
+  'packages/factory-domain/src/quality/final/',
+  'packages/factory-domain/src/quality/holds/',
+  'packages/factory-domain/src/quality/incoming/',
+  'packages/factory-domain/src/quality/inprocess/',
+  'packages/factory-domain/src/quality/inspection-docs/',
+  'packages/factory-domain/src/quality/lab/',
+  'packages/factory-domain/src/quality/ncr/',
+  'packages/factory-domain/src/quality/plans/',
+  'packages/factory-domain/src/quality/problems/',
+  'packages/factory-domain/src/quality/queue/',
+  'packages/factory-domain/src/quality/reports/',
+  'packages/factory-domain/src/quality/rules/',
+  'packages/factory-domain/src/quality/triggers/',
   'packages/factory-domain/src/safety/incidents/',
   'packages/factory-domain/src/sales/change-requests/',
   'packages/factory-domain/src/sales/line-asks/',
@@ -120,8 +139,6 @@ export const DONE = [
   'packages/factory-domain/src/shipping/packing/',
   'packages/factory-domain/src/threads/',
 ]
-/** Of these the last sentences are on their way. */
-const NOT_YET = ['apps/factory-api/src/modules/product/compliance/', 'packages/factory-domain/src/product/compliance/']
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 const TREES = ['apps/factory-api/src', 'packages/factory-domain/src']
@@ -427,7 +444,7 @@ function run([mode, pattern, sheet]) {
     console.log(`${put} place(s) have their Italian now`)
     return 0
   }
-  const faults = files.filter((file) => DONE.some((folder) => file.startsWith(folder)) && !NOT_YET.some((folder) => file.startsWith(folder))).flatMap((file) => englishOnly(file, read(file)))
+  const faults = files.filter((file) => DONE.some((folder) => file.startsWith(folder))).flatMap((file) => englishOnly(file, read(file)))
   for (const one of faults) console.error(`${one.file}:${one.line} — refuses in English only: ${one.en.slice(0, 160)}`)
   const hidden = files.flatMap((file) => notThere(file, read(file)))
   const inFolder = toldApart(hidden)

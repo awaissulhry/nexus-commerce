@@ -64,7 +64,7 @@ function pricesOf(body: PriceAfterBody, lineIds: readonly string[], may: readonl
     if ((!lineIds.includes(line.id) && !may.includes(line.id)) || prices.has(line.id)) issues.push({ path: `body/lines/${index}/id`, ...inWords('Not a thing of these goods, or twice.', 'Una di queste cose non è di questa merce, o c’è due volte.') })
     else if (line.noInvoice !== undefined && line.unitPrice !== undefined) issues.push({ path: `body/lines/${index}/unitPrice`, ...inWords('A price, or why nothing is paid: one of the two.', 'Un prezzo, o perché non si paga niente: uno dei due.') })
     else if (line.noInvoice !== undefined && may.includes(line.id)) issues.push({ path: `body/lines/${index}/noInvoice`, ...inWords('It is said already that nothing is paid for it: it takes a price, or stays.', 'È già scritto che non si paga niente: scrivi un prezzo, o lascialo così.') })
-    else if ((line.noInvoice === 'REPLACEMENT') !== (line.claimId !== undefined)) issues.push({ path: `body/lines/${index}/claimId`, ...inWords('New goods name the claim they answer.', 'Se è merce nuova, scegli la contestazione a cui risponde.') })
+    else if ((line.noInvoice === 'REPLACEMENT') !== (line.claimId !== undefined)) issues.push({ path: `body/lines/${index}/claimId`, ...inWords('New goods name the claim they answer.', 'Se è merce nuova, scegli il reclamo a cui risponde.') })
     else if (line.noInvoice === undefined && !priceIsKnown(line.unitPrice)) issues.push({ path: `body/lines/${index}/unitPrice`, ...inWords('A price above 0.', 'Un prezzo sopra 0.') })
     prices.set(line.id, line.noInvoice === undefined ? { unitPrice: line.unitPrice ?? '' } : { unitPrice: '0', noInvoice: line.noInvoice, claimId: line.claimId ?? null })
   })

@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 import { standingTicks, stepMet, type ChecklistOutcome, type ChecklistStep, type StepTickFact } from '../../production/checklists/rules'
 import { effectiveMoves, type MoveFact } from '../../production/baskets/place'
@@ -186,6 +187,7 @@ export type CheckAnswers =
   | { readonly ok: true; readonly answers: { code: string; ok: boolean | null; note: string | null }[]; readonly faults: readonly PointFault[] }
   | { readonly ok: false; readonly code: 'POINTS_OPEN' | 'FAULT_NOT_SOFT' | 'FAULT_WORDS'; readonly message: string; readonly fix: string; readonly open: readonly string[] }
 
+const wordsItOf = (codes: readonly string[]): string => codes.map((code) => CHECKLIST_WORDS_IT[code as ChecklistCode] ?? code).join(', ')
 const wordsOf = (codes: readonly string[]): string => codes.map((code) => CHECKLIST_ITEMS.find((item) => item.code === code)?.words ?? code).join(', ')
 
 /**
@@ -198,11 +200,11 @@ export function checkAnswers(answered: PointAnswers, faults: readonly PointFault
   const absent = new Map([...notThere].reverse().flatMap((entry) => entry.codes.map((code) => [code, entry.note] as const)))
   const refused = (code: 'POINTS_OPEN' | 'FAULT_NOT_SOFT' | 'FAULT_WORDS', message: string, fix: string, open: readonly string[] = []): CheckAnswers => ({ ok: false, code, message, fix, open })
   const hard = faults.map((fault) => fault.code).filter((code) => !CHECK_ITEMS.some((item) => item.code === code) || !(SOFT_CHECKLIST_CODES as readonly string[]).includes(code))
-  if (hard.length > 0) return refused('FAULT_NOT_SOFT', `Nobody passes a garment over this: ${wordsOf(hard)}.`, 'Press Not good: the basket goes back to be put right.', hard)
+  if (hard.length > 0) return refused('FAULT_NOT_SOFT', said(`Nobody passes a garment over this: ${wordsOf(hard)}.`, `Con questo difetto un capo non passa: ${wordsItOf(hard)}.`), said('Press Not good: the basket goes back to be put right.', 'Premi Non va bene: il cesto torna indietro per la correzione.'), hard)
   const faulty = new Map(faults.map((fault) => [fault.code, fault.note.trim()]))
-  if ([...faulty.values()].some((note) => note.length < 3 || note.length > NOTE_MAX)) return refused('FAULT_WORDS', 'A point that is not quite good says what is wrong.', 'Write a few words on the point.')
+  if ([...faulty.values()].some((note) => note.length < 3 || note.length > NOTE_MAX)) return refused('FAULT_WORDS', said('A point that is not quite good says what is wrong.', 'Un punto non del tutto a posto dice che cosa non va.'), said('Write a few words on the point.', 'Scrivi due parole su quel punto.'))
   const open = CHECK_ITEMS.map((item) => item.code).filter((code) => !answered.has(code) && !faulty.has(code) && !absent.has(code))
-  if (open.length > 0) return refused('POINTS_OPEN', `Not looked at yet: ${wordsOf(open)}.`, 'Open the words that have no tick, look at the points, then tick them.', open)
+  if (open.length > 0) return refused('POINTS_OPEN', said(`Not looked at yet: ${wordsOf(open)}.`, `Non ancora guardato: ${wordsItOf(open)}.`), said('Open the words that have no tick, look at the points, then tick them.', 'Apri le parole senza spunta, guarda i punti, poi spuntali.'), open)
   const answers: ChecklistAnswer[] = CHECK_ITEMS.map((item) => (absent.has(item.code) ? { code: item.code, ok: null, note: absent.get(item.code)! } : faulty.has(item.code) ? { code: item.code, ok: false, note: faulty.get(item.code)! } : { code: item.code, ok: answered.get(item.code)!, note: null }))
   return { ok: true, answers: checklistOf(answers), faults: [...faulty].map(([code, note]) => ({ code, note })) }
 }
@@ -214,7 +216,7 @@ export function checkAnswers(answered: PointAnswers, faults: readonly PointFault
 export function firstLookOpen(tiles: readonly TileStep[], ticks: readonly TileTick[], notOnIt: readonly string[] = []): { readonly message: string; readonly messageIt: string; readonly fix: string } | null {
   const answers = checkAnswers(new Map([...labelStillToCome(pointsTicked(tiles, ticks, null)), ...notOnIt.map((code) => [code, null] as const)]), [])
   // Nothing is named as a fault here, so what stops it is a point nobody looked at.
-  return answers.ok ? null : { message: answers.message, messageIt: `Non ancora guardato: ${answers.open.map((code) => CHECKLIST_WORDS_IT[code as ChecklistCode] ?? code).join(', ')}.`, fix: answers.fix }
+  return answers.ok ? null : { message: answers.message, messageIt: `Non ancora guardato: ${wordsItOf(answers.open)}.`, fix: answers.fix }
 }
 
 /** A tile of the first look as a screen draws it: its points, and whether somebody answered them all. */

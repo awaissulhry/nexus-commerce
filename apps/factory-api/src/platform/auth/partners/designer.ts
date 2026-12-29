@@ -4,7 +4,7 @@ import { designerState, designerWords, DESIGNER_WORDS, personRefusals, portalDes
 import { PARTNERS_VIEW } from '@nexus/factory-domain/auth/partners/permissions'
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { said, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue, saidAlways } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -53,7 +53,7 @@ import { lockParty, partyById, type PartnerParty } from './store'
 
 type Reader = FactoryClient | CommandTx
 
-const CUSTOMER_NOT_FOUND = 'Customer not found.'
+const CUSTOMER_NOT_FOUND = saidAlways('Customer not found.', 'Il cliente non si trova.')
 /** The most office people one pick list reads. */
 export const DESIGNER_PICK_MAX = 500
 
@@ -92,7 +92,7 @@ async function reachCustomer(request: FastifyRequest, partyId: string): Promise<
   return { context, actor, party, mayManage: mayChange(actor, party, 'partners.manage') }
 }
 
-const MANAGE_HELD = "Your role does not name this customer's factory designer at every company it works with."
+const MANAGE_HELD = saidAlways("Your role does not name this customer's factory designer at every company it works with.", 'Il tuo ruolo non può scegliere il designer di questo cliente per tutte le società con cui lavora.')
 
 const refusalIssues = (refusals: readonly DesignerRefusal[], path: string, customer: string): Issue[] => refusals.map((refusal) => ({ path, ...inWords(designerWords(refusal, customer).en, designerWords(refusal, customer).it) }))
 

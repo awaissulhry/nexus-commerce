@@ -140,7 +140,7 @@ export function signProblems(agreement: AgreementFacts, signedAt: Date, facts: S
   else if (file.status !== 'AVAILABLE') problems.push({ path: 'body/termsFileId', ...inWords('The signed file is not available yet: finish its upload first.', 'Il file firmato non è ancora pronto: prima finisci di caricarlo.') })
   else if (file.companyId !== null && file.companyId !== facts.companyId) problems.push({ path: 'body/termsFileId', ...inWords('The signed file belongs to another company.', 'Il file firmato è di un’altra società.') })
   else if (!((file.recordType === 'SubcontractAgreement' && file.recordId === agreement.id) || (file.recordType === 'Party' && file.recordId === facts.partyId))) {
-    problems.push({ path: 'body/termsFileId', ...inWords('The signed file is a file of this revision or of its workshop.', 'Il file firmato è di queste condizioni o del loro laboratorio.') })
+    problems.push({ path: 'body/termsFileId', ...inWords('The signed file is a file of this revision or of its workshop.', 'Il file firmato è di queste condizioni o del loro terzista.') })
   }
   return problems
 }

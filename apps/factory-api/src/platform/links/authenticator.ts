@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryDatabase } from '@nexus/factory-db'
-import { inWords, DomainError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, DomainError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { isLinkLive, isLinkPurpose, linkGrants, type LinkPurpose } from '@nexus/factory-domain/links/purposes'
 import { matchesLinkHash, parseLinkToken } from '@nexus/factory-domain/links/token'
@@ -35,7 +35,7 @@ import { admitted, wasRight } from '../auth/token-gate'
 export const LINK_HEADER = 'x-factory-link'
 
 /** The one answer for every link that opens nothing. */
-export const LINK_UNAVAILABLE = 'This link is not valid or no longer available. Ask the sender for a new one.'
+export const LINK_UNAVAILABLE = saidAlways('This link is not valid or no longer available. Ask the sender for a new one.', 'Questo link non vale o non c’è più. Chiedetene uno nuovo a chi ve l’ha mandato.')
 
 export const linkUnavailable = (): NotFoundError => new NotFoundError(LINK_UNAVAILABLE)
 

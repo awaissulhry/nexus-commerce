@@ -63,6 +63,9 @@ export const DECIDED_MESSAGE_KEYS: ReadonlySet<string> = new Set([
   // B-W2b-385 (NT1:01): a request to buy drafted into a purchase order, or refused by the buyer.
   'notifications.purchasing.requestOrdered',
   'notifications.purchasing.requestRefused',
+  // A supplier's yes or no to an order of ours (its changes ask us: they are not here).
+  'notifications.purchasing.confirmed',
+  'notifications.purchasing.declined',
   // ---- B-PR-32: a customer's decisions told to the factory (factory-domain production-brand/office-notices OFFICE_DECIDED_KEYS: a
   // request withdrawn, our counter-offer refused, a production approval answered, a new date refused).
   'notifications.production.customerWithdrew',

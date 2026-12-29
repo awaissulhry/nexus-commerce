@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -215,7 +215,7 @@ export async function peopleProblems(tx: Reader, context: OfficeContext, scope: 
   for (const person of people) {
     if (!person.userId || person.userId === context.actorId) continue
     if (!checked.has(person.userId)) checked.set(person.userId, await seesCapa(tx, context.tenantId, person.userId, scope, now))
-    if (!checked.get(person.userId)) problems.push({ path: person.path, message: 'An active person of the office who sees the CAPAs of its company.' })
+    if (!checked.get(person.userId)) problems.push({ path: person.path, ...inWords('An active person of the office who sees the CAPAs of its company.', 'Serve una persona attiva dell’ufficio che vede le CAPA di questa società.') })
   }
   return problems
 }
@@ -224,9 +224,9 @@ export async function peopleProblems(tx: Reader, context: OfficeContext, scope: 
 async function customerProblems(tx: Reader, context: OfficeContext, companyId: string, customerId: string | null | undefined): Promise<Issue[]> {
   if (!customerId) return []
   const party = isUuid(customerId) ? await tx.party.findUnique({ where: { id: customerId }, select: { companyId: true, roles: true, status: true } }) : null
-  if (!party || (party.companyId !== null && party.companyId !== companyId) || !can(actorOf(context), QUALITY_CAPA_MANAGE, { companyId, partyId: customerId })) return [{ path: 'customerId', message: "Not a customer of the CAPA's company you can see." }]
-  if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) return [{ path: 'customerId', message: 'An 8D is written for a customer or a brand.' }]
-  if (party.status === 'ARCHIVED') return [{ path: 'customerId', message: 'The customer is archived.' }]
+  if (!party || (party.companyId !== null && party.companyId !== companyId) || !can(actorOf(context), QUALITY_CAPA_MANAGE, { companyId, partyId: customerId })) return [{ path: 'customerId', ...inWords("Not a customer of the CAPA's company you can see.", 'Non è un cliente della società della CAPA che puoi vedere.') }]
+  if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) return [{ path: 'customerId', ...inWords('An 8D is written for a customer or a brand.', 'Un 8D si scrive per un cliente o un marchio.') }]
+  if (party.status === 'ARCHIVED') return [{ path: 'customerId', ...inWords('The customer is archived.', 'Il cliente è archiviato.') }]
   return []
 }
 
@@ -255,11 +255,11 @@ export async function openCapa(caller: CommandCaller, body: OpenBody, idempotenc
         : isUuid(first.recordId) ? await tx.complaint.findUnique({ where: { id: first.recordId }, select: { companyId: true } }) : null
       companyId = record?.companyId ?? null
     }
-    if (!companyId) refuse([{ path: 'companyId', message: 'Name the company the CAPA is for (or the records it comes from).' }], 'Name the company.')
+    if (!companyId) refuse([{ path: 'companyId', ...inWords('Name the company the CAPA is for (or the records it comes from).', 'Indica la società della CAPA (o i documenti da cui nasce).') }], 'Name the company.', 'Indica la società.')
     const company = isUuid(companyId!) ? await tx.company.findUnique({ where: { id: companyId! }, select: { id: true } }) : null
-    if (!company || !can(actor, QUALITY_CAPA_VIEW, { companyId: companyId! })) refuse([{ path: 'companyId', message: 'Not a company you can see.' }], 'The company is not found.')
+    if (!company || !can(actor, QUALITY_CAPA_VIEW, { companyId: companyId! })) refuse([{ path: 'companyId', ...inWords('Not a company you can see.', 'Non è una società che puoi vedere.') }], 'The company is not found.', 'La società non si trova.')
     const scope: ScopedRecord = { companyId: companyId!, ...(body.customerId ? { partyId: body.customerId } : {}) }
-    if (!can(actor, QUALITY_CAPA_MANAGE, { companyId: companyId! })) refuse([{ path: 'companyId', message: 'You open CAPAs only for the companies your role reaches.' }], 'Not your company.')
+    if (!can(actor, QUALITY_CAPA_MANAGE, { companyId: companyId! })) refuse([{ path: 'companyId', ...inWords('You open CAPAs only for the companies your role reaches.', 'Puoi aprire CAPA solo per le società del tuo ruolo.') }], 'Not your company.', 'Non è una tua società.')
 
     const team = cleanTeam(body.team ?? [])
     const problems: Issue[] = [
@@ -268,8 +268,8 @@ export async function openCapa(caller: CommandCaller, body: OpenBody, idempotenc
       ...(await customerProblems(tx, context, companyId!, body.customerId)),
       ...(await peopleProblems(tx, context, scope, [{ path: 'ownerId', userId: body.ownerId }, ...team.map((member, index) => ({ path: `team/${index}/userId`, userId: member.userId }))], now)),
     ]
-    if ((body.sources ?? []).length > CAPA_LIMITS.sources) problems.push({ path: 'sources', message: `At most ${CAPA_LIMITS.sources} records at once.` })
-    if (problems.length > 0) refuse(problems, 'The CAPA is not complete.')
+    if ((body.sources ?? []).length > CAPA_LIMITS.sources) problems.push({ path: 'sources', ...inWords(`At most ${CAPA_LIMITS.sources} records at once.`, `Al massimo ${CAPA_LIMITS.sources} documenti alla volta.`) })
+    if (problems.length > 0) refuse(problems, 'The CAPA is not complete.', 'La CAPA non è completa.')
 
     const id = newId()
     const number = (await allocateNumber(tools, { companyId: companyId!, kind: 'CAPA' }, { type: CAPA_RECORD, id })).formatted
@@ -331,7 +331,7 @@ export async function editCapa(caller: CommandCaller, capaId: string, body: Edit
         now,
       )),
     ]
-    if (problems.length > 0) refuse(problems, 'The change is not valid.')
+    if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')
 
     const data: Prisma.CapaUncheckedUpdateInput = {}
     const fields: CapaChangedField[] = []
@@ -364,15 +364,17 @@ export async function editCapa(caller: CommandCaller, capaId: string, body: Edit
 
 // ---- stages, close, cancel ----------------------------------------------------------------------------------------------
 
+const NOT_THERE_IT = 'Da qui la CAPA non passa a questa fase: ricaricala e scegli una delle fasi proposte. Si chiude o si annulla con il suo pulsante.'
+
 /** POST /quality/capa/:capaId/stage {to, version} */
 export async function moveCapa(caller: CommandCaller, capaId: string, body: { readonly version: number; readonly to: CapaStatus }, idempotencyKey?: string) {
   const { capa } = await officeCapa(caller, capaId, QUALITY_CAPA_MANAGE)
   const problem = moveProblem(capa.type as CapaType, capa.status as CapaStatus, body.to)
-  if (problem) throw isFinal(capa.status as CapaStatus) ? held('FINAL', problem) : refuse([{ path: 'to', message: problem }], problem)
+  if (problem) throw isFinal(capa.status as CapaStatus) ? held('FINAL', problem, [], 'Questa CAPA è chiusa o annullata e non cambia più.') : refuse([{ path: 'to', ...inWords(problem, NOT_THERE_IT) }], problem)
   const { result } = await command(caller, { name: 'quality.moveCapa', idempotencyKey, input: { capaId, ...body } }, async (tools) => {
     const before = await lockCapaRow(tools, capaId, { version: body.version, bump: false })
     const again = moveProblem(before.type as CapaType, before.status as CapaStatus, body.to)
-    if (again) refuse([{ path: 'to', message: again }], again)
+    if (again) refuse([{ path: 'to', ...inWords(again, NOT_THERE_IT) }], again)
     const row = await tools.tx.capa.update({ where: { id: capaId }, data: { status: body.to, version: { increment: 1 }, updatedAt: tools.now }, select: CAPA_COLUMNS })
     tools.audit({ action: 'quality.moveCapa', recordType: CAPA_RECORD, recordId: capaId, companyId: row.companyId, before: { status: before.status }, after: { status: row.status } })
     tools.emit({ type: 'capa.stage_changed', subject: capaId, companyId: row.companyId, payload: { capaId, number: row.number, from: before.status as CapaStatus, to: body.to } })
@@ -387,7 +389,7 @@ const CLOSE_HELD = { LAST_STAGE: 'NOT_LAST_STAGE', ACTION_DONE: 'NO_ACTION_DONE'
 export async function closeCapa(caller: CommandCaller, capaId: string, body: { readonly version: number; readonly note: string }, idempotencyKey?: string) {
   const { capa } = await officeCapa(caller, capaId, QUALITY_CAPA_MANAGE)
   assertOpen(capa)
-  if (!body.note.trim()) refuse([{ path: 'note', message: 'Write the closing words: what was done and how you know it worked.' }], 'Write the closing words.')
+  if (!body.note.trim()) refuse([{ path: 'note', ...inWords('Write the closing words: what was done and how you know it worked.', 'Scrivi la chiusura: che cosa è stato fatto e come sai che funziona.') }], 'Write the closing words.')
   const { result } = await command(caller, { name: 'quality.closeCapa', idempotencyKey, input: { capaId, ...body } }, async (tools) => {
     const { tx, now } = tools
     // The CAPA first (FOR UPDATE), then its actions: an action write in flight holds the CAPA FOR SHARE and finishes first.
@@ -409,7 +411,7 @@ export async function closeCapa(caller: CommandCaller, capaId: string, body: { r
 export async function cancelCapa(caller: CommandCaller, capaId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string) {
   const { capa } = await officeCapa(caller, capaId, QUALITY_CAPA_MANAGE)
   assertOpen(capa)
-  if (!body.reason.trim()) refuse([{ path: 'reason', message: 'Say why it is cancelled.' }], 'Say why it is cancelled.')
+  if (!body.reason.trim()) refuse([{ path: 'reason', ...inWords('Say why it is cancelled.', 'Scrivi perché la annulli.') }], 'Say why it is cancelled.', 'Scrivi perché la annulli.')
   const { result } = await command(caller, { name: 'quality.cancelCapa', idempotencyKey, input: { capaId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const before = await lockCapaRow(tools, capaId, { version: body.version, bump: false })

@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import type { PpeCategory } from '../../product/styles/rules'
 import { Dec, type Decimal } from '../../tax/decimal'
@@ -143,17 +144,17 @@ const problem = (code: ProblemCode, words: Words, lineId: string | null = null, 
 /** The problems of a line's own shape (before it is written): sizes, quantities, note. Messages in words, for 400 issues. */
 export function lineShapeProblems(line: LineInput): string[] {
   const out: string[] = []
-  if (line.sizes.length === 0) out.push('A line asks at least one size.')
-  if (line.sizes.length > ORDERING_LIMITS.sizesPerLine) out.push(`A line asks at most ${ORDERING_LIMITS.sizesPerLine} sizes.`)
+  if (line.sizes.length === 0) out.push(said('A line asks at least one size.', 'Una riga chiede almeno una taglia.'))
+  if (line.sizes.length > ORDERING_LIMITS.sizesPerLine) out.push(said(`A line asks at most ${ORDERING_LIMITS.sizesPerLine} sizes.`, `Una riga chiede al massimo ${ORDERING_LIMITS.sizesPerLine} taglie.`))
   const seen = new Set<string>()
   for (const ask of line.sizes) {
     const size = ask.size.trim()
-    if (size === '' || size.length > ORDERING_LIMITS.size) out.push('A size is 1 to 40 characters.')
-    if (seen.has(size)) out.push(`Size ${sizeShown(size)} is asked twice on the line.`)
+    if (size === '' || size.length > ORDERING_LIMITS.size) out.push(said('A size is 1 to 40 characters.', 'Una taglia ha da 1 a 40 caratteri.'))
+    if (seen.has(size)) out.push(said(`Size ${sizeShown(size)} is asked twice on the line.`, `La taglia ${sizeShown(size)} c’è due volte nella riga.`))
     seen.add(size)
-    if (!Number.isInteger(ask.quantity) || ask.quantity < 1 || ask.quantity > ORDERING_LIMITS.quantity) out.push(`Size ${sizeShown(size)}: 1 to ${ORDERING_LIMITS.quantity} pieces.`)
+    if (!Number.isInteger(ask.quantity) || ask.quantity < 1 || ask.quantity > ORDERING_LIMITS.quantity) out.push(said(`Size ${sizeShown(size)}: 1 to ${ORDERING_LIMITS.quantity} pieces.`, `Taglia ${sizeShown(size)}: da 1 a ${ORDERING_LIMITS.quantity} pezzi.`))
   }
-  if (line.note && line.note.trim().length > ORDERING_LIMITS.lineNote) out.push(`A line's note is at most ${ORDERING_LIMITS.lineNote} characters.`)
+  if (line.note && line.note.trim().length > ORDERING_LIMITS.lineNote) out.push(said(`A line's note is at most ${ORDERING_LIMITS.lineNote} characters.`, `La nota di una riga ha al massimo ${ORDERING_LIMITS.lineNote} caratteri.`))
   return out
 }
 
@@ -353,23 +354,23 @@ export function customLineShapeProblems(line: CustomLineInput): string[] {
   const byPerson = line.kind === 'MADE_TO_MEASURE' ? true : line.byPerson === true
   // od-s s.4 (addendum R3): a described row may have no words yet; a made-to-measure row no garment type yet. od-fx4: left out
   // (absent or null) is "not decided yet"; given but blank is refused (one way to say "none": null).
-  if (line.description !== undefined && line.description !== null && line.description.trim() === '') out.push('Say in your words what you need (1 to 2000 characters), or leave the words out for now.')
-  if (filled(line.description) && line.description!.trim().length > CUSTOM_LINE_LIMITS.description) out.push(`A description is at most ${CUSTOM_LINE_LIMITS.description} characters.`)
-  if (filled(line.colourText) && line.colourText!.trim().length > CUSTOM_LINE_LIMITS.colourText) out.push(`The colours in words are at most ${CUSTOM_LINE_LIMITS.colourText} characters.`)
+  if (line.description !== undefined && line.description !== null && line.description.trim() === '') out.push(said('Say in your words what you need (1 to 2000 characters), or leave the words out for now.', 'Scrivete con parole vostre che cosa vi serve (al massimo 2000 caratteri), oppure lasciate vuoto per ora.'))
+  if (filled(line.description) && line.description!.trim().length > CUSTOM_LINE_LIMITS.description) out.push(said(`A description is at most ${CUSTOM_LINE_LIMITS.description} characters.`, `Una descrizione ha al massimo ${CUSTOM_LINE_LIMITS.description} caratteri.`))
+  if (filled(line.colourText) && line.colourText!.trim().length > CUSTOM_LINE_LIMITS.colourText) out.push(said(`The colours in words are at most ${CUSTOM_LINE_LIMITS.colourText} characters.`, `I colori a parole hanno al massimo ${CUSTOM_LINE_LIMITS.colourText} caratteri.`))
   // owb- po1.3 (S1 lead, web A's ONE lines table #2052): "A new design: <kind>" is a DESCRIBED line WITH a garment type (the draft's
   // made-to-measure garment types), so the garment type's shape holds for both kinds (was: made to measure only).
-  if (filled(line.garmentType) && line.garmentType!.trim().length > CUSTOM_LINE_LIMITS.garmentType) out.push(`A garment type is at most ${CUSTOM_LINE_LIMITS.garmentType} characters.`)
-  if (line.garmentType !== undefined && line.garmentType !== null && line.garmentType.trim() === '') out.push(line.kind === 'MADE_TO_MEASURE' ? 'Choose the garment type to make to measure, or leave it out for now.' : 'Choose the garment type of the new design, or leave it out for now.') // od-fx4
+  if (filled(line.garmentType) && line.garmentType!.trim().length > CUSTOM_LINE_LIMITS.garmentType) out.push(said(`A garment type is at most ${CUSTOM_LINE_LIMITS.garmentType} characters.`, `Un tipo di capo ha al massimo ${CUSTOM_LINE_LIMITS.garmentType} caratteri.`))
+  if (line.garmentType !== undefined && line.garmentType !== null && line.garmentType.trim() === '') out.push(line.kind === 'MADE_TO_MEASURE' ? said('Choose the garment type to make to measure, or leave it out for now.', 'Scegliete il tipo di capo su misura, oppure lasciate vuoto per ora.') : said('Choose the garment type of the new design, or leave it out for now.', 'Scegliete il tipo di capo del nuovo modello, oppure lasciate vuoto per ora.')) // od-fx4
   if (line.kind === 'MADE_TO_MEASURE') {
-    if (line.byPerson === false) out.push('A made-to-measure line is always by person.')
-    if (line.quantity !== undefined && line.quantity !== null) out.push('A made-to-measure line counts its people, not a total.')
+    if (line.byPerson === false) out.push(said('A made-to-measure line is always by person.', 'Una riga su misura è sempre per persona.'))
+    if (line.quantity !== undefined && line.quantity !== null) out.push(said('A made-to-measure line counts its people, not a total.', 'Una riga su misura conta le sue persone, non un totale.'))
   } else if (line.quantity !== undefined && line.quantity !== null && (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > CUSTOM_LINE_LIMITS.total)) {
-    out.push(`A total is 1 to ${CUSTOM_LINE_LIMITS.total} pieces.`)
+    out.push(said(`A total is 1 to ${CUSTOM_LINE_LIMITS.total} pieces.`, `Un totale va da 1 a ${CUSTOM_LINE_LIMITS.total} pezzi.`))
   }
-  if (filled(line.colourwayId) && !filled(line.styleId)) out.push('A colour of ours goes with its style.')
-  if (byPerson && (sizes.length > 0 || (line.quantity !== undefined && line.quantity !== null))) out.push('A line by person takes its pieces from its people: no total and no sizes.')
+  if (filled(line.colourwayId) && !filled(line.styleId)) out.push(said('A colour of ours goes with its style.', 'Un nostro colore va con il suo modello.'))
+  if (byPerson && (sizes.length > 0 || (line.quantity !== undefined && line.quantity !== null))) out.push(said('A line by person takes its pieces from its people: no total and no sizes.', 'Una riga per persona prende i pezzi dalle sue persone: niente totale e niente taglie.'))
   if (sizes.length > 0) out.push(...lineShapeProblems({ styleId: '', colourwayId: '', sizes, note: null }))
-  if (line.note && line.note.trim().length > ORDERING_LIMITS.lineNote) out.push(`A line's note is at most ${ORDERING_LIMITS.lineNote} characters.`)
+  if (line.note && line.note.trim().length > ORDERING_LIMITS.lineNote) out.push(said(`A line's note is at most ${ORDERING_LIMITS.lineNote} characters.`, `La nota di una riga ha al massimo ${ORDERING_LIMITS.lineNote} caratteri.`))
   return [...new Set(out)]
 }
 

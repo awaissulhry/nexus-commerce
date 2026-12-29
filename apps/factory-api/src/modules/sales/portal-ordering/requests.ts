@@ -14,7 +14,7 @@ import { remakesOf } from '../portal-orders/remakes' // owr-s2-2 P4: the past or
 import { graphicsHelpWaiting } from '../orders/graphics-help'
 import { designerHelpsOf } from '../orders/designer-helps' // owr-s1-p2 (FINISH PORTAL H9): "The designer helps" on a Draft / Sent order
 import { shareLevelOf } from '../portal-orders/store' // owr-s1-p4 (owr-portal-fb's ask): the customer's share level, the order read's own rule
-import { said, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue, saidAlways } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1a
 import { passChecks } from '../../../platform/overrides/overrides' // owr-s2-ov1a
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -861,7 +861,7 @@ export async function createDraft(writer: DraftWriter, body: HeaderBody & { read
   if (writer.door === 'portal') {
     const drafts = await draftsKept(writer)
     if (drafts >= ORDERING_LIMITS.drafts) {
-      const words = `You keep ${drafts} drafts already: send or discard one first.`
+      const words = said(`You keep ${drafts} drafts already: send or discard one first.`, `Avete già ${drafts} bozze: prima mandatene o eliminatene una.`)
       throw new DomainError('conflict', words, [{ path: 'refusal/DRAFTS_FULL', message: words }]) // its own code: not "changed elsewhere"
     }
   }
@@ -1265,7 +1265,7 @@ export async function changeLine(
 }
 
 /** owr-s2-2 P13: the words when a line gets another product without its colour. */
-export const NEW_PRODUCT_NEEDS_COLOUR = 'Pick the colour of the new product: a colour belongs to one product.'
+export const NEW_PRODUCT_NEEDS_COLOUR = saidAlways('Pick the colour of the new product: a colour belongs to one product.', 'Scegliete il colore del nuovo prodotto: un colore è di un prodotto solo.')
 
 /**
  * od-s s.4 (addendum R3): a catalogue row whose Sizing cell turns to custom size — in ONE update it becomes made to measure (by

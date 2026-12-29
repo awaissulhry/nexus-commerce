@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type BothWords } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type BothWords } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -190,7 +190,7 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
   for (const [index, fileId] of body.fileIds.entries()) {
     const file = visible.get(fileId)!
     if (readsThroughModule(file.recordType)) {
-      const message = `"${file.originalName}" is handed out by its own page, not by a share link.`
+      const message = said(`"${file.originalName}" is handed out by its own page, not by a share link.`, `«${file.originalName}» si consegna dalla sua pagina, non con un link.`)
       throw new ValidationError(message, [{ path: `body/fileIds/${index}`, message }])
     }
   }

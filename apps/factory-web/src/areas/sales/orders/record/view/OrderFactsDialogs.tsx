@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { Field } from '@nexus/ui/components'
@@ -44,10 +45,12 @@ export function CustomerRefDialog({ order, model, actions }: { order: Order; mod
 
 export function ShipToDialog({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
-  const [picked, setPicked] = useState<string | null>(null)
+  const [chosen, setPicked] = useState<string | null>(null)
   const part = model.split?.addresses ?? null
   const now = addressLineOf(order.shipTo as Record<string, unknown> | null | undefined)
   const addresses = part?.value ?? []
+  // One address and nothing to choose: it stands there already.
+  const picked = chosen ?? (addresses.length === 1 ? addresses[0]!.id : null)
   const customer = order.party?.legalName ?? ''
   const rule = amendHeld(order, model.can)
   const pickedLine = addresses.find((address) => address.id === picked)
@@ -64,7 +67,18 @@ export function ShipToDialog({ order, model, actions }: { order: Order; model: O
           {t('split.shipToReading')}
         </p>
       ) : addresses.length === 0 ? (
-        <p className="fw-so-hint">{isHiddenAddress(order.shipTo) ? t('facts.hiddenByBrand') /* N22 (session 6) */ : t('orderFacts.shipTo.none', { customer })}</p>
+        <p className="fw-so-hint">
+          {isHiddenAddress(order.shipTo) ? (
+            t('facts.hiddenByBrand') /* N22 (session 6) */
+          ) : (
+            <>
+              {t('orderFacts.shipTo.none', { customer })}{' '}
+              <Link className="fw-so-link" href={`${model.prefix}/sales/customers/${encodeURIComponent(order.partyId)}?tab=people#addresses`}>
+                {t('orderFacts.shipTo.add')}
+              </Link>
+            </>
+          )}
+        </p>
       ) : (
         <fieldset className="fw-so-choices">
           <legend className="fw-so-legend">{t('orderFacts.shipTo.only', { customer })}</legend>

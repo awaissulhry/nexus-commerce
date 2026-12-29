@@ -66,7 +66,7 @@ describe('never under the hands of the person', () => {
   it('the page: a renewing read is quiet, waits for an act and an open window, and follows the ticks kept on the phone', () => {
     const page = readFileSync(fileURLToPath(new URL('./BasketPage.tsx', import.meta.url)), 'utf8')
     expect(page).toContain('useRenew({')
-    expect(page).toMatch(/held: busy \|\| /)
+    expect(page).toMatch(/const handsFull = busy \|\| /)
     expect(page).toContain('followed(queue, ticksOf(code))')
   })
 })

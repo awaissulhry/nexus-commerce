@@ -95,7 +95,7 @@ const barWhere = (actor: Actor, term: string | undefined): Prisma.ItemWhereInput
 export async function listMaterials(caller: CommandCaller, query: ListMaterialsFilters): Promise<{ materials: MaterialRow[]; nextCursor: string | null; count: number }> {
   const context = contextOf(caller)
   // Which materials lack a price is itself cost information: only for a holder of the cost grain.
-  if (query.missingCost !== undefined && !seesCost(context)) throw new ForbiddenError('Filtering by the standard cost needs the right to see costs.', 'Per filtrare con il costo standard ti serve il diritto di vedere i costi.')
+  if (query.missingCost !== undefined && !seesCost(context)) throw new ForbiddenError('Filtering by the standard cost needs the right to see costs.', 'Per filtrare con il costo standard ti serve il permesso di vedere i costi.')
   const search = query.q?.trim()
   const filters: Prisma.ItemWhereInput[] = [
     materialWall(actorOf(context)),

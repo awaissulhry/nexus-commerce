@@ -67,7 +67,7 @@ export interface ResolvedLine {
   readonly lotStatus: string | null
 }
 
-const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The claim is not valid as it stands.', problems, problems.length === 1 ? undefined : 'La contestazione così non va bene.')
+const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The claim is not valid as it stands.', problems, problems.length === 1 ? undefined : 'Il reclamo così non va bene.')
 const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
 /** One line resolved (paths under `at`, e.g. body/lines/0). */
@@ -163,8 +163,8 @@ export async function resolveLine(db: Reader, input: LineInput, at: string): Pro
   const unit = uom ?? item.baseUom
   if (!(Number(quantity) > 0)) throw refuse([{ path: `${at}/quantity`, ...inWords('Expected a quantity above 0.', 'Qui va una quantità sopra 0.') }])
   const base = baseQuantityOf({ quantity, uom: unit, baseQuantity: input.baseQuantity ?? null }, unitsOf(item))
-  if (base.problem || base.baseQuantity === undefined) throw refuse([{ path: `${at}/${base.problem?.path ?? 'quantity'}`, message: base.problem?.message ?? said('Expected a quantity above 0.', 'Qui va una quantità sopra 0.') }])
-  if (!new Dec(base.baseQuantity).gt(0)) throw refuse([{ path: `${at}/quantity`, ...inWords('Expected a quantity above 0.', 'Qui va una quantità sopra 0.') }])
+  if (base.problem || base.baseQuantity === undefined) throw refuse([{ path: `${at}/${base.problem?.path ?? 'quantity'}`, message: base.problem?.message ?? said('Expected a quantity above 0.', 'Serve una quantità sopra lo zero.') }])
+  if (!new Dec(base.baseQuantity).gt(0)) throw refuse([{ path: `${at}/quantity`, ...inWords('Expected a quantity above 0.', 'Serve una quantità sopra lo zero.') }])
 
   // The cost: typed (cost grain), else the lot's.
   let unitCost: string | null = null
@@ -227,7 +227,7 @@ export async function linesFromDiscrepancies(db: Reader, discrepancyIds: readonl
   const rows = await db.receiptDiscrepancy.findMany({ where: { id: { in: ids.filter(isUuid) } }, select: { id: true, receiptId: true }, orderBy: { seq: 'asc' } })
   const missing = ids.findIndex((id) => !rows.some((row) => row.id === id))
   if (missing !== -1) throw refuse([{ path: `${path}/${missing}`, ...inWords('Not a discrepancy of a receipt you can see.', 'Questa differenza non è di un ricevimento che puoi vedere.') }])
-  if (new Set(rows.map((row) => row.receiptId)).size > 1) throw refuse([{ path, ...inWords('The discrepancies are of different receipts: make one claim per receipt.', 'Le differenze sono di ricevimenti diversi: fai una contestazione per ogni ricevimento.') }])
+  if (new Set(rows.map((row) => row.receiptId)).size > 1) throw refuse([{ path, ...inWords('The discrepancies are of different receipts: make one claim per receipt.', 'Le differenze sono di ricevimenti diversi: fai un reclamo per ogni ricevimento.') }])
   return rows.map((row) => ({ discrepancyId: row.id }))
 }
 

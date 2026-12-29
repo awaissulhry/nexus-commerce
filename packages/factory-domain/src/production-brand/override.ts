@@ -51,7 +51,7 @@ export function overridePlan(act: OverrideAct, overrideFourEyes: boolean): Overr
 
 /** Why this person may not grant the override (null: they may): never the person who asked for it. */
 export const grantProblem = (override: { readonly requestedById: string }, granterId: string): string | null =>
-  override.requestedById === granterId ? 'You asked for this override: a second person grants it.' : null
+  override.requestedById === granterId ? said('You asked for this override: a second person grants it.', 'L’hai chiesto tu: il sì lo dà una seconda persona.') : null
 
 // ---- what a reversal puts back ------------------------------------------------------------------------------------------
 
@@ -249,7 +249,7 @@ export function overrideOrderOf(changes: readonly OverrideChange[]): OverrideOrd
  * the customer for this approval (the same rule as deciding it: "never the asker").
  */
 export function overrideGrantProblem(override: { readonly requestedById: string; readonly askedById: string | null }, granterId: string): string | null {
-  return grantProblem(override, granterId) ?? (override.askedById !== null && override.askedById === granterId ? 'You asked the customer for this approval: someone else grants what we do for them.' : null)
+  return grantProblem(override, granterId) ?? (override.askedById !== null && override.askedById === granterId ? said('You asked the customer for this approval: someone else grants what we do for them.', 'Questa approvazione l’hai chiesta tu al cliente: il sì per quello che facciamo per lui lo dà un’altra persona.') : null)
 }
 
 /**

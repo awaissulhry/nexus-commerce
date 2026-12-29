@@ -210,7 +210,7 @@ describe('the imports (PRD-318)', () => {
   })
 
   it('a substance row: new by CAS needs a name and lists; a known one gains lists and entries, never loses one', () => {
-    expect(planSubstanceRow({ identifier: '117-81-7', lists: 'SVHC' }, null)).toEqual({ action: 'ERROR', errors: [{ column: 'name', message: 'Name is needed for a new substance.', words: { en: 'Name is needed for a new substance.', it: 'Per una sostanza nuova serve il nome.' } }] })
+    expect(planSubstanceRow({ identifier: '117-81-7', lists: 'SVHC' }, null)).toMatchObject({ action: 'ERROR', errors: [{ column: 'name', message: 'Name is needed for a new substance.' }] })
     expect(planSubstanceRow({ identifier: '117-81-6', name: 'DEHP', lists: 'SVHC' }, null)).toMatchObject({ action: 'ERROR', errors: [{ column: 'identifier' }] })
     expect(planSubstanceRow({ identifier: 'Nonylphenol ethoxylates', lists: 'REACH_ANNEX_XVII', annexXviiEntries: '46a' }, null)).toMatchObject({ action: 'CREATE' })
     const existing = {

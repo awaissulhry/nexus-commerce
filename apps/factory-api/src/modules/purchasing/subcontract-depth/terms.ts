@@ -110,7 +110,7 @@ async function agreementViews(db: Reader, context: OfficeContext, rows: readonly
     const facts = factsOf(row, days.zone(row.companyId))
     const inForce = inForceOn(byPair.get(`${row.companyId}|${row.partyId}`) ?? [], days.of(row.companyId))
     const writer = may(context, PURCHASING_SUBCONTRACT_TERMS, row)
-    const noWriter = writer ? null : said('You may read these terms; writing them needs the right to write subcontract terms.', 'Puoi leggere queste condizioni; per scriverle ti serve quel diritto.')
+    const noWriter = writer ? null : said('You may read these terms; writing them needs the right to write subcontract terms.', 'Puoi leggere queste condizioni; per scriverle ti serve quel permesso.')
     const company = companies.get(row.companyId)
     const party = parties.get(row.partyId)
     const file = row.termsFileId ? files.get(row.termsFileId) : undefined
@@ -147,7 +147,7 @@ export type AgreementView = Awaited<ReturnType<typeof agreementViews>>[number]
 async function readAgreement(caller: CommandCaller, agreementId: string, permission: typeof PURCHASING_VIEW | typeof PURCHASING_SUBCONTRACT_TERMS = PURCHASING_VIEW): Promise<{ context: OfficeContext; row: AgreementRow }> {
   const context = officeContextOf(caller)
   const row = isUuid(agreementId) ? await caller.withClient((client) => client.subcontractAgreement.findUnique({ where: { id: agreementId }, select: AGREEMENT_COLUMNS })) : null
-  if (!row || !may(context, PURCHASING_VIEW, row)) throw new NotFoundError('Subcontract terms not found.', 'Le condizioni del laboratorio non si trovano.')
+  if (!row || !may(context, PURCHASING_VIEW, row)) throw new NotFoundError('Subcontract terms not found.', 'Le condizioni del terzista non si trovano.')
   if (!may(context, permission, row)) throw new ForbiddenError()
   return { context, row }
 }
@@ -203,7 +203,7 @@ const refuse = (problems: readonly Issue[]) => new ValidationError(problems.leng
 export async function createAgreement(caller: CommandCaller, input: CreateAgreementInput, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const scope = { companyId: input.companyId, partyId: input.partyId }
-  if (!may(context, PURCHASING_VIEW, scope)) throw new NotFoundError('Workshop not found.', 'Il laboratorio non si trova.')
+  if (!may(context, PURCHASING_VIEW, scope)) throw new NotFoundError('Workshop not found.', 'Il terzista non si trova.')
   if (!may(context, PURCHASING_SUBCONTRACT_TERMS, scope)) throw new ForbiddenError()
   const problems = draftProblems({ title: input.title, validFrom: input.validFrom, validUntil: input.validUntil ?? null })
   if (problems.length > 0) throw refuse(problems)
@@ -214,7 +214,7 @@ export async function createAgreement(caller: CommandCaller, input: CreateAgreem
       const company = await tx.company.findUnique({ where: { id: input.companyId }, select: { id: true } })
       if (!company) throw refuse([{ path: 'body/companyId', ...inWords('Not a company of this business.', 'Questa non è una delle nostre società.') }])
       const party = await tx.party.findUnique({ where: { id: input.partyId }, select: { id: true, companyId: true, roles: true, status: true, legalName: true, tradeName: true } })
-      if (!party || (party.companyId !== null && party.companyId !== input.companyId)) throw refuse([{ path: 'body/partyId', ...inWords('Not a workshop of the company.', 'Questo laboratorio non è di questa società.') }])
+      if (!party || (party.companyId !== null && party.companyId !== input.companyId)) throw refuse([{ path: 'body/partyId', ...inWords('Not a workshop of the company.', 'Questo terzista non è di questa società.') }])
       if (!party.roles.includes('SUBCONTRACTOR')) throw refuse([{ path: 'body/partyId', ...inWords(`${nameOf(party)} is no subcontractor: give it the SUBCONTRACTOR role first.`, `${nameOf(party)} non è un terzista: prima dagli quel ruolo.`) }])
       if (party.status === 'ARCHIVED') throw refuse([{ path: 'body/partyId', ...inWords(`${nameOf(party)} is archived.`, `${nameOf(party)} è archiviato.`) }])
       await lockTerms(tools, input.companyId, input.partyId)

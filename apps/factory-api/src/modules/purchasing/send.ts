@@ -50,7 +50,7 @@ import { sampleOrderDocument } from '@nexus/factory-domain/purchasing/sample-ord
 import { developmentOf } from './sample-orders/store'
 // B-W2b-305 (SCM-078, SCM-080): the approval gate of every send (po-approvals/gate.ts).
 import { approvedWaiting, gateInCommand, sendGate, sendOptionsFrom } from './po-approvals/gate'
-import { refuseAsNewOrder } from './price-after/goods'
+import { goodsHereOf, refuseAsNewOrder } from './price-after/goods'
 import { PO_APPROVAL_WORDS } from '@nexus/factory-domain/purchasing/po-approvals/approvals'
 // owr-ov-f1 (BLOCKS F6–F9; the override kit): the stops a person passes with a reason, and "Mark as sent (outside the app)".
 import { sendOverrides, type SendOverrides } from '@nexus/factory-domain/purchasing/send-overrides'
@@ -190,8 +190,14 @@ export const refusal = (checks: readonly SendCheck[], lacks: readonly Issue[] = 
 const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 /** owr-ov-f1: the send's checks sorted for the override kit, as this person may pass them. */
-export const overridesOf = (context: OfficeContext, order: OrderRow, facts: OrderFacts, checks: readonly SendCheck[], outside: boolean): SendOverrides =>
-  sendOverrides(checks, { supplierOverride: mayOn(context, PURCHASING_SUPPLIER_OVERRIDE, order), supplierArchived: facts.party.status === 'ARCHIVED', outside })
+export const overridesOf = (context: OfficeContext, order: OrderRow, facts: OrderFacts, checks: readonly SendCheck[], outside: boolean, /** Written for goods that are here already (./price-after). */ here = false): SendOverrides =>
+  sendOverrides(checks, {
+    supplierOverride: mayOn(context, PURCHASING_SUPPLIER_OVERRIDE, order),
+    supplierArchived: facts.party.status === 'ARCHIVED',
+    outside,
+    here,
+    prospect: facts.party.status === 'PROSPECT' || (facts.party.status === 'ACTIVE' && facts.party.supplierStatus === 'PROSPECT'),
+  })
 
 /** B-W2b-305: an order waiting for its yes, approved, is checked and sent as the draft it was. */
 const sendable = (facts: OrderFacts, approved: boolean): OrderFacts => (approved && facts.order.status === 'PENDING_APPROVAL' ? { ...facts, order: { ...facts.order, status: 'DRAFT' } } : facts)
@@ -252,7 +258,7 @@ export function inlineDisposition(fileName: string): string {
 export async function previewOrderPdf(caller: CommandCaller, orderId: string, language: 'it' | 'en' | undefined): Promise<{ pdf: Buffer; fileName: string }> {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId)
-  if (!seesCost(context)) throw new ForbiddenError('The order’s PDF prints its prices: it needs the cost grain.', 'Il PDF dell’ordine ha i prezzi: ti serve il diritto di vedere i costi.')
+  if (!seesCost(context)) throw new ForbiddenError('The order’s PDF prints its prices: it needs the cost grain.', 'Il PDF dell’ordine mostra i prezzi: serve il permesso di vedere i costi.')
   const today = await caller.withClient((client) => companyDay(client, order.companyId, serverClock.now()))
   const company = await companyLegalOf(caller, order.companyId, { partyId: null })
   const problems = legalProblems(company)
@@ -351,6 +357,7 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
   const outside = body.outside === true
   // Goods that are here already are no new order for the supplier.
   if (!outside) await caller.withClient((client) => refuseAsNewOrder(client, order))
+  const here = outside && (await caller.withClient((client) => goodsHereOf(client, order.id))).length > 0
   // B-W2b-315 (SCM-022): held at Send without a valid document (409 in words), before anything is made.
   if (order.version === body.version) await caller.withClient((client) => assertCompliant(client, order, today))
 
@@ -361,7 +368,7 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
   // owr-ov-f1: the warnings passed with a reason when the order is only asked for its yes (in the command, before it waits).
   let asked: SendOverrides['warnings'] = []
   const changeNote = body.changeNote?.trim() ? body.changeNote.trim() : null
-  if (changeNote !== null && changeNote.length > MAX_CHANGE_NOTE) throw new ValidationError('The change note is too long.', [{ path: 'body/changeNote', ...inWords(`At most ${MAX_CHANGE_NOTE} characters.`, `Al massimo ${MAX_CHANGE_NOTE} caratteri.`) }], 'La nota della modifica è troppo lunga.')
+  if (changeNote !== null && changeNote.length > MAX_CHANGE_NOTE) throw new ValidationError('The change note is too long.', [{ path: 'body/changeNote', ...inWords(`At most ${MAX_CHANGE_NOTE} characters.`, `Al massimo ${MAX_CHANGE_NOTE} caratteri.`) }], 'La nota di modifica è troppo lunga.')
   // B-W2b-305: the gate (an order that waits for its yes is refused here in words; one a rule holds for is asked).
   const gate = order.version === body.version ? await caller.withClient((client) => sendGate(client, order, context.actorId, now)) : null
   if (order.version === body.version) {
@@ -372,7 +379,7 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
       return { facts, supplier: await supplierParty(client, facts, today, now), words: await sendWordsOf(client, order, facts, language, { message: body.message, changeNote }) }
     })
     const { facts, supplier, words } = read
-    const checks = overridesOf(context, order, facts, checksOf(facts, today, companyLegal).checks, outside)
+    const checks = overridesOf(context, order, facts, checksOf(facts, today, companyLegal).checks, outside, here)
     // owr-ov-f1: a hard stop is refused as today (every stop in words); the others wait for a reason (409 override/<CODE>).
     const unpassed = overrideOutcome(checks.warnings, body.override).refused
     if (checks.hard.length > 0 || (!outside && !facts.contact?.email)) refused = refusal(checks.checks)
@@ -428,7 +435,7 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
       const day = await companyDay(tx, current.companyId, tools.now)
       // The supplier's data as the document printed it (the parties module writes it outside the order's commands).
       const facts = sendable(await readFacts(tx, current, day), passed.approvedTaskId !== null)
-      const again = overridesOf(context, current, facts, checksOf(facts, day, await letterheadProblems(tx, tools.context, current.companyId)).checks, outside)
+      const again = overridesOf(context, current, facts, checksOf(facts, day, await letterheadProblems(tx, tools.context, current.companyId)).checks, outside, here)
       if (again.hard.length > 0) throw refusal(again.checks)
       // owr-ov-f1 (BLOCKS F6–F9): the stops this person passes with a reason (409 override/<CODE> without one; the audit keeps it).
       await passChecks(tools, again.warnings, body.override)
@@ -576,10 +583,10 @@ export async function sendNewLink(request: FastifyRequest, orderId: string, body
       const { facts, file } = read
       const contact = facts.contact
       if (!contact?.email || contact.status !== 'ACTIVE') refused = new DomainError('conflict', 'Choose an active contact with an e-mail: the link goes to them.', [{ path: 'contactId', ...inWords('No e-mail.', 'Nessuna e-mail.') }], { en: 'Choose an active contact with an e-mail: the link goes to them.', it: 'Scegli un contatto attivo con una e-mail: il link va a lui.' })
-      else if (!file) refused = new InvalidStateError("The order's PDF is not available: it cannot be sent again.", 'Il PDF dell’ordine non c’è: non si può mandare di nuovo.')
+      else if (!file) refused = new InvalidStateError("The order's PDF is not available: it cannot be sent again.", 'Il PDF dell’ordine non c’è: non si può inviare di nuovo.')
       else {
         const pdf = await processEmail().files().read(caller, file.storeAccountId, file.storageKey, file.sizeBytes)
-        if (!pdf) throw new InvalidStateError("The order's PDF is missing from the file store.", 'Il PDF dell’ordine manca tra i file.')
+        if (!pdf) throw new InvalidStateError("The order's PDF is missing from the file store.", 'Il PDF dell’ordine manca nell’archivio dei file.')
         const language = supplierLanguageOf(contact.language, facts.party.language)
         const terms = confirmLinkTerms(today, latestNeedOf(facts), now)
         const mail = purchaseOrderMail({ language, number: purchaseOrderDocumentNumber(order.number, order.revision), recipientName: contact.name, linkUntil: businessDate(terms.expiresAt, zone), message: body.message ?? null, resend: true })
@@ -592,7 +599,7 @@ export async function sendNewLink(request: FastifyRequest, orderId: string, body
     caller,
     { name: 'purchasing.sendLink', idempotencyKey, input: { orderId, ...body }, record: { type: 'PurchaseOrder', id: order.id, expectedVersion: body.version } },
     async (tools) => {
-      if (!plan) throw refused ?? new InvalidStateError('The order changed: reload it.', 'L’ordine è cambiato nel frattempo: rileggilo.')
+      if (!plan) throw refused ?? new InvalidStateError('The order changed: reload it.', 'L’ordine è cambiato: ricaricalo.')
       const current = (await readOrder(tools.tx, order.id))!
       const problem = newLinkProblem(current.status as PurchaseOrderStatus)
       if (problem) throw new InvalidStateError(problem)

@@ -103,6 +103,6 @@ export function planLocationRow(values: RowValues, existing: ExistingRecord | nu
   if (typeof kind === 'string' && kind in LOCATION_KIND_PROFILES && LOCATION_KIND_PROFILES[kind as LocationKind].atTop && values.parent !== undefined && values.parent !== null) {
     return refused('parent', 'A Customer or Transit location sits at the top of the site: leave the parent blank.', 'Un posto di tipo Customer o Transit sta in cima alla sede: lascia vuoto il posto che lo contiene.')
   }
-  if (values.workshop !== undefined && kind !== 'SUBCONTRACTOR' && kind !== 'CUSTOMER') return refused('workshop', 'Only a Subcontractor location names a workshop (and a Customer location its customer): leave the cell blank.', 'Solo un posto di tipo Subcontractor ha un laboratorio (e uno di tipo Customer il suo cliente): lascia vuota la cella.')
+  if (values.workshop !== undefined && kind !== 'SUBCONTRACTOR' && kind !== 'CUSTOMER') return refused('workshop', 'Only a Subcontractor location names a workshop (and a Customer location its customer): leave the cell blank.', 'Solo un posto di tipo Subcontractor ha un laboratorio (e una di tipo Customer il suo cliente): lascia vuota la cella.')
   return diffPlan(locationsImporter, values, existing)
 }

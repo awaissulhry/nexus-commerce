@@ -91,7 +91,7 @@ export async function rulesViewOf(db: Reader, record: TemplateRecord, context: R
     styles: { measured, madeToMeasure },
     summary: rulesSummary(checkable),
     editable: mayKeep && active,
-    refusal: !active ? archivedRefusal(template.code) : mayKeep ? null : said('You can view these rules, not change them: keeping them needs the right to keep styles over the template’s company.', 'Puoi leggere queste regole, non cambiarle: ti serve il diritto di gestire i modelli di questa società.'),
+    refusal: !active ? archivedRefusal(template.code) : mayKeep ? null : said('You can view these rules, not change them: keeping them needs the right to keep styles over the template’s company.', 'Puoi leggere queste regole, non cambiarle: ti serve il permesso di gestire i modelli di questa società.'),
     switchable: active && mayWrite(actor, PRODUCT_MTM_SWITCH, template.companyId),
   }
 }

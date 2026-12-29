@@ -186,7 +186,7 @@ export async function sendInCommand(tools: CommandTools, context: OfficeContext,
       if (!contact) issues.push({ path: `body/mail/contactIds/${index}`, ...inWords(`Not an active contact of ${party.legalName} with an e-mail.`, `Questo non è un contatto attivo di ${party.legalName} con una e-mail.`) })
       return contact ? [contact] : []
     })
-    if (input.mail.contactIds.length === 0) issues.push({ path: 'body/mail/contactIds', ...inWords('Choose who gets the claim.', 'Scegli chi riceve la contestazione.') })
+    if (input.mail.contactIds.length === 0) issues.push({ path: 'body/mail/contactIds', ...inWords('Choose who gets the claim.', 'Scegli chi riceve il reclamo.') })
     if (chosen.length > CLAIM_LIMITS.recipients) issues.push({ path: 'body/mail/contactIds', ...inWords(`At most ${CLAIM_LIMITS.recipients} recipients.`, `Al massimo ${CLAIM_LIMITS.recipients} destinatari.`) })
     if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
     to = chosen.map((contact) => contact.email!)
@@ -244,11 +244,11 @@ const PHOTO_BYTES = 8 * 1024 * 1024
 
 /** Why a photo a person ticked cannot go, in the path of its refusal (`body/photoIds/<which>/<why>`). */
 const PHOTO_REFUSALS = {
-  NOT_HERE: saidAlways('This photo is not on the claim any more, or it is still being checked.', 'Questa foto non è più nella contestazione, o si sta ancora controllando.'),
-  OTHER_CUSTOMER: saidAlways('This photo came from the record of a customer: it does not go to a supplier.', 'Questa foto viene dalla scheda di un cliente: non va a un fornitore.'),
-  SHOWS_PRICES: saidAlways('This photo shows prices: it does not go to a supplier.', 'Questa foto mostra dei prezzi: non va a un fornitore.'),
+  NOT_HERE: saidAlways('This photo is not on the claim any more, or it is still being checked.', 'Questa foto non è più nel reclamo, o è ancora in controllo.'),
+  OTHER_CUSTOMER: saidAlways('This photo came from the record of a customer: it does not go to a supplier.', 'Questa foto viene dai documenti di un cliente: non va a un fornitore.'),
+  SHOWS_PRICES: saidAlways('This photo shows prices: it does not go to a supplier.', 'In questa foto si vedono dei prezzi: non va a un fornitore.'),
   NOT_OPEN: saidAlways('This photo does not open.', 'Questa foto non si apre.'),
-  TOO_BIG: saidAlways('With this one the photos are too big together.', 'Con questa le foto insieme sono troppo pesanti.'),
+  TOO_BIG: saidAlways('With this one the photos are too big together.', 'Con questa le foto insieme sono troppo grandi.'),
 } as const
 type PhotoRefusal = keyof typeof PHOTO_REFUSALS
 
@@ -305,7 +305,7 @@ export async function sendClaim(files: FilesRuntime, caller: CommandCaller, clai
   // The letter in the mail's language: the one asked, else the first chosen contact's (as sendInCommand decides it).
   const language = input.mail ? (input.mail.language ?? (await caller.withClient((client) => mailLanguage(client, claim.partyId, input.mail!.contactIds[0])))) : undefined
   const prepared = input.mail && (await letterProblemsOf(caller, context, claim)).length === 0 ? (await prepareLetter(files, caller, claim, { language, remedy: input.remedy ?? (claim.remedy as ClaimRemedy | null) })).letter : null
-  if (input.photoIds?.length && !can(actorOf(context), FILES_READ, { companyId: claim.companyId })) throw new ForbiddenError('Sending photos needs the right to read files over the company.', 'Per mandare le foto ti serve il diritto di leggere i file di questa società.')
+  if (input.photoIds?.length && !can(actorOf(context), FILES_READ, { companyId: claim.companyId })) throw new ForbiddenError('Sending photos needs the right to read files over the company.', 'Per mandare le foto ti serve il permesso di leggere i file di questa società.')
   // They go with the mail, and stand on the claim in the supplier's portal: also when the supplier was told another way.
   const photos = options.withPhotos ? await photosToSend(files, caller, claim) : input.photoIds?.length ? await photosToSend(files, caller, claim, [...new Set(input.photoIds)]) : []
   const { result } = await command(

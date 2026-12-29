@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDayStart } from '@nexus/factory-domain/core/time'
 import type { DefectClass } from '@nexus/factory-domain/quality/defects/rules'
@@ -94,7 +94,7 @@ function stagesOf(query: ListQuery): NcrStage[] | null {
   if (!query.stage) return query.open === false ? null : [...OPEN_NCR_STAGES]
   const stages = query.stage.split(',').map((value) => value.trim().toUpperCase())
   const unknown = stages.filter((value) => !(NCR_STAGES as readonly string[]).includes(value))
-  if (unknown.length > 0) throw new ValidationError('Not a stage.', [{ path: 'querystring/stage', message: `Stages: ${NCR_STAGES.join(', ')}.` }])
+  if (unknown.length > 0) throw new ValidationError('Not a stage.', [{ path: 'querystring/stage', message: `Stages: ${NCR_STAGES.join(', ')}.` }], 'Non è una fase.')
   return stages as NcrStage[]
 }
 
@@ -111,8 +111,8 @@ function recordWhere(recordType: string, recordId: string): Prisma.Nonconformanc
 
 function whereOf(caller: CommandCaller, query: ListQuery, now: Date, clock: GroupToday): Prisma.NonconformanceWhereInput {
   const context = officeOf(caller)
-  if (query.ownerId && query.ownerId !== 'me' && !/^[0-9a-f-]{36}$/i.test(query.ownerId)) throw new ValidationError('Not an owner.', [{ path: 'querystring/ownerId', message: "A person's id, or me." }])
-  if ((query.recordType === undefined) !== (query.recordId === undefined)) throw new ValidationError('Name the record as a type and an id.', [{ path: 'querystring/recordType', message: 'Both or neither.' }])
+  if (query.ownerId && query.ownerId !== 'me' && !/^[0-9a-f-]{36}$/i.test(query.ownerId)) throw new ValidationError('Not an owner.', [{ path: 'querystring/ownerId', ...inWords("A person's id, or me.", 'Il codice di una persona, oppure "me".') }], 'Non è un responsabile.')
+  if ((query.recordType === undefined) !== (query.recordId === undefined)) throw new ValidationError('Name the record as a type and an id.', [{ path: 'querystring/recordType', ...inWords('Both or neither.', 'Tutti e due o nessuno.') }], 'Indica il documento con il tipo e il codice.')
   const stages = stagesOf(query)
   const q = query.q?.trim()
   return {
@@ -240,8 +240,8 @@ export async function ncrPrefill(caller: CommandCaller, query: { readonly record
     const prefill = await prefillFrom(client, query.recordType, query.recordId, { defectIds: query.defectIds })
     // B-PR-06 (the brand wall): a record of another customer's work is as an unknown one.
     const customers = (await customersOf(client, [{ type: query.recordType, id: query.recordId }])).get(`${query.recordType}:${query.recordId}`) ?? NO_CUSTOMER
-    if (!prefill || !reachesCustomers(actorOf(context), QUALITY_NCR_RAISE, prefill, customers)) throw new NotFoundError(`${query.recordType.replace(/([a-z])([A-Z])/g, '$1 $2')} not found.`)
-    if (prefill.siteId && prefill.companyId && !may(context, QUALITY_NCR_RAISE, { companyId: prefill.companyId, siteId: prefill.siteId })) throw new ForbiddenError('You raise NCRs only at the sites your role reaches.')
+    if (!prefill || !reachesCustomers(actorOf(context), QUALITY_NCR_RAISE, prefill, customers)) throw new NotFoundError(`${query.recordType.replace(/([a-z])([A-Z])/g, '$1 $2')} not found.`, 'Documento non trovato.')
+    if (prefill.siteId && prefill.companyId && !may(context, QUALITY_NCR_RAISE, { companyId: prefill.companyId, siteId: prefill.siteId })) throw new ForbiddenError('You raise NCRs only at the sites your role reaches.', 'Puoi aprire NC solo negli stabilimenti del tuo ruolo.')
     const files = await client.storedFile.findMany({ where: { recordType: query.recordType, recordId: query.recordId, status: 'AVAILABLE' }, select: { id: true, kind: true, originalName: true }, orderBy: { createdAt: 'asc' }, take: 20 })
     const existing = await client.nonconformance.findMany({
       // B-PR-06: only the record's NCRs the caller reaches.

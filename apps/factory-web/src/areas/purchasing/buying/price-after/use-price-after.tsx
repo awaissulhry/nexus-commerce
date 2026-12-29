@@ -7,7 +7,7 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { useUndo, type UndoHandle } from '../../../../lib/undo/use-undo'
 import { oneDot } from '../model'
 import { useBuyingWords } from '../words'
-import { missing, priceRefusal, readPriceFacts, readPriceList, takePriceBack, typedFrom, writePrice, type PriceFacts, type PriceList, type PriceOf, type Typed, saidOf, unpaidFrom, type Unpaid } from './model'
+import { missing, priceRefusal, type PriceRefusal, readPriceFacts, readPriceList, takePriceBack, typedFrom, writePrice, type PriceFacts, type PriceList, type PriceOf, type Typed, saidOf, unpaidFrom, type Unpaid } from './model'
 import { PriceAfterWindow } from './PriceAfterWindow'
 
 export interface PriceWindowState {
@@ -19,7 +19,7 @@ export interface PriceWindowState {
   readonly unpaid: Unpaid
   readonly busy: boolean
   /** Why the press did not go. */
-  readonly problem: string | null
+  readonly problem: PriceRefusal | null
 }
 
 /**
@@ -28,7 +28,8 @@ export interface PriceWindowState {
  */
 export function usePriceAfter({ api, may, companyId, supplierId, until, onChanged }: { readonly api: ApiClient; readonly may: boolean; /** Only what came up to this day. */ readonly until?: string | undefined; /** Both: what came from this supplier only. */ readonly companyId?: string | undefined; readonly supplierId?: string | undefined; readonly onChanged: () => void }) {
   const t = useBuyingWords()
-  const comma = useLocale() === 'it'
+  const locale = useLocale()
+  const comma = locale === 'it'
   const { doneWithUndo } = useUndo()
   const [list, setList] = useState<PriceList | null>(null)
   const [state, setState] = useState<PriceWindowState | null>(null)
@@ -124,9 +125,9 @@ export function usePriceAfter({ api, may, companyId, supplierId, until, onChange
     } catch (error) {
       // A new try is a new act.
       key.current = newIdempotencyKey()
-      setState((current) => (current ? { ...current, busy: false, problem: priceRefusal(error) } : current))
+      setState((current) => (current ? { ...current, busy: false, problem: priceRefusal(error, locale) } : current))
     }
-  }, [api, doneWithUndo, free, goes, load, onChanged, state, t])
+  }, [api, doneWithUndo, free, goes, load, locale, onChanged, state, t])
 
   const element: ReactNode = state ? (
     <PriceAfterWindow model={state} onType={(id, text) => setState((current) => (current ? { ...current, typed: { ...current.typed, [id]: text }, problem: null } : current))} onUnpaid={(id, why) => setState((current) => (current ? { ...current, unpaid: { ...current.unpaid, [id]: why }, problem: null } : current))} onPress={() => void press()} onRetry={() => open(state.of)} onClose={close} />

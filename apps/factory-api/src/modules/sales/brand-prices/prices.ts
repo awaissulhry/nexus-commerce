@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, ConflictError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 // B-OM-006 (order money tab M2-S2): each line's price source, from the waterfall the order keeps.
 import { orderPriceSourceOf } from '@nexus/factory-domain/sales/price-waterfall/rules'
 import { storedSteps } from '../price-waterfall/quote-price'
@@ -56,24 +56,24 @@ import { acceptancesOf } from './store'
 /** The words of the refusals (the web says `orders.json money.noPrice` and its own catalogue words). */
 export const BRAND_PRICE_WORDS = Object.freeze({
   notAPriceHolder: NOT_A_PRICE_HOLDER,
-  closedOrder: 'A closed or cancelled order keeps its prices.',
-  notAManager: 'The customer\'s price is set by people who manage orders.',
-  stale: 'Someone changed these prices meanwhile. Here they are now: read them again.',
-  notALine: 'Not a line of this order.',
-  lineNamed: 'Name the line, or null for the customer\'s total of the whole order.',
-  lineOneOf: 'A line takes the customer\'s unit price or its line total: one of the two.',
-  totalAmount: 'The customer\'s total of the whole order is an amount (minor units).',
-  notNegative: 'At least 0.',
-  twice: 'This line is named twice: send it once.',
-  removedAndTyped: 'This customer\'s price is removed and typed in the same request: send one.',
-  source: 'Where it came from: the customer\'s PO, or typed by us.',
-  notAFile: 'Not a file of this order.',
-  removedMeanwhile: 'This customer\'s price was removed meanwhile.',
-  typedMeanwhile: (version: number) => `The customer's price of this line was typed meanwhile (version ${version}): read it again.`,
-  atVersion: (version: number) => `This customer's price is at version ${version} now.`,
-  currency: (currency: string) => `The order is in ${currency}: the customer's price is typed in the order's currency.`,
-  nothingToTake: 'Nothing to take over: the customer\'s request names no price for a line that has none yet.',
-  notTheRequest: 'Not the customer\'s request of this order.',
+  closedOrder: saidAlways('A closed or cancelled order keeps its prices.', 'Un ordine chiuso o annullato tiene i suoi prezzi.'),
+  notAManager: saidAlways('The customer\'s price is set by people who manage orders.', 'Il prezzo del cliente lo scrive chi gestisce gli ordini.'),
+  stale: saidAlways('Someone changed these prices meanwhile. Here they are now: read them again.', 'Nel frattempo questi prezzi sono cambiati. Qui ci sono quelli di adesso: vanno riletti.'),
+  notALine: saidAlways('Not a line of this order.', 'Questa riga non è di questo ordine.'),
+  lineNamed: saidAlways('Name the line, or null for the customer\'s total of the whole order.', 'Serve la riga, oppure niente per il totale di tutto l’ordine.'),
+  lineOneOf: saidAlways('A line takes the customer\'s unit price or its line total: one of the two.', 'Una riga prende il prezzo per pezzo oppure il totale della riga: uno dei due.'),
+  totalAmount: saidAlways('The customer\'s total of the whole order is an amount (minor units).', 'Il totale del cliente per tutto l’ordine è un importo.'),
+  notNegative: saidAlways('At least 0.', 'Almeno 0.'),
+  twice: saidAlways('This line is named twice: send it once.', 'Questa riga c’è due volte: ne basta una.'),
+  removedAndTyped: saidAlways('This customer\'s price is removed and typed in the same request: send one.', 'Questo prezzo è tolto e scritto insieme: una cosa sola.'),
+  source: saidAlways('Where it came from: the customer\'s PO, or typed by us.', 'Da dove viene: dall’ordine del cliente, o scritto da noi.'),
+  notAFile: saidAlways('Not a file of this order.', 'Questo file non è di questo ordine.'),
+  removedMeanwhile: saidAlways('This customer\'s price was removed meanwhile.', 'Nel frattempo questo prezzo del cliente è stato tolto.'),
+  typedMeanwhile: (version: number) => said(`The customer's price of this line was typed meanwhile (version ${version}): read it again.`, 'Nel frattempo il prezzo del cliente per questa riga è stato scritto: va riletto.'),
+  atVersion: (version: number) => said(`This customer's price is at version ${version} now.`, 'Nel frattempo questo prezzo del cliente è cambiato: va riletto.'),
+  currency: (currency: string) => said(`The order is in ${currency}: the customer's price is typed in the order's currency.`, `L’ordine è in ${currency}: il prezzo del cliente si scrive nella moneta dell’ordine.`),
+  nothingToTake: saidAlways('Nothing to take over: the customer\'s request names no price for a line that has none yet.', 'Non c’è niente da prendere: la richiesta del cliente non ha un prezzo per le righe che non ne hanno uno.'),
+  notTheRequest: saidAlways('Not the customer\'s request of this order.', 'Questa non è la richiesta del cliente per questo ordine.'),
 })
 
 const CLOSED = ['CLOSED', 'CANCELLED'] as const

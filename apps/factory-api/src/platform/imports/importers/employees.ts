@@ -113,7 +113,7 @@ async function resolve(client: CommandTx, key: Readonly<Record<string, CellValue
   if (!site) return { ok: false, issues: [{ column: 'site', ...inWords(siteCode ? `No site ${siteCode} in this company.` : 'A new employee needs the site.', siteCode ? `In questa società non c’è la sede ${siteCode}.` : 'Per una persona nuova serve la sede.') }] }
   if (current && site.id !== current.siteId) return { ok: false, issues: [{ column: 'site', ...inWords(`Employee ${code} works at another site: move a person from their record, not by import.`, `${code} lavora in un’altra sede: spostala dalla sua scheda, non con un’importazione.`) }] }
   if (!current && site.status !== 'ACTIVE') return { ok: false, issues: [{ column: 'site', ...inWords(`Site ${site.code} is archived: it takes no new people.`, `La sede ${site.code} è archiviata: non riceve persone nuove.`) }] }
-  if (actor !== null && !can(actor, PEOPLE_EMPLOYEES_MANAGE, { companyId: site.companyId, siteId: site.id })) return { ok: false, issues: [{ column: 'site', ...inWords(`Keeping the people of site ${site.code} needs the right to keep employees at that site.`, `Per le persone della sede ${site.code} ti serve il diritto di tenerle in quella sede.`) }] }
+  if (actor !== null && !can(actor, PEOPLE_EMPLOYEES_MANAGE, { companyId: site.companyId, siteId: site.id })) return { ok: false, issues: [{ column: 'site', ...inWords(`Keeping the people of site ${site.code} needs the right to keep employees at that site.`, `Per le persone della sede ${site.code} ti serve il permesso di tenerle in quella sede.`) }] }
 
   const issues: RowIssue[] = []
   let agencyPartyId = current?.agencyPartyId ?? null

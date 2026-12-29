@@ -104,7 +104,7 @@ export default defineRoutes('payments', manifest, async (app) => {
 
   // The deposit's own invoice by a person's word, when its VAT is not the one the order says (it never goes by itself then).
   app.post('/payments/deposit-requests/:depositRequestId/invoice', { schema: depositInvoiceByPersonContract }, async (request) =>
-    depositInvoiceByPerson(processFiles(), request, request.params.depositRequestId, idempotencyKeyFrom(request), () => requireStepUp(officeAuthOf(app), request)),
+    depositInvoiceByPerson(processFiles(), request, request.params.depositRequestId, request.body ?? {}, idempotencyKeyFrom(request), () => requireStepUp(officeAuthOf(app), request)),
   )
 
   app.post('/payments/deposit-requests/:depositRequestId/link', { schema: sendDepositLinkContract }, async (request, reply) =>

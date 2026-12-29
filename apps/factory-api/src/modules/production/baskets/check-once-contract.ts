@@ -128,7 +128,7 @@ export const passManyContract = defineContract({
           bundleId: id(),
           answer: passAndReleaseAnswer.nullable(),
           /** Why this basket was not passed, in words; the others were not held up by it. */
-          problem: output({ code: z.string(), message: z.string(), fix: z.string().nullable() }).nullable(),
+          problem: output({ code: z.string(), message: z.string(), messageIt: z.string().optional(), fix: z.string().nullable(), fixIt: z.string().optional() }).nullable(),
         }),
       ),
     }),

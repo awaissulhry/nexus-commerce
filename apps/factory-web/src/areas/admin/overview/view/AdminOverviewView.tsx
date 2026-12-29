@@ -127,7 +127,7 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
   const Icon = allDone ? Check : reading ? CircleDashed : Flag
   return (
     <div id="points" className="fw-adm">
-      {road && !reading && <RoadCard road={model.lists.road} {...(actions?.onFill ? { onFill: actions.onFill } : {})} {...(actions?.onGo ? { onGo: actions.onGo } : {})} />}
+      {road && !reading && <RoadCard road={model.lists.road} needsTwo={model.lists.needsTwo} {...(actions?.onFill ? { onFill: actions.onFill } : {})} {...(actions?.onGo ? { onGo: actions.onGo } : {})} />}
       {(allDone || later > 0 || !open) && (
         <Card padded>
           <div className={`fw-set-line${allDone ? ' is-done' : ''}`}>

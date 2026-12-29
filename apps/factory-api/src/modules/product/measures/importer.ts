@@ -41,7 +41,7 @@ export const pointsOfMeasureImportAdapter = Object.freeze({
 
   authorize(actor, job) {
     if (job.companyId === null && !mayWrite(actor, PRODUCT_STYLES_MANAGE, null)) {
-      return [{ path: 'companyId', ...inWords('A points of measure import for every company needs the right to keep styles over every company; import for one company instead.', 'Per importare punti di misura per tutte le società ti serve il diritto su tutte: importa per una società sola.') }]
+      return [{ path: 'companyId', ...inWords('A points of measure import for every company needs the right to keep styles over every company; import for one company instead.', 'Per importare punti di misura per tutte le società ti serve il permesso su tutte: importa per una società sola.') }]
     }
     return []
   },

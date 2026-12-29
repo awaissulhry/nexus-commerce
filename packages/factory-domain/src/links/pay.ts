@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 /**
  * Pay figures never go by link (Owner, 11-02; plan B-W2b-163, §10 "Pay figures by link"). Whatever the purpose, no link
  * opens a record that holds pay figures, and no link shares a file of one: the link maker of platform/links (POST /links,
@@ -54,10 +55,10 @@ export interface PaySubject {
 /** Why this record or file may not go by link, in words; null when it may. */
 export function payByLinkProblem(subject: PaySubject): string | null {
   const what = subject.fileName ? `"${subject.fileName}"` : 'This record'
-  if (isPayRecord(subject.recordType)) return `${what} holds pay figures, and pay figures never go by link. Hand it over in person or in the office.`
+  if (isPayRecord(subject.recordType)) return said(`${what} holds pay figures, and pay figures never go by link. Hand it over in person or in the office.`, `In ${what} ci sono delle paghe, e le paghe non vanno mai con un link. Consegnalo di persona o in ufficio.`)
   if (subject.recordType === PAYROLL_EXPORT) {
-    if (subject.payrollCarriesPay === true) return `${what} is a payroll file with amounts, and pay figures never go by link. Only a file of hours may be sent.`
-    if (!PAYROLL_HOURS_ONLY_BY_LINK) return `${what} is a payroll file: payroll files do not go by link.`
+    if (subject.payrollCarriesPay === true) return said(`${what} is a payroll file with amounts, and pay figures never go by link. Only a file of hours may be sent.`, `${what} è un file delle paghe con gli importi, e le paghe non vanno mai con un link. Si può mandare solo un file delle ore.`)
+    if (!PAYROLL_HOURS_ONLY_BY_LINK) return said(`${what} is a payroll file: payroll files do not go by link.`, `${what} è un file delle paghe: i file delle paghe non vanno con un link.`)
   }
   return null
 }

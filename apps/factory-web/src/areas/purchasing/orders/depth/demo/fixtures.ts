@@ -152,6 +152,7 @@ export function demandOf(order: PurchaseOrder): OrderDemand {
       ended: line.ended?.kind ?? null,
       expectedDate: line.needDate,
       outstandingBase: line.baseQuantity,
+      counted: true,
       demands:
         line.item.kind === 'LEATHER'
           ? [

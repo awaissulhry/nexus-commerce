@@ -112,7 +112,7 @@ async function resolve(client: CommandTx, key: Readonly<Record<string, CellValue
   if (!site) return { ok: false, issues: [{ column: 'site', ...inWords(`No site ${siteCode} in this company.`, `In questa società non c’è la sede ${siteCode}.`) }] }
   if (site.status !== 'ACTIVE') return { ok: false, issues: [{ column: 'site', ...inWords(`Site ${siteCode} is archived: its planning cannot change.`, `La sede ${siteCode} è archiviata: la sua pianificazione non cambia.`) }] }
   if (actor !== null && !can(actor, PLANNING_ITEMS_MANAGE, { companyId: site.companyId, siteId: site.id })) {
-    return { ok: false, issues: [{ column: 'site', ...inWords(`Keeping the item parameters of site ${siteCode} needs the right to keep the item parameters at that site.`, `Per i parametri degli articoli della sede ${siteCode} ti serve il diritto di tenerli in quella sede.`) }] }
+    return { ok: false, issues: [{ column: 'site', ...inWords(`Keeping the item parameters of site ${siteCode} needs the right to keep the item parameters at that site.`, `Per i parametri degli articoli della sede ${siteCode} ti serve il permesso di tenerli in quella sede.`) }] }
   }
   const itemCode = codeOf(key, 'item')
   const item = facts.items.get(itemCode)
@@ -147,7 +147,7 @@ async function resolve(client: CommandTx, key: Readonly<Record<string, CellValue
   if (problems.length > 0) return { ok: false, issues: problems.map(rowIssue) }
   // A plan level is how a garment is planned: it also asks planning.strategy.manage over the site (as the routes do).
   if (actor !== null && (rulesBefore?.planLevel ?? null) !== rules.planLevel && !can(actor, PLANNING_STRATEGY_MANAGE, { companyId: site.companyId, siteId: site.id })) {
-    return { ok: false, issues: [{ column: 'planLevel', ...inWords(`Changing how ${itemCode} is planned (style, colour or size) needs the right to set the production strategy at site ${siteCode}.`, `Per cambiare come si pianifica ${itemCode} (modello, colore o taglia) ti serve il diritto sulla strategia di produzione nella sede ${siteCode}.`) }] }
+    return { ok: false, issues: [{ column: 'planLevel', ...inWords(`Changing how ${itemCode} is planned (style, colour or size) needs the right to set the production strategy at site ${siteCode}.`, `Per cambiare come si pianifica ${itemCode} (modello, colore o taglia) ti serve il permesso sulla strategia di produzione nella sede ${siteCode}.`) }] }
   }
   const named = await factProblems(client, site, item, itemColourId, merged.values, before)
   if (named.length > 0) return { ok: false, issues: named.map(rowIssue) }

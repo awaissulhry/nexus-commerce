@@ -1,5 +1,5 @@
 import { PAYABLES_APPROVE } from '@nexus/factory-domain/payables/permissions'
-import { approvalProblems, isTyped, type InvoiceKind, type InvoiceSource, type InvoiceStatus, type Refusal } from '@nexus/factory-domain/payables/rules'
+import { approvalProblems, saysItself, type InvoiceKind, type InvoiceSource, type InvoiceStatus, type Refusal } from '@nexus/factory-domain/payables/rules'
 import type { MatchStatus } from '@nexus/factory-domain/payables/match'
 import { whoMay, type NamedPerson } from '../../../platform/auth/roles/who'
 import { firstYesOf } from '../approve'
@@ -29,7 +29,7 @@ export async function approvalFactsOf(db: Reader, invoice: InvoiceRow) {
     acceptedByIds,
     xmlFileId: invoice.xmlFileId,
     unaccepted: matches.filter((row) => !row.withinTolerance && row.acceptedAt === null).length,
-    linesNet: isTyped(invoice.source as InvoiceSource) ? lines.reduce((total, line) => total + line.netAmount, 0) : null,
+    linesNet: !saysItself(invoice) ? lines.reduce((total, line) => total + line.netAmount, 0) : null,
     netTotal: invoice.netTotal,
     lines: lines.length,
   }

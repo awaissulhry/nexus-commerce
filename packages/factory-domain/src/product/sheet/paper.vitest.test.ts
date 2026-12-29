@@ -44,6 +44,22 @@ describe('the product sheet (owr-s4-5 step 3, design prod.js prodSheetSvg)', () 
     expect(sheetPaper({ ...suit, customerName: null }, 'office').rows[1]!.value).toBe('Our range')
   })
 
+  it('in Italian every word is Italian; the names, the sizes and the standard stay as they are', () => {
+    const paper = sheetPaper(suit, 'office', 'it')
+    expect(paper).toMatchObject({ language: 'it', kind: 'Scheda prodotto', title: 'Race suit 2027, blue', subtitle: 'RS-27-BLU · scheda prodotto', front: 'Davanti', back: 'Dietro', noPicture: 'Nessuna immagine', foot: 'Seed Factory A · nessun prezzo in questa pagina' })
+    expect(paper.rows).toEqual([
+      { label: 'Tipo', value: 'Tuta' },
+      { label: 'Famiglia', value: 'Fatto per Rossi Moto' },
+      { label: 'Taglie', value: '48 · 50 · 52' },
+      { label: 'Materiale', value: 'Kangaroo · Cowhide' },
+      { label: 'Protezione', value: 'Classe CE AA · EN 17092' },
+      { label: 'Versione', value: 'Versione 2 rilasciata · Versione 3 bozza' },
+    ])
+    expect(sheetPaper({ ...suit, companyName: null }, 'portal', 'it')).toMatchObject({ subtitle: 'Scheda prodotto', foot: 'Nessun prezzo in questa pagina' })
+    // No language given: English, as the paper was.
+    expect(sheetPaper(suit, 'office')).toEqual(sheetPaper(suit, 'office', 'en'))
+  })
+
   it('a non-protective kind has no Protection row; its material is "Not chosen yet" when none is named, never a guess', () => {
     const hoodie = sheetPaper({ ...suit, productType: 'OTHER', typeName: 'Hoodie', ppeCategory: 'NOT_PPE', materials: [] }, 'office')
     expect(hoodie.rows.map((row) => row.label)).toEqual(['Type', 'Family', 'Sizes', 'Material', 'Version'])

@@ -56,7 +56,7 @@ export function planSubcontract(current: Subcontract | null, change: Subcontract
   const issues: Issue[] = []
   const supplierId = change.supplierId ?? current?.supplierId
   if (supplierId === undefined) {
-    return { ok: false, issues: [{ path: 'subcontract/supplierId', ...inWords('Name the workshop that does the step before its fee or transit days.', 'Prima scegli il laboratorio che fa la fase, poi scrivi il prezzo o i giorni di viaggio.') }] }
+    return { ok: false, issues: [{ path: 'subcontract/supplierId', ...inWords('Name the workshop that does the step before its fee or transit days.', 'Prima scegli il terzista che fa la fase, poi scrivi il prezzo o i giorni di viaggio.') }] }
   }
   // Another workshop starts with its own terms: what the change leaves out is cleared, never carried over.
   const sameWorkshop = current !== null && current.supplierId === supplierId

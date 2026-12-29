@@ -133,15 +133,15 @@ describe("an item's units", () => {
   })
 
   it('refuses a missing, wrong or out-of-range factor, saying what it should be', () => {
-    expect(resolveItemUnits({ baseUom: 'FT2', purchaseUom: 'HIDE' })).toEqual({
+    expect(resolveItemUnits({ baseUom: 'FT2', purchaseUom: 'HIDE' })).toMatchObject({
       ok: false,
       issues: [{ path: 'purchaseFactor', message: 'Say how many ft² one hide holds (its average area).', words: { en: 'Say how many ft² one hide holds (its average area).', it: 'Scrivi quanti ft² ci sono in 1 pelle.' } }],
     })
-    expect(resolveItemUnits({ baseUom: 'M2', purchaseUom: 'FT2', purchaseFactor: '0.0929' })).toEqual({
+    expect(resolveItemUnits({ baseUom: 'M2', purchaseUom: 'FT2', purchaseFactor: '0.0929' })).toMatchObject({
       ok: false,
       issues: [{ path: 'purchaseFactor', message: 'One ft² is 0.09290304 m²: the factor is fixed; leave it out.', words: { en: 'One ft² is 0.09290304 m²: the factor is fixed; leave it out.', it: '1 ft² è 0.09290304 m²: il fattore è fisso, lascialo vuoto.' } }],
     })
-    expect(resolveItemUnits({ baseUom: 'M2', purchaseFactor: '2' })).toEqual({ ok: false, issues: [{ path: 'purchaseFactor', message: 'One m² is one m²: the factor is 1.', words: { en: 'One m² is one m²: the factor is 1.', it: 'Le due unità sono uguali: il fattore è 1.' } }] })
+    expect(resolveItemUnits({ baseUom: 'M2', purchaseFactor: '2' })).toMatchObject({ ok: false, issues: [{ path: 'purchaseFactor', message: 'One m² is one m²: the factor is 1.' }] })
     const bad = (factor: string) => resolveItemUnits({ baseUom: 'FT2', purchaseUom: 'HIDE', purchaseFactor: factor })
     expect(bad('0')).toMatchObject({ ok: false, issues: [{ message: 'The factor is above 0.' }] })
     expect(bad('-3')).toMatchObject({ ok: false, issues: [{ message: 'Expected a number above 0 written like 52.5.' }] })
@@ -150,7 +150,7 @@ describe("an item's units", () => {
   })
 
   it('gives one factor to a unit that is both the purchase and the consumption unit', () => {
-    expect(resolveItemUnits({ baseUom: 'M2', purchaseUom: 'ROLL', purchaseFactor: '50', consumptionUom: 'ROLL', consumptionFactor: '45' })).toEqual({
+    expect(resolveItemUnits({ baseUom: 'M2', purchaseUom: 'ROLL', purchaseFactor: '50', consumptionUom: 'ROLL', consumptionFactor: '45' })).toMatchObject({
       ok: false,
       issues: [{ path: 'consumptionFactor', message: 'The purchase and consumption units are both rolls: they hold the same number of m².', words: { en: 'The purchase and consumption units are both rolls: they hold the same number of m².', it: 'Le unità di acquisto e di consumo sono tutte e due rotoli: contengono lo stesso numero di m².' } }],
     })

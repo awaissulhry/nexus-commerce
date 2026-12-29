@@ -1,3 +1,4 @@
+import { bothWords, readersOwn } from '../../../lib/api/readers-own'
 import { z } from 'zod'
 import { CODE_LETTERS, INSPECTION_LEVELS } from '@nexus/factory-domain/quality/aql/iso2859'
 import type { ApiClient } from '../../../lib/api/client'
@@ -51,7 +52,7 @@ export const checkSchema = z.object({
 export type CheckView = z.infer<typeof checkSchema>
 
 const usage = z.object({ final: z.number().int(), incoming: z.number().int(), inProcess: z.number().int(), records: z.number().int() })
-const issue = z.object({ path: z.string(), message: z.string() })
+const issue = z.object({ path: z.string(), message: z.string(), words: bothWords.optional() }).transform(readersOwn)
 
 export const versionSchema = z.object({
   id: z.string(),

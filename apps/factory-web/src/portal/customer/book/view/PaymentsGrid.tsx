@@ -25,6 +25,7 @@ import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { StateChip } from '../../../../lib/order-cells/view/StateChip'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
+import { useCardsUntilTable } from '#table-or-cards'
 import { ListKeysInfo } from '../../../../list-frame/ListKeysInfo'
 import type { BookCustomer, CustomerOrder, OrderRef } from '../api'
 import { PAY_STATES, customerHref, isPhoneRoom, lastPayment, minorToTyped, salePlain, orderHref, type PayFilter, type PayTotals } from '../model'
@@ -105,7 +106,8 @@ const DEFAULT_COLUMN: ColDef<PayRow> = { sortable: false, resizable: true, suppr
 export function PaymentsGrid(props: PaymentsGridProps) {
   const { t, shown } = props
   const apiRef = useRef<GridApi<PayRow> | null>(null)
-  const { ref, value: phone } = useRoomWidth(isPhoneRoom, false)
+  const { ref, value: narrow } = useRoomWidth(isPhoneRoom, false)
+  const phone = useCardsUntilTable(narrow)
   const { shut, free, mayManage } = props.context
   const rows = useMemo(() => payRowsOf(shown, shut, free, mayManage), [shown, shut, free, mayManage])
   const context = useMemo<PaymentsContext>(() => ({ ...props.context, t }), [props.context, t])

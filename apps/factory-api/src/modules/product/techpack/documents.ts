@@ -340,7 +340,7 @@ export async function techPackVersionPdf(caller: CommandCaller, styleId: string,
     ? await caller.withClient((client) => client.generatedDocument.findUnique({ where: { id: documentId }, select: { recordType: true, recordId: true, kind: true, fileId: true, layout: true } }))
     : null
   if (!row || row.recordType !== RECORD || row.recordId !== revision.id || row.kind !== KIND) throw new NotFoundError('Tech pack version not found.', 'Questa versione della scheda tecnica non si trova.')
-  if ((await shutTechPackCopies(caller, revision.id, [row.fileId])).size > 0) throw new ForbiddenError('This copy may name suppliers and workshops. Ask the office for the workshop’s copy.', 'Questa copia può avere nomi di fornitori e laboratori. Chiedi all’ufficio la copia del laboratorio.')
+  if ((await shutTechPackCopies(caller, revision.id, [row.fileId])).size > 0) throw new ForbiddenError('This copy may name suppliers and workshops. Ask the office for the workshop’s copy.', 'Questa copia può avere nomi di fornitori e terzisti. Chiedi all’ufficio la copia del terzista.')
   const file = await caller.withClient((client) => client.storedFile.findUnique({ where: { id: row.fileId }, select: { status: true, originalName: true, sizeBytes: true, storeAccountId: true, storageKey: true } }))
   if (!file || file.status !== 'AVAILABLE') throw new NotFoundError('Tech pack version not found.', 'Questa versione della scheda tecnica non si trova.')
   // B-W2b-F56: missing from the store 404, the store not answering 503 (the files platform's one reader).

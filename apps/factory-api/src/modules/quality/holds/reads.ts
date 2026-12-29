@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine'
@@ -105,7 +105,7 @@ function whereOf(caller: CommandCaller, query: ListQuery, clock: GroupToday): Pr
 }
 
 export async function listHolds(caller: CommandCaller, query: ListQuery) {
-  if (query.ownerId && query.ownerId !== 'me' && !/^[0-9a-f-]{36}$/i.test(query.ownerId)) throw new ValidationError('Not an owner.', [{ path: 'querystring/ownerId', message: 'A person\'s id, or me.' }])
+  if (query.ownerId && query.ownerId !== 'me' && !/^[0-9a-f-]{36}$/i.test(query.ownerId)) throw new ValidationError('Not an owner.', [{ path: 'querystring/ownerId', ...inWords('A person\'s id, or me.', 'Il codice di una persona, oppure "me".') }], 'Non è un responsabile.')
   const context = officeOf(caller)
   return caller.withClient(async (client) => {
     // B-PR-06: less the holds of goods of a customer the caller does not reach (several customers: every customer only).
@@ -188,8 +188,8 @@ export async function previewHold(caller: CommandCaller, body: PreviewBody) {
   const context = officeOf(caller)
   const ids = body.subjectIds ?? []
   const codes = body.codes ?? []
-  if (ids.length + codes.length === 0) throw new ValidationError('Name what to hold.', [{ path: 'body/subjectIds', message: 'Ids or scanned codes.' }])
-  if (ids.length + codes.length > HOLD_LIMITS.subjects) throw new ValidationError(`At most ${HOLD_LIMITS.subjects} records in one hold.`, [{ path: 'body/subjectIds', message: 'Too many.' }])
+  if (ids.length + codes.length === 0) throw new ValidationError('Name what to hold.', [{ path: 'body/subjectIds', ...inWords('Ids or scanned codes.', 'Scegli dall’elenco o leggi i codici.') }], 'Indica che cosa bloccare.')
+  if (ids.length + codes.length > HOLD_LIMITS.subjects) throw new ValidationError(`At most ${HOLD_LIMITS.subjects} records in one hold.`, [{ path: 'body/subjectIds', ...inWords('Too many.', 'Sono troppi.') }], `Al massimo ${HOLD_LIMITS.subjects} in un blocco.`)
   return caller.withClient(async (client) => {
     const byCode = await idsOfCodes(client, body.subjectType, codes)
     const wanted = [...new Set([...ids, ...codes.flatMap((code) => byCode.get(code.trim()) ?? byCode.get(code.trim().toUpperCase()) ?? [])])]
@@ -239,7 +239,7 @@ export async function holdPeople(caller: CommandCaller, siteId: string) {
     const site = isUuid(siteId) ? await client.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true } }) : null
     if (!site || !can(actor, QUALITY_HOLDS_VIEW, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')
     const scope = { companyId: site.companyId, siteId: site.id }
-    if (!can(actor, QUALITY_HOLDS_PLACE, scope)) throw new ForbiddenError("Choosing a hold's owner needs the right to put goods on hold at its site.")
+    if (!can(actor, QUALITY_HOLDS_PLACE, scope)) throw new ForbiddenError("Choosing a hold's owner needs the right to put goods on hold at its site.", 'Per scegliere il responsabile di un blocco serve il permesso di bloccare la merce nel suo stabilimento.')
     const people: { id: string; name: string; me: boolean }[] = []
     const users = await client.user.findMany({ where: { status: 'ACTIVE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take: MAX_PEOPLE, select: { id: true, displayName: true } })
     for (const user of users) {

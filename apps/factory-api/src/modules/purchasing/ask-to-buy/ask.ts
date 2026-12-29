@@ -274,8 +274,8 @@ export async function askFromShortage(caller: CommandCaller, body: FromShortageI
   const { result } = await command(caller, { name: 'purchasing.askToBuyFromShortage', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     const site = await siteToAsk(tools, context, body.siteId)
-    if (!can(actor, PLANNING_VIEW, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError('Reading the shortage list needs the right to see planning at this site.', 'Per vedere che cosa manca ti serve il diritto di vedere la pianificazione di questa sede.')
-    if (body.then === 'DRAFT' && !can(actor, PURCHASING_MANAGE, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError('Drafting a purchase order needs the right to make purchase orders: send it to the buyers instead.', 'Per preparare un ordine d’acquisto ti serve il diritto di fare ordini d’acquisto: manda invece la richiesta all’ufficio acquisti.')
+    if (!can(actor, PLANNING_VIEW, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError('Reading the shortage list needs the right to see planning at this site.', 'Per vedere che cosa manca ti serve il permesso di vedere la pianificazione di questa sede.')
+    if (body.then === 'DRAFT' && !can(actor, PURCHASING_MANAGE, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError('Drafting a purchase order needs the right to make purchase orders: send it to the buyers instead.', 'Per preparare un ordine d’acquisto ti serve il permesso di fare ordini d’acquisto: manda invece la richiesta all’ufficio acquisti.')
     const colourId = body.itemColourId ?? null
     // One open request per work order and material: the second asker waits for the first one's lock and finds it.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.ask-shortage', ${context.tenantId}::uuid, ${body.workOrderId}::text, ${body.itemId}::text, ${colourId ?? '-'}::text), 0))`

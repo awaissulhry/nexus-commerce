@@ -185,8 +185,8 @@ describe('F-OO-207: the doors that make the next record — only when due (F8), 
     // owr-s2-ov3 (BLOCKS A18): made with its delivery address to follow (shipTo null) — held in words until Ship to gives it (en, it).
     const follows = { ...ready, shipTo: null }
     expect(rowOf(linkedRowsOf(input(follows)), 'shipments')!.door).toEqual({ kind: 'ship', to: null, held: { key: 'ship.create.held.shipToFollows' } })
-    expect(card(follows, 'owner')).toMatch(/aria-description="The delivery address is still to follow: give it under Order facts › Ship to first, then the shipment takes it"/)
-    expect(card(follows, 'owner', 'it')).toMatch(/aria-description="L&#x27;indirizzo di consegna è ancora da comunicare: indicalo prima in Dati dell&#x27;ordine › Spedire a, poi la spedizione lo prende"/)
+    expect(card(follows, 'owner')).toMatch(/aria-description="The delivery address is still to follow: press Ship… and type it there\."/)
+    expect(card(follows, 'owner', 'it')).toMatch(/aria-description="L&#x27;indirizzo di consegna è ancora da dire: premi Spedisci… e scrivilo lì\."/)
     // No shipment yet, but one is due: the row stands with its door (never folded into "None yet").
     expect(linkedRowsOf(input(ready)).none).not.toContain('shipments')
     let opened = 0

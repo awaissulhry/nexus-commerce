@@ -1,4 +1,4 @@
-import { ConflictError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError } from '@nexus/factory-domain/core/errors'
 import type { CommandTx } from '../../../core/command'
 import { noticeInForce } from '../../privacy/read'
 
@@ -15,7 +15,7 @@ import { noticeInForce } from '../../privacy/read'
  *      invitation for live use goes out before the terms are published.
  */
 
-export const PORTAL_TERMS_MISSING = 'The portal terms of this company are not published yet (Admin › Privacy & notices): nobody outside can sign in to its portal before they are.'
+export const PORTAL_TERMS_MISSING = saidAlways('The portal terms of this company are not published yet (Admin › Privacy & notices): nobody outside can sign in to its portal before they are.', 'Le regole del portale di questa società non sono ancora pubblicate (Sistema › Privacy e informative): prima di allora nessuno da fuori può entrare.')
 
 /** The company's PORTAL_TERMS notice in force, or null (any client of the office scope, or a command's transaction). */
 export async function portalTermsInForce(db: Pick<CommandTx, 'privacyNotice'>, companyId: string) {

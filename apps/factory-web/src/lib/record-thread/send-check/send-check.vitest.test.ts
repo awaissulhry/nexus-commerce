@@ -6,6 +6,7 @@ import { scanText } from '../../testing/brand-scan'
 import { everyCase, leftKeys, render, textOf } from '../parts/testing'
 import { designScreen } from './fixtures'
 import {
+  answerComes,
   CHECK_WARNINGS,
   chipWords,
   classify,
@@ -25,7 +26,7 @@ import { Recipients } from './view/Recipients'
 // ---- F-CP-147: the NAMES_A_PRICE flow (the send check's words, the composer's draft, the container's send)
 import { ApiError } from '../../api/errors'
 import type { ApiClient } from '../../api/client'
-import { createTranslator, messagesFor } from '../../i18n/messages'
+import { CATALOGUE, createTranslator, messagesFor } from '../../i18n/messages'
 import { NAMES_A_PRICE, NAMES_PRICE_SEND, namesPriceRefused, namesPriceWords } from './model'
 import { draftAfter, heldForNamesPrice, heldReason, namesPriceAsked, pricesInWordsOkOf, switchMode, withSavedReply, type ComposerDraft } from '../composer/model'
 import { designScreen as composerScreen } from '../composer/fixtures'
@@ -135,6 +136,13 @@ describe('SCR-006-send in both languages', () => {
   const cases = everyCase(designScreen)
   it('every case draws, with no message key left on screen', () => {
     for (const [locale, id, html] of cases) expect(leftKeys(html, ['chip', 'held', 'who', 'check', 'problem', 'outside', 'warning', 'notice', 'mode', 'mark', 'send']), `${locale} ${id}`).toEqual([])
+  })
+
+  it('from the factory’s own mailbox the answer comes to that mailbox: the window never says that it lands here', () => {
+    const says = (locale: 'en' | 'it', mail: { ownMailbox: boolean } | null) => createTranslator(locale, CATALOGUE[locale]['record-thread-send']!)(answerComes(mail))
+    expect(says('en', { ownMailbox: true })).toBe("From you, from the factory's mailbox. The answer comes to that mailbox, not here.")
+    expect(says('it', { ownMailbox: true })).toContain('non qui')
+    expect(says('en', { ownMailbox: false })).toContain('lands back here')
   })
 
   it('the brand wall: on Brand Beta’s order nothing of Brand Alpha (B-TH-203)', () => {

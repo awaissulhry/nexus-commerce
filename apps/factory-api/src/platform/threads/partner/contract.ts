@@ -82,6 +82,8 @@ export const partnerMessageView = output({
    * fd/threads/chat/floor-bridge PAPER_WAITS_WORDS.portal) — never its name, size, id or how many; absent: nothing waits.
    */
   fileWaits: z.literal(true).optional(),
+  /** A mail of theirs that the factory put into the chat by hand (never who did). */
+  byHand: z.literal(true).optional(),
   /** On the reader's side's own message: somebody of the factory opened the chat since (the company, never who). Absent: sent. */
   seen: z.literal(true).optional(),
   /** What people said under it with one tap (the reader's own colleagues by name, the factory's only counted); absent: nobody. */

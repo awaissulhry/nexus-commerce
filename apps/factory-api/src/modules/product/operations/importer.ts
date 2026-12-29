@@ -40,7 +40,7 @@ export const operationsImportAdapter = Object.freeze({
 
   authorize(actor, job) {
     if (job.companyId === null && !mayWrite(actor, PRODUCT_OPERATIONS_MANAGE, null)) {
-      return [{ path: 'companyId', ...inWords('An operations import for every company needs the right to keep the operation library over every company; import for one company instead.', 'Per importare operazioni per tutte le società ti serve il diritto su tutte: importa per una società sola.') }]
+      return [{ path: 'companyId', ...inWords('An operations import for every company needs the right to keep the operation library over every company; import for one company instead.', 'Per importare operazioni per tutte le società ti serve il permesso su tutte: importa per una società sola.') }]
     }
     return []
   },

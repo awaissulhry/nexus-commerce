@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { INVENTORY_TRANSFER } from '@nexus/factory-domain/inventory/permissions'
@@ -57,7 +57,7 @@ import { doneQuarantineTasksInCommand } from '../../inventory/tasks/lifecycle'
  */
 
 /** A 409 whose issues name what clashes (`body/<field>`, `picks/<key>`). */
-const conflict = (message: string, issues: readonly Issue[] = []): DomainError => new DomainError('conflict', message, issues)
+const conflict = (message: string, it?: string, issues: readonly Issue[] = []): DomainError => new DomainError('conflict', message, issues, it === undefined ? undefined : { en: message, it })
 
 const tenantOf = (tools: Pick<CommandTools, 'context'>): string => {
   const context = tools.context
@@ -127,12 +127,12 @@ export async function heldStockOf(db: Reader, hold: Pick<HoldRow, 'siteId' | 'su
 export async function moveNextStep(caller: CommandCaller, holdId: string, body: { readonly version: number; readonly nextStep: HoldNextStep }, idempotencyKey?: string) {
   const row = await visibleHold(caller, holdId, QUALITY_HOLDS_PLACE)
   const early = nextStepProblem({ status: row.status as HoldStatus, nextStep: row.nextStep as HoldNextStep }, body.nextStep)
-  if (early && row.status !== 'ACTIVE') throw new InvalidStateError(early)
+  if (early && row.status !== 'ACTIVE') throw new InvalidStateError(early, 'Questo blocco non è più attivo: solo un blocco attivo si sposta sul tabellone.')
   const { result } = await command(caller, { name: 'quality.moveHoldNextStep', idempotencyKey, input: { holdId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const current = await lockActiveHold(tools, row.id, body.version)
     const problem = nextStepProblem({ status: current.status as HoldStatus, nextStep: current.nextStep as HoldNextStep }, body.nextStep)
-    if (problem) throw conflict(problem, [{ path: 'body/nextStep', message: problem }])
+    if (problem) throw conflict(problem, 'Il blocco è già a questo passo.', [{ path: 'body/nextStep', ...inWords(problem, 'Il blocco è già a questo passo.') }])
     const after = await tx.qualityHold.update({ where: { id: current.id }, data: { nextStep: body.nextStep, version: { increment: 1 }, updatedAt: now }, select: HOLD_COLUMNS })
     tools.audit({ action: 'quality.moveHoldNextStep', recordType: 'QualityHold', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { nextStep: current.nextStep }, after: { nextStep: after.nextStep } })
     await emitHoldChanged(tools, current, ['nextStep'])
@@ -147,23 +147,23 @@ const quarantinePlaces = (db: Reader, siteId: string) =>
   db.location.findMany({ where: { siteId, kind: 'QUARANTINE', status: 'ACTIVE' }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' } })
 
 function stockOnly(row: Pick<HoldRow, 'subjectType' | 'status'>): void {
-  if (row.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${row.status.toLowerCase()}: a released or closed hold never changes.`)
-  if (!STOCK_SUBJECTS.includes(row.subjectType as HoldSubjectType)) throw new InvalidStateError('Only stock (lots, hides) moves to quarantine; a work order, a bundle, garments and shipments stay where they are.')
+  if (row.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${row.status.toLowerCase()}: a released or closed hold never changes.`, 'Questo blocco è già tolto o chiuso e non cambia più.')
+  if (!STOCK_SUBJECTS.includes(row.subjectType as HoldSubjectType)) throw new InvalidStateError('Only stock (lots, hides) moves to quarantine; a work order, a bundle, garments and shipments stay where they are.', 'Solo la merce di magazzino (lotti, pelli) va in quarantena; ordini di lavoro, cesti, capi e spedizioni restano dove sono.')
 }
 
 /** POST /quality/holds/:holdId/quarantine/ask */
 export async function askQuarantine(caller: CommandCaller, holdId: string, body: { readonly version: number; readonly locationId?: string | null | undefined }, idempotencyKey?: string) {
   const row = await visibleHold(caller, holdId, QUALITY_HOLDS_PLACE)
   stockOnly(row)
-  if (row.quarantine === 'MOVED') throw new InvalidStateError('The goods lie in quarantine already: the move was confirmed.')
+  if (row.quarantine === 'MOVED') throw new InvalidStateError('The goods lie in quarantine already: the move was confirmed.', 'La merce è già in quarantena: lo spostamento è confermato.')
   const { result } = await command(caller, { name: 'quality.askHoldQuarantine', idempotencyKey, input: { holdId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const current = await lockActiveHold(tools, row.id, body.version)
-    if (current.quarantine === 'MOVED') throw new InvalidStateError('The goods lie in quarantine already: the move was confirmed.')
+    if (current.quarantine === 'MOVED') throw new InvalidStateError('The goods lie in quarantine already: the move was confirmed.', 'La merce è già in quarantena: lo spostamento è confermato.')
     const places = await quarantinePlaces(tx, current.siteId)
     const placeId = body.locationId ?? (await defaultPlaceFor(tx, { siteId: current.siteId, purpose: 'QUALITY' }))?.id ?? (places.length === 1 ? places[0]!.id : null)
     if (!placeId || !places.some((place) => place.id === placeId)) {
-      refuse([{ path: 'body/locationId', message: places.length === 0 ? 'The site has no quarantine place: add one in the warehouse first.' : 'Pick a quarantine place of the site.' }], 'The quarantine place is not one of the site.')
+      refuse([{ path: 'body/locationId', ...inWords(places.length === 0 ? 'The site has no quarantine place: add one in the warehouse first.' : 'Pick a quarantine place of the site.', places.length === 0 ? 'Lo stabilimento non ha un posto di quarantena: prima aggiungine uno in magazzino.' : 'Scegli un posto di quarantena dello stabilimento.') }], 'The quarantine place is not one of the site.', 'Il posto di quarantena non è di questo stabilimento.')
     }
     const fields: HoldChangedField[] = []
     if (current.quarantine !== 'ASKED') fields.push('quarantine')
@@ -184,8 +184,8 @@ export type QuarantineHold = Prisma.QualityHoldGetPayload<{ select: typeof QUARA
 
 /** The asked move's words when it is not asked (any more): the office's and the tablet's. */
 function askedOrRefused(row: Pick<QuarantineHold, 'quarantine'>): void {
-  if (row.quarantine === 'NOT_NEEDED') throw conflict('No move to quarantine was asked for this hold: ask it first.', [{ path: 'body/placeCode', message: 'No move was asked.' }])
-  if (row.quarantine === 'MOVED') throw new InvalidStateError('The move to quarantine is confirmed already.')
+  if (row.quarantine === 'NOT_NEEDED') throw conflict('No move to quarantine was asked for this hold: ask it first.', 'Per questo blocco nessuno ha chiesto di spostare la merce in quarantena: prima chiedilo.', [{ path: 'body/placeCode', ...inWords('No move was asked.', 'Nessuno spostamento chiesto.') }])
+  if (row.quarantine === 'MOVED') throw new InvalidStateError('The move to quarantine is confirmed already.', 'Lo spostamento in quarantena è già confermato.')
 }
 
 /**
@@ -250,18 +250,18 @@ export async function moveIntoQuarantineInCommand(tools: CommandTools, current: 
 export async function confirmQuarantine(caller: CommandCaller, holdId: string, body: { readonly version: number; readonly placeCode: string }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const row = await visibleHold(caller, holdId, QUALITY_HOLDS_VIEW)
-  if (!can(actorOf(context), INVENTORY_TRANSFER, { companyId: row.companyId, siteId: row.siteId })) throw new ForbiddenError("Confirming a quarantine move moves the stock: it needs the right to move stock at the hold's site.")
+  if (!can(actorOf(context), INVENTORY_TRANSFER, { companyId: row.companyId, siteId: row.siteId })) throw new ForbiddenError("Confirming a quarantine move moves the stock: it needs the right to move stock at the hold's site.", 'Confermare lo spostamento in quarantena muove la merce: serve il permesso di muovere il magazzino di questo stabilimento.')
   stockOnly(row)
   askedOrRefused(row)
   const { result } = await command(caller, { name: 'quality.confirmHoldQuarantine', idempotencyKey, input: { holdId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const current = await lockActiveHold(tools, row.id, body.version)
-    if (current.quarantine !== 'ASKED') throw new InvalidStateError(current.quarantine === 'MOVED' ? 'The move to quarantine is confirmed already.' : 'No move to quarantine was asked for this hold: ask it first.')
+    if (current.quarantine !== 'ASKED') throw new InvalidStateError(current.quarantine === 'MOVED' ? 'The move to quarantine is confirmed already.' : 'No move to quarantine was asked for this hold: ask it first.', current.quarantine === 'MOVED' ? 'Lo spostamento in quarantena è già confermato.' : 'Per questo blocco nessuno ha chiesto di spostare la merce in quarantena: prima chiedilo.')
     const places = await quarantinePlaces(tx, current.siteId)
     const place = placeOfCode(body.placeCode, places)
     if (!place) {
       const asked = places.find((entry) => entry.id === current.quarantineLocationId)
-      refuse([{ path: 'body/placeCode', message: `${body.placeCode.trim()} is not a quarantine place of this site: scan or type the code on the quarantine place's label${asked ? ` (${asked.code})` : ''}.` }], 'The code is not a quarantine place of the site.')
+      refuse([{ path: 'body/placeCode', ...inWords(`${body.placeCode.trim()} is not a quarantine place of this site: scan or type the code on the quarantine place's label${asked ? ` (${asked.code})` : ''}.`, `${body.placeCode.trim()} non è un posto di quarantena di questo stabilimento: leggi o scrivi il codice sull’etichetta del posto${asked ? ` (${asked.code})` : ''}.`) }], 'The code is not a quarantine place of the site.', 'Il codice non è di un posto di quarantena dello stabilimento.')
     }
     const done = await moveIntoQuarantineInCommand(tools, current, place!, idempotencyKey ? `quality.confirmHoldQuarantine:${idempotencyKey}` : null)
     const after = (await readHold(tx, current.id))!
@@ -306,15 +306,15 @@ export async function holdByGenealogy(caller: CommandCaller, body: GenealogyBody
     tenantOf(tools)
     const start = await genealogyStart(tx, actor, body.type, body.id)
     const problems: Issue[] = genealogyProblems(body, await siteDay(tx, start.siteId, now))
-    if (problems.length > 0) refuse(problems, 'The hold by genealogy is not valid.')
-    if (!can(actor, QUALITY_HOLDS_PLACE, start)) throw new ForbiddenError("A hold by genealogy needs the right to put goods on hold at the suspect record's site.")
+    if (problems.length > 0) refuse(problems, 'The hold by genealogy is not valid.', 'Il blocco a catena non è valido.')
+    if (!can(actor, QUALITY_HOLDS_PLACE, start)) throw new ForbiddenError("A hold by genealogy needs the right to put goods on hold at the suspect record's site.", 'Per un blocco a catena serve il permesso di bloccare la merce nello stabilimento del documento sospetto.')
     // B-PR-06 (the brand wall): a hold by genealogy holds what the trace finds across every customer: it needs every customer.
     assertEveryParty(actor, QUALITY_HOLDS_PLACE, start)
     // Why (the HOLD list), before anything is written.
     const reason = await reasonFor(tx, 'HOLD', body.reasonCode)
-    if (!reason || !reason.active) refuse([{ path: 'body/reasonCode', message: 'Pick an active reason of the hold list.' }], 'The reason is not an active hold reason.')
+    if (!reason || !reason.active) refuse([{ path: 'body/reasonCode', ...inWords('Pick an active reason of the hold list.', 'Scegli un motivo attivo dell’elenco.') }], 'The reason is not an active hold reason.', 'Il motivo non è tra quelli attivi per i blocchi.')
     const reasonNote = body.reasonNote?.trim() || null
-    if (reason!.needsDetail && !reasonNote) refuse([{ path: 'body/reasonNote', message: `${reason!.labelEn} needs a note: say what is wrong.` }], 'The reason needs a note.')
+    if (reason!.needsDetail && !reasonNote) refuse([{ path: 'body/reasonNote', ...inWords(`${reason!.labelEn} needs a note: say what is wrong.`, 'Con questo motivo serve una nota: scrivi che cosa non va.') }], 'The reason needs a note.', 'Questo motivo vuole una nota.')
 
     // Extending a hold: visible, ACTIVE, of the suspect record's company; its group locked.
     let extending: HoldRow | null = null
@@ -322,8 +322,8 @@ export async function holdByGenealogy(caller: CommandCaller, body: GenealogyBody
     if (body.holdId) {
       extending = isUuid(body.holdId) ? await readHold(tx, body.holdId) : null
       if (!extending || !can(actor, QUALITY_HOLDS_VIEW, { companyId: extending.companyId, siteId: extending.siteId })) throw new NotFoundError('Hold not found.')
-      if (extending.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${extending.status.toLowerCase()}: only an active hold is extended.`)
-      if (extending.companyId !== start.companyId) throw conflict('The suspect record is of another company than the hold: a hold group is one company\'s.', [{ path: 'body/id', message: 'Another company.' }])
+      if (extending.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${extending.status.toLowerCase()}: only an active hold is extended.`, 'Questo blocco non è più attivo: si allarga solo un blocco attivo.')
+      if (extending.companyId !== start.companyId) throw conflict('The suspect record is of another company than the hold: a hold group is one company\'s.', 'Il documento sospetto è di un’altra società: un gruppo di blocchi è di una società sola.', [{ path: 'body/id', ...inWords('Another company.', 'Un’altra società.') }])
       if (extending.groupId) group = await lockGroup(tools, extending.groupId)
     }
 
@@ -333,12 +333,13 @@ export async function holdByGenealogy(caller: CommandCaller, body: GenealogyBody
     if (plan.refused.length > 0) {
       throw conflict(
         plan.refused.length === 1 ? plan.refused[0]!.words : `${plan.refused.length} of the ticked records cannot be held now: read the trace again.`,
+        plan.refused.length === 1 ? undefined : `${plan.refused.length} di quelli spuntati ora non si possono bloccare: ricarica la catena.`,
         plan.refused.map((entry) => ({ path: `picks/${entry.key}`, message: entry.words })),
       )
     }
-    if (plan.holds.length === 0) throw new InvalidStateError(plan.alreadyHeld.length > 0 ? 'Everything ticked is on hold already.' : 'Nothing ticked can be held.')
+    if (plan.holds.length === 0) throw new InvalidStateError(plan.alreadyHeld.length > 0 ? 'Everything ticked is on hold already.' : 'Nothing ticked can be held.', plan.alreadyHeld.length > 0 ? 'Tutto quello che hai spuntato è già bloccato.' : 'Niente di quello che hai spuntato si può bloccare.')
     for (const planned of plan.holds) {
-      if (!can(actor, QUALITY_HOLDS_PLACE, { companyId: planned.companyId, siteId: planned.siteId })) throw new ForbiddenError('You place holds only at the sites your role reaches: untick the records of the other sites.')
+      if (!can(actor, QUALITY_HOLDS_PLACE, { companyId: planned.companyId, siteId: planned.siteId })) throw new ForbiddenError('You place holds only at the sites your role reaches: untick the records of the other sites.', 'Puoi bloccare solo negli stabilimenti del tuo ruolo: togli la spunta agli altri.')
     }
 
     // The group: new, or the extended hold's (its counts moved), or a new one naming a hold that had none.

@@ -180,7 +180,7 @@ export async function unbookedOf(db: Reader, order: OrderRow): Promise<{ readonl
 }
 
 function heldToBook(context: OfficeContext, order: OrderRow, facts: BalanceFacts): string | null {
-  if (!can(actorOf(context), PURCHASING_SUBCONTRACT_BALANCE, { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId })) return said("Booking the material balance needs the right to book workshops' material balances.", 'Per segnare il conto dei materiali dei laboratori ti serve quel diritto.')
+  if (!can(actorOf(context), PURCHASING_SUBCONTRACT_BALANCE, { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId })) return said("Booking the material balance needs the right to book workshops' material balances.", 'Per segnare il conto dei materiali dei terzisti ti serve quel permesso.')
   if (facts.lines.length === 0) return said('Nothing was sent yet: the balance starts with the kit.', 'Non è ancora uscito niente: il conto comincia con il kit.')
   return null
 }
@@ -237,7 +237,7 @@ export async function balanceView(db: Reader, context: OfficeContext, order: Ord
       suggestion: suggestionOf({ line: lineFacts, shareBack }),
       actions: {
         declare: held ?? (decimalOf(balance.open).greaterThan(0) ? null : said('Nothing of it is open: every part is declared.', 'Non resta niente da contare: è già tutto detto.')),
-        adjust: held ?? (declared ? null : said('The workshop has not declared this material yet: book its declaration first.', 'Il laboratorio non ha ancora detto niente di questo materiale: prima segna ciò che dice.')),
+        adjust: held ?? (declared ? null : said('The workshop has not declared this material yet: book its declaration first.', 'Il terzista non ha ancora detto niente di questo materiale: prima segna ciò che dice.')),
       },
     }
   })
@@ -292,7 +292,7 @@ async function movesFor(tools: CommandTools, order: OrderRow, drafts: readonly R
       // The line's scrap moves standing (not reversed), oldest first; the newest are taken back whole.
       const standing = await standingScrapOf(tools, order, draft.line.id)
       const taken = unscrapPlan(standing, plan.unscrap)
-      if (!taken) throw new ConflictError(`Kit line ${draft.line.seq}: the scrap booked at the workshop's place holds less than ${withUnit(plan.unscrap, draft.line.uom, 'en')} to take back.`, `Riga ${draft.line.seq} del kit: lo scarto segnato dal laboratorio è meno di ${withUnit(plan.unscrap, draft.line.uom, 'it')}, non si può riprendere.`)
+      if (!taken) throw new ConflictError(`Kit line ${draft.line.seq}: the scrap booked at the workshop's place holds less than ${withUnit(plan.unscrap, draft.line.uom, 'en')} to take back.`, `Riga ${draft.line.seq} del kit: lo scarto segnato dal terzista è meno di ${withUnit(plan.unscrap, draft.line.uom, 'it')}, non si può riprendere.`)
       for (const moveId of taken.reverse) {
         // The scrap move taken back as it was: its locations swapped, its quantity, unit and base quantity.
         const original = standing.find((move) => move.id === moveId)!
@@ -383,8 +383,8 @@ export interface DeclareInput {
 
 /** Checks the receipt (of this order) and the day it was reported (not in the future, not before the order went out). */
 function whenProblems(order: OrderRow, reportedAt: Date, now: Date): Issue[] {
-  if (reportedAt.getTime() > now.getTime() + 10 * 60_000) return [{ path: 'body/reportedAt', ...inWords('The workshop reported it now or before, not later.', 'Il laboratorio l’ha detto oggi o prima, non dopo.') }]
-  if (order.issuedAt && reportedAt.getTime() < order.issuedAt.getTime()) return [{ path: 'body/reportedAt', ...inWords('The workshop reported it after the order was issued.', 'Il laboratorio l’ha detto dopo la partenza dell’ordine.') }]
+  if (reportedAt.getTime() > now.getTime() + 10 * 60_000) return [{ path: 'body/reportedAt', ...inWords('The workshop reported it now or before, not later.', 'Il terzista l’ha detto oggi o prima, non dopo.') }]
+  if (order.issuedAt && reportedAt.getTime() < order.issuedAt.getTime()) return [{ path: 'body/reportedAt', ...inWords('The workshop reported it after the order was issued.', 'Il terzista l’ha detto dopo la partenza dell’ordine.') }]
   return []
 }
 

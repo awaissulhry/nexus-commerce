@@ -60,6 +60,10 @@ describe('close short', () => {
   it('the rest still expected, and in full within the tolerance (the receipts’ own rule)', () => {
     expect(outstandingBase(line({ receivedBase: '60.0000' }))).toBe('40.0000')
     expect(outstandingBase(line({ receivedBase: '120.0000' }))).toBe('0.0000')
+    // Within what may differ it is complete: nothing more is on its way.
+    expect(outstandingBase(line({ receivedBase: '99.0000', tolerancePct: '2' }))).toBe('0.0000')
+    expect(outstandingBase(line({ receivedBase: '97.0000', tolerancePct: '2' }))).toBe('3.0000')
+    expect(outstandingBase(line({ receivedBase: '0.0000', tolerancePct: '100' }))).toBe('100.0000')
     expect(outstandingBase(line({ receivedBase: '60.0000', closedShort: true }))).toBe('0.0000')
     expect([receivedInFull(line({ receivedBase: '97.9000', tolerancePct: '2' })), receivedInFull(line({ receivedBase: '98.0000', tolerancePct: '2' }))]).toEqual([false, true])
   })

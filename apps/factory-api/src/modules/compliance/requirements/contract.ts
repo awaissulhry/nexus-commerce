@@ -14,7 +14,7 @@ import {
   ROLES_MAX,
   WHO,
 } from '@nexus/factory-domain/compliance/requirements/rules'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 
 /**
  * Requirements (B-W2b-254; PRD-271, PRD-272; design compliance.settings › rm-gates, the gate matrix with its padlocks).
@@ -173,7 +173,7 @@ export const editRequirementContract = defineContract({
     200: output({
       requirement: requirementView,
       /** What the change made looser (each needed the step-up). */
-      loosened: z.array(output({ code: z.string(), message: z.string() })),
+      loosened: z.array(output({ code: z.string(), message: z.string(), words: bothWords().optional() })),
     }),
   },
 })

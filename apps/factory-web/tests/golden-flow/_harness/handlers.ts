@@ -1,35 +1,35 @@
-import { costingHandlers } from '../../../../factory-api/src/modules/costing/actual/handlers'
-import { startOnIssueHandler } from '../../../../factory-api/src/modules/inventory/issue/start'
-import { floorMoveValuationHandler } from '../../../../factory-api/src/modules/inventory/ledger/valuation'
-import { invoiceFilesHandler } from '../../../../factory-api/src/modules/invoicing/invoice-files'
-import { pressHandlers } from '../../../../factory-api/src/modules/invoicing/presses/go'
-import { sdiArchiveHandler } from '../../../../factory-api/src/modules/invoicing/sdi/archive'
-import { sdiCourtesyCopyHandler } from '../../../../factory-api/src/modules/invoicing/sdi/copy'
-import { sdiPollHandler } from '../../../../factory-api/src/modules/invoicing/sdi/poll'
-import { structureHandlers } from '../../../../factory-api/src/modules/production/structures/handlers'
-import { tellBuyerHandler } from '../../../../factory-api/src/modules/purchasing/confirm/handler'
-import { orderHandlers } from '../../../../factory-api/src/modules/sales/orders/handlers'
-import { repairFollowsHandler } from '../../../../factory-api/src/modules/sales/repairs/follow-work'
-import { afterAcceptanceHandler } from '../../../../factory-api/src/modules/sales/quotes/after-acceptance'
-import { shipDocumentsHandler } from '../../../../factory-api/src/modules/shipping/documents/handler'
-import { trackingPollHandler } from '../../../../factory-api/src/modules/shipping/labels/poll'
-import { emailInHandlers } from '../../../../factory-api/src/platform/email-in/handlers'
-import { emailSendHandler } from '../../../../factory-api/src/platform/email-out/outbound'
-import { exportHandlers } from '../../../../factory-api/src/platform/exports/worker'
-import { importHandlers } from '../../../../factory-api/src/platform/imports/worker'
-import { inboundHandler } from '../../../../factory-api/src/platform/inbound/process'
+import { readFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 import type { EventHandler } from '../../../../factory-api/src/platform/outbox/dispatch'
-import { printDispatchHandler } from '../../../../factory-api/src/platform/print/handler'
-import { chatWaitHandler } from '../../../../factory-api/src/platform/threads/chat/waiting'
 
 /**
- * The worker's handlers for the stack (stack.ts), built from the same factories as src/background.ts HANDLERS, in the
- * same order. The stack compares HANDLER_FACTORIES with background.ts at start: a handler the worker gains stops the
- * browser golden flow until it is added here too. `pressHandlers` (background.ts MONEY_PRESS_HANDLERS) carries out "Invoice and send" when
- * its seconds are over.
+ * Every handler of the worker, built from the worker's own file (src/background.ts): its lists, in the order in which it starts them, each made by the
+ * same factories with the same words. So the browser golden flow is followed by all that follows an act in production, and a handler that the worker
+ * gains is here by itself. A form of the file that is not known here stops the stack: it is never left out in silence.
  */
-export function handlers(): readonly EventHandler[] {
-  return [inboundHandler(), ...importHandlers(), printDispatchHandler(), emailSendHandler(), ...emailInHandlers(), floorMoveValuationHandler(), startOnIssueHandler(), chatWaitHandler(), invoiceFilesHandler(), sdiPollHandler(), sdiArchiveHandler(), sdiCourtesyCopyHandler(), trackingPollHandler(), afterAcceptanceHandler(), shipDocumentsHandler(), ...orderHandlers(), repairFollowsHandler(), ...structureHandlers(), tellBuyerHandler(), ...costingHandlers(), ...exportHandlers(), ...pressHandlers()]
+export async function everyWorkerHandler(apiSrc: string, env: unknown): Promise<readonly EventHandler[]> {
+  const source = readFileSync(`${apiSrc}background.ts`, 'utf8')
+  const from = new Map<string, string>()
+  for (const [, names, path] of source.matchAll(/^import \{([^}]+)\} from '(\.[^']+)'/gm)) {
+    for (const name of names!.split(',')) from.set(name.replace(/^\s*type\s+/, '').trim().split(/\s+as\s+/).at(-1)!, path!)
+  }
+  const lists = new Map([...source.matchAll(/^const ([A-Z0-9_]*HANDLERS): readonly EventHandler\[\] = (.+)$/gm)].map((match) => [match[1]!, match[2]!]))
+  const started = [.../startEventWorkers\(\{ kit, handlers: \[([^\]]*)\]/.exec(source)![1]!.matchAll(/\.\.\.(\w+)/g)].map((match) => match[1]!)
+  if (started.length < 40) throw new Error(`the worker starts ${started.length} lists of handlers: background.ts is written in another way now, see _harness/handlers.ts`)
+  const load = async (name: string): Promise<unknown> => {
+    const path = from.get(name)
+    if (!path) throw new Error(`"${name}" of the worker's handlers is not imported in background.ts by a name that is known here`)
+    return ((await import(pathToFileURL(`${apiSrc}${path.slice(2)}.ts`).href)) as Record<string, unknown>)[name]
+  }
+  const { loadIndexers } = (await import(pathToFileURL(`${apiSrc}platform/search/registry.ts`).href).catch(() => ({}))) as { loadIndexers?: (root: string) => Promise<unknown> }
+  const known: Record<string, unknown> = { env, SEARCH_INDEXERS: await (loadIndexers ?? ((await load('loadIndexers')) as (root: string) => Promise<unknown>))(apiSrc) }
+  const all: EventHandler[] = []
+  for (const list of started) {
+    const text = lists.get(list)
+    if (text === undefined) throw new Error(`the worker's list ${list} is not one line of background.ts any more, see _harness/handlers.ts`)
+    for (const [, name] of text.replace(/\/\*.*?\*\//g, '').matchAll(/(\w+)\(/g)) known[name!] ??= await load(name!)
+    const names = Object.keys(known)
+    all.push(...(new Function(...names, `return ${text}`) as (...parts: unknown[]) => readonly EventHandler[])(...names.map((name) => known[name])))
+  }
+  return all
 }
-
-export const HANDLER_FACTORIES = ['inboundHandler', 'importHandlers', 'printDispatchHandler', 'emailSendHandler', 'emailInHandlers', 'floorMoveValuationHandler', 'startOnIssueHandler', 'chatWaitHandler', 'invoiceFilesHandler', 'sdiPollHandler', 'sdiArchiveHandler', 'sdiCourtesyCopyHandler', 'trackingPollHandler', 'afterAcceptanceHandler', 'shipDocumentsHandler', 'orderHandlers', 'repairFollowsHandler', 'structureHandlers', 'tellBuyerHandler', 'costingHandlers', 'exportHandlers']

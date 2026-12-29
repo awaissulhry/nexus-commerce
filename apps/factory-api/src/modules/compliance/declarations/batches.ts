@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { BATCH_NUMBER_MAX, keptUntil, madeWhileInForce, recordRefusal, recordsToMake, versionsByBatch } from '@nexus/factory-domain/compliance/declarations/batches'
 import { DECLARATIONS_RECORD, DECLARATIONS_VIEW } from '@nexus/factory-domain/compliance/declarations/permissions'
 import { NOTE_MAX } from '@nexus/factory-domain/compliance/declarations/rules'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -160,8 +160,8 @@ export async function insertRecords(tools: CommandTools, records: readonly NewRe
 /** POST /compliance/declarations/batches: one record. */
 export async function recordBatch(caller: CommandCaller, body: RecordBody, idempotencyKey: string | undefined) {
   const context = officeOf(caller)
-  if (body.note !== undefined && body.note !== null && (body.note.trim() === '' || body.note.length > NOTE_MAX)) throw new ValidationError('The record is not valid.', [{ path: 'body/note', message: `A note of 1 to ${NOTE_MAX} characters, or none.` }])
-  if (body.batchNumber !== undefined && (body.batchNumber.trim() === '' || body.batchNumber.length > BATCH_NUMBER_MAX)) throw new ValidationError('The record is not valid.', [{ path: 'body/batchNumber', message: `The batch number: 1 to ${BATCH_NUMBER_MAX} characters.` }])
+  if (body.note !== undefined && body.note !== null && (body.note.trim() === '' || body.note.length > NOTE_MAX)) throw new ValidationError('The record is not valid.', [{ path: 'body/note', ...inWords(`A note of 1 to ${NOTE_MAX} characters, or none.`, `Una nota da 1 a ${NOTE_MAX} caratteri, o niente.`) }], 'Il documento non è valido.')
+  if (body.batchNumber !== undefined && (body.batchNumber.trim() === '' || body.batchNumber.length > BATCH_NUMBER_MAX)) throw new ValidationError('The record is not valid.', [{ path: 'body/batchNumber', ...inWords(`The batch number: 1 to ${BATCH_NUMBER_MAX} characters.`, `Il numero di lotto: da 1 a ${BATCH_NUMBER_MAX} caratteri.`) }], 'Il documento non è valido.')
   const prepared = await caller.withClient(async (db) => {
     const document = await readVisibleDocument(db, context, body.documentId)
     const order = body.workOrderId
@@ -177,8 +177,8 @@ export async function recordBatch(caller: CommandCaller, body: RecordBody, idemp
     const batchAsked = order?.batchNumber ?? body.batchNumber?.trim() ?? null
     const recordedBefore = batchAsked ? (await db.complianceDocumentBatch.count({ where: { documentId: document.id, batchNumber: batchAsked } })) > 0 : false
     const companyId = order?.companyId ?? document.companyId ?? body.companyId ?? shipment?.companyId ?? null
-    if (!companyId) throw new ValidationError('The record is not valid.', [{ path: 'body/companyId', message: 'This document is every company\'s: say which company made the batch.' }])
-    if (!mayRead(context, companyId)) throw new ValidationError('The record is not valid.', [{ path: 'body/companyId', message: 'Not a company you reach.' }])
+    if (!companyId) throw new ValidationError('The record is not valid.', [{ path: 'body/companyId', ...inWords('This document is every company\'s: say which company made the batch.', 'Questo documento vale per tutte le società: indica quale ha fatto il lotto.') }], 'Il documento non è valido.')
+    if (!mayRead(context, companyId)) throw new ValidationError('The record is not valid.', [{ path: 'body/companyId', ...inWords('Not a company you reach.', 'Non è una società che puoi raggiungere.') }], 'Il documento non è valido.')
     const hasFile = (await documentsInForce(db, [document.id])).has(document.id)
     return { document, order, frozen, shipment, carries, companyId, recordedBefore, hasFile }
   })
@@ -194,14 +194,14 @@ export async function recordBatch(caller: CommandCaller, body: RecordBody, idemp
   // B-W2b-288 (FU2:04): NOT_IN_FORCE — a superseded document and a batch made after it was replaced.
   if (refusal) throw refused(refusal.code === 'NOT_ISSUED' || refusal.code === 'NOT_IN_FORCE' || refusal.code === 'NOT_RELEASED' || refusal.code === 'SHIPMENT_CANCELLED' ? 'invalid_state' : 'conflict', refusal)
   // What goes with a batch is a signed paper: one that was taken back did not.
-  if (!hasFile) throw refused('invalid_state', { code: 'NO_FILE', message: 'No signed file of this paper is in force: it was taken back. Add the signed one first.' })
+  if (!hasFile) throw refused('invalid_state', { code: 'NO_FILE', ...inWords('No signed file of this paper is in force: it was taken back. Add the signed one first.', 'Di questo documento non c’è un file firmato in vigore: è stato ripreso. Prima aggiungi quello firmato.') })
   const batchNumber = order ? order.batchNumber! : body.batchNumber!.trim()
   const { result } = await declarationsCommand(
     caller,
     { name: 'compliance.declarations.recordBatch', idempotencyKey, input: body },
     async (tools) => {
       const existing = await tools.tx.complianceDocumentBatch.findFirst({ where: { documentId: document.id, batchNumber, shipmentId: shipment?.id ?? null }, select: { id: true } })
-      if (existing) throw refused('conflict', { code: 'RECORDED', message: `Batch ${batchNumber} is recorded with this document${shipment ? ` and shipment ${shipment.number}` : ''} already.` })
+      if (existing) throw refused('conflict', { code: 'RECORDED', ...inWords(`Batch ${batchNumber} is recorded with this document${shipment ? ` and shipment ${shipment.number}` : ''} already.`, `Il lotto ${batchNumber} è già registrato con questo documento${shipment ? ` e la spedizione ${shipment.number}` : ''}.`) })
       const [id] = await insertRecords(
         tools,
         [{ companyId, styleId: document.styleId, documentId: document.id, siteId: order?.siteId ?? null, workOrderId: order?.id ?? null, batchNumber, shipmentId: shipment?.id ?? null, note: body.note?.trim() ?? null }],
@@ -282,7 +282,7 @@ export async function recordShipmentVersions(caller: CommandCaller, shipmentId: 
   const context = officeOf(caller)
   const shipment = await caller.withClient((db) => visibleShipment(db, context, shipmentId))
   assertMayWriteDocument(context, DECLARATIONS_RECORD, shipment.companyId)
-  if (shipment.status === 'CANCELLED') throw refused('invalid_state', { code: 'SHIPMENT_CANCELLED', message: `Shipment ${shipment.number} is cancelled.` })
+  if (shipment.status === 'CANCELLED') throw refused('invalid_state', { code: 'SHIPMENT_CANCELLED', ...inWords(`Shipment ${shipment.number} is cancelled.`, `La spedizione ${shipment.number} è annullata.`) })
   const { toMake, skipped } = await caller.withClient((db) => travelledRecords(db, shipment))
   let ids: string[] = []
   if (toMake.length > 0) {

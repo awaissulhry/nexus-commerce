@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { ApprovalKind, ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
-import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { linkState } from '@nexus/factory-domain/links/purposes'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandTools, CommandTx } from '../../core/command'
@@ -79,7 +79,7 @@ export async function readOfficeRow(client: Client, id: string): Promise<OfficeR
 }
 
 /** A request nobody has, and one beyond the reader's customers: the same words, at every door. */
-export const REQUEST_GONE = 'Approval request not found.'
+export const REQUEST_GONE = saidAlways('Approval request not found.', 'La richiesta di approvazione non si trova.')
 
 /** The request locked for the command (FOR UPDATE: the partner role may, it updates the row), at the version the page read. */
 export async function lockRequest(tx: CommandTx, id: string, version?: number): Promise<PartnerRow> {

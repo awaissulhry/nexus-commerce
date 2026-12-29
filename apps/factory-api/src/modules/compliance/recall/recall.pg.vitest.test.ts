@@ -297,13 +297,19 @@ describe('distributors told one by one (RG1:02)', () => {
     const system = callerFor(h.database, systemContext(T.tenant, newId()))
     const rows = await admin<{ id: string; partyId: string }>(`SELECT id, "partyId" FROM "DistributorNotice" WHERE "registerEntryId" = $1 AND status = 'SENT' ORDER BY "createdAt"`, [seeded.entryIds.recall])
     const noticeId = rows.at(-1)!.id
-    const { result } = await runCommand(system, { name: 'threads.testReply', input: { noticeId } }, async (tools) => {
-      const { thread } = await ensureThread(tools, { type: 'DistributorNotice', id: noticeId }, null)
-      const message = await writeMessage(tools, thread, { direction: 'INBOUND', channel: 'EMAIL', author: { kind: 'PARTY', id: null, name: 'Made-up Buyer' }, bodyText: 'Ricevuto: abbiamo bloccato i capi.' })
-      tools.audit({ recordType: 'Message', recordId: message.id, after: { test: true } })
-      return { messageId: message.id }
-    }, COMMAND_SETTINGS)
+    const post = (more: { readonly broughtById?: string } = {}) =>
+      runCommand(system, { name: 'threads.testReply', input: { noticeId, ...more } }, async (tools) => {
+        const { thread } = await ensureThread(tools, { type: 'DistributorNotice', id: noticeId }, null)
+        const message = await writeMessage(tools, thread, { direction: 'INBOUND', channel: 'EMAIL', author: { kind: 'PARTY', id: more.broughtById ? newId() : null, name: 'Made-up Buyer' }, bodyText: 'Ricevuto: abbiamo bloccato i capi.', ...more })
+        tools.audit({ recordType: 'Message', recordId: message.id, after: { test: true } })
+        return { messageId: message.id }
+      }, COMMAND_SETTINGS)
+    // One that a person put in by hand is no answer by itself: the notice still waits.
+    const { result: brought } = await post({ broughtById: newId() })
+    const { result } = await post()
     const envelope = (type: string, payload: Json) => ({ eventId: newId(), type, version: 1, context: 'test', subject: noticeId, correlationId: newId(), causationId: null, source: 'test', occurredAt: new Date().toISOString(), payload, tenantId: T.tenant, companyId: null, siteId: null })
+    await reply!.handle(envelope('thread.message_posted', { threadId: newId(), messageId: brought.messageId, recordType: 'DistributorNotice', recordId: noticeId, direction: 'INBOUND', audience: 'PARTNER' }) as never, { caller: system, attempt: 1 })
+    expect((await admin<{ status: string }>(`SELECT status::text FROM "DistributorNotice" WHERE id = $1`, [noticeId]))[0]!.status).toBe('SENT')
     await reply!.handle(envelope('thread.message_posted', { threadId: newId(), messageId: result.messageId, recordType: 'DistributorNotice', recordId: noticeId, direction: 'INBOUND', audience: 'PARTNER' }) as never, { caller: system, attempt: 1 })
     const answered = await ok('viewer', 'GET', `/compliance/register/${seeded.entryIds.recall}/distributors`)
     const view = answered.recipients[0].notices.find((entry: Json) => entry.id === noticeId)

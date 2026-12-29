@@ -103,7 +103,7 @@ export const inspectionOut = output({
 })
 
 const makerOut = output({ made: z.boolean(), words: z.string() })
-const checkOut = output({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), message: z.string(), messageIt: z.string().optional(), fix: z.string().nullable() })
+const checkOut = output({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), message: z.string(), messageIt: z.string().optional(), fix: z.string().nullable(), fixIt: z.string().optional() })
 
 const reversalOut = output({
   id: id(),

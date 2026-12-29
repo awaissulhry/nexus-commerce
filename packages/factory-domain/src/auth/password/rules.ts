@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 /**
  * What a new password must be, pure and without node:crypto, so a page can say it while the person types; `password.ts` stores and
  * checks it. The faults are codes: each page says them in its own words, the API's answers carry `PASSWORD_WORDS`.
@@ -50,14 +51,14 @@ export const PASSWORD_FAULTS = ['missing', 'short', 'long', 'spaces', 'simple', 
 export type PasswordFault = (typeof PASSWORD_FAULTS)[number]
 
 export const PASSWORD_WORDS: Readonly<Record<PasswordFault, string>> = Object.freeze({
-  missing: 'Enter a password.',
-  short: `Use at least ${PASSWORD_MIN_LENGTH} characters.`,
-  long: `Use at most ${PASSWORD_MAX_LENGTH} characters.`,
-  spaces: 'A password cannot be only spaces.',
-  simple: 'Use more different characters.',
-  common: 'This password is too common; choose another.',
-  name: 'Do not use your name or email in the password.',
-  company: 'Do not use the name of your company or of the factory in the password.',
+  missing: saidAlways('Enter a password.', 'Serve una password.'),
+  short: saidAlways(`Use at least ${PASSWORD_MIN_LENGTH} characters.`, `Servono almeno ${PASSWORD_MIN_LENGTH} caratteri.`),
+  long: saidAlways(`Use at most ${PASSWORD_MAX_LENGTH} characters.`, `Al massimo ${PASSWORD_MAX_LENGTH} caratteri.`),
+  spaces: saidAlways('A password cannot be only spaces.', 'Una password non può essere fatta solo di spazi.'),
+  simple: saidAlways('Use more different characters.', 'Servono più caratteri diversi.'),
+  common: saidAlways('This password is too common; choose another.', 'Questa password è troppo comune: ne serve un’altra.'),
+  name: saidAlways('Do not use your name or email in the password.', 'Niente nome o e-mail nella password.'),
+  company: saidAlways('Do not use the name of your company or of the factory in the password.', 'Niente nome dell’azienda o della fabbrica nella password.'),
 })
 
 export interface PasswordContext {

@@ -63,7 +63,7 @@ import { groupToday, onItsClock, type GroupToday } from '../../../core/today'
 
 const now = (): Date => serverClock.now()
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
-const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The claim is not valid as it stands.', problems, problems.length === 1 ? undefined : 'La contestazione così non va bene.')
+const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The claim is not valid as it stands.', problems, problems.length === 1 ? undefined : 'Il reclamo così non va bene.')
 const conflict = (problems: readonly string[]) => new InvalidStateError(saidInOne(problems))
 
 /** The claims a person reaches; N33: the choices of the filter bar come through it too. */
@@ -209,13 +209,13 @@ async function reasonOf(db: Reader, code: string, note: string | null | undefine
 /** The goods receipt a claim names: of its supplier and site (and of its order, when both). */
 async function receiptOf(db: Reader, receiptId: string, header: { partyId: string; siteId: string }, path: string) {
   const receipt = isUuid(receiptId) ? await db.goodsReceipt.findUnique({ where: { id: receiptId }, select: { id: true, siteId: true, supplierId: true, purchaseOrderId: true, number: true } }) : null
-  if (!receipt || receipt.siteId !== header.siteId || receipt.supplierId !== header.partyId) throw refuse([{ path, ...inWords("Not a goods receipt of the claim's supplier at its site.", 'Questo ricevimento non è del fornitore della contestazione, in questa sede.') }])
+  if (!receipt || receipt.siteId !== header.siteId || receipt.supplierId !== header.partyId) throw refuse([{ path, ...inWords("Not a goods receipt of the claim's supplier at its site.", 'Questo ricevimento non è del fornitore del reclamo, in questa sede.') }])
   return receipt
 }
 
 async function orderOf(db: Reader, orderId: string, header: { partyId: string; siteId: string }, path: string) {
   const order = isUuid(orderId) ? await db.purchaseOrder.findUnique({ where: { id: orderId }, select: { id: true, siteId: true, partyId: true } }) : null
-  if (!order || order.siteId !== header.siteId || order.partyId !== header.partyId) throw refuse([{ path, ...inWords("Not a purchase order of the claim's supplier for its site.", 'Questo ordine d’acquisto non è del fornitore della contestazione, per questa sede.') }])
+  if (!order || order.siteId !== header.siteId || order.partyId !== header.partyId) throw refuse([{ path, ...inWords("Not a purchase order of the claim's supplier for its site.", 'Questo ordine d’acquisto non è del fornitore del reclamo, per questa sede.') }])
   return order
 }
 
@@ -249,7 +249,7 @@ export async function resolveClaimLines(tx: CommandTools['tx'], input: { readonl
     for (const line of await linesFromLot(tx, input.from.lotId, input.from.hideIds)) inputs.push({ input: line, at: 'body/from' })
   }
   for (const [index, line] of (input.lines ?? []).entries()) inputs.push({ input: line, at: `body/lines/${index}` })
-  if (inputs.length > CLAIM_LIMITS.lines) throw refuse([{ path: 'body/lines', ...inWords(`A claim has at most ${CLAIM_LIMITS.lines} lines.`, `Una contestazione ha al massimo ${CLAIM_LIMITS.lines} righe.`) }])
+  if (inputs.length > CLAIM_LIMITS.lines) throw refuse([{ path: 'body/lines', ...inWords(`A claim has at most ${CLAIM_LIMITS.lines} lines.`, `Un reclamo ha al massimo ${CLAIM_LIMITS.lines} righe.`) }])
   const lines: ResolvedLine[] = []
   for (const { input: line, at } of inputs) lines.push(await resolveLine(tx, line, at))
   return lines
@@ -258,8 +258,8 @@ export async function resolveClaimLines(tx: CommandTools['tx'], input: { readonl
 /** Every line's goods are at the claim's site and came from its supplier (one claim per site and supplier). */
 function assertLinesAgree(lines: readonly ResolvedLine[], header: { readonly siteId: string; readonly partyId: string }): void {
   for (const line of lines) {
-    if (line.siteId !== null && line.siteId !== header.siteId) throw refuse([{ path: line.at, ...inWords("This line's goods are at another site: make one claim per site.", 'La merce di questa riga è in un’altra sede: fai una contestazione per ogni sede.') }])
-    if (line.partyId !== null && line.partyId !== header.partyId) throw refuse([{ path: line.at, ...inWords("This line's goods came from another supplier: make one claim per supplier.", 'La merce di questa riga è di un altro fornitore: fai una contestazione per ogni fornitore.') }])
+    if (line.siteId !== null && line.siteId !== header.siteId) throw refuse([{ path: line.at, ...inWords("This line's goods are at another site: make one claim per site.", 'La merce di questa riga è in un’altra sede: fai un reclamo per ogni sede.') }])
+    if (line.partyId !== null && line.partyId !== header.partyId) throw refuse([{ path: line.at, ...inWords("This line's goods came from another supplier: make one claim per supplier.", 'La merce di questa riga è di un altro fornitore: fai un reclamo per ogni fornitore.') }])
   }
 }
 
@@ -316,8 +316,8 @@ export async function resolveClaim(tools: Pick<CommandTools, 'tx'>, input: Creat
 /** The caller may do every one of `permissions` over the claim's company, site and supplier (403 in words otherwise). */
 export function assertMayAll(context: OfficeContext, permissions: readonly Permission[], scope: { companyId: string; siteId: string; partyId: string }): void {
   const missing = permissions.filter((permission) => !can(actorOf(context), permission, scope))
-  if (!can(actorOf(context), PURCHASING_VIEW, scope)) throw new ForbiddenError('You do not see the claims of this supplier at this site.', 'Non vedi le contestazioni di questo fornitore in questa sede.')
-  if (missing.length > 0) throw new ForbiddenError(`This needs ${missing.join(' and ')} over the supplier at this site.`, 'Per farlo ti serve un diritto in più su questo fornitore, in questa sede.')
+  if (!can(actorOf(context), PURCHASING_VIEW, scope)) throw new ForbiddenError('You do not see the claims of this supplier at this site.', 'Non vedi i reclami di questo fornitore in questa sede.')
+  if (missing.length > 0) throw new ForbiddenError(`This needs ${missing.join(' and ')} over the supplier at this site.`, 'Per farlo ti serve un permesso in più su questo fornitore, in questa sede.')
 }
 
 /**
@@ -489,12 +489,12 @@ export async function updateClaim(caller: CommandCaller, claimId: string, input:
       const given = Object.entries(input).filter(([key, value]) => key !== 'version' && value !== undefined).map(([key]) => key)
       if (status === 'CLOSED' || status === 'CANCELLED') {
         const others = given.filter((key) => key !== 'internalNote')
-        if (others.length > 0) throw conflict([said(`Claim ${claim.number} is ${status.toLowerCase()}; only its internal note changes.`, `La contestazione ${claim.number} è chiusa: cambia solo la sua nota interna.`)])
+        if (others.length > 0) throw conflict([said(`Claim ${claim.number} is ${status.toLowerCase()}; only its internal note changes.`, `Il reclamo ${claim.number} non si cambia più in questo stato: solo la sua nota interna.`)])
       } else if (status !== 'DRAFT') {
         const draftOnly = given.filter((key) => (DRAFT_ONLY as readonly string[]).includes(key))
         if (draftOnly.length > 0) throw conflict(editProblems({ number: claim.number, status }, 'what it is about changes'))
       }
-      if (input.remedy === null && status !== 'DRAFT') throw refuse([{ path: 'body/remedy', ...inWords('A sent claim asks for a credit or a replacement.', 'Una contestazione inviata chiede un accredito o una sostituzione.') }])
+      if (input.remedy === null && status !== 'DRAFT') throw refuse([{ path: 'body/remedy', ...inWords('A sent claim asks for a credit or a replacement.', 'Un reclamo inviato chiede un accredito o una sostituzione.') }])
       const data: Prisma.SupplierClaimUncheckedUpdateInput = {}
       if (input.kind !== undefined) data.kind = input.kind
       if (input.foundAt !== undefined) data.foundAt = input.foundAt
@@ -558,7 +558,7 @@ export async function addLines(caller: CommandCaller, claimId: string, input: { 
       const tracked = returnLineProblems(claim.kind as ClaimKind, lines)
       if (tracked.length > 0) throw refuse(tracked)
       if (lines.length === 0) throw refuse([{ path: 'body/lines', ...inWords('Name the lines to add.', 'Scegli le righe da aggiungere.') }])
-      if (existing.length + lines.length > CLAIM_LIMITS.lines) throw refuse([{ path: 'body/lines', ...inWords(`A claim has at most ${CLAIM_LIMITS.lines} lines.`, `Una contestazione ha al massimo ${CLAIM_LIMITS.lines} righe.`) }])
+      if (existing.length + lines.length > CLAIM_LIMITS.lines) throw refuse([{ path: 'body/lines', ...inWords(`A claim has at most ${CLAIM_LIMITS.lines} lines.`, `Un reclamo ha al massimo ${CLAIM_LIMITS.lines} righe.`) }])
       await insertLines(tools, claim, lines, existing.map((line) => line.seq))
       await refreshCredit(tools, claim, claim.remedy as ClaimRemedy | null)
       changed(tools, claim, 'DRAFT', ['lines'])
@@ -580,7 +580,7 @@ export interface EditLineInput {
 
 async function lineOf(tools: Pick<CommandTools, 'tx'>, claimId: string, lineId: string) {
   const line = isUuid(lineId) ? await tools.tx.supplierClaimLine.findUnique({ where: { id: lineId }, select: LINE_COLUMNS }) : null
-  if (!line || line.claimId !== claimId) throw new NotFoundError('Claim line not found on this claim.', 'In questa contestazione questa riga non c’è.')
+  if (!line || line.claimId !== claimId) throw new NotFoundError('Claim line not found on this claim.', 'In questo reclamo questa riga non c’è.')
   return line
 }
 

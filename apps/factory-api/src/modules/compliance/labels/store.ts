@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { LABELS_MANAGE, LABELS_VIEW } from '@nexus/factory-domain/compliance/labels/permissions'
-import { activationProblems, type LabelTemplateFacts } from '@nexus/factory-domain/compliance/labels/render'
+import { activationProblems, roomWarning, type LabelTemplateFacts } from '@nexus/factory-domain/compliance/labels/render'
 import {
   careOf,
   compositionOf,
@@ -67,7 +67,7 @@ export function officeOf(caller: CommandCaller): OfficeContext {
 /** LABELS_MANAGE over the company (a tenant-wide template: a grant over every company). */
 export function assertMayManage(context: RequestContext, companyId: string | null): void {
   if (!mayWrite(actorOf(context), LABELS_MANAGE, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'A label for every company is changed only by a role over every company.' : undefined)
+    throw new ForbiddenError(companyId === null ? 'A label for every company is changed only by a role over every company.' : undefined, companyId === null ? 'Un’etichetta per tutte le società la cambia solo chi ha un ruolo su tutte.' : undefined)
   }
 }
 
@@ -240,7 +240,8 @@ export async function usageOf(client: Reader, context: RequestContext, templateI
 
 /** The template's problems and warnings, as activation would see them now: its own, and its style's. */
 export function checksOf(facts: LabelTemplateFacts, style: LabelStyle | null, today: BusinessDate): { problems: Issue[]; warnings: Issue[] } {
-  return { problems: activationProblems(facts, style, today), warnings: style ? styleWarnings(facts, style) : [] }
+  const room = roomWarning(facts, style, today)
+  return { problems: activationProblems(facts, style, today), warnings: [...(style ? styleWarnings(facts, style) : []), ...(room ? [room] : [])] }
 }
 
 export function templateView(row: TemplateRow, style: StyleRow | null, today: BusinessDate): TemplateView {

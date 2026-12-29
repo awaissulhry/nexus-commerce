@@ -17,7 +17,7 @@ import { readSampleFacts, SampleOrderRefusedError } from './store'
 export async function sampleOrderPdf(caller: CommandCaller, orderId: string, language: 'it' | 'en' | undefined): Promise<{ pdf: Buffer; fileName: string }> {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId)
-  if (!seesCost(context)) throw new ForbiddenError('The sample order’s PDF prints its prices: it needs the cost grain.', 'Il PDF dell’ordine di campioni ha i prezzi: ti serve il diritto di vedere i costi.')
+  if (!seesCost(context)) throw new ForbiddenError('The sample order’s PDF prints its prices: it needs the cost grain.', 'Il PDF dell’ordine di campioni ha i prezzi: ti serve il permesso di vedere i costi.')
   const sent = await caller.withClient(async (client) => {
     if (!(await readSampleFacts(client, order.id))) throw new SampleOrderRefusedError(notASampleOrder(order.number))
     if (order.sentAt === null) return null

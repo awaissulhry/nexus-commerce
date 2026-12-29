@@ -104,8 +104,8 @@ async function operationFacts(db: Reader, order: OrderRow) {
 }
 
 function heldToBook(context: OfficeContext, order: OrderRow): string | null {
-  if (!can(actorOf(context), PURCHASING_SUBCONTRACT_COST, { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId })) return said('Booking a workshop charge needs the right to book workshop charges.', 'Per segnare un costo del laboratorio ti serve quel diritto.')
-  if (!seesCost(context)) return said('Booking a workshop charge needs the right to see costs.', 'Per segnare un costo del laboratorio ti serve il diritto di vedere i costi.')
+  if (!can(actorOf(context), PURCHASING_SUBCONTRACT_COST, { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId })) return said('Booking a workshop charge needs the right to book workshop charges.', 'Per segnare un costo del terzista ti serve quel permesso.')
+  if (!seesCost(context)) return said('Booking a workshop charge needs the right to see costs.', 'Per segnare un costo del terzista ti serve il permesso di vedere i costi.')
   if (!COSTED_STATUSES.includes(order.status as SubcontractOrderStatus)) return said(`The order is ${order.status === 'DRAFT' ? 'a draft' : 'cancelled'}: its work costs nothing (issue it first).`, `L’ordine è ${order.status === 'DRAFT' ? 'una bozza: prima emettilo' : 'annullato'}. Il suo lavoro non costa niente.`)
   return null
 }
@@ -206,7 +206,7 @@ const blankToNull = (value: string | null | undefined): string | null => (value 
 /** POST /purchasing/subcontracting/orders/:subcontractOrderId/costs — a workshop charge, onto the work order's cost. */
 export async function bookCost(caller: CommandCaller, orderId: string, input: BookCostInput, idempotencyKey?: string) {
   const { context, order: seen } = await officeOrder(caller, orderId, PURCHASING_SUBCONTRACT_COST)
-  if (!seesCost(context)) throw new ForbiddenError('Booking a workshop charge needs the right to see costs.', 'Per segnare un costo del laboratorio ti serve il diritto di vedere i costi.')
+  if (!seesCost(context)) throw new ForbiddenError('Booking a workshop charge needs the right to see costs.', 'Per segnare un costo del terzista ti serve il permesso di vedere i costi.')
   const entryId = newId()
   const { result } = await guarded(() =>
     command(caller, { name: 'purchasing.subcontract.cost.book', idempotencyKey, input: { orderId, ...input }, record: { type: 'SubcontractOrder', id: orderId, expectedVersion: input.version } }, async (tools) => {
@@ -278,7 +278,7 @@ export interface ReverseCostInput {
 /** POST /purchasing/subcontracting/orders/:subcontractOrderId/costs/:entryId/reverse — taken back whole, with why. */
 export async function reverseCost(caller: CommandCaller, orderId: string, entryId: string, input: ReverseCostInput, idempotencyKey?: string) {
   const { context, order: seen } = await officeOrder(caller, orderId, PURCHASING_SUBCONTRACT_COST)
-  if (!seesCost(context)) throw new ForbiddenError('Taking back a workshop charge needs the right to see costs.', 'Per riprendere un costo del laboratorio ti serve il diritto di vedere i costi.')
+  if (!seesCost(context)) throw new ForbiddenError('Taking back a workshop charge needs the right to see costs.', 'Per riprendere un costo del terzista ti serve il permesso di vedere i costi.')
   const reversalId = newId()
   const { result } = await guarded(() =>
     command(caller, { name: 'purchasing.subcontract.cost.reverse', idempotencyKey, input: { orderId, entryId, ...input }, record: { type: 'SubcontractOrder', id: orderId, expectedVersion: input.version } }, async (tools) => {

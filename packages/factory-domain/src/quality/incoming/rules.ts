@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { inBoth, type CheckResult, type OverrideInput } from '../../core/overrides'
 import { isAreaUom } from '../../inventory/hides/area'
 import { Dec, type Decimal } from '../../tax/decimal'
@@ -63,25 +63,25 @@ const onHide = (value: unknown): boolean => typeof value === 'number' && Number.
 /** What is wrong with the marks of one hide, in words (paths `<at>/<i>/<field>`). */
 export function markProblems(marks: readonly MarkDraft[], at = 'marks'): Issue[] {
   const problems: Issue[] = []
-  if (marks.length > INCOMING_LIMITS.marks) return [{ path: at, message: `At most ${INCOMING_LIMITS.marks} marks on one hide.` }]
+  if (marks.length > INCOMING_LIMITS.marks) return [{ path: at, ...inWords(`At most ${INCOMING_LIMITS.marks} marks on one hide.`, `Al massimo ${INCOMING_LIMITS.marks} segni su una pelle.`) }]
   marks.forEach((mark, index) => {
     const path = `${at}/${index}`
-    if (!onHide(mark.x) || !onHide(mark.y)) problems.push({ path: `${path}/x`, message: 'A mark lies on the hide: x and y from 0 to 1.' })
+    if (!onHide(mark.x) || !onHide(mark.y)) problems.push({ path: `${path}/x`, ...inWords('A mark lies on the hide: x and y from 0 to 1.', 'Un segno sta sulla pelle, non fuori.') })
     const code = mark.code?.trim() ?? ''
     const zone = mark.zone?.trim() ?? ''
     const outline = mark.outline ?? []
     if (mark.kind === 'DEFECT') {
-      if (!code) problems.push({ path: `${path}/code`, message: 'A defect mark names its defect.' })
-      if (outline.length > 0) problems.push({ path: `${path}/outline`, message: 'A defect is a point: only a zone has an outline.' })
+      if (!code) problems.push({ path: `${path}/code`, ...inWords('A defect mark names its defect.', 'Un segno di difetto indica il suo difetto.') })
+      if (outline.length > 0) problems.push({ path: `${path}/outline`, ...inWords('A defect is a point: only a zone has an outline.', 'Un difetto è un punto: solo una zona ha un contorno.') })
     } else {
-      if (code) problems.push({ path: `${path}/code`, message: 'A zone names its grade, not a defect.' })
-      if (!zone) problems.push({ path: `${path}/zone`, message: 'A zone names its grade (A, B, C …).' })
-      if (outline.length < 3) problems.push({ path: `${path}/outline`, message: 'Draw the zone: at least 3 points.' })
-      else if (outline.length > INCOMING_LIMITS.outline) problems.push({ path: `${path}/outline`, message: `At most ${INCOMING_LIMITS.outline} points.` })
-      else if (outline.some((point) => !onHide(point?.x) || !onHide(point?.y))) problems.push({ path: `${path}/outline`, message: "A zone's points lie on the hide: x and y from 0 to 1." })
+      if (code) problems.push({ path: `${path}/code`, ...inWords('A zone names its grade, not a defect.', 'Una zona indica la sua classe, non un difetto.') })
+      if (!zone) problems.push({ path: `${path}/zone`, ...inWords('A zone names its grade (A, B, C …).', 'Una zona indica la sua classe (A, B, C …).') })
+      if (outline.length < 3) problems.push({ path: `${path}/outline`, ...inWords('Draw the zone: at least 3 points.', 'Disegna la zona: almeno 3 punti.') })
+      else if (outline.length > INCOMING_LIMITS.outline) problems.push({ path: `${path}/outline`, ...inWords(`At most ${INCOMING_LIMITS.outline} points.`, `Al massimo ${INCOMING_LIMITS.outline} punti.`) })
+      else if (outline.some((point) => !onHide(point?.x) || !onHide(point?.y))) problems.push({ path: `${path}/outline`, ...inWords("A zone's points lie on the hide: x and y from 0 to 1.", 'I punti di una zona stanno sulla pelle, non fuori.') })
     }
-    if (code.length > INCOMING_LIMITS.code || zone.length > INCOMING_LIMITS.code) problems.push({ path: `${path}/code`, message: `At most ${INCOMING_LIMITS.code} characters.` })
-    if ((mark.note ?? '').length > INCOMING_LIMITS.markNote) problems.push({ path: `${path}/note`, message: `At most ${INCOMING_LIMITS.markNote} characters.` })
+    if (code.length > INCOMING_LIMITS.code || zone.length > INCOMING_LIMITS.code) problems.push({ path: `${path}/code`, ...inWords(`At most ${INCOMING_LIMITS.code} characters.`, `Al massimo ${INCOMING_LIMITS.code} caratteri.`) })
+    if ((mark.note ?? '').length > INCOMING_LIMITS.markNote) problems.push({ path: `${path}/note`, ...inWords(`At most ${INCOMING_LIMITS.markNote} characters.`, `Al massimo ${INCOMING_LIMITS.markNote} caratteri.`) })
   })
   return problems
 }
@@ -102,11 +102,11 @@ export function hideDraftProblems(draft: HideDraft): Issue[] {
   const problems: Issue[] = []
   const measured = draft.measuredArea?.trim() ?? ''
   const declared = draft.declaredArea?.trim() ?? ''
-  if (measured && !(DECIMAL.test(measured) && new Dec(measured).greaterThan(0))) problems.push({ path: 'measuredArea', message: 'The area measured is above 0, with at most 4 decimals.' })
-  if (declared && !(DECIMAL.test(declared) && new Dec(declared).greaterThan(0))) problems.push({ path: 'declaredArea', message: "The tannery's area is above 0, with at most 4 decimals." })
-  if (declared && !measured) problems.push({ path: 'measuredArea', message: "Measure the hide to check it against the tannery's area." })
-  if (measured && !(draft.areaUom && isAreaUom(draft.areaUom))) problems.push({ path: 'areaUom', message: 'Say the unit of the area: m², dm² or ft².' })
-  if ((draft.note ?? '').length > INCOMING_LIMITS.note) problems.push({ path: 'note', message: `At most ${INCOMING_LIMITS.note} characters.` })
+  if (measured && !(DECIMAL.test(measured) && new Dec(measured).greaterThan(0))) problems.push({ path: 'measuredArea', ...inWords('The area measured is above 0, with at most 4 decimals.', 'La superficie misurata è più di 0, con al massimo 4 decimali.') })
+  if (declared && !(DECIMAL.test(declared) && new Dec(declared).greaterThan(0))) problems.push({ path: 'declaredArea', ...inWords("The tannery's area is above 0, with at most 4 decimals.", 'La superficie della conceria è più di 0, con al massimo 4 decimali.') })
+  if (declared && !measured) problems.push({ path: 'measuredArea', ...inWords("Measure the hide to check it against the tannery's area.", 'Misura la pelle per confrontarla con la superficie della conceria.') })
+  if (measured && !(draft.areaUom && isAreaUom(draft.areaUom))) problems.push({ path: 'areaUom', ...inWords('Say the unit of the area: m², dm² or ft².', 'Indica l’unità della superficie: m², dm² o ft².') })
+  if ((draft.note ?? '').length > INCOMING_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${INCOMING_LIMITS.note} characters.`, `Al massimo ${INCOMING_LIMITS.note} caratteri.`) })
   return problems
 }
 
@@ -257,35 +257,35 @@ export function decisionProblems(draft: DecisionDraft, facts: DecisionFacts, opt
   const values: Record<'accepted' | 'rejected' | 'toSort', Decimal | null> = { accepted: quantityOf(draft.accepted), rejected: quantityOf(draft.rejected), toSort: quantityOf(draft.toSort) }
   for (const key of ['accepted', 'rejected', 'toSort'] as const) {
     const value = values[key]
-    if (!value) problems.push({ path: key, message: 'From 0, with at most 4 decimals.' })
-    else if (facts.whole && !WHOLE.test(draft[key].trim())) problems.push({ path: key, message: 'The lot is counted in whole units: a whole number.' })
+    if (!value) problems.push({ path: key, ...inWords('From 0, with at most 4 decimals.', 'Da 0, con al massimo 4 decimali.') })
+    else if (facts.whole && !WHOLE.test(draft[key].trim())) problems.push({ path: key, ...inWords('The lot is counted in whole units: a whole number.', 'Il lotto si conta in unità intere: scrivi un numero intero.') })
   }
   if (problems.length > 0) return problems
   const accepted = values.accepted!
   const rejected = values.rejected!
   const toSort = values.toSort!
   if (!accepted.plus(rejected).plus(toSort).equals(lot)) {
-    problems.push({ path: 'toSort', message: `Accepted, rejected and to sort add up to the lot of ${lot.toFixed()}: they add up to ${accepted.plus(rejected).plus(toSort).toFixed()}.` })
+    problems.push({ path: 'toSort', ...inWords(`Accepted, rejected and to sort add up to the lot of ${lot.toFixed()}: they add up to ${accepted.plus(rejected).plus(toSort).toFixed()}.`, `Accettato, rifiutato e da cernire insieme fanno il lotto, ${lot.toFixed()}: ora fanno ${accepted.plus(rejected).plus(toSort).toFixed()}.`) })
   }
-  if (facts.undecided.length > 0) problems.push({ path: 'hides', message: `Decide every hide of the sample first: ${facts.undecided.join(', ')} ${facts.undecided.length === 1 ? 'has' : 'have'} no decision.` })
+  if (facts.undecided.length > 0) problems.push({ path: 'hides', ...inWords(`Decide every hide of the sample first: ${facts.undecided.join(', ')} ${facts.undecided.length === 1 ? 'has' : 'have'} no decision.`, `Prima decidi per ogni pelle del campione: ${facts.undecided.join(', ')} senza decisione.`) })
   if (facts.byHide) {
-    if (accepted.lessThan(facts.tally.accepted)) problems.push({ path: 'accepted', message: `${facts.tally.accepted} hides of the sample are accepted: at least that many.` })
-    if (rejected.lessThan(facts.tally.rejected)) problems.push({ path: 'rejected', message: `${facts.tally.rejected} hides of the sample are rejected: at least that many.` })
-    if (toSort.lessThan(facts.tally.toSort)) problems.push({ path: 'toSort', message: `${facts.tally.toSort} hides of the sample are to sort: at least that many.` })
+    if (accepted.lessThan(facts.tally.accepted)) problems.push({ path: 'accepted', ...inWords(`${facts.tally.accepted} hides of the sample are accepted: at least that many.`, `Nel campione le pelli accettate sono ${facts.tally.accepted}: scrivi almeno questo numero.`) })
+    if (rejected.lessThan(facts.tally.rejected)) problems.push({ path: 'rejected', ...inWords(`${facts.tally.rejected} hides of the sample are rejected: at least that many.`, `Nel campione le pelli rifiutate sono ${facts.tally.rejected}: scrivi almeno questo numero.`) })
+    if (toSort.lessThan(facts.tally.toSort)) problems.push({ path: 'toSort', ...inWords(`${facts.tally.toSort} hides of the sample are to sort: at least that many.`, `Nel campione le pelli da cernire sono ${facts.tally.toSort}: scrivi almeno questo numero.`) })
     if (facts.tally.done < facts.sampleSize && accepted.greaterThan(facts.tally.accepted)) {
-      problems.push({ path: 'accepted', message: `Inspect the whole sample (${facts.tally.done} of ${facts.sampleSize} hides done) before accepting hides outside it; reject or sort the rest now.` })
+      problems.push({ path: 'accepted', ...inWords(`Inspect the whole sample (${facts.tally.done} of ${facts.sampleSize} hides done) before accepting hides outside it; reject or sort the rest now.`, `Controlla tutto il campione (${facts.tally.done} pelli su ${facts.sampleSize}) prima di accettare altre pelli; per ora rifiuta o metti da cernire il resto.`) })
     }
   }
   const shape = decisionShape(draft, facts.lotSize)
   // A failed sample says nothing good of the units outside it: they are rejected or sorted one by one. Accepting the whole
   // lot over a FAIL is the override below (with the reason); a split never accepts units it did not inspect.
   if (facts.byHide && shape === 'PARTIAL' && facts.computed.result === 'FAIL' && accepted.greaterThan(facts.tally.accepted)) {
-    problems.push({ path: 'accepted', message: `The sample fails (${facts.computed.reasons.join(' ')}): accept only the ${facts.tally.accepted} hides inspected and accepted; reject or sort the rest.` })
+    problems.push({ path: 'accepted', ...inWords(`The sample fails (${facts.computed.reasons.join(' ')}): accept only the ${facts.tally.accepted} hides inspected and accepted; reject or sort the rest.`, `Il campione non è superato: accetta solo le ${facts.tally.accepted} pelli controllate e accettate; rifiuta o metti da cernire il resto.`) })
   }
   const conceded = options.concession === true && shape === 'WHOLE_ACCEPTED' && (facts.computed.hard.length > 0 || facts.mandatoryMissing.length > 0)
   if (shape === 'WHOLE_ACCEPTED' && options.concession !== true) {
-    if (facts.computed.hard.length > 0) problems.push({ path: 'accepted', message: `The whole lot is never accepted here: ${facts.computed.hard.join(' ')}` })
-    if (facts.mandatoryMissing.length > 0) problems.push({ path: 'accepted', message: `Answer the mandatory checks before accepting the whole lot: ${facts.mandatoryMissing.join(', ')}.` })
+    if (facts.computed.hard.length > 0) problems.push({ path: 'accepted', ...inWords(`The whole lot is never accepted here: ${facts.computed.hard.join(' ')}`, 'Qui non si accetta mai tutto il lotto: c’è un difetto o un controllo che lo esclude.') })
+    if (facts.mandatoryMissing.length > 0) problems.push({ path: 'accepted', ...inWords(`Answer the mandatory checks before accepting the whole lot: ${facts.mandatoryMissing.join(', ')}.`, `Rispondi ai controlli obbligatori prima di accettare tutto il lotto: ${facts.mandatoryMissing.join(', ')}.`) })
   }
   const reason = draft.overrideReason?.trim() ?? ''
   if (isOverride(shape, facts.computed)) {
@@ -293,17 +293,16 @@ export function decisionProblems(draft: DecisionDraft, facts: DecisionFacts, opt
     if (reason.length < INCOMING_LIMITS.reasonMin && !(conceded && reason.length === 0)) {
       problems.push({
         path: 'overrideReason',
-        message:
-          shape === 'WHOLE_ACCEPTED'
+        ...inWords(shape === 'WHOLE_ACCEPTED'
             ? `The rules say FAIL (${facts.computed.reasons.join(' ')}): accepting the whole lot over it needs your written reason.`
-            : 'The rules say PASS: rejecting the whole lot over it needs your written reason.',
+            : 'The rules say PASS: rejecting the whole lot over it needs your written reason.', shape === 'WHOLE_ACCEPTED' ? 'Per le regole il lotto non è superato: per accettarlo tutto lo stesso serve il tuo motivo scritto.' : 'Per le regole il lotto è superato: per rifiutarlo tutto lo stesso serve il tuo motivo scritto.'),
       })
     }
   } else if (reason) {
-    problems.push({ path: 'overrideReason', message: 'A reason is written only when the whole lot is decided against the rules’ result; a split never has one.' })
+    problems.push({ path: 'overrideReason', ...inWords('A reason is written only when the whole lot is decided against the rules’ result; a split never has one.', 'Il motivo si scrive solo quando decidi per tutto il lotto contro il risultato delle regole; se lo dividi non serve.') })
   }
-  if (reason.length > INCOMING_LIMITS.reason) problems.push({ path: 'overrideReason', message: `At most ${INCOMING_LIMITS.reason} characters.` })
-  if ((draft.note ?? '').length > INCOMING_LIMITS.note) problems.push({ path: 'note', message: `At most ${INCOMING_LIMITS.note} characters.` })
+  if (reason.length > INCOMING_LIMITS.reason) problems.push({ path: 'overrideReason', ...inWords(`At most ${INCOMING_LIMITS.reason} characters.`, `Al massimo ${INCOMING_LIMITS.reason} caratteri.`) })
+  if ((draft.note ?? '').length > INCOMING_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${INCOMING_LIMITS.note} characters.`, `Al massimo ${INCOMING_LIMITS.note} caratteri.`) })
   return problems
 }
 
@@ -378,8 +377,8 @@ export function inspectorReason(draft: DecisionDraft, facts: Pick<DecisionFacts,
 /** Why an inspection is cancelled: at least a few words. */
 export function cancelReasonProblem(reason: string | null | undefined): Issue | null {
   const text = reason?.trim() ?? ''
-  if (text.length < INCOMING_LIMITS.reasonMin) return { path: 'reason', message: `Say why, in at least ${INCOMING_LIMITS.reasonMin} characters.` }
-  if (text.length > INCOMING_LIMITS.reason) return { path: 'reason', message: `At most ${INCOMING_LIMITS.reason} characters.` }
+  if (text.length < INCOMING_LIMITS.reasonMin) return { path: 'reason', ...inWords(`Say why, in at least ${INCOMING_LIMITS.reasonMin} characters.`, `Scrivi il motivo, almeno ${INCOMING_LIMITS.reasonMin} caratteri.`) }
+  if (text.length > INCOMING_LIMITS.reason) return { path: 'reason', ...inWords(`At most ${INCOMING_LIMITS.reason} characters.`, `Al massimo ${INCOMING_LIMITS.reason} caratteri.`) }
   return null
 }
 
@@ -423,37 +422,37 @@ export function measuredOutcome(check: Pick<CheckFacts, 'nominal' | 'tolerance'>
  */
 export function resultProblems(results: readonly ResultDraft[], checks: ReadonlyMap<string, CheckFacts>, sampleSize: number): Issue[] {
   const problems: Issue[] = []
-  if (results.length > INCOMING_LIMITS.results) return [{ path: 'results', message: `At most ${INCOMING_LIMITS.results} results.` }]
+  if (results.length > INCOMING_LIMITS.results) return [{ path: 'results', ...inWords(`At most ${INCOMING_LIMITS.results} results.`, `Al massimo ${INCOMING_LIMITS.results} risultati.`) }]
   const seen = new Set<string>()
   results.forEach((result, index) => {
     const at = `results/${index}`
     const check = checks.get(result.planCheckId)
     const unit = result.sampleIndex ?? 1
     if (!check) {
-      problems.push({ path: `${at}/planCheckId`, message: 'Not a check of the plan version this inspection runs on.' })
+      problems.push({ path: `${at}/planCheckId`, ...inWords('Not a check of the plan version this inspection runs on.', 'Non è un controllo della versione del piano usata qui.') })
       return
     }
-    if (check.type === 'INSTRUCTION') problems.push({ path: `${at}/planCheckId`, message: `${check.label} is an instruction: it takes no result.` })
-    if (!Number.isInteger(unit) || unit < 1 || unit > sampleSize) problems.push({ path: `${at}/sampleIndex`, message: `A unit of the sample: from 1 to ${sampleSize}.` })
+    if (check.type === 'INSTRUCTION') problems.push({ path: `${at}/planCheckId`, ...inWords(`${check.label} is an instruction: it takes no result.`, `${check.label} è un’istruzione: non ha un risultato.`) })
+    if (!Number.isInteger(unit) || unit < 1 || unit > sampleSize) problems.push({ path: `${at}/sampleIndex`, ...inWords(`A unit of the sample: from 1 to ${sampleSize}.`, `Un’unità del campione: da 1 a ${sampleSize}.`) })
     const key = `${check.id}|${unit}`
-    if (seen.has(key)) problems.push({ path: `${at}/planCheckId`, message: `${check.label} is answered twice for unit ${unit}.` })
+    if (seen.has(key)) problems.push({ path: `${at}/planCheckId`, ...inWords(`${check.label} is answered twice for unit ${unit}.`, `${check.label} ha due risposte per l’unità ${unit}.`) })
     seen.add(key)
     const value = result.value?.trim() ?? ''
-    if (value.length > INCOMING_LIMITS.value) problems.push({ path: `${at}/value`, message: `At most ${INCOMING_LIMITS.value} characters.` })
-    if ((result.note ?? '').length > INCOMING_LIMITS.note) problems.push({ path: `${at}/note`, message: `At most ${INCOMING_LIMITS.note} characters.` })
+    if (value.length > INCOMING_LIMITS.value) problems.push({ path: `${at}/value`, ...inWords(`At most ${INCOMING_LIMITS.value} characters.`, `Al massimo ${INCOMING_LIMITS.value} caratteri.`) })
+    if ((result.note ?? '').length > INCOMING_LIMITS.note) problems.push({ path: `${at}/note`, ...inWords(`At most ${INCOMING_LIMITS.note} characters.`, `Al massimo ${INCOMING_LIMITS.note} caratteri.`) })
     if (result.outcome === 'NOT_APPLICABLE') {
-      if (check.checkClass === 'CRITICAL' && !(result.note ?? '').trim()) problems.push({ path: `${at}/note`, message: `${check.label} is a critical check: say why it does not apply.` })
+      if (check.checkClass === 'CRITICAL' && !(result.note ?? '').trim()) problems.push({ path: `${at}/note`, ...inWords(`${check.label} is a critical check: say why it does not apply.`, `${check.label} è un controllo critico: scrivi perché non vale qui.`) })
       return
     }
     if (check.type === 'MEASUREMENT') {
-      if (!MEASURED.test(value)) problems.push({ path: `${at}/value`, message: 'A measurement takes its value: a number with at most 3 decimals.' })
+      if (!MEASURED.test(value)) problems.push({ path: `${at}/value`, ...inWords('A measurement takes its value: a number with at most 3 decimals.', 'Una misura vuole il suo valore: un numero con al massimo 3 decimali.') })
       else {
         const given = measuredOutcome(check, value)
-        if (given && given !== result.outcome) problems.push({ path: `${at}/outcome`, message: `${value} against ${check.nominal} ± ${check.tolerance} is a ${given}, by the numbers.` })
+        if (given && given !== result.outcome) problems.push({ path: `${at}/outcome`, ...inWords(`${value} against ${check.nominal} ± ${check.tolerance} is a ${given}, by the numbers.`, `${value} rispetto a ${check.nominal} ± ${check.tolerance}: secondo i numeri il risultato è l’altro.`) })
       }
-    } else if (check.type === 'COUNT' && !/^\d{1,9}$/.test(value)) problems.push({ path: `${at}/value`, message: 'A count takes a whole number.' })
-    else if (check.type === 'CHOICE' && !check.choices.includes(value)) problems.push({ path: `${at}/value`, message: `Pick one of: ${check.choices.join(', ')}.` })
-    else if (check.type === 'FREE_TEXT' && !value) problems.push({ path: `${at}/value`, message: 'Write what was found.' })
+    } else if (check.type === 'COUNT' && !/^\d{1,9}$/.test(value)) problems.push({ path: `${at}/value`, ...inWords('A count takes a whole number.', 'Un conteggio vuole un numero intero.') })
+    else if (check.type === 'CHOICE' && !check.choices.includes(value)) problems.push({ path: `${at}/value`, ...inWords(`Pick one of: ${check.choices.join(', ')}.`, `Scegli una di queste: ${check.choices.join(', ')}.`) })
+    else if (check.type === 'FREE_TEXT' && !value) problems.push({ path: `${at}/value`, ...inWords('Write what was found.', 'Scrivi che cosa hai trovato.') })
   })
   return problems
 }

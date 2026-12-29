@@ -234,7 +234,7 @@ export const bomImportAdapter = Object.freeze({
 
   authorize(actor, job) {
     if (job.companyId === null && !mayWrite(actor, PRODUCT_BOM_MANAGE, null)) {
-      return [{ path: 'companyId', ...inWords('A BOM import for every company (styles made by every company) needs the right to edit BOMs over every company; import for one company instead.', 'Per importare distinte per tutte le società ti serve il diritto su tutte: importa per una società sola.') }]
+      return [{ path: 'companyId', ...inWords('A BOM import for every company (styles made by every company) needs the right to edit BOMs over every company; import for one company instead.', 'Per importare distinte per tutte le società ti serve il permesso su tutte: importa per una società sola.') }]
     }
     return []
   },

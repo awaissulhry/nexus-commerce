@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { MARKET_CODE, MARKET_CODE_MAX } from '../markets/rules'
 
@@ -92,25 +92,25 @@ export interface OperatorDraft {
 /** What is wrong with an operator's fields, in words (paths under `body/`). `whole` checks the row as it will be. */
 export function operatorProblems(draft: OperatorDraft, whole: boolean): Issue[] {
   const problems: Issue[] = []
-  if (whole && draft.styleId && draft.brandPartyId) problems.push({ path: 'body/brandPartyId', message: 'An operator is set for a style or for a brand, not both.' })
+  if (whole && draft.styleId && draft.brandPartyId) problems.push({ path: 'body/brandPartyId', ...inWords('An operator is set for a style or for a brand, not both.', 'Un operatore si imposta per un modello o per un marchio, non per tutti e due.') })
   if (whole && draft.role !== undefined && draft.role !== 'MANUFACTURER' && !draft.partyId) {
-    problems.push({ path: 'body/partyId', message: `A ${ROLE_WORDS[draft.role].en} is a party: name it (only the manufacturer may be our own company).` })
+    problems.push({ path: 'body/partyId', ...inWords(`A ${ROLE_WORDS[draft.role].en} is a party: name it (only the manufacturer may be our own company).`, 'Questo operatore è un contatto: indicalo (solo il fabbricante può essere la nostra società).') })
   }
   if (draft.marketCode !== undefined && draft.marketCode !== null && (draft.marketCode.length > MARKET_CODE_MAX || !MARKET_CODE.test(draft.marketCode))) {
-    problems.push({ path: 'body/marketCode', message: 'A market code ("DE", "UK"), or none for every market.' })
+    problems.push({ path: 'body/marketCode', ...inWords('A market code ("DE", "UK"), or none for every market.', 'Un codice di mercato ("DE", "UK"), o niente per tutti.') })
   }
   const text = (path: string, value: string | null | undefined, max: number, what: string) => {
     if (value === undefined || value === null) return
-    if (value.trim() === '' || value.length > max) problems.push({ path: `body/${path}`, message: `${what}: 1 to ${max} characters.` })
+    if (value.trim() === '' || value.length > max) problems.push({ path: `body/${path}`, ...inWords(`${what}: 1 to ${max} characters.`, `Da 1 a ${max} caratteri.`) })
   }
   text('printedName', draft.printedName, NAME_MAX, 'The name as printed')
   text('printedAddress', draft.printedAddress, ADDRESS_MAX, 'The postal address as printed')
   text('contact', draft.contact, CONTACT_MAX, 'The contact (e-mail or web address)')
   text('note', draft.note, NOTE_MAX, 'The note')
-  if (draft.validFrom !== undefined && !isBusinessDate(draft.validFrom)) problems.push({ path: 'body/validFrom', message: 'A day (YYYY-MM-DD).' })
-  if (draft.validTo !== undefined && draft.validTo !== null && !isBusinessDate(draft.validTo)) problems.push({ path: 'body/validTo', message: 'A day (YYYY-MM-DD), or none.' })
+  if (draft.validFrom !== undefined && !isBusinessDate(draft.validFrom)) problems.push({ path: 'body/validFrom', ...inWords('A day (YYYY-MM-DD).', 'Un giorno.') })
+  if (draft.validTo !== undefined && draft.validTo !== null && !isBusinessDate(draft.validTo)) problems.push({ path: 'body/validTo', ...inWords('A day (YYYY-MM-DD), or none.', 'Un giorno, o niente.') })
   if (draft.validFrom && draft.validTo && isBusinessDate(draft.validFrom) && isBusinessDate(draft.validTo) && draft.validTo < draft.validFrom) {
-    problems.push({ path: 'body/validTo', message: 'The last day is not before the first.' })
+    problems.push({ path: 'body/validTo', ...inWords('The last day is not before the first.', 'L’ultimo giorno non viene prima del primo.') })
   }
   return problems
 }

@@ -3,7 +3,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { SUBSTANCES_MANAGE } from '@nexus/factory-domain/compliance/substances/permissions'
 import { substanceProblems, type SubstanceList, type SubstanceStatus } from '@nexus/factory-domain/compliance/substances/rules'
 import { NPE_FAMILY, REACH_URL, STARTER_RULES, STARTER_SUBSTANCES } from '@nexus/factory-domain/compliance/substances/starter'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { runCommand, type CommandCaller, type CommandTx } from '../../../core/command'
@@ -91,7 +91,7 @@ const auditOf = (row: SubstanceRow) => ({
 })
 
 function check(issues: ReturnType<typeof substanceProblems>): void {
-  if (issues.length > 0) throw new ValidationError('The substance is not valid.', issues)
+  if (issues.length > 0) throw new ValidationError('The substance is not valid.', issues, 'La sostanza non è valida.')
 }
 
 /** The ACTIVE substance that already has this CAS number, or this family's name (no CAS), other than `except`. */
@@ -106,7 +106,7 @@ const twinWords = (twin: SubstanceRow) => (twin.casNumber ? `CAS ${twin.casNumbe
 
 async function assertVersion(tx: CommandTx, versionId: string | null | undefined): Promise<void> {
   if (versionId && !(await tx.svhcListVersion.findUnique({ where: { id: versionId }, select: { id: true } }))) {
-    throw new ValidationError('The substance is not valid.', [{ path: 'body/svhcListVersionId', message: 'Name a Candidate List version that is recorded (record it first).' }])
+    throw new ValidationError('The substance is not valid.', [{ path: 'body/svhcListVersionId', ...inWords('Name a Candidate List version that is recorded (record it first).', 'Indica una versione registrata dell’elenco SVHC (prima registrala).') }], 'La sostanza non è valida.')
   }
 }
 
@@ -193,10 +193,10 @@ export async function editSubstance(caller: CommandCaller, substanceId: string, 
         const before = await tx.restrictedSubstance.findUniqueOrThrow({ where: { id: substanceId }, select: SUBSTANCE_SELECT })
         const given = <K extends keyof EditBody>(name: K) => body[name] !== undefined
         if (given('casNumber') && before.casNumber !== null && body.casNumber !== before.casNumber) {
-          throw new ConflictError(`The CAS number of ${before.name} is given once (${before.casNumber}): archive it and add the right one.`)
+          throw new ConflictError(`The CAS number of ${before.name} is given once (${before.casNumber}): archive it and add the right one.`, `Il numero CAS di ${before.name} si scrive una volta sola (${before.casNumber}): archiviala e aggiungi quella giusta.`)
         }
         if (given('ecNumber') && before.ecNumber !== null && body.ecNumber !== before.ecNumber) {
-          throw new ConflictError(`The EC number of ${before.name} is given once (${before.ecNumber}): archive it and add the right one.`)
+          throw new ConflictError(`The EC number of ${before.name} is given once (${before.ecNumber}): archive it and add the right one.`, `Il numero CE di ${before.name} si scrive una volta sola (${before.ecNumber}): archiviala e aggiungi quella giusta.`)
         }
         const next = {
           casNumber: given('casNumber') ? (body.casNumber ?? null) : before.casNumber,

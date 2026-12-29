@@ -468,14 +468,14 @@ async function locationFor(db: Reader, siteId: string, partyId: string, location
   if (locationId !== undefined) {
     const location = await readLocationRow(db, locationId)
     if (!location || location.siteId !== siteId || location.kind !== 'SUBCONTRACTOR' || location.partyId !== partyId) {
-      throw refuse([{ path, ...inWords("Not a stock location of this workshop on the work order's site (a SUBCONTRACTOR location it owns).", 'Questo posto non è di questo laboratorio nella sede dell’ordine di lavoro.') }])
+      throw refuse([{ path, ...inWords("Not a stock location of this workshop on the work order's site (a SUBCONTRACTOR location it owns).", 'Questa ubicazione non è di questo terzista nella sede dell’ordine di lavoro.') }])
     }
-    if (location.status !== 'ACTIVE') throw refuse([{ path, ...inWords(`Location ${location.code} is archived.`, `Il posto ${location.code} è archiviato.`) }])
+    if (location.status !== 'ACTIVE') throw refuse([{ path, ...inWords(`Location ${location.code} is archived.`, `L’ubicazione ${location.code} è archiviata.`) }])
     return location
   }
   const found = await workshopLocations(db, siteId, [partyId])
-  if (found.length === 0) throw new InvalidStateError("The workshop has no stock location on the work order's site yet: create one first (a location of kind SUBCONTRACTOR, owned by the workshop).", 'Il laboratorio non ha ancora un posto nella sede dell’ordine di lavoro: prima creane uno (un posto di terzista, di quel laboratorio).')
-  if (found.length > 1) throw refuse([{ path, ...inWords(`The workshop has ${found.length} locations on the site: name the one to use.`, `Il laboratorio ha ${found.length} posti in questa sede: scegli quale usare.`) }])
+  if (found.length === 0) throw new InvalidStateError("The workshop has no stock location on the work order's site yet: create one first (a location of kind SUBCONTRACTOR, owned by the workshop).", 'Il terzista non ha ancora un’ubicazione nella sede dell’ordine di lavoro: prima creane una, di tipo terzista.')
+  if (found.length > 1) throw refuse([{ path, ...inWords(`The workshop has ${found.length} locations on the site: name the one to use.`, `Il terzista ha ${found.length} posti in questa sede: scegli quale usare.`) }])
   return found[0]!
 }
 
@@ -546,7 +546,7 @@ export async function createOrder(caller: CommandCaller, input: CreateInput, ide
     const steps = await outsideStepsOf(client, workOrder.operations)
     const firstStep = input.operations.map((operation) => steps.get(operation.workOrderOperationId)).find((step) => step !== undefined)
     const partyId = input.partyId ?? firstStep?.supplierId
-    if (!partyId) throw refuse([{ path: 'body/partyId', ...inWords('Name the workshop: no operation sent names one in its routing step.', 'Scegli il laboratorio: nessuna di queste operazioni ne dice uno nel ciclo.') }])
+    if (!partyId) throw refuse([{ path: 'body/partyId', ...inWords('Name the workshop: no operation sent names one in its routing step.', 'Scegli il terzista: nessuna di queste operazioni ne dice uno nel ciclo.') }])
     const party = await readWorkshop(client, partyId)
     assertWorkshop(party, workOrder.companyId)
     assertMay(context, PURCHASING_SUBCONTRACT_MANAGE, { companyId: workOrder.companyId, siteId: workOrder.siteId, partyId }, 'Work order')

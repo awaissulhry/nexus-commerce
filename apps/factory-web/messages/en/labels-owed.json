@@ -47,7 +47,8 @@
     "takenBack": "Taken back: the label is still to print.",
     "lookedBack": "Taken back: the label is still to look at.",
     "pdf_one": "{count} label is made as a PDF.",
-    "pdf_other": "{count} labels are made as a PDF."
+    "pdf_other": "{count} labels are made as a PDF.",
+    "saysOnce": "The label is too short for all its languages: it says its fibres only once. Make a taller version in Compliance › Labels & marking."
   },
   "problem": {
     "failed": "No answer came. Try again.",

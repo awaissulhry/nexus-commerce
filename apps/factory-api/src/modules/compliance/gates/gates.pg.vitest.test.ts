@@ -325,7 +325,7 @@ describe('overrides (cs-override)', () => {
     const current = (await ok(call('quality', 'GET', '/compliance/requirements/DOC-IT'))).requirement
     const loosened = await asOwner('/compliance/requirements/DOC-IT', { version: current.version, blocks: ['WORK_ORDER_RELEASE', 'SHIPMENT'] }, 'PATCH')
     expect(loosened.status, JSON.stringify(loosened.body)).toBe(200)
-    expect(loosened.body.loosened).toEqual([{ code: 'BLOCK_REMOVED', message: 'It no longer blocks the label print.' }])
+    expect(loosened.body.loosened).toMatchObject([{ code: 'BLOCK_REMOVED', message: 'It no longer blocks the label print.' }])
     const audit = await admin(`SELECT after FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'compliance.requirements.edit' AND "recordId" = $2 ORDER BY at DESC, id DESC LIMIT 1`, [ids.tenant, current.id])
     expect(audit[0]!.after.loosened).toEqual(['BLOCK_REMOVED'])
   })

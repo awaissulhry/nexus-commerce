@@ -158,7 +158,7 @@ export function adjustmentProblems(at: string, line: LineFacts, change: Quantiti
     if (value.decimalPlaces() > QUANTITY_SCALE) problems.push({ path: `${at}/${field}`, ...inWords(`At most ${QUANTITY_SCALE} decimals.`, `Al massimo ${QUANTITY_SCALE} decimali.`) })
   }
   if (used.isZero() && returned.isZero() && scrapped.isZero()) problems.push({ path: `${at}/used`, ...inWords('Change at least one quantity (up or down).', 'Cambia almeno una quantità (in più o in meno).') })
-  if (!line.rows.some((row) => row.kind === 'DECLARED')) problems.push({ path: `${at}/kitLineId`, ...inWords('The workshop has not declared this material yet: book its declaration first, then adjust it.', 'Il laboratorio non ha ancora detto niente di questo materiale: prima segna ciò che dice, poi correggi.') })
+  if (!line.rows.some((row) => row.kind === 'DECLARED')) problems.push({ path: `${at}/kitLineId`, ...inWords('The workshop has not declared this material yet: book its declaration first, then adjust it.', 'Il terzista non ha ancora detto niente di questo materiale: prima segna ciò che dice, poi correggi.') })
   const sums = sumsOf(line.rows)
   const after = { used: sums.used.plus(used), returned: sums.returned.plus(returned), scrapped: sums.scrapped.plus(scrapped) }
   for (const [field, value] of Object.entries(after)) {

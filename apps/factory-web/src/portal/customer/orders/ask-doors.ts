@@ -27,6 +27,9 @@ const ORDER: readonly { readonly id: DoorId; readonly kind: AskKind | null }[] =
   { id: 'CHAT', kind: null },
 ]
 
+/** Whether the factory says yes or no to anything here: something wrong and the chat change nothing on the order. */
+export const asksAChange = (doors: readonly AskDoor[]): boolean => doors.some((door) => door.id !== 'WRONG' && door.id !== 'CHAT')
+
 export function askDoorsOf(input: {
   readonly choices: readonly AskChoice[]
   /** The whole order: another day (sooner or later), another address (./whole-ask.ts). */

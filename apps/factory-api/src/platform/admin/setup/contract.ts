@@ -8,6 +8,7 @@ import { READY_DEPARTMENTS } from '@nexus/factory-domain/production/departments/
 import { departmentView } from '../../../modules/production/departments/contract'
 import { FLOOR_SESSION } from '@nexus/factory-domain/auth/floor/session'
 import { startNumbers } from '../../numbering/contract'
+import { addressView } from '../org/contract'
 
 /**
  * "Get the factory ready" (Admin › All settings): what "Fill in the usual things" finds missing, by part, and what one press makes.
@@ -81,6 +82,11 @@ export const helpCallsPart = output({
 export const emergencyPart = output({
   /** The active sites with a floor: the number its phones show when someone is badly hurt, what its country starts with, and whether the office said that it is right. */
   sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), number: z.string(), start: z.string(), confirmed: z.boolean(), may: z.boolean() })),
+})
+
+export const addressesPart = output({
+  /** The active sites that take deliveries: whether each says where it is; `usual`: the company's own address, for its only place while that has none. */
+  sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), written: z.boolean(), usual: addressView.nullable(), may: z.boolean() })),
 })
 
 export const shiftEndsPart = output({
@@ -170,6 +176,7 @@ export const setupView = output({
   helpCalls: helpCallsPart.nullable(),
   /** Only read here: "this number is right" is said for one site at a time (PUT /auth/floor/sites/:siteId/emergency), never by "Fill in". */
   emergency: emergencyPart.nullable(),
+  addresses: addressesPart.nullable(),
   shiftEnds: shiftEndsPart.nullable(),
   machines: machinesPart.nullable(),
   cartons: cartonsPart.nullable(),
@@ -186,11 +193,13 @@ export type SetupView = z.infer<typeof setupView>
 
 export const readSetupContract = defineContract({ response: { 200: setupView } })
 
-export const FILL_PARTS = ['numbers', 'sizes', 'departments', 'baskets', 'places', 'morningRun', 'helpCalls', 'shiftEnds', 'machines', 'cartons'] as const
+export const FILL_PARTS = ['addresses', 'numbers', 'sizes', 'departments', 'baskets', 'places', 'morningRun', 'helpCalls', 'shiftEnds', 'machines', 'cartons'] as const
 export type FillPart = (typeof FILL_PARTS)[number]
 
 /** What the person saw in the list and pressed for. What is there already is left as it is; a part outside their rights is left out. */
 export const fillBody = input({
+  /** The sites that get the address of their company: the only place of it, while it has none. */
+  addresses: z.array(id()).max(200).optional(),
   numbers: z.array(input({ companyId: id(), starts: startNumbers().optional() })).max(50).optional(),
   sizes: z.boolean().optional(),
   /** Ready departments, by the list's number. */
@@ -216,7 +225,7 @@ export const fillBody = input({
 export type FillBody = z.output<typeof fillBody>
 
 export const fillResult = output({
-  made: output({ numbers: number(), sizes: number(), departments: number(), workCentres: number(), stations: number(), baskets: number(), places: number(), morningRun: number(), shiftEnds: number(), helpCalls: number(), machines: number(), cartons: number() }),
+  made: output({ addresses: number(), numbers: number(), sizes: number(), departments: number(), workCentres: number(), stations: number(), baskets: number(), places: number(), morningRun: number(), shiftEnds: number(), helpCalls: number(), machines: number(), cartons: number() }),
   /** Each site that got help calls: which, in their order, and whether its SAFETY was switched on again. */
   helpCalls: z.array(output({ siteId: id(), name: z.string(), added: z.array(namedCall), safetyOn: z.boolean() })),
   /** The parts asked for that the person has no right to fill: nothing was done for them. */

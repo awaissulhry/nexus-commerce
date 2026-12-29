@@ -108,6 +108,22 @@ export async function setOrderReceiptProgress(tools: CommandTools, order: OrderF
   })
 }
 
+/** The state all posted receipts of an order bring it to; nothing received: the one it has. */
+export async function statusFromReceipts(tx: CommandTx, order: Pick<OrderForReceipt, 'id' | 'companyId' | 'partyId' | 'status' | 'confirmed'>): Promise<PurchaseOrderStatus> {
+  const { lines, received } = await readOrderLines(tx, order.id)
+  if (![...received.values()].some((value) => value.greaterThan(0))) return order.status
+  const tolerances = await receiptTolerancesOf(tx, order, lines)
+  return orderStatusAfter(
+    { status: order.status, confirmed: order.confirmed },
+    lines.map((line) => ({
+      expected: expectedOf(line, received.get(line.id) ?? ZERO),
+      received: received.get(line.id) ?? ZERO,
+      ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct),
+      ended: line.cancelledAt !== null || line.closedShortAt !== null,
+    })),
+  )
+}
+
 /**
  * owr-ov-f (BLOCKS F12, F13, F14): goods received while the order was being changed (its next revision) or while the supplier's
  * proposal waited: once it is SENT or CONFIRMED again (sent, accepted, refused), its progress is read anew from ALL its posted
@@ -121,18 +137,7 @@ export async function refreshReceiptProgress(tools: CommandTools, orderId: strin
   const row = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, companyId: true, siteId: true, partyId: true, number: true, status: true, currency: true, confirmedAt: true, version: true, revision: true } })
   const order: OrderForReceipt = { id: row.id, companyId: row.companyId, siteId: row.siteId, partyId: row.partyId, number: row.number, status: row.status, currency: row.currency, confirmed: row.confirmedAt !== null, version: row.version, revision: row.revision }
   if (order.status !== 'SENT' && order.status !== 'CONFIRMED') return order.status
-  const { lines, received } = await readOrderLines(tx, order.id)
-  if (![...received.values()].some((value) => value.greaterThan(0))) return order.status
-  const tolerances = await receiptTolerancesOf(tx, order, lines)
-  const to = orderStatusAfter(
-    { status: order.status, confirmed: order.confirmed },
-    lines.map((line) => ({
-      expected: expectedOf(line, received.get(line.id) ?? ZERO),
-      received: received.get(line.id) ?? ZERO,
-      ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct),
-      ended: line.cancelledAt !== null || line.closedShortAt !== null,
-    })),
-  )
+  const to = await statusFromReceipts(tx, order)
   if (to === order.status) return to
   await tx.purchaseOrder.update({ where: { id: order.id }, data: { status: to }, select: { id: true } })
   // Goods came while it waited for the supplier's answer: nothing is left to confirm (as a receipt on a SENT order).

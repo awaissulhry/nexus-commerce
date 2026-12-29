@@ -24,6 +24,7 @@
     "lastPickup": "Ultimo ritiro SDI {time}",
     "lastPickupByPerson": "Ultimo ritiro SDI {time} (chiesto da una persona)",
     "pickUp": "Ritira ora",
+    "fromFile": "Dal suo file…",
     "addForeign": "Aggiungi fattura estera",
     "more": "Altre azioni",
     "selfInvoices": "Autofatture TD17/18/19"
@@ -40,6 +41,7 @@
     "noneApprovable": "Nessuna delle fatture scelte attende l'approvazione.",
     "lastLine": "Una fattura tiene almeno una riga.",
     "edit": "Si corregge solo una fattura digitata, ricevuta o contestata.",
+    "editFile": "Viene dal file del fornitore: ciò che dice non cambia. È il file sbagliato? Annullala e porta quello giusto.",
     "editSdi": "È arrivata dallo SDI: ciò che dice non cambia mai (la corregge la nota di credito del fornitore).",
     "map": "Le righe si abbinano finché è ricevuta o contestata.",
     "dispute": "Si respinge (si contesta al fornitore) solo una fattura ricevuta.",
@@ -120,7 +122,8 @@
   "source": {
     "SDI": "SDI",
     "EMAIL": "E-mail",
-    "MANUAL": "Digitata"
+    "MANUAL": "Digitata",
+    "FILE": "Dal file"
   },
   "status": {
     "RECEIVED": "Da approvare",
@@ -161,11 +164,11 @@
     "again": "Abbina di nuovo",
     "stale": "Da allora sono cambiati la merce, l'ordine o altre fatture: abbinala di nuovo.",
     "tolerance": "La tolleranza dell'abbinamento",
-    "explain": "Paghiamo solo ciò che abbiamo ordinato al prezzo concordato e ciò che è davvero arrivato. Le differenze vanno all'acquisti prima del pagamento.",
+    "explain": "Paghiamo solo ciò che abbiamo ordinato al prezzo concordato e ciò che è davvero arrivato. Le differenze vanno agli acquisti prima del pagamento.",
     "outside_one": "{count} riga fuori tolleranza",
     "outside_other": "{count} righe fuori tolleranza",
     "allWithin": "Ogni riga corrisponde entro la tolleranza.",
-    "sendToBuyer": "Invia all'acquisti",
+    "sendToBuyer": "Invia agli acquisti",
     "someUnmapped_one": "{count} riga non ha ancora un ordine: abbinala in Righe.",
     "someUnmapped_other": "{count} righe non hanno ancora un ordine: abbinale in Righe.",
     "empty": {
@@ -202,7 +205,7 @@
   },
   "foreign": {
     "title": "Aggiungi fattura estera",
-    "subtitle": "La fattura di un fornitore estero, digitata dal suo PDF. Quella di un fornitore italiano arriva dallo SDI.",
+    "subtitle": "La fattura di un fornitore estero, digitata dal suo PDF. Quella di un fornitore italiano arriva dall’Agenzia delle Entrate, o entra dal suo file.",
     "supplierSearch": "Trova il fornitore",
     "supplierHint": "Codice o nome di un fornitore o di un terzista",
     "supplierPlaceholder": "Codice o nome",
@@ -229,11 +232,27 @@
     "note": "Nota d'ufficio",
     "datePlaceholder": "gg/mm/aaaa",
     "dateClear": "Togli la data",
+    "newSupplier": "Fornitore nuovo…",
+    "goods": {
+      "title": "È per questa merce?",
+      "came": "arrivata il {day}",
+      "order": "ordine {number}",
+      "amount": "Importo",
+      "amountOf": "Quanto costa {thing} nella fattura",
+      "hint": "Spunta la merce di questa fattura, e scrivi quanto costa ogni cosa senza IVA. Non è per merce? Non spuntare niente.",
+      "sum": "La somma della merce spuntata",
+      "after": "La fattura trova la sua merce da sola. La approva un'altra persona.",
+      "price": "Quello che costa va anche sulla merce.",
+      "priceLater": "Il prezzo sulla merce lo scrive poi chi compra.",
+      "done": "La fattura {number} è registrata, e il prezzo è sulla merce. Tra qualche minuto trova la sua merce da sola.",
+      "undone": "La merce aspetta di nuovo il prezzo. La fattura resta."
+    },
     "submit": "Registra fattura",
-    "after": "Viene registrata come servizio senza ordine: abbina le righe a un ordine nella scheda Righe se ne fattura uno. La approva un'altra persona.",
+    "after": "Viene registrata come servizio, senza merce: se è per un ordine, lo scegli poi nella scheda Righe. La approva un'altra persona.",
     "italian": {
       "title": "La loro fattura arriva da sola",
       "body": "Un fornitore italiano manda la fattura con l’Agenzia delle Entrate. Un foglio o un PDF da soli non sono una fattura per la legge, perciò qui non si scrive. Non è arrivata? Chiedila: le parole copiate dicono come.",
+      "file": "Ho il suo file…",
       "copy": "Copia le parole per loro",
       "copied": "Copiato. Incollale nella tua e-mail.",
       "words": "Buongiorno, abbiamo la vostra fattura solo su carta (o in PDF). Vi chiediamo di inviarci anche la fattura elettronica tramite lo SDI. Grazie."
@@ -244,6 +263,8 @@
       "issueDate": "Indica la data della fattura (oggi o prima).",
       "currency": "La valuta è di tre lettere, es. EUR.",
       "description": "Di' cosa fattura.",
+      "goods": "Scrivi quanto costa ogni cosa spuntata.",
+      "goodsCurrency": "Questa merce è stata ordinata in un'altra valuta: cambia la valuta, o togli la spunta.",
       "net": "Scrivi l'imponibile.",
       "vatRate": "Scrivi l'aliquota IVA (da 0 a 100).",
       "vat": "Scrivi l'importo IVA (0 se non c'è).",
@@ -297,6 +318,7 @@
     "count_one": "{count} riga",
     "count_other": "{count} righe",
     "typedHint": "Digitata dal PDF del fornitore: modifica, aggiungi o togli righe finché è ricevuta.",
+    "fileHint": "Letta dal file del fornitore: ciò che dice non cambia mai; scegli l'ordine che ogni riga fattura (si salva subito).",
     "sdiHint": "Letta dall'XML consegnato dallo SDI: ciò che dice non cambia mai; scegli l'ordine che ogni riga fattura (si salva subito).",
     "add": "Aggiungi riga",
     "edit": "Modifica riga",
@@ -347,6 +369,7 @@
     "note": "Nota",
     "registered": "Registrata",
     "registeredBy": "Digitata da {name}",
+    "registeredFile": "Portata dal suo file da {name}",
     "registeredSdi": "Consegnata dallo SDI (nessuno dell'ufficio l'ha digitata)",
     "ready": "Pronta per l'approvazione: abbinata, nulla da accettare.",
     "empty": "Pronta per l'approvazione una volta abbinata.",
@@ -433,10 +456,10 @@
       "confirm": "Accetta la differenza"
     },
     "sendToBuyer": {
-      "title": "Invia le differenze all'acquisti",
+      "title": "Invia le differenze agli acquisti",
       "body": "Una nota d'ufficio nella discussione della fattura elenca ogni riga fuori tolleranza (senza prezzi) e avvisa chi ha inviato l'ordine.",
       "message": "Messaggio (facoltativo)",
-      "confirm": "Invia all'acquisti"
+      "confirm": "Invia agli acquisti"
     },
     "dispute": {
       "title": "Respingere {number}?",
@@ -518,8 +541,8 @@
     "unpaid": "Riportata indietro: è di nuovo aperta.",
     "approved": "Approvata.",
     "accepted": "Differenza accettata per iscritto.",
-    "sentToBuyer_one": "Inviata all'acquisti: avvisata {count} persona.",
-    "sentToBuyer_other": "Inviata all'acquisti: avvisate {count} persone.",
+    "sentToBuyer_one": "Inviata agli acquisti: avvisata {count} persona.",
+    "sentToBuyer_other": "Inviata agli acquisti: avvisate {count} persone.",
     "notReached_one": "{count} persona che ha inviato l'ordine non può leggere la discussione della fattura.",
     "notReached_other": "{count} persone che hanno inviato l'ordine non possono leggere la discussione della fattura.",
     "disputed": "Respinta: contestata al fornitore.",
@@ -594,6 +617,7 @@
     "LINES_DO_NOT_ADD_UP": "L'imponibile delle righe non torna con quello della fattura: correggi prima le righe o i totali.",
     "NOT_APPROVED": "Si paga, o se ne ritira l'approvazione, solo una fattura approvata e non ancora pagata.",
     "NOT_OPEN": "Le righe cambiano solo finché la fattura è ricevuta o contestata.",
+    "FROM_FILE": "Viene dal file del fornitore: ciò che dice non cambia mai (solo come si abbinano le righe).",
     "FROM_SDI": "È arrivata dallo SDI: ciò che dice non cambia mai (solo come si abbinano le righe).",
     "COMES_THROUGH_SDI": "La fattura di un fornitore italiano arriva dallo SDI (l'XML è la fattura legale): ritirala dallo SDI invece di digitarla.",
     "DUPLICATE": "Questa fattura del fornitore con questo numero e questa data è già registrata.",
@@ -601,7 +625,7 @@
     "NOT_ALLOWED_NOW": "Questa modifica non è consentita nello stato attuale della fattura.",
     "WITHIN_TOLERANCE": "Questa riga corrisponde entro la tolleranza: non c'è nulla da accettare.",
     "ACCEPTED": "Questa differenza è già stata accettata.",
-    "NO_DIFFERENCES": "Ogni riga abbinata è entro la tolleranza: non c'è nulla da inviare all'acquisti.",
+    "NO_DIFFERENCES": "Ogni riga abbinata è entro la tolleranza: non c'è nulla da inviare agli acquisti.",
     "THREAD_CLOSED": "La discussione della fattura è chiusa: riaprila per inviare le differenze.",
     "NOT_A_CREDIT_NOTE": "Un reclamo si chiude con la nota di credito del fornitore: questa è una fattura.",
     "VOIDED": "Una nota di credito annullata non chiude nulla.",
@@ -646,6 +670,7 @@
     "title": "Fattura fornitore come ricevuta",
     "heading": "{number} come ricevuta",
     "fromSdi": "Consegnata dallo SDI come {file} (id SDI {id}).",
+    "fromFile": "Dal file {file}, come l'ha mandata il fornitore.",
     "typed": "Digitata dal PDF del fornitore: non c'è un XML.",
     "names": "Cosa indica",
     "noXml": "Una fattura digitata non ha XML: la copia che teniamo è il suo PDF.",

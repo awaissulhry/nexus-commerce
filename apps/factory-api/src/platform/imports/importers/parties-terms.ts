@@ -107,10 +107,10 @@ export function authorizeTerms(actor: Actor, job: ImportScope, columns: readonly
     grantsFor(actor, permission as never).some((grant) => grant.companies === 'all' || (job.companyId !== null && grant.companies.includes(job.companyId)))
   const issues: Issue[] = []
   if (columns.includes('paymentTermsCode') && !reaches(PAYMENT_TERMS_VIEW)) {
-    issues.push({ path: 'columns/paymentTermsCode', ...inWords('Naming payment terms needs the right to see the payment terms library.', 'Per scrivere le condizioni di pagamento ti serve il diritto di vedere il loro elenco.') })
+    issues.push({ path: 'columns/paymentTermsCode', ...inWords('Naming payment terms needs the right to see the payment terms library.', 'Per scrivere le condizioni di pagamento ti serve il permesso di vedere il loro elenco.') })
   }
   if (columns.includes('list') && !reaches(PRICE_LISTS_MANAGE)) {
-    issues.push({ path: 'columns/list', ...inWords('Giving customers a price list needs the right to keep price lists: leave the Price list column out.', 'Per dare un listino ai clienti ti serve il diritto di tenere i listini: togli la colonna del listino.') })
+    issues.push({ path: 'columns/list', ...inWords('Giving customers a price list needs the right to keep price lists: leave the Price list column out.', 'Per dare un listino ai clienti ti serve il permesso di tenere i listini: togli la colonna del listino.') })
   }
   return issues
 }
@@ -162,7 +162,7 @@ export async function checkTerms(client: CommandTx, rows: readonly CheckRow[], s
     if (listCode !== null) {
       const list = listByCode.get(listCode)
       if (!list || !seen.has(list.id)) issues.push({ column: 'list', ...inWords(`No price list ${listCode} you may see.`, `Tra i listini che vedi non c’è ${listCode}.`) })
-      else if (!can(actor, PRICE_LISTS_MANAGE, scoped(list.companyId))) issues.push({ column: 'list', ...inWords(`You may not give customers ${list.code}: that needs the right to keep price lists.`, `Non puoi dare ai clienti ${list.code}: ti serve il diritto di tenere i listini.`) })
+      else if (!can(actor, PRICE_LISTS_MANAGE, scoped(list.companyId))) issues.push({ column: 'list', ...inWords(`You may not give customers ${list.code}: that needs the right to keep price lists.`, `Non puoi dare ai clienti ${list.code}: ti serve il permesso di tenere i listini.`) })
       else {
         const problem = notToGive.get(list.id) ?? listProblemFor(list, subject)
         if (problem) issues.push({ column: 'list', message: problem })

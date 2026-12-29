@@ -58,7 +58,7 @@ async function lockForCost(tools: CommandTools, ncrId: string): Promise<NcrRow> 
   const locked = await lockNcr(tools.tx, ncrId)
   if (!locked) throw new NotFoundError('NCR not found.')
   const held = costHeld(locked.stage)
-  if (held) throw new InvalidStateError(held)
+  if (held) throw new InvalidStateError(held, 'Questa NC è chiusa o annullata: il suo costo non cambia più.')
   return (await readNcr(tools.tx, ncrId))!
 }
 
@@ -199,7 +199,7 @@ export interface CostLineBody {
 export async function addCostLine(caller: CommandCaller, ncrId: string, body: CostLineBody, idempotencyKey?: string) {
   const { context, row } = await costNcr(caller, ncrId, QUALITY_NCR_MANAGE)
   const held = costHeld(row.stage)
-  if (held) throw new InvalidStateError(held)
+  if (held) throw new InvalidStateError(held, 'Questa NC è chiusa o annullata: il suo costo non cambia più.')
   const { result } = await command(caller, { name: 'quality.addNcrCostLine', idempotencyKey, input: { ncrId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const ncr = await lockForCost(tools, ncrId)
@@ -207,9 +207,9 @@ export async function addCostLine(caller: CommandCaller, ncrId: string, body: Co
     const problems = costLineProblems(body, true)
     const other = otherNeedsWords(body.kind!, description)
     if (other) problems.push(other)
-    if (problems.length > 0) refuse(problems, 'The cost line is not valid.')
+    if (problems.length > 0) refuse(problems, 'The cost line is not valid.', 'La riga di costo non è valida.')
     const lines = await readCostLines(tx, ncrId)
-    if (lines.length >= COST_LIMITS.lines) throw new ConflictError(`An NCR has at most ${COST_LIMITS.lines} cost lines.`)
+    if (lines.length >= COST_LIMITS.lines) throw new ConflictError(`An NCR has at most ${COST_LIMITS.lines} cost lines.`, `Una NC ha al massimo ${COST_LIMITS.lines} righe di costo.`)
     const id = newId()
     const seq = Math.max(0, ...lines.map((line) => line.seq)) + 1
     await tx.ncrCostLine.create({ data: { id, siteId: ncr.siteId, ncrId, seq, kind: body.kind!, source: 'TYPED', description, amount: body.amount!, createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
@@ -225,7 +225,7 @@ async function typedLineAt(tools: CommandTools, ncrId: string, lineId: string, e
   const line = isUuid(lineId) ? await tools.tx.ncrCostLine.findUnique({ where: { id: lineId }, select: COST_LINE_COLUMNS }) : null
   if (!line || line.ncrId !== ncrId) throw new NotFoundError('Cost line not found.')
   if (line.version !== expectedVersion) throw new StaleVersionError('NcrCostLine', lineId, line.version, expectedVersion)
-  if (line.source === 'COMPUTED') throw new ConflictError('A computed line changes only when the cost is computed again (Compute again).')
+  if (line.source === 'COMPUTED') throw new ConflictError('A computed line changes only when the cost is computed again (Compute again).', 'Una riga calcolata cambia solo se ricalcoli il costo (Ricalcola).')
   return line
 }
 
@@ -233,7 +233,7 @@ async function typedLineAt(tools: CommandTools, ncrId: string, lineId: string, e
 export async function editCostLine(caller: CommandCaller, ncrId: string, lineId: string, body: CostLineBody & { readonly version: number }, idempotencyKey?: string) {
   const { context, row } = await costNcr(caller, ncrId, QUALITY_NCR_MANAGE)
   const held = costHeld(row.stage)
-  if (held) throw new InvalidStateError(held)
+  if (held) throw new InvalidStateError(held, 'Questa NC è chiusa o annullata: il suo costo non cambia più.')
   const { result } = await command(caller, { name: 'quality.editNcrCostLine', idempotencyKey, input: { ncrId, lineId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const ncr = await lockForCost(tools, ncrId)
@@ -244,7 +244,7 @@ export async function editCostLine(caller: CommandCaller, ncrId: string, lineId:
     const problems = costLineProblems(body, false)
     const other = otherNeedsWords(kind, description)
     if (other) problems.push(other)
-    if (problems.length > 0) refuse(problems, 'The cost line is not valid.')
+    if (problems.length > 0) refuse(problems, 'The cost line is not valid.', 'La riga di costo non è valida.')
     if (kind === line.kind && description === line.description && amount === line.amount) {
       // Nothing changed (a cell saved twice): the command still says what it did.
       tools.audit({ action: 'quality.editNcrCostLine', recordType: NCR_RECORD, recordId: ncrId, companyId: ncr.companyId, siteId: ncr.siteId, after: { lineId: lineId, unchanged: true } })
@@ -270,7 +270,7 @@ export async function editCostLine(caller: CommandCaller, ncrId: string, lineId:
 export async function removeCostLine(caller: CommandCaller, ncrId: string, lineId: string, query: { readonly version: number }, idempotencyKey?: string) {
   const { context, row } = await costNcr(caller, ncrId, QUALITY_NCR_MANAGE)
   const held = costHeld(row.stage)
-  if (held) throw new InvalidStateError(held)
+  if (held) throw new InvalidStateError(held, 'Questa NC è chiusa o annullata: il suo costo non cambia più.')
   const { result } = await command(caller, { name: 'quality.removeNcrCostLine', idempotencyKey, input: { ncrId, lineId, ...query } }, async (tools) => {
     const ncr = await lockForCost(tools, ncrId)
     const line = await typedLineAt(tools, ncrId, lineId, query.version)
@@ -286,7 +286,7 @@ export async function removeCostLine(caller: CommandCaller, ncrId: string, lineI
 export async function computeCost(caller: CommandCaller, ncrId: string, idempotencyKey?: string) {
   const { context, row } = await costNcr(caller, ncrId, QUALITY_NCR_MANAGE)
   const held = costHeld(row.stage)
-  if (held) throw new InvalidStateError(held)
+  if (held) throw new InvalidStateError(held, 'Questa NC è chiusa o annullata: il suo costo non cambia più.')
   // Up to date already: the sheet as it stands, no command (a command writes and audits something).
   const before = await caller.withClient(async (client) => sheetOf(client, row, context))
   if (before.computed.upToDate) return { sheet: before, added: 0, changed: 0, removed: 0 }
@@ -304,7 +304,7 @@ export async function computeCost(caller: CommandCaller, ncrId: string, idempote
       tools.audit({ action: 'quality.computeNcrCost', recordType: NCR_RECORD, recordId: ncrId, companyId: ncr.companyId, siteId: ncr.siteId, after: { unchanged: true } })
       return { sheet: await sheetAfter(tools, ncrId, context), added: 0, changed: 0, removed: 0 }
     }
-    if (lines.length - plan.remove.length + plan.add.length > COST_LIMITS.lines) throw new ConflictError(`An NCR has at most ${COST_LIMITS.lines} cost lines.`)
+    if (lines.length - plan.remove.length + plan.add.length > COST_LIMITS.lines) throw new ConflictError(`An NCR has at most ${COST_LIMITS.lines} cost lines.`, `Una NC ha al massimo ${COST_LIMITS.lines} righe di costo.`)
     for (const id of plan.remove) await tx.ncrCostLine.delete({ where: { id }, select: { id: true } })
     for (const { id, line } of plan.change) await tx.ncrCostLine.update({ where: { id }, data: { kind: line.kind, amount: line.amount, description: line.description || null, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     let seq = Math.max(0, ...lines.map((line) => line.seq))

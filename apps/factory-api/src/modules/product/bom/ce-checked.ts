@@ -26,7 +26,7 @@ import { readRevisionFor } from './store'
 export async function checkCe(caller: CommandCaller, styleId: string, revisionId: string, body: CeCheckedBody, idempotencyKey?: string): Promise<{ ceChecked: string[] }> {
   const context = contextOf(caller)
   const { style, revision } = await readRevisionFor(caller, styleId, revisionId)
-  if (!can(actorOf(context), CERTIFICATES_MANAGE, styleScope(style))) throw new ForbiddenError('Saying the CE certificate is checked needs the right to manage certificates.', 'Per dire che il certificato CE è controllato ti serve il diritto di gestire i certificati.')
+  if (!can(actorOf(context), CERTIFICATES_MANAGE, styleScope(style))) throw new ForbiddenError('Saying the CE certificate is checked needs the right to manage certificates.', 'Per dire che il certificato CE è controllato ti serve il permesso di gestire i certificati.')
   if (revision.status !== 'DRAFT') throw new InvalidStateError(`Version ${revision.revision} is not a draft: only a draft has a CE check to say.`, `La versione ${revision.revision} non è una bozza: il controllo CE si dice solo di una bozza.`)
   const marks = [...new Set(body.marks)]
   const { result } = await command(caller, { name: CE_CHECKED_ACTION, idempotencyKey, input: { styleId, revisionId, marks } }, async (tools) => {

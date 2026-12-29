@@ -114,7 +114,7 @@ export function propertiesProblems(kind: string, properties: unknown): Issue[] {
   for (const [key, value] of Object.entries(properties as Record<string, unknown>)) {
     const at = `properties/${key}`
     if (!shape) {
-      issues.push({ path: at, ...inWords(`A ${kind.toLowerCase()} material has no typed properties: write it under Other attributes.`, 'Questo tipo di materiale non ha proprietà sue: scrivilo in Altre caratteristiche.') })
+      issues.push({ path: at, ...inWords(`A ${kind.toLowerCase()} material has no typed properties: write it under Other attributes.`, 'Questo tipo di materiale non ha proprietà sue: scrivilo in Altri attributi.') })
       continue
     }
     if (!(PROPERTY_KEYS[shape] as readonly string[]).includes(key)) {

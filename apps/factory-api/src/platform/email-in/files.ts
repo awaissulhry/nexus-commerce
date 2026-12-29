@@ -7,6 +7,7 @@ import type { CommandCaller, CommandTools, CommandTx } from '../../core/command'
 import type { FilesRuntime } from '../files/service'
 import { storageKeyFor, type FileAudience } from '../files/rules'
 import { tenantOf } from '../files/files' // B-SA-002
+import type { ParsedMail } from './parse'
 import { fileLivePartyId } from '../files/record-scope' // B-SA-002
 import { ScannerBrokeError, ScanNotFinishedError, ScannerUnavailableError } from '../files/scan/port'
 import { SCANNED_LATER } from '../files/scan/rules'
@@ -99,6 +100,39 @@ export async function putPart(
   const storageKey = storageKeyFor({ tenantId: where.tenantId, companyId: where.companyId, kind: 'ATTACHMENT', now: files.clock.now(), random: randomUUID() })
   await files.storage.put(caller, where.storeAccountId, { key: storageKey, contentType: part.contentType, body: part.body, sha256: part.sha256 })
   return { kept: true, name: part.name, contentType: part.contentType, sizeBytes: part.body.length, sha256: part.sha256, storeAccountId: where.storeAccountId, storageKey, fileId: null, scannedBy: part.scannedBy ?? null }
+}
+
+/** The scanner's time for a file that comes after one which it did not finish. */
+const AFTER_A_SLOW_ONE_MS = 5_000
+
+/** The files of one mail, in its order: the scanner looks at each before it goes to the store; one it finds bad is only listed, with why. */
+export async function keepParts(
+  files: FilesRuntime,
+  caller: CommandCaller,
+  where: { readonly tenantId: string; readonly companyId: string | null; readonly storeAccountId: string | null },
+  parts: ParsedMail['parts'],
+): Promise<InboundAttachment[]> {
+  const out: InboundAttachment[] = []
+  let away = false
+  let slow = 0
+  for (const entry of parts) {
+    if (!entry.kept) {
+      out.push({ kept: false, ...entry.part })
+      continue
+    }
+    // While the scanner is away or loads a new list, every file would wait its whole time: then the rest are kept for the sweep. One slow file is not
+    // enough for that: whoever sends it could bring another one in behind it.
+    const seen: Looked = away || slow > 1 ? { keep: true, scannedBy: null, why: null } : await lookAt(entry.part.body, slow > 0 ? AFTER_A_SLOW_ONE_MS : undefined)
+    if (!seen.keep) {
+      const { name, contentType, body } = entry.part
+      out.push({ kept: false, name, contentType, sizeBytes: body.length, reason: seen.reason })
+      continue
+    }
+    away ||= seen.why === 'away'
+    if (seen.why === 'slow') slow++
+    out.push(await putPart(files, caller, { tenantId: where.tenantId, companyId: where.companyId, storeAccountId: where.storeAccountId! }, { ...entry.part, scannedBy: seen.scannedBy }))
+  }
+  return out
 }
 
 /** The new file says who looked at it, or that somebody still has to (files/scan/rules.ts SCANNED_LATER). */

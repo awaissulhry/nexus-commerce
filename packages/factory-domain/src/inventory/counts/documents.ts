@@ -2,7 +2,7 @@ import { toMinorUnits, type CurrencyCode, type MinorUnits } from '../../core/mon
 import { BUSINESS_TIME_ZONE, type BusinessDate } from '../../core/time'
 import { formatDate, formatDateTime, formatMoney, formatQuantity, formatUnitPrice } from '../../documents/format'
 import { DOCUMENT_WORDS } from '../../documents/i18n'
-import type { DocumentLanguage } from '../../documents/model'
+import { attachDocumentLogo, type DocumentLanguage, type DocumentLogo } from '../../documents/model'
 import { unitShort } from '../../product/units/words'
 import { Dec, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { quantityText } from '../ledger/moves'
@@ -58,6 +58,8 @@ export interface PaperCompany {
   readonly legal: string
   /** The clock its times are written on. */
   readonly timeZone?: string
+  /** Its logo, for the painter only (documents/legal letterCompany). */
+  readonly logo?: DocumentLogo | null
 }
 
 /** The count's header as the papers print it (names already resolved by the API). */
@@ -193,7 +195,7 @@ export function countSheetPaper(count: PaperCount, lines: readonly SheetLine[], 
     language,
     title: words.sheetTitle,
     number: count.number,
-    issuer: { name: company.name, lines: company.lines },
+    issuer: attachDocumentLogo({ name: company.name, lines: company.lines }, company.logo),
     banner: null,
     facts: headerFacts(count, language, lines.length, company.timeZone ?? BUSINESS_TIME_ZONE),
     table: { columns, rows },
@@ -383,7 +385,7 @@ export function valuedListPaper(count: PaperCount, list: ValuedList, company: Pa
     language,
     title: words.listTitle,
     number: count.number,
-    issuer: { name: company.name, lines: company.lines },
+    issuer: attachDocumentLogo({ name: company.name, lines: company.lines }, company.logo),
     banner: options.preview ? words.preview : null,
     facts,
     table: { columns, rows },

@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { said, inWords, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, InvalidStateError, NotFoundError, ValidationError, saidAlways } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { FACTORY_TOOK_OUT_WORDS, putBackHeld, returnRequestProblems, rowHeld, type RequestLine, type RowWish } from '@nexus/factory-domain/sales/portal-returns/rules'
 import type { ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
@@ -50,7 +50,7 @@ export interface PortalRowChange {
 }
 
 /** The portal's words for the last live row (the office says "cancel the return"). */
-const LAST_ROW_WORDS = 'The last row of a request is never taken out: cancel the request instead.'
+const LAST_ROW_WORDS = saidAlways('The last row of a request is never taken out: cancel the request instead.', 'L’ultima riga di una richiesta non si toglie: annullate la richiesta.')
 
 /** The return of the person's company and party, in a state whose rows change (REQUESTED), else the held words. */
 async function heldRows(reader: PortalReader, returnId: string): Promise<CaseRma> {

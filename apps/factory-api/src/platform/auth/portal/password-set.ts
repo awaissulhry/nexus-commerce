@@ -1,6 +1,6 @@
 import { UNLOCKED } from '@nexus/factory-domain/auth/lockout/lockout'
 import { PASSWORD_WORDS, passwordFault, type PasswordContext } from '@nexus/factory-domain/auth/password/rules'
-import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandTools } from '../../../core/command'
 import { endSessions } from '../sessions/session-store'
@@ -10,7 +10,7 @@ import { endSessions } from '../sessions/session-store'
  * password-link.ts; the Account page: password.ts): who may have one, what it must be, and the ONE way it is written.
  */
 
-export const NO_PASSWORD_HERE = 'This person signs in with a code by e-mail or a link: there is no password.'
+export const NO_PASSWORD_HERE = saidAlways('This person signs in with a code by e-mail or a link: there is no password.', 'Questa persona entra con un codice per e-mail o con un link: non ha una password.')
 
 /** Only the people of a customer have a password. */
 export const mayHavePassword = (person: { readonly partnerKind: string | null }): boolean => person.partnerKind === 'CUSTOMER'

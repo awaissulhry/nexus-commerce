@@ -93,9 +93,9 @@ export function marketCodesProblems(input: {
     seen.add(code)
     if (input.before.includes(code)) return
     const market = input.markets.get(code)
-    if (!market) issues.push({ path: at, ...inWords(`There is no market ${code} in Compliance › Rules & markets: add it there first.`, `Il mercato ${code} non c’è in Conformità › Regole e mercati: prima aggiungilo lì.`) })
+    if (!market) issues.push({ path: at, ...inWords(`There is no market ${code} in Compliance › Rules & markets: add it there first.`, `Il mercato ${code} non c’è in Conformità › Norme e mercati: prima aggiungilo lì.`) })
     else if (!fitsStyle(market, input.styleCompanyId)) issues.push({ path: at, ...inWords(`Market ${code} is another company's market: this style's company does not sell there.`, `Il mercato ${code} è di un’altra società: quella di questo modello non vende lì.`) })
-    else if (market.status !== 'ACTIVE') issues.push({ path: at, ...inWords(`Market ${code} is archived: restore it in Compliance › Rules & markets to add it.`, `Il mercato ${code} è archiviato: per aggiungerlo ripristinalo in Conformità › Regole e mercati.`) })
+    else if (market.status !== 'ACTIVE') issues.push({ path: at, ...inWords(`Market ${code} is archived: restore it in Compliance › Rules & markets to add it.`, `Il mercato ${code} è archiviato: per aggiungerlo ripristinalo in Conformità › Norme e mercati.`) })
   })
   return issues
 }

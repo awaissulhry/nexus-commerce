@@ -1,3 +1,4 @@
+import { bothWords, readersOwn } from '../../../lib/api/readers-own'
 import { z } from 'zod'
 import { ACTION_KINDS, ACTION_STATUSES, CAPA_PRIORITIES, CAPA_STATUSES, CAPA_TYPES, CAPA_VIEWS, ESCALATION_REASONS, SOURCE_TYPES, type ActionKind, type CapaPriority, type CapaType, type CapaView, type SourceType } from '@nexus/factory-domain/quality/capa/rules'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
@@ -315,7 +316,7 @@ const preview = z.object({
       state: z.string(),
       reasons: z.array(z.enum(ESCALATION_REASONS)),
       escalatedTo: z.object({ capaId: z.string(), number: z.string(), status: z.enum(CAPA_STATUSES) }).nullable(),
-      problem: z.object({ path: z.string(), message: z.string() }).nullable(),
+      problem: z.object({ path: z.string(), message: z.string(), words: bothWords.optional() }).transform(readersOwn).nullable(),
     }),
   ),
   companyId: z.string().nullable(),

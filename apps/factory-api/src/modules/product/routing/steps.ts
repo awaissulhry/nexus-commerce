@@ -283,7 +283,7 @@ export async function copyRoutingSteps(caller: CommandCaller, styleId: string, r
       const subcontract = sourceSubcontracts.get(step.id)
       if (subcontract) problems.push(...(await workshopProblems(tx, subcontract.supplierId, draft.style.companyId, at)))
     }
-    if (problems.length > 0) throw new DomainError('invalid_state', `${problems.length} step(s) cannot be copied: their operations or workshops are not usable here.`, problems, { en: `${problems.length} step(s) cannot be copied: their operations or workshops are not usable here.`, it: `${problems.length} fasi non si possono copiare: qui le loro operazioni o i loro laboratori non si possono usare.` })
+    if (problems.length > 0) throw new DomainError('invalid_state', `${problems.length} step(s) cannot be copied: their operations or workshops are not usable here.`, problems, { en: `${problems.length} step(s) cannot be copied: their operations or workshops are not usable here.`, it: `${problems.length} fasi non si possono copiare: qui le loro operazioni o i loro terzisti non si possono usare.` })
 
     const current = await readSteps(tx, revisionId)
     const kept = body.replace ? [] : current

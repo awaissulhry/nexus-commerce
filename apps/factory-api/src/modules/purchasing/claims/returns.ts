@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { saidInOne, inWords, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidInOne, inWords, ForbiddenError, InvalidStateError, ValidationError, type Issue, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
@@ -67,9 +67,9 @@ const refuse = (problems: readonly Issue[]) => new ValidationError(problems.leng
 async function placeOf(tools: CommandTools, claim: ClaimRow, line: LineRow, named: string | null, path: string): Promise<string> {
   if (named) {
     const location = isUuid(named) ? await tools.tx.location.findUnique({ where: { id: named }, select: { id: true, code: true, siteId: true, status: true, kind: true } }) : null
-    if (!location || location.siteId !== claim.siteId) throw refuse([{ path, ...inWords("Not a location of the claim's site.", 'Questo posto non è della sede della contestazione.') }])
-    if (location.status !== 'ACTIVE') throw refuse([{ path, ...inWords(`Location ${location.code} is archived.`, `Il posto ${location.code} è archiviato.`) }])
-    if (location.kind === 'SUBCONTRACTOR') throw refuse([{ path, ...inWords(`Location ${location.code} is a workshop's: the goods go back from one of our places.`, `Il posto ${location.code} è di un laboratorio: la merce parte da un posto nostro.`) }])
+    if (!location || location.siteId !== claim.siteId) throw refuse([{ path, ...inWords("Not a location of the claim's site.", 'Questa ubicazione non è della sede del reclamo.') }])
+    if (location.status !== 'ACTIVE') throw refuse([{ path, ...inWords(`Location ${location.code} is archived.`, `L’ubicazione ${location.code} è archiviata.`) }])
+    if (location.kind === 'SUBCONTRACTOR') throw refuse([{ path, ...inWords(`Location ${location.code} is a workshop's: the goods go back from one of our places.`, `L’ubicazione ${location.code} è di un terzista: la merce parte da una nostra.`) }])
     return location.id
   }
   const held = await readSiteStock(tools.tx, claim.siteId, { itemIds: [line.itemId], itemColourId: line.itemColourId, lotId: line.lotId, hideId: line.hideId })
@@ -98,7 +98,7 @@ export async function returnGoodsInCommand(
   const lines = await readLines(tx, claimId)
   if (input.lineIds) {
     const unknown = input.lineIds.findIndex((id) => !lines.some((line) => line.id === id))
-    if (unknown !== -1) throw refuse([{ path: `body/lines/${unknown}/lineId`, ...inWords('Not a line of this claim.', 'Questa riga non è di questa contestazione.') }])
+    if (unknown !== -1) throw refuse([{ path: `body/lines/${unknown}/lineId`, ...inWords('Not a line of this claim.', 'Questa riga non è di questo reclamo.') }])
   }
   const problems = returnProblems(factsOf(claim, lines), input.lineIds)
   if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
@@ -119,7 +119,7 @@ export async function returnGoodsInCommand(
       // FR-1f (review R1; the brand wall): the holder is named to a person who reaches every customer at the site; a person limited
       // to some parties (the supplier's buyer) reads neutral words, the path kept.
       const neutral = await otherWorkFor(tx, context, PURCHASING_CLAIMS_RETURN, { companyId: claim.companyId, siteId: claim.siteId })
-      const issues = holding.map((row) => ({ path: `body/lines/${going.findIndex((line) => line.hideId === row.hideId)}`, ...inWords(neutral ? neutral('HIDE', hides.get(row.hideId!) ?? null) : `Hide ${hides.get(row.hideId!)} is reserved for ${demandWords(row, demands)}: release that reservation first.`, `La pelle ${hides.get(row.hideId!)} è prenotata per un altro lavoro: prima libera la prenotazione.`) }))
+      const issues = holding.map((row) => ({ path: `body/lines/${going.findIndex((line) => line.hideId === row.hideId)}`, message: neutral ? neutral('HIDE', hides.get(row.hideId!) ?? null) : said(`Hide ${hides.get(row.hideId!)} is reserved for ${demandWords(row, demands)}: release that reservation first.`, `La pelle ${hides.get(row.hideId!)} è riservata per ${demandWords(row, demands)}: prima libera quella riserva.`) }))
       throw new ReservationRefusedError(issues.length === 1 ? issues[0]!.message : `${issues.length} hides are reserved: release their reservations first.`, issues, issues.length === 1 ? undefined : `${issues.length} pelli sono prenotate: prima libera le prenotazioni.`)
     }
   }
@@ -232,7 +232,7 @@ async function markReturnedHides(tools: CommandTools, claim: ClaimRow, hideIds: 
 }
 
 const noDdtRight = (context: OfficeContext, scope: { companyId: string; siteId: string }) =>
-  can(actorOf(context), SHIPPING_DDT_ISSUE, scope) ? null : new ForbiddenError('The return DDT needs the permission to issue DDTs: ask the warehouse.', 'Per il DDT di reso ti serve il diritto di fare DDT: chiedi al magazzino.')
+  can(actorOf(context), SHIPPING_DDT_ISSUE, scope) ? null : new ForbiddenError('The return DDT needs the permission to issue DDTs: ask the warehouse.', 'Per il DDT di reso ti serve il permesso di fare DDT: chiedi al magazzino.')
 
 export interface ReturnInput {
   readonly version: number

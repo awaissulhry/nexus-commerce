@@ -157,9 +157,9 @@ export async function receiveBackAs(caller: CommandCaller, orderId: string, inpu
         const at = `body/returns/${index}`
         const goods = await kitGoods(tools.tx, order, line, at)
         const to = await readLocationRow(tools.tx, line.toLocationId)
-        if (!to || to.siteId !== order.siteId) throw refuse([{ path: `${at}/toLocationId`, ...inWords('Not a location of the order’s site.', 'Questo posto non è della sede dell’ordine.') }])
-        if (to.status !== 'ACTIVE') throw refuse([{ path: `${at}/toLocationId`, ...inWords(`Location ${to.code} is archived.`, `Il posto ${to.code} è archiviato.`) }])
-        if (to.kind === 'SUBCONTRACTOR') throw refuse([{ path: `${at}/toLocationId`, ...inWords(`Location ${to.code} is a workshop's: material comes back into one of our places.`, `Il posto ${to.code} è di un laboratorio: il materiale torna in un posto nostro.`) }])
+        if (!to || to.siteId !== order.siteId) throw refuse([{ path: `${at}/toLocationId`, ...inWords('Not a location of the order’s site.', 'Questa ubicazione non è della sede dell’ordine.') }])
+        if (to.status !== 'ACTIVE') throw refuse([{ path: `${at}/toLocationId`, ...inWords(`Location ${to.code} is archived.`, `L’ubicazione ${to.code} è archiviata.`) }])
+        if (to.kind === 'SUBCONTRACTOR') throw refuse([{ path: `${at}/toLocationId`, ...inWords(`Location ${to.code} is a workshop's: material comes back into one of our places.`, `L’ubicazione ${to.code} è di un terzista: il materiale torna in una nostra.`) }])
         returns.push({ goods, to })
       }
       const drafts: MoveDraft[] = returns.map(({ goods, to }) => ({

@@ -216,10 +216,10 @@ export const fitsStyle = (operation: Pick<OperationFacts, 'companyId'>, styleCom
  */
 export async function workshopProblems(tx: CommandTx, supplierId: string, styleCompanyId: string | null, at = 'body/subcontract/supplierId'): Promise<Issue[]> {
   const party = await tx.party.findUnique({ where: { id: supplierId }, select: { code: true, roles: true, status: true, companyId: true } })
-  if (!party) return [{ path: at, ...inWords('No such workshop.', 'Questo laboratorio non c’è.') }]
-  if (!party.roles.includes('SUBCONTRACTOR')) return [{ path: at, ...inWords(`${party.code} is not a workshop: give the party the SUBCONTRACTOR role first.`, `${party.code} non è un laboratorio: prima dagli il ruolo di terzista.`) }]
-  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return [{ path: at, ...inWords(`Workshop ${party.code} is ${party.status.toLowerCase()}.`, `Il laboratorio ${party.code} è ${party.status === 'BLOCKED' ? 'bloccato' : party.status === 'ARCHIVED' ? 'archiviato' : 'non attivo'}.`) }]
-  if (party.companyId !== null && party.companyId !== styleCompanyId) return [{ path: at, ...inWords(`Workshop ${party.code} belongs to another company than the style's.`, `Il laboratorio ${party.code} è di un’altra società rispetto al modello.`) }]
+  if (!party) return [{ path: at, ...inWords('No such workshop.', 'Questo terzista non c’è.') }]
+  if (!party.roles.includes('SUBCONTRACTOR')) return [{ path: at, ...inWords(`${party.code} is not a workshop: give the party the SUBCONTRACTOR role first.`, `${party.code} non è un terzista: prima dagli quel ruolo.`) }]
+  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return [{ path: at, ...inWords(`Workshop ${party.code} is ${party.status.toLowerCase()}.`, `Il terzista ${party.code} è ${party.status === 'BLOCKED' ? 'bloccato' : party.status === 'ARCHIVED' ? 'archiviato' : 'non attivo'}.`) }]
+  if (party.companyId !== null && party.companyId !== styleCompanyId) return [{ path: at, ...inWords(`Workshop ${party.code} belongs to another company than the style's.`, `Il terzista ${party.code} è di un’altra società rispetto al modello.`) }]
   return []
 }
 

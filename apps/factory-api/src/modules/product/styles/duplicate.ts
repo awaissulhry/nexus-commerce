@@ -200,7 +200,7 @@ export async function duplicateStyle(caller: CommandCaller, styleId: string, bod
   const parts = [...new Set(body.parts)] as CopyablePart[]
   for (const part of parts) {
     const permission = PART_PERMISSION[part]
-    if (permission !== undefined && !mayWrite(actor, permission, seen.companyId)) throw new ForbiddenError(`Copying ${PART_NAME[part]} needs the right to edit ${PART_NAME[part]}${seen.companyId === null ? ' over every company' : ''}.`, `Per copiare questa parte ti serve il diritto di cambiarla${seen.companyId === null ? ' per tutte le società' : ''}.`)
+    if (permission !== undefined && !mayWrite(actor, permission, seen.companyId)) throw new ForbiddenError(`Copying ${PART_NAME[part]} needs the right to edit ${PART_NAME[part]}${seen.companyId === null ? ' over every company' : ''}.`, `Per copiare questa parte ti serve il permesso di cambiarla${seen.companyId === null ? ' per tutte le società' : ''}.`)
   }
   const companyId = seen.companyId
 

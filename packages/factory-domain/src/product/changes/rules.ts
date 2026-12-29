@@ -492,7 +492,7 @@ export const CHANGE_ORDER_HOLD_WORDS = Object.freeze({ it: 'In aggiornamento al 
 /** "Releasing holds WO-0042: you need the right to hold work orders." */
 export function releaseHoldsRefusal(numbers: readonly string[]): ChangeRefusal {
   const list = numbers.join(', ')
-  return refusal('RELEASE_HOLDS', `Releasing holds ${list}: you need the right to hold work orders (workorders.hold) over ${numbers.length === 1 ? 'it' : 'them'}.`, `Il rilascio mette in sospeso ${list}: ti serve il diritto di mettere in sospeso ${numbers.length === 1 ? 'quell’ordine' : 'quegli ordini'} di lavoro.`)
+  return refusal('RELEASE_HOLDS', `Releasing holds ${list}: you need the right to hold work orders (workorders.hold) over ${numbers.length === 1 ? 'it' : 'them'}.`, `Il rilascio mette in sospeso ${list}: ti serve il permesso di mettere in sospeso ${numbers.length === 1 ? 'quell’ordine' : 'quegli ordini'} di lavoro.`)
 }
 
 /** The task a REWORK or SCRAP line leaves on its work order (the words of its title, in the office's English). */

@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { Finding } from './composition'
 import { normalisedWords } from './fibres'
 
@@ -53,12 +54,12 @@ export function leatherNaming(style: LeatherStyle, materials: readonly LeatherMa
     const path = `materials/${material.code}`
     if (!isLeather(material)) {
       if (words.length > 0) {
-        findings.push({ path: `${path}/name`, severity: 'FAIL', message: `Material ${material.code} is ${material.kind.toLowerCase()}, not leather, and its name says "${words.join('", "')}": these words are kept for materials from an animal's skin (D.Lgs. 68/2020). Rename it.` })
+        findings.push({ path: `${path}/name`, severity: 'FAIL', ...inWords(`Material ${material.code} is ${material.kind.toLowerCase()}, not leather, and its name says "${words.join('", "')}": these words are kept for materials from an animal's skin (D.Lgs. 68/2020). Rename it.`, `Il materiale ${material.code} non è pelle, ma il suo nome dice "${words.join('", "')}": per legge queste parole sono solo per la pelle animale. Cambiagli nome.`) })
       }
       continue
     }
     if (!material.animalOrigin) {
-      findings.push({ path: `${path}/animalOrigin`, severity: 'FAIL', message: `Material ${material.code} is leather and is not marked of animal origin: mark it, so the label carries the animal-origin phrase.` })
+      findings.push({ path: `${path}/animalOrigin`, severity: 'FAIL', ...inWords(`Material ${material.code} is leather and is not marked of animal origin: mark it, so the label carries the animal-origin phrase.`, `Il materiale ${material.code} è pelle e non è segnato di origine animale: segnalo, così l’etichetta ha la frase giusta.`) })
     }
     const text = normalisedWords(names.join(' '))
     const finish = material.finish === null ? null : normalisedWords(material.finish)
@@ -66,22 +67,22 @@ export function leatherNaming(style: LeatherStyle, materials: readonly LeatherMa
       const plainName = names.some((name) => reservedWords(name).length > 0 && !REGENERATED.test(normalisedWords(name)))
       findings.push(
         plainName
-          ? { path: `${path}/name`, severity: 'FAIL', message: `Material ${material.code} is leather fibres bound together: it is "cuoio rigenerato" or "fibre di cuoio", never "pelle" or "cuoio" alone (D.Lgs. 68/2020). Rename it.` }
-          : { path: `${path}/name`, severity: 'WARN', message: `Material ${material.code} is leather fibres bound together: name it "cuoio rigenerato" or "fibre di cuoio", and only with at least 50 % leather fibres by dry weight (D.Lgs. 68/2020).` },
+          ? { path: `${path}/name`, severity: 'FAIL', ...inWords(`Material ${material.code} is leather fibres bound together: it is "cuoio rigenerato" or "fibre di cuoio", never "pelle" or "cuoio" alone (D.Lgs. 68/2020). Rename it.`, `Il materiale ${material.code} è fatto di fibre di cuoio legate: si chiama "cuoio rigenerato" o "fibre di cuoio", mai solo "pelle" o "cuoio". Cambiagli nome.`) }
+          : { path: `${path}/name`, severity: 'WARN', ...inWords(`Material ${material.code} is leather fibres bound together: name it "cuoio rigenerato" or "fibre di cuoio", and only with at least 50 % leather fibres by dry weight (D.Lgs. 68/2020).`, `Il materiale ${material.code} è fatto di fibre di cuoio legate: chiamalo "cuoio rigenerato" o "fibre di cuoio", e solo con almeno il 50 % di fibre di cuoio sul peso secco.`) },
       )
     }
     if (FULL_GRAIN.test(text)) {
       if (finish === null) {
-        findings.push({ path: `${path}/finish`, severity: 'WARN', message: `Material ${material.code} is called full grain ("pieno fiore") and its finish is not on record: full grain cannot be checked.` })
+        findings.push({ path: `${path}/finish`, severity: 'WARN', ...inWords(`Material ${material.code} is called full grain ("pieno fiore") and its finish is not on record: full grain cannot be checked.`, `Il materiale ${material.code} si chiama "pieno fiore" e la sua finitura non è registrata: non si può controllare.`) })
       } else if (!FULL_GRAIN.test(finish)) {
-        findings.push({ path: `${path}/name`, severity: 'FAIL', message: `Material ${material.code} is called full grain ("pieno fiore"), and its finish is "${material.finish}": "pieno fiore" is kept for leather whose grain is whole (D.Lgs. 68/2020).` })
+        findings.push({ path: `${path}/name`, severity: 'FAIL', ...inWords(`Material ${material.code} is called full grain ("pieno fiore"), and its finish is "${material.finish}": "pieno fiore" is kept for leather whose grain is whole (D.Lgs. 68/2020).`, `Il materiale ${material.code} si chiama "pieno fiore" e la sua finitura è "${material.finish}": per legge è "pieno fiore" solo la pelle con il fiore intero.`) })
       }
     }
   }
   const hasLeather = materials.some((material) => isLeather(material) && material.animalOrigin)
   const styleWords = [...new Set([...namesOf(style), ...(style.description ? [style.description] : [])].flatMap(reservedWords))]
   if (styleWords.length > 0 && !hasLeather) {
-    findings.push({ path: 'style/name', severity: 'FAIL', message: `Style ${style.code} says "${styleWords.join('", "')}" in its name or description, and no material of its BOM is leather from an animal's skin (D.Lgs. 68/2020). Rename it or check the BOM.` })
+    findings.push({ path: 'style/name', severity: 'FAIL', ...inWords(`Style ${style.code} says "${styleWords.join('", "')}" in its name or description, and no material of its BOM is leather from an animal's skin (D.Lgs. 68/2020). Rename it or check the BOM.`, `Il modello ${style.code} dice "${styleWords.join('", "')}" nel nome o nella descrizione, ma nella distinta base non c’è pelle animale. Cambia il nome o controlla la distinta base.`) })
   }
   return findings
 }

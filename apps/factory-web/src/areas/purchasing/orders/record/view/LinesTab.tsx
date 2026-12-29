@@ -16,7 +16,7 @@ import { RevisionDraftBanner } from './ChangesSections'
 import { useSay } from './DailyDialogs'
 import { detailsOf } from './OrderRecordView'
 // B-W2b-333: the lines in depth — kinds, what each line blocks if late, the held compliance mark, the totals per currency.
-import { allChecks, DEPTH, kindDraftOf, kindEditHeld, kindFields, kindPhrases, scheduleDraftOf, scheduleEditHeld } from '../../depth/model'
+import { allChecks, DEPTH, kindDraftOf, kindEditHeld, kindFields, kindPhrases, scheduleDraftOf, scheduleEditHeld, underPctOf } from '../../depth/model'
 import { BlocksWords, HeldMarks, KindWords, LaterWords, lineHeld, SendApprovalNote, TotalsCard } from '../../depth/view/LinesDepth'
 import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 
@@ -41,7 +41,7 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
   // B-W2a-69: lines that end — cancelled (a sent order's line, or one an earlier revision sent) or closed short.
   const added = addedInDraft(model.revisions.value)
   const cancelHeldOf = (line: PoLine) => cancelLineHeld(order, line, added, model.can)
-  const closeHeldOf = (line: PoLine) => closeShortHeld(order, line, model.can)
+  const closeHeldOf = (line: PoLine) => closeShortHeld(order, line, model.can, underPctOf(depth, line.id))
   const ending = !draft && model.can.poManage && ['SENT', 'DECLINED', 'CONFIRMED', 'PARTLY_RECEIVED'].includes(order.status)
   // B-W2b-333: lines picked to reorder (Duplicate with these lines) on any order a buyer may copy.
   const reorder = !!depth && model.can.poManage
@@ -156,7 +156,7 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
           <Tag tone="info">{t('po.line.fromPlan')}</Tag>
         ) : null
       ) : null
-    const BlocksCell = ({ data }: ICellRendererParams<PoLine>) => (data && depth ? <BlocksWords model={depth} line={data} prefix={model.prefix} since={order.createdAt} /> : null)
+    const BlocksCell = ({ data }: ICellRendererParams<PoLine>) => (data && depth ? <BlocksWords model={depth} line={data} prefix={model.prefix} /> : null)
     const lineItems = (data: PoLine) => {
       if (!editable && !ending && !reorder) return []
       // A draft of revision 2+ cancels the lines an earlier revision sent; a sent order cancels or closes its open lines short.

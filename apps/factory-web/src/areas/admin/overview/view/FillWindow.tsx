@@ -36,6 +36,14 @@ export function FillWindow({ plan, nothing, busy, problem, onClose, onFill }: { 
   const list = (words: readonly string[]) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(words)
 
   const inside: Readonly<Record<PlanPart, () => ReactNode>> = {
+    addresses: () => (
+      <>
+        {plan.addresses.map((site) => (
+          <p key={site.siteId}>{t('fill.addressAt', { name: site.name, address: site.address })}</p>
+        ))}
+        <p className="fw-setup-note">{t('fill.addresses')}</p>
+      </>
+    ),
     numbers: () => (
       <>
         {plan.numbers.map((company) => (

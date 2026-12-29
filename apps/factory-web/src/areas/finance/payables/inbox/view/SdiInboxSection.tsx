@@ -13,7 +13,7 @@ import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import type { Phrase } from '../../../_shared/model'
+import { money, type Phrase } from '../../../_shared/model'
 import { DialogFrame } from '../../../_shared/parts'
 import type { InboxItem, InboxList, InboxStatus } from '../api'
 import { dismissHeld, fileHeld, INBOX_ROWS, inboxShown, reasonProblem, type InboxCan, type InboxRows } from '../model'
@@ -88,7 +88,20 @@ function Section({ model, actions }: { model: SdiInboxModel; actions?: SdiInboxA
           <span className="fw-fin-cell-sub">{n('sdiNumber', { number: data.sdiIdentifier })}</span>
         </span>
       ) : null
-    const Why = ({ data }: ICellRendererParams<InboxItem>) => (data ? <span>{n(`problem.${data.problem}`)}</span> : null)
+    const Why = ({ data }: ICellRendererParams<InboxItem>) => {
+      if (!data?.beside) return data ? <span>{n(`problem.${data.problem}`)}</span> : null
+      const { why, invoiceId, hereAmount, hereCurrency, nowAmount, nowCurrency } = data.beside
+      const sums = hereAmount !== undefined && nowAmount !== undefined
+      return (
+        <span className="fw-fin-cell">
+          <span>{why === 'OTHER_SUM' && sums ? n('beside.OTHER_SUM', { here: money(hereAmount, hereCurrency, locale), now: money(nowAmount, nowCurrency, locale) }) : n(why === 'OTHER_SUM' ? 'beside.OTHER_SUM_NO_SUMS' : 'beside.OTHER_ACCOUNT')}</span>
+          <span className="fw-fin-cell-sub">{n('beside.what')}</span>
+          <Link className="fw-fin-link" href={`${model.prefix}/finance/payables/${invoiceId}`}>
+            {n('beside.open')}
+          </Link>
+        </span>
+      )
+    }
     const Tried = ({ data }: ICellRendererParams<InboxItem>) =>
       data ? (
         <span className="fw-fin-cell">

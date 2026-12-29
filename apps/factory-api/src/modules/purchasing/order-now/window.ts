@@ -8,6 +8,8 @@ import { defaultUnitPrice, inUnit, isPurchaseParty, ordersContactOf, supplierLan
 import { priceIn, sourceFor, type SourceFacts } from '@nexus/factory-domain/purchasing/sources/sources'
 import { convertibleUnits, decimalOf, type Uom } from '@nexus/factory-domain/product/units/units'
 import { arrivalDate, leadTimeWindow } from '@nexus/factory-domain/calendars/suppliers'
+import { effectiveStatus } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
+import { PURCHASING_SUPPLIERS_STATUS } from '@nexus/factory-domain/purchasing/suppliers-depth/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -21,6 +23,8 @@ import { wholeOf } from '../requests/queue'
 import { assertMay, CONTACT_COLUMNS, decimal, ITEM_COLUMNS, officeContextOf, PARTY_COLUMNS, seesCost, unitsOf, type ItemRow, type Reader } from '../store'
 import { activeSourcesOf } from '../supplier-items/store'
 import { companyDay } from '../../../core/zones'
+import { mayWrite } from '../../parties/store'
+import { needDaysOf } from './need-day'
 import { oneDay } from '../../../core/today'
 
 /**
@@ -34,7 +38,7 @@ import { oneDay } from '../../../core/today'
  *           closed days not counted (a day nobody can keep would make the order late from its first minute, and the plan would count on it)
  */
 
-const SUPPLIER = { ...PARTY_COLUMNS, tradeName: true } as const satisfies Prisma.PartySelect
+const SUPPLIER = { ...PARTY_COLUMNS, tradeName: true, version: true } as const satisfies Prisma.PartySelect
 const PERSON = { ...CONTACT_COLUMNS, phone: true } as const satisfies Prisma.PartyContactSelect
 
 export type PriceFrom = 'AGREED' | 'LAST' | 'USUAL'
@@ -116,6 +120,9 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
     const items = built.length === 0 ? [] : await client.item.findMany({ where: { id: { in: [...new Set(built.map((entry) => entry.item.id))] } }, select: ITEM_COLUMNS })
     const sources = await activeSourcesOf(client, items.map((item) => item.id))
     const last = await lastPricesOf(client, party.id, party.currency, items.map((item) => item.id))
+    // The leather of what leaves on the 28th is needed before the 28th: the days of its making are taken off.
+    const ways = await needDaysOf(client, site.id, built.filter((entry) => entry.kind === 'PLAN' && goes(entry)).map((entry) => ({ requirementId: entry.refId, day: entry.needDate })))
+    const needOf = (entry: Built): BusinessDate => (entry.kind === 'PLAN' ? (ways.get(entry.refId)?.day ?? entry.needDate) : entry.needDate)
     const lines = built.filter(goes).map((entry) => {
       const item = items.find((row) => row.id === entry.item.id)!
       const price = priceOf({ companyId: body.companyId, supplierId: party.id, item, colourId: entry.colour?.id ?? null, uom: entry.uom, currency: party.currency, sources, last })
@@ -129,7 +136,7 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
         ...(withCost ? { unitPrice: asMoney('cost', price.unitPrice) } : {}),
         priceFrom: price.from,
         quantity: entry.quantity,
-        needDate: entry.needDate < today ? today : entry.needDate,
+        needDate: needOf(entry) < today ? today : needOf(entry),
         ...forWhatOf(entry),
         replacement: entry.replacement !== null ? { supplier: wholeOf(actorOf(context), entry) ? entry.replacement : null } : null,
       }
@@ -138,6 +145,9 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
     const usualDays = leads.length > 0 ? Math.max(...leads) : party.leadTimeDays
     const neededOn = lines.map((line) => line.needDate).sort()[0] ?? null
     const first = await firstDayOf(client, party.id, today, usualDays)
+    // What the first need is counted from, for the words beside the day.
+    const way = [...ways.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))[0] ?? null
+    const standing = effectiveStatus(party.status, party.supplierStatus).status
     return {
       companyName: company.tradeName ?? company.legalName,
       site: { id: site.id, code: site.code, name: site.name },
@@ -149,6 +159,8 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
       needDate: neededOn !== null && neededOn > first ? neededOn : first,
       neededOn,
       usualDays,
+      making: way !== null && (way.day === neededOn || way.day < today) ? { promised: way.promised, days: way.days } : null,
+      potential: standing === 'PROSPECT' ? { mayApprove: mayWrite(actorOf(context), PURCHASING_SUPPLIERS_STATUS, party), version: party.version } : null,
       lines,
       held: built.filter((entry) => !goes(entry)).map((entry) => ({ requestId: entry.id, message: entry.hold?.message ?? said('It is for another site: order it from there.', 'È per un’altra sede: ordinalo da lì.') })),
     }

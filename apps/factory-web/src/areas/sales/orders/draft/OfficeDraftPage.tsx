@@ -11,9 +11,12 @@ import { useLiveBus } from '../../../../shell/live/use-live'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useT } from '../../../../lib/i18n/provider'
 import { COMPOSE_NS } from '../../../../lib/request-compose/model'
+import { emptiedAgain, filledFrom } from '../../../../lib/record-thread/brought-mail/model'
+import { isDesigner } from '../../../../lib/session/designer'
+import { useBroughtMail } from '../../../_shared/record-thread/use-brought-mail'
 import { sendDraftFiles } from '../../../../lib/order-draft/send-files'
 import { StoreError } from '../../../../record-panels/store'
-import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFilesOf, draftMailName, draftTitleOf, filesClosedWords, headerChanges, headerDirty, headerDraftOf, headerOnDraft, headerProblem, HEADER_FIELDS, filesAddHeld, officeLineWarningsOf, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, shipToOptions, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft, saysNothing } from '../../../../lib/order-draft/model'
+import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFilesOf, draftMailName, draftTitleOf, filesClosedWords, headerChanges, headerDirty, headerDraftOf, headerOnDraft, headerProblem, HEADER_FIELDS, filesAddHeld, officeLineWarningsOf, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, shipToOptions, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft, saysNothing, NOTE_MAX, SUBJECT_MAX } from '../../../../lib/order-draft/model'
 import type { CustomLineFields, DraftChoice, DraftFile, DraftFilePart, DraftRecord, RowVerdict, SavedBy } from '../../../../lib/order-draft/schema'
 import type { ModelStyle } from '../../../../lib/order-lines/model'
 import type { SaveFactoryPrice, SaveGridRows } from '../../../../lib/lines-grid/draft/model'
@@ -679,6 +682,45 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
     const next = await port.read(current.request.id).catch(() => null)
     if (next) apply(next)
   }
+  // "They wrote a mail…": the customer's mail stands in the draft's chat as their words, its files among the draft's, and what is still empty is filled
+  // from it. The draft is made first, if there is none; the window opens on it.
+  const bringsMail = session.permissions.includes('threads.post') && !isDesigner(session.permissions)
+  const [mailWanted, setMailWanted] = useState<{ readonly file: File | undefined } | null>(null)
+  const mailParty = office?.request.party ?? customers.rows.filter((row) => row.id === partyId).map((row) => ({ id: row.id, name: row.label.slice(row.label.indexOf(' · ') + 3) }))[0]
+  const mailKey = useMemo(() => ({ type: 'PortalOrderRequest', id: record?.request.id ?? '' }), [record?.request.id])
+  const brought = useBroughtMail({
+    api,
+    record: mailKey,
+    party: mailParty ? { id: mailParty.id, name: mailParty.name } : null,
+    partyHref: mailParty && session.permissions.includes('parties.view') ? `${prefix}/sales/customers/${encodeURIComponent(mailParty.id)}` : null,
+    // Its files are among the draft's now: read as it is, after what is being saved, so what stands in the fields stays.
+    onDone: () => {
+      const id = recordRef.current?.request.id
+      if (id) void enqueue(() => port.read(id)).then(apply, () => undefined)
+    },
+    onPutIn: (mail) => {
+      const before = { subject: headerRef.current.subject, note: headerRef.current.note }
+      const put = (values: Pick<HeaderDraft, 'subject' | 'note'>) => {
+        headerRef.current = { ...headerRef.current, ...values }
+        setHeader((now) => ({ ...now, ...values }))
+        void saveHeader()
+      }
+      const filled = filledFrom(headerRef.current, mail, { subject: SUBJECT_MAX, note: NOTE_MAX })
+      put(filled)
+      return () => put(emptiedAgain(headerRef.current, filled, before))
+    },
+  })
+  const bringMail = async (file?: File) => {
+    if (held) return
+    const made = await ensureDraft().catch((error: unknown) => void refused(error))
+    if (made) setMailWanted({ file })
+  }
+  const openMail = brought.open
+  useEffect(() => {
+    if (!mailWanted || mailKey.id === '') return
+    setMailWanted(null)
+    openMail(mailWanted.file)
+  }, [mailWanted, mailKey, openMail])
   const removeFile = (file: DraftFile) => {
     const id = recordRef.current?.request.id
     if (id) void write(`removeFile:${file.id}:${file.version}`, (_version, key) => port.removeFile(id, file.id, file.version, key))
@@ -1135,7 +1177,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
         ...(typesPrices(session.permissions) ? { onPriceOf: setPriceOf } : {}),
         onPictureSaved: () => (recordRef.current ? readOffice(recordRef.current.request.id) : undefined), // owb-of5: the band reads its picture again
         onPeopleChanged: () => (recordRef.current ? readOffice(recordRef.current.request.id) : undefined), // owr-s2-38 step 1: the band's people again
-        files: { onFiles: (list) => attach(list, (part, files) => void addFiles(part, files, null)), onRemove: removeFile, onLogo: markLogo },
+        files: { onFiles: (list) => attach(list, (part, files) => void addFiles(part, files, null)), ...(bringsMail ? { onTheirMail: (file?: File) => void bringMail(file) } : {}), onRemove: removeFile, onLogo: markLogo },
         // Session 2 PR 2: the draft's lines on THE grid — every typed cell and every paste through the batch route; the ⋯ and the windows.
         grid: {
           request: record?.request ?? null,
@@ -1249,6 +1291,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
     <>
       {newcomer.window}
       {newProduct.window}
+      {brought.window}
       {/* owr-s1-r5-3: "Decide for <customer>…" on the design's row reads the design and the band again once done (as the confirmed order's). */}
       <CustomerOverrideProvider
         onDone={() => {

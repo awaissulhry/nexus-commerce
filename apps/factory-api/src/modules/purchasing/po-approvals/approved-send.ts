@@ -11,6 +11,7 @@ import { heldRoles } from '../../../platform/auth/roles/access'
 import { notSentTask } from '../../../platform/email-out/delivery-status/tasks'
 import { processEmail } from '../../../platform/email-out/service'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
+import { wordsOf } from '../order-now/tell-person'
 import { ensureThread, mentionProblems, writeMessage } from '../../../platform/threads/threads'
 import { sendAs, type SendHost } from '../send'
 
@@ -53,8 +54,11 @@ export const codesOf = (error: DomainError): string[] => [...new Set((error.issu
 async function holdSend(system: CommandCaller, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly siteId: string }, askerId: string, taskId: string, error: DomainError, eventId: string): Promise<void> {
   await command(system, { name: 'purchasing.sendApprovedHeld', idempotencyKey: `po-approved-held-${eventId}`, input: { purchaseOrderId: order.id, taskId } }, async (tools) => {
     const { thread } = await ensureThread(tools, { type: 'PurchaseOrder', id: order.id }, null)
+    const company = await tools.tx.company.findUnique({ where: { id: order.companyId }, select: { locale: true } })
+    const { party } = await tools.tx.purchaseOrder.findUniqueOrThrow({ where: { id: order.id }, select: { party: { select: { legalName: true, tradeName: true } } } })
+    const words = PO_APPROVAL_WORDS.heldSend(wordsOf(error))
     const mentions = (await mentionProblems(tools.tx, tools.context, thread, [askerId], tools.now)).length === 0 ? [askerId] : []
-    await writeMessage(tools, thread, { direction: 'INTERNAL_NOTE', channel: 'APP', author: { kind: 'SYSTEM', id: null, name: null }, bodyText: cleanBody(PO_APPROVAL_WORDS.heldSend(error.message)), mentions })
+    await writeMessage(tools, thread, { direction: 'INTERNAL_NOTE', channel: 'APP', author: { kind: 'SYSTEM', id: null, name: null }, bodyText: cleanBody(company?.locale === 'en' ? words.en : words.it), mentions, says: { key: 'notifications.purchasing.approvedNotGone', supplier: party ? (party.tradeName ?? party.legalName) : '' } })
     const codes = codesOf(error)
     tools.audit({ action: 'purchasing.sendApprovedHeld', recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { status: 'PENDING_APPROVAL', approvalTaskId: taskId, codes, words: error.message } })
     tools.emit({ type: 'purchase_order.send_held', subject: order.id, companyId: order.companyId, siteId: order.siteId, payload: { purchaseOrderId: order.id, number: order.number, taskId, codes } })

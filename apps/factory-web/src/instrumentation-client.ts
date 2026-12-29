@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { tableWithPage } from './lib/table/program'
 
 /**
  * owr-b-49 (S5's look17, the lead's ask after owr-b-45's page CSP): zod 4 builds a fast parser with `new Function` unless told not to.
@@ -12,3 +13,6 @@ import { z } from 'zod'
  * zod's other path is the one the CSP already forced.
  */
 z.config({ jitless: true })
+
+// On a computer the program of the lists comes beside the page's own programs, not after them (lib/table/program.ts).
+tableWithPage()

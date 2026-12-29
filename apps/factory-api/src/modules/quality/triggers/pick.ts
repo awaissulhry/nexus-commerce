@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { chipsMatch, STAGE_WORDS, type Chip, type ChipFacts, type PlanStage } from '@nexus/factory-domain/quality/plans/rules'
@@ -47,7 +47,7 @@ async function subjectOf(db: Db, query: PickQuery): Promise<PickSubject | null> 
     if (query.workOrderOperationId && !operation) return null
     return { companyId: work.companyId, siteId: work.siteId, facts: { STYLE: [work.styleId], CATEGORY: work.productType ? [work.productType] : [], CUSTOMER: [...work.customerIds], ...(operation ? { OPERATION: libraryOperationsOf([operation]) } : {}) } }
   }
-  throw new ValidationError("Name what is inspected: a lot, a workshop's receipt or a work order.", [{ path: 'query/lotId', message: "Name what is inspected: a lot, a workshop's receipt or a work order." }])
+  throw new ValidationError("Name what is inspected: a lot, a workshop's receipt or a work order.", [{ path: 'query/lotId', ...inWords("Name what is inspected: a lot, a workshop's receipt or a work order.", 'Indica che cosa si controlla: un lotto, un arrivo dal terzista o un ordine di lavoro.') }])
 }
 
 export interface Pick {

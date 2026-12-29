@@ -89,7 +89,7 @@ async function endLines(caller: CommandCaller, orderId: string, body: EndBody, k
     const problems = kind === 'CANCELLED' ? cancelLinesProblems({ status: from, revision: current.revision }, lines, others) : closeShortProblems({ status: from }, lines)
     if (problems.length > 0) throw refusal(problems, 'body/lineIds')
     const tells = mailsSupplier(from)
-    if (tells && !mayOn(context, PURCHASING_SEND, current)) throw new ForbiddenError('The supplier holds this order: telling it of the change needs the right to send purchase orders.', 'Il fornitore ha già questo ordine e saprà della modifica: ti serve il diritto di mandare ordini d’acquisto.')
+    if (tells && !mayOn(context, PURCHASING_SEND, current)) throw new ForbiddenError('The supplier holds this order: telling it of the change needs the right to send purchase orders.', 'Il fornitore ha già questo ordine e saprà della modifica: ti serve il permesso di mandare ordini d’acquisto.')
     const reach = await reachOf(tx, current, lines)
     assertPeggingReached(actorOf(context), PURCHASING_MANAGE, current, reach) // gh-c WS-PU-3: an act on what the plan pegs needs every party
     const reopened = await reopenPlanLines(tools, current.id, wanted)

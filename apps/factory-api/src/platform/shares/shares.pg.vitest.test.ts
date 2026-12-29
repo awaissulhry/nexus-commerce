@@ -193,6 +193,19 @@ describe('a designer invited to an order: shared fields, files and the thread, c
     expect(pathsOf(await viaLink(token, 'POST', '/link/share/messages', { body: 'And this one.', attachments: [officeOnly] }, 400))).toEqual(['body/attachments/0'])
   })
 
+  it('a mail that the office put in by hand: the guest reads that the factory put it in, never who; taken out again it is not on their page', async () => {
+    const contact = (await one<{ id: string }>(`SELECT id FROM "PartyContact" WHERE "partyId" = $1 AND status = 'ACTIVE' ORDER BY id LIMIT 1`, [P1])).id
+    const put = await as(owner, 'POST', `/threads/SalesOrder/${order}/mails`, { text: 'Made-up: please send the label by Friday.', contactId: contact, at: new Date().toISOString() }, 201)
+    const page = () => viaLink(token, 'GET', '/link/share')
+    const shown = (await page()).thread.messages.find((message: Json) => message.id === put.messageId)
+    expect(shown).toMatchObject({ channel: 'EMAIL', body: 'Made-up: please send the label by Friday.', byHand: true })
+    expect(keysOf(shown)).not.toContain('broughtBy')
+    await as(owner, 'POST', `/chat/messages/${put.messageId}/delete`, { for: 'EVERYONE' })
+    const after = await page()
+    expect(after.thread.messages.map((message: Json) => message.id)).not.toContain(put.messageId)
+    expect(JSON.stringify(after)).not.toContain('please send the label')
+  })
+
   it('a share the office narrows refuses the next post; widened with UPLOAD, the person adds a file of the order, shared back with its links', async () => {
     const before = await as(owner, 'GET', `/shares?recordType=SalesOrder&recordId=${order}`)
     const version = before.shares.find((share: Json) => share.id === shareId).version

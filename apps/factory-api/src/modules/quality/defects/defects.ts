@@ -1,5 +1,5 @@
 import type { DefectClass as DbDefectClass, Prisma, QualityStage as DbStage } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { DefectLibraryChange } from '@nexus/factory-domain/quality/holds/changes'
@@ -177,8 +177,8 @@ export async function readPicker(caller: CommandCaller, query: { readonly stage?
 
 // ---- writes ---------------------------------------------------------------------------------------------------------
 
-const refuse = (problems: Issue[], words: string): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+const refuse = (problems: Issue[], words: string, it?: string): never => {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? undefined : it)
 }
 
 function changed(tools: Pick<CommandTools, 'emit'>, change: DefectLibraryChange, codes: readonly string[]): void {
@@ -229,19 +229,19 @@ export async function createDefect(caller: CommandCaller, body: CreateDefectBody
   const draft: DefectDraft = { ...body, code }
   const parent = parentId ? await caller.withClient((client) => readRow(client, parentId)) : undefined
   const problems = defectDraftProblems(draft, { isCategory: parentId === null, creating: true, parent: parent === undefined ? undefined : parent ? { isCategory: parent.parentId === null } : null })
-  if (problems.length > 0) refuse(problems, 'The code is not valid.')
+  if (problems.length > 0) refuse(problems, 'The code is not valid.', 'Il codice non è valido.')
   const id = newId()
   const { result } = await command(caller, { name: 'quality.createDefect', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const count = await tx.defectCode.count()
-    if (count >= DEFECT_LIMITS.perTenant) throw new ConflictError(`The library holds at most ${DEFECT_LIMITS.perTenant} codes: retire or delete some first.`)
+    if (count >= DEFECT_LIMITS.perTenant) throw new ConflictError(`The library holds at most ${DEFECT_LIMITS.perTenant} codes: retire or delete some first.`, `La libreria tiene al massimo ${DEFECT_LIMITS.perTenant} codici: prima ritirane o eliminane qualcuno.`)
     const taken = await tx.defectCode.findFirst({ where: { code }, select: { active: true } })
-    if (taken) throw new ConflictError(`Code ${code} is taken${taken.active ? '' : ' by a retired code'}.`)
+    if (taken) throw new ConflictError(`Code ${code} is taken${taken.active ? '' : ' by a retired code'}.`, `Il codice ${code} è già usato${taken.active ? '' : ' da un codice ritirato'}.`)
     if (parentId) {
       // The category, locked: a delete of it waits, and its defects are counted after.
       const [locked] = await tx.$queryRaw<{ id: string; parentId: string | null; active: boolean }[]>`SELECT "id", "parentId", "active" FROM "DefectCode" WHERE "id" = ${parentId}::uuid FOR UPDATE`
-      if (!locked) throw new ValidationError('File the defect under a category of the library.', [{ path: 'body/parentId', message: 'Not a category of the library.' }])
-      if (locked.parentId !== null) throw new ValidationError('The library has two levels: file the defect under a category.', [{ path: 'body/parentId', message: 'A defect, not a category.' }])
+      if (!locked) throw new ValidationError('File the defect under a category of the library.', [{ path: 'body/parentId', ...inWords('Not a category of the library.', 'Non è una categoria della libreria.') }], 'Metti il difetto sotto una categoria della libreria.')
+      if (locked.parentId !== null) throw new ValidationError('The library has two levels: file the defect under a category.', [{ path: 'body/parentId', ...inWords('A defect, not a category.', 'Serve un difetto, non una categoria.') }], 'La libreria ha due livelli: metti il difetto sotto una categoria.')
     }
     const row = await tx.defectCode.create({
       data: {
@@ -284,7 +284,7 @@ export async function editDefect(caller: CommandCaller, defectId: string, body: 
   const before = await caller.withClient((client) => readRow(client, defectId))
   if (!before) throw new NotFoundError('Defect code not found.')
   const problems = defectDraftProblems(body, { isCategory: before.parentId === null, creating: false })
-  if (problems.length > 0) refuse(problems, 'The change is not valid.')
+  if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')
   const { result } = await command(
     caller,
     { name: 'quality.editDefect', idempotencyKey, input: { defectId, ...body }, record: { type: 'DefectCode', id: before.id, expectedVersion: body.version } },
@@ -294,10 +294,10 @@ export async function editDefect(caller: CommandCaller, defectId: string, body: 
       if (body.pictureFileId) {
         const file = await tx.storedFile.findUnique({ where: { id: body.pictureFileId }, select: { recordType: true, recordId: true, status: true, contentType: true } })
         if (!file || file.recordType !== 'DefectCode' || file.recordId !== current.id) {
-          throw new ValidationError('The picture is a file of this code.', [{ path: 'body/pictureFileId', message: 'Upload the picture to this code first (POST /files with recordType DefectCode and its id).' }])
+          throw new ValidationError('The picture is a file of this code.', [{ path: 'body/pictureFileId', ...inWords('Upload the picture to this code first (POST /files with recordType DefectCode and its id).', 'Prima carica la foto su questo codice.') }], 'La foto deve essere un file di questo codice.')
         }
-        if (file.status !== 'AVAILABLE') throw new ValidationError('The picture is not uploaded yet.', [{ path: 'body/pictureFileId', message: 'Confirm the upload first.' }])
-        if (!file.contentType.startsWith('image/')) throw new ValidationError('The picture is an image.', [{ path: 'body/pictureFileId', message: 'A JPEG, PNG or WebP picture.' }])
+        if (file.status !== 'AVAILABLE') throw new ValidationError('The picture is not uploaded yet.', [{ path: 'body/pictureFileId', ...inWords('Confirm the upload first.', 'Prima conferma il caricamento.') }], 'La foto non è ancora caricata.')
+        if (!file.contentType.startsWith('image/')) throw new ValidationError('The picture is an image.', [{ path: 'body/pictureFileId', ...inWords('A JPEG, PNG or WebP picture.', 'Una foto JPEG, PNG o WebP.') }], 'Serve un’immagine.')
       }
       const data: Prisma.DefectCodeUncheckedUpdateInput = { updatedAt: now }
       if (body.labelIt !== undefined) data.labelIt = body.labelIt.trim()
@@ -340,7 +340,7 @@ export async function deleteDefect(caller: CommandCaller, defectId: string, quer
       throw new ConflictError(
         current.parentId === null && (await tx.defectCode.count({ where: { parentId: current.id } })) > 0
           ? `Category ${current.code} has defects: delete or move them first, or retire it.`
-          : `${current.code} is used on ${uses} ${uses === 1 ? 'record' : 'records'}: retire it instead (it stays on them and leaves the pickers).`,
+          : `${current.code} is used on ${uses} ${uses === 1 ? 'record' : 'records'}: retire it instead (it stays on them and leaves the pickers).`, current.parentId === null && (await tx.defectCode.count({ where: { parentId: current.id } })) > 0 ? `La categoria ${current.code} ha dei difetti: prima eliminali o spostali, oppure ritirala.` : `${current.code} è usato su ${uses} ${uses === 1 ? 'documento' : 'documenti'}: ritiralo invece di eliminarlo (lì resta, ma non si sceglie più).`,
       )
     }
     await tx.defectCode.delete({ where: { id: current.id }, select: { id: true } })

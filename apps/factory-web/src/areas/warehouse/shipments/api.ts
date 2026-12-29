@@ -414,6 +414,8 @@ export interface NewShipmentBody {
   salesOrderIds?: string[]
   /** owb-ss3: where it goes; absent: the customer (today's create). */
   destination?: ShipmentDestination
+  /** One of the customer's addresses; absent: the order's own. */
+  shipToAddressId?: string
   transportBy?: TransportBy
   carrierCode?: string | null
   serviceCode?: string | null

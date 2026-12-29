@@ -627,7 +627,7 @@ export async function cancelOrder(caller: CommandCaller, orderId: string, body: 
     const received = await receiptStopsCancel(tools.tx, current.id)
     if (received) throw new InvalidStateError(received)
     const told = supplierHolds(from, current.revision)
-    if (told && !mayOn(context, PURCHASING_SEND, current)) throw new ForbiddenError('The supplier has this order: cancelling it tells the supplier, which needs the right to send purchase orders.', 'Il fornitore ha già questo ordine e lo saprà: per annullarlo ti serve il diritto di mandare ordini d’acquisto.')
+    if (told && !mayOn(context, PURCHASING_SEND, current)) throw new ForbiddenError('The supplier has this order: cancelling it tells the supplier, which needs the right to send purchase orders.', 'Il fornitore ha già questo ordine e lo saprà: per annullarlo ti serve il permesso di mandare ordini d’acquisto.')
     const reason = body.reason.trim()
     if (reason === '') throw new ValidationError('Say why the order is cancelled.', [{ path: 'body/reason', message: 'Required.' }], 'Scrivi perché l’ordine è annullato.')
     const { tx, now } = tools

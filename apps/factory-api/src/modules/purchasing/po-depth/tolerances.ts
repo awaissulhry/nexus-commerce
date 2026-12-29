@@ -126,7 +126,7 @@ async function assertScope(tools: CommandTools, body: Pick<ToleranceBody, 'compa
   if (body.supplierId !== null) {
     const party = await tx.party.findUnique({ where: { id: body.supplierId }, select: { legalName: true, roles: true } })
     if (!party) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
-    if (!party.roles.some((role) => role === 'SUPPLIER' || role === 'SUBCONTRACTOR')) throw new ValidationError(`${party.legalName} is not a supplier.`, [{ path: 'body/supplierId', ...inWords('A supplier or a workshop that sells us material.', 'Un fornitore, o un laboratorio che ci vende materiale.') }], `${party.legalName} non è un fornitore.`)
+    if (!party.roles.some((role) => role === 'SUPPLIER' || role === 'SUBCONTRACTOR')) throw new ValidationError(`${party.legalName} is not a supplier.`, [{ path: 'body/supplierId', ...inWords('A supplier or a workshop that sells us material.', 'Un fornitore, o un terzista che ci vende materiale.') }], `${party.legalName} non è un fornitore.`)
   }
   if (body.itemId !== null) {
     const item = await tx.item.findUnique({ where: { id: body.itemId }, select: { kind: true, companyId: true, code: true } })
@@ -140,7 +140,7 @@ export async function createTolerance(caller: CommandCaller, body: ToleranceBody
   if (body.companyId !== null && !can(actorOf(context), PURCHASING_VIEW, { companyId: body.companyId })) throw new NotFoundError('Company not found.')
   // gh-c WS-PU-11: a rule for a supplier the person does not reach names it: not found, as an unknown supplier.
   if (body.supplierId !== null && !can(actorOf(context), PURCHASING_TOLERANCES_MANAGE, { ...(body.companyId ? { companyId: body.companyId } : {}), partyId: body.supplierId })) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
-  if (!mayAt(context, PURCHASING_TOLERANCES_MANAGE, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'A tolerance of every company is kept only by a role over every company.' : 'Keeping delivery tolerances needs the right to keep delivery tolerances.', body.companyId === null ? 'Una tolleranza di tutte le società la tiene solo chi lavora per tutte.' : 'Per tenere le tolleranze di consegna ti serve quel diritto.')
+  if (!mayAt(context, PURCHASING_TOLERANCES_MANAGE, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'A tolerance of every company is kept only by a role over every company.' : 'Keeping delivery tolerances needs the right to keep delivery tolerances.', body.companyId === null ? 'Una tolleranza di tutte le società la tiene solo chi lavora per tutte.' : 'Per tenere le tolleranze di consegna ti serve quel permesso.')
   const note = blank(body.note)
   const problems = toleranceProblems({ itemId: body.itemId, itemKind: body.itemKind, overPct: body.overPct, underPct: body.underPct, note })
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
@@ -165,7 +165,7 @@ export async function createTolerance(caller: CommandCaller, body: ToleranceBody
 async function ruleFor(tools: CommandTools, context: OfficeContext, toleranceId: string): Promise<Row> {
   const row = isUuid(toleranceId) ? await tools.tx.deliveryTolerance.findUnique({ where: { id: toleranceId }, select: COLUMNS }) : null
   if (!row || !visible(context, row)) throw new NotFoundError('Delivery tolerance not found.', 'La tolleranza di consegna non si trova.')
-  if (!mayAt(context, PURCHASING_TOLERANCES_MANAGE, row.companyId)) throw new ForbiddenError(row.companyId === null ? 'A tolerance of every company is kept only by a role over every company.' : 'Keeping delivery tolerances needs the right to keep delivery tolerances.', row.companyId === null ? 'Una tolleranza di tutte le società la tiene solo chi lavora per tutte.' : 'Per tenere le tolleranze di consegna ti serve quel diritto.')
+  if (!mayAt(context, PURCHASING_TOLERANCES_MANAGE, row.companyId)) throw new ForbiddenError(row.companyId === null ? 'A tolerance of every company is kept only by a role over every company.' : 'Keeping delivery tolerances needs the right to keep delivery tolerances.', row.companyId === null ? 'Una tolleranza di tutte le società la tiene solo chi lavora per tutte.' : 'Per tenere le tolleranze di consegna ti serve quel permesso.')
   return row
 }
 

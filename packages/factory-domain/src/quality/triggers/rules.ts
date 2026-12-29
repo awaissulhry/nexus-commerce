@@ -172,7 +172,7 @@ export interface RuleDraft {
 export function dueHoursProblem(value: number | null | undefined): Issue | null {
   if (value === null || value === undefined) return null
   if (!Number.isInteger(value) || value < TRIGGER_LIMITS.dueHoursMin || value > TRIGGER_LIMITS.dueHoursMax) {
-    return { path: 'dueHours', message: `Due within ${TRIGGER_LIMITS.dueHoursMin} to ${TRIGGER_LIMITS.dueHoursMax} hours (30 days), or no due time.` }
+    return { path: 'dueHours', ...inWords(`Due within ${TRIGGER_LIMITS.dueHoursMin} to ${TRIGGER_LIMITS.dueHoursMax} hours (30 days), or no due time.`, `Scade entro ${TRIGGER_LIMITS.dueHoursMin}-${TRIGGER_LIMITS.dueHoursMax} ore (30 giorni), oppure nessuna scadenza.`) }
   }
   return null
 }
@@ -196,15 +196,15 @@ export function dueWords(dueHours: number | null | undefined): Words | null {
 /** The frequency's number: a percent 1 to 100, an N from 1, or none (paths `frequencyValue`). */
 export function frequencyValueProblems(frequency: Frequency, value: number | null | undefined): Issue[] {
   const n = value ?? null
-  if (frequency === 'PERCENT_OF_OPERATIONS') return n === null || !Number.isInteger(n) || n < 1 || n > 100 ? [{ path: 'frequencyValue', message: 'A share of the operations is 1 to 100 %.' }] : []
-  if (frequency === 'EVERY_NTH_BUNDLE') return n === null || !Number.isInteger(n) || n < 1 || n > TRIGGER_LIMITS.everyNth ? [{ path: 'frequencyValue', message: `Every Nth bundle: N is 1 to ${TRIGGER_LIMITS.everyNth}.` }] : []
-  return n === null ? [] : [{ path: 'frequencyValue', message: 'This frequency takes no number.' }]
+  if (frequency === 'PERCENT_OF_OPERATIONS') return n === null || !Number.isInteger(n) || n < 1 || n > 100 ? [{ path: 'frequencyValue', ...inWords('A share of the operations is 1 to 100 %.', 'La parte delle lavorazioni va da 1 a 100 %.') }] : []
+  if (frequency === 'EVERY_NTH_BUNDLE') return n === null || !Number.isInteger(n) || n < 1 || n > TRIGGER_LIMITS.everyNth ? [{ path: 'frequencyValue', ...inWords(`Every Nth bundle: N is 1 to ${TRIGGER_LIMITS.everyNth}.`, `Un cesto ogni N: N va da 1 a ${TRIGGER_LIMITS.everyNth}.`) }] : []
+  return n === null ? [] : [{ path: 'frequencyValue', ...inWords('This frequency takes no number.', 'Questa frequenza non ha un numero.') }]
 }
 
 /** Every problem of a rule at once: the event can open something, the plan's stage fits it, chips, frequency. */
 export function ruleProblems(draft: RuleDraft): Issue[] {
   const problems: Issue[] = []
-  if (!(TRIGGER_EVENTS as readonly string[]).includes(draft.event)) return [{ path: 'event', message: 'Pick when the rule acts: goods received, operation finished, bundle scanned or packing.' }]
+  if (!(TRIGGER_EVENTS as readonly string[]).includes(draft.event)) return [{ path: 'event', ...inWords('Pick when the rule acts: goods received, operation finished, bundle scanned or packing.', 'Scegli quando parte la regola: merce arrivata, lavorazione finita, cesto letto o imballo.') }]
   const rule = EVENT_RULES[draft.event]
   if (rule.held) return [{ path: 'event', ...inWords(rule.held.en, rule.held.it) }]
   if (draft.stage !== null && !rule.stages.includes(draft.stage)) {
@@ -229,7 +229,7 @@ export function ruleProblems(draft: RuleDraft): Issue[] {
             : 'Pick how often: every lot, a share of the operations, the first piece or every Nth bundle.',
     })
   } else {
-    if (draft.frequency === 'FIRST_PIECE' && draft.stage !== null && draft.stage !== 'IN_LINE') problems.push({ path: 'frequency', message: 'The first piece is an in-line check: pick an in-line plan, or another frequency.' })
+    if (draft.frequency === 'FIRST_PIECE' && draft.stage !== null && draft.stage !== 'IN_LINE') problems.push({ path: 'frequency', ...inWords('The first piece is an in-line check: pick an in-line plan, or another frequency.', 'Il primo capo è un controllo in linea: scegli un piano in linea, o un’altra frequenza.') })
     problems.push(...frequencyValueProblems(draft.frequency, draft.frequencyValue))
   }
   problems.push(...chipsProblems(draft.appliesTo))
@@ -237,7 +237,7 @@ export function ruleProblems(draft: RuleDraft): Issue[] {
   if (due) problems.push(due)
   draft.appliesTo.forEach((chip, index) => {
     if (rule.chipKinds.length > 0 && (CHIP_KIND_WORDS as Record<string, Words>)[chip.kind] && !rule.chipKinds.includes(chip.kind)) {
-      problems.push({ path: `appliesTo/${index}/kind`, message: `${EVENT_WORDS[draft.event].en} does not know the ${CHIP_KIND_WORDS[chip.kind].en.toLowerCase()}: this chip would never fit.` })
+      problems.push({ path: `appliesTo/${index}/kind`, ...inWords(`${EVENT_WORDS[draft.event].en} does not know the ${CHIP_KIND_WORDS[chip.kind].en.toLowerCase()}: this chip would never fit.`, `Quando parte questa regola non si conosce ancora: ${CHIP_KIND_WORDS[chip.kind].it.toLowerCase()}. La condizione non varrebbe mai.`) })
     }
   })
   return problems
@@ -253,7 +253,7 @@ export const namesItsStep = (chips: readonly Chip[], planChips: readonly Chip[])
  */
 export function firstPieceStepProblem(rule: { readonly frequency: Frequency; readonly active: boolean; readonly appliesTo: readonly Chip[]; readonly planAppliesTo: readonly Chip[] }): Issue | null {
   if (rule.frequency !== 'FIRST_PIECE' || !rule.active || namesItsStep(rule.appliesTo, rule.planAppliesTo)) return null
-  return { path: 'appliesTo', message: 'Say at which step the first piece is checked: add its operation. Without one, the rule stops the order at every step.' }
+  return { path: 'appliesTo', ...inWords('Say at which step the first piece is checked: add its operation. Without one, the rule stops the order at every step.', 'Indica a quale passo si controlla il primo capo: aggiungi la lavorazione. Senza, la regola ferma l’ordine a ogni passo.') }
 }
 
 /** A new order of the company's rules: every rule once, nothing else (paths `order/<i>`). */
@@ -262,12 +262,12 @@ export function orderProblems(ids: readonly string[], existing: readonly string[
   const known = new Set(existing)
   const seen = new Set<string>()
   ids.forEach((id, index) => {
-    if (!isUuid(id) || !known.has(id)) problems.push({ path: `order/${index}`, message: 'Not a rule of this company.' })
-    else if (seen.has(id)) problems.push({ path: `order/${index}`, message: 'This rule is in the list twice.' })
+    if (!isUuid(id) || !known.has(id)) problems.push({ path: `order/${index}`, ...inWords('Not a rule of this company.', 'Non è una regola di questa società.') })
+    else if (seen.has(id)) problems.push({ path: `order/${index}`, ...inWords('This rule is in the list twice.', 'Questa regola è due volte nell’elenco.') })
     seen.add(id)
   })
   const missing = existing.filter((id) => !seen.has(id))
-  if (missing.length > 0) problems.push({ path: 'order', message: `The new order leaves out ${missing.length} ${missing.length === 1 ? 'rule' : 'rules'}: send the whole list.` })
+  if (missing.length > 0) problems.push({ path: 'order', ...inWords(`The new order leaves out ${missing.length} ${missing.length === 1 ? 'rule' : 'rules'}: send the whole list.`, `Nel nuovo ordine ${missing.length === 1 ? 'manca una regola' : `mancano ${missing.length} regole`}: manda tutto l’elenco.`) })
   return problems
 }
 

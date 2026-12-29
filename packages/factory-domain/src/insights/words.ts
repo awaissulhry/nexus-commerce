@@ -126,6 +126,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'QUOTE_APPROVAL.blocks': 'It cannot be sent to the customer until it is decided.',
 
   'PO_PROPOSAL.CHANGES_PROPOSED': '{supplier} proposed changes to purchase order {number}: accept or refuse them.',
+  'PO_PROPOSAL.DECLINED': '{supplier} does not accept purchase order {number}: change it and send it again, or cancel it.',
   'PO_PROPOSAL.blocks': 'Receiving and a new link wait for your answer.',
 
   'PO_NOT_CONFIRMED.DAYS_one': 'Purchase order {number} to {supplier} is not confirmed {count} day after it was sent.',
@@ -592,7 +593,8 @@ export function quoteApprovalWords(facts: { readonly number: string; readonly cu
   return { sentence: phrase('QUOTE_APPROVAL.PENDING', { number: facts.number, customer: facts.customer, reasons: facts.reasons }), blocks: phrase('QUOTE_APPROVAL.blocks') }
 }
 
-export function poProposalWords(facts: { readonly number: string; readonly supplier: string }): RowWords {
+export function poProposalWords(facts: { readonly number: string; readonly supplier: string; readonly declined?: boolean }): RowWords {
+  if (facts.declined) return { sentence: phrase('PO_PROPOSAL.DECLINED', { number: facts.number, supplier: facts.supplier }), blocks: null }
   return { sentence: phrase('PO_PROPOSAL.CHANGES_PROPOSED', { number: facts.number, supplier: facts.supplier }), blocks: phrase('PO_PROPOSAL.blocks') }
 }
 

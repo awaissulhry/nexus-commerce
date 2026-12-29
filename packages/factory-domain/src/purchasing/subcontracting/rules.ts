@@ -166,14 +166,14 @@ export interface OrderFacts {
 export function issueProblems(facts: OrderFacts): string[] {
   const problems: string[] = []
   if (facts.status !== 'DRAFT') problems.push(said(`The order is ${statusWords(facts.status)}; only a draft is issued.`, 'L’ordine non è una bozza: si emette solo una bozza.'))
-  if (facts.operations.length === 0) problems.push(said('The order has no operation: pick what the workshop does from the work order’s routing.', 'L’ordine non ha un’operazione: scegli dal ciclo dell’ordine di lavoro che cosa fa il laboratorio.'))
+  if (facts.operations.length === 0) problems.push(said('The order has no operation: pick what the workshop does from the work order’s routing.', 'L’ordine non ha un’operazione: scegli dal ciclo dell’ordine di lavoro che cosa fa il terzista.'))
   for (const operation of facts.operations) {
-    if (decimalOf(operation.pricePerPiece, 'pricePerPiece').isZero()) problems.push(said(`Line ${operation.seq}${operation.code ? ` (${operation.code})` : ''} has no fee per piece: type it before the order goes to the workshop.`, `La riga ${operation.seq}${operation.code ? ` (${operation.code})` : ''} non ha il prezzo al pezzo: scrivilo prima di mandare l’ordine al laboratorio.`))
+    if (decimalOf(operation.pricePerPiece, 'pricePerPiece').isZero()) problems.push(said(`Line ${operation.seq}${operation.code ? ` (${operation.code})` : ''} has no fee per piece: type it before the order goes to the workshop.`, `La riga ${operation.seq}${operation.code ? ` (${operation.code})` : ''} non ha il prezzo al pezzo: scrivilo prima di mandare l’ordine al terzista.`))
   }
   if (facts.expectedBackDate === null) problems.push(said('The order has no return date: say when the goods are due back.', 'L’ordine non dice quando torna la merce: scrivi il giorno.'))
   if (!isCurrencyCode(facts.currency)) problems.push(said('The order has no valid currency.', 'L’ordine non ha una valuta giusta.'))
-  if (!facts.workshopActive) problems.push(said('The workshop is not active (blocked or archived): no work is sent to it.', 'Il laboratorio non è attivo (bloccato o archiviato): non gli si manda lavoro.'))
-  if (!facts.locationActive) problems.push(said('The workshop’s stock location is archived: choose its active one.', 'Il posto del laboratorio è archiviato: scegli quello attivo.'))
+  if (!facts.workshopActive) problems.push(said('The workshop is not active (blocked or archived): no work is sent to it.', 'Il terzista non è attivo (bloccato o archiviato): non gli si manda lavoro.'))
+  if (!facts.locationActive) problems.push(said('The workshop’s stock location is archived: choose its active one.', 'L’ubicazione del terzista è archiviata: scegli quella attiva.'))
   if (!(WORK_ORDER_STATES as readonly string[]).includes(facts.workOrderStatus)) problems.push(said(`The work order is ${facts.workOrderStatus}; work is sent out only for a released or running one.`, 'L’ordine di lavoro non è rilasciato né in corso: fuori si manda solo il lavoro di un ordine rilasciato o in corso.'))
   return problems
 }
@@ -191,7 +191,7 @@ export function issueChecks(facts: OrderFacts, options: { readonly supplierOverr
   const hard: string[] = []
   const warnings: CheckResult[] = []
   if (facts.status !== 'DRAFT') hard.push(said(`The order is ${statusWords(facts.status)}; only a draft is issued.`, 'L’ordine non è una bozza: si emette solo una bozza.'))
-  if (facts.operations.length === 0) hard.push(said('The order has no operation: pick what the workshop does from the work order’s routing.', 'L’ordine non ha un’operazione: scegli dal ciclo dell’ordine di lavoro che cosa fa il laboratorio.'))
+  if (facts.operations.length === 0) hard.push(said('The order has no operation: pick what the workshop does from the work order’s routing.', 'L’ordine non ha un’operazione: scegli dal ciclo dell’ordine di lavoro che cosa fa il terzista.'))
   const noFee = facts.operations.filter((operation) => decimalOf(operation.pricePerPiece, 'pricePerPiece').isZero())
   if (noFee.length > 0) {
     const lines = noFee.map((operation) => `Line ${operation.seq}${operation.code ? ` (${operation.code})` : ''}`).join(', ')
@@ -201,9 +201,9 @@ export function issueChecks(facts: OrderFacts, options: { readonly supplierOverr
   if (!isCurrencyCode(facts.currency)) hard.push(said('The order has no valid currency.', 'L’ordine non ha una valuta giusta.'))
   if (!facts.workshopActive) {
     if (facts.workshopOnHold && options.supplierOverride) warnings.push({ code: ISSUE_OVERRIDE_CODES.standing, ...inBoth('The workshop is on hold, blocked or inactive as a supplier: no work goes to it without a reason.', 'Il laboratorio come fornitore è sospeso, bloccato o non attivo: senza un motivo non riceve lavoro.'), overridable: true })
-    else hard.push(said('The workshop is not active (blocked or archived): no work is sent to it.', 'Il laboratorio non è attivo (bloccato o archiviato): non gli si manda lavoro.'))
+    else hard.push(said('The workshop is not active (blocked or archived): no work is sent to it.', 'Il terzista non è attivo (bloccato o archiviato): non gli si manda lavoro.'))
   }
-  if (!facts.locationActive) hard.push(said('The workshop’s stock location is archived: choose its active one.', 'Il posto del laboratorio è archiviato: scegli quello attivo.'))
+  if (!facts.locationActive) hard.push(said('The workshop’s stock location is archived: choose its active one.', 'L’ubicazione del terzista è archiviata: scegli quella attiva.'))
   if (!(WORK_ORDER_STATES as readonly string[]).includes(facts.workOrderStatus)) hard.push(said(`The work order is ${facts.workOrderStatus}; work is sent out only for a released or running one.`, 'L’ordine di lavoro non è rilasciato né in corso: fuori si manda solo il lavoro di un ordine rilasciato o in corso.'))
   return { hard, warnings }
 }
@@ -236,7 +236,7 @@ export function sendProblems(facts: Pick<OrderFacts, 'status' | 'workOrderStatus
   const problems: string[] = []
   if (!OUT_STATUSES.includes(facts.status)) problems.push(said(`The order is ${statusWords(facts.status)}; the kit goes out once the order is issued, and until every piece is back.`, 'Il kit esce quando l’ordine è emesso, e finché non sono tornati tutti i pezzi.'))
   if (!(WORK_ORDER_STATES as readonly string[]).includes(facts.workOrderStatus)) problems.push(said(`The work order is ${facts.workOrderStatus}; nothing is sent out for it now.`, 'L’ordine di lavoro non è rilasciato né in corso: ora non si manda niente.'))
-  if (!facts.locationActive) problems.push(said('The workshop’s stock location is archived.', 'Il posto del laboratorio è archiviato.'))
+  if (!facts.locationActive) problems.push(said('The workshop’s stock location is archived.', 'L’ubicazione del terzista è archiviata.'))
   return problems
 }
 
@@ -283,7 +283,7 @@ export function backProblems(counts: OperationCounts, back: BackCounts): Issue[]
   const total = back.good + back.defective + back.scrapped
   if (total < 1) return [{ path: 'good', ...inWords('Report at least one piece back (good, defective or scrapped).', 'Scrivi almeno un pezzo tornato (buono, difettoso o scartato).') }]
   const out = atWorkshopOf(counts)
-  if (total > out) return [{ path: 'good', ...inWords(out === 0 ? 'No piece of this operation is at the workshop.' : `Only ${out} piece(s) of this operation are at the workshop.`, out === 0 ? 'Al laboratorio non c’è nessun pezzo di questa operazione.' : `Al laboratorio ci sono solo ${out} pezzi di questa operazione.`) }]
+  if (total > out) return [{ path: 'good', ...inWords(out === 0 ? 'No piece of this operation is at the workshop.' : `Only ${out} piece(s) of this operation are at the workshop.`, out === 0 ? 'Al terzista non c’è nessun pezzo di questa operazione.' : `Al terzista ci sono solo ${out} pezzi di questa operazione.`) }]
   return []
 }
 
@@ -324,17 +324,17 @@ export interface WorkshopParty {
  * holds kind ⇔ party and that the party never changes.
  */
 export function workshopLocationProblems(kind: string, partyId: string | null, party: WorkshopParty | null, siteCompanyId: string): Issue[] {
-  if (kind !== 'SUBCONTRACTOR') return partyId === null ? [] : [{ path: 'partyId', ...inWords('Only a SUBCONTRACTOR location names a workshop.', 'Solo un posto di terzista dice un laboratorio.') }]
-  if (partyId === null) return [{ path: 'partyId', ...inWords('A SUBCONTRACTOR location is the stock of one workshop: name it.', 'Un posto di terzista è il magazzino di un laboratorio: scegli quale.') }]
-  if (!party) return [{ path: 'partyId', ...inWords('Not a workshop of this company.', 'Questo laboratorio non è di questa società.') }]
+  if (kind !== 'SUBCONTRACTOR') return partyId === null ? [] : [{ path: 'partyId', ...inWords('Only a SUBCONTRACTOR location names a workshop.', 'Solo un’ubicazione di terzista ha un terzista.') }]
+  if (partyId === null) return [{ path: 'partyId', ...inWords('A SUBCONTRACTOR location is the stock of one workshop: name it.', 'Un’ubicazione di terzista è il magazzino di un terzista: scegli quale.') }]
+  if (!party) return [{ path: 'partyId', ...inWords('Not a workshop of this company.', 'Questo terzista non è di questa società.') }]
   if (!party.roles.includes('SUBCONTRACTOR')) return [{ path: 'partyId', ...inWords('The party is no subcontractor: give it the SUBCONTRACTOR role first.', 'Questa azienda non è un terzista: prima dalle quel ruolo.') }]
-  if (party.status === 'ARCHIVED') return [{ path: 'partyId', ...inWords('The workshop is archived.', 'Il laboratorio è archiviato.') }]
-  if (party.companyId !== null && party.companyId !== siteCompanyId) return [{ path: 'partyId', ...inWords('The workshop belongs to another company.', 'Il laboratorio è di un’altra società.') }]
+  if (party.status === 'ARCHIVED') return [{ path: 'partyId', ...inWords('The workshop is archived.', 'Il terzista è archiviato.') }]
+  if (party.companyId !== null && party.companyId !== siteCompanyId) return [{ path: 'partyId', ...inWords('The workshop belongs to another company.', 'Il terzista è di un’altra società.') }]
   return []
 }
 
 /** A location's kind may change only between kinds that name no workshop (the workshop is fixed: a new location instead). */
 export const kindChangeProblems = (from: string, to: string): Issue[] =>
   from !== to && (from === 'SUBCONTRACTOR' || to === 'SUBCONTRACTOR')
-    ? [{ path: 'kind', ...inWords('A workshop location stays one (its workshop never changes); make a new location instead.', 'Il posto di un laboratorio resta suo: fai invece un posto nuovo.') }]
+    ? [{ path: 'kind', ...inWords('A workshop location stays one (its workshop never changes); make a new location instead.', 'L’ubicazione di un terzista resta sua: fanne una nuova.') }]
     : []

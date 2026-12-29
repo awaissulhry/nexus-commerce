@@ -369,7 +369,7 @@ export async function orderDetailOf(db: Reader, order: OrderRow, today: Business
       cancel: heldOf(cancelProblems(facts)),
       close: heldOf(closeProblems(facts)),
       send: heldOf(sendProblems(facts)),
-      receive: heldOf(somethingAtWorkshop ? receiveProblems(facts, true) : [order.status === 'RECEIVED' ? said('Every piece is back.', 'Sono tornati tutti i pezzi.') : said('Nothing is at the workshop yet: send the kit or the pieces first.', 'Al laboratorio non c’è ancora niente: prima manda il kit o i pezzi.')]),
+      receive: heldOf(somethingAtWorkshop ? receiveProblems(facts, true) : [order.status === 'RECEIVED' ? said('Every piece is back.', 'Sono tornati tutti i pezzi.') : said('Nothing is at the workshop yet: send the kit or the pieces first.', 'Al terzista non c’è ancora niente: prima manda il kit o i pezzi.')]),
     },
   }
 }

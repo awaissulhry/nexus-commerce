@@ -147,7 +147,7 @@ const officeActor = (tools: CommandTools): string | null => (tools.context.audie
 
 /** owr-s4-ec (BLOCKS E23): a change after the print is passed by a person who prints and starts the work (production.print.start). */
 function assertMayChangeAfterPrint(context: OfficeContext, order: OrderScope, override: OverrideInput | null | undefined): void {
-  if (override?.codes.includes(ROUTE_AFTER_PRINT) && !mayOn(context, PRODUCTION_PRINT_START, order)) throw new ForbiddenError('Changing a route after the print needs the right to print and start the work.', 'Per cambiare un percorso dopo la stampa ti serve il diritto di stampare e avviare il lavoro.')
+  if (override?.codes.includes(ROUTE_AFTER_PRINT) && !mayOn(context, PRODUCTION_PRINT_START, order)) throw new ForbiddenError('Changing a route after the print needs the right to print and start the work.', 'Per cambiare un percorso dopo la stampa ti serve il permesso di stampare e avviare il lavoro.')
 }
 
 /** order.line.routePicked: sales picks a model route for the line (null: back to the normal route). */
