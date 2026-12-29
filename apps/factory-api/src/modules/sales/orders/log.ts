@@ -6,7 +6,9 @@ import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { MARGIN_TARGET_ACTION } from '@nexus/factory-domain/costing/margins/hand-lines'
+import { PARTNERS_APPROVALS_ASK, PARTNERS_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
+import { isFactoryDesigner, seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
 import { DRAWING_PAGES_ACTION } from '@nexus/factory-domain/production/print-start/pages'
 import { buildOrderLog, decodeLogCursor, encodeLogCursor, type LogAuditRow, type LogContext, type OrderLogRow } from '@nexus/factory-domain/sales/order-log/build'
 import type { OrderLogAnswerView } from '@nexus/factory-domain/sales/order-log/contract'
@@ -14,11 +16,14 @@ import { ORDER_OF_QUOTE_ACTION, SILENT_ACTIONS, type FaceGate, type LogAudience,
 import { PAYMENT_ACT_STARTS, reasonOfMoney } from '@nexus/factory-domain/sales/order-log/payments'
 import { QUESTION_ACTIONS, QUESTION_RECORD, questionIdOf, questionReason, questionSaid, signedBy, TAKEN_BACK_PATH, type QuestionRead } from '@nexus/factory-domain/sales/order-log/questions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
-import { actorOf } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { nameInstead } from '../../brand-privacy/facts'
 import { typedIn } from '../../brand-privacy/mask'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { hearsWaitsOf, readsPriceWords } from './money-waits'
+import { DESIGN_KINDS, wordsOfDesign } from '../../../platform/approvals-out/office'
+import { passedChanges } from '../../../platform/threads/designer/passes'
+import { readsCustomerWords } from '../../../platform/threads/records'
 import { assertSees, officeContextOf } from './access' // owb-of1a: the designer reads the log of an order it is on (R20)
 
 /**
@@ -131,8 +136,20 @@ async function withFiles(db: Reader, ids: Map<string, readonly string[]>, labels
   return { ids, labels, fileIds: files.map((file) => file.id), seesPrices: sees }
 }
 
-/** The records with the questions to this customer about them: the order or the sent order, its lines, its changes. For the office. */
-async function withQuestions(db: Reader, place: LogPlace, records: LogRecords): Promise<LogRecords> {
+/**
+ * The records with the questions to this customer about them: the order or the sent order, its lines, its changes. For the office, each person what
+ * their own read of approvals gives (platform/approvals-out/office recordRequests, the same functions):
+ *
+ *   partners.approvals.view   every question with its words, the customer's words and why we did what we did
+ *   without it                that it was asked, of what kind, and what became of it: no word (as the order's production read says it)
+ *   a factory designer        the design's questions only; one that the customer refused or wants changed not before the office passed it on; the
+ *                             customer's words where the office lets them read those, or passed them on
+ */
+async function withQuestions(db: Reader, context: OfficeContext, place: LogPlace, records: LogRecords): Promise<LogRecords> {
+  const actor = actorOf(context)
+  const designer = isFactoryDesigner(actor, place)
+  if (designer && !can(actor, PARTNERS_APPROVALS_ASK, place)) return records
+  const reads = !designer && can(actor, PARTNERS_APPROVALS_VIEW, place)
   const of = (recordType: string) => [...(records.ids.get(recordType) ?? [])]
   const orders = of('SalesOrder')
   const amendments = orders.length > 0 ? await db.salesOrderAmendment.findMany({ where: { orderId: { in: orders } }, select: { id: true } }) : []
@@ -144,12 +161,27 @@ async function withQuestions(db: Reader, place: LogPlace, records: LogRecords): 
   ].filter(({ ids }) => ids.length > 0)
   if (about.length === 0) return records
   const asked = await db.approvalRequest.findMany({
-    where: { companyId: place.companyId, partyId: place.partyId, OR: about.map(({ recordType, ids }) => ({ recordType, recordId: { in: ids } })) },
+    where: {
+      companyId: place.companyId,
+      partyId: place.partyId,
+      ...(designer ? { kind: { in: [...DESIGN_KINDS] } } : {}),
+      OR: about.map(({ recordType, ids }) => ({ recordType, recordId: { in: ids } })),
+    },
     select: { id: true, kind: true, recordType: true, recordId: true, question: true, answer: true, status: true },
   })
-  const onLines = asked.flatMap((row) => (row.recordType === 'SalesOrderLine' ? [row.recordId] : []))
+  const wall = designer ? await wordsOfDesign(db, orders.length > 0 ? 'SalesOrder' : 'PortalOrderRequest', place.recordId, place) : null
+  const words = wall ? readsCustomerWords(actor, wall.type, wall.scope) : reads
+  const passed = designer && !words ? await passedChanges(db, context.actorId, asked.map((row) => row.id)) : new Set<string>()
+  // One that the designer does not read yet is not among the records at all: no row, and no page that is short of one.
+  const seen = designer ? asked.filter((row) => seesDesignAnswer(row.status, { words, passed: passed.has(row.id) })) : asked
+  const onLines = seen.flatMap((row) => (row.recordType === 'SalesOrderLine' ? [row.recordId] : []))
   const seqs = new Map(onLines.length > 0 ? (await db.salesOrderLine.findMany({ where: { id: { in: onLines } }, select: { id: true, seq: true } })).map((line) => [line.id, line.seq] as const) : [])
-  const questions = new Map(asked.map((row): [string, QuestionRead] => [row.id, { kind: row.kind, line: seqs.get(row.recordId) ?? null, question: row.question, answer: row.answer, open: row.status === 'OPEN' }]))
+  const questions = new Map(
+    seen.map((row): [string, QuestionRead] => [
+      row.id,
+      { kind: row.kind, line: seqs.get(row.recordId) ?? null, question: designer || reads ? row.question : null, answer: words || passed.has(row.id) ? row.answer : null, why: designer || reads, open: row.status === 'OPEN' },
+    ]),
+  )
   return { ...records, ids: new Map([...records.ids, [QUESTION_RECORD, [...questions.keys()]]]), questions }
 }
 /** Of a question only the acts that the log says: the others would be empty rows. */
@@ -283,10 +315,10 @@ async function officeAnswer(db: Reader, actor: Actor, place: LogPlace, records: 
     return question ? { ...row, reason: questionReason(row, question, readsPrices) } : forReader(actor, place, row)
   })
   const people = await peopleOf(db, page.rows, 'office')
-  const signed = page.rows.flatMap((row) => (signedBy(row) && !people.names.has(row.actorId) ? [[row.actorId, signedBy(row)!] as const] : []))
+  const rowNames = new Map(page.rows.flatMap((row) => { const name = signedBy(row); return name ? [[row.id, name] as const] : [] }))
   const questions = new Map([...(records.questions ?? [])].map(([id, question]) => [id, questionSaid(question, readsPrices)]))
   const gate: FaceGate = { workerNamesOpen: true }
-  const rows = buildOrderLog(read, { door: 'office', gate, ...people, names: new Map([...people.names, ...signed]), labels: records.labels, questions })
+  const rows = buildOrderLog(read, { door: 'office', gate, ...people, rowNames, labels: records.labels, questions })
   return { rows: await officeRows(db, actor, page.rows, rows, () => place), nextCursor: page.nextCursor }
 }
 
@@ -297,7 +329,7 @@ export async function officeOrderLog(caller: CommandCaller, orderId: string, que
     const order = isUuid(orderId) ? await client.salesOrder.findUnique({ where: { id: orderId }, select: { companyId: true, partyId: true } }) : null
     const { companyId, partyId } = await assertSees(client, context, ORDERS_VIEW, order, { salesOrderId: orderId }, 'Sales order')
     const actor = actorOf(context)
-    return officeAnswer(client, actor, { companyId, partyId, recordId: orderId }, await withQuestions(client, { companyId, partyId, recordId: orderId }, await orderRecordsOf(client, orderId, seesPrices(actor))), query)
+    return officeAnswer(client, actor, { companyId, partyId, recordId: orderId }, await withQuestions(client, context, { companyId, partyId, recordId: orderId }, await orderRecordsOf(client, orderId, seesPrices(actor))), query)
   })
 }
 
@@ -311,7 +343,7 @@ export async function officeRequestLog(caller: CommandCaller, requestId: string,
     const actor = actorOf(context)
     const place = { ...request, recordId: requestId }
     const sees = seesPrices(actor)
-    if (query.lineId === undefined) return officeAnswer(client, actor, place, await withQuestions(client, place, await requestRecordsOf(client, requestId, sees)), query)
+    if (query.lineId === undefined) return officeAnswer(client, actor, place, await withQuestions(client, context, place, await requestRecordsOf(client, requestId, sees)), query)
     const line = await requestLineRecordsOf(client, requestId, query.lineId, sees)
     if (!line) throw new NotFoundError('Line not found.')
     return officeAnswer(client, actor, place, line, query, { lineId: query.lineId })

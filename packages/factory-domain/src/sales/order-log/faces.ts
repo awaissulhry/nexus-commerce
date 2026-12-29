@@ -566,7 +566,6 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   [CHARGE_ADDED_ACTION]: 'CHARGE_ADDED',
   // A question to the customer: the row says it by what it did (./questions questionActOf); these are the words when nothing more is known of it.
   'partners.approvals.ask': 'CUSTOMER_ASKED',
-  'orders.changeRequestCountered': 'CUSTOMER_ASKED',
   'approvalsOut.answer': 'CUSTOMER_ANSWERED',
   'approvalsOut.decideForParty': 'CUSTOMER_YES_WRITTEN',
   'approvalsOut.reverse': 'CUSTOMER_ANSWER_TAKEN_BACK',

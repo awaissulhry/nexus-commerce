@@ -128,6 +128,8 @@ export interface LogContext {
    * says from → to as those departments (to Ready to ship: that life). Absent: such a row has no from → to.
    */
   readonly stepDepartments?: ReadonlyMap<string, number>
+  /** The name that one row carries itself, by its audit row id: who signed an answer that came by a link, which has no account to name them. */
+  readonly rowNames?: ReadonlyMap<string, string>
   /** office: the questions of the order, by their id, as this person reads them. */
   readonly questions?: ReadonlyMap<string, LogQuestion>
 }
@@ -349,14 +351,15 @@ export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext)
     .map((row) => {
       // A change of a confirmed order says its own word and names its line (amendedRow).
       const amended = row.action === AMEND_ACTION ? amendedRow(row) : null
-      const asked = context.door === 'office' ? questionActOf(row) : null
-      const question = asked ? context.questions?.get(questionIdOf(row) ?? '') : undefined
+      const question = context.door === 'office' ? context.questions?.get(questionIdOf(row) ?? '') : undefined
+      // The order's own row that names a question says "Asked the customer" only to who reads that question.
+      const asked = context.door === 'office' && (question || row.recordType === QUESTION_RECORD) ? questionActOf(row) : null
       const face = asked ? { key: asked, icon: ACTION_ICONS[asked] } : amended ? { key: amended.action, icon: ACTION_ICONS[amended.action] } : isSentBackRow(row) ? { key: 'SENT_BACK_ON_FLOOR' as const, icon: ACTION_ICONS.SENT_BACK_ON_FLOOR } : isOfferRow(row) ? { key: 'OFFER_MADE' as const, icon: ACTION_ICONS.OFFER_MADE } : actionFaceOf(row.action)
       const who = whoFaceOf(
         {
           audience: row.audience,
           actorId: row.actorId,
-          actorName: row.audience === 'FLOOR' && context.hiddenWorkerRows?.has(row.id) ? null : (context.names.get(row.actorId) ?? null),
+          actorName: row.audience === 'FLOOR' && context.hiddenWorkerRows?.has(row.id) ? null : (context.names.get(row.actorId) ?? context.rowNames?.get(row.id) ?? null),
           actorPartyId: context.actorParties.get(row.actorId) ?? null,
           departmentNo: context.departments?.get(row.id) ?? null,
         },

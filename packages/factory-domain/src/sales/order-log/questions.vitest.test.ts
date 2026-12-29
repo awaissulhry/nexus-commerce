@@ -12,8 +12,8 @@ const row = (action: string, after: object, over: Partial<LogAuditRow> = {}): Lo
   serial += 1
   return { id: `00000000-0000-4000-8000-${String(serial).padStart(12, '0')}`, at: at(serial % 60), audience: 'OFFICE', actorId: 'u1', action, recordType: 'ApprovalRequest', recordId: Q, before: { status: 'OPEN' }, after, reason: null, ...over }
 }
-const design: QuestionRead = { kind: 'ARTWORK', line: 2, question: '  Is this\n drawing right? ', answer: null, open: true }
-const price: QuestionRead = { kind: 'ORDER_PRICE', line: null, question: 'Our price: 1234 euro', answer: 'Too much: 1000 euro', open: false }
+const design: QuestionRead = { kind: 'ARTWORK', line: 2, question: '  Is this\n drawing right? ', answer: null, why: true, open: true }
+const price: QuestionRead = { kind: 'ORDER_PRICE', line: null, question: 'Our price: 1234 euro', answer: 'Too much: 1000 euro', why: true, open: false }
 const office = (questions: ReadonlyMap<string, QuestionRead>, readsPrices = true): LogContext => ({
   door: 'office',
   gate: { workerNamesOpen: true },
@@ -66,6 +66,10 @@ describe('what we asked the customer, in the log of the order', () => {
     const context = office(new Map([[Q, design]]))
     expect(buildOrderLog(rows, { ...context, door: 'portal', gate: { workerNamesOpen: false, viewerPartyId: 'party' } })).toEqual([])
     expect(buildOrderLog(rows, { ...context, door: 'floor', gate: { workerNamesOpen: false } })).toEqual([])
+    // The row on the order itself says nothing of a question to who does not read that question.
+    const countered = row('orders.changeRequestCountered', { approvalRequestId: Q }, { recordType: 'SalesOrder', recordId: 'so' })
+    expect(buildOrderLog([countered], office(new Map())).map((entry) => [entry.action, entry.question])).toEqual([['OTHER', undefined]])
+    expect(buildOrderLog([countered], office(new Map([[Q, design]]))).map((entry) => [entry.action, entry.question?.line])).toEqual([['CUSTOMER_ASKED', 2]])
     for (const action of [...QUESTION_ACTIONS, 'orders.changeRequestCountered', 'partners.approvals.withdraw']) expect(customerMayRead({ action, audience: 'PARTNER', actorPartyId: 'party' }, 'party'), action).toBe(false)
   })
 
@@ -80,6 +84,23 @@ describe('what we asked the customer, in the log of the order', () => {
     // A design's words are for everybody who reads the order; the customer's own words stand only on their answer.
     const yes = { ...design, answer: 'The logo smaller, please.' }
     expect([questionReason(row('approvalsOut.answer', { status: 'APPROVED_WITH_CHANGES' }), yes, false), questionReason(row('partners.approvals.ask', {}), yes, false)]).toEqual(['The logo smaller, please.', null])
+  })
+
+  it('without the right to the words: that it was asked and what became of it, and nothing that anybody typed', () => {
+    const closed: QuestionRead = { ...design, question: null, answer: null, why: false }
+    const rows = [row('partners.approvals.ask', {}), row('approvalsOut.answer', { status: 'REFUSED' }), { ...row('approvalsOut.reverse', {}), reason: 'Made-up: ours' }]
+    expect(rows.map((entry) => questionReason(entry, closed, true))).toEqual([null, null, null])
+    expect(buildOrderLog(rows.map((entry) => ({ ...entry, reason: questionReason(entry, closed, true) })), office(new Map([[Q, closed]])))).toMatchObject([
+      { action: 'CUSTOMER_ANSWER_TAKEN_BACK', reason: null, question: { kind: 'ARTWORK', line: 2, words: null } },
+      { action: 'CUSTOMER_SAID_NO', reason: null, question: { words: null } },
+      { action: 'CUSTOMER_ASKED', reason: null, question: { words: null } },
+    ])
+  })
+
+  it('two people who sign one after the other over the same link are each named on their own row', () => {
+    const rows = ['Bianca Brand', 'Carlo Brand'].map((typedName) => row('approvalsOut.answer', { status: 'APPROVED', typedName }, { audience: 'LINK', actorId: 'link' }))
+    const context = { ...office(new Map([[Q, design]])), rowNames: new Map(rows.map((entry) => [entry.id, signedBy(entry)!])) }
+    expect(buildOrderLog(rows, context).map((entry) => entry.who.name)).toEqual(['Carlo Brand', 'Bianca Brand'])
   })
 
   it('who answered by a link is named by the name they signed with; long words are cut with dots', () => {

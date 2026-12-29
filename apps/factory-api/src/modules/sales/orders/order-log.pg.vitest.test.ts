@@ -54,6 +54,9 @@ const SESSIONS: Record<string, () => SessionContext> = {
   reader: office(READ),
   priced: office([...READ, 'money.price' as Permission]),
   manager: office(MANAGE),
+  // Reads the words of what we ask outside; one of them reads prices too.
+  approvals: office([...READ, 'partners.approvals.view' as Permission]),
+  approvalsPriced: office([...READ, 'partners.approvals.view' as Permission, 'money.price' as Permission]),
   margins: office([...READ, 'money.margin' as Permission]),
   // Hears that an order waits for money (it may have to wait with its work), and reads no price.
   starter: office([...READ, 'production.print.start' as Permission]),
@@ -321,7 +324,7 @@ describe('what we asked the customer about the order (office)', () => {
       expect(answer.statusCode, answer.body).toBe(200)
       return { body: answer.body, rows: (answer.json().rows as Json[]).filter((row) => ids.includes(row.id)) }
     }
-    const said = await read('priced')
+    const said = await read('approvalsPriced')
     // The request that the order was made from is this order's only where the seed ties them; its own log says it below.
     expect(said.rows.filter((row) => row.question.kind !== 'ARTWORK').map((row) => [row.action, row.question.kind, row.question.line, row.reason])).toEqual([
       ['CUSTOMER_SAID_NO', 'ORDER_PRICE', null, 'Made-up: 4000 euro, please'],
@@ -334,15 +337,22 @@ describe('what we asked the customer about the order (office)', () => {
     expect(said.rows.find((row) => row.action === 'CUSTOMER_SAID_YES')).toMatchObject({ who: { face: 'PERSON', name: 'Bianca Made-Up' }, subject: { kind: 'QUESTION' }, question: { words: 'Made-up: is this drawing right?', open: false } })
     expect(said.body).not.toContain('of another customer')
     // Without the right to prices: every row, and no amount in any word of it.
-    const without = await read('reader')
+    const without = await read('approvals')
     expect(without.rows.map((row) => row.id)).toEqual(said.rows.map((row) => row.id))
     for (const amount of ['4321', '4000']) expect(without.body).not.toContain(amount)
     expect(without.body).toContain('Made-up: is this drawing right?')
+    // The words of a question have a right of their own: who reads the order without it (a warehouse, the planning) reads that it was asked, of what
+    // kind, and what became of it; nothing that anybody typed. Prices or the order in hand give no such word either.
+    for (const session of ['reader', 'priced', 'manager']) {
+      const closed = await read(session)
+      expect(closed.rows.map((row) => [row.id, row.action, row.question.kind, row.question.line]), session).toEqual(said.rows.map((row) => [row.id, row.action, row.question.kind, row.question.line]))
+      expect(closed.rows.map((row) => [row.reason, row.question.words]), session).toEqual(said.rows.map(() => [null, null]))
+    }
     // No short page: the acts that say nothing are not read.
     const page = await get('reader', `/sales/orders/${seeded.order}/log?limit=3`)
     expect(page.json().rows).toHaveLength(3)
     // The sent order says its own.
-    const sent = await read('reader', `/sales/order-requests/${seeded.request}/log?limit=100`)
+    const sent = await read('approvals', `/sales/order-requests/${seeded.request}/log?limit=100`)
     expect(sent.rows.map((row) => [row.action, row.reason])).toEqual([['QUESTION_TAKEN_BACK', 'Made-up: the order ended']])
     // A person of another customer reads nothing of it.
     expect((await get('onlyR1', `/sales/orders/${seeded.order}/log`)).statusCode).toBe(404)

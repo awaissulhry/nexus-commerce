@@ -66,13 +66,20 @@ export function signedBy(row: ActRow): string | null {
 /** Whether the words of such a question can hold an amount: the price, a changed order, a fee for a change. */
 export const tellsOfMoney = (kind: ApprovalKind): boolean => KIND_RULES[kind].price || kind === 'COUNTER_OFFER'
 
-/** A question as the API read it. */
+/**
+ * A question as the API read it for ONE person. That it was asked and what became of it is for everybody who reads the order; its words have a right of
+ * their own (the list of approvals has the same), and a factory designer reads of an answer what the office passed on.
+ */
 export interface QuestionRead {
   readonly kind: ApprovalKind
   /** The order's line it is about; null: the whole order. */
   readonly line: number | null
-  readonly question: string
+  /** What was asked, in its words; null: not for this person. */
+  readonly question: string | null
+  /** The customer's own words on it; null: none, or not for this person. */
   readonly answer: string | null
+  /** This person reads what the office typed at its acts: why it answered for the customer, why it took an answer back. */
+  readonly why: boolean
   readonly open: boolean
 }
 
@@ -87,16 +94,19 @@ export interface LogQuestion {
 }
 
 const WORDS_MOST = 200
-const short = (words: string): string | null => {
-  const said = words.trim().replace(/\s+/g, ' ')
+const short = (words: string | null): string | null => {
+  const said = (words ?? '').trim().replace(/\s+/g, ' ')
   return said === '' ? null : said.length > WORDS_MOST ? `${said.slice(0, WORDS_MOST - 1).trimEnd()}…` : said
 }
 
 export const questionSaid = (read: QuestionRead, readsPrices: boolean): LogQuestion => ({ kind: read.kind, line: read.line, words: tellsOfMoney(read.kind) && !readsPrices ? null : short(read.question), open: read.open })
 
-/** Why, on a question's row: what was typed at the act, else on an answer the customer's own words. Without the right to prices none that can hold one. */
+/**
+ * Why, on a question's row: what the office typed at the act, else on an answer the customer's own words, each where this person reads it. Without the
+ * right to prices none that can hold an amount.
+ */
 export function questionReason(row: ActRow & { readonly reason: string | null }, read: QuestionRead, readsPrices: boolean): string | null {
   if (tellsOfMoney(read.kind) && !readsPrices) return null
-  if (row.reason) return row.reason
+  if (row.reason) return read.why ? row.reason : null
   return (row.action === 'approvalsOut.answer' || row.action === 'approvalsOut.decideForParty') && read.answer ? short(read.answer) : null
 }
