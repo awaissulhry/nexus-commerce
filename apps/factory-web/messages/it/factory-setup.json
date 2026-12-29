@@ -27,6 +27,7 @@
     "connect": "Collega…",
     "add": "Aggiungi…",
     "open": "Apri…",
+    "write": "Scrivi i dati…",
     "switchOn": "Attiva",
     "fill": "Compila…",
     "certificate": "Aggiungi il certificato…",
@@ -458,6 +459,8 @@
   "road": {
     "title": "Il tuo primo cesto",
     "count": "{done} di {total} fatti",
+    "two": "Servono almeno due persone: chi riceve la pelle non la rilascia, chi cuce non controlla.",
+    "twoAdd": "Aggiungi una persona…",
     "step": {
       "site": "Il tuo stabilimento",
       "company": "La tua azienda",
@@ -477,8 +480,10 @@
       "draft": "Apri la bozza",
       "confirm": "Guarda e conferma…",
       "open": "Apri…",
+      "write": "Scrivi i dati…",
       "print": "Apri l’ordine",
-      "orderFirst": "Prima l’ordine"
+      "orderFirst": "Prima l’ordine",
+      "printFirst": "Prima la stampa"
     }
   },
   "then": "Poi"

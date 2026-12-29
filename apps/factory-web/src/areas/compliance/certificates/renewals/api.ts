@@ -121,6 +121,8 @@ export const reviewSchema = z.object({
   style: z.object({ id: z.string(), code: z.string(), name: z.string(), companyId: z.string().nullable() }),
   revision: revisionRef,
   comparedRevision: revisionRef.nullable(),
+  /** The app does not know which version the notified body examined, so the page asks (the server's rule; absent: an older server). */
+  asksExamined: z.boolean().default(false),
   certificate: z.object({ id: z.string(), number: z.string(), standard: z.string(), status, notifiedBodyName: z.string(), notifiedBodyNumber: z.string() }),
   changes: z.array(changeSchema),
   status: reviewStatus,
