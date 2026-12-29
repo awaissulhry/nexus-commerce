@@ -181,12 +181,17 @@ const nameOf = (value: Value | undefined): string | null => (value?.t === 'name'
 type XrefEntry = { readonly at: number } | { readonly stream: number; readonly index: number }
 
 /** One PDF file, read. */
+/** The lists of objects of one file are at most this long, unpacked: a paper of a hundred pages needs far less than one megabyte. */
+export const UNPACKED_MAX = 16 * 1024 * 1024
+
 class SourcePdf {
   private readonly s: string
   private readonly xref = new Map<number, XrefEntry>()
   private readonly objects = new Map<number, PdfObject>()
   private readonly objectStreams = new Map<number, { readonly data: string; readonly at: Map<number, number> }>()
   private readonly reading = new Set<number>()
+  /** How much of its tables and object streams may still be unpacked; its pages and pictures are taken over packed. */
+  private readonly room = { left: UNPACKED_MAX }
   trailer: Map<string, Value> = new Map()
 
   constructor(bytes: Uint8Array) {
@@ -250,7 +255,7 @@ class SourcePdf {
     const object = this.parseAt(at)
     const dict = dictOf(object.value)
     if (!dict || nameOf(dict.get('Type')) !== 'XRef' || object.stream === null) throw new PdfMergeError('A cross-reference it cannot read.')
-    const data = decode(dict, object.stream)
+    const data = decode(dict, object.stream, this.room)
     const widths = dict.get('W')
     const w = widths?.t === 'arr' ? widths.items.map((item) => intOf(item) ?? 0) : []
     if (w.length !== 3) throw new PdfMergeError('A cross-reference stream it cannot read.')
@@ -351,7 +356,7 @@ class SourcePdf {
       const container = this.get(streamNumber)
       const dict = dictOf(container.value)
       if (!dict || container.stream === null) throw new PdfMergeError('An object stream it cannot read.')
-      const data = Buffer.from(decode(dict, container.stream)).toString('latin1')
+      const data = Buffer.from(decode(dict, container.stream, this.room)).toString('latin1')
       const count = intOf(dict.get('N')) ?? 0
       const first = intOf(dict.get('First')) ?? 0
       const parser = new Parser(data)
@@ -384,14 +389,15 @@ function skipWhite(s: string, at: number): number {
 }
 
 /** A cross-reference or object stream's data: FlateDecode, with a PNG predictor when it has one. */
-function decode(dict: Map<string, Value>, raw: string): Uint8Array {
+function decode(dict: Map<string, Value>, raw: string, room: { left: number }): Uint8Array {
   const filter = dict.get('Filter')
   const filters = filter?.t === 'arr' ? filter.items.map(nameOf) : filter ? [nameOf(filter)] : []
   let data: Uint8Array = Buffer.from(raw, 'latin1')
   if (filters.length > 1 || (filters.length === 1 && filters[0] !== 'FlateDecode')) throw new PdfMergeError('A stream compressed in a way it cannot read.')
   if (filters.length === 1) {
     try {
-      data = inflateSync(data)
+      data = inflateSync(data, { maxOutputLength: Math.max(1, room.left) })
+      room.left -= data.length
     } catch {
       throw new PdfMergeError('A compressed stream it cannot read.')
     }

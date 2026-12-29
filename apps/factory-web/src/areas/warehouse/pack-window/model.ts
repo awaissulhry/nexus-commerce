@@ -206,7 +206,8 @@ export function packProblem(error: unknown, locale: 'en' | 'it' = 'en'): PackPro
   if ((KNOWN as readonly string[]).includes(code)) return { key: `problem.${code}`, detail: null, reload: code === 'NOTHING_TO_DO' || code === 'LEFT' }
   if ((WITH_DETAIL as readonly string[]).includes(code)) return { key: `problem.${code}`, detail: said ?? (error.message || null), reload: false }
   // Somebody else put these pieces on a shipment meanwhile, or Quality took them back: nothing of them is free.
-  if (paths.includes('override/SHIP_UNRELEASED')) return { key: 'problem.TAKEN', detail: null, reload: false }
+  // The server names it `override/…` for who may pass it (garments counted by the piece), and `check/…` for all others and for garments with a number.
+  if (paths.some((path) => path === 'override/SHIP_UNRELEASED' || path === 'check/SHIP_UNRELEASED')) return { key: 'problem.TAKEN', detail: null, reload: false }
   if (error.kind === 'forbidden') return { key: 'problem.forbidden', detail: null, reload: false }
   if (error.kind === 'not_found') return { key: 'problem.gone', detail: null, reload: true }
   if (error.kind === 'conflict' || error.kind === 'invalid') return { key: 'problem.said', detail: said ?? (error.message || error.issues[0]?.message || null), reload: false }
