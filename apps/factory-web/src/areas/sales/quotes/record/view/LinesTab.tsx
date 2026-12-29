@@ -477,17 +477,18 @@ function QuoteTrail({ quote, model }: { quote: QuoteDetail; model: QuoteRecordVi
 }
 // ---- end owr-b-22a
 
-/** What a piece costs: known, written by hand, or not yet — then who sets the costs writes it from here. */
+/** What a piece costs: known, a rough standard, written by hand, or not yet — who sets the costs writes it from here. */
 function CostCell({ line, currency, may, onOpen }: { line: QuoteLine; currency: string; may: boolean; onOpen: () => void }) {
   const t = useT('sales')
   const locale = useLocale()
-  if (line.costComplete && !line.costByHand) return <>{unitPrice(line.unitCost, currency, locale)}</>
+  const rough = line.costRough === true
+  if (line.costComplete && !line.costByHand && !(rough && may)) return <>{unitPrice(line.unitCost, currency, locale)}</>
   return (
     <span className="fw-quo-cell">
       {line.costComplete ? unitPrice(line.unitCost, currency, locale) : may ? null : t('lines.costMissing')}
       {may ? (
         <Button size="sm" variant={line.costComplete ? 'quiet' : 'secondary'} onClick={onOpen}>
-          {t(line.costComplete ? 'lines.costByHandChange' : 'lines.costWrite')}
+          {t(rough ? 'lines.costRoughChange' : line.costComplete ? 'lines.costByHandChange' : 'lines.costWrite')}
         </Button>
       ) : line.costComplete ? (
         <span className="fw-quo-hint">{t('lines.costByHand')}</span>

@@ -51,7 +51,7 @@ interface HolderSought {
  * Everybody who holds a right over the company (and the customer), in the order they are asked. Who is held to some customers alone is asked for
  * those, and for nothing that belongs to no customer: they cannot do it, and their name says whose person they are.
  */
-export async function holdersOf(db: FactoryClient, ask: HolderSought, now: Date): Promise<string[]> {
+export async function holdersOf(db: Pick<FactoryClient, 'roleAssignment'>, ask: HolderSought, now: Date): Promise<string[]> {
   const reaches = {
     ...liveAssignment(now),
     AND: [{ OR: [{ allCompanies: true }, ...(ask.companyId ? [{ companyIds: { has: ask.companyId } }] : [])] }, { OR: [{ partyIds: { isEmpty: true } }, ...(ask.partyId ? [{ partyIds: { has: ask.partyId } }] : [])] }],
@@ -68,6 +68,11 @@ export async function holdersOf(db: FactoryClient, ask: HolderSought, now: Date)
   })
   const rank = ({ role: { key }, partyIds }: (typeof holders)[number]): number => (ask.everyCustomerFirst && partyIds.length > 0 ? 3 : key !== null && key === ask.roleFirst ? 0 : key === OWNER ? 2 : 1)
   return [...new Set([...holders].sort((a, b) => rank(a) - rank(b)).map((row) => row.userId))]
+}
+
+/** Somebody else than this person holds the rights: a second pair of eyes is there. */
+export async function anotherHolder(db: Pick<FactoryClient, 'roleAssignment'>, ask: Omit<HolderSought, 'roleFirst'>, userId: string, now: Date): Promise<boolean> {
+  return (await holdersOf(db, { ...ask, roleFirst: null }, now)).some((holder) => holder !== userId)
 }
 
 /** The name of the first person who holds a right ("Otto fills it in"); null: nobody does. Never the person who reads. */

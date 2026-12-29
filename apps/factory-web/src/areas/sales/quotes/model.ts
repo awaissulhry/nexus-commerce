@@ -529,12 +529,23 @@ export const linesWithoutPrice = (quote: Pick<QuoteDetail, 'issues' | 'lines'>):
   return quote.lines.filter((line) => without.has(line.id)).map((line) => line.seq)
 }
 
-/** The word of a rule that asks an approver. A margin that nobody can count yet is no margin under the floor: what it costs is not written. */
-export const ruleWord = (rule: { readonly reason: ApprovalReason; readonly known: boolean }): string => (rule.reason === 'MARGIN_FLOOR' && !rule.known ? 'reason.COST_UNKNOWN' : `reason.${rule.reason}`)
+/**
+ * The word of a rule that asks an approver. A margin that nobody can count yet is no margin under the floor: what it costs is not written; nor is one
+ * that rests on a cost which the person who sends wrote by hand.
+ */
+export const ruleWord = (rule: { readonly reason: ApprovalReason; readonly known: boolean; readonly ownCost?: boolean | undefined }): string =>
+  rule.reason !== 'MARGIN_FLOOR' ? `reason.${rule.reason}` : !rule.known ? 'reason.COST_UNKNOWN' : rule.ownCost ? 'reason.OWN_COST' : 'reason.MARGIN_FLOOR'
 
 /** The words of a request, by the rules as they stand (its lines are frozen, so they are the ones it was asked for). */
 export const requestWords = (reasons: readonly ApprovalReason[], rules: QuoteDetail['approval']['rules']): string[] =>
-  reasons.map((reason) => ruleWord({ reason, known: rules.find((rule) => rule.reason === reason)?.known ?? true }))
+  reasons.map((reason) => {
+    const rule = rules.find((one) => one.reason === reason)
+    return ruleWord({ reason, known: rule?.known ?? true, ownCost: rule?.ownCost })
+  })
+
+/** The word of a request in the list of approvals: it keeps what it was asked for. */
+export const askedWord = (row: { readonly ownCost?: boolean | undefined; readonly marginPct?: string | null | undefined }, reason: ApprovalReason): string =>
+  ruleWord({ reason, known: row.marginPct !== null, ownCost: row.ownCost })
 
 export interface ProductWithoutCost {
   readonly styleId: string
@@ -546,9 +557,9 @@ export interface ProductWithoutCost {
   readonly unitCost: string | null
 }
 
-/** The products of a quote whose cost nobody knows, or somebody wrote by hand. */
-export function productsWithoutCost(quote: Pick<QuoteDetail, 'lines'>): ProductWithoutCost[] {
-  const open = quote.lines.filter((line) => line.kind !== 'FEE' && (!line.costComplete || line.costByHand === true))
+/** The products of a quote whose cost nobody knows, or somebody wrote by hand; `rough`: also those that count with the rough standard of their kind. */
+export function productsWithoutCost(quote: Pick<QuoteDetail, 'lines'>, rough = false): ProductWithoutCost[] {
+  const open = quote.lines.filter((line) => line.kind !== 'FEE' && (!line.costComplete || line.costByHand === true || (rough && line.costRough === true)))
   return [...new Set(open.map((line) => line.styleId))].map((styleId) => {
     const lines = open.filter((line) => line.styleId === styleId)
     const pieces = lines.reduce((sum, line) => sum + line.quantity, 0)

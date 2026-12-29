@@ -6,6 +6,7 @@ import { LEGAL_WORDING, nonTaxable, taxable } from '../../tax/vat-treatment'
 import {
   addDays,
   approvalDetails,
+  askedByOwnCost,
   brokenReasons,
   discountOf,
   isIssueList,
@@ -231,6 +232,21 @@ describe('a customer without tax details: the VAT is undecided, never 0 % and ne
   })
   it('a price can hold no VAT nobody knows the rate of: a GROSS basis is read as NET', () => {
     expect(priceVersion({ basis: 'GROSS', currency: 'EUR', treatment: null, lines: [line(10, '450', BLK, null)], depositPct: null, rules })).toMatchObject({ netAmount: 360000, grossAmount: 360000 })
+  })
+})
+
+describe('a margin that rests on a cost the reader wrote by hand', () => {
+  it('asks another person although the margin is good; a rule that is broken already keeps its own reason; no such line changes nothing', () => {
+    const good = net([line(10, '450', BLK, 90000)])
+    expect(good.approvalNeeded).toBe(false)
+    const asked = askedByOwnCost(good, [10])
+    expect(asked.approvalNeeded).toBe(true)
+    expect(brokenReasons(asked.rules)).toEqual(['MARGIN_FLOOR'])
+    expect(asked.rules[0]).toMatchObject({ known: true, ownCost: true, lines: [10] })
+    expect(approvalDetails(asked, [], 'x').rules).toMatchObject([{ reason: 'MARGIN_FLOOR', ownCost: true }])
+    expect(askedByOwnCost(good, [])).toBe(good)
+    const under = net([line(10, '450', BLK, 350000)])
+    expect(askedByOwnCost(under, [10]).rules).toEqual(under.rules)
   })
 })
 

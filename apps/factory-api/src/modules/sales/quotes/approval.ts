@@ -35,8 +35,9 @@ export async function askApproval(caller: CommandCaller, quoteId: string, body: 
   return onQuote(caller, quote, { name: 'quotes.askApproval', idempotencyKey, input: { quoteId, ...body }, version: body.version }, async (tools, current, version) => {
     if (version.status === 'PENDING_APPROVAL') throw new InvalidStateError('An approval request is already waiting for a decision.')
     assertDraft(version)
-    const { priced, lines } = await refreshVersion(tools, current, version, new Set())
-    const facts = await readFacts(tools.tx, current, tools.now, { certificates: false })
+    const { lines } = await refreshVersion(tools, current, version, new Set())
+    const facts = await readFacts(tools.tx, current, tools.now, { certificates: false, me: actorIdOf(tools) })
+    const { priced } = facts
     const blockers = submitBlockers(facts.issues)
     if (blockers.length > 0) {
       throw new DomainError('conflict', `The quote cannot go for approval yet. ${blockers.map((issue) => issue.message).join(' ')}`, blockers.map((issue) => ({ path: issue.path, message: issue.message })))

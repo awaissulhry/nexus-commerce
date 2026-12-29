@@ -705,6 +705,53 @@ describe('a customer without tax details: sent, accepted and frozen without VAT'
   })
 })
 
+describe('a margin that rests on a cost the sender wrote by hand', () => {
+  const idOf = async (email: string) => (await one<{ id: string }>('SELECT id FROM "User" WHERE email = $1', [email])).id
+  const byHand = async (by: string | null) => {
+    const quote = await newQuote()
+    await admin(`UPDATE "QuoteLine" l SET "costSnapshot" = coalesce(l."costSnapshot", '{}'::jsonb) || jsonb_build_object('standard', jsonb_strip_nulls(jsonb_build_object('from', 'HAND', 'amount', '200', 'by', $2::text)))
+                   FROM "QuoteVersion" v WHERE v.id = l."versionId" AND v."quoteId" = $1 AND l.seq = 10`, [quote.id, by])
+    return (await as(owner, 'GET', quoteUrl(quote.id))).quote as Json
+  }
+  const asks = async (browser: Browser, id: string) => (await as(browser, 'GET', `${quoteUrl(id)}/send-check`)).checks.filter((entry: Json) => entry.code === 'APPROVAL_NEEDED').map((entry: Json) => entry.severity)
+
+  it('asks another person first, and says it for who wrote it alone; approved, it goes', async () => {
+    const mine = await byHand(await idOf('olga.owner@seed-a.example.com'))
+    expect(mine.approval).toMatchObject({ needed: true, another: true })
+    expect(mine.approval.rules.find((rule: Json) => rule.reason === 'MARGIN_FLOOR')).toMatchObject({ known: true, broken: true, ownCost: true, lines: [10] })
+    expect(await asks(owner, mine.id)).toEqual(['BLOCKS'])
+    // Somebody else sends it: they are the second person.
+    expect(await asks(finance, mine.id)).toEqual([])
+    const refused = await as(owner, 'POST', `${quoteUrl(mine.id)}/send`, { version: mine.version }, 409, { 'idempotency-key': key('own') })
+    expect(refused.error.issues.map((issue: Json) => issue.path)).toContain('approval')
+    const asked = (await as(owner, 'POST', `${quoteUrl(mine.id)}/approval`, { version: mine.version })).quote
+    const row = (await as(finance, 'GET', `/sales/quote-approvals?view=waiting`)).approvals.find((entry: Json) => entry.quoteId === mine.id)
+    expect(row).toMatchObject({ ownCost: true, reasons: ['MARGIN_FLOOR'], mayDecide: true })
+    // Who decides reads why it was asked, not a margin under the floor.
+    expect((await as(finance, 'GET', quoteUrl(mine.id))).quote.approval.rules.find((rule: Json) => rule.reason === 'MARGIN_FLOOR')).toMatchObject({ ownCost: true })
+    const approved = (await as(finance, 'POST', `${quoteUrl(mine.id)}/approval/approve`, { version: asked.version })).quote
+    expect((await send(approved)).answer.quote.status).toBe('SENT')
+  })
+
+  it('a writer who was not kept counts as the one who sends', async () => {
+    expect(await asks(owner, (await byHand(null)).id)).toEqual(['BLOCKS'])
+  })
+
+  it('with nobody else who may approve it goes by itself, and the history says so', async () => {
+    const fabio = await idOf('fabio.finance@seed-a.example.com')
+    await admin(`UPDATE "RoleAssignment" SET "validTo" = now() - interval '1 minute' WHERE "userId" = $1`, [fabio])
+    try {
+      const mine = await byHand(await idOf('olga.owner@seed-a.example.com'))
+      expect(mine.approval).toMatchObject({ needed: false, another: false })
+      const { answer } = await send(mine)
+      expect(answer.quote.status).toBe('SENT')
+      expect((await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'quotes.send' AND "recordId" = $1`, [mine.id])).after.ownCost).toEqual(expect.stringContaining('nobody else may approve'))
+    } finally {
+      await admin(`UPDATE "RoleAssignment" SET "validTo" = NULL WHERE "userId" = $1`, [fabio])
+    }
+  })
+})
+
 describe('walls (A1 §2.2, §2.6)', () => {
   it('a link session sees only its own quote: another party is behind the wall, another purpose opens no quote', async () => {
     const quote = (await as(sales, 'POST', '/sales/quotes', { companyId: companyA, partyId: P3 }, 201)).quote

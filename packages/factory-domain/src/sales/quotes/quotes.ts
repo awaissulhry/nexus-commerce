@@ -333,6 +333,8 @@ export interface RuleCheck {
   readonly message: string
   /** The lines that break it, by seq. */
   readonly lines: readonly number[]
+  /** MARGIN_FLOOR: the margin is good, but it rests on a cost that the person who reads this wrote by hand (askedByOwnCost). */
+  readonly ownCost?: boolean
 }
 
 export interface PricedVersion {
@@ -509,6 +511,20 @@ export function priceVersion(input: VersionMoneyInput): PricedVersion {
   }
 }
 
+/**
+ * The margin rests on a cost that this person wrote by hand for this very quote: what they set themselves is no proof, so another person looks
+ * before it goes. Only where there is another person who may; the caller has asked that. `seqs`: those lines; none: nothing changes.
+ */
+export function askedByOwnCost(priced: PricedVersion, seqs: readonly number[]): PricedVersion {
+  if (seqs.length === 0) return priced
+  const rules = priced.rules.map((rule): RuleCheck =>
+    rule.reason === 'MARGIN_FLOOR' && !rule.broken
+      ? { ...rule, broken: true, ownCost: true, lines: [...seqs], message: `The cost of ${seqList(seqs)} was written by hand by the person who would send the quote: another person approves it.` }
+      : rule,
+  )
+  return { ...priced, rules, approvalNeeded: rules.some((rule) => rule.broken) }
+}
+
 /** The approval reasons of the rules that break. */
 export const brokenReasons = (rules: readonly RuleCheck[]): ApprovalReason[] => rules.filter((rule) => rule.broken).map((rule) => rule.reason)
 
@@ -535,7 +551,7 @@ export function approvalDetails(priced: PricedVersion, lines: readonly ApprovalL
       .filter((rule) => rule.broken)
       .map((rule) =>
         rule.reason === 'MARGIN_FLOOR'
-          ? { reason: rule.reason, marginPct: priced.marginPct, marginFloorPct: priced.marginFloorPct, ...(priced.marginFloorRole ? { marginFloorRole: priced.marginFloorRole } : {}), lines: rule.lines.map((seq) => ({ seq, marginPct: bySeq.get(seq)?.marginPct ?? null })) }
+          ? { reason: rule.reason, marginPct: priced.marginPct, marginFloorPct: priced.marginFloorPct, ...(priced.marginFloorRole ? { marginFloorRole: priced.marginFloorRole } : {}), ...(rule.ownCost ? { ownCost: true } : {}), lines: rule.lines.map((seq) => ({ seq, marginPct: bySeq.get(seq)?.marginPct ?? null })) }
           : rule.reason === 'SPECIAL_ITEM'
             ? { reason: rule.reason, lines: rule.lines.map((seq) => ({ seq })) }
             : { reason: rule.reason, discountLimitPct: priced.discountLimitPct, lines: rule.lines.map((seq) => ({ seq, discountPct: bySeq.get(seq)?.discountPct ?? null })) },

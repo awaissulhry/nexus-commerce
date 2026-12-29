@@ -48,6 +48,7 @@ const COLUMNS = {
   id: true,
   versionId: true,
   reasons: true,
+  details: true,
   requestNote: true,
   status: true,
   decidedAt: true,
@@ -133,6 +134,8 @@ export async function listQuoteApprovals(caller: CommandCaller, query: Approvals
           current: quote.currentRevision === version.revision,
           status: row.status as ApprovalStatus,
           reasons: row.reasons as ApprovalReason[],
+          /** The margin is good, and rests on a cost the person who asks wrote by hand (no figure). */
+          ownCost: ((row.details as { rules?: { ownCost?: unknown }[] } | null)?.rules ?? []).some((rule) => rule.ownCost === true),
           requestNote: row.requestNote,
           askedBy: person(row.createdById),
           askedAt: toUtcIso(row.createdAt),

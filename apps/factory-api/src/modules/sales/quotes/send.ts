@@ -42,10 +42,10 @@ import { CUSTOMER_VERSION_COLUMNS, customerQuoteOf, dayOf, lineLabels, readCusto
 import { quoteLinesPrinted } from '../configurator/printed'
 import { deliverLinkMail, queueLinkMail } from './mail'
 import { assertReadPrices, mayReadPrices } from '../../../platform/portal/tasks/price-sight'
-import { refreshVersion } from './pricing'
+import { handWrittenOf, refreshVersion } from './pricing'
 import { detailInCommand, onQuote } from './quotes'
 import { quoteRulesFor } from './rules'
-import { grainsOf, officeContextOf, officeQuote, readCurrentVersion, readQuote, saleTaxModeOf, storedVat, treatmentFor, treatmentOfStored, type QuoteParty, type QuoteRow } from './store'
+import { grainsOf, officeContextOf, officeQuote, readCurrentVersion, readLineRecords, readQuote, saleTaxModeOf, storedVat, treatmentFor, treatmentOfStored, type QuoteParty, type QuoteRow } from './store'
 import { forCaller, readFacts, type QuoteDetail } from './views'
 // B-W2b-165 (SAL-199): the proofs go with the version: a proof not ready blocks the send, the send freezes them.
 import { freezeProofsInCommand, proofSendChecks } from '../quote-proofs/freeze'
@@ -160,7 +160,7 @@ async function strangeAccountOf(db: Reader, quote: Pick<QuoteRow, 'companyId' | 
  * language asked: the office reads the PDF before it sends (preview.ts); nothing is stored.
  */
 export async function readSendFacts(db: Reader, quote: QuoteRow, now: Date, companyLegal: readonly Issue[], preview?: { readonly language: 'it' | 'en' }, anyway?: SendAnyway): Promise<SendFacts> {
-  const facts = await readFacts(db, quote, now)
+  const facts = await readFacts(db, quote, now, { certificates: true, me: anyway?.sender.writerId ?? null })
   const { version, party, today } = facts
   const addresses = await db.partyAddress.findMany({ where: { id: { in: [version.billToAddressId, version.shipToAddressId].filter((id): id is string => id !== null) }, status: 'ACTIVE' }, select: ADDRESS_COLUMNS })
   const billRow = addresses.find((row) => row.id === version.billToAddressId && row.partyId === quote.partyId) ?? null
@@ -409,6 +409,7 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
       // B-W2b-304: one credit check of the version sent (PASS or WARN; none without a limit).
       await quoteCreditInCommand(tools, version.id)
       await freezeProofsInCommand(tools, { companyId: current.companyId, partyId: current.partyId, number: current.number, versionId: version.id, revision: version.revision }, body.override)
+      const ownCost = version.status === 'DRAFT' && (await readLineRecords(tx, version.id)).some((line) => { const hand = handWrittenOf(line.costSnapshot); return hand !== null && (hand.by ?? context.actorId) === context.actorId })
       const link = await insertAcceptLink(tools, plan.link, current, { email: plan.to, terms: plan.terms, actorId: context.actorId })
       // gh-s1-mail-links (glitch hunt T1): no ready sending address (mail off) → the quote is sent all the same, no mail; the link is
       // answered once after the commit (linkOnce) for the office to pass on. Before, the mail's 400 rolled the whole send back.
@@ -443,6 +444,8 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
           outboundId: mail?.outbound.id ?? null,
           mailed: mail !== null,
           supersededVersionIds: superseded,
+          // Their own cost by hand carries the margin, and nobody else may approve: it went on their word alone.
+          ...(ownCost ? { ownCost: 'The sender wrote the cost by hand, and nobody else may approve.' } : {}),
         },
       })
       tools.emit({

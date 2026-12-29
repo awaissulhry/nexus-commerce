@@ -4,6 +4,7 @@ import { certificateGate } from '@nexus/factory-domain/compliance/cert-gate/gate
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import {
+  askedByOwnCost,
   isPriced,
   priceBasisOf,
   priceVersion,
@@ -16,7 +17,8 @@ import {
 } from '@nexus/factory-domain/sales/quotes/quotes'
 import { taxable, type VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
 import { gateRequestFor } from '../../compliance/certificates/gate'
-import { handCostOf, snapshotMissing, snapshotStandard } from './pricing'
+import { handCostOf, handWrittenOf, keptStandard, snapshotMissing, snapshotStandard } from './pricing'
+import { anotherHolder } from '../../../platform/tasks/ask-holder'
 import { quoteRulesFor } from './rules'
 // B-W2b-330 (SAL-189): the floor of the version's maker.
 import { withPersonFloor } from '../price-waterfall/floors'
@@ -27,8 +29,10 @@ import { orderWaitReason, type QuoteOrderWait } from './order-wait'
 // TH-6 part B: the request's own state on "Made from".
 import type { InquiryStatus } from '@nexus/factory-domain/sales/inquiries/rules'
 // B-CQ-031: the portal order a quote came from, named only for a reader with orders.view over it.
+import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
+import { QUOTES_APPROVE } from '@nexus/factory-domain/sales/quotes/permissions'
 import {
   APPROVAL_COLUMNS,
   dateTimeText,
@@ -170,12 +174,34 @@ export async function quoteSourcesOf(db: Reader, quotes: readonly SourceQuote[],
 }
 // ---- end B-TH-078
 
+/** Another person may decide this quote's margin question: they approve quotes over its company and customer, and see margins. */
+export const anotherApprover = (db: Reader, quote: Pick<QuoteRow, 'companyId' | 'partyId'>, userId: string, now: Date): Promise<boolean> =>
+  anotherHolder(db, { permission: QUOTES_APPROVE, also: [grainPermission('margin')], companyId: quote.companyId, partyId: quote.partyId }, userId, now)
+
+/**
+ * The lines whose cost was written by hand by the person who sends (a draft: who reads it; asked or sent: who asked), when another person may look:
+ * what they set themselves is no proof of the margin. A cost whose writer was not kept counts as theirs.
+ */
+async function ownCostLines(db: Reader, quote: QuoteRow, version: VersionRow, lines: readonly LineRecord[], me: string | null, now: Date): Promise<number[]> {
+  const written = lines.flatMap((line) => {
+    const hand = line.kind === 'FEE' ? null : handWrittenOf(line.costSnapshot)
+    return hand ? [{ seq: line.seq, by: hand.by }] : []
+  })
+  if (written.length === 0) return []
+  const by = async (): Promise<string | null> => {
+    if (version.status === 'DRAFT') return me !== null && (await anotherApprover(db, quote, me, now)) ? me : null
+    return (await db.quoteApproval.findFirst({ where: { versionId: version.id, status: { in: ['PENDING', 'APPROVED'] }, reasons: { has: 'MARGIN_FLOOR' } }, select: { createdById: true }, orderBy: { createdAt: 'desc' } }))?.createdById ?? null
+  }
+  const sender = await by()
+  return sender === null ? [] : written.filter((line) => (line.by ?? sender) === sender).map((line) => line.seq)
+}
+
 /**
  * The money computed again from the stored lines (the same function the writes store it with: deterministic), the
  * issues, and what the record needs to show them. `certificates: false` skips the gate (an approval request needs only
  * the issues that block it).
  */
-export async function readFacts(db: Reader, quote: QuoteRow, now: Date, options: { certificates: boolean } = { certificates: true }) {
+export async function readFacts(db: Reader, quote: QuoteRow, now: Date, options: { readonly certificates: boolean; /** who reads it: a cost they wrote by hand asks for a second pair of eyes (null: nobody in particular) */ readonly me?: string | null } = { certificates: true }) {
   const today = await companyDay(db, quote.companyId, now)
   const version = await readCurrentVersion(db, quote)
   const lines = await readLineRecords(db, version.id)
@@ -196,7 +222,7 @@ export async function readFacts(db: Reader, quote: QuoteRow, now: Date, options:
     const decided = treatmentFor(party.profile!)
     return 'problem' in decided ? taxable(22) : decided
   })() : taxable(22)
-  const priced = priceVersion({
+  const computed = priceVersion({
     basis: priceBasisOf(version.taxMode),
     currency: version.currency,
     // No tax details when it was priced: the VAT is undecided (it is added by the next reprice, or at the invoice).
@@ -205,6 +231,7 @@ export async function readFacts(db: Reader, quote: QuoteRow, now: Date, options:
     depositPct: decimal(version.depositPct),
     rules,
   })
+  const priced = askedByOwnCost(computed, await ownCostLines(db, quote, version, ordered, options.me ?? null, now))
   const gateDay = version.promiseDate ? day(version.promiseDate)! : today
   const certificates = new Map<string, Map<string, CertificateAnswer>>()
   if (options.certificates) for (const line of ordered) certificates.set(line.id, await certificatesOf(db, line, gateDay))
@@ -253,7 +280,8 @@ export async function readFacts(db: Reader, quote: QuoteRow, now: Date, options:
  * over it (`actor`; a replay goes back to the one who asked).
  */
 export async function quoteDetail(db: Reader, quote: QuoteRow, now: Date, actor?: Actor) {
-  const facts = await readFacts(db, quote, now)
+  const me = actor?.userId ?? null
+  const facts = await readFacts(db, quote, now, { certificates: true, me })
   const { version, lines, priced, issues, party } = facts
   const approvals = await db.quoteApproval.findMany({ where: { versionId: version.id }, select: APPROVAL_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
   const marginAmount = (value: number | null) => asMoney('margin', value)
@@ -348,6 +376,7 @@ export async function quoteDetail(db: Reader, quote: QuoteRow, now: Date, actor?
         // B-W2b-330: a fee has no cost sheet, so nothing is missing.
         costMissing: line.kind === 'FEE' ? [] : line.styleRevisionId === null ? [{ code: 'NO_REVISION', message: 'The style has no version to cost it from.' }] : snapshotMissing(line.costSnapshot),
         costByHand: handCostOf(line.costSnapshot) !== null,
+        costRough: snapshotStandard(line.costSnapshot) && !keptStandard(line.costSnapshot) && handCostOf(line.costSnapshot) === null,
         costSnapshot: asMoney('cost', (line.costSnapshot ?? null) as Record<string, unknown> | null),
         marginAmount: marginAmount(line.marginAmount),
         marginPct: asMoney('margin', decimal(line.marginPct)),
@@ -363,6 +392,8 @@ export async function quoteDetail(db: Reader, quote: QuoteRow, now: Date, actor?
     }),
     approval: {
       needed: priced.approvalNeeded,
+      // Said before a cost is written by hand: another person looks at it before it goes, or nobody else may.
+      another: version.status === 'DRAFT' && me !== null && (await anotherApprover(db, quote, me, now)),
       marginFloorPct: asMoney('margin', priced.marginFloorPct),
       discountLimitPct: priced.discountLimitPct,
       rules: priced.rules.map((rule) => ({ ...rule, lines: [...rule.lines] })),
