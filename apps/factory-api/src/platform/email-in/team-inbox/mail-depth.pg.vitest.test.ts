@@ -341,6 +341,64 @@ describe('the capture address (COL-021)', () => {
   })
 })
 
+describe('a mail of a customer is for who looks after that customer; a stranger’s is for everybody who sorts', () => {
+  const [THEIRS, ANOTHER] = [newId(), newId()]
+  const inbox = () => seeded.teamInboxIds.aOrders
+  const listed = async (session: string, id: string) => (await ok(session, 'GET', `/email/team-inboxes/${inbox()}/mail?view=ALL&limit=100`)).mails.find((mail: Json) => mail.id === id) as Json
+  const kept = (parties: Grant['parties'], actorId: string) => (): SessionContext => ({ audience: 'office', tenantId: T, actorId, grants: [{ ...grantOf('sales', [companyA]), parties }] })
+  let theirMail: Json
+  let strangers: Json
+
+  beforeAll(async () => {
+    const sales = (await one(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND key = 'sales'`, [T])).id
+    for (const [id, name, party] of [[THEIRS, 'Made-up Theirs', P1], [ANOTHER, 'Made-up Another', idOf('party:P3')]] as const) {
+      await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [id, T, `${id}@example.invalid`, name])
+      await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "partyIds", "validFrom") VALUES ($1, $2, $3, $4, false, ARRAY[$5]::uuid[], ARRAY[$6]::uuid[], now() - interval '30 days')`, [newId(), T, id, sales, companyA, party])
+    }
+    SESSIONS['theirs'] = kept([P1], THEIRS)
+    SESSIONS['another'] = kept([idOf('party:P3')], ANOTHER)
+    const orders = (await ok('owner', 'GET', `/email/team-inboxes?companyId=${companyA}`)).inboxes.find((entry: Json) => entry.id === inbox())
+    await ok('owner', 'PUT', `/email/team-inboxes/${inbox()}`, { version: orders.version, memberIds: [...orders.members.map((member: Json) => member.id), THEIRS, ANOTHER] })
+    theirMail = await deliver({ from: BUYER, to: [`orders@${REPLY}`], subject: 'Prezzi delle giacche', messageId: `<whose-${run}@example.com>`, text: 'Vi mando i prezzi della concorrenza.' })
+    strangers = await deliver({ from: 'nessuno@elsewhere.example.invalid', to: [`orders@${REPLY}`], subject: 'Buongiorno', messageId: `<whose-2-${run}@elsewhere.example.invalid>`, text: 'Fate giacche su misura?' })
+  })
+
+  it('in the queue, in Mail to sort and by its id: when it came and where it stands, and nothing else', async () => {
+    expect(await listed('theirs', theirMail.id)).toMatchObject({ closed: false, subject: 'Prezzi delle giacche', from: { address: BUYER } })
+    const shut = await listed('another', theirMail.id)
+    expect(shut).toMatchObject({ closed: true, may: { passOn: true }, subject: null, from: { address: null, name: null }, thread: null, inquiry: null, attachmentCount: 0, state: 'OPEN' })
+    const one = (await ok('another', 'GET', `/email/inbound/${theirMail.id}`)).mail
+    expect(one).toMatchObject({ closed: true, subject: null, excerpt: '', bodyText: null, bodyHtml: null, to: [], cc: [], attachments: [], thread: null, threadId: null, messageId: null, matchedBy: null, suggestion: { partyId: null, contactId: null } })
+    const list = await ok('another', 'GET', `/email/inbound?status=${theirMail.status}&companyId=${companyA}&limit=200`)
+    for (const answer of [shut, one, list.mails.find((mail: Json) => mail.id === theirMail.id)]) {
+      expect(answer.closed).toBe(true)
+      expect(JSON.stringify(answer)).not.toMatch(new RegExp(`${BUYER}|Prezzi|concorrenza|${P1}`))
+    }
+    for (const session of ['theirs', 'another']) expect(await listed(session, strangers.id), session).toMatchObject({ closed: false, subject: 'Buongiorno' })
+  })
+
+  it('is not worked by who does not look after them, and not given to them; they pass it on to who does', async () => {
+    const version = (await mailOf(theirMail.id)).version as number
+    const until = new Date(Date.now() + 86_400_000).toISOString()
+    for (const [act, body] of [['close', {}], ['snooze', { until }], ['follow-up', { until }], ['reject', { reason: 'DISCARDED' }], ['assign', { recordType: 'Party', recordId: P1 }], ['release', {}]] as const) {
+      const error = await no('another', 'POST', `/email/inbound/${theirMail.id}/${act}`, { version, ...body }, 403)
+      expect(error.issues[0], act).toMatchObject({ path: 'refusal/MAIL_OF_ANOTHER' })
+    }
+    await no('another', 'GET', `/sales/inquiries/from-mail/${theirMail.id}`, undefined, 403)
+    // To themselves, or by somebody else to them: no.
+    for (const session of ['another', 'owner']) expect((await no(session, 'POST', `/email/inbound/${theirMail.id}/assignee`, { version, assigneeId: ANOTHER }, 400)).issues[0].path, session).toBe('body/assigneeId')
+    const given = await ok('another', 'POST', `/email/inbound/${theirMail.id}/assignee`, { version, assigneeId: THEIRS })
+    expect(given.mail).toMatchObject({ closed: true, subject: null, assignee: { id: THEIRS } })
+    await settle()
+    expect((await notificationsOf(THEIRS, 'notifications.mail.assigned')).map((row) => row.recordId)).toEqual([theirMail.id])
+    expect(await listed('theirs', theirMail.id)).toMatchObject({ mine: true, subject: 'Prezzi delle giacche' })
+    // The bell shows it to them; its history is read by whom the mail is.
+    expect((await ok('theirs', 'GET', '/notifications')).items.map((item: Json) => item.record?.id)).toContain(theirMail.id)
+    // Into another team inbox too: they work both.
+    await ok('theirs', 'POST', `/email/inbound/${theirMail.id}/close`, { version: given.mail.version })
+  })
+})
+
 describe('inquiries from an inquiry address (ML1:02) and a service case from a mail (ML1:03)', () => {
   it('keeps the addresses per company: at a receiving domain, once in the tenant; a role without the sales settings is refused', async () => {
     const before = await ok('owner', 'GET', `/sales/inquiries/addresses?companyId=${companyA}`)

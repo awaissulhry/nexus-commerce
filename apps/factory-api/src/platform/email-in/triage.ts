@@ -9,7 +9,7 @@ import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { encodeCursor } from '@nexus/factory-domain/threads/timeline'
 import { excerptOf } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
-import { actorOf, type OfficeContext, type RequestContext } from '../../core/context'
+import { actorOf, type OfficeContext } from '../../core/context'
 import { ApiError } from '../../core/errors'
 import { GatewayCallFailed, GatewayRefusal } from '../gateway/gateway'
 import type { AttachmentView } from '../threads/contract'
@@ -18,6 +18,7 @@ import type { InboundDetailView, InboundSummaryView } from './contract'
 import { putPart, type StoredPart } from './files'
 import type { EmailInRuntime } from './service'
 import { attachmentsOf, emitSorted, joinThread, keptOf, MAIL_SORT, openPlaceOf, type MailRow } from './sort'
+import { assertReadsMail, closedMails } from './whose'
 // B-W2b-371: a record type's thread gate (a rider's profile: sales.measurements.view).
 import { mayOnThread } from '../threads/records'
 import { mayShare, notShareableRefusal } from '../threads/records' // B-PR-08a part 2
@@ -88,6 +89,20 @@ type DetailRow = Prisma.InboundEmailGetPayload<{ select: typeof DETAIL }>
 
 const iso = (date: Date | null): string | null => (date === null ? null : toUtcIso(date))
 
+/** A mail its reader may not open: when it came and where it stands, nothing of who wrote it, what it says or where it belongs. */
+const shut = (view: InboundSummaryView): InboundSummaryView => ({
+  ...view,
+  from: { address: null, name: null },
+  subject: null,
+  excerpt: '',
+  matchedBy: null,
+  threadId: null,
+  putAway: false,
+  suggestion: { partyId: null, contactId: null },
+  attachmentCount: 0,
+  closed: true,
+})
+
 function summaryOf(row: SummaryRow): InboundSummaryView {
   return {
     id: row.id,
@@ -105,13 +120,19 @@ function summaryOf(row: SummaryRow): InboundSummaryView {
     putAway: row.status === 'TRIAGE' && row.thread?.company?.status === 'ARCHIVED',
     suggestion: { partyId: row.senderPartyId, contactId: row.senderContactId },
     attachmentCount: attachmentsOf(row).length,
+    closed: false,
+    may: { passOn: row.status !== 'REJECTED' },
     version: row.version,
   }
 }
 
 /** The detail, read with the caller's client (a route) or inside its command (an answer kept in the receipt). */
-async function detailOf(client: FactoryClient | CommandTx, context: RequestContext, row: DetailRow): Promise<InboundDetailView> {
+async function detailOf(client: FactoryClient | CommandTx, context: OfficeContext, row: DetailRow): Promise<InboundDetailView> {
   const actor = actorOf(context)
+  if ((await closedMails(client, context, [row])).size > 0) {
+    const { attempts, fetchedAt, sortedAt, sortedById } = row
+    return { ...shut(summaryOf(row)), to: [], cc: [], bodyText: null, bodyHtml: null, attachments: [], thread: null, messageId: null, attempts, lastError: null, fetchedAt: iso(fetchedAt), sortedAt: iso(sortedAt), sortedById }
+  }
   const attachments = attachmentsOf(row)
   const fileIds = attachments.flatMap((part) => (part.kept && part.fileId ? [part.fileId] : []))
   const files = fileIds.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, companyId: true, kind: true, originalName: true, contentType: true, sizeBytes: true, status: true } })
@@ -150,12 +171,19 @@ function officeOf(caller: CommandCaller): OfficeContext {
   return context
 }
 
-/** The mail as a person who sorts it sees it: any other (another tenant's, out of their companies) is not found. */
+/** The mail as a person who sorts the company's mail finds it: any other (another tenant's, out of their companies) is not found. */
 async function readMail(caller: CommandCaller, inboundEmailId: string): Promise<DetailRow & MailRow> {
   const context = officeOf(caller)
   if (!isUuid(inboundEmailId)) throw new NotFoundError('Mail not found.')
   const row = await caller.withClient((client) => client.inboundEmail.findUnique({ where: { id: inboundEmailId }, select: { ...DETAIL, ...MAIL_SORT } }))
   if (!row || !can(actorOf(context), EMAIL_TRIAGE, { companyId: row.companyId })) throw new NotFoundError('Mail not found.')
+  return row
+}
+
+/** The mail for an act on it: one of a customer the person does not work for is passed on, not worked. */
+async function openMail(caller: CommandCaller, inboundEmailId: string): Promise<DetailRow & MailRow> {
+  const row = await readMail(caller, inboundEmailId)
+  await caller.withClient((client) => assertReadsMail(client, officeOf(caller), row))
   return row
 }
 
@@ -184,7 +212,9 @@ export async function listInbound(caller: CommandCaller, query: { readonly statu
   // B-W2b-394 (ML1:02): a mail to sort that was made into an inquiry waits there (its inquiry is answered), not here; a page
   // may then hold fewer mails than asked, its cursor still goes on.
   const made = query.status && !TO_SORT.includes(query.status) ? new Set<string>() : await madeIntoInquiry(caller, shown.map((row) => row.id))
-  return { mails: shown.filter((row) => !made.has(row.id)).map(summaryOf), nextCursor: rows.length > query.limit && last ? encodeCursor({ at: last.receivedAt, id: last.id }) : null }
+  const here = shown.filter((row) => !made.has(row.id))
+  const closed = await caller.withClient((client) => closedMails(client, context, here))
+  return { mails: here.map((row) => (closed.has(row.id) ? shut(summaryOf(row)) : summaryOf(row))), nextCursor: rows.length > query.limit && last ? encodeCursor({ at: last.receivedAt, id: last.id }) : null }
 }
 
 /** B-W2b-394 (ML1:02): which of some mails an inquiry was made from (Inquiry.sourceEmailId, one per mail). */
@@ -280,7 +310,7 @@ async function joinManually(tools: CommandTools, context: OfficeContext, inbound
 export async function assignInbound(runtime: EmailInRuntime, caller: CommandCaller, inboundEmailId: string, input: { readonly recordType: string; readonly recordId: string; readonly version: number }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const actor = actorOf(context)
-  const mail = await readMail(caller, inboundEmailId)
+  const mail = await openMail(caller, inboundEmailId)
   if (mail.status !== 'TRIAGE' && mail.status !== 'HELD') throw new InvalidStateError(`This mail is ${mail.status}; only mail that waits (TRIAGE, HELD) is assigned.`)
   const record: RecordRef = { type: input.recordType, id: input.recordId }
   const { scope } = await caller.withClient((client) => officeRecord(client, record))
@@ -305,7 +335,7 @@ export async function assignInbound(runtime: EmailInRuntime, caller: CommandCall
 export async function releaseInbound(runtime: EmailInRuntime, caller: CommandCaller, inboundEmailId: string, input: { readonly version: number; readonly reason?: string | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const actor = actorOf(context)
-  const mail = await readMail(caller, inboundEmailId)
+  const mail = await openMail(caller, inboundEmailId)
   if (mail.status !== 'HELD') throw new InvalidStateError(`This mail is ${mail.status}; only a HELD mail is released.`)
   const thread = mail.threadId ? await caller.withClient((client) => client.thread.findUnique({ where: { id: mail.threadId! }, select: THREAD_OFFICE })) : null
   let copies: StoredPart[] = []
@@ -339,7 +369,7 @@ export async function releaseInbound(runtime: EmailInRuntime, caller: CommandCal
 /** POST /email/inbound/:id/reject: spam or thrown away (TRIAGE, HELD or FAILED → REJECTED). */
 export async function rejectInbound(caller: CommandCaller, inboundEmailId: string, input: { readonly reason: 'MARKED_SPAM' | 'DISCARDED'; readonly version: number; readonly note?: string | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
-  const mail = await readMail(caller, inboundEmailId)
+  const mail = await openMail(caller, inboundEmailId)
   if (!(['TRIAGE', 'HELD', 'FAILED'] as InboundStatus[]).includes(mail.status)) throw new InvalidStateError(`This mail is ${mail.status}; only mail to sort is thrown away.`)
   const { result } = await command(
     caller,
