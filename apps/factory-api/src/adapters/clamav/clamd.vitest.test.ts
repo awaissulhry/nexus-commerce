@@ -168,6 +168,30 @@ describe('a packed file in a form that the scanner does not read', () => {
     expect(await scanner.scan(head('part', { size: LONG, version: 45 }))).toMatchObject({ verdict: 'FAILED', finding: expect.stringContaining('cannot read') })
   })
 
+  it('one in the long form goes to the scanner in the ordinary form, so that it is truly read', async () => {
+    const clamd = await fakeClamd()
+    const scanner = clamdScanner({ host: '127.0.0.1', port: clamd.port })
+    // One stored part, as a program writes it that always uses the long form.
+    const text = Buffer.from(EICAR, 'latin1')
+    const size = Buffer.alloc(16)
+    size.writeBigUInt64LE(BigInt(text.length), 0)
+    size.writeBigUInt64LE(BigInt(text.length), 8)
+    const part = head('part', { method: 0, size: 0xffffffff, version: 45 })
+    part.writeUInt16LE(1, 26)
+    part.writeUInt16LE(20, 28)
+    const line = head('entry', { method: 0, size: text.length, version: 45 })
+    line.writeUInt16LE(1, 28)
+    const end = Buffer.alloc(22)
+    end.write('PK\u0005\u0006', 'latin1')
+    end.writeUInt16LE(1, 8)
+    end.writeUInt16LE(1, 10)
+    end.writeUInt32LE(47, 12)
+    end.writeUInt32LE(51 + text.length, 16)
+    const file = Buffer.concat([part, Buffer.from('a'), Buffer.from([1, 0, 16, 0]), size, text, line, Buffer.from('a'), end])
+    expect(await scanner.scan(file)).toMatchObject({ verdict: 'INFECTED' })
+    expect(clamd.streams.at(-1)!.length).toBe(file.length - 20)
+  })
+
   it('is known by its long sizes, its long end or its packer, wherever in the file that stands', () => {
     const before = Buffer.from('letters before it')
     for (const form of [head('part', { size: LONG }), head('entry', { size: LONG }), head('part', { method: 14, version: 63 }), head('entry', { method: 95, version: 63 }), longEnd()]) expect(unreadForm(Buffer.concat([before, form, before]))).toBe(true)

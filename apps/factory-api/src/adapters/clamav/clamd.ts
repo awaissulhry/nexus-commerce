@@ -1,5 +1,5 @@
 import { createConnection, type Socket } from 'node:net'
-import { unreadForm } from '../../platform/files/scan/packed'
+import { ordinaryForm, unreadForm } from '../../platform/files/scan/packed'
 import { ScannerBrokeError, ScanNotFinishedError, ScannerUnavailableError, type ScanVerdict, type VirusScanner } from '../../platform/files/scan/port'
 
 /**
@@ -144,11 +144,12 @@ export function clamdScanner(options: ClamdOptions): VirusScanner {
     listMadeAt: async (patienceMs) => (await said(patienceMs, true)).list,
     async scan(bytes, patienceMs) {
       const { engine: name } = await said(patienceMs)
-      if (unreadForm(bytes)) return { verdict: 'FAILED', engine: name, finding: NOT_READ }
+      const read = unreadForm(bytes) ? ordinaryForm(bytes) : bytes
+      if (!read || unreadForm(read)) return { verdict: 'FAILED', engine: name, finding: NOT_READ }
       const reply = await exchange(
         options,
         (socket) => {
-          for (const frame of instreamFrames(bytes)) socket.write(frame)
+          for (const frame of instreamFrames(read)) socket.write(frame)
         },
         patienceMs,
       )
