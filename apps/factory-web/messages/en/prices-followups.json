@@ -115,6 +115,7 @@
     "problem": {
       "forbidden": "Your role may not do this with this price list.",
       "conflict": "Refused: the company's legal data for the letterhead is not complete, or the list changed meanwhile.",
+      "noPrices": "Not sent: this person’s login shows no prices, and a price list is all prices. Choose another person.",
       "invalid": "Refused: something in the request is not valid.",
       "notFound": "The price list or its version is gone.",
       "unavailable": "The server could not be reached. Try again."

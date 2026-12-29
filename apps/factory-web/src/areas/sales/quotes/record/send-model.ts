@@ -22,6 +22,7 @@ const FIX_TAB: Readonly<Record<string, QuoteTab>> = {
   BILL_TO_INCOMPLETE: 'terms',
   SHIP_TO_INCOMPLETE: 'terms',
   NO_CONTACT_EMAIL: 'terms',
+  READS_NO_PRICES: 'terms',
   NO_PROMISE_DATE: 'terms',
   TERMS_VERSION: 'terms',
   // Another bank account than the company's, in the terms or in the words of a line.
@@ -63,7 +64,7 @@ export const PASSING_CHECKS: ReadonlyArray<{ id: string; codes: readonly string[
   { id: 'sdi', codes: ['SDI_IDENTITY'] },
   { id: 'priced', codes: ['NOT_PRICED', 'NO_LINES'] },
   { id: 'certificates', codes: ['CERTIFICATE'] },
-  { id: 'email', codes: ['NO_CONTACT_EMAIL'] },
+  { id: 'email', codes: ['NO_CONTACT_EMAIL', 'READS_NO_PRICES'] },
   { id: 'letterhead', codes: ['COMPANY_LEGAL'] },
 ]
 

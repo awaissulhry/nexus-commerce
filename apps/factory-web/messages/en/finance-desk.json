@@ -180,6 +180,7 @@
     "answer": "Your role does not book payments. Ask Finance.",
     "issue": "Your role does not give invoices their number. Ask Finance or the Owner.",
     "manage": "Finance makes this invoice.",
+    "noPrices": "Choose a person who sees prices.",
     "remind": "Your role does not send reminders. Ask Finance or the Owner.",
     "repair": "Do first what stands above the paper."
   },
@@ -224,6 +225,7 @@
   },
   "mail": {
     "noMailbox": "No mailbox is connected yet. The invoice gets its number, and here you copy the link, download it or use WhatsApp.",
+    "noPrices": "sees no prices",
     "nobody": "Mail to the customer",
     "to": "Mail to {name}",
     "who": "Who gets the mail",
@@ -233,6 +235,7 @@
       "NO_CONTACT": "Not sent: the customer has no person with an e-mail address.",
       "NO_MAILBOX": "Not sent: no mailbox is connected yet.",
       "NO_PAPER": "Not sent: the PDF is not made yet.",
+      "NO_PRICES": "Not sent: this person’s login shows no prices.",
       "NO_RIGHT": "Your role does not send mails.",
       "REFUSED": "Not sent: the mail was not taken."
     },

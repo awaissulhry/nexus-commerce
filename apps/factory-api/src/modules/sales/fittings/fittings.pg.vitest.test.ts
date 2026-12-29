@@ -164,7 +164,7 @@ describe('appointments with the invite and the reminder (SAL-054)', { timeout: S
     expect(booked.appointment.mails).toMatchObject([{ mail: 'INVITE', status: 'SENT' }])
     const mail = await one(`SELECT "templateKey", "recordType", status::text, subject FROM "EmailOutbound" WHERE "tenantId" = $1 AND "recordId" = $2`, [T, fitting])
     expect(mail).toMatchObject({ templateKey: 'fittings.invite', recordType: 'Appointment', status: 'SENT' })
-    expect(mail.subject).toMatch(/^Appointment: fitting /)
+    expect(mail.subject).toMatch(/^Appointment: fitting, /)
     const ics = icsOf(h.ses.mails.at(-1)!.raw)
     expect(ics).toContain('METHOD:REQUEST')
     expect(ics).toContain(`UID:appointment-${fitting}@`)

@@ -122,7 +122,7 @@ export interface ChaseLine {
 
 const CHASE = {
   it: {
-    subject: (number: string) => `Sollecito: ordine di acquisto ${number}`,
+    subject: (number: string) => `Sollecito: ordine ${number}`,
     hello: (name: string | null) => (name ? `Gentile ${name},` : 'Buongiorno,'),
     intro: (number: string) => `vi scriviamo per le righe del nostro ordine di acquisto ${number} qui sotto:`,
     late: (day: string) => `in ritardo: attesa per il ${day}`,
@@ -132,7 +132,7 @@ const CHASE = {
     asked: (day: string) => `richiesta per il ${day}`,
   },
   en: {
-    subject: (number: string) => `Chasing purchase order ${number}`,
+    subject: (number: string) => `When will order ${number} arrive?`,
     hello: (name: string | null) => (name ? `Dear ${name},` : 'Hello,'),
     intro: (number: string) => `we are writing about the lines of our purchase order ${number} below:`,
     late: (day: string) => `late: expected on ${day}`,

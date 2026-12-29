@@ -55,6 +55,7 @@ export function ReminderDialog({
   onCancel,
   depth,
   thread,
+  why,
 }: {
   state: ReminderDialogState
   ids: readonly string[]
@@ -82,6 +83,8 @@ export function ReminderDialog({
   depth?: ReactNode
   /** B-TH-271 (PL6): the reminder's thread docked in the window (the page's OfficeRecordThread, or a design case's); none without threads.read. */
   thread?: ReactNode
+  /** Why nobody gets it by itself (lib/no-prices), drawn when it has no reader. */
+  why?: ReactNode
 }) {
   const t = useT(RECEIVABLES_NAMESPACE)
   const locale = useLocale()
@@ -227,6 +230,7 @@ export function ReminderDialog({
                   </ul>
                 </Banner>
               )}
+              {reminder.held.some((entry) => entry.code === 'NO_CONTACT') && why}
               {/* B-W2b-425: Held (W2b stop rules) and trusted levels (sec:reminders#1, #2). */}
               {depth}
               {reminder.status === 'PREPARED' && !switchedOn && (

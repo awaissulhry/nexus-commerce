@@ -143,6 +143,7 @@
       "step_up": "Confirm with a fresh authenticator code.",
       "internal": "Something went wrong on our side: nothing was saved.",
       "invalid": "The request was refused as it is: check the fields.",
+      "noPrices": "A person’s login shows no prices: the confirmation has prices. Choose another person.",
       "noMail": "No mail can go yet. Download the confirmation's PDF and give it by hand or with WhatsApp, or connect your mailbox under Connections.",
       "moved": "Someone changed the order meanwhile: it was read again; try once more.",
       "state": "The order’s state does not allow this now.",

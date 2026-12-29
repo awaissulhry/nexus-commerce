@@ -28,7 +28,7 @@ export async function noticeHeldFor(db: Reader, paymentId: string): Promise<{ he
   if (payment.status !== 'RECEIVED') return { held: 'VOIDED', payment }
   if (payment.method !== 'BANK_TRANSFER') return { held: 'NOT_A_TRANSFER', payment }
   if (!(await collectionsOf(db, payment.companyId)).paymentNoticeToCustomerOn) return { held: 'SWITCHED_OFF', payment }
-  if ((await invoiceContactsOf(db, payment.partyId)).length === 0) return { held: 'NO_CONTACT', payment }
+  if ((await invoiceContactsOf(db, payment)).length === 0) return { held: 'NO_CONTACT', payment }
   return { held: null, payment }
 }
 
@@ -49,10 +49,10 @@ export async function sendPaymentNotice(caller: CommandCaller, paymentId: string
     const language = party.language === 'it' ? 'it' : 'en'
     const companyName = company.tradeName ?? company.legalName
     const mail = paymentNoticeMail({ language, companyName, customerName: party.legalName, currency: payment.currency, amount: payment.amount, receivedOn: businessDate(payment.receivedOn, 'UTC'), placed, unplaced: Math.max(0, payment.amount - placedTotal) })
-    const contacts = await invoiceContactsOf(tx, payment.partyId)
+    const contacts = await invoiceContactsOf(tx, payment)
     // The company's default identity (a tenant-wide customer's thread names no company), as the statement's mail.
     const identity = await tx.emailIdentity.findFirst({ where: { companyId: payment.companyId, kind: 'CONVERSATION', isDefault: true, status: 'ACTIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true } })
-    const sent = await sendEmail(tools, { record: { type: 'Party', id: payment.partyId }, sender: { userId: SYSTEM_ACTOR_ID, name: companyName, email: null }, to: contacts.map((contact) => contact.email), subject: mail.subject, body: mail.body, identityId: identity?.id ?? null, locale: language })
+    const sent = await sendEmail(tools, { record: { type: 'Party', id: payment.partyId }, sender: { userId: SYSTEM_ACTOR_ID, name: companyName, email: null }, to: contacts.map((contact) => contact.email), showsPrices: true, subject: mail.subject, body: mail.body, identityId: identity?.id ?? null, locale: language })
     tools.audit({ action: 'receivables.paymentNotice', recordType: 'Payment', recordId: payment.id, companyId: payment.companyId, after: { partyId: payment.partyId, outboundId: sent.outbound.id, recipients: contacts.length, language } })
     tools.emit({ type: 'payment.receipt_sent', subject: payment.id, companyId: payment.companyId, payload: { paymentId: payment.id, partyId: payment.partyId, outboundId: sent.outbound.id } })
     return { outboundId: sent.outbound.id, held: null }

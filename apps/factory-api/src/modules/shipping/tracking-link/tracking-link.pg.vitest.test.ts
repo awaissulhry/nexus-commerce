@@ -153,7 +153,9 @@ describe('the tracking link when the goods leave (B-W2b-170)', { timeout: SLOW_T
     const mails = trackingMails(BUYER_MAIL)
     expect(mails).toHaveLength(1)
     const text = textOf(mails[0]!.raw)
-    expect(text).toContain('il vostro ordine SEED-PO-78 è in viaggio (spedizione SEED-SH-0001).')
+    expect(text).toMatch(/il vostro ordine SEED-PO-78 è in viaggio( \(DDT [^)]+\))?\./)
+    // Never the office's number of the shipment.
+    expect(text).not.toContain('SEED-SH')
     expect(text).toContain('Corriere: Seed Express.')
     mailedToken = tokenOfMail(mails[0]!.raw)
     const link = await one(`SELECT purpose::text, email, "maxUses", uses, note, "createdById", "expiresAt" FROM "OneOffLink" WHERE "recordId" = $1 AND purpose = 'SHIPMENT_TRACK'`, [SH1])
@@ -161,7 +163,7 @@ describe('the tracking link when the goods leave (B-W2b-170)', { timeout: SLOW_T
     expect(new Date(link.expiresAt).getTime() - h.clock.now().getTime()).toBe(180 * 24 * 60 * 60 * 1000)
     // The outbound row keeps the subject only; no row anywhere holds the token.
     const outbound = await one(`SELECT subject, "templateKey", "recordType" FROM "EmailOutbound" WHERE "templateKey" = 'shipping.tracking_link'`)
-    expect(outbound).toEqual({ subject: 'Il vostro ordine SEED-PO-78 — Seed A', templateKey: 'shipping.tracking_link', recordType: 'OneOffLink' })
+    expect(outbound).toEqual({ subject: 'Il vostro ordine SEED-PO-78 è in viaggio', templateKey: 'shipping.tracking_link', recordType: 'OneOffLink' })
     const secret = mailedToken.split('.').at(-1)!
     for (const table of ['AuditLog', 'OutboxEvent', 'EmailOutbound', 'IdempotencyReceipt', 'OneOffLink']) {
       expect((await one<{ n: number }>(`SELECT count(*)::int AS n FROM "${table}" WHERE row_to_json("${table}")::text LIKE $1`, [`%${secret}%`])).n, table).toBe(0)

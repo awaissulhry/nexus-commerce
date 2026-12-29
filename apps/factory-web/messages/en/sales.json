@@ -70,6 +70,7 @@
     "NO_BILL_TO": "Choose the invoice address.",
     "NO_SHIP_TO": "Choose the delivery address.",
     "NO_CONTACT_EMAIL": "The contact has no email: the quote and its link go by email.",
+    "READS_NO_PRICES": "This contact’s login shows no prices: the quote has prices. Choose another contact.",
     "NO_PROMISE_DATE": "A consumer must see the delivery date: set it (Codice del Consumo art. 49).",
     "ACCOUNT_ON_HOLD": "The customer's account is on hold: new orders wait until it is released; running orders ship.",
     "COMPANY_LEGAL": "The company's letterhead data is incomplete (Admin › Companies & sites).",

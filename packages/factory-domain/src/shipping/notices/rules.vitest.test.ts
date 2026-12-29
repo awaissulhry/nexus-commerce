@@ -39,8 +39,7 @@ describe('the mail', () => {
   it('says the reference, the carrier, each parcel tracking number and page (https only) and what is in it, never a price', () => {
     const mail = noticeMail({
       locale: 'en',
-      companyName: 'Demo Factory',
-      shipmentNumber: 'SH-0001',
+      deliveryNote: '812',
       customerRef: 'PO-78',
       carrierName: 'Fake Carrier',
       manualTrackingNumber: null,
@@ -50,16 +49,23 @@ describe('the mail', () => {
         { seq: 2, trackingNumber: 'FK0002', trackingUrl: 'http://insecure.example/FK0002', contents: [] },
       ],
     })
-    expect(mail.subject).toBe('Your order PO-78 is on its way - Demo Factory')
+    expect(mail.subject).toBe('Your order PO-78 is on its way')
     expect(mail.text).toContain('your order PO-78 has left us.\n')
     expect(mail.text).toContain('Expected delivery: 16 November 2026')
     expect(mail.text).toContain('Tracking number: FK0001 - https://tracking.example/FK0001')
     expect(mail.text).toContain('Tracking number: FK0002\n')
     expect(mail.text).toContain('- GP1 Jacket · Black: 50 × 1, 52 × 2 (3 pieces)')
-    expect(mail.html).not.toContain('http://insecure.example')
-    const measured = noticeMail({ locale: 'it', companyName: 'Demo', shipmentNumber: 'SH-1', customerRef: null, carrierName: null, manualTrackingNumber: null, expectedDeliveryAt: null, parcels: [{ seq: 1, trackingNumber: 'FK0003', trackingUrl: null, contents: [{ style: 'GP1 Jacket', colour: 'Black', sizes: [{ size: 'MTM', quantity: 1 }] }] }] })
+    expect(mail.text).toContain('Delivery note: 812')
+    expect(mail.text).not.toContain('http://insecure.example')
+    // Two parcels, two pages: no one button. One page: it is the button, once.
+    expect(mail.follow).toBeNull()
+    const one = noticeMail({ locale: 'it', deliveryNote: null, customerRef: '#12', carrierName: null, manualTrackingNumber: null, expectedDeliveryAt: null, parcels: [{ seq: 1, trackingNumber: 'FK0001', trackingUrl: 'https://tracking.example/FK0001', contents: [] }] })
+    expect(one.follow).toBe('https://tracking.example/FK0001')
+    expect(one.text.split('https://')).toHaveLength(2)
+    expect(one.text).toContain('\nSeguite il pacco: https://tracking.example/FK0001\n')
+    const measured = noticeMail({ locale: 'it', deliveryNote: null, customerRef: null, carrierName: null, manualTrackingNumber: null, expectedDeliveryAt: null, parcels: [{ seq: 1, trackingNumber: 'FK0003', trackingUrl: null, contents: [{ style: 'GP1 Jacket', colour: 'Black', sizes: [{ size: 'MTM', quantity: 1 }] }] }] })
     expect(measured.text).toContain('Black: su misura × 1')
-    expect(noticeMail({ locale: 'it', companyName: 'Demo', shipmentNumber: 'SH-1', customerRef: null, carrierName: null, manualTrackingNumber: 'MAN-1', expectedDeliveryAt: null, parcels: [] }).subject).toBe('Il vostro ordine SH-1 è in viaggio - Demo')
+    expect(noticeMail({ locale: 'it', deliveryNote: null, customerRef: null, carrierName: null, manualTrackingNumber: 'MAN-1', expectedDeliveryAt: null, parcels: [] }).subject).toBe('Il vostro ordine è in viaggio')
   })
 
   it('speaks the contact language, else the customer one, else the order one, else Italian', () => {
@@ -81,10 +87,9 @@ describe('it did not leave after all', () => {
     expect(toldItLeft([{ ...left, to: ['buyer@example.com'], queuedAt: at(15) }, back, left])).toEqual(['buyer@example.com'])
   })
   it('names the order as the customer does, in its language; never why', () => {
-    const mail = takenBackMail({ locale: 'en', companyName: 'Demo Factory', shipmentNumber: 'SH-1', customerRef: 'PO-7' })
-    expect(mail.subject).toBe('Your order PO-7 has not left yet - Demo Factory')
+    const mail = takenBackMail({ locale: 'en', customerRef: 'PO-7' })
+    expect(mail.subject).toBe('Your order PO-7 has not left yet')
     expect(mail.text).toContain('it is still here')
-    expect(mail.text).not.toContain('SH-1')
-    expect(takenBackMail({ locale: 'it', companyName: 'Demo Factory', shipmentNumber: 'SH-1', customerRef: null }).subject).toBe('Il vostro ordine SH-1 non è ancora partito - Demo Factory')
+    expect(takenBackMail({ locale: 'it', customerRef: null }).subject).toBe('Il vostro ordine non è ancora partito')
   })
 })

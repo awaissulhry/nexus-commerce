@@ -35,6 +35,8 @@ import { answerOf, beforeOf, deskAddressOf, failedAt, fixLink, goodsOf, groupsOf
 import { sendInvoices } from './send'
 import { DeskView } from './view/DeskView'
 import { InvoicePanel } from './view/InvoicePanel'
+import { NoPricesWhy } from '../../../../lib/no-prices/NoPricesWhy'
+import { useNoPrices } from '../../../../lib/no-prices/use-no-prices'
 import { VatPanel, LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from './view/OtherPanels'
 import { OwingList } from './view/OwingList'
 import { PapersView, type OrderPaper, type PapersModel } from './view/PapersView'
@@ -129,6 +131,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
   }, [address.tab, tab, can.price, go])
   // The first row stands open where there is room for it; a row that is gone leaves the side empty.
   const picked: Row | null = groups && tab === 'todo' ? rowOf(groups, address.pick) : null
+  const noPrices = useNoPrices(picked?.row.party.id, picked?.row.companyId)
   const wide = typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
   useEffect(() => {
     if (tab !== 'todo' || !groups || picked || address.q || !wide) return
@@ -429,6 +432,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
         return (
           <InvoicePanel
             model={panel}
+            noPrices={noPrices}
             busy={busy !== null}
             mayIssue={can.issueInvoices}
             problem={sideProblem}
@@ -449,6 +453,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
         return (
           <LatePanel
             row={row}
+            noPrices={noPrices}
             abroad={sellsAbroad(session.company)}
             reminder={side?.reminder ?? null}
             reading={side?.reading ?? true}
@@ -553,6 +558,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
         return (
           <UnsentPanel
             press={row}
+            noPrices={noPrices}
             mail={side?.mail ?? null}
             link={side?.link ?? null}
             busy={busy}
@@ -708,6 +714,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
           prefix={prefix}
           busy={busy !== null}
           onClose={() => setStatement(null)}
+          why={<NoPricesWhy partyId={statement.ref.partyId} companyId={statement.ref.companyId} />}
           onRetry={() => openStatement(statement.ref)}
           onSend={async (message) => {
             let sent = false

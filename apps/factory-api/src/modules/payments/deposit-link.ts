@@ -24,6 +24,8 @@ import { linkSessionOf, linkUnavailable } from '../../platform/links/authenticat
 import { DEPOSIT_COLUMNS, instructionsFor, type DepositRow } from '../sales/deposits/deposits'
 import { assertMay, officeContextOf } from './store'
 import { companyZone } from '../../core/zones'
+import { doorWords } from '@nexus/factory-domain/email/doors'
+import { assertReadPrices, whoMayReadPrices } from '../../platform/portal/tasks/price-sight'
 
 /**
  * The customer's deposit page by link (DEPOSIT_INFO; Q12 (a): an acconto paid by bank transfer; design 02-sections:
@@ -87,15 +89,16 @@ async function factsOf(caller: CommandCaller, depositRequestId: string, contactI
     const orderRow = request.orderId ? await client.salesOrder.findUnique({ where: { id: request.orderId }, select: { id: true, customerRef: true, customerSeq: true, language: true } }) : null
     if (!request.quoteVersionId) {
       if (!orderRow) throw new InvalidStateError('The deposit request names neither a quote nor an order: there is no page to send.')
-      const contact = await orderContactOf(client, request.partyId, contactId)
+      const contact = await orderContactOf(client, request, contactId)
       return { request, quote: null, order: orderRow, contact }
     }
     const version = await client.quoteVersion.findUniqueOrThrow({ where: { id: request.quoteVersionId }, select: { revision: true, language: true, quoteId: true } })
     const quote = await client.quote.findUniqueOrThrow({ where: { id: version.quoteId }, select: { id: true, customerSeq: true, contactId: true } })
-    const contact = contactId ? await orderContactOf(client, request.partyId, contactId) : quote.contactId ? await client.partyContact.findUnique({ where: { id: quote.contactId }, select: { name: true, email: true, status: true } }) : null
+    const contact = contactId ? await orderContactOf(client, request, contactId) : quote.contactId ? await client.partyContact.findUnique({ where: { id: quote.contactId }, select: { name: true, email: true, status: true } }) : null
     if (!contact || ('status' in contact && contact.status !== 'ACTIVE') || !contact.email) {
       throw new InvalidStateError("The quote's contact has no e-mail address (or is not active): give the quote an active contact with an address, then send the deposit page.")
     }
+    await assertReadPrices(client, request, [contact.email])
     return {
       request,
       quote: { id: quote.id, customerSeq: quote.customerSeq, revision: version.revision, language: version.language },
@@ -106,15 +109,16 @@ async function factsOf(caller: CommandCaller, depositRequestId: string, contactI
 }
 
 /** B-W2b-16: the contact a typed order's deposit page goes to: the one named, else INVOICES, else ORDERS (active, with an address). */
-async function orderContactOf(client: Parameters<Parameters<CommandCaller['withClient']>[0]>[0], partyId: string, contactId: string | undefined): Promise<{ email: string; name: string }> {
+async function orderContactOf(client: Parameters<Parameters<CommandCaller['withClient']>[0]>[0], { companyId, partyId }: { readonly companyId: string; readonly partyId: string }, contactId: string | undefined): Promise<{ email: string; name: string }> {
   const select = { id: true, name: true, email: true, status: true, partyId: true } as const
   if (contactId !== undefined) {
     const named = await client.partyContact.findUnique({ where: { id: contactId }, select })
     if (!named || named.partyId !== partyId || named.status !== 'ACTIVE' || !named.email) throw new InvalidStateError("Not an active contact of the customer with an e-mail address: pick another, or add the address to the customer's contact.")
+    await assertReadPrices(client, { companyId, partyId }, [named.email])
     return { email: named.email.trim().toLowerCase(), name: named.name }
   }
   for (const role of ['INVOICES', 'ORDERS'] as const) {
-    const found = await client.partyContact.findFirst({ where: { partyId, status: 'ACTIVE', roles: { has: role }, email: { not: null } }, select, orderBy: [{ name: 'asc' }, { id: 'asc' }] })
+    const [found] = await whoMayReadPrices(client, { companyId, partyId }, await client.partyContact.findMany({ where: { partyId, status: 'ACTIVE', roles: { has: role }, email: { not: null } }, select, orderBy: [{ name: 'asc' }, { id: 'asc' }] }))
     if (found?.email) return { email: found.email.trim().toLowerCase(), name: found.name }
   }
   throw new InvalidStateError('The customer has no active invoices or orders contact with an e-mail address: add one (Customers › Contacts), or pick a contact, then send the deposit page.')
@@ -239,7 +243,7 @@ export function queueLinkMail(tools: CommandTools, input: LinkMailInput) {
     // The worker builds a queued mail from its stored text, which has no link: this mail is delivered in-process.
     emit: (event: Parameters<CommandTools['emit']>[0]) => (event.type === 'email.queued' ? undefined : tools.emit(event)),
   }
-  return sendEmail(quiet, { record: input.record, sender: input.sender, to: [input.to], subject: input.subject, body: input.storedText, locale: input.locale })
+  return sendEmail(quiet, { record: input.record, sender: input.sender, to: [input.to], subject: input.subject, body: input.storedText, locale: input.locale, showsPrices: true })
 }
 
 /** After the commit: sends the queued mail once, with the link, as the tenant's system. Never throws: the outcome says (B-W2b-185 too). */
@@ -256,7 +260,7 @@ export async function deliverLinkMail(runtime: EmailRuntime, caller: CommandCall
         }))
         const company = await companyLegalOf(caller, row.companyId)
         const mail = compose(
-          { template: 'thread.message', body: cleanBody(said.body), link: said.link, senderName: message.authorName, companyName: row.identity.displayName, attachmentNames: [] },
+          { template: 'thread.message', body: cleanBody(said.body), link: said.link, linkLabel: doorWords('paper.payment', localeOf(row.locale)), senderName: message.authorName, companyName: row.identity.displayName, attachmentNames: [] },
           { locale: localeOf(row.locale), company, privacyUrl: privacyNoticeUrl(runtime.webOrigin, row.companyId) },
         )
         return buildMime({

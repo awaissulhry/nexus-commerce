@@ -35,12 +35,12 @@ export async function newsOfIssued(db: Db, invoiceId: string): Promise<(News & {
 
 /** The address the paper's own mail goes to, when it was asked with the press that issued it ("Invoice and send"); null: no mail of its own, or it did not go. */
 export async function ownMailGoesTo(db: Db, invoiceId: string): Promise<string | null> {
-  const press = await db.moneyPress.findFirst({ where: { recordId: invoiceId, kind: 'INVOICE_SEND', status: { in: ['WAITING', 'ACTED', 'DONE'] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { partyId: true, asked: true, outcome: true } })
+  const press = await db.moneyPress.findFirst({ where: { recordId: invoiceId, kind: 'INVOICE_SEND', status: { in: ['WAITING', 'ACTED', 'DONE'] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { companyId: true, partyId: true, asked: true, outcome: true } })
   const asked = (press?.asked ?? {}) as { readonly mail?: unknown; readonly contactId?: unknown }
   const mail = ((press?.outcome ?? {}) as { readonly mail?: { readonly state?: unknown; readonly emailId?: unknown } }).mail
   if (!press || asked.mail !== true || mail?.state === 'NOT_SENT') return null
   if (typeof mail?.emailId === 'string' && (await db.emailOutbound.count({ where: { id: mail.emailId, status: { in: ['FAILED', 'WITHDRAWN', 'BOUNCED'] } } })) > 0) return null
-  if (typeof asked.contactId !== 'string') return (await invoiceContacts(db, press.partyId))[0]?.email ?? null
+  if (typeof asked.contactId !== 'string') return (await invoiceContacts(db, { companyId: press.companyId, partyId: press.partyId }))[0]?.email ?? null
   const contact = await db.partyContact.findUnique({ where: { id: asked.contactId }, select: { partyId: true, email: true } })
   return contact?.partyId === press.partyId ? (contact.email?.trim().toLowerCase() ?? null) : null
 }

@@ -13,6 +13,8 @@ import { useUndo } from '../../../../../lib/undo/use-undo'
 import { waLink } from '../../../../../lib/whatsapp'
 import type { OverrideWarning } from '../../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
+import { noPricesFor } from '../../../../../lib/no-prices/model'
+import { useNoPrices } from '../../../../../lib/no-prices/use-no-prices'
 import { getInvoicePaper } from '../../../../admin/documents/looks/api'
 import { allocatePayment, createCreditNote, getPayment, normalInvoiceNow, reverseAllocation, updateDraft, type Checks, type CreditAsk, type CreditReason, type Invoice, type Related, type Sdi } from '../../../_shared/api'
 import { isStepUpCancelled, type useStepUp } from '../../../_shared/hooks'
@@ -71,7 +73,7 @@ export function useInvoiceFront({
   /** "Ask for more…"; null: not on this one. */
   readonly onDebit: (() => void) | null
   readonly slots: { readonly precheck?: ReactNode; readonly look?: ReactNode }
-}): { readonly node: ReactNode; readonly press: (() => void) | null; readonly pressing: boolean; readonly taxOffice: TaxOffice | undefined; readonly waiting: Press | null; readonly undo: (() => void) | null; /** "Money came in…" for this invoice; null: nothing is open, or not this person's. */ readonly money: (() => void) | null; readonly creditNote: (body: { reason: CreditReason; reasonText: string | null } & CreditAsk, go: boolean) => Promise<void> } {
+}): { readonly node: ReactNode; readonly press: (() => void) | null; readonly pressing: boolean; readonly held: string | null; readonly taxOffice: TaxOffice | undefined; readonly waiting: Press | null; readonly undo: (() => void) | null; /** "Money came in…" for this invoice; null: nothing is open, or not this person's. */ readonly money: (() => void) | null; readonly creditNote: (body: { reason: CreditReason; reasonText: string | null } & CreditAsk, go: boolean) => Promise<void> } {
   const session = useOfficeSession()
   const t = useT('finance-desk')
   const locale = useLocale()
@@ -84,6 +86,7 @@ export function useInvoiceFront({
   const [paper, setPaper] = useState<{ document: Record<string, unknown>; language: 'it' | 'en'; frame: PaperFrame } | null | 'hidden'>(null)
   const [presses, setPresses] = useState<readonly Press[]>([])
   const [mail, setMail] = useState<MailState | null>(null)
+  const noPrices = useNoPrices(invoice?.buyerPartyId, invoice?.companyId)
   const [tax, setTax] = useState<TaxOffice | undefined>(undefined)
   const [language, setLanguage] = useState<InvoiceLanguage | null>(null)
   const [link, setLink] = useState<string | null>(null)
@@ -258,6 +261,7 @@ export function useInvoiceFront({
         cameIn: cameInOf(related),
         related,
         mail,
+        noPrices,
         link,
         busy,
         problem,
@@ -271,6 +275,8 @@ export function useInvoiceFront({
   return {
     press: draft && can.issueInvoices && look && before ? press : null,
     pressing: busy === 'go',
+    /** Why the press waits: the person named for the mail sees no prices. */
+    held: before?.mail && noPricesFor(noPrices, { contactId: before.contactId }) ? t('held.noPrices') : null,
     taxOffice: tax,
     waiting,
     undo,

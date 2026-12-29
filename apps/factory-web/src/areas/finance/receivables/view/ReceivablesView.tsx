@@ -140,6 +140,9 @@ export interface ReceivablesDepth {
   reminder?: ReactNode
   /** B-TH-271 (PL6): the open reminder's own thread docked in its window (a customer's answer to it is seen there). */
   reminderThread?: ReactNode
+  /** Why the open reminder or statement has no reader (lib/no-prices). */
+  reminderWhy?: ReactNode
+  statementWhy?: ReactNode
 }
 
 export function ReceivablesView({ model, actions, credit, depth }: { model: ReceivablesModel; actions?: ReceivablesActions; credit?: ReactNode; depth?: ReceivablesDepth }) {
@@ -845,6 +848,7 @@ function ReceivablesPageView({ model, actions, credit, depth }: { model: Receiva
           onPrint={(ref, period) => actions?.onPrint?.([ref], period)}
           onSend={(message) => actions?.onSendStatement?.(message) ?? Promise.resolve(false)}
           onCurrency={(currency) => actions?.onAddress?.({ currency })}
+          why={depth?.statementWhy}
         />
       )}
 
@@ -866,6 +870,7 @@ function ReceivablesPageView({ model, actions, credit, depth }: { model: Receiva
           onCancel={(reminder, reason) => actions?.onCancel?.(reminder, reason) ?? Promise.resolve(false)}
           depth={depth?.reminder}
           thread={depth?.reminderThread /* B-TH-271 */}
+          why={depth?.reminderWhy}
         />
       )}
 

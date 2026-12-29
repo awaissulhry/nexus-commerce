@@ -284,8 +284,8 @@ describe('the daily report by e-mail: nothing until someone subscribes (PLT-142)
     expect(toSupervisor).toContain('Seed plant A1 (A1), lunedì 16 novembre 2026.')
     const subjects = await admin<{ subject: string; to: string[] }>(`SELECT subject, "to" FROM "EmailOutbound" WHERE "tenantId" = $1 AND "templateKey" = 'production.daily' ORDER BY subject`, [T])
     expect(subjects.map((row) => [row.to[0], row.subject])).toEqual([
-      ['reader@reports.example.com', 'Production on Monday 16 November 2026 · A1'],
-      ['supervisor@reports.example.com', 'Produzione del lunedì 16 novembre 2026 · A1'],
+      ['reader@reports.example.com', 'Production of 16/11/2026 · A1'],
+      ['supervisor@reports.example.com', 'Produzione del 16/11/2026 · A1'],
     ])
     const workers = (await admin<{ name: string }>('SELECT "displayName" AS name FROM "Worker" WHERE "tenantId" = $1', [T])).map((row) => row.name)
     for (const name of workers) expect(text + toSupervisor).not.toContain(name)

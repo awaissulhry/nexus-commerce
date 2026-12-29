@@ -149,7 +149,7 @@ describe('my morning e-mail (ANA-032)', () => {
   it('previews what it would say as me, in a language: yesterday’s shipped and new orders, late orders, money only with its grain', async () => {
     const italian = await ok('planner', 'GET', '/insights/digest/preview?locale=it')
     expect(italian).toMatchObject({ locale: 'it', companyId: companyA, day: yesterday(), today: today(), wouldSend: false })
-    expect(italian.mail.subject).toMatch(/^Il riepilogo del mattino · /)
+    expect(italian.mail.subject).toMatch(/^Riepilogo di /)
     const section = (answer: Json, key: string) => answer.sections.find((entry: Json) => entry.section === key)
     expect(italian.sections.map((entry: Json) => entry.section)).toEqual(['SHIPPED', 'LATE', 'NEW_ORDERS', 'WIP_STUCK', 'ALERTS', 'APPROVALS'])
     expect(section(italian, 'SHIPPED').items.map((item: Json) => item.label)).toContain('SEED-SH-0001')

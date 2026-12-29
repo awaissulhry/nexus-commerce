@@ -66,7 +66,7 @@ describe('appointments (SAL-054)', () => {
     expect(whenWords(facts.startsAt, facts.endsAt, 'en', facts.timeZone)).toBe('Wednesday 2 December 2026, 10:00–11:00')
     expect(whenWords(facts.startsAt, facts.endsAt, 'it', facts.timeZone)).toBe('mercoledì 2 dicembre 2026, 10:00–11:00')
     const invite = appointmentMail('INVITE', 'en', facts)
-    expect(invite.subject).toBe('Appointment: fitting Wednesday 2 December 2026, 10:00–11:00')
+    expect(invite.subject).toBe('Appointment: fitting, 2 Dec, 10:00')
     expect(invite.body).toContain('Where: Made-up showroom\nWith: Made-up fitter')
     expect(appointmentMail('REMINDER', 'it', facts).body).toContain('vi ricordiamo la prova (Jacket)')
     expect(appointmentMail('CANCEL', 'en', facts).body).toContain('is cancelled')

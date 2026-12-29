@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { ApiClient } from '../../../../lib/api/client'
-import { isApiError } from '../../../../lib/api/errors'
+import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { downloadLink } from '../../../../record-panels/api'
 import { storeUrl } from '../../../../record-panels/store'
 import { keepPdf, readKeptPdfs, sendPdf, type KeptPdfs, type PdfLanguage } from './api'
@@ -40,6 +40,7 @@ export interface KeptPdfActions {
 function problemOf(error: unknown): string {
   if (isApiError(error)) {
     if (error.kind === 'forbidden') return 'pdf.problem.forbidden'
+    if (error.issues.some((issue) => issuePath(issue) === 'refusal/NO_PRICES')) return 'pdf.problem.noPrices'
     if (error.kind === 'conflict') return 'pdf.problem.conflict'
     if (error.kind === 'invalid') return 'pdf.problem.invalid'
     if (error.kind === 'not_found') return 'pdf.problem.notFound'

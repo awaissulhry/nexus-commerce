@@ -1,0 +1,7 @@
+{
+  "choose": "Choose another person:",
+  "let": "Let {name} see prices…",
+  "nobodyElse": "Nobody else of this customer gets this by mail. Add a person at the customer.",
+  "option": "{name} · sees no prices",
+  "stop": "{name}’s login shows no prices: this paper has prices."
+}

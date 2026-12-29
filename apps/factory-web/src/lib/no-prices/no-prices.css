@@ -1,0 +1,24 @@
+/* Who sees no prices: the other people beside each other, the login's own way last and quiet. */
+.fw-nop-ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.fw-nop-let {
+  color: var(--nds-text-link);
+  text-decoration: underline;
+}
+
+@media (pointer: coarse) {
+  .fw-nop-ways > button {
+    min-height: 44px;
+  }
+
+  .fw-nop-let {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

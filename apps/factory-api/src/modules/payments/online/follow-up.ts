@@ -1,8 +1,10 @@
+import { formatDate } from '@nexus/factory-domain/documents/format'
 import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { amountText, receiptMail, type IntentMethod } from '@nexus/factory-domain/payments/online/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { sendEmail } from '../../../platform/email-out/outbound'
+import { whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { closeTasksInCommand, moveDueInCommand, openTaskInCommand, reopenInCommand, tasksOfRecord } from '../../../platform/portal/tasks/store'
 import { depositInvoiceAfterPayment, type DepositInvoiceOutcome } from '../deposit-invoice'
@@ -137,7 +139,9 @@ async function receiptOf(caller: CommandCaller, intent: IntentRow, depositInvoic
       const version = request?.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: request.quoteVersionId }, select: { quoteId: true } }) : null
       record = version ? { type: 'Quote', id: version.quoteId } : request?.orderId ? { type: 'SalesOrder', id: request.orderId } : null
     }
-    return { to: link?.email ?? person?.email ?? null, locale: (person?.locale ?? party?.language) === 'en' ? ('en' as const) : ('it' as const), target, company, payment, sender, record }
+    // A receipt names the sum: who paid by the link, else by their login, when they read prices.
+    const [reader = null] = await whoMayReadPrices(db, intent, [link?.email, person?.email].flatMap((email) => (email ? [{ email }] : [])))
+    return { to: reader?.email ?? null, locale: (person?.locale ?? party?.language) === 'en' ? ('en' as const) : ('it' as const), target, company, payment, sender, record }
   })
   const why = !facts.to ? 'no address' : !facts.sender ? 'nobody to send it as' : !facts.record || !facts.target ? 'no thread' : null
   try {
@@ -147,7 +151,7 @@ async function receiptOf(caller: CommandCaller, intent: IntentRow, depositInvoic
       what: facts.target!.label[facts.locale],
       amount: amountText(intent.amount, intent.currency),
       method: intent.method as IntentMethod,
-      paidOn: facts.payment ? (facts.locale === 'it' ? facts.payment.receivedOn.toISOString().slice(0, 10).split('-').reverse().join('/') : facts.payment.receivedOn.toISOString().slice(0, 10)) : '',
+      paidOn: facts.payment ? formatDate(facts.payment.receivedOn.toISOString().slice(0, 10), facts.locale) : '',
       reference: facts.payment?.externalRef ?? intent.providerRef ?? intent.id,
       companyName: facts.company?.tradeName ?? facts.company?.legalName ?? '',
       depositInvoiceFollows,
