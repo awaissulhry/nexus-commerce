@@ -92,7 +92,7 @@ export async function stillNeeds(db: Reader, work: Pick<GiveWork, 'id' | 'siteId
  * What lies here of a material for this work, on hold or not. Another customer's own lots are for none of it, so they are left out before
  * anything is counted: neither how much of them lies here nor that they are on hold is said.
  */
-async function lyingFor(tx: CommandTx, siteId: string, material: { readonly itemId: string; readonly itemColourId: string | null }, work: readonly GiveWork[]): Promise<Lying[]> {
+export async function lyingFor(tx: CommandTx, siteId: string, material: { readonly itemId: string; readonly itemColourId: string | null }, work: readonly GiveWork[]): Promise<Lying[]> {
   const all = await lyingAt(tx, siteId, material)
   const others: Set<string>[] = []
   for (const row of work) others.push(await otherCustomersLotIds(tx, row, all.map((entry) => entry.balance.lotId)))
@@ -100,7 +100,7 @@ async function lyingFor(tx: CommandTx, siteId: string, material: { readonly item
 }
 
 /** What of the usable stock a work order may take, the oldest lot first: less what other work holds. */
-async function freeFor(tools: CommandTools, work: GiveWork, baseUom: string, itemId: string, itemColourId: string | null, usable: readonly Lying[]): Promise<GiveStock[]> {
+export async function freeFor(tools: Pick<CommandTools, 'tx' | 'context'>, work: GiveWork, baseUom: string, itemId: string, itemColourId: string | null, usable: readonly Lying[]): Promise<GiveStock[]> {
   const { tx } = tools
   const others = await otherCustomersLotIds(tx, work, usable.map((part) => part.balance.lotId))
   const facts = await readKeyFacts(tx, { siteId: work.siteId, itemId, itemColourId }, { withOrders: tools.context.audience !== 'floor' })

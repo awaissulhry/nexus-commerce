@@ -335,6 +335,22 @@
     "pdfPrint_one": "Print the {count} label of {name}",
     "pdfPrint_other": "Print the {count} labels of {name}"
   },
+  "used": {
+    "ask": "All used?",
+    "said": "left the stock",
+    "yes": "Yes",
+    "other": "Other…",
+    "close": "Close without an answer",
+    "hides_one": "{count} hide, {quantity}",
+    "hides_other": "{count} hides, {quantity}",
+    "how": "{code}: how much did you use?",
+    "which": "Material",
+    "range": "A number from 0 up.",
+    "failed": {
+      "say": "It did not arrive. Tap again.",
+      "back": "It cannot be taken back here any more. Tell the warehouse."
+    }
+  },
   "give": {
     "whom": "Give it to whom?",
     "free": "Free",

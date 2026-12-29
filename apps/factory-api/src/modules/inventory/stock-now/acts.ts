@@ -7,8 +7,9 @@ import type { PlaceArea } from '@nexus/factory-domain/inventory/locations-depth/
 import { quantityText, reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
 import { UNDO_NOTE as MOVE_UNDO_NOTE } from '@nexus/factory-domain/inventory/bin-moves/rules'
 import { INVENTORY_ADJUST, INVENTORY_ISSUE, INVENTORY_REVERSE, INVENTORY_SCRAP, INVENTORY_STOCK_VIEW, INVENTORY_TRANSFER } from '@nexus/factory-domain/inventory/permissions'
-import { ACT_BACK_COMMAND, ACT_MOVES, actBackOf, actKindOf, actPrefixOf, OWN_UNDO_MINUTES, partPrefixOf, type ActBack, type ActKind } from '@nexus/factory-domain/inventory/stock-now/acts'
+import { ACT_BACK_COMMAND, ACT_MOVES, actBackOf, actKindOf, actPrefixOf, OWN_UNDO_MINUTES, partPrefixOf, USED_COMMAND, type ActBack, type ActKind } from '@nexus/factory-domain/inventory/stock-now/acts'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
+import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -60,6 +61,8 @@ const APP_NOTES: ReadonlySet<string> = new Set([NO_WORD, ISSUE_UNDO_NOTE, MOVE_U
 /** Places whose stock is another record's: a workshop's kit, goods between two plants, a customer's place. */
 const OF_RECORD_KINDS: ReadonlySet<string> = new Set(['SUBCONTRACTOR', 'TRANSIT', 'CUSTOMER'])
 const RIGHT_OF: Partial<Readonly<Record<ActKind, Permission>>> = { GIVEN: INVENTORY_ISSUE, BROUGHT_BACK: INVENTORY_ISSUE, MOVED: INVENTORY_TRANSFER, COUNTED: INVENTORY_ADJUST, CORRECTED: INVENTORY_ADJUST, THROWN_AWAY: INVENTORY_SCRAP }
+/** The right of who did it to take it back at once: what a basket used is said, and unsaid, by who reports the basket (../../production/baskets/used). */
+const rightOf = (move: { readonly reason: string; readonly idempotencyKey: string }): Permission | undefined => (move.idempotencyKey.startsWith(`${USED_COMMAND}:`) ? PRODUCTION_SCAN : RIGHT_OF[actKindOf(move.reason)])
 const keyOf = (move: { readonly id: string; readonly idempotencyKey: string }): string => actPrefixOf(move.idempotencyKey) ?? `one:${move.id}`
 const unique = (values: readonly (string | null | undefined)[]): string[] => [...new Set(values.filter((value): value is string => Boolean(value)))]
 
@@ -156,7 +159,7 @@ function asksQuality(move: MoveRow, facts: Pick<ActContext, 'areas' | 'protectiv
 function backOf(context: StockContext, moves: readonly MoveRow[], facts: ActContext, now: Date): ActBack {
   const first = moves[0]!
   const kind = actKindOf(first.reason)
-  const right = RIGHT_OF[kind]
+  const right = rightOf(first)
   return actBackOf({
     kind,
     isReversal: first.reversalOfId !== null,
@@ -322,7 +325,7 @@ export async function takeActBack(caller: CommandCaller, moveId: string, body: {
   const now = serverClock.now()
   const seen = isUuid(moveId) ? await caller.withClient((client) => client.stockMove.findUnique({ where: { id: moveId }, select: MOVE })) : null
   if (!seen) throw unknownAct()
-  const permission = context.audience === 'office' && mayAt(context, INVENTORY_REVERSE, seen) ? INVENTORY_REVERSE : (RIGHT_OF[actKindOf(seen.reason)] ?? INVENTORY_REVERSE)
+  const permission = context.audience === 'office' && mayAt(context, INVENTORY_REVERSE, seen) ? INVENTORY_REVERSE : (rightOf(seen) ?? INVENTORY_REVERSE)
   if (!mayAt(context, permission, seen)) throw unknownAct()
   const note = body.note?.trim() || NO_WORD
   const base = `${ACT_BACK_COMMAND}:${idempotencyKey ?? `g-${newId()}`}`

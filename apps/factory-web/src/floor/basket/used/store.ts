@@ -1,0 +1,99 @@
+import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
+import type { DoneEntry } from '../undo/store'
+import { readUsed, sayUsed, unsayUsed, type UsedMaterial, type UsedNumber } from './api'
+
+/**
+ * "All used?" at the foot of the floor, after a basket was cut. It never stands in the way: the basket went on before it is asked, a new
+ * scan goes on beside it, and a question nobody answers is gone with the next one. It lives in this tab, for this person.
+ *
+ *   ask       the server says what this basket used by the plan (nothing: no question)
+ *   numbers   "Other…": the pad, one number for each material
+ *   said      what left the stock, with its one way back
+ */
+
+/** The cutting department keeps its number for ever. */
+const CUTTING = 2
+
+export interface UsedState {
+  readonly bundleId: string
+  readonly code: string
+  readonly personId: string
+  readonly step: 'ask' | 'numbers' | 'said'
+  readonly materials: readonly UsedMaterial[]
+  readonly actId: string | null
+  readonly busy: boolean
+  /** The answer did not reach the office, or it could not be taken back: the same press again. */
+  readonly failed: 'say' | 'back' | null
+}
+
+/** Only a Done of the cutting step that the office wrote asks (kept on the phone, or a repair: nothing to ask yet). */
+export const asksUsed = (entry: DoneEntry): boolean => entry.from?.no === CUTTING && entry.scanId !== null && Boolean(entry.bundleId) && !entry.repair
+
+export class UsedStore {
+  private state: UsedState | null = null
+  private turn = 0
+  private key: string | null = null
+  private readonly listeners = new Set<() => void>()
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+  readonly getSnapshot = (): UsedState | null => this.state
+
+  private set(state: UsedState | null): void {
+    this.state = state
+    for (const listener of this.listeners) listener()
+  }
+
+  /** After a Done: the question of this basket, in the place of the one before. */
+  readonly ask = async (api: ApiClient, personId: string, entry: DoneEntry): Promise<void> => {
+    if (!asksUsed(entry)) return
+    const turn = ++this.turn
+    this.key = null
+    this.set(null)
+    const answer = await readUsed(api, entry.bundleId!)
+    // No network, no right, nothing to ask: no word about it, the work in the office still says what is open.
+    if (turn !== this.turn || !answer.ok || answer.value.asks.length === 0) return
+    this.set({ bundleId: answer.value.bundleId, code: answer.value.code, personId, step: 'ask', materials: answer.value.asks, actId: null, busy: false, failed: null })
+  }
+
+  readonly open = (): void => (this.state ? this.set({ ...this.state, step: 'numbers', failed: null }) : undefined)
+  readonly back = (): void => (this.state ? this.set({ ...this.state, step: 'ask' }) : undefined)
+  readonly close = (): void => {
+    this.turn += 1
+    this.set(null)
+  }
+  /** The Done was taken back: the basket is not cut, so nothing is asked of it (what was answered stands, with its own way back). */
+  readonly unasked = (): void => (this.state && this.state.step !== 'said' && !this.state.busy ? this.close() : undefined)
+  /** Another person on the device, or nobody. */
+  readonly forget = (personId: string | null): void => (this.state && this.state.personId !== personId ? this.close() : undefined)
+
+  /** Yes (`numbers` null: as planned), or the numbers. The same key goes again after an answer that was lost. */
+  readonly say = async (api: ApiClient, numbers: readonly UsedNumber[] | null): Promise<void> => {
+    const now = this.state
+    if (!now || now.busy || now.step === 'said') return
+    const { turn } = this
+    this.set({ ...now, busy: true, failed: null })
+    const answer = await sayUsed(api, now.bundleId, numbers, (this.key ??= newIdempotencyKey()))
+    if (turn !== this.turn) return
+    if (!answer.ok) return this.set({ ...now, busy: false, failed: 'say' })
+    this.key = null
+    // Answered on another tablet, or nothing of it was used: nothing to say, nothing to take back.
+    if (answer.value.actId === null) return this.close()
+    this.set({ ...now, step: 'said', materials: answer.value.given, actId: answer.value.actId, busy: false, failed: null })
+  }
+
+  readonly undo = async (api: ApiClient): Promise<void> => {
+    const now = this.state
+    if (!now || now.busy || !now.actId) return
+    const { turn } = this
+    this.set({ ...now, busy: true, failed: null })
+    const answer = await unsayUsed(api, now.actId, (this.key ??= newIdempotencyKey()))
+    if (turn !== this.turn) return
+    this.key = null
+    this.set(answer.ok ? null : { ...now, busy: false, failed: 'back' })
+  }
+}
+
+export const usedStore = new UsedStore()

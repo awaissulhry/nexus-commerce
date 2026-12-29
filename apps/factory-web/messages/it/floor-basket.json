@@ -335,6 +335,22 @@
     "pdfPrint_one": "Stampa {count} etichetta di {name}",
     "pdfPrint_other": "Stampa {count} etichette di {name}"
   },
+  "used": {
+    "ask": "Tutto usato?",
+    "said": "uscito dal magazzino",
+    "yes": "Sì",
+    "other": "Altro…",
+    "close": "Chiudi senza rispondere",
+    "hides_one": "{count} pelle, {quantity}",
+    "hides_other": "{count} pelli, {quantity}",
+    "how": "{code}: quanto ne hai usato?",
+    "which": "Materiale",
+    "range": "Un numero da 0 in su.",
+    "failed": {
+      "say": "Non è arrivato. Tocca di nuovo.",
+      "back": "Non si può più annullare qui. Dillo al magazzino."
+    }
+  },
   "give": {
     "whom": "A chi lo dai?",
     "free": "Libero",

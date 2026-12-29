@@ -115,6 +115,8 @@ export type UndoEntry =
       readonly kept?: string
       /** owr-s5-11: a second Done answered online: the group of the forward move it wrote (no report); taken back as that move. */
       readonly groupId?: string
+      /** The basket: at the cutting step it is asked what was used (../used/store.ts). */
+      readonly bundleId?: string
       readonly code: string
       readonly from: Department | null
       /** Where it went; null with `toReady`: Ready to ship. */

@@ -863,5 +863,28 @@
     "somebody": "Qualcuno"
   },
   "twoWays": "Potrebbero essere due numeri. Scrivi {small} oppure {large}.",
-  "twoWaysOf": "{thing}: potrebbero essere due numeri. Scrivi {small} oppure {large}."
+  "twoWaysOf": "{thing}: potrebbero essere due numeri. Scrivi {small} oppure {large}.",
+  "giveAll": {
+    "press": "Dai tutto a questo lavoro",
+    "busy": "Un momento…",
+    "given": "Uscito dal magazzino per questo lavoro",
+    "line": "{name}: {quantity}",
+    "hides_one": "{name}: {count} pelle, {quantity}",
+    "hides_other": "{name}: {count} pelli, {quantity}",
+    "leftOut_one": "{count} materiale va dato a mano",
+    "leftOut_other": "{count} materiali vanno dati a mano",
+    "nothing": "Questo lavoro ha già tutto quello che gli serve.",
+    "open": "Apri in Giacenze",
+    "openOf": "Apri in Giacenze: {name}",
+    "why": {
+      "NONE_HERE": "{name}: in magazzino non ce n’è. Ne servono {needs}.",
+      "SHORT": "{name}: ne servono {needs}, qui ce ne sono {here}.",
+      "ON_HOLD": "{name}: è qui, ma è bloccato o aspetta il suo test. Ne servono {needs}.",
+      "SEVERAL_LOTS": "{name}: qui ci sono più lotti. Scegli tu da quale prendere {needs}.",
+      "SHADES": "{name}: nessuna tonalità basta da sola per {needs}.",
+      "IN_ROLLS": "{name}: è in rotoli con il cartellino, si dà rotolo per rotolo. Ne servono {needs}.",
+      "FOR_OTHERS": "{name}: quello che c’è è riservato ad altri lavori. Ne servono {needs}.",
+      "BY_HAND": "{name}: scegli tu che cosa dare. Ne servono {needs}."
+    }
+  }
 }

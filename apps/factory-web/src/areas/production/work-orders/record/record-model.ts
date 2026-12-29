@@ -8,6 +8,7 @@ import type { ExtraActions, ExtraModel } from '../extra/use-extra'
 // B-W2b-130: the Leather panel (one shade lot rule) and the cut entry's hide photo.
 import type { WorkOrderLeather } from './leather/api'
 // B-W2b-320: Materials › Substitute….
+import type { GiveAllActions, GiveAllModel } from '../../../warehouse/stock-now/give-all/use-give-all'
 import type { WorkOrderSubstituteActions, WorkOrderSubstituteModel } from '../materials/substitute/WorkOrderSubstitute'
 // B-W2b-245: the frozen spec against the master (Spec differences) and Change request.
 import type { SpecActions, SpecModel } from '../spec/model'
@@ -106,6 +107,8 @@ export interface WorkOrderRecordModel {
   spec?: SpecModel
   /** B-W2b-320: Materials › Substitute… (absent: not drawn). */
   substitute?: WorkOrderSubstituteModel
+  /** "Give all to this work": the press, what went and what is left. */
+  giveAll?: GiveAllModel
   /** B-W2b-424: Close work order, its Undo, a closed work order's close and Reopen (absent: the W1 words only). */
   close?: CloseModel
   /** B-W2b-424: the variance at close on the Labour & cost tab (absent: not drawn). */
@@ -181,6 +184,7 @@ export interface WorkOrderRecordActions {
   spec?: SpecActions
   /** B-W2b-320: Materials › Substitute…. */
   substitute?: WorkOrderSubstituteActions
+  giveAll?: GiveAllActions
   /** B-W2b-424: Close work order, Undo, Reopen. */
   close?: CloseActions
   /** B-W2b-424: read the variance at close again. */

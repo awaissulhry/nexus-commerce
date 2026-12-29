@@ -1,0 +1,28 @@
+import { z } from 'zod'
+import { defineContract, id, input, output, quantity } from '@nexus/factory-domain/core/contracts'
+import { UOMS } from '@nexus/factory-domain/product/units/units'
+import { givenLine, leftOutLine } from '../../inventory/stock-now/contract'
+
+/** "All used?", asked where a basket was cut (./used.ts). Quantities are decimal texts in the material's base unit; nothing here is money. */
+
+const decimal = z.string()
+const params = input({ bundleId: id() })
+
+export const usedAskContract = defineContract({
+  params,
+  response: {
+    200: output({
+      bundleId: id(),
+      code: z.string(),
+      /** Nothing to ask: it was answered, all of it was given before, or nothing of it is cut. */
+      asks: z.array(output({ itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom: z.enum(UOMS), /** By the plan of the work, for this basket. */ quantity: decimal, /** Leather kept hide by hide: how many. */ hides: z.number().int() })),
+    }),
+  },
+})
+
+export const sayUsedContract = defineContract({
+  params,
+  /** Left out: as planned. Else how much of each: what is not named is as planned. */
+  body: input({ materials: z.array(input({ itemId: id(), itemColourId: id().nullish(), quantity: quantity() })).max(20).optional() }).nullish(),
+  response: { 201: output({ /** Its one way back; null: nothing left the stock. */ actId: id().nullable(), given: z.array(givenLine), leftOut: z.array(leftOutLine), /** Somebody answered for this basket before. */ before: z.boolean() }) },
+})

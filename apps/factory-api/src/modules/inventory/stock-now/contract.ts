@@ -4,6 +4,7 @@ import { businessDate, defineContract, id, input, instant, output, overrideField
 import { ITEM_TRACKINGS } from '@nexus/factory-domain/inventory/ledger/moves'
 import { ACT_KINDS, NO_BACK } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { COUNT_NOW } from '@nexus/factory-domain/inventory/stock-now/count'
+import { LEFT_OUT } from '@nexus/factory-domain/inventory/stock-now/for-work'
 import { HOLD_WHYS, STOCK_GROUPS } from '@nexus/factory-domain/inventory/stock-now/rows'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 
@@ -175,6 +176,17 @@ export const placesContract = defineContract({
 export const giveContract = defineContract({
   body: input({ siteId: id(), itemId: id(), itemColourId: id().nullish(), orderId: id().nullish(), workOrderId: id().nullish(), quantity: quantity().nullish(), hideIds: z.array(id()).max(100).nullish(), /** More than the order needs: why. */ overReason: word(300), /** Hides of another shade than the order has: why. */ shadeReason: word(300) }),
   response: { 201: output({ actId: id(), given: decimal, over: decimal, uom, hides: z.number().int(), workOrders: z.array(z.string()) }) },
+})
+
+const givenName = { itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom }
+/** What went to a work without a person choosing, and what was left out and why (./for-work). */
+export const givenLine = output({ ...givenName, quantity: decimal, /** Leather kept hide by hide: how many. */ hides: z.number().int() })
+export const leftOutLine = output({ ...givenName, why: z.enum([...LEFT_OUT, 'BY_HAND']), needs: decimal, here: decimal })
+
+export const giveAllContract = defineContract({
+  params: input({ workOrderId: id() }),
+  body: input({}).nullish(),
+  response: { 201: output({ /** Its one way back; null: nothing went. */ actId: id().nullable(), given: z.array(givenLine), leftOut: z.array(leftOutLine), /** The work had all it needs before the press. */ nothing: z.boolean() }) },
 })
 
 /** What waits at a place, when it matters which garment leaves it. */
