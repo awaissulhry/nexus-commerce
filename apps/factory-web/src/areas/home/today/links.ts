@@ -20,6 +20,10 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   //    only its record panels: no page decided it). Its Accept / Refuse live there. ──
   if (item.kind === 'PORTAL_ORDER_REQUEST' && built.has(INCOMING_PAGE)) return { ...item, href: catalogueOrderHref(prefix, item.record.id), reviewHref: null }
   // ── end B-TH-239 ──
+  // A paid deposit whose invoice waits: what is missing at the customer is typed there, the form open; the rest is said on the page Invoices.
+  if (item.kind === 'INVOICE_TO_ISSUE' && item.words.sentence.key === 'INVOICE_TO_ISSUE.DEPOSIT.CUSTOMER_TAX') return { ...item, href: `${prefix}/sales/customers/${encodeURIComponent(item.record.id)}?tab=terms&new=identity`, reviewHref: null }
+  if (item.kind === 'INVOICE_TO_ISSUE' && item.words.sentence.key === 'INVOICE_TO_ISSUE.DEPOSIT.CUSTOMER') return { ...item, href: `${prefix}/sales/customers/${encodeURIComponent(item.record.id)}?tab=terms`, reviewHref: null }
+  if (item.kind === 'INVOICE_TO_ISSUE' && item.record.type === 'SalesOrder') return { ...item, href: `${prefix}/sales/orders/${encodeURIComponent(item.record.id)}?tab=money`, reviewHref: null }
   // Several yeses of one customer whose orders wait: the customer's own list of them. One: its quote (below), where the order is made.
   if (item.kind === 'QUOTE_ORDER_WAITS' && item.record.type === 'Party') return { ...item, href: `${prefix}${quotesGroupDoor(recordAddress({ type: 'Party', id: item.record.id }, built), 'ORDER_WAITS')}`, reviewHref: null }
   // Who left and can still sign in: their row, with the button that closes it.

@@ -41,7 +41,7 @@
     "hint": "From the authenticator app on your phone. A login always needs it."
   },
   "more": "Tax number, address, payment",
-  "moreLater": "later is fine. You need the address before you confirm the first order.",
+  "moreLater": "later is fine. You need the address before you confirm the first order, and the tax details before their first invoice: without them the invoice of a paid deposit waits.",
   "belongs": "Belongs to",
   "everyCompany": "Every company of the factory",
   "paymentTerms": "Payment terms",
