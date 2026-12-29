@@ -165,7 +165,7 @@ describe('a company record: legal & tax, e-invoicing, defaults (SCR-008)', () =>
     const a = (await ok('admin', 'GET', `/org/companies/${companyA}`)).company
     const held = await call('admin', 'PATCH', `/org/companies/${companyA}`, { version: a.version, status: 'ARCHIVED' })
     expect(held.statusCode).toBe(409)
-    expect(held.json().error.issues).toEqual([{ path: 'uses/sites', message: '1' }])
+    expect(held.json().error.issues).toMatchObject([{ path: 'uses/sites', message: '1' }])
   })
 })
 
@@ -192,7 +192,7 @@ describe("a site's structure: lines, work centres, stations (SCR-009)", () => {
     const otherLine = (await ok('admin', 'POST', `/org/sites/${site.id}/lines`, { code: 'L9', name: 'Altrove' })).line
     const wrong = await call('admin', 'POST', `/org/sites/${siteA}/stations`, { code: 'X-01', name: 'X', workCentreId: workCentre.id, lineId: otherLine.id })
     expect(wrong.statusCode).toBe(400)
-    expect(wrong.json().error.issues).toEqual([{ path: 'body/lineId', message: 'Expected an active line of this site.' }])
+    expect(wrong.json().error.issues).toMatchObject([{ path: 'body/lineId', message: 'Expected an active line of this site.' }])
 
     const read = await ok('viewer', 'GET', `/org/sites/${siteA}`)
     expect(read.company.code).toBe('ORGA')
@@ -210,7 +210,7 @@ describe("a site's structure: lines, work centres, stations (SCR-009)", () => {
     const archived = (await ok('admin', 'PATCH', `/org/lines/${line.id}`, { version: line.version, status: 'ARCHIVED' })).line
     expect(archived.status).toBe('ARCHIVED')
     const heldSite = await call('admin', 'PATCH', `/org/sites/${siteA}`, { version: read.site.version, status: 'ARCHIVED' })
-    expect(heldSite.json().error.issues).toEqual([{ path: 'uses/stations', message: '2' }])
+    expect(heldSite.json().error.issues).toMatchObject([{ path: 'uses/stations', message: '2' }])
 
     expect((await call('viewer', 'POST', `/org/sites/${siteA}/lines`, { code: 'L2', name: 'Vietata' })).statusCode).toBe(403)
     expect((await call('admin-b', 'GET', `/org/sites/${siteA}`)).statusCode).toBe(404)

@@ -6,6 +6,7 @@ import { checkpointRefusal, effectiveDays, NO_OPTIONS_YET, planSettings, planVar
 import { PRODUCT_ROUTING_MANAGE } from '@nexus/factory-domain/product/routing/permissions'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { ownClock } from '../../../core/today'
 import { STYLE_COLUMNS, type BomStyleRow, type RevisionRow } from '../bom/store'
 import { mayWrite } from '../materials/store'
 // B-W2b-229: the options a step may be only for (the style's offered active options).
@@ -29,6 +30,7 @@ import {
   type DepthRow,
   type Db,
 } from './store'
+import { serverClock } from '../../../core/time'
 
 /**
  * A draft routing's steps in depth (B-W2b-225; PRD-118, PRD-119, PRD-128; design products.styles › Operations (routing):
@@ -57,7 +59,8 @@ async function sizeLabelsOf(db: Db, style: Pick<BomStyleRow, 'sizeScaleId' | 'si
 
 export async function depthViewOf(db: Db, style: BomStyleRow, revision: Pick<RevisionRow, 'id'>, editable: boolean): Promise<RoutingDepthView> {
   const days = await db.styleRevision.findMany({ where: { styleId: style.id }, select: REVISION_DAY_COLUMNS })
-  const mine = effectiveDays(days.map(revisionDaysOf)).find((entry) => entry.revision.id === revision.id)
+  const { zone } = await ownClock(db, style.companyId, serverClock.now())
+  const mine = effectiveDays(days.map((row) => revisionDaysOf(row, zone))).find((entry) => entry.revision.id === revision.id)
   if (!mine) throw new NotFoundError('Version not found.')
   const steps = await readDepthSteps(db, revision.id)
   const settings = await readSettings(db, 'step', steps.map((step) => step.id))

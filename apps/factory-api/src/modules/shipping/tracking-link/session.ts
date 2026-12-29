@@ -179,7 +179,7 @@ export async function downloadPaper(request: FastifyRequest, fileId: string, ide
   })
   if (found.dead) throw linkUnavailable()
   const file = found.file
-  if (!file) throw new NotFoundError('File not found.')
+  if (!file) throw new NotFoundError('File not found.', 'Il file non si trova.')
   const runtime = processFiles()
   const key = await keyShownTo(runtime, requireContext(request), system, file)
   await linkCommand(request, { name: 'shipping.trackingPaper', idempotencyKey, input: { fileId } }, async (tools) => {

@@ -136,7 +136,7 @@ describe('a supplier’s kinds, lead time and origin (SCM-002, SCM-016)', () => 
   it('refuses in words: hides without the tannery kind, a stale version, a person without parties.manage, another company', async () => {
     const supplier = await profile()
     const error = await refused('buyer', 'PATCH', profileUrl, { version: supplier.version, kinds: ['TRIMS'] }, 400)
-    expect(error.issues).toEqual([{ path: 'body/hideOriginCountries', message: expect.stringContaining('a tannery’s') }])
+    expect(error.issues).toMatchObject([{ path: 'body/hideOriginCountries', message: expect.stringContaining('a tannery’s') }])
     await refused('buyer', 'PATCH', profileUrl, { version: supplier.version - 1, leadTimeDays: 12 }, 409)
     await refused('viewer', 'PATCH', profileUrl, { version: supplier.version, leadTimeDays: 12 }, 403)
     await refused('companyB', 'GET', profileUrl, undefined, 404)

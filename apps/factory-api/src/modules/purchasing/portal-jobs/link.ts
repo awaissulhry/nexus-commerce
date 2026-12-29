@@ -1,6 +1,6 @@
 import { formatDate } from '@nexus/factory-domain/documents/format'
 import type { FastifyRequest } from 'fastify'
-import { DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
@@ -105,10 +105,10 @@ export async function sendJobLink(request: FastifyRequest, orderId: string, body
   })
   const problem = jobLinkProblem(facts.order)
   if (problem) throw new InvalidStateError(problem)
-  if (body.contactId && !facts.contact?.email) throw new ValidationError('Not a contact of this workshop with an e-mail.', [{ path: 'body/contactId', message: 'Not a contact of this workshop with an e-mail.' }])
+  if (body.contactId && !facts.contact?.email) throw new ValidationError('Not a contact of this workshop with an e-mail.', [{ path: 'body/contactId', ...inWords('Not a contact of this workshop with an e-mail.', 'Questo laboratorio non ha un contatto con questa e-mail.') }])
   const typed = body.email === undefined ? null : emailOrThrow(body.email, 'body/email')
   const to = facts.contact?.email?.trim().toLowerCase() ?? typed
-  if (body.send && !to) throw new ValidationError('Give the address the link goes to, or take the link to pass it on yourself.', [{ path: 'body/email', message: 'An address to send the link to.' }])
+  if (body.send && !to) throw new ValidationError('Give the address the link goes to, or take the link to pass it on yourself.', [{ path: 'body/email', ...inWords('An address to send the link to.', 'Un indirizzo a cui mandare il link.') }], 'Scrivi l’indirizzo a cui mandare il link, oppure prendi il link e mandalo tu.')
   const locale: Locale = body.language ?? localeOf(facts.contact?.language ?? facts.party?.language)
   const linkId = newId()
   const token = mintLinkToken({ tenantId: context.tenantId, partyId: facts.order.partyId, linkId })

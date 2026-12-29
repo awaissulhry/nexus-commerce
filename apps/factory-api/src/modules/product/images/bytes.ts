@@ -6,6 +6,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { isPictureType } from '@nexus/factory-domain/product/images/rules'
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import { actorOf } from '../../../core/context'
+import { startsShared } from '../../../core/only-tell'
 import { KIND_RULES } from '../../../platform/files/rules'
 import { readStoredFile } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
@@ -104,8 +105,10 @@ export async function storedPictureBytes(request: FastifyRequest, found: StoredP
       maxRateWaitMs: PICTURE_TURN_WAIT_MS,
     })
       .then((bytes) => remember(key, { bytes, contentType: found.file.contentType }))
-      .finally(() => reading.delete(key))
-    reading.set(key, read)
+    if (startsShared()) {
+      read = read.finally(() => reading.delete(key))
+      reading.set(key, read)
+    }
   }
   return { ...(await read), name: found.file.originalName }
 }

@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { BULK_MAX, BULK_WORDS, type BulkWords } from '@nexus/factory-domain/sales/portal-ordering/bulk'
 import { processFiles } from '../../../platform/files/service'
 import { discardDraftWithFiles } from './draft-files'
@@ -40,8 +40,8 @@ function wordsOf(error: DomainError): BulkWords {
 
 /** One command for each order, one answer for each: an order that cannot go never stops the others. */
 export async function eachItem<Item extends { readonly id: string }>(items: readonly Item[], idempotencyKey: string | undefined, work: (item: Item, key: string | undefined) => Promise<unknown>): Promise<{ results: BulkResult[] }> {
-  if (items.length === 0 || items.length > BULK_MAX) throw new ValidationError(BULK_WORDS.TOO_MANY.en, [{ path: 'body/items', message: BULK_WORDS.TOO_MANY.en }])
-  if (new Set(items.map((item) => item.id)).size !== items.length) throw new ValidationError(BULK_WORDS.TWICE.en, [{ path: 'body/items', message: BULK_WORDS.TWICE.en }])
+  if (items.length === 0 || items.length > BULK_MAX) throw new ValidationError(BULK_WORDS.TOO_MANY.en, [{ path: 'body/items', ...inWords(BULK_WORDS.TOO_MANY.en, BULK_WORDS.TOO_MANY.it) }], BULK_WORDS.TOO_MANY.it)
+  if (new Set(items.map((item) => item.id)).size !== items.length) throw new ValidationError(BULK_WORDS.TWICE.en, [{ path: 'body/items', ...inWords(BULK_WORDS.TWICE.en, BULK_WORDS.TWICE.it) }], BULK_WORDS.TWICE.it)
   const results: BulkResult[] = []
   for (const item of items) {
     try {

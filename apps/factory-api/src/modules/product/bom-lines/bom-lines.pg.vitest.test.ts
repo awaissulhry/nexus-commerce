@@ -160,13 +160,13 @@ describe('alternates (PRD-083)', () => {
     const version = depth.revision.version
     const url = `${jacket()}/lines/${S.bomLineIds.lining}/alternates`
     const own = await refused('maker', 'POST', url, { version, itemId: await item('SEED-LIN-200') }, 400)
-    expect(own.issues).toEqual([{ path: 'body/itemId', message: "SEED-LIN-200 is line 20's own material: an alternate is another one." }])
+    expect(own.issues).toMatchObject([{ path: 'body/itemId', message: "SEED-LIN-200 is line 20's own material: an alternate is another one." }])
     const units = await refused('maker', 'POST', url, { version, itemId: ppeProtector }, 400)
     expect(units.issues[0].message).toContain("BL-PRO-902 does not convert m (line 20's unit) to its base unit pcs")
     const blocked = await refused('maker', 'POST', url, { version, itemId: blockedLining }, 400)
     expect(blocked.issues[0].message).toBe('BL-LIN-903 is blocked (refused for use): it is no alternate. Why: Colour fastness below the limit (made-up).')
     const check = await refused('maker', 'PATCH', `${jacket()}/lines/${S.bomLineIds.protector}/alternates/${S.alternateIds.protector}`, { version, certificateCheck: false }, 400)
-    expect(check.issues).toEqual([{ path: 'body/certificateCheck', message: "line 30's SEED-PRO-300 is a PPE component, so the alternate needs a certificate check before it is used (the notified body may have to agree)." }])
+    expect(check.issues).toMatchObject([{ path: 'body/certificateCheck', message: "line 30's SEED-PRO-300 is a PPE component, so the alternate needs a certificate check before it is used (the notified body may have to agree)." }])
     const stale = await refused('maker', 'POST', url, { version: version - 1, itemId: meshLining }, 409)
     expect(stale.code).toBe('conflict')
     expect((await call('viewer', 'POST', url, { version, itemId: meshLining })).statusCode).toBe(403)
@@ -188,7 +188,7 @@ describe('customer-supplied material and the workshop mark (PRD-084, PRD-108)', 
     expect(depth.customers).toEqual([{ party: expect.objectContaining({ id: P1 }), lineIds: [S.bomLineIds.lining, S.bomLineIds.label] }])
 
     const notCustomer = await refused('maker', 'PUT', `${jacket()}/lines/${S.bomLineIds.shell}/supply`, { version: depth.revision.version, customerSuppliedByPartyId: supplier }, 400)
-    expect(notCustomer.issues).toEqual([{ path: 'body/customerSuppliedByPartyId', message: 'BL-SUP-1 is neither a customer nor a brand: the material is sent by a party with the CUSTOMER or BRAND role.' }])
+    expect(notCustomer.issues).toMatchObject([{ path: 'body/customerSuppliedByPartyId', message: 'BL-SUP-1 is neither a customer nor a brand: the material is sent by a party with the CUSTOMER or BRAND role.' }])
     const subAssembly = await refused('maker', 'PUT', `${jacket()}/lines/${S.bomLineIds.liner}/supply`, { version: depth.revision.version, customerSuppliedByPartyId: P1 }, 400)
     expect(subAssembly.issues[0].message).toBe('Line 40 is a sub-assembly we make: the customer does not send it. Clear the sub-assembly first.')
     // A line bought from a supplier (W1's line route) is not sent by the customer until its supplier is cleared.
@@ -230,7 +230,7 @@ describe('the output (PRD-099)', () => {
     const structure = (await ok('maker', 'GET', `${jacket()}/structure`)).structure
     expect(structure).toMatchObject({ outputQuantity: 1, outputUom: 'PAIR' })
     const many = await refused('maker', 'PUT', `${jacket()}/output`, { version: depth.revision.version, outputQuantity: 10, outputUom: 'SET' }, 400)
-    expect(many.issues).toEqual([{ path: 'body/outputQuantity', message: 'A BOM for more than one unit (here 10 set) is not counted by work orders, costing and planning yet: write its lines for 1 set.' }])
+    expect(many.issues).toMatchObject([{ path: 'body/outputQuantity', message: 'A BOM for more than one unit (here 10 set) is not counted by work orders, costing and planning yet: write its lines for 1 set.' }])
     expect((await call('maker', 'PUT', `${jacket()}/output`, { version: depth.revision.version, outputQuantity: 1, outputUom: 'M' })).statusCode).toBe(400)
     const liner = (await ok('maker', 'GET', `${bom(S.linerStyleId, S.linerRevisionId)}/depth`)).depth
     const frozen = await refused('maker', 'PUT', `${bom(S.linerStyleId, S.linerRevisionId)}/output`, { version: liner.revision.version, outputQuantity: 1, outputUom: 'SET' }, 409)

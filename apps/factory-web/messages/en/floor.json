@@ -391,6 +391,10 @@
       "title": "Nothing to do here",
       "body": "Nothing to do here with your role at this station. Ask your team leader."
     },
+    "noJob": {
+      "title": "The office has not chosen your job yet",
+      "body": "Tell the office: they choose what you do here. Then this page opens by itself."
+    },
     "notice": {
       "title": "New worker notice",
       "body": "Read it when you have a minute.",

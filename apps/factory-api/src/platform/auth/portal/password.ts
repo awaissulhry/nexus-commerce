@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { isLocked, lockUntil, UNLOCKED } from '@nexus/factory-domain/auth/lockout/lockout'
-import { hashPassword, verifyPassword } from '@nexus/factory-domain/auth/password/password'
+import { hashPassword } from '@nexus/factory-domain/auth/password/password'
 import { portalAccessProblem, type PortalAccessProblem } from '@nexus/factory-domain/auth/portal/access'
 import { portalStepUpUntil } from '@nexus/factory-domain/auth/portal/session'
 import { mintPortalToken, portalTokenHash } from '@nexus/factory-domain/auth/portal/token'
@@ -8,6 +8,7 @@ import { DomainError, ForbiddenError, InvalidStateError } from '@nexus/factory-d
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { clientAddressOf } from '../../../core/client-address'
 import type { OfficeContext } from '../../../core/context'
+import { verifyPassword } from '../../../core/prove'
 import type { ProofInput } from '../../abuse/guard'
 import { portalSignInRefused } from '../../audit/security-events/sign-in'
 import { assertCsrf, csrfCookieOf, newCsrfToken } from '../sessions/cookies'
@@ -209,11 +210,11 @@ export async function stepUpByPassword(app: FastifyInstance, request: FastifyReq
   const p = portalOf(app)
   const session = portalSessionOf(request)
   await p.guard.check(request, reply, 'portal.stepup.password', { subject: session.userId })
-  if (session.preview) throw new ForbiddenError('This is a preview of the portal: it is read-only.')
+  if (session.preview) throw new ForbiddenError('This is a preview of the portal: it is read-only.', 'Questa è solo un’anteprima del portale: qui non si cambia niente.')
   await proveOwnPassword(p, request, body.password)
   const { result } = await p.auth.command(p.auth.contextFor(request, session.tenantId, session.userId), { name: 'portal.stepUp', input: { sessionId: session.id } }, async ({ tx, now, audit }) => {
     const { count } = await tx.session.updateMany({ where: { id: session.id, revokedAt: null }, data: { stepUpAt: now } })
-    if (count !== 1) throw new ForbiddenError('This session has ended: sign in again.')
+    if (count !== 1) throw new ForbiddenError('This session has ended: sign in again.', 'Questo accesso è finito: accedete di nuovo.')
     audit({ recordType: 'Session', recordId: session.id, companyId: session.company.id, after: { stepUpAt: toUtcIso(now), method: 'PASSWORD' } })
     return { at: toUtcIso(now) }
   })

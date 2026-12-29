@@ -3,7 +3,7 @@ import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { PORTAL_COMMENT } from '@nexus/factory-domain/auth/partners/permissions'
 import { FILES_READ, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -159,10 +159,10 @@ interface OpenRecord {
 async function openRecord(client: FactoryClient, caller: PartnerCaller, ref: RecordRef, /* B-TH-069 */ reader: PartnerReader): Promise<OpenRecord> {
   const view = partnerViewOf(ref.type)
   const kinds = await kindsOfSession(client, caller)
-  if (!view || !viewFits(view, kinds)) throw new NotFoundError('Record not found.')
+  if (!view || !viewFits(view, kinds)) throw new NotFoundError('Record not found.', 'Non si trova.')
   const [record] = await view.read(client, [ref.id], reader)
   const scope = { companyId: record?.companyId ?? null, partyId: caller.context.partyId }
-  if (!record || !can(caller.actor, THREADS_READ, scope) || !portalReadsThread(caller.actor, ref.type, scope)) throw new NotFoundError('Record not found.')
+  if (!record || !can(caller.actor, THREADS_READ, scope) || !portalReadsThread(caller.actor, ref.type, scope)) throw new NotFoundError('Record not found.', 'Non si trova.')
   return { record, scope }
 }
 
@@ -550,9 +550,9 @@ async function attachmentProblems(tx: CommandTx, caller: PartnerCaller, thread: 
     const row = rows.get(fileId)
     // B-CP-023: a priced file the writer may not open goes with no message (as a wrong id).
     if (!row || walled.has(fileId) /* fix-wall-1: as a wrong id */ || !mayOpenPriced(row, sees) /* B-CP-023 */ || !audienceSees(viewer, { ...row, visibility: row.visibility as FileAudience[] }) || !can(caller.actor, FILES_READ, { companyId: row.companyId, partyId: row.partyId })) {
-      problems.push({ path, message: 'File not found.' })
-    } else if (row.recordType !== thread.recordType || row.recordId !== thread.recordId) problems.push({ path, message: 'Only a file of this record can be attached.' })
-    else if (row.status !== 'AVAILABLE') problems.push({ path, message: `This file is ${row.status}; only an available file can be attached.` })
+      problems.push({ path, ...inWords('File not found.', 'Il file non si trova.') })
+    } else if (row.recordType !== thread.recordType || row.recordId !== thread.recordId) problems.push({ path, ...inWords('Only a file of this record can be attached.', 'Si può allegare solo un file di questa pagina.') })
+    else if (row.status !== 'AVAILABLE') problems.push({ path, ...inWords(`This file is ${row.status}; only an available file can be attached.`, 'Questo file non è ancora pronto: si allega solo un file pronto.') })
   })
   return problems
 }
@@ -641,7 +641,7 @@ export async function postPartnerMessage(request: FastifyRequest, asked: RecordR
   const input: PartnerPostInput = order ? { ...given, replyToMessageId: undefined } : given
   const draft = { bodyText: cleanBody(input.body), attachments: uniqueIds(input.attachments) }
   const problems = postProblems(draft)
-  if (problems.length > 0) throw new ValidationError('The message is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The message is not valid.', problems, 'Il messaggio così non si può mandare.')
   const replyToMessageId = input.replyToMessageId ?? null // pt-s S.2: the message it answers (null: none)
 
   const opened = await request.withClient(async (client) => {
@@ -679,7 +679,7 @@ export async function postPartnerMessage(request: FastifyRequest, asked: RecordR
   if (options.wait) {
     await request.withClient(async (client) => {
       const issues = await attachmentProblems(client, caller, known, draft.attachments, walled)
-      if (issues.length > 0) throw new ValidationError('The message is not valid.', issues)
+      if (issues.length > 0) throw new ValidationError('The message is not valid.', issues, 'Il messaggio così non si può mandare.')
       if (replyToMessageId !== null && !(await client.message.findFirst({ where: { id: replyToMessageId, threadId: known.id, audience: 'PARTNER' }, select: { id: true } }))) throw replyRefusal(caller)
     })
     return options.wait({ caller, thread: known, draft, designerAsk: askPlan?.capped ? cappedAnswer(caller) : null }) as never
@@ -691,7 +691,7 @@ export async function postPartnerMessage(request: FastifyRequest, asked: RecordR
     async (tools) => {
       // The thread as it is now, as the partner reads it (closed meanwhile? still the party's?).
       const current = await threadOf(tools.tx, ref)
-      if (!current || current.id !== known.id || current.partyId !== caller.context.partyId) throw new NotFoundError('Record not found.')
+      if (!current || current.id !== known.id || current.partyId !== caller.context.partyId) throw new NotFoundError('Record not found.', 'Non si trova.')
       if (current.status === 'CLOSED') throw closedRefusal(caller)
       // ---- pt-s S.2: what it answers, read AS THE PERSON and only its id. Row-level security keeps out an office note, a mail held or
       // taken back and another customer's message; the thread keeps out another record's. THE TRAP: never `messageLinkProblems` here —
@@ -702,7 +702,7 @@ export async function postPartnerMessage(request: FastifyRequest, asked: RecordR
       }
       // ---- end pt-s S.2
       const issues = await attachmentProblems(tools.tx, caller, current, draft.attachments, walled)
-      if (issues.length > 0) throw new ValidationError('The message is not valid.', issues)
+      if (issues.length > 0) throw new ValidationError('The message is not valid.', issues, 'Il messaggio così non si può mandare.')
       const id = newId()
       const row = await tools.tx.message.create({
         data: {
@@ -775,13 +775,13 @@ async function openThreadFor(request: FastifyRequest, caller: PartnerCaller, ref
     async (tools) => {
       const { thread, created } = await ensureThread(tools, ref, caller.context.actorId)
       // A thread of another party (or of none) never takes this party's post.
-      if (thread.partyId !== caller.context.partyId) throw new NotFoundError('Record not found.')
+      if (thread.partyId !== caller.context.partyId) throw new NotFoundError('Record not found.', 'Non si trova.')
       if (!created) tools.audit({ recordType: 'Thread', recordId: thread.id, companyId: thread.companyId, siteId: thread.siteId, after: { recordType: ref.type, recordId: ref.id, openedFor: caller.context.actorId, created: false } })
       return { id: thread.id }
     },
   )
   const thread = await request.withClient((client) => client.thread.findUnique({ where: { id: result.id }, select: THREAD_PARTNER }))
-  if (!thread) throw new NotFoundError('Record not found.')
+  if (!thread) throw new NotFoundError('Record not found.', 'Non si trova.')
   return thread
 }
 
@@ -924,7 +924,7 @@ export async function completePartnerFile(files: FilesRuntime, request: FastifyR
   const uploader = partnerUploader(request, caller.context.tenantId, place.companyId, place.partyId)
   // Only the party's own upload on this record (another's, or another record's, reads as not found).
   const file = await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: ref.type, recordId: ref.id, partyId: place.partyId, createdById: null }, select: { id: true, companyId: true, category: true } }))
-  if (!file) throw new NotFoundError('File not found.')
+  if (!file) throw new NotFoundError('File not found.', 'Il file non si trova.')
   const view = await completeUpload(files, uploader, fileId, idempotencyKey)
   // Who of the party sent it, in the person's own scope (the files module's rows name the system).
   await command(request as CommandCaller, { name: UPLOAD_ACTION, idempotencyKey: idempotencyKey ? `${idempotencyKey}:by` : undefined, input: { recordType: ref.type, recordId: ref.id, fileId } }, async (tools) => {

@@ -65,6 +65,8 @@ export interface PartyRecordActions {
   onSaveAddress?: (draft: AddressDraft, addressId?: string) => void
   onAddressStatus?: (addressId: string, status: 'ACTIVE' | 'ARCHIVED') => void
   /** Make an address the default invoice (delivery) address, or none (null). */
+  /** This address is the registered office: a kind more on it. */
+  onRegistered?: (addressId: string) => void
   onDefault?: (which: 'billTo' | 'shipTo', addressId: string | null) => void
   onSaveContact?: (draft: ContactDraft, contactId?: string) => void
   onContactStatus?: (contactId: string, status: 'ACTIVE' | 'ARCHIVED') => void

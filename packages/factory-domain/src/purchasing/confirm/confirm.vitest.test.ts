@@ -101,7 +101,7 @@ describe('the answer (SCM-085): confirm all as asked, or line by line', () => {
         TODAY,
       ),
     )
-    expect(issues).toEqual([
+    expect(issues).toMatchObject([
       { path: 'body/supplierRef', message: 'At most 60 characters.' },
       { path: 'body/lines/0', message: 'That is the quantity and date asked: answer "as asked".' },
       { path: 'body/lines/1/lineId', message: 'Line 10 is answered twice.' },
@@ -111,13 +111,13 @@ describe('the answer (SCM-085): confirm all as asked, or line by line', () => {
       { path: 'body/lines/3/lineId', message: 'Not a line of this order.' },
       { path: 'body/lines', message: 'Answer line 30 too.' },
     ])
-    expect(issuesOf(() => planAnswer(LINES, { mode: 'BY_LINE', lines: [{ lineId: L10, answer: 'SPLIT', deliveries: [{ quantity: '600', date: '2026-11-20' }], reason: 'r' }, { lineId: L20, answer: 'AS_ASKED', reason: 'why not' }, { lineId: L30, answer: 'SPLIT', deliveries: [{ quantity: '12', date: '2026-12-01' }, { quantity: '12', date: '2026-12-01' }], reason: 'r' }] }, TODAY))).toEqual([
+    expect(issuesOf(() => planAnswer(LINES, { mode: 'BY_LINE', lines: [{ lineId: L10, answer: 'SPLIT', deliveries: [{ quantity: '600', date: '2026-11-20' }], reason: 'r' }, { lineId: L20, answer: 'AS_ASKED', reason: 'why not' }, { lineId: L30, answer: 'SPLIT', deliveries: [{ quantity: '12', date: '2026-12-01' }, { quantity: '12', date: '2026-12-01' }], reason: 'r' }] }, TODAY))).toMatchObject([
       { path: 'body/lines/0/deliveries', message: 'A split is 2 deliveries, each with its quantity and date.' },
       { path: 'body/lines/1/reason', message: 'Not part of an answer AS_ASKED.' },
       { path: 'body/lines/2/deliveries/1/date', message: 'The two deliveries are on two different days.' },
     ])
-    expect(issuesOf(() => planAnswer(LINES, { mode: 'ALL_AS_ASKED', lines: [{ lineId: L10, answer: 'AS_ASKED' }] }, TODAY))).toEqual([{ path: 'body/lines', message: '"Confirm all as asked" takes no lines: answer line by line instead.' }])
-    expect(issuesOf(() => planAnswer(LINES, { mode: 'BY_LINE', lines: [{ lineId: L10, answer: 'OTHER', date: '2028-11-03', reason: 'r' }, { lineId: L20, answer: 'OTHER', reason: 'r' }, { lineId: L30, answer: 'OTHER', quantity: '1.23456', reason: 'r' }] }, TODAY))).toEqual([
+    expect(issuesOf(() => planAnswer(LINES, { mode: 'ALL_AS_ASKED', lines: [{ lineId: L10, answer: 'AS_ASKED' }] }, TODAY))).toMatchObject([{ path: 'body/lines', message: '"Confirm all as asked" takes no lines: answer line by line instead.' }])
+    expect(issuesOf(() => planAnswer(LINES, { mode: 'BY_LINE', lines: [{ lineId: L10, answer: 'OTHER', date: '2028-11-03', reason: 'r' }, { lineId: L20, answer: 'OTHER', reason: 'r' }, { lineId: L30, answer: 'OTHER', quantity: '1.23456', reason: 'r' }] }, TODAY))).toMatchObject([
       { path: 'body/lines/0/date', message: 'Give a date within two years.' },
       { path: 'body/lines/1', message: 'Give the other quantity, the other date, or both.' },
       { path: 'body/lines/2/quantity', message: 'Give the quantity as a number with at most four decimals.' },
@@ -145,8 +145,8 @@ describe('decline, words for people', () => {
   it('a decline has a reason; "another reason" needs its note', () => {
     expect(declineText({ reason: 'NO_CAPACITY' })).toBe('No capacity for this order.')
     expect(declineText({ reason: 'MATERIAL_NOT_AVAILABLE', note: ' Hides sold out ' })).toBe('The material is not available: Hides sold out')
-    expect(issuesOf(() => declineText({ reason: 'OTHER', note: ' ' }))).toEqual([{ path: 'body/note', message: 'Say why you decline the order.' }])
-    expect(issuesOf(() => declineText({ reason: 'LATER' as never }))).toEqual([{ path: 'body/reason', message: 'Expected one of NO_CAPACITY, MATERIAL_NOT_AVAILABLE, OTHER.' }])
+    expect(issuesOf(() => declineText({ reason: 'OTHER', note: ' ' }))).toMatchObject([{ path: 'body/note', message: 'Say why you decline the order.' }])
+    expect(issuesOf(() => declineText({ reason: 'LATER' as never }))).toMatchObject([{ path: 'body/reason', message: 'Expected one of NO_CAPACITY, MATERIAL_NOT_AVAILABLE, OTHER.' }])
   })
 
   it("the link page's end state and the buyer's note", () => {

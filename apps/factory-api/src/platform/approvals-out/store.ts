@@ -86,7 +86,7 @@ export async function lockRequest(tx: CommandTx, id: string, version?: number): 
   await tx.$queryRaw`SELECT 1 FROM "ApprovalRequest" WHERE "id" = ${id}::uuid FOR UPDATE`
   const row = await readPartner(tx, id)
   if (!row) throw new NotFoundError(REQUEST_GONE)
-  if (version !== undefined && row.version !== version) throw new ConflictError(`This request changed since you read it (now version ${row.version}). Read it again.`)
+  if (version !== undefined && row.version !== version) throw new ConflictError(`This request changed since you read it (now version ${row.version}). Read it again.`, 'Questa richiesta è cambiata nel frattempo: va riletta.')
   return row
 }
 

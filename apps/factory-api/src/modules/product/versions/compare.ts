@@ -10,6 +10,7 @@ import type { CompareQuery, CostSectionView, VersionsCompareView } from '@nexus/
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { ownClock } from '../../../core/today'
 import { companyFor, loadCostFacts, type CostingCompany } from '../../costing/store'
 import { contextOf, readStyleFor, type BomStyleRow } from '../bom/store'
 import { headOf, readSnapshots, revisionOfStyle, type Db, type RevisionRow } from './read'
@@ -121,12 +122,12 @@ const withoutSuppliers = (snapshot: SpecSnapshot): SpecSnapshot => ({ ...snapsho
 export async function compareVersions(caller: CommandCaller, styleId: string, query: CompareQuery): Promise<VersionsCompareView> {
   const style = await readStyleFor(caller, styleId)
   if (query.from === query.to) throw new ValidationError('Pick two different versions.', [{ path: 'querystring/to', message: 'The same version as `from`.' }])
-  const { from, to, snapshots } = await caller.withClient(async (client) => {
+  const { from, to, snapshots, zone } = await caller.withClient(async (client) => {
     const [from, to] = await pairOf(client, styleId, query)
     const read = await readSnapshots(client, [from, to])
     // Who does not read the library of materials (the factory designer) compares without who sells or sews what.
     const snapshots = readsLibrary(contextOf(caller), style.companyId) ? read : read.map(withoutSuppliers)
-    return { from, to, snapshots: snapshots as [SpecSnapshot, SpecSnapshot] }
+    return { from, to, snapshots: snapshots as [SpecSnapshot, SpecSnapshot], zone: (await ownClock(client, style.companyId, serverClock.now())).zone }
   })
   const sections: CompareSection[] = compareSpecs(snapshots[0], snapshots[1], style.sizes)
   const differs = differsOf(sections)
@@ -135,8 +136,8 @@ export async function compareVersions(caller: CommandCaller, styleId: string, qu
   const cost = grains.has('cost') ? await costOf(caller, style, from, to, query.companyId) : undefined
   return {
     style: { id: style.id, code: style.code, name: style.name, sizes: [...style.sizes] },
-    before: headOf(from),
-    after: headOf(to),
+    before: headOf(from, zone),
+    after: headOf(to, zone),
     sections: sections.map((entry) => ({ ...entry, fields: [...entry.fields], sizes: [...entry.sizes], lines: [...entry.lines], totals: [...entry.totals] })),
     differs,
     words: differsWords(differs),

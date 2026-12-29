@@ -3,7 +3,7 @@ import type { FloorSessionEndReason } from '@nexus/factory-db'
 import { normalizeBadgeCode, badgeCodeHash } from '@nexus/factory-domain/auth/floor/badge'
 import { speechLang } from '@nexus/factory-domain/auth/floor/literacy'
 import { signInRefusal } from '@nexus/factory-domain/auth/floor/modes'
-import { hashPin, isPinLocked, pinLockUntil, pinProblems, verifyPin } from '@nexus/factory-domain/auth/floor/pin'
+import { hashPin, isPinLocked, pinLockUntil, pinProblems } from '@nexus/factory-domain/auth/floor/pin'
 import { idleEndAt, sessionEndsAt, sessionState } from '@nexus/factory-domain/auth/floor/session'
 import { inWords, ConflictError, ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -11,7 +11,8 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import type { CommandTx } from '../../../core/command'
 import { requireContext } from '../../../core/context'
-import { workerNoticeGate } from '../../privacy/read'
+import { verifyPin } from '../../../core/prove'
+import { workerNoticeGate, workNamesAt } from '../../privacy/read'
 import { assertCsrf } from '../sessions/cookies'
 import type { OfficeAuth } from '../sessions/office-auth'
 import { floorSessionOf } from './authenticator'
@@ -347,7 +348,7 @@ export async function floorMe(auth: OfficeAuth, request: FastifyRequest) {
   const context = requireContext(request)
   const session = floorSessionOf(request)
   const { device } = session
-  const { site, station, notice, timing, line, crew, crewSize, emergencyNumber } = await request.withClient(async (client) => ({
+  const { site, station, notice, timing, line, crew, crewSize, emergencyNumber, workNames } = await request.withClient(async (client) => ({
     // owb-fl-f1b: + the site's floor languages (the floor app offers a language only where the site lists it).
     site: await client.site.findUniqueOrThrow({ where: { id: device.siteId }, select: { id: true, code: true, name: true, floorLocales: true } }),
     station: device.stationId ? await client.station.findUnique({ where: { id: device.stationId }, select: STATION_SELECT }) : null,
@@ -358,6 +359,7 @@ export async function floorMe(auth: OfficeAuth, request: FastifyRequest) {
     // owr-s5-ov-c3b (BLOCKS.md C23): the crew strip's size is the site's setting.
     crewSize: await siteCrewSize(client, device.siteId),
     emergencyNumber: await siteEmergencyNumber(client, device.siteId),
+    workNames: await workNamesAt(client, device.siteId),
   }))
   const stepUpUntil = floorStepUpUntil(session.pinVerifiedAt)
   const checkUntil = await floorCheckUntil(request, { id: session.id, deviceId: device.id, pinVerifiedAt: session.pinVerifiedAt }, auth.clock.now())
@@ -385,6 +387,7 @@ export async function floorMe(auth: OfficeAuth, request: FastifyRequest) {
     phone: device.mode === 'PHONE' ? { staySignedIn: device.staySignedIn } : null,
     notice,
     permissions: [...new Set(context.grants.flatMap((grant) => grant.permissions))].sort(),
+    workNames,
   }
 }
 

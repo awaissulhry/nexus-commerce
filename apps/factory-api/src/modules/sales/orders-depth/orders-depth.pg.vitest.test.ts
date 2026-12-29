@@ -268,7 +268,7 @@ describe('the order confirmation (SAL-208)', () => {
   it('keeps version 1; the same contents give it back; a printed change makes it out of date', async () => {
     // B-CP-011: the confirmation shows prices (B-CP-015): as Sales worker making it is 403 in words, nothing made; the Owner makes it.
     const bySales = await no('sales', 'POST', `/sales/orders/${orderA.id}/confirmation`, {}, 403)
-    expect(bySales.issues).toEqual([{ path: 'refusal/PRICED_DOCUMENT', message: 'It shows prices: it is made by someone who sees prices.' }])
+    expect(bySales.issues).toMatchObject([{ path: 'refusal/PRICED_DOCUMENT', message: 'It shows prices: it is made by someone who sees prices.' }])
     expect(await outbox('sales_order.confirmation_made', orderA.id)).toEqual([])
     const first = await ok('owner', 'POST', `/sales/orders/${orderA.id}/confirmation`, {}, 201)
     expect(first).toMatchObject({ made: true, version: 1, confirmation: { upToDate: true, sentAt: null, versions: [expect.objectContaining({ version: 1, number: `${orderA.number} v1`, sent: false })] } })
@@ -327,7 +327,7 @@ describe('the order confirmation (SAL-208)', () => {
   it('sends a new version on the order thread (the FAKE mail account), then sentAt and the version together', async () => {
     // B-CP-011: as Sales worker mailing it is 403 in words (nothing made or mailed); the Owner sends it.
     const bySales = await no('sales', 'POST', `/sales/orders/${orderA.id}/confirmation/send`, { to: ['buyer.p1@example.com'] }, 403)
-    expect(bySales.issues).toEqual([{ path: 'refusal/PRICED_DOCUMENT', message: 'It shows prices: it is sent by someone who sees prices.' }])
+    expect(bySales.issues).toMatchObject([{ path: 'refusal/PRICED_DOCUMENT', message: 'It shows prices: it is sent by someone who sees prices.' }])
     expect(await outbox('sales_order.confirmation_sent', orderA.id)).toEqual([])
     const sent = await ok('owner', 'POST', `/sales/orders/${orderA.id}/confirmation/send`, { to: ['buyer.p1@example.com'] }, 201)
     expect(sent).toMatchObject({ version: 2, made: true, confirmation: { sentVersion: 2, upToDate: true } })

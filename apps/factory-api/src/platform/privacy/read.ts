@@ -74,11 +74,16 @@ export interface WorkerNoticeGate {
   readonly blocksScans: boolean
 }
 
+/** What a record of work names at the site: the person who is signed in, or only the station. */
+export async function workNamesAt(db: Pick<CommandTx, 'productionSettings'>, siteId: string): Promise<ScanSubject> {
+  return scanSubjectOf((await db.productionSettings.findUnique({ where: { id: siteId }, select: { scanSubject: true } })) as { scanSubject: ScanSubject } | null)
+}
+
 export async function workerNoticeGate(db: AckReader & Pick<CommandTx, 'productionSettings'>, siteId: string, workerId: string): Promise<WorkerNoticeGate> {
   const rule = await workerNoticeRule(db, siteId)
   const where = countingAcks(rule)
   const acknowledged = where !== null && (await db.workerNoticeAck.findFirst({ where: { ...where, siteId, workerId }, select: { id: true } })) !== null
-  const subject = scanSubjectOf((await db.productionSettings.findUnique({ where: { id: siteId }, select: { scanSubject: true } })) as { scanSubject: ScanSubject } | null)
+  const subject = await workNamesAt(db, siteId)
   return {
     noticeId: rule.inForce?.id ?? null,
     label: rule.inForce?.label ?? null,

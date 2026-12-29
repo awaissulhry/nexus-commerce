@@ -256,7 +256,7 @@ describe('issuing (gapless per company and year)', () => {
   it('refuses a DDT with a missing field (400) or of a DRAFT shipment (409), and that uses no number', async () => {
     const before = await series()
     const missing = await refused('warehouse', 'POST', `/shipping/shipments/${sh2()}/ddt`, { reason: 'OTHER', appearance: ' ' }, 400)
-    expect(missing.issues).toEqual([{ path: 'body/reasonText', message: 'Say the reason for the transport in words.' }])
+    expect(missing.issues).toMatchObject([{ path: 'body/reasonText', message: 'Say the reason for the transport in words.' }])
     const draft = (await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: seedA.quality.production.salesOrderId, siteId: A.siteA1 }, 201)).shipment
     expect((await refused('warehouse', 'POST', `/shipping/shipments/${draft.id}/ddt`, {}, 409)).message).toBe('The shipment is a DRAFT: pack it first (a DDT is issued for packed goods).')
     // Shipping with the DDT moves the shipment: shipping.manage too.
@@ -345,7 +345,7 @@ describe('cancelling and replacing (a cancelled DDT keeps its number)', () => {
 
   it('a packed shipment leaves only with a live DDT', async () => {
     const refusal = await refused('warehouse', 'POST', `/shipping/shipments/${S.sb}/ship`, {}, 409)
-    expect(refusal.issues).toEqual([{ path: 'state', message: 'a live DDT (DPR 472/1996: issue the DDT first)' }])
+    expect(refusal.issues).toMatchObject([{ path: 'state', message: 'a live DDT (DPR 472/1996: issue the DDT first)' }])
   })
 
   it('two shipments issued at the same time take consecutive numbers, with no gap and no deadlock', async () => {

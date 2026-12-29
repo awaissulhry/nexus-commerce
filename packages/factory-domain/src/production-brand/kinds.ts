@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 
 /**
  * The production asks a customer may make of an order (production plan, lead picks L7, L18; review fix R-50), pure. B-PR-12
@@ -55,7 +55,7 @@ export const openAskKinds = (limits: AskLimits): ProductionRequestKind[] => PROD
  */
 export function askKindsProblems(kinds: readonly string[], at = 'body/productionAskKinds'): Issue[] {
   const issues: Issue[] = []
-  if (new Set(kinds).size !== kinds.length) issues.push({ path: at, message: 'An ask is listed twice.' })
+  if (new Set(kinds).size !== kinds.length) issues.push({ path: at, ...inWords('An ask is listed twice.', 'La stessa richiesta c’è due volte.') })
   kinds.forEach((kind, index) => {
     if ((LIMITS_ASK_KINDS as readonly string[]).includes(kind)) return
     const message =

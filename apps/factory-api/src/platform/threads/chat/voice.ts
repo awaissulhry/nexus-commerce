@@ -1,5 +1,5 @@
 import { THREADS_POST } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { PORTAL_VOICE_SECONDS } from '@nexus/factory-domain/threads/partner/uploads'
 import { chatDoorWords, type ChatDoor } from '@nexus/factory-domain/threads/chat/words'
 import type { CommandCaller } from '../../../core/command'
@@ -55,7 +55,7 @@ export async function announceVoice(request: CommandCaller, record: { readonly t
   if (!mayOnThread(reader.actor, THREADS_POST, key.type, opened.scope)) throw new ForbiddenError()
   const shared = body.audience === 'PARTNER'
   if (shared && (!mayShare(key.type) || opened.partyId === null)) {
-    throw new ValidationError('This chat has no customer to share a voice message with.', [{ path: 'body/audience', message: 'Send it as an office note.' }])
+    throw new ValidationError('This chat has no customer to share a voice message with.', [{ path: 'body/audience', ...inWords('Send it as an office note.', 'Mandalo come nota dell’ufficio.') }], 'Questa chat non ha un cliente con cui condividere un vocale.')
   }
   if (shared) assertTellsCustomer(reader.context, key.type, opened.scope) // the designer's wall: a voice is a message
   // The duration is checked above; the file keeps it right after the announce (owr-s1-23).

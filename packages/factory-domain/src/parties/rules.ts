@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type BothWords, type Issue } from '../core/errors'
 import { isCurrencyCode } from '../core/money'
 import { defineMachine } from '../state/machine'
 import { isCountryCode, isLanguageCode } from './geo'
@@ -59,10 +59,10 @@ export const LIMITS = Object.freeze({ legalName: 200, tradeName: 200, website: 2
 export const WEBSITE = /^https?:\/\/\S+$/i
 
 /** The website's rule in words, or null when it holds (null and empty are no website). */
-export function websiteProblem(value: string | null): string | null {
+export function websiteProblem(value: string | null): BothWords | null {
   if (value === null) return null
-  if (value.length > LIMITS.website) return `At most ${LIMITS.website} characters.`
-  if (!WEBSITE.test(value)) return 'Expected a web address starting with http:// or https://, without spaces.'
+  if (value.length > LIMITS.website) return { en: `At most ${LIMITS.website} characters.`, it: `Al massimo ${LIMITS.website} caratteri.` }
+  if (!WEBSITE.test(value)) return { en: 'Expected a web address starting with http:// or https://, without spaces.', it: 'Serve un indirizzo che inizia con http:// o https://, senza spazi.' }
   return null
 }
 
@@ -150,7 +150,7 @@ export function partyProblems(fields: PartyFields): Issue[] {
   if (fields.paymentTerms !== null && fields.paymentTerms.length > LIMITS.paymentTerms) issues.push({ path: 'paymentTerms', message: `At most ${LIMITS.paymentTerms} characters.` })
   if (fields.internalNote !== null && fields.internalNote.length > LIMITS.internalNote) issues.push({ path: 'internalNote', message: `At most ${LIMITS.internalNote} characters.` })
   const website = websiteProblem(fields.website)
-  if (website !== null) issues.push({ path: 'website', message: website })
+  if (website !== null) issues.push({ path: 'website', ...inWords(website.en, website.it) })
   return issues
 }
 

@@ -23,6 +23,6 @@ describe('addressHashOf', () => {
       refused = error
     }
     expect(refused).toBeInstanceOf(ValidationError)
-    expect((refused as ValidationError).issues).toEqual([{ path: 'querystring/ip', message: 'Type an IPv4 or IPv6 address.' }])
+    expect((refused as ValidationError).issues).toMatchObject([{ path: 'querystring/ip', message: 'Type an IPv4 or IPv6 address.' }])
   })
 })

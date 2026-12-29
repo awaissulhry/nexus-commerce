@@ -99,7 +99,7 @@ describe('PUT /org/sites/:siteId/floor-languages', () => {
   it('adds a language the worker notice has; refuses one it lacks, and any while no notice is in force', async () => {
     const missing = await call('admin', 'PUT', `/org/sites/${siteA}/floor-languages`, { version: 1, locales: ['it', 'en', 'ur'] })
     expect(missing.statusCode).toBe(409)
-    expect(missing.json().error.issues).toEqual([{ path: 'body/locales/2', message: expect.stringMatching(/no ur text or PDF/) }])
+    expect(missing.json().error.issues).toMatchObject([{ path: 'body/locales/2', message: expect.stringMatching(/no ur text or PDF/) }])
     const none = await call('admin', 'PUT', `/org/sites/${siteA2}/floor-languages`, { version: 1, locales: ['it', 'en', 'ro'] })
     expect(none.statusCode).toBe(409)
     expect(none.json().error.issues[0].message).toMatch(/No worker notice is in force/)
@@ -115,7 +115,7 @@ describe('PUT /org/sites/:siteId/floor-languages', () => {
   it('refuses to remove a language active workers read, a stale version, and a site out of the grant', async () => {
     const removing = await call('admin', 'PUT', `/org/sites/${siteA}/floor-languages`, { version: 2, locales: ['it', 'ro'] })
     expect(removing.statusCode).toBe(409)
-    expect(removing.json().error.issues).toEqual([{ path: 'remove/en', message: expect.stringMatching(/^1 active worker of the site reads en/) }])
+    expect(removing.json().error.issues).toMatchObject([{ path: 'remove/en', message: expect.stringMatching(/^1 active worker of the site reads en/) }])
     expect((await call('admin', 'PUT', `/org/sites/${siteA}/floor-languages`, { version: 1, locales: ['it', 'en'] })).statusCode).toBe(409)
     expect((await call('scoped', 'PUT', `/org/sites/${siteA}/floor-languages`, { version: 2, locales: ['it', 'en'] })).statusCode).toBe(403)
     // The Romanian language nobody reads goes; the inactive English worker does not count.

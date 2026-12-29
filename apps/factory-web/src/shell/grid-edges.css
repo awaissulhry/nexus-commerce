@@ -37,3 +37,12 @@
 .nds-ag-wrap[data-rows-measured='no'][data-rows-stand] .ag-cell-auto-height .ag-cell-wrapper {
   visibility: visible;
 }
+
+/*
+ * The head of a column, and the head over a group of columns, show where the keyboard is. The coloured heads draw their edge with the shadow the grid uses
+ * for its ring, so on them nothing was seen.
+ */
+.nds-ag-wrap.nds-ag-nexus :is(.ag-header-cell, .ag-header-group-cell):focus-visible {
+  outline: 2px solid var(--nds-grid-accent);
+  outline-offset: -2px;
+}

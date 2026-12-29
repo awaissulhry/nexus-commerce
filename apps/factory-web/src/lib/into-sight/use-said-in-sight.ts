@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { useToast } from '@nexus/ui/components'
+import { seenOnly } from './seen-only'
 
 /** Long enough for two short sentences: the line where it stands is out of sight. */
 export const SAID_MS = 8_000
@@ -11,11 +12,17 @@ interface Span {
 /** Is some of it between the top and the bottom of what the person sees? */
 export const inSight = (part: Span, seen: Span): boolean => part.bottom > seen.top && part.top < seen.bottom
 
-/** What is seen of the page a part stands on: under the bar and the head that stays (lib/head-room), down to the foot of the window. */
-function seenAround(part: HTMLElement): Span {
-  const page = part.closest('.fw-office-page, .fw-ppage')?.getBoundingClientRect()
+/** What is seen around a part: inside all that scrolls or cuts around it (a page, a window), under the bar and the head that stays (lib/head-room). */
+export function seenAround(part: Element): Span {
+  const seen = { top: 0, bottom: window.innerHeight }
+  for (let up = part.parentElement; up && up !== document.body; up = up.parentElement) {
+    if (getComputedStyle(up).overflowY === 'visible') continue
+    const box = up.getBoundingClientRect()
+    seen.top = Math.max(seen.top, box.top)
+    seen.bottom = Math.min(seen.bottom, box.bottom)
+  }
   const head = Number.parseFloat(getComputedStyle(part).getPropertyValue('--fw-head-room')) || 0
-  return { top: (page?.top ?? 0) + head, bottom: Math.min(page?.bottom ?? window.innerHeight, window.innerHeight) }
+  return { top: seen.top + head, bottom: seen.bottom }
 }
 
 /**
@@ -27,7 +34,7 @@ export function useSaidInSight<E extends HTMLElement>(words: string | null, turn
   const { toast } = useToast()
   useEffect(() => {
     const part = line.current
-    if (words && part && !inSight(part.getBoundingClientRect(), seenAround(part))) toast(words, 'info', { duration: SAID_MS })
+    if (words && part && !inSight(part.getBoundingClientRect(), seenAround(part))) toast(seenOnly(words), 'info', { duration: SAID_MS })
   }, [words, turn, toast])
   return line
 }

@@ -460,7 +460,7 @@ describe('a substitute that is no alternate, with a reason (owr-ov-f, F27)', () 
     // With the right: the warning; a lot that is not usable stays a stop (F40: no law in its words).
     expect(paths(await no('overrider', 'POST', '/inventory/substitutions', body, 409))).toEqual(['override/NOT_ON_THE_LINE'])
     const quarantined = await no('overrider', 'POST', '/inventory/substitutions', { ...body, toLotId: threadQuarantine, override: { reason, codes: ['NOT_ON_THE_LINE'] } }, 409)
-    expect(quarantined.issues).toEqual([{ path: 'refusal/LOT_NOT_USABLE', message: `Lot OV-THRQ-${run}: on quality hold. Only released stock stands in.` }])
+    expect(quarantined.issues).toMatchObject([{ path: 'refusal/LOT_NOT_USABLE', message: `Lot OV-THRQ-${run}: on quality hold. Only released stock stands in.` }])
     // A finished garment is no material, with the right too: the answer of an id that is not there.
     const [garment] = await admin<{ id: string }>(`SELECT id FROM "Item" WHERE "tenantId" = $1 AND kind = 'FINISHED' LIMIT 1`, [A.tenant])
     expect(garment).toBeDefined()

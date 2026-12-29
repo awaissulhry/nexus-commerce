@@ -21,7 +21,7 @@ export const passwordContext = (person: { readonly email: string; readonly displ
 /** A new password that is not good enough: a 400 at `body/password/<fault>`; the page says it in its own words. */
 export function refuseWeakPassword(password: unknown, person: PasswordContext): asserts password is string {
   const fault = passwordFault(password, person)
-  if (fault !== null) throw new ValidationError('Choose another password.', [{ path: `body/password/${fault}`, message: PASSWORD_WORDS[fault] }])
+  if (fault !== null) throw new ValidationError('Choose another password.', [{ path: `body/password/${fault}`, message: PASSWORD_WORDS[fault] }], 'Scegliete un’altra password.')
 }
 
 export type PasswordSetBy = 'FIRST_VISIT' | 'CODE' | 'LINK' | 'OWN'

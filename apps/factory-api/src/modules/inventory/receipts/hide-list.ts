@@ -79,7 +79,7 @@ export async function orderOf(client: Reader, companyId: string, number: string)
         received: quantityText(received.get(line.id) ?? ZERO),
         tolerancePct: toleranceShown(tolerances.get(line.id), line.areaTolerancePct),
         baseUom: item.baseUom,
-        counts: countsHides(line, received.get(line.id) ?? ZERO) ? { toCome: new Dec((line.confirmedQuantity ?? line.quantity).toString()).minus(line.cameHides ?? 0).toString(), each: new Dec(line.baseQuantity.toString()).dividedBy(line.quantity.toString()).toString() } : null,
+        counts: countsHides(line, received.get(line.id) ?? ZERO) ? { asked: (line.confirmedQuantity ?? line.quantity).toString(), came: line.cameHides ?? 0, each: new Dec(line.baseQuantity.toString()).dividedBy(line.quantity.toString()).toString() } : null,
       }
     })
   return { order, lines: view, orderLines: new Map(lines.map((line) => [line.id, line])), items }

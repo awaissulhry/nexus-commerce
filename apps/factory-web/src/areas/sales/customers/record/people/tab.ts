@@ -120,6 +120,8 @@ export interface RefuseDialog {
 }
 
 export interface PeopleTabReads {
+  /** The reader's company is outside Italy. */
+  readonly abroad?: boolean | undefined
   readonly party: Party
   readonly prefix: string
   readonly can: PeopleCan
@@ -283,7 +285,7 @@ export function peopleTabModel(reads: PeopleTabReads, state: PeopleTabState): Pe
   const riderList = riderRows({ kind: party.kind, partyId: party.id, partyName: party.tradeName ?? party.legalName, contacts: party.contacts, profiles: valueOf(profileRead)?.rows ?? null, riders: ridersRead })
   const mails = mailsOfContacts(party.contacts.map((contact) => ({ id: contact.id, name: contact.name, email: contact.email, roles: contact.roles, status: contact.status, createdAt: contact.createdAt })))
   const all = peopleRows({ contacts: party.contacts, portal: portalPeople, privacy: privacy?.contacts ?? null, mails, usage: usage?.contacts ?? null, approverId: reads.approverId, now })
-  const addresses = addressRows(party.addresses, usage?.addresses ?? null)
+  const addresses = addressRows(party.addresses, usage?.addresses ?? null, reads.abroad)
   const facts: PeopleFacts = {
     kind: party.kind,
     people: all,
@@ -294,6 +296,7 @@ export function peopleTabModel(reads: PeopleTabReads, state: PeopleTabState): Pe
     // F-CA-203: the riders' count once every riders read is in (F-CA-fx4 W-04: never a partial count); a rider's team by its display name.
     riders: ridersComplete ? riderList.length : null,
     team: team?.name ?? null,
+    abroad: reads.abroad ?? false,
   }
   const showLeft = portalModel?.showLeft ?? false
   // ---- People
@@ -386,12 +389,12 @@ export function peopleTabModel(reads: PeopleTabReads, state: PeopleTabState): Pe
       recordHeld: archivedCustomer ? said('parties:held.archived') : null,
       requestsHref: can.privacyRequests ? `${reads.prefix}/admin/privacy?view=requests&new=1` : null,
     },
-    archive: archiveOf(state.archive, { party, all, addresses, portalColumn }),
+    archive: archiveOf(state.archive, { abroad: reads.abroad, party, all, addresses, portalColumn }),
   }
 }
 
 /** The Archive window's model: the contact's or the address's warnings from what is read (P14: warns, never refuses). */
-function archiveOf(archive: PeopleTabState['archive'], facts: { readonly party: Party; readonly all: readonly PersonRow[]; readonly addresses: readonly AddressRow[]; readonly portalColumn: boolean }): ArchiveModel | null {
+function archiveOf(archive: PeopleTabState['archive'], facts: { readonly party: Party; readonly all: readonly PersonRow[]; readonly addresses: readonly AddressRow[]; readonly portalColumn: boolean; readonly abroad?: boolean | undefined }): ArchiveModel | null {
   if (!archive) return null
   const customer = facts.party.tradeName ?? facts.party.legalName
   if (archive.kind === 'contact') {
@@ -408,7 +411,7 @@ function archiveOf(archive: PeopleTabState['archive'], facts: { readonly party: 
   }
   const row = facts.addresses.find((entry) => entry.id === archive.id)
   if (!row) return null
-  return { kind: 'address', id: archive.id, name: row.address.name ?? row.address.line1, what: row.address.kinds.map((kind) => said(`parties:addressKind.${kind}`)), warnings: addressArchiveWarnings({ address: row.address, addresses: facts.party.addresses, usage: row.usage }) }
+  return { kind: 'address', id: archive.id, name: row.address.name ?? row.address.line1, what: row.address.kinds.map((kind) => said(`parties:addressKind.${kind}`)), warnings: addressArchiveWarnings({ address: row.address, addresses: facts.party.addresses, usage: row.usage, abroad: facts.abroad }) }
 }
 
 /** A result of the tab's own acts (an address checked, a copy), for the record's ONE notice area. */

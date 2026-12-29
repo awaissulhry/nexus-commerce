@@ -668,7 +668,7 @@ describe("an event of the floor queue makes one bundle, once (Bundle.clientEvent
     expect((await call('floor', 'POST', makeUrl(WO.main.id), { clientEventId: event }, freshKey())).statusCode).toBe(409)
     // One event makes one bundle: two are a 400 in words, and nothing is made.
     const two = await refused('floor', 'POST', makeUrl(WO.event.id), { cells: [{ workOrderSizeId: cellOf(WO.event), quantities: [2, 2] }], clientEventId: `ce-${run}-bundle-2` }, 400)
-    expect(two.issues).toEqual([{ path: 'body/clientEventId', message: expect.stringContaining('Send one event per bundle') }])
+    expect(two.issues).toMatchObject([{ path: 'body/clientEventId', message: expect.stringContaining('Send one event per bundle') }])
     expect(await activeSum(WO.event.id)).toBe(5)
   })
 
@@ -766,7 +766,7 @@ describe("bundles for a held work order are refused in the hold's words before t
     await admin(`UPDATE "WorkOrder" SET "heldFromStatus" = status, status = 'ON_HOLD', "heldAt" = now(), "holdReason" = 'Grain crack on a front panel (made up)' WHERE id = $1`, [workOrder.id])
     try {
       const error = await refused('floor', 'POST', makeUrl(workOrder.id), cells, 409)
-      expect(error.issues).toEqual([{ path: 'refusal/WORK_ORDER_ON_HOLD', message: `Work order ${workOrder.number} is on hold (Grain crack on a front panel (made up)): no bundle is made for it until the hold is lifted.` }])
+      expect(error.issues).toMatchObject([{ path: 'refusal/WORK_ORDER_ON_HOLD', message: `Work order ${workOrder.number} is on hold (Grain crack on a front panel (made up)): no bundle is made for it until the hold is lifted.` }])
       expect(await activeSum(workOrder.id)).toBe(0)
       // The database refuses the same for every login (wave 5's gate), so the words above are what a person ever sees.
       await expect(

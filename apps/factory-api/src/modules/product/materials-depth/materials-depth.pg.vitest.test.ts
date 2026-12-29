@@ -139,7 +139,7 @@ describe('the approval (PRD-035)', () => {
     expect(before.consequences).toEqual(['No new BOM line takes it.', expect.stringContaining('1 draft version(s)'), expect.stringContaining('1 released version(s) keep it')])
     const url = `/product/materials/${lining}/approval`
 
-    expect((await refused('quality', 'PUT', url, { version: before.material.version, approval: 'BLOCKED' }, 400)).issues).toEqual([{ path: 'body/note', message: expect.stringContaining('blocked') }])
+    expect((await refused('quality', 'PUT', url, { version: before.material.version, approval: 'BLOCKED' }, 400)).issues).toMatchObject([{ path: 'body/note', message: expect.stringContaining('blocked') }])
     await refused('library', 'PUT', url, { version: before.material.version, approval: 'BLOCKED', note: 'x' }, 403)
     // A grant over company B only cannot decide a material of every company.
     expect((await refused('companyB', 'PUT', url, { version: before.material.version, approval: 'BLOCKED', note: 'x' }, 403)).message).toMatch(/every company/)

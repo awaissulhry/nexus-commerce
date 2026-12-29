@@ -149,6 +149,22 @@ export async function receiptsAgain(caller: CommandCaller, partyId: string, caus
   return sent
 }
 
+/** An online payment was taken back: nobody is asked any more to tell the customer that it came. */
+export async function receiptNotDue(caller: CommandCaller, paymentId: string, causationId: string): Promise<void> {
+  const intents = await caller.withClient(async (db) => {
+    const rows = await db.paymentIntent.findMany({ where: { paymentId }, select: { id: true, companyId: true } })
+    const open = await stillToTell(db, rows.map((row) => receiptTaskKeyOf(row.id)))
+    return rows.filter((row) => open.has(receiptTaskKeyOf(row.id)))
+  })
+  for (const intent of intents) {
+    await command(caller, { name: 'payments.onlineReceiptNotDue', input: { intentId: intent.id }, causationId }, async (tools) => {
+      tools.audit({ action: 'payments.onlineReceiptNotDue', recordType: 'PaymentIntent', recordId: intent.id, companyId: intent.companyId, after: { paymentId, why: 'VOIDED' } })
+      await toldAfterAll(tools, receiptTaskKeyOf(intent.id), 'NOT_PAID')
+      return { closed: true }
+    })
+  }
+}
+
 /** The receipt mail (see the file's comment). */
 async function receiptOf(caller: CommandCaller, intent: IntentRow, depositInvoiceFollows: boolean, causationId: string): Promise<FinishedOutcome['receipt']> {
   const facts = await caller.withClient(async (db) => {
@@ -229,8 +245,9 @@ export function onlinePaymentHandlers(runtime?: () => PaymentsRuntime): EventHan
     }),
     defineHandler({
       name: 'payments.onlineReceiptAgain',
-      events: ['party.contacts_changed'],
+      events: ['party.contacts_changed', 'payment.voided'],
       async handle(event, tools) {
+        if (event.type === 'payment.voided') return receiptNotDue(tools.caller, (event.payload as { paymentId: string }).paymentId, event.eventId)
         await receiptsAgain(tools.caller, (event.payload as { partyId: string }).partyId, event.eventId)
       },
     }),

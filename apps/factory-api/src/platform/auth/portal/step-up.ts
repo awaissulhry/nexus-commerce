@@ -1,6 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
-  matchesPortalCode,
   newPortalCode,
   normalizePortalCode,
   PORTAL_CODE,
@@ -11,8 +10,9 @@ import {
   type PortalCodeState,
 } from '@nexus/factory-domain/auth/portal/codes'
 import { portalStepUpUntil } from '@nexus/factory-domain/auth/portal/session'
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { ApiError } from '../../../core/errors'
+import { matchesPortalCode } from '../../../core/prove'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { portalSessionOf, type PortalSession } from './authenticator'
 import { answerFloor, portalOf } from './service'
@@ -89,7 +89,7 @@ export async function stepUp(app: FastifyInstance, request: FastifyRequest, repl
   const session = portalSessionOf(request)
   await p.guard.check(request, reply, 'portal.stepup.code', { subject: session.userId })
   const code = normalizePortalCode(body.code)
-  if (code === null) throw new ValidationError('Type the 6 digits of the code from the e-mail.', [{ path: 'body/code', message: 'Type the 6 digits of the code from the e-mail.' }])
+  if (code === null) throw new ValidationError('Type the 6 digits of the code from the e-mail.', [{ path: 'body/code', ...inWords('Type the 6 digits of the code from the e-mail.', 'Scrivete le 6 cifre del codice che avete ricevuto per e-mail.') }])
   const binding = { purpose: 'STEP_UP' as const, tenantId: session.tenantId, userId: session.userId, boundTo: session.id }
   const row = await p.auth.inTenant(session.tenantId, session.userId, (client) => newestCode(client, session.userId, 'STEP_UP'))
 

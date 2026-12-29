@@ -199,7 +199,7 @@ describe('a preview of the seed jacket (PRD-331)', () => {
     const german = await ok('viewer', 'GET', `/compliance/labels/${seedLabel}/preview?colourwayId=${BLK}&size=50&languages=de,it`)
     expect(german.label.problems).toEqual([{ path: 'languages', message: "The buyer's market needs de; the label prints it, en: add it (Reg. (EU) 1007/2011 art. 16(3); Reg. (EU) 2016/425 art. 8(7))." }])
     const outside = await refused('viewer', 'GET', `/compliance/labels/${seedLabel}/preview?size=56`, undefined, 400)
-    expect(outside.issues).toEqual([{ path: 'querystring/size', message: 'Size 56 is not in the size range of style SEED-JKT-01 (50, 52, 54).' }])
+    expect(outside.issues).toMatchObject([{ path: 'querystring/size', message: 'Size 56 is not in the size range of style SEED-JKT-01 (50, 52, 54).' }])
     // The seed certificate's last valid day is 2031-01-14.
     const late = await ok('viewer', 'GET', `/compliance/labels/${seedLabel}/preview?date=2031-02-01`)
     expect(late.cell.certificate.outcome).toBe('refused')
@@ -351,7 +351,7 @@ describe('building, activating and revising a label', () => {
   it('a PPE style without its class cannot carry an active label', async () => {
     const draft = (await ok('manager', 'POST', '/compliance/labels', { styleId: gloves, makerName: 'Test Gloves S.r.l.', makerAddress: 'Via Prova 4, 00000 Testville, IT' }, 201)).template
     const error = await refused('manager', 'POST', `/compliance/labels/${draft.id}/activate`, { version: draft.version }, 409)
-    expect(error.issues).toEqual([{ path: 'style/ppeClass', message: 'Style TEST-GLV-02 is made to EN 13594:2015 but names no class: the pictogram prints the class (1, 2, 1KP, 2KP).' }])
+    expect(error.issues).toMatchObject([{ path: 'style/ppeClass', message: 'Style TEST-GLV-02 is made to EN 13594:2015 but names no class: the pictogram prints the class (1, 2, 1KP, 2KP).' }])
   })
 })
 

@@ -7,7 +7,7 @@ import { ACCOUNT_RIGHTS, accountKindOf } from '@nexus/factory-domain/threads/cha
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, grantsFor, holds, scopeWhere, type Actor, type Permission, type ScopeColumns, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -254,7 +254,7 @@ export function decodeChatCursor(value: string | undefined): ChatCursor | null {
   } catch {
     // falls through to the refusal
   }
-  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Ricarica la pagina.') }], 'La lista è cambiata nel frattempo: ricarica la pagina.')
 }
 
 const afterByTime = (row: { readonly at: Date; readonly id: string }, cursor: { readonly at: Date; readonly id: string }): boolean => row.at < cursor.at || (row.at.getTime() === cursor.at.getTime() && row.id < cursor.id)
@@ -1099,7 +1099,7 @@ export async function portalConversations(request: FastifyRequest, query: Conver
   const tab: ChatTab = query.tab ?? 'ALL'
   const limit = Math.min(Math.max(query.limit ?? CHAT_PAGE_MAX, 1), CHAT_PAGE_MAX)
   const cursor = decodeChatCursor(query.cursor)
-  if (cursor?.part === 3) throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  if (cursor?.part === 3) throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Ricarica la pagina.') }], 'La lista è cambiata nel frattempo: ricarica la pagina.')
   const partyId = caller.context.partyId
   if (tab === 'FLOOR') return { rows: [], nextCursor: null, unreadChats: 0 } // the office's filter: a customer has no such list
   return request.withClient(async (client) => {

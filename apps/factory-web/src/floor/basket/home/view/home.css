@@ -542,3 +542,19 @@ button.fw-fy {
 .fw-bk-mine > .fw-bkc {
   border-width: 0;
 }
+
+/* The number of a basket on its way stays in one piece; on a narrow phone the department it stands in goes under it. */
+.fw-next-row .fw-bk-code {
+  white-space: nowrap;
+}
+@container nds-floor-frame (max-width: 479.98px) {
+  .fw-next-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: var(--nds-space-4);
+  }
+  .fw-next-row > :last-child {
+    grid-column: 2;
+    justify-self: start;
+    max-width: 100%;
+  }
+}

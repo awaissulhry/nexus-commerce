@@ -120,6 +120,6 @@ export async function linkStart(request: FastifyRequest, method: IntentMethod): 
 export async function linkIntent(request: FastifyRequest, intentId: string) {
   const { link, system, locale } = await linkFacts(request)
   const row = await system.withClient((db) => readIntent(db, intentId))
-  if (!row || row.linkId !== link.id) throw new NotFoundError('Payment not found.')
+  if (!row || row.linkId !== link.id) throw new NotFoundError('Payment not found.', 'Il pagamento non si trova.')
   return { intent: intentView(row, locale) }
 }

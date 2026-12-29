@@ -53,6 +53,7 @@
     "title": "Questa pagina non fa parte del vostro accesso",
     "ask": "Chiedete l'accesso a {names}.",
     "askAdmin": "Chiedete l'accesso al vostro amministratore.",
+    "askUs": "La vostra azienda non ha questa pagina. Se vi serve, scriveteci nella chat.",
     "home": "Vai alla Home"
   },
   "band": {

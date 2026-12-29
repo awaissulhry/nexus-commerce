@@ -127,6 +127,8 @@ export const loginsContract = defineContract({
           rulesMissingAt: id().nullable(),
           /** Its first contact with an e-mail and no login: whom to invite. */
           contact: output({ name: z.string(), email: z.string(), phone: z.string().nullable(), language: z.enum(['it', 'en']) }).nullable(),
+          /** A supplier or a workshop where nobody gets our orders by e-mail yet, and the reader may say who does (`getsOrders`). */
+          nobodyGetsOrders: z.boolean(),
           people: z.array(
             output({
               id: id(),
@@ -232,6 +234,8 @@ export const inviteContract = defineContract({
     openPortal: z.boolean().optional(),
     /** This address has an open invitation: this one takes its place and the old link stops (else 409 `refusal/STILL_INVITED`). */
     replace: z.boolean().optional(),
+    /** A supplier's or a workshop's person: our orders go to this address too (its contact gets the role Orders). parties.manage. */
+    getsOrders: z.boolean().optional(),
   }),
   response: { 200: invited },
 })

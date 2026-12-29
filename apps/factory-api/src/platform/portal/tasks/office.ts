@@ -1,7 +1,7 @@
 import { groupToday } from '../../../core/today'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { PARTNERS_VIEW } from '@nexus/factory-domain/auth/partners/permissions'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -59,7 +59,7 @@ export async function partyTasks(app: FastifyInstance, request: FastifyRequest, 
       days: await groupToday(client, now),
     }
   })
-  if (!party || !can(actor, PARTNERS_VIEW, { companyId: party.companyId, partyId })) throw new NotFoundError('Partner not found.')
+  if (!party || !can(actor, PARTNERS_VIEW, { companyId: party.companyId, partyId })) throw new NotFoundError('Partner not found.', 'L’azienda non si trova.')
   const visible = rows.slice(0, OFFICE_LIST_MAX).filter((row) => can(actor, PARTNERS_VIEW, { companyId: row.companyId, partyId }))
   if (status === 'OPEN') visible.sort(byDue)
   return { asOf: toUtcIso(now), items: visible.map((row) => taskView(row, now, days.zone(row.companyId), names, labels.get(row.id))), complete: rows.length <= OFFICE_LIST_MAX }
@@ -82,7 +82,7 @@ export async function askPartner(app: FastifyInstance, request: FastifyRequest, 
   const { result } = await commandOn(app, request, { name: 'partnerTasks.ask', idempotencyKey, input: { partyId, ...body } }, async (tools) => {
     const { tx } = tools
     const party = await tx.party.findUnique({ where: { id: partyId }, select: { id: true, companyId: true } })
-    if (!party || !can(actor, PARTNERS_VIEW, { companyId: party.companyId, partyId })) throw new NotFoundError('Partner not found.')
+    if (!party || !can(actor, PARTNERS_VIEW, { companyId: party.companyId, partyId })) throw new NotFoundError('Partner not found.', 'L’azienda non si trova.')
     const scope = await resolveRecord(tx, body.recordType, body.recordId)
     // ---- B-TH-051: a prospect's request has no portal to hand a task in (the office reads why; another customer's request stays
     // "not a record of this partner" below, naming no one).
@@ -90,7 +90,7 @@ export async function askPartner(app: FastifyInstance, request: FastifyRequest, 
     if (request && request.partyId === null) throw requestTaskError('REQUEST_PROSPECT')
     // ---- end B-TH-051
     const ofParty = scope !== null && (scope.partyId === partyId || (body.recordType === 'Party' && body.recordId === partyId))
-    if (!scope || !ofParty) throw new ValidationError('Ask on a record of this partner: an order, a quote, a document of theirs, or the partner itself.', [{ path: 'body/recordId', message: 'Not a record of this partner.' }])
+    if (!scope || !ofParty) throw new ValidationError('Ask on a record of this partner: an order, a quote, a document of theirs, or the partner itself.', [{ path: 'body/recordId', ...inWords('Not a record of this partner.', 'Non è di questa azienda.') }], 'Chiedi su qualcosa di questa azienda: un ordine, un’offerta, un suo documento, o l’azienda stessa.')
     // ---- B-TH-051: on the customer's own request, only while it is open, and only a document, an answer or measurements.
     if (request) {
       const refusal = requestTaskRefusal(request, body.kind)
@@ -98,11 +98,11 @@ export async function askPartner(app: FastifyInstance, request: FastifyRequest, 
     }
     // ---- end B-TH-051
     const companyId = scope.companyId ?? party.companyId ?? body.companyId ?? null
-    if (companyId === null) throw new ValidationError('Name the company whose portal shows the request.', [{ path: 'body/companyId', message: 'A tenant-wide partner: name the company.' }])
-    if (scope.companyId !== null && body.companyId !== undefined && body.companyId !== scope.companyId) throw new ValidationError("The record is the other company's.", [{ path: 'body/companyId', message: "The record is the other company's." }])
-    if (!can(actor, PARTNERS_TASKS_MANAGE, { companyId, siteId: scope.siteId, partyId })) throw new ForbiddenError('You may not ask this partner for anything on this record.')
+    if (companyId === null) throw new ValidationError('Name the company whose portal shows the request.', [{ path: 'body/companyId', ...inWords('A tenant-wide partner: name the company.', 'Questa azienda è di tutte le società: scegli la società.') }], 'Scegli la società nel cui portale si vede la richiesta.')
+    if (scope.companyId !== null && body.companyId !== undefined && body.companyId !== scope.companyId) throw new ValidationError("The record is the other company's.", [{ path: 'body/companyId', ...inWords("The record is the other company's.", 'Questo è dell’altra società.') }])
+    if (!can(actor, PARTNERS_TASKS_MANAGE, { companyId, siteId: scope.siteId, partyId })) throw new ForbiddenError('You may not ask this partner for anything on this record.', 'Qui non puoi chiedere niente a questa azienda.')
     const company = await tx.company.findUnique({ where: { id: companyId }, select: { id: true } })
-    if (!company) throw new ValidationError('No such company.', [{ path: 'body/companyId', message: 'No such company.' }])
+    if (!company) throw new ValidationError('No such company.', [{ path: 'body/companyId', ...inWords('No such company.', 'Questa società non esiste.') }])
     const me = await tx.user.findUnique({ where: { id: context.actorId }, select: { displayName: true } })
     const label = (await recordLabelOf(tx, body.recordType, body.recordId)) ?? body.recordType
     const { task, made } = await openTaskInCommand(tools, {
@@ -131,9 +131,9 @@ function requestTaskError(code: 'REQUEST_PROSPECT' | 'REQUEST_CLOSED' | 'REQUEST
 async function managedTask(request: FastifyRequest, taskId: string, version: number): Promise<TaskRow> {
   const actor = actorOf(officeOf(request))
   const task = await request.withClient((client) => taskById(client, taskId))
-  if (!task || !can(actor, PARTNERS_VIEW, { companyId: task.companyId, partyId: task.partyId })) throw new NotFoundError('Request not found.')
-  if (!can(actor, PARTNERS_TASKS_MANAGE, { companyId: task.companyId, partyId: task.partyId })) throw new ForbiddenError('You may not change the requests to this partner.')
-  if (task.version !== version) throw new ConflictError(`This request changed since you read it (now version ${task.version}). Read it again.`)
+  if (!task || !can(actor, PARTNERS_VIEW, { companyId: task.companyId, partyId: task.partyId })) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
+  if (!can(actor, PARTNERS_TASKS_MANAGE, { companyId: task.companyId, partyId: task.partyId })) throw new ForbiddenError('You may not change the requests to this partner.', 'Non puoi cambiare le richieste a questa azienda.')
+  if (task.version !== version) throw new ConflictError(`This request changed since you read it (now version ${task.version}). Read it again.`, 'Questa richiesta è cambiata nel frattempo: va riletta.')
   return task
 }
 
@@ -141,8 +141,8 @@ async function change(app: FastifyInstance, request: FastifyRequest, name: 'part
   await managedTask(request, taskId, version)
   const { result } = await commandOn(app, request, { name, idempotencyKey, input: { taskId, version, ...input } }, async (tools) => {
     const task = await taskById(tools.tx, taskId)
-    if (!task) throw new NotFoundError('Request not found.')
-    if (task.version !== version) throw new ConflictError(`This request changed since you read it (now version ${task.version}). Read it again.`)
+    if (!task) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
+    if (task.version !== version) throw new ConflictError(`This request changed since you read it (now version ${task.version}). Read it again.`, 'Questa richiesta è cambiata nel frattempo: va riletta.')
     await work(tools, task)
     const after = (await taskById(tools.tx, taskId))!
     return { task: taskView(after, tools.now, await companyZone(tools.tx, after.companyId), await assigneeNames(tools.tx, [after]), (await officeTaskLabelsOf(tools.tx, [after])).get(after.id)) }

@@ -73,7 +73,7 @@ export async function ownPortalWaiting(request: FastifyRequest, waitId: string):
   const caller = partnerCallerOf(request)
   return partnerReaderOf(request, caller).inTenant(async (client) => {
     const row = isUuid(waitId) ? await client.chatWait.findFirst({ where: { id: waitId, ...mine(caller) }, select: WAIT }) : null
-    if (!row) throw new NotFoundError('Message not found.')
+    if (!row) throw new NotFoundError('Message not found.', 'Il messaggio non si trova.')
     return (await viewsOf(client, caller, [row]))[0]!
   })
 }

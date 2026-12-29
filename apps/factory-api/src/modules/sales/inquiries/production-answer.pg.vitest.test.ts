@@ -146,7 +146,7 @@ describe('production answers a request (B-TH-094)', () => {
     // Nothing left to take back.
     const again = await call('pm', 'PUT', url(p3Request), { version: await version(p3Request), answer: null })
     expect(again.statusCode, again.body).toBe(409)
-    expect(again.json().error.issues).toEqual([{ path: 'refusal/NO_ANSWER', message: expect.stringMatching(/nothing to take back/) }])
+    expect(again.json().error.issues).toMatchObject([{ path: 'refusal/NO_ANSWER', message: expect.stringMatching(/nothing to take back/) }])
 
     const audit = await admin(`SELECT action, before, after FROM "AuditLog" WHERE "recordId" = $1 AND action LIKE 'sales.inquiries.productionAnswer%' ORDER BY at, id`, [p3Request])
     expect(audit.map((entry) => entry.action)).toEqual(['sales.inquiries.productionAnswer', 'sales.inquiries.productionAnswer', 'sales.inquiries.productionAnswerTakenBack'])
@@ -169,7 +169,7 @@ describe('production answers a request (B-TH-094)', () => {
     expect((await call('pm', 'PUT', url(p3Request), { version: current - 1, answer: 'OK' })).statusCode).toBe(409)
     const noWeek = await call('pm', 'PUT', url(p3Request), { version: current, answer: 'NOT_BEFORE' })
     expect(noWeek.statusCode).toBe(400)
-    expect(noWeek.json().error.issues).toEqual([{ path: 'body/week', message: expect.stringMatching(/Name the week/) }])
+    expect(noWeek.json().error.issues).toMatchObject([{ path: 'body/week', message: expect.stringMatching(/Name the week/) }])
     const over = await call('pm', 'PUT', url(p3Request), { version: current, answer: 'NOT_BEFORE', week: lastWeekKey })
     expect(over.statusCode).toBe(400)
     expect(over.json().error.message).toMatch(/That week is over/)
@@ -178,7 +178,7 @@ describe('production answers a request (B-TH-094)', () => {
     // P1's request became a quote: closed, it keeps the answer it had (none).
     const closed = await call('pm', 'PUT', url(p1Quoted), { version: await version(p1Quoted), answer: 'OK' })
     expect(closed.statusCode, closed.body).toBe(409)
-    expect(closed.json().error.issues).toEqual([{ path: 'refusal/CLOSED', message: expect.stringMatching(/SEED-INQ-0004 is quoted/) }])
+    expect(closed.json().error.issues).toMatchObject([{ path: 'refusal/CLOSED', message: expect.stringMatching(/SEED-INQ-0004 is quoted/) }])
     expect((await ok('pm', 'GET', `/sales/inquiries/${p1Quoted}`)).inquiry.productionAction).toMatchObject({ allowed: false, refusal: { code: 'CLOSED' } })
     expect(await answerOf(p1Quoted)).toEqual({ answer: null, notBefore: null, byId: null, at: false })
   })

@@ -41,7 +41,7 @@ describe('invite and accept', () => {
   it('needs a step-up, then invites; the link goes to the mail seam only', async () => {
     const refused = await owner.post('/auth/invitations', { email: 'new.person@example.com', displayName: 'New Person' })
     expect(refused.status).toBe(403)
-    expect(refused.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(refused.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
 
     await stepUp(h, owner, ownerSecret)
     const expiresAt = inThreeDays()

@@ -141,6 +141,8 @@ function lineOf(row: Row, { t, f, day, today, pieces }: { t: Say; f: Say; day: (
       const { whys } = waitSaid(row.row, { prefix: '', can: { viewParties: false, manageCompanies: false } })
       return { title: join(row.row.order?.number ?? null, row.row.party.name), line: whys.length > 0 ? whys.map((why) => f(why.key, why.params)).join(' ') : t(monthClosed(row.row) ? 'deposit.closed' : 'deposit.notMade'), amount: row.row.amount, currency: row.row.currency, until: t(row.row.daysLeft < 0 ? 'until.over' : 'until.day', { day: day(row.row.until) }), late: row.row.daysLeft < 0 }
     }
+    case 'free':
+      return { title: join(row.row.order.number, row.row.party.name), line: t('free.line'), amount: row.row.amount, currency: row.row.currency, until: '', late: false }
     case 'vat':
       return { title: join(row.row.order.number, row.row.party.name), line: t(`vat.${row.row.stand}`), amount: row.row.waiting.every((money) => money.amount !== undefined) ? row.row.waiting.reduce((sum, money) => sum + money.amount!, 0) : undefined, currency: row.row.waiting[0]?.currency ?? 'EUR', until: t('vat.waits'), late: true }
     case 'refused':

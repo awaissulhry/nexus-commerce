@@ -195,7 +195,7 @@ describe('the owner waives a step before shipping (Z4:07)', () => {
     expect((await refused('waiverNoStepUp', 'POST', url, { version: balance.version, reason: 'x' }, 400)).issues[0].path).toBe('body/reason')
     // The owner's last step-up (at the two-factor set-up) is more than five minutes old.
     h.clock.advance(6 * 60_000)
-    expect((await as(owner.browser, 'POST', url, { version: balance.version, reason: 'Long-standing customer.' }, 403)).error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect((await as(owner.browser, 'POST', url, { version: balance.version, reason: 'Long-standing customer.' }, 403)).error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     await stepUp(h, owner.browser, owner.secret)
     expect((await as(owner.browser, 'POST', url, { version: balance.version + 5, reason: 'Long-standing customer.' }, 409)).error.code).toBe('conflict')
   })
@@ -249,7 +249,7 @@ describe('closed-short reason codes (Z4:09)', () => {
   it('a close keeps the CANCEL reason code with the words; an unknown code is refused; the reopen clears it', async () => {
     const order = (await ok('sales', 'GET', orderUrl(typed.id))).order
     const line = order.lines[1]
-    expect((await refused('sales', 'POST', `${orderUrl(typed.id)}/close-lines`, { version: order.version, reason: 'Red sold out.', reasonCode: 'NO_SUCH_CODE', lineIds: [line.id] }, 400)).issues).toEqual([{ path: 'body/reasonCode', message: 'Pick an active reason of the cancel list.' }])
+    expect((await refused('sales', 'POST', `${orderUrl(typed.id)}/close-lines`, { version: order.version, reason: 'Red sold out.', reasonCode: 'NO_SUCH_CODE', lineIds: [line.id] }, 400)).issues).toMatchObject([{ path: 'body/reasonCode', message: 'Pick an active reason of the cancel list.' }])
     const closed = await ok('sales', 'POST', `${orderUrl(typed.id)}/close-lines`, { version: order.version, reason: 'The customer cancelled the red ones.', reasonCode: 'CUSTOMER_REQUEST', lineIds: [line.id] })
     expect(closed.order.lines[1].closedShort).toMatchObject({ quantity: 3, reason: 'The customer cancelled the red ones.', reasonCode: 'CUSTOMER_REQUEST' })
     expect(await admin('SELECT "closedShortReasonCode" AS code FROM "SalesOrderLine" WHERE id = $1', [line.id])).toEqual([{ code: 'CUSTOMER_REQUEST' }])
@@ -279,8 +279,8 @@ describe('raising a quote approval limit asks for step-up (Z4:08)', () => {
     // Raising the discount limit, or lowering the margin floor, lets more quotes through without an approver: the owner's
     // last step-up is more than five minutes old.
     h.clock.advance(6 * 60_000)
-    expect((await as(owner.browser, 'PUT', '/sales/settings', { companyId: companyA, version: first.version, marginFloorPct: '25', discountLimitPct: '18', defaultValidityDays: 30, defaultDepositPct: '30' }, 403)).error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
-    expect((await as(owner.browser, 'PUT', '/sales/settings', { companyId: companyA, version: first.version, marginFloorPct: '20', discountLimitPct: '10', defaultValidityDays: 30, defaultDepositPct: '30' }, 403)).error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect((await as(owner.browser, 'PUT', '/sales/settings', { companyId: companyA, version: first.version, marginFloorPct: '25', discountLimitPct: '18', defaultValidityDays: 30, defaultDepositPct: '30' }, 403)).error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
+    expect((await as(owner.browser, 'PUT', '/sales/settings', { companyId: companyA, version: first.version, marginFloorPct: '20', discountLimitPct: '10', defaultValidityDays: 30, defaultDepositPct: '30' }, 403)).error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     // Other fields, and tightening, need none.
     const tighter = (await as(owner.browser, 'PUT', '/sales/settings', { companyId: companyA, version: first.version, marginFloorPct: '26', discountLimitPct: '9', defaultValidityDays: 45, defaultDepositPct: '30' })).settings
     expect(tighter).toMatchObject({ marginFloorPct: '26', discountLimitPct: '9', defaultValidityDays: 45 })

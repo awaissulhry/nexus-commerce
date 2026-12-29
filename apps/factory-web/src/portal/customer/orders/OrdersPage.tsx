@@ -6,6 +6,7 @@ import { BringNext } from '../../../lib/next-page/BringNext'
 import { isApiError } from '../../../lib/api/errors'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
+import { closedHere } from '../../shell/model'
 import { fetchRequests, type RequestRow } from '../requests/api'
 import type { OrderRow, OrdersRead } from './api'
 // B-TH-246: the customer's own sheet — the list's rows with the portal columns, and "Download (Excel)" written by the server.
@@ -857,7 +858,7 @@ function ListContainer() {
   )
   // ---- end owb-po7
 
-  if (state === 'forbidden') return <NotInAccess admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} homeHref={frame.prefix} />
+  if (state === 'forbidden') return <NotInAccess {...closedHere(frame)} />
 
   // owb-po7b (po7.1): the Sheet — S2's ONE part, kind `portal`, fed by this page's adapter; no price column for anybody. The office-ticked
   // portal columns and "Download (Excel)" stay (the List shows the columns; the band and Export keep the file).

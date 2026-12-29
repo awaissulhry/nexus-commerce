@@ -4,7 +4,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { mayKeepSignedIn } from '@nexus/factory-domain/auth/portal/session'
 import { sessionLengthsMs } from '@nexus/factory-domain/auth/sessions/lengths'
 import type { PortalSignInHead } from '@nexus/factory-domain/branding/contracts'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { identityReady, isNoReplyAddress } from '@nexus/factory-domain/email/rules'
 import { legalLines, legalName } from '@nexus/factory-domain/documents/legal'
@@ -55,7 +55,7 @@ const LEGAL_COLUMNS = {
   pec: true,
 } as const
 
-const missing = () => new NotFoundError('No portal is known at this address.')
+const missing = () => new NotFoundError('No portal is known at this address.', 'A questo indirizzo non c’è nessun portale.')
 
 /** The head of one company of a tenant, read in that tenant's system scope; null when the company is not active. */
 async function headOf(client: Reader, tenant: { readonly id: string; readonly slug: string }, companyId: string): Promise<PortalSignInHead | null> {
@@ -130,7 +130,7 @@ export async function portalSignInHead(request: FastifyRequest, query: PortalHea
           return company ? headOf(client, only, company.id) : null
         })
       : null
-    if (!head) throw new ValidationError('Name the portal: tenant (and company), or companyId.', [{ path: 'querystring/tenant', message: 'Give the tenant, or the company id.' }])
+    if (!head) throw new ValidationError('Name the portal: tenant (and company), or companyId.', [{ path: 'querystring/tenant', ...inWords('Give the tenant, or the company id.', 'Aprite l’indirizzo nell’e-mail di invito.') }], 'Non sappiamo quale portale aprire: aprite l’indirizzo nell’e-mail di invito.')
     return { head }
   }
 

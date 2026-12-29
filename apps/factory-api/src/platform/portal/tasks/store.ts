@@ -122,7 +122,7 @@ export async function openTaskInCommand(tools: CommandTools, input: OpenTask): P
 /** One task moved by version (compare and set); the guard checks the move. */
 async function moveTask(tx: CommandTx, task: TaskRow, data: Prisma.PartnerTaskUncheckedUpdateManyInput, now: Date): Promise<number> {
   const { count } = await tx.partnerTask.updateMany({ where: { id: task.id, version: task.version }, data: { ...data, version: task.version + 1, updatedAt: now } })
-  if (count !== 1) throw new ConflictError('This request changed meanwhile: read it again.')
+  if (count !== 1) throw new ConflictError('This request changed meanwhile: read it again.', 'Questa richiesta è cambiata nel frattempo: va riletta.')
   return task.version + 1
 }
 
@@ -144,7 +144,7 @@ export async function closeTasksInCommand(
 
 /** Closes one OPEN task (a portal "done", an office "cancel"). */
 export async function closeOne(tools: CommandTools, task: TaskRow, status: 'DONE' | 'CANCELLED', doneById: string | null, byPartner: boolean): Promise<number> {
-  if (task.status !== 'OPEN') throw new InvalidStateError(task.status === 'DONE' ? 'This request is already done.' : 'This request was withdrawn.')
+  if (task.status !== 'OPEN') throw new InvalidStateError(task.status === 'DONE' ? 'This request is already done.' : 'This request was withdrawn.', task.status === 'DONE' ? 'Questa richiesta è già fatta.' : 'Questa richiesta è stata ritirata.')
   const version = await moveTask(tools.tx, task, { status, closedAt: tools.now, doneById }, tools.now)
   tools.audit({ action: status === 'DONE' ? 'partnerTasks.done' : 'partnerTasks.cancel', recordType: 'PartnerTask', recordId: task.id, companyId: task.companyId, before: { status: task.status }, after: { status, byPartner } })
   tools.emit({ type: 'partner_task.closed', subject: task.id, companyId: task.companyId, payload: { taskId: task.id, partyId: task.partyId, kind: task.kind, status, byPartner } })
@@ -153,7 +153,7 @@ export async function closeOne(tools: CommandTools, task: TaskRow, status: 'DONE
 
 /** Opens a DONE or CANCELLED task again (the office; the partner's Undo through the office scope). */
 export async function reopenInCommand(tools: CommandTools, task: TaskRow, byPartner: boolean): Promise<number> {
-  if (task.status === 'OPEN') throw new InvalidStateError('This request is open already.')
+  if (task.status === 'OPEN') throw new InvalidStateError('This request is open already.', 'Questa richiesta è già aperta.')
   const version = await moveTask(tools.tx, task, { status: 'OPEN', closedAt: null, doneById: null }, tools.now)
   tools.audit({ action: 'partnerTasks.reopen', recordType: 'PartnerTask', recordId: task.id, companyId: task.companyId, before: { status: task.status }, after: { status: 'OPEN', byPartner } })
   tools.emit({ type: 'partner_task.reopened', subject: task.id, companyId: task.companyId, payload: { taskId: task.id, partyId: task.partyId, kind: task.kind, byPartner } })
@@ -162,7 +162,7 @@ export async function reopenInCommand(tools: CommandTools, task: TaskRow, byPart
 
 /** Moves an OPEN task's due date (a closed one changes only by being reopened). */
 export async function moveDueInCommand(tools: CommandTools, task: TaskRow, dueAt: Date | null): Promise<number> {
-  if (task.status !== 'OPEN') throw new InvalidStateError('Only an open request takes a new due date: reopen it first.')
+  if (task.status !== 'OPEN') throw new InvalidStateError('Only an open request takes a new due date: reopen it first.', 'Solo una richiesta aperta prende un’altra scadenza: prima riaprila.')
   const version = await moveTask(tools.tx, task, { dueAt }, tools.now)
   tools.audit({ action: 'partnerTasks.moveDue', recordType: 'PartnerTask', recordId: task.id, companyId: task.companyId, before: { dueAt: iso(task.dueAt) }, after: { dueAt: iso(dueAt) } })
   tools.emit({ type: 'partner_task.due_moved', subject: task.id, companyId: task.companyId, payload: { taskId: task.id, partyId: task.partyId, kind: task.kind, dueAt: iso(dueAt) } })
@@ -179,7 +179,7 @@ export type AssignWhy = 'TAKEN' | 'GIVEN' | 'RELEASED' | 'LEFT'
  * holds the same: an ACTIVE partner user of the task's own party, only while OPEN.
  */
 export async function assignInCommand(tools: CommandTools, task: TaskRow, assigneeId: string | null, why: AssignWhy): Promise<number> {
-  if (task.status !== 'OPEN') throw new InvalidStateError(task.status === 'DONE' ? 'This request is already done: only an open request is handed to a colleague.' : 'This request was withdrawn: only an open request is handed to a colleague.')
+  if (task.status !== 'OPEN') throw new InvalidStateError(task.status === 'DONE' ? 'This request is already done: only an open request is handed to a colleague.' : 'This request was withdrawn: only an open request is handed to a colleague.', task.status === 'DONE' ? 'Questa richiesta è già fatta: a un collega si passa solo una richiesta aperta.' : 'Questa richiesta è stata ritirata: a un collega si passa solo una richiesta aperta.')
   const version = await moveTask(tools.tx, task, { assigneeId }, tools.now)
   tools.audit({ action: 'partnerTasks.assign', recordType: 'PartnerTask', recordId: task.id, companyId: task.companyId, before: { assigneeId: task.assigneeId }, after: { assigneeId, why } })
   tools.emit({ type: 'partner_task.assigned', subject: task.id, companyId: task.companyId, payload: { taskId: task.id, partyId: task.partyId, kind: task.kind, assigned: assigneeId !== null, why } })

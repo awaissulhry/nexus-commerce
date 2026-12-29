@@ -54,7 +54,7 @@ export async function sendRequest(app: FastifyInstance, request: FastifyRequest,
   }))
   if (!checks.open) {
     const words = PORTAL_REQUESTS_CLOSED(company.name)
-    throw new DomainError('invalid_state', words.en, [{ path: 'request/closed', message: words.en }])
+    throw new DomainError('invalid_state', words.en, [{ path: 'request/closed', ...inWords(words.en, words.it) }], words)
   }
   if (body.shipToAddressId && !checks.shipTo) throw new ValidationError('Not one of your delivery addresses.', [{ path: 'body/shipToAddressId', ...inWords('Not one of your delivery addresses.', 'Questo non è uno dei vostri indirizzi di consegna.') }])
 

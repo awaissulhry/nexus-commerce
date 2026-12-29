@@ -18,10 +18,11 @@ import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { dayToSay, groupToday, type GroupToday } from '../../../core/today'
 import { dayOf } from '../../compliance/certificates/certificates'
 import { loadCostFacts, type CostingCompany } from '../../costing/store'
 import { REVISION_COLUMNS as COST_REVISION_COLUMNS, type RevisionRow } from '../bom/store'
-import { todayOf } from '../compliance/read'
+import { complianceClock } from '../compliance/read'
 import { styleBrandWhere, type StyleRowData } from './store'
 import { usedReach } from './order-reach' // owr-s5-f5a (row 7): the orders the person may see
 import { usedCounts } from './used'
@@ -116,7 +117,7 @@ export function coverageOf(style: { readonly ppeCategory: string; readonly sizes
   }
 }
 
-async function coverages(client: Reader, rows: readonly StyleRowData[], date: BusinessDate): Promise<Map<string, RowCoverage>> {
+async function coverages(client: Reader, rows: readonly StyleRowData[], /** Each product's own day: its company's. */ days: GroupToday): Promise<Map<string, RowCoverage>> {
   const out = new Map<string, RowCoverage>()
   if (rows.length === 0) return out
   const ids = rows.map((row) => row.id)
@@ -151,6 +152,7 @@ async function coverages(client: Reader, rows: readonly StyleRowData[], date: Bu
   })
   const offered = new Set(variants.map((variant) => `${variant.colourwayId}|${variant.size}`))
   for (const row of rows) {
+    const date = dayToSay(days, row.companyId)
     const styleCovers: GateCover[] = covers
       .filter((cover) => cover.styleId === row.id)
       .map((cover) => ({
@@ -410,15 +412,16 @@ async function margins(client: Reader, actor: Actor, rows: readonly StyleRowData
 /** The extras of one page of rows, by style id (a row the caller may see none of gets nulls). */
 export async function rowExtras(client: Reader, context: RequestContext, rows: readonly StyleRowData[], listCompanyId: string | null): Promise<Map<string, RowExtras>> {
   const actor = actorOf(context)
+  const days = await groupToday(client, complianceClock().now())
   const pictures = await thumbnails(client, actor, rows.map((row) => row.id))
   const certified = await coverages(
     client,
     rows.filter((row) => can(actor, STYLE_COMPLIANCE_VIEW, { companyId: row.companyId })),
-    todayOf(),
+    days,
   )
   const costed = await costs(client, actor, rows, listCompanyId)
   // owb-pd1 1.2 — one query per kind for the page; the prices only for a caller who sees prices or margins.
-  const today = todayOf()
+  const today = dayToSay(days, listCompanyId)
   const day = dayValue(today)
   const kinds = await kindsOf(client, rows)
   const orders = await orderCounts(client, context, rows)

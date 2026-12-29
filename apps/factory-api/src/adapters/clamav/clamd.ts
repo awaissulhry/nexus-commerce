@@ -1,5 +1,5 @@
 import { createConnection, type Socket } from 'node:net'
-import { unreadForm } from '../../platform/files/scan/packed'
+import { ordinaryForm, unreadForm } from '../../platform/files/scan/packed'
 import { ScannerBrokeError, ScanNotFinishedError, ScannerUnavailableError, type ScanVerdict, type VirusScanner } from '../../platform/files/scan/port'
 
 /**
@@ -144,15 +144,22 @@ export function clamdScanner(options: ClamdOptions): VirusScanner {
     listMadeAt: async (patienceMs) => (await said(patienceMs, true)).list,
     async scan(bytes, patienceMs) {
       const { engine: name } = await said(patienceMs)
-      if (unreadForm(bytes)) return { verdict: 'FAILED', engine: name, finding: NOT_READ }
-      const reply = await exchange(
-        options,
-        (socket) => {
-          for (const frame of instreamFrames(bytes)) socket.write(frame)
-        },
-        patienceMs,
-      )
-      return verdictOf(reply, name)
+      const ordinary = unreadForm(bytes) ? ordinaryForm(bytes) : null
+      if (unreadForm(ordinary ?? bytes)) return { verdict: 'FAILED', engine: name, finding: NOT_READ }
+      const ask = async (what: Uint8Array): Promise<ScanVerdict> =>
+        verdictOf(
+          await exchange(
+            options,
+            (socket) => {
+              for (const frame of instreamFrames(what)) socket.write(frame)
+            },
+            patienceMs,
+          ),
+          name,
+        )
+      // In the ordinary form what is packed is seen; as it came, everything around it.
+      const asItCame = await ask(bytes)
+      return ordinary && asItCame.verdict === 'CLEAN' ? ask(ordinary) : asItCame
     },
   }
 }

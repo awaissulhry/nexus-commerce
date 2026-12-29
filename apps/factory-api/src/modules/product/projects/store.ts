@@ -72,7 +72,7 @@ export const readableWhere = (actor: Actor): Prisma.ProjectWhereInput =>
 /** The project's row, or 404. */
 export async function projectOr404(db: Reader, projectId: string): Promise<ProjectRow> {
   const row = isUuid(projectId) ? await db.project.findUnique({ where: { id: projectId }, select: PROJECT_COLUMNS }) : null
-  if (!row) throw new NotFoundError('Project not found.')
+  if (!row) throw new NotFoundError('Project not found.', 'Il progetto non si trova.')
   return row
 }
 
@@ -81,14 +81,14 @@ export async function readableProject(caller: CommandCaller, projectId: string):
   const context = officeOf(caller)
   const actor = actorOf(context)
   const row = await caller.withClient((db) => projectOr404(db, projectId))
-  if (!mayRead(actor, row)) throw new NotFoundError('Project not found.')
+  if (!mayRead(actor, row)) throw new NotFoundError('Project not found.', 'Il progetto non si trova.')
   return { context, actor, row }
 }
 
 /** The project the caller keeps (projects.manage over it), or 404 / 403. */
 export async function managedProject(caller: CommandCaller, projectId: string): Promise<{ context: OfficeContext; actor: Actor; row: ProjectRow }> {
   const found = await readableProject(caller, projectId)
-  if (!mayManage(found.actor, found.row)) throw new ForbiddenError('Your role does not keep projects for this company.')
+  if (!mayManage(found.actor, found.row)) throw new ForbiddenError('Your role does not keep projects for this company.', 'Il tuo ruolo non gestisce progetti per questa società.')
   return found
 }
 
@@ -122,7 +122,7 @@ export function databaseRefusal(error: unknown): never {
       throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}.`)
     }
   }
-  if (cause?.code === 'P2002' || original?.originalCode === '23505') throw new ConflictError('Someone changed this project at the same time: load it again.')
+  if (cause?.code === 'P2002' || original?.originalCode === '23505') throw new ConflictError('Someone changed this project at the same time: load it again.', 'Qualcuno ha cambiato questo progetto nello stesso momento: ricaricalo.')
   throw error
 }
 

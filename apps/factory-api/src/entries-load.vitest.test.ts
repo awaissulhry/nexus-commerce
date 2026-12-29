@@ -13,7 +13,7 @@ import { expect, it } from 'vitest'
  */
 const API = fileURLToPath(new URL('..', import.meta.url))
 const NOWHERE = { FACTORY_ENV: 'nowhere' }
-const STOPPED = /configuration is not valid: .*FACTORY_ENV\b|--link-file must be/
+const STOPPED = /configuration is not valid: .*FACTORY_ENV\b|--link-file must be|no scanner is set/
 const LOADED = 'every file is loaded'
 
 interface Entry {

@@ -156,7 +156,7 @@ describe('the return policy per channel (SAL-338)', () => {
 
   it('keeps the terms of a policy an RMA names; its name may change; refuses what the law or the guard refuses', async () => {
     const b2b = (await ok('settings', 'GET', `/sales/returns/policies?companyId=${companyA}&channel=B2B&live=true`)).policies[0]
-    expect((await refused('settings', 'PATCH', `/sales/returns/policies/${b2b.id}`, { version: b2b.version, windowDays: 45 }, 409)).issues).toEqual([{ path: 'body/windowDays', message: 'Named by returns: make a new policy.' }])
+    expect((await refused('settings', 'PATCH', `/sales/returns/policies/${b2b.id}`, { version: b2b.version, windowDays: 45 }, 409)).issues).toMatchObject([{ path: 'body/windowDays', message: 'Named by returns: make a new policy.' }])
     const renamed = await ok('settings', 'PATCH', `/sales/returns/policies/${b2b.id}`, { version: b2b.version, name: 'Brands and dealers (made-up)' })
     expect(renamed.policy).toMatchObject({ name: 'Brands and dealers (made-up)', version: b2b.version + 1 })
     const consumer = { companyId: companyA, channel: 'CONSUMER_DISTANCE', name: 'Web shop (made-up)', windowDays: 10, goodsDueDays: 14, freightPaidBy: 'CUSTOMER' }
@@ -208,7 +208,7 @@ describe('the policy check of a return and its deadline (SAL-338, SAL-337)', () 
 
   it('binds an authorised return to its policy: a line outside the window only with the reason; the deadline from the authorisation', async () => {
     sampleRma = await newReturn({ invoiceLineId: SAMPLE_LINE })
-    expect((await refused('sales', 'POST', `/sales/returns/${sampleRma.id}/policy`, { version: sampleRma.version }, 400)).issues).toEqual([{ path: 'body/reason', message: expect.stringMatching(/^Line 10 was delivered on 2026-10-28: .*Say why it is taken back anyway\.$/) }])
+    expect((await refused('sales', 'POST', `/sales/returns/${sampleRma.id}/policy`, { version: sampleRma.version }, 400)).issues).toMatchObject([{ path: 'body/reason', message: expect.stringMatching(/^Line 10 was delivered on 2026-10-28: .*Say why it is taken back anyway\.$/) }])
     expect((await refused('sales', 'POST', `/sales/returns/${sampleRma.id}/policy`, { version: sampleRma.version, withdrawal: true, reason: 'Made-up courtesy.' }, 409)).code).toBe('conflict')
     const bound = await ok('sales', 'POST', `/sales/returns/${sampleRma.id}/policy`, { version: sampleRma.version, reason: 'Made-up: a good customer, a courtesy.' })
     expect(bound).toMatchObject({ goodsDueBy: addDays(TODAY, 10), return: { policy: { named: { id: livePolicy.id }, current: true, withdrawal: false, followsSalesSettings: false }, deadline: { goodsDueBy: addDays(TODAY, 10), arrival: { state: 'WAITING' } }, feesApply: true } })
@@ -331,7 +331,7 @@ describe('the deadline flags a late arrival; a fee by rule is withheld from the 
     // The rule gave a fee: its terms stay.
     const rule = (await ok('settings', 'GET', `/sales/returns/fee-rules?companyId=${companyA}`)).rules.find((entry: Json) => entry.id === seeded.feeRuleIds.changeOfMind)
     expect(rule.usedBy).toBe(1)
-    expect((await refused('settings', 'PATCH', `/sales/returns/fee-rules/${rule.id}`, { version: rule.version, percent: '12' }, 409)).issues).toEqual([{ path: 'body/percent', message: 'Used on return lines: make another rule.' }])
+    expect((await refused('settings', 'PATCH', `/sales/returns/fee-rules/${rule.id}`, { version: rule.version, percent: '12' }, 409)).issues).toMatchObject([{ path: 'body/percent', message: 'Used on return lines: make another rule.' }])
   })
 
   it('drops the fee when the cause is ours: the rule named, nothing withheld', async () => {

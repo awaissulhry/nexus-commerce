@@ -13,6 +13,7 @@ import type { OrderedRow } from '../api'
 import { typedQuantity } from '../model'
 import { useBuyingWords } from '../words'
 import { twoWaysPhrase } from '../../../../lib/typed-quantity'
+import { Doubt } from '../../../../lib/doubt/Doubt'
 import '../buying-now.css'
 
 export interface SaidLine {
@@ -76,6 +77,7 @@ export function TheySaidYesWindow({ model, onMode, onLine, onWho, onSend, onClos
                       </td>
                       <td className="fw-bn-num" data-label={t('col.howMany')}>
                         <Input size="sm" inputMode="decimal" suffix={t(`uom.${line.uom}`)} aria-label={t('window.howManyOf', { thing: line.name })} value={line.quantity} onChange={(event) => onLine(line.id, { quantity: event.target.value })} />
+                        <Doubt text={line.quantity} />
                       </td>
                       <td data-label={t('yes.day')}>
                         <DateField size="sm" ariaLabel={t('yes.dayOf', { thing: line.name })} clearable={false} value={line.day} onChange={(day) => onLine(line.id, { day })} />

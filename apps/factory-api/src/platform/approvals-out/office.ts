@@ -9,7 +9,7 @@ import { answeredLate, approvalLinkExpiresAt, askProblems, decideForRefusal, due
 import { parsePreview } from '@nexus/factory-domain/approvals/rules'
 import { OVERRIDE_TASK_KIND, overrideOrderOf } from '@nexus/factory-domain/production-brand/override'
 import { PRODUCTION_BRAND_OVERRIDE } from '@nexus/factory-domain/production-brand/permissions'
-import { DomainError, ForbiddenError, InvalidStateError, type Issue, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, type Issue, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
@@ -89,7 +89,7 @@ const scopeOf = (record: { readonly companyId: string; readonly siteId: string |
 function needs(actor: Actor, adapter: RecordAdapter, scope: ReturnType<typeof scopeOf>, mode: 'view' | 'ask', gone = 'Record not found.'): void {
   const platform = mode === 'ask' ? PARTNERS_APPROVALS_ASK : PARTNERS_APPROVALS_VIEW
   if (!can(actor, platform, scope)) throw new NotFoundError(gone)
-  if (!can(actor, mode === 'ask' ? adapter.ask : adapter.view, scope)) throw new ForbiddenError(mode === 'ask' ? 'Asking a partner to approve this record needs a right your role does not hold over records of this kind.' : 'Seeing the approvals of this record needs the right to see records of this kind.')
+  if (!can(actor, mode === 'ask' ? adapter.ask : adapter.view, scope)) throw new ForbiddenError(mode === 'ask' ? 'Asking a partner to approve this record needs a right your role does not hold over records of this kind.' : 'Seeing the approvals of this record needs the right to see records of this kind.', mode === 'ask' ? 'Per chiedere un sì qui serve un permesso che il tuo ruolo non ha.' : 'Per vedere le approvazioni di questa pagina serve il permesso di vederla.')
 }
 
 // ── owb-b8 (the Owner's pick (b) of 2026-11-28; S2 ask 09:26; design § 5f "the designer sends the design for approval") ──
@@ -338,16 +338,16 @@ export async function recordRequests(request: FastifyRequest, recordType: string
   const { context, actor } = officeOf(request)
   if (!holds(actor, PARTNERS_APPROVALS_VIEW) && !(holds(actor, PARTNERS_APPROVALS_ASK) && holds(actor, ORDERS_VIEW_OWN))) throw new ForbiddenError()
   const adapter = adapterFor(recordType)
-  if (!adapter) throw new ValidationError('No approval is asked on this record type.', [{ path: 'query/recordType', message: 'Not a record an approval names.' }])
+  if (!adapter) throw new ValidationError('No approval is asked on this record type.', [{ path: 'query/recordType', ...inWords('Not a record an approval names.', 'Qui non si può chiedere un’approvazione.') }], 'Qui non si chiede nessuna approvazione.')
   const record = isUuid(recordId) ? await request.withClient((client) => adapter.read(client, recordId, adapter.kinds[0]!, { partyId: null, now: new Date() })) : null
-  if (!record) throw new NotFoundError('Record not found.')
+  if (!record) throw new NotFoundError('Record not found.', 'Non si trova.')
   const scope = scopeOf(record)
   // owb-b8: today's reader (partners.approvals.view + the record's view), else the designer's path on a design record.
   let designOnly = false
   let words = true // the designer's wall
   if (!can(actor, PARTNERS_APPROVALS_VIEW, scope) || !can(actor, adapter.view, scope)) {
     const path = can(actor, PARTNERS_APPROVALS_ASK, scope) ? await request.withClient((client) => designerPath(client, context, recordType, recordId, record)) : 'none'
-    if (path === 'off') throw new NotFoundError('Record not found.')
+    if (path === 'off') throw new NotFoundError('Record not found.', 'Non si trova.')
     if (path === 'on') {
       designOnly = true
       const place = await request.withClient((client) => wordsOfDesign(client, recordType, recordId, record))
@@ -403,7 +403,7 @@ export interface AskBody {
   readonly override?: OverrideInput | undefined
 }
 
-const fail = (issues: Issue[], what: string): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : what, issues)
+const fail = (issues: Issue[], what: string, it: string): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : what, issues, issues.length === 1 ? undefined : it)
 
 /**
  * gh-s1-rest (glitch hunt 12-07, S1-B2): a caller's own write that goes in the ask's ONE command, first — "Ask <customer> to accept"
@@ -522,14 +522,14 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
   const auth = officeAuthOf(request.server)
   const now = auth.clock.now()
   const adapter = adapterOf(body.kind, body.recordType)
-  if (!adapter) throw fail([{ path: 'body/recordType', message: `A ${KIND_RULES[body.kind].name.en.toLowerCase()} is asked on ${KIND_RULES[body.kind].recordTypes.join(', ')}.` }], 'Not a record this kind is asked on.')
+  if (!adapter) throw fail([{ path: 'body/recordType', ...inWords(`A ${KIND_RULES[body.kind].name.en.toLowerCase()} is asked on ${KIND_RULES[body.kind].recordTypes.join(', ')}.`, 'Questo tipo di approvazione non si chiede qui.') }], 'Not a record this kind is asked on.', 'Questo tipo di approvazione non si chiede qui.')
   const record = await request.withClient((client) => adapter.read(client, body.recordId, body.kind, { partyId: body.partyId ?? null, now }))
-  if (!record) throw new NotFoundError('Record not found.')
+  if (!record) throw new NotFoundError('Record not found.', 'Non si trova.')
   // owb-b8: an ARTWORK or a PROOF on an order the office designer is on (or one of its lines) needs no record write right:
   // partners.approvals.ask, orders.view.own over the order's scope and maySeeOrder (DESIGN_KINDS above). Every other ask: `needs`.
   const scope = scopeOf(record)
   const path = DESIGN_KINDS.includes(body.kind) && can(actor, PARTNERS_APPROVALS_ASK, scope) && !can(actor, adapter.ask, scope) ? await request.withClient((client) => designerPath(client, context, body.recordType, body.recordId, record)) : 'none'
-  if (path === 'off') throw new NotFoundError('Record not found.')
+  if (path === 'off') throw new NotFoundError('Record not found.', 'Non si trova.')
   if (path === 'none') needs(actor, adapter, scope, 'ask')
   // The designer's wall: the office asks the customer; a designer only where the office lets them write to it, and only in the portal.
   const place = await request.withClient((client) => wordsOfDesign(client, body.recordType, body.recordId, record))
@@ -537,7 +537,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
   if (path === 'on') body = { ...body, send: false, email: undefined, contactId: undefined, sendOutside: undefined }
   if (record.held && !first) throw new InvalidStateError(record.held) // gh-s1-rest (S1-B2): with `first`, the command's re-read decides
   const partyId = record.partyId!
-  if (body.partyId && body.partyId !== partyId) throw fail([{ path: 'body/partyId', message: 'Not the partner of this record.' }], 'Not the partner of this record.')
+  if (body.partyId && body.partyId !== partyId) throw fail([{ path: 'body/partyId', ...inWords('Not the partner of this record.', 'Questa azienda non c’entra con questa pagina.') }], 'Not the partner of this record.', 'Questa azienda non c’entra con questa pagina.')
   // owr-ov-a7 (BLOCKS A47): one of the same kind waits — the warning comes before anything is prepared (the files' copies, the link).
   // owr-s2-mounts (end run 10, reacceptance.pg B-OC-001 4): a REPEAT of an ask already made is no new ask — the command below answers
   // it from its receipt (oc-fx3) — so the request it made, OPEN now, never warns it here. A repeat = the receipt of this key holds the
@@ -555,7 +555,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
   const picked = [...new Set(body.fileIds ?? [])]
   const auto = adapter.autoFiles ? await request.withClient((client) => adapter.autoFiles!(client, body.recordId)) : []
   const fileIds = [...new Set([...auto, ...picked])]
-  const problems = dueAt ? askProblems({ kind: body.kind, recordType: body.recordType, question: body.question, dueAt, fileCount: fileIds.length }, now) : [{ path: 'body/dueAt', message: 'When the answer is due: an instant.' }]
+  const problems = dueAt ? askProblems({ kind: body.kind, recordType: body.recordType, question: body.question, dueAt, fileCount: fileIds.length }, now) : [{ path: 'body/dueAt', ...inWords('When the answer is due: an instant.', 'Serve il giorno e l’ora in cui aspetti la risposta.') }]
 
   const facts = await request.withClient(async (client) => {
     const allowed = await adapter.fileRecords(client, body.recordId)
@@ -576,15 +576,15 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
   for (const [index, fileId] of fileIds.entries()) {
     const file = facts.files.find((row) => row.id === fileId)
     const locked = !!file && isMeasurementSheet(file) && !(await opensMeasurementSheets(request, { recordType: file.recordType, recordId: file.recordId, companyId: file.companyId }))
-    if (!file || !facts.allowed.some((own) => own.type === file.recordType && own.id === file.recordId) || !mayOpenPriced(file, sees) || locked) problems.push({ path: `body/fileIds/${index}`, message: 'Not a file of this record (or of the records that go with it).' })
+    if (!file || !facts.allowed.some((own) => own.type === file.recordType && own.id === file.recordId) || !mayOpenPriced(file, sees) || locked) problems.push({ path: `body/fileIds/${index}`, ...inWords('Not a file of this record (or of the records that go with it).', 'Questo file non è di questa pagina.') })
     // The version before, where the newer one was deleted, is the one there is.
-    else if (file.status !== 'AVAILABLE' || (file.supersededAt !== null && facts.newest.get(file.id) !== file.id)) problems.push({ path: `body/fileIds/${index}`, message: 'Only the current, available version of a file goes with a request.' })
+    else if (file.status !== 'AVAILABLE' || (file.supersededAt !== null && facts.newest.get(file.id) !== file.id)) problems.push({ path: `body/fileIds/${index}`, ...inWords('Only the current, available version of a file goes with a request.', 'Con una richiesta va solo la versione attuale di un file.') })
   }
-  if (body.contactId && !facts.contact?.email) problems.push({ path: 'body/contactId', message: 'Not an active contact of this partner with an e-mail.' })
-  if (problems.length > 0) throw fail(problems, 'The request is not complete.')
+  if (body.contactId && !facts.contact?.email) problems.push({ path: 'body/contactId', ...inWords('Not an active contact of this partner with an e-mail.', 'Questa azienda non ha un contatto attivo con questa e-mail.') })
+  if (problems.length > 0) throw fail(problems, 'The request is not complete.', 'La richiesta non è completa.')
   const typed = body.email === undefined ? null : emailOrThrow(body.email, 'body/email')
   const to = facts.contact?.email?.trim().toLowerCase() ?? typed
-  if (body.send && !to) throw fail([{ path: 'body/email', message: 'An address to send the link to.' }], 'Give the address the request goes to, or take the link to pass it on yourself.')
+  if (body.send && !to) throw fail([{ path: 'body/email', ...inWords('An address to send the link to.', 'Un indirizzo a cui mandare il link.') }], 'Give the address the request goes to, or take the link to pass it on yourself.', 'Scrivi l’indirizzo a cui mandare la richiesta, oppure prendi il link e mandalo tu.')
   const locale: ApprovalLocale = body.language ?? localeOf(facts.contact?.language ?? facts.party?.language)
 
   // Outside the command: the copies of the files (store calls) and the link's token.
@@ -614,7 +614,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       const { tx, now: at } = tools
       if (first) await first(tools) // gh-s1-rest (S1-B2): the caller's own write, in this same step (one outcome)
       const again = await adapter.read(tx, body.recordId, body.kind, { partyId, now: at })
-      if (!again || again.partyId !== partyId) throw new NotFoundError('Record not found.')
+      if (!again || again.partyId !== partyId) throw new NotFoundError('Record not found.', 'Non si trova.')
       if (again.held) throw new InvalidStateError(again.held)
       // owr-ov-a7 (BLOCKS A47, the override kit): one of the same kind waits — passed with the reason (ONE passChecks), it is
       // withdrawn in this same step (its link revoked, its task cancelled, approval_request.withdrawn), then the new one is asked.
@@ -666,7 +666,7 @@ export async function withdrawApproval(request: FastifyRequest, requestId: strin
   if (!row || !adapter) throw new NotFoundError(REQUEST_GONE)
   needs(actor, adapter, { companyId: row.companyId, partyId: row.partyId }, 'ask', REQUEST_GONE)
   const problems = reasonProblems(body.reason)
-  if (problems.length > 0) throw fail(problems, 'The reason is too long.')
+  if (problems.length > 0) throw fail(problems, 'The reason is too long.', 'Il motivo è troppo lungo.')
   const reason = body.reason?.trim() || null
   await command(request, { name: 'partners.approvals.withdraw', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     await withdrawInCommand(tools, await lockRequest(tools.tx, requestId, body.version), context.actorId, reason)
@@ -687,9 +687,9 @@ export async function takeFilesBack(request: FastifyRequest, requestId: string, 
   needs(actor, adapter, { companyId: row.companyId, partyId: row.partyId }, 'ask', REQUEST_GONE)
   await command(request, { name: 'partners.approvals.takeFilesBack', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     const current = await lockRequest(tools.tx, requestId, body.version)
-    if (current.status === 'OPEN') throw new InvalidStateError('This question still waits: take the question back.')
+    if (current.status === 'OPEN') throw new InvalidStateError('This question still waits: take the question back.', 'Questa domanda aspetta ancora: riprendi la domanda.')
     const taken = await takeQuestionFilesBack(tools, requestId)
-    if (taken === 0) throw new DomainError('conflict', 'They are back already.', [{ path: 'refusal/BACK_ALREADY', message: 'They are back already.' }])
+    if (taken === 0) throw new DomainError('conflict', 'They are back already.', [{ path: 'refusal/BACK_ALREADY', ...inWords('They are back already.', 'Sono già tornate.') }])
     tools.audit({ recordType: RECORD, recordId: requestId, companyId: current.companyId, after: { filesTakenBack: taken } })
     return null
   })

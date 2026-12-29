@@ -6,6 +6,7 @@ import { acknowledgeNotice, fetchNotice, type ShownNotice } from '../api'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
 import { noticePages } from '../model'
+import { hasNoJob } from '../rights-now'
 import { NoticeView, type NoticeAction, type NoticeState } from './view/NoticeView'
 
 /**
@@ -23,9 +24,12 @@ export function FloorNotice() {
   const [state, setState] = useState<NoticeState>({ kind: 'loading' })
   const [shown, setShown] = useState<ShownNotice | null>(null)
   const { me, setMe, sessionEnded, api, floorLocale } = store
+  const noJob = hasNoJob(me)
 
   const open = useCallback(
     async (language?: string) => {
+      // Nobody chose this person's job yet: the server shows them nothing, and that is what the page says.
+      if (noJob) return setState({ kind: 'noJob' })
       setState({ kind: 'loading' })
       const answer = await fetchNotice(api, language ?? floorLocale)
       if (!answer.ok) {
@@ -39,13 +43,13 @@ export function FloorNotice() {
       const pages = noticePages(notice.body)
       setState({ kind: 'reading', notice: { label: notice.label, locale: notice.locale, languages: notice.languages, languageReady: notice.languageReady, pages }, page: 0 })
     },
-    [api, floorLocale, sessionEnded],
+    [api, floorLocale, noJob, sessionEnded],
   )
 
   useEffect(() => {
     void open()
-    // Once per visit, again when the floor's language changes (the worker picks اردو), and per language the worker asks for.
-  }, [floorLocale])
+    // Once per visit, again when the floor's language changes (the worker picks اردو) or their job is chosen, and per language the worker asks for.
+  }, [floorLocale, noJob])
 
   const onAction = async (action: NoticeAction) => {
     switch (action.type) {

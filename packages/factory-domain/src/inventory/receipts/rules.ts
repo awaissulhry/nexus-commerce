@@ -81,6 +81,13 @@ export interface HidesCame {
   readonly hides: number
 }
 
+/** So many hides were asked (`each`: what one usually measures): what is here with its own area, the rest with the usual one; of too many, the share that was asked. */
+export function expectedOfHides(facts: { readonly asked: DecimalInput; readonly each: DecimalInput; readonly area: DecimalInput; readonly hides: number }): Decimal {
+  const [asked, area] = [new Dec(facts.asked), new Dec(facts.area)]
+  const expected = asked.lessThan(facts.hides) ? area.times(asked).dividedBy(facts.hides) : area.plus(asked.minus(facts.hides).times(facts.each))
+  return expected.toDecimalPlaces(QUANTITY_SCALE, Dec.ROUND_DOWN)
+}
+
 /**
  * What an order line expects, in the base unit: the supplier's confirmed quantity (at the line's ratio, rounded down) when it gave one, else the
  * ordered quantity. A line that counts hides (`came`: what came of it) expects so many hides, and no hide measures what was thought: what is here
@@ -89,13 +96,27 @@ export interface HidesCame {
 export function expectedBaseOf(line: { readonly quantity: DecimalInput; readonly baseQuantity: DecimalInput; readonly confirmedQuantity: DecimalInput | null }, came: HidesCame | null = null): Decimal {
   const base = new Dec(line.baseQuantity)
   if (came !== null && came.hides > 0 && !new Dec(line.quantity).isZero()) {
-    const toCome = new Dec(line.confirmedQuantity ?? line.quantity).minus(came.hides)
-    return Dec.max(ZERO, new Dec(came.area).plus(toCome.times(base).dividedBy(line.quantity))).toDecimalPlaces(QUANTITY_SCALE, Dec.ROUND_DOWN)
+    const asked = new Dec(line.confirmedQuantity ?? line.quantity)
+    return expectedOfHides({ asked, each: base.dividedBy(line.quantity), area: came.area, hides: came.hides })
   }
   if (line.confirmedQuantity === null) return base
   const quantity = new Dec(line.quantity)
   if (quantity.isZero()) return base
   return new Dec(line.confirmedQuantity).times(base).dividedBy(quantity).toDecimalPlaces(QUANTITY_SCALE, Dec.ROUND_DOWN)
+}
+
+/**
+ * What a receipt's line brought in the unit of its order line. Leather is measured when it comes: where the order counts hides, a receipt of
+ * 930 ft² in 20 hides brought 20, never 930. Another unit goes by the order's own ratio.
+ */
+export function cameInOrderUnit(
+  receipt: { readonly quantity: DecimalInput; readonly uom: Uom; readonly baseQuantity: DecimalInput; readonly hideCount: number | null },
+  order: { readonly quantity: DecimalInput; readonly uom: Uom; readonly baseQuantity: DecimalInput },
+): Decimal {
+  if (receipt.uom === order.uom) return new Dec(receipt.quantity)
+  if (order.uom === 'HIDE' && receipt.hideCount !== null && receipt.hideCount > 0) return new Dec(receipt.hideCount)
+  const base = new Dec(order.baseQuantity)
+  return base.isZero() ? new Dec(receipt.quantity) : new Dec(receipt.baseQuantity).times(order.quantity).dividedBy(base).toDecimalPlaces(QUANTITY_SCALE, Dec.ROUND_HALF_UP)
 }
 
 /** The line's tolerance in percent (leather's area tolerance; none: 0). */
@@ -191,6 +212,24 @@ export function orderStatusAfter(
   if (!anything) return order.confirmed ? 'CONFIRMED' : 'SENT'
   const complete = lines.every((line) => line.ended === true || lineDifference({ expected: line.expected, receivedBefore: line.received, receiving: '0', tolerancePct: line.tolerancePct ?? null, underPct: line.underPct ?? null }).complete)
   return complete ? 'RECEIVED' : 'PARTLY_RECEIVED'
+}
+
+/** What a receipt's line brought, for its worth: the hides that were counted (null: nobody did) and all of it in the base unit. */
+export interface Brought {
+  readonly hideCount: number | null
+  readonly baseQuantity: { toString(): string }
+}
+
+/**
+ * The ratio a price is spread by. Where the order counts hides, so many hides are paid whatever they measure: the hides that came over their own
+ * area, delivery by delivery. So the stock holds what is paid. Else, or where nobody counted them, the order's own ratio.
+ */
+export function pricedRatioOf(
+  order: { readonly uom: Uom; readonly quantity: { toString(): string }; readonly baseQuantity: { toString(): string } },
+  brought: Brought | null,
+): { readonly quantity: string; readonly baseQuantity: string } {
+  const counted = order.uom === 'HIDE' && brought !== null && (brought.hideCount ?? 0) > 0 && new Dec(brought.baseQuantity.toString()).greaterThan(0)
+  return counted ? { quantity: String(brought.hideCount), baseQuantity: brought.baseQuantity.toString() } : { quantity: order.quantity.toString(), baseQuantity: order.baseQuantity.toString() }
 }
 
 /** The cost of one base unit at the order line's price: unit price × quantity ÷ base quantity (six decimals, half up). */

@@ -564,7 +564,7 @@ describe("the team leader's approval on the tablet, with the PIN (MES-157)", () 
     const target = rows.find((row) => !row.own)!
     const late = await tablet.post(`/production/offstandard/floor/lead/${target.id}/reject`, { version: target.version, reason: 'Not a real wait.' }, { headers: { 'idempotency-key': key() } })
     expect(late.status).toBe(403)
-    expect((late.body as Json).error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect((late.body as Json).error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     expect((await block(target.id)).status).toBe('PENDING')
   })
 })

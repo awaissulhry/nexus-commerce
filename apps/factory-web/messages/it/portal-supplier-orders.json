@@ -118,7 +118,13 @@
     "noRows": "Nessun ordine in questa vista.",
     "reading": "Lettura dell'ordine…"
   },
+  "over": {
+    "cancelled": "Abbiamo annullato questo ordine. Non serve una risposta.",
+    "changing": "Stiamo modificando questo ordine. Vi mandiamo la nuova versione da confermare.",
+    "answered": "Questo ordine non aspetta più una vostra risposta."
+  },
   "confirmAll": {
+    "again": "Questo ordine è cambiato poco fa. Rileggete le righe, poi confermate.",
     "title": "Confermate {number} come richiesto?",
     "titleMany_one": "Confermate {count} ordine come richiesto?",
     "titleMany_other": "Confermate {count} ordini come richiesto?",
@@ -371,6 +377,7 @@
     "title": "Questa pagina non fa parte del vostro accesso",
     "ask": "Chiedete al vostro amministratore ({names}) se vi serve.",
     "askAdmin": "Chiedete al vostro amministratore se vi serve.",
+    "askUs": "La vostra azienda non ha questa pagina. Se vi serve, scriveteci nella chat.",
     "home": "Torna alla Home"
   },
   "home": {

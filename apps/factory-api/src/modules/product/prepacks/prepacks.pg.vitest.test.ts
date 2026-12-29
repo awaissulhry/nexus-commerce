@@ -116,7 +116,7 @@ describe("a style's prepacks (PRD-055)", () => {
 
     expect((await refused('sales', 'POST', sectionUrl(), { code: 'PP-DEALER-4', name: 'Again', lines: [{ size: '50', quantity: 1 }] }, 409)).message).toBe('The prepack code PP-DEALER-4 is taken in size scale SEED-EU-JKT: pick another.')
     const outside = await refused('sales', 'POST', sectionUrl(), { code: 'PP-X', name: 'X', lines: [{ size: '56', quantity: 1 }] }, 400)
-    expect(outside.issues).toEqual([{ path: 'body/lines/0/size', message: 'Size 56 is not one of the sizes of style SEED-JKT-01 (50, 52, 54).' }])
+    expect(outside.issues).toMatchObject([{ path: 'body/lines/0/size', message: 'Size 56 is not one of the sizes of style SEED-JKT-01 (50, 52, 54).' }])
     const both = await refused('sales', 'POST', sectionUrl(), { code: 'PP-X', name: 'X', lines: [{ size: '52', quantity: 1 }, { size: '52', colourwayId: seed.jacket.colourwayIds[RED], quantity: 1 }] }, 400)
     expect(both.issues[0]).toEqual({ path: 'body/lines/1/colourwayId', message: 'Size 52 is given both for any colourway and per colourway: give it one way.' })
     const scaleColour = await refused('sales', 'POST', sectionUrl(), { scope: 'SCALE', code: 'PP-X', name: 'X', lines: [{ size: '52', colourwayId: seed.jacket.colourwayIds[RED], quantity: 1 }] }, 400)
@@ -170,7 +170,7 @@ describe("a style's prepacks (PRD-055)", () => {
       const view = await section()
       expect(view.styleRefusal).toMatch(/nothing of it changes in this state/)
       const refusal = await refused('sales', 'POST', sectionUrl(), { code: 'PP-HELD', name: 'Held', lines: [{ size: '52', quantity: 1 }] }, 409)
-      expect(refusal.issues).toEqual([{ path: 'refusal/EDIT_BLOCKED', message: expect.stringMatching(/nothing of it changes in this state/) }])
+      expect(refusal.issues).toMatchObject([{ path: 'refusal/EDIT_BLOCKED', message: expect.stringMatching(/nothing of it changes in this state/) }])
       const wide = byCode(view, 'PP-EU-WIDE')
       expect((await ok('sales', 'PATCH', `/product/prepacks/${wide.id}`, { version: wide.version, name: 'Wide EU pack (renamed)' })).prepack.name).toBe('Wide EU pack (renamed)')
     } finally {

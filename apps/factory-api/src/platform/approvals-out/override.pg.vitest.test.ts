@@ -159,7 +159,7 @@ describe('B-PR-30a decide for the customer', { timeout: SLOW_TEST_TIMEOUT_MS }, 
 
     // A fresh code first: without one nothing is read or written.
     const unstepped = await as(manager.browser, 'POST', url, body, 403)
-    expect(unstepped.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(unstepped.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     // Never the person who asked it (Owner answer 11-10 Q3).
     expect(pathOf(await stepped(owner, url, body, 403))).toBe('refusal/OWN_ASK')
     // Wall: an office person limited to brand B never reaches A's approval (404, the words of an unknown id).
@@ -278,7 +278,7 @@ describe('B-PR-30b put the customer\'s answer back', { timeout: SLOW_TEST_TIMEOU
     // NOT_ANSWERED write above ran on it) is valid for STEP_UP_VALID_MS: the clock moves past that window first.
     world.h.clock.advance(STEP_UP_VALID_MS)
     const unstepped = await as(manager.browser, 'POST', reverseUrl, { version: answered.version, reason: PUT_BACK }, 403)
-    expect(unstepped.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(unstepped.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     const hidden = await stepped(managerB, reverseUrl, { version: answered.version, reason: PUT_BACK }, 404)
     expect(hidden.error.message).toBe('Approval request not found.')
     await session('office.p2', 'POST', reverseUrl, 404, { version: answered.version, reason: PUT_BACK })
@@ -579,7 +579,7 @@ describe("owr-ov-a39a48 (BLOCKS A48): the customer's own word recorded past OWN_
 
     // The warning (after the fresh code and the request's own refusals): nothing written.
     const warned = await stepped(boss, url, body, 409)
-    expect(warned.error.issues).toEqual([{ path: 'override/OWN_WORD', message: "A revised order is the customer's own word: record only the answer they gave you themselves (by mail, on a PDF), and say why.", words: { en: "A revised order is the customer's own word: record only the answer they gave you themselves (by mail, on a PDF), and say why.", it: 'Ordine modificato: qui parla il cliente. Registra solo la risposta che ti ha dato di persona (per e-mail, su un PDF), e di’ perché.' } }])
+    expect(warned.error.issues).toMatchObject([{ path: 'override/OWN_WORD', message: "A revised order is the customer's own word: record only the answer they gave you themselves (by mail, on a PDF), and say why.", words: { en: "A revised order is the customer's own word: record only the answer they gave you themselves (by mail, on a PDF), and say why.", it: 'Ordine modificato: qui parla il cliente. Registra solo la risposta che ti ha dato di persona (per e-mail, su un PDF), e di’ perché.' } }])
     expect(pathOf(await stepped(boss, url, { ...body, override: { reason: OWN.reason, codes: ['REPLACES_WAITING'] } }, 409))).toBe('override/OWN_WORD')
     expect(await requestRow(asked.id)).toMatchObject({ status: 'OPEN', decidedBy: null })
     // A49 (four eyes) stays hard: the owner asked it, the override passes nothing for them.
@@ -686,7 +686,7 @@ describe("owr-buildc-ns9f: the customer's mail or PDF kept with the yes we recor
     // prices (the money wall, B-CP-014): refused in words, nothing written.
     for (const evidenceFileId of [await mailOf(other.id), await mailOf(proof.id, true), newId(), await mailOf(proof.id, false, true)]) {
       const refused = await stepped(manager, url, { ...body, evidenceFileId }, 400)
-      expect(refused.error.issues).toEqual([{ path: 'body/evidenceFileId', message: "Add the customer's mail or PDF to this request first, for the office only, and pick it here." }])
+      expect(refused.error.issues).toMatchObject([{ path: 'body/evidenceFileId', message: "Add the customer's mail or PDF to this request first, for the office only, and pick it here." }])
     }
     expect(await requestRow(proof.id)).toMatchObject({ status: 'OPEN', decidedBy: null })
 

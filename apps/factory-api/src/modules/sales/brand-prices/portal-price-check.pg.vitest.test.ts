@@ -260,7 +260,7 @@ describe('B-CP-019 the customer’s own price check in its portal', { timeout: S
 
   it('the factory’s row is replaced (delete + insert), never only taken away; a cent off reads Not equal', async () => {
     const refused = await no(portal.buyer, 'PUT', `/portal/sales-orders/${order.id}/brand-prices`, { remove: [{ id: officeRow.id, version: 1 }] }, 400)
-    expect(refused.issues).toEqual([{ path: 'body/remove/0/id', message: 'The factory typed this price: give your own for the line instead.' }])
+    expect(refused.issues).toMatchObject([{ path: 'body/remove/0/id', message: 'The factory typed this price: give your own for the line instead.' }])
     const ours = order.lines[1]!.netAmount
     const check = await ok(portal.buyer, 'PUT', `/portal/sales-orders/${order.id}/brand-prices`, { rows: [{ lineId: order.lines[1]!.id, netAmount: ours - 1, version: 1 }] })
     expect(check.lines[1]).toMatchObject({ brandAmount: ours - 1, priceMatch: 'NOT_EQUAL', priceDiff: 1 })

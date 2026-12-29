@@ -409,8 +409,8 @@ export async function readSnapshots(db: Db, revisions: readonly RevisionRow[]): 
 }
 
 /** A revision as a compare's head ("v2", "RELEASED 2026-11-20"). */
-export function headOf(row: RevisionRow) {
-  const day = row.releasedAt ? businessDate(row.releasedAt) : null
+export function headOf(row: RevisionRow, zone: string) {
+  const day = row.releasedAt ? businessDate(row.releasedAt, zone) : null
   return {
     id: row.id,
     revision: row.revision,

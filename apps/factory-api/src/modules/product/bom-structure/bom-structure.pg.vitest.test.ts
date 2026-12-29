@@ -130,7 +130,7 @@ describe('the structure of a draft BOM (PRD-077, PRD-078, PRD-087)', () => {
     expect((await eventsOf(S.jacketStyleId, 'style.bom_changed')).slice(before).map((event) => event.payload.lineIds)).toEqual([[S.bomLineIds.lining]])
 
     let error = await refused('maker', 'PUT', `${url}/bom/lines/${S.bomLineIds.shell}/structure`, { version: structure.revision.version, parentLineId: S.bomLineIds.lining }, 400)
-    expect(error.issues).toEqual([{ path: 'body/parentLineId', message: 'Line 10 cannot be grouped under line 20: line 20 is grouped under it (a circle). Ungroup line 20 first.' }])
+    expect(error.issues).toMatchObject([{ path: 'body/parentLineId', message: 'Line 10 cannot be grouped under line 20: line 20 is grouped under it (a circle). Ungroup line 20 first.' }])
     error = await refused('maker', 'PUT', `${url}/bom/lines/${S.bomLineIds.shell}/structure`, { version: structure.revision.version, parentLineId: S.bomLineIds.shell }, 400)
     expect(error.issues[0].message).toBe('Line 10 cannot be grouped under itself.')
     // W1's DELETE of a group row: refused in words (the key's Restrict was a 500).
@@ -169,7 +169,7 @@ describe('the structure of a draft BOM (PRD-077, PRD-078, PRD-087)', () => {
     const added = (await ok('maker', 'POST', `${revisionUrl(S.linerStyleId, linerDraft.revision.id)}/bom/lines`, { version: linerDraft.revision.version, itemId: S.itemIds.linerComponent, qty: '1', uom: 'PCS' }, 201)).bom
     const componentLine = added.lines.find((line: Json) => line.item.id === S.itemIds.linerComponent)
     error = await refused('maker', 'PUT', `${revisionUrl(S.linerStyleId, linerDraft.revision.id)}/bom/lines/${componentLine.id}/structure`, { version: added.revision.version, subAssembly: { styleId: S.jacketStyleId, revisionId: S.jacketRevisionId } }, 400)
-    expect(error.issues).toEqual([{ path: 'body/subAssembly', message: 'Line 30 cannot take SEED-JKT-05 version 1: SEED-LNR-01 would be inside its own sub-assemblies (a circle).' }])
+    expect(error.issues).toMatchObject([{ path: 'body/subAssembly', message: 'Line 30 cannot take SEED-JKT-05 version 1: SEED-LNR-01 would be inside its own sub-assemblies (a circle).' }])
     // The liner's draft copy kept its sections (B-W2b-211's columns travel with W1's copy).
     expect((await structureOf(S.linerStyleId, linerDraft.revision.id)).lines.map((line: Json) => [line.seq, line.section, line.filed])).toEqual([
       [10, 'LINING', true],
@@ -178,7 +178,7 @@ describe('the structure of a draft BOM (PRD-077, PRD-078, PRD-087)', () => {
     ])
     // W1's line routes answer the database's line rules in words: a blocked material, a sub-assembly line's component.
     error = await refused('maker', 'POST', `${url}/bom/lines`, { version: structure.revision.version, itemId: blockedItem, qty: '1', uom: 'PCS' }, 400)
-    expect(error.issues).toEqual([{ path: 'body/itemId', message: 'BS-TRM-901 is blocked (refused for use); choose another material. Why: Nickel release above the limit (made-up).' }])
+    expect(error.issues).toMatchObject([{ path: 'body/itemId', message: 'BS-TRM-901 is blocked (refused for use); choose another material. Why: Nickel release above the limit (made-up).' }])
     structure = await structureOf(S.jacketStyleId, S.jacketRevisionId)
     error = await refused('maker', 'PATCH', `${url}/bom/lines/${S.bomLineIds.liner}`, { version: structure.revision.version, itemId: S.itemIds.wadding, uom: 'M2', qty: '1' }, 400)
     expect(error.issues[0]).toMatchObject({ path: 'body/itemId', message: expect.stringMatching(/a sub-assembly line takes the COMPONENT we make.*\(It takes a sub-assembly: clear it first/) })
