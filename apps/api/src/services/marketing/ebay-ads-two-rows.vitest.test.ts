@@ -9,6 +9,7 @@
 import { gzipSync } from 'node:zlib'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AdsManagerAdLine, AdsManagerAnswer, AdsManagerCampaignLine, AdsManagerLine } from '@nexus/shared/ads-manager'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
@@ -222,8 +223,7 @@ describe('a report takes the place of its own parts only', { timeout: 60_000 }, 
 })
 
 describe('who asks about one campaign or one ad group gets its part', { timeout: 60_000 }, () => {
-  interface AdLine { campaign: { id: string; name: string }; group: { id: string } | null; shopItem: string | null; clicks: number | null; spendCents?: number; sales: Array<{ salesCents?: number }>; orders: number | null; views: number | null }
-  const lines = async (level: string, q = '') => { const at = `from=${ymd(dayBefore(1))}&to=${ymd(dayBefore(1))}`, r = await app.inject({ url: `/api/advertising/manager/lines?channels=ebay&level=${level}&size=200&${at}${q}` }); expect([r.statusCode, r.statusCode === 200 ? '' : r.body]).toEqual([200, '']); return (r.json() as { lines: AdLine[] }).lines }
+  const lines = async <L extends AdsManagerLine>(level: string): Promise<L[]> => { const at = `from=${ymd(dayBefore(1))}&to=${ymd(dayBefore(1))}`, r = await app.inject({ url: `/api/advertising/manager/lines?channels=ebay&level=${level}&size=200&${at}` }); expect([r.statusCode, r.statusCode === 200 ? '' : r.body]).toEqual([200, '']); return (r.json() as AdsManagerAnswer<L>).lines }
   it('🔴 the page of a campaign (and Claude, who reads the same), one ad group of it, and the ads of the Ad Manager', () => inside(async () => {
     const p1 = await campaign('P1', CLICK), p2 = await campaign('P2', CLICK), g1 = await adGroup(p1.id, 'g1'), g3 = await adGroup(p2.id, 'g3')
     // Nexus holds one ad for a listing in a campaign, under one of its ad groups.
@@ -235,7 +235,7 @@ describe('who asks about one campaign or one ad group gets its part', { timeout:
     expect([await clicks(p1.id), await clicks(p2.id)]).toEqual([['40 1000'], ['60 2000']])
     const group = async (campaignId: string, adGroupId: string) => (await ebayListingSums({ listingIds: ['LAMP'], since: at, until: at, fundingModel: CLICK, campaign: campaignId, adGroup: adGroupId })).get('LAMP')?.clicks
     expect([await group('P1', 'g1'), await group('P1', 'g2'), await group('P2', 'g3'), await group('P2', 'g1')]).toEqual([10, 30, 60, undefined])
-    const ads = await lines('ads'); expect(ads.map((a) => [a.campaign.name, a.group?.id, a.clicks, a.spendCents]).sort()).toEqual([['Campaign P1', g1, 40, 1000], ['Campaign P2', g3, 60, 2000]])
+    const ads = await lines<AdsManagerAdLine>('ads'); expect(ads.map((a) => [a.campaign.name, a.group?.id, a.numbers.clicks, a.numbers.spendCents, a.made]).sort()).toEqual([['Campaign P1', g1, 40, 1000, 'read'], ['Campaign P2', g3, 60, 2000, 'read']])
   }))
 
   it('🔴 a whole made-up shop, day by day: the listings of a campaign are the campaign, on every list', () => inside(async () => {
@@ -264,10 +264,12 @@ describe('who asks about one campaign or one ad group gets its part', { timeout:
       for (const item of items) { const s = (await db().ebayAdsDailyPerformance.aggregate({ where: { entityType: 'LISTING', entityId: item, date: dayBefore(n) }, _sum: { clicks: true, adFeesCents: true } }))._sum, want = once.get(`${day}|${item}`) ?? [0, 0, 0]; expect([day, item, s.clicks ?? 0, s.adFeesCents ?? 0]).toEqual([day, item, want[1], want[2]]) }
     }
     expect(compared).toBe(20)
-    const [campaigns, all] = [await lines('campaigns'), await lines('ads')] as [Array<AdLine & { id: string }>, AdLine[]]; expect(all.length).toBe(ads.size)
+    const campaigns = await lines<AdsManagerCampaignLine>('campaigns'), all = await lines<AdsManagerAdLine>('ads'); expect(all.length).toBe(ads.size)
     for (const [ext, id] of ids) {
-      const own = all.filter((a) => a.campaign.id === id), sum = (f: (a: AdLine) => number) => Math.round(own.reduce((t, a) => t + f(a), 0)), c = campaigns.find((x) => x.id === id)!
-      expect([ext, sum((a) => a.clicks ?? 0), sum((a) => a.spendCents ?? 0)]).toEqual([ext, c.clicks, c.spendCents])
+      const own = all.filter((a) => a.campaign.id === id), sum = (f: (a: AdsManagerAdLine) => number) => Math.round(own.reduce((t, a) => t + f(a), 0)), c = campaigns.find((x) => x.id === id)!, want = once.get(`${ymd(dayBefore(1))}|${ext}`)!
+      expect([ext, sum((a) => a.numbers.clicks ?? 0), sum((a) => a.numbers.spendCents ?? 0)]).toEqual([ext, want[1], want[2]]); expect([ext, c.numbers.clicks, c.numbers.spendCents]).toEqual([ext, want[1], want[2]])
+      // What an ad has is read from the report, not shared out over the ads of its campaign.
+      expect([ext, new Set(own.map((a) => a.made))]).toEqual([ext, new Set(['read'])])
     }
   }))
 })
