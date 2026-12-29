@@ -116,11 +116,15 @@ export async function skusAtFirstUse(tools: CommandTools, style: MatrixStyle, re
   await makeFirstSkus(tools, style, await tools.tx.styleRevision.findUniqueOrThrow({ where: { id: revisionId }, select: { releasedColourwayIds: true, releasedSizes: true } }))
 }
 
-/** The same at its first order, when that comes before the release: the sizes and colours it was made with are no question to the person who confirms. */
+/**
+ * The same at its first order. With a version in force: the colours and sizes that version is released for. When the order comes before the first release:
+ * everything the product says itself, for that is no question to the person who confirms.
+ */
 export async function skusAtFirstOrder(tools: CommandTools, style: MatrixStyle): Promise<void> {
   if ((await tools.tx.variant.count({ where: { styleId: style.id } })) > 0) return
   await lockStyle(tools.tx, style.id) // Two first orders in one moment: the second finds them made.
-  await makeFirstSkus(tools, style, { releasedColourwayIds: [], releasedSizes: [] })
+  const inForce = await tools.tx.styleRevision.findFirst({ where: { styleId: style.id, status: 'RELEASED' }, orderBy: { revision: 'desc' }, select: { releasedColourwayIds: true, releasedSizes: true } })
+  await makeFirstSkus(tools, style, inForce ?? { releasedColourwayIds: [], releasedSizes: [] })
 }
 
 async function makeFirstSkus(tools: CommandTools, style: MatrixStyle, scope: { readonly releasedColourwayIds: readonly string[]; readonly releasedSizes: readonly string[] }): Promise<void> {
