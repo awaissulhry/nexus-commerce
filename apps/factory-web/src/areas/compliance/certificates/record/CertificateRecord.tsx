@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { isApiError } from '../../../../lib/api/errors'
+import { isApiError, issueSaid } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { liveMatches, useLive } from '../../../quality/_shared/hooks'
@@ -66,7 +66,7 @@ import { pageDayOf } from '../../../../lib/i18n/clock'
 const ACTS = ['check', 'register', 'coverage', 'suspend', 'withdraw', 'reinstate'] as const
 
 /** The API's sentences of a refusal (data, English) for the lines under our words. */
-const issueLines = (error: unknown): string[] => (isApiError(error) ? [...error.issues.map((issue) => issue.message ?? '').filter(Boolean), ...(error.issues.length === 0 && error.kind === 'conflict' ? [error.message] : [])] : [])
+const issueLines = (error: unknown): string[] => (isApiError(error) ? [...error.issues.map(issueSaid).filter(Boolean), ...(error.issues.length === 0 && error.kind === 'conflict' ? [error.message] : [])] : [])
 
 /** Our words for a refused write, by the API's kind. */
 function writeProblem(error: unknown): string {

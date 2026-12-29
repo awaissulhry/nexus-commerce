@@ -114,7 +114,7 @@ export async function sendQuestionnaireLink(request: FastifyRequest, partyId: st
       // The supplier's row locked (never changed): two sends at once withdraw and make one after the other.
       await tx.$queryRaw`SELECT id FROM "Party" WHERE id = ${partyId}::uuid FOR UPDATE`
       await assertNoPayByLink(tx, { recordType: 'Party', recordId: partyId })
-      if (body.send && to && (await suppressedAmong(tx, [to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.')
+      if (body.send && to && (await suppressedAmong(tx, [to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.', [], 'Le e-mail a questo indirizzo non arrivano: prima correggilo.')
       // One open questionnaire at a time: the earlier open links of this supplier in this company are withdrawn.
       const earlier = await tx.oneOffLink.findMany({ where: { companyId, partyId, purpose: 'SUPPLIER_ONBOARD', revokedAt: null }, select: { id: true, expiresAt: true, uses: true, maxUses: true, revokedAt: true } })
       const live = earlier.filter((link) => linkState(link, now) === 'LIVE').map((link) => link.id)

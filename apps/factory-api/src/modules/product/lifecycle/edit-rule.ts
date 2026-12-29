@@ -1,6 +1,6 @@
 import { withSaid } from '@nexus/factory-domain/product/release/said'
 import type { FactoryClient } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, NotFoundError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import {
   editRefusal,
   editRuleFor,
@@ -43,8 +43,8 @@ export class EditRefusedError extends ConflictError {
   override name = 'EditRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: EditRefusal | LifecycleRefusal) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 

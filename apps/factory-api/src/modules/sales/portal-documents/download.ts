@@ -41,7 +41,7 @@ export async function openDocument(app: FastifyInstance, files: FilesRuntime, re
   if (!entry || !maySee(library.access, entry.group)) {
     const withdrawn = entry ? null : await withdrawnCopy(request, library, fileId)
     if (withdrawn) throw withdrawnError(withdrawn.replacedBy)
-    throw new NotFoundError('Document not found.')
+    throw new NotFoundError('Document not found.', 'Il documento non si trova.')
   }
   if (entry.withdrawn) throw withdrawnError(entry.withdrawn.replacedBy)
   const ref = entry.files.find((file) => file.fileId === fileId)!
@@ -50,7 +50,7 @@ export async function openDocument(app: FastifyInstance, files: FilesRuntime, re
   // was found in the party's scope above).
   const invoice = INVOICE_KINDS.includes(entry.kind)
   const row: StoreRow | null = invoice ? await library.reader.inTenant((client) => readForStore(client, fileId)) : await request.withClient((client) => readForStore(client, fileId))
-  if (!row || row.status !== 'AVAILABLE') throw new ConflictError('This document cannot be opened right now; try again later.')
+  if (!row || row.status !== 'AVAILABLE') throw new ConflictError('This document cannot be opened right now; try again later.', 'Ora questo documento non si apre. Riprovate più tardi.')
 
   await commandOn(app, request, { name: DOWNLOAD_ACTION, idempotencyKey, input: { fileId, mode: body.mode } }, async (tools) => {
     tools.audit({

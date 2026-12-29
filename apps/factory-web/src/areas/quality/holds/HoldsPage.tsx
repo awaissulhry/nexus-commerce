@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { isApiError } from '../../../lib/api/errors'
+import { isApiError, issueSaid } from '../../../lib/api/errors'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 // owr-ov-d2 (BLOCKS D10): the override kit's window — a hold released without the re-inspection, with the reason.
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
@@ -310,7 +310,7 @@ function HoldsContainer() {
             setReleaseAsk(warnings)
             return
           }
-          const words = isApiError(error) ? error.issues.map((issue) => issue.message ?? '').filter(Boolean).join(' ') || error.message : qt(problemKey(error))
+          const words = isApiError(error) ? error.issues.map(issueSaid).filter(Boolean).join(' ') || error.message : qt(problemKey(error))
           refused.push({ code: label(hold), words })
         }
       }
@@ -405,7 +405,7 @@ function HoldsContainer() {
       else {
         settingsKey.current = null
         setDialogProblem(isApiError(error) && error.kind === 'conflict' ? 'settings.conflict' : 'settings.refused')
-        setDialogLines(isApiError(error) ? [error.issues.map((issue) => issue.message ?? '').filter(Boolean).join(' ') || error.message] : [])
+        setDialogLines(isApiError(error) ? [error.issues.map(issueSaid).filter(Boolean).join(' ') || error.message] : [])
         if (isApiError(error) && error.kind === 'conflict') void loadSettings()
       }
     } finally {

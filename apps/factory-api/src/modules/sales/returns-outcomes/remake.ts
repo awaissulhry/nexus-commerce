@@ -119,7 +119,7 @@ export async function linkAskRemake(app: FastifyInstance, request: FastifyReques
   const { request: asked, problems } = await system.withClient((db) => requestOf(db, body))
   if (problems.length > 0) issues(problems, 'The remake request cannot be sent like this.')
   const checked = await system.withClient((db) => planRequest(db, place, scope, asked, now))
-  if (checked.problems.length > 0) refuse(checked.problems, 'The remake request cannot be sent like this.')
+  if (checked.problems.length > 0) refuse(checked.problems, 'The remake request cannot be sent like this.', 'La richiesta di rifare i capi così non si può mandare.')
   if (checked.aboveSold.length > 0) throw aboveSoldError(checked.aboveSold)
   const key = idempotencyKeyFrom(request)
   const use = await linkCommand(request, { name: 'returnsOutcomes.remakeSubmit', idempotencyKey: key, input: { type: 'REMAKE' } }, async (tools) => {

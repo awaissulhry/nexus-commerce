@@ -17,7 +17,7 @@ import {
   type ReviewStatus,
   type TypeChange,
 } from '@nexus/factory-domain/compliance/type-changes/rules'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -64,8 +64,8 @@ export class DecisionRefusedError extends ConflictError {
   override name = 'DecisionRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: DecisionRefusal) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 const refuse = (refusal: DecisionRefusal | null): void => {

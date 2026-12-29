@@ -77,8 +77,8 @@ export async function listAddressChecks(caller: CommandCaller, query: { readonly
 async function decidable(caller: CommandCaller, addressId: string): Promise<{ context: OfficeContext; row: CheckRow }> {
   const context = officeContextOf(caller)
   const row = isUuid(addressId) ? await caller.withClient((client) => client.partyAddress.findUnique({ where: { id: addressId }, select: CHECK_COLUMNS })) : null
-  if (!row || row.approvalStatus === null || !can(actorOf(context), ORDERS_VIEW, scopeOf(row.party))) throw new NotFoundError('Delivery address not found.')
-  if (!can(actorOf(context), ORDERS_MANAGE, scopeOf(row.party))) throw new ForbiddenError("Checking a customer's delivery addresses needs the right to work on sales orders for that customer.")
+  if (!row || row.approvalStatus === null || !can(actorOf(context), ORDERS_VIEW, scopeOf(row.party))) throw new NotFoundError('Delivery address not found.', 'L’indirizzo di consegna non si trova.')
+  if (!can(actorOf(context), ORDERS_MANAGE, scopeOf(row.party))) throw new ForbiddenError("Checking a customer's delivery addresses needs the right to work on sales orders for that customer.", 'Per controllare gli indirizzi di un cliente serve il diritto di lavorare ai suoi ordini di vendita.')
   const problem = checkProblem(row)
   if (problem) throw new InvalidStateError(problem)
   return { context, row }
@@ -88,7 +88,7 @@ async function decidable(caller: CommandCaller, addressId: string): Promise<{ co
 async function lockedForCheck(tx: CommandTx, addressId: string, partyId: string, version: number | null) {
   const party = await lockParty(tx, partyId)
   const row = await tx.partyAddress.findUniqueOrThrow({ where: { id: addressId }, select: { id: true, partyId: true, status: true, approvalStatus: true, version: true } })
-  if (version !== null && row.version !== version) throw new ConflictError(`This address changed since you read it (now version ${row.version}). Read it again.`)
+  if (version !== null && row.version !== version) throw new ConflictError(`This address changed since you read it (now version ${row.version}). Read it again.`, 'Questo indirizzo è cambiato nel frattempo: va riletto.')
   return { party, row }
 }
 
@@ -144,7 +144,7 @@ export async function addressIdsOfRequest(db: Pick<CommandTx, 'portalOrderReques
 
 /** The refusal of a press that did not name an address that waits, as it is now: each with its words, so the window shows it and the next press is its yes. */
 export const addressUnreadError = (unread: readonly AddressShown[], others: readonly Issue[] = []): DomainError =>
-  new DomainError('conflict', 'A new delivery address goes with this: read it first, then say yes again.', [...others, ...unread.map(addressIssue)])
+  new DomainError('conflict', 'A new delivery address goes with this: read it first, then say yes again.', [...others, ...unread.map(addressIssue)], { en: 'A new delivery address goes with this: read it first, then say yes again.', it: 'C’è anche un nuovo indirizzo di consegna: prima leggilo, poi conferma di nuovo.' })
 
 /**
  * The delivery addresses the customer added that these ids name, each approved in the caller's command: who says yes to the order (or to its new

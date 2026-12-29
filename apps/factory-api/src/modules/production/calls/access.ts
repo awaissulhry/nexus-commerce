@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { CallRefusal } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -82,9 +82,9 @@ export class CallRefusedError extends ConflictError {
   override name = 'CallRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: CallRefusal) {
-    super(refusal.message)
+    super(refusal.message, saidOf(refusal).words?.it)
     this.issues = [
-      { path: `refusal/${refusal.code}`, message: refusal.message },
+      { path: `refusal/${refusal.code}`, ...saidOf(refusal) },
       { path: 'fix', message: refusal.fix },
     ]
   }

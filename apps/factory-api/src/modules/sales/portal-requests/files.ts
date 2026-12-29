@@ -26,7 +26,7 @@ import { partnerRequest } from './views'
 /** The party's own request, still undecided, or the refusal in the person's words. */
 async function openRequest(app: FastifyInstance, request: FastifyRequest, inquiryId: string) {
   const reader = portalReader(app, request)
-  if (reader.session.preview) throw new ForbiddenError('A preview of the portal sends no file.')
+  if (reader.session.preview) throw new ForbiddenError('A preview of the portal sends no file.', 'Questa è solo un’anteprima del portale: non manda file.')
   const row = await partnerRequest(request, reader.session.company.id, inquiryId)
   if (!isOpen(row.status as InquiryStatus)) {
     const words = portalUploadWords('REQUEST_CLOSED', reader.session.person.locale)

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { STAGES, type CapaStatus, type CapaType } from '../../quality/capa/rules'
 import { COMPLAINT_LIMITS, type ComplaintStatus } from '../../quality/complaints/rules'
@@ -463,27 +463,27 @@ const tooLong = (value: string | null | undefined, max: number): boolean => (val
 /** The shape of a return request (what the API checks against what was sold comes after): problems at body/<field>. */
 export function returnRequestProblems(draft: ReturnRequestDraft): Issue[] {
   const problems: Issue[] = []
-  if (draft.lines.length === 0) problems.push({ path: 'body/lines', message: 'Pick at least one item that comes back.' })
-  if (draft.lines.length > CASE_LIMITS.lines) problems.push({ path: 'body/lines', message: `At most ${CASE_LIMITS.lines} items in one request.` })
+  if (draft.lines.length === 0) problems.push({ path: 'body/lines', ...inWords('Pick at least one item that comes back.', 'Scegliete almeno un articolo che torna.') })
+  if (draft.lines.length > CASE_LIMITS.lines) problems.push({ path: 'body/lines', ...inWords(`At most ${CASE_LIMITS.lines} items in one request.`, `Al massimo ${CASE_LIMITS.lines} articoli in una richiesta.`) })
   for (const [index, line] of draft.lines.slice(0, CASE_LIMITS.lines).entries()) {
     const at = (field: string) => `body/lines/${index}/${field}`
     if (line.kind === 'FREE') {
       // s4 (N29): a free row is the customer's words, never a sold item (the office links it to one later).
       const words = (line.description ?? '').trim()
-      if (words === '') problems.push({ path: at('description'), message: 'Say in your own words what this row is about.' })
-      else if (words.length > RETURN_LIMITS.description) problems.push({ path: at('description'), message: `At most ${RETURN_LIMITS.description} characters.` })
-      if (line.invoiceLineId) problems.push({ path: at('invoiceLineId'), message: 'A free row names no delivered item: pick the item in a row of its own.' })
-      if (line.salesOrderLineId) problems.push({ path: at('salesOrderLineId'), message: 'A free row names no delivered item: pick the item in a row of its own.' })
-      if (line.size) problems.push({ path: at('size'), message: 'A free row has no size of its own: write it in its words.' })
-    } else if (!line.invoiceLineId && !line.salesOrderLineId) problems.push({ path: at('salesOrderLineId'), message: 'Pick the item from what you received.' })
-    if (line.wish !== null && line.wish !== undefined && !isRowWish(line.wish)) problems.push({ path: at('wish'), message: 'Pick what you would like, or let us decide.' })
-    if (!Number.isInteger(line.quantity) || line.quantity < 1) problems.push({ path: at('quantity'), message: 'One piece or more.' })
-    if (!line.reasonCode || line.reasonCode.trim() === '') problems.push({ path: at('reasonCode'), message: 'Say why it comes back.' })
-    if (tooLong(line.reasonNote, CASE_LIMITS.reasonNote)) problems.push({ path: at('reasonNote'), message: `At most ${CASE_LIMITS.reasonNote} characters.` })
-    if (tooLong(line.serial, CASE_LIMITS.serial)) problems.push({ path: at('serial'), message: `At most ${CASE_LIMITS.serial} characters.` })
+      if (words === '') problems.push({ path: at('description'), ...inWords('Say in your own words what this row is about.', 'Scrivete con parole vostre di che cosa parla questa riga.') })
+      else if (words.length > RETURN_LIMITS.description) problems.push({ path: at('description'), ...inWords(`At most ${RETURN_LIMITS.description} characters.`, `Al massimo ${RETURN_LIMITS.description} caratteri.`) })
+      if (line.invoiceLineId) problems.push({ path: at('invoiceLineId'), ...inWords('A free row names no delivered item: pick the item in a row of its own.', 'Una riga libera non è un articolo consegnato: scegliete l’articolo in una riga sua.') })
+      if (line.salesOrderLineId) problems.push({ path: at('salesOrderLineId'), ...inWords('A free row names no delivered item: pick the item in a row of its own.', 'Una riga libera non è un articolo consegnato: scegliete l’articolo in una riga sua.') })
+      if (line.size) problems.push({ path: at('size'), ...inWords('A free row has no size of its own: write it in its words.', 'Una riga libera non ha una taglia: scrivetela nel testo.') })
+    } else if (!line.invoiceLineId && !line.salesOrderLineId) problems.push({ path: at('salesOrderLineId'), ...inWords('Pick the item from what you received.', 'Scegliete l’articolo tra ciò che avete ricevuto.') })
+    if (line.wish !== null && line.wish !== undefined && !isRowWish(line.wish)) problems.push({ path: at('wish'), ...inWords('Pick what you would like, or let us decide.', 'Scegliete che cosa vorreste, oppure lasciate decidere noi.') })
+    if (!Number.isInteger(line.quantity) || line.quantity < 1) problems.push({ path: at('quantity'), ...inWords('One piece or more.', 'Scrivete almeno un pezzo.') })
+    if (!line.reasonCode || line.reasonCode.trim() === '') problems.push({ path: at('reasonCode'), ...inWords('Say why it comes back.', 'Scrivete perché torna.') })
+    if (tooLong(line.reasonNote, CASE_LIMITS.reasonNote)) problems.push({ path: at('reasonNote'), ...inWords(`At most ${CASE_LIMITS.reasonNote} characters.`, `Al massimo ${CASE_LIMITS.reasonNote} caratteri.`) })
+    if (tooLong(line.serial, CASE_LIMITS.serial)) problems.push({ path: at('serial'), ...inWords(`At most ${CASE_LIMITS.serial} characters.`, `Al massimo ${CASE_LIMITS.serial} caratteri.`) })
   }
-  if (tooLong(draft.customerRef, CASE_LIMITS.customerRef)) problems.push({ path: 'body/customerRef', message: `At most ${CASE_LIMITS.customerRef} characters.` })
-  if (tooLong(draft.note, CASE_LIMITS.note)) problems.push({ path: 'body/note', message: `At most ${CASE_LIMITS.note} characters.` })
+  if (tooLong(draft.customerRef, CASE_LIMITS.customerRef)) problems.push({ path: 'body/customerRef', ...inWords(`At most ${CASE_LIMITS.customerRef} characters.`, `Al massimo ${CASE_LIMITS.customerRef} caratteri.`) })
+  if (tooLong(draft.note, CASE_LIMITS.note)) problems.push({ path: 'body/note', ...inWords(`At most ${CASE_LIMITS.note} characters.`, `Al massimo ${CASE_LIMITS.note} caratteri.`) })
   return problems
 }
 
@@ -500,12 +500,12 @@ export interface ComplaintDraft {
 export function complaintRequestProblems(draft: ComplaintDraft): Issue[] {
   const problems: Issue[] = []
   const words = (draft.description ?? '').trim()
-  if (words === '') problems.push({ path: 'body/description', message: 'Tell us what happened.' })
-  if (words.length > CASE_LIMITS.description) problems.push({ path: 'body/description', message: `At most ${CASE_LIMITS.description} characters.` })
-  if (tooLong(draft.size, COMPLAINT_LIMITS.size)) problems.push({ path: 'body/size', message: `At most ${COMPLAINT_LIMITS.size} characters.` })
-  if (tooLong(draft.serial, COMPLAINT_LIMITS.serial)) problems.push({ path: 'body/serial', message: `At most ${COMPLAINT_LIMITS.serial} characters.` })
-  if (tooLong(draft.batchNumber, COMPLAINT_LIMITS.batchNumber)) problems.push({ path: 'body/batchNumber', message: `At most ${COMPLAINT_LIMITS.batchNumber} characters.` })
-  if (tooLong(draft.customerRef, COMPLAINT_LIMITS.customerRef)) problems.push({ path: 'body/customerRef', message: `At most ${COMPLAINT_LIMITS.customerRef} characters.` })
+  if (words === '') problems.push({ path: 'body/description', ...inWords('Tell us what happened.', 'Scrivete che cosa è successo.') })
+  if (words.length > CASE_LIMITS.description) problems.push({ path: 'body/description', ...inWords(`At most ${CASE_LIMITS.description} characters.`, `Al massimo ${CASE_LIMITS.description} caratteri.`) })
+  if (tooLong(draft.size, COMPLAINT_LIMITS.size)) problems.push({ path: 'body/size', ...inWords(`At most ${COMPLAINT_LIMITS.size} characters.`, `Al massimo ${COMPLAINT_LIMITS.size} caratteri.`) })
+  if (tooLong(draft.serial, COMPLAINT_LIMITS.serial)) problems.push({ path: 'body/serial', ...inWords(`At most ${COMPLAINT_LIMITS.serial} characters.`, `Al massimo ${COMPLAINT_LIMITS.serial} caratteri.`) })
+  if (tooLong(draft.batchNumber, COMPLAINT_LIMITS.batchNumber)) problems.push({ path: 'body/batchNumber', ...inWords(`At most ${COMPLAINT_LIMITS.batchNumber} characters.`, `Al massimo ${COMPLAINT_LIMITS.batchNumber} caratteri.`) })
+  if (tooLong(draft.customerRef, COMPLAINT_LIMITS.customerRef)) problems.push({ path: 'body/customerRef', ...inWords(`At most ${COMPLAINT_LIMITS.customerRef} characters.`, `Al massimo ${COMPLAINT_LIMITS.customerRef} caratteri.`) })
   return problems
 }
 

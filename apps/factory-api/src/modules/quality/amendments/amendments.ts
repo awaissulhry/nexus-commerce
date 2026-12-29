@@ -58,9 +58,9 @@ import { amendableRows, causesOf, checklistWords, isSigned, maySee, namesOf, rea
 export class AmendmentRefusedError extends ConflictError {
   override name = 'AmendmentRefusedError'
   override readonly issues: readonly Issue[]
-  constructor(code: 'NOT_SIGNED' | 'VERDICT' | 'WAITING' | 'SAME_PERSON' | 'STALE' | 'ANSWERED', message: string) {
-    super(message)
-    this.issues = [{ path: `refusal/${code}`, message }]
+  constructor(code: 'NOT_SIGNED' | 'VERDICT' | 'WAITING' | 'SAME_PERSON' | 'STALE' | 'ANSWERED', message: string, it?: string) {
+    super(message, it)
+    this.issues = [{ path: `refusal/${code}`, message, ...(it ? { words: { en: message, it } } : {}) }]
   }
 }
 

@@ -1,5 +1,5 @@
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { ConflictError, ForbiddenError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, UnauthenticatedError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import type { VersionRefusal } from '@nexus/factory-domain/people/piecerates/rates'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
@@ -16,8 +16,8 @@ export class PieceRateRefusedError extends ConflictError {
   override name = 'PieceRateRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: VersionRefusal) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 

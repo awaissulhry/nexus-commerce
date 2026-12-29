@@ -512,7 +512,7 @@ describe('od-ts: nothing is required to send; every cell of a product row is opt
     const disagree = await call('aBuyer', 'POST', `${base(id)}/custom-lines`, { version: turned.request.version, line: { kind: 'DESCRIBED', sizing: 'MADE_TO_MEASURE' } })
     expect(disagree.status).toBe(400)
     expect(disagree.body.error.message).toBe('A custom-size row is made to measure.')
-    expect(issuesOf(disagree)).toEqual([{ path: 'body/line/kind', message: 'A custom-size row is made to measure.' }])
+    expect(issuesOf(disagree)).toEqual([{ path: 'body/line/kind', message: 'A custom-size row is made to measure.', words: { en: 'A custom-size row is made to measure.', it: 'Una riga con taglie speciali si fa su misura.' } }])
     expect((await ok('aBuyer', 'GET', base(id))).request.version).toBe(turned.request.version)
     // The row's open choices: written, then [] clears them (none: null); a pick that is not one of the options is refused (400).
     const leather = [{ topic: 'Leather', options: ['Cowhide', 'Kangaroo'], picked: null }]
@@ -523,6 +523,6 @@ describe('od-ts: nothing is required to send; every cell of a product row is opt
     expect((await admin('SELECT choices FROM "PortalOrderRequestLine" WHERE id = $1', [lineId]))[0]).toEqual({ choices: null })
     const wrong = await call('aBuyer', 'PUT', `${base(id)}/custom-lines/${lineId}`, { version: cleared.request.version, choices: [{ topic: 'Leather', options: ['Cowhide', 'Kangaroo'], picked: 'Suede' }] })
     expect(wrong.status).toBe(400)
-    expect(issuesOf(wrong)).toEqual([{ path: 'body/choices/0/picked', message: 'The pick is one of the options, or "Not decided yet".' }])
+    expect(issuesOf(wrong)).toEqual([{ path: 'body/choices/0/picked', message: 'The pick is one of the options, or "Not decided yet".', words: { en: expect.any(String), it: 'Scegliete una delle possibilità, oppure «Non ancora deciso».' } }])
   })
 })

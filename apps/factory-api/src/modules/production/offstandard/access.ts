@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import type { OffStandardRefusal } from '@nexus/factory-domain/production/offstandard/rules'
 import type { CommandCaller } from '../../../core/command'
 import type { FloorContext, OfficeContext } from '../../../core/context'
@@ -13,9 +13,9 @@ export class OffStandardRefusedError extends ConflictError {
   override name = 'OffStandardRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: OffStandardRefusal) {
-    super(refusal.message)
+    super(refusal.message, saidOf(refusal).words?.it)
     this.issues = [
-      { path: `refusal/${refusal.code}`, message: refusal.message },
+      { path: `refusal/${refusal.code}`, ...saidOf(refusal) },
       { path: 'fix', message: refusal.fix },
     ]
   }

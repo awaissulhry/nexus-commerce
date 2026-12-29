@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { ConflictError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, NotFoundError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -27,8 +27,8 @@ export class GateRefusedError extends ConflictError {
   override name = 'GateRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: GateRefusal, more: readonly Issue[] = []) {
-    super(refusal.message)
-    this.issues = [...more, { path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [...more, { path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 

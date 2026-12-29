@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import type { LineShipTo } from '../portal-ordering/grid'
 import { refusalOf, lineFieldVerdict, MAX_NOTE, type AskedCell, type ChangeAsk, type Cutoffs, type RuleLine, type RuleOrder, type Words } from './rules'
@@ -73,13 +73,13 @@ export function lineFieldProblems(
     const at = `body/lineFields/${index}`
     const line = lines.get(ask.lineId)
     if (!line) {
-      issues.push({ path: `${at}/lineId`, message: 'Not a line of this order.' })
+      issues.push({ path: `${at}/lineId`, ...inWords('Not a line of this order.', 'Questa riga non è di questo ordine.') })
       return
     }
-    if (seen.has(ask.lineId)) issues.push({ path: `${at}/lineId`, message: `Line ${line.seq} is named twice.` })
+    if (seen.has(ask.lineId)) issues.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is named twice.`, `La riga ${line.seq} c’è due volte.`) })
     seen.add(ask.lineId)
     if (ask.note === undefined && ask.materialText === undefined && ask.shipTo === undefined) {
-      issues.push({ path: at, message: `Say what should change on line ${line.seq}: its note, its material or where it goes.` })
+      issues.push({ path: at, ...inWords(`Say what should change on line ${line.seq}: its note, its material or where it goes.`, `Scrivete che cosa cambia nella riga ${line.seq}: la nota, il materiale o dove va.`) })
       return
     }
     const asked: [LineField, string, boolean][] = [
@@ -97,8 +97,8 @@ export function lineFieldProblems(
         issues.push({ path: `${at}/${key}`, message: ALREADY_WORDS[field](line.seq) })
       }
     }
-    if (typeof ask.note === 'string' && ask.note.trim().length > LINE_ASK_LIMITS.note) issues.push({ path: `${at}/note`, message: `At most ${LINE_ASK_LIMITS.note} characters.` })
-    if (typeof ask.materialText === 'string' && (words(ask.materialText) === null || ask.materialText.trim().length > LINE_ASK_LIMITS.material)) issues.push({ path: `${at}/materialText`, message: `The material in 1 to ${LINE_ASK_LIMITS.material} characters.` })
+    if (typeof ask.note === 'string' && ask.note.trim().length > LINE_ASK_LIMITS.note) issues.push({ path: `${at}/note`, ...inWords(`At most ${LINE_ASK_LIMITS.note} characters.`, `Al massimo ${LINE_ASK_LIMITS.note} caratteri.`) })
+    if (typeof ask.materialText === 'string' && (words(ask.materialText) === null || ask.materialText.trim().length > LINE_ASK_LIMITS.material)) issues.push({ path: `${at}/materialText`, ...inWords(`The material in 1 to ${LINE_ASK_LIMITS.material} characters.`, `Il materiale, da 1 a ${LINE_ASK_LIMITS.material} caratteri.`) })
   })
   return issues
 }
@@ -230,7 +230,7 @@ export function joinedNote(first: string | null | undefined, then: string | null
 }
 
 /** Both asks' words fit one request. */
-export const joinedNoteProblem = (note: string | null | undefined): Issue | null => (typeof note === 'string' && note.length > MAX_NOTE ? { path: 'body/note', message: `Together with your words that wait already: at most ${MAX_NOTE} characters.` } : null)
+export const joinedNoteProblem = (note: string | null | undefined): Issue | null => (typeof note === 'string' && note.length > MAX_NOTE ? { path: 'body/note', ...inWords(`Together with your words that wait already: at most ${MAX_NOTE} characters.`, `Insieme a ciò che avete già scritto e che aspetta: al massimo ${MAX_NOTE} caratteri.`) } : null)
 
 /** Nothing is asked any more (the withdrawn ask alone would be left). */
 export const isEmptyChange = (ask: ChangeAsk): boolean => ask.cells.length === 0 && (ask.colourways ?? []).length === 0 && (ask.lines ?? []).length === 0 && (ask.requestedDate ?? null) === null && (ask.shipToTyped ?? null) === null && (ask.shipToAddressId ?? null) === null

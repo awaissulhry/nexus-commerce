@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import type { ApiClient } from '../../../../lib/api/client'
-import { isApiError } from '../../../../lib/api/errors'
+import { isApiError, issueSaid } from '../../../../lib/api/errors'
 import { failedRead, problemKey, reading, ready, type Read } from '../../../quality/_shared/model'
 import type { CertCan } from '../model'
 import { getDepth, listBodies, listSuppliers, setBase, setLevels, setNotifiedBody, setSupplier, type Depth, type NotifiedBody, type SupplierOption } from './api'
 import { blankDepthDraft, levelsDraftOf, type DepthDialog, type DepthDraft, type DepthModel } from './model'
 
 /** The API's sentences of a refusal (data, English) for the lines under our words. */
-const issueLines = (error: unknown): string[] => (isApiError(error) ? [...error.issues.map((issue) => issue.message ?? '').filter(Boolean), ...(error.issues.length === 0 && error.kind === 'conflict' ? [error.message] : [])] : [])
+const issueLines = (error: unknown): string[] => (isApiError(error) ? [...error.issues.map(issueSaid).filter(Boolean), ...(error.issues.length === 0 && error.kind === 'conflict' ? [error.message] : [])] : [])
 
 function writeProblem(error: unknown): string {
   if (!isApiError(error)) return 'write.failed'

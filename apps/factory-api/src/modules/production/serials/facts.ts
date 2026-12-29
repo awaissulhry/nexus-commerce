@@ -4,7 +4,7 @@ import type { PersonMeasures } from '@nexus/factory-domain/compliance/labels/per
 import type { Identification, RenderedLabel } from '@nexus/factory-domain/compliance/labels/render'
 import { hundredthsOf, mmText } from '@nexus/factory-domain/compliance/labels/rules'
 import { onPrinter } from '@nexus/factory-domain/compliance/labels/zpl'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { MAX_SHORT_SCAN_REF, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
@@ -62,9 +62,9 @@ export class LabelRefusedError extends ConflictError {
     readonly refusal: LabelRefusal,
     readonly others: readonly LabelRefusal[] = [],
   ) {
-    super(refusal.message)
+    super(refusal.message, saidOf(refusal).words?.it)
     this.issues = [
-      { path: `refusal/${refusal.code}`, message: refusal.message },
+      { path: `refusal/${refusal.code}`, ...saidOf(refusal) },
       { path: 'fix', message: refusal.fix },
       ...others.map((other) => ({ path: `cells/${other.cellId ?? 'all'}/${other.code}`, message: other.message })),
     ]

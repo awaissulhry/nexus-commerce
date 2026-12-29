@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import type { MachineDepthRefusal } from '@nexus/factory-domain/plant/machines/status'
 import type { CommandCaller } from '../../../core/command'
@@ -17,9 +17,9 @@ export class MachineRefusedError extends ConflictError {
   override name = 'MachineRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: MachineDepthRefusal) {
-    super(refusal.message)
+    super(refusal.message, saidOf(refusal).words?.it)
     this.issues = [
-      { path: `refusal/${refusal.code}`, message: refusal.message },
+      { path: `refusal/${refusal.code}`, ...saidOf(refusal) },
       { path: 'fix', message: refusal.fix },
     ]
   }

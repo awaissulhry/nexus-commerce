@@ -279,7 +279,7 @@ export interface NoticeBody {
  */
 export async function sendPaymentNotice(app: FastifyInstance, request: FastifyRequest, orderId: string, body: NoticeBody, idempotencyKey?: string) {
   const { reader, locale } = moneyReader(app, request)
-  if (reader.session.preview) throw new ForbiddenError('A preview of the portal sends nothing.')
+  if (reader.session.preview) throw new ForbiddenError('A preview of the portal sends nothing.', 'Questa è solo un’anteprima del portale: non manda niente.')
   const order = await partnerOrder(request, reader, orderId)
   const today = await reader.inTenant((client) => companyDay(client, order.companyId, appClock(app).now()))
   const money = await moneyFactsOf(request, reader, order, today)
