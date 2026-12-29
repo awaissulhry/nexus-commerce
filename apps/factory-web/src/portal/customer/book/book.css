@@ -451,13 +451,17 @@ a.fw-book-tk:focus-visible {
   background: var(--fw-bk-bg);
   color: var(--fw-bk-solid);
 }
+/* A sum stays whole inside its tile: it is drawn smaller in a narrow one, by the room and by its length (as lib/kpi-tile does). */
 .fw-book-kbody {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
+  align-self: stretch;
   min-width: 0;
+  container-type: inline-size;
 }
 .fw-book-kn {
-  font-size: 26px;
+  font-size: clamp(12px, calc(100cqi / (var(--fw-bk-chars, 1) * 0.58)), 26px);
   font-weight: var(--nds-font-weight-bold);
   line-height: 1;
   letter-spacing: -0.02em;
@@ -596,9 +600,10 @@ a.fw-book-tk:focus-visible {
   flex-direction: column;
   gap: var(--nds-space-14);
 }
+/* The sums of a window: beside each other where they fit whole, else one goes to the next line; on a phone each on its own line. */
 .fw-book-money {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--nds-space-12);
   align-items: center;
   padding: var(--nds-space-12) var(--nds-space-14);
@@ -606,8 +611,8 @@ a.fw-book-tk:focus-visible {
   border-radius: var(--nds-radius-xl);
   background: var(--nds-surface-raised);
 }
-.fw-book-money.is-three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.fw-book-money > div {
+  flex: 1 0 28%;
 }
 .fw-book-money-k {
   color: var(--nds-text-2);
@@ -736,9 +741,21 @@ a.fw-book-tk:focus-visible {
     padding: var(--nds-space-12);
     gap: var(--nds-space-10);
   }
-  .fw-book-grid2,
   .fw-book-money {
-    grid-template-columns: 1fr 1fr;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--nds-space-4);
+  }
+  .fw-book-money > div {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: var(--nds-space-12);
+  }
+  .fw-book-money-v {
+    margin-inline-start: auto;
   }
   .fw-book-grid2 {
     grid-template-columns: 1fr;
