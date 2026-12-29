@@ -22,7 +22,7 @@ const h = vi.hoisted(() => {
   return { heard, wide: false, windows: [] as object[], shown: [] as string[], container: () => node('DIV') }
 })
 vi.mock('../i18n/provider', () => ({ useT: () => (key: string) => key }))
-vi.mock('../i18n/grid-parts', () => ({ useGridText: () => ({ noRowsToShow: 'words of the page' }) }))
+vi.mock('../i18n/grid-parts', () => ({ useGridWords: () => ({ localeText: { noRowsToShow: 'words of the page' } }) }))
 vi.mock('./table-program', () => {
   return { NexusGrid: ({ rowData, localeText }: { rowData: unknown[]; localeText?: { noRowsToShow: string } }) => (useEffect(() => void h.shown.push(localeText?.noRowsToShow === 'words of the page' ? `table ${rowData.length}` : 'a table without its words')), null), numericEditor: (options: object) => ({ cellEditor: 'number', ...options }), SelectPanelEditor: () => (useEffect(() => void h.shown.push('editor')), null) }
 })
