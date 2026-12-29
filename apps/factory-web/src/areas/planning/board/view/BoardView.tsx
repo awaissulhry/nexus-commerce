@@ -85,7 +85,7 @@ function BoardBody({ model, actions }: { model: BoardViewModel; actions?: BoardA
   const whatIfOn = Boolean(depth?.whatIf)
   const rootRef = useRef<HTMLDivElement>(null)
   // The board is long: a press far down is answered where the person looks.
-  const status = useSaidInSight<HTMLSpanElement>(model.notice)
+  const status = useSaidInSight<HTMLSpanElement>(model.notice, model.noticeTurn)
   const searchRef = useRef<HTMLInputElement>(null)
 
   // The design index has no container: the controls and the moves stay in this view.
