@@ -2,7 +2,7 @@
 
 import { forwardRef, useCallback, useEffect, useRef, useState } from 'react'
 import { NumberStepper as Field, type NumberStepperProps } from '@nexus/ui/primitives'
-import { countsAs, PRESSES, unread } from './number-field'
+import { countsAs, NEVER_WAIT, PRESSES, unread } from './number-field'
 import { useNumberFieldWords } from './words'
 
 export interface NumberFieldProps extends NumberStepperProps {
@@ -18,25 +18,36 @@ const type = (field: HTMLInputElement, text: string): void => {
   field.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
-/** The click that belongs to the press of now does nothing; then `after`. */
+/** The click that belongs to the press of now does nothing, and the second click of a double click neither; then `after`. */
 const holdThisClick = (after: () => void): void => {
+  let asked = false
   const done = (): void => {
     window.removeEventListener('click', held, true)
-    window.removeEventListener('pointercancel', done, true)
-    window.removeEventListener('pointerdown', done, true)
-    window.removeEventListener('keydown', done, true)
+    window.removeEventListener('pointerdown', next, true)
+    for (const kind of ['pointercancel', 'contextmenu', 'keydown']) window.removeEventListener(kind, done, true)
+  }
+  const next = (): void => {
+    if (!asked) done()
   }
   const held = (event: MouseEvent): void => {
+    if (asked && event.detail < 2) {
+      done()
+      return
+    }
     event.preventDefault()
     event.stopImmediatePropagation()
-    done()
+    if (asked) {
+      done()
+      return
+    }
+    asked = true
     after()
+    setTimeout(done, 600)
   }
   window.addEventListener('click', held, true)
-  window.addEventListener('pointercancel', done, true)
-  window.addEventListener('keydown', done, true)
+  for (const kind of ['pointercancel', 'contextmenu', 'keydown']) window.addEventListener(kind, done, true)
   // The press of now is on its way: only the next one ends the wait.
-  setTimeout(() => window.addEventListener('pointerdown', done, true))
+  setTimeout(() => window.addEventListener('pointerdown', next, true))
 }
 
 /**
@@ -52,6 +63,7 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberFieldProps>(func
 ) {
   const words = useNumberFieldWords()
   const clearing = useRef(false)
+  const typing = useRef(false)
   const field = useRef<HTMLInputElement | null>(null)
   const before = useRef<number | ''>(value)
   const told = useRef<number | ''>(value)
@@ -109,7 +121,7 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberFieldProps>(func
   pressed.current = (event) => {
     const target = event.target as Element | null
     if (field.current === null || field.current.parentElement?.contains(target)) return
-    const waits = asks && target?.closest?.(PRESSES)
+    const waits = asks && target?.closest?.(PRESSES) && !target.closest(NEVER_WAIT)
     settle()
     if (waits) holdThisClick(sayWhy)
   }
@@ -128,7 +140,14 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberFieldProps>(func
       value={shown ?? value}
       {...(asks ? { 'aria-invalid': true } : {})}
       onChange={(next) => {
-        if (!clearing.current) tell(next)
+        if (clearing.current) return
+        // The arrows and the field's own buttons made a new number: a wrong text after it goes back to that one.
+        if (!typing.current) {
+          before.current = next
+          setAsks(false)
+        }
+        typing.current = false
+        tell(next)
       }}
       onFocus={(event) => {
         before.current = told.current = value
@@ -138,7 +157,8 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberFieldProps>(func
         if (clearing.current) return
         const text = event.currentTarget.value
         event.currentTarget.setCustomValidity('')
-        if (unread(text, rest.step)) {
+        typing.current = !unread(text, rest.step)
+        if (!typing.current) {
           const number = countsAs(text, before.current, emptied)
           setAsks(!(emptied === 'zero' && text.trim() === ''))
           if (number !== null && number !== told.current) tell(number)
@@ -152,11 +172,6 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberFieldProps>(func
       }}
       onKeyDown={(event) => {
         event.currentTarget.setCustomValidity('')
-        // The arrows made a new number: a wrong text after it goes back to that one.
-        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-          before.current = told.current
-          setAsks(false)
-        }
         if (event.key === 'Enter') {
           const waits = asks
           settle()

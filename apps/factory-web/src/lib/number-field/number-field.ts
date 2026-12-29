@@ -19,3 +19,6 @@ export function countsAs(text: string, before: number | '', emptied: 'needed' | 
 
 /** What a press sets off: it waits when it would send a number that nobody saw. */
 export const PRESSES = 'button, a, [role="button"], [role="menuitem"]'
+
+/** These send no number: a window's cross, and the Undo in a message, which has only its seconds. */
+export const NEVER_WAIT = '.nds-modal-x, .nds-toast'

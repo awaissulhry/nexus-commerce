@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { catalogueFor } from '../i18n/messages'
-import { countsAs, unread } from './number-field'
+import { countsAs, NEVER_WAIT, unread } from './number-field'
 import { NUMBER_FIELD_NS } from './words'
 
 const src = fileURLToPath(new URL('../..', import.meta.url))
@@ -44,6 +44,13 @@ describe('a number field shows the number that counts', () => {
     const says = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.tsx') && /<NumberStepper\s[^>]*?emptied="zero"/.test(readFileSync(join(src, file), 'utf8')))
     expect(says.filter((file) => /settings|limits|reminders|security|admin/i.test(file))).toEqual([])
     expect(says.length).toBeGreaterThan(8)
+  })
+
+  it("a window's cross and the message's Undo never wait: the design system still names them so", () => {
+    const ui = (file: string): string => readFileSync(join(src, '../../../packages/ui/src', file), 'utf8')
+    expect(NEVER_WAIT).toBe('.nds-modal-x, .nds-toast')
+    expect(ui('components/Modal.tsx')).toMatch(/className="[^"]*\bnds-modal-x\b|nds-modal-x/)
+    expect(ui('components/Toast.tsx')).toContain('nds-toast')
   })
 
   it('says why in both languages, in one line', () => {
