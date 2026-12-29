@@ -1009,6 +1009,11 @@ describe('goods that the app holds for the customer’s credit', () => {
     // A hold that a person placed is released, never let go by the credit's yes.
     const placed = await finance('POST', `/shipping/shipments/${at.id}/holds`, { reason: 'QUALITY', words: 'Look at the zip.' })
     expect(asks(await letGo(finance, { id: at.id, hold: placed.body.holdId }))).toEqual(['refusal/NOT_FOR_A_YES'])
+    // Goods that are not here wait for nothing: no press, and nobody is asked.
+    await w.force(`UPDATE "Shipment" SET status = 'CANCELLED', "cancelledAt" = now(), "cancelReason" = 'Made-up.' WHERE id = $1`, [at.id])
+    expect((await holdsFor(finance, at.id)).holds.find((hold: Json) => hold.id === at.hold)).toMatchObject({ mayRelease: false, yes: null })
+    expect(asks(await letGo(finance, at))).toEqual(['refusal/NOT_OPEN'])
+    expect(await requests(at.id)).toEqual([])
   })
 
   it('a payment lets planned goods go at once, and the yes that was asked is asked no more; taken back, they are held again', async () => {

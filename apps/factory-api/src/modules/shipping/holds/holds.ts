@@ -26,7 +26,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { readShipment } from '../store'
-import { letGo, standingYesFor, takeYesBack } from './let-go'
+import { isHere, letGo, standingYesFor, takeYesBack } from './let-go'
 import { factsOf, holdView, lockShipmentRow, namesOf, placeHoldInCommand, readHolds, releaseHoldInCommand, type HoldRow, type LockedShipment } from './store'
 // B-OP-041 (order page N6, lines-derived): the orders a shipment carries.
 import { orderRefsOfShipments } from '../shipments/orders-of'
@@ -58,7 +58,7 @@ async function seenShipment(caller: CommandCaller, shipmentId: string) {
 
 /** A shipment's holds as its record reads them. */
 async function holdsView(caller: CommandCaller, context: OfficeContext, shipment: { id: string; number: string; status: string; companyId: string; siteId: string; partyId: string }) {
-  const credit = await caller.withClient(async (client) => (await readHolds(client, [shipment.id])).some((row) => row.releasedAt === null && goesWithAYes({ reason: row.reason, bySystem: row.placedById === null })))
+  const credit = isHere(shipment.status) && (await caller.withClient(async (client) => (await readHolds(client, [shipment.id])).some((row) => row.releasedAt === null && goesWithAYes({ reason: row.reason, bySystem: row.placedById === null }))))
   const yes = credit ? (await standingYesFor(caller, context, shipment)).view : null
   return caller.withClient(async (client) => {
     const rows = await readHolds(client, [shipment.id])
@@ -66,8 +66,8 @@ async function holdsView(caller: CommandCaller, context: OfficeContext, shipment
     const allowed = may(context, shipment)
     const views = rows.map((row) => {
       const live = row.releasedAt === null
-      const waits = live && goesWithAYes({ reason: row.reason, bySystem: row.placedById === null })
-      return { ...holdView(row, names), mayRelease: live && !waits && allowed(releasePermissionFor(row.reason as ShipmentHoldReason, row.placedById === null)), yes: waits ? yes : null }
+      const needsYes = goesWithAYes({ reason: row.reason, bySystem: row.placedById === null })
+      return { ...holdView(row, names), mayRelease: live && !needsYes && allowed(releasePermissionFor(row.reason as ShipmentHoldReason, row.placedById === null)), yes: live && needsYes ? yes : null }
     })
     const inForce = views.filter((view) => view.inForce)
     return {

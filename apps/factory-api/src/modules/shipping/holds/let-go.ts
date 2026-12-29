@@ -28,6 +28,9 @@ import { syncSystemHolds } from './system'
 
 type Shipment = { readonly id: string; readonly number: string; readonly status: string; readonly companyId: string; readonly siteId: string; readonly partyId: string }
 
+/** The goods have not left, and nobody cancelled them. */
+export const isHere = (status: string): boolean => (HOLDABLE_STATUSES as readonly string[]).includes(status)
+
 const refused = (code: HoldRefusalCode, message: string): DomainError => new DomainError(code === 'NOT_YOUR_YES' ? 'forbidden' : 'conflict', message, [{ path: holdRefusalPath(code), message }])
 
 /** Who says yes to these goods now, for the page and for the press. */
@@ -55,6 +58,7 @@ export async function letGo(request: FastifyRequest, shipmentId: string, holdId:
     if (await saidYes(request, shipment)) return { context, shipment }
     throw refused('NOT_IN_FORCE', `This hold of shipment ${shipment.number} was released already.`)
   }
+  if (!isHere(shipment.status)) throw refused('NOT_OPEN', `Shipment ${shipment.number} is ${shipment.status}: its goods wait for nothing.`)
   const system = asContext(request, systemContext(context.tenantId, context.requestId))
   const standing = await standingYesFor(request, context, shipment)
   if (!standing.view.may) {
@@ -84,7 +88,7 @@ export async function takeYesBack(request: FastifyRequest, shipmentId: string, h
     const last = await newestCheck(tools.tx, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, partyId: shipment.partyId })
     const check = last?.overridesCheckId ? await tools.tx.creditCheck.findUnique({ where: { id: last.id }, select: { overrideTaskId: true } }) : null
     const task = check?.overrideTaskId ? await tools.tx.approvalTask.findUnique({ where: { id: check.overrideTaskId }, select: { decidedById: true } }) : null
-    if (!(HOLDABLE_STATUSES as readonly string[]).includes(now.status)) throw refused('NOT_OPEN', `Shipment ${now.number} is ${now.status}: the goods are not here any more.`)
+    if (!isHere(now.status)) throw refused('NOT_OPEN', `Shipment ${now.number} is ${now.status}: the goods are not here any more.`)
     if (task?.decidedById !== context.actorId) throw refused('NO_YES_TO_TAKE_BACK', `There is no yes of yours to take back on shipment ${now.number}.`)
     if (!(await holdCreditAgainInCommand(tools, creditOf(shipment)))) throw refused('NO_YES_TO_TAKE_BACK', `The credit lets shipment ${now.number} go by itself now: it needs no yes any more. Put it on hold by hand to keep it here.`)
     tools.audit({ action: 'shipping.yesTakenBack', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { holdId, creditCheckId: last!.id }, after: { held: true } })
