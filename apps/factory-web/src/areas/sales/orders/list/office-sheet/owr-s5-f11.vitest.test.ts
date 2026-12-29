@@ -12,7 +12,7 @@ import { ValueCell, type SheetContext } from '../../../../../lib/orders-sheet/vi
 import { todayTilesOf } from '../../../../home/today/orders-now/model'
 import { NO_NEWS, TILES as TILE_COUNTS, readLine, readRow } from './fixtures'
 import { sheetLineSchema, type SheetRowRead } from './api'
-import { LATE_ASK, PROBLEM_ASK, TILES, asksProblems, newsChipsOf, problemsOf, sheetOrderOf, tilePressed, tileTermOf, tilesOf } from './map'
+import { LATE_ASK, PROBLEM_ASK, TILES, asksProblems, newsChipsOf, problemsOf, sheetOrderOf, termWithout, tilePressed, tileTermOf, tilesOf } from './map'
 import { ORDER_SHEET_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // video fix PR-1 (O1)
 import { dayPasses, readTerm, type DayAsk } from '@nexus/factory-domain/views/filters/spec' // video fix PR-1 (O1)
 
@@ -179,6 +179,10 @@ describe('O1 — the "Late" tile opens the late orders (the sheet and Today), no
     expect([tilePressed(late, 'all', ''), tilePressed(late, 'production', 'promised:late'), tilePressed(late, 'all', 'promised:late,today')]).toEqual([false, false, false])
     expect(TILES.map((tile) => tilePressed(tile, tile.filter, ''))).toEqual([true, true, true, false, false, true])
     expect(read('./OfficeSheetPage.tsx')).toContain('pressed: own ? tilePressed(own, model.filter, model.bar) : false')
+    // Pressed once more it lets go: its own field goes out, every other filter stays; a tab gives way to All.
+    expect(termWithout('customer:0190f0e2-6666-7000-8000-000000000001;promised:late', LATE_ASK)).toBe('customer:0190f0e2-6666-7000-8000-000000000001')
+    expect(termWithout('promised:late', LATE_ASK)).toBe('')
+    expect(read('./OfficeSheetPage.tsx')).toContain('onClick: on.pressed ? () => actions.onFilterOff(own?.bar) : tile.onPick')
   })
 
   it('Today’s Late tile opens the same address the sheet writes (`f`, URL-encoded as URLSearchParams writes it)', () => {
