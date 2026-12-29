@@ -188,7 +188,7 @@
       "rows_other": "Righe {seqs}",
       "more_one": "e {count} altro prezzo",
       "more_other": "e altri {count} prezzi",
-      "unread": "{customer} non ha ancora letto un prezzo: glielo dice la conferma.",
+      "unread": "{customer} non ha ancora letto un prezzo: lo legge nella conferma che gli mandi.",
       "theCustomer": "Il cliente",
       "deposit": "Con la conferma si chiede un acconto di {amount}.",
       "OFFER": "la nostra offerta, non hanno ancora detto sì"
