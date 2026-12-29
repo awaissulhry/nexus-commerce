@@ -30,7 +30,7 @@
     "MISSING": "Not asked",
     "OPEN": "Open",
     "PAID": "Paid",
-    "WAIVED": "Waived",
+    "WAIVED": "No longer asked",
     "title": "Deposit · {kind}",
     "amount": "Amount",
     "due": "Due",
@@ -71,7 +71,7 @@
   "requestStatus": {
     "OPEN": "Open",
     "PAID": "Paid",
-    "WAIVED": "Waived",
+    "WAIVED": "No longer asked",
     "CANCELLED": "Cancelled"
   },
   "rows": {
@@ -215,7 +215,7 @@
       "MISSING": "Deposit not asked",
       "OPEN": "Deposit open",
       "PAID": "Deposit paid",
-      "WAIVED": "Deposit waived"
+      "WAIVED": "Deposit no longer asked"
     },
     "newTab": "Board in a new tab",
     "newTabHint": "Leave it open on a second screen: it follows every change by itself."
@@ -425,7 +425,8 @@
     "marginValue": "{pct}",
     "marginUnknown": "Not known: a cost is missing",
     "cost": "Cost",
-    "costIncomplete": "Incomplete"
+    "costIncomplete": "Incomplete",
+    "depositInInvoice": "In the invoice of the goods"
   },
   "chain": {
     "quoteValue": "{number} v{revision}",
@@ -438,7 +439,7 @@
       "NOT_NEEDED": "Not needed",
       "WAITING": "Waiting for payment",
       "PAID": "Paid",
-      "WAIVED": "Waived",
+      "WAIVED": "No longer asked",
       "MISSING": "Not asked"
     },
     "money": "Money ›"
@@ -3075,7 +3076,8 @@
       "priceFirstTerms": "nothing to collect yet: the price is still missing. After that the customer pays: {terms}",
       "restOnInvoice": "the rest is paid on the invoice",
       "partFailed": "Part of the money could not be read: see the section below and try it again there.",
-      "stillToPayOnWords": "still to pay on {number}"
+      "stillToPayOnWords": "still to pay on {number}",
+      "depositInInvoice": "deposit in the invoice"
     },
     "totals": {
       "title": "Totals",
@@ -3192,7 +3194,8 @@
         "WAIVED": "Waived",
         "OVERDUE": "Overdue",
         "NOT_ASKED": "Not asked",
-        "CANCELLED": "Cancelled"
+        "CANCELLED": "Cancelled",
+        "IN_INVOICE": "In the invoice"
       },
       "due": {
         "waived": "Waived",
@@ -3205,7 +3208,9 @@
         "on": "Due {date}",
         "beforeGoodsLeave": "Before the goods leave",
         "withInvoice": "with {number}",
-        "notOwed": "Not owed: the order is cancelled"
+        "notOwed": "Not owed: the order is cancelled",
+        "inInvoice": "In invoice {number}",
+        "inInvoiceWords": "In the invoice of the goods"
       },
       "note": {
         "holdsShipment": "Holds the shipment until it is paid",
@@ -3684,7 +3689,8 @@
         "none": "Based on: no cost sheet behind the quote",
         "both": "Based on: cost at quote {date} · version {revision}",
         "date": "Based on: cost at quote {date}",
-        "rev": "Based on: cost sheet of version {revision}"
+        "rev": "Based on: cost sheet of version {revision}",
+        "product": "Based on: what the product costs today"
       },
       "final": "The order is closed: its margin is final.",
       "held": {
@@ -3704,7 +3710,9 @@
         "actualOpen": "Reads high while work is open",
         "actualNone": "No cost posted yet",
         "differenceHint": "now against at quote",
-        "noPrice": "A material has no price yet"
+        "noPrice": "A material has no price yet",
+        "soldWithoutCost": "It had no cost yet when it was sold",
+        "fromProduct": "From the product’s cost, until the real one is there"
       },
       "value": {
         "pct": "{pct}",

@@ -199,7 +199,11 @@ export function planOf(input: {
     // F-OM-fx3 (B-OM-025, W-03): a deposit accepted short — PAID by hand; the missing part stays owed and goes on the final invoice.
     const accepted = request && request.status === 'PAID' ? (plan?.acceptedShort ?? null) : null
     const done = !open
-    const pill = status === 'WAIVED'
+    // Not given away: the goods are invoiced, and their invoice asks for it.
+    const inInvoice = status === 'WAIVED' && (step?.onInvoice === true || request?.onInvoice === true)
+    const pill = inInvoice
+      ? { word: word('moneyTab.plan.pill.IN_INVOICE'), tone: 'neutral' as const }
+      : status === 'WAIVED'
       ? { word: word('moneyTab.plan.pill.WAIVED'), tone: 'neutral' as const }
       : voided // F-OM-fx3 (W-05)
       ? { word: word('moneyTab.plan.pill.CANCELLED'), tone: 'neutral' as const }
@@ -215,7 +219,9 @@ export function planOf(input: {
 
     // ---- due: a paid step's day is an instant (paidAt), an open step's a business day (dueDate): never mixed ----
     const paidAt = step?.paidAt ?? request?.paidAt ?? null
-    const due = status === 'WAIVED'
+    const due = inInvoice
+      ? goods?.number ? word('moneyTab.plan.due.inInvoice', { params: { number: goods.number } }) : word('moneyTab.plan.due.inInvoiceWords')
+      : status === 'WAIVED'
       ? word('moneyTab.plan.due.waived')
       : voided // F-OM-fx3 (W-05)
       ? word('moneyTab.plan.due.notOwed')
@@ -288,7 +294,7 @@ export function planOf(input: {
       // Waive… (the owner, a fresh code): shown ONCE per row (P0-B6); money placed on it holds it (M4-B5).
       if (stepCan?.waive && open && ADVANCE.includes(kind)) acts.push({ id: 'waive', label: word('moneyTab.plan.act.waive'), held: placed > 0 ? word('schedule.verbs.held.partPaid') : null })
       // F-OM-201 (B-OM-013): after a waive, Ask for the deposit again… (a new request; the waived row stays).
-      if (can.moneyPlan && price && status === 'WAIVED' && ADVANCE.includes(kind)) acts.push({ id: 'ASK_AGAIN', label: word('moneyTab.plan.act.ASK_AGAIN'), held: kind === 'BEFORE_SHIPPING' && !OPEN_STATES.includes(order.status) ? word('schedule.verbs.held.goodsLeft') : null })
+      if (can.moneyPlan && price && status === 'WAIVED' && !inInvoice && ADVANCE.includes(kind)) acts.push({ id: 'ASK_AGAIN', label: word('moneyTab.plan.act.ASK_AGAIN'), held: kind === 'BEFORE_SHIPPING' && !OPEN_STATES.includes(order.status) ? word('schedule.verbs.held.goodsLeft') : null })
     }
     // The ONE next act, one rule for every request (the deposit and an extra one alike): Send the page while it was never sent and
     // nothing is paid on it, else Record a payment; a step without a request: Open for payment, or Record payment… on its invoice.

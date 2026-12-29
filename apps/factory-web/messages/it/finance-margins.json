@@ -127,7 +127,8 @@
     "actualNone": "Ancora nessun costo registrato",
     "difference": "Differenza",
     "differenceHint": "Margine attuale meno il margine a offerta",
-    "noPrice": "Un materiale non ha ancora un prezzo"
+    "noPrice": "Un materiale non ha ancora un prezzo",
+    "fromProduct": "Dal costo del prodotto, finché non c’è quello vero"
   },
   "meter": {
     "label": "Margine attuale {now} contro {quoted} a offerta",
