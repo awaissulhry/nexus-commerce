@@ -1,3 +1,4 @@
+import { readersOwnWords } from '../../../lib/api/readers-own'
 import { z } from 'zod'
 import type { ApiClient } from '../../../lib/api/client'
 import { inspectionSchema, releaseSchema } from '../inspections/api'
@@ -51,7 +52,7 @@ export const evidenceSchema = z.object({
   documents: z.array(
     z.object({ id: z.string(), kind: z.string(), language: z.string(), revision: z.number(), status: z.string(), number: z.string().nullable(), issuedAt: z.string().nullable(), file: z.object({ id: z.string(), sha256: z.string() }).nullable() }),
   ),
-  certificates: z.object({ today: z.array(z.object({ workOrderSizeId: z.string(), cell: z.string(), words: z.string() })), date: z.string() }),
+  certificates: z.object({ today: z.array(z.object({ workOrderSizeId: z.string(), cell: z.string(), words: z.string(), wordsIt: z.string().optional() }).transform(readersOwnWords)), date: z.string() }),
   lots: z.array(lotSchema),
   cutting: z.array(z.object({ id: z.string(), hideCode: z.string().nullable(), lotId: z.string(), areaUsed: z.string(), uom: z.string(), reversal: z.boolean(), at: z.string() })),
   bundles: z.array(z.object({ id: z.string(), code: z.string(), workOrderSizeId: z.string(), quantity: z.number(), part: z.string().nullable(), status: z.string(), madeOn: z.enum(['FLOOR', 'OFFICE']), at: z.string() })),
