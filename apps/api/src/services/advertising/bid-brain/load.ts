@@ -37,6 +37,7 @@ import { openStrategy } from '../ads-strategy/effective.js'
 import { MAX_WINDOW_DAYS, type Evidence } from './estimator.js'
 import { stockFactOf, type DirectiveRow, type AdGroupRow, type CampaignRow, type MarketRows, type PlaybookFact, type RunRows, type StockFact, type StrategyRead, type TargetRow } from './facts.js'
 import { giveBackKey, LOWERING_LAYERS, UNLOWERED_LAYERS, type DecisionLayer, type GiveBack } from './decide.js'
+import { ENGINE_FLOOR_CENTS } from './recipe.js'
 import { readStockAdGroups } from '../ads-stock-risk.service.js'
 import { breakevenByProduct } from '../ads-target-acos.service.js'
 import { DEFAULT_STOP_BID_CENTS } from '../ads-strategy/fields.js'
@@ -464,10 +465,20 @@ export async function loadLowered(previous: ReadonlyMap<string, PreviousDecision
      GROUP BY d."targetId"`)
   const wrote = new Set(wroteRows.map((r) => r.targetId))
   const found = new Map(wroteRows.filter((r) => r.found != null).map((r) => [r.targetId, Number(r.found)]))
+  // A lower floor that was not sent (the brain was stopped by its switch in a floor of 3¢, then came a stop of 2¢) leaves the bid at the floor before it: read
+  // as at 2¢, the 3¢ was no floor of the brain any more, and its bid never came back.
+  const unsent = ids.filter((id) => { const p = previous.get(id)!; return p.action === 'write' && p.layer !== 'restore' && p.sent != null && p.sent !== 'queued' && p.sent !== 'unchanged' })
+  const stands = new Map(!unsent.length ? [] : (await prisma.$queryRaw<Array<{ targetId: string; decidedCents: number }>>(Prisma.sql`
+    SELECT DISTINCT ON (d."targetId") d."targetId", d."decidedCents"
+      FROM "BidBrainDecision" d
+     WHERE d."targetId" = ANY(${unsent}::text[]) AND d.action = 'write' AND d.layer = ANY(${lowering}::text[]) AND ${landed('d')}
+     ORDER BY d."targetId", d."createdAt" DESC`)).map((r) => [r.targetId, Number(r.decidedCents)] as const))
   for (const id of ids) {
     const p = previous.get(id)!
     // A give-back that wrote left the keyword at `currentCents` (its floor) if the gate refused it.
-    const held = p.layer === 'restore' && p.action === 'write' ? p.currentCents : p.decidedCents
+    const held = p.layer === 'restore' && p.action === 'write' ? p.currentCents : stands.has(id) && stands.get(id) === p.currentCents ? p.currentCents
+      // From a floor to a higher one: until now the write was lifted to the engines' own lowest bid (live-writer.ts isExactWrite).
+      : p.action === 'write' && p.decidedCents > p.currentCents ? Math.max(p.decidedCents, ENGINE_FLOOR_CENTS) : p.decidedCents
     // Pre-go-live — a give-back the gate refused: the data day it was refused on (its retry that day is not logged again).
     const retryDataDay = p.layer === 'restore' && p.action === 'write' && p.sent === 'refused' ? p.dataDay ?? null : null
     out.set(id, { layer: p.layer as DecisionLayer, heldCents: held, beforeCents: before.get(id) ?? null, wrote: wrote.has(id), retryDataDay, foundCents: found.get(id) ?? null, giveBack: memo.get(id) ?? null })
@@ -477,10 +488,10 @@ export async function loadLowered(previous: ReadonlyMap<string, PreviousDecision
 
 /**
  * Review fix 10-10 (3) — a decision whose bid landed (or set none): not a LIVE write that was refused, deferred by the caps
- * or would-apply under SUGGEST. A give-back always counts (refused, it is the bid to give back again: bidSetBy). SQL, `a`
- * the table's alias.
+ * or would-apply under SUGGEST. A give-back always counts (refused, it is the bid to give back again: bidSetBy). So does a move of the plan's hour that
+ * names the brain's own bid: that is what comes back, whatever became of the hour's lower one. SQL, `a` the table's alias.
  */
-const landed = (a: 'd' | 'k') => Prisma.raw(`NOT (${a}.action = 'write' AND ${a}.layer <> 'restore' AND ${a}.mode = 'LIVE' AND (COALESCE(${a}.evidence -> 'sent' ->> 'sent', 'queued') NOT IN ('queued', 'unchanged') OR ${failedLaterSql(a)}))`)
+const landed = (a: 'd' | 'k') => Prisma.raw(`NOT (${a}.action = 'write' AND ${a}.layer <> 'restore' AND NOT (${a}.layer = 'plan_hour' AND COALESCE(jsonb_typeof(${a}.evidence -> 'beforeHour'), '') = 'number') AND ${a}.mode = 'LIVE' AND (COALESCE(${a}.evidence -> 'sent' ->> 'sent', 'queued') NOT IN ('queued', 'unchanged') OR ${failedLaterSql(a)}))`)
 
 /**
  * Re-review minor — a queued write that failed later in the queue (FAILED, CANCELLED, replaced before it was sent): its
@@ -496,19 +507,25 @@ const failedLaterSql = (a: 'd' | 'k') => `EXISTS (SELECT 1 FROM "AdMutation" m W
 export function bidSetBy(d: { decidedCents: number; currentCents: number; layer: string; action: string; mode: string; sent: string | null; beforeHour?: unknown; restoreBefore?: unknown; failedLater?: boolean }): number | null {
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : null)
   const unlanded = d.action === 'write' && d.mode === 'LIVE' && ((d.sent != null && d.sent !== 'queued' && d.sent !== 'unchanged') || d.failedLater === true)
-  // Any other write that did not land set no bid (the query leaves it out; null here too).
-  if (unlanded && d.layer !== 'restore') return null
   // Owner decision A (10-10) — held below the brain's own bid by the plan's hour: the brain's own bid is the bid before.
   const own = num(d.beforeHour)
+  // Any other write that did not land set no bid (the query leaves it out; null here too).
+  if (unlanded && d.layer !== 'restore' && !(d.layer === 'plan_hour' && own != null)) return null
   if (own != null) return own
   if (unlanded) return num(d.restoreBefore) ?? d.decidedCents
   return d.decidedCents
 }
 
 /** Owner decision A (10-10) — each keyword whose newest decision the plan's hour held below the brain's own bid. Pure. */
-export function planHeldOf(previous: ReadonlyMap<string, PreviousDecision>): Map<string, { cents: number; fromCents: number; beforeCents: number }> {
+export function planHeldOf(previous: ReadonlyMap<string, PreviousDecision>, lowered?: ReadonlyMap<string, { beforeCents: number | null }>): Map<string, { cents: number; fromCents: number; beforeCents: number }> {
   const out = new Map<string, { cents: number; fromCents: number; beforeCents: number }>()
-  for (const [id, p] of previous) if (p.beforeHour != null) out.set(id, { cents: p.decidedCents, fromCents: p.currentCents, beforeCents: p.beforeHour })
+  for (const [id, p] of previous) {
+    if (p.beforeHour != null) { out.set(id, { cents: p.decidedCents, fromCents: p.currentCents, beforeCents: p.beforeHour }); continue }
+    // A low bid that did not land leaves the bid where the hour had it: the brain's own bid is still the one from before that hour. (Read only while the bid
+    // sits there; one that landed has its own way back.)
+    const own = p.action === 'write' && (LOWERING_LAYERS as readonly string[]).includes(p.layer) ? lowered?.get(id)?.beforeCents ?? null : null
+    if (own != null && own > p.currentCents) out.set(id, { cents: p.currentCents, fromCents: p.currentCents, beforeCents: own })
+  }
   return out
 }
 
@@ -668,7 +685,7 @@ export async function loadRun(m: LoadedMarket, now: Date, opts: { owned?: Readon
       ...(moneyBrakes.size ? { moneyBrakes } : {}),
       owned: new Set(ownedHere),
       ...(intraday ? { intraday } : {}),
-      planHeld: planHeldOf(previous),
+      planHeld: planHeldOf(previous, sources.lowered),
       ...(keywordOwn.size ? { keywordOwn } : {}),
     },
     lastWrites,
