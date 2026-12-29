@@ -37,14 +37,14 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
            OR EXISTS (SELECT 1 FROM public."StyleRevision" r WHERE r."tenantId" = tenant AND r."styleId" = w."styleId" AND r."id" = coalesce(w."styleRevisionId", r."id")
                                                                AND public."factory_version_protects"(tenant, r."id"))
            -- What stands on these garments though their version does not name it: a protector recorded by its lot, one used instead of a material, or one
-           -- given out to them and not brought back.
+           -- given out to them and not brought back (by where it went: a move that is undone keeps its reason and goes the other way).
            OR EXISTS (SELECT 1 FROM public."GarmentProtectorLot" g JOIN public."Item" i ON i."tenantId" = tenant AND i."id" = g."itemId"
                        WHERE g."tenantId" = tenant AND g."workOrderId" = w."id" AND g."voidedAt" IS NULL AND (i."isPpeComponent" OR i."kind" = 'PROTECTOR'))
            OR EXISTS (SELECT 1 FROM public."MaterialSubstitution" m JOIN public."Item" i ON i."tenantId" = tenant AND i."id" = m."toItemId"
                        WHERE m."tenantId" = tenant AND m."workOrderId" = w."id" AND m."status" NOT IN ('REFUSED', 'WITHDRAWN') AND (i."isPpeComponent" OR i."kind" = 'PROTECTOR'))
            OR EXISTS (SELECT 1 FROM public."Item" i JOIN public."StockMove" m ON m."tenantId" = tenant AND m."siteId" = w."siteId" AND m."itemId" = i."id" AND m."workOrderId" = w."id"
                        WHERE i."tenantId" = tenant AND (i."isPpeComponent" OR i."kind" = 'PROTECTOR') AND m."reason" IN ('ISSUE', 'RETURN', 'REMNANT')
-                       GROUP BY i."id" HAVING sum(CASE WHEN m."reason" = 'ISSUE' THEN m."baseQuantity" ELSE -m."baseQuantity" END) > 0)
+                       GROUP BY i."id" HAVING sum(CASE WHEN m."toLocationId" IS NULL THEN m."baseQuantity" ELSE -m."baseQuantity" END) > 0)
       FROM public."WorkOrder" w JOIN public."Style" s ON s."tenantId" = w."tenantId" AND s."id" = w."styleId"
      WHERE w."tenantId" = tenant AND w."id" = work_order), true)
 $$;

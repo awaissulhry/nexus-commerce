@@ -484,7 +484,7 @@ describe('what protects its rider keeps its second person', () => {
       const extra = newId()
       const site = `(SELECT "siteId" FROM "WorkOrder" WHERE id = $2::uuid)`
       await force(`INSERT INTO "Item" SELECT (jsonb_populate_record(x, $2::jsonb)).* FROM "Item" x WHERE x.id = $1`, [items[0]!.id, JSON.stringify({ id: extra, code: 'MADE-UP-ARMOUR', kind: 'PROTECTOR', isPpeComponent: true })])
-      const rows = [newId(), newId(), newId(), newId()]
+      const rows = Array.from({ length: 6 }, () => newId())
       try {
         expect(await protects()).toBe(false)
         await force(`INSERT INTO "GarmentProtectorLot" (id, "tenantId", "siteId", "workOrderId", "itemId", "lotId", "updatedAt") VALUES ($1, $3, ${site}, $2, $4, $5, now())`, [rows[0], order!.id, A.tenant, extra, newId()])
@@ -496,13 +496,18 @@ describe('what protects its rider keeps its second person', () => {
            VALUES ($1, $3, ${site}, $2, $5, $6, $7, $4, 1, 'PCS', 1, 'Made up.', '{"may": true, "held": [], "message": "Made up."}', $8, now())`, [rows[1], order!.id, A.tenant, extra, order!.revisionId, line!.id, line!.itemId, boss.id])
         expect(await protects()).toBe(true)
         await force(`DELETE FROM "MaterialSubstitution" WHERE id = $1`, [rows[1]])
-        const move = (id: string, reason: string) =>
+        // An undone move keeps its reason and goes the other way.
+        const move = (id: string, reason: 'ISSUE' | 'RETURN', undone = false) =>
           force(`INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $1::text, 'idempotencyKey', $1::text, 'itemId', $4::text, 'workOrderId', $2::uuid, 'siteId', ${site}, 'reason', $5::text, 'baseQuantity', 2, 'lotId', NULL, 'hideId', NULL)
-                     || CASE WHEN $5 = 'RETURN' THEN jsonb_build_object('fromLocationId', NULL, 'toLocationId', m."fromLocationId") ELSE '{}' END)).*
-                   FROM (SELECT * FROM "StockMove" WHERE "tenantId" = $3 AND reason = 'ISSUE' AND "fromLocationId" IS NOT NULL ORDER BY id LIMIT 1) m`, [id, order!.id, A.tenant, extra, reason])
+                     || CASE WHEN ($5 = 'RETURN') <> $6::boolean THEN jsonb_build_object('fromLocationId', NULL, 'toLocationId', m."fromLocationId") ELSE '{}' END)).*
+                   FROM (SELECT * FROM "StockMove" WHERE "tenantId" = $3 AND reason = 'ISSUE' AND "fromLocationId" IS NOT NULL ORDER BY id LIMIT 1) m`, [id, order!.id, A.tenant, extra, reason, undone])
         await move(rows[2]!, 'ISSUE')
         expect(await protects()).toBe(true)
         await move(rows[3]!, 'RETURN')
+        expect(await protects()).toBe(false)
+        await move(rows[4]!, 'RETURN', true)
+        expect(await protects()).toBe(true)
+        await move(rows[5]!, 'ISSUE', true)
         expect(await protects()).toBe(false)
       } finally {
         await force(`DELETE FROM "GarmentProtectorLot" WHERE id = $1`, [rows[0]])
