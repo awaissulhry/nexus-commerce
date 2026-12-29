@@ -108,6 +108,12 @@
   white-space: nowrap;
 }
 
+/* As a card (a phone, a narrow list) there is room below and no hover: a long customer's name goes on in the next line. */
+.nds-cardlist .fw-svc-cell > * {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .fw-svc-link {
   color: var(--nds-text-link, var(--nds-accent));
   text-decoration: none;
