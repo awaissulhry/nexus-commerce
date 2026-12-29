@@ -16,6 +16,7 @@ export const SHOWS: readonly Show[] = ['all', ...GROUPS]
 
 export interface AgreeRow {
   readonly key: string
+  /** Where it stands in the list; what it IS now: `groupOf(row.line)` (the two differ while a hand is at its price). */
   readonly group: Group
   readonly order: PriceOrder
   readonly line: PriceLine
@@ -24,9 +25,15 @@ export interface AgreeRow {
 export const groupOf = (line: Pick<PriceLine, 'own' | 'factory' | 'equal'>): Group => (line.factory.price === null ? 'open' : line.own.price === null ? 'silent' : line.equal === 'EQUAL' ? 'eq' : 'neq')
 export const rowKey = (order: Pick<PriceOrder, 'kind' | 'id'>, line: Pick<PriceLine, 'lineId'>): string => `${orderKey(order)}:${line.lineId}`
 
-/** The lines in their groups; `states`: the price states picked in the filter bar (its "not priced" holds both kinds without a compare). */
-export function rowsOf(read: Pick<PricesRead, 'orders'>, states: readonly string[] = []): AgreeRow[] {
-  const all = read.orders.flatMap((order) => order.lines.map((line): AgreeRow => ({ key: rowKey(order, line), group: groupOf(line), order, line })))
+/**
+ * The lines in their groups; `states`: the price states picked in the filter bar (its "not priced" holds both kinds without a compare). `held`: a line
+ * whose price somebody types in stays in the group it stood in, whatever its price became meanwhile: moved away, the typing would be lost.
+ */
+export function rowsOf(read: Pick<PricesRead, 'orders'>, states: readonly string[] = [], held: ReadonlyMap<string, Group> = new Map()): AgreeRow[] {
+  const all = read.orders.flatMap((order) => order.lines.map((line): AgreeRow => {
+    const key = rowKey(order, line)
+    return { key, group: held.get(key) ?? groupOf(line), order, line }
+  }))
   const wanted = states.length === 0 ? all : all.filter((row) => states.includes(row.group === 'silent' ? 'open' : row.group))
   return GROUPS.flatMap((group) => wanted.filter((row) => row.group === group))
 }
