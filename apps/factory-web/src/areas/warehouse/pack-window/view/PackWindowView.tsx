@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
+import { useRef, type ReactElement, type ReactNode } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, FilterChip, Input, RadioCard } from '@nexus/ui/primitives'
 import { Box, FileUp, Hand, MapPin, Package, Plus, Printer, ScanLine, Shirt, X } from 'lucide-react'
@@ -59,11 +59,6 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
   const makes = facts?.note.state === 'OFFICE' ? 'act.pack' : facts && draft && leavesWith(facts, draft) ? 'act.leaves' : facts?.note.state === 'NOT_NEEDED' ? 'act.label' : 'act.both'
   // Nothing to read again and nothing to press here: the pieces are gone from this list.
   const taken = model.problem?.key === 'problem.TAKEN'
-  // A refusal stands at the foot of a long window: it comes into view with the press, else a person sees a button that does nothing.
-  const said = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (model.problem) said.current?.scrollIntoView({ block: 'nearest' })
-  }, [model.problem])
   return (
     <WindowShell
       open
@@ -94,11 +89,9 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
         {facts?.hold ? <Banner tone="danger" title={t('hold')} /> : null}
         {facts && draft && !taken ? <Parts {...{ model, actions, facts, draft }} /> : null}
         {model.problem ? (
-          <div ref={said}>
-            <Banner tone={taken ? 'warning' : 'danger'} title={t(model.problem.key)}>
-              {!taken ? model.problem.detail : model.problem.detail ? t('problem.takenOne', { number: model.problem.detail }) : t('problem.takenHow')}
-            </Banner>
-          </div>
+          <Banner tone={taken ? 'warning' : 'danger'} title={t(model.problem.key)}>
+            {!taken ? model.problem.detail : model.problem.detail ? t('problem.takenOne', { number: model.problem.detail }) : t('problem.takenHow')}
+          </Banner>
         ) : null}
       </div>
     </WindowShell>
