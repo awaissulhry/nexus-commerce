@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
-import { SITES_MANAGE, SITES_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { COMPANIES_VIEW, SITES_MANAGE, SITES_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can, holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { CERTIFICATES_MANAGE } from '@nexus/factory-domain/compliance/certificates/permissions'
 import { CERTIFIED_CATEGORIES } from '@nexus/factory-domain/compliance/cert-gate/gate'
@@ -50,6 +50,7 @@ import { missingStations } from '../../../modules/production/departments/station
 import { DEPARTMENT_COLUMNS, departmentViewOf } from '../../../modules/production/departments/read'
 import { cartonsOf } from '../../../modules/shipping/usual-cartons'
 import { noticesOf } from '../org/floor-languages'
+import { addressesToStart } from '../org/site-address'
 import { emergencyOf } from '../../auth/floor/emergency'
 import { siteShiftEnds } from '../../auth/floor/shift-ends'
 import type { SetupView } from './contract'
@@ -65,6 +66,7 @@ import type { SetupView } from './contract'
  *   helpCalls    the active sites with a floor, their help calls and the usual ones each lacks, SAFETY first (production.calls.view); one
  *                switched off is not missing, but a site whose SAFETY is off or was never there says so
  *   emergency    the active sites with a floor and the number to call when someone is badly hurt (devices.view)
+ *   addresses    the active plants and warehouses, and whether each says where it is; its company's address to propose (sites.view)
  *   shiftEnds    the active sites with a floor and when their shifts end; none: the usual ends to propose (devices.view)
  *   machines     the machine types (plant.view); the ready set is missing only when there is none at all
  *   cartons      the active companies, their cartons and boxes in use and the usual ones to make while there is none (shipping.settings.view)
@@ -279,6 +281,13 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
       }
     }
 
+    let addresses: SetupView['addresses'] = null
+    if (holds(actor, SITES_VIEW)) {
+      const sites = await sitesOf(SITES_VIEW, ['PLANT', 'WAREHOUSE'])
+      const usual = await addressesToStart(client, sites.filter((site) => can(actor, COMPANIES_VIEW, { companyId: site.companyId })).map((site) => site.id))
+      addresses = { sites: sites.map((site) => ({ siteId: site.id, companyId: site.companyId, name: site.name, written: site.address !== null, usual: usual.get(site.id) ?? null, may: mayAt(SITES_MANAGE, site) })) }
+    }
+
     let shiftEnds: SetupView['shiftEnds'] = null
     if (holds(actor, DEVICES_VIEW)) {
       const sites = await sitesOf(DEVICES_VIEW, ['PLANT', 'WAREHOUSE'])
@@ -416,6 +425,6 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
       }
     }
 
-    return { numbers, sizes, departments, baskets, places, morningRun, helpCalls, emergency, shiftEnds, machines, cartons, packages, products, firstBasket, prices, customers, teams, floorNames, languages }
+    return { numbers, sizes, departments, baskets, places, morningRun, helpCalls, emergency, addresses, shiftEnds, machines, cartons, packages, products, firstBasket, prices, customers, teams, floorNames, languages }
   })
 }

@@ -36,6 +36,21 @@ const issuesOf = (input: MaterialInput) => {
 }
 const paths = (input: MaterialInput) => issuesOf(input).map((issue) => issue.path)
 
+describe('what a material may not be, in both languages', () => {
+  it('every sentence has its Italian one, and none speaks in the program\'s words', () => {
+    const wrong = [
+      ...issuesOf({ code: 'a b', name: ' ', kind: 'COMPONENT', sourcing: 'BUY', baseUom: 'KG', tracking: 'SERIAL', requiresCrViTest: true, crViLimitMgKg: null, composition: [], thicknessMinMm: '0', thicknessMaxMm: 'x' }),
+      ...issuesOf({ code: 'L-1', name: 'Leather', kind: 'LEATHER', baseUom: 'PCS', purchaseUom: 'HIDE', tracking: 'NONE' }),
+    ]
+    expect(wrong.length).toBeGreaterThan(6)
+    for (const issue of wrong) {
+      expect(issue.words?.it, issue.message).toBeTruthy()
+      expect(issue.words?.it).not.toBe(issue.message)
+      expect(`${issue.message} ${issue.words?.it}`).not.toMatch(/\b(MAKE|BUY|MAKE_OR_BUY|SERIAL|HIDE|LOT|PCS)\b/)
+    }
+  })
+})
+
 describe('a new material (PRD-028)', () => {
   it('takes the kind defaults, upper-cases the code, derives the unit factors and writes decimals plainly', () => {
     const leather = made(LEATHER)
@@ -58,7 +73,7 @@ describe('a new material (PRD-028)', () => {
 
   it('needs, for leather, the species, tannage, grade, thickness, an area unit, lot or hide tracking and animal origin (Reg. (EU) 1007/2011 art. 12)', () => {
     const bare: MaterialInput = { code: 'PL-2', name: 'Goat', kind: 'LEATHER', baseUom: 'PCS', tracking: 'NONE', animalOrigin: false }
-    expect(issuesOf(bare)).toEqual([
+    expect(issuesOf(bare)).toMatchObject([
       { path: 'animalSpecies', message: 'Leather names its animal (bovine, goat, kangaroo …).' },
       { path: 'tannage', message: 'Leather names its tannage (chrome tanning is why Cr VI is tested).' },
       { path: 'grade', message: "Leather names the tannery's selection or grade." },
@@ -73,10 +88,10 @@ describe('a new material (PRD-028)', () => {
   })
 
   it('refuses a Cr VI limit without a test, a test without a limit, and a limit above 3 mg/kg (REACH Annex XVII entry 47)', () => {
-    expect(crViProblems(true, null)).toEqual([
+    expect(crViProblems(true, null)).toMatchObject([
       { path: 'crViLimitMgKg', message: "A material whose lots need a Cr VI test has its limit: at most 3 mg/kg (REACH Annex XVII entry 47), or a brand's lower one." },
     ])
-    expect(crViProblems(false, '3')).toEqual([{ path: 'crViLimitMgKg', message: 'A Cr VI limit is set only when the lots need a Cr VI test.' }])
+    expect(crViProblems(false, '3')).toMatchObject([{ path: 'crViLimitMgKg', message: 'A Cr VI limit is set only when the lots need a Cr VI test.' }])
     for (const limit of ['3.001', '4', '0', '0.0005']) expect(crViProblems(true, limit)).toHaveLength(1)
     for (const limit of ['3', '2.5', '0.001', '3.000']) expect(crViProblems(true, limit)).toEqual([])
     expect(crViProblems(false, null)).toEqual([])
@@ -97,14 +112,14 @@ describe('a new material (PRD-028)', () => {
   it('keeps tracking straight (PRD-025): hide by hide only leather, serials per piece, a PPE component traced (Reg. (EU) 2016/425 art. 8(5))', () => {
     expect(paths({ code: 'TX-1', name: 'Mesh', kind: 'TEXTILE', baseUom: 'M2', tracking: 'HIDE' })).toEqual(['tracking'])
     expect(paths({ code: 'TX-2', name: 'Mesh', kind: 'TEXTILE', baseUom: 'M2', tracking: 'SERIAL' })).toEqual(['tracking'])
-    expect(issuesOf({ code: 'PR-2', name: 'Knee protector', kind: 'PROTECTOR', baseUom: 'PAIR', tracking: 'NONE' })).toEqual([
+    expect(issuesOf({ code: 'PR-2', name: 'Knee protector', kind: 'PROTECTOR', baseUom: 'PAIR', tracking: 'NONE' })).toMatchObject([
       { path: 'tracking', message: 'A PPE component is traced by lot or serial, so the garments that hold one lot can be found (Reg. (EU) 2016/425 art. 8(5)).' },
     ])
     expect(made({ code: 'PR-3', name: 'Shoulder protector', kind: 'PROTECTOR', baseUom: 'PCS', tracking: 'SERIAL' })).toMatchObject({ tracking: 'SERIAL' })
   })
 
   it('checks the units (PRD-030), a fibre composition and free attributes', () => {
-    expect(issuesOf({ code: 'LN-1', name: 'Lining', kind: 'LINING', baseUom: 'M2', purchaseUom: 'M' })).toEqual([
+    expect(issuesOf({ code: 'LN-1', name: 'Lining', kind: 'LINING', baseUom: 'M2', purchaseUom: 'M' })).toMatchObject([
       { path: 'purchaseFactor', message: 'Say how many m² one m holds.' },
     ])
     const lining: MaterialInput = { code: 'LN-2', name: 'Lining', kind: 'LINING', baseUom: 'M2' }
@@ -112,10 +127,10 @@ describe('a new material (PRD-028)', () => {
       { fibre: 'polyamide', percent: '70' },
       { fibre: 'elastane', percent: '30' },
     ])
-    expect(issuesOf({ ...lining, composition: [{ fibre: 'polyamide', percent: '70' }, { fibre: 'Polyamide', percent: '20' }] })).toEqual([
+    expect(issuesOf({ ...lining, composition: [{ fibre: 'polyamide', percent: '70' }, { fibre: 'Polyamide', percent: '20' }] })).toMatchObject([
       { path: 'composition/1/fibre', message: 'Each fibre is listed once.' },
     ])
-    expect(issuesOf({ ...lining, composition: [{ fibre: 'polyamide', percent: '99.5' }] })).toEqual([{ path: 'composition', message: 'The fibres add up to 99.5 %, not 100 %.' }])
+    expect(issuesOf({ ...lining, composition: [{ fibre: 'polyamide', percent: '99.5' }] })).toMatchObject([{ path: 'composition', message: 'The fibres add up to 99.5 %, not 100 %.' }])
     expect(paths({ ...lining, attributes: { '9 bad': 'x' } })).toEqual(['attributes/9 bad'])
     expect(paths({ ...lining, code: 'bad code' })).toEqual(['code'])
     expect(paths({ ...lining, nameI18n: { it: 'Fodera', de: 'Futter' } as never })).toEqual(['nameI18n/de'])
@@ -136,7 +151,7 @@ describe('a change to a material', () => {
   it('reports only what changed, and refuses a change that breaks a rule', () => {
     const outcome = changeMaterial(leather, { name: 'Bovine nappa 1.2 mm', grade: 'A', thicknessMinMm: '1.1' })
     expect(outcome).toMatchObject({ ok: true, changed: ['name'] })
-    expect(changeMaterial(leather, { tannage: null })).toEqual({ ok: false, issues: [{ path: 'tannage', message: 'Leather names its tannage (chrome tanning is why Cr VI is tested).' }] })
+    expect(changeMaterial(leather, { tannage: null })).toMatchObject({ ok: false, issues: [{ path: 'tannage', message: 'Leather names its tannage (chrome tanning is why Cr VI is tested).' }] })
     expect(changeMaterial(leather, { crViLimitMgKg: '5' })).toMatchObject({ ok: false, issues: [{ path: 'crViLimitMgKg' }] })
   })
 
@@ -161,7 +176,7 @@ describe('a change to a material', () => {
 
   it('asks for the factor again when the base unit moves to another dimension', () => {
     const lining = made({ code: 'LN-3', name: 'Lining', kind: 'LINING', baseUom: 'M2', purchaseUom: 'ROLL', purchaseFactor: '75' })
-    expect(changeMaterial(lining, { baseUom: 'M' })).toEqual({
+    expect(changeMaterial(lining, { baseUom: 'M' })).toMatchObject({
       ok: false,
       issues: [
         { path: 'purchaseFactor', message: 'Say how many m one roll holds.' },
@@ -176,7 +191,7 @@ describe('a change to a material', () => {
 
   it('checks a stored material the same way (the database trigger holds the same units and Cr VI rules)', () => {
     expect(materialProblems(leather)).toEqual([])
-    expect(materialProblems({ ...leather, purchaseFactor: '0' })).toEqual([{ path: 'purchaseFactor', message: 'The factor is above 0.' }])
+    expect(materialProblems({ ...leather, purchaseFactor: '0' })).toMatchObject([{ path: 'purchaseFactor', message: 'The factor is above 0.' }])
   })
 })
 

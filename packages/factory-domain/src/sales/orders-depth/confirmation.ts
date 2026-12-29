@@ -51,6 +51,8 @@ export interface ConfirmationLine {
   readonly netAmount: MinorUnits
   readonly vatAmount: MinorUnits
   readonly sizes: readonly CustomerSize[]
+  /** The size in the customer's own words, of a line whose sizes are still to come; left out when it has sizes, or no words. */
+  readonly sizeAsked?: string
   /** The line's delivery schedule (B-W2b-294): a day and the pieces then. */
   readonly deliveries: readonly { readonly date: BusinessDate; readonly quantity: number }[]
   /** B-W2b-374 (XF3:03): the options chosen on the line, as printed; left out when none (the fingerprint stays as it was). */
@@ -92,6 +94,7 @@ export const confirmationNumber = (number: string, version: number): string => `
 const WORDS = {
   it: {
     sizes: 'Taglie',
+    sizeAsked: 'Taglia richiesta',
     pieces: 'pz',
     deliveries: 'Consegne',
     season: (code: string, name: string) => `Stagione: ${code} - ${name}.`,
@@ -103,6 +106,7 @@ const WORDS = {
   },
   en: {
     sizes: 'Sizes',
+    sizeAsked: 'Size asked',
     pieces: 'pcs',
     deliveries: 'Deliveries',
     season: (code: string, name: string) => `Season: ${code} - ${name}.`,
@@ -129,7 +133,7 @@ export function confirmationDocument(order: CustomerOrder, money: (minor: MinorU
     code: line.code,
     description: [
       line.description,
-      ...(line.sizes.length > 0 ? [`${words.sizes}: ${sizesText(line.sizes, order.currency, order.language)}`] : []),
+      ...(line.sizes.length > 0 ? [`${words.sizes}: ${sizesText(line.sizes, order.currency, order.language)}`] : line.sizeAsked ? [`${words.sizeAsked}: ${line.sizeAsked}`] : []),
       ...(line.ppe ? [line.ppe] : []),
       ...(line.priceToFollow ? [words.later] : []),
       ...(line.deliveries.length > 0 ? [`${words.deliveries}: ${line.deliveries.map((delivery) => `${formatDate(delivery.date, order.language)} × ${delivery.quantity}`).join(' · ')}`] : []),

@@ -1,6 +1,6 @@
 import { countedPrices, linesAsCounted } from '../order-price/counted'
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions' // B-SA-042
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -327,8 +327,8 @@ export type ShipToAsker = 'REQUEST' | 'OFFICE'
 
 /** B-OP-015: the office's words (the same for an unknown id and another customer's address: the wall). */
 const OFFICE_SHIP_TO_WORDS = {
-  notOurs: 'Not an active delivery address of this customer.',
-  prepared: (number: string) => `Shipment ${number} is being prepared for the order's address: change it on the shipment first.`,
+  notOurs: saidAlways('Not an active delivery address of this customer.', 'Questo non è un indirizzo di consegna attivo di questo cliente.'),
+  prepared: (number: string) => said(`Shipment ${number} is being prepared for the order's address: change it on the shipment first.`, `La spedizione ${number} si prepara già per l’indirizzo dell’ordine: prima cambialo sulla spedizione.`),
 } as const
 
 /**
@@ -418,7 +418,7 @@ async function openRequestIn(tools: CommandTools, requestId: string, version: nu
   // B-PR-27b: but ship what is ready (SPLIT_SHIPMENT) is Sales' to accept (orders.manage).
   if (isProductionAccept(row.kind)) {
     const words = ORDER_REQUEST_KIND_WORDS[row.kind as OrderRequestKind]
-    throw new DomainError('invalid_state', `This is a production ask ("${words.en}"): it is answered in Home › Approvals, not here.`, [{ path: 'request/PRODUCTION_ASK', ...inWords('A production ask is answered in Home › Approvals.', 'A una richiesta per la produzione si risponde in Oggi › Approvazioni.') }], { en: `This is a production ask ("${words.en}"): it is answered in Home › Approvals, not here.`, it: `Questa è una richiesta per la produzione («${words.it}»): si risponde in Oggi › Approvazioni, non qui.` })
+    throw new DomainError('invalid_state', `This is a production ask ("${words.en}"): it is answered in Today › Approvals, not here.`, [{ path: 'request/PRODUCTION_ASK', ...inWords('A production ask is answered in Today › Approvals.', 'A una richiesta per la produzione si risponde in Oggi › Approvazioni.') }], { en: `This is a production ask ("${words.en}"): it is answered in Today › Approvals, not here.`, it: `Questa è una richiesta per la produzione («${words.it}»): si risponde in Oggi › Approvazioni, non qui.` })
   }
   // B-PR-26: a countered request is accepted once the customer said yes (carried out with the counter), refused once it lapsed.
   if (row.status === 'COUNTERED') return (await answerableIn(tools, requestId, version, answer)).row

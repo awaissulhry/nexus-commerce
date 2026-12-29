@@ -317,13 +317,36 @@ describe('the page "Ordered"', () => {
 
 describe('the window on the screen', () => {
   const model = (over: Partial<OrderWindowModel> = {}): OrderWindowModel => ({ kind: 'NEW', draftOrder: null, facts: { status: 'ready', value: FACTS }, draft: draftOf(), pick: null, adding: null, busy: null, problem: null, today: TODAY, prefix: '/w/SCA', seesCost: true, maySend: true, mayWriteCompany: false, mayAddSupplier: false, ...over })
-  const actions = { onDraft: nothing, onAdd: nothing, onFind: nothing, onPress: nothing, onClose: nothing, onRetry: nothing, onSite: nothing, onSearch: nothing, onSupplier: nothing }
+  const actions = { onDraft: nothing, onAdd: nothing, onFind: nothing, onPress: nothing, onClose: nothing, onRetry: nothing, onSite: nothing, onSearch: nothing, onSupplier: nothing, onApprove: nothing }
   it('a new order by hand starts with its supplier, or as a sample order', () => {
     const html = render(createElement(OrderWindow, { model: model({ pick: { sites: [], siteId: 'site-1', q: '', found: [], thing: null } }), actions }))
     expect(html).toContain('/w/SCA/purchasing/sourcing?new=1')
     expect(html).toContain('A sample order…')
     expect(html).not.toContain('New supplier…')
   })
+  it('a potential supplier can be approved where the order is made, by who may; the day says what it is counted from', () => {
+    const at = (over: Partial<typeof FACTS>) => render(createElement(OrderWindow, { model: model({ facts: { status: 'ready', value: { ...FACTS, ...over } } }), actions }))
+    const may = at({ potential: { mayApprove: true, version: 3 } })
+    expect(may).toContain('is still a potential supplier')
+    expect(may).toContain('Approve as supplier')
+    const mayNot = at({ potential: { mayApprove: false, version: 3 } })
+    expect(mayNot).toContain('The order will ask why.')
+    expect(mayNot).not.toContain('Approve as supplier')
+    expect(at({})).not.toContain('potential supplier')
+    expect(at({ making: { promised: '2027-01-28', days: 6 } })).toMatch(/promised for .*28.*; making them takes 6 working days/)
+  })
+  it('a company without a plant is led to its first one; it never reads "Reading…" for ever', () => {
+    const pick = { read: true, sites: [], siteId: '', q: '', found: [{ id: 's-1', legalName: 'Seed Zips', tradeName: null }], thing: null }
+    const may = render(createElement(OrderWindow, { model: model({ mayAddSite: true, companyId: 'co-a', pick } as never), actions: {} as never }))
+    expect(may).toContain('Your factory has no address yet')
+    expect(may).toContain('/admin/companies?new=site&amp;company=co-a')
+    expect(may).not.toContain('Reading…')
+    const reader = render(createElement(OrderWindow, { model: model({ mayAddSite: false, pick } as never), actions: {} as never }))
+    expect(reader).toContain('No plant to order for')
+    expect(reader).not.toContain('new=site')
+    expect(render(createElement(OrderWindow, { model: model({ pick: { ...pick, read: false } } as never), actions: {} as never }))).toContain('Reading…')
+  })
+
   it('a thing nobody sold us yet keeps its name while its supplier is picked, with a door to a new one', () => {
     const html = render(createElement(OrderWindow, { model: model({ mayAddSupplier: true, pick: { sites: [], siteId: 'site-1', q: 'nobody', found: [], thing: 'Zip black, 60 cm' } }), actions }))
     for (const text of ['Zip black, 60 cm: from whom do you buy it?', 'New supplier…', '/w/SCA/purchasing/suppliers?new=1']) expect(html).toContain(text)

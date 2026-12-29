@@ -6,7 +6,7 @@ import { supplierProblems } from '@nexus/factory-domain/compliance/certificates-
 import { cleanLevels, gloveMarking, LEVEL_VOCABULARY, levelFamilyOf, levelsOf, levelsProblems, sameLevels, type Levels } from '@nexus/factory-domain/compliance/certificates-depth/levels'
 import { baseStanding, outlivesBase, ownBrandProblems, sameStandard } from '@nexus/factory-domain/compliance/certificates-depth/own-brand'
 import { fiveYearCheck } from '@nexus/factory-domain/compliance/certificates-depth/validity'
-import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords as said, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -154,7 +154,7 @@ function detailed(tools: Pick<CommandTools, 'emit'>, row: { id: string; companyI
 }
 
 const filledOnce = (number: string, status: string, what: string) =>
-  new DomainError('conflict', `Certificate ${number} is ${status}: its ${what} is filled in once and never changes after. A correction is a new certificate.`, [{ path: `refusal/FILLED_ONCE`, message: `Registered: the ${what} is fixed.` }])
+  new DomainError('conflict', `Certificate ${number} is ${status}: its ${what} is filled in once and never changes after. A correction is a new certificate.`, [{ path: `refusal/FILLED_ONCE`, ...said(`Registered: the ${what} is fixed.`, 'Il certificato è registrato: questo dato è fisso.') }], { en: `Certificate ${number} is ${status}: its ${what} is filled in once and never changes after. A correction is a new certificate.`, it: `Nel certificato ${number} questo dato si scrive una volta sola e poi non cambia. Per correggerlo serve un certificato nuovo.` })
 
 /** Runs one depth write on the certificate's version (locked by command()), then answers the depth as it left it. */
 async function certificateWrite(
@@ -203,10 +203,10 @@ export async function setNotifiedBody(caller: CommandCaller, certificateId: stri
       return 'NOTIFIED_BODY'
     }
     const chosen = isUuid(body.notifiedBodyId) ? await tx.notifiedBody.findUnique({ where: { id: body.notifiedBodyId }, select: { id: true, number: true, name: true, status: true } }) : null
-    if (!chosen) throw new ValidationError('The notified body is not valid.', [{ path: 'body/notifiedBodyId', message: 'Not a body of the directory.' }])
-    if (chosen.status !== 'ACTIVE') throw new DomainError('conflict', `Notified body ${chosen.number} is archived: pick the active entry of the directory.`, [{ path: 'body/notifiedBodyId', message: 'Archived.' }])
+    if (!chosen) throw new ValidationError('The notified body is not valid.', [{ path: 'body/notifiedBodyId', ...said('Not a body of the directory.', 'Non è un organismo dell’elenco.') }], 'L’organismo notificato non è valido.')
+    if (chosen.status !== 'ACTIVE') throw new DomainError('conflict', `Notified body ${chosen.number} is archived: pick the active entry of the directory.`, [{ path: 'body/notifiedBodyId', message: 'Archived.' }], { en: `Notified body ${chosen.number} is archived: pick the active entry of the directory.`, it: `L’organismo ${chosen.number} è archiviato: scegli la voce attiva.` })
     if (registered && chosen.number !== row.notifiedBodyNumber) {
-      throw new DomainError('conflict', `Certificate ${row.number} was issued by notified body ${row.notifiedBodyNumber} (as typed from it): the directory's body ${chosen.number} is another one.`, [{ path: 'body/notifiedBodyId', message: `Pick body ${row.notifiedBodyNumber}.` }])
+      throw new DomainError('conflict', `Certificate ${row.number} was issued by notified body ${row.notifiedBodyNumber} (as typed from it): the directory's body ${chosen.number} is another one.`, [{ path: 'body/notifiedBodyId', ...said(`Pick body ${row.notifiedBodyNumber}.`, `Scegli l’organismo ${row.notifiedBodyNumber}.`) }], { en: `Certificate ${row.number} was issued by notified body ${row.notifiedBodyNumber} (as typed from it): the directory's body ${chosen.number} is another one.`, it: `Il certificato ${row.number} è dell’organismo ${row.notifiedBodyNumber}: hai scelto ${chosen.number}, che è un altro.` })
     }
     // A draft takes the body's number and name as its typed ones (the design: "the 4-digit number fills in").
     const typed = registered ? {} : { notifiedBodyNumber: chosen.number, notifiedBodyName: chosen.name }
@@ -228,7 +228,7 @@ export async function setLevels(caller: CommandCaller, certificateId: string, bo
     if (sameLevels(next, current)) return null
     if (row.status !== 'DRAFT' && current !== null) throw filledOnce(row.number, row.status, 'performance levels')
     const problems: Issue[] = levelsProblems(row.standard, row.ppeClass, next)
-    if (problems.length > 0) throw new ValidationError('The performance levels are not valid.', problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })))
+    if (problems.length > 0) throw new ValidationError('The performance levels are not valid.', problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })), 'I livelli di prestazione non sono validi.')
     await tx.certificate.update({ where: { id: row.id }, data: { performanceLevels: next === null ? (null as unknown as Prisma.InputJsonValue) : (next as Prisma.InputJsonValue), updatedAt: now }, select: { id: true } })
     audit({ action: 'compliance.certificates.setLevels', recordType: 'Certificate', recordId: row.id, companyId: row.companyId, before: { performanceLevels: current }, after: { performanceLevels: next } })
     return 'LEVELS'
@@ -246,14 +246,14 @@ export async function setBase(caller: CommandCaller, certificateId: string, body
       const base = isUuid(body.baseCertificateId)
         ? await tx.certificate.findFirst({ where: { AND: [visibleCertificates(context), { id: body.baseCertificateId }] }, select: { ...SUMMARY_SELECT, baseCertificateId: true } })
         : null
-      if (!base) throw new ValidationError('The base certificate is not valid.', [{ path: 'body/baseCertificateId', message: 'Not a certificate of the register you may see.' }])
+      if (!base) throw new ValidationError('The base certificate is not valid.', [{ path: 'body/baseCertificateId', ...said('Not a certificate of the register you may see.', 'Non è un certificato del registro che puoi vedere.') }], 'Il certificato di base non è valido.')
       const problems = ownBrandProblems({
         certificate: { id: row.id, number: row.number, standard: row.standard, holderPartyId: row.holderPartyId },
         holderIsBrand: (row.holderParty?.roles ?? []).includes('BRAND'),
         restingOnThis: await tx.certificate.count({ where: { baseCertificateId: row.id } }),
         base: { id: base.id, number: base.number, standard: base.standard, companyId: base.companyId, holderPartyId: base.holderPartyId, baseCertificateId: base.baseCertificateId, status: base.status, validFrom: dayOf(base.validFrom), validTo: dayOf(base.validTo) },
       })
-      if (problems.length > 0) throw new ValidationError('The base certificate is not valid.', problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })))
+      if (problems.length > 0) throw new ValidationError('The base certificate is not valid.', problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })), 'Il certificato di base non è valido.')
     }
     await tx.certificate.update({ where: { id: row.id }, data: { baseCertificateId: body.baseCertificateId, updatedAt: now }, select: { id: true } })
     audit({ action: 'compliance.certificates.setBase', recordType: 'Certificate', recordId: row.id, companyId: row.companyId, before: { baseCertificateId: row.baseCertificateId }, after: { baseCertificateId: body.baseCertificateId } })
@@ -287,12 +287,12 @@ export async function setSupplier(
         const coverage = await tx.certificateCoverage.findUniqueOrThrow({ where: { id: coverageId }, select: { id: true, certificateId: true, itemId: true, status: true, supplierPartyId: true, supplierArticleCode: true } })
         if (coverage.certificateId !== certificateId) throw new NotFoundError('Coverage not found.')
         const owner = await tx.certificate.findUniqueOrThrow({ where: { id: certificateId }, select: { id: true, number: true, status: true, companyId: true } })
-        if (coverage.status !== 'ACTIVE') throw new InvalidStateError(`This coverage of certificate ${owner.number} has ended: it names nothing more.`)
-        if (!acceptsCoverage(owner.status)) throw new InvalidStateError(`Certificate ${owner.number} is ${owner.status}: it covers nothing more.`)
+        if (coverage.status !== 'ACTIVE') throw new InvalidStateError(`This coverage of certificate ${owner.number} has ended: it names nothing more.`, `Questa copertura del certificato ${owner.number} è finita: non vale più.`)
+        if (!acceptsCoverage(owner.status)) throw new InvalidStateError(`Certificate ${owner.number} is ${owner.status}: it covers nothing more.`, `Il certificato ${owner.number} non è in vigore: non copre altro.`)
         const party = await tx.party.findUnique({ where: { id: body.supplierPartyId }, select: { roles: true } })
-        if (!party) throw new ValidationError('The supplier is not valid.', [{ path: 'body/supplierPartyId', message: 'Not a party of the tenant.' }])
+        if (!party) throw new ValidationError('The supplier is not valid.', [{ path: 'body/supplierPartyId', ...said('Not a party of the tenant.', 'Non è un nostro contatto.') }], 'Il fornitore non è valido.')
         const problems = supplierProblems({ isItem: coverage.itemId !== null, current: coverage.supplierPartyId, supplierPartyId: body.supplierPartyId, supplierArticleCode: articleCode, isSupplier: party.roles.includes('SUPPLIER') })
-        if (problems.length > 0) throw new ValidationError('The supplier is not valid.', problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })))
+        if (problems.length > 0) throw new ValidationError('The supplier is not valid.', problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })), 'Il fornitore non è valido.')
         if (coverage.supplierPartyId === body.supplierPartyId && coverage.supplierArticleCode === articleCode) {
           audit({ action: 'compliance.certificates.setSupplier', recordType: 'Certificate', recordId: certificateId, companyId: owner.companyId, after: { coverageId, unchanged: true } })
           return certificateDepthIn(tools, context, certificateId)

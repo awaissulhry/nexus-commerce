@@ -79,6 +79,20 @@ export function queuedNote(run: Pick<ApprovedRun, 'manual'>, what: string, them:
     : `Queued for Amazon: ${what} is sent after the 5-minute cancel window — the business's rule ran it. approval-status follows ${them}.`
 }
 
+/**
+ * What an approved run saved and did not send: a stop keeps the new bid for its end, or the number was in force already and is the normal bid from now on
+ * (ads-mutation.service.ts). Null: neither. Read by the queue row alone, such a bid was told as "already this value", or as sent at once.
+ */
+export function savedNote(outs: ReadonlyArray<{ keptForAfterStop?: unknown; becameNormal?: unknown }>): string | null {
+  const kept = outs.filter((o) => o.keptForAfterStop).length, normal = outs.filter((o) => o.becameNormal).length, one = outs.length === 1
+  // In the words of the pages (campaigns/_manager/send.ts AFTER_STOP, bulksheet/look.ts NORMAL_NOW).
+  const said = [
+    kept ? `${one ? 'It waits: Amazon gets it' : `${kept} of ${outs.length} bids wait: Amazon gets them`} when the stop ends.` : '',
+    normal ? `${one ? 'It is your normal bid now. This number' : `${normal} of ${outs.length} bids are your normal bids now. These numbers`} ${one ? 'was' : 'were'} in force already, so nothing had to be sent.` : '',
+  ].filter(Boolean)
+  return said.length ? said.join(' ') : null
+}
+
 /** Owner decided 2026-10-12 — the same, said before anyone decided (a preview, a tool description). */
 export const SENT_WHEN_WORDS = 'once a person approves it, each write is sent to Amazon at once; run by the business\'s rule, each waits out a 5-minute cancel window first'
 

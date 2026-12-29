@@ -30,7 +30,7 @@
     "MISSING": "Not asked",
     "OPEN": "Open",
     "PAID": "Paid",
-    "WAIVED": "Waived",
+    "WAIVED": "No longer asked",
     "title": "Deposit · {kind}",
     "amount": "Amount",
     "due": "Due",
@@ -71,7 +71,7 @@
   "requestStatus": {
     "OPEN": "Open",
     "PAID": "Paid",
-    "WAIVED": "Waived",
+    "WAIVED": "No longer asked",
     "CANCELLED": "Cancelled"
   },
   "rows": {
@@ -215,7 +215,7 @@
       "MISSING": "Deposit not asked",
       "OPEN": "Deposit open",
       "PAID": "Deposit paid",
-      "WAIVED": "Deposit waived"
+      "WAIVED": "Deposit no longer asked"
     },
     "newTab": "Board in a new tab",
     "newTabHint": "Leave it open on a second screen: it follows every change by itself."
@@ -425,7 +425,8 @@
     "marginValue": "{pct}",
     "marginUnknown": "Not known: a cost is missing",
     "cost": "Cost",
-    "costIncomplete": "Incomplete"
+    "costIncomplete": "Incomplete",
+    "depositInInvoice": "In the invoice of the goods"
   },
   "chain": {
     "quoteValue": "{number} v{revision}",
@@ -438,7 +439,7 @@
       "NOT_NEEDED": "Not needed",
       "WAITING": "Waiting for payment",
       "PAID": "Paid",
-      "WAIVED": "Waived",
+      "WAIVED": "No longer asked",
       "MISSING": "Not asked"
     },
     "money": "Money ›"
@@ -536,7 +537,8 @@
       "charges": "Charges",
       "total": "Total"
     },
-    "asksUnread": "We could not read the new lines this customer asked for."
+    "asksUnread": "We could not read the new lines this customer asked for.",
+    "ownDay": "for {day}"
   },
   "orderFacts": {
     "ref": {
@@ -552,7 +554,8 @@
       "go": "Ship here",
       "pick": "Pick an address",
       "same": "The order ships there already",
-      "none": "No other delivery address of {customer}: add one on the customer.",
+      "none": "{customer} has no other delivery address.",
+      "add": "Add it to the customer",
       "only": "{customer}'s own delivery addresses only"
     }
   },
@@ -647,7 +650,7 @@
   },
   "lineMenu": {
     "options": "Options and artwork…",
-    "readyBy": "Ready-by date…",
+    "readyBy": "Promised date…",
     "close": "Close with fewer pieces…",
     "reopen": "Reopen this line…",
     "split": "Move to a new order…",
@@ -790,7 +793,7 @@
       "held": {
         "noRight": "Making a shipment needs the warehouse's shipping right",
         "nothing": "No released garment waits to ship: quality releases the garments first",
-        "shipToFollows": "The delivery address is still to follow: give it under Order facts › Ship to first, then the shipment takes it"
+        "shipToFollows": "The delivery address is still to follow: press Ship… and type it there."
       }
     },
     "alsoCarries": "Also carries {number}",
@@ -989,7 +992,8 @@
     "healthRaised": "Raised to At risk: the customer reads it with its reason.",
     "healthCleared": "The raise is cleared: the dates speak again.",
     "amendedNotTold": "Amendment {revision} applied; the words were not written in the order's conversation: write them there.",
-    "amendedNotReached": "Amendment {revision} applied; no way to reach {customer}: add a contact."
+    "amendedNotReached": "Amendment {revision} applied; no way to reach {customer}: add a contact.",
+    "promiseLines": "The promised date of the lines you chose has changed: the others stay."
   },
   "stepUp": {
     "title": "Confirm it's you",
@@ -1151,7 +1155,7 @@
     "requestedDate": "The requested date is today or later.",
     "customerRef": "The customer's order number is too long.",
     "deposit": "The deposit is above 0 and at most 100 percent, or none.",
-    "number": "The company has no number series for orders: an administrator adds one under Numbering.",
+    "number": "The numbers for orders are closed at the company: an administrator adds a new series under Numbering.",
     "terms": "The payment terms are not in force.",
     "text": "A text is too long.",
     "other": "Something is not accepted: check the order.",
@@ -2214,7 +2218,8 @@
         "check": "Check",
         "diff": "Difference"
       },
-      "missing": "{missing} of {lines} lines without the customer's price",
+      "missing_one": "{count} of {lines} lines without the customer's price",
+      "missing_other": "{count} of {lines} lines without the customer's price",
       "notChecked": "Not checked: a line without pieces or without a price",
       "linesOf_one": "line {list}",
       "linesOf_other": "lines {list}",
@@ -3073,7 +3078,8 @@
       "priceFirstTerms": "nothing to collect yet: the price is still missing. After that the customer pays: {terms}",
       "restOnInvoice": "the rest is paid on the invoice",
       "partFailed": "Part of the money could not be read: see the section below and try it again there.",
-      "stillToPayOnWords": "still to pay on {number}"
+      "stillToPayOnWords": "still to pay on {number}",
+      "depositInInvoice": "deposit in the invoice"
     },
     "totals": {
       "title": "Totals",
@@ -3190,7 +3196,8 @@
         "WAIVED": "Waived",
         "OVERDUE": "Overdue",
         "NOT_ASKED": "Not asked",
-        "CANCELLED": "Cancelled"
+        "CANCELLED": "Cancelled",
+        "IN_INVOICE": "In the invoice"
       },
       "due": {
         "waived": "Waived",
@@ -3203,7 +3210,9 @@
         "on": "Due {date}",
         "beforeGoodsLeave": "Before the goods leave",
         "withInvoice": "with {number}",
-        "notOwed": "Not owed: the order is cancelled"
+        "notOwed": "Not owed: the order is cancelled",
+        "inInvoice": "In invoice {number}",
+        "inInvoiceWords": "In the invoice of the goods"
       },
       "note": {
         "holdsShipment": "Holds the shipment until it is paid",
@@ -3682,7 +3691,8 @@
         "none": "Based on: no cost sheet behind the quote",
         "both": "Based on: cost at quote {date} · version {revision}",
         "date": "Based on: cost at quote {date}",
-        "rev": "Based on: cost sheet of version {revision}"
+        "rev": "Based on: cost sheet of version {revision}",
+        "product": "Based on: what the product costs today"
       },
       "final": "The order is closed: its margin is final.",
       "held": {
@@ -3702,7 +3712,9 @@
         "actualOpen": "Reads high while work is open",
         "actualNone": "No cost posted yet",
         "differenceHint": "now against at quote",
-        "noPrice": "A material has no price yet"
+        "noPrice": "A material has no price yet",
+        "soldWithoutCost": "It had no cost yet when it was sold",
+        "fromProduct": "From the product’s cost, until the real one is there"
       },
       "value": {
         "pct": "{pct}",
@@ -3822,7 +3834,8 @@
         "FREIGHT": "Freight",
         "BY_HAND": "Set by hand",
         "points": "{points} pts"
-      }
+      },
+      "fromProduct": "The cost comes from the product, until the real one is there."
     },
     "stop": {
       "title": "Stop the page sent to {to}?",

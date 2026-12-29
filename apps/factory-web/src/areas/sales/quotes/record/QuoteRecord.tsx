@@ -47,16 +47,20 @@ import {
 } from '../api'
 import { listPaymentTerms, type PaymentTermsRow } from '../../customers/terms/api'
 import { useDuplicate } from '../duplicate/use-duplicate'
-import { abilitiesOf, grainsOf, lineWrites, parsePrice, companyToday, tabOf, type QuoteTab } from '../model'
+import { abilitiesOf, cellsLeft, grainsOf, gridValueOf, laidOver, lineWrites, parsePrice, companyToday, tabOf, typedCells, type QuoteTab } from '../model'
 import { readProblem, writeProblem } from '../problems'
 import type { ComposerState, Loaded, QuoteDialog, QuoteNotice, QuoteRecordViewModel, SaveState } from './record-model'
 import { useNoOrder } from './NoOrder'
-import { sendItems } from './send-model'
+import { pdfNeedsKey, sendItems, type SendWays } from './send-model'
+import { nothingToChoose } from './missing/model'
+import { useMissingData } from './missing/use-missing-data'
 import { QUOTE_ACTS } from './acts' // F-CQ-204: the quote's own acts, one place (the lists open the same windows)
 import { QuoteRecordView } from './view/QuoteRecordView'
 import { QuoteProofs } from './proofs/QuoteProofs'
 // ---- B-TH-257: the docked thread on the quote (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
+import { NEW_NS } from '../../../products/styles/new/model'
+import { useNewProduct } from '../../../products/styles/new/use-new-product'
 // B-W2b-316: the quote record's W2b parts (warnings, table view, paste, fill by curve, line drawer, target price, terms in
 // depth, compare versions, the deposit's pay-online page) fill the view's slots.
 import { useQuoteDepth } from './lines-depth/use-depth'
@@ -76,7 +80,7 @@ const NO_COMPOSER: ComposerState = { query: '', results: null, problem: null, ch
  */
 export function QuoteRecord({ quoteId }: { quoteId: string }) {
   return (
-    <WithMessages namespaces={['sales', 'send', 'records', /* B-W2b-368 */ MTM_FIX_NAMESPACE]}>
+    <WithMessages namespaces={['sales', 'send', 'records', /* B-W2b-368 */ MTM_FIX_NAMESPACE, 'products', NEW_NS]}>
       <QuoteRecordContainer quoteId={quoteId} />
     </WithMessages>
   )
@@ -158,7 +162,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     setSend((model) => (model ? { ...model, preview: { ...model.preview, src: null, problem: null, openHref: previewHref(current.id, language) } } : model))
     previewBytes(api, current.id, language)
       .then((bytes) => live && setSend((model) => (model ? { ...model, preview: { ...model.preview, src: bytes } } : model)))
-      .catch((error: unknown) => live && setSend((model) => (model ? { ...model, preview: { ...model.preview, problem: t(isApiError(error) && error.kind === 'conflict' ? 'docs.problem.needs' : readProblem(error)) } } : model)))
+      .catch((error: unknown) => live && setSend((model) => (model ? { ...model, preview: { ...model.preview, problem: t(isApiError(error) && error.kind === 'conflict' ? pdfNeedsKey(error.issues.map(issuePath)) : readProblem(error)) } } : model)))
     return () => {
       live = false
     }
@@ -230,12 +234,13 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
 
   // The customer (contacts, addresses, tax identity) for Terms & delivery.
   const partyId = value?.partyId ?? null
-  useEffect(() => {
+  const readParty = useCallback(() => {
     if (!partyId) return
     getParty(api, partyId)
       .then((answer) => setParty({ value: answer, problem: null }))
       .catch((error: unknown) => setParty({ value: null, problem: readProblem(error) }))
   }, [api, partyId])
+  useEffect(readParty, [readParty])
 
   // Each style of the lines (and of new blocks), once.
   const styleIds = useMemo(() => [...new Set([...(value?.lines.map((line) => line.styleId) ?? []), ...Object.keys(pending)])], [value?.lines, pending])
@@ -264,7 +269,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     } else {
       previewBytes(api, value.id, previewLanguage)
         .then((bytes) => !gone && setDoc({ src: bytes, openHref: previewHref(value.id, previewLanguage), problem: null, frozen: false }))
-        .catch((error: unknown) => !gone && setDoc({ src: null, openHref: null, problem: isApiError(error) && error.kind === 'conflict' ? 'docs.problem.needs' : readProblem(error), frozen: false }))
+        .catch((error: unknown) => !gone && setDoc({ src: null, openHref: null, problem: isApiError(error) && error.kind === 'conflict' ? pdfNeedsKey(error.issues.map(issuePath)) : readProblem(error), frozen: false }))
     }
     return () => {
       gone = true
@@ -335,7 +340,8 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
         const typed = draftsRef.current[styleId]
         const current = quoteRef.current
         if (!typed || !current) return
-        const writes = lineWrites(current.lines.filter((line) => line.styleId === styleId), typed)
+        const lines = current.lines.filter((line) => line.styleId === styleId)
+        const writes = lineWrites(lines, laidOver(gridValueOf(lines), typed))
         let ok = true
         for (const write of writes) {
           const key = `${styleId}:${write.colourwayId}`
@@ -358,16 +364,24 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
           }
           if (!ok) break
         }
-        if (ok && draftsRef.current[styleId] === typed) setDrafts(({ [styleId]: _done, ...rest }) => rest)
+        if (ok) {
+          const left = cellsLeft(draftsRef.current[styleId], typed)
+          const settled = ({ [styleId]: _done, ...rest }: typeof draftsRef.current) => (left ? { ...rest, [styleId]: left } : rest)
+          draftsRef.current = settled(draftsRef.current)
+          setDrafts(settled)
+          // Typed and put back, or a colleague saved the same number: nothing is left to save.
+          if (writes.length === 0 && !left) setSave((state) => ({ state: 'saved', at: state.at ?? new Date().toISOString() }))
+        }
       }),
     [api, enqueue, runWrite, grains /* F-CP-146 */],
   )
 
   flushRef.current = flush // owr-s4-ov4b (A20): "Do it anyway…" writes the line, then the block's other writes go on
 
-  const onCells = (styleId: string, next: Record<string, Record<string, number>>) => {
-    setDrafts((all) => ({ ...all, [styleId]: next }))
-    draftsRef.current = { ...draftsRef.current, [styleId]: next }
+  const onCells = (styleId: string, next: Record<string, Record<string, number>>, shown: Record<string, Record<string, number>>) => {
+    const typed = typedCells(draftsRef.current[styleId], shown, next)
+    draftsRef.current = { ...draftsRef.current, [styleId]: typed }
+    setDrafts((all) => ({ ...all, [styleId]: typed }))
     setSave((state) => ({ state: 'saving', at: state.at }))
     const timer = timers.current.get(styleId)
     if (timer) clearTimeout(timer)
@@ -419,18 +433,26 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     getStyle(api, styleId)
       .then((style) => {
         setStyles((current) => ({ ...current, [style.id]: style }))
-        setComposer((current) => ({ ...current, chosen: style, picked: style.colourways.filter((colourway) => colourway.status === 'ACTIVE').map((colourway) => colourway.id) }))
+        const colours = style.colourways.filter((colourway) => colourway.status === 'ACTIVE').map((colourway) => colourway.id)
+        // One colour asks nothing: the product is added, and its sizes wait for the numbers.
+        if (colours.length === 1) return addStyle(style, colours)
+        setComposer((current) => ({ ...current, chosen: style, picked: colours }))
       })
       .catch((error: unknown) => setComposer((current) => ({ ...current, problem: readProblem(error) })))
   }
-  const onComposerAdd = () => {
-    const chosen = composer.chosen
-    if (!chosen) return
-    const existing = new Set(quoteRef.current?.lines.filter((line) => line.styleId === chosen.id).map((line) => line.colourwayId) ?? [])
-    setPending((all) => ({ ...all, [chosen.id]: [...new Set([...(all[chosen.id] ?? []), ...composer.picked.filter((id) => !existing.has(id))])] }))
+  const [justAdded, setJustAdded] = useState<{ readonly styleId: string } | null>(null)
+  const addStyle = (style: StyleDetail, picked: readonly string[]) => {
+    const existing = new Set(quoteRef.current?.lines.filter((line) => line.styleId === style.id).map((line) => line.colourwayId) ?? [])
+    setPending((all) => ({ ...all, [style.id]: [...new Set([...(all[style.id] ?? []), ...picked.filter((id) => !existing.has(id))])] }))
     setComposer(NO_COMPOSER)
-    setNotice({ key: 'composer.added', tone: 'info', params: { style: chosen.code } })
+    setNotice({ key: 'composer.added', tone: 'info', params: { style: style.name } })
+    setJustAdded({ styleId: style.id })
   }
+  const onComposerAdd = () => {
+    if (composer.chosen) addStyle(composer.chosen, composer.picked)
+  }
+  // A product that is not there yet: made in the products' own window, for this customer, and then picked as any other.
+  const newProduct = useNewProduct({ companyId: value?.companyId ?? companyId, brands: session.permissions.includes('parties.view'), onChanged: () => undefined, onMade: (styleId) => onComposerPick(styleId) })
 
   // ---- the send dialog (SCR-037) --------------------------------------------------------------------------------------
   const openSend = () => {
@@ -457,7 +479,29 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     void readSendChecks()
     previewBytes(api, current.id, language)
       .then((bytes) => setSend((model) => (model ? { ...model, preview: { ...model.preview, src: bytes } } : model)))
-      .catch((error: unknown) => setSend((model) => (model ? { ...model, preview: { ...model.preview, problem: t(isApiError(error) && error.kind === 'conflict' ? 'docs.problem.needs' : readProblem(error)) } } : model)))
+      .catch((error: unknown) => setSend((model) => (model ? { ...model, preview: { ...model.preview, problem: t(isApiError(error) && error.kind === 'conflict' ? pdfNeedsKey(error.issues.map(issuePath)) : readProblem(error)) } } : model)))
+  }
+  // An address or an e-mail the customer does not have yet is added over the quote, and what waited for it is read again; a window that was
+  // open to send stays as it was typed.
+  const mayWriteParty = session.permissions.includes('parties.manage')
+  const missing = useMissingData({
+    api,
+    quote: value,
+    onPlace: (patch) => enqueue(() => runWrite((current) => updateQuote(api, current, patch), { key: 'terms.saved', tone: 'success' })) as Promise<boolean>,
+    onCustomer: readParty,
+    onPlaced: () => {
+      void loadQuote()
+      if (sendOpen.current) reopenSend()
+    },
+    onProblem: () => setNotice({ key: 'missing.failed', tone: 'danger' }),
+  })
+  const waysOn = (): SendWays => {
+    const draft = can.manage && value?.current.status === 'DRAFT' && mayWriteParty
+    return {
+      add: (at) => (draft && nothingToChoose(at, party.value) ? () => missing.open(at) : null),
+      companyHref: value && session.permissions.includes('companies.view') ? `${prefix}/admin/companies/${encodeURIComponent(value.companyId)}?tab=legal` : null,
+      customerHref: value && session.permissions.includes('parties.view') ? `${prefix}/sales/customers/${encodeURIComponent(value.partyId)}?tab=terms` : null,
+    }
   }
   const readSendChecks = async () => {
     const current = quoteRef.current
@@ -476,7 +520,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
               how: { kind: 'acceptLink', until: check.linkExpiresAt },
               noMail: !check.mailReady, // gh-s1-mail-links (glitch hunt T1): said before the button
               fields: { ...model.fields, subject: model.fields.subject || check.subject || '', message: model.fields.message },
-              checks: { status: 'ready', items: sendItems(check, t, tabHref, { units, t: fixT, prefix, mayOpen: session.permissions.includes(MTM_PERMISSIONS.view) }, grains /* F-CP-146 */) },
+              checks: { status: 'ready', items: sendItems(check, t, tabHref, { units, t: fixT, prefix, mayOpen: session.permissions.includes(MTM_PERMISSIONS.view) }, grains /* F-CP-146 */, waysOn()) },
             }
           : model,
       )
@@ -488,12 +532,16 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   const noPrices = useNoPrices(send ? value?.partyId : null, value?.companyId)
   const seesNone = noPricesFor(noPrices, { contactId: value?.contactId, emails: send?.fields.cc.split(/[;,\s]+/) })
   const mayRename = can.manage && value?.current.status === 'DRAFT'
-  const sendTo = (contactId: string) => {
+  const sendOpen = useRef(false)
+  sendOpen.current = send !== null
+  const reopenSend = () => {
     const typed = send?.fields
+    openSend()
+    if (typed) setSend((model) => (model ? { ...model, fields: typed } : model))
+  }
+  const sendTo = (contactId: string) => {
     void (enqueue(() => runWrite((current) => updateQuote(api, current, { contactId }), { key: 'terms.saved', tone: 'success' })) as Promise<boolean>).then((saved) => {
-      if (!saved) return
-      openSend()
-      if (typed) setSend((model) => (model ? { ...model, fields: typed } : model))
+      if (saved) reopenSend()
     })
   }
   // B-TH-257 (O-SAL-QUO-REC.band-F03): the accepted quote's order, made now from its accepted version (orders.manage). owr-s2-ov3
@@ -592,6 +640,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     prices,
     save,
     composer,
+    justAdded,
     versions,
     approvals,
     party,
@@ -647,10 +696,12 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
         },
         onComposerQuery,
         onComposerPick,
+        ...(can.products ? { onNewProduct: (name: string) => newProduct.open({ name, customer: value ? { id: value.partyId, name: value.party.legalName } : null }) } : {}),
         onComposerToggle: (colourwayId) => setComposer((current) => ({ ...current, picked: current.picked.includes(colourwayId) ? current.picked.filter((id) => id !== colourwayId) : [...current.picked, colourwayId] })),
         onComposerAdd,
         onComposerClear: () => setComposer((current) => ({ ...current, chosen: null, picked: [] })),
         onTermsSave: (patch) => enqueue(() => runWrite((current) => updateQuote(api, current, patch), { key: 'terms.saved', tone: 'success' })) as Promise<boolean>,
+        ...(mayWriteParty ? { onMissing: missing.open } : {}),
         onTermsDirty: setTermsDirty, // gh-s1-quote (D2): stable (a state setter)
         onDialog: setDialog,
         onCostWindow: (open) => {
@@ -734,6 +785,8 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
       anyway={
         <>
           {noOrder.window}
+          {newProduct.window}
+          {missing.window}
           <DoItAnywayWindow open={sendAnyway !== null} onClose={() => setSendAnyway(null)} warnings={sendAnyway ?? []} act={{ words: t('send.anyway'), run: (override) => doSend(override), busy: send?.sending === true }} />
           <DoItAnywayWindow open={lineAnyway !== null} onClose={() => setLineAnyway(null)} warnings={lineAnyway?.warnings ?? []} act={{ words: t('lines.anyway'), run: (override) => void lineAnyway?.run(override) }} />
           <DoItAnywayWindow open={makeAnyway !== null} onClose={() => setMakeAnyway(null)} warnings={makeAnyway ?? []} act={{ words: t('record.makeOrder'), run: (override) => makeOrder(override), busy }} instead={{ code: 'PO_NUMBER_REQUIRED', label: t('record.theirNumber'), max: 100, run: (number, override) => makeOrder(override, number) }} />

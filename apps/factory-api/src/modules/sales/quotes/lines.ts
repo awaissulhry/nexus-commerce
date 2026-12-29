@@ -14,7 +14,7 @@ import { isIssueList, MAX_QUOTE_LINES, piecesOf, resolvePrice, sizeGrid, type Si
 import type { CommandCaller, CommandTools, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { chainForQuote, keepListVersion, listPriceOf } from './list-price'
-import { handCostOf, refreshVersion } from './pricing'
+import { handCostOf, keptStandard, refreshVersion, snapshotStandard } from './pricing'
 import { assertDraft, assertQuotable, detailInCommand, onQuote } from './quotes'
 import { decimal, grainsOf, officeContextOf, officeQuote, quotePartyOf, readLineRecords, type LineRecord, type Reader } from './store'
 import type { QuoteDetail } from './views'
@@ -315,10 +315,11 @@ export async function setCost(caller: CommandCaller, quoteId: string, styleId: s
     assertDraft(version)
     const lines = (await readLineRecords(tools.tx, version.id)).filter((line) => line.styleId === styleId && line.kind !== 'FEE')
     if (lines.length === 0) throw new NotFoundError('Quote line not found.')
-    const open = lines.filter((line) => line.costAmount === null || handCostOf(line.costSnapshot) !== null)
+    // Also over the rough standard of a kind: what a person knows of this product says more. A complete cost sheet and a standard kept for it count before.
+    const open = lines.filter((line) => line.costAmount === null || (snapshotStandard(line.costSnapshot) && !keptStandard(line.costSnapshot)))
     if (open.length === 0) throw new ConflictError('The cost of this product is known: nothing is written by hand.')
     const before = handCostOf(open.find((line) => handCostOf(line.costSnapshot) !== null)?.costSnapshot)
-    await refreshVersion(tools, current, version, new Set(open.map((line) => line.id)), new Map([[styleId, amount]]))
+    await refreshVersion(tools, current, version, new Set(open.map((line) => line.id)), new Map([[styleId, amount === null ? null : { amount, by: context.actorId }]]))
     tools.audit({ action: 'quotes.setCost', recordType: 'Quote', recordId: current.id, companyId: current.companyId, before: { styleId, unitCost: markMoney('cost', before) }, after: { styleId, unitCost: markMoney('cost', amount) } })
     tools.emit({ type: 'quote.lines_changed', subject: current.id, companyId: current.companyId, payload: { quoteId: current.id, versionId: version.id, change: 'recomputed', lineId: null, partyId: current.partyId } })
     return detailInCommand(tools, current.id)

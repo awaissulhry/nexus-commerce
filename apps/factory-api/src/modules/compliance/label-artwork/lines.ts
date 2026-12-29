@@ -1,5 +1,5 @@
 import { brandingKey, lineRules, packagingRulesOf, planChanges, planLabelLines, sourceOf, type LinePlanEntry, type LineRule, type RuleLine, type RuleMaterial } from '@nexus/factory-domain/compliance/label-artwork/rules'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { PRODUCT_BOM_MANAGE } from '@nexus/factory-domain/product/bom/permissions'
 import { editRefusal, nextSeq, planLine } from '@nexus/factory-domain/product/bom/rules'
@@ -137,8 +137,8 @@ export async function readLabelLines(caller: CommandCaller, styleId: string, rev
 function pickedProblems(facts: Facts, picked: Readonly<Record<string, string>>): { path: string; message: string }[] {
   return Object.keys(picked).flatMap((sourceKey) => {
     const rule = facts.rules.find((entry) => entry.sourceKey === sourceKey)
-    if (!rule) return [{ path: `body/materials/${sourceKey}`, message: 'No rule of this style has this key.' }]
-    if (rule.source !== 'COMPLIANCE') return [{ path: `body/materials/${sourceKey}`, message: "The brand's rule names its material: change it in the branding set." }]
+    if (!rule) return [{ path: `body/materials/${sourceKey}`, ...inWords('No rule of this style has this key.', 'Nessuna regola di questo modello ha questo codice.') }]
+    if (rule.source !== 'COMPLIANCE') return [{ path: `body/materials/${sourceKey}`, ...inWords("The brand's rule names its material: change it in the branding set.", 'Il materiale lo decide la regola del marchio: cambialo lì.') }]
     return []
   })
 }
@@ -160,7 +160,7 @@ async function apply(tools: CommandTools, draft: LockedDraft, styleId: string, e
   const lines = await readLines(tx, draft.revisionId)
   if (entry.action === 'ADD') {
     const planned = planLine(null, { itemId: next.itemId, qty: next.qty, uom: next.uom }, material, style, nextSeq(lines))
-    if (!planned.ok) throw new ValidationError('The rule line is not valid.', prefixed(planned.issues, `lines/${entry.sourceKey}`))
+    if (!planned.ok) throw new ValidationError('The rule line is not valid.', prefixed(planned.issues, `lines/${entry.sourceKey}`), 'La riga della regola non è valida.')
     const id = newId()
     await writeLine(tools, target(id), planned.line, null)
     await tx.bomLine.update({ where: { id }, data: { section: next.section, sourceKey: entry.sourceKey }, select: { id: true } })
@@ -170,7 +170,7 @@ async function apply(tools: CommandTools, draft: LockedDraft, styleId: string, e
   const current = lines.find((line) => line.id === entry.line!.id)
   if (!current) return null
   const planned = planLine(current, { itemId: next.itemId, qty: next.qty, uom: next.uom }, material, style, current.seq)
-  if (!planned.ok) throw new ValidationError('The rule line is not valid.', prefixed(planned.issues, `lines/${entry.sourceKey}`))
+  if (!planned.ok) throw new ValidationError('The rule line is not valid.', prefixed(planned.issues, `lines/${entry.sourceKey}`), 'La riga della regola non è valida.')
   await writeLine(tools, target(current.id), planned.line, current)
   if (entry.changes.includes('section')) await tx.bomLine.update({ where: { id: current.id }, data: { section: next.section }, select: { id: true } })
   tools.audit({ recordType: 'BomLine', recordId: current.id, companyId, before: { section: entry.line!.section, ...auditedLine(current) }, after: { sourceKey: entry.sourceKey, section: next.section, ...auditedLine(planned.line) } })
@@ -196,11 +196,11 @@ export async function refreshLabelLines(
         const draft = await lockDraft(tools, styleId, revisionId, body.version)
         const facts = await readFacts(tools.tx, styleId, revisionId)
         const problems = pickedProblems(facts, picked)
-        if (problems.length > 0) throw new ValidationError('The materials picked are not valid.', problems)
+        if (problems.length > 0) throw new ValidationError('The materials picked are not valid.', problems, 'I materiali scelti non sono validi.')
         const { plan } = await planOf(tools.tx, facts, picked)
         // A material the person picked that cannot be used is said, not skipped.
         const refused = plan.filter((entry) => entry.held !== null && picked[entry.sourceKey] !== undefined)
-        if (refused.length > 0) throw new ValidationError('A material picked cannot be on the line.', refused.map((entry) => ({ path: `body/materials/${entry.sourceKey}`, message: entry.held! })))
+        if (refused.length > 0) throw new ValidationError('A material picked cannot be on the line.', refused.map((entry) => ({ path: `body/materials/${entry.sourceKey}`, message: entry.held! })), 'Un materiale scelto non può stare su questa riga.')
         const applied: { action: LinePlanEntry['action']; sourceKey: string; lineId: string }[] = []
         // Removals first (their places free), then changes, then the new lines at the end of the BOM.
         const order = { REMOVE: 0, UPDATE: 1, ADD: 2, KEEP: 3, NEEDS_MATERIAL: 4 } as const

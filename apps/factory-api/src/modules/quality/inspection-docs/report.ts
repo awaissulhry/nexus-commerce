@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { ConflictError, DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { legalFooter, legalLines, legalName, legalProblems } from '@nexus/factory-domain/documents/legal'
+import { legalProblems, letterCompany } from '@nexus/factory-domain/documents/legal'
 import { isDocumentLanguage, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { fieldRuleOf, fieldWords, targetKey, valueWords, currentValue, standing, storedValue, correctionsOf, type AmendedRow } from '@nexus/factory-domain/quality/amendments/rules'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
@@ -48,14 +48,14 @@ const MAX_PHOTOS = 12
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024
 const PRINTABLE = new Set(['image/jpeg', 'image/png'])
 
-const refused = (issues: readonly Issue[], message: string) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : message, [...issues])
+const refused = (issues: readonly Issue[], message: string, it: string) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : message, [...issues], issues.length === 1 ? undefined : { en: message, it })
 
 /** The inspection as the caller may reach it, signed (409 in words otherwise). */
 export async function signedInspection(caller: CommandCaller, inspectionId: string) {
   officeOf(caller)
   const found = await inspectionFor(caller, inspectionId, QUALITY_INSPECTIONS_VIEW)
   if (found.inspection.status !== 'PASSED' && found.inspection.status !== 'FAILED') {
-    throw new ConflictError(`This inspection is ${found.inspection.status}: a report is made of a signed result (passed or failed).`)
+    throw new ConflictError(`This inspection is ${found.inspection.status}: a report is made of a signed result (passed or failed).`, 'Il rapporto si fa solo su un’ispezione firmata (superata o non superata).')
   }
   return found
 }
@@ -246,7 +246,7 @@ async function reportInputOf(db: Reader, inspection: InspectionRow, header: { re
     date: businessDate(serverClock.now(), zone),
     company: options.company,
     inspection: {
-      number: inspection.number ?? `${header.number} · inspection`,
+      number: inspection.number,
       status: inspection.status as 'PASSED' | 'FAILED',
       computedResult: (inspection.computedResult as 'PASS' | 'FAIL' | null) ?? null,
       overrideReason: inspection.overrideReason,
@@ -255,7 +255,7 @@ async function reportInputOf(db: Reader, inspection: InspectionRow, header: { re
       note: value(inspection.note, 'note', null),
       noteAmended: amendedRefs(noteRef),
     },
-    workOrder: { number: header.number, batchNumber: header.batchNumber, style: { code: style?.code ?? '-', name: style?.name ?? '-', revision } },
+    workOrder: { batchNumber: header.batchNumber, style: { code: style?.code ?? '-', name: style?.name ?? '-', revision } },
     sampling: {
       lotSize: inspection.lotSize,
       sampleSize: inspection.sampleSize,
@@ -277,13 +277,17 @@ async function reportInputOf(db: Reader, inspection: InspectionRow, header: { re
     releases: releases
       .slice()
       .sort((a, b) => a.releasedAt.getTime() - b.releasedAt.getTime() || (a.number ?? '').localeCompare(b.number ?? ''))
-      .map((release) => ({
-        number: release.number ?? '-',
-        garments: release.quantity,
-        reversed: reversals.filter((reversal) => reversal.releaseId === release.id).reduce((sum, reversal) => sum + reversal.quantity, 0),
-        releasedOn: businessDate(release.releasedAt, zone),
-        by: release.releasedById ? (names.get(release.releasedById) ?? null) : null,
-      })),
+      .map((release) => {
+        const back = reversals.filter((reversal) => reversal.releaseId === release.id)
+        return {
+          cell: release.workOrderSizeId,
+          at: release.releasedAt.getTime(),
+          garments: release.quantity - back.filter((reversal) => reversal.quiet).reduce((sum, reversal) => sum + reversal.quantity, 0),
+          back: back.filter((reversal) => !reversal.quiet).map((reversal) => ({ at: reversal.reversedAt.getTime(), garments: reversal.quantity })),
+          releasedOn: businessDate(release.releasedAt, zone),
+          by: release.releasedById ? (names.get(release.releasedById) ?? null) : null,
+        }
+      }),
     amendments,
     sample: options.sample,
   }
@@ -295,10 +299,10 @@ async function composeReport(files: FilesRuntime | null, caller: CommandCaller, 
   const { inspection, header } = await signedInspection(caller, inspectionId)
   const legal = await companyLegalOf(caller, inspection.companyId)
   const problems = legalProblems(legal)
-  if (problems.length > 0) throw refused(problems, 'The inspection report cannot be made as the company stands.')
+  if (problems.length > 0) throw refused(problems, 'The inspection report cannot be made as the company stands.', 'Il rapporto di ispezione non si può fare: mancano dati della società.')
   const { language, input, photoFacts } = await caller.withClient(async (db) => {
     const language = await languageOf(db, header.id, options.language)
-    const company = { name: legalName(legal, language), lines: legalLines(legal, language), legal: legalFooter(legal, language) }
+    const company = letterCompany(legal, language)
     return { language, ...(await reportInputOf(db, inspection, header, { language, sample: options.sample, company })) }
   })
   const document = inspectionReport({ ...input, photos: photoFacts.photos, photosLeftOut: photoFacts.leftOut })

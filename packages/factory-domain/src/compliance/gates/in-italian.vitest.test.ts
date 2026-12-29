@@ -51,7 +51,7 @@ describe('the stops of Compliance in Italian', () => {
     expect(stopInItalian({ ...order, facts: { code: 'protection.notSaid' } })).toMatch(/Lo dice, sulla pagina del prodotto, chi può modificarlo\.$/)
   })
   it('both readers: the English is the stored one, word for word', () => {
-    expect(checkInBoth({ message: 'No importer is named.', fix: 'name the importer.', facts: { code: 'operator.missing', role: 'IMPORTER' } })).toEqual({ message: { en: 'No importer is named.', it: 'Non è indicato nessun importatore.' }, fix: { en: 'name the importer.', it: expect.stringContaining('indica l’importatore') } })
+    expect(checkInBoth({ message: 'No importer is named.', fix: 'name the importer.', facts: { code: 'operator.missing', role: 'IMPORTER' } })).toMatchObject({ message: { en: 'No importer is named.', it: 'Non è indicato nessun importatore.' }, fix: { en: 'name the importer.', it: expect.stringContaining('indica l’importatore') } })
     expect(notApplyingInBoth('For another company.', { status: 'ACTIVE', switchedOn: true, appliesFrom: null, appliesUntil: null, productTypes: [], ppeCategories: [], marketCode: null }).it).toBe('Vale per un’altra azienda.')
   })
 })

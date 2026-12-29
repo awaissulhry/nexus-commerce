@@ -379,7 +379,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         aliases: ['delivery', 'ship to', 'address', 'consegna', 'destinazione'],
       })
     }
-    for (const column of own) out.push(ownColumnOf<DraftGridLine>(column, t, (line) => (line ? (line.ownValues[column.id] ?? null) : null)))
+    for (const column of own) out.push(ownColumnOf<DraftGridLine>(column, t, locale, (line) => (line ? (line.ownValues[column.id] ?? null) : null)))
     if (prices) {
       const byLine = (line: DraftGridLine) => prices.byLine[line.lineId]
       out.push(

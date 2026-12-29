@@ -405,7 +405,7 @@ describe('B-SA-061: what a portal reply is about', { timeout: SLOW_TEST_TIMEOUT_
     for (const [label, id] of [['another order', lines.otherOrder], ['another customer', lines.otherCustomer]] as const) {
       const body = `Made-up: about ${label}’s line.`
       const refused = await reply('writer', 'SalesOrder', order.id, { body, about: { kind: 'SalesOrderLine', id } }, 400)
-      expect((refused.error?.issues ?? []) as Json[], label).toEqual(NOT_PART)
+      expect((refused.error?.issues ?? []) as Json[], label).toMatchObject(NOT_PART)
       expect(await stored(body), label).toBe(0)
     }
   })

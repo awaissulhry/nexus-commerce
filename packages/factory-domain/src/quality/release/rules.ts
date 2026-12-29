@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue, said, saidAlways } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 
 /**
@@ -38,9 +38,10 @@ export type ReleaseCheckCode = (typeof RELEASE_CHECKS)[number]
 export const CHECK_STATES = ['OK', 'OPEN', 'NOT_NEEDED'] as const
 export type CheckState = (typeof CHECK_STATES)[number]
 
+const PRINT_FIRST = saidAlways('Print the garment labels first.', 'Prima stampa le etichette dei capi.')
 /** What to do about a change of the certificate that waits for its answer. */
-const ANSWER_THE_CHANGE = 'Compliance answers it on the certificate, at "Renewals": then the label is printed.'
-const CERTIFY_THE_CHANGE = 'Compliance adds a certificate that covers this version: then the label is printed.'
+const ANSWER_THE_CHANGE = saidAlways('Compliance answers it on the certificate, at "Renewals": then the label is printed.', 'Risponde la conformità sul certificato, in “Rinnovi”: poi si stampa l’etichetta.')
+const CERTIFY_THE_CHANGE = saidAlways('Compliance adds a certificate that covers this version: then the label is printed.', 'La conformità aggiunge un certificato che copre questa versione: poi si stampa l’etichetta.')
 
 export interface ReleaseCheck {
   readonly code: ReleaseCheckCode
@@ -51,6 +52,8 @@ export interface ReleaseCheck {
   readonly messageIt?: string
   /** OPEN: ONE thing to do about it; else null. */
   readonly fix: string | null
+  /** The same in Italian, where it is known. */
+  readonly fixIt?: string
   /**
    * owr-ov-d (BLOCKS D9, D11): an OPEN check a person with the right may pass with a reason — the kit's code
    * (RELEASE_WITHOUT_PASSED_INSPECTION, RELEASE_OVER_CELL); absent: a stop as before (or one releaseStops knows: D13, D15).
@@ -244,7 +247,7 @@ export function releasable(facts: Pick<ReleaseFacts, 'inspection' | 'cell'>): nu
   return Math.min(cellRoom, lotRoomOf(facts.inspection, facts.cell))
 }
 
-const INSPECTOR_MADE_FIX = 'An inspector who made none of the garments checks them again: each basket at its quality step (the team leader sends one that went on back to it), or with a new check of the work order.'
+const INSPECTOR_MADE_FIX = saidAlways('An inspector who made none of the garments checks them again: each basket at its quality step (the team leader sends one that went on back to it), or with a new check of the work order.', 'Li controlla di nuovo un ispettore che non ne ha fatto nessuno: ogni cesto al suo passo di qualità (il capo squadra rimanda indietro quelli già andati avanti), o con un nuovo controllo dell’ordine.')
 
 /** Every check of the release, in a fixed order (OPEN ones refuse it; the record shows them all). */
 export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
@@ -253,14 +256,14 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   checks.push(
     (RELEASE_STATUSES as readonly string[]).includes(wo.status)
       ? ok('WORK_ORDER', `Work order ${wo.number} is ${wo.status.toLowerCase().replace('_', ' ')}.`)
-      : open('WORK_ORDER', `Work order ${wo.number} is ${wo.status.toLowerCase().replace('_', ' ')}: its garments are released while it is released, in progress or completed.`, 'Release the work order first, or reopen the work.'),
+      : open('WORK_ORDER', `Work order ${wo.number} is ${wo.status.toLowerCase().replace('_', ' ')}: its garments are released while it is released, in progress or completed.`, saidAlways('Release the work order first, or reopen the work.', 'Prima rilascia l’ordine di lavoro, o riapri il lavoro.')),
   )
   const inspection = facts.inspection
   checks.push(
     !inspection
-      ? open('INSPECTION', 'No final inspection is named.', 'Inspect the garments first, then release from that inspection.')
+      ? open('INSPECTION', 'No final inspection is named.', saidAlways('Inspect the garments first, then release from that inspection.', 'Prima controlla i capi, poi rilasciali da quel controllo.'))
       : inspection.outdated
-        ? open('INSPECTION', `${inspection.label} no longer counts for basket ${inspection.outdated}: since it was signed the basket went back, was checked again, or its release was taken back.`, 'Check the basket again at its quality step: it is released from that new check.')
+        ? open('INSPECTION', `${inspection.label} no longer counts for basket ${inspection.outdated}: since it was signed the basket went back, was checked again, or its release was taken back.`, saidAlways('Check the basket again at its quality step: it is released from that new check.', 'Controlla di nuovo il cesto al suo passo di qualità: si rilascia da quel nuovo controllo.'))
         : inspection.status === 'PASSED'
           ? inspection.unsound
             ? open('INSPECTION', `${inspection.label}: the records now name its inspector among those who made garments of work order ${wo.number}.`, INSPECTOR_MADE_FIX)
@@ -268,7 +271,7 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
           : open(
               'INSPECTION',
               `${inspection.label} is ${inspection.status}: only a PASSED inspection releases garments.`,
-              inspection.status === 'OPEN' ? 'Sign the inspection first.' : 'Rework the garments, then inspect them again.',
+              inspection.status === 'OPEN' ? saidAlways('Sign the inspection first.', 'Prima firma il controllo.') : saidAlways('Rework the garments, then inspect them again.', 'Rilavora i capi, poi controllali di nuovo.'),
               // owr-ov-d (BLOCKS D9): an OPEN or FAILED inspection may be released over with a reason; a CANCELLED one never, nor one whose
               // inspector is a maker, or that nobody signed while a maker is not named (the database refuses it, whatever the reason).
               (inspection.status === 'OPEN' || inspection.status === 'FAILED') && !inspection.unsound ? RELEASE_WITHOUT_PASSED : undefined,
@@ -284,10 +287,10 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   if (asked === null) {
     checks.push(room > 0 ? ok('QUANTITY', `${room} garment(s) of ${facts.cell.label} can be released from this inspection.`) : open('QUANTITY', quantityWords(facts.cell, cellRoom, lotRoom, inspection), quantityFix(facts.cell, cellRoom, lotRoom, inspection)))
   } else if (!Number.isInteger(asked) || asked < 1) {
-    checks.push(open('QUANTITY', 'A release is of at least one garment.', 'Say how many garments to release.'))
+    checks.push(open('QUANTITY', 'A release is of at least one garment.', saidAlways('Say how many garments to release.', 'Di’ quanti capi rilasciare.')))
   } else if (over) {
     // owr-ov-d (BLOCKS D11): overproduction above the cell's planned pieces, within the lot the inspection judged.
-    checks.push(open('QUANTITY', `${facts.cell.label} has ${over.left} garment(s) left to release (its pieces less what is released, less reversals). ${asked} asked: ${over.above} above the planned pieces (overproduction).`, 'Release fewer garments, or release the overs with a reason.', RELEASE_OVER_CELL))
+    checks.push(open('QUANTITY', `${facts.cell.label} has ${over.left} garment(s) left to release (its pieces less what is released, less reversals). ${asked} asked: ${over.above} above the planned pieces (overproduction).`, saidAlways('Release fewer garments, or release the overs with a reason.', 'Rilascia meno capi, o rilascia quelli in più con un motivo.'), RELEASE_OVER_CELL))
   } else if (asked > room) {
     checks.push(open('QUANTITY', `${quantityWords(facts.cell, cellRoom, lotRoom, inspection)} ${asked} asked.`, quantityFix(facts.cell, cellRoom, lotRoom, inspection)))
   } else {
@@ -300,9 +303,9 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   const unnumbered = facts.tracking === 'SERIAL' && asked === null && facts.serials.available === 0 && room > 0
   if (facts.tracking === 'SERIAL') {
     const wanted = asked ?? Math.min(room, facts.serials.available)
-    if (facts.serials.problems.length > 0) checks.push(open('SERIALS', facts.serials.problems.join(' '), 'Scan or pick the serials of these garments again.'))
-    else if (asked !== null && facts.serials.named !== asked) checks.push(open('SERIALS', `Name exactly ${asked} serial(s) of ${facts.cell.label}: ${facts.serials.named} named.`, 'Name one serial per garment released.'))
-    else if (asked === null && facts.serials.available === 0) checks.push(open('SERIALS', `${facts.cell.label} has no serial ready to release (MADE, not on a shipment).`, change && unnumbered ? answer : 'Print the garment labels first.'))
+    if (facts.serials.problems.length > 0) checks.push(open('SERIALS', facts.serials.problems.join(' '), saidAlways('Scan or pick the serials of these garments again.', 'Leggi o scegli di nuovo le matricole di questi capi.')))
+    else if (asked !== null && facts.serials.named !== asked) checks.push(open('SERIALS', `Name exactly ${asked} serial(s) of ${facts.cell.label}: ${facts.serials.named} named.`, saidAlways('Name one serial per garment released.', 'Indica una matricola per ogni capo rilasciato.')))
+    else if (asked === null && facts.serials.available === 0) checks.push(open('SERIALS', `${facts.cell.label} has no serial ready to release (MADE, not on a shipment).`, change && unnumbered ? answer : PRINT_FIRST))
     else checks.push(ok('SERIALS', `${asked === null ? facts.serials.available : wanted} serial(s) of ${facts.cell.label} ready.`))
   } else {
     checks.push(notNeeded('SERIALS', 'The style traces its garments by batch: no serial is named.'))
@@ -316,10 +319,10 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
         : open(
             'LABELS',
             `${facts.cell.label} has ${facts.labels.printed} garment label(s) printed and ${facts.cell.netReleased} garment(s) released: ${asked === null ? 'no more' : `${asked}`} can be released until ${need - facts.labels.printed} more label(s) are printed.`,
-            'Print the garment labels first.',
+            PRINT_FIRST,
           )
       : asked !== null && facts.labels.printed < facts.serials.named
-        ? open('LABELS', `${facts.serials.named - facts.labels.printed} of the serials named have no garment label printed.`, 'Print the garment labels first.')
+        ? open('LABELS', `${facts.serials.named - facts.labels.printed} of the serials named have no garment label printed.`, PRINT_FIRST)
         : ok('LABELS', 'Each serial has its garment label printed.')
   // The label is missing because it may not be printed: that is the reason, here and at the certificate, before anybody presses. A garment whose label is
   // printed already stands as before.
@@ -331,23 +334,23 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
       ? { ...open('CERTIFICATE', waits.en, answer), saidByLabel: true }
       : facts.certificate.allowed
         ? ok('CERTIFICATE', facts.certificate.words)
-        : open('CERTIFICATE', facts.certificate.words, 'Ask the compliance lead: the certificate must cover this colourway and size today.'),
+        : open('CERTIFICATE', facts.certificate.words, saidAlways('Ask the compliance lead: the certificate must cover this colourway and size today.', 'Chiedi al responsabile conformità: il certificato deve coprire oggi questo colore e questa taglia.')),
   )
   checks.push(
     facts.documents.length === 0
       ? ok('DOCUMENTS', 'The Declaration of Conformity and the user information are on file (or not needed).')
-      : open('DOCUMENTS', facts.documents.map((document) => document.message).join(' '), "Put the signed DoC and leaflet of the style's version on file (Compliance)."),
+      : open('DOCUMENTS', facts.documents.map((document) => document.message).join(' '), saidAlways("Put the signed DoC and leaflet of the style's version on file (Compliance).", 'Carica la dichiarazione di conformità firmata e la nota informativa di questa versione (Conformità).')),
   )
   checks.push(
     facts.lotsOnHold.length === 0
       ? ok('LOTS', 'No material lot the work order took is on hold.')
-      : open('LOTS', `Material lot(s) on hold: ${facts.lotsOnHold.map(lotWords).join('; ')}. Garments made from them are not released.`, 'Ask quality to decide the lot (release it, or reject it and rework the garments).'),
+      : open('LOTS', `Material lot(s) on hold: ${facts.lotsOnHold.map(lotWords).join('; ')}. Garments made from them are not released.`, saidAlways('Ask quality to decide the lot (release it, or reject it and rework the garments).', 'Chiedi alla qualità di decidere il lotto (rilasciarlo, o rifiutarlo e rilavorare i capi).')),
   )
   checks.push(
     facts.maker === null
       ? notNeeded('MAKER', 'The releaser is checked when they sign: never someone who made the garments.')
       : facts.maker.made
-        ? open('MAKER', facts.maker.words, 'Another inspector, who made none of these garments, releases them.')
+        ? open('MAKER', facts.maker.words, saidAlways('Another inspector, who made none of these garments, releases them.', 'Li rilascia un altro ispettore, che non ne ha fatto nessuno.'))
         : ok('MAKER', facts.maker.words),
   )
   const reasons = facts.secondPerson.reasons
@@ -355,7 +358,7 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
     reasons.length === 0
       ? notNeeded('SECOND_PERSON', 'An inspector who made none of the garments releases alone.')
       : facts.secondPerson.releaserIsInspector === true
-        ? open('SECOND_PERSON', `You signed the result; a second person must release it: ${secondPersonText(reasons)}.`, 'Another inspector, who made none of the garments, releases it.')
+        ? open('SECOND_PERSON', `You signed the result; a second person must release it: ${secondPersonText(reasons)}.`, saidAlways('Another inspector, who made none of the garments, releases it.', 'Lo rilascia un altro ispettore, che non ha fatto nessuno di questi capi.'))
         : ok('SECOND_PERSON', `A second person releases it (${secondPersonText(reasons)}): ${facts.secondPerson.releaserIsInspector === false ? 'not the inspector who signed the result.' : 'someone other than the inspector who signed the result.'}`),
   )
   return checks
@@ -419,9 +422,9 @@ function quantityWords(cell: ReleaseFacts['cell'], cellRoom: number, lotRoom: nu
 }
 function quantityFix(cell: ReleaseFacts['cell'], cellRoom: number, lotRoom: number, inspection: ReleaseFacts['inspection']): string {
   const before = releasedBefore(cell, lotRoom, inspection)
-  if (before) return `Was a basket mended and looked at again? Take its old release${before.release ? ` ${before.release}` : ''} back first, then release it from this inspection.`
-  if (inspection?.looked?.nothing) return 'Open a new final inspection and pick the baskets that you check.'
-  return cellRoom <= lotRoom ? 'Release fewer garments.' : 'Release fewer, or inspect the rest in a new inspection.'
+  if (before) return said(`Was a basket mended and looked at again? Take its old release${before.release ? ` ${before.release}` : ''} back first, then release it from this inspection.`, `Un cesto è stato riparato e riguardato? Prima annulla il suo vecchio rilascio${before.release ? ` ${before.release}` : ''}, poi rilascialo da questo controllo.`)
+  if (inspection?.looked?.nothing) return saidAlways('Open a new final inspection and pick the baskets that you check.', 'Apri un nuovo controllo finale e scegli i cesti che controlli.')
+  return cellRoom <= lotRoom ? saidAlways('Release fewer garments.', 'Rilascia meno capi.') : saidAlways('Release fewer, or inspect the rest in a new inspection.', 'Rilasciane meno, o controlla il resto con un nuovo controllo.')
 }
 
 const LOT_WORDS: Readonly<Record<string, string>> = Object.freeze({ QUARANTINE: 'in quarantine', BLOCKED: 'blocked', REJECTED: 'rejected' })
@@ -528,20 +531,20 @@ export function reversalImpact(facts: ReversalFacts): ReversalImpact {
 /** The reversal asked, every problem at once (the serials' own problems come from the API's read). */
 export function reversalProblems(input: { /** The release is of ONE basket: it is taken back whole (every garment of it no shipment holds), and the whole basket is checked again. */ readonly basket?: boolean; readonly quantity: number; readonly impact: ReversalImpact; readonly tracking: 'BATCH' | 'SERIAL'; readonly serialIds: readonly string[]; readonly serialsTo: SerialsTo | null | undefined }): Issue[] {
   const problems: Issue[] = []
-  if (!Number.isInteger(input.quantity) || input.quantity < 1) problems.push({ path: 'quantity', message: 'A reversal takes back at least one garment.' })
+  if (!Number.isInteger(input.quantity) || input.quantity < 1) problems.push({ path: 'quantity', ...inWords('A reversal takes back at least one garment.', 'Si riprende almeno un capo.') })
   else if (input.quantity > input.impact.reversible) {
-    problems.push({ path: 'quantity', message: `${input.impact.reversible} garment(s) of this release can be taken back now: ${input.impact.words}` })
+    problems.push({ path: 'quantity', ...inWords(`${input.impact.reversible} garment(s) of this release can be taken back now: ${input.impact.words}`, `Ora si possono riprendere ${input.impact.reversible} capi di questo rilascio.`) })
   }
   else if (input.basket === true && input.quantity < input.impact.reversible) {
-    problems.push({ path: 'quantity', message: `A basket's release is taken back whole: ${input.impact.reversible} garment(s). Its garments are checked together again.` })
+    problems.push({ path: 'quantity', ...inWords(`A basket's release is taken back whole: ${input.impact.reversible} garment(s). Its garments are checked together again.`, `Il rilascio di un cesto si riprende intero: ${input.impact.reversible} capi. Poi si controllano di nuovo insieme.`) })
   }
   if (input.tracking === 'SERIAL') {
-    if (new Set(input.serialIds).size !== input.serialIds.length) problems.push({ path: 'serialIds', message: 'Each serial once.' })
-    if (input.serialIds.length !== input.quantity) problems.push({ path: 'serialIds', message: `Name exactly ${input.quantity} serial(s): one per garment taken back.` })
-    if (!input.serialsTo) problems.push({ path: 'serialsTo', message: 'Say where the serials go: MADE (rework, then a new inspection) or VOID (scrapped).' })
+    if (new Set(input.serialIds).size !== input.serialIds.length) problems.push({ path: 'serialIds', ...inWords('Each serial once.', 'Ogni matricola una volta sola.') })
+    if (input.serialIds.length !== input.quantity) problems.push({ path: 'serialIds', ...inWords(`Name exactly ${input.quantity} serial(s): one per garment taken back.`, `Indica esattamente ${input.quantity} matricole: una per ogni capo ripreso.`) })
+    if (!input.serialsTo) problems.push({ path: 'serialsTo', ...inWords('Say where the serials go: MADE (rework, then a new inspection) or VOID (scrapped).', 'Indica dove vanno le matricole: di nuovo in lavorazione (e poi un’altra ispezione) oppure scartate.') })
   } else {
-    if (input.serialIds.length > 0) problems.push({ path: 'serialIds', message: 'The style traces its garments by batch: name no serial.' })
-    if (input.serialsTo) problems.push({ path: 'serialsTo', message: 'The style traces its garments by batch: no serial moves.' })
+    if (input.serialIds.length > 0) problems.push({ path: 'serialIds', ...inWords('The style traces its garments by batch: name no serial.', 'I capi di questo modello si seguono per lotto: non indicare matricole.') })
+    if (input.serialsTo) problems.push({ path: 'serialsTo', ...inWords('The style traces its garments by batch: no serial moves.', 'I capi di questo modello si seguono per lotto: nessuna matricola cambia.') })
   }
   return problems
 }

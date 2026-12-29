@@ -357,6 +357,17 @@ p.fw-quo-hint[role='status'] {
   gap: var(--nds-space-12) var(--nds-space-16);
 }
 
+/* A field with the press that adds what its list does not have. */
+.fw-quo-add {
+  display: grid;
+  gap: var(--nds-space-4);
+  align-content: start;
+  justify-items: start;
+}
+.fw-quo-add > :first-child {
+  width: 100%;
+}
+
 /* The Terms tab fills the page (Owner 2026-10-29: no empty space on the right): its cards in two columns on a wide
    screen, one below 1280 px. The save bar sits after the grid (sticky in the tab). Fields inside a card keep their grid. */
 .fw-quo-form {

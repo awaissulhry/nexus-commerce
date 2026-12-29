@@ -44,6 +44,7 @@ import { confirmedPlaceKeysOf } from './FlowParts' // gh-s1-walk2-order (E19)
 import { printedOnceOf } from '../../print/model' // gh-s1-walk2-order (E19): the ONE first-print fact
 import { linesLeftOut } from '../../../../../../lib/mockup-view/where-lines'
 import { CardInfo, LinesWhere, SendDesignDoor, WhereHero } from './FlowParts' // owr-s2-16: CardInfo · owb-of5 step 2: the mockup, the next box, the departments strip · owb-of7: Send the design for approval
+import { promiseDaysOf } from '../../promise-days'
 import { lifeOfOrder, warehouseFactsOf } from '../../band/model' // owb-of5: the order's life (L9); owr-buildc-f5 (row 15): the legs' facts
 import { noMockupOf, waitingLinesOf } from '../../overview/waits' // owr-buildc-f5f6s (row 21): the line that waits for its mockup (S2's ONE rule)
 import { useSayHand } from './StageByHandDialog' // F-MS-103: the door's words (F-SC-W2: the dialogs are the page's, OrderDialogs)
@@ -229,9 +230,11 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   // The design goes to the customer from where it is looked at; one that is approved, or of an order that ended, is not asked again.
   const { design } = model.flow
   const send = design.may && !design.held && design.state !== 'APPROVED' && order.status !== 'CANCELLED' && order.status !== 'CLOSED' ? <SendDesignDoor design={design} onSend={actions?.flow?.onSendDesign} /> : null
+  const days = promiseDaysOf(order)
   const facts = [
     { label: f('lm.facts.pieces'), value: String(order.progress.ordered) },
-    { label: f('lm.facts.promised'), value: order.promiseDate ? formatDate(order.promiseDate, { locale }) : '—' },
+    // Two deliveries: each day with its pieces, never the order's day alone.
+    { label: f('lm.facts.promised'), value: days.length > 1 ? days.map((one) => f(one.day ? 'owr.promise.onDay' : 'owr.promise.noDay', { pieces: t('list.units', { count: one.pieces }), ...(one.day ? { day: formatDate(one.day, { locale }) } : {}) })).join(' · ') : days[0]?.day ? formatDate(days[0].day, { locale }) : order.promiseDate ? formatDate(order.promiseDate, { locale }) : '—' },
     { label: f('lm.facts.open'), value: open === null ? '—' : String(open) },
   ]
   // owr-buildc-f6 (row 25; P rec.js:48-51 pieceWhere; the lead's row-4 rule): each line its own place (lines-progress whereNowOf) — an

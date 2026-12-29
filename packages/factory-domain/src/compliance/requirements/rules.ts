@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue, type BothWords } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { PPE_CATEGORIES, type PpeCategory } from '../cert-gate/gate'
 import { MARKET_CODE, MARKET_CODE_MAX, REASON_MAX, REASON_MIN } from '../markets/rules'
@@ -276,8 +276,8 @@ function wordsProblems(path: string, words: Readonly<Record<string, string>> | n
   if (!words) return []
   const problems: Issue[] = []
   for (const [language, text] of Object.entries(words)) {
-    if (!WORDS_LANGUAGE.test(language)) problems.push({ path: `${path}/${language}`, message: `"${language}" is not a language code.` })
-    else if (text.trim().length === 0 || text.length > max) problems.push({ path: `${path}/${language}`, message: `Words of 1 to ${max} characters.` })
+    if (!WORDS_LANGUAGE.test(language)) problems.push({ path: `${path}/${language}`, ...inWords(`"${language}" is not a language code.`, `"${language}" non è un codice di lingua.`) })
+    else if (text.trim().length === 0 || text.length > max) problems.push({ path: `${path}/${language}`, ...inWords(`Words of 1 to ${max} characters.`, `Da 1 a ${max} caratteri.`) })
   }
   return problems
 }
@@ -369,11 +369,11 @@ const removed = <T>(before: readonly T[], after: readonly T[]): T[] => before.fi
  */
 export function looseningOf(before: Editable, after: Editable): LooseningEntry[] {
   const out: LooseningEntry[] = []
-  for (const gate of removed(before.blocks, after.blocks)) out.push({ code: 'BLOCK_REMOVED', message: `It no longer blocks the ${GATE_WORDS[gate].place}.` })
-  for (const role of added(before.overrideRoleKeys, after.overrideRoleKeys)) out.push({ code: 'OVERRIDE_ROLE_ADDED', message: `The role ${role} may now override it.` })
-  if (after.overrideMaxDays > before.overrideMaxDays) out.push({ code: 'OVERRIDE_LONGER', message: `An override may last ${after.overrideMaxDays} days (was ${before.overrideMaxDays}).` })
-  if (before.switchedOn && !after.switchedOn) out.push({ code: 'SWITCHED_OFF', message: 'It is switched off: no gate checks it.' })
-  if (before.status === 'ACTIVE' && after.status === 'ARCHIVED') out.push({ code: 'ARCHIVED', message: 'It is archived: no gate checks it.' })
+  for (const gate of removed(before.blocks, after.blocks)) out.push({ code: 'BLOCK_REMOVED', ...inWords(`It no longer blocks the ${GATE_WORDS[gate].place}.`, `Non blocca più questo passo: ${GATE_WORDS[gate].it}.`) })
+  for (const role of added(before.overrideRoleKeys, after.overrideRoleKeys)) out.push({ code: 'OVERRIDE_ROLE_ADDED', ...inWords(`The role ${role} may now override it.`, `Anche il ruolo ${role} ora può derogare.`) })
+  if (after.overrideMaxDays > before.overrideMaxDays) out.push({ code: 'OVERRIDE_LONGER', ...inWords(`An override may last ${after.overrideMaxDays} days (was ${before.overrideMaxDays}).`, `Una deroga può durare ${after.overrideMaxDays} giorni (prima ${before.overrideMaxDays}).`) })
+  if (before.switchedOn && !after.switchedOn) out.push({ code: 'SWITCHED_OFF', ...inWords('It is switched off: no gate checks it.', 'È spento: nessun controllo lo guarda.') })
+  if (before.status === 'ACTIVE' && after.status === 'ARCHIVED') out.push({ code: 'ARCHIVED', ...inWords('It is archived: no gate checks it.', 'È archiviato: nessun controllo lo guarda.') })
   const narrows = (was: readonly string[], now: readonly string[]) => (was.length === 0 && now.length > 0) || removed(was, now).length > 0
   if (
     narrows(before.productTypes, after.productTypes) ||
@@ -383,12 +383,12 @@ export function looseningOf(before: Editable, after: Editable): LooseningEntry[]
     (before.marketCode === null && after.marketCode !== null) ||
     (before.marketCode !== null && after.marketCode !== null && before.marketCode !== after.marketCode)
   ) {
-    out.push({ code: 'SCOPE_NARROWED', message: 'It covers fewer styles or markets.' })
+    out.push({ code: 'SCOPE_NARROWED', ...inWords('It covers fewer styles or markets.', 'Vale per meno modelli o mercati.') })
   }
   const later = (was: string | null, now: string | null) => (was === null && now !== null) || (was !== null && now !== null && now > was)
   const earlier = (was: string | null, now: string | null) => (was === null && now !== null) || (was !== null && now !== null && now < was)
-  if (later(before.appliesFrom, after.appliesFrom) || earlier(before.appliesUntil, after.appliesUntil)) out.push({ code: 'DATES_SHORTER', message: 'It applies for a shorter time.' })
-  if (before.kind !== after.kind || before.checkKey !== after.checkKey || before.operatorRole !== after.operatorRole) out.push({ code: 'CHECK_CHANGED', message: 'It is checked another way.' })
+  if (later(before.appliesFrom, after.appliesFrom) || earlier(before.appliesUntil, after.appliesUntil)) out.push({ code: 'DATES_SHORTER', ...inWords('It applies for a shorter time.', 'Vale per meno tempo.') })
+  if (before.kind !== after.kind || before.checkKey !== after.checkKey || before.operatorRole !== after.operatorRole) out.push({ code: 'CHECK_CHANGED', ...inWords('It is checked another way.', 'Si controlla in un altro modo.') })
   return out
 }
 
@@ -417,10 +417,10 @@ export function lockedProblems(before: Editable, after: Editable): Issue[] {
 }
 
 /** A switch's refusal: OFF needs a reason in words; never to the state it is in; a locked requirement stays ON. */
-export function switchRefusal(input: { readonly code: string; readonly on: boolean; readonly switchedOn: boolean; readonly locked: boolean; readonly reason?: string | undefined }): { readonly code: 'REASON_NEEDED' | 'ALREADY' | 'LOCKED'; readonly message: string } | null {
-  if (input.on === input.switchedOn) return { code: 'ALREADY', message: `Requirement ${input.code} is already ${input.on ? 'on' : 'off'}.` }
-  if (!input.on && input.locked) return { code: 'LOCKED', message: `The law locks requirement ${input.code} at a gate: it is never switched off.` }
+export function switchRefusal(input: { readonly code: string; readonly on: boolean; readonly switchedOn: boolean; readonly locked: boolean; readonly reason?: string | undefined }): { readonly code: 'REASON_NEEDED' | 'ALREADY' | 'LOCKED'; readonly message: string; readonly words?: BothWords } | null {
+  if (input.on === input.switchedOn) return { code: 'ALREADY', ...inWords(`Requirement ${input.code} is already ${input.on ? 'on' : 'off'}.`, `Il requisito ${input.code} è già ${input.on ? 'acceso' : 'spento'}.`) }
+  if (!input.on && input.locked) return { code: 'LOCKED', ...inWords(`The law locks requirement ${input.code} at a gate: it is never switched off.`, `La legge fissa il requisito ${input.code}: non si spegne mai.`) }
   const reason = input.reason?.trim() ?? ''
-  if (!input.on && (reason.length < REASON_MIN || reason.length > REASON_MAX)) return { code: 'REASON_NEEDED', message: `Say why requirement ${input.code} is off (${REASON_MIN} to ${REASON_MAX} characters): the question it waits for.` }
+  if (!input.on && (reason.length < REASON_MIN || reason.length > REASON_MAX)) return { code: 'REASON_NEEDED', ...inWords(`Say why requirement ${input.code} is off (${REASON_MIN} to ${REASON_MAX} characters): the question it waits for.`, `Scrivi perché il requisito ${input.code} è spento (da ${REASON_MIN} a ${REASON_MAX} caratteri).`) }
   return null
 }

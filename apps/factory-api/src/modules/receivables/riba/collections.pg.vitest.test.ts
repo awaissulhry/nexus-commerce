@@ -185,7 +185,7 @@ describe('Ri.Ba. collections (FIN-126)', () => {
     expect(before).toMatchObject({ source: 'TENANT', ribaOn: false, paymentNoticeToCustomerOn: false, mayChange: false })
     expect((await call('finance', 'PUT', '/receivables/collections/settings', { companyId: null, ribaOn: true, version: before.version })).statusCode).toBe(403)
     const noStepUp = await asOwner('PUT', '/receivables/collections/settings', { companyId: null, ribaOn: true, version: before.version })
-    expect([noStepUp.status, noStepUp.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])
+    expect([noStepUp.status, noStepUp.body.error.issues]).toMatchObject([403, [{ path: 'stepUp', message: 'Required.' }]])
     await stepUp(h, owner.browser, owner.secret)
     const on = await asOwner('PUT', '/receivables/collections/settings', { companyId: null, ribaOn: true, version: before.version })
     expect(on.status, JSON.stringify(on.body)).toBe(200)

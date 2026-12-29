@@ -60,7 +60,7 @@ function Tags({ model }: { model: TagsModel }) {
         <div className="fw-pl-tags">
           {machines.map((machine) => (
             <div key={machine.id} className="fw-pl-tag">
-              <QrCode value={machine.assetNumber} label={t('tags.qr', { machine: machine.assetNumber })} size={104} labels={labels} />
+              <QrCode value={machine.assetNumber} label={t('tags.qr', { machine: machine.assetNumber })} size={140} labels={labels} />
               <span className="fw-pl-tag-text">
                 <span className="fw-pl-tag-asset">{machine.assetNumber}</span>
                 <span>{labelOf(machine.class, locale)}</span>

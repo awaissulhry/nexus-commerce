@@ -23,7 +23,8 @@
   },
   "depositKind": {
     "ACCONTO": "acconto (anticipo sul prezzo)",
-    "CAPARRA": "caparra confirmatoria"
+    "CAPARRA": "caparra confirmatoria",
+    "CAPARRA_PENITENZIALE": "caparra penitenziale"
   },
   "lines": {
     "title": "Cosa comprende",

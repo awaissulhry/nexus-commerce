@@ -4,7 +4,7 @@ import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 import type { StepUpState } from '../../quality/_shared/hooks'
 import type { Lot, LotStatus } from '../../quality/_shared/lots'
 import type { LiveState, Notice, QualityCan, Read } from '../../quality/_shared/model'
-import type { LabResult, LabSettings, LotDecision, LotDetail, RecordAnswer, WorkOrderUse } from './api'
+import type { LabResult, LabSettings, LotChecklist, LotDecision, LotDetail, RecordAnswer, WorkOrderUse } from './api'
 // B-W2b-288 (FU2:03): the lab's price of a result.
 import { BLANK_LAB_COST, type LabCostDraft } from './lab-cost/lab-cost'
 
@@ -14,6 +14,10 @@ import { BLANK_LAB_COST, type LabCostDraft } from './lab-cost/lab-cost'
  * domain's own `crViVerdict`, in this app's words), the held reasons of every action, the result and document drafts'
  * problems, the CSV of a view, and the view models of the list and the lot record. Pure.
  */
+
+/** What a check says and how to clear it, in the reader's language. */
+export const checkSaid = (check: LotChecklist['checks'][number], locale: string): { readonly text: string; readonly fix: string | null } =>
+  locale === 'it' ? { text: check.wordsIt ?? check.words, fix: check.fixIt ?? check.fix } : { text: check.words, fix: check.fix }
 
 // ---- views and tiles ------------------------------------------------------------------------------------------------------
 

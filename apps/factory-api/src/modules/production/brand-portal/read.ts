@@ -1,6 +1,6 @@
 import { everyNameOf } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { Words } from '@nexus/factory-domain/portal/tasks/kinds'
 import { effectiveHealth, type HealthRaise } from '@nexus/factory-domain/production-brand/health'
@@ -124,7 +124,7 @@ const CHIP_WORDS: Readonly<Record<ProductionChip, Words>> = Object.freeze({
 })
 
 /** B-PR-19: also the quality read's (./quality.ts). */
-export const NOT_IN_PRODUCTION = 'This order is not in production.'
+export const NOT_IN_PRODUCTION = saidAlways('This order is not in production.', 'Questo ordine non è in produzione.')
 
 export interface ListQuery {
   readonly chip: ProductionChip

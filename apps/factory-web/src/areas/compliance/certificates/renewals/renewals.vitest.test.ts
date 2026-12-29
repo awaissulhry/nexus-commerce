@@ -16,8 +16,8 @@ import { designScreen as listScreen } from '../fixtures'
 import { CERTIFICATES, byNumber } from '../fixtures'
 import { certCan, filterRows, inView, RECORD_TABS } from '../model'
 import { designScreen as recordScreen } from '../record/fixtures'
-import { REVIEWS, TOURING_RENEWAL, URBAN_RENEWAL, URBAN_RENEWED } from './fixtures'
-import { appliedHeld, barOf, blankRenewalDraft, inWindow, linkHeld, reviewHeld, reviewsCsv, reviewVerbs, stageState, startHeld, waitingByCertificate, type RenewalDraft } from './model'
+import { FIRST_PRODUCT_REVIEW, REVIEWS, TOURING_RENEWAL, URBAN_RENEWAL, URBAN_RENEWED } from './fixtures'
+import { appliedHeld, barOf, blankRenewalDraft, examinedAsked, inWindow, linkHeld, reviewHeld, reviewsCsv, reviewVerbs, stageState, startHeld, waitingByCertificate, type RenewalDraft } from './model'
 
 /**
  * B-W2a-66 — certificate renewals and changes to an approved type on the web: the Renewals tab's rules (the bar, the
@@ -178,6 +178,18 @@ describe('every W2a design case draws in both languages with no key left on scre
       })
     }
   }
+
+  it('of a version nobody ever made it asks which one the notified body examined, and takes nothing for granted', () => {
+    expect(examinedAsked([...REVIEWS, FIRST_PRODUCT_REVIEW]).map((review) => review.id)).toEqual([FIRST_PRODUCT_REVIEW.id])
+    // Told, decided, or compared with nothing: no question any more.
+    expect(examinedAsked([{ ...FIRST_PRODUCT_REVIEW, status: 'NOTIFIED' }, { ...FIRST_PRODUCT_REVIEW, status: 'NOT_NEEDED' }, { ...FIRST_PRODUCT_REVIEW, comparedRevision: null }])).toEqual([])
+    const view = (locale: 'en' | 'it', id = 'w2a-examined') => render(recordScreen.view as ComponentType<{ model: unknown }>, recordScreen.cases.find((item) => item.id === id)!.model, locale).replace(/<!-- -->/g, '')
+    expect(view('it')).toMatch(/quale versione ha esaminato l(?:'|&#x27;)organismo notificato\?[\s\S]*La versione 2…[\s\S]*La versione 1…/)
+    expect(view('en')).toContain('Version 2…')
+    // The label stays held until it is answered; a certificate whose versions were made asks nothing.
+    expect(view('it')).toContain('non stampa l')
+    expect(view('it', 'w2a-renewals')).not.toContain('quale versione ha esaminato')
+  })
 
   it('the Renewals tab says the window, the stages and the changes in both languages', () => {
     const tab = recordScreen.cases.find((item) => item.id === 'w2a-renewals')!

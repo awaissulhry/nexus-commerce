@@ -162,6 +162,10 @@
       "types": "./dist/ads-limit.d.ts",
       "default": "./dist/ads-limit.js"
     },
+    "./ads-tax-switch": {
+      "types": "./dist/ads-tax-switch.d.ts",
+      "default": "./dist/ads-tax-switch.js"
+    },
     "./ads-stop-window": {
       "types": "./dist/ads-stop-window.d.ts",
       "default": "./dist/ads-stop-window.js"

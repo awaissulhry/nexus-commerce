@@ -158,10 +158,11 @@ describe('owr-gh-s2-nl-plant — print sheets and tiles', () => {
     expect(source('./incidents/print/view/IncidentsPrintView.tsx')).toContain("widths={[undefined, undefined, undefined, ...(model.allSites ? [undefined] : []), '17%', undefined, undefined, undefined, undefined, '8%']}")
   })
 
-  it('QR tags and the status wall: a tag and a tile hold their codes on one line; on paper the label stays 220 px', () => {
+  it('QR tags and the status wall: a tag and a tile hold their codes on one line, also on paper: two tags beside each other, the number once', () => {
     const plant = source('./_shared/plant.css')
     expect(plant).toMatch(/\.fw-pl-tags \{\n {2}display: grid;\n {2}grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 340px\), 1fr\)\);/)
-    expect(plant).toMatch(/@media print \{[\s\S]*?\.fw-pl-tags \{\n {4}grid-template-columns: repeat\(auto-fill, minmax\(220px, 1fr\)\);/)
+    expect(plant).toMatch(/@media print \{[\s\S]*?\.fw-pl-tags \{\n {4}grid-template-columns: repeat\(auto-fill, minmax\(300px, 1fr\)\);/)
+    expect(plant).toMatch(/\.fw-pl-tag \.nds-qr-text,\n {2}\.fw-pl-sheet \.nds-qr-text \{\n {4}display: none;/)
     const depth = source('./machines/depth/depth.css')
     expect(depth).toMatch(/\.fw-md-wall \{\n {2}display: grid;\n {2}grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 360px\), 1fr\)\);/)
     expect(depth).toMatch(/\.fw-md-tiles \{\n {2}display: grid;\n {2}grid-template-columns: repeat\(auto-fill, minmax\(156px, 1fr\)\);/)

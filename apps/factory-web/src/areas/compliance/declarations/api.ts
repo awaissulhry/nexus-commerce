@@ -1,3 +1,4 @@
+import { bothWords, readersOwn } from '../../../lib/api/readers-own'
 import { z } from 'zod'
 import { CELL_STATES, COVERAGE_KINDS } from '@nexus/factory-domain/compliance/declarations/coverage'
 import { TRANSLATION_STATES } from '@nexus/factory-domain/compliance/declarations/rules'
@@ -22,7 +23,7 @@ const status = z.enum(['DRAFT', 'ISSUED', 'SUPERSEDED', 'WITHDRAWN'])
 const origin = z.enum(['SIGNED', 'GENERATED'])
 const translationState = z.enum(TRANSLATION_STATES)
 const source = z.object({ kind: z.string(), recordType: z.string().optional(), recordId: z.string().optional() })
-const problem = z.object({ code: z.string(), point: z.string().nullable(), message: z.string() })
+const problem = z.object({ code: z.string(), point: z.string().nullable(), message: z.string(), words: bothWords.optional() }).transform(readersOwn)
 const wording = z.object({ key: z.string(), kind: z.enum(['PHRASE', 'TEMPLATE']) })
 const value = z.object({ field: z.string(), value: z.string(), source })
 const point = z.object({ point: z.string(), text: z.string(), source, wording: wording.nullable(), values: z.array(value) })

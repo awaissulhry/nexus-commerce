@@ -319,7 +319,8 @@ describe('the order confirmation (SAL-208)', () => {
       const { fileId } = await ok('owner', 'POST', `/sales/orders/${made.id}/confirmation`, {}, 201)
       const file = await one<{ storeAccountId: string; storageKey: string; sizeBytes: number }>('SELECT "storeAccountId", "storageKey", "sizeBytes" FROM "StoredFile" WHERE id = $1', [fileId])
       const paper = pdfFlatText((await processFiles().storage.read(system(), file.storeAccountId, file.storageKey, Number(file.sizeBytes)))!)
-      expect(paper).toContain(after)
+      // The words of our own are in the paper's language; what a person typed stays as it is.
+      expect(paper).toContain(after.replace(' - size 60 out of the chart', ' - taglia 60 fuori misura').replace(', made to measure', ', su misura'))
       if (!looks) expect(paper).not.toContain(` - ${words.black}`)
     }
   })
@@ -613,7 +614,7 @@ describe('a confirmation and who sees prices', () => {
       const before = await count()
       for (const body of [{ to: [buyer] }, { to: ['made-up.accounts@example.com'], cc: [buyer.toUpperCase()] }]) {
         const refused = await no('owner', 'POST', `/sales/orders/${fromQuote.id}/confirmation/send`, body, 409)
-        expect(refused.issues).toEqual([{ path: 'refusal/NO_PRICES', message: (await one<{ name: string }>(`SELECT name FROM "PartyContact" WHERE "partyId" = $1 AND email = $2 AND status = 'ACTIVE' ORDER BY name, id LIMIT 1`, [p1, buyer])).name }])
+        expect(refused.issues).toMatchObject([{ path: 'refusal/NO_PRICES', message: (await one<{ name: string }>(`SELECT name FROM "PartyContact" WHERE "partyId" = $1 AND email = $2 AND status = 'ACTIVE' ORDER BY name, id LIMIT 1`, [p1, buyer])).name }])
       }
       expect(await count()).toBe(before)
       // What the window reads before the press: the person, and who may give their login another role.

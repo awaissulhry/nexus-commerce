@@ -47,7 +47,8 @@
     "takenBack": "Annullato: l'etichetta è ancora da stampare.",
     "lookedBack": "Annullato: l'etichetta è ancora da guardare.",
     "pdf_one": "{count} etichetta è pronta in PDF.",
-    "pdf_other": "{count} etichette sono pronte in PDF."
+    "pdf_other": "{count} etichette sono pronte in PDF.",
+    "saysOnce": "L’etichetta è troppo bassa per tutte le sue lingue: dice le fibre una volta sola. Fanne una versione più alta in Conformità › Etichette e marcature."
   },
   "problem": {
     "failed": "Nessuna risposta. Riprova.",

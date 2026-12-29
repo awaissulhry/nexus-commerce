@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Wand2 } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
-import { actionsColumn, NexusGrid, SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type GridApi, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type GridApi, type ICellRendererParams } from '@nexus/ui/grid'
+import { NexusGrid } from '#table'
 import { type SizeValue } from '@nexus/ui/grid/size-columns/index'
 import { CellSaveMark, useDsWords } from '../../../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../../../lib/i18n/locales'
@@ -58,6 +59,7 @@ export function SizesGrid({
   const ds = useDsWords()
   const [refused, setRefused] = useState<string | null>(null)
   const apiRef = useRef<GridApi<SizeRow> | null>(null)
+  const [gridHere, setGridHere] = useState(false)
   const sizes = bom.sizes.map((size) => size.code)
   const lines = bom.lines.filter((line) => line.sizeDependent)
   const leather = lines.filter((line) => line.item.kind === 'LEATHER')
@@ -160,7 +162,7 @@ export function SizesGrid({
       api.setFocusedCell(node.rowIndex, `size:${focus.size}`)
     }
     onFocused?.()
-  }, [focus, rows])
+  }, [focus, rows, gridHere])
 
   if (lines.length === 0) return <EmptyState title={tp('bom.sizes.empty.title')} description={tp('bom.sizes.empty.body')} />
   const waiting = Object.values(marks).filter((mark) => mark.state === 'waiting').length
@@ -179,6 +181,7 @@ export function SizesGrid({
           domLayout="autoHeight"
           onGridReady={(event) => {
             apiRef.current = event.api
+            setGridHere(true)
           }}
         />
       </div>

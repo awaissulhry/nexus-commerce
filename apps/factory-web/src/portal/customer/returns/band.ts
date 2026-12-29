@@ -93,7 +93,7 @@ export function returnBandOf(input: {
   const photos = record.request.photos.length + record.request.lines.reduce((sum, line) => sum + line.photos.length, 0)
   // The return label is the customer's move once we approved (primary); Add photos while we have not decided.
   const actions: PortalBandAction[] = [
-    ...(TAKES_PHOTOS.includes(record.status)
+    ...(TAKES_PHOTOS.includes(record.status) && offersPhotos(facts.photosHeld)
       ? [{ id: 'photos', label: t('band.photos'), variant: facts.labelHref ? ('secondary' as const) : ('primary' as const), heldReason: facts.photosHeld ? t(facts.photosHeld) : null, onClick: () => input.onPhotos?.() }]
       : []),
     ...(facts.labelHref ? [{ id: 'label', label: t('band.label'), variant: 'primary' as const, onClick: () => window.open(facts.labelHref!, '_blank', 'noopener') }] : []),
@@ -119,6 +119,9 @@ export function returnBandOf(input: {
   }
 }
 
+/** Who may never add a photo here is not shown the button (on a phone it filled the foot of the page); beside the photos it stands with its reason. */
+const offersPhotos = (held: string | null): boolean => held !== 'held.mayUpload'
+
 export function complaintBandOf(input: { words: ReturnWords; record: ComplaintRecord; tab: RecordTab; prefix: string; photosHeld: string | null; narrow?: boolean; onPhotos?: () => void }): PortalBand {
   const { t, locale } = input.words
   const { record } = input
@@ -128,7 +131,7 @@ export function complaintBandOf(input: { words: ReturnWords; record: ComplaintRe
     back: { href: `${input.prefix}/returns`, label: t('list.title') },
     refs: refsOf(record.yourRef, input.narrow ?? false),
     status: { label: stateWords(t, locale, 'COMPLAINT', record.state, record.words), tone: stateTone('COMPLAINT', record.state) },
-    actions: open ? [{ id: 'photos', label: t('band.photos'), variant: 'primary', heldReason: input.photosHeld ? t(input.photosHeld) : null, onClick: () => input.onPhotos?.() }] : [],
+    actions: open && offersPhotos(input.photosHeld) ? [{ id: 'photos', label: t('band.photos'), variant: 'primary', heldReason: input.photosHeld ? t(input.photosHeld) : null, onClick: () => input.onPhotos?.() }] : [],
     more: [],
     tabs: tabsOf(input.words, input.prefix, 'COMPLAINT', record.id, input.tab, record.request.photos.length),
     ask: { type: threadTypeOf('COMPLAINT'), id: record.id, label: record.number },

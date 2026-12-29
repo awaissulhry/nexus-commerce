@@ -16,7 +16,7 @@ import { isDesigner } from '../../../../lib/session/designer'
 import { useBroughtMail } from '../../../_shared/record-thread/use-brought-mail'
 import { sendDraftFiles } from '../../../../lib/order-draft/send-files'
 import { StoreError } from '../../../../record-panels/store'
-import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFilesOf, draftMailName, draftTitleOf, filesClosedWords, headerChanges, headerDirty, headerDraftOf, headerProblem, NOTE_MAX, SUBJECT_MAX, HEADER_FIELDS, filesAddHeld, officeLineWarningsOf, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, shipToOptions, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft, saysNothing } from '../../../../lib/order-draft/model'
+import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFilesOf, draftMailName, draftTitleOf, filesClosedWords, headerChanges, headerDirty, headerDraftOf, headerOnDraft, headerProblem, HEADER_FIELDS, filesAddHeld, officeLineWarningsOf, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, shipToOptions, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft, saysNothing, NOTE_MAX, SUBJECT_MAX } from '../../../../lib/order-draft/model'
 import type { CustomLineFields, DraftChoice, DraftFile, DraftFilePart, DraftRecord, RowVerdict, SavedBy } from '../../../../lib/order-draft/schema'
 import type { ModelStyle } from '../../../../lib/order-lines/model'
 import type { SaveFactoryPrice, SaveGridRows } from '../../../../lib/lines-grid/draft/model'
@@ -38,6 +38,8 @@ import { DRAFT_AGAIN_TERM, DRAFT_FROM_TERM } from '../../inquiries/model' // owr
 import { listCustomerDrafts, type DraftRow } from '../../customers/record/drafts/api'
 import { officeDraftHref } from '../../customers/record/drafts/model'
 import { useNewCustomer } from '../../customers/new-brand/use-new-customer'
+import { NEW_NS } from '../../../products/styles/new/model'
+import { useNewProduct } from '../../../products/styles/new/use-new-product'
 import { confirmDraft, createOfficeDraft, makeDraftStyle, officeDraftPort, readOfficeRequest, requestPreviewsRoute, restrictRequest, type ConfirmAnswer, type OfficeRead } from './api'
 import { useConfirmUndo } from './use-confirm-undo'
 import { RefusedBack } from './RefusedBack'
@@ -89,7 +91,7 @@ import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWi
  */
 export function OfficeDraftPage() {
   return (
-    <WithMessages namespaces={[DRAFT_NS, 'ds-words', 'lists', 'records', 'orders' /* od-fx8 W-02: the band's ‹ Orders, New order */, 'sales-inquiries', COMPOSE_NS]}>
+    <WithMessages namespaces={[DRAFT_NS, 'ds-words', 'lists', 'records', 'orders' /* od-fx8 W-02: the band's ‹ Orders, New order */, 'sales-inquiries', COMPOSE_NS, 'products', NEW_NS]}>
       {/* The office's whole word set (its voice) for the container's own words too. */}
       <DraftDoorProvider door="office">
         <OrderPages />
@@ -309,6 +311,12 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
       .catch(() => setCustomers({ state: 'error', rows: [] }))
   }, [api, companyId, draftId, manages])
   // The picked customer's drafts to continue, and its catalogue for the Product cell (its own label's styles and the open ones).
+  // owr-s2-f2b (the lead's fold 2026-12-03): a style with the customer's brand is "Your designs", one without is "The factory's range"
+  // owr-s2-addline: + its status and brand (the Add a line window offers ACTIVE styles only, P oplus.js:44)
+  const readCustomerStyles = useCallback(
+    async (): Promise<OfficeStyle[]> => mapStylesOf(await findCustomerStyles(api, partyId!), partyId!).map((style) => ({ id: style.id, code: style.code, name: style.name, ownLabel: !!style.brand, status: style.status, brand: style.brand ?? null, sizes: style.sizes, productType: style.productType ?? null, kindName: style.typeName ?? null, picture: style.thumbnail ? `/api/product/pictures/${encodeURIComponent(style.thumbnail.fileId)}` : null })),
+    [api, partyId],
+  )
   useEffect(() => {
     if (!partyId) return
     if (!draftId) {
@@ -317,15 +325,10 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
         .then((rows) => setDrafts({ state: 'ready', rows }))
         .catch(() => setDrafts({ state: 'error', rows: [] }))
     }
-    findCustomerStyles(api, partyId) // Session 2 PR 2: this customer's and everybody's, all of them, from the server
-      // owr-s2-f2b (the lead's fold 2026-12-03): a style with the customer's brand is "Your designs", one without is "The factory's range"
-      // owr-s2-addline: + its status and brand (the Add a line window offers ACTIVE styles only, P oplus.js:44)
-      .then((all) => setStyles(
-          mapStylesOf(all, partyId).map((style) => ({ id: style.id, code: style.code, name: style.name, ownLabel: !!style.brand, status: style.status, brand: style.brand ?? null, sizes: style.sizes, productType: style.productType ?? null, kindName: style.typeName ?? null, picture: style.thumbnail ? `/api/product/pictures/${encodeURIComponent(style.thumbnail.fileId)}` : null })),
-        ),
-      )
+    readCustomerStyles() // Session 2 PR 2: this customer's and everybody's, all of them, from the server
+      .then(setStyles)
       .catch(() => setStyles([]))
-  }, [api, partyId, draftId])
+  }, [api, partyId, draftId, readCustomerStyles])
 
   // Session 2 PR 2: the colours of a product a line names (the Colour cell's list) — read once per product, as it is used.
   const colourKey = styles ? [...new Set((record?.request.customLines ?? []).flatMap((line) => (line.style ? [line.style.id] : [])))].filter((id) => styles.some((style) => style.id === id && !style.colours)).join(',') : ''
@@ -353,6 +356,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
 
   // ── the first input makes the draft (for the picked customer) ─────────────────────────────────────────────────────────
   const making = useRef<Promise<DraftRecord> | null>(null)
+  const saveHeaderNow = useRef<(field?: HeaderField) => Promise<boolean>>(() => Promise.resolve(true))
   const ensureDraft = useCallback(
     (first: { subject?: string; note?: string } = {}): Promise<DraftRecord> => {
       const current = recordRef.current
@@ -362,7 +366,13 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
       const made = (async () => {
         const next = await createOfficeDraft(api, { companyId, partyId, ...first }, keyFor('create', { partyId, first }))
         apply(next)
-        startFrom(next)
+        // What was typed while it was being made stays, as on the customer's page: the answer holds the words of the moment it was asked with.
+        setHeader((typed) => headerOnDraft(typed, next.request, 'made'))
+        headerRef.current = headerOnDraft(headerRef.current, next.request, 'made')
+        setHeaderErrors({})
+        setStale(false)
+        setStaleBy(null)
+        setUploads([])
         setLoad('ready')
         readOffice(next.request.id)
         onMade(next.request.id)
@@ -371,9 +381,15 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
         return next
       })()
       making.current = made
-      made.catch(() => undefined).finally(() => {
-        making.current = null
-      })
+      made
+        .then(() => {
+          // A line made it: a reference or a day typed before or meanwhile is saved now. (Made by the head, the head saves the rest itself.)
+          if (first.subject === undefined && first.note === undefined) void saveHeaderNow.current()
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          making.current = null
+        })
       return made
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -462,12 +478,13 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
       if (!current) {
         const subject = typed.subject.trim()
         const note = typed.note.trim()
-        if ((subject === '' && note === '') || held || !partyId) return Promise.resolve(true)
+        // A reference or a day makes no draft by itself; while one is being made it waits for it, and is saved then.
+        if ((subject === '' && note === '' && making.current === null) || held || !partyId) return Promise.resolve(true)
         setSave({ kind: 'saving' })
         return ensureDraft({ ...(subject ? { subject } : {}), ...(note ? { note } : {}) })
           .then((next) => {
             setSave({ kind: 'saved', at: next.request.updatedAt })
-            return true
+            return saveHeaderNow.current()
           })
           .catch((error: unknown) => {
             setSave({ kind: 'failed', reason: refusalWords(error) })
@@ -492,11 +509,25 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
       for (const name of Object.keys(errors) as HeaderField[]) delete body[name]
       if (Object.keys(body).length === 0) return Promise.resolve(Object.keys(errors).length === 0)
       setSave({ kind: 'saving' })
-      return write(`head:${JSON.stringify(body)}`, (version, key) => port.header(current.request.id, { version, ...body }, key)).then((next) => next !== null)
+      return write(`head:${JSON.stringify(body)}`, (version, key) => {
+        // Its turn may come after another save of the same words: what is there already is not sent again.
+        const now = recordRef.current!
+        const left = headerChanges(headerDraftOf(now.request), typed, field)
+        return Object.keys(body).some((name) => name in left) ? port.header(current.request.id, { version, ...body }, key) : Promise.resolve(now)
+      }, (error) => {
+        // Refused: it is not saved, and "Try again" stands beside it.
+        setSave({ kind: 'failed', reason: refusalWords(error) })
+        refused(error)
+      }).then((next) => {
+        // One field went: what the server refused before is sent again with the rest, so a good save never hides it.
+        if (next && field) void saveHeaderNow.current()
+        return next !== null
+      })
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [held, partyId, ensureDraft, write, port, today],
   )
+  saveHeaderNow.current = saveHeader
 
   // Session 2 PR 2: the draft holds 50 files at most (the grid's files window says so).
   const fileCap = record ? filesAddHeld(record.request, { preview: false, offline: false, busy: false }) : null
@@ -735,6 +766,11 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
         if (!here.current) return
         if (made.warnings.length + made.dropped.length === 0) return router.replace(`${prefix}/sales/orders/${encodeURIComponent(made.salesOrderId)}`)
       }
+      // An offer made from our own draft: its page is where it is looked at and sent.
+      if (made.as === 'QUOTE' && made.quoteId && recordRef.current?.request.status === 'DRAFT' && made.warnings.length + made.dropped.length === 0 && may('quotes.view')) {
+        if (here.current) router.replace(`${prefix}/sales/quotes/${encodeURIComponent(made.quoteId)}`)
+        return
+      }
       setDone(made)
       const id = recordRef.current?.request.id
       if (id)
@@ -797,7 +833,17 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
     styleAnswer.current?.(made)
     styleAnswer.current = null
   }
-  /** Session 2 PR 2 — New… in the grid's product list: the same window, the typed name in it; what it makes goes on the row. */
+  /** New… in the grid's product list: the window "A new product" of the products, with the typed name and this customer; what it makes goes on the row. */
+  const newProduct = useNewProduct({
+    companyId,
+    brands: may('parties.view'),
+    onChanged: () => undefined,
+    onMade: (id, name) =>
+      void readCustomerStyles()
+        .then(setStyles, () => undefined)
+        .then(() => answerStyle({ id, name })),
+    onCancel: () => answerStyle(null),
+  })
   const newStyleFor = async (typed: string): Promise<{ id: string; name: string } | null> => {
     const current = await ensureDraft().catch((error: unknown) => {
       refused(error)
@@ -805,7 +851,9 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
     })
     if (!current) return null
     answerStyle(null)
-    openStyle(typed.trim() || undefined)
+    // A draft that begins with this line is not read yet: its customer is named as the list of the customers names them.
+    const customer = office?.request.party.name ?? band?.party.name ?? customers.rows.find((row) => row.id === partyId)?.label ?? ''
+    newProduct.open({ name: typed.trim(), customer: partyId ? { id: partyId, name: customer } : null })
     return new Promise((resolve) => {
       styleAnswer.current = resolve
     })
@@ -815,8 +863,11 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
     if (!current || !companyId) return
     const called = (name ?? draftTitleOf(current.request, t, locale)).slice(0, 200)
     setStyleWin({ draft: { code: codeFromName(called), name: called, productType: '', sizeScaleId: '', season: '', fileIds: [] }, scales: { status: 'loading' }, busy: false, failed: null })
+    readScales(companyId)
+  }
+  const readScales = (company: string) => {
     // The only size list there is is the one it takes.
-    listScales(api, companyId)
+    listScales(api, company)
       .then((value) => setStyleWin((now) => (now ? { ...now, scales: { status: 'ready', value }, draft: { ...now.draft, sizeScaleId: now.draft.sizeScaleId || (value.length === 1 ? value[0]!.id : '') } } : now)))
       .catch(() => setStyleWin((now) => (now ? { ...now, scales: { status: 'error', problem: 'styleDraft.scalesFailed' } } : now)))
   }
@@ -853,21 +904,25 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
 
   // ── live: the customer and colleagues write this draft too ───────────────────────────────────────────────────────────
   const dirty = headerDirty(headerDraftOf(recordRef.current?.request ?? null), header) || piecesWin?.typed === true || person?.typed === true || uploads.some((row) => row.state === 'uploading')
+  const dirtyRef = useRef(dirty)
+  dirtyRef.current = dirty
   const recheck = useCallback(() => {
     const current = recordRef.current
     if (!current || current.request.status !== 'DRAFT' || isThrownAway(current.request.id)) return
     port
       .read(current.request.id)
       .then((next) => {
-        if (next.request.version === recordRef.current?.request.version) return
-        if (dirty) setStale(true)
+        const now = recordRef.current
+        if (next.request.version === now?.request.version) return
+        // Asked when the answer is here: who began to type meanwhile keeps their letters.
+        if (dirtyRef.current || headerDirty(headerDraftOf(now?.request ?? null), headerRef.current)) setStale(true)
         else {
           apply(next)
           startFrom(next)
         }
       })
       .catch(() => undefined)
-  }, [port, apply, startFrom, dirty])
+  }, [port, apply, startFrom])
   const answeredMeanwhile = useRef(false)
   const confirmOpen = confirm !== null
   useEffect(() => {
@@ -1082,6 +1137,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
         tabs: tabsOfReader, // owr-s2-4 (C-O7): the order page's tabs, by the ONE rule (the designer: no Money, no Shipments)
         picture: record ? { read: pictureRead, save: pictureSave, choices: pictureChoices, upload: pictureUpload /* owr-s2-13 */ } : null, // owb-of5
         mayStyles,
+        mayQuote: may('quotes.manage'),
         mayConfirm: (office?.may.confirm ?? manages) && rows.length > 0,
         // owb-of-wf3 (the Owner 2026-11-30 "Follow the design": core.js:496 canEditOrder): a SENT order takes the office's new line —
         // the confirmed order's right (orders.manage over it: the office read's may.confirm, else the session's), as the server asks.
@@ -1144,7 +1200,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
             sheetsOnly: record?.request.status === 'SENT' ? t('draftPage.files.sentSheets') : null,
             addHeld: held ?? (record && !uploadsOpenOf(record.request) ? filesClosedWords(draftMailName(record.request, t), t) : fileCap ? t(fileCap) : null),
           },
-          // New…: the office's own way to make a product for this customer — its "Make style draft" window (the styles right).
+          // New…: the window "A new product", for this customer (the styles right).
           ...(mayStyles ? { newProduct: { open: newStyleFor } } : {}),
         },
         lines: {
@@ -1207,12 +1263,19 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
             void settled('confirm').then((go) => {
               if (go) setTimeout(() => confirmOrder.actions.onOpen?.(), 0)
             }),
+          onOpenQuote: () =>
+            void settled('confirm').then((go) => {
+              if (go) setTimeout(() => confirmOrder.actions.onOpenQuote?.(), 0)
+            }),
         },
         style: {
           onOpen: () => openStyle(),
           // The code follows the name until somebody types one.
           onDraft: (patch) => setStyleWin((now) => (now ? { ...now, draft: { ...now.draft, ...(patch.name !== undefined && now.draft.code === codeFromName(now.draft.name) ? { code: codeFromName(patch.name) } : {}), ...patch } } : now)),
           onSubmit: () => void sendStyle(),
+          onScales: () => {
+            if (companyId) readScales(companyId)
+          },
           onClose: () => {
             if (styleWin?.busy) return
             setStyleWin(null)
@@ -1227,6 +1290,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
   return (
     <>
       {newcomer.window}
+      {newProduct.window}
       {brought.window}
       {/* owr-s1-r5-3: "Decide for <customer>…" on the design's row reads the design and the band again once done (as the confirmed order's). */}
       <CustomerOverrideProvider

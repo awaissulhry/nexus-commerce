@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { Fragment, useRef, type ReactNode } from 'react'
 import { Paperclip } from 'lucide-react'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
@@ -8,7 +9,8 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { StepUpState } from '../../../quality/_shared/hooks'
 import { LOT_TONE, type Lot } from '../../../quality/_shared/lots'
 import { QualityMessages } from '../../../quality/_shared/parts'
-import { CR_VI_WORD_TONE, crViWord, LEGAL_LIMIT, mgKg } from '../model'
+import type { LotCheck } from '../api'
+import { checkSaid, CR_VI_WORD_TONE, crViWord, LEGAL_LIMIT, mgKg } from '../model'
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 import { Kbd } from '../../../../lib/keys/keys'
 import '../lab.css'
@@ -25,6 +27,16 @@ export function LabMessages({ children }: { children?: ReactNode }) {
 }
 
 // owr-b-6b (D12): `flag` draws the part as a record band's chip (band-chip.ts: the design's flag, outlined in its own tone); off by default.
+/** How to clear an open check: the inspection it waits for opens from here, by its number; else the words that say where to go. */
+export const fixOf = (check: LotCheck, prefix: string, t: (key: string, params?: Record<string, string | number>) => string, locale: string): ReactNode =>
+  check.inspection ? (
+    <Link className="fw-q-link" href={`${prefix}/quality/inspections/incoming/${encodeURIComponent(check.inspection.id)}`}>
+      {t('release.openInspection', { number: check.inspection.number })}
+    </Link>
+  ) : (
+    checkSaid(check, locale).fix
+  )
+
 export function LotStatusPill({ status, flag = false }: { status: Lot['qualityStatus']; flag?: boolean }) {
   const t = useT('lab')
   return (

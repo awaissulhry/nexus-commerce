@@ -4,7 +4,7 @@ import { FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
-import { legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
+import { letterCompany } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal, DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import { PLANT_CHECKS_MANAGE } from '@nexus/factory-domain/plant/statutory/permissions'
@@ -163,7 +163,7 @@ async function reportContents(db: Reader, result: ResultRow, company: CompanyLeg
   const reports = await reportsOf(db, chain)
   return {
     language,
-    company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
+    company: letterCompany(company, language),
     machine: { assetNumber: machine.assetNumber, make: machine.make, modelName: machine.modelName, serialNumber: machine.serialNumber, site: `${result.site.code} ${result.site.name}` },
     checkType: type,
     plan: plan ? { interval: plan.interval, intervalUnit: plan.intervalUnit as CheckIntervalUnit, nextDueOn: dayOf(plan.nextDueOn), ended: plan.status === 'ENDED' } : null,

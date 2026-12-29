@@ -199,6 +199,23 @@
       "rea": "il numero del Registro Imprese (REA)",
       "shareCapital": "il capitale sociale",
       "currency": "la valuta"
+    },
+    "noSites": {
+      "title": "Nessuno stabilimento per cui ordinare",
+      "body": "Questa azienda non ha uno stabilimento che puoi vedere.",
+      "yet": "La tua fabbrica non ha ancora un indirizzo",
+      "yetBody": "La merce arriva in uno stabilimento. Aggiungi il primo, poi ordina.",
+      "add": "Aggiungi l’indirizzo della fabbrica…"
+    },
+    "making_one": "I tuoi capi sono promessi per il {day}; per farli serve {count} giorno di lavoro.",
+    "making_other": "I tuoi capi sono promessi per il {day}; per farli servono {count} giorni di lavoro.",
+    "potential": {
+      "title": "{supplier} è ancora un fornitore potenziale",
+      "once": "Ogni ordine chiede perché, finché qualcuno non lo approva. Basta una volta.",
+      "asks": "L’ordine chiederà perché. Chi approva i fornitori lo fa nella pagina del fornitore.",
+      "approve": "Approva come fornitore",
+      "done": "{supplier} è approvato. Si cambia nella pagina del fornitore.",
+      "failed": "Non è stato possibile approvarlo. Riprova, o apri la pagina del fornitore."
     }
   },
   "how": {
@@ -471,9 +488,9 @@
     "problem": {
       "lost": "Non è riuscito: manca la connessione. Riprova.",
       "forbidden": "Non puoi scrivere questo prezzo. Chiedi a un collega che invia gli ordini.",
+      "why": "{why}",
       "noApprover": "Una regola vuole il sì di un’altra persona, e indica solo te. Fallo scrivere a qualcun altro.",
-      "letterhead": "I dati della tua azienda non sono completi: apri Impostazioni › Azienda.",
-      "supplier": "Questo fornitore non può avere un ordine: apri prima il fornitore.",
+      "letterhead": "I dati della tua società non sono completi: scrivili in Sistema › Società e stabilimenti.",
       "changed": "Qualcuno l’ha cambiato proprio ora. Chiudi e riapri.",
       "other": "Non è riuscito. Riprova.",
       "claim": "Quel reclamo non aspetta più merce come questa. Chiudi e riapri."

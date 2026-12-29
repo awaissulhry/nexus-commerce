@@ -99,18 +99,21 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
     act(name, async (key) => {
       let printed = 0
       let lost = false
+      let saysOnce = false
       const open: OwedWait[] = []
       const pdf: string[] = []
       for (const id of workOrders) {
         const answer = await printLabelsOwed(api, { workOrderId: id, ...(line ? { workOrderSizeId: line.workOrderSizeId } : {}), ...(shipmentId ? { shipmentId } : {}) }, `${key}.${id}`)
         printed += answer.printed
         lost ||= answer.problem
+        saysOnce ||= answer.saysOnce ?? false
         open.push(...answer.waits)
         pdf.push(...(answer.pdf ?? []))
       }
       const came = await labelsCame(api, pdf, { of: listed, name: line ? `${line.workOrder.number} ${sized(line.size)}` : [...new Set((read?.lines ?? []).filter((one) => workOrders.includes(one.workOrder.id) && !open.some((wait) => wait.workOrderSizeId === one.workOrderSizeId)).map((one) => one.workOrder.number))].join(', '), count: printed })
       setWaits(open)
       if (printed > 0 && came) toast(t(pdf.length > 0 ? 'said.pdf' : 'said.printed', { count: printed }), 'success')
+      if (printed > 0 && saysOnce) toast(t('said.saysOnce'), 'warning')
       if (lost) setProblem('printer')
       await changed()
     })
@@ -138,6 +141,7 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
       setDraft(null)
       setWaits(answer.waits)
       if (answer.printed > 0 && came) toast(t('said.again', { count: answer.printed }), 'success')
+      if (answer.printed > 0 && answer.saysOnce) toast(t('said.saysOnce'), 'warning')
       if (answer.problem) setProblem('printer')
       await changed()
     })

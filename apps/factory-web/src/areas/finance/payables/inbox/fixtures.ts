@@ -70,6 +70,7 @@ export const designScreen = defineDesignScreen<InboxCase>({
   title: 'Payables › SDI inbox: the deliveries the pickup could not record, why, the file SDI sent; dismiss or reopen',
   view: InboxDesign,
   cases: [
+    { id: 'beside', label: 'Finance · A file brought it first, and the tax office says another sum', model: base('finance', { list: { value: list([item(6, { problem: 'DUPLICATE_NUMBER', beside: { why: 'OTHER_SUM', invoiceId: uid(701), number: 'ZZ/1', hereAmount: 488_000, hereCurrency: 'EUR', nowAmount: 4_880, nowCurrency: 'EUR' } }), item(7, { problem: 'DUPLICATE_NUMBER', beside: { why: 'OTHER_ACCOUNT', invoiceId: uid(702), number: 'IB/1', hereCurrency: 'EUR', nowCurrency: 'EUR' } })], { open: 2, dismissed: 0 }), problem: null } }) },
     { id: 'waiting', label: 'Finance · Three deliveries wait: a sender who is not our supplier, a closed month, a file not handed over', model: base('finance') },
     { id: 'in-page', label: 'Finance · The inbox in its place on Payables, before the self-invoices', model: base('finance', {}, { inPage: true }) },
     { id: 'dismiss', label: 'Finance · Dismiss…: the reason', model: base('finance', { dismissing: OPEN[0]!, reason: 'Non è un nostro fornitore: consegna sbagliata dello SDI' }) },

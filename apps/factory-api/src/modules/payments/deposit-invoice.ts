@@ -1,4 +1,5 @@
 import { sellerAbroadOf } from '../invoicing/abroad'
+import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { depositFirstWords, depositInvoiceDecision, depositInvoiceWaitMs, depositMoneyParts, ownInvoicesDue, type DepositFirstHeld } from '@nexus/factory-domain/invoicing/deposit'
 import { sameProblems } from '@nexus/factory-domain/invoicing/deposit-waits'
@@ -309,12 +310,12 @@ export function allocatedDepositInvoiceHandler(): EventHandler {
  * one, with the VAT of today, although the order says VAT 0 (domain invoicing/order-vat). It never goes by itself then: this press is the
  * person's word, kept with its reason.
  */
-export async function depositInvoiceByPerson(files: FilesRuntime, caller: CommandCaller, depositRequestId: string, idempotencyKey: string | undefined, stepUp: () => void) {
+export async function depositInvoiceByPerson(files: FilesRuntime, caller: CommandCaller, depositRequestId: string, body: { readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey: string | undefined, stepUp: () => void) {
   const context = officeContextOf(caller)
   const seen = await caller.withClient((db) => readDepositRequest(db, depositRequestId))
   assertMay(context, PAYMENTS_VIEW, INVOICES_ISSUE, seen ? { companyId: seen.companyId, partyId: seen.partyId } : null, 'Deposit request')
   stepUp()
-  const { result } = await command(caller, { name: BY_PERSON, idempotencyKey, input: { depositRequestId } }, async (tools) => {
+  const { result } = await command(caller, { name: BY_PERSON, idempotencyKey, input: { depositRequestId, ...body } }, async (tools) => {
     await lockMoney(tools.tx, tools.context, 'deposit', depositRequestId)
     const request = (await readDepositRequest(tools.tx, depositRequestId))!
     if ((await tools.tx.invoice.count({ where: { depositRequestId, docType: 'TD02', status: 'DRAFT' } })) > 0) throw firstHeld('DEPOSIT_INVOICE_DRAFT')
@@ -322,7 +323,7 @@ export async function depositInvoiceByPerson(files: FilesRuntime, caller: Comman
     if (due.length === 0) throw new DomainError('conflict', 'No money of this deposit waits for an invoice of its own.', [{ path: 'refusal/NOTHING_WAITS', message: 'No money of this deposit waits for an invoice of its own.' }])
     const invoiceIds: string[] = []
     for (const money of due) {
-      const invoiceId = await issueDeposit(tools, request, money.amount, money.paidOn, undefined, { reason: 'Invoiced with the VAT of today: the VAT 0 of the order is not proven.', codes: ['VAT_DIFFERS'] })
+      const invoiceId = await issueDeposit(tools, request, money.amount, money.paidOn, body.periodLockOverride, { reason: 'Invoiced with the VAT of today: the VAT 0 of the order is not proven.', codes: ['VAT_DIFFERS'] })
       const number = (await tools.tx.invoice.findUnique({ where: { id: invoiceId }, select: { number: true } }))?.number ?? null
       tools.audit({ action: BY_PERSON, recordType: 'DepositRequest', recordId: depositRequestId, companyId: request.companyId, after: { paymentId: money.paymentId, invoiceId, number } })
       invoiceIds.push(invoiceId)

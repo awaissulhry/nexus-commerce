@@ -11,7 +11,7 @@ import { newParty } from '@nexus/factory-domain/parties/rules'
 import { checkTaxIdentity, suggestTaxMode, taxKeysOf } from '@nexus/factory-domain/parties/tax'
 import { FatturaPaReadError, readFatturaPa, type ReceivedFatturaPa, type ReceivedParty } from '@nexus/factory-domain/payables/fatturapa'
 import { PAYABLES_MANAGE, PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
-import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { whoMay } from '../../../platform/auth/roles/who'
@@ -94,6 +94,46 @@ export async function newSuppliers(caller: CommandCaller, query: { readonly comp
   return { rows, may, who }
 }
 
+/** Who the sender of a file is to us, when no supplier of ours has their numbers; and why they cannot become one now, by its code. Read by ../from-file too. */
+export async function senderKnown(db: Reader, companyId: string, sender: ReceivedParty, today: string): Promise<{ readonly known: Awaited<ReturnType<typeof knownAs>>; readonly problem: string | null }> {
+  const known = await knownAs(db, companyId, sender)
+  if (known) return { known, problem: known.status === 'BLOCKED' || known.status === 'ARCHIVED' ? 'KNOWN_CLOSED' : null }
+  return { known: null, problem: !sender.name ? 'NO_NAME' : identityOf(sender, today).ok ? null : 'TAX_NUMBERS' }
+}
+
+const identityOf = (sender: ReceivedParty, today: string) => {
+  const country = sender.country ?? 'IT'
+  return checkTaxIdentity({ country, taxMode: suggestTaxMode({ country, hasVatNumber: sender.vatNumber !== null }), vatNumber: sender.vatNumber, fiscalCode: sender.fiscalCode, validFrom: today })
+}
+
+/** The sender becomes a supplier, inside the caller's command: a new record as the file says them, or the one they have already. */
+export async function senderAsSupplier(tools: CommandTools, input: { readonly companyId: string; readonly sender: ReceivedParty; readonly currency: string; readonly today: string; /** What brought them, for the history. */ readonly from: string }): Promise<{ id: string; name: string; created: boolean }> {
+  const { tx } = tools
+  const { companyId, sender, currency, today } = input
+  if (!sender.name) throw refused('NO_NAME', 'The invoice does not name who sent it.')
+  const tax = identityOf(sender, today)
+  if (!tax.ok) throw refused('TAX_NUMBERS', 'The tax numbers in the file are not right: add the supplier by hand.')
+  const country = sender.country ?? 'IT'
+  const address = sender.address ? checkAddress({ kinds: ['BILL_TO'], ...sender.address }) : null
+  const known = await knownAs(tx, companyId, sender)
+  if (known) {
+    if (known.status === 'BLOCKED' || known.status === 'ARCHIVED') throw refused('KNOWN_CLOSED', `${known.name} is ${known.status.toLowerCase()} in our records: open them first.`)
+    if (!known.roles.some((role) => role === 'SUPPLIER' || role === 'SUBCONTRACTOR')) {
+      await tx.party.update({ where: { id: known.id }, data: { roles: [...known.roles, 'SUPPLIER'] as never, supplierStatus: 'APPROVED', supplierStatusChangedAt: tools.now, supplierStatusChangedById: null, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
+      tools.audit({ action: 'parties.update', recordType: 'Party', recordId: known.id, companyId, before: { roles: known.roles }, after: { roles: [...known.roles, 'SUPPLIER'], from: input.from } })
+      tools.emit({ type: 'party.updated', subject: known.id, companyId: null, payload: { partyId: known.id, code: (await tx.party.findUniqueOrThrow({ where: { id: known.id }, select: { code: true } })).code, fields: ['roles'] } })
+    }
+    return { id: known.id, name: known.name, created: false }
+  }
+  const party = newParty({ code: await freeCode(tx, suggestPartyCode(sender.name)), kind: 'ORGANISATION', legalName: sender.name, roles: ['SUPPLIER'], country, currency, language: country === 'IT' ? 'it' : 'en' })
+  if (!party.ok) throw refused('PARTY', party.issues[0]!.message)
+  const id = await insertParty(
+    tools,
+    { companyId, status: 'ACTIVE', fields: party.party, identity: tax.identity, addresses: address?.ok ? [{ ...address.address, isDefaultBillTo: true, isDefaultShipTo: false }] : [], contacts: [] },
+  )
+  return { id, name: party.party.legalName, created: true }
+}
+
 const freeCode = async (tx: CommandTx, wanted: string): Promise<string> => {
   const base = wanted.slice(0, 20) || 'SUPPLIER'
   for (let turn = 1; turn < 100; turn++) {
@@ -121,10 +161,7 @@ export async function addNewSupplier(caller: CommandCaller, itemId: string, body
   const sender = file.read.supplier
   if (!sender.name) throw refused('NO_NAME', 'The invoice does not name who sent it.')
   const today = await caller.withClient((db) => companyDay(db, item.companyId, serverClock.now()))
-  const country = sender.country ?? 'IT'
-  const tax = checkTaxIdentity({ country, taxMode: suggestTaxMode({ country, hasVatNumber: sender.vatNumber !== null }), vatNumber: sender.vatNumber, fiscalCode: sender.fiscalCode, validFrom: today })
-  if (!tax.ok) throw refused('TAX_NUMBERS', 'The tax numbers in the file are not right: add the supplier by hand.')
-  const address = sender.address ? checkAddress({ kinds: ['BILL_TO'], ...sender.address }) : null
+  if (!identityOf(sender, today).ok) throw refused('TAX_NUMBERS', 'The tax numbers in the file are not right: add the supplier by hand.')
   const currency = file.read.documents[0]?.currency ?? 'EUR'
 
   const { result: supplier } = await command(caller, { name: 'payables.addNewSupplier', idempotencyKey, input: { itemId, ...body } }, async (tools) => {
@@ -133,24 +170,9 @@ export async function addNewSupplier(caller: CommandCaller, itemId: string, body
     const now = await tx.sdiInboxItem.findUnique({ where: { id: item.id }, select: { status: true, version: true } })
     if (now?.status !== 'OPEN') throw refused('NOT_WAITING', 'This invoice does not wait any more.')
     if (now.version !== body.version) throw new DomainError('conflict', 'It changed meanwhile: look again.', [{ path: 'body/version', message: 'It changed meanwhile.' }])
-    const known = await knownAs(tx, item.companyId, sender)
-    if (known) {
-      if (known.status === 'BLOCKED' || known.status === 'ARCHIVED') throw refused('KNOWN_CLOSED', `${known.name} is ${known.status.toLowerCase()} in our records: open them first.`)
-      if (!known.roles.some((role) => role === 'SUPPLIER' || role === 'SUBCONTRACTOR')) {
-        await tx.party.update({ where: { id: known.id }, data: { roles: [...known.roles, 'SUPPLIER'] as never, supplierStatus: 'APPROVED', supplierStatusChangedAt: tools.now, supplierStatusChangedById: null, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
-        tools.audit({ action: 'parties.update', recordType: 'Party', recordId: known.id, companyId: item.companyId, before: { roles: known.roles }, after: { roles: [...known.roles, 'SUPPLIER'], from: item.sdiIdentifier } })
-        tools.emit({ type: 'party.updated', subject: known.id, companyId: null, payload: { partyId: known.id, code: (await tx.party.findUniqueOrThrow({ where: { id: known.id }, select: { code: true } })).code, fields: ['roles'] } })
-      }
-      return { id: known.id, name: known.name, created: false }
-    }
-    const party = newParty({ code: await freeCode(tx, suggestPartyCode(sender.name!)), kind: 'ORGANISATION', legalName: sender.name!, roles: ['SUPPLIER'], country, currency, language: country === 'IT' ? 'it' : 'en' })
-    if (!party.ok) throw refused('PARTY', party.issues[0]!.message)
-    const id = await insertParty(
-      tools,
-      { companyId: item.companyId, status: 'ACTIVE', fields: party.party, identity: tax.identity, addresses: address?.ok ? [{ ...address.address, isDefaultBillTo: true, isDefaultShipTo: false }] : [], contacts: [] },
-    )
-    tools.audit({ recordType: 'SdiInboxItem', recordId: item.id, companyId: item.companyId, after: { supplier: id, name: sender.name } })
-    return { id, name: party.party.legalName, created: true }
+    const supplier = await senderAsSupplier(tools, { companyId: item.companyId, sender, currency, today, from: item.sdiIdentifier })
+    if (supplier.created) tools.audit({ recordType: 'SdiInboxItem', recordId: item.id, companyId: item.companyId, after: { supplier: supplier.id, name: sender.name } })
+    return supplier
   })
 
   // The invoice itself, as the pickup records it: by the system, so whoever added the supplier may still say yes to it.

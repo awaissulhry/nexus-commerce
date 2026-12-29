@@ -24,8 +24,9 @@ const flat = (text: string | null | undefined): string => (text ?? '').replace(/
 /** The words of a line: its title, else what stands under it; never the words of its buttons. */
 export const wordsOf = (line: ParentNode): string => flat(line.querySelector('.nds-banner-title')?.textContent) || flat(line.querySelector('.nds-banner-desc')?.textContent)
 
-/** A line that counts ("sent 5 s ago") says the same each second: it is said once for a press; "Saving…" and "Saved." are two. */
-export const saysTheSame = (one: string, other: string): boolean => one.replace(/\d+/g, '') === other.replace(/\d+/g, '')
+/** A line that counts the time ("sent 5 s ago") says the same each second: it is said once for a press. "Saving…" and "Saved.", "2 of 5" and "5 of 5" are two. */
+const TIME = /\d+(?=\s*(?:s|sec|seconds?|second[oi]|min|minutes?|minut[oi]|h|hours?|or[ae])\b)/gi
+export const saysTheSame = (one: string, other: string): boolean => one.replace(TIME, '') === other.replace(TIME, '')
 
 /** The line that came with this change, when it came alone. */
 export function lineOf(change: Pick<MutationRecord, 'type' | 'target' | 'addedNodes'>): Element[] {

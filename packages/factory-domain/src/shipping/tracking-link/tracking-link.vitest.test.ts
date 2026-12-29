@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { linkPermissions } from '../../links/purposes'
-import { trackingLinkMail } from './mail'
+import { papersBeside, trackingLinkMail } from './mail'
 import {
   claimHeld,
   deliveryPlaceOf,
@@ -159,5 +159,13 @@ describe('the mail (it/en), never stored with its link', () => {
     // Without a reference its own count; without either no number at all, never the office's.
     expect(trackingLinkMail({ ...input, locale: 'it', customerRef: null }, null).subject).toBe('Il vostro ordine #7 è in viaggio')
     expect(trackingLinkMail({ ...input, locale: 'it', customerRef: null, orderNumber: null, deliveryNote: null }, null).body).toContain('il vostro ordine è in viaggio.')
+  })
+
+  it('the papers stand under it with a link of their own: each by its title, the last day it opens, never the link in what is kept', () => {
+    const expiresAt = new Date('2027-12-30T10:00:00Z')
+    expect(papersBeside({ locale: 'it', expiresAt, titles: ['DDT 148/2026', 'Dichiarazione UE di conformità, GIUBBOTTO-1 versione 1 (it)'] }, 'https://factory.example/l#token=xyz')).toBe(
+      'I documenti di questa consegna:\n- DDT 148/2026\n- Dichiarazione UE di conformità, GIUBBOTTO-1 versione 1 (it)\n\nSi leggono e si scaricano qui fino al 29 dicembre 2027:\n- I documenti: https://factory.example/l#token=xyz',
+    )
+    expect(papersBeside({ locale: 'en', expiresAt, titles: [] }, null)).toBe('You can read and download the papers of this delivery here until 29 December 2027:\n- The papers: [A personal link, sent by e-mail only.]')
   })
 })

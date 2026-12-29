@@ -127,7 +127,7 @@ describe('B-CP-020 prices typed in words: warn, never block', { timeout: SLOW_TE
       const held = await call('POST', `/threads/SalesOrder/${order}/notes`, { body })
       expect(held.statusCode, held.body).toBe(409)
       const answer = held.json() as Json
-      expect(refusalOf(answer)).toEqual({ path: 'refusal/NAMES_A_PRICE', message: PRICES_IN_WORDS_WORDS.note.en })
+      expect(refusalOf(answer)).toMatchObject({ path: 'refusal/NAMES_A_PRICE', message: PRICES_IN_WORDS_WORDS.note.en })
       expect(answer.error.message).toBe(PRICES_IN_WORDS_WORDS.note.en)
       // The money wall: the words that looked like a price are never echoed back.
       expect(held.body).not.toMatch(/12,50|12\.50|prezzo 40|€/)

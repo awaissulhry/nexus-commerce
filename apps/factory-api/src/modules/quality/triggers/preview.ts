@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { Chip, Frequency } from '@nexus/factory-domain/quality/plans/rules'
 import { decide, inOrder, PACKING_WORK_CENTRE, previewWords, recordKindOf, ruleProblems, SCAN_KINDS, selects, TRIGGER_LIMITS, type PreviewCounts, type RuleFacts, type TriggerEvent } from '@nexus/factory-domain/quality/triggers/rules'
@@ -38,8 +38,8 @@ export interface PreviewBody {
   readonly position?: number | undefined
 }
 
-const refuse = (problems: readonly Issue[], words: string): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+const refuse = (problems: readonly Issue[], words: string, it?: string): never => {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? undefined : it)
 }
 
 export async function previewRule(caller: CommandCaller, body: PreviewBody) {
@@ -50,13 +50,13 @@ export async function previewRule(caller: CommandCaller, body: PreviewBody) {
   return caller.withClient(async (client) => {
     const db = client as unknown as Db
     const plan = (await plansOf(db, [body.planId])).get(body.planId)
-    if (!plan || plan.companyId !== body.companyId) refuse([{ path: 'planId', message: 'Not an inspection plan of this company.' }], 'Not an inspection plan of this company.')
+    if (!plan || plan.companyId !== body.companyId) refuse([{ path: 'planId', ...inWords('Not an inspection plan of this company.', 'Non è un piano di controllo di questa società.') }], 'Not an inspection plan of this company.', 'Non è un piano di controllo di questa società.')
     const saved = body.triggerId ? await readRule(db, context, body.triggerId) : null
-    if (saved && saved.companyId !== body.companyId) refuse([{ path: 'triggerId', message: 'Not a rule of this company.' }], 'Not a rule of this company.')
+    if (saved && saved.companyId !== body.companyId) refuse([{ path: 'triggerId', ...inWords('Not a rule of this company.', 'Non è una regola di questa società.') }], 'Not a rule of this company.', 'Non è una regola di questa società.')
     const appliesTo = body.appliesTo ?? []
     const frequencyValue = body.frequencyValue ?? null
     const problems = ruleProblems({ event: body.event, stage: plan!.stage, appliesTo, frequency: body.frequency, frequencyValue })
-    if (problems.length > 0) refuse(problems, 'The rule is not valid.')
+    if (problems.length > 0) refuse(problems, 'The rule is not valid.', 'La regola non è valida.')
     const kind = recordKindOf(plan!.stage, body.frequency)!
 
     // The draft's place among ALL the company's rules (a place is the list's, whatever the event).

@@ -2,7 +2,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { adsPiece } from '@nexus/shared/ads-left'
+import { adsPiece, pieceLimit } from '@nexus/shared/ads-left'
 import type { AdsProductFacts, AdsProductHistory, AdsProductMoney, AdsProductPlan, AdsProductSizes, AdsProductStock, AdsProductWords, AdsStage } from '@nexus/shared/ads-products'
 import { ADS_STAGES } from '@nexus/shared/ads-products'
 import type { Read } from '../../rules-automation/dayparting/_data/api'
@@ -18,10 +18,10 @@ const { leavesAt } = await import('./one'), { PlanTab } = await import('./PlanTa
 
 const no = () => undefined, got = <T>(data: T | null, error: string | null = null): Read<T> => ({ data, error, loading: false, at: 1, again: async () => {} }), draw = (c: unknown, p: object) => renderToStaticMarkup(createElement(c as never, p as never))
 const piece = adsPiece({ priceCents: 12200, taxPct: 22, taxInside: true, costCents: 4000, feeCents: 1220, shippingCents: 600, returnsCents: null })
-const facts = { id: 'lamp', category: 'LAMP', stages: [{ market: 'IT', stage: 'GROW', targetAcosPct: 29 }], piece: { ...piece, market: 'IT', currency: 'EUR', todayPct: 52.3, inForce: 'today', from: 'orders' }, costMissing: 1, stock: { units: 90, days: 9, atAmazon: 40, next: { day: '2026-05-30', units: 200 }, old: 3 }, servedPct: 55, colours: [{ name: 'Black', sizes: [{ name: 'M', units: 0, sharePct: 45 }, { name: 'L', units: 90, sharePct: 55 }] }], stars: { avg: 4.4, n: 20 }, returnsPct: null, steps: [{ kind: 'cost', n: 1, what: null }, { kind: 'ends_soon', n: 9, what: '2026-05-30' }] } as unknown as AdsProductFacts
+const facts = { id: 'lamp', category: 'LAMP', stages: [{ market: 'IT', stage: 'GROW', targetAcosPct: 29 }], piece: { ...piece, market: 'IT', currency: 'EUR', todayPct: 52.3, withoutTaxPct: 41.8, inForce: 'today', held: 'off', from: 'orders' }, costMissing: 1, stock: { units: 90, days: 9, atAmazon: 40, next: { day: '2026-05-30', units: 200 }, old: 3 }, servedPct: 55, colours: [{ name: 'Black', sizes: [{ name: 'M', units: 0, sharePct: 45 }, { name: 'L', units: 90, sharePct: 55 }] }], stars: { avg: 4.4, n: 20 }, returnsPct: null, steps: [{ kind: 'cost', n: 1, what: null }, { kind: 'ends_soon', n: 9, what: '2026-05-30' }] } as unknown as AdsProductFacts
 const does = ADS_STAGES.map((stage) => ({ stage, targetAcosPct: stage === 'LAUNCH' ? 54 : 29, keywordAfterOrders: stage === 'PROFIT' ? 3 : 2, blockAfterClicks: 15, topOfSearch: 'on' as const, research: 'normal' as const, looks: 'daily' as const }))
 const plan: AdsProductPlan = { id: 'lamp', name: 'Lamp', unread: [], allowed: { n: 3, of: 5 }, lights: [{ id: 'stock', state: 'look', n: 1, of: 2 }, { id: 'stars', state: 'unknown', n: null, of: 0 }], markets: [{ market: 'IT', stage: 'GROW', targetAcosPct: 29, since: '2026-05-01T00:00:00Z', days: 12, heldDays: 2, ready: null, playbook: true, does, next: [{ to: 'PROFIT', met: false, lines: [{ metric: 'adOrders', op: 'gte', value: 10, windowDays: 14, now: 8, met: false }] }] }] }
-const cash: AdsProductMoney = { id: 'lamp', costMissing: 0, places: [{ channel: 'AMAZON', market: 'IT', currency: 'EUR', pieces: 10, from: 'orders', piece, todayPct: 52.3, inForce: 'today' }, { channel: 'EBAY', market: 'IT', currency: 'EUR', pieces: 4, from: 'listing', piece, todayPct: 52.3, inForce: 'today' }] }
+const cash: AdsProductMoney = { id: 'lamp', costMissing: 0, places: [{ channel: 'AMAZON', market: 'IT', currency: 'EUR', pieces: 10, from: 'orders', piece, todayPct: 52.3, withoutTaxPct: 41.8, inForce: 'today', held: 'off', how: { shop: 'AMAZON', counts: null, on: false } }, { channel: 'EBAY', market: 'IT', currency: 'EUR', pieces: 4, from: 'listing', piece, todayPct: 52.3, withoutTaxPct: 34.3, inForce: 'today', held: 'off', how: { shop: 'EBAY', taxOnFees: 0, on: false } }] }
 const planProps = (o: object = {}) => ({ id: 'lamp', at: '/x', facts, line: null, plan: got(plan), money: got(cash), days: got(null), shops: { amazon: true, ebay: true }, here: () => true, market: 'IT', onMarket: no, onTab: no, onStage: no, onCost: no, onWhy: no, ...o }), moneyProps = (o: object = {}) => ({ id: 'lamp', facts, line: null, read: got(cash), plan: got(plan), days: got(null), shops: { amazon: true, ebay: true }, here: () => true, at: null, onAt: no, held: null, onGoal: no, onCost: no, ...o })
 
 describe('Plan', () => {
@@ -45,8 +45,8 @@ describe('Money', () => {
     expect(goalBody('lamp', 'IT', 30)).toMatchObject({ channel: 'AMAZON', market: 'IT', level: 'product', productId: 'lamp', op: 'set', values: { target: { kind: 'ACOS', pct: 30 } } })
   })
   it('a market whose tax nobody filled in: the three goals stay closed with the reason, 52% is never offered, and only a number of your own can be looked at', () => {
-    // What the server says for an empty row of the market (`taxOf`): the tax is inside, nobody knows how much.
-    const p = adsPiece({ priceCents: 12200, taxPct: null, taxInside: true, costCents: 4000, feeCents: 1220, shippingCents: 600, returnsCents: null }), at = { ...cash.places[0]!, piece: p }, html = draw(MoneyTab, moneyProps({ read: got({ ...cash, places: [at] }) })), card = html.slice(html.indexOf('Your goal'))
+    // What the server says for an empty row of the market (`taxRateOf`): the tax is inside, nobody knows how much.
+    const p = adsPiece({ priceCents: 12200, taxPct: null, taxInside: true, costCents: 4000, feeCents: 1220, shippingCents: 600, returnsCents: null }), at = { ...cash.places[0]!, piece: p, ...pieceLimit(p, cash.places[0]!.how) }, html = draw(MoneyTab, moneyProps({ read: got({ ...cash, places: [at] }) })), card = html.slice(html.indexOf('Your goal'))
     expect(card).toContain('The tax of this market is not known, so Nexus cannot say what an ad may cost'); expect(card).not.toContain('Ads up to'); expect(card).not.toContain('52%'); expect(card.match(/<input[^>]*type="radio"[^>]*>/g)!.map((x) => [x.includes('disabled'), x.includes('checked')])).toEqual([[true, false], [true, false], [true, false]])
     expect(card).toContain('Your own number'); expect(card).toContain('Type a number of your own'); expect(card).toContain('Now: 29%.'); expect(card).not.toContain('a number of your own.')
     const known = draw(MoneyTab, moneyProps()); expect(known).not.toContain('Your own number'); expect(known).not.toContain('The tax of this market')
@@ -56,7 +56,7 @@ describe('Money', () => {
     const up = { direction: 'raise', mayRaise: true } as never; expect([goalHeld(up, true, false), goalHeld(up, true, true), goalHeld(up, false, false), goalHeld(null, true, true)]).toEqual(['Tick the box first', null, null, 'Nexus is still looking'])
   })
   it('a sale that leaves nothing: the goals are closed, and the button says that, not "Pick a goal"', () => {
-    const p = adsPiece({ priceCents: 12200, taxPct: 22, taxInside: true, costCents: 9000, feeCents: 1220, shippingCents: 600, returnsCents: null }), html = draw(MoneyTab, moneyProps({ read: got({ ...cash, places: [{ ...cash.places[0], piece: p, todayPct: 11.3 }] }) })), card = html.slice(html.indexOf('Your goal'))
+    const p = adsPiece({ priceCents: 12200, taxPct: 22, taxInside: true, costCents: 9000, feeCents: 1220, shippingCents: 600, returnsCents: null }), html = draw(MoneyTab, moneyProps({ read: got({ ...cash, places: [{ ...cash.places[0], piece: p, ...pieceLimit(p, cash.places[0]!.how) }] }) })), card = html.slice(html.indexOf('Your goal'))
     expect(card).toContain('A sale leaves nothing for ads'); expect(card).not.toContain('Pick a goal'); expect(card).not.toContain('Ads up to'); expect(card.match(/<input[^>]*type="radio"[^>]*>/g)!.every((x) => x.includes('disabled'))).toBe(true)
   })
   it('nothing sold yet', () => expect(draw(MoneyTab, moneyProps({ read: got({ ...cash, places: [] }) }))).toContain('It sold nothing in 90 days'))

@@ -4,6 +4,7 @@ import type { PapersTable, RmaPapers } from '@nexus/factory-domain/sales/returns
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
 import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
+import { letterLogo, paintLetterLogo } from '../../../platform/documents/letter-logo'
 
 /**
  * The RMA papers on A4 (B-W2b-341; SAL-346), painted from factory-domain sales/returns-depth/papers' words with pdfkit's
@@ -44,13 +45,13 @@ export async function renderRmaPapers(papers: RmaPapers): Promise<Buffer> {
     pdf.on('end', () => resolve())
     pdf.on('error', reject)
   })
-  paint(pdf, papers)
+  paint(pdf, papers, await letterLogo(papers.company))
   pdf.end()
   await ended
   return Buffer.concat(chunks)
 }
 
-function paint(pdf: PDFKit.PDFDocument, papers: RmaPapers): void {
+function paint(pdf: PDFKit.PDFDocument, papers: RmaPapers, logo: Buffer | null): void {
   const left = MARGIN.left
   const right = pdf.page.width - MARGIN.right
   const width = right - left
@@ -79,7 +80,7 @@ function paint(pdf: PDFKit.PDFDocument, papers: RmaPapers): void {
 
   // Our company on the left; the title, number and the barcode on the right.
   const companyWidth = Math.round(width * 0.5)
-  let y: number = MARGIN.top
+  let y: number = paintLetterLogo(pdf, logo, left, MARGIN.top)
   y = text(papers.company.name, left, y, { font: BOLD, size: 12, width: companyWidth })
   for (const line of papers.company.lines) y = text(line, left, y + 0.5, { size: 7.5, color: MUTED, width: companyWidth })
   const titleLeft = left + companyWidth + 12

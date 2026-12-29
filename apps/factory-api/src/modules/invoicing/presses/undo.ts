@@ -5,7 +5,7 @@ import { RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
 import { command, type CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { deleteDraftInCommand } from '../drafts'
-import { assertMay, officeContextOf, readInvoice } from '../store'
+import { assertMay, mayOn, officeContextOf, readInvoice } from '../store'
 import { rowProblems, type PressLog } from './ask'
 import { lockPress, movePress, outcomeOf, PRESS_RIGHT, pressViews, readPress, type PressView } from './store'
 
@@ -16,8 +16,9 @@ import { lockPress, movePress, outcomeOf, PRESS_RIGHT, pressViews, readPress, ty
 export async function undoPress(caller: CommandCaller, pressId: string, idempotencyKey?: string): Promise<{ press: PressView }> {
   const context = officeContextOf(caller)
   const seen = await caller.withClient((db) => readPress(db, pressId))
-  if (!seen) throw new NotFoundError('It is not there any more.')
-  assertMay(context, seen.kind === 'INVOICE_SEND' ? INVOICES_VIEW : RECEIVABLES_VIEW, PRESS_RIGHT[seen.kind as PressKind], seen, 'Press')
+  const view = seen?.kind === 'INVOICE_SEND' ? INVOICES_VIEW : RECEIVABLES_VIEW
+  if (!seen || !mayOn(context, view, seen)) throw new NotFoundError('It is not there any more.')
+  assertMay(context, view, PRESS_RIGHT[seen.kind as PressKind], seen, 'Press')
   await command(caller, { name: 'invoices.undoPress', idempotencyKey, input: { pressId } }, async (tools) => {
     // The record's row first, then the press's, in the worker's own order: the two never wait for each other in a ring.
     if (seen.kind === 'INVOICE_SEND') await tools.tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${seen.recordId}::uuid FOR UPDATE`

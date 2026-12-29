@@ -53,4 +53,9 @@ describe('the SDI inbox', () => {
       }
     }
   })
+
+  it('an invoice the tax office and a file say differently: both sums, and which one counts', () => {
+    for (const lang of ['it', 'en']) for (const key of ['OTHER_SUM', 'OTHER_SUM_NO_SUMS', 'OTHER_ACCOUNT', 'what', 'open']) expect(words(lang).beside[key], `${lang} ${key}`).toBeTruthy()
+    expect(words('it').beside.OTHER_SUM).toMatch(/\{here\}.*\{now\}/)
+  })
 })

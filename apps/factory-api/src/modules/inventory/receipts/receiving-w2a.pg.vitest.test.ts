@@ -252,7 +252,7 @@ describe("received in the supplier's unit (SCM-123)", () => {
         { purchaseOrderLineId: order.lines[1], receivedUom: 'M2', lots: [{ hides: hides('U', ['50']) }] },
       ],
     }, 400)
-    expect(error.issues).toEqual([
+    expect(error.issues).toMatchObject([
       { path: 'body/lines/0/receivedFactor', message: expect.stringContaining('does not convert kg to its base unit m') },
       { path: 'body/lines/1/receivedUom', message: 'Leather is received hide by hide, each in the unit it was measured in: leave the received unit out.' },
     ])
@@ -375,7 +375,7 @@ describe('what was wrong with a delivery, reported to the supplier, tracked to i
   })
 
   it('refuses in words: an inactive or unknown reason, a reason of its own without a kind, a unit the line does not take, a quantity without unit; a reader may not write', async () => {
-    expect((await refused('warehouse', 'POST', url(), { reasonCode: 'HOLES', kind: 'DAMAGED' }, 400)).issues).toEqual([expect.objectContaining({ path: 'body/reasonCode', message: expect.stringContaining('HOLES is not an active reason of the discrepancy list') })])
+    expect((await refused('warehouse', 'POST', url(), { reasonCode: 'HOLES', kind: 'DAMAGED' }, 400)).issues).toMatchObject([expect.objectContaining({ path: 'body/reasonCode', message: expect.stringContaining('HOLES is not an active reason of the discrepancy list') })])
     expect((await refused('warehouse', 'POST', url(), { reasonCode: 'STAINS' }, 400)).issues).toEqual([expect.objectContaining({ path: 'body/kind' })])
     expect((await refused('warehouse', 'POST', url(), { kind: 'SHORT', receiptLineId: receipt.lines[0].id, quantity: '2', uom: 'KG' }, 400)).issues).toMatchObject([{ path: 'body/uom', message: 'SEED-LEA-100 is not counted in kg: use its base unit ft² or a unit it converts.' }])
     expect((await refused('warehouse', 'POST', url(), { kind: 'SHORT', quantity: '2' }, 400)).issues).toMatchObject([{ path: 'body/uom', message: 'Give the quantity and its unit together, or neither.' }])
@@ -636,7 +636,7 @@ describe('B-W2b-14 receiving follow-ups (Z1:01, Z1:02, Z1:03)', () => {
     const before = (await ok('viewer', 'GET', `/inventory/receipts/${receipt.id}`)).receipt
     expect(before).toMatchObject({ supplierDdtNumber: `781-${run}`, supplierDdtCorrection: null })
     // Refusals first: nothing changes, a reason too short (the contract), a viewer, a stale version.
-    expect((await refused('warehouse', 'POST', url, { version: before.version, supplierDdtNumber: `781-${run}`, supplierDdtDate: '2026-10-20', reason: 'Nothing to fix' }, 400)).issues).toEqual([expect.objectContaining({ path: 'body/supplierDdtNumber', message: expect.stringContaining('names this DDT already') })])
+    expect((await refused('warehouse', 'POST', url, { version: before.version, supplierDdtNumber: `781-${run}`, supplierDdtDate: '2026-10-20', reason: 'Nothing to fix' }, 400)).issues).toMatchObject([expect.objectContaining({ path: 'body/supplierDdtNumber', message: expect.stringContaining('names this DDT already') })])
     expect((await refused('warehouse', 'POST', url, { version: before.version, supplierDdtNumber: `718-${run}`, supplierDdtDate: '2026-10-20', reason: 'x' }, 400)).issues[0].path).toBe('body/reason')
     expect((await refused('warehouse', 'POST', url, { version: before.version, supplierDdtNumber: `718-${run}`, supplierDdtDate: '2099-01-01', reason: 'A date in the future' }, 400)).issues).toEqual([expect.objectContaining({ path: 'body/supplierDdtDate' })])
     expect((await refused('viewer', 'POST', url, { version: before.version, supplierDdtNumber: `718-${run}`, supplierDdtDate: '2026-10-20', reason: 'Not mine to fix' }, 403)).code).toBe('forbidden')

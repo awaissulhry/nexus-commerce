@@ -171,7 +171,7 @@ export async function announceDraftFile(files: FilesRuntime, writer: DraftWriter
   const lines = await uploader.withClient((client) => readLines(client, [row.id]))
   // W-CP-3: a line of this draft only (another draft's, another customer's: not found, as a wrong id).
   const lineId = body.lineId ?? null
-  if (lineId !== null && !lines.some((line) => line.id === lineId)) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+  if (lineId !== null && !lines.some((line) => line.id === lineId)) throw new NotFoundError('Line not found.')
   const contentType = normaliseContentType(body.contentType)
   sentFileOnly(row, { sheet: body.part === 'SHEET', lineId, picture: body.part === 'REFERENCE' && isOrderPictureType(contentType) }) // owr-s5-f1011 (row 39), owr-s1-r5-6
   const category = DRAFT_FILE_CATEGORY[body.part]

@@ -378,6 +378,10 @@ describe('cutting behind the wall (PW-06 cutting)', { timeout: 60_000 }, () => {
     expect(await processes('office.p2', `&partyId=${ids.a}`)).toEqual([])
     const [bundle2] = await admin<{ code: string }>(`SELECT code FROM "Bundle" WHERE id = $1`, [seeded.bundleIds[1]])
     await asUnknown('GET', `/production/secondary-processes/bundle?code=${bundle2!.code}`, bundle2!.code, undefined, 'T-NO-SUCH-TICKET')
+    // Asked for by its ticket or its id: one sentence, with the line it stands on, for A's bundle and for none.
+    const ask = (bundle: Json) => ({ bundles: [bundle], kind: 'PRINT', place: 'IN_HOUSE' })
+    await asUnknown('POST', '/production/secondary-processes', bundle2!.code, ask({ code: bundle2!.code }), 'T-NO-SUCH-TICKET')
+    await asUnknown('POST', '/production/secondary-processes', seeded.bundleIds[1]!, ask({ bundleId: seeded.bundleIds[1] }))
     // The cutting table's work orders and the cutting office's cuts: only the work orders reached.
     const table = async (session: string) => idsOf((await ok(session, 'GET', `/production/cutting/work-orders?number=SEED-WO-0001`)).workOrders)
     expect(await table('office.p1')).toEqual(await table('office.all'))

@@ -1,6 +1,6 @@
 import './light-schemas'
 import { pathToFileURL } from 'node:url'
-import Fastify, { type FastifyInstance, type FastifyPluginAsync } from 'fastify'
+import Fastify, { type FastifyInstance, type FastifyPluginAsync, type FastifyRequest } from 'fastify'
 import cookie from '@fastify/cookie'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
 import type { Redis } from 'ioredis'
@@ -13,9 +13,10 @@ import type { FactoryEnv } from '../env'
 import type { OfficeAuth } from '../platform/auth/sessions/office-auth'
 import { routesFiles } from './autoload'
 import { installClientAddress } from './client-address'
-import { idempotencyKeyFrom, wasDoneSince } from './command'
+import { idempotencyKeyFrom, senderOf, wasDoneSince, type CommandCaller } from './command'
 import { isTestAuthenticator, noSessions, withContextClient, type Authenticator } from './context'
 import { installErrorHandling } from './errors'
+import { installSaidIn } from './said-in'
 import { requestIdFor } from './ids'
 import { loggerOptions, type LoggerSettings } from './logger'
 import { installGrainFilter } from '../platform/auth/roles/grain-filter'
@@ -177,6 +178,7 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
   installClientAddress(app, trustedProxies(config.trustedProxies))
 
   installErrorHandling(app)
+  installSaidIn(app)
   const limiter = await registerSecurity(app, {
     webOrigin: config.webOrigin,
     rateLimit: {
@@ -198,7 +200,15 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
     settleTokens(request, reply)
     await limiter.budget(request, reply)
   })
-  installOnlyTell(app, clock, (request, since) => wasDoneSince(request, idempotencyKeyFrom(request), since))
+  // Many acts of a portal person are written in the office's scope, for this person (auth contextFor): their own session does not see those receipts. Looked for
+  // there, by this business, this person, this id and this request (command.ts), and by nothing less.
+  const receiptsFor = (request: FastifyRequest): CommandCaller => {
+    const context = request.factoryContext
+    if (context?.audience !== 'partner') return request
+    const { tenantId, actorId, requestId } = context
+    return { factoryContext: context, withClient: (work) => withContextClient(database, { audience: 'office', tenantId, actorId, grants: [], requestId }, work) }
+  }
+  installOnlyTell(app, clock, senderOf, (request, of, since) => wasDoneSince(receiptsFor(request), idempotencyKeyFrom(request), of, since))
   installGrainFilter(app)
   // Outside the office no answer carries the name a file of ours was uploaded with.
   installShownNames(app)

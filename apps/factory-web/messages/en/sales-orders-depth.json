@@ -93,7 +93,7 @@
   },
   "wait": {
     "title": "Waiting for a yes",
-    "REQUEST_PENDING": "A request is open: the person who decides answers in Home › Approvals.",
+    "REQUEST_PENDING": "A request is open: the person who decides answers in Today › Approvals.",
     "NO_REQUEST": "Nobody has been asked yet: ask for a yes.",
     "CREDIT_HOLD": "The customer’s credit holds the order: Finance decides.",
     "MEASUREMENTS": "The factory review of a made-to-measure unit’s measures: the order goes on once they are confirmed.",

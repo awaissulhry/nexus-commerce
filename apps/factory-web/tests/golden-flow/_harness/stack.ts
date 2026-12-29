@@ -79,7 +79,7 @@ const { runMoneySweep } = await imp<typeof import('../../../../factory-api/src/m
 const { processSdi } = await imp<typeof import('../../../../factory-api/src/modules/invoicing/sdi/runtime')>('modules/invoicing/sdi/runtime.ts')
 const { processFiles } = await imp<typeof import('../../../../factory-api/src/platform/files/service')>('platform/files/service.ts')
 const { runTrackingPoll } = await imp<typeof import('../../../../factory-api/src/modules/shipping/labels/poll')>('modules/shipping/labels/poll.ts')
-const { handlers, HANDLER_FACTORIES } = await import('./handlers')
+const { everyWorkerHandler } = await import('./handlers')
 // ---- B-TH-284 (UI golden flow TH-7): the FAKE virus scanner on demand (control `/scanner`, `/tick/scan`). The stack starts with the
 // process's own (FACTORY_VIRUS_SCAN, off by default: uploads AVAILABLE unscanned), so the W1 stages are untouched; the TH-7 stage
 // switches the fake one on (a file waits QUARANTINED until its scan says CLEAN), down (the file stays held) and back.
@@ -96,17 +96,6 @@ const log = {
   error: (fields: Json, message: string) => console.log(JSON.stringify({ level: 'error', msg: message, ...fields, err: fields.err ? String(fields.err) : undefined })),
 }
 
-// ---- the worker's handlers are background.ts's -----------------------------------------------------------------------------
-{
-  const source = readFileSync(`${API_SRC}background.ts`, 'utf8')
-  const list = /const HANDLERS: readonly EventHandler\[\] = \[([^\]]*)\]/.exec(source)?.[1] ?? ''
-  const named = [...list.matchAll(/(\w+)\(\)/g)].map((match) => match[1])
-  if (JSON.stringify(named) !== JSON.stringify(HANDLER_FACTORIES)) {
-    console.error(`stack: the worker's handlers differ from background.ts: ${named.join(', ')} (stack: ${HANDLER_FACTORIES.join(', ')}); add the new one to _harness/handlers.ts`)
-    await db.close()
-    process.exit(1)
-  }
-}
 
 // ---- the seed: every base seed and the golden scenario, as the API golden flow writes them -----------------------------
 const database = await openFactoryDatabase({ connectionString: env.FACTORY_DATABASE_URL, pool: { max: 16 } })
@@ -170,43 +159,8 @@ const workerLog = {
   },
 }
 const relay = startRelay({ database, publish: queuePublisher(kit), log: workerLog, pollMs: 250 })
-// ── B-TH-227 (threads plan TH-1b): background.ts's handler that takes a request up again when its customer answers in its
-// thread (B-TH-013, one of its W2b-394 handlers): the UI golden flow TH-1b walks it. It reacts only to a customer's message on a
-// request's thread that waits for them (NEED_INFO), so the W1 stages are untouched. ──
-const { resumeOnReplyHandler } = await imp<typeof import('../../../../factory-api/src/modules/sales/inquiries/resume-on-reply')>('modules/sales/inquiries/resume-on-reply.ts')
-const THREADS_HANDLERS = [resumeOnReplyHandler()]
-// ── end B-TH-227 ──
-// ── PT fx3 (order production tab C1, B-PT-015): background.ts's `production.issueAnswered` (W2B_PR43B_HANDLERS) — a reply in the
-// thread answers the office's ask (and a ticked task, a shared reply to a customer's report, as in production). th9-order-page's
-// step 12 walks it: without it the stack never answered the ask (the reply's event had no handler here). It moves only production
-// issues: none is raised by a stage before th9's step 12, and the seeds' one open customer report (SEED-SO-B001) waits for a shared
-// reply on its order that no browser stage sends — so the other stages are untouched. ──
-const { issueAnsweredHandler } = await imp<typeof import('../../../../factory-api/src/modules/production/issues/answered')>('modules/production/issues/answered.ts')
-const PRODUCTION_TAB_HANDLERS = [issueAnsweredHandler()]
-// ── end PT fx3 ──
-// ── F-OC T.2 (order changes tab; 15-steps T.2, the last lane's lesson): background.ts's brand keeper (W2B_PR17_HANDLERS), as the
-// real worker runs it and the API's daily golden flow does (golden-flow/daily/testing/day.ts): it keeps each order's "who acts next"
-// in step with its facts — B-OC-002: a revised order asked on a revision maps to its order (`ordersOfEvent`) — so the order page
-// reads the kept turn, never one the stack alone never moved. th9-order-page's step 13 walks it (the customer's yes asked and
-// answered). The approval mail needs no handler: the ask sends it after its command, through this process's FAKE mailbox. ──
-const { brandKeeperHandler } = await imp<typeof import('../../../../factory-api/src/modules/production/brand/keeper')>('modules/production/brand/keeper.ts')
-const CHANGES_TAB_HANDLERS = [brandKeeperHandler()]
-// ── end F-OC T.2 ──
-// A customer's yes waits ten seconds on the server (its Undo); background.ts's `approvalsOut.heldAnswer` (W2B_184_HANDLERS) gives it then.
-const { heldAnswerHandler } = await imp<typeof import('../../../../factory-api/src/platform/approvals-out/hold-give')>('platform/approvals-out/hold-give.ts')
-// A yes that the office takes back is told to the customer when its own time for Undo is over (the same list there): design-yes-back walks it.
-const { tellReversalHandler } = await imp<typeof import('../../../../factory-api/src/platform/approvals-out/tell-reversal')>('platform/approvals-out/tell-reversal.ts')
-const WAITED_ANSWER_HANDLERS = [heldAnswerHandler(), tellReversalHandler()]
-// What the office and the floor read of a change on an order (its line on the order's thread, a note on the work): background.ts's
-// `sales.orderChangeNotes` (W2B_SA52_HANDLERS). line-design walks it: a new design after the print reaches the floor.
-const { orderChangeNotesHandler } = await imp<typeof import('../../../../factory-api/src/modules/sales/orders/change-notes')>('modules/sales/orders/change-notes.ts')
-const CHANGE_NOTE_HANDLERS = [orderChangeNotesHandler()]
-// A price that is written after the goods: when its Undo is over its order goes, as received, and what waited is valued (W2B_305_HANDLERS there).
-const { orderGoesHandler } = await imp<typeof import('../../../../factory-api/src/modules/purchasing/order-now/going')>('modules/purchasing/order-now/going.ts')
-const { pricesGoHandler } = await imp<typeof import('../../../../factory-api/src/modules/purchasing/price-after/write')>('modules/purchasing/price-after/write.ts')
-const { goodsValueHandler } = await imp<typeof import('../../../../factory-api/src/modules/purchasing/price-after/value')>('modules/purchasing/price-after/value.ts')
-const PRICE_AFTER_HANDLERS = [orderGoesHandler(), pricesGoHandler(), goodsValueHandler()]
-const workers = startEventWorkers({ kit, handlers: [...handlers(), ...THREADS_HANDLERS, /* PT fx3 */ ...PRODUCTION_TAB_HANDLERS, /* F-OC T.2 */ ...CHANGES_TAB_HANDLERS, ...WAITED_ANSWER_HANDLERS, ...CHANGE_NOTE_HANDLERS, ...PRICE_AFTER_HANDLERS], database, live: queueRedis, log: workerLog, handlerBackoffMs: 300 })
+// Every handler of the real worker, in its order (./handlers.ts reads its own file): what a stage does is followed by all that follows it in production.
+const workers = startEventWorkers({ kit, handlers: await everyWorkerHandler(API_SRC, env), database, live: queueRedis, log: workerLog, handlerBackoffMs: 300 })
 
 // ---- control ---------------------------------------------------------------------------------------------------------------
 interface Person {
@@ -285,6 +239,9 @@ async function nextCode(email: string): Promise<{ code: string; step: number }> 
   }
 }
 
+/** A job that is due later than this is not part of what a stage just did. (An order follows its delivery after 75 seconds: for a minute it can be taken back.) */
+const SOON_MS = 80_000
+
 /** Waits until nothing waits in the outbox and the worker's queues are idle (twice in a row). */
 async function settle(timeoutMs = 90_000): Promise<{ failures: string[]; retried: string[] }> {
   const until = Date.now() + timeoutMs
@@ -293,8 +250,11 @@ async function settle(timeoutMs = 90_000): Promise<{ failures: string[]; retried
     const pending = (await db.admin.query(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE status = 'PENDING'`)).rows as { n: number }[]
     let busy = pending[0]?.n ?? 0
     for (const name of ['events', 'event-handlers'] as const) {
-      const counts = await kit.queue(name).getJobCounts('waiting', 'active', 'delayed', 'prioritized', 'waiting-children')
+      const counts = await kit.queue(name).getJobCounts('waiting', 'active', 'prioritized', 'waiting-children')
       busy += Object.values(counts).reduce((sum, value) => sum + value, 0)
+      // What waits for its moment on purpose (an invoice that comes by itself some minutes later, a reminder of tomorrow) is not waited for here; what is due
+      // within the minute (an Undo that runs out, a second try) is.
+      busy += (await kit.queue(name).getDelayed(0, 500)).filter((job) => job && job.timestamp + (job.delay ?? 0) - Date.now() < SOON_MS).length
     }
     quiet = busy === 0 ? quiet + 1 : 0
     if (quiet >= 2) return { failures: [...failures], retried: [...retried] }
@@ -308,8 +268,8 @@ function newestLink(to: string, after: number): Json | null {
   for (let index = mails.length - 1; index >= 0; index--) {
     if (index < after) break
     const text = textOf(mails[index]!.raw)
-    const link = /(https?:\/\/\S+#token=\S+)/.exec(text)?.[1]
-    if (link) return { url: link, token: decodeURIComponent(/#token=(\S+)/.exec(link)![1]!), templateKey: mails[index]!.templateKey, index }
+    const [link, ...beside] = [...new Set(text.match(/https?:\/\/\S+#token=\S+/g) ?? [])]
+    if (link) return { url: link, beside, token: decodeURIComponent(/#token=(\S+)/.exec(link)![1]!), templateKey: mails[index]!.templateKey, index }
   }
   return null
 }

@@ -71,5 +71,7 @@ export function watchVersion({ running, ask = askVersion, hidden = () => false, 
   }
 }
 
+/** A part of a page that says itself that its program did not come (lib/ahead/later-part.tsx) tells it so: nobody else hears of the miss. */
+export const PART_GONE = 'fw:part-gone'
 /** What a browser says when a part of the page's programs is not on the server any more. */
 export const partMissing = (problem: unknown): boolean => /ChunkLoadError|Loading (CSS )?chunk|dynamically imported module|Importing a module script failed/i.test(problem instanceof Error ? `${problem.name} ${problem.message}` : String(problem))

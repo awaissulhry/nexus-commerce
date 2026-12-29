@@ -87,8 +87,8 @@ async function readRow(db: Reader, id: string): Promise<Row | null> {
   return isUuid(id) ? db.causeCode.findUnique({ where: { id }, select: COLUMNS }) : null
 }
 
-const refuse = (problems: Issue[], words: string): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+const refuse = (problems: Issue[], words: string, it?: string): never => {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? undefined : it)
 }
 
 /** A row the database's references keep (an NCR or an inspection defect out of the caller's sight names it). */
@@ -131,15 +131,15 @@ export async function createCause(caller: CommandCaller, body: CreateCauseBody, 
   assertManage(context)
   const code = body.code.trim().toUpperCase()
   const problems = causeDraftProblems({ ...body, code }, true)
-  if (problems.length > 0) refuse(problems, 'The cause code is not valid.')
+  if (problems.length > 0) refuse(problems, 'The cause code is not valid.', 'Il codice della causa non è valido.')
   const id = newId()
   const { result } = await command(caller, { name: 'quality.createCause', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     // One writer of new codes at a time per tenant: the count and the free code are read under it.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.cause-codes', current_setting('factory.tenant_id', true)), 0))`
-    if ((await tx.causeCode.count()) >= CAUSE_LIMITS.perTenant) throw new ConflictError(`The cause list holds at most ${CAUSE_LIMITS.perTenant} codes: retire or delete some first.`)
+    if ((await tx.causeCode.count()) >= CAUSE_LIMITS.perTenant) throw new ConflictError(`The cause list holds at most ${CAUSE_LIMITS.perTenant} codes: retire or delete some first.`, `L’elenco delle cause tiene al massimo ${CAUSE_LIMITS.perTenant} codici: prima ritirane o eliminane qualcuno.`)
     const taken = await tx.causeCode.findFirst({ where: { code }, select: { active: true } })
-    if (taken) throw new ConflictError(`Cause code ${code} is taken${taken.active ? '' : ' by a retired code'}.`)
+    if (taken) throw new ConflictError(`Cause code ${code} is taken${taken.active ? '' : ' by a retired code'}.`, `Il codice ${code} è già usato${taken.active ? '' : ' da una causa ritirata'}.`)
     const last = await tx.causeCode.aggregate({ _max: { sortOrder: true } })
     const row = await tx.causeCode.create({
       data: {
@@ -175,7 +175,7 @@ export async function editCause(caller: CommandCaller, causeId: string, body: Ed
   const before = await caller.withClient((client) => readRow(client, causeId))
   if (!before) throw new NotFoundError('Cause code not found.')
   const problems = causeDraftProblems(body, false)
-  if (problems.length > 0) refuse(problems, 'The change is not valid.')
+  if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')
   const { result } = await command(
     caller,
     { name: 'quality.editCause', idempotencyKey, input: { causeId, ...body }, record: { type: 'CauseCode', id: before.id, expectedVersion: body.version } },

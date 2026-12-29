@@ -12,7 +12,7 @@ import { NS as AGREED_NS } from '../../../../lib/agreed-grid/model'
 import { PricesShut } from '../../../../lib/agreed-grid/view/PricesShut'
 import { listFilter } from '../../../../list-frame/filters/model' // N33 F1
 import { ListFilterBar, NoRowsWithFilters } from '../../../../list-frame/filters/ListFilterBar'
-import { NS, refusedAnswerOf, type PriceTab, type PricesAct, type PricesAnswer } from '../../../../lib/prices-sheet/model'
+import { NS, readsOnly, refusedAnswerOf, type PriceTab, type PricesAct, type PricesAnswer } from '../../../../lib/prices-sheet/model'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { bringBack } from '../../neworder/api'
 import { usePricesRead } from '../../../../lib/prices-sheet/use-prices-read'
@@ -181,7 +181,7 @@ function Open() {
         mayTake={mayTakeOf(frame.me.permissions)}
         flashKeys={prices.flashKeys}
         acts={acts}
-        note={<PricesNote door="portal" />}
+        note={<PricesNote door="portal" readOnly={readsOnly('portal', mayTakeOf(frame.me.permissions), acts)} />}
         hrefOf={hrefOf}
         onAct={onAct}
         deletesAtOnce

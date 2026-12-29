@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue, type BothWords } from '../../core/errors'
 import type { Permission } from '../../core/permissions'
 import { Dec, ZERO, type Decimal } from '../../tax/decimal'
 import { isGarmentZone, type DefectClass, type DispositionFollowUp, type DispositionMove, type DispositionOutcome, type QualityStage } from '../defects/rules'
@@ -266,9 +266,9 @@ const QUANTITY = /^\d{1,14}(\.\d{1,4})?$/
 /** A quantity as typed (Decimal(18,4)), above 0 or from 0. */
 export function quantityProblem(value: string | null | undefined, path: string, positive: boolean): Issue | null {
   if (value === null || value === undefined) return null
-  if (!QUANTITY.test(value)) return { path, message: 'A quantity with at most 4 decimals.' }
+  if (!QUANTITY.test(value)) return { path, ...inWords('A quantity with at most 4 decimals.', 'Una quantità con al massimo 4 decimali.') }
   const amount = new Dec(value)
-  if (positive && amount.lte(0)) return { path, message: 'Above 0.' }
+  if (positive && amount.lte(0)) return { path, ...inWords('Above 0.', 'Più di 0.') }
   return null
 }
 
@@ -287,18 +287,18 @@ export interface NcrDraft {
 export function ncrDraftProblems(draft: NcrDraft, creating: boolean, now: Date): Issue[] {
   const problems: Issue[] = []
   const title = draft.title?.trim() ?? ''
-  if ((creating || draft.title !== undefined) && title === '') problems.push({ path: 'title', message: 'Say in a few words what is wrong.' })
-  if (title.length > NCR_LIMITS.title) problems.push({ path: 'title', message: `At most ${NCR_LIMITS.title} characters.` })
-  if ((draft.description ?? '').length > NCR_LIMITS.description) problems.push({ path: 'description', message: `At most ${NCR_LIMITS.description} characters.` })
-  if (creating && (draft.quantityAffected === undefined || draft.quantityAffected === null)) problems.push({ path: 'quantityAffected', message: 'How much is affected.' })
+  if ((creating || draft.title !== undefined) && title === '') problems.push({ path: 'title', ...inWords('Say in a few words what is wrong.', 'Scrivi in poche parole che cosa non va.') })
+  if (title.length > NCR_LIMITS.title) problems.push({ path: 'title', ...inWords(`At most ${NCR_LIMITS.title} characters.`, `Al massimo ${NCR_LIMITS.title} caratteri.`) })
+  if ((draft.description ?? '').length > NCR_LIMITS.description) problems.push({ path: 'description', ...inWords(`At most ${NCR_LIMITS.description} characters.`, `Al massimo ${NCR_LIMITS.description} caratteri.`) })
+  if (creating && (draft.quantityAffected === undefined || draft.quantityAffected === null)) problems.push({ path: 'quantityAffected', ...inWords('How much is affected.', 'Quanto è coinvolto.') })
   const affected = quantityProblem(draft.quantityAffected, 'quantityAffected', true)
   if (affected) problems.push(affected)
   const suspect = quantityProblem(draft.quantitySuspect, 'quantitySuspect', false)
   if (suspect) problems.push(suspect)
-  if (draft.zone !== undefined && draft.zone !== null && !isGarmentZone(draft.zone)) problems.push({ path: 'zone', message: 'A zone of the garment map (FRONT, SLEEVE_L …).' })
-  if ((draft.size ?? '').length > NCR_LIMITS.size) problems.push({ path: 'size', message: `At most ${NCR_LIMITS.size} characters.` })
-  if ((draft.serial ?? '').length > NCR_LIMITS.serial) problems.push({ path: 'serial', message: `At most ${NCR_LIMITS.serial} characters.` })
-  if (draft.foundOn && draft.foundOn.getTime() > now.getTime() + 5 * 60_000) problems.push({ path: 'foundOn', message: 'When it was found: not in the future.' })
+  if (draft.zone !== undefined && draft.zone !== null && !isGarmentZone(draft.zone)) problems.push({ path: 'zone', ...inWords('A zone of the garment map (FRONT, SLEEVE_L …).', 'Una zona del disegno del capo.') })
+  if ((draft.size ?? '').length > NCR_LIMITS.size) problems.push({ path: 'size', ...inWords(`At most ${NCR_LIMITS.size} characters.`, `Al massimo ${NCR_LIMITS.size} caratteri.`) })
+  if ((draft.serial ?? '').length > NCR_LIMITS.serial) problems.push({ path: 'serial', ...inWords(`At most ${NCR_LIMITS.serial} characters.`, `Al massimo ${NCR_LIMITS.serial} caratteri.`) })
+  if (draft.foundOn && draft.foundOn.getTime() > now.getTime() + 5 * 60_000) problems.push({ path: 'foundOn', ...inWords('When it was found: not in the future.', 'Quando è stato trovato: non nel futuro.') })
   return problems
 }
 
@@ -306,17 +306,17 @@ export function ncrDraftProblems(draft: NcrDraft, creating: boolean, now: Date):
 
 export function containmentProblems(draft: { readonly kind?: ContainmentKind | undefined; readonly description?: string | null | undefined }): Issue[] {
   const problems: Issue[] = []
-  if (draft.kind === 'OTHER' && !(draft.description ?? '').trim()) problems.push({ path: 'description', message: 'Say what the action is.' })
-  if ((draft.description ?? '').length > NCR_LIMITS.note) problems.push({ path: 'description', message: `At most ${NCR_LIMITS.note} characters.` })
+  if (draft.kind === 'OTHER' && !(draft.description ?? '').trim()) problems.push({ path: 'description', ...inWords('Say what the action is.', 'Scrivi qual è l’azione.') })
+  if ((draft.description ?? '').length > NCR_LIMITS.note) problems.push({ path: 'description', ...inWords(`At most ${NCR_LIMITS.note} characters.`, `Al massimo ${NCR_LIMITS.note} caratteri.`) })
   return problems
 }
 
 /** Done needs its evidence: a note or a file of the action; holding stock names its hold. */
 export function doneProblems(action: { readonly kind: ContainmentKind; readonly evidenceNote: string | null; readonly files: number; readonly holdId: string | null }): Issue[] {
   const problems: Issue[] = []
-  if (!(action.evidenceNote ?? '').trim() && action.files === 0) problems.push({ path: 'evidenceNote', message: 'Say what was done, or add a photo or file of it first.' })
-  if ((action.evidenceNote ?? '').length > NCR_LIMITS.evidence) problems.push({ path: 'evidenceNote', message: `At most ${NCR_LIMITS.evidence} characters.` })
-  if (action.kind === 'HOLD_STOCK' && !action.holdId) problems.push({ path: 'hold', message: 'Holding stock names its hold: place it here, or name a hold of the goods.' })
+  if (!(action.evidenceNote ?? '').trim() && action.files === 0) problems.push({ path: 'evidenceNote', ...inWords('Say what was done, or add a photo or file of it first.', 'Scrivi che cosa è stato fatto, oppure aggiungi prima una foto o un file.') })
+  if ((action.evidenceNote ?? '').length > NCR_LIMITS.evidence) problems.push({ path: 'evidenceNote', ...inWords(`At most ${NCR_LIMITS.evidence} characters.`, `Al massimo ${NCR_LIMITS.evidence} caratteri.`) })
+  if (action.kind === 'HOLD_STOCK' && !action.holdId) problems.push({ path: 'hold', ...inWords('Holding stock names its hold: place it here, or name a hold of the goods.', 'Per bloccare la merce serve un blocco: mettilo qui, oppure indicane uno di questa merce.') })
   return problems
 }
 
@@ -344,10 +344,10 @@ export function decisionProblems(input: { readonly quantity: string; readonly le
   const problems: Issue[] = []
   const quantity = quantityProblem(input.quantity, 'quantity', true)
   if (quantity) problems.push(quantity)
-  else if (new Dec(input.quantity).gt(input.left)) problems.push({ path: 'quantity', message: input.left.lte(0) ? 'The whole quantity is decided already: change or remove a decision first.' : `Only ${withUnit(text(input.left), input.uom, 'en')} ${input.left.eq(1) ? 'is' : 'are'} left to decide.` })
+  else if (new Dec(input.quantity).gt(input.left)) problems.push({ path: 'quantity', ...inWords(input.left.lte(0) ? 'The whole quantity is decided already: change or remove a decision first.' : `Only ${withUnit(text(input.left), input.uom, 'en')} ${input.left.eq(1) ? 'is' : 'are'} left to decide.`, input.left.lte(0) ? 'Tutta la quantità è già decisa: prima cambia o togli una decisione.' : `Restano da decidere solo ${withUnit(text(input.left), input.uom, 'it')}.`) })
   const accepted = acceptedDecisionProblem(input.outcome, input.severity)
   if (accepted) problems.push({ path: 'dispositionCodeId', message: accepted })
-  if ((input.note ?? '').length > NCR_LIMITS.note) problems.push({ path: 'note', message: `At most ${NCR_LIMITS.note} characters.` })
+  if ((input.note ?? '').length > NCR_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${NCR_LIMITS.note} characters.`, `Al massimo ${NCR_LIMITS.note} caratteri.`) })
   return problems
 }
 
@@ -364,9 +364,9 @@ export function approveProblem(input: { readonly stage: NcrStage; readonly appro
  * Four eyes past who decided it: nobody approves their own work, the Owner included (Owner W2b-5 Q3), so a person who changed
  * the decision since (its quality.editNcrDecision audit rows) does not approve it either. A 409 `refusal/EDITED_DECISION`.
  */
-export function decisionEditorRefusal(input: { readonly seq: number; readonly editorIds: readonly string[]; readonly approverId: string }): { readonly code: 'EDITED_DECISION'; readonly message: string } | null {
+export function decisionEditorRefusal(input: { readonly seq: number; readonly editorIds: readonly string[]; readonly approverId: string }): { readonly code: 'EDITED_DECISION'; readonly message: string; readonly words?: BothWords } | null {
   if (!input.editorIds.includes(input.approverId)) return null
-  return { code: 'EDITED_DECISION', message: `You changed decision ${input.seq}: a person who neither decided nor changed it approves it (four eyes).` }
+  return { code: 'EDITED_DECISION', ...inWords(`You changed decision ${input.seq}: a person who neither decided nor changed it approves it (four eyes).`, `Hai cambiato tu la decisione ${input.seq}: la approva una persona che non l’ha né presa né cambiata.`) }
 }
 
 /** Why a decision cannot be carried out now (null: it can). */
@@ -436,7 +436,7 @@ export function containmentHoursInForce(company: number | null | undefined, tena
 export function containmentHoursProblem(hours: number | null): Issue | null {
   if (hours === null) return null
   if (!Number.isInteger(hours) || hours < CONTAINMENT_HOURS_LIMITS.min || hours > CONTAINMENT_HOURS_LIMITS.max) {
-    return { path: 'body/defaultContainmentHours', message: `Whole hours from ${CONTAINMENT_HOURS_LIMITS.min} to ${CONTAINMENT_HOURS_LIMITS.max} (30 days).` }
+    return { path: 'body/defaultContainmentHours', ...inWords(`Whole hours from ${CONTAINMENT_HOURS_LIMITS.min} to ${CONTAINMENT_HOURS_LIMITS.max} (30 days).`, `Ore intere da ${CONTAINMENT_HOURS_LIMITS.min} a ${CONTAINMENT_HOURS_LIMITS.max} (30 giorni).`) }
   }
   return null
 }

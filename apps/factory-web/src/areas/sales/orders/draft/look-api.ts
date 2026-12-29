@@ -27,6 +27,7 @@ const lookSchema = z.object({
     .nullable()
     .optional(),
   held: z.string().nullable(),
+  heldIt: z.string().nullable().optional(),
   /** Every stop at once, and what would stop the Print later, each with the record where it is solved. */
   ahead: z.array(z.object({ code: z.enum(['HELD', 'INVOICE_ADDRESS', 'OTHER', 'CERTIFICATE', 'PROTECTION', 'LEATHER']), stops: z.enum(['CONFIRM', 'PRINT', 'NOTHING']), words: z.string(), leather: z.object({ ordered: z.string(), listed: z.string() }).optional(), on: z.object({ type: z.enum(['Party', 'Style']), id: z.string(), label: z.string() }).nullable() })),
 })

@@ -204,7 +204,7 @@ function Open() {
   return (
     <div className="fw-agr-page">
       <ListFilterBar filter={bar} />
-      <AgreedNote door="portal" />
+      <AgreedNote door="portal" readOnly={!(value?.may.yes || value?.may.ask)} />
       {read.status === 'loading' && (
         <p className="fw-agr-loading" role="status">
           <Spinner size={14} />

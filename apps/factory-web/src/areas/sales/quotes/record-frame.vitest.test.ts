@@ -143,7 +143,7 @@ describe('B-TH-078 in the Lines summary (owr-b-22a: out of the band): where the 
     expect(waits).toContain('Make the order now')
     expect(draw('th-257-order-waits-held')).toContain('Making an order needs the right to manage orders.') // B-W2b-F51: the right in words, never its code
     const series = textOf(draw('th-257-order-waits-series'))
-    expect(series).toContain('Order waits: the company has no order numbering yet.')
+    expect(series).toContain('Order waits: the numbers for orders are closed at the company.')
     expect(series).not.toContain('Make the order now')
   })
 })

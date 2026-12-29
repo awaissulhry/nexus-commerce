@@ -79,8 +79,10 @@ const people = z.array(output({ id: id(), name: z.string() }))
 export const companyStartView = output({
   company: output({ id: id(), code: z.string(), name: z.string(), country: z.string(), status: z.enum(MASTER_STATUSES), version: z.number().int() }),
   sites: z.array(output({ id: id(), name: z.string(), kind: z.enum(SITE_KINDS), status: z.enum(MASTER_STATUSES) })),
-  /** It has a number for a quote and for an order: nothing else is asked of a company that takes one. */
+  /** A quote and an order get a number (the first one makes its series: numbering/first-use): nothing else is asked of a company that takes one. */
   takesOrders: z.boolean(),
+  /** The numbers of its invoices and delivery notes, which the law wants a person to make: there, still to make, or closed by a person. */
+  lawNumbers: z.enum(['THERE', 'MISSING', 'CLOSED']),
   /** The number series an order needs and it lacks (null: not this person's to know). */
   numbers: output({ missing: count(), may: z.boolean() }).nullable(),
   /** The company's own data its papers and its e-invoices still wait for, by field (`vatNumber`, `regimeFiscale` …). */

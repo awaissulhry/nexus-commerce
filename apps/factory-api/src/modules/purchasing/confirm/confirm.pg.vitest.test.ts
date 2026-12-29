@@ -21,6 +21,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addTenant, addUser, Browser, enrolTotp, notBehindSystemClock, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { LINK_UNAVAILABLE } from '../../../platform/links/authenticator'
+import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { tellBuyer } from './handler'
 import { MAX_SUPPLIER_FILES } from './upload'
@@ -54,6 +55,7 @@ const protector = seedId('product:item:protector')
 const leatherBLK = seedId('product:item-colour:leather:BLK')
 const ORDERS_P2 = 'orders.p2@example.com'
 const FAKE_VAT = '12345670009'
+const SUPPLIER = 'Seed Leather Supplier S.p.A.'
 const today = () => businessDate(new Date())
 
 type Json = Record<string, any>
@@ -107,6 +109,17 @@ const tokenOf = (outboundId: string): string => {
   const mail = h.ses.mails.find((entry) => entry.outboundId === outboundId)
   return mail ? decodeURIComponent(/#token=(\S+)/.exec(textOf(mail.raw))?.[1] ?? '') : ''
 }
+
+/** The bell, as the worker rings it for the last event of this type: how many it told or settled. */
+async function ring(orderId: string, type: string): Promise<number> {
+  const row = await one(`SELECT * FROM "OutboxEvent" WHERE subject = $1 AND type = $2 ORDER BY "occurredAt" DESC, id DESC LIMIT 1`, [orderId, type])
+  return fanOut(system(), envelopeOf(row))
+}
+const envelopeOf = (row: Json) =>
+  ({ eventId: row.id, type: row.type, version: row.version, context: row.context, tenantId: row.tenantId, companyId: row.companyId, siteId: row.siteId, subject: row.subject, correlationId: row.correlationId, causationId: row.causationId, source: row.source, occurredAt: new Date(row.occurredAt).toISOString(), payload: row.payload }) as Parameters<typeof fanOut>[1]
+const bells = (orderId: string) => admin(`SELECT "userId", category, "messageKey", anchor, params, "doneAt" IS NOT NULL AS done FROM "Notification" WHERE "recordId" = $1 ORDER BY "createdAt", id`, [orderId])
+/** What the order says on the buyer's Today. */
+const onToday = async (orderId: string) => ((await as('GET', '/home/today?include=MENTIONS&limit=200')).items as Json[]).filter((item) => item.record.id === orderId).map((item) => [item.kind, item.sentence])
 
 /** A draft for P2 at A1: 105 ft² of black leather (in 30 days) and 24 protectors (in 35 days). */
 async function draftOrder(): Promise<Json> {
@@ -270,19 +283,27 @@ describe('the link page and "confirm all as asked" (SCM-085; no price on the lin
     })
   })
 
-  it("tells the buyer: one internal note on the order's thread from the worker's handler, mentioning who sent the order", async () => {
+  it("writes the answer down: one internal note on the order's thread from the worker's handler, by the supplier's name; it names nobody", async () => {
     const event = await one<{ id: string; type: string; payload: unknown }>(`SELECT id, type, payload FROM "OutboxEvent" WHERE subject = $1 AND type = 'purchase_order.confirmed'`, [order.id])
     await tellBuyer(system(), { eventId: event.id, type: event.type, payload: event.payload })
     await tellBuyer(system(), { eventId: event.id, type: event.type, payload: event.payload })
     const notes = await admin(`SELECT m."bodyText", m.audience, m."authorKind", m."mentionedUserIds" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m.direction = 'INTERNAL_NOTE'`, [order.id])
     expect(notes).toEqual([
       {
-        bodyText: `The supplier confirmed ${order.number} through its link by Mario Rossi (their reference OC-4711): all 2 lines as asked.\nTheir note: Grazie, consegna come richiesto.`,
+        bodyText: `${SUPPLIER} ha confermato ${order.number} dal suo link (Mario Rossi, loro riferimento OC-4711): tutto come richiesto.\nLa loro nota: Grazie, consegna come richiesto.`,
         audience: 'OFFICE',
         authorKind: 'SYSTEM',
-        mentionedUserIds: [buyerId],
+        mentionedUserIds: [],
       },
     ])
+    // They follow the order (whoever was named on it once does): still told once, by this and not as one more change of an order they follow.
+    await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'PurchaseOrder', $3, $4, 'MENTIONED') ON CONFLICT DO NOTHING`, [newId(), tenant, order.id, buyerId])
+    // Who sent it is told once, by the supplier's name; it opens at the answer and asks for nothing: Today does not know it.
+    expect(await ring(order.id, 'purchase_order.confirmed')).toBe(1)
+    expect(await bells(order.id)).toEqual([{ userId: buyerId, category: 'APPROVAL', messageKey: 'notifications.purchasing.confirmed', anchor: `answer:${order.id}`, params: { supplier: SUPPLIER }, done: false }])
+    expect(await onToday(order.id)).toEqual([])
+    const [posted] = await admin(`SELECT * FROM "OutboxEvent" WHERE type = 'thread.message_posted' AND payload->>'recordId' = $1 ORDER BY "occurredAt" DESC LIMIT 1`, [order.id])
+    expect(await fanOut(system(), envelopeOf(posted!))).toBe(0)
   })
 
   it('a cancel decided before the answer finds the order confirmed: 409; read again (B-W2a-52) the confirmed order is cancelled, the supplier told', async () => {
@@ -312,7 +333,11 @@ describe('decline (the whole order, or every line it cannot deliver)', () => {
     const event = await one<{ id: string; type: string; payload: unknown }>(`SELECT id, type, payload FROM "OutboxEvent" WHERE subject = $1 AND type = 'purchase_order.declined'`, [order.id])
     await tellBuyer(system(), { eventId: event.id, type: event.type, payload: event.payload })
     const note = await one<{ bodyText: string }>(`SELECT m."bodyText" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m.direction = 'INTERNAL_NOTE'`, [order.id])
-    expect(note.bodyText).toBe(`The supplier declined ${order.number} through its link by Luca Bianchi.\nThe material is not available: Pelli esaurite fino a gennaio\nChange the order and send it again, or cancel it.`)
+    expect(note.bodyText).toBe(`${SUPPLIER} non accetta ${order.number} dal suo link (Luca Bianchi).\nIl materiale non è disponibile: Pelli esaurite fino a gennaio\nCambia l'ordine e invialo di nuovo, oppure annullalo.`)
+    // Something is to be done: the bell says it, and the order stands on Today until it is changed or cancelled.
+    expect(await ring(order.id, 'purchase_order.declined')).toBe(1)
+    expect(await bells(order.id)).toMatchObject([{ userId: buyerId, messageKey: 'notifications.purchasing.declined', done: false }])
+    expect(await onToday(order.id)).toEqual([['PO_PROPOSAL', `${SUPPLIER} does not accept purchase order ${order.number}: change it and send it again, or cancel it.`]])
     expect(await as('GET', `${orderUrl(order.id)}/answer`)).toMatchObject({ answer: 'DECLINED', decline: { reason: 'The material is not available: Pelli esaurite fino a gennaio' }, lines: [{ confirmed: null }, { confirmed: null }] })
   })
 
@@ -380,13 +405,14 @@ describe('changes per line are a proposal: the buyer accepts or refuses it (SCM-
     const note = await one<{ bodyText: string }>(`SELECT m."bodyText" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m.direction = 'INTERNAL_NOTE'`, [order.id])
     expect(note.bodyText).toBe(
       [
-        `The supplier proposed changes to ${order.number} through its link by Mario Rossi (their reference OC-5000): 2 later dates · 1 other quantity · 1 split.`,
-        `Line 10: in two deliveries, 50 ft² by ${addDays(today(), 32)} and 55 ft² by ${addDays(today(), 40)} (asked 105 ft² by ${addDays(today(), 30)}). Reason: Due bagni di tintura`,
-        `Line 20: 12 pcs by ${addDays(today(), 38)} (asked 24 pcs by ${addDays(today(), 35)}). Reason: Solo 12 a magazzino`,
-        'Their note: Possiamo anticipare la prima parte.',
-        'Accept or refuse them on the order: until then nothing is confirmed and the plan keeps the dates asked.',
+        `${SUPPLIER} chiede modifiche a ${order.number} dal suo link (Mario Rossi, loro riferimento OC-5000): le righe cambiate sono nell'ordine, sotto "Risposta del fornitore".`,
+        'La loro nota: Possiamo anticipare la prima parte.',
+        "Accettale o rifiutale nell'ordine: fino ad allora niente è confermato e il piano tiene le date richieste.",
       ].join('\n'),
     )
+    expect(await ring(order.id, 'purchase_order.changes_proposed')).toBe(1)
+    expect(await bells(order.id)).toMatchObject([{ userId: buyerId, messageKey: 'notifications.purchasing.changesProposed', done: false }])
+    expect(await onToday(order.id)).toMatchObject([['PO_PROPOSAL', expect.stringContaining('accept or refuse them')]])
     expect(await as('GET', `${orderUrl(order.id)}/answer`)).toMatchObject({
       answer: 'CHANGES_PROPOSED',
       words: { en: 'The supplier proposed changes: accept or refuse them.', it: 'Il fornitore ha proposto modifiche: accettale o rifiutale.' },
@@ -414,6 +440,10 @@ describe('changes per line are a proposal: the buyer accepts or refuses it (SCM-
     expect((await wall('viewer', 'POST', `${orderUrl(order.id)}/proposal/accept`, { version: current.version })).statusCode).toBe(403)
     expect((await as('POST', `${orderUrl(order.id)}/proposal/accept`, { version: current.version - 1 }, 409)).error.message).toMatch(/changed since it was read/)
     const accepted = await as('POST', `${orderUrl(order.id)}/proposal/accept`, { version: current.version, message: 'A presto.' })
+    // Decided: the notice that asked for it is done, and our own yes tells nobody that the supplier confirmed.
+    await ring(order.id, 'purchase_order.confirmed')
+    expect(await bells(order.id)).toMatchObject([{ messageKey: 'notifications.purchasing.changesProposed', done: true }])
+    expect(await onToday(order.id)).toEqual([])
     expect(accepted).toMatchObject({ supplierTold: true, order: { status: 'CONFIRMED', confirmedVia: 'LINK', confirmedByName: 'Mario Rossi', supplierRef: 'OC-5000', confirmNote: 'Possiamo anticipare la prima parte.' } })
     expect(await admin('SELECT seq, "confirmedQuantity"::text AS q, "confirmedDate"::text AS d FROM "PurchaseOrderLine" WHERE "purchaseOrderId" = $1 ORDER BY seq', [order.id])).toEqual([
       { seq: 10, q: '105.0000', d: addDays(today(), 40) },
@@ -460,9 +490,10 @@ describe('refusals, races and walls', () => {
     const lines = (await page(token)).lines as Json[]
     const refused = await viaLink(token, 'POST', '/link/purchase-order/confirm', { version: order.version, mode: 'BY_LINE', lines: [{ lineId: lines[0]!.id, answer: 'OTHER', reason: 'r' }] })
     expect(refused.statusCode).toBe(400)
+    // Each problem is said in both languages (the supplier's page shows its own).
     expect(refused.json().error.issues).toEqual([
-      { path: 'body/lines/0', message: 'Give the other quantity, the other date, or both.' },
-      { path: 'body/lines', message: 'Answer line 20 too.' },
+      { path: 'body/lines/0', message: 'Give the other quantity, the other date, or both.', words: { en: 'Give the other quantity, the other date, or both.', it: expect.stringMatching(/^Scrivete l.altra quantità/) } },
+      { path: 'body/lines', message: 'Answer line 20 too.', words: { en: 'Answer line 20 too.', it: 'Rispondete anche alla riga 20.' } },
     ])
     expect(await one('SELECT uses FROM "OneOffLink" WHERE id = $1', [linkId])).toEqual({ uses: 0 })
     // A stale version (the page showed another one) is a 409: reload.
@@ -668,7 +699,7 @@ describe('dead links and "ask for a new link" (the address on file only)', () =>
     expect((await page(fresh)).canAnswer).toBe(true)
     await tokenInNoRow(fresh)
     const note = await one<{ bodyText: string }>(`SELECT m."bodyText" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m.direction = 'INTERNAL_NOTE'`, [first.order.id])
-    expect(note.bodyText).toMatch(new RegExp(`^The supplier asked for a new link: the old one had expired before it was answered\\. A new one went to ${ORDERS_P2.replace(/\./g, '\\.')}`))
+    expect(note.bodyText).toMatch(new RegExp(`^Il fornitore ha chiesto un nuovo link: il vecchio era scaduto prima della risposta\\. Uno nuovo è partito da solo per ${ORDERS_P2.replace(/\./g, '\\.')}`))
     expect(await eventsOf(first.order.id)).toEqual(expect.arrayContaining(['purchase_order.link_sent']))
 
     // Asked again with the old token: the order has a live link now, nothing more goes out.

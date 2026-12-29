@@ -53,6 +53,74 @@ export const SHEET_WORDS = Object.freeze({
   noPrice: 'no price on this page',
 })
 
+/** The paper in the reader's language: the words the product's page says (products, products-overview), so that page and paper are one. */
+export type SheetLanguage = 'it' | 'en'
+type WordPart = Exclude<SheetPart, { readonly text: string }>
+interface PaperWords {
+  readonly kinds: Readonly<Record<ProductType, string>>
+  readonly labels: Readonly<Record<'type' | 'family' | 'sizes' | 'material' | 'protection' | 'revision', string>>
+  readonly sheet: string
+  readonly portalSubtitle: string
+  readonly front: string
+  readonly back: string
+  readonly noPicture: string
+  readonly noPrice: string
+  readonly part: (part: WordPart) => string
+}
+const ITALIAN: PaperWords = Object.freeze({
+  kinds: { JACKET: 'Giacca', TROUSERS: 'Pantaloni', SUIT: 'Tuta', GLOVES: 'Guanti', VEST: 'Gilet', OTHER: 'Altro' },
+  labels: { type: 'Tipo', family: 'Famiglia', sizes: 'Taglie', material: 'Materiale', protection: 'Protezione', revision: 'Versione' },
+  sheet: 'scheda prodotto',
+  portalSubtitle: 'Scheda prodotto',
+  front: 'Davanti',
+  back: 'Dietro',
+  noPicture: 'Nessuna immagine',
+  noPrice: 'nessun prezzo in questa pagina',
+  part: (part: WordPart) => {
+    switch (part.word) {
+      case 'kind':
+        return ITALIAN.kinds[part.kind]
+      case 'madeFor':
+        return `Fatto per ${part.customer}`
+      case 'ceClass':
+        return `Classe CE ${part.ppeClass}`
+      case 'released':
+        return `Versione ${part.revision} rilasciata`
+      case 'draft':
+        return `Versione ${part.revision} bozza`
+      case 'ourRange':
+        return 'La nostra gamma'
+      case 'factoryRange':
+        return 'La gamma della fabbrica'
+      case 'yourDesign':
+        return 'Il vostro modello'
+      case 'madeToMeasure':
+        return 'Su misura'
+      case 'oneSize':
+        return 'Taglia unica'
+      case 'noSizes':
+        return 'Non ancora scelte'
+      case 'noMaterial':
+        return 'Non ancora scelto'
+      case 'noClass':
+        return 'Non ancora scelta'
+      case 'noRevision':
+        return 'Ancora nessuna versione'
+    }
+  },
+})
+const ENGLISH: PaperWords = Object.freeze({
+  kinds: TYPE_WORDS,
+  labels: { type: SHEET_WORDS.type, family: SHEET_WORDS.family, sizes: SHEET_WORDS.sizes, material: SHEET_WORDS.material, protection: SHEET_WORDS.protection, revision: SHEET_WORDS.revision },
+  sheet: SHEET_WORDS.sheet,
+  portalSubtitle: SHEET_WORDS.portalSubtitle,
+  front: SHEET_WORDS.front,
+  back: SHEET_WORDS.back,
+  noPicture: SHEET_WORDS.noPicture,
+  noPrice: SHEET_WORDS.noPrice,
+  part: (part: WordPart) => englishPart(part),
+})
+
 export interface SheetFacts {
   readonly name: string
   readonly code: string
@@ -82,6 +150,9 @@ export interface SheetRow {
 }
 
 export interface SheetPaper {
+  readonly language: SheetLanguage
+  /** "Product sheet", what the paper is. */
+  readonly kind: string
   readonly title: string
   readonly subtitle: string
   readonly front: string
@@ -270,16 +341,19 @@ export const NO_LEATHER_MESSAGE = 'No leather is chosen yet: the product cannot 
  */
 export const lacksLeather = (facts: Pick<SheetFacts, 'productType' | 'ppeCategory'>, names: readonly string[]): boolean => isProtective(facts) && names.length === 0
 
-export function sheetPaper(facts: SheetFacts, door: SheetDoor): SheetPaper {
+export function sheetPaper(facts: SheetFacts, door: SheetDoor, language: SheetLanguage = 'en'): SheetPaper {
   const portal = door === 'portal'
-  const rows: SheetRow[] = sheetFactsOf(facts, door).map((fact) => ({ label: SHEET_WORDS[fact.label], value: fact.parts.map(englishPart).join(' · ') }))
-  const noPrice = SHEET_WORDS.noPrice
+  const w = language === 'it' ? ITALIAN : ENGLISH
+  const rows: SheetRow[] = sheetFactsOf(facts, door).map((fact) => ({ label: w.labels[fact.label], value: fact.parts.map((part) => ('text' in part ? part.text : w.part(part))).join(' · ') }))
+  const { noPrice } = w
   return {
+    language,
+    kind: w.portalSubtitle,
     title: facts.name,
-    subtitle: portal ? SHEET_WORDS.portalSubtitle : `${facts.code} · ${SHEET_WORDS.sheet}`,
-    front: SHEET_WORDS.front,
-    back: SHEET_WORDS.back,
-    noPicture: SHEET_WORDS.noPicture,
+    subtitle: portal ? w.portalSubtitle : `${facts.code} · ${w.sheet}`,
+    front: w.front,
+    back: w.back,
+    noPicture: w.noPicture,
     rows,
     foot: facts.companyName ? `${facts.companyName} · ${noPrice}` : `${noPrice.charAt(0).toUpperCase()}${noPrice.slice(1)}`,
     fileName: sheetFileName(facts.name),

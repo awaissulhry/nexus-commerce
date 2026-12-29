@@ -76,8 +76,8 @@ export function PickCustomerWindow({ seed, party = null, product, onStarted, com
     try {
       const subject = seed.column === 'what' && seed.value.trim() ? seed.value.trim() : undefined
       const id = await startOrderOf(api, { companyId, partyId: customer.id, ...(subject ? { subject } : {}) }, product)
-      // From a product's page the person goes on in the order itself: its colour, sizes and pieces are still to say.
-      if (product && onStarted) return onStarted(id)
+      // The person goes on in the order itself: what they order is still to say. Only who typed its first words in a row of this sheet stays in the sheet.
+      if (onStarted && (product || seed.value.trim() === '')) return onStarted(id)
       onDone(t('office.pick.started', { customer: customer.tradeName ?? customer.legalName }), 'success', id)
     } catch (error) {
       setProblem(refusalWordsOf(error, t))

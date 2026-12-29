@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -34,9 +34,9 @@ import { portalDay } from '../../../platform/portal/clock'
 const CLOSED_ORDERS: ReadonlySet<string> = new Set(['CLOSED', 'CANCELLED'])
 const OPEN_REQUESTS: ReadonlySet<string> = new Set(['DRAFT', 'SENT'])
 
-export const PAST_DUE_WORDS = 'The due day is in the past. Pick today or a later day.'
-export const ORDER_CLOSED_WORDS = 'This order is closed: it takes no more files.'
-export const REQUEST_CLOSED_WORDS = 'This order is no longer a draft or sent: ask on the confirmed order.'
+export const PAST_DUE_WORDS = saidAlways('The due day is in the past. Pick today or a later day.', 'Questo giorno è passato. Scegliete oggi o un giorno dopo.')
+export const ORDER_CLOSED_WORDS = saidAlways('This order is closed: it takes no more files.', 'Questo ordine è chiuso: non prende più file.')
+export const REQUEST_CLOSED_WORDS = saidAlways('This order is no longer a draft or sent: ask on the confirmed order.', 'Questo ordine non è più una bozza e non aspetta più: chiedete sull’ordine confermato.')
 
 interface AskRecord {
   readonly recordType: FileAskRecord
@@ -187,10 +187,10 @@ export async function withdrawAsk(app: FastifyInstance, request: FastifyRequest,
 // ---- owr-s2-9b: the customer's answer to the file that came (prototype files.js:28 "Accept" / "Ask again…", 101-104) ------------
 
 export const ACCEPT_WORDS = Object.freeze({
-  OPEN: 'The factory has not sent the file for this ask yet.',
-  WITHDRAWN: 'This ask was cancelled already.',
-  ACCEPTED: 'You accepted this file already.',
-  ASKED_AGAIN: 'You asked again for this file already: its next round waits for the factory.',
+  OPEN: saidAlways('The factory has not sent the file for this ask yet.', 'La fabbrica non ha ancora mandato il file per questa richiesta.'),
+  WITHDRAWN: saidAlways('This ask was cancelled already.', 'Questa richiesta è già stata annullata.'),
+  ACCEPTED: saidAlways('You accepted this file already.', 'Avete già accettato questo file.'),
+  ASKED_AGAIN: saidAlways('You asked again for this file already: its next round waits for the factory.', 'Avete già chiesto di rifare questo file: adesso tocca alla fabbrica.'),
 })
 
 /** The party's own ARRIVED ask of the portal's company, for a person who may act on it (partner read first: else 404). */

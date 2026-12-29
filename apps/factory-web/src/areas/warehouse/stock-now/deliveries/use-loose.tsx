@@ -29,7 +29,9 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
   const t = useStockWords()
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
-  const prefix = companyPrefix(useOfficeSession().company?.code ?? '')
+  const session = useOfficeSession()
+  const prefix = companyPrefix(session.company?.code ?? '')
+  const mayAddSite = session.permissions.includes('sites.manage')
   const [state, setState] = useState<LooseState | null>(null)
   const key = useRef(newIdempotencyKey())
   const read = useRef(0)
@@ -59,12 +61,12 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
     try {
       const sites = await listSites(api, companyId)
       const siteId = firstPlant(sites, chosen)?.id ?? ''
-      setState((current) => (current ? { ...current, sites, siteId, ...(siteId ? {} : { problem: { key: 'loose.noSite' } }) } : current))
+      setState((current) => (current ? { ...current, sites, siteId, ...(siteId ? {} : { problem: { key: 'loose.noSite' }, newSiteHref: mayAddSite ? `${prefix}/admin/companies?new=site${companyId ? `&company=${encodeURIComponent(companyId)}` : ''}` : null }) } : current))
       if (siteId) await find(siteId, '', true)
     } catch {
       setState((current) => (current ? { ...current, problem: { key: 'readFailed' } } : current))
     }
-  }, [api, chosen, companyId, find])
+  }, [api, chosen, companyId, find, mayAddSite, prefix])
 
   /** The window filled in from what was written at the door; what is ours by now is looked up by its name. */
   const openNote = useCallback(

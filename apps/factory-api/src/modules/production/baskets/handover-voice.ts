@@ -79,7 +79,7 @@ export async function completeHandoverVoice(request: FastifyRequest, noteId: str
   // owr-f1-wall3: only a voice shared with this site's floor (the mark announceHandoverVoice gives it; the download below asks the same
   // site): an office-only file of the note — available or pending — is "File not found." as an unknown id, never confirmed.
   const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: HANDOVER_VOICE_RECORD, recordId: noteId, kind: 'AUDIO', ...sharedWithFloorAt(scope.siteId) }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
+  if (!file) throw new NotFoundError('File not found.')
   // owr-f1-wall3: the floor's view (the system uploader answers with the office's columns).
   return { file: asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey)) }
 }
@@ -91,6 +91,6 @@ export async function handoverVoiceDownload(request: FastifyRequest, noteId: str
   const file = isUuid(fileId)
     ? await reader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: HANDOVER_VOICE_RECORD, recordId: noteId, kind: 'AUDIO', status: 'AVAILABLE', floorSiteId: scope.siteId }, select: { id: true } }))
     : null
-  if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
+  if (!file) throw new NotFoundError('File not found.')
   return { download: await downloadFile(processFiles(), { caller: reader, system: systemCallerOf(request) }, file.id) }
 }

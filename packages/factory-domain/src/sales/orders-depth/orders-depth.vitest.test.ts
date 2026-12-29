@@ -106,6 +106,10 @@ describe('the order confirmation (SAL-208)', () => {
     expect(document.lines[0]!.description).toContain('Sizes: 50×2 · 52×4')
     expect(document.lines[0]!.description).toContain('PPE cat. II · EN 17092-4 · class AA')
     expect(document.lines[0]!.description).toContain('Deliveries: 15 Jan 2027 × 2 · 1 Feb 2027 × 4')
+    // The sizes are still to come: the customer reads the size in their own words, to check it.
+    const asked = (language: 'it' | 'en') => confirmationDocument({ ...ORDER, language, lines: [{ ...ORDER.lines[0]!, sizes: [], sizeAsked: '50, long arms' }] }, String).lines[0]!.description
+    expect([asked('it'), asked('en')]).toEqual([expect.stringContaining('Taglia richiesta: 50, long arms'), expect.stringContaining('Size asked: 50, long arms')])
+    expect(document.lines[0]!.description).not.toContain('Size asked')
     // The order as the customer names it (its PO, with the order's date), its quote by its own number: no SALES_ORDER (office) reference.
     expect(document.references).toEqual([{ kind: 'CUSTOMER_ORDER', number: 'PO-EX-7', date: '2026-11-10' }, { kind: 'QUOTE', number: '#3 v2' }])
     expect(document.notes).toContain('Season: FW27 - Autumn-winter 2027.')

@@ -171,7 +171,10 @@ export async function sendBids(entries: ReadonlyArray<{ targetId: string; bidCen
   if (waits.length) {
     const limits = waits.flatMap((w) => w.limits)
     const again = entries.filter((e) => waits.some((w) => w.adTargetId === e.targetId))
-    const went = [...out.values()].flatMap((r) => (r.ok && r.queue ? [{ id: r.targetId, queue: r.queue }] : [])), stopped: Gone['stopped'] = (was = () => true) => { for (const { id, queue } of went) if (was(queue)) out.set(id, { targetId: id, ok: false, words: STOPPED_WORDS, actionLogId: null }) }
+    const went = [...out.values()].flatMap((r) => (r.ok && r.queue ? [{ id: r.targetId, queue: r.queue }] : [])), stopped: Gone['stopped'] = (was = () => true, tookBack) => {
+      for (const { id, queue } of went) if (was(queue)) out.set(id, { targetId: id, ok: false, words: STOPPED_WORDS, actionLogId: null })
+      for (const r of [...out.values()]) if (r.actionLogId && tookBack?.has(r.actionLogId)) out.set(r.targetId, { targetId: r.targetId, ok: false, words: STOPPED_WORDS, actionLogId: null })
+    }
     if (await askSendAnyway(limits, again.length, { n: went.length, queued: went.map((w) => w.queue), stopped })) await run(again, true)
     else for (const e of again) out.set(e.targetId, { targetId: e.targetId, ok: false, words: notSentPastLimits(waits.filter((w) => w.adTargetId === e.targetId).flatMap((w) => w.limits)), actionLogId: null })
   }

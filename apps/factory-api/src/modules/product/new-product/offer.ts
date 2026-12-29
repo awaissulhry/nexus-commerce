@@ -19,7 +19,7 @@ import { WAITING_DESIGN } from './waiting'
 import { serverClock } from '../../../core/time'
 
 /**
- * GET /product/new-product?designId=&find= — what "A new product" shows, in one read: the products made already (the ones ordered last first,
+ * GET /product/new-product?designId=&customerId=&find= — what "A new product" shows, in one read: the products made already (the ones ordered last first,
  * each with what it can give), the drafts that wait to be filled ("designs of customers"), and the app's guess for one of them.
  *
  * product.styles.view, inside the person's own companies and customers (the brand wall: another customer's product is not there, and is never
@@ -32,7 +32,7 @@ const DESIGNS_MAX = 40
 /** Products weighed for the list and the guess. */
 const WEIGHED_MAX = 2000
 
-export async function newProductOffer(caller: CommandCaller, query: { readonly designId?: string | undefined; readonly find?: string | undefined }) {
+export async function newProductOffer(caller: CommandCaller, query: { readonly designId?: string | undefined; readonly customerId?: string | undefined; readonly find?: string | undefined }) {
   const context = contextOf(caller)
   const actor = actorOf(context)
   const reach = scopeWhere(actor, PRODUCT_STYLES_VIEW, STYLE_SCOPE) as Prisma.StyleWhereInput
@@ -51,7 +51,7 @@ export async function newProductOffer(caller: CommandCaller, query: { readonly d
     for (const row of lines) if (row.at > (ordered.get(row.styleId) ?? new Date(0))) ordered.set(row.styleId, row.at)
 
     // The drafts nobody filled yet (./waiting.ts), oldest first; the one asked for stands among them whatever its place.
-    const waiting = { AND: [reach, WAITING_DESIGN] }
+    const waiting = { AND: [reach, WAITING_DESIGN, ...(query.customerId ? [{ brandPartyId: query.customerId }] : [])] }
     const designColumns = { ...columns, salesOrderLines: { select: { order: { select: { id: true, number: true } } }, orderBy: { id: 'asc' }, take: 1 } } as const satisfies Prisma.StyleSelect
     const oldest = await db.style.findMany({ where: waiting, select: designColumns, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: DESIGNS_MAX })
     const asked = query.designId && !oldest.some((draft) => draft.id === query.designId) ? await db.style.findFirst({ where: { AND: [waiting, { id: query.designId }] }, select: designColumns }) : null

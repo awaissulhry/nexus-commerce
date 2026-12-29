@@ -203,6 +203,9 @@ export async function printLines(caller: CommandCaller, header: LabelHeader, pri
   return answers
 }
 
+/** Said only when it is so: the label is too short for all its languages. */
+export const once = (saysOnce: boolean): { readonly saysOnce?: boolean } => (saysOnce ? { saysOnce } : {})
+
 async function queueLines(caller: CommandCaller, header: LabelHeader, printer: LabelTarget, lines: readonly PrintedLine[]) {
   const cells = new Map((await caller.withClient((client) => readCells(client, header.id))).map((cell) => [cell.id, cell]))
   const forWhom = await forWhomOf(caller, header, [...cells.values()])
@@ -219,10 +222,11 @@ async function queueLines(caller: CommandCaller, header: LabelHeader, printer: L
       const label = await caller.withClient((client) => renderCell(client, header, cell, batchIdentification(header), date, forWhom))
       const refusal = gateRefusal({ cellId: cell.id, colourwayCode: line.colourwayCode, size: line.size }, onPrinter(label, dpiOf(printer)))
       const queued = refusal ? { job: null, problem: refusal.message } : await queueLabel(caller, printer, label, { recordType: 'WorkOrderSize', recordId: cell.id, copies: line.count, scanId: line.batchNumber, jobId: jobOfEntry(line.entryId) }, `garment-labels:${line.entryId}`)
-      answers.push({ ...line, serials: [], ...queued })
+      answers.push({ ...line, serials: [], ...queued, ...once(Boolean(label.saysOnce)) })
       continue
     }
     const serials = []
+    let saysOnce = false
     for (const serial of line.serials) {
       const status = statusOf.get(serial.id)
       if (status === undefined || status === 'VOID' || status === 'SHIPPED') {
@@ -233,8 +237,9 @@ async function queueLines(caller: CommandCaller, header: LabelHeader, printer: L
       const refusal = gateRefusal({ cellId: cell.id, colourwayCode: line.colourwayCode, size: line.size }, onPrinter(label, dpiOf(printer)))
       const queued = refusal ? { job: null, problem: refusal.message } : await queueLabel(caller, printer, label, { recordType: 'GarmentSerial', recordId: serial.id, copies: 1, scanId: serial.serial }, `garment-label:${serial.id}:${line.entryId}`)
       serials.push({ ...serial, ...queued })
+      saysOnce ||= Boolean(label.saysOnce)
     }
-    answers.push({ ...line, serials, job: null, problem: serials.every((serial) => serial.problem === null) ? null : 'Some labels were not queued: see each serial.' })
+    answers.push({ ...line, serials, job: null, problem: serials.every((serial) => serial.problem === null) ? null : 'Some labels were not queued: see each serial.', ...once(saysOnce) })
   }
   return answers
 }

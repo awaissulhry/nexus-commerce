@@ -392,6 +392,12 @@ export function NewReturnBody({ door, desk, seesPrices, offline, t, locale, cust
 function CustomerField({ desk, t, customers, onAgain, still }: { readonly desk: ReturnDraftDesk; readonly t: Translate; readonly customers: CustomersRead; readonly onAgain: () => void; readonly still: boolean }) {
   const { draft } = desk
   const sold = draft.rows.some((row) => row.item?.kind === 'SOLD')
+  // A window for a new return begins with whose it is: the cursor stands there once the customers are read, unless the person is somewhere already.
+  const asks = !still && typeof customers !== 'string' && draft.customer === null
+  useEffect(() => {
+    const at = document.activeElement
+    if (asks && !(at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement || at?.closest('.ag-root'))) document.querySelector<HTMLInputElement>('input[aria-labelledby="fw-rgr-new-customer"]')?.focus()
+  }, [asks])
   return (
     <Field
       className="fw-rgr-field-customer"

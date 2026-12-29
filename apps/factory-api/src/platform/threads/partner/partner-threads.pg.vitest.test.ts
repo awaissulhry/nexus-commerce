@@ -215,7 +215,7 @@ describe('COL-060: one thread whichever way the partner answers', { timeout: SLO
     const otherRecord = await file('Party', world.p1, world.p1)
     const refused = await post(buyer, 'SalesOrder', order, { body: 'See attached.', attachments: [officeOnly, otherRecord] })
     expect(refused.status).toBe(400)
-    expect(refused.body.error.issues).toEqual([
+    expect(refused.body.error.issues).toMatchObject([
       { path: 'body/attachments/0', message: 'File not found.' },
       { path: 'body/attachments/1', message: 'Only a file of this record can be attached.' },
     ])
@@ -430,7 +430,7 @@ describe('pt-s S.6: a portal post answers a shared message of its own record', {
     const fresh = await recordWithNoThread()
     const none = await post(buyer, fresh.type, fresh.id, { body: 'Made-up pt-s A9: an answer to nothing here.', replyToMessageId: written.mail }, newId())
     expect(none.status, JSON.stringify(none.body)).toBe(409)
-    expect(none.body.error.issues).toEqual([{ path: REPLY_ISSUE, message: REFUSED_IT }])
+    expect(none.body.error.issues).toMatchObject([{ path: REPLY_ISSUE, message: REFUSED_IT }])
     expect(await admin('SELECT id FROM "Thread" WHERE "tenantId" = $1 AND "recordType" = $2 AND "recordId" = $3', [world.tenantId, fresh.type, fresh.id])).toEqual([])
     expect(await postsBy(world.people.buyer.id)).toBe(before.posts)
   })

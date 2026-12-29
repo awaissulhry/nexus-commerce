@@ -6,6 +6,8 @@
  */
 
 /** Off, Ask me, or alone. "Watch" does not exist for a goal yet. */
+import type { AdsTaxPair } from './ads-places.js'
+
 export type AdsGoalMode = 'OFF' | 'ASK' | 'AUTO'
 /** draft: written and not started. part: some of its campaigns were not made. */
 export type AdsGoalState = 'draft' | 'part' | 'runs' | 'archived'
@@ -41,6 +43,8 @@ export interface AdsGoalLine {
   numbers: AdsGoalNumbers
   /** The part of a sale that is left before ads, 0 to 1; null: the cost of its products is not known. And what the ads left after their cost. */
   earns?: number | null
+  /** The same with the tax in the price and without it; not there while the tax is not known. */
+  earnsTax?: AdsTaxPair
   earnedCents?: number | null
   startedAt: string | null
   createdAt: string

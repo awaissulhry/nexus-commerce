@@ -43,7 +43,8 @@ import { ebayListingLinks } from '../services/marketing/ebay-ad-listing-links.se
 import * as writes from '../services/marketing/ebay-ads-write.service.js'
 import { exportAdsCsv, parseAdsOpsCsv, diffOps, applyOps } from '../services/marketing/ebay-ads-csv.service.js'
 import { getLiveEbayItemIds } from '../services/marketing/ebay-listing-index.service.js'
-import { rebuildEbayListingEconomics } from '../services/ads-core/ebay-margin.js'
+import { LIMIT_COLUMNS, limitFields, rebuildEbayListingEconomics } from '../services/ads-core/ebay-margin.js'
+import { openTax } from '../services/ads-core/market-tax.js'
 import { BUILDER_TEMPLATES, buildListingPlan, mineKeywordSeeds, ruleChoices, suggestBudgetLocal, suggestName } from '../services/marketing/ebay-ads-builder.service.js'
 import { getActiveEbayAdsAuth, getEbayAdsAuthFor, suggestMaxCpcApi, suggestKeywordsApi, suggestBidsApi, suggestBudgetApi, fetchAdvertisingEligibility, EbayAdsQuotaError } from '../services/marketing/ebay-ads-api.service.js'
 import { EbayApiError } from '../services/ads-core/ebay-error.js'
@@ -51,6 +52,7 @@ import { logger } from '../utils/logger.js'
 import { EBAY_MANAGED_STATUSES } from '../services/ads-core/campaign-status.js'
 import { EBAY_MARKETPLACE_SHORT, marketplaceShort } from '../services/ads-core/ebay-marketplace.js'
 import { makersMoney } from '../services/advertising/makers/money.js'
+import { answerWithoutLimit, withoutLimit } from '../lib/auth/limit-words.js'
 import { olderMoney } from '../services/advertising/older-money.js'
 import { adMoneyOnly } from '../lib/auth/sees-money.js'
 import { noteUnknownFields } from '../services/advertising/known-fields.js'
@@ -72,7 +74,7 @@ export const EBAY_ADS_MONEY: MoneyKeys = {
       'bidFloorCents', 'bidCapCents', 'fromBidCents', 'toBidCents', 'suggestedCents', 'avgCostPerClickCents', 'feesCents'].map((k) => [k, FIELDS.financialsAdspendView]),
   ),
   trailingSales30dCents: FIELDS.financialsRevenueView, salesAtRiskCentsPerWeek: FIELDS.financialsRevenueView,
-  costPriceCents: FIELDS.financialsCostsView, breakEvenAdRatePct: FIELDS.financialsMarginsView, breakEvenPct: FIELDS.financialsMarginsView,
+  costPriceCents: FIELDS.financialsCostsView, breakEvenAdRatePct: FIELDS.financialsMarginsView, breakEvenPct: FIELDS.financialsMarginsView, breakEven: FIELDS.financialsMarginsView, breakEvenTax: FIELDS.financialsMarginsView, earnsPctTax: FIELDS.financialsMarginsView,
 }
 
 /**
@@ -92,8 +94,11 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   noteUnknownFields(app) // a field that the route does not know is written down (known-fields.ts)
   const withoutKeys = financialFilterHookWith(EBAY_ADS_MONEY)
   olderMoney(app) // what only one address calls money
-  // The rules, the alerts and the weekly digest also write amounts into sentences ("ad fees €12.30 are …").
-  app.addHook('preSerialization', async (req, reply, body) => { const left = await withoutKeys(req, reply, body); return rightsOf(req).adSpend ? left : wordsWithoutAmounts(left) })
+  // The rules, the alerts and the weekly digest also write amounts into sentences ("ad fees €12.30 are …"), and the guard of a rate what a sale leaves.
+  app.addHook('preSerialization', async (req, reply, body) => {
+    const may = rightsOf(req), left = await withoutKeys(req, reply, body), said = may.margins ? left : answerWithoutLimit(left)
+    return may.adSpend ? said : wordsWithoutAmounts(said)
+  })
   /** A file of changes is bids and budgets: closed without the right to see the money of the ads. */
   const FILE = { preHandler: adMoneyOnly }
   /** Money is taken out for a person who may not see it (makers/money.ts). */
@@ -214,7 +219,8 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Querystring: WindowQuery }>('/ebay-ads/products', async (req) => {
     const r = resolveRange(req.query)
     const short = req.query.marketplace && req.query.marketplace !== 'all' ? SHORT_BY_MKT[req.query.marketplace] : undefined
-    const [listings, listingFacts, economics, adRows] = await Promise.all([
+    const [tax, listings, listingFacts, economics, adRows] = await Promise.all([
+      openTax('EBAY'),
       prisma.ebayListingIndex.findMany({
         where: { endedAt: null, ...(short ? { marketplace: short } : {}) },
         select: { itemId: true, marketplace: true, title: true, price: true, currency: true, quantity: true, productIds: true, matchStatus: true, categoryId: true, imageUrl: true },
@@ -224,7 +230,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
         where: { entityType: 'LISTING', date: { gte: r.since, lte: r.until } },
         _sum: sumFields,
       }),
-      prisma.ebayListingEconomics.findMany({ select: { itemId: true, breakEvenAdRatePct: true, dataStatus: true } }),
+      prisma.ebayListingEconomics.findMany({ select: { itemId: true, ...LIMIT_COLUMNS, dataStatus: true } }),
       // ER3.4 — promoted-state: which active campaigns carry each listing (+
       // eBay's OOS auto-hide flag at the ad level)
       prisma.ebayAd.findMany({
@@ -263,7 +269,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
       matchStatus: l.matchStatus,
       listing: linkOf(l.marketplace, l.itemId),
       imageUrl: l.imageUrl ?? (l.productIds[0] ? mainBy.get(l.productIds[0]) ?? null : null), // EV2
-      breakEvenAdRatePct: eco.get(l.itemId)?.breakEvenAdRatePct != null ? Number(eco.get(l.itemId)!.breakEvenAdRatePct!.toString()) : null,
+      ...limitFields(eco.get(l.itemId), tax),
       economicsStatus: eco.get(l.itemId)?.dataStatus ?? null,
       campaigns: promoBy.get(l.itemId) ?? [],
       metrics: lf.get(l.itemId) ?? derive(zeroSums),
@@ -298,7 +304,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
         productId: pid,
         sku: pById.get(pid)?.sku ?? null,
         name: pById.get(pid)?.name ?? null,
-        hasCost: pById.get(pid)?.costPrice != null,
+        hasCost: Number(pById.get(pid)?.costPrice ?? 0) > 0,
         costPriceCents: pById.get(pid)?.costPrice != null ? Math.round(Number(pById.get(pid)!.costPrice!.toString()) * 100) : null,
         listings: rows,
         metrics: derive(sumRows(rows)),
@@ -359,7 +365,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
     }).catch(() => {})
     await rebuildEbayListingEconomics()
     const eco = await prisma.ebayListingEconomics.findUnique({ where: { marketplace_itemId: workspaceKey({ marketplace, itemId }) } })
-    return { ok: true, matchStatus: productId ? 'MANUAL' : 'UNMATCHED', economicsStatus: eco?.dataStatus ?? null, breakEvenAdRatePct: eco?.breakEvenAdRatePct != null ? Number(eco.breakEvenAdRatePct.toString()) : null }
+    return { ok: true, matchStatus: productId ? 'MANUAL' : 'UNMATCHED', economicsStatus: eco?.dataStatus ?? null, breakEvenAdRatePct: eco?.breakEvenAdRatePct != null && eco.dataStatus !== 'MISSING_RATE' ? Number(eco.breakEvenAdRatePct.toString()) : null }
   })
 
   // Sets Product.costPrice (the canonical cost field) on the listing's
@@ -568,7 +574,8 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
     const { updateEbayAdsRule } = await import('../services/marketing/ebay-ads-rule-crud.service.js')
     // Who does not see all the money sends the rule back without it, and its name with "…" for an amount: both stay as they are stored.
     const stored = hiddenKeys(req, EBAY_ADS_MONEY) ? await prisma.ebayAdsRule.findUnique({ where: { id: req.params.id } }) : null
-    const body = keepHidden(req, stored, req.body, { extra: EBAY_ADS_MONEY, ...(rightsOf(req).adSpend ? {} : { words: withoutAmounts }) })
+    const may = rightsOf(req), read = (text: string) => { const said = may.margins ? text : withoutLimit(text); return may.adSpend ? said : withoutAmounts(said) }
+    const body = keepHidden(req, stored, req.body, { extra: EBAY_ADS_MONEY, words: read })
     return answer(reply, await updateEbayAdsRule(req.params.id, body, ruleActor(req)))
   })
   // ER5 — immutable config history (full snapshots; sentences render client-side)
@@ -615,6 +622,13 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
     const results = await auto.decideProposals((req as { authUser?: { id?: string } }).authUser?.id ?? null, req.body.ids, req.body.decision, req.body.snoozeDays, req.body.shown ?? {})
     // A bid that moved is money: a person who may not see it hears that it changed, and no amount. A rate is a part of a sale.
     return { results: rightsOf(req).adSpend ? results : results.map((r) => (r.changed?.now.startsWith('€') ? { id: r.id, ok: false, detail: 'It changed since the rule asked. Nothing was sent. Look again.' } : r)) }
+  })
+  // Before "Take back": does a rate go back over what a sale leaves for ads now. Only for a person who may see both.
+  app.get<{ Params: { id: string } }>('/ebay-ads/automation/proposals/:id/rollback', async (req, reply) => {
+    const may = rightsOf(req), p = await prisma.ebayAdsProposal.findUnique({ where: { id: req.params.id } })
+    if (!p) return reply.code(404).send({ error: 'This question is not there any more.' })
+    reply.header('Cache-Control', 'no-store')
+    return { over: may.adSpend && may.margins ? await (await import('../services/marketing/ebay-take-back.js')).overAfter(p) : null }
   })
   app.post<{ Params: { id: string } }>('/ebay-ads/automation/proposals/:id/rollback', async (req, reply) => {
     const auto = await import('../services/marketing/ebay-ads-automation.service.js'), { NotTakenBack } = await import('../services/marketing/ebay-take-back.js')

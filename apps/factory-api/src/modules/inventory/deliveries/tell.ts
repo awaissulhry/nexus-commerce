@@ -1,4 +1,4 @@
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { DomainError, type BothWords } from '@nexus/factory-domain/core/errors'
 import { DELIVERY_LIMITS } from '@nexus/factory-domain/inventory/deliveries/came'
 import { orderWaitMs } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { PURCHASING_CLAIMS_MANAGE } from '@nexus/factory-domain/purchasing/claims/permissions'
@@ -9,7 +9,7 @@ import { serverClock } from '../../../core/time'
 import { processFiles } from '../../../platform/files/service'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { sendClaim } from '../../purchasing/claims/send'
-import { noteForPerson } from '../../purchasing/order-now/tell-person'
+import { noteForPerson, wordsOf } from '../../purchasing/order-now/tell-person'
 import { asPerson, codesOf } from '../../purchasing/po-approvals/approved-send'
 import { settleDiscrepancy } from '../receipts/discrepancies'
 import { sendReport } from '../receipts/report'
@@ -45,8 +45,14 @@ const payload = z.object({
 })
 
 const WORDS = {
-  held: (number: string, reasons: string) => `The supplier was not told about delivery ${number}: ${reasons} It waits under Buying › Bad deliveries.`,
-  gone: (number: string, name: string) => `The supplier was not told about delivery ${number}: ${name} pressed "Put in stock" and may not write to the supplier any more. Read it and tell them.`,
+  held: (number: string, reasons: BothWords): BothWords => ({
+    en: `The supplier was not told about delivery ${number}: ${reasons.en} It waits under Buying › Bad deliveries.`,
+    it: `Il fornitore non sa ancora della consegna ${number}: ${reasons.it} Aspetta in Acquisti › Consegne non buone.`,
+  }),
+  gone: (number: string, name: string | null): BothWords => ({
+    en: `The supplier was not told about delivery ${number}: ${name ?? 'the person who pressed'} pressed "Put in stock" and may not write to the supplier any more. Read it and tell them.`,
+    it: `Il fornitore non sa ancora della consegna ${number}: ${name ?? 'chi ha premuto'} l'ha messa in magazzino e non può più scrivere al fornitore. Leggila e avvisalo.`,
+  }),
 }
 
 export type Told = 'TOLD' | 'HELD' | 'SETTLED'
@@ -76,10 +82,10 @@ export async function deliveryTells(system: CommandCaller, event: { readonly eve
   if (!found) return 'SETTLED'
   const { receipt, claim, short } = found
   const place = { companyId: receipt.companyId, siteId: receipt.siteId, partyId: receipt.supplierId }
-  const hold = async (words: string, codes: readonly string[]): Promise<Told> => {
+  const hold = async (words: BothWords, codes: readonly string[]): Promise<Told> => {
     await command(system, { name: 'inventory.deliveryNotTold', idempotencyKey: `delivery-not-told-${event.eventId}`, input: { receiptId: receipt.id } }, async (tools) => {
-      await noteForPerson(tools, { record: { type: 'GoodsReceipt', id: receipt.id }, place, permission: PURCHASING_CLAIMS_MANAGE, personId: told.askedById, words })
-      tools.audit({ action: 'inventory.deliveryNotTold', recordType: 'GoodsReceipt', recordId: receipt.id, companyId: receipt.companyId, siteId: receipt.siteId, after: { codes: [...codes], words } })
+      await noteForPerson(tools, { record: { type: 'GoodsReceipt', id: receipt.id }, place, permission: PURCHASING_CLAIMS_MANAGE, personId: told.askedById, words, says: 'notifications.purchasing.deliveryNotTold' })
+      tools.audit({ action: 'inventory.deliveryNotTold', recordType: 'GoodsReceipt', recordId: receipt.id, companyId: receipt.companyId, siteId: receipt.siteId, after: { codes: [...codes], words: words.en } })
       tools.emit({ type: 'inventory.delivery_not_told', subject: receipt.id, companyId: receipt.companyId, siteId: receipt.siteId, payload: { receiptId: receipt.id, number: receipt.number, supplierClaimId: claim?.id ?? null, codes: [...codes] } })
       return { held: true }
     })
@@ -88,7 +94,7 @@ export async function deliveryTells(system: CommandCaller, event: { readonly eve
   const person = await asPerson(system, told.askedById, serverClock.now())
   if (!mayTellSupplier(actorOf(person.factoryContext!), place)) {
     const presser = await system.withClient((client) => client.user.findUnique({ where: { id: told.askedById }, select: { displayName: true } }))
-    return hold(WORDS.gone(receipt.number, presser?.displayName ?? 'The person who pressed'), ['PERSON_MAY_NOT'])
+    return hold(WORDS.gone(receipt.number, presser?.displayName ?? null), ['PERSON_MAY_NOT'])
   }
   if (claim && told.how === 'MAIL' && told.photos > 0) await photosThere(system, claim.id, told.photos, Date.parse(event.occurredAt) + DELIVERY_LIMITS.photoWaitMs)
   // The photos may have taken a minute: a delivery taken back since is not told.
@@ -106,7 +112,7 @@ export async function deliveryTells(system: CommandCaller, event: { readonly eve
     if (!(error instanceof DomainError)) throw error
     // Taken back, or told by hand, in the same moment: that one won, and nothing is wrong.
     if (!(await read())) return 'SETTLED'
-    return hold(WORDS.held(receipt.number, error.message), codesOf(error))
+    return hold(WORDS.held(receipt.number, wordsOf(error)), codesOf(error))
   }
 }
 

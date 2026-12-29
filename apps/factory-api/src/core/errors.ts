@@ -1,7 +1,7 @@
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod'
 import { databaseHardLockWords, PERIOD_LOCK_ISSUES } from '@nexus/factory-domain/accounting/periods'
-import { BUSY_WORDS, DomainError, SAID_BY_CODE, wordsOfRefusal, type BothWords, type ErrorCode, type Issue } from '@nexus/factory-domain/core/errors'
+import { BUSY_WORDS, DomainError, issuesInBoth, SAID_BY_CODE, wordsOfRefusal, type BothWords, type ErrorCode, type Issue } from '@nexus/factory-domain/core/errors'
 // B-W2b-220 (PRD-167): a write that reached the database's lock of a released revision is a 409 in words.
 import { databaseLockWords, LOCKED_ISSUE } from '@nexus/factory-domain/product/versions/lock'
 // B-W2b-277 (W2b-5 schema wave 36/44): a move that reached the database's warehouse rules is a 409 in words.
@@ -493,7 +493,7 @@ export function mapError(error: unknown, audience?: string): MappedError {
 
 export function errorBodyFor(code: ErrorCode, requestId: string, message: string = MESSAGE_OF[code], issues?: readonly Issue[], words?: BothWords): ErrorBody {
   const both = wordsOfRefusal(message, words, issues)
-  return { error: { code, message, ...(both ? { words: both } : {}), requestId, ...(issues && issues.length > 0 ? { issues: [...issues] } : {}) } }
+  return { error: { code, message, ...(both ? { words: both } : {}), requestId, ...(issues && issues.length > 0 ? { issues: issuesInBoth(issues) } : {}) } }
 }
 
 /** Sends an error answer for a code (used by hooks that answer before a route runs). */

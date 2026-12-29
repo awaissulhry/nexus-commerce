@@ -21,6 +21,7 @@ import { useBuyingWords } from '../words'
 import { useBackHere } from './use-back-here'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
 import { useOfficeScope } from '../../../../shell/scope/scope-context'
+import { setStatus } from '../../suppliers/depth/api'
 
 /**
  * The "Order from …" window, for every page that orders: Buying › To buy (the ticked things of a supplier), a thing of the stock, a new
@@ -62,7 +63,7 @@ export type OrderWindowState = {
   readonly facts: Loaded<OrderWindowFacts>
   readonly draft: OrderDraft
   /** Picking the supplier and the site first (a new order by hand); null: they are known. */
-  readonly pick: { readonly sites: readonly SiteOption[]; readonly siteId: string; readonly q: string; readonly found: readonly SupplierOption[]; /** The thing it is for. */ readonly thing: string | null } | null
+  readonly pick: { /** The plants were read: none then means that there is none yet. */ readonly read?: boolean; readonly sites: readonly SiteOption[]; readonly siteId: string; readonly q: string; readonly found: readonly SupplierOption[]; /** The thing it is for. */ readonly thing: string | null } | null
   /** "+ Another thing": what was typed and what the supplier sells that matches; null: closed. */
   readonly adding: { readonly q: string; readonly found: readonly OrderThing[] | null } | null
   readonly busy: OrderHow | 'LATER' | null
@@ -81,10 +82,12 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
   const { permissions } = useOfficeSession()
   const mayAddSupplier = permissions.includes('parties.manage')
   const mayWriteCompany = permissions.includes('companies.manage')
+  const mayAddSite = permissions.includes('sites.manage')
   const [state, setState] = useState<OrderWindowState | null>(null)
   const [stops, setStops] = useState<{ readonly how: OrderHow | 'LATER'; readonly warnings: readonly OverrideWarning[]; readonly problem: string | null; /** What was said yes to already in this press. */ readonly passed: OverrideInput | undefined } | null>(null)
   /** Orders pressed a moment ago: the list says "goes now" for them until the server has sent them. */
   const [going, setGoing] = useState<readonly string[]>([])
+  const [approving, setApproving] = useState(false)
   const key = useRef(newIdempotencyKey())
   const read = useRef(0)
   const now = useRef(state)
@@ -129,7 +132,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
     setState({ kind: 'NEW', draftOrder: null, facts: { status: 'loading' }, draft: EMPTY, pick: { sites: [], siteId: wanted?.siteId ?? '', q: '', found: [], thing: wanted?.name ?? null }, adding: null, busy: null, problem: null })
     try {
       const [sites, found] = await Promise.all([listSites(api, companyId), findSuppliers(api, '')])
-      change((current) => (current.pick ? { ...current, pick: { ...current.pick, sites, siteId: current.pick.siteId || (firstPlant(sites, chosen)?.id ?? ''), found: current.pick.q ? current.pick.found : found } } : current))
+      change((current) => (current.pick ? { ...current, pick: { ...current.pick, read: true, sites, siteId: current.pick.siteId || (firstPlant(sites, chosen)?.id ?? ''), found: current.pick.q ? current.pick.found : found } } : current))
     } catch (error) {
       change((current) => ({ ...current, facts: { status: 'error', problem: readProblem(error) } }))
     }
@@ -321,10 +324,26 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
     [api, change],
   )
 
+  /** The supplier is approved here; what is typed in the window stays. The way back stands on the supplier's own page. */
+  const approve = async () => {
+    const facts = now.current?.facts.status === 'ready' ? now.current.facts.value : null
+    if (!facts?.potential || approving) return
+    setApproving(true)
+    try {
+      await setStatus(api, facts.supplier.id, { version: facts.potential.version, status: 'APPROVED', reason: null }, newIdempotencyKey())
+      change((current) => (current.facts.status === 'ready' && current.facts.value.supplier.id === facts.supplier.id ? { ...current, facts: { status: 'ready', value: { ...current.facts.value, potential: null } }, problem: null } : current))
+      toast(t('window.potential.done', { supplier: facts.supplier.name }), 'success')
+    } catch {
+      toast(t('window.potential.failed'), 'danger')
+    } finally {
+      setApproving(false)
+    }
+  }
+
   const element: ReactNode = state ? (
     <>
       <OrderWindow
-        model={{ ...state, today, prefix, seesCost, maySend, mayAddSupplier, mayWriteCompany }}
+        model={{ ...state, today, prefix, seesCost, maySend, mayAddSupplier, mayWriteCompany, mayAddSite, companyId, approving }}
         actions={{
           onDraft: setDraft,
           onAdd: addThing,
@@ -335,6 +354,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
           onSite: (siteId) => change((current) => (current.pick ? { ...current, pick: { ...current.pick, siteId } } : current)),
           onSearch: (q) => void search(q),
           onSupplier: (supplierId) => void pickSupplier(supplierId),
+          onApprove: () => void approve(),
         }}
       />
       <DoItAnywayWindow open={stops !== null} onClose={() => setStops(null)} warnings={stops?.warnings ?? []} problem={stops?.problem ?? null} act={{ words: t(stops?.how === 'LATER' ? 'window.later' : `window.press.${stops?.how ?? 'MAIL'}`), run: (passed) => void press(stops?.how ?? 'MAIL', joined(stops?.passed, passed)), busy: state.busy !== null }} />

@@ -1,15 +1,15 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { oncePerRevision } from '../modules/sales/mtm/fingerprint'
-import { behindClosedDoors, mayAct, startsShared, type Asking } from './only-tell'
+import { duringWrite, mayAct, requestOf, startsShared, tellsAgain, writtenBy, type Asking } from './only-tell'
 
 /** The doors of a request that only asks (core/only-tell.pg.vitest.test.ts has them in the real app), and the work that requests share. */
 
 /** Runs it as a request that only asks does. */
 const asking = <T>(work: () => Promise<T>): { readonly now: Asking; readonly answer: Promise<T> } => {
-  const now: Asking = { refused: false }
+  const now: Asking = { refused: false, toldAgain: false }
   let answer!: Promise<T>
-  behindClosedDoors(now, () => {
+  duringWrite({ of: 'made-up', actorId: 'a-1', asking: now }, () => {
     answer = work()
   })
   return { now, answer }
@@ -27,6 +27,22 @@ describe('behind closed doors', () => {
     await expect(acts.answer).rejects.toMatchObject({ code: 'conflict' })
     expect(acts.now.refused).toBe(true)
     expect(() => mayAct()).not.toThrow()
+  })
+
+  it('a request is known by its method and its address, and by nothing that was typed; a job is nobody’s', () => {
+    expect(requestOf('POST', '/api/made-up/1')).toMatch(/^[0-9a-f]{32}$/)
+    expect(new Set([requestOf('POST', '/a/1'), requestOf('PUT', '/a/1'), requestOf('POST', '/a/2'), requestOf('POST', '/a/1?looks=for')]).size).toBe(3)
+    expect(writtenBy('a-1')).toBeUndefined()
+    const of: (string | undefined)[] = []
+    duringWrite({ of: 'made-up', actorId: 'a-1', asking: null }, () => {
+      // What the server does for somebody else in the middle of it does not say where it came from.
+      of.push(writtenBy('a-1'), writtenBy('the-system'))
+      expect(() => mayAct()).not.toThrow()
+      expect(startsShared()).toBe(true)
+      tellsAgain()
+    })
+    duringWrite({ of: 'made-up', actorId: null, asking: null }, () => of.push(writtenBy('a-1')))
+    expect([...of, writtenBy('a-1')]).toEqual(['made-up', undefined, undefined, undefined])
   })
 
   it('work that is shared: a press never waits for what a question started, and a question may wait for what a press started', async () => {

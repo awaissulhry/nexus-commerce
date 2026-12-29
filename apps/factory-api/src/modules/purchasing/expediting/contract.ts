@@ -95,6 +95,8 @@ export const demandContract = defineContract({
             ended: z.enum(['CANCELLED', 'CLOSED_SHORT']).nullable(),
             expectedDate: day,
             outstandingBase: z.string(),
+            /** The last count of the plan began after this line was written: only then no demand means that nobody waits for it. */
+            counted: z.boolean(),
             demands: z.array(blockedView),
             salesOrdersAtRisk: z.number().int(),
             workOrdersAtRisk: z.number().int(),

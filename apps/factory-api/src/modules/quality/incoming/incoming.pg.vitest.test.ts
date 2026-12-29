@@ -411,6 +411,9 @@ describe('owr-ov-f2: a lot released under concession while its incoming inspecti
     const opened = await ok('keeper', 'POST', '/quality/incoming', { lotId: lot.lotId }, 201)
     const check = await incomingCheckOf(lot.lotId)
     expect(check).toMatchObject({ state: 'OPEN', overridable: true })
+    // The page opens the very inspection it waits for.
+    expect(check.inspection).toEqual({ id: expect.any(String), number: expect.any(String) })
+    expect(check.words).toContain(check.inspection.number)
     const current = async () => (await admin<{ code: string; version: number }>(`SELECT code, version FROM "Lot" WHERE id = $1`, [lot.lotId]))[0]!
     const override = { reason: 'Urgent cut for the sample run, inspected at the bench', codes: ['LOT_INCOMING_OPEN'] }
 
@@ -422,7 +425,7 @@ describe('owr-ov-f2: a lot released under concession while its incoming inspecti
     await admin(`UPDATE "Lot" SET "crViStatus" = 'PASS', "crViMgKg" = '1.100', "crViEvidence" = 'LOT_REPORT', "crViTestedAt" = now() WHERE id = $1`, [lot.lotId])
     row = await current()
     const waiting = await refused('lab', 'POST', `/quality/lots/${lot.lotId}/release`, { version: row.version, confirmCode: row.code }, 409)
-    expect(waiting.issues).toEqual([{ path: 'override/LOT_INCOMING_OPEN', message: expect.stringContaining(`Incoming inspection ${opened.inspection.number} is still open`), words: { en: 'Incoming inspection IIN-2026-0006 is still open: the lot waits for its decision. Released under concession, it is usable at once; the inspection stays open and its finding stays on the lot.', it: 'L’ispezione in ingresso IIN-2026-0006 è ancora aperta: il lotto aspetta la sua decisione. Rilasciato in concessione, si può usare subito; l’ispezione resta aperta e ciò che ha trovato resta sul lotto.' } }])
+    expect(waiting.issues).toMatchObject([{ path: 'override/LOT_INCOMING_OPEN', message: expect.stringContaining(`Incoming inspection ${opened.inspection.number} is still open`), words: { en: 'Incoming inspection IIN-2026-0006 is still open: the lot waits for its decision. Released under concession, it is usable at once; the inspection stays open and its finding stays on the lot.', it: 'L’ispezione in ingresso IIN-2026-0006 è ancora aperta: il lotto aspetta la sua decisione. Rilasciato in concessione, si può usare subito; l’ispezione resta aperta e ciò che ha trovato resta sul lotto.' } }])
     await refused('lab', 'POST', `/quality/lots/${lot.lotId}/release`, { version: row.version, confirmCode: row.code, override: { ...override, reason: 'ok' } }, 400)
 
     const released = await ok('lab', 'POST', `/quality/lots/${lot.lotId}/release`, { version: row.version, confirmCode: row.code, override })
@@ -473,7 +476,7 @@ describe('owr-ov-f: the whole lot accepted under concession (BLOCKS F25, the dec
     expect(paths(await refused('clerk', 'POST', url, { ...whole, override }, 400))).toEqual(['body/accepted', 'body/accepted', 'body/overrideReason'])
     // With it: only the concession is left — 409, each stop may be passed.
     const asked = await refused('chief', 'POST', url, whole, 409)
-    expect(asked.issues).toEqual([
+    expect(asked.issues).toMatchObject([
       { path: 'override/INCOMING_MANDATORY_MISSING', message: expect.stringMatching(/^Answer the mandatory checks before accepting the whole lot: Shade against the swatch\. Under concession/), words: { en: 'Answer the mandatory checks before accepting the whole lot: Shade against the swatch. Under concession, with your reason, it is accepted without them; they stay unanswered on the inspection.', it: 'Rispondi ai controlli obbligatori prima di accettare tutto il lotto: Shade against the swatch. In concessione, con il tuo motivo, si accetta senza; restano senza risposta nell’ispezione.' } },
       { path: 'override/INCOMING_CRITICAL', message: 'The whole lot is accepted over 1 unit of the sample with a critical defect only under concession, with your reason; the finding stays on the inspection.', words: { en: 'The whole lot is accepted over 1 unit of the sample with a critical defect only under concession, with your reason; the finding stays on the inspection.', it: 'Tutto il lotto si accetta nonostante 1 unità del campione con un difetto critico solo in concessione, con il tuo motivo; il difetto resta nell’ispezione.' } },
     ])

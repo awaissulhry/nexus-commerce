@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ASK_AT_MOST_MS, ASK_DONE_MS, ASKED_AGAIN_HEADER, isOurs } from './ask-done'
+import { ARRIVED_PATH, ARRIVED_WORDS } from '@nexus/factory-domain/core/errors'
+import { ASK_AT_MOST_MS, ASK_DONE_MS, ASKED_AGAIN_HEADER, isOurs, onArrived } from './ask-done'
 import { createApiClient, newIdempotencyKey, requestHeaders, type ApiClient, type HttpMethod } from './client'
 import { onSamePress, SamePress } from './same-press'
 
 /** The answer of an act was lost: the program asks the server once whether it was done. The server here does what apps/factory-api core/only-tell.ts does. Made-up data. */
 
-type Way = 'ok' | 'lost' | 'cut' | 'web' | 'fell over' | 'never' | 'busy' | 'swallowed' | 'hotel' | number
+type Way = 'ok' | 'lost' | 'cut' | 'web' | 'fell over' | 'never' | 'busy' | 'swallowed' | 'hotel' | 'arrived' | number
 
 function office(ways: Way[], options: { readonly askDone?: boolean } = { askDone: true }) {
   /** What was asked for: the id, and whether the program asked. */
@@ -22,6 +23,7 @@ function office(ways: Way[], options: { readonly askDone?: boolean } = { askDone
     if (way === 'never') throw new TypeError('network')
     if (way === 'swallowed') return new Promise<Response>(() => undefined)
     if (way === 'hotel') return new Response('<html>Welcome! Please sign in.</html>', { status: 200 })
+    if (way === 'arrived') return json({ error: { code: 'invalid_state', message: ARRIVED_WORDS.en, words: ARRIVED_WORDS, requestId: 'r', issues: [{ path: ARRIVED_PATH, message: ARRIVED_WORDS.en, words: ARRIVED_WORDS }] } }, 409)
     if (way === 'busy') return json({ error: { code: 'not_ready', message: 'The factory is busy.' } }, 503)
     if (typeof way === 'number') return json({ error: { code: 'conflict', message: 'made-up' } }, way)
     // With the sign it tells and never acts.
@@ -160,6 +162,20 @@ describe('did you do it?', () => {
     samePress.of({ ...one, path: '/b', whole: 'b' })!.answered(201)
     expect(samePress.of({ ...one, given: undefined as never })).toBeNull()
     expect(samePress.of({ ...one, given: 'another-id' })!.key).toBe('made-up-id')
+  })
+
+  it('it arrived, and its answer can not be given again: the page says so at its foot, once, and its own code hears a no by the state. Pressed again it is the same press', async () => {
+    const heard: unknown[] = []
+    const stop = onArrived((words) => heard.push(words))
+    const { api, done, heard: sent } = office(['lost', 'arrived', 'lost', 409])
+    expect([await end(act(api)), done.size, heard]).toEqual(['conflict', 1, [ARRIVED_WORDS]])
+    // A no in other words is not that: the first loss stays the page's answer.
+    expect([await end(act(api)), done.size, heard.length, new Set(sent.map((one) => one.id)).size]).toEqual(['unavailable', 1, 1, 1])
+    stop()
+    await end(act(office(['lost', 'arrived']).api))
+    expect(heard).toHaveLength(1)
+    const source = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
+    expect(source('lib/undo/place.tsx')).toContain('onArrived(')
   })
 
   it('nothing is asked after an answer in words, for a question, for what has no id, for a way in or out, without a network, and by a client that was not told to', async () => {

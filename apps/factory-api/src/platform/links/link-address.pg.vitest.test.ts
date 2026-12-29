@@ -78,7 +78,7 @@ describe('B-TH-004 a one-off link’s address follows the recipient rule (T24)',
     const before = await links()
     const refused = await make({ email: BETA_CONTACT })
     expect(refused.status, JSON.stringify(refused.body)).toBe(409)
-    expect(refused.body.error.issues).toEqual([
+    expect(refused.body.error.issues).toMatchObject([
       { path: 'refusal/OTHER_PARTY', message: RECIPIENT_REFUSALS.OTHER_PARTY.en },
       { path: 'email', message: `${BETA_CONTACT} belongs to Brand Beta.` },
     ])

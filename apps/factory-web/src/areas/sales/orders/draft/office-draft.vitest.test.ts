@@ -64,6 +64,11 @@ describe('the start and the draft, drawn (it, en)', () => {
     expect(at(null)).toContain('draft=')
     expect(at(null)).not.toContain('tab=lines')
     expect(src('./OfficeDraftPage.tsx')).toContain('&tab=lines`, { scroll: false })\n        return next')
+    // What is typed while the draft is being made is never written over by its answer, and is saved as soon as it is there.
+    expect(src('./OfficeDraftPage.tsx')).toContain("headerRef.current = headerOnDraft(headerRef.current, next.request, 'made')")
+    expect(src('./OfficeDraftPage.tsx')).toContain('return saveHeaderNow.current()')
+    // A line made the draft: a reference that was typed before it is saved too.
+    expect(src('./OfficeDraftPage.tsx')).toContain('if (first.subject === undefined && first.note === undefined) void saveHeaderNow.current()')
   })
 
   it('a reader without orders.manage reads only: Confirm and Make style draft held with why', () => {
@@ -99,7 +104,7 @@ describe('the start and the draft, drawn (it, en)', () => {
     expect(src('./view/OfficeDraftView.tsx')).toContain("keys: [{ keys: ['⌘', '↵'], words: t('cf.go') }],")
     // The window has one head and one main button, "Confirm the order"; a made-to-measure order as a quote is the button beside it.
     const window = src('./view/ConfirmOrderWindowView.tsx')
-    expect(window).toContain("<span>{f('lm.confirm.title')}</span>")
+    expect(window).toContain("<span>{f(quote ? 'lm.confirm.quoteTitle' : 'lm.confirm.title')}</span>")
     expect(window).toContain("hasMadeToMeasure(lines.asks) && model.mayQuote !== false ? (")
     expect(window).toContain("{f('cf.asQuote')}")
   })

@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -82,7 +82,7 @@ export async function saveHoldSettings(caller: CommandCaller, body: SaveHoldSett
   const context = officeOf(caller)
   const companyId = body.companyId ?? null
   if (!mayWrite(actorOf(context), QUALITY_SETTINGS_MANAGE, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'The tenant-wide hold rule is changed only by a role over every company.' : 'Changing who releases holds needs the right to change the quality settings for the company.')
+    throw new ForbiddenError(companyId === null ? 'The tenant-wide hold rule is changed only by a role over every company.' : 'Changing who releases holds needs the right to change the quality settings for the company.', companyId === null ? 'La regola dei blocchi per tutto il gruppo la cambia solo chi ha un ruolo su tutte le società.' : 'Per cambiare chi toglie i blocchi serve il permesso di cambiare le impostazioni di qualità della società.')
   }
   if (companyId !== null) await assertCompany(caller, companyId)
   const inForceAfter = async (db: Reader) => {
@@ -95,7 +95,7 @@ export async function saveHoldSettings(caller: CommandCaller, body: SaveHoldSett
   const loosens = isHoldRuleLoosening(planned.before, planned.after)
   if (loosens) {
     const problem = reasonProblem(body.reason)
-    if (problem) throw new ValidationError('Letting the person who placed a hold release it needs the reason.', [{ ...problem, path: 'body/reason' }])
+    if (problem) throw new ValidationError('Letting the person who placed a hold release it needs the reason.', [{ ...problem, path: 'body/reason' }], 'Per lasciare che chi mette un blocco possa anche toglierlo serve il motivo.')
     await options.stepUp()
   }
   const id = companyId ?? context.tenantId
@@ -106,7 +106,7 @@ export async function saveHoldSettings(caller: CommandCaller, body: SaveHoldSett
     if (version !== body.version) throw new StaleVersionError('QualitySettings', id, version, body.version)
     const now_ = await inForceAfter(tx)
     if (isHoldRuleLoosening(now_.before, now_.after) && !loosens) {
-      throw new ValidationError('The rule in force changed: read it again, then let the placer release with the reason and a fresh code.', [{ path: 'body/version', message: 'Read the rule again.' }])
+      throw new ValidationError('The rule in force changed: read it again, then let the placer release with the reason and a fresh code.', [{ path: 'body/version', ...inWords('Read the rule again.', 'Ricarica la regola.') }], 'La regola in vigore è cambiata: ricaricala, poi cambiala con il motivo e un codice nuovo.')
     }
     const previous = locked?.placerMayRelease ?? null
     if (locked) {
@@ -117,7 +117,7 @@ export async function saveHoldSettings(caller: CommandCaller, body: SaveHoldSett
       await tx.qualitySettings
         .create({ data: { id, companyId, crViEvidenceRule: crVi.rule, placerMayRelease: body.placerMayRelease, createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
         .catch((error: unknown) => {
-          if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These quality settings were just saved by someone else: read them again.')
+          if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These quality settings were just saved by someone else: read them again.', 'Qualcun altro ha appena salvato queste impostazioni di qualità: ricaricale.')
           throw error
         })
     }

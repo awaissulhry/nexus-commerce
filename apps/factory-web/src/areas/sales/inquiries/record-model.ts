@@ -99,6 +99,8 @@ export interface InquiryRecordActions {
     onClose?: () => void
     // B-TH-228
     onStyleDraft?: (patch: Partial<StyleDraftDraft>) => void
+    /** The factory's first size lists were made from the window: read them. */
+    onScales?: () => void
     // B-TH-234
     onCustomer?: (patch: { choice?: CustomerChoice | null; confirmed?: boolean }) => void
     onTask?: (patch: Partial<TaskDraft>) => void

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
@@ -44,7 +44,7 @@ async function dayAt(db: Pick<Reader, 'site'>, siteId: string, date: BusinessDat
 /** The line a read is about: the one named, else the floor device's (400 when neither). */
 async function lineFor(caller: CommandCaller, context: Checker, lineId: string | undefined): Promise<LineRow> {
   const id = lineId ?? (context.audience === 'floor' ? await caller.withClient(async (db) => (await devicePlaceOf(db, context.deviceId)).lineId) : null)
-  if (!id) throw new ValidationError(context.audience === 'floor' ? 'This tablet shows no line: name the line.' : 'Name the line.', [{ path: 'querystring/lineId', message: 'Name the line.' }])
+  if (!id) throw new ValidationError(context.audience === 'floor' ? 'This tablet shows no line: name the line.' : 'Name the line.', [{ path: 'querystring/lineId', ...inWords('Name the line.', 'Indica la linea.') }], context.audience === 'floor' ? 'Questo tablet non mostra una linea: indicala.' : 'Indica la linea.')
   const line = await caller.withClient((db) => readLine(db, id))
   if (!line || !mayOn(context, QUALITY_INPROCESS_VIEW, line)) throw new NotFoundError('Line not found.')
   return line
@@ -73,7 +73,7 @@ export async function listChecks(caller: CommandCaller, query: ListQuery, file?:
   const context = checkerOf(caller)
   const siteId = context.audience === 'floor' ? context.siteId : query.siteId
   const limit = file?.limit ?? LIMITS.list
-  if (!file && !siteId && !query.lineId && !query.workOrderId) throw new ValidationError('Name the site, the line or the work order.', [{ path: 'querystring/siteId', message: 'Name the site, the line or the work order.' }])
+  if (!file && !siteId && !query.lineId && !query.workOrderId) throw new ValidationError('Name the site, the line or the work order.', [{ path: 'querystring/siteId', ...inWords('Name the site, the line or the work order.', 'Indica lo stabilimento, la linea o l’ordine di lavoro.') }])
   const read = await caller.withClient(async (db) => {
     let range: { start: Date; end: Date } | null = null
     if (query.date) {
@@ -275,7 +275,7 @@ export async function chargesRead(caller: CommandCaller, query: { readonly siteI
       siteId = order.siteId
       companyId = order.companyId
     }
-    if (!siteId) throw new ValidationError('Name the site, the line or the work order.', [{ path: 'querystring/siteId', message: 'Name the site, the line or the work order.' }])
+    if (!siteId) throw new ValidationError('Name the site, the line or the work order.', [{ path: 'querystring/siteId', ...inWords('Name the site, the line or the work order.', 'Indica lo stabilimento, la linea o l’ordine di lavoro.') }])
     const site = await db.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true, timezone: true } })
     if (!site) throw new NotFoundError('Site not found.')
     assertOn(context, QUALITY_INPROCESS_VIEW, QUALITY_INPROCESS_VIEW, { companyId: companyId ?? site.companyId, siteId: site.id }, 'Site')
@@ -284,7 +284,7 @@ export async function chargesRead(caller: CommandCaller, query: { readonly siteI
     const today = businessDate(now(), site.timezone)
     const from = query.from ?? today
     const to = query.to ?? from
-    if (to < from) throw new ValidationError('The range ends before it starts.', [{ path: 'querystring/to', message: 'On or after the first day.' }])
+    if (to < from) throw new ValidationError('The range ends before it starts.', [{ path: 'querystring/to', ...inWords('On or after the first day.', 'Il primo giorno o dopo.') }], 'Il periodo finisce prima di iniziare.')
     const start = businessDayRange(from, site.timezone).start
     const end = businessDayRange(to, site.timezone).end
     const charges = await chargesIn(db, { siteId: site.id, start, end, lineId: query.lineId, workOrderId: query.workOrderId })

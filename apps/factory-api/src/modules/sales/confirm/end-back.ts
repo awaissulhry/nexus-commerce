@@ -31,7 +31,7 @@ import { lockRequest } from '../portal-ordering/store'
  *
  * A reason is asked only when the customer was told (the yes to their cancel ask, the no to their order); then they are told that it goes on.
  */
-export const BACK_REASON_WORDS = Object.freeze({ en: 'The customer was told: write why it is taken back.', it: 'Il cliente è stato avvisato: scrivete perché lo riprendete.' })
+export const BACK_REASON_WORDS = Object.freeze({ en: 'The customer was told: write why it is taken back.', it: 'Il cliente è stato avvisato: scrivi perché lo riprendi.' })
 
 export interface BackBody {
   readonly version?: number | undefined

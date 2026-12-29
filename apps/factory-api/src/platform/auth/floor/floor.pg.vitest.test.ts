@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hashPin } from '@nexus/factory-domain/auth/floor/pin'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { requestOf } from '../../../core/only-tell'
 import { ASKED_AGAIN_HEADER } from '../../../core/only-tell-hook'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../sessions/testing/harness'
 import { DEVICE_COOKIE, FLOOR_COOKIE } from './cookies'
@@ -726,6 +727,17 @@ describe('revocation ends sessions', () => {
     expect((await device.browser.post('/floor/sign-in', { workerId: max.id, pin: told.body.pin })).body).toMatchObject({ status: 'signed_in', pinMustChange: true })
   })
 
+  it('a new worker, sent again with the same id after a lost answer: one worker, and the first answer again', async () => {
+    const [once, other] = [newId(), newId()]
+    const make = (key: string) => office.post('/auth/floor/workers', { siteId: p1.id, displayName: 'Twice Test', locale: 'it' }, { headers: { 'idempotency-key': key } })
+    const count = async () => (await admin('SELECT id FROM "Worker" WHERE "displayName" = $1', ['Twice Test'])).length
+    const first = await make(once)
+    const again = await make(once)
+    expect([first.status, again.status, again.body.id === first.body.id, await count()]).toEqual([200, 200, true, 1])
+    // Two people may have one name: another press is another person.
+    expect([(await make(other)).status, await count()]).toEqual([200, 2])
+  })
+
   it('a deactivated worker: sessions end, no sign-in until reactivated', async () => {
     const device = await tablet(p1)
     const ned = await worker(p1, 'Ned Test')
@@ -745,8 +757,8 @@ describe('revocation ends sessions', () => {
     expect((await signIn(device, uma)).status).toBe(200)
     const key = newId()
     await admin(
-      `INSERT INTO "IdempotencyReceipt" (id, "tenantId", "siteId", scope, key, "requestHash", response, "actorId", "requestId", "expiresAt") VALUES (gen_random_uuid(), $1, $5, 'test.any', $2, $3, '{"result":null}', $4, 'test', now() + interval '40 days')`,
-      [alpha.id, key, 'a'.repeat(64), uma.id, p1.id],
+      `INSERT INTO "IdempotencyReceipt" (id, "tenantId", "siteId", scope, key, "requestHash", response, "actorId", "requestId", "expiresAt") VALUES (gen_random_uuid(), $1, $5, 'test.any', $2, $3, $6::jsonb, $4, 'test', now() + interval '40 days')`,
+      [alpha.id, key, 'a'.repeat(64), uma.id, p1.id, JSON.stringify({ result: null, of: requestOf('POST', '/floor/pin') })],
     )
     for (const pin of ['100001', uma.pin]) {
       const answer = await device.browser.post('/floor/pin', { currentPin: pin, newPin: pin }, { headers: { 'idempotency-key': key, [ASKED_AGAIN_HEADER]: '1' } })

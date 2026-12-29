@@ -62,7 +62,7 @@ export function QuoteDialogs({ quote, model, actions, linesHref }: { quote: Quot
   const mayCost = mayWriteCost(quote, model.can, model.grains) && !!actions?.onCostWindow
   const costFirst = costly.length === 0 ? null : {
     title: t('dialog.cost.title', { count: costly.length, products: costly.map((product) => product.name).join(', ') }),
-    body: t(mayCost ? 'dialog.cost.write' : 'dialog.cost.other'),
+    body: t(!mayCost ? 'dialog.cost.other' : quote.approval.another ? 'dialog.cost.writeSeen' : 'dialog.cost.write'),
     ...(mayCost ? { press: { label: t('lines.costWrite'), onPress: () => actions?.onCostWindow?.(true) } } : {}),
   }
   const decide = decideHeld(quote, model.me, model.can, model.grains) ?? (request && opened !== request.id ? 'dialog.askedAnew' : null)

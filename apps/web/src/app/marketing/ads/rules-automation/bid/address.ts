@@ -32,7 +32,7 @@ const BRAIN_TAB_WAS: Record<string, BrainTab> = { overview: 'camps', campaigns: 
 export const brainTabOf = (raw: string | null | undefined): BrainTab => (BRAIN_TABS as readonly string[]).includes(raw ?? '') ? (raw as BrainTab) : BRAIN_TAB_WAS[raw ?? ''] ?? 'camps'
 
 /** two: two helpers wanted another bid within a day · also: set up to be written by more than one · changed: in 7 days. */
-export const KEYWORD_SHOWS = ['two', 'also', 'changed', 'low', 'refused'] as const
+export const KEYWORD_SHOWS = ['two', 'also', 'changed', 'low', 'left', 'refused'] as const
 export type KeywordShow = (typeof KEYWORD_SHOWS)[number]
 const KEYWORD_SHOW_WAS: Record<string, KeywordShow> = { changed7d: 'changed', contested: 'also' }
 export const keywordShows = (raw: string | null | undefined): KeywordShow[] => [...new Set(many(raw).flatMap((v) => ((KEYWORD_SHOWS as readonly string[]).includes(v) ? [v as KeywordShow] : KEYWORD_SHOW_WAS[v] ? [KEYWORD_SHOW_WAS[v]!] : [])))]

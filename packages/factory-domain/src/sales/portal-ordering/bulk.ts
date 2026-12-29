@@ -13,7 +13,7 @@ export interface BulkWords {
 export const BULK_WORDS = Object.freeze({
   TOO_MANY: { en: `Choose 1 to ${BULK_MAX} orders at once.`, it: `Scegliete da 1 a ${BULK_MAX} ordini alla volta.` },
   TWICE: { en: 'Each order once.', it: 'Ogni ordine una volta sola.' },
-  NOT_FOUND: { en: 'Order not found.', it: 'Ordine non trovato.' },
+  NOT_FOUND: { en: 'Order not found.', it: 'L’ordine non si trova.' },
   FORBIDDEN: { en: 'You may not do this with this order.', it: 'Non potete farlo con questo ordine.' },
   STALE: { en: 'This order changed since you read it: read it again.', it: 'Questo ordine è cambiato da quando l’avete letto: rileggetelo.' },
 } as const satisfies Record<string, BulkWords>)

@@ -500,8 +500,15 @@ export default defineStage({
       await page.setViewportSize({ width: 2_400, height: window.height })
       await sheetRead(sales, `/sales/orders?life=drafts&party=${alphaId}`)
       const answers: number[] = []
+      /** "Did you do it?": what the page asks once by itself when an answer is lost on its way. The server only tells then; it writes nothing. */
+      const asked: number[] = []
       let cut = false
       await page.route('**/api/sales/order-requests/*/custom-lines/*', async (route) => {
+        if (route.request().headers()['x-asked-again'] !== undefined) {
+          const told = await route.fetch()
+          asked.push(told.status())
+          return route.fulfill({ response: told })
+        }
         const lost = cut
         cut = false
         await new Promise((after) => setTimeout(after, 1_200))
@@ -532,6 +539,7 @@ export default defineStage({
       await typeInCell(page, first, 'pieces', '22')
       await expect.poll(() => answers.length, { timeout: 30_000 }).toBe(8)
       expect(answers.slice(6)).toEqual([0, 200])
+      expect(asked, 'the page asked once whether the lost one was done: nobody knows of it, so it was not').toEqual([425])
       expect(await pieces()).toEqual([22, 22, 23, 24])
       await expect(cellOf(page, first, 'pieces')).toContainText('22')
       await expect(page.locator('.fw-osh-cell-waits')).toHaveCount(0)

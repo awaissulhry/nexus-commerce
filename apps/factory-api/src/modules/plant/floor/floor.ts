@@ -66,7 +66,7 @@ export async function floorMachine(caller: CommandCaller, machineId: string) {
   const now = new Date()
   return caller.withClient(async (client) => {
     const machine = isUuid(machineId) ? await readMachine(client, context, machineId) : null
-    if (!machine) throw new NotFoundError('No such machine at this site.')
+    if (!machine) throw new NotFoundError('Machine not found.')
     assertMay(context, PLANT_REPORT, machine, 'Machine')
     const device = await client.device.findUnique({ where: { id: context.deviceId }, select: { stationId: true } })
     const symptoms = await symptomsFor(client, [machine.classId])

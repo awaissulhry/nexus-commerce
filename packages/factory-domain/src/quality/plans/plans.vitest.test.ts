@@ -97,9 +97,9 @@ describe('approval by a second person (QHS-016)', () => {
 
   it('never the author, never someone who changed the draft, only a draft', () => {
     expect(approverRefusal(facts)).toBeNull()
-    expect(approverRefusal({ ...facts, approverId: 'anna' })).toEqual({ code: 'AUTHOR', message: 'You wrote version 4: a second person approves it.' })
+    expect(approverRefusal({ ...facts, approverId: 'anna' })).toMatchObject({ code: 'AUTHOR', message: 'You wrote version 4: a second person approves it.' })
     expect(approverRefusal({ ...facts, approverId: 'bruno' })?.code).toBe('EDITOR')
-    expect(approverRefusal({ ...facts, status: 'APPROVED' })).toEqual({ code: 'NOT_DRAFT', message: 'Version 4 is approved: only a draft is approved.' })
+    expect(approverRefusal({ ...facts, status: 'APPROVED' })).toMatchObject({ code: 'NOT_DRAFT', message: 'Version 4 is approved: only a draft is approved.' })
   })
 
   it('something to check: an instruction alone is nothing', () => {

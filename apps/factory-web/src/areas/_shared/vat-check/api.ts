@@ -24,5 +24,5 @@ export const readOrderVat = (api: ApiClient, orderId: string, signal?: AbortSign
 export const checkNumber = async (api: ApiClient, vat: Pick<OrderVat, 'party' | 'companyId'>, idempotencyKey: string): Promise<'VALID' | 'INVALID' | 'ERROR'> =>
   (await api.post(`/parties/${enc(vat.party.id)}/vies-checks`, { body: { companyId: vat.companyId }, schema: z.object({ check: z.object({ result: z.enum(['VALID', 'INVALID', 'ERROR']) }) }), idempotencyKey })).check.result
 /** The deposit's own invoice with the VAT of today: a number for good (a fresh code). */
-export const makeDepositInvoice = async (api: ApiClient, depositRequestId: string, idempotencyKey: string): Promise<{ id: string; number: string }[]> =>
-  (await api.post(`/payments/deposit-requests/${enc(depositRequestId)}/invoice`, { body: {}, schema: z.object({ invoices: z.array(z.object({ id: z.string(), number: z.string() })) }), idempotencyKey })).invoices
+export const makeDepositInvoice = async (api: ApiClient, depositRequestId: string, idempotencyKey: string, /** The month of today is closed: why it goes there all the same. */ reason: string | null = null): Promise<{ id: string; number: string }[]> =>
+  (await api.post(`/payments/deposit-requests/${enc(depositRequestId)}/invoice`, { body: reason ? { periodLockOverride: { reason: reason.trim() } } : {}, schema: z.object({ invoices: z.array(z.object({ id: z.string(), number: z.string() })) }), idempotencyKey })).invoices

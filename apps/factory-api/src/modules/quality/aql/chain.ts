@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { anyOf } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_AQL_MANAGE, QUALITY_AQL_VIEW } from '@nexus/factory-domain/quality/aql/permissions'
@@ -132,8 +132,8 @@ export async function aqlPlanFor(db: Reader, ask: AqlPlanAsk): Promise<AqlPlanAn
   if (ask.profileId) {
     const path = ask.at ?? 'profileId'
     const asked = isUuid(ask.profileId) ? (chain.profiles.get(ask.profileId) ?? null) : null
-    if (!asked) throw new ValidationError("Not an AQL profile of the work's company.", [{ path, message: "Not an AQL profile of the work's company." }])
-    if (!asked.active) throw new ValidationError(`${asked.code} is retired: name a profile in use.`, [{ path, message: `${asked.code} is retired: name a profile in use.` }])
+    if (!asked) throw new ValidationError("Not an AQL profile of the work's company.", [{ path, ...inWords("Not an AQL profile of the work's company.", 'Non è un profilo AQL della società di questo lavoro.') }])
+    if (!asked.active) throw new ValidationError(`${asked.code} is retired: name a profile in use.`, [{ path, ...inWords(`${asked.code} is retired: name a profile in use.`, `${asked.code} è ritirato: indica un profilo in uso.`) }])
     named = asked.id !== profile?.id
     profile = asked
   }

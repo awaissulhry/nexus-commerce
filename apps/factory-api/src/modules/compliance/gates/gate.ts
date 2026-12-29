@@ -50,7 +50,7 @@ export interface GateAnswer {
 /** The gate's answer with this reader (a request's client, or a command's transaction). */
 export async function decideGate(db: Reader, ask: GateAsk): Promise<GateAnswer> {
   const style = await readGateStyle(db, ask.styleId)
-  if (!style) throw new DomainError('not_found', 'Style not found.')
+  if (!style) throw new DomainError('not_found', 'Style not found.', undefined, { en: 'Style not found.', it: 'Il modello non si trova.' })
   // Work that begins asks first, and by itself, if its product protects its rider; what runs already goes on as it began.
   const asksProtection = ask.gate === 'WORK_ORDER_RELEASE' && !style.row.protectionSaid
   const requirements = asksProtection ? [PROTECTION_SAID_REQUIREMENT] : await gateRequirements(db)
@@ -194,7 +194,7 @@ export function attachRefusals<E extends Error>(error: E, refusals: readonly Pen
 /** The caller in the tenant's system context (the refusal record writes what the floor role may not). */
 function asSystem(caller: CommandCaller): CommandCaller {
   const context = caller.factoryContext
-  if (!context || !('tenantId' in context) || !context.tenantId) throw new DomainError('forbidden', 'You may not do this.')
+  if (!context || !('tenantId' in context) || !context.tenantId) throw new DomainError('forbidden', 'You may not do this.', undefined, { en: 'You may not do this.', it: 'Non puoi farlo.' })
   const view = Object.create(caller) as CommandCaller & { factoryContext: CommandCaller['factoryContext'] }
   view.factoryContext = systemContext(context.tenantId, context.requestId)
   return view

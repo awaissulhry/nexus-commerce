@@ -5,15 +5,19 @@
  * Read-only. The rows already exist in two logs, and this is the one place that reads them all:
  *   - the ads action log rows marked `evidence.metric = 'operator_autonomy'`: the account level (dial), Stop now / Start
  *     again, the breaker limits, a rule's level, an automation's level (ads-automation-state.service.ts,
- *     automation-stop.service.ts, ads-rule-crud.service.ts, ads-automation-adapters.ts);
+ *     automation-stop.service.ts, ads-rule-crud.service.ts, ads-automation-adapters.ts), and the switches that take the
+ *     sales tax out of what a sale leaves for ads (`set_tax_out`, tax-switch.service.ts), with each change of a tax rate that
+ *     they followed (`tax_rate_moved`, ads-core/tax-rate-moves.ts);
  *   - the audit log rows of an engine's level for this business (`set_engine_switch`, engine-switch.service.ts) and of
  *     "Automation may change it" on a campaign (`set_live_writes`, campaign-settings.service.ts);
  *   - eBay's own log: how far eBay may go, its stop and its start (ebay-ads-rule-crud.service.ts).
  * All logs are scoped to the business by row-level security, like every read here.
  */
+import { adsMarketName } from '@nexus/shared/ads-places'
+import { channelLabel } from '@nexus/shared/channel-label'
 import prisma from '../../db.js'
 
-export type ControlKind = 'account-level' | 'stop' | 'start' | 'brakes' | 'rule-level' | 'automation-level' | 'engine-level' | 'campaign-allowed' | 'other'
+export type ControlKind = 'account-level' | 'stop' | 'start' | 'brakes' | 'rule-level' | 'automation-level' | 'engine-level' | 'campaign-allowed' | 'tax-out' | 'other'
 
 export interface ControlChange {
   id: string
@@ -36,6 +40,13 @@ const LEVEL_WORD: Record<string, string> = {
 }
 export const levelWord = (v: unknown): string | null => (typeof v === 'string' ? LEVEL_WORD[v.toUpperCase()] ?? v : null)
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
+
+/** A press on the tax switch of a shop, from what to what. Pressed again for a market that got ready later: from which markets to which. Pure. */
+export function taxOutWords(before: Record<string, unknown>, after: Record<string, unknown>): { from: string | null; to: string | null } {
+  const more = before.on === true && after.on === true, named = (v: unknown) => (more && Array.isArray(v) && v.length ? `: ${v.map((m) => adsMarketName(String(m))).join(', ').replace(/, ([^,]*)$/, ' and $1')}` : '')
+  const word = (v: Record<string, unknown>) => (v.on === true ? `Without the tax${named(v.markets)}` : v.on === false ? 'With the tax in it' : null)
+  return { from: word(before), to: word(after) }
+}
 
 /** One ads action log row (operator_autonomy) in plain words. Pure. */
 export function actionLogChange(row: {
@@ -62,6 +73,13 @@ export function actionLogChange(row: {
   if (row.actionType === 'set_automation_level') {
     const name = note?.split(' → ')[0] ?? row.entityId ?? 'an automation'
     return { ...base, kind: 'automation-level', what: `Automation: ${name}`, from: levelWord(before.level), to: levelWord(after.level) }
+  }
+  if (row.actionType === 'set_tax_out') {
+    return { ...base, kind: 'tax-out', what: `What a sale leaves for ads: ${channelLabel(row.entityId ?? '')}`, ...taxOutWords(before, after) }
+  }
+  if (row.actionType === 'tax_rate_moved') {
+    const rate = (v: unknown) => (typeof v === 'number' ? `${v}% tax` : null)
+    return { ...base, kind: 'tax-out', what: `What a sale leaves for ads: ${channelLabel(row.entityId ?? '')} ${adsMarketName(String(after.market ?? ''))}, its tax rate changed`, from: rate(before.pct), to: rate(after.pct) }
   }
   return { ...base, kind: 'other', what: note ?? row.actionType, from: null, to: null }
 }

@@ -297,7 +297,7 @@ function Sources({ view, check }: { view: PriceCheckView; check: PriceCheck }) {
         </p>
       ))}
       <p className="fw-om-pc-src-l is-rule">{t('moneyTab.price.exact')}</p>
-      {total.priceMissingLines > 0 && view.state !== 'partial' ? <p className="fw-om-pc-src-l">{t('priceCheck.card.missing', { missing: total.priceMissingLines, lines: check.lines.length })}</p> : null}
+      {total.priceMissingLines > 0 && view.state !== 'partial' ? <p className="fw-om-pc-src-l">{t('priceCheck.card.missing', { count: total.priceMissingLines, lines: check.lines.length })}</p> : null}
       {total.priceOtherCurrency > 0 ? <p className="fw-om-pc-src-l">{t('priceCheck.otherCurrency', { count: total.priceOtherCurrency })}</p> : null}
     </div>
   )

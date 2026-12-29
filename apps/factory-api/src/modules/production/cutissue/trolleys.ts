@@ -361,7 +361,8 @@ export async function unloadTrolley(caller: CommandCaller, body: { readonly trol
     const lines = issue ? await readIssueLines(tx, [issue.id]) : []
     const bundle = await findBundle(tx, { code: body.bundle })
     const entry = bundle ? lines.find((line) => line.bundleId === bundle.id) : undefined
-    const refusal = unloadRefusal(openFacts(issue, lines.length), code, bundle?.code ?? body.bundle.trim().toUpperCase(), entry !== undefined)
+    // Not on this trolley: said with what was scanned, never with the code it has elsewhere.
+    const refusal = unloadRefusal(openFacts(issue, lines.length), code, entry ? bundle!.code : body.bundle.trim().toUpperCase(), entry !== undefined)
     if (refusal) refuse(refusal)
     await tx.cutIssueLine.delete({ where: { id: entry!.id }, select: { id: true } })
     await bump(tx, issue!.id, now)

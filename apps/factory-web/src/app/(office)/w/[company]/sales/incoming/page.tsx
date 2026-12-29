@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { officeTitle } from '../../../../../../shell/office/page-title'
 import { InquiriesPage } from '../../../../../../areas/sales/inquiries/InquiriesPage'
+import { WithMessages } from '../../../../../../record-panels/i18n'
 
 export const generateMetadata = officeTitle('shell:nav.sales.incoming')
 
@@ -14,7 +15,9 @@ export const generateMetadata = officeTitle('shell:nav.sales.incoming')
 export default function IncomingRoute() {
   return (
     <Suspense>
-      <InquiriesPage />
+      <WithMessages namespaces={['records'] /* what the page itself says when a task could not be made */}>
+        <InquiriesPage />
+      </WithMessages>
     </Suspense>
   )
 }

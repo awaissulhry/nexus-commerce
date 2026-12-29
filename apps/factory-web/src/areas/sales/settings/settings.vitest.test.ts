@@ -96,17 +96,17 @@ describe('the automatic reminders: two switches on the settings row, saved on th
 })
 
 describe('numbering and the navigation', () => {
-  it('the newest active series of each sales document; a missing one says so', () => {
+  it('the newest active series of each sales document; where there never was one the first document makes it, and a closed one stays closed', () => {
     const rows = salesSeries([
       { id: 'a', companyId: 'c', kind: 'QUOTE', code: 'QT-2025', year: 2025, nextNumber: 'QT-2025-9', status: 'ACTIVE' },
       { id: 'b', companyId: 'c', kind: 'QUOTE', code: 'QT-2026', year: 2026, nextNumber: 'QT-2026-1', status: 'ACTIVE' },
       { id: 'c', companyId: 'c', kind: 'RETURN', code: 'RMA', year: null, nextNumber: 'RMA-1', status: 'CLOSED' },
     ])
-    expect(rows.map((row) => [row.kind, row.series?.code ?? null])).toEqual([
-      ['QUOTE', 'QT-2026'],
-      ['SALES_ORDER', null],
-      ['RETURN', null],
-      ['REPAIR', null],
+    expect(rows.map((row) => [row.kind, row.series?.code ?? null, row.closed])).toEqual([
+      ['QUOTE', 'QT-2026', false],
+      ['SALES_ORDER', null, false],
+      ['RETURN', null, true],
+      ['REPAIR', null, false],
     ])
   })
 

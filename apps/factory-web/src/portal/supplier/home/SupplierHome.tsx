@@ -53,7 +53,7 @@ function HomeContainer() {
   const [messages, setMessages] = useState<Async<Conversation[]>>({ state: 'loading', value: null })
   const [freeNote, setFreeNote] = useState(false)
   const [confirmed, setConfirmed] = useState<{ documentNumber: string; count: number } | null>(null)
-  const [dialog, setDialog] = useState<{ orderId: string; page: OrderPage | null; supplierRef: string; busy: boolean; problem: AnswerProblem | null } | null>(null)
+  const [dialog, setDialog] = useState<{ orderId: string; page: OrderPage | null; supplierRef: string; busy: boolean; problem: AnswerProblem | null; /** the lines are from before a refusal: the order could not be read again */ old?: boolean } | null>(null)
 
   const readHome = useCallback(() => {
     fetchHome(api)
@@ -131,7 +131,7 @@ function HomeContainer() {
         const problem = problemOf(isApiError(error) ? error.kind : null)
         // Too late: the order is read again before the window asks once more.
         const read = problem === 'changed' ? await fetchOrder(api, page.order.id).catch(() => null) : null
-        setDialog((now) => (now ? { ...now, busy: false, problem, page: read ?? now.page } : now))
+        setDialog((now) => (now ? { ...now, busy: false, problem, page: read ?? now.page, old: problem === 'changed' && read === null } : now))
         if (!read) return
         frame.refreshTasks()
         readHome()
@@ -160,7 +160,7 @@ function HomeContainer() {
         person: frame.me.user.displayName,
         busy: dialog.busy,
         heldReason: held ?? (dialog.busy ? t('held.busy') : !dialog.page ? t('held.reading') : !dialog.page.answer.canAnswer ? t('held.answered') : !dialog.page.answer.mayAnswer ? t('held.mayAnswer') : null),
-        ...windowAfter(dialog.problem, dialog.page && { canAnswer: dialog.page.answer.canAnswer, state: dialog.page.order.state }),
+        ...windowAfter(dialog.problem, dialog.old ? null : dialog.page && { canAnswer: dialog.page.answer.canAnswer, state: dialog.page.order.state }),
       }
     : null
 

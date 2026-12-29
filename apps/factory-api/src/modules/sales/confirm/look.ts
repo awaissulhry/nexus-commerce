@@ -1,5 +1,5 @@
 import { tickPasses, type CheckResult } from '@nexus/factory-domain/core/overrides'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError, ValidationError, wordsOfRefusal } from '@nexus/factory-domain/core/errors'
 import type { PlannedLine } from '@nexus/factory-domain/sales/portal-ordering/office'
 import type { SizeQuestion } from '@nexus/factory-domain/sales/other-products/planned-sizes'
 import { SIZE_NOT_NAMED } from '@nexus/factory-domain/sales/other-products/size-not-named'
@@ -34,6 +34,7 @@ class LookAnswer extends Error {
     readonly prices: ConfirmPrices | null = null,
     readonly lineAddresses: readonly { readonly seq: number; readonly addressId: string | null; readonly words: string }[] = [],
     readonly measured: readonly number[] = [],
+    readonly heldIt: string | null = null,
   ) {
     super('A look at the Confirm, rolled back.')
   }
@@ -87,6 +88,7 @@ export async function lookAtConfirm(caller: CommandCaller, requestId: string, bo
       // What each line costs and where that comes from; the amounts only for who sees prices.
       prices: met.prices ? { currency: met.prices.currency, lines: met.prices.lines.map((line) => ({ ...line, price: asMoney('price', line.price) })), depositAmount: asMoney('price', met.prices.depositAmount) } : null,
       held: met.held,
+      heldIt: met.held === null ? null : met.heldIt,
       ahead: [...met.ahead],
     }
   })
@@ -98,13 +100,13 @@ async function meetConfirm(caller: CommandCaller, context: OfficeContext, reques
       const met = await lookAtConfirmIn(tools, requestId, body.version, body)
       // Every stop at once, and what would stop the Print after it: nobody comes back for the next one.
       const stops = await confirmStops(tools.tx, met.current, met.held, met.problems)
-      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now)), ...(await leatherAhead(tools.tx, met.current, met.planned))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [], met.newAddresses, met.prices, met.lineAddresses, becomesMeasured(met.planned))
+      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now)), ...(await leatherAhead(tools.tx, met.current, met.planned))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [], met.newAddresses, met.prices, met.lineAddresses, becomesMeasured(met.planned), stops[0]?.words === met.held ? met.heldIt : (met.problems.find((problem) => problem.message === stops[0]?.words)?.words?.it ?? null))
     })
   } catch (error) {
     if (error instanceof LookAnswer) return error
     if (error instanceof StaleVersionError || error instanceof NotFoundError || error instanceof ForbiddenError) throw error
     // What still holds it in words: a row without its product, its colour or its pieces, a body half filled.
-    if (error instanceof ValidationError || error instanceof DomainError) return new LookAnswer([], [], error.message)
+    if (error instanceof ValidationError || error instanceof DomainError) return new LookAnswer([], [], error.message, [], [], [], null, [], [], wordsOfRefusal(error.message, error.words, error.issues)?.it ?? null)
     throw error
   }
   throw new Error('The look at the Confirm ended without its answer.')

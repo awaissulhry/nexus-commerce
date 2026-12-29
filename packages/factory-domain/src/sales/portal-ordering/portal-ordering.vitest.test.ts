@@ -17,7 +17,7 @@ import { DRAFT_FILE_CATEGORY, DRAFT_FILES_MAX, draftFilePartOf, draftFilesByPart
 import { MEASURE_BY, MEASURE_BY_WORDS, PEOPLE_IN_SHEET, personRow, personShapeProblems } from './people'
 import { customLineProblems, customLineShapeProblems, draftStaleWords, lineHasPieces, linePieces, MTM_CLOSED_WORDS, PROBLEM_CODES, type CustomLineFacts } from './rules'
 import { problemPartOf } from './office'
-import { ACCEPT_MAP_LIMITS, ACCEPT_WORDS, acceptPlanOf, lineMapOf, mappedLineNote, type AcceptLineFacts } from './office' // B-CP-077
+import { ACCEPT_MAP_LIMITS, ACCEPT_WORDS, acceptPlanOf, lineMapOf, lineNoteOf, type AcceptLineFacts } from './office' // B-CP-077
 import { brandPricesOfAccept, draftValueOf } from './office' // B-CP-076
 import { CONFIRM_WORDS, confirmSendChecks, dateClearedWords, MTM_AS_ORDER, mtmAsOrderCheck } from './office' // owr-s2-ov2a
 // od-s s.4: Send holds only on an invalid value; Still open; a row's choices; a complete row at Confirm.
@@ -400,12 +400,16 @@ describe('B-CP-077: accept a described or made-to-measure request by its line ma
       ['d2', 'k2', [{ size: '52', quantity: 3 }], 'body/map/1/into/1'],
       ['m3', 'k1', [{ size: '50', quantity: 1 }, { size: '52', quantity: 2 }], 'body/map/0/into/0'],
     ])
-    expect(planned.lines[1]!.note).toBe('Request RQ-0001, line 2 (described): Made-up team jackets · Colours: Black and red')
+    expect(planned.lines[1]!.note).toBe('Made-up team jackets · Colour: Black and red')
     expect(planned.lines[2]!.note).toBe('Made-up red half')
-    expect(planned.lines[3]!.note).toBe('Request RQ-0001, line 3 (made to measure): JACKET · People: 3 on the request (their names stay there)')
+    expect(planned.lines[3]!.note).toBe('JACKET · For 3 people')
     expect(planned.warnings).toEqual([ACCEPT_WORDS.pieces(2, 6, 5, 'QUOTE')])
     expect(planned.warnings[0]).toEqual({ it: 'La riga 2 chiedeva 6 pezzi; l’offerta ne fa 5.', en: 'Line 2 asked 6 pieces; the quote makes 5.' })
-    expect(mappedLineNote(null, line({ id: 'z', seq: 9, kind: 'DESCRIBED', ownWords: 'x'.repeat(2000) })).length).toBe(ACCEPT_MAP_LIMITS.note)
+    // Read by a customer, or on the floor: their own words in the reader's language, never our number or the program's name for the line.
+    const asked = line({ id: 'o', seq: 4, kind: 'DESCRIBED', ownWords: 'Made-up team jackets', colourText: 'Nero', choices: [{ topic: 'Zip', options: ['YKK', 'Riri'], picked: null }] } as never)
+    expect(lineNoteOf(asked, 'it', 'QUOTE')).toBe('Made-up team jackets · Colore: Nero · Zip: YKK o Riri — non ancora deciso')
+    expect(lineNoteOf(line({ id: 'p', seq: 5, kind: 'DESCRIBED', ownWords: null, colourText: null } as never), 'it', 'ORDER')).toBeNull()
+    expect(lineNoteOf(line({ id: 'z', seq: 9, kind: 'DESCRIBED', ownWords: 'x'.repeat(2000) }), 'it', 'ORDER')?.length).toBe(ACCEPT_MAP_LIMITS.note)
   })
 
   it('the map pairs the lines made with the plan, by id; a place a copy left out has none', () => {
@@ -444,7 +448,7 @@ describe('owr-s2-ov2a: the office Confirm passes the Send checks and a made-to-m
       ['c1', 'CATALOGUE', [{ size: '50', quantity: 2 }]],
       ['m2', 'MADE_TO_MEASURE', [{ size: '50', quantity: 1 }, { size: '52', quantity: 2 }]],
     ])
-    expect(planned.lines[1]!.note).toBe('Request RQ-0002, line 2 (made to measure): JACKET · People: 3 on the request (their names stay there)')
+    expect(planned.lines[1]!.note).toBe('JACKET · For 3 people')
     // Its check: ONE code (orders.manage, the Confirm's right), its lines named; none without a made-to-measure row.
     expect(mtmAsOrderCheck([catalogue, tailored])).toMatchObject({ code: MTM_AS_ORDER, words: CONFIRM_WORDS.MTM_AS_ORDER([2]), said: { en: CONFIRM_WORDS.MTM_AS_ORDER([2]), it: expect.stringContaining('La riga 2 è su misura') }, overridable: true })
     expect(CONFIRM_WORDS.MTM_AS_ORDER([2])).toBe("Line 2 is made to measure: as an order, it becomes a line by the people's base sizes; the people and their measures stay on the request.")
@@ -560,6 +564,8 @@ describe('od-s s.4: nothing is required to Send; Still open is information; choi
     expect(open.items.filter((item) => item.state === 'MISSING').map((item) => [item.kind, item.seq])).toEqual([['PIECES', 1], ['SHIP_TO', null]])
     expect(confirmHeldWords(open, lines.length)?.en).toBe("Before it is confirmed, the order still needs: line 1 its pieces by size; a delivery address (on the draft, or the customer's default).")
     expect(confirmHeldWords(open, 0)?.en).toBe('Add at least one product before it is confirmed.')
+    // An offer says what the offer needs.
+    expect(confirmHeldWords(open, lines.length, 'QUOTE')).toEqual({ it: expect.stringMatching(/^Per l’offerta serve ancora: riga 1 i pezzi per taglia/), en: expect.stringMatching(/^The offer still needs: line 1 its pieces by size/) })
     // A by-person row whose every person has a size has its pieces by size.
     expect(stillOpenOf({ lines: [row({ id: 'l3', seq: 1, byPerson: true, peopleSizes: ['50', '52'] })], requestedDate: null, today: '2026-11-25', shipToInUse: true }).items.find((item) => item.kind === 'PIECES')?.state).toBe('DECIDED')
   })

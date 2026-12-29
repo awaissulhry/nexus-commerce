@@ -2,6 +2,7 @@
 
 import { forwardRef, useCallback, useEffect, useRef, useState } from 'react'
 import { NumberStepper as Field, type NumberStepperProps } from '@nexus/ui/primitives'
+import { holdThisClick } from './hold-click'
 import { countsAs, NEVER_WAIT, PRESSES, unread } from './number-field'
 import { useNumberFieldWords } from './words'
 
@@ -16,38 +17,6 @@ export interface NumberFieldProps extends NumberStepperProps {
 const type = (field: HTMLInputElement, text: string): void => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, text)
   field.dispatchEvent(new Event('input', { bubbles: true }))
-}
-
-/** The click that belongs to the press of now does nothing, and the second click of a double click neither; then `after`. */
-const holdThisClick = (after: () => void): void => {
-  let asked = false
-  const done = (): void => {
-    window.removeEventListener('click', held, true)
-    window.removeEventListener('pointerdown', next, true)
-    for (const kind of ['pointercancel', 'contextmenu', 'keydown']) window.removeEventListener(kind, done, true)
-  }
-  const next = (): void => {
-    if (!asked) done()
-  }
-  const held = (event: MouseEvent): void => {
-    if (asked && event.detail < 2) {
-      done()
-      return
-    }
-    event.preventDefault()
-    event.stopImmediatePropagation()
-    if (asked) {
-      done()
-      return
-    }
-    asked = true
-    after()
-    setTimeout(done, 600)
-  }
-  window.addEventListener('click', held, true)
-  for (const kind of ['pointercancel', 'contextmenu', 'keydown']) window.addEventListener(kind, done, true)
-  // The press of now is on its way: only the next one ends the wait.
-  setTimeout(() => window.addEventListener('pointerdown', next, true))
 }
 
 /**

@@ -1300,5 +1300,79 @@
     "over_other": "Togli {n} caratteri per inviarla (il limite è {limit}).",
     "length_one": "{n} carattere",
     "length_other": "{n} caratteri"
+  },
+  "grid": {
+    "loaded": "Tutte le righe caricate",
+    "reach": {
+      "all": {
+        "name": "Tutte le righe",
+        "hint": "Spazio: tutte le righe, o nessuna"
+      },
+      "filtered": {
+        "name": "Tutte le righe mostrate",
+        "hint": "Spazio: tutte le righe mostrate, o nessuna"
+      },
+      "currentPage": {
+        "name": "Tutte le righe di questa pagina",
+        "hint": "Spazio: tutte le righe di questa pagina, o nessuna"
+      }
+    },
+    "text": {
+      "pinColumn": "Colonna fissa",
+      "pinLeft": "A sinistra",
+      "pinRight": "A destra",
+      "noPin": "Libera",
+      "pinRow": "Riga fissa",
+      "autosizeThisColumn": "Larghezza giusta per questa colonna",
+      "autosizeAllColumns": "Larghezza giusta per tutte le colonne",
+      "resetColumns": "Colonne come all’inizio",
+      "columnChooser": "Scelta delle colonne",
+      "chooseColumns": "Scelta delle colonne",
+      "columnFilter": "Filtro della colonna",
+      "expandAll": "Tutti i gruppi aperti",
+      "collapseAll": "Tutti i gruppi chiusi",
+      "cut": "Taglia",
+      "copy": "Copia",
+      "copyWithHeaders": "Copia con le intestazioni",
+      "copyWithGroupHeaders": "Copia con le intestazioni dei gruppi",
+      "paste": "Incolla",
+      "export": "Esportazione",
+      "csvExport": "File CSV",
+      "excelExport": "File Excel",
+      "sortAscending": "Ordine crescente",
+      "sortDescending": "Ordine decrescente",
+      "sortUnSort": "Nessun ordine",
+      "noRowsToShow": "Niente qui",
+      "noMatches": "Nessun risultato",
+      "loadingOoo": "Lettura…",
+      "loadingError": "Non letto",
+      "searchOoo": "Ricerca…",
+      "blanks": "(Vuoti)",
+      "ariaRowToggleSelection": "Scelta della riga",
+      "ariaRowSelectionDisabled": "Questa riga non si sceglie",
+      "ariaRowSelect": "Spazio: la riga è scelta",
+      "ariaRowDeselect": "Spazio: la riga non è più scelta",
+      "ariaChecked": "sì",
+      "ariaUnchecked": "no",
+      "ariaIndeterminate": "in parte",
+      "ariaSortableColumn": "Invio: ordine della colonna",
+      "ariaSortableColumnWithCellSelection": "Alt e Invio: ordine della colonna",
+      "ariaMenuColumn": "Alt e freccia giù: menu della colonna",
+      "ariaColumnCellSelection": "Invio: tutte le celle visibili della colonna",
+      "ariaColumnGroupExpansion": "Invio: gruppo di colonne aperto o chiuso",
+      "ariaLabelColumnMenu": "Menu della colonna",
+      "ariaLabelColumnFilter": "Filtro della colonna",
+      "ariaLabelContextMenu": "Menu della cella",
+      "ariaLabelSubMenu": "Menu interno",
+      "ariaLabelDialog": "Finestra",
+      "ariaVisible": "visibile",
+      "ariaHidden": "nascosta",
+      "ariaToggleVisibility": "Spazio: visibile o nascosta",
+      "ariaColumnSelectAll": "Tutte le colonne, o nessuna",
+      "ariaColumnPanelList": "Elenco delle colonne",
+      "ariaInputEditor": "Campo",
+      "ariaSkeletonCellLoading": "Lettura della riga",
+      "ariaSkeletonCellLoadingFailed": "Riga non letta"
+    }
   }
 }

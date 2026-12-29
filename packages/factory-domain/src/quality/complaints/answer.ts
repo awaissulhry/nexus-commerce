@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { formatDate } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
@@ -76,8 +76,8 @@ const words = (value: string | null | undefined): string | null => {
 /** The investigation as typed: problems at body/<field>. An empty text clears it. */
 export function investigationProblems(input: { readonly findings?: string | null | undefined; readonly rootCause?: string | null | undefined }): Issue[] {
   const problems: Issue[] = []
-  if ((words(input.findings) ?? '').length > ANSWER_LIMITS.findings) problems.push({ path: 'body/findings', message: `At most ${ANSWER_LIMITS.findings} characters.` })
-  if ((words(input.rootCause) ?? '').length > ANSWER_LIMITS.rootCause) problems.push({ path: 'body/rootCause', message: `At most ${ANSWER_LIMITS.rootCause} characters.` })
+  if ((words(input.findings) ?? '').length > ANSWER_LIMITS.findings) problems.push({ path: 'body/findings', ...inWords(`At most ${ANSWER_LIMITS.findings} characters.`, `Al massimo ${ANSWER_LIMITS.findings} caratteri.`) })
+  if ((words(input.rootCause) ?? '').length > ANSWER_LIMITS.rootCause) problems.push({ path: 'body/rootCause', ...inWords(`At most ${ANSWER_LIMITS.rootCause} characters.`, `Al massimo ${ANSWER_LIMITS.rootCause} caratteri.`) })
   return problems
 }
 
@@ -92,11 +92,11 @@ export interface AnswerDraft {
 export function answerDraftProblems(draft: AnswerDraft): Issue[] {
   const problems: Issue[] = []
   if (draft.template !== undefined && draft.template !== null && !isAnswerTemplate(draft.template)) problems.push({ path: 'body/template', message: `A template: ${ANSWER_TEMPLATES.join(', ')}.` })
-  if (draft.language !== undefined && draft.language !== null && draft.language !== 'it' && draft.language !== 'en') problems.push({ path: 'body/language', message: 'The letter is written in Italian (it) or English (en).' })
-  if ((words(draft.text) ?? '').length > ANSWER_LIMITS.text) problems.push({ path: 'body/text', message: `At most ${ANSWER_LIMITS.text} characters.` })
+  if (draft.language !== undefined && draft.language !== null && draft.language !== 'it' && draft.language !== 'en') problems.push({ path: 'body/language', ...inWords('The letter is written in Italian (it) or English (en).', 'La lettera si scrive in italiano o in inglese.') })
+  if ((words(draft.text) ?? '').length > ANSWER_LIMITS.text) problems.push({ path: 'body/text', ...inWords(`At most ${ANSWER_LIMITS.text} characters.`, `Al massimo ${ANSWER_LIMITS.text} caratteri.`) })
   if (draft.fileIds) {
-    if (draft.fileIds.length > ANSWER_LIMITS.files) problems.push({ path: 'body/fileIds', message: `At most ${ANSWER_LIMITS.files} files go with a letter.` })
-    if (new Set(draft.fileIds).size !== draft.fileIds.length) problems.push({ path: 'body/fileIds', message: 'Each file goes with the letter once.' })
+    if (draft.fileIds.length > ANSWER_LIMITS.files) problems.push({ path: 'body/fileIds', ...inWords(`At most ${ANSWER_LIMITS.files} files go with a letter.`, `Con una lettera vanno al massimo ${ANSWER_LIMITS.files} file.`) })
+    if (new Set(draft.fileIds).size !== draft.fileIds.length) problems.push({ path: 'body/fileIds', ...inWords('Each file goes with the letter once.', 'Ogni file va con la lettera una volta sola.') })
   }
   return problems
 }

@@ -35,6 +35,8 @@ const summaryShape = {
   company: named,
   supplier: z.object({ id: z.string(), code: z.string(), name: z.string(), country: z.string() }),
   source: z.enum(INVOICE_SOURCES),
+  /** A person brought the supplier's own XML. */
+  fromFile: z.boolean().optional(),
   kind: z.enum(INVOICE_KINDS),
   docType: z.string().nullable(),
   number: z.string(),
@@ -406,7 +408,7 @@ export interface ForeignInvoiceInput {
   readonly grossTotal: number
   readonly fileId: string | null
   readonly internalNote: string | null
-  readonly lines: readonly (LineFigures & { kind: LineKind })[]
+  readonly lines: readonly (LineFigures & { kind: LineKind; purchaseOrderLineId?: string })[]
 }
 
 /** POST /payables/invoices (source MANUAL): "Add foreign invoice", its PDF copied onto it. */
