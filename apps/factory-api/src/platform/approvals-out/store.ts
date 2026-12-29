@@ -79,7 +79,7 @@ export async function readOfficeRow(client: Client, id: string): Promise<OfficeR
 }
 
 /** A request nobody has, and one beyond the reader's customers: the same words, at every door. */
-export const REQUEST_GONE = saidAlways('Approval request not found.', 'La richiesta di approvazione non si trova.')
+export const REQUEST_GONE = saidAlways('Approval request not found.', 'La richiesta non si trova.')
 
 /** The request locked for the command (FOR UPDATE: the partner role may, it updates the row), at the version the page read. */
 export async function lockRequest(tx: CommandTx, id: string, version?: number): Promise<PartnerRow> {
