@@ -185,7 +185,7 @@ export async function createWorker(auth: OfficeAuth, request: FastifyRequest, bo
   const workerId = newId()
   const data = { displayName: body.displayName, locale: body.locale ?? 'it', employeeCode: body.employeeCode ?? null, userId: body.userId ?? null }
   try {
-    const { result } = await auth.command(context, { name: 'workers.create', input: body }, async (tools) => {
+    const { result } = await auth.command(context, { name: 'workers.create', idempotencyKey: idempotencyKeyFrom(request), input: body }, async (tools) => {
       const { tx, now, audit } = tools
       if (data.userId) await checkUser(tx, context, data.userId)
       const roles = await floorRoles(tx, body.roleIds ?? [])
