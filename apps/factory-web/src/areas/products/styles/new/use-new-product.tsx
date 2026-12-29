@@ -198,10 +198,13 @@ export function useNewProduct(host: {
     try {
       if (form.way === 'EMPTY') return await makeEmpty(form, later)
       const way = form.way
-      const body = way === 'LIKE' ? likeBodyOf(form, offer, t) : fillBodyOf(form, offer, t)
+      // Two bodies, each for its own door.
+      const like = way === 'LIKE' ? likeBodyOf(form, offer, t) : null
+      const fill = way === 'LIKE' ? null : fillBodyOf(form, offer, t)
+      const body = like ?? fill
       if (!body) return
       const idempotencyKey = keyFor({ way, designId: form.designId, body })
-      const made = way === 'LIKE' ? await makeLike(api, body as NonNullable<ReturnType<typeof likeBodyOf>>, idempotencyKey) : await fillDesign(api, form.designId!, body, idempotencyKey)
+      const made = like ? await makeLike(api, like, idempotencyKey) : await fillDesign(api, form.designId!, fill!, idempotencyKey)
       key.current = null
       close()
       const said = madeWords(made, way, t)
