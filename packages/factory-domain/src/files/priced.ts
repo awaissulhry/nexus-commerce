@@ -63,13 +63,24 @@ export const MONEY_PAPERS: Readonly<Record<string, MoneyPaper>> = Object.freeze(
   SupplierInvoiceFile: { right: 'payables.view', grains: ['cost'] },
 })
 
+const moneyPaperOf = (file: { readonly recordType: string; readonly kind: string }): MoneyPaper | null => {
+  const paper = Object.hasOwn(MONEY_PAPERS, file.recordType) ? MONEY_PAPERS[file.recordType]! : null
+  return paper === null || (paper.kinds && !paper.kinds.includes(file.kind)) ? null : paper
+}
+
+/** The file is money by its record: it stays there (a copy on another record would ask what THAT page asks, and no longer what this one does). */
+export const isMoneyPaper = (file: { readonly recordType: string; readonly kind: string }): boolean => moneyPaperOf(file) !== null
+
+/** Why it is not carried to another record. */
+export const MONEY_PAPER_STAYS = Object.freeze({ it: 'Questo documento parla di soldi: resta sul suo record.', en: 'This paper speaks of money: it stays at its own record.' })
+
 /**
  * Whether a person of the office opens this file as far as its record's money goes (MONEY_PAPERS). Outside the office a file is shared by name with
  * its customer or supplier, and the mark decides (mayOpenPriced). Who put a file there themselves keeps it.
  */
 export function opensMoneyPaper(actor: Actor, file: { readonly recordType: string; readonly kind: string; readonly companyId: string | null; readonly createdById?: string | null | undefined }): boolean {
-  const paper = Object.hasOwn(MONEY_PAPERS, file.recordType) ? MONEY_PAPERS[file.recordType]! : null
-  if (actor.audience !== 'office' || paper === null || (paper.kinds && !paper.kinds.includes(file.kind))) return true
+  const paper = moneyPaperOf(file)
+  if (actor.audience !== 'office' || paper === null) return true
   if (file.createdById && file.createdById === actor.userId) return true
   const held = heldGrains(actor)
   return paper.grains.every((grain) => held.has(grain)) && (paper.right === undefined || can(actor, paper.right, { companyId: file.companyId }))

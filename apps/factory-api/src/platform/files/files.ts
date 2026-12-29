@@ -61,6 +61,7 @@ import { keyShownTo } from './thumbs/outside'
 import { MissingFileError } from './missing'
 import { sharingNarrows, supersedeEarlierVersions } from './versions/supersede'
 // B-PR-44: a file's record read through its own resolver, its parent's, its work order's or its party (fail closed for limited people).
+import { opensMailFiles } from '../email-in/whose'
 import { opensSheetOf } from '../imports/jobs'
 import { PRICE_LIST_PDF_RECORD } from '@nexus/factory-domain/prices-followups/price-list-pdf'
 import { opensPriceListVersion, shutListPdfs } from '../../modules/sales/pricelists/store'
@@ -328,6 +329,8 @@ export async function officeReachesRecord(caller: CommandCaller, record: { reado
   // The PDF of a price list: its company here, and its own wall below (who sees that list).
   const found: FileRecordScope = record.recordType === PRICE_LIST_PDF_RECORD ? { kind: 'none' } : await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
   if (OWN_SHEETS.has(record.recordType) ? !(await opensOwnSheet(caller, context, record, found)) : !reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)) return false
+  // The files of a received mail: for who reads the mail, or the request made from it.
+  if (record.recordType === 'InboundEmail' && !(await caller.withClient((client) => opensMailFiles(client, actorOf(context), record)))) return false
   // The PDF of a price list: for who sees that list, as it prices now.
   if (record.recordType === PRICE_LIST_PDF_RECORD && !(await opensPriceListVersion(caller, record.recordId, record.id))) return false
   // The factory's own copy of a tech pack names suppliers and workshops: not for who does not read the library of materials.
