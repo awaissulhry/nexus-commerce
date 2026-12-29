@@ -149,6 +149,7 @@
     "split_one": "{count} piece is on {number} now.",
     "split_other": "{count} pieces are on {number} now.",
     "splitBack": "The pieces are together again.",
+    "splitBackBox": "The pieces are together again. Put them into their box again.",
     "added_one": "{count} piece added.",
     "added_other": "{count} pieces added.",
     "merged": "Two shipments became one.",

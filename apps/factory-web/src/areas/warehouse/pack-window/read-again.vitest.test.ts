@@ -19,6 +19,7 @@ const h = vi.hoisted(() => {
   Object.assign(globalThis, { window: win, document: doc, IS_REACT_ACT_ENVIRONMENT: true })
   return {
     reads: [] as ((answer: unknown) => void)[],
+    fails: [] as ((why: unknown) => void)[],
     drawn: null as unknown,
     live: null as null | { change: (change: { type: string; fields: Record<string, unknown> }) => void; back: () => void },
     done: 0,
@@ -37,7 +38,7 @@ vi.mock('../shipments/holds/use-credit-yes', () => ({ useCreditYes: () => ({ sta
 vi.mock('../papers-needed/use-ask', () => ({ useAskForPaper: () => ({ busy: false, ask: () => undefined }) }))
 vi.mock('../leaving/use-door', () => ({ useDoor: () => ({ window: null }) }))
 vi.mock('../leaving/use-note-late', () => ({ useNoteLate: () => () => undefined }))
-vi.mock('./api', async (original) => ({ ...(await original<object>()), readPack: () => new Promise((resolve) => h.reads.push(resolve)), openBox: async () => undefined, leaveBox: async () => undefined }))
+vi.mock('./api', async (original) => ({ ...(await original<object>()), readPack: () => new Promise((resolve, reject) => void (h.reads.push(resolve), h.fails.push(reject))), openBox: async () => undefined, leaveBox: async () => undefined }))
 vi.mock('./view/PackWindowView', () => ({ PackWindowView: (props: unknown) => ((h.drawn = props), null) }))
 const { PackWindow } = await import('./PackWindow')
 
@@ -49,6 +50,7 @@ describe('read again while somebody types', () => {
   const answer = (next: PackFacts) => act(async () => h.reads.shift()!(next))
   beforeEach(async () => {
     h.reads = []
+    h.fails = []
     h.done = 0
     root = createRoot(h.container() as never)
     await act(async () => root!.render(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [PACK_NS]) }, createElement(PackWindow, { target: PACKAGE, onClose: () => undefined, onDone: () => void (h.done += 1) }))))
@@ -66,6 +68,13 @@ describe('read again while somebody types', () => {
     expect([shown().model.facts!.hold, weight()]).toEqual([null, '12.5'])
     // The list behind it hears it by itself: nothing chosen there is lost.
     expect(h.done).toBe(0)
+  })
+
+  it('a reading that nobody pressed for fails quietly: what stands there stays, and nothing red', async () => {
+    await type('4')
+    await act(async () => h.live!.back())
+    await act(async () => h.fails.at(-1)!(new Error('the line is still cut')))
+    expect([shown().model.readFailed, shown().model.problem, weight()]).toEqual([false, null, '4'])
   })
 
   it('after the line was cut it is read again; another shipment\'s hold is none of its business', async () => {
