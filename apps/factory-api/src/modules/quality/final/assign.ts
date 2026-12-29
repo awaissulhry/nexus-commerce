@@ -9,6 +9,7 @@ import { heldRoles } from '../../../platform/auth/roles/access'
 import { officeOf, reachesInspectionWork, type Signer } from './access'
 import { identityOf, madeAny } from './facts'
 import { makersOf, readInspection, type InspectionRow, type Reader } from './store'
+import { madeAlone } from './alone'
 
 /**
  * Assigning an inspector (B-W2a-67; design quality.inspections qi-assign "Assign inspector", qi-grid inline "Inspector",
@@ -81,7 +82,8 @@ export async function assigneeProblem(db: Reader, context: OfficeContext, assign
     if (!worker) return 'Not an active floor inspector of this site.'
   }
   const identity = await identityOf(db, { userId: assignee.userId, workerId: assignee.workerId })
-  if (madeAny(identity, await makersOf(db, inspection.workOrderId))) return `Made garments of work order ${workOrderNumber}: another inspector, who made none of them, inspects it.`
+  const alone = async () => madeAlone(db, { identity, workOrderIds: [inspection.workOrderId], permission: QUALITY_INSPECTIONS_RECORD })
+  if (madeAny(identity, await makersOf(db, inspection.workOrderId)) && !(await alone())) return `Made garments of work order ${workOrderNumber}: another inspector, who made none of them, inspects it.`
   return null
 }
 

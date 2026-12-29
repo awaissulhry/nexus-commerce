@@ -17,6 +17,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { closeHoldInCommand } from './holds'
+import { companyOfOne, keptStyle, saidToProtect } from '../../../platform/approvals/testing/alone'
 
 /**
  * Quality holds (B-W2a-26; QHS-074 place a hold, MES-008 hold and release a work order or a bundle) on the local stack
@@ -290,6 +291,38 @@ describe('a work order on hold (MES-008)', () => {
     expect(maker.error.issues.map((issue: Json) => issue.path)).toContain('release/NOT_MAKER')
     await admin('UPDATE "Worker" SET "userId" = NULL WHERE id = $1', [A.operator])
     expect((await release(qa1, placed.hold.id)).hold.status).toBe('RELEASED')
+  })
+})
+
+describe('one person alone', () => {
+  it('lets a hold go that they placed, on garments they made, only while they are alone and the garment does not protect; the hold says so', async () => {
+    const [{ styleId, companyId }] = (await admin<{ styleId: string; companyId: string }>('SELECT "styleId", "companyId" FROM "WorkOrder" WHERE id = $1', [A.wo1])) as [{ styleId: string; companyId: string }]
+    const style = await keptStyle(admin, styleId)
+    const [basket] = await admin<{ id: string }>(`SELECT id FROM "Bundle" WHERE "workOrderId" = $1 AND status = 'ACTIVE' ORDER BY code LIMIT 1`, [A.wo1])
+    const placed = await as(qa2, 'POST', '/quality/holds', { subjectType: 'Bundle', subjectIds: [basket!.id], reasonCode: 'QUALITY_CHECK', reasonNote: 'Stitch length out' }, 201)
+    await admin('UPDATE "Worker" SET "userId" = $2 WHERE id = $1', [A.operator, qa2.id])
+    const world = await companyOfOne(admin, { tenantId: A.tenant, companyId, personId: qa2.id })
+    const open = async () => (await release(qa2, placed.hold.id, {}, 409)).error.issues.map((issue: Json) => issue.path)
+    try {
+      await saidToProtect(admin, styleId, false)
+      expect(await open()).toEqual(expect.arrayContaining(['release/NOT_PLACER']))
+      await world.switched(true)
+      await saidToProtect(admin, styleId, true)
+      expect(await open()).toEqual(expect.arrayContaining(['release/NOT_PLACER']))
+      await saidToProtect(admin, styleId, false)
+      await world.othersBack()
+      expect(await open()).toEqual(expect.arrayContaining(['release/NOT_PLACER']))
+      await world.othersGone()
+      const read = await as(qa2, 'GET', `/quality/holds/${placed.hold.id}`)
+      expect(read.release).toMatchObject({ alone: 'MAY', releasable: true })
+      expect(read.release.checks.filter((check: Json) => check.alone).map((check: Json) => check.key)).toEqual(['NOT_PLACER', 'NOT_MAKER'])
+      expect((await release(qa2, placed.hold.id)).hold.status).toBe('RELEASED')
+      expect(await admin('SELECT "saidAlone" FROM "QualityHold" WHERE id = $1', [placed.hold.id])).toEqual([{ saidAlone: true }])
+    } finally {
+      await world.back()
+      await admin('UPDATE "Worker" SET "userId" = NULL WHERE id = $1', [A.operator])
+      await style.back()
+    }
   })
 })
 

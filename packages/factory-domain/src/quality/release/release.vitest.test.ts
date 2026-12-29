@@ -213,6 +213,17 @@ describe('the release gate', () => {
 })
 
 describe('four eyes as a setting (Owner answer Q1 (a))', () => {
+  it('a person who is alone passes their own work and their own signature, never what a customer was promised', () => {
+    const own = { maker: { made: true, words: 'You made some.' }, alone: true }
+    const stateOf = (checks: ReturnType<typeof releaseChecks>, code: string) => checks.find((check) => check.code === code)!.state
+    const alone = releaseChecks(facts({ ...own, secondPerson: { reasons: ['OVERRIDE', 'ALWAYS'], releaserIsInspector: true } }))
+    expect([stateOf(alone, 'MAKER'), stateOf(alone, 'SECOND_PERSON')]).toEqual(['OK', 'OK'])
+    const promised = releaseChecks(facts({ ...own, secondPerson: { reasons: ['CUSTOMER'], releaserIsInspector: true } }))
+    expect([stateOf(promised, 'MAKER'), stateOf(promised, 'SECOND_PERSON')]).toEqual(['OK', 'OPEN'])
+    const not = releaseChecks(facts({ ...own, alone: false, secondPerson: { reasons: ['ALWAYS'], releaserIsInspector: true } }))
+    expect([stateOf(not, 'MAKER'), stateOf(not, 'SECOND_PERSON')]).toEqual(['OPEN', 'OPEN'])
+  })
+
   it('needs a second person for an override, a listed customer or the ALWAYS rule; the inspector then does not release alone', () => {
     expect(secondPersonReasons({ overridden: false, rule: 'WHEN_REQUIRED', customerListed: false })).toEqual([])
     expect(secondPersonReasons({ overridden: true, rule: 'ALWAYS', customerListed: true })).toEqual(['OVERRIDE', 'CUSTOMER', 'ALWAYS'])

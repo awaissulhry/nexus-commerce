@@ -8,6 +8,7 @@ import { identityOf, makerCheck } from '../../quality/final/facts'
 import { makersOf } from '../../quality/final/store'
 import type { givesToday } from '../dispatch/gives'
 import { workerNames, type Reader } from '../scans/store'
+import { madeAlone } from '../../quality/final/alone'
 
 /**
  * Need to know at Quality's checks. A basket of a restricted order opens only for the team leader and for who was given it by name today (./read.ts), and so
@@ -120,7 +121,8 @@ export async function namedChecks(
     const people: { key: string; name: string }[] = []
     for (const key of signedIn) {
       if (!(await checks(key, order.companyId))[right] || !names.has(key)) continue
-      if (!makerCheck(await identityOf(db, { workerId: key, userId: null }), makers, order.number).made) people.push({ key, name: names.get(key)! })
+      const identity = await identityOf(db, { workerId: key, userId: null })
+      if (!makerCheck(identity, makers, order.number).made || (await madeAlone(db, { identity, workOrderIds: [order.id], permission: QUALITY_INSPECTIONS_RECORD }))) people.push({ key, name: names.get(key)! })
     }
     return people
   }

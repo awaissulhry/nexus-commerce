@@ -218,6 +218,8 @@ export interface ReleaseCheck {
   readonly words: string
   /** The same in Italian, of a check somebody may pass. */
   readonly wordsIt?: string
+  /** It holds only because this person is alone in the company (approvals/alone). */
+  readonly alone?: true
 }
 
 export interface ReleaseFacts {
@@ -239,6 +241,11 @@ export interface ReleaseFacts {
    * off"): the company's rule lets the person who placed a hold release it too. Absent or false: someone else releases it.
    */
   readonly placerMayRelease?: boolean | undefined
+  /**
+   * The releaser placed the hold or worked on the held garments, and is alone: nothing of it protects its rider, the company switched it on and
+   * nobody else could release it (approvals/alone). Absent or false: a second person does.
+   */
+  readonly alone?: boolean | undefined
 }
 
 /** What must be true to release, each line in words (design qh-release GateExplainer and its four-eyes lines). */
@@ -247,24 +254,30 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
     { key: 'ACTIVE', ok: facts.status === 'ACTIVE', words: facts.status === 'ACTIVE' ? 'The hold is active.' : `The hold is ${facts.status.toLowerCase()} already.` },
     {
       key: 'NOT_PLACER',
-      ok: !facts.placedByReleaser || facts.placerMayRelease === true,
+      ok: !facts.placedByReleaser || facts.placerMayRelease === true || facts.alone === true,
+      ...(facts.placedByReleaser && facts.alone ? { alone: true as const } : {}),
       words: !facts.placedByReleaser
         ? 'Released by someone other than the person who placed it.'
-        : facts.placerMayRelease === true
-          ? "You placed this hold; the company's rule lets the person who placed it release it."
+        : facts.alone === true
+          ? 'You placed this hold. Nobody else in the company could release it: the record says so.'
+          : facts.placerMayRelease === true
+            ? "You placed this hold; the company's rule lets the person who placed it release it."
           : 'You placed this hold - another person must release it.',
     },
   ]
   if (facts.madeBy !== null) {
     checks.push({
       key: 'NOT_MAKER',
-      ok: facts.madeBy.length === 0,
+      ok: facts.madeBy.length === 0 || facts.alone === true,
+      ...(facts.madeBy.length > 0 && facts.alone ? { alone: true as const } : {}),
       words:
         facts.madeBy.length === 0
           ? 'You made none of the held garments (the floor records).'
+          : facts.alone === true
+            ? 'You worked on these garments yourself. Nobody else in the company could release the hold: the record says so.'
           : `You made garments of work order ${facts.madeBy.join(', ')}: another person, who made none of them, releases the hold.`,
     })
-    if (facts.makersUnnamed) {
+    if (facts.makersUnnamed && !facts.alone) {
       checks.push({
         key: 'STATEMENT',
         ok: facts.notMakerStatement,

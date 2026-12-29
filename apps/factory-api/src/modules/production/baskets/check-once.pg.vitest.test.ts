@@ -30,6 +30,7 @@ import { pdfFlatText, pdfPageCount } from '../../../platform/documents/testing/p
 import { printRelays, usePrintRelays } from '../../../platform/print/service'
 import { RELEASE_WAIT_RULES } from '../../quality/final/notices'
 import { packagingOpenOf } from '../../quality/final/packaging-open'
+import { companyOfOne, keptStyle, saidToProtect } from '../../../platform/approvals/testing/alone'
 
 /**
  * The final check of one basket in one press, and its quick undo, on a throwaway PostgreSQL with the app's real routes: row-level
@@ -257,7 +258,7 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'whole' | 'refilled' | 'twice' | 'stored' | 'theirs' | 'counted' | 'sampled' | 'numbered' | 'tagged' | 'mistake' | 'suit' | 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'sheets' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused' | 'held' | 'lots' | 'round' | 'once' | 'quick' | 'apart' | 'off' | 'taken' | 'looked' | 'reworked' | 'sizes' | 'mixed'
+type Orders = 'alone' | 'whole' | 'refilled' | 'twice' | 'stored' | 'theirs' | 'counted' | 'sampled' | 'numbered' | 'tagged' | 'mistake' | 'suit' | 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'sheets' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused' | 'held' | 'lots' | 'round' | 'once' | 'quick' | 'apart' | 'off' | 'taken' | 'looked' | 'reworked' | 'sizes' | 'mixed'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
@@ -1156,6 +1157,90 @@ describe('who made the garments never checks them; who printed the order may', (
     await madeIn(true)
     expect(await pressOffice(inspector2, printed)).toMatchObject({ released: true })
     expect(await releasesOf(printed)).toEqual([expect.objectContaining({ user: inspector2.id })])
+  })
+})
+
+// ---- one person alone ----------------------------------------------------------------------------------------------------------------
+
+describe('who made the garments, alone in the company', () => {
+  let world: Awaited<ReturnType<typeof companyOfOne>>
+  let style: Awaited<ReturnType<typeof keptStyle>>
+  /** `hint`: the refusal says that the company could switch it on for them. */
+  const refusedAsMaker = async (basket: Json, hint = false) => {
+    const refused = await maker.browser.post(passUrl(basket), { clientEventId: press(), points: POINTS })
+    expect([refused.status, pathsOf(refused.body.error)]).toEqual([409, hint ? ['maker', 'alone'] : ['maker']])
+    expect(await inspectionsOf(basket)).toEqual([])
+  }
+  const said = async (basket: Json) => (await admin<Json>(`SELECT i."saidAlone" AS "check", (SELECT r."saidAlone" FROM "QualityRelease" r WHERE r."inspectionId" = i.id) AS "release" FROM "Inspection" i WHERE i."bundleId" = $1`, [basket.id]))[0]
+
+  beforeAll(async () => {
+    await addLot('ALONE', ['H-ALONE'])
+    await sewnOrder('alone', await salesOrderLine(20, 'SO-ALONE'), 5, 'H-ALONE')
+    style = await keptStyle(admin, A.style)
+    await stepped(maker)
+    world = await companyOfOne(admin, { tenantId: A.tenant, companyId: A.companyA, personId: maker.id })
+  }, 240_000)
+  afterAll(async () => {
+    await world.back()
+    await style.back()
+  })
+
+  it('is refused while the company did not switch it on, whatever the garment', async () => {
+    await saidToProtect(admin, A.style, false)
+    await refusedAsMaker(BASKETS.alone[0]!, true)
+    await saidToProtect(admin, A.style, true)
+    await refusedAsMaker(BASKETS.alone[0]!)
+  })
+
+  it('is refused for a garment that protects its rider, and for one about which nobody said it, switched on or not', async () => {
+    await world.switched(true)
+    await saidToProtect(admin, A.style, true)
+    await refusedAsMaker(BASKETS.alone[0]!)
+    await saidToProtect(admin, A.style, null)
+    await refusedAsMaker(BASKETS.alone[0]!)
+  })
+
+  it('checks and releases a garment that does not protect, in the same one press; both records say that one person did it', async () => {
+    await saidToProtect(admin, A.style, false)
+    expect(await pressOffice(maker, BASKETS.alone[0]!)).toMatchObject({ waits: [], released: true })
+    expect(await said(BASKETS.alone[0]!)).toEqual({ check: true, release: true })
+    // A small fault asks a second name for the release: there is none, and its words stay on the record.
+    const note = 'One zip was stiff; waxed, it runs well now.'
+    expect(await pressOffice(maker, BASKETS.alone[1]!, { points: POINTS.filter((code) => code !== 'ZIPS'), faults: [{ code: 'ZIPS', note }] })).toMatchObject({ released: true })
+    expect(await said(BASKETS.alone[1]!)).toEqual({ check: true, release: true })
+    expect((await inspectionsOf(BASKETS.alone[1]!))[0]!.overrideReason).toContain(note)
+  })
+
+  it('a second person who may check ends it: refused again; they check it, and nothing is said to be alone', async () => {
+    await world.othersBack()
+    await refusedAsMaker(BASKETS.alone[2]!)
+    expect(await pressOffice(inspector1, BASKETS.alone[2]!)).toMatchObject({ released: true })
+    expect(await said(BASKETS.alone[2]!)).toEqual({ check: false, release: false })
+    await world.othersGone()
+  })
+
+  it('the database asks the same: no check is said alone when it was not, and none releases a garment said to protect later', async () => {
+    const row = (inspectionId: string, alone: boolean) =>
+      admin(
+        `INSERT INTO "QualityRelease" (id, number, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", "inspectionId", "bundleId", quantity, "certificateIds", "releasedById", "releasedAt", "signatureSha256", "saidAlone")
+         SELECT $1, $2, "tenantId", "companyId", "siteId", "workOrderId", $5, id, "bundleId", 1, ARRAY[]::uuid[], $4, now(), 'x', $6 FROM "Inspection" WHERE id = $3`,
+        [newId(), `T-ALONE-${newId().slice(-6)}`, inspectionId, maker.id, cellOf('alone'), alone],
+      )
+    // A check signed by another person waits for its release (a small fault): the maker's release is theirs only while they are alone.
+    await world.othersBack()
+    const waits = await pressOffice(inspector1, BASKETS.alone[3]!, { points: POINTS.filter((code) => code !== 'ZIPS'), faults: [{ code: 'ZIPS', note: 'One zip was stiff; waxed, it runs well now.' }] })
+    expect(waits).toMatchObject({ released: false })
+    await expect(row(waits.inspection.id, true)).rejects.toThrow(/is said alone only for garments that do not protect/)
+    await world.othersGone()
+    await expect(row(waits.inspection.id, false)).rejects.toThrow(/who made garments of work order/)
+    await saidToProtect(admin, A.style, true)
+    await expect(row(waits.inspection.id, true)).rejects.toThrow(/is said alone only for garments that do not protect/)
+    const [first] = await inspectionsOf(BASKETS.alone[0]!)
+    await expect(row(first!.id, false)).rejects.toThrow(/quality:/)
+    await saidToProtect(admin, A.style, false)
+    await world.switched(false)
+    await expect(row(waits.inspection.id, true)).rejects.toThrow(/is said alone only for garments that do not protect/)
+    await world.switched(true)
   })
 })
 

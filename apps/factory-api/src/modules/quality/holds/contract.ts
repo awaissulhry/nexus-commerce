@@ -73,7 +73,7 @@ export const heldStockView = output({
   lying: z.array(output({ locationId: id(), code: z.string(), name: z.string(), kind: z.string(), onHand: z.string(), uom: z.string(), moves: z.boolean() })),
 })
 
-const check = output({ key: z.enum(RELEASE_CHECKS), ok: z.boolean(), words: z.string() })
+const check = output({ key: z.enum(RELEASE_CHECKS), ok: z.boolean(), words: z.string(), /** It holds only because this person is alone in the company. */ alone: z.literal(true).optional() })
 const workOrderMove = output({ id: id(), number: z.string() })
 
 export const listContract = defineContract({
@@ -120,7 +120,7 @@ export const getContract = defineContract({
       hold: holdView,
       workOrders: z.array(output({ id: id(), number: z.string(), status: woStatus, heldFromStatus: woStatus.nullable(), holdReason: z.string().nullable(), heldByThis: z.boolean(), /** B-W2a-67: its batch (the evidence trail opens from it). */ batchNumber: z.string().nullable() })),
       /** What must be true to release it, for the caller (the GateExplainer; STATEMENT is signed in the release). */
-      release: output({ checks: z.array(check), releasable: z.boolean(), mayRelease: z.boolean(), /** B-W2b-17: the company's rule lets the placer release. */ placerMayRelease: z.boolean() }),
+      release: output({ checks: z.array(check), releasable: z.boolean(), mayRelease: z.boolean(), /** B-W2b-17: the company's rule lets the placer release. */ placerMayRelease: z.boolean(), /** Their own hold or their own work stops them, and they are alone: MAY, SWITCH (the company's switch would let them), or PROTECTS (a second person all the same). */ alone: z.enum(['MAY', 'SWITCH', 'PROTECTS']).nullable() }),
       canChange: z.boolean(),
       /** B-W2b-114 (QHS-078): a stock hold's stock by place and the quarantine places (null: not stock, or not active). */
       stock: heldStockView.nullable(),

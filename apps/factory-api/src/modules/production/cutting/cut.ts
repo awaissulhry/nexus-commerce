@@ -90,6 +90,7 @@ import {
   type LotRow,
   type Reader,
 } from './store'
+import { madeAlone } from '../../quality/final/alone'
 
 /**
  * The cutting log per hide (B-W1-40; MES-051, MES-056, MES-058, SCM-194, SCM-253; PLAN §4.7 stage 11b-cut; A2 SCR-094).
@@ -731,7 +732,9 @@ export async function cutAnyway(request: FastifyRequest, workOrderId: string, bo
   const proved = await proveLead(request, context, body.lead, PRODUCTION_CUT_OVERRIDE)
   if (!proved) refused(leadPinWrong())
   const note = body.note?.trim() || null
-  const refusal = cutOverrideRefusal({ leadId: proved!.workerId, cutterId: context.actorId, mayOverride: proved!.may, reasonCode: body.reasonCode, note })
+  const self = proved!.workerId === context.actorId
+  const alone = self && (await request.withClient((db) => madeAlone(db, { identity: { workerIds: new Set([context.actorId]), userIds: new Set() }, workOrderIds: [workOrderId], permission: PRODUCTION_CUT_OVERRIDE })))
+  const refusal = cutOverrideRefusal({ leadId: proved!.workerId, cutterId: context.actorId, alone, mayOverride: proved!.may, reasonCode: body.reasonCode, note })
   if (refusal) refused(refusal)
   const result = await logCut(request, workOrderId, body.cut, idempotencyKey, { leadWorkerId: proved!.workerId, reasonCode: body.reasonCode, reason: cutOverrideReasonText(body.reasonCode, note), signed: [...new Set(body.warnings)], ...(body.extra ? { extra: true } : {}) /* owr-ov-c6 (C58) */ })
   const overrides = result.cut?.overrides ?? []

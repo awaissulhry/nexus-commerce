@@ -24,7 +24,7 @@ import { heldRoles } from '../../../platform/auth/roles/access'
 import type { HoldNextStep } from '@nexus/factory-domain/quality/holds/depth'
 import { heldStockOf } from './depth'
 import { holdBar } from './bar' // N33
-import { officeOf, releaseChecksFor } from './holds'
+import { holdAloneSays, officeOf, releaseChecksFor } from './holds'
 import { placerMayReleaseOf } from './settings'
 import { HOLD_COLUMNS, holdView, idsOfCodes, quantityWords, readHold, readSubjects, viewFactsOf, type Subject } from './store'
 // B-PR-06 (the brand wall): a hold names the customers of the goods it holds.
@@ -161,14 +161,14 @@ export async function getHold(caller: CommandCaller, holdId: string) {
             batchNumber: order.batchNumber,
           }))
         : []
-    const checks = await releaseChecksFor(client, row, { userId: context.actorId }, false)
+    const { checks, alone } = await releaseChecksFor(client, row, { userId: context.actorId }, false)
     const mayRelease = can(actorOf(context), QUALITY_HOLDS_RELEASE, { companyId: row.companyId, siteId: row.siteId })
     // B-W2b-17: the company's rule on who releases (the release dialog's four-eyes line says it).
     const rule = await placerMayReleaseOf(client, row.companyId)
     return {
       hold: holdView(row, facts),
       workOrders,
-      release: { checks, releasable: mayRelease && releasable(checks.filter((check) => check.key !== 'STATEMENT')), mayRelease, placerMayRelease: rule.placerMayRelease },
+      release: { checks, releasable: mayRelease && releasable(checks.filter((check) => check.key !== 'STATEMENT')), mayRelease, placerMayRelease: rule.placerMayRelease, alone: alone && mayRelease ? ('MAY' as const) : await holdAloneSays(client, context, row, checks) },
       canChange: row.status === 'ACTIVE' && can(actorOf(context), QUALITY_HOLDS_PLACE, { companyId: row.companyId, siteId: row.siteId }),
       // B-W2b-114 (QHS-078): where held stock lies and the site's quarantine places (the move's popover and its confirm).
       stock: await heldStockOf(client, row),

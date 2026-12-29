@@ -355,8 +355,8 @@ export function cutOverrideReasonText(code: CutOverrideReasonCode, note: string 
 export const leadPinWrong = (): CutRefusal => ({ code: 'LEAD_PIN_WRONG', message: "The lead's badge or PIN is wrong, or they are locked for a few minutes after too many wrong PINs. The lead tries again, or another lead signs." })
 
 /** Why a lead's "Cut anyway" is refused (the PIN was checked first, by the API), or null. */
-export function cutOverrideRefusal(facts: { readonly leadId: string; readonly cutterId: string; readonly mayOverride: boolean; readonly reasonCode: CutOverrideReasonCode; readonly note: string | null }): CutRefusal | null {
-  if (facts.leadId === facts.cutterId) return { code: 'LEAD_IS_CUTTER', message: 'The lead who lets a hide be cut anyway is another person than the cutter (four eyes). Ask another lead to sign.' }
+export function cutOverrideRefusal(facts: { readonly leadId: string; readonly cutterId: string; /** The cutter is alone: the garment does not protect, and nobody else could sign (approvals/alone). */ readonly alone?: boolean; readonly mayOverride: boolean; readonly reasonCode: CutOverrideReasonCode; readonly note: string | null }): CutRefusal | null {
+  if (facts.leadId === facts.cutterId && !facts.alone) return { code: 'LEAD_IS_CUTTER', message: 'The lead who lets a hide be cut anyway is another person than the cutter (four eyes). Ask another lead to sign.' }
   if (!facts.mayOverride) return { code: 'NOT_A_LEAD', message: 'This person may not let a hide be cut anyway. Ask a lead of this site to sign.' }
   const tile = CUT_OVERRIDE_REASONS.find((reason) => reason.code === facts.reasonCode)
   if (tile?.needsNote && !facts.note) return { code: 'LEAD_NOTE_MISSING', message: 'With "Other" the lead says why in a few words, then signs again.' }

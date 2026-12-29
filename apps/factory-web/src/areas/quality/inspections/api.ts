@@ -137,7 +137,7 @@ export const releaseSchema = z.object({
   releasedBy: who,
   releasedAt: z.string(),
   signatureSha256: z.string(),
-  secondPerson: z.object({ reasons: z.array(z.enum(SECOND_PERSON_REASONS)), words: z.string() }),
+  secondPerson: z.object({ reasons: z.array(z.enum(SECOND_PERSON_REASONS)), words: z.string(), alone: z.boolean().optional() }),
   certificates: z.array(z.object({ id: z.string(), number: z.string(), standard: z.string(), ppeClass: z.string().nullable(), statusNow: z.string(), validTo: z.string() })),
   serials: z.array(z.object({ id: z.string(), serial: z.string(), status: z.string(), packed: z.boolean() })),
   reversals: z.array(reversalSchema),
@@ -233,6 +233,8 @@ export const finalStateSchema = z.object({
     }),
   ),
   maker: z.object({ made: z.boolean(), words: z.string() }),
+  /** Their own work stops them, and they are alone in the company: MAY, SWITCH (the company's switch would let them), or PROTECTS (a second person all the same). */
+  alone: z.enum(['MAY', 'SWITCH', 'PROTECTS']).nullable().optional(),
   documents: z.array(z.object({ code: z.string(), message: z.string() })),
   rule: z.object({ rule: z.enum(FOUR_EYES_RULES), source: z.enum(['COMPANY', 'TENANT', 'DEFAULT']), words: z.string(), customerListed: z.boolean() }),
 })
@@ -314,6 +316,8 @@ export const inspectionSchema = z.object({
   dueAt: z.string().nullable().optional().default(null),
   overdue: z.boolean().optional().default(false),
   notMakerStatement: z.boolean(),
+  /** Signed by who worked on these garments: nobody else in the company could. */
+  saidAlone: z.boolean().optional(),
   decidedAt: z.string().nullable(),
   signatureSha256: z.string().nullable(),
   note: z.string().nullable(),
@@ -330,6 +334,8 @@ export const inspectionReadSchema = z.object({
   inspection: inspectionSchema,
   workOrder: z.object({ id: z.string(), number: z.string(), status: z.string(), batchNumber: z.string().nullable() }),
   maker: z.object({ made: z.boolean(), words: z.string() }),
+  /** Their own work stops them, and they are alone in the company: MAY, SWITCH (the company's switch would let them), or PROTECTS (a second person all the same). */
+  alone: z.enum(['MAY', 'SWITCH', 'PROTECTS']).nullable().optional(),
   /** Where the site records stations, not workers: the inspector states "I did not make these garments". */
   statementNeeded: z.boolean(),
   /** The viewer is the inspector who opened it. */

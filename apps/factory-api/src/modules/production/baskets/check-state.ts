@@ -30,6 +30,8 @@ import { needSecondPerson } from './check-list-store'
 import { PAPERS, type Paper } from './check-once-contract'
 import type { CheckStanding, CheckRights } from './check-state-contract'
 import { readEdits } from './store'
+import { madeAlone } from '../../quality/final/alone'
+import { callerIdentity } from '../../quality/final/inspections'
 
 /**
  * The final check of a basket as a screen shows it (the basket's page, the phone's home, the office's Quality check): what this reader may
@@ -144,12 +146,13 @@ export async function checkRightsOf(caller: CommandCaller, header: FinalHeader, 
   const context = inspectorOf(caller)
   const mayPass = mayOn(context, QUALITY_INSPECTIONS_RECORD, header) && mayOn(context, QUALITY_GARMENTS_RELEASE, header)
   const makers = mayPass ? await caller.withClient((db: Reader) => makersOf(db, header.id)) : null
+  const alone = makers?.unnamed ? await caller.withClient(async (db: Reader) => madeAlone(db, { identity: await callerIdentity(caller), workOrderIds: [header.id], permission: QUALITY_INSPECTIONS_RECORD })) : false
   const secondName = (await caller.withClient((db: Reader) => needSecondPerson(db, context.tenantId, [{ bundleId: header.id, workOrderId: header.id, workOrderSizeId: basket.workOrderSizeId, overridden: false }]))).size > 0
   const ahead = makers && basket.here && basket.garments > 0 ? await waitsAhead(caller, header, basket, makers) : { waits: [], labelToCome: false }
   return {
     mayPass,
     mayOverFault: mayPass && mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header),
-    statementNeeded: makers?.unnamed ?? false,
+    statementNeeded: (makers?.unnamed ?? false) && !alone,
     secondName,
     garments: basket.garments,
     ...ahead,
@@ -171,7 +174,7 @@ export async function checkStandingOf(caller: CommandCaller, header: FinalHeader
   )
   const label = await labelWait(caller, header, basket.workOrderSizeId, gate, inspection.lotSize)
   const waits: Wait[] = [...(await withCompliance(caller, header, basket.workOrderSizeId, gate, releaseWaits(gate.checks).filter((wait) => wait.code !== 'MAKER'))), ...(label ? [label] : [])]
-  const second = gate.reasons.length > 0
+  const second = gate.reasons.length > 0 && !gate.alone
   const peopleOf = await peopleFor(caller, header, { inspectionId: check.inspectionId, inspector: pre.inspector ?? pre.releaser, codes: [...waits.map((wait) => wait.code), ...(second ? (['SECOND_PERSON'] as const) : [])] })
   return {
     ...base,
@@ -179,6 +182,6 @@ export async function checkStandingOf(caller: CommandCaller, header: FinalHeader
     waits: waits.map((wait) => waitViewOf(context, header, gate, wait, peopleOf)),
     secondPerson: second ? peopleOf('SECOND_PERSON') : null,
     // A label nobody can print here is passed with a reason by whoever may release the basket.
-    mayRelease: waits.every((wait) => waitPassedBy(wait.code, gate.facts.tracking, wait.label) !== null) && mayOn(context, QUALITY_GARMENTS_RELEASE, header) && !madeAny(pre.releaser, gate.makers),
+    mayRelease: waits.every((wait) => waitPassedBy(wait.code, gate.facts.tracking, wait.label) !== null) && mayOn(context, QUALITY_GARMENTS_RELEASE, header) && (gate.alone || !madeAny(pre.releaser, gate.makers)),
   }
 }
