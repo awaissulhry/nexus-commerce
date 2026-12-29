@@ -2,6 +2,7 @@
   "//": "Per-suite wall time (ms), import and setup included; only used to balance --part. Taken from the logs of three whole runs in CI on 2026-12-26 (the longest time of each suite); a --write-durations refresh averages its run with the stored times, so the newest run weighs half. measuredAt is the UTC time of the last refresh.",
   "measuredAt": "2026-12-26T05:45Z",
   "files": {
+    "src/lib/auth/no-cost-leaks-postgres.vitest.test.ts": 83000,
     "src/lib/database-context-postgres.vitest.test.ts": 4500,
     "src/routes/mcp-cross-business-postgres.vitest.test.ts": 54200,
     "src/services/advertising/ads-claude-bulk-postgres.vitest.test.ts": 10000,
