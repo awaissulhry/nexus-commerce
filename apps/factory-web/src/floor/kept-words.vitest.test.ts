@@ -53,13 +53,13 @@ describe('"saved here" goes when it went', () => {
 
   it('a message to the office that the office refused is never "the office has it"', () => {
     for (const path of ['./warehouse/delivery/DeliveryPage.tsx', './warehouse/pallet/PalletPage.tsx', './warehouse/return/ReturnPage.tsx']) expect(source(path), path).toMatch(/useWhenGone\([^\n]*'saved' \? 'told' : now\)\), \(\) => setTold\([^\n]*'saved' \? 'failed' : now\)\)\)/)
-    expect(source('./warehouse/give/GivePage.tsx')).toContain("settled('told'), settled('failed'))")
+    expect(source('./warehouse/give/GivePage.tsx')).toMatch(/useEachGone\(queueSnapshot\.items, toldIds, [^]*?how === 'refused' \? 'failed' : 'told'/)
     expect(source('./queue/when-gone.ts')).toContain("now.current[no ? 'refused' : 'gone']()")
   })
 
   it('every page that says so of its own act asks when it went', () => {
     for (const path of ['./basket/leader/LeaderRow.tsx', './basket/steps/StepsWindow.tsx', './warehouse/delivery/DeliveryPage.tsx', './warehouse/pallet/PalletPage.tsx', './warehouse/return/ReturnPage.tsx', './warehouse/give/GivePage.tsx', './FloorApp.tsx'])
-      expect(source(path), path).toMatch(/useWhenGone\((?:store\.)?queueSnapshot\.items/)
+      expect(source(path), path).toMatch(/use(?:When|Each)Gone\((?:store\.)?queueSnapshot\.items/)
   })
 })
 

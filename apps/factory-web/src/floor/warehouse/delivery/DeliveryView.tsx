@@ -35,6 +35,8 @@ export interface DeliveryViewModel {
   readonly told: 'sending' | 'told' | 'saved' | 'failed' | null
   readonly photos: number
   readonly photosLeft: number
+  /** Taken before the page was loaded anew: a device keeps no photo. */
+  readonly photosGone?: boolean
   /** The thing whose number is typed. */
   readonly pad: string | null
   /** The thing whose bad part is typed. */
@@ -460,6 +462,19 @@ function DonePart({ model, done, locale, onAction }: { readonly model: DeliveryV
             {t(told === 'told' ? 'tell.told' : told === 'saved' ? 'tell.saved' : told === 'sending' ? 'busy' : 'delivery.notTold')}
           </p>
         </section>
+      ) : null}
+      {model.photosGone ? (
+        <>
+          <p role="status" className="fw-floor-notice" data-tone="warning">
+            <span className="fw-floor-inline-icon" aria-hidden="true">
+              <Camera />
+            </span>
+            {t('delivery.photosGone')}
+          </p>
+          <FloorButton size="md" variant="secondary" block icon={<Camera />} heldReason={!model.online ? t('delivery.needsNetwork') : null} onClick={() => onAction({ type: 'photo' })}>
+            {fw('delivery.photo')}
+          </FloorButton>
+        </>
       ) : null}
       {model.photosLeft > 0 ? (
         <FloorButton size="md" variant="secondary" block icon={<Camera />} onClick={() => onAction({ type: 'photosAgain' })}>

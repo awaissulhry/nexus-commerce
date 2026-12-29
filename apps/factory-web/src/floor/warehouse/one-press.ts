@@ -39,6 +39,8 @@ export function useOnePress<Body, Value>(options: {
     if (!sent || !of || going.current) return
     going.current = true
     setBusy(true)
+    const kept = { ...of, key: sent.key, body: sent.body, typed, at: new Date().toISOString() }
+    presses.keep({ ...kept, onItsWay: true }, () => void go())
     const answer = await now.current.send(sent.body, sent.key)
     going.current = false
     setBusy(false)
@@ -54,7 +56,7 @@ export function useOnePress<Body, Value>(options: {
     sent.open = unanswered(answer.problem) || ended
     setWaits(sent.open)
     if (!sent.open) return presses.refused(sent.key, open.current, now.current.failed(answer.problem) ?? '')
-    presses.keep({ ...of, key: sent.key, body: sent.body, typed, at: new Date().toISOString() }, () => void go())
+    presses.keep(kept, () => void go())
     if (ended) return void now.current.failed(answer.problem)
     // Said once.
     if (!again) now.current.noAnswer()
