@@ -8,7 +8,7 @@ import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { noPhotoCheck, nothingTickedRefusal, openSteps, photoNeededRefusal, pointsRefusal, stepsClosedRefusal, stepUnknownRefusal, standingTicks, type ChecklistOutcome } from '@nexus/factory-domain/production/checklists/rules'
 import { PRODUCTION_SCAN_OVERRIDE } from '@nexus/factory-domain/production/guards/permissions'
 import { notOnIt, tilePointsProblem } from '@nexus/factory-domain/quality/final/tiles'
-import { clientIdReusedRefusal, standingKey, standingScans, subjectRefusal } from '@nexus/factory-domain/production/scans/rules'
+import { clientIdReusedRefusal, standingKey, standingScans, subjectRefusal, unknownBundleRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { command, IdempotencyKeyReusedError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
@@ -162,7 +162,7 @@ async function tickInCommand(tools: CommandTools, context: FloorContext, input: 
   const { tx, now } = tools
   await scanWorkOrderLock(tx, context.tenantId, workOrderId)
   const locked = await lockBundleForScan(tx, bundleId, scanned)
-  if (!locked) throw new NotFoundError('Not a bundle ticket of this site.')
+  if (!locked) throw new NotFoundError(unknownBundleRefusal().message)
   await lockBundleScans(tx, context.tenantId, locked.bundle.siteId, locked.bundle.id)
   await refuseIfHeld(tools, locked.bundle.id, workOrderId)
   const workOrder = (await readHeader(tx, workOrderId))!

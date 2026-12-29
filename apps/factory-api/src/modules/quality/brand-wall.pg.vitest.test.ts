@@ -267,6 +267,14 @@ describe('a person limited to customer B (office.p2) never meets customer A', { 
     const unknown = await call('office.p2', 'GET', '/quality/queue/scan?code=T-NO-SUCH-CODE', undefined, false)
     expect(scanned.status).toBe(unknown.status)
     expect(scanned.raw.replaceAll(number, '<code>')).toBe(unknown.raw.replaceAll('T-NO-SUCH-CODE', '<code>'))
+    // A check in the line of A's bundle, by its ticket or its id, also beside a work order of B's: as one that is not there.
+    const [bundle] = await admin<{ id: string; code: string }>(`SELECT id, code FROM "Bundle" WHERE "workOrderId" = $1 LIMIT 1`, [quality.production.workOrderId])
+    const check = (body: Json) => call('office.p2', 'POST', '/quality/inprocess/checks', { kind: 'ROVING', ...body }, false)
+    const said = (answer: { status: number; body: Json }) => [answer.status, answer.body.error?.code, answer.body.error?.message, answer.body.error?.words, answer.body.error?.issues]
+    for (const more of [{}, { workOrderId: w.b.workOrderId }]) {
+      expect(said(await check({ bundleCode: bundle!.code, ...more }))).toEqual(said(await check({ bundleCode: 'T-NO-SUCH-CODE', ...more })))
+      expect(said(await check({ bundleId: bundle!.id, ...more }))).toEqual(said(await check({ bundleId: newId(), ...more })))
+    }
   })
 
   it('PW-03: a hold of A’s goods is neither previewed nor placed, and an inspection of A’s is not set due (as unknown ids); nothing is written', async () => {

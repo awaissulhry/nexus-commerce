@@ -21,7 +21,7 @@ import {
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { assertFloorReady } from '../bundles/bundles'
-import { officeOf, ofWorkOrder, refuse, seen, workerOf } from './access'
+import { officeOf, ofWorkOrder, refuse, seen, workerOf, may } from './access'
 import { workOrderWhere } from '../work-orders/scope' // B-PR-04b
 import { emitProcess } from './emit'
 import { deviceStation, findBundle, liveOf, PROCESS_COLUMNS, readBundles, readCells, readOrder, readOrders, readProcesses, readWorkCentres, trolleyOfBundles, type ProcessRow, type Reader } from './store'
@@ -200,8 +200,9 @@ export async function addProcesses(caller: CommandCaller, body: AddBody, idempot
     const rows = []
     for (const [index, by] of body.bundles.entries()) {
       const bundle = await findBundle(db, by)
-      if (!bundle) throw new NotFoundError(`Bundle ${by.code ?? by.bundleId ?? ''} not found (line ${index + 1}).`)
-      seen(context, PRODUCTION_SECONDARY, await readOrder(db, bundle.workOrderId), 'Bundle', ofWorkOrder)
+      const order = bundle ? await readOrder(db, bundle.workOrderId) : null
+      // One sentence for a bundle that is not there and for another customer's: with its line, so that the person finds it in their list.
+      if (!bundle || !order || !may(context, PRODUCTION_SECONDARY, order, ofWorkOrder(order))) throw new NotFoundError(`Bundle ${by.code ?? by.bundleId ?? ''} not found (line ${index + 1}).`)
       rows.push(bundle)
     }
     return rows
