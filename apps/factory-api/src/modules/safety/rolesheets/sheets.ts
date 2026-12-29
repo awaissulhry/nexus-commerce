@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Permission } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { SAFETY_ROLESHEETS_MANAGE } from '@nexus/factory-domain/safety/rolesheets/permissions'
 import {
@@ -28,8 +28,10 @@ import {
 import { ROLE_SHEET_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { onItsClock } from '../../../core/today'
+import { dayAt, placeDay, type SafetyClock, safetyClock } from '../clock'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
-import { actorIdOf, asked, assertMayAt, assertMayWriteAt, assertVersion, bodyIssue, dateOf, officeOf, problemsError, refuse, siteScope, todayOf } from '../organisation/access'
+import { actorIdOf, asked, assertMayAt, assertMayWriteAt, assertVersion, bodyIssue, dateOf, officeOf, problemsError, refuse, siteScope } from '../organisation/access'
 import { holdingsOf, peopleOfRoles, roleNeedsOf } from './needs'
 import { changesView, impactView, readSheetRow, refsOf, RECORD_ROLE_SHEET, SHEET_ROW_SELECT, sheetRowView, sheetView, type SheetRow } from './store'
 
@@ -78,7 +80,7 @@ export interface ListQuery {
 }
 
 /** N33 — the role sheets' filter bar and the words typed; `without` = the fields a tile sets itself. */
-export function sheetWhere(context: OfficeContext, query: Pick<ListQuery, 'f' | 'q'>, today: BusinessDate, ...without: readonly string[]): Prisma.RoleSheetWhereInput {
+export function sheetWhere(context: OfficeContext, query: Pick<ListQuery, 'f' | 'q'>, clock: SafetyClock, ...without: readonly string[]): Prisma.RoleSheetWhereInput {
   const q = query.q?.trim()
   const asks = new Map([...asksOf(actorOf(context), ROLE_SHEET_FILTERS, query.f)].filter(([key]) => !without.includes(key)))
   return {
@@ -86,7 +88,7 @@ export function sheetWhere(context: OfficeContext, query: Pick<ListQuery, 'f' | 
       ...(q ? [{ OR: [{ code: { contains: q, mode: 'insensitive' as const } }, { name: { contains: q, mode: 'insensitive' as const } }] }] : []),
       filterWhere<typeof ROLE_SHEET_FILTERS, Prisma.RoleSheetWhereInput>(ROLE_SHEET_FILTERS, asks, {
         missing: (ask) => ({ OR: ask.values.map((value): Prisma.RoleSheetWhereInput => (value === 'KIT' ? { kitLines: { none: {} } } : { requirements: { none: {} } })) }),
-        changed: (ask) => dayWhere<Prisma.RoleSheetWhereInput>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (value) => (value ? { updatedAt: value } : { id: { in: [] } }) }),
+        changed: (ask) => onItsClock<Prisma.RoleSheetWhereInput>(clock.sites, (today, zone) => dayWhere<Prisma.RoleSheetWhereInput>(ask, { today, zone, column: (value) => (value ? { updatedAt: value } : { id: { in: [] } }) })),
         site: (ask) => ({ siteId: { in: [...ask.values] } }),
       }),
     ],
@@ -96,8 +98,9 @@ export function sheetWhere(context: OfficeContext, query: Pick<ListQuery, 'f' | 
 /** GET /safety/rolesheets. */
 export async function listSheets(caller: CommandCaller, query: ListQuery, now: Date = new Date()) {
   const context = officeOf(caller)
-  const under = sheetWhere(context, query, todayOf(now))
   return caller.withClient(async (client) => {
+    const clock = await safetyClock(client, now)
+    const under = sheetWhere(context, query, clock)
     const status = query.status ?? 'ACTIVE'
     const rows = (await client.roleSheet.findMany({
       where: {
@@ -112,7 +115,7 @@ export async function listSheets(caller: CommandCaller, query: ListQuery, now: D
       take: L.list + 1,
       select: SHEET_ROW_SELECT,
     })) as SheetRow[]
-    return { roleSheets: rows.slice(0, L.list).map((row) => sheetRowView(context, row)), complete: rows.length <= L.list, canAdd: holdsHere(context, SAFETY_ROLESHEETS_MANAGE), law: LAW, today: todayOf(now) }
+    return { roleSheets: rows.slice(0, L.list).map((row) => sheetRowView(context, row)), complete: rows.length <= L.list, canAdd: holdsHere(context, SAFETY_ROLESHEETS_MANAGE), law: LAW, today: dayAt(clock, query) }
   })
 }
 
@@ -126,7 +129,10 @@ async function readableSheet(client: Client, context: OfficeContext, sheetId: st
 /** GET /safety/rolesheets/:roleSheetId. */
 export async function sheetRecord(caller: CommandCaller, sheetId: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  return caller.withClient(async (client) => ({ roleSheet: await sheetView(client, context, await readableSheet(client, context, sheetId)), law: LAW, today: todayOf(now) }))
+  return caller.withClient(async (client) => {
+    const row = await readableSheet(client, context, sheetId)
+    return { roleSheet: await sheetView(client, context, row), law: LAW, today: await placeDay(client, row, now) }
+  })
 }
 
 /** GET /safety/rolesheets/catalogue?companyId: what a sheet may take (ACTIVE items of the company, ACTIVE courses of it or the group). */
@@ -218,7 +224,7 @@ async function writeContent(tools: CommandTools, sheet: { readonly id: string; r
  */
 async function writePlan(tools: CommandTools, sheet: { readonly id: string; readonly companyId: string; readonly siteId: string }, needed: boolean): Promise<void> {
   const { tx, now } = tools
-  const today = todayOf(now)
+  const today = await placeDay(tx, sheet, now)
   const plan = await tx.healthPlan.findFirst({ where: { roleSheetId: sheet.id }, select: { id: true, needed: true, frequencyMonths: true, endOfEmploymentVisit: true, status: true } })
   const frequencyMonths = needed ? (plan?.needed && plan.frequencyMonths ? plan.frequencyMonths : DEFAULT_VISIT_MONTHS) : null
   const endOfEmploymentVisit = needed ? (plan?.endOfEmploymentVisit ?? false) : false
@@ -366,7 +372,8 @@ export async function previewSheet(caller: CommandCaller, sheetId: string, body:
     const before = (await roleNeedsOf(client, [row.id])).get(row.id)!
     const changes = sheetChanges(before, content, body.surveillance?.needed)
     await checkAvailable(client, row, content, changes)
-    return { ...(await previewOf(client, row, before, content, changes, headerChanges(row, body), todayOf(now))), today: todayOf(now) }
+    const today = await placeDay(client, row, now)
+    return { ...(await previewOf(client, row, before, content, changes, headerChanges(row, body), today)), today }
   })
 }
 
@@ -382,9 +389,9 @@ export async function applySheet(caller: CommandCaller, sheetId: string, body: A
   const content = checkedContent(body.content, body.surveillance?.needed)
   const { result } = await command(caller, { name: 'safety.applyRoleSheet', idempotencyKey, input: { roleSheetId: sheetId, ...body } }, async (tools) => {
     const { tx, now } = tools
-    const today = todayOf(now)
     await tx.$queryRaw`SELECT "id" FROM "RoleSheet" WHERE "id" = ${sheetId}::uuid FOR UPDATE`
     const row = (await readSheetRow(tx, sheetId))!
+    const today = await placeDay(tx, row, now)
     assertVersion('role sheet', row.version, body.version)
     if (row.status !== 'ACTIVE') refuse('ARCHIVED', 'This role sheet is archived: restore it to change it.')
     const before = (await roleNeedsOf(tx, [row.id])).get(row.id)!

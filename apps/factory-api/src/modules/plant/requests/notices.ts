@@ -1,9 +1,9 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { depthEvents, events as plantEvents } from '@nexus/factory-domain/plant/events'
 import { PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import type { CommandTx } from '../../../core/command'
+import { siteDay } from '../../../core/zones'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
 
 /**
@@ -25,10 +25,10 @@ const escalatedSchema = depthEvents.find((event) => event.type === 'maintenance_
 const TITLE_MAX = 80
 
 /** The office accounts of a team's members today, or of one employee. */
-async function accountsOf(tx: CommandTx, target: { readonly teamId: string | null; readonly employeeId: string | null }, now: Date): Promise<string[]> {
+async function accountsOf(tx: CommandTx, target: { readonly teamId: string | null; readonly employeeId: string | null; readonly siteId: string }, now: Date): Promise<string[]> {
   let employeeIds: string[] = []
   if (target.teamId) {
-    const today = new Date(`${businessDate(now)}T00:00:00.000Z`)
+    const today = new Date(`${await siteDay(tx, target.siteId, now)}T00:00:00.000Z`)
     const members = await tx.teamMember.findMany({ where: { teamId: target.teamId, since: { lte: today }, OR: [{ until: null }, { until: { gte: today } }] }, select: { employeeId: true } })
     employeeIds = members.map((member) => member.employeeId)
   } else if (target.employeeId) employeeIds = [target.employeeId]
@@ -59,7 +59,7 @@ export const ROUTING_RULES: readonly FanOutRule[] = Object.freeze([
       })
       // Not routed, push off, or triaged before the fan-out ran: nobody to tell.
       if (!request || !request.routingRule?.push || (request.status !== 'NEW' && request.status !== 'ACKNOWLEDGED')) return []
-      const users = await accountsOf(context.tx, { teamId: request.routedTeamId, employeeId: request.routedEmployeeId }, context.now)
+      const users = await accountsOf(context.tx, { teamId: request.routedTeamId, employeeId: request.routedEmployeeId, siteId: request.siteId }, context.now)
       return draftsFor(context, users, { companyId: request.companyId, siteId: request.siteId }, {
         category: 'ASSIGNMENT',
         record: { type: 'Machine', id: payload.machineId, label: payload.assetNumber },
@@ -79,7 +79,7 @@ export const ROUTING_RULES: readonly FanOutRule[] = Object.freeze([
       const request = await context.tx.maintenanceRequest.findUnique({ where: { id: payload.requestId }, select: { companyId: true, siteId: true, status: true, acknowledgedAt: true, description: true, symptom: { select: { labelEn: true } } } })
       // Acknowledged or triaged before the fan-out ran: nothing to tell.
       if (!request || request.status !== 'NEW' || request.acknowledgedAt !== null) return []
-      const users = await accountsOf(context.tx, { teamId: null, employeeId: payload.escalatedToId }, context.now)
+      const users = await accountsOf(context.tx, { teamId: null, employeeId: payload.escalatedToId, siteId: request.siteId }, context.now)
       return draftsFor(context, users, { companyId: request.companyId, siteId: request.siteId }, {
         category: 'ALERT',
         record: { type: 'Machine', id: payload.machineId, label: payload.assetNumber },

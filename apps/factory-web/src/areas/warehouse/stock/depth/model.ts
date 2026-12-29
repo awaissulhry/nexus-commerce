@@ -9,6 +9,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import type { BlockView, PlaceView } from '../../locations/depth/api'
 import type { LowRow, MoveInput, PostingCheck, WaitingAdjustment, WarehouseRules, Why } from './api'
+import { readQuantity, readTwoWays } from '../../../../lib/typed-quantity'
 
 /**
  * Stock and moves in depth (B-W2b-327; design warehouse.stock st-why, st-grid "In transit" / "Move…", st-metrics "Below
@@ -165,14 +166,6 @@ export function movePlan(lines: readonly StockLine[], rows: readonly GridRow[]):
   return planned
 }
 
-/** A typed decimal ("1,5") → "1.5"; null when not one. */
-export function typedQuantity(text: string): string | null {
-  const plain = text.trim().replace(/\s/g, '')
-  if (!plain) return null
-  const normal = plain.includes(',') && plain.includes('.') ? plain.replace(/\./g, '').replace(',', '.') : plain.replace(',', '.')
-  return /^\d{1,12}(\.\d{1,4})?$/.test(normal) ? normal : null
-}
-
 /** One row of a material that is not leather moves part of it; everything else moves whole. */
 export const movesPart = (model: Pick<MoveDialogModel, 'lines' | 'planned'>): boolean => model.lines.length === 1 && model.planned.length === 1 && model.lines[0]!.item.tracking !== 'HIDE'
 
@@ -191,8 +184,11 @@ export function moveHeldKey(model: Pick<MoveDialogModel, 'lines' | 'planned' | '
   if (blockHolds(target?.block, pass)) return { key: 'wd.move.held.toBlocked', params: { code: target!.code } }
   if (model.lines.every((line) => line.location.id === model.draft.toLocationId)) return { key: 'wd.move.held.same' }
   if (movesPart(model)) {
-    const quantity = typedQuantity(model.draft.quantity)
-    if (quantity === null || Number(quantity) <= 0) return { key: 'wd.move.held.quantity' }
+    const quantity = readQuantity(model.draft.quantity)
+    if (quantity === null || Number(quantity) <= 0) {
+      const two = readTwoWays(model.draft.quantity)
+      return two ? { key: 'wd.move.held.twoWays', params: two } : { key: 'wd.move.held.quantity' }
+    }
     if (Number(quantity) > (decimalValue(model.lines[0]!.onHand) ?? 0)) return { key: 'wd.move.held.tooMuch' }
   }
   if (model.draft.note.length > 500) return { key: 'wd.move.held.note' }
@@ -202,7 +198,7 @@ export function moveHeldKey(model: Pick<MoveDialogModel, 'lines' | 'planned' | '
 /** The requests of a move (rows already at the target place are left out). */
 export function moveInputs(model: Pick<MoveDialogModel, 'lines' | 'planned' | 'draft'>): { key: string; label: string; input: MoveInput }[] {
   const note = model.draft.note.trim() || null
-  const part = movesPart(model) ? typedQuantity(model.draft.quantity) : null
+  const part = movesPart(model) ? readQuantity(model.draft.quantity) : null
   return model.planned
     .filter((entry) => entry.input.fromLocationId !== model.draft.toLocationId)
     .map((entry) => ({ key: entry.key, label: entry.label, input: { ...entry.input, quantity: part ?? entry.input.quantity, toLocationId: model.draft.toLocationId, note } }))

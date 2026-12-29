@@ -8,6 +8,7 @@ import { addressBar, barAt, olderWindow, termOfAddress, valuesIn, withOlder, typ
 import { pressTile, tileOn } from '../_shared/bar-tile'
 import { isIsoDay, isIsoMonth, monthBounds, moveMonth, stateRank } from '../_shared/calendar/model'
 import type { Appointment, CalendarItem, CountsAnswer, Deadline, DeadlineEdit, MissingRole, NewAppointmentBody, NewDeadlineBody, OrgPlace, RlsNotice } from './api'
+import { dayAtPlant } from '../../../lib/i18n/clock'
 
 /**
  * Plant › Health & safety › Safety calendar (SCR-267; B-W2b-120; design plant.calendar): the page's rules, pure. The address
@@ -536,7 +537,7 @@ export const EMPTY_APPOINTMENT: AppointmentDraft = Object.freeze({ role: '', who
 
 /** A new appointment's draft: the role and the place "Nobody holds" named; an RLST is an outside contact. */
 export function newAppointmentDraft(role: SafetyRole | null, siteId: string | null, today: string): AppointmentDraft {
-  return { ...EMPTY_APPOINTMENT, role: role ?? '', who: role === 'RLST' ? 'outside' : 'person', siteId: siteId ?? '', fromDate: today }
+  return { ...EMPTY_APPOINTMENT, role: role ?? '', who: role === 'RLST' ? 'outside' : 'person', siteId: siteId ?? '', fromDate: dayAtPlant(siteId, today) }
 }
 
 export const isRlsRole = (role: SafetyRole | ''): boolean => role !== '' && RLS_ROLES.includes(role)
@@ -556,7 +557,7 @@ export function appointmentHeld(draft: AppointmentDraft, today: string, busy = f
   if (draft.untilDate && draft.untilDate < draft.fromDate) return 'refusal.ENDS_BEFORE_START'
   if (isRlsRole(draft.role) && draft.notice === 'filed') {
     if (!isIsoDay(draft.filedOn)) return 'held.filedOn'
-    if (draft.filedOn > today) return 'refusal.FILED_IN_FUTURE'
+    if (draft.filedOn > dayAtPlant(draft.siteId, today)) return 'refusal.FILED_IN_FUTURE'
     if (draft.filedOn < draft.fromDate) return 'refusal.FILED_BEFORE_APPOINTMENT'
     if (!draft.reference.trim()) return 'held.reference'
   }
@@ -615,15 +616,15 @@ export interface FilingDraft {
   cancelReason: string
 }
 
-export const filingDraftOf = (notice: Pick<RlsNotice, 'dueOn'>, today: string): FilingDraft => ({ filedOn: today, reference: '', dueOn: notice.dueOn, cancelReason: '' })
+export const filingDraftOf = (notice: Pick<RlsNotice, 'dueOn' | 'siteId'>, today: string): FilingDraft => ({ filedOn: dayAtPlant(notice.siteId, today), reference: '', dueOn: notice.dueOn, cancelReason: '' })
 
 /** Why Record is held (a message key), or null. */
-export function filingHeld(draft: FilingDraft, notice: Pick<RlsNotice, 'status' | 'appointedFrom' | 'canManage'>, today: string, busy = false): string | null {
+export function filingHeld(draft: FilingDraft, notice: Pick<RlsNotice, 'status' | 'appointedFrom' | 'canManage' | 'siteId'>, today: string, busy = false): string | null {
   if (!notice.canManage) return 'held.organisation'
   if (busy) return 'held.saving'
   if (notice.status !== 'PENDING') return 'refusal.NOTICE_NOT_PENDING'
   if (!isIsoDay(draft.filedOn)) return 'held.filedOn'
-  if (draft.filedOn > today) return 'refusal.FILED_IN_FUTURE'
+  if (draft.filedOn > dayAtPlant(notice.siteId, today)) return 'refusal.FILED_IN_FUTURE'
   if (draft.filedOn < notice.appointedFrom) return 'refusal.FILED_BEFORE_APPOINTMENT'
   if (!draft.reference.trim()) return 'held.reference'
   if (draft.reference.trim().length > ORGANISATION_LIMITS.reference) return 'held.referenceLong'

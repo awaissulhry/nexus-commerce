@@ -37,6 +37,8 @@ import {
 } from '../model'
 import { ActLine } from '../../../../../lib/undo/ActLine'
 import { KeyText } from '../../../../../lib/keys/keys'
+import { notTaken } from '../../../../../lib/typed-cell/not-taken'
+import { useDoubt } from '../../../../../lib/use-doubt'
 import '../sources.css'
 
 export type { ApprovedSourcesActions, ApprovedSourcesModel } from '../model'
@@ -437,7 +439,7 @@ function CellEditor({
   return (
     <span className={`fw-sources-edit${align === 'right' ? ' right' : ''}`}>
       <Input
-        key={`${row.id}-${field}-${row.version}-${value}`}
+        key={`${row.id}-${field}-${row.version}-${value}${notTaken(mark)}`}
         size="sm"
         fieldClassName="fw-sources-edit-field"
         inputMode={align === 'right' ? 'decimal' : undefined}
@@ -486,6 +488,7 @@ function BulkBanner({ outcome, onDismiss }: { outcome: NonNullable<ApprovedSourc
 /** Add a source: the material (and colour, or every colour), the company it holds for, the supplier's terms. */
 function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; draft: AddDraft; actions?: ApprovedSourcesActions }) {
   const t = useWords()
+  const doubt = useDoubt()
   const held = addHeld(draft, model.can, { companyId: model.supplier.companyId, companyIdOfAddress: model.company?.id ?? null })
   const change = (next: Partial<AddDraft>) => actions?.add?.onChange?.({ ...draft, ...next, problem: null })
   const material = draft.material
@@ -596,17 +599,17 @@ function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; dra
             </Select>
           </Field>
           {model.can.cost && (
-            <Field label={t('add.price')} hint={t('add.priceHint')}>
+            <Field label={t('add.price')} hint={t('add.priceHint')} error={doubt(draft.unitPrice)}>
               <Input size="sm" inputMode="decimal" value={draft.unitPrice} onChange={(event) => change({ unitPrice: event.target.value })} />
             </Field>
           )}
           <Field label={t('add.currency')}>
             <Input size="sm" value={draft.currency} maxLength={3} onChange={(event) => change({ currency: event.target.value.toUpperCase() })} />
           </Field>
-          <Field label={t('field.minOrderQty')}>
+          <Field label={t('field.minOrderQty')} error={doubt(draft.minOrderQty)}>
             <Input size="sm" inputMode="decimal" value={draft.minOrderQty} onChange={(event) => change({ minOrderQty: event.target.value })} />
           </Field>
-          <Field label={t('field.orderMultiple')}>
+          <Field label={t('field.orderMultiple')} error={doubt(draft.orderMultiple)}>
             <Input size="sm" inputMode="decimal" value={draft.orderMultiple} onChange={(event) => change({ orderMultiple: event.target.value })} />
           </Field>
           <Field label={t('field.leadTimeDays')} hint={t('add.leadHint')}>

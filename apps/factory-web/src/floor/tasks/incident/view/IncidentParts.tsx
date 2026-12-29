@@ -24,6 +24,7 @@ import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
 import { useWhatNow, WhatNowLine } from '../../../calls/view/WhatNowLine'
 import { WhereAreYou } from '../../../calls/view/WhereAreYou'
+import { RingLine } from '../../../frame/view/RingLine'
 import { TaskLine, Ticks, type TickState } from '../../shared/view/TaskParts'
 import type { PersonDraft } from '../model'
 
@@ -234,14 +235,24 @@ function HelpOpen({ call, status, since, label, t }: { readonly call: HeardCallL
   )
 }
 
-/** The line every later step keeps: 112, and the first aiders' count (design "Emergency number always shown"). */
+/** The line every later step keeps: 112, and the first aiders' count (design "Emergency number always shown"). One press rings the number. */
 export function EmergencyLine({ model, t, injury }: { model: EmergencyModel; t: Translate; injury: boolean }) {
   const count = model.firstAiders?.length ?? null
+  const aiders = count !== null && count > 0 ? ` ${t('emergency.lineAiders', { count })}` : ''
+  if (model.number === null)
+    return (
+      <TaskLine tone="danger" icon={<PhoneCall />}>
+        {t(injury ? 'emergency.lineInjuryAmbulance' : 'emergency.lineAmbulance')}
+        {aiders}
+      </TaskLine>
+    )
   return (
-    <TaskLine tone="danger" icon={<PhoneCall />}>
-      {model.number === null ? t(injury ? 'emergency.lineInjuryAmbulance' : 'emergency.lineAmbulance') : t(injury ? 'emergency.lineInjury' : 'emergency.line', { number: model.number })}
-      {count !== null && count > 0 ? ` ${t('emergency.lineAiders', { count })}` : ''}
-    </TaskLine>
+    <RingLine number={model.number}>
+      <span className="fw-emergency-words">
+        {t(injury ? 'emergency.lineInjury' : 'emergency.line', { number: model.number })}
+        {aiders}
+      </span>
+    </RingLine>
   )
 }
 

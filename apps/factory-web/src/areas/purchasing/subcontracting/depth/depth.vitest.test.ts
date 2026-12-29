@@ -212,7 +212,7 @@ describe('the cost on the work order (SCM-146)', () => {
     const other = { ...bookDraftOf(COST, 'OTHER'), unitPrice: '12' }
     expect(bookHeldDraft(other, COST)?.key).toBe('cost.book.held.what')
     expect(bookBody({ ...bookDraftOf(COST), unitPrice: '35', receiptId: 'r2' }, 4)).toEqual({ version: 4, kind: 'TRANSPORT', receiptId: 'r2', quantity: '1', unitPrice: '35' })
-    expect(bookPreview({ ...fee, quantity: '3', unitPrice: '6.505' }, COST)).toEqual({ quantity: '3', price: '6.505', amount: 1952, workOrder: COST.order.workOrder.number, feeLine: 10 })
+    expect(bookPreview({ ...fee, quantity: '3', unitPrice: '6,5050' }, COST)).toEqual({ quantity: '3', price: '6.5050', amount: 1952, workOrder: COST.order.workOrder.number, feeLine: 10 })
     expect(amountOf('2.5', '0.333333')).toBe(83)
   })
 

@@ -54,7 +54,7 @@ export function writeProblem(error: unknown): WriteProblem {
     if (paths.some((path) => /^pieces\//.test(path))) return { key: 'problem.write.piecesUse', reload: false, paths }
     // A release refused with its blockers: the check on the page says which.
     if (paths.some((path) => /^(lines|routing|bom|sizes|colourways)\b/.test(path))) return { key: 'problem.write.blocked', reload: true, paths }
-    if (/taken/i.test(error.message) || paths.includes('code')) return { key: 'problem.write.codeTaken', reload: false, paths }
+    if (/taken/i.test(error.english) || paths.includes('code')) return { key: 'problem.write.codeTaken', reload: false, paths }
     return { key: 'problem.write.state', reload: true, paths }
   }
   if (error.kind === 'step_up') return { key: 'problem.write.stepUp', reload: false, paths }

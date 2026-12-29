@@ -31,11 +31,11 @@ export function CutPlanPrint() {
     const siteOf = async () => controls.site ?? (await listPlanningSites(api, session.company?.id ?? null))[0]?.id ?? null
     siteOf()
       .then(async (siteId) => {
-        if (!siteId) throw new Error('no site')
+        if (!siteId) throw new Error('no-site')
         const need = await getNeed(api, siteId)
         if (live) setModel({ need, problem: null, controls, printedAt: new Date().toISOString() })
       })
-      .catch((error: unknown) => live && setModel({ need: null, problem: error instanceof Error && error.message === 'no site' ? 'error.noSite' : readProblemOf(error), controls, printedAt: new Date().toISOString() }))
+      .catch((error: unknown) => live && setModel({ need: null, problem: error instanceof Error && error.message === 'no-site' ? 'error.noSite' : readProblemOf(error), controls, printedAt: new Date().toISOString() }))
     return () => {
       live = false
     }

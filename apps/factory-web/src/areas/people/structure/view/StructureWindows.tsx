@@ -585,6 +585,8 @@ export interface ReadyMadeWindowModel {
   readonly open: boolean
   /** owb-ss-lm3h: the ready-made structure the factory has now (its preview changes nothing); null: none of the three / not known. */
   readonly inUse?: ReadyMade | null
+  /** The bar says "All sites" and there are several: whose levels are set is asked first. Absent or null: the site is known. */
+  readonly site?: { readonly id: string | null; readonly sites: readonly { readonly id: string; readonly name: string }[] } | null
   readonly pick: ReadyMade | null
   readonly preview: ReadyMadePreview | null
   readonly reading: boolean
@@ -594,7 +596,7 @@ export interface ReadyMadeWindowModel {
 
 const READY_ICONS: Readonly<Record<ReadyMade, typeof User>> = { OWNER_TEAMS: User, SUPERVISORS: Users, GENERAL_MANAGER: Route }
 
-export function ReadyMadeWindow({ model, onClose, onPick, onApply }: { model: ReadyMadeWindowModel; onClose: () => void; onPick: (kind: ReadyMade) => void; onApply: () => void }): ReactElement {
+export function ReadyMadeWindow({ model, onClose, onSite, onPick, onApply }: { model: ReadyMadeWindowModel; onClose: () => void; onSite?: (id: string | null) => void; onPick: (kind: ReadyMade) => void; onApply: () => void }): ReactElement {
   const t = useT(STRUCTURE_NS)
   const changes = model.preview?.rows ?? []
   const ready = model.pick !== null && model.preview !== null && !model.reading
@@ -610,26 +612,40 @@ export function ReadyMadeWindow({ model, onClose, onPick, onApply }: { model: Re
     >
       <Problem problem={model.problem} />
       {/* owb-ss-lm3h (prototype orgtpl): each choice its icon tile (user · users · route), its words, "in use" on the one the factory has */}
-      <ul className="fw-fs-picks" aria-label={t('ready.choose')}>
-        {READY_MADE.map((kind) => {
-          const Icon = READY_ICONS[kind]
-          return (
-            <li key={kind}>
-              <button type="button" className={`fw-fs-choice${model.pick === kind ? ' is-on' : ''}`} aria-pressed={model.pick === kind} onClick={() => onPick(kind)}>
-                <span className="fw-fs-choice-i" aria-hidden>
-                  <Icon size={18} />
-                </span>
-                <span className="fw-fs-card-t">
-                  <span className="fw-fs-card-name">{t(`ready.${kind}.name`)}</span>
-                  <span className="fw-fs-card-sub">{t(`ready.${kind}.does`)}</span>
-                </span>
-                {model.inUse === kind ? <span className="fw-fs-ptag">{t('ready.inUse')}</span> : null}
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-      {model.pick === null ? null : model.reading ? (
+      {model.site ? (
+        <Field label={t('ready.site')}>
+          <Select value={model.site.id ?? ''} onChange={(event) => onSite?.(event.target.value || null)}>
+            <option value="">{t('ready.siteFirst')}</option>
+            {model.site.sites.map((site) => (
+              <option key={site.id} value={site.id}>
+                {site.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      ) : null}
+      {model.site?.id === null ? null : (
+        <ul className="fw-fs-picks" aria-label={t('ready.choose')}>
+          {READY_MADE.map((kind) => {
+            const Icon = READY_ICONS[kind]
+            return (
+              <li key={kind}>
+                <button type="button" className={`fw-fs-choice${model.pick === kind ? ' is-on' : ''}`} aria-pressed={model.pick === kind} onClick={() => onPick(kind)}>
+                  <span className="fw-fs-choice-i" aria-hidden>
+                    <Icon size={18} />
+                  </span>
+                  <span className="fw-fs-card-t">
+                    <span className="fw-fs-card-name">{t(`ready.${kind}.name`)}</span>
+                    <span className="fw-fs-card-sub">{t(`ready.${kind}.does`)}</span>
+                  </span>
+                  {model.inUse === kind ? <span className="fw-fs-ptag">{t('ready.inUse')}</span> : null}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {model.pick === null || model.problem ? null : model.reading ? (
         <Skeleton height={48} />
       ) : changes.length === 0 ? (
         // owr-s3-10 (owr-b-13 13.2; prototype org.js:266): "Nothing changes" is the design's info note with its check, not a success bar.

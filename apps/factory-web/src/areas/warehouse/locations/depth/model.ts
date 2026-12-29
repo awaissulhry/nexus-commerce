@@ -182,7 +182,7 @@ export function labelCodeProblem(typed: string, others: readonly Pick<PlaceView,
 /** A refused label code in our words: another place carries it (409), its shape, the version. */
 export function labelCodeWriteProblem(error: unknown): Phrase {
   if (!isApiError(error)) return { key: 'wd.loc.problem.write' }
-  if (error.kind === 'conflict' && /carr|already|another/i.test(error.message)) return { key: 'wd.loc.label.code.taken' }
+  if (error.kind === 'conflict' && /carr|already|another/i.test(error.english)) return { key: 'wd.loc.label.code.taken' }
   if (error.kind === 'conflict') return { key: 'wd.loc.problem.changed' }
   if (error.kind === 'invalid') return { key: 'wd.loc.label.code.shape' }
   return blockProblemOf(error)

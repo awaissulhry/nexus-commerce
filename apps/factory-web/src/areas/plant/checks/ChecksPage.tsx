@@ -36,7 +36,6 @@ function Container() {
   const { toast } = useToast()
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const [plans, setPlans] = useState<readonly CheckPlan[] | null>(null)
-  const [today, setToday] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [dialog, setDialog] = useState<CheckDialog | null>(null)
   const [busy, setBusy] = useState(false)
@@ -48,7 +47,6 @@ function Container() {
       try {
         const answer = await readPlans(api, { siteId, status: 'ACTIVE', limit: 100 }, signal)
         setPlans(answer.plans)
-        setToday(answer.today)
         setProblem(null)
       } catch (error) {
         if (!signal?.aborted) setProblem(isApiError(error) && error.kind === 'forbidden' ? 'problem.forbidden' : 'checks.problem.read')
@@ -99,7 +97,7 @@ function Container() {
     if (action.type === 'done') {
       pressKey.current = newIdempotencyKey()
       setDialogProblem(null)
-      setDialog({ plan: action.plan, performedOn: today ?? '', outcome: 'PASSED', performedBy: action.plan.outsideBody?.name ?? session.user.displayName, remarks: '', paper: null })
+      setDialog({ plan: action.plan, performedOn: action.plan.today, outcome: 'PASSED', performedBy: action.plan.outsideBody?.name ?? session.user.displayName, remarks: '', paper: null })
     }
     if (action.type === 'dialog') setDialog(action.dialog)
     if (action.type === 'close') setDialog(null)
@@ -109,7 +107,6 @@ function Container() {
 
   const model: ChecksModel = {
     plans,
-    today,
     problem,
     prefix: companyPrefix(session.company?.code ?? ''),
     tabs: tabsFor(session.permissions),

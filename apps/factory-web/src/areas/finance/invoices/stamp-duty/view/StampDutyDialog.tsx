@@ -9,7 +9,7 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { dayInstant, money, type Phrase } from '../../../_shared/model'
 import { DEPTH, DEPTH_NAMESPACES, type DepthProblem } from '../../test-mode/depth'
 import type { Quarter, Quarters } from '../api'
-import { currentQuarter, paidOnProblem, payHeld, QUARTER_TONE, quarterName, recountHeld, type TaxAbilities } from '../model'
+import { headQuarter, paidOnProblem, payHeld, QUARTER_TONE, quarterName, quarterRows, quarterSaid, recountHeld, type TaxAbilities } from '../model'
 import '../../../_shared/finance.css'
 
 export interface StampDutyModel {
@@ -39,7 +39,8 @@ export interface StampDutyActions {
 }
 
 /**
- * Stamp duty this quarter (design finance.invoices page.h ⋯ "Stamp duty this quarter"; FIN-101): the quarter running now —
+ * Stamp duty this quarter (design finance.invoices page.h ⋯ "Stamp duty this quarter"; FIN-101): first what is still to pay from last year (the
+ * fourth quarter is due at the end of February), else the quarter running now —
  * the stamp duty its invoices carry so far, how many, the day it is due and its F24 tax code — and the year's four
  * quarters: what was counted, a count that no longer matches its invoices (Recount), late or to pay (Record the payment,
  * on a day after the quarter ended), paid. While the company's stamp duty switch is off the quarters still show what the
@@ -65,7 +66,7 @@ function Quarters({ model, actions }: { model: StampDutyModel; actions?: StampDu
     const named = quarterName(quarter)
     return w('stamp.quarter', { n: named.n, year: named.year })
   }
-  const current = answer ? currentQuarter(answer.quarters, model.today) : null
+  const current = answer ? headQuarter(answer, model.today) : null
   return (
     <Modal
       open
@@ -127,7 +128,7 @@ function Quarters({ model, actions }: { model: StampDutyModel; actions?: StampDu
               // The two buttons of a quarter have their room: "Registra il pagamento" ran out of the window.
               widths={model.price ? ['18%', '15%', '11%', '17%', '14%', '25%'] : ['20%', '18%', '19%', '16%', '27%']}
               columns={[w('stamp.col.quarter'), w('stamp.col.invoices'), ...(model.price ? [w('stamp.col.total')] : []), w('stamp.col.due'), w('stamp.col.state'), w('stamp.col.actions')]}
-              rows={answer.quarters.map((quarter) => {
+              rows={quarterRows(answer).map((quarter) => {
                 const recount = recountHeld(quarter, model.can, answer.stampDutyOn, model.busy)
                 const pay = payHeld(quarter, model.can, model.busy)
                 return {
@@ -148,8 +149,8 @@ function Quarters({ model, actions }: { model: StampDutyModel; actions?: StampDu
                       <span>{day(quarter.dueOn)}</span>
                       <span className="fw-fin-cell-sub">{w('stamp.f24', { code: quarter.f24Code })}</span>
                     </span>,
-                    <Pill key="s" tone={QUARTER_TONE[quarter.state]}>
-                      {quarter.state === 'PAID' && quarter.paidAt ? w('stamp.paidOn', { date: formatDate(quarter.paidAt, { locale }) }) : w(`stamp.state.${quarter.state}`)}
+                    <Pill key="s" tone={QUARTER_TONE[quarterSaid(quarter, model.today)]}>
+                      {quarter.state === 'PAID' && quarter.paidAt ? w('stamp.paidOn', { date: formatDate(quarter.paidAt, { locale }) }) : w(`stamp.state.${quarterSaid(quarter, model.today)}`)}
                     </Pill>,
                     <span key="a" className="fw-fin-actions">
                       {quarter.stale && (

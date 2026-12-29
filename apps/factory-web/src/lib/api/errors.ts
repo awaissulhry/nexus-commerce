@@ -1,10 +1,11 @@
 /**
  * What went wrong with an API call, in a form a screen can act on. The factory API answers every error as
  * `{ error: { code, message, requestId, issues? } }` with a stable `code` (apps/factory-api core/errors.ts); the web maps
- * the status to a KIND (what the screen does) and keeps the code and request id (what support needs). The API's message
- * is English and meant for logs; a screen shows its own words for the kind, in the person's language.
+ * the status to a KIND (what the screen does) and keeps the code and request id (what support needs). A screen shows its own words for
+ * the kind; where it shows the server's sentence (`message`), that is the reader's language if the server has it in both (`words`).
  */
 
+import { BUSY_WORDS, SAID_BY_CODE, wordsOfRefusal, type BothWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { DOES_NOT_OPEN_PATH } from '@nexus/factory-domain/files/opens'
 import { holdsAmount, pageLanguage, plainShape } from './shape-sentence'
 
@@ -79,6 +80,8 @@ export class ApiError extends Error {
     readonly issues: readonly ApiIssue[] = [],
     /** owr-s4-29 (F1): the answer's Retry-After in ms (a 429, a busy 503); null: the answer sent none, or none readable. */
     readonly retryAfterMs: number | null = null,
+    /** The server's sentence as it came, in English: what a page compares. `message` is the one a person reads, in the page's language. */
+    readonly english: string = message,
   ) {
     super(message)
   }
@@ -112,6 +115,12 @@ export function errorKindFor(status: number, issues: readonly ApiIssue[] = []): 
   return 'internal'
 }
 
+const FIXED: readonly BothWords[] = [...Object.values(SAID_BY_CODE), BUSY_WORDS]
+const bothOf = (words: unknown): BothWords | undefined => {
+  const { en, it } = (typeof words === 'object' && words !== null ? words : {}) as Partial<BothWords>
+  return typeof en === 'string' && typeof it === 'string' ? { en, it } : undefined
+}
+
 /** The ApiError for an error answer, from its status and (when it parses) its body. */
 export function apiErrorFrom(status: number, body: unknown, headers?: Pick<Headers, 'get'> | null): ApiError {
   const error = typeof body === 'object' && body !== null && 'error' in body ? (body as { error: unknown }).error : null
@@ -119,11 +128,14 @@ export function apiErrorFrom(status: number, body: unknown, headers?: Pick<Heade
   const issues = Array.isArray(fields.issues) ? (fields.issues as ApiIssue[]).map(readable) : []
   const code = typeof fields.code === 'string' ? fields.code : `http_${status}`
   const sent = typeof fields.message === 'string' ? fields.message : `The factory API answered ${status}.`
+  // The server's sentence in the page's language, where it has one: its own, that of the issue which says the same, or the one of its code.
+  const said = bothOf(fields.words) ?? wordsOfRefusal(sent, undefined, issues as readonly Issue[]) ?? FIXED.find((words) => words.en === sent)
   // A file that nobody can open: said in the page's language wherever the message is shown (lib/file-refused).
   const unreadable = issues.find((issue) => issuePath(issue) === DOES_NOT_OPEN_PATH)?.words
-  const message = unreadable ? unreadable[pageLanguage()] : sent === NOT_VALID ? (issues.find((issue) => issue.raw)?.message ?? sent) : (issues.find((issue) => issue.raw === sent)?.message ?? plainShape(sent)?.[pageLanguage()] ?? sent)
+  const shape = sent === NOT_VALID ? issues.find((issue) => issue.raw)?.message : (issues.find((issue) => issue.raw === sent)?.message ?? plainShape(sent)?.[pageLanguage()])
+  const message = unreadable?.[pageLanguage()] ?? shape ?? said?.[pageLanguage()] ?? sent
   const requestId = typeof fields.requestId === 'string' ? fields.requestId : null
-  return new ApiError(errorKindFor(status, issues), status, code, message, requestId, issues, retryAfterMsOf(headers?.get('retry-after')))
+  return new ApiError(errorKindFor(status, issues), status, code, message, requestId, issues, retryAfterMsOf(headers?.get('retry-after')), sent)
 }
 
 /** No answer at all: the API is down, or the network is. */

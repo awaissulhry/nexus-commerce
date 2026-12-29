@@ -353,7 +353,7 @@ export function fixesOf(row: PlanningException, place: { prefix: string; siteId:
 export function refusalOf(error: unknown): string {
   if (!isApiError(error)) return 'refusal.failed'
   const paths = error.issues.map(issuePath)
-  if (error.kind === 'conflict') return /resolved/i.test(error.message) ? 'refusal.resolved' : /acknowledged/i.test(error.message) ? 'refusal.acknowledged' : 'refusal.changed'
+  if (error.kind === 'conflict') return /resolved/i.test(error.english) ? 'refusal.resolved' : /acknowledged/i.test(error.english) ? 'refusal.acknowledged' : 'refusal.changed'
   if (error.kind === 'invalid') return paths.some((path) => path.includes('until')) ? 'refusal.until' : paths.some((path) => path.includes('note')) ? 'refusal.note' : paths.some((path) => path.includes('exceptions')) ? 'refusal.sites' : 'refusal.invalid'
   if (error.kind === 'forbidden' || error.kind === 'step_up') return 'refusal.forbidden'
   if (error.kind === 'not_found') return 'refusal.gone'

@@ -542,7 +542,7 @@ export function writeProblemOf(error: unknown, scope: Scope): WriteProblem {
       if (paths.includes('locationId')) return plain('problem.write.placeRefused', true)
       return plain('problem.write.invalid')
     case 'forbidden':
-      return plain(/cost/i.test(error.message) ? 'problem.write.noCost' : scope === 'all' ? 'problem.write.forbiddenAll' : 'problem.write.forbidden')
+      return plain(/cost/i.test(error.english) ? 'problem.write.noCost' : scope === 'all' ? 'problem.write.forbiddenAll' : 'problem.write.forbidden')
     case 'not_found':
       return plain('problem.write.not_found', true)
     case 'step_up':

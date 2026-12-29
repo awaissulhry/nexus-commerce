@@ -84,7 +84,7 @@ describe('split', () => {
     expect(splitAskHeld(wo, draft, null, false)?.key).toBe('held.checking')
     expect(splitAskHeld(wo, draft, preview, true)?.key).toBe('held.busy')
     expect(splitAskHeld(wo, draft, { ...preview, refusal: 'no' }, false)?.key).toBe('production-every-shift:split.heldApi')
-    expect(splitAskHeld(wo, draft, { ...preview, problems: [{ path: 'body/cells', message: 'no' }] }, false)?.key).toBe('production-every-shift:split.heldApi')
+    expect(splitAskHeld(wo, draft, { ...preview, problems: [{ path: 'body/cells', message: 'no' }] }, false)?.key).toBe('production-every-shift:split.heldWhy')
   })
 
   it('a priority is a whole number in its limits', () => {

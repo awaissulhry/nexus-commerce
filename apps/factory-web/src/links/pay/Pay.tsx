@@ -9,6 +9,7 @@ import { LinkBrandingContext } from '../../shell/links/view/LinkFrameView'
 import { readDepositFacts, readLinkIntent, readPayPage, startLinkPayment } from './api'
 import { cardFromPage, IDLE_CARD, underWay, type CardStepModel, type PayPurpose, type PayViewModel } from './model'
 import { PayView } from './view/PayView'
+import { plainBlanks } from '../../lib/i18n/format'
 
 /** A refused start, in this page's words (`link-pay`). */
 function startProblem(error: unknown): string {
@@ -150,7 +151,7 @@ export function Pay({ api, purpose }: { api: ApiClient; purpose: PayPurpose }) {
         },
         onCopy: (what, text) => {
           void navigator.clipboard
-            ?.writeText(text)
+            ?.writeText(plainBlanks(text))
             .then(() => setModel((current) => ({ ...current, copied: what })))
             .catch(() => undefined)
         },

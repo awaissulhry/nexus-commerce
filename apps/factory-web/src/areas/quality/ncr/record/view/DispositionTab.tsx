@@ -13,6 +13,7 @@ import { DecidedBar } from '../../parts'
 import { carryGap, carryKindOf, EMPTY_CARRY, plainQuantity, recordHref, type NcrRecordActions, type NcrRecordModel } from '../view-model'
 import { ConcessionPanel } from './ConcessionPanel'
 import { CellMark, codeLabel, type RecordWords } from './words'
+import { notTaken } from '../../../../../lib/typed-cell/not-taken'
 
 /**
  * Disposition (design rec NCR › disposition, ncr-disp; QHS-083, QHS-091): the quantity split across decisions, with the
@@ -55,11 +56,12 @@ export function DispositionTab({ model, record, words, actions }: { model: NcrRe
             inputMode="decimal"
             aria-label={r('disposition.cellQuantity', { seq: data.seq })}
             defaultValue={plainQuantity(data.quantity)}
-            key={`${data.id}:${data.version}`}
+            key={`${data.id}:${data.version}${notTaken(model.cells[`${data.id}:quantity`])}`}
             className="fw-ncr-r-qty"
             onBlur={(event) => {
               const next = event.target.value.trim().replace(',', '.')
-              if (next && next !== plainQuantity(data.quantity)) act.current?.onDecisionCell?.(data.id, { quantity: next }, 'quantity')
+              if (next === '') event.target.value = plainQuantity(data.quantity)
+              else if (next !== plainQuantity(data.quantity)) act.current?.onDecisionCell?.(data.id, { quantity: next }, 'quantity')
             }}
           />
           <span className="fw-ncr-r-sub">{t(`uom.${ncr.uom}`)}</span>
@@ -124,7 +126,7 @@ export function DispositionTab({ model, record, words, actions }: { model: NcrRe
             size="xs"
             aria-label={r('disposition.cellNote', { seq: data.seq })}
             defaultValue={data.note ?? ''}
-            key={`${data.id}:${data.version}`}
+            key={`${data.id}:${data.version}${notTaken(model.cells[`${data.id}:note`])}`}
             onBlur={(event) => {
               const next = event.target.value.trim()
               if (next !== (data.note ?? '')) act.current?.onDecisionCell?.(data.id, { note: next || null }, 'note')

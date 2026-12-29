@@ -1,4 +1,4 @@
-/* Another page is on its way (going.ts): a line at the top edge that moves, and what was pressed stands back. It lies on nothing that can be pressed. */
+/* Another page is on its way (on-its-way.ts): a line at the top edge that moves, and what was pressed stands back. It lies on nothing that can be pressed. */
 .fw-going {
   position: fixed;
   inset: 0 0 auto;

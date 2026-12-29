@@ -318,11 +318,12 @@
       "differs": "Differisce"
     },
     "problem": {
-    "TAKEN_BACK": "È stato annullato: le sue differenze non sono più nella giacenza.",
+      "TAKEN_BACK": "È stato annullato: le sue differenze non sono più nella giacenza.",
       "number": "Digita un numero (0 se non trovato).",
       "decimals": "Al massimo 4 decimali.",
       "hideArea": "Una pelle si conta per area: non più di quanto misurato.",
-      "recountBack": "Un riconteggio non si annulla: digitalo di nuovo."
+      "recountBack": "Un riconteggio non si annulla: digitalo di nuovo.",
+      "twoWays": "Potrebbero essere due numeri. Scrivi le migliaia senza segno (1250), un numero piccolo con quattro cifre (1,2500)."
     }
   },
   "diff": {
@@ -543,6 +544,7 @@
     "found": "La merce trovata è una riga dell'inventario.",
     "removed": "Riga {seq} rimossa.",
     "back": "L'inventario {number} è annullato: la giacenza è come prima.",
+    "goneOn": "La risposta si è persa per strada, ma l'inventario è andato avanti: il suo stato è in alto.",
     "backAsked": "Per annullarlo serve il sì di una seconda persona: lo chiede l'inventario {number}."
   },
   "problem": {

@@ -860,5 +860,8 @@
     "allReadSaid_one": "{count} message is read.",
     "allReadSaid_other": "{count} messages are read.",
     "unreadAgain": "They are new again."
+  },
+  "typed": {
+    "twoWays": "This could be two numbers. Write {small} or {large}."
   }
 }

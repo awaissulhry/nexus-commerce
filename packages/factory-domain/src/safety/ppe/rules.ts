@@ -1,5 +1,5 @@
 import type { Issue } from '../../core/errors'
-import { businessDate, type BusinessDate } from '../../core/time'
+import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '../../core/time'
 import { addMonths } from '../calendar/rules'
 import { sizeShown } from '../../product/sizes/shown'
 
@@ -308,14 +308,14 @@ export function standingIssues<Row extends HeldRow>(rows: readonly Row[]): Row[]
  * the newest units up to `keep` (the kit's quantity) are in use; a unit is due when its issue day + lifeMonths has come.
  * A replacement handed over makes the newest units new again, so the old ones fall out of use. No life: never due.
  */
-export function unitsDue(standing: readonly Pick<HeldRow, 'quantity' | 'issuedAt'>[], keep: number, lifeMonths: number | null, today: BusinessDate): number {
+export function unitsDue(standing: readonly Pick<HeldRow, 'quantity' | 'issuedAt'>[], keep: number, lifeMonths: number | null, today: BusinessDate, /** The clock a hand-over is on. */ zone: string = BUSINESS_TIME_ZONE): number {
   if (lifeMonths === null || keep <= 0) return 0
   let left = keep
   let due = 0
   for (const row of [...standing].sort((a, b) => b.issuedAt.getTime() - a.issuedAt.getTime())) {
     if (left <= 0) break
     const units = Math.min(left, row.quantity)
-    if (addMonths(businessDate(row.issuedAt), lifeMonths) <= today) due += units
+    if (addMonths(businessDate(row.issuedAt, zone), lifeMonths) <= today) due += units
     left -= units
   }
   return due
@@ -338,7 +338,7 @@ export interface GapLine {
 }
 
 /** One person against their role's kit (held = factory-domain rolesheets `kitHeld` of their rows). */
-export function gapLines(kit: readonly KitLine[], held: (ppeItemId: string) => number, standing: readonly HeldRow[], lifeOf: (ppeItemId: string) => number | null, today: BusinessDate): GapLine[] {
+export function gapLines(kit: readonly KitLine[], held: (ppeItemId: string) => number, standing: readonly HeldRow[], lifeOf: (ppeItemId: string) => number | null, today: BusinessDate, zone: string = BUSINESS_TIME_ZONE): GapLine[] {
   return kit.map((line) => {
     const units = held(line.ppeItemId)
     return {
@@ -351,6 +351,7 @@ export function gapLines(kit: readonly KitLine[], held: (ppeItemId: string) => n
         line.quantity,
         lifeOf(line.ppeItemId),
         today,
+        zone,
       ),
       whenToWear: line.whenToWear,
     }

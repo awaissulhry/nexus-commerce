@@ -12,29 +12,7 @@ import { permissionCheck } from '../../../lib/session/session'
 import { OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
 import { DRAFT, DRAFT_READY, RECEIVED, ROLE_PERMISSIONS, SHIPPED, SITES, STOCK, TODAY } from './demo/fixtures'
 import { designScreen as listScreen } from './list/fixtures'
-import {
-  addressOf,
-  addressText,
-  barAddress,
-  emptyNewDraft,
-  emptyShipDraft,
-  fieldOfPath,
-  HOME_ADDRESS,
-  KNOWN_REFUSALS,
-  lifecycleOf,
-  lineOfTag,
-  newBodyOf,
-  newDraftHeld,
-  receiveBodyOf,
-  receiveDraftOf,
-  receiveHeld,
-  settleHeld,
-  shipBodyOf,
-  shipHeld,
-  TRANSFER_BAR,
-  transfersCan,
-  writeProblem,
-} from './model'
+import { addressOf, addressText, barAddress, emptyNewDraft, emptyShipDraft, fieldOfPath, HOME_ADDRESS, KNOWN_REFUSALS, lifecycleOf, lineOfTag, newBodyOf, newDraftHeld, receiveBodyOf, receiveDraftOf, receiveHeld, settleHeld, shipBodyOf, shipHeld, TRANSFER_BAR, transfersCan, writeProblem, decimalText, quantityHeld } from './model'
 import { designScreen as recordScreen } from './record/fixtures'
 import { pickedBodies, pickerHeld, stockKeyOf } from './record/view/PickerDialog'
 
@@ -116,8 +94,14 @@ describe('the steps held with their reason, and the bodies the API takes', () =>
     expect(shipBodyOf({ ...draft, transportBy: 'CARRIER', carrierName: ' Demo Corriere ' }, 5)).toMatchObject({ version: 5, transportBy: 'CARRIER', carrierName: 'Demo Corriere', packages: 1, grossWeightKg: '48.5', reason: 'TRANSFER', language: 'it' })
   })
 
+  it('a quantity that could be two numbers is not guessed: the field says how to write each', () => {
+    expect([decimalText('1250'), decimalText('1.250,5'), decimalText('12,5'), decimalText('1,250')]).toEqual(['1250', '1250.5', '12.5', null])
+    expect(quantityHeld('1,250', { key: 'held.quantityCell' })).toEqual({ key: 'held.twoWays', params: { small: '1,2500', large: '1250' } })
+    expect(quantityHeld('x', { key: 'held.quantityCell' })).toEqual({ key: 'held.quantityCell' })
+  })
+
   it('Receive: all of it by default, a hide whole and ticked by its scan, a short line with or without its reason', () => {
-    const draft = receiveDraftOf(SHIPPED)
+    const draft = receiveDraftOf(SHIPPED, 'en')
     expect(Object.keys(draft)).toHaveLength(3)
     const hideLine = SHIPPED.lines[1]!
     expect(draft[hideLine.id]!.quantity).toBe('0')

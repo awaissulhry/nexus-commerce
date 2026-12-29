@@ -8,6 +8,7 @@ import { HELD_REASONS } from '../../receivables/api'
 import { lookBefore, type Asked, type Press } from './api'
 import { designScreen, LOOK, PRESS, UNSENT, WORK } from './demo/fixtures'
 import { answerOf, beforeOf, deskAddressOf, goesToTaxOffice, groupsOf, hardHolds, heldByLink, linkStopped, mayTick, picksOf, pressProblemOf, rowOf, saidOf, saidOfTaxOffice, tabShown, waitingCount, warningsOf, type Row } from './model'
+import { warningWordsIn } from '../../../../lib/window-shell/override'
 
 /** Finance › Invoices: what waits and in which order, what may be picked and what it becomes, what a press answers, and every state drawn in both languages. */
 const drawn = (id: string, locale: (typeof LOCALES)[number] = 'en'): string => {
@@ -110,6 +111,10 @@ describe('before and after the press', () => {
   it('a warning may be passed with a reason; a stop beside it is a stop', () => {
     const warning = { code: 'PARTY_BLOCKED', path: 'override/PARTY_BLOCKED', message: 'blocked' }
     expect(warningsOf([warning])).toEqual([{ code: 'PARTY_BLOCKED', words: 'blocked' }])
+    // Both languages, when the server has them: the window says the reader's own.
+    const said = { en: 'blocked', it: 'bloccato' }
+    expect(warningsOf([{ ...warning, said }])).toEqual([{ code: 'PARTY_BLOCKED', words: 'blocked', said }])
+    expect(warningWordsIn(warningsOf([{ ...warning, said }])![0]!, 'it')).toBe('bloccato')
     expect(warningsOf([warning, { code: 'LINE', path: 'lines/0', message: 'x' }])).toBeNull()
     expect(warningsOf([])).toBeNull()
   })

@@ -386,6 +386,8 @@
     "subtitle": "Start from one. Then change it as you like.",
     "act": "Use this structure",
     "choose": "Choose a structure",
+    "site": "Which site?",
+    "siteFirst": "Choose a site…",
     "OWNER_TEAMS": {
       "name": "The owner and the teams",
       "does": "The owner leads every team and every service. No level between."

@@ -149,7 +149,7 @@ export function OrderedPage() {
   const priceBack = async (row: OrderedRow): Promise<void> => {
     try {
       await orderBack(api, row.id, 'LIST', newIdempotencyKey())
-      price.free(row.id)
+      price.takenBack(row.id)
       setNotice({ tone: 'success', key: 'price.done.back' })
     } catch (error) {
       setNotice({ tone: 'danger', key: `price.problem.${priceRefusal(error)}` })

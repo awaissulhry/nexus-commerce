@@ -19,6 +19,7 @@ import { FiguresTable } from './view/CloseParts'
 // B-W2b-F46: + afterClosePhrase.
 import { afterClosePhrase, checksClose, closeCanOf, closeHeld, closeInput, closeTouches, CLOSE_NS, reasonKey, reopenHeld, reopenOpenHeld, undoShownUntil, UNDO_ON_SCREEN_MS, writeProblem } from './model'
 import { rightRef } from '../../../../lib/i18n/rights'
+import { sums } from '../../../../lib/testing/sums'
 
 /**
  * B-W2b-424 — Close work order (SCR-460) and the variance at close (SCR-461) on B-W2b-411's API: the lists equal
@@ -198,11 +199,11 @@ describe('every design case draws in both languages with no key or placeholder l
     const none = figures(withoutCost(BEYOND_CHECK))
     expect(none).toContain('Needs the cost grain')
     expect(none.match(AMOUNT)?.[0] ?? null).toBeNull()
-    expect(figures(BEYOND_CHECK)).toContain('€ 2,690')
+    expect(figures(BEYOND_CHECK)).toContain(sums('€ 2,690'))
     const tab = varianceScreen.cases.find((item) => item.id === 'no-cost')!
     expect(render(varianceScreen as unknown as DesignScreen<unknown>, tab.model, 'en').match(AMOUNT)?.[0] ?? null).toBeNull()
     const full = render(varianceScreen as unknown as DesignScreen<unknown>, varianceScreen.cases.find((item) => item.id === 'settled')!.model, 'en')
-    expect(full).toContain('+€ 156')
+    expect(full).toContain(sums('+€ 156'))
     expect(full).toContain('Variance at close')
   })
 
@@ -264,8 +265,8 @@ describe('costs that arrived after the close wait for a reopen (B-W2b-F46)', () 
     expect(full).toContain('2 costs arrived after the close — reopen the work order to post them.')
     expect(full).toContain('Return to stock (RETURN · WO-')
     expect(full).toContain('Labour earned (DEMO-B-0012 · 40 SEW)')
-    expect(full).toContain('-€ 1.55')
-    expect(full).toContain('€ 48.25')
+    expect(full).toContain(sums('-€ 1.55'))
+    expect(full).toContain(sums('€ 48.25'))
     expect(full).toContain('Reopen…')
     expect(drawn('closed-after-close', 'it')).toContain('2 costi sono arrivati dopo la chiusura')
     const blind = drawn('closed-after-close-no-cost')

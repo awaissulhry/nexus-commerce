@@ -7,6 +7,7 @@ import type { PickerReason } from '../../_shared/reasons/api'
 import type { Part } from '../../_shared/buying/model'
 import type { LotWithHides, Receipt, Uom } from './api'
 import type { ClaimFromBody, Discrepancy, DiscrepancyBody, HideListSummary, Recipient, ReportBody, ReportCheck, ReportSent, RequestBody, RequestCheck, ThreadEmail } from './daily-api'
+import { quantityInField, readQuantity, readTwoWays } from '../../../lib/typed-quantity'
 
 /**
  * The receipt every day (B-W2a-63 on B-W2a-31; design warehouse.receipts rec "Discrepancies", "Documents check", pop
@@ -110,7 +111,7 @@ export function draftOf(discrepancy: Discrepancy): DiscrepancyDraft {
     reasonCode: discrepancy.reasonCode ?? '',
     kind: discrepancy.kind,
     lineId: discrepancy.receiptLine?.id ?? '',
-    quantity: discrepancy.quantity ? discrepancy.quantity.replace(/\.?0+$/, '') : '',
+    quantity: quantityInField(discrepancy.quantity, 'en'),
     uom: discrepancy.uom ?? '',
     note: discrepancy.note ?? '',
     photos: [],
@@ -127,11 +128,10 @@ export function draftKind(draft: Pick<DiscrepancyDraft, 'reasonCode' | 'kind'>):
 /** The reason's own kind decides it: the kind picker shows only for a tenant's own code, or with no reason. */
 export const kindAsked = (draft: Pick<DiscrepancyDraft, 'reasonCode'>): boolean => !draft.reasonCode || !isKind(draft.reasonCode)
 
-/** A decimal typed by a person: a comma or a point; null when it is no number above 0 with at most four decimals. */
+/** A decimal typed by a person; null when it is no number above 0 with at most four decimals, or could be two. */
 export function typedQuantity(text: string): string | null {
-  const cleaned = text.trim().replace(',', '.')
-  if (!/^\d+(\.\d{1,4})?$/.test(cleaned)) return null
-  return new Dec(cleaned).greaterThan(0) ? cleaned : null
+  const read = readQuantity(text)
+  return read !== null && new Dec(read).greaterThan(0) ? read : null
 }
 
 /** Why Save is held, in words (null: it may be saved). The first problem only, in the form's order. */
@@ -141,7 +141,10 @@ export function discrepancyHeld(draft: DiscrepancyDraft, receipt: Pick<Receipt, 
   if (busy) return say('held.busy')
   if (draftKind(draft) === null) return say(draft.reasonCode ? 'held.ownReasonKind' : 'held.kind')
   const hasQuantity = draft.quantity.trim() !== ''
-  if (hasQuantity && typedQuantity(draft.quantity) === null) return say('held.quantity')
+  if (hasQuantity && typedQuantity(draft.quantity) === null) {
+    const two = readTwoWays(draft.quantity)
+    return two ? say('held.twoWays', two) : say('held.quantity')
+  }
   if (hasQuantity !== (draft.uom !== '')) return say('held.quantityUnit')
   const reason = reasons.find((entry) => entry.list === 'DISCREPANCY' && entry.code === draft.reasonCode)
   if (reason?.needsDetail && !draft.note.trim()) return say('held.noteNeeded')

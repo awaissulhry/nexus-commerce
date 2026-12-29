@@ -5,6 +5,7 @@ import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { MaterialDetail, MaterialOption } from '../../../_shared/buying/api'
 import type { LiveState } from '../../../_shared/buying/hooks'
 import type { NewSource, Preference, Source, SourceFields, SourceStatus } from './api'
+import { readQuantity, twoWaysPhrase } from '../../../../lib/typed-quantity'
 
 /**
  * Approved sources (SCM-005) on the supplier's Items & prices tab (SCR-057) and the material's Supplier prices (SCR-048):
@@ -93,11 +94,6 @@ export const cellKey = (rowId: string, field: CellField) => `${rowId}:${field}`
 
 /** "12,5" or "12.5" → "12.5"; spaces dropped. */
 const plain = (text: string) => text.trim().replace(/\s/g, '').replace(',', '.')
-const decimal = (text: string, places: number, min: 'zero' | 'positive'): boolean => {
-  if (!new RegExp(`^\\d{1,12}(\\.\\d{1,${places}})?$`).test(text)) return false
-  const value = Number(text)
-  return min === 'zero' ? value >= 0 : value > 0
-}
 
 /** The cell's value as it stands on the row (as text, for the input). */
 export function cellText(row: Source, field: CellField): string {
@@ -132,14 +128,14 @@ export function cellChange(row: Source, field: CellField, typed: string): { fiel
       return text === 'PRIMARY' || text === 'BACKUP' ? { fields: { preference: text } } : { nothing: true }
     case 'unitPrice': {
       if (text === '') return { fields: { unitPrice: null } }
-      const value = plain(text)
-      return decimal(value, 6, 'zero') ? { fields: { unitPrice: value } } : { problem: say('cell.badPrice') }
+      const value = readQuantity(text, 6)
+      return value !== null ? { fields: { unitPrice: value } } : { problem: twoWaysPhrase(text) ?? say('cell.badPrice') }
     }
     case 'minOrderQty':
     case 'orderMultiple': {
       if (text === '') return { fields: { [field]: null } }
-      const value = plain(text)
-      return decimal(value, 4, 'positive') ? { fields: { [field]: value } } : { problem: say('cell.badQuantity') }
+      const value = readQuantity(text)
+      return value !== null && Number(value) > 0 ? { fields: { [field]: value } } : { problem: twoWaysPhrase(text) ?? say('cell.badQuantity') }
     }
     case 'leadTimeDays': {
       if (text === '') return { fields: { leadTimeDays: null } }
@@ -250,12 +246,12 @@ export function addHeld(draft: AddDraft, can: Pick<SourcesCan, 'manage' | 'cost'
   if (draft.scope === 'company' && !supplier.companyIdOfAddress) return say('add.held.noCompany')
   if (draft.purchaseUom && !unitsFor(draft.material).includes(draft.purchaseUom as Uom)) return say('cell.unitNotConverted')
   const checks: [string, string, (value: string) => boolean][] = [
-    ['unitPrice', draft.unitPrice, (value) => decimal(plain(value), 6, 'zero')],
-    ['minOrderQty', draft.minOrderQty, (value) => decimal(plain(value), 4, 'positive')],
-    ['orderMultiple', draft.orderMultiple, (value) => decimal(plain(value), 4, 'positive')],
+    ['unitPrice', draft.unitPrice, (value) => readQuantity(value, 6) !== null],
+    ['minOrderQty', draft.minOrderQty, (value) => Number(readQuantity(value)) > 0],
+    ['orderMultiple', draft.orderMultiple, (value) => Number(readQuantity(value)) > 0],
     ['leadTimeDays', draft.leadTimeDays, (value) => /^\d{1,3}$/.test(plain(value)) && Number(plain(value)) <= MAX_LEAD_TIME_DAYS],
   ]
-  for (const [field, value, valid] of checks) if (value.trim() !== '' && !valid(value)) return say(`cell.refused.${field}`)
+  for (const [field, value, valid] of checks) if (value.trim() !== '' && !valid(value)) return (field === 'leadTimeDays' ? null : twoWaysPhrase(value)) ?? say(`cell.refused.${field}`)
   if (draft.unitPrice.trim() !== '' && !can.cost) return say('add.held.noCost')
   if (!/^[A-Za-z]{3}$/.test(draft.currency.trim())) return say('add.held.currency')
   return null
@@ -264,7 +260,7 @@ export function addHeld(draft: AddDraft, can: Pick<SourcesCan, 'manage' | 'cost'
 /** The body of POST /purchasing/supplier-items from the draft (blank fields left out: the API's defaults apply). */
 export function addBody(draft: AddDraft, partyId: string, companyIdOfAddress: string | null): NewSource {
   const text = (value: string) => (value.trim() === '' ? undefined : value.trim())
-  const number = (value: string) => (value.trim() === '' ? undefined : plain(value))
+  const number = (value: string) => (value.trim() === '' ? undefined : (readQuantity(value, 6) ?? undefined))
   return {
     companyId: draft.scope === 'every' ? null : companyIdOfAddress,
     partyId,

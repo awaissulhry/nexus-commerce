@@ -16,6 +16,7 @@ import { manageHeldKey } from '../../model'
 import { movableMinimums, sortedBreaks, surchargeGrid, surchargeSizes, type SurchargeGridRow } from '../../depth/model'
 import { PartState, say, useDay, useDepthWords, useWords } from '../../parts'
 import type { BreaksDepthActions, BreaksDepthModel } from '../record-model'
+import { notTaken } from '../../../../../lib/typed-cell/not-taken'
 import '../../depth/depth.css'
 // B-W2b-380 (XF6:03): the minimums edited in place.
 import { MinimumsNotice, useMinimumColumns } from '../../minimums/view/MinimumColumns'
@@ -78,7 +79,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
         return (
           <span className="fw-pld-edit">
             <Input
-              key={`${data.id}-${field}-${value ?? ''}`}
+              key={`${data.id}-${field}-${value ?? ''}${notTaken(mark)}`}
               size="sm"
               fieldClassName="fw-pld-edit-input"
               inputMode="decimal"

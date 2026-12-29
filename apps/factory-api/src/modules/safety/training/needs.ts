@@ -3,6 +3,8 @@ import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { RequirementDraft } from '@nexus/factory-domain/safety/rolesheets/rules'
 import { needsOf, type PersonNeed } from '@nexus/factory-domain/safety/training/rules'
 import type { CommandTx } from '../../../core/command'
+import { type GroupToday, onItsDay } from '../../../core/today'
+import { byDay } from '../clock'
 import { dateOf, dayOf } from '../organisation/access'
 import { holdingsOf, roleNeedsOf, roleSinceOf } from '../rolesheets/needs'
 
@@ -12,10 +14,10 @@ import { holdingsOf, roleNeedsOf, roleSinceOf } from '../rolesheets/needs'
  * roleSinceOf, holdingsOf), never typed per person:
  *
  *   trainingPeopleOf(client, where)          the ACTIVE people a filter names, with their role sheet and start date.
- *   authorisationsOf(client, people, today)  their machine authorisations that count: not revoked, not ended by today (one
+ *   authorisationsOf(client, people, sites)  their machine authorisations that count: not revoked, not ended by today (one
  *                                            starting later counts from its first day: the course is due before it).
  *   classRequirementsOf(client, classIds)    the courses each type of machine asks (TrainingRequirement MACHINE_CLASS).
- *   trainingNeedsOf(client, people, today)   per person × course: its sources (the role sheet: due the day they took the
+ *   trainingNeedsOf(client, people, sites)   per person × course: its sources (the role sheet: due the day they took the
  *                                            role + its days; each machine type: the day the authorisation starts + its
  *                                            days; none: before starting), the earliest due day, met (the standing record
  *                                            holds today) and the state MET | DUE | OVERDUE (factory-domain `needsOf`).
@@ -48,6 +50,10 @@ export async function trainingPeopleOf(client: Client, where: Prisma.EmployeeWhe
 /** An authorisation that counts for training: not revoked, its last day not past (Prisma filter on MachineAuthorisation). */
 export const countingAuthorisation = (today: BusinessDate): Prisma.MachineAuthorisationWhereInput => ({ revokedAt: null, OR: [{ validUntil: null }, { validUntil: { gte: dateOf(today) } }] })
 
+/** The people authorised on it when it is their plant's day. */
+export const authorisedToday = (sites: GroupToday, on: Prisma.MachineAuthorisationWhereInput): Prisma.EmployeeWhereInput =>
+  onItsDay<Prisma.EmployeeWhereInput>(sites, (today) => ({ machineAuthorisations: { some: { AND: [countingAuthorisation(today), on] } } }))
+
 export interface CountingAuthorisation {
   readonly employeeId: string
   readonly machineClassId: string
@@ -55,15 +61,16 @@ export interface CountingAuthorisation {
 }
 
 /** The people's authorisations that count today (optionally of some machine types only). */
-export async function authorisationsOf(client: Client, employeeIds: readonly string[], today: BusinessDate, machineClassIds?: readonly string[]): Promise<CountingAuthorisation[]> {
-  const people = [...new Set(employeeIds)]
+export async function authorisationsOf(client: Client, people: readonly { readonly employeeId: string; readonly siteId: string }[], sites: GroupToday, machineClassIds?: readonly string[]): Promise<CountingAuthorisation[]> {
   if (people.length === 0) return []
+  const dayOfPerson = new Map(people.map((person) => [person.employeeId, sites.of(person.siteId)]))
+  const first = [...dayOfPerson.values()].sort()[0]!
   const rows = await client.machineAuthorisation.findMany({
-    where: { AND: [countingAuthorisation(today), { employeeId: { in: people } }, ...(machineClassIds ? [{ machineClassId: { in: [...new Set(machineClassIds)] } }] : [])] },
+    where: { AND: [countingAuthorisation(first), { employeeId: { in: [...dayOfPerson.keys()] } }, ...(machineClassIds ? [{ machineClassId: { in: [...new Set(machineClassIds)] } }] : [])] },
     orderBy: [{ authorisedOn: 'asc' }, { id: 'asc' }],
-    select: { employeeId: true, machineClassId: true, authorisedOn: true },
+    select: { employeeId: true, machineClassId: true, authorisedOn: true, validUntil: true },
   })
-  return rows.map((row) => ({ employeeId: row.employeeId, machineClassId: row.machineClassId, authorisedOn: dayOf(row.authorisedOn) }))
+  return rows.filter((row) => row.validUntil === null || dayOf(row.validUntil) >= dayOfPerson.get(row.employeeId)!).map((row) => ({ employeeId: row.employeeId, machineClassId: row.machineClassId, authorisedOn: dayOf(row.authorisedOn) }))
 }
 
 /** The courses each machine type asks, in the catalogue's order. */
@@ -93,15 +100,15 @@ export interface TrainingNeeds {
 }
 
 /** Who among these people needs which course, from their role sheet and the machine types they are authorised on. */
-export async function trainingNeedsOf(client: Client, people: readonly TrainingPerson[], today: BusinessDate): Promise<TrainingNeeds> {
+export async function trainingNeedsOf(client: Client, people: readonly TrainingPerson[], sites: GroupToday): Promise<TrainingNeeds> {
   if (people.length === 0) return { needs: [], authorisations: [], roleSince: new Map() }
   const inRoles = people.filter((person) => person.roleSheetId !== null)
   const roles = await roleNeedsOf(client, inRoles.map((person) => person.roleSheetId!))
-  const roleSince = await roleSinceOf(client, inRoles)
+  const roleSince = await roleSinceOf(client, inRoles, sites)
   const authorisations = await authorisationsOf(
     client,
-    people.map((person) => person.employeeId),
-    today,
+    people,
+    sites,
   )
   const classes = await classRequirementsOf(
     client,
@@ -109,20 +116,21 @@ export async function trainingNeedsOf(client: Client, people: readonly TrainingP
   )
   const roleRequirements = new Map([...roles.values()].map((role) => [role.roleSheetId, [...role.content.requirements]] as const))
   const courseIds = [...[...roleRequirements.values()].flat(), ...[...classes.values()].flat()].map((requirement) => requirement.courseId)
+  const dayOfPerson = new Map(people.map((person) => [person.employeeId, sites.of(person.siteId)]))
   const { met } = await holdingsOf(
     client,
     people.map((person) => person.employeeId),
     courseIds,
     [],
-    today,
+    (employeeId) => dayOfPerson.get(employeeId)!,
   )
-  const needs = needsOf({
-    people: people.map((person) => ({ employeeId: person.employeeId, roleSheetId: person.roleSheetId, roleSince: person.roleSheetId ? (roleSince.get(person.employeeId) ?? person.startDate) : null })),
+  const needs = byDay(sites, people).flatMap(({ today, rows }) => needsOf({
+    people: rows.map((person) => ({ employeeId: person.employeeId, roleSheetId: person.roleSheetId, roleSince: person.roleSheetId ? (roleSince.get(person.employeeId) ?? person.startDate) : null })),
     roleRequirements,
     authorisations,
     classRequirements: classes,
     met,
     today,
-  })
+  }))
   return { needs, authorisations, roleSince }
 }

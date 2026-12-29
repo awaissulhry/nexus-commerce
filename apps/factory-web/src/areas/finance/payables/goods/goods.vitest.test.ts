@@ -28,5 +28,7 @@ describe('an invoice that is here before the price of its goods', () => {
     for (const text of ['Goods of Seed Zips are here without an order: SEED-GR-0001.', 'Write the price…', 'Zip black, 60 cm, Lining, grey']) expect(html, text).toContain(text)
     expect(html).not.toContain('SEED-GR-0004')
     expect(render(createElement(GoodsWaiting, { rows: [priceWaits({ why: 'NO_PRICE', order: { id: 'po-3', number: 'SEED-PO-0003', status: 'RECEIVED', version: 2 } })], supplier: 'Seed Zips', onWrite: () => undefined }), 'it')).toContain('SEED-PO-0003 è partito')
+    // What was said to be a present may be what this invoice is for.
+    expect(render(createElement(GoodsWaiting, { rows: [priceWaits({ why: 'NO_PRICE', present: true, order: { id: 'po-3', number: 'SEED-PO-0003', status: 'RECEIVED', version: 2 } })], supplier: 'Seed Zips', onWrite: () => undefined }), 'en')).toContain('Order SEED-PO-0003 holds goods that were said to be a present, and no invoice was expected.')
   })
 })

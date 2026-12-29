@@ -137,7 +137,7 @@ export function splitAskHeld(workOrder: Pick<WorkOrder, 'cells' | 'pieces'>, dra
   if (priorityBad(draft.priority)) return phrase('overview.priorityBad')
   if (busy) return phrase('held.busy')
   if (!preview) return phrase('held.checking')
-  return preview.refusal || preview.problems.length > 0 ? shift('split.heldApi') : null
+  return preview.refusal || preview.problems.length > 0 ? shift(preview.problems.length > 0 ? 'split.heldWhy' : 'split.heldApi') : null
 }
 
 /** A refused split, in words. */

@@ -103,9 +103,9 @@ export function toolsProblemOf(error: unknown, what: 'view' | 'export' = 'view')
   if (!isApiError(error)) return 'failed'
   switch (error.kind) {
     case 'conflict':
-      if (what === 'export') return /running/i.test(error.message) ? 'busy' : 'stale'
-      if (/named/i.test(error.message)) return 'nameTaken'
-      if (/keep \d+ views/i.test(error.message)) return 'tooMany'
+      if (what === 'export') return /running/i.test(error.english) ? 'busy' : 'stale'
+      if (/named/i.test(error.english)) return 'nameTaken'
+      if (/keep \d+ views/i.test(error.english)) return 'tooMany'
       return 'stale'
     case 'invalid':
       return error.issues.some((issue) => SHARING.includes(issuePath(issue))) ? 'sharing' : 'invalid'

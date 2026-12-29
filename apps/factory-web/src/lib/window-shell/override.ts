@@ -64,6 +64,9 @@ export function stopsOf(warnings: readonly OverrideWarning[], locale: Locale): A
   return [...stops].map(([code, words]) => ({ code, words }))
 }
 
+/** "Cancel" beside "Cancel the order": which one keeps the order? Then the way out has another word ("Go back"). */
+export const sameWord = (act: string, cancel: string): boolean => act.trim().split(/\s+/)[0]?.toLowerCase() === cancel.toLowerCase()
+
 /** Whether a stop needs typed words (else its tick is enough). */
 export const needsWords = (stop: Pick<AnywayStop, 'code'>): boolean => !tickPasses(stop.code)
 

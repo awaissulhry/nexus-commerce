@@ -159,7 +159,7 @@ export function pressProblem(error: unknown): { readonly field: string | null; r
   const paths = error.issues.map(issuePath)
   const at = (part: string) => paths.some((path) => path.includes(part))
   if (error.kind === 'forbidden') return { field: null, key: 'problem.forbidden' }
-  if (error.message.startsWith('The portal terms of this company are not published yet')) return { field: null, key: 'problem.rules' }
+  if (error.english.startsWith('The portal terms of this company are not published yet')) return { field: null, key: 'problem.rules' }
   if (at('taxIdentity') || at('vatNumber') || at('fiscalCode')) return { field: 'identity.vatNumber', key: 'problem.taxTaken' }
   if (at('person/email') || paths.includes('email')) return { field: 'person.email', key: error.kind === 'conflict' ? 'problem.taken' : 'problem.email' }
   if (at('person/phone')) return { field: 'person.phone', key: 'problem.phone' }

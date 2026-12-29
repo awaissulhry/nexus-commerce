@@ -61,6 +61,7 @@ export interface BoardViewModel {
   dialog: BoardDialog | null
   /** One sentence in the status line ("WO-0002 moved by another planner: the board was read again."). */
   notice: string | null
+  noticeTurn?: number
   /** "Show on board": the card or lane outlined. */
   focus: { cardId?: string; laneId?: string } | null
   /** B-W2b-337: the board in depth; absent on a W2a case (drawn as before). */

@@ -64,6 +64,34 @@ describe('sign-in (PLT-047, PLT-048)', () => {
     expect(calls[1]!.body).not.toHaveProperty('code')
   })
 
+  it('knows the first page from the answer that is here: Today, the page they chose, or My profile; in another company the entry finds it', async () => {
+    const answers = (me: object): Script => ({ ...CSRF, 'POST /auth/office/sign-in': { status: 200, body: { status: 'signed_in', csrfToken: 'csrf-1' } }, 'GET /auth/office/me': { status: 200, body: me } })
+    const input = { company: 'demo', email: 'alex.demo@example.com', password: 'calm-meadow-river-91' }
+    const me = ME({ enabled: true, required: true, satisfied: true })
+    const start = async (more: object, scope?: string) => ((await signIn(scripted(answers({ ...me, ...more })).api, input, scope)) as { start?: string }).start
+    expect(await start({ permissions: ['home.view', 'orders.view'] })).toBe('/w/DEMO/home/today')
+    expect(await start({ permissions: ['home.view', 'orders.view'], startPage: '/sales/orders' })).toBe('/w/DEMO/sales/orders')
+    // The page they chose is not theirs any more.
+    expect(await start({ permissions: ['home.view'], startPage: '/sales/orders' })).toBe('/w/DEMO/home/today')
+    expect(await start({})).toBe('/w/DEMO/me')
+    const elsewhere = rememberScope(null, { tenantId: TENANT, userId: USER }, { company: 'ESEMPIO', site: null })
+    expect(await start({ permissions: ['home.view'], companies: [{ id: USER, code: 'DEMO', name: 'D' }, { id: TENANT, code: 'ESEMPIO', name: 'E' }] }, elsewhere)).toBeUndefined()
+  })
+
+  it('what was asked while the person typed the code is not asked again; when it did not come, it is', async () => {
+    const script: Script = { ...CSRF, 'POST /auth/office/sign-in': { status: 200, body: { status: 'signed_in', csrfToken: 'csrf-1' } }, 'GET /auth/office/me': { status: 200, body: ME({ enabled: true, required: true, satisfied: true }) } }
+    const input = { company: 'demo', email: 'alex.demo@example.com', password: 'calm-meadow-river-91', code: '123456' }
+    const asked = async (ready: Promise<unknown>) => {
+      const { api, calls } = scripted(script)
+      await signIn(api, input, null, ready)
+      return calls.map((call) => call.url)
+    }
+    expect(await asked(Promise.resolve({}))).toEqual(['/api/auth/office/sign-in', '/api/auth/office/me'])
+    const missed = Promise.reject(new Error('no network'))
+    missed.catch(() => undefined)
+    expect(await asked(missed)).toEqual(['/api/auth/csrf', '/api/auth/office/sign-in', '/api/auth/office/me'])
+  })
+
   it('asks for the code, then sends it with the same password; a wrong code names no part', async () => {
     const { api, calls } = scripted({
       ...CSRF,

@@ -257,8 +257,6 @@ export interface BuyerFacts {
   readonly abroad?: { readonly business: boolean } | undefined
 }
 
-/** What a business customer of a company outside Italy still lacks, and where it is typed. */
-export const NO_TAX_NUMBER = "The customer's tax number is missing: the invoice names it. Type it with the customer (in Italy the VAT number, IT and 11 digits), or say that they have none."
 
 /** Why no invoice is made of a customer without tax details: what to add, and where (the one sentence of every invoice path). */
 export const NO_TAX_DETAILS =

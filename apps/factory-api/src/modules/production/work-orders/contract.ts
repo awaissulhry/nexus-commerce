@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { MAX_CELL_PIECES, MAX_CELLS, MAX_LINES } from '@nexus/factory-domain/production/work-orders/cells'
 import { WORK_ORDER_KINDS, WORK_ORDER_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
 import { CHECK_STATES, RELEASE_CHECKS } from '@nexus/factory-domain/production/work-orders/release'
@@ -35,7 +35,7 @@ import { pictureIds, smallPicturesView } from '../../product/images/small-pictur
 const version = z.number().int().min(1).optional()
 const status = z.enum(WORK_ORDER_STATUSES)
 const size = () => z.string().trim().min(1).max(10)
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 const workOrderParams = input({ workOrderId: id() })
 
 // ── B-PR-03 (production plan, the brand wall) ──

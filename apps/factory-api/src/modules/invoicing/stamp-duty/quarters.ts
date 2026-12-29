@@ -8,6 +8,7 @@ import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@ne
 import { amountText } from '@nexus/factory-domain/invoicing/invoices'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import {
+  owedFromBefore,
   paymentDueOf,
   quarterEnded,
   quarterEndOf,
@@ -102,7 +103,18 @@ async function viewOf(db: Reader, companyId: string, start: BusinessDate, today:
   return quarterView(companyId, start, rows.find((row) => dayOf(row.quarterStart) === start) ?? null, await liveCount(db, companyId, start), firstHalf, today)
 }
 
-/** invoices.view over the company: its four quarters of a year (this year by default). */
+/** The quarters of the years before this one that are not paid yet, oldest first: those that were counted, and last year's that never were. */
+async function owedBefore(db: Reader, companyId: string, today: BusinessDate, switchOn: boolean) {
+  const year = Number.parseInt(today.slice(0, 4), 10)
+  const kept = await db.stampDutyQuarter.findMany({ where: { companyId, quarterStart: { lt: dayValue(`${year}-01-01`) } }, select: { quarterStart: true, paidAt: true } })
+  const known = new Set(kept.map((row) => dayOf(row.quarterStart)))
+  const starts = [...kept.filter((row) => row.paidAt === null).map((row) => dayOf(row.quarterStart)), ...quartersOf(year - 1).filter((start) => !known.has(start))].sort()
+  const views = []
+  for (const start of starts) views.push(await viewOf(db, companyId, start, today))
+  return views.filter((view) => owedFromBefore(view, switchOn))
+}
+
+/** invoices.view over the company: its four quarters of a year (this year by default), and beside them what is still to pay from the years before. */
 export async function listQuarters(caller: CommandCaller, query: { companyId: string; year?: number | undefined }) {
   const context = officeContextOf(caller)
   assertCompany(context, INVOICES_VIEW, INVOICES_VIEW, { companyId: query.companyId }, 'Company')
@@ -113,7 +125,7 @@ export async function listQuarters(caller: CommandCaller, query: { companyId: st
     const switches = await readSwitches(client, query.companyId)
     const quarters = []
     for (const start of quartersOf(year)) quarters.push(await viewOf(client, query.companyId, start, today))
-    return { companyId: query.companyId, year, today, stampDutyOn: switches.stampDutyOn, waits: switches.stampDutyOn ? null : SWITCH_WORDS.stampDutyOn.off, rule: `${RULE_WORDS} Charged to the customer as a line on ${STAMP_DUTY_CHARGED_TYPES.join(', ')}.`, quarters }
+    return { companyId: query.companyId, year, today, stampDutyOn: switches.stampDutyOn, stillToPay: await owedBefore(client, query.companyId, today, switches.stampDutyOn), waits: switches.stampDutyOn ? null : SWITCH_WORDS.stampDutyOn.off, rule: `${RULE_WORDS} Charged to the customer as a line on ${STAMP_DUTY_CHARGED_TYPES.join(', ')}.`, quarters }
   })
 }
 

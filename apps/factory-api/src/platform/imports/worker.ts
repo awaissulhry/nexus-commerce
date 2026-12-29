@@ -498,7 +498,7 @@ async function applyBatch(
     })
     // The rows written under the override: the kit once for the batch (its audit rows carry `after.overridden`).
     const overriddenChecks = new Map<string, CheckResult>()
-    for (const entry of decided) for (const issue of entry.warnings) if (!overriddenChecks.has(issue.code!)) overriddenChecks.set(issue.code!, { code: issue.code!, words: issue.message, overridable: true })
+    for (const entry of decided) for (const issue of entry.warnings) if (!overriddenChecks.has(issue.code!)) overriddenChecks.set(issue.code!, { code: issue.code!, words: issue.message, ...(issue.words ? { said: issue.words } : {}), overridable: true })
     if (overriddenChecks.size > 0) await passChecks(tools, [...overriddenChecks.values()], override)
     const overriddenRows = decided.filter((entry) => entry.warnings.length > 0).map((entry) => entry.row.rowNumber)
     let applied = 0

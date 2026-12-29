@@ -54,6 +54,7 @@ import { AgreedChip, MoneyField, PriceCell, ProductCell, type AgreedContext } fr
 import { PricesShut } from './view/PricesShut'
 import { CustomerChips } from './view/CustomerChips'
 import { AgreedNote } from './view/AgreedNote'
+import { sums } from '../testing/sums'
 
 /**
  * owr-s4-3 step 3.1 — THE AGREED GRID (one part, two doors): the step words, the chips, what a person types, what a bulk act reaches, every
@@ -323,7 +324,7 @@ describe('owr-s4-3 3.1 — what each door may do in a cell', () => {
 
   it('the office tick agrees to an asked price, only where the customer wished one (A4)', () => {
     const gloves = rowOf(SEED_SHEET, 3)
-    expect(priceCell(context('office', OFFICE), gloves, 'c1-s3')).toContain('Agree to the asked price (€ 38)')
+    expect(priceCell(context('office', OFFICE), gloves, 'c1-s3')).toContain(sums('Agree to the asked price (€ 38)'))
     expect(priceCell(context('office', OFFICE), gloves, 'c1-s1')).not.toContain('Agree to the asked price')
     expect(priceCell(context('office', OFFICE_READS), gloves, 'c1-s3')).not.toContain('Agree to the asked price')
   })

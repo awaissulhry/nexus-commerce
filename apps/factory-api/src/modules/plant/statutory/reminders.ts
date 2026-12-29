@@ -5,8 +5,9 @@ import { callerFor, COMMAND_SETTINGS, runCommand, type CommandCaller, type Comma
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
+import { dayToSay, lastDayOf, sitesToday } from '../../../core/today'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
-import { todayOf } from './store'
+import { plantDay } from './store'
 
 /**
  * The reminders of statutory checks (B-W2b-124; QHS-205; design plant.preventive "Live": "check.due → tones", the plan's
@@ -52,8 +53,9 @@ async function remindOne(caller: CommandCaller, planId: string, dueOn: string, s
         const { tx, now } = tools
         await tx.$queryRaw`SELECT "id" FROM "MachineCheckPlan" WHERE "id" = ${planId}::uuid FOR UPDATE`
         const row = await tx.machineCheckPlan.findUnique({ where: { id: planId }, select: CANDIDATE })
-        const today = todayOf(now)
-        if (!row || dayOf(row.nextDueOn) !== dueOn || !dueOf(row, today)) throw new NothingDue()
+        if (!row) throw new NothingDue()
+        const today = await plantDay(tx, row.siteId, now)
+        if (dayOf(row.nextDueOn) !== dueOn || !dueOf(row, today)) throw new NothingDue()
         await tx.machineCheckPlan.update({ where: { id: row.id }, data: { lastRemindedAt: now, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
         const scope = { companyId: row.companyId, siteId: row.siteId }
         const overdue = dueOn < today
@@ -79,10 +81,12 @@ export async function runCheckReminders(options: ReminderOptions): Promise<{ rea
   const tenants = await activeTenants(options.database)
   for (const tenantId of tenants) {
     const caller = callerFor(options.database, systemContext(tenantId, requestId))
-    const today = todayOf(settings.clock.now())
-    const rows = await caller.withClient((client) => candidates(client as CommandTx, today))
+    const { clock, rows } = await caller.withClient(async (client) => {
+      const clock = await sitesToday(client, settings.clock.now())
+      return { clock, rows: await candidates(client as CommandTx, lastDayOf(clock)) }
+    })
     for (const row of rows) {
-      if (!dueOf(row, today)) continue
+      if (!dueOf(row, dayToSay(clock, row.siteId))) continue
       try {
         if (await remindOne(caller, row.id, dayOf(row.nextDueOn), settings)) reminded++
       } catch (error) {

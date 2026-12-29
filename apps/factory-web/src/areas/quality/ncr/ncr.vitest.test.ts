@@ -52,6 +52,7 @@ import {
 } from './model'
 import { sayWith } from './parts'
 import { officeArea } from '../nav'
+import { sums } from '../../../lib/testing/sums'
 
 /**
  * Quality › Nonconformances (SCR-144 list and board, SCR-145 record; B-W2a-68 on the API of B-W2a-47): the pure rules
@@ -97,7 +98,7 @@ describe('ncr: B-W2b-113 the CAPA and Cost columns and Escalate to CAPA', () => 
 
   it('the cost in the reader\'s number format (minor units), — for none; the CSV a plain decimal', () => {
     expect(costText(24_700, 'EUR', 'it')).toMatch(/^247\s€$/)
-    expect(costText(24_700, 'EUR', 'en')).toBe('€ 247')
+    expect(costText(24_700, 'EUR', 'en')).toBe(sums('€ 247'))
     expect(costText(null, 'EUR', 'en')).toBe('—')
     expect(costText(undefined, 'EUR', 'en')).toBe('—')
     expect(costCsv(12_050)).toBe('120.50')

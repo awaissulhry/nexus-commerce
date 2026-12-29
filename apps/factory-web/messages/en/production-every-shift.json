@@ -88,7 +88,8 @@
     "fromLabel": "Split from",
     "toLabel": "Split into",
     "child_one": "{number} ({count} piece)",
-    "child_other": "{number} ({count} pieces)"
+    "child_other": "{number} ({count} pieces)",
+    "heldWhy": "What stands above stops it: change the pieces"
   },
   "minutes": {
     "title": "Minutes",

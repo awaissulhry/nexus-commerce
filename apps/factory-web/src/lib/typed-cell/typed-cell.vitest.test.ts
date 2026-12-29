@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { begunCells, inTurns, OWN_SAVE_MS } from './model'
+import { describe, expect, it, vi } from 'vitest'
+import { begunCells, inTurns, OWN_SAVE_MS, TURN_MS } from './model'
 
 describe('what a cell said when a person began to type in it', () => {
   const at = (start = 0) => {
@@ -97,5 +97,17 @@ describe('the saves of one record go one after the other', () => {
     first.fail(new Error('no connection'))
     await expect(one).rejects.toThrow('no connection')
     expect(await two).toBe('two')
+  })
+  it('one that is never answered holds the next back for a while only', async () => {
+    vi.useFakeTimers()
+    try {
+      const turns = inTurns()
+      void turns('a', () => new Promise<string>(() => undefined))
+      const next = turns('a', async (waited) => `went ${waited}`)
+      await vi.advanceTimersByTimeAsync(TURN_MS)
+      expect(await next).toBe('went true')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
