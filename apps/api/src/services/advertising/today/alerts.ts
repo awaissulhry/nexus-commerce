@@ -4,7 +4,8 @@
  *
  *   numbers        the campaigns, complete days against as many days before
  *   month budget   what the plan of a market has left at this pace (ads-budget-manager.service.ts), and the markets that are at their limit while Sponsored
- *                  Brands or Display still cost money: very low bids do not stop those (money-pages/month.ts)
+ *                  Brands or Display still cost money: nothing stops those (money-pages/month.ts). And what Nexus paused at a limit and did not get
+ *                  on again within a day
  *   empty budgets  the campaigns that used up a day's budget (money-pages/budgets.ts runsOut: the page Budgets reads the same)
  *   stock          campaigns with nothing left to sell, or whose bids stayed low although the stock is back (stock.ts)
  *   eBay           alerts-ebay.ts
@@ -25,7 +26,7 @@ import { budgetEnforceMode } from '../ads-budget-enforce.service.js'
 import { amazonMonth } from '../money-pages/month.js'
 import { read } from '../manager/run.js'
 import { ebayAlerts } from './alerts-ebay.js'
-import { byWeight, goesOnAlerts, groupsOf, isOn, limitOf, lowerBid, monthEnds, tooDear, troublesOf, type CampaignDays, type Group, type KeywordDays, type Limits } from './alerts-pure.js'
+import { byWeight, goesOnAlerts, groupsOf, isOn, limitOf, lowerBid, monthEnds, stillPausedAlerts, tooDear, troublesOf, type CampaignDays, type Group, type KeywordDays, type Limits } from './alerts-pure.js'
 import { money, percent, word } from './asks-pure.js'
 import { limitsNow, marksNow } from './marks.js'
 import { placesOf } from './places.js'
@@ -155,12 +156,14 @@ function choicesOf(g: Group, bids: ReadonlyMap<string, Bids>, keywords: readonly
 
 // ── the month of a market ───────────────────────────────────────────────────────────────────────
 
+/** How many campaigns are paused at the limit of this market ("Pause Brands at the limit"). */
+const willPause = (months: Awaited<ReturnType<typeof amazonMonth>>, market: string): number => { const b = months.find((m) => m.market === market && !m.tag)?.brands; return b?.on ? b.campaigns : 0 }
 async function monthAlerts(limits: Limits, now: Date): Promise<Alert[]> {
-  const months = isOn(limits, 'month_budget') || isOn(limits, 'month_goes_on') ? await amazonMonth(now) : []
+  const months = isOn(limits, 'month_budget') || isOn(limits, 'month_goes_on') || isOn(limits, 'still_paused') ? await amazonMonth(now) : [], paused = isOn(limits, 'still_paused') ? stillPausedAlerts(months) : []
   // Whether the budget guard works is asked only when there is something to say: that question makes the row of the ads switches when none is there yet.
   const atLimit = isOn(limits, 'month_goes_on') ? goesOnAlerts(months, adsMonthOf(now), now, true) : [], goesOn = atLimit.length && (await budgetEnforceMode()).live ? atLimit : []
-  if (!isOn(limits, 'month_budget')) return goesOn
-  const bm = await analyzeBudgetManager({ now }), out: Alert[] = goesOn
+  if (!isOn(limits, 'month_budget')) return [...paused, ...goesOn]
+  const bm = await analyzeBudgetManager({ now }), out: Alert[] = [...paused, ...goesOn]
   for (const r of bm.rows) {
     if (r.spendCents == null || r.tag || !r.monthlyBudgetCents) continue
     const daily = r.daily.slice(0, bm.elapsedDays), done = daily.reduce((n, v) => n + v, 0), ends = monthEnds({ budgetCents: r.monthlyBudgetCents, daily, daysInMonth: bm.daysInMonth, overPct: limitOf(limits, 'month_budget') })
@@ -169,7 +172,7 @@ async function monthAlerts(limits: Limits, now: Date): Promise<Alert[]> {
     const cents = (c: { dailyBudget: unknown }) => Math.round(Number(c.dailyBudget) * 100), { lines, limit } = inLimits(campaigns, (c) => lowerWithin(cents(c), Math.max(100, Math.round(cents(c) * 0.7)), { min: c.minBudgetCents, max: c.maxBudgetCents })), down = lines.map(({ l: c, next }) => line(c.id, c.name, { id: c.id, name: c.name }, money(cents(c)), money(next))), need = Math.ceil((r.monthlyBudgetCents + ends.missingCents) / 100) * 100
     out.push({
       id: `month_budget|${r.marketplace}|${bm.month}`, trouble: 'month_budget', serious: ends.day <= bm.daysInMonth - 2, channel: 'amazon', market: r.marketplace, currency: campaigns[0]?.dailyBudgetCurrency ?? 'EUR', product: null, campaigns: [], moneyCents: ends.missingCents, since: null,
-      facts: { spent: done, budget: r.monthlyBudgetCents, perDay: ends.perDayCents, endDay: ends.day, month: bm.month, days: bm.daysInMonth, paced: r.autoPacing ? 1 : 0, stops: r.stopOverSpend ? 1 : 0, goesOn: months.find((m) => m.market === r.marketplace && !m.tag)?.goesOn?.campaigns ?? 0, planId: r.id }, chart: { what: 'cost', days: r.daily.slice(0, bm.elapsedDays).map((_, i) => `${bm.month}-${String(i + 1).padStart(2, '0')}`), values: r.daily.slice(0, bm.elapsedDays).reduce<number[]>((a, v) => [...a, (a.at(-1) ?? 0) + v], []), limit: r.monthlyBudgetCents },
+      facts: { spent: done, budget: r.monthlyBudgetCents, perDay: ends.perDayCents, endDay: ends.day, month: bm.month, days: bm.daysInMonth, paced: r.autoPacing ? 1 : 0, stops: r.stopOverSpend ? 1 : 0, goesOn: months.find((m) => m.market === r.marketplace && !m.tag)?.goesOn?.campaigns ?? 0, ...(willPause(months, r.marketplace) ? { pauses: willPause(months, r.marketplace) } : {}), planId: r.id }, chart: { what: 'cost', days: r.daily.slice(0, bm.elapsedDays).map((_, i) => `${bm.month}-${String(i + 1).padStart(2, '0')}`), values: r.daily.slice(0, bm.elapsedDays).reduce<number[]>((a, v) => [...a, (a.at(-1) ?? 0) + v], []), limit: r.monthlyBudgetCents },
       choices: [{ repair: 'budget_down', more: null, held: null, lines: down, ...leftOut(0, limit) }, { repair: 'month_more', more: null, held: null, lines: [line(r.marketplace, r.marketplace, null, money(r.monthlyBudgetCents), money(need))] }],
     })
   }

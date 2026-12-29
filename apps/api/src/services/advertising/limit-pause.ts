@@ -1,0 +1,108 @@
+/**
+ * At its month limit a market is stopped by very low bids (ads-budget-enforce.service.ts). What they cannot stop is paused, and nothing else is: a real pause
+ * costs an ad its start (about an hour until it is seen again), so for every other stop, and for every other kind of ad, the rule stays "very low bids, never
+ * a pause". What stops what at the limit:
+ *
+ *   Sponsored Products             2 cents
+ *   Display that pays for clicks   2 cents, sent to Display's own endpoint
+ *   Display that pays for views    a pause: its lowest bid still buys views
+ *   Sponsored Brands               a pause: its lowest bid is 10 to 15 cents
+ *   anything else, or a Display campaign whose way to pay nobody read yet   nothing: it goes on, and the page says so
+ *
+ * This file is the rule and its lock, and imports no engine: what stops what, who may write such a pause, and when the write gate lets it out. The looks are
+ * in limit-pause.service.ts.
+ */
+import { SPONSORED_BRANDS, SPONSORED_DISPLAY, SPONSORED_PRODUCTS, adProductOf, type AdWrite } from '@nexus/shared/ads-ad-product'
+import { budgetDayStart } from '@nexus/shared/ads-budget-day'
+import { bidCostType } from '@nexus/shared/ads-market-limits'
+import prisma from '../../db.js'
+import { adsMarketCode } from './ads-markets.service.js'
+import { noLowBidsWhy, type StopSource } from './stop-truth.js'
+
+/** Who pauses at the month limit, and switches on again. It counts as the budget guard everywhere: its dial, its caps, its line in the changes. */
+export const LIMIT_PAUSE_ACTOR = 'automation:budget-manager-pause' as const
+
+/** How the month limit stops this campaign: `low` very low bids, `pause` a pause, null not at all. Pure. */
+export function limitStopOf(campaign: StopSource | null | undefined): 'low' | 'pause' | null {
+  const product = adProductOf(campaign)
+  if (product == null || product === SPONSORED_PRODUCTS) return 'low'
+  if (product === SPONSORED_BRANDS) return 'pause'
+  if (product !== SPONSORED_DISPLAY) return null
+  const pays = bidCostType(campaign?.costType)
+  return pays === 'VCPM' ? 'pause' : pays === 'CPC' ? 'low' : null
+}
+
+// ── the switch, who stays on, and what the limit does with one campaign ────────────────────────────
+
+/** "Pause Brands at the limit", market by market: on, until a person switches it off. */
+export async function limitPauseSwitch(): Promise<(market: string | null | undefined) => boolean> {
+  const row = await prisma.adsAutomationState.findUnique({ where: { id: 'singleton' }, select: { goOnAtLimitMarkets: true } })
+  const off = new Set((row?.goOnAtLimitMarkets ?? []).map((m) => adsMarketCode(m)))
+  return (market) => { const code = adsMarketCode(market); return !!code && !off.has(code) }
+}
+
+/** The campaigns that somebody switched on again in this month: they stay on until it is over. */
+export async function keptOnIn(month: string): Promise<Map<string, { by: string | null; at: Date }>> {
+  const rows = await prisma.adsLimitPause.findMany({ where: { month, OR: [{ endedWhy: 'somebody_on' }, { backWhy: 'person' }] }, select: { campaignId: true, endedBy: true, endedAt: true, backWhy: true, backBy: true, backAt: true }, orderBy: { pausedAt: 'asc' } })
+  return new Map(rows.map((r) => [r.campaignId, { by: r.backWhy === 'person' ? r.backBy : r.endedBy, at: r.endedAt ?? r.backAt! }]))
+}
+
+/** The columns `LimitRule.of` reads, for a select. */
+export const LIMIT_SELECT = { id: true, type: true, adProduct: true, costType: true, marketplace: true, externalCampaignId: true, liveBidWritesEnabled: true, endDate: true } as const
+type LimitCampaign = StopSource & { id: string; marketplace: string | null; externalCampaignId: string | null; liveBidWritesEnabled: boolean; endDate: Date | null }
+/** `why`: why it goes on at the limit; null: it costs nothing any more, or Nexus holds it off already. `kept`: somebody switched it on again; `closed`: Nexus may not change it. */
+export type LimitStop = { how: 'low' | 'pause'; why: null; because?: undefined } | { how: null; why: string | null; because?: 'kept' | 'closed' }
+export interface LimitRule { on: (market: string | null | undefined) => boolean; of: (c: LimitCampaign) => LimitStop }
+
+/** What the month limit does with each campaign that is on, in this month. One read for all of them; the guard and the pages ask the same. */
+export async function limitRule(month: string, now: Date = new Date()): Promise<LimitRule> {
+  const { writeRule } = await import('./money-pages/shared.js')
+  const [on, kept, open, mayWrite] = await Promise.all([limitPauseSwitch(), keptOnIn(month), prisma.adsLimitPause.findMany({ where: { endedAt: null }, select: { campaignId: true } }), writeRule()])
+  const held = new Set(open.map((n) => n.campaignId)), today = budgetDayStart(now), no = (why: string | null, because?: 'kept' | 'closed'): LimitStop => ({ how: null, why, ...(because ? { because } : {}) })
+  return {
+    on,
+    of: (c) => {
+      const how = limitStopOf(c)
+      // Sponsored Products: as ever. The write gate says no where Nexus may not write.
+      if (how === 'low' && adProductOf(c) !== SPONSORED_DISPLAY) return { how, why: null }
+      if (!on(c.marketplace)) return no(noLowBidsWhy(c))
+      if (!how) return no(adProductOf(c) === SPONSORED_DISPLAY ? 'it is a Sponsored Display campaign, and Nexus has not read yet whether it pays for clicks or for views' : noLowBidsWhy(c, true))
+      if (!c.externalCampaignId || (c.endDate && c.endDate < today) || held.has(c.id)) return no(null)
+      const closed = mayWrite(c)?.why
+      if (closed) return no(closed, 'closed')
+      if (how === 'pause' && kept.has(c.id)) return no('somebody switched it on again, so it stays on until the month is over', 'kept')
+      return { how, why: null }
+    },
+  }
+}
+
+// ── the lock ─────────────────────────────────────────────────────────────────────────
+
+/**
+ * The second named exception to "no automation pauses a campaign" (ads-mutation.service.ts isAutomatedPause): this writer, asking the write gate before
+ * anything is written, the state of a campaign that very low bids cannot stop, and nothing else. Its note is checked by the gate (limitPauseRefusal).
+ */
+export function isLimitPause(args: { actor: string; askGate?: boolean; patch: object }, campaign: StopSource | null | undefined): boolean {
+  return args.actor === LIMIT_PAUSE_ACTOR && args.askGate === true && limitPausePatchRefusal(args.actor, args.patch) == null && limitStopOf(campaign) === 'pause'
+}
+
+/** What this writer may ask of a campaign: on or off. Never an archive, never another field. Null: allowed, or somebody else writes. */
+export function limitPausePatchRefusal(actor: string, patch: object): string | null {
+  if (actor !== LIMIT_PAUSE_ACTOR) return null
+  const fields = Object.entries(patch).filter(([, v]) => v !== undefined)
+  return fields.length === 1 && fields[0]![0] === 'status' && (fields[0]![1] === 'PAUSED' || fields[0]![1] === 'ENABLED') ? null : 'limit_pause_writes_on_or_off_only'
+}
+
+/**
+ * Asked by the write gate as the write is queued, and again as it leaves: the note decides. A pause goes out only while its note says "off": one that waited
+ * in the queue over the 1st stays here. A switch-on goes out only for a campaign with a note of its own that says "back". Null: it may go.
+ */
+export async function limitPauseRefusal(campaignId: string, write: AdWrite | null | undefined): Promise<string | null> {
+  const to = String(write?.toStatus ?? '').toUpperCase(), fields = (write?.fields ?? []).filter(Boolean)
+  if (write?.entity !== 'CAMPAIGN' || fields.length !== 1 || fields[0] !== 'status' || (to !== 'PAUSED' && to !== 'ENABLED')) return `${LIMIT_PAUSE_ACTOR} switches a campaign off or on, and writes nothing else`
+  const note = await prisma.adsLimitPause.findFirst({ where: { campaignId, endedAt: null }, select: { backAt: true } })
+  if (!note) return 'Nexus has no note that it paused this campaign at the month limit, so it does not touch it'
+  if (to === 'PAUSED' && note.backAt) return 'the month limit does not hold this campaign any more, so it is not paused'
+  if (to === 'ENABLED' && !note.backAt) return 'the month limit still holds this campaign, so it stays off'
+  return null
+}

@@ -5,7 +5,7 @@ vi.mock('../../../db.js', () => ({ default: {} }))
 
 import type { DriftRow } from '../../marketing/ebay-ads-automation.service.js'
 import type { AdsMonthRow } from '@nexus/shared/ads-month'
-import { byWeight, goesOnAlerts, groupsOf, limitsList, lowerBid, monthEnds, tooDear, troublesOf, type CampaignDays, type Limits } from './alerts-pure.js'
+import { byWeight, goesOnAlerts, groupsOf, limitsList, lowerBid, monthEnds, stillPausedAlerts, tooDear, troublesOf, type CampaignDays, type Limits } from './alerts-pure.js'
 import { capOf, clicksFell, driftAlerts, feesJump } from './alerts-ebay.js'
 import { holding } from './marks.js'
 import { sharedRead } from './shared-read.js'
@@ -116,6 +116,12 @@ describe('a market at the limit of its month while Brands and Display go on', ()
     expect(of({ plan: { ...month().plan, stop: false }, settingsLimitCents: 90_000 })[0]!.facts.budget).toBe(90_000)
   })
   it('none while the budget guard is off or only watches: then all ads go on, not only these', () => expect(of({}, false)).toEqual([]))
+  it('whether the switch "Pause Brands at the limit" is on stands in it: the words of the alert ask for it', () => { for (const on of [true, false]) expect(of({ brands: { on, campaigns: 0, paused: null } })[0]!.facts.pauses).toBe(on ? 1 : 0) })
+  it('🔴 what Nexus paused at the limit and did not get on again within a day: one alert for the market, with those campaigns, also when nothing goes on', () => {
+    const c = (id: string, x: object = {}) => ({ id, name: `Test ${id}`, since: `2026-03-2${id}T00:00:00Z`, arrived: true, coming: true, late: true, ...x }), paused = (...campaigns: ReturnType<typeof c>[]) => month({ goesOn: null, spendCents: 5, brands: { on: true, campaigns: 0, paused: { since: 'x', backOn: '2026-04-01', campaigns } } })
+    expect(stillPausedAlerts([paused(c('5'), c('4'), c('3', { late: false }))])).toEqual([expect.objectContaining({ id: 'still_paused|IT', trouble: 'still_paused', serious: true, market: 'IT', moneyCents: null, since: '2026-03-24T00:00:00Z', facts: { n: 2 }, campaigns: [{ id: '5', name: 'Test 5' }, { id: '4', name: 'Test 4' }] })])
+    expect(stillPausedAlerts([paused(c('3', { late: false })), month({}), { ...paused(c('5')), tag: 'gifts' }])).toEqual([])
+  })
   it('none before the limit, without a stop, where Nexus only reads, and where nothing goes on or it costs nothing', () => {
     for (const x of [{ spendCents: 99_999 }, { spendCents: null }, { plan: { ...month().plan, stop: false } }, { noWrite: 'only read' }, { tag: 'gifts' }, { goesOn: null }, { goesOn: { campaigns: 2, dayCents: 0 } }, { goesOn: { campaigns: 2, dayCents: null } }] as Array<Partial<AdsMonthRow>>) expect(of(x), JSON.stringify(x)).toEqual([])
   })

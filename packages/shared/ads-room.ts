@@ -63,6 +63,8 @@ export interface AdsRoomHelper {
   week: number | null
   waits: number
   trouble: AdsRoomTrouble | null
+  /** The budget guard: the campaigns that it paused at a month limit, and the day they come back by themselves (`2027-01-01`). Only there while it holds one. */
+  holds?: { n: number; until: string }
   /** Its proof is there, and it stands on Ask me. */
   ready: boolean
   madeBy: 'person' | 'nexus'
@@ -161,8 +163,8 @@ export interface AdsRoomCampaigns {
 export interface AdsRoomNextLine {
   id: string
   at: string
-  /** `special`: a plan for one date stands over the week. `rules`: they look, nobody knows what they will find. */
-  kind: 'plan' | 'special' | 'budget' | 'rules'
+  /** `special`: a plan for one date stands over the week. `rules`: they look, nobody knows what they will find. `limit`: what was paused at a month limit comes back. */
+  kind: 'plan' | 'special' | 'budget' | 'rules' | 'limit'
   job: AdsRoomJob
   name: string
   /** The level that begins; null: nothing holds the hour. */

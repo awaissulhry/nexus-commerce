@@ -89,7 +89,10 @@ it('Display that pays for clicks, by a request that writes there: really stopped
 describe('the budget guard at the limit of the month', () => {
   const month = new Date().toISOString().slice(0, 7), cost = (id: string, ext: string, day: number, euros: number) => inside(() => db().amazonAdsDailyPerformance.create({ data: { profileId: 'P', marketplace: 'IT', entityType: 'CAMPAIGN', entityId: ext, localEntityId: id, date: new Date(`${month}-${String(day).padStart(2, '0')}T00:00:00Z`), costMicros: BigInt(euros * 1_000_000), currencyCode: 'EUR', reportedAt: new Date(), reportRunId: 'run-1', adProduct: id === 'c' ? 'SPONSORED_PRODUCTS' : 'SPONSORED_BRANDS' } as never }))
   const enforce = async () => { const r = await inside(() => applyBudgetEnforcement({ dryRun: false, actor: BUDGET })); await drain(); return r }
-  beforeEach(async () => { await brand('Sponsored Brands'); await inside(() => db().adBudgetPlan.create({ data: { marketplace: 'IT', month, monthlyBudgetCents: 1_000, stopOverSpend: true, autoPacing: false } as never })); await cost('c', 'X-c', 1, 9); await cost('b', '901', 1, 6) })
+  // "Pause Brands at the limit" is off for this market: with it on they are paused (limit-pause.vitest.test.ts).
+  const pauses = (on: boolean) => inside(() => db().adsAutomationState.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', goOnAtLimitMarkets: on ? [] : ['IT'] }, update: { goOnAtLimitMarkets: on ? [] : ['IT'] } }))
+  afterEach(() => pauses(true))
+  beforeEach(async () => { await pauses(false); await brand('Sponsored Brands'); await inside(() => db().adBudgetPlan.create({ data: { marketplace: 'IT', month, monthlyBudgetCents: 1_000, stopOverSpend: true, autoPacing: false } as never })); await cost('c', 'X-c', 1, 9); await cost('b', '901', 1, 6) })
   it('🔴 it counts what it stopped and what it could not stop apart, at every run', async () => {
     const seen = await inside(() => computeBudgetEnforcement()); expect(seen.totals).toMatchObject({ suppressing: 1, notStoppable: 1 }); expect(seen.plans[0]!.campaigns.map((c) => [c.id, c.suppress, c.cannotStop ?? null])).toEqual(expect.arrayContaining([['c', true, null], ['b', false, WHY]]))
     for (const suppressed of [1, 0, 0]) expect(await enforce()).toMatchObject({ suppressed, notStopped: 1, restored: 0, failed: 0 })

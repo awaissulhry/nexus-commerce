@@ -8,8 +8,10 @@
  *     market's enabled campaigns proportional to their current daily budget,
  *     clamped to each campaign's min/max (BM.B2) + Amazon's €1 floor.
  *   - Stop Over Spend: once month-to-date spend ≥ the cap, suppress delivery
- *     by flooring bids to ~2¢ — NEVER pausing — via the shared no-pause
- *     suppression service; restore the prior bids when back under cap.
+ *     by flooring bids to ~2¢, not by a pause, via the shared no-pause
+ *     suppression service; restore the prior bids when back under cap. The one
+ *     exception: what very low bids cannot stop (Sponsored Brands, Display that
+ *     pays for views) is paused, and comes back on the 1st (limit-pause.ts).
  *
  * computeBudgetEnforcement() is pure (preview, what the UI shows). apply()
  * writes through the already-gated + sandbox-safe ads-mutation + suppression
@@ -57,6 +59,7 @@ import { openStrategy, stopBidsIn, strategySourceWords, type StrategyView } from
 import { adGroupFloorDecisions, scopeCapsThisMonth, type ScopeCap } from './ads-strategy/spend.js'
 import { readLeverHolds, type LeverHeld } from './brain/engine-skips.js'
 import { planWantsLow } from './plan-wants-low.js'
+import { LIMIT_SELECT, limitRule } from './limit-pause.js'
 import { STOP_SOURCE_SELECT, noLowBidsWhy } from './stop-truth.js'
 
 const FLOOR_CENTS = 100 // €1/day — Amazon's minimum campaign budget
@@ -72,7 +75,9 @@ export interface CampaignDecision {
   suppress: boolean // floor bids now (cap reached, not yet suppressed)
   restore: boolean // restore bids now (back under cap, currently suppressed)
   currentlySuppressed: boolean
-  /** The cap is reached, and very low bids do not stop this campaign: why (stop-truth.ts). It goes on. */
+  /** The cap is reached, and very low bids do not stop this campaign: it is paused now (limit-pause.ts). */
+  pause?: boolean
+  /** The cap is reached, and nothing stops this campaign: why (limit-pause.ts). It goes on. */
   cannotStop?: string
   /** W1-6 — when `suppress`: the bid the floor lands at (the ads strategy's stop bid, else 2¢) and where it comes from. */
   stopBidCents?: number
@@ -126,9 +131,10 @@ export interface EnforcementResult {
   plans: PlanDecision[]
   /**
    * `adGroupsSuppressing` / `adGroupsRestoring` (W1-6b): ad groups a category or product cap floors, or gives back. `notStoppable`: campaigns over the
-   * market's cap, and other ad groups over a category or product cap, that go on (Sponsored Brands and Display); never counted as stopped.
+   * market's cap, and other ad groups over a category or product cap, that go on (Sponsored Brands and Display); never counted as stopped. `pausing`: campaigns
+   * over the market's cap that very low bids do not stop, and that are paused.
    */
-  totals: { plans: number; budgetChanges: number; suppressing: number; restoring: number; netDeltaCents: number; adGroupsSuppressing: number; adGroupsRestoring: number; notStoppable: number }
+  totals: { plans: number; budgetChanges: number; suppressing: number; restoring: number; netDeltaCents: number; adGroupsSuppressing: number; adGroupsRestoring: number; notStoppable: number; pausing: number }
 }
 
 function bounds(month: string) {
@@ -222,7 +228,7 @@ export async function computeBudgetEnforcement(opts: { month?: string } = {}): P
   const month = opts.month ?? currentMonth()
   const { daysInMonth, dayOfMonth, start, end } = bounds(month)
   const remainingDays = Math.max(1, daysInMonth - dayOfMonth + 1)
-  const empty: EnforcementResult = { month, plans: [], totals: { plans: 0, budgetChanges: 0, suppressing: 0, restoring: 0, netDeltaCents: 0, adGroupsSuppressing: 0, adGroupsRestoring: 0, notStoppable: 0 } }
+  const empty: EnforcementResult = { month, plans: [], totals: { plans: 0, budgetChanges: 0, suppressing: 0, restoring: 0, netDeltaCents: 0, adGroupsSuppressing: 0, adGroupsRestoring: 0, notStoppable: 0, pausing: 0 } }
 
   // W1-6 — three things put a market in the run: a plan with Auto Pacing or Stop Over Spend, an ads strategy cap (a
   // standing stop, no plan needed; W1-6b: the market's, a category's or a product's), or floors this engine set — on a
@@ -272,8 +278,9 @@ export async function computeBudgetEnforcement(opts: { month?: string } = {}): P
   const mtdByCamp = new Map(campSpendRows.map((r) => [r.localEntityId as string, Math.round(Number(r._sum.costMicros ?? 0) / 10_000)]))
 
   const planDecisions: PlanDecision[] = []
-  let budgetChanges = 0, suppressing = 0, restoring = 0, netDelta = 0, adGroupsSuppressing = 0, adGroupsRestoring = 0, notStoppable = 0
+  let budgetChanges = 0, suppressing = 0, restoring = 0, netDelta = 0, adGroupsSuppressing = 0, adGroupsRestoring = 0, notStoppable = 0, pausing = 0
 
+  const limit = await limitRule(month)
   for (const marketplace of markets) {
     const p = planByMkt.get(marketplace) ?? null
     // The strategy is opened for a market with a cap, and for any market where a floor is due (its stop bid).
@@ -317,7 +324,7 @@ export async function computeBudgetEnforcement(opts: { month?: string } = {}): P
 
     // CM-30 — each campaign's own Min/Max Budget (the columns the grid and the Budget Manager both write, and the write
     // gate enforces), not the per-month copy the plan used to keep: a target outside them was refused at the gate anyway.
-    const camps = await prisma.campaign.findMany({ where: { marketplace, status: 'ENABLED' }, select: { id: true, name: true, dailyBudget: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true, minBudgetCents: true, maxBudgetCents: true, ...STOP_SOURCE_SELECT } })
+    const camps = await prisma.campaign.findMany({ where: { marketplace, status: 'ENABLED' }, select: { id: true, name: true, dailyBudget: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true, minBudgetCents: true, maxBudgetCents: true, ...LIMIT_SELECT } })
     // BID BRAIN pre-go-live — the brain's own Min-bid floor mark on a campaign it owns is no stop: over the cap, the stop
     // is declared over it (suppressCampaignBids lands it), never skipped as "already floored" and lost at the hour's end.
     // #513 review — on a campaign the brain owns, a stop is declared: the mark, or a STOP hold behind another owner's mark.
@@ -367,11 +374,11 @@ export async function computeBudgetEnforcement(opts: { month?: string } = {}): P
       // owner predates the column and is read as NOT MINE, so legacy rows are left alone.
       // W1-6 — given back whenever the market is under its stop cap: also when no stop is in force any more (the
       // cap removed, Stop Over Spend switched off, last month's plan gone), so a floor never outlives its cap.
-      // Very low bids do not stop Sponsored Brands and Display: said, never counted as a stop.
-      const cannotStop = stopNow ? noLowBidsWhy(c) : null
-      const suppress = stopNow && !ownStop && !cannotStop
+      // What very low bids do not stop is paused, and what nothing stops is said, never counted as a stop.
+      const at = stopNow ? limit.of(c) : null, cannotStop = at?.why ?? null
+      const suppress = at?.how === 'low' && !ownStop, pause = at?.how === 'pause'
       const restore = !stopNow && (ownMark || held.some(isBudgetFloor))
-      return { id: c.id, name: c.name, currentDailyCents: cur, targetDailyCents: target, deltaCents: target != null ? target - cur : 0, clamp, suppress, restore, currentlySuppressed, ...(cannotStop ? { cannotStop } : {}) }
+      return { id: c.id, name: c.name, currentDailyCents: cur, targetDailyCents: target, deltaCents: target != null ? target - cur : 0, clamp, suppress, restore, currentlySuppressed, ...(pause ? { pause } : {}), ...(cannotStop ? { cannotStop } : {}) }
     })
 
     const due = decisions.filter((d) => d.suppress).map((d) => d.id)
@@ -383,6 +390,7 @@ export async function computeBudgetEnforcement(opts: { month?: string } = {}): P
       if (d.targetDailyCents != null && d.deltaCents !== 0) { budgetChanges++; netDelta += d.deltaCents }
       if (d.suppress) suppressing++
       if (d.cannotStop) notStoppable++
+      if (d.pause) pausing++
       if (d.restore) restoring++
     }
     // W1-6b — the category and product caps: each scope's spend this month, and the ad groups they floor or give back.
@@ -390,7 +398,7 @@ export async function computeBudgetEnforcement(opts: { month?: string } = {}): P
     const adGroups = await adGroupFloors(marketplace, view, scope?.reached ?? new Map())
     for (const g of adGroups) {
       if (g.suppress) adGroupsSuppressing++
-      if (g.cannotStop && !decisions.some((d) => d.id === g.campaignId && d.cannotStop)) notStoppable++
+      if (g.cannotStop && !decisions.some((d) => d.id === g.campaignId && (d.cannotStop || d.pause))) notStoppable++
       if (g.restore) adGroupsRestoring++
     }
     planDecisions.push({
@@ -406,7 +414,7 @@ export async function computeBudgetEnforcement(opts: { month?: string } = {}): P
     })
   }
 
-  return { month, plans: planDecisions, totals: { plans: planDecisions.length, budgetChanges, suppressing, restoring, netDeltaCents: netDelta, adGroupsSuppressing, adGroupsRestoring, notStoppable } }
+  return { month, plans: planDecisions, totals: { plans: planDecisions.length, budgetChanges, suppressing, restoring, netDeltaCents: netDelta, adGroupsSuppressing, adGroupsRestoring, notStoppable, pausing } }
 }
 
 /**
@@ -425,16 +433,16 @@ async function inALowHour(campaignIds: readonly string[]): Promise<Set<string>> 
  * before its first write:
  *   auto     pacing, floors and restores, inside the caps; a restore is never refused by a cap, only counted.
  *   suggest  no pacing and no new floor; it still restores the bids it floored (its own state).
- *   stopped  only the floor. Pacing and restores are NOT attempted: both change Nexus's own copy before the gate,
+ *   stopped  only the floor, and the pause of what a floor cannot stop. Pacing and restores are NOT attempted: both change Nexus's own copy before the gate,
  *            which refuses them while stopped (a pacing write is never a suppression, a restore raises bids) — Nexus
  *            would show the restored bids while Amazon stays at 2¢. Not calling them keeps `bidsSuppressedAt` set, so
  *            the first run after Resume restores.
  */
-export async function applyBudgetEnforcement(opts: { month?: string; actor?: AdsActor; dryRun?: boolean } = {}): Promise<{ dryRun: boolean; budgetApplied: number; suppressed: number; restored: number; failed: number; /** Over a cap, and very low bids do not stop them: they go on. */ notStopped: number; adGroupsSuppressed: number; adGroupsRestored: number; result: EnforcementResult; guard?: EngineGuardReport; leverHeld?: LeverHeld; leverHoldsUnread?: boolean }> {
+export async function applyBudgetEnforcement(opts: { month?: string; actor?: AdsActor; dryRun?: boolean } = {}): Promise<{ dryRun: boolean; budgetApplied: number; suppressed: number; restored: number; failed: number; /** Over a cap, and nothing stops them: they go on. */ notStopped: number; /** Paused at the month limit, because very low bids do not stop them. */ paused: number; adGroupsSuppressed: number; adGroupsRestored: number; result: EnforcementResult; guard?: EngineGuardReport; leverHeld?: LeverHeld; leverHoldsUnread?: boolean }> {
   const result = await computeBudgetEnforcement({ month: opts.month })
   const dryRun = opts.dryRun ?? true
   const actor: AdsActor = opts.actor ?? 'automation:budget-manager'
-  let budgetApplied = 0, suppressed = 0, restored = 0, failed = 0, adGroupsSuppressed = 0, adGroupsRestored = 0
+  let budgetApplied = 0, suppressed = 0, restored = 0, failed = 0, adGroupsSuppressed = 0, adGroupsRestored = 0, paused = 0
   const guard = !dryRun && result.plans.length ? await openEngineGuard('budget-enforce') : null
   /**
    * ONE BRAIN AB-6 — the PACING write leaves a campaign whose daily budget a product's brain owns, or the Owner holds at
@@ -452,7 +460,7 @@ export async function applyBudgetEnforcement(opts: { month?: string; actor?: Ads
       // Its own stops that are in force: one with a bid still above it (never saved, never taken, a keyword added since) is
       // finished here. finishStop leaves another owner's alone.
       const inForce = plan.campaigns.filter((d) => d.currentlySuppressed && !d.suppress && !d.restore).map((d) => d.id)
-      const leftOpen = await stopsLeftOpen(inForce).catch((e) => { logger.warn('[budget-enforce] could not read which stops are not finished — the next run looks again', { error: (e as Error).message }); return new Set<string>() })
+      const leftOpen = await stopsLeftOpen(inForce, true).catch((e) => { logger.warn('[budget-enforce] could not read which stops are not finished — the next run looks again', { error: (e as Error).message }); return new Set<string>() })
       const groupsLeftOpen = await adGroupStopsLeftOpen(plan.adGroups.filter((g) => !g.suppress && !g.restore && isBudgetFloor(g.ownFloorBy)).map((g) => g.id)).catch(() => new Set<string>())
       // The day's budgets of a plan are one split: while a cut of it has to wait for a person's change, no campaign is raised.
       const cuts = plan.campaigns.filter((d) => d.targetDailyCents != null && d.deltaCents < 0).map((d) => d.id)
@@ -463,7 +471,7 @@ export async function applyBudgetEnforcement(opts: { month?: string; actor?: Ads
         if (brainHeld) logger.info('[budget-enforce] pacing left alone — one owner per lever', { campaignId: d.id, why: brainHeld.reason })
         const paces = d.targetDailyCents != null && d.deltaCents !== 0 && !brainHeld && !(cutWaits && d.deltaCents > 0)
         const restore = d.restore && !lowNow.has(d.id)
-        if (!paces && !d.suppress && !restore && !leftOpen.has(d.id)) continue
+        if (!paces && !d.suppress && !d.pause && !restore && !leftOpen.has(d.id)) continue
         // W1-6 — the market's own "most actions per run" (the ads strategy) counts this campaign's changes too.
         const permit = guard.permit({ market: plan.marketplace })
         const held = nothingHeld()
@@ -473,9 +481,14 @@ export async function applyBudgetEnforcement(opts: { month?: string; actor?: Ads
             const r = await updateCampaignWithSync({ campaignId: d.id, patch: { dailyBudget: d.targetDailyCents! / 100 }, actor, reason: `budget pacing: ${plan.marketplace} ${plan.month} → €${(d.targetDailyCents! / 100).toFixed(2)}/day` })
             if (r.ok) { budgetApplied++; writes++ } else { failed++; cutWaits ||= d.deltaCents < 0 && r.error === PERSONS_TURN }
           }
-          if (d.suppress && allowChange(true, permit, held, 'floor')) { writes += await suppressCampaignBids(d.id, { actor, floorCents: d.stopBidCents ?? null, reason: stopReason(plan, d) }); suppressed++ }
-          else if (restore && allowChange(true, permit, held, 'restore')) { writes += await restoreCampaignBids(d.id, { actor, reason: plan.stopCapCents == null ? `stop over spend: ${plan.marketplace} has no monthly cap in force any more` : `stop over spend: ${plan.marketplace} back under cap` }); restored++ }
-          else if (leftOpen.has(d.id) && allowChange(true, permit, held, 'floor')) writes += await finishStop(d.id, { actor, reason: `stop over spend: ${plan.marketplace} — a bid was still above the stop` })
+          if (d.suppress && allowChange(true, permit, held, 'floor')) { writes += await suppressCampaignBids(d.id, { actor, floorCents: d.stopBidCents ?? null, reason: stopReason(plan, d), allowSbSd: true }); suppressed++ }
+          else if (d.pause && allowChange(true, permit, held, 'floor')) {
+            const { pauseAtLimit } = await import('./limit-pause.service.js')
+            const did = await pauseAtLimit(d.id, { month: plan.month, capCents: plan.stopCapCents! })
+            if (did.asked) { writes++; paused++ } else if (did.error) failed++
+          }
+          else if (restore && allowChange(true, permit, held, 'restore')) { writes += await restoreCampaignBids(d.id, { actor, allowSbSd: true, reason: plan.stopCapCents == null ? `stop over spend: ${plan.marketplace} has no monthly cap in force any more` : `stop over spend: ${plan.marketplace} back under cap` }); restored++ }
+          else if (leftOpen.has(d.id) && allowChange(true, permit, held, 'floor')) writes += await finishStop(d.id, { actor, allowSbSd: true, reason: `stop over spend: ${plan.marketplace} — a bid was still above the stop` })
         } catch (e) { failed++; logger.warn('[budget-enforce] apply failed', { campaignId: d.id, error: (e as Error).message }) }
         guard.settle(permit, writes, held)
       }
@@ -497,9 +510,9 @@ export async function applyBudgetEnforcement(opts: { month?: string; actor?: Ads
     }
   }
 
-  logger.info(`[budget-enforce] ${dryRun ? 'dry-run' : 'applied'}`, { month: result.month, plans: result.totals.plans, budgetApplied, suppressed, restored, adGroupsSuppressed, adGroupsRestored, failed, notStopped: result.totals.notStoppable, ...(pacingHolds.total() ? { leverHeld: pacingHolds.counts() } : {}) })
+  logger.info(`[budget-enforce] ${dryRun ? 'dry-run' : 'applied'}`, { month: result.month, plans: result.totals.plans, budgetApplied, suppressed, restored, adGroupsSuppressed, adGroupsRestored, failed, paused, notStopped: result.totals.notStoppable, ...(pacingHolds.total() ? { leverHeld: pacingHolds.counts() } : {}) })
   return {
-    dryRun, budgetApplied, suppressed, restored, failed, notStopped: result.totals.notStoppable, adGroupsSuppressed, adGroupsRestored, result, ...(guard ? { guard: guard.report() } : {}),
+    dryRun, budgetApplied, suppressed, restored, failed, notStopped: result.totals.notStoppable, paused, adGroupsSuppressed, adGroupsRestored, result, ...(guard ? { guard: guard.report() } : {}),
     ...(pacingHolds.total() ? { leverHeld: pacingHolds.counts() } : {}), ...(pacingHolds.unread ? { leverHoldsUnread: true } : {}),
   }
 }

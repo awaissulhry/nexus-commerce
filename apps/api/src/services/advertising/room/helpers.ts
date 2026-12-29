@@ -124,6 +124,8 @@ export async function roomNow(now = new Date()): Promise<AdsRoom> {
     ...levers.filter((l) => { const f = engineAt(l.key).folds; return !(f === 'schedule' ? budgets.length : f === 'pool' ? pools.some((p) => p.system === 'amazon') : f === 'goal' ? goals.length : l.key === 'dayparting' ? alone.length + groups.length : 0) }).map((l) => engineHelper(l, now, brain.get(l.key))),
     ...(judge ? [{ ...PLAIN, id: 'engine:auto-undo', job: 'guards' as const, kind: 'nexus' as const, key: 'auto-undo', name: 'The judge', ...judge, switchedAt: 'engine' as const, canAsk: true, week: sum('engine:auto-undo') + (did ?? []).filter((c) => c.actor === 'automation:auto-undo').reduce((n, c) => n + c.n, 0), madeBy: 'nexus' as const, href: '/marketing/ads/what-works' }] : []),
   ]
+  const held = await or('month limits', import('../limit-pause.service.js').then((m) => m.limitPausesNow(now)), []), guard = helpers.find((h) => h.id === 'engine:budget-enforce')
+  if (guard && held.length) guard.holds = { n: held.length, until: held.map((h) => h.backOn).sort().at(-1)! }
   const known = new Set(helpers.map((h) => h.id))
   for (const [actor, list] of strangers) if (actor !== 'automation:auto-undo') helpers.push(seenHelper(actor, list))
   // An engine that writes and has no line of its own (it finishes a stop, it gives bids back) is seen too.

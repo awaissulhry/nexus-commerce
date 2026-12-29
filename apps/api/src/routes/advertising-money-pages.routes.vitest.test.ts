@@ -25,6 +25,9 @@ vi.mock('../services/advertising/money-pages/month.js', () => ({ monthBoard: asy
 vi.mock('../services/advertising/money-pages/pools.js', () => ({ poolBoard: vi.fn(), poolHistory: vi.fn(), poolLook: vi.fn(), removePool: async () => null, savePool: (...a: never[]) => savePool(...a), setPoolMode: vi.fn() }))
 vi.mock('../services/advertising/money-pages/rules.js', () => ({ listMoneyRules: async (kind: string) => ({ kind, rules: [{ id: 'r', effect: { before: { spendCents: 5, acosPct: 20, orders: 2 } } }] }), moneyRuleDays: async () => null, setMoneyRuleArchived: async (kind: string, id: string, archived: boolean, actor: string) => (id === 'gone' ? null : { kind, id, archived, actor }) }))
 
+const { back, off, brands } = vi.hoisted(() => ({ back: vi.fn(async (_a: object) => [{ campaignId: 'c1', name: 'One', ok: false, why: 'Amazon is busy' }]), off: vi.fn(async (_a: object) => [{ campaignId: 'c1', name: 'One', ok: true, why: null }]), brands: vi.fn(async (market: string, on: boolean, _by: string) => ({ market, on, changed: true })) }))
+vi.mock('../services/advertising/limit-pause.service.js', () => ({ bringBack: back, keepOff: off, setLimitPause: brands }))
+
 let app: FastifyInstance
 let permissions: ResolvedPermissions = { isOwner: true, permissions: new Set() }
 beforeAll(async () => {
@@ -47,6 +50,7 @@ describe('who may', () => {
     ['GET', 'places', FEATURES.adsView], ['GET', 'places/c1/days', FEATURES.adsView], ['GET', 'pay-less', FEATURES.adsView], ['GET', 'rules/budget', FEATURES.adsView], ['GET', 'rules/placement/r1/days', FEATURES.adsView],
     ['POST', 'set-budgets', FEATURES.adsCampaignsManage], ['POST', 'start-values', FEATURES.adsCampaignsManage], ['POST', 'set-places', FEATURES.adsCampaignsManage], ['POST', 'pay-less', FEATURES.adsCampaignsManage],
     ['GET', 'month', FEATURES.adsView], ['GET', 'month/past', FEATURES.adsView], ['GET', 'month/next-look', FEATURES.adsView], ['GET', 'month/limits', FEATURES.adsView], ['GET', 'pools', FEATURES.adsView], ['GET', 'pools/look', FEATURES.adsView], ['GET', 'pools/history', FEATURES.adsView],
+    ['POST', 'month/bring-back', FEATURES.adsCampaignsManage], ['POST', 'month/keep-off', FEATURES.adsCampaignsManage], ['POST', 'month/brands', FEATURES.adsBudgetsEdit],
     ['POST', 'pools', FEATURES.adsBudgetsEdit], ['POST', 'pools/mode', FEATURES.adsBudgetsEdit], ['POST', 'pools/remove', FEATURES.adsBudgetsEdit],
     ['POST', 'rules/budget/r1/archive', FEATURES.adsAutomationManage], ['POST', 'rules/placement/r1/unarchive', FEATURES.adsAutomationManage],
   ])('%s %s', (method, path, right) => expect(permissionForRoute(method, `${P}/${path}`)).toBe(right))
@@ -55,6 +59,15 @@ describe('who may', () => {
     permissions = { isOwner: false, permissions: new Set([FEATURES.adsCampaignsManage]) }
     expect((await post('pay-less', { campaigns: [{ id: 'c', best: 'top' }], lessPct: 20 })).statusCode).toBe(403)
   })
+})
+
+describe('what Nexus paused at the month limit', () => {
+  it('on again: some campaigns, or a whole market; each one is answered, also as the Ad Manager reads it', async () => {
+    const r = await post('month/bring-back', { campaignIds: ['c1'] }); expect(r.json()).toEqual({ items: [{ campaignId: 'c1', name: 'One', ok: false, why: 'Amazon is busy' }], results: [{ entityId: 'c1', ok: false, error: 'Amazon is busy' }] }); expect(back).toHaveBeenLastCalledWith({ campaignIds: ['c1'], actor: 'user:u1' })
+    await post('month/bring-back', { place: 'amazon-IT' }); expect(back).toHaveBeenLastCalledWith({ market: 'IT', actor: 'user:u1' }); await post('month/keep-off', { campaignIds: ['c1'] }); expect(off).toHaveBeenLastCalledWith({ campaignIds: ['c1'], actor: 'user:u1' })
+    await post('month/brands', { place: 'amazon-IT', on: false }); expect(brands).toHaveBeenLastCalledWith('IT', false, 'user:u1')
+  })
+  it.each([['month/bring-back', {}], ['month/bring-back', { place: 'ebay-IT' }], ['month/keep-off', {}], ['month/keep-off', { campaignIds: [] }], ['month/brands', { place: 'amazon-IT' }], ['month/brands', { on: true }]] as const)('%s %j: 400, and nothing is asked', async (path, body) => { expect((await post(path, body)).statusCode).toBe(400); for (const f of [back, off, brands]) expect(f).not.toHaveBeenCalled() })
 })
 
 describe('many campaigns in one request', () => {

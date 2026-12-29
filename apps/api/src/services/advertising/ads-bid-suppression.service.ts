@@ -595,14 +595,14 @@ async function keepSecondStop(camp: { id: string; bidsSuppressedBy: string | nul
  * Of these campaigns: those a stop holds that still have a bid above it — a low bid the database could not save or Amazon
  * did not take, a run cut off half-way, a keyword added since. An engine that sees its own stop in force asks this once per
  * run and finishes those (finishStop): the mark alone never proved that every bid is low. Sponsored Products only, as the
- * engines' stops. Read only.
+ * engines' stops, and with `allowSbSd` Display that pays for clicks (the month limit). Read only.
  */
-export async function stopsLeftOpen(campaignIds: readonly string[]): Promise<Set<string>> {
+export async function stopsLeftOpen(campaignIds: readonly string[], allowSbSd = false): Promise<Set<string>> {
   const out = new Set<string>()
   if (!campaignIds.length) return out
-  const stopped = await prisma.campaign.findMany({ where: { id: { in: [...new Set(campaignIds)] }, bidsSuppressedAt: { not: null } }, select: { id: true, bidsSuppressedFloorCents: true, type: true, adProduct: true } })
+  const stopped = await prisma.campaign.findMany({ where: { id: { in: [...new Set(campaignIds)] }, bidsSuppressedAt: { not: null } }, select: { id: true, bidsSuppressedFloorCents: true, ...STOP_SOURCE_SELECT } })
   const byFloor = new Map<number, string[]>()
-  for (const c of stopped) if (!isSbSdCampaign(c)) byFloor.set(normaliseFloorCents(c.bidsSuppressedFloorCents), [...(byFloor.get(normaliseFloorCents(c.bidsSuppressedFloorCents)) ?? []), c.id])
+  for (const c of stopped) if (!isSbSdCampaign(c) || (allowSbSd && !noLowBidsWhy(c, true))) byFloor.set(normaliseFloorCents(c.bidsSuppressedFloorCents), [...(byFloor.get(normaliseFloorCents(c.bidsSuppressedFloorCents)) ?? []), c.id])
   for (const [floor, ids] of byFloor) {
     for (const g of await prisma.adGroup.findMany({ where: { campaignId: { in: ids }, bidsSuppressedAt: null, defaultBidCents: { gt: floor }, ...STILL_THERE }, select: { campaignId: true }, distinct: ['campaignId'] })) out.add(g.campaignId)
     for (const t of await prisma.adTarget.findMany({ where: { adGroup: { campaignId: { in: ids.filter((id) => !out.has(id)) }, bidsSuppressedAt: null }, isNegative: false, bidCents: { gt: floor }, ...STILL_THERE }, select: { adGroup: { select: { campaignId: true } } } })) out.add(t.adGroup.campaignId)

@@ -2,11 +2,12 @@
  * What a stop can stop. A stop is very low bids (ads-bid-suppression.service.ts), so it works where Nexus can take a bid that low, and nowhere else:
  *
  *   Sponsored Products             a bid of 2 cents: stopped
- *   Display that pays for clicks   2 cents too, but only by a writer that sends there (`allowSbSd`, a request a person approved); the engines do not
+ *   Display that pays for clicks   2 cents too, but only by a writer that sends there (`allowSbSd`: a request a person approved, and the budget guard at the
+ *                                 month limit); the other engines do not
  *   Display that pays for views    Amazon's lowest is a whole amount for 1,000 views, which still buys views
  *   Sponsored Brands               Amazon's lowest is 10 to 15 cents for a click, and an ad group's own bid is not sent at all
  *
- * There a stop sets no mark: it used to, no bid moved, and the campaign read "very low bids" for ever while its ads ran at full bids. The writer hears why.
+ * At the month limit the budget guard pauses the last two (limit-pause.ts). Every other stop sets no mark there: it used to, no bid moved, and the campaign read "very low bids" for ever while its ads ran at full bids. The writer hears why.
  * `clearFalseStops` takes the marks of before away.
  */
 import { SPONSORED_BRANDS, SPONSORED_DISPLAY, SPONSORED_PRODUCTS, adProductLabel, adProductOf, type AdProductSource } from '@nexus/shared/ads-ad-product'

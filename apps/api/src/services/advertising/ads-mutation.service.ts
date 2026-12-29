@@ -39,6 +39,7 @@ import { bidCostType, marketLimitsOf, marketLimitsRefusal } from '@nexus/shared/
 import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
 import { BRAIN_STATE_ACTOR, checkAdsWriteGate, entityBoundsDenial, logGateDeny, ownLimitsSentence, sentPastSentence, type EntityBoundsCampaign, type OwnLimit, type OwnLimitKind } from './ads-write-gate.js'
 import { brainLiveCeiling, brainOwnedCampaignIds } from './bid-brain/live.js'
+import { isLimitPause, limitPausePatchRefusal } from './limit-pause.js'
 import { STOP_IS_ON_WORDS, endsBrainFloor, isHeldLow, normalBidCents, type StopMark } from './normal-bid.js'
 import { queuedWriteLever } from './ads-authority-pins.js'
 import { JOB_AFTER_HOLD_MS, PERSON_STOP_WINDOW_MS, type StopWindow } from './stop-window.js'
@@ -160,7 +161,8 @@ export function isSchedulingEngineActor(actor: string): boolean {
  * campaign and ad-group write passes, so a pause added to a handler next year is refused here too.
  *
  * Refused: `status: 'PAUSED'` on a CAMPAIGN or AD_GROUP from any `automation:*` actor.
- * Not refused: a person (`user:*`) — the Pause button keeps working; a rule's ENABLED; and target
+ * Not refused: the two named writers below (the brain's stop of several days, the month limit's pause of what very low
+ * bids cannot stop); a person (`user:*`) — the Pause button keeps working; a rule's ENABLED; and target
  * level (`pause_target` stays a Bid rule action, capped below AUTO by the graduation ceiling).
  */
 export function isAutomatedPause(actor: string, status: string | null | undefined): boolean {
@@ -1781,6 +1783,7 @@ export async function updateCampaignWithSync(args: {
       startDate: true, // P2b
       adProduct: true, // 6a
       type: true,
+      costType: true, // how a Display campaign pays (limit-pause.ts)
       budgetJson: true, // W4-11 — an SB lifetime budget is not set from Nexus
     },
   })
@@ -1824,9 +1827,16 @@ export async function updateCampaignWithSync(args: {
     logger.warn('[ads-mutation] refused a brain state write that is not a pause or a resume', { campaignId: args.campaignId, actor: args.actor, patch: Object.keys(args.patch) })
     return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: brainPatch }
   }
+  // The writer of the month limit's pause asks for on or off, and for nothing else (limit-pause.ts).
+  const limitPatch = limitPausePatchRefusal(args.actor, args.patch)
+  if (limitPatch) {
+    logger.warn('[ads-mutation] refused a write of the month limit that is not a pause or its way back', { campaignId: args.campaignId, patch: Object.keys(args.patch) })
+    return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: limitPatch }
+  }
   // 1f — see isAutomatedPause. Same placement and reasoning as SYNC.1: before the diff, and loud. AB-12 — except the brain's
   // own pause for a stop of several days (isBrainStatePause), which the gate is asked about below before anything is written.
-  if (isAutomatedPause(args.actor, args.patch.status) && !isBrainStatePause(args)) {
+  // And except the pause at the month limit of a campaign that very low bids cannot stop (isLimitPause), asked the same way.
+  if (isAutomatedPause(args.actor, args.patch.status) && !isBrainStatePause(args) && !isLimitPause(args, existing)) {
     logger.warn('[ads-mutation] refused automated campaign pause', {
       campaignId: args.campaignId, actor: args.actor, from: existing.status, reason: args.reason ?? null,
     })

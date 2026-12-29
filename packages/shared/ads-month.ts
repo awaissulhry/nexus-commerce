@@ -65,10 +65,27 @@ export interface AdsMonthRow {
   /** The helper holds this many campaigns on very low bids now, because the month is at its limit. */
   stopped: { since: string; campaigns: number } | null
   /**
-   * Campaigns that very low bids do not stop (Sponsored Brands and Display): at the limit they go on. `dayCents`: what they cost a day, over the last 7
-   * finished days that were read; null: none of those was. null as a whole: there is no such campaign here, or the month is not this one.
+   * Campaigns that nothing stops at the limit: they go on. `dayCents`: what they cost a day, over the last 7 finished days that were read; null: none of
+   * those was. `kept`: of them, those that somebody switched on again after Nexus had paused them; `closed`: those that Nexus may not change. null as a whole:
+   * there is no such campaign here, or the month is not this one.
    */
-  goesOn: { campaigns: number; dayCents?: number | null } | null
+  goesOn: { campaigns: number; dayCents?: number | null; kept?: number; closed?: number } | null
+  /** Sponsored Brands and Display at the limit. Not there: the shop has no such switch, or the month is not this one. */
+  brands?: AdsMonthBrands | null
+}
+export interface AdsMonthBrands {
+  /** "Pause Brands at the limit" of this market. */
+  on: boolean
+  /** Campaigns that are on now, and that the switch pauses at the limit. */
+  campaigns: number
+  /** Those that Nexus holds off now, because of the limit. */
+  paused: AdsMonthPaused | null
+}
+export interface AdsMonthPaused {
+  since: string
+  campaigns: Array<{ id: string; name: string; since: string; /** Amazon has it off (false: Nexus still asks). */ arrived: boolean; /** Its way back has begun, and Amazon does not have it yet. */ coming: boolean; /** … for longer than a day. */ late: boolean }>
+  /** `2027-01-01`: the day they come back by themselves. */
+  backOn: string
 }
 
 /**
@@ -251,6 +268,8 @@ export interface AdsNextLookMarket {
   /** Campaigns that get very low bids, and campaigns that get their bids back. */
   stops: number
   givesBack: number
+  /** Campaigns that are paused, because very low bids do not stop them. */
+  pauses?: number
   noWrite: string | null
   lines: AdsNextLookLine[]
 }
