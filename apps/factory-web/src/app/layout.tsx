@@ -33,6 +33,7 @@ import { PdfProvider } from '../lib/pdf/PdfProvider'
 import { SmallTables } from '../lib/small-tables/SmallTables'
 import { RefusalInSight } from '../lib/refusal-in-sight/RefusalInSight'
 import { WholeText } from '../lib/whole-text/WholeText'
+import { SecondTap } from '../lib/second-tap/SecondTap'
 import { THEME_COOKIE, THEME_SCRIPT, themeModeOf } from '../lib/theme/theme'
 
 export const metadata: Metadata = {
@@ -78,6 +79,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <RefusalInSight />
         {/* A small table shows its words whole: beside each other when they fit its box, else as cards. */}
         <SmallTables />
+        {/* A second tap is no press on what came under the finger, on every page. */}
+        <SecondTap />
         <WordsLine />
         <NewVersion version={floorAppVersion()} />
       </body>
