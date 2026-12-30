@@ -1,4 +1,4 @@
-import { act, createElement } from 'react'
+import { act, createElement, Suspense } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -91,4 +91,23 @@ it('one that was sent away closes on its page, and never opens later by itself: 
   await show(createElement(Part, { open: null }))
   await show(createElement(Part, { open: 'print' }))
   expect(h.seen).toEqual(['window null', 'window print'])
+})
+
+it('a window that waits for its words once it is here holds up itself only: a sign, and the page around it stays', async () => {
+  let words: string | null = null
+  let came = () => {}
+  const wait = new Promise<void>((done) => (came = done))
+  const Reads: typeof Windows = (props) => {
+    if (words === null) throw wait
+    return Windows(props)
+  }
+  const PageAway = () => (h.seen.push('the page went away'), null)
+  const { Part, bring } = laterWindows<Props>(async () => Reads, ({ open }) => open !== null)
+  await bring()
+  await show(createElement(Suspense, { fallback: createElement(PageAway) }, createElement(Part, { open: 'print' })))
+  expect(h.seen).toContain('it comes')
+  expect(h.seen).not.toContain('the page went away')
+  words = 'here'
+  await act(async () => came())
+  expect(h.seen.at(-1)).toBe('window print')
 })
