@@ -1,6 +1,6 @@
 import { belongsTo, CLICK_WITHIN_MS, isPress, SAME_PRESS_MS, type Down, type Now } from './lost-press'
 
-/** What a press is given to. Not a line of a list that opens (`option`, `menuitem`): some act at finger down and are gone at finger up, as they should. */
+/** What a press is given to. A line of a list under a field takes the finger's event for itself (the caret stays in the field), so it is left alone (`give`). */
 const BUTTONS = 'button, a[href], summary, [role="button"], [role="tab"], [role="switch"]'
 const WINDOW = '[role="dialog"], [role="alertdialog"], [role="menu"]'
 /** The floor has its own rules for a press (floor/frame: gloves, hammering, the red button), and its pages keep still. */
