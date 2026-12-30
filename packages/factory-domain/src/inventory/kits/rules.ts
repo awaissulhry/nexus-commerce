@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 /**
  * Kit staging (B-W2b-15; SCM-213; design warehouse.picking pk-grid "kit location", pop:pk-list "Kit complete check" and
  * "Mark kit complete (held while lines are short)"), pure. A work order's kit is the material picked for it, waiting at
@@ -63,22 +64,22 @@ export function kitActions(facts: KitFacts): Readonly<Record<KitAction, KitActio
 export function kitHeldWords(code: KitHeld, facts: { readonly number: string; readonly status: string; readonly count?: number }): string {
   switch (code) {
     case 'WORK_ORDER_NOT_OPEN':
-      return `Work order ${facts.number} is ${facts.status.toLowerCase().replace(/_/g, ' ')}: a kit is staged and checked while the work order is picked for (released, in progress or on hold).`
+      return said(`Work order ${facts.number} is ${facts.status.toLowerCase().replace(/_/g, ' ')}: a kit is staged and checked while the work order is picked for (released, in progress or on hold).`, `L’ordine di lavoro ${facts.number} non riceve più materiale: il kit si prepara e si controlla mentre l’ordine è rilasciato, in corso o fermo.`)
     case 'LINES_SHORT':
-      return `${facts.count ?? 0} line(s) of work order ${facts.number} are still short: the kit is checked complete once every line is picked in full.`
+      return said(`${facts.count ?? 0} line(s) of work order ${facts.number} are still short: the kit is checked complete once every line is picked in full.`, `All’ordine di lavoro ${facts.number} mancano ancora ${facts.count ?? 0} righe: il kit è completo quando ogni riga è stata prelevata tutta.`)
     case 'NOTHING_PLANNED':
-      return `Work order ${facts.number} plans no material: there is no kit to check.`
+      return said(`Work order ${facts.number} plans no material: there is no kit to check.`, `L’ordine di lavoro ${facts.number} non prevede materiale: non c’è un kit da controllare.`)
     case 'ALREADY_CHECKED':
-      return `The kit of work order ${facts.number} is checked complete already.`
+      return said(`The kit of work order ${facts.number} is checked complete already.`, `Il kit dell’ordine di lavoro ${facts.number} è già stato controllato ed è completo.`)
     case 'NOT_CHECKED':
-      return `The kit of work order ${facts.number} is not checked complete: there is nothing to open again.`
+      return said(`The kit of work order ${facts.number} is not checked complete: there is nothing to open again.`, `Il kit dell’ordine di lavoro ${facts.number} non è segnato come completo: non c’è niente da riaprire.`)
   }
 }
 
 /** A place a kit may wait at: a location of the work order's site in use, not a workshop's (the WorkOrderKit trigger's rule). */
 export function stagingProblem(location: { readonly siteId: string; readonly status: string; readonly kind: string } | null, siteId: string): string | null {
-  if (!location || location.siteId !== siteId) return 'Not a location of the work order\'s site.'
-  if (location.status === 'ARCHIVED') return 'That location is archived: a kit waits at a place in use.'
-  if (location.kind === 'SUBCONTRACTOR') return 'That is a workshop\'s location: a kit waits at a place of the site.'
+  if (!location || location.siteId !== siteId) return said('Not a location of the work order\'s site.', 'Non è un’ubicazione dello stabilimento dell’ordine di lavoro.')
+  if (location.status === 'ARCHIVED') return said('That location is archived: a kit waits at a place in use.', 'Questa ubicazione è archiviata: un kit aspetta in un’ubicazione in uso.')
+  if (location.kind === 'SUBCONTRACTOR') return said('That is a workshop\'s location: a kit waits at a place of the site.', 'Questa è l’ubicazione di un terzista: un kit aspetta in un’ubicazione dello stabilimento.')
   return null
 }

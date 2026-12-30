@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { dayWords } from '../../accounting/periods'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { plusCalendarDays } from '../../timers/rules'
@@ -70,13 +71,13 @@ export function postingWindow(today: BusinessDate, backDatingDays: number | null
  * move counts on that day only. A closed month is the period lock's, read apart (it may still refuse the day).
  */
 export function postingDateProblem(input: { readonly day: string; readonly today: BusinessDate; readonly backDatingDays: number | null; readonly floor?: boolean }): string | null {
-  if (!isBusinessDate(input.day)) return 'The posting date is a calendar day written YYYY-MM-DD.'
-  if (input.floor && input.day !== input.today) return `A move from the floor counts on the day it is entered (${dayWords(input.today)}): its posting date is that day.`
-  if (input.day > input.today) return `The posting date ${dayWords(input.day)} is after today (${dayWords(input.today)}): a move counts on the day it is entered or earlier.`
+  if (!isBusinessDate(input.day)) return said('The posting date is a calendar day written YYYY-MM-DD.', 'Il giorno di registrazione si scrive come AAAA-MM-GG.')
+  if (input.floor && input.day !== input.today) return said(`A move from the floor counts on the day it is entered (${dayWords(input.today)}): its posting date is that day.`, `Un movimento dal reparto vale per il giorno in cui è scritto (${dayWords(input.today)}): la registrazione è di quel giorno.`)
+  if (input.day > input.today) return said(`The posting date ${dayWords(input.day)} is after today (${dayWords(input.today)}): a move counts on the day it is entered or earlier.`, `Il giorno di registrazione ${dayWords(input.day)} è dopo oggi (${dayWords(input.today)}): un movimento vale per oggi o per un giorno passato.`)
   const { earliest } = postingWindow(input.today, input.backDatingDays)
   if (earliest !== null && input.day < earliest) {
     const days = input.backDatingDays === 0 ? 'no day back' : input.backDatingDays === 1 ? '1 day back' : `${input.backDatingDays} days back`
-    return `The posting date ${dayWords(input.day)} goes back further than the warehouse rules allow (${days}): the earliest is ${dayWords(earliest)}.`
+    return said(`The posting date ${dayWords(input.day)} goes back further than the warehouse rules allow (${days}): the earliest is ${dayWords(earliest)}.`, `Il giorno di registrazione ${dayWords(input.day)} è troppo indietro per le regole del magazzino: il primo giorno possibile è il ${dayWords(earliest)}.`)
   }
   return null
 }
@@ -95,8 +96,8 @@ export const adjustmentLimitLoosened = (before: number | null, after: number | n
 /** The words of a loosening's reason: 1 to 500 characters. */
 export function looseningReasonProblem(reason: string | null | undefined): string | null {
   const text = reason?.trim() ?? ''
-  if (text.length === 0) return 'Loosening a warehouse rule needs the reason (it widens what one person can do).'
-  if (text.length > 500) return 'The reason is at most 500 characters.'
+  if (text.length === 0) return said('Loosening a warehouse rule needs the reason (it widens what one person can do).', 'Per allentare una regola del magazzino serve il motivo (una persona potrà fare di più da sola).')
+  if (text.length > 500) return said('The reason is at most 500 characters.', 'Il motivo ha al massimo 500 caratteri.')
   return null
 }
 

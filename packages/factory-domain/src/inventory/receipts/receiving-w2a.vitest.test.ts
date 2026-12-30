@@ -28,7 +28,7 @@ describe('a discrepancy: its kind and its reason code', () => {
     const own = new Set([...STANDARD, 'STAINS'])
     expect(kindAndReason({ reasonCode: 'STAINS' }, own)).toEqual({ problems: [expect.objectContaining({ path: 'body/kind' })] })
     expect(kindAndReason({ reasonCode: 'STAINS', kind: 'DAMAGED' }, own)).toEqual({ kind: 'DAMAGED', reasonCode: 'STAINS' })
-    expect(kindAndReason({ reasonCode: 'SHORT', kind: 'DAMAGED' }, own)).toEqual({ problems: [{ path: 'body/kind', message: 'The reason SHORT is a short delivery: its kind is SHORT, not DAMAGED.' }] })
+    expect(kindAndReason({ reasonCode: 'SHORT', kind: 'DAMAGED' }, own)).toMatchObject({ problems: [{ path: 'body/kind', message: 'The reason SHORT is a short delivery: its kind is SHORT, not DAMAGED.' }] })
     expect(kindAndReason({ reasonCode: 'HOLES', kind: 'DAMAGED' }, own)).toEqual({ problems: [expect.objectContaining({ path: 'body/reasonCode', message: expect.stringContaining('HOLES is not an active reason') })] })
     expect(kindAndReason({}, own)).toEqual({ problems: [expect.objectContaining({ path: 'body/kind' })] })
   })
@@ -47,10 +47,10 @@ describe('a discrepancy: its kind and its reason code', () => {
   it('a quantity comes with its unit, above 0, four decimals at most', () => {
     expect(discrepancyQuantityProblems(null, null)).toEqual([])
     expect(discrepancyQuantityProblems('12.5', 'FT2')).toEqual([])
-    expect(discrepancyQuantityProblems('12.5', null)).toEqual([{ path: 'body/uom', message: 'Give the quantity and its unit together, or neither.' }])
-    expect(discrepancyQuantityProblems(null, 'PCS')).toEqual([{ path: 'body/quantity', message: 'Give the quantity and its unit together, or neither.' }])
-    expect(discrepancyQuantityProblems('0', 'PCS')).toEqual([{ path: 'body/quantity', message: 'Above 0.' }])
-    expect(discrepancyQuantityProblems('1.23456', 'M')).toEqual([{ path: 'body/quantity', message: 'At most 4 decimals.' }])
+    expect(discrepancyQuantityProblems('12.5', null)).toMatchObject([{ path: 'body/uom', message: 'Give the quantity and its unit together, or neither.' }])
+    expect(discrepancyQuantityProblems(null, 'PCS')).toMatchObject([{ path: 'body/quantity', message: 'Give the quantity and its unit together, or neither.' }])
+    expect(discrepancyQuantityProblems('0', 'PCS')).toMatchObject([{ path: 'body/quantity', message: 'Above 0.' }])
+    expect(discrepancyQuantityProblems('1.23456', 'M')).toMatchObject([{ path: 'body/quantity', message: 'At most 4 decimals.' }])
   })
 
   it('numbers 10, 20 …; changes only while OPEN; settles as the trigger allows', () => {
@@ -62,7 +62,7 @@ describe('a discrepancy: its kind and its reason code', () => {
     expect(settleProblems('AGREED', 'CREDITED', 'credit note 77')).toEqual([])
     expect(settleProblems('OPEN', 'AGREED', null)).toEqual([{ path: 'body/to', message: 'Only a discrepancy reported to the supplier (SENT) is agreed: send the report, or mark it reported, first.' }])
     expect(settleProblems('SENT', 'CREDITED', null)).toEqual([{ path: 'body/to', message: 'Only a discrepancy the supplier agreed (AGREED) is credited.' }])
-    expect(settleProblems('OPEN', 'CLOSED', '')).toEqual([{ path: 'body/note', message: 'Say what settled it, or why it is not pursued.' }])
+    expect(settleProblems('OPEN', 'CLOSED', '')).toMatchObject([{ path: 'body/note', message: 'Say what settled it, or why it is not pursued.' }])
     expect(settleProblems('CLOSED', 'CLOSED', 'again')).toEqual([{ path: 'body/to', message: 'It is closed: it changes no more.' }])
   })
 
@@ -74,11 +74,11 @@ describe('a discrepancy: its kind and its reason code', () => {
     ]
     expect(reportSelection(rows, null)).toEqual({ chosen: ['a'], toSend: ['a'], problems: [] })
     expect(reportSelection(rows, ['a', 'b'])).toEqual({ chosen: ['a', 'b'], toSend: ['a'], problems: [] })
-    expect(reportSelection(rows, ['c', 'x']).problems).toEqual([
+    expect(reportSelection(rows, ['c', 'x']).problems).toMatchObject([
       { path: 'body/discrepancyIds/0', message: 'Discrepancy 30 is agreed: the supplier answered it already.' },
       { path: 'body/discrepancyIds/1', message: 'Not a discrepancy of this receipt.' },
     ])
-    expect(reportSelection(rows.slice(1), null).problems).toEqual([{ path: 'body/discrepancyIds', message: 'Nothing is open to report: every discrepancy of this receipt was reported or closed.' }])
+    expect(reportSelection(rows.slice(1), null).problems).toMatchObject([{ path: 'body/discrepancyIds', message: 'Nothing is open to report: every discrepancy of this receipt was reported or closed.' }])
   })
 })
 
@@ -154,11 +154,11 @@ describe("the supplier's unit at receipt", () => {
     expect(receivedUnitOf('BOX', '12', protector)).toEqual({ unit: { uom: 'BOX', factor: '12.00000000' } })
     expect(receivedUnitOf('M', null, fabric)).toEqual({ unit: { uom: 'M', factor: '1.40000000' } })
     // A metre of this fabric is 1.4 m²: another factor is a mistake.
-    expect(receivedUnitOf('M', '1.5', fabric)).toEqual({ problems: [{ path: 'receivedFactor', message: 'One m is 1.4 m² for this material; leave the factor out, or receive in a unit of its own size.' }] })
+    expect(receivedUnitOf('M', '1.5', fabric)).toMatchObject({ problems: [{ path: 'receivedFactor', message: 'One m is 1.4 m² for this material; leave the factor out, or receive in a unit of its own size.' }] })
     expect(receivedUnitOf('ROLL', null, fabric)).toEqual({ problems: [expect.objectContaining({ path: 'receivedFactor', message: expect.stringContaining('does not convert rolls') })] })
     expect(receivedUnitOf('ROLL', '48.5', fabric)).toEqual({ unit: { uom: 'ROLL', factor: '48.50000000' } })
-    expect(receivedUnitOf('PCS', '2', protector)).toEqual({ problems: [{ path: 'receivedFactor', message: "pcs is the material's own unit: its factor is 1." }] })
-    expect(receivedUnitOf('BOX', '0', protector)).toEqual({ problems: [{ path: 'receivedFactor', message: 'Above 0.' }] })
+    expect(receivedUnitOf('PCS', '2', protector)).toMatchObject({ problems: [{ path: 'receivedFactor', message: "pcs is the material's own unit: its factor is 1." }] })
+    expect(receivedUnitOf('BOX', '0', protector)).toMatchObject({ problems: [{ path: 'receivedFactor', message: 'Above 0.' }] })
   })
 
   it("lots' bases add up to the line's exactly (the remainder on the largest lot)", () => {
@@ -179,10 +179,10 @@ describe("the supplier's unit at receipt", () => {
   it('what a line sends for its tracking', () => {
     expect(receivedShapeProblems({}, 'NONE')).toEqual([])
     expect(receivedShapeProblems({ receivedQuantity: '3', receivedUom: 'BOX' }, 'NONE')).toEqual([])
-    expect(receivedShapeProblems({ receivedQuantity: '3', quantity: '30' }, 'NONE')).toEqual([{ path: 'quantity', message: "Received in the supplier's unit: give the quantity as receivedQuantity, not quantity." }])
-    expect(receivedShapeProblems({ receivedUom: 'BOX' }, 'NONE')).toEqual([{ path: 'receivedQuantity', message: "How many came, in the supplier's unit?" }])
-    expect(receivedShapeProblems({ receivedUom: 'BOX', receivedQuantity: '1', lots: [] }, 'LOT')).toEqual([{ path: 'receivedQuantity', message: "A lot-tracked line is counted by its lots (in the received unit): leave the line's received quantity out." }])
-    expect(receivedShapeProblems({ receivedUom: 'FT2' }, 'HIDE')).toEqual([{ path: 'receivedUom', message: 'Leather is received hide by hide, each in the unit it was measured in: leave the received unit out.' }])
+    expect(receivedShapeProblems({ receivedQuantity: '3', quantity: '30' }, 'NONE')).toMatchObject([{ path: 'quantity', message: "Received in the supplier's unit: give the quantity as receivedQuantity, not quantity." }])
+    expect(receivedShapeProblems({ receivedUom: 'BOX' }, 'NONE')).toMatchObject([{ path: 'receivedQuantity', message: "How many came, in the supplier's unit?" }])
+    expect(receivedShapeProblems({ receivedUom: 'BOX', receivedQuantity: '1', lots: [] }, 'LOT')).toMatchObject([{ path: 'receivedQuantity', message: "A lot-tracked line is counted by its lots (in the received unit): leave the line's received quantity out." }])
+    expect(receivedShapeProblems({ receivedUom: 'FT2' }, 'HIDE')).toMatchObject([{ path: 'receivedUom', message: 'Leather is received hide by hide, each in the unit it was measured in: leave the received unit out.' }])
   })
 })
 

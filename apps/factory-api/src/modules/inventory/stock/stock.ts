@@ -1,5 +1,5 @@
 import type { FactoryClient, ItemKind, Prisma, StockMoveReason } from '@nexus/factory-db'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import {
@@ -494,7 +494,7 @@ export async function reconcile(caller: CommandCaller, query: { readonly siteId?
       ]
       results.push({ siteId: site.id, siteCode: site.code, moves: moves.length, balances: summed.length, ok: checks.every((check) => check.ok || check.severity !== 'error'), checks })
     }
-    if (query.siteId && results.length === 0) throw new ValidationError('The site is not valid.', [{ path: 'query/siteId', message: 'Not a site you may see.' }])
+    if (query.siteId && results.length === 0) throw new ValidationError('The site is not valid.', [{ path: 'query/siteId', ...inWords('Not a site you may see.', 'Non è una sede che puoi vedere.') }], 'La sede non è valida.')
     return { ok: results.every((result) => result.ok), sites: results }
   })
 }

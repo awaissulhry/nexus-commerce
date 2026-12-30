@@ -1,5 +1,5 @@
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { DOOR_KINDS } from '@nexus/factory-domain/inventory/deliveries/own'
@@ -120,23 +120,23 @@ export async function takeInWithoutOrder(caller: CommandCaller, body: WithoutOrd
   const actor = actorOf(context)
   const site = isUuid(body.siteId) ? await caller.withClient((client) => client.site.findUnique({ where: { id: body.siteId }, select: { id: true, companyId: true, code: true } })) : null
   if (!site || !can(actor, INVENTORY_RECEIVE, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')
-  if (body.keep && !can(actor, INVENTORY_UNPLANNED_DECIDE, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError('Putting goods without an order in stock needs the right to decide on them.')
-  if (Boolean(body.supplierId) === Boolean(body.newSupplier)) throw new ValidationError('Say who brought it: one of our suppliers, or a new name.', [{ path: 'body/supplierId', message: 'One of the two.' }])
+  if (body.keep && !can(actor, INVENTORY_UNPLANNED_DECIDE, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError('Putting goods without an order in stock needs the right to decide on them.', 'Per mettere a magazzino merce senza ordine serve il permesso di decidere su di essa.')
+  if (Boolean(body.supplierId) === Boolean(body.newSupplier)) throw new ValidationError('Say who brought it: one of our suppliers, or a new name.', [{ path: 'body/supplierId', ...inWords('One of the two.', 'Uno dei due.') }], 'Di’ chi l’ha portata: uno dei nostri fornitori, oppure un nome nuovo.')
   if (body.supplierId) {
     const supplier = isUuid(body.supplierId) ? await caller.withClient((client) => client.party.findUnique({ where: { id: body.supplierId! }, select: { id: true, roles: true, status: true, companyId: true } })) : null
     // One answer for a supplier that is not there and for one this person does not reach. A possible supplier may bring goods: only an order
     // to it waits for its approval.
     const ours = supplier && supplier.roles.includes('SUPPLIER') && ['ACTIVE', 'PROSPECT'].includes(supplier.status) && (supplier.companyId === null || supplier.companyId === site.companyId)
-    if (!ours || !can(actor, INVENTORY_RECEIVE, { companyId: site.companyId, siteId: site.id, partyId: supplier.id })) throw new ValidationError('Pick one of our suppliers.', [{ path: 'body/supplierId', message: 'A supplier of ours.' }])
+    if (!ours || !can(actor, INVENTORY_RECEIVE, { companyId: site.companyId, siteId: site.id, partyId: supplier.id })) throw new ValidationError('Pick one of our suppliers.', [{ path: 'body/supplierId', ...inWords('A supplier of ours.', 'Un nostro fornitore.') }], 'Scegli uno dei nostri fornitori.')
   }
   const wrong = body.lines.findIndex((line) => Boolean(line.itemId) === Boolean(line.newItem))
-  if (wrong >= 0) throw new ValidationError('Say what it is: one of our materials, or a new one.', [{ path: `body/lines/${wrong}/itemId`, message: 'One of the two.' }])
+  if (wrong >= 0) throw new ValidationError('Say what it is: one of our materials, or a new one.', [{ path: `body/lines/${wrong}/itemId`, ...inWords('One of the two.', 'Uno dei due.') }], 'Di’ che cos’è: uno dei nostri materiali, oppure uno nuovo.')
 
   const { result } = await command(caller, { name: 'inventory.receiveWithoutOrder', idempotencyKey, input: body }, async (tools) => {
     // 1. Who and what, made where nobody wrote them down yet. The same new thing on two lines is one material.
     const supplier = body.newSupplier ? await supplierAtTheDoor(tools, site.companyId, body.newSupplier.name) : { id: body.supplierId!, made: false }
     // A name typed that is a supplier of ours: the same wall as when it is picked.
-    if (!supplier.made && !can(actor, INVENTORY_RECEIVE, { companyId: site.companyId, siteId: site.id, partyId: supplier.id })) throw new ValidationError('Pick one of our suppliers.', [{ path: 'body/supplierId', message: 'A supplier of ours.' }])
+    if (!supplier.made && !can(actor, INVENTORY_RECEIVE, { companyId: site.companyId, siteId: site.id, partyId: supplier.id })) throw new ValidationError('Pick one of our suppliers.', [{ path: 'body/supplierId', ...inWords('A supplier of ours.', 'Un nostro fornitore.') }], 'Scegli uno dei nostri fornitori.')
     const madeMaterials: string[] = []
     const lines: UnplannedLineBody[] = []
     for (const [index, { itemId, newItem, hideAreas: _areas, locationId: _place, theirLot: _lot, ...line }] of body.lines.entries()) {
@@ -169,7 +169,7 @@ export async function takeInWithoutOrder(caller: CommandCaller, body: WithoutOrd
     const buyer = task?.assigneeId ? ((await tools.tx.user.findUnique({ where: { id: task.assigneeId }, select: { displayName: true } }))?.displayName ?? null) : null
     return { receipt: { id: receiptId, number }, inStock: false, waitsAt: place.code, buyer, made, places: [], hides: 0, waitsCheck: [] }
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('Somebody made the same supplier or material in this moment. Try again: it is in the list now.')
+    if (isUniqueViolation(error)) throw new ConflictError('Somebody made the same supplier or material in this moment. Try again: it is in the list now.', 'Qualcuno ha creato lo stesso fornitore o materiale in questo momento. Riprova: ora è nell’elenco.')
     throw error
   })
   return result

@@ -301,9 +301,9 @@ function paint(pdf: PDFKit.PDFDocument, report: TraceReport, logo: Buffer | null
 async function startFor(caller: CommandCaller, kind: TraceStartKind, id: string): Promise<StartRecord> {
   const context = officeContextOf(caller)
   const start = isUuid(id) ? await caller.withClient((client) => readStart(client, kind, id)) : null
-  if (!start || !mayAt(context, INVENTORY_STOCK_VIEW, start)) throw new NotFoundError(`${LABEL[kind]} not found.`)
+  if (!start || !mayAt(context, INVENTORY_STOCK_VIEW, start)) throw new NotFoundError(`${LABEL[kind]} not found.`, `Non trovato: ${LABEL[kind]}.`)
   // FR-1c: a start of another customer's is as unknown as a wrong id.
-  if (await caller.withClient((client) => startWalled(client, actorOf(context), INVENTORY_STOCK_VIEW, start))) throw new NotFoundError(`${LABEL[kind]} not found.`)
+  if (await caller.withClient((client) => startWalled(client, actorOf(context), INVENTORY_STOCK_VIEW, start))) throw new NotFoundError(`${LABEL[kind]} not found.`, `Non trovato: ${LABEL[kind]}.`)
   return start
 }
 
@@ -329,7 +329,7 @@ export async function makeTraceReport(caller: CommandCaller, body: TraceReportBo
   const madeAt = clock.now()
   const today = await caller.withClient((client) => companyDay(client, start.companyId, madeAt))
   const problems = requestProblems(body, today)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The report is not valid.', problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The report is not valid.', problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? undefined : 'Il rapporto non è valido.')
   const asOf = body.asOf ?? today
 
   // The trace as the caller may see it, and what the start became through splits.

@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -127,22 +127,22 @@ export async function requestDocuments(caller: CommandCaller, receiptId: string,
   // The recipients: only the supplier's own active contacts with an e-mail, by id.
   const contacts = [...new Set(body.contactIds)].flatMap((contactId, index) => {
     const contact = isUuid(contactId) ? facts.contacts.find((entry) => entry.id === contactId) : undefined
-    if (!contact) problems.push({ path: `body/contactIds/${index}`, message: `Not an active contact of ${facts.party.legalName} with an e-mail.` })
+    if (!contact) problems.push({ path: `body/contactIds/${index}`, ...inWords(`Not an active contact of ${facts.party.legalName} with an e-mail.`, `Non è un contatto attivo di ${facts.party.legalName} con un’e-mail.`) })
     return contact ? [contact] : []
   })
-  if (body.contactIds.length === 0) problems.push({ path: 'body/contactIds', message: 'Choose who gets the request.' })
-  if (contacts.length > DOCUMENT_REQUEST_LIMITS.recipients) problems.push({ path: 'body/contactIds', message: `At most ${DOCUMENT_REQUEST_LIMITS.recipients} recipients.` })
+  if (body.contactIds.length === 0) problems.push({ path: 'body/contactIds', ...inWords('Choose who gets the request.', 'Scegli chi riceve la richiesta.') })
+  if (contacts.length > DOCUMENT_REQUEST_LIMITS.recipients) problems.push({ path: 'body/contactIds', ...inWords(`At most ${DOCUMENT_REQUEST_LIMITS.recipients} recipients.`, `Al massimo ${DOCUMENT_REQUEST_LIMITS.recipients} destinatari.`) })
   // The documents: each one the receipt still waits for.
   const keys = body.documents === undefined ? facts.wanted.map((entry) => entry.key) : [...new Set(body.documents)]
   const asked: WantedDocument[] = []
   keys.forEach((key, index) => {
     const entry = facts.wanted.find((wanted) => wanted.key === key)
     if (entry) asked.push(entry)
-    else problems.push({ path: `body/documents/${index}`, message: 'Not a document this receipt still waits for.' })
+    else problems.push({ path: `body/documents/${index}`, ...inWords('Not a document this receipt still waits for.', 'Non è un documento che questo ricevimento aspetta ancora.') })
   })
-  if (keys.length === 0) problems.push({ path: 'body/documents', message: 'Choose what to ask for.' })
+  if (keys.length === 0) problems.push({ path: 'body/documents', ...inWords('Choose what to ask for.', 'Scegli che cosa chiedere.') })
   const note = body.note?.trim() ? body.note.trim() : null
-  if (note && note.length > DOCUMENT_REQUEST_LIMITS.note) problems.push({ path: 'body/note', message: `A note holds at most ${DOCUMENT_REQUEST_LIMITS.note} characters.` })
+  if (note && note.length > DOCUMENT_REQUEST_LIMITS.note) problems.push({ path: 'body/note', ...inWords(`A note holds at most ${DOCUMENT_REQUEST_LIMITS.note} characters.`, `Una nota ha al massimo ${DOCUMENT_REQUEST_LIMITS.note} caratteri.`) })
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
 
   const first = contacts[0]!

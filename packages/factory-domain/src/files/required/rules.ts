@@ -1,3 +1,4 @@
+import { said, saidInOne } from '../../core/errors'
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { dayOf, validOn } from '../expiry/rules'
@@ -203,18 +204,51 @@ export const recordWords = (recordType: string): string => RECORD_WORDS[recordTy
 export const statusWords = (status: string): string => status.charAt(0) + status.slice(1).toLowerCase().replace(/_/g, ' ')
 export const categoryWords = (category: string): string => CATEGORY_WORDS[category] ?? category.toLowerCase().replace(/_/g, ' ')
 
+const CATEGORY_WORDS_IT: Readonly<Record<string, string>> = Object.freeze({
+  SUPPLIER_CERTIFICATE: 'certificato del fornitore',
+  TEST_REPORT: 'rapporto di prova',
+  DECLARATION: 'dichiarazione',
+  QUESTIONNAIRE: 'questionario del fornitore',
+  POD: 'prova di consegna',
+  CMR: 'lettera di vettura CMR',
+  DDT_PHOTO: 'foto del DDT del fornitore',
+  CARRIER_INVOICE: 'fattura del corriere',
+  PROOF: 'prova',
+  SAMPLE_PHOTO: 'foto del campione',
+  CLAIM_PHOTO: 'foto del reclamo',
+  MACHINE_CE: 'dichiarazione CE',
+  MANUAL: 'manuale',
+  CHECK_REPORT: 'verbale di controllo',
+  BEFORE_WORK: 'foto prima del lavoro',
+  AFTER_WORK: 'foto dopo il lavoro',
+  BODY_PHOTO: 'foto della persona',
+  OTHER: 'altro documento',
+})
+const RECORD_WORDS_IT: Readonly<Record<string, string>> = Object.freeze({
+  PurchaseOrder: 'questo ordine d’acquisto',
+  GoodsReceipt: 'questo ricevimento',
+  ShipNotice: 'questo avviso di spedizione',
+  SubcontractOrder: 'questo ordine al terzista',
+  Shipment: 'questa spedizione',
+  Party: 'questa azienda',
+})
+
 /** One unmet rule in words: "A supplier certificate is needed before Confirmed: none is on file." */
 export function requirementSentence(state: RequirementState): string {
   const what = categoryWords(state.category)
   const article = /^[aeiou]/i.test(what) ? 'An' : 'A'
   const why = state.reason === 'EXPIRED' ? `the one on file expired on ${state.expiresOn}` : 'none is on file'
-  return `${article} ${what} is needed before ${statusWords(state.beforeStatus)}: ${why}.`
+  const it = CATEGORY_WORDS_IT[state.category] ?? 'documento'
+  return said(
+    `${article} ${what} is needed before ${statusWords(state.beforeStatus)}: ${why}.`,
+    `Prima serve: ${it} (${state.reason === 'EXPIRED' ? `quello che c’è è scaduto il ${state.expiresOn?.split('-').reverse().join('/')}` : 'non c’è ancora'}).`,
+  )
 }
 
 /** The refusal of a blocked move, in words (the module's 409). */
 export function blockedSentence(blocks: readonly RequirementState[]): string {
   if (blocks.length === 0) return ''
   const first = blocks[0]!
-  const head = `This ${recordWords(first.recordType)} cannot move to ${statusWords(first.beforeStatus)} yet.`
-  return [head, ...blocks.map(requirementSentence)].join(' ')
+  const head = said(`This ${recordWords(first.recordType)} cannot move to ${statusWords(first.beforeStatus)} yet.`, `Per ${RECORD_WORDS_IT[first.recordType] ?? 'questo documento'} questo passo non è ancora possibile.`)
+  return saidInOne([head, ...blocks.map(requirementSentence)])
 }

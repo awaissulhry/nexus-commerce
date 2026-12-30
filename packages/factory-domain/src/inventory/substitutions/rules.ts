@@ -1,3 +1,4 @@
+import { said, inWords } from '../../core/errors'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { quantityText } from '../ledger/moves'
 import { alternateUse, type AlternateHeld, type AlternateUse } from '../../product/bom-lines/rules'
@@ -111,8 +112,8 @@ export function askAnswer(facts: AskFacts): AskAnswer {
       held: ['NEEDS_APPROVAL'],
       message:
         facts.kind === 'OWN_MATERIAL'
-          ? `Another lot of line ${facts.line.seq}'s own material (${facts.line.materialCode}) is not an alternate of the BOM: a person approves its use.`
-          : `${code} is not an alternate of line ${facts.line.seq} (${facts.line.materialCode}): a person approves its use.`,
+          ? said(`Another lot of line ${facts.line.seq}'s own material (${facts.line.materialCode}) is not an alternate of the BOM: a person approves its use.`, `Un altro lotto del materiale della riga ${facts.line.seq} (${facts.line.materialCode}) non è un’alternativa della distinta: una persona ne approva l’uso.`)
+          : said(`${code} is not an alternate of line ${facts.line.seq} (${facts.line.materialCode}): a person approves its use.`, `${code} non è un’alternativa della riga ${facts.line.seq} (${facts.line.materialCode}): una persona ne approva l’uso.`),
     }
     if (facts.certificateRequired && facts.certificate === null) {
       return {
@@ -120,7 +121,7 @@ export function askAnswer(facts: AskFacts): AskAnswer {
         needsPerson: true,
         refusal: {
           code: 'OUTSIDE_CERTIFICATE',
-          message: `${code} is a PPE component, and no valid certificate in the register covers it today: a PPE component outside its certificate is not used (the notified body may have to agree first).`,
+          ...inWords(`${code} is a PPE component, and no valid certificate in the register covers it today: a PPE component outside its certificate is not used (the notified body may have to agree first).`, `${code} è una parte di un DPI, e oggi nessun certificato valido del registro la copre: una parte fuori dal suo certificato non si usa (forse deve prima dire di sì l’organismo notificato).`),
         },
       }
     }
@@ -143,7 +144,7 @@ export function askAnswer(facts: AskFacts): AskAnswer {
       needsPerson: false,
       refusal: {
         code: 'ONLY_WHEN_SHORT',
-        message: `Alternate ${alternate.priority} (${alternate.code}) is used only when line ${facts.line.seq}'s own material (${facts.line.materialCode}) is short, and the stock covers what the work order still needs: pick ${facts.line.materialCode}.`,
+        ...inWords(`Alternate ${alternate.priority} (${alternate.code}) is used only when line ${facts.line.seq}'s own material (${facts.line.materialCode}) is short, and the stock covers what the work order still needs: pick ${facts.line.materialCode}.`, `L’alternativa ${alternate.priority} (${alternate.code}) si usa solo quando manca il materiale della riga ${facts.line.seq} (${facts.line.materialCode}), e il magazzino basta per ciò che serve ancora: preleva ${facts.line.materialCode}.`),
       },
     }
   }
@@ -153,7 +154,7 @@ export function askAnswer(facts: AskFacts): AskAnswer {
       needsPerson: false,
       refusal: {
         code: 'OUTSIDE_CERTIFICATE',
-        message: `${alternate.code} needs its certificate check, and no valid certificate in the register covers it today: a PPE component outside its certificate is not used (the notified body may have to agree first).`,
+        ...inWords(`${alternate.code} needs its certificate check, and no valid certificate in the register covers it today: a PPE component outside its certificate is not used (the notified body may have to agree first).`, `${alternate.code} ha bisogno del controllo del certificato, e oggi nessun certificato valido del registro la copre: una parte di un DPI fuori dal suo certificato non si usa (forse deve prima dire di sì l’organismo notificato).`),
       },
     }
   }
@@ -208,9 +209,9 @@ export function tooMuchRefusal(facts: { readonly asked: DecimalInput; readonly o
   const open = quantityText(facts.open)
   return {
     code: 'TOO_MUCH',
-    message: new Dec(facts.open).lte(ZERO)
+    ...inWords(new Dec(facts.open).lte(ZERO)
       ? `Nothing of ${facts.ownCode} is left to replace on this line${facts.onlyShort ? ' (only the short part may be)' : ''}.`
-      : `This stands for more ${facts.ownCode} than is left to replace on the line: at most ${withUnit(open, facts.baseUom, 'en')}${facts.onlyShort ? ' (the short part)' : ''}.`,
+      : `This stands for more ${facts.ownCode} than is left to replace on the line: at most ${withUnit(open, facts.baseUom, 'en')}${facts.onlyShort ? ' (the short part)' : ''}.`, new Dec(facts.open).lte(ZERO) ? `In questa riga non resta nulla di ${facts.ownCode} da sostituire${facts.onlyShort ? ' (si può solo la parte che manca)' : ''}.` : `È più ${facts.ownCode} di quanto resta da sostituire nella riga: al massimo ${withUnit(open, facts.baseUom, 'it')}${facts.onlyShort ? ' (la parte che manca)' : ''}.`),
   }
 }
 
@@ -232,20 +233,20 @@ export function issueRefusal(status: SubstitutionStatus): SubstitutionRefusal | 
     case 'APPROVED':
       return null
     case 'WAITING':
-      return { code: 'NOT_APPROVED', message: 'This substitute still waits for its yes: it is issued once approved.' }
+      return { code: 'NOT_APPROVED', ...inWords('This substitute still waits for its yes: it is issued once approved.', 'Questo sostituto aspetta ancora il suo sì: si preleva dopo.') }
     case 'ISSUED':
-      return { code: 'NOT_APPROVED', message: 'This substitute is issued already.' }
+      return { code: 'NOT_APPROVED', ...inWords('This substitute is issued already.', 'Questo sostituto è già stato prelevato.') }
     case 'REFUSED':
-      return { code: 'NOT_APPROVED', message: 'This substitute was refused: it is not issued.' }
+      return { code: 'NOT_APPROVED', ...inWords('This substitute was refused: it is not issued.', 'Questo sostituto è stato rifiutato: non si preleva.') }
     default:
-      return { code: 'NOT_APPROVED', message: 'This substitute was withdrawn: it is not issued.' }
+      return { code: 'NOT_APPROVED', ...inWords('This substitute was withdrawn: it is not issued.', 'Questo sostituto è stato ritirato: non si preleva.') }
   }
 }
 
 /** Why a substitution may not be withdrawn now, or null (WAITING or APPROVED, not yet issued). */
 export function withdrawRefusal(status: SubstitutionStatus): SubstitutionRefusal | null {
   if (status === 'WAITING' || status === 'APPROVED') return null
-  return { code: 'NOT_WAITING', message: status === 'ISSUED' ? 'This substitute is issued: return what is left to stock instead.' : `This substitute is ${status.toLowerCase()} already.` }
+  return { code: 'NOT_WAITING', ...inWords(status === 'ISSUED' ? 'This substitute is issued: return what is left to stock instead.' : `This substitute is ${status.toLowerCase()} already.`, status === 'ISSUED' ? 'Questo sostituto è già prelevato: riporta a magazzino ciò che resta.' : 'Su questo sostituto è già stato deciso.') }
 }
 
 /** The words of a substitution's state, for a list ("Waiting for a yes", "Approved: pick it"). */

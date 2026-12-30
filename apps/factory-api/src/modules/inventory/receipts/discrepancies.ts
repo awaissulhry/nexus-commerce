@@ -1,5 +1,5 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
-import { InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -194,17 +194,17 @@ async function planned(tx: CommandTx, receipt: ReceiptRow, body: DiscrepancyBody
   let line: { id: string; itemId: string } | null = null
   if (lineId !== null) {
     line = isUuid(lineId) ? await tx.goodsReceiptLine.findFirst({ where: { id: lineId, receiptId: receipt.id }, select: { id: true, itemId: true } }) : null
-    if (!line) problems.push({ path: 'body/receiptLineId', message: 'Not a line of this receipt.' })
+    if (!line) problems.push({ path: 'body/receiptLineId', ...inWords('Not a line of this receipt.', 'Non è una riga di questo ricevimento.') })
     else if (uom !== null && uom !== undefined) {
       const item = (await readItems(tx, [line.itemId])).get(line.itemId)!
       const units = { baseUom: item.baseUom, purchaseUom: item.purchaseUom, purchaseFactor: item.purchaseFactor.toString(), consumptionUom: item.consumptionUom, consumptionFactor: item.consumptionFactor.toString() }
-      if (dimensionOf(uom) !== 'ITEM' && baseFactor(uom, units) === null) problems.push({ path: 'body/uom', message: `${item.code} is not counted in ${unitShort(uom, 'en')}: use its base unit ${unitShort(item.baseUom, 'en')} or a unit it converts.` })
+      if (dimensionOf(uom) !== 'ITEM' && baseFactor(uom, units) === null) problems.push({ path: 'body/uom', ...inWords(`${item.code} is not counted in ${unitShort(uom, 'en')}: use its base unit ${unitShort(item.baseUom, 'en')} or a unit it converts.`, `${item.code} non si conta in ${unitShort(uom, 'it')}: usa la sua unità ${unitShort(item.baseUom, 'it')} o una che si converte.`) })
     }
   }
   // The receiver's words only (B-W2b-14: the code has its own column).
   const stored = note?.trim() ? note.trim() : null
-  if (stored !== null && stored.length > DISCREPANCY_LIMITS.note) problems.push({ path: 'body/note', message: `At most ${DISCREPANCY_LIMITS.note} characters.` })
-  if (problems.length > 0 || resolved.problems) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The discrepancy is not complete.', problems)
+  if (stored !== null && stored.length > DISCREPANCY_LIMITS.note) problems.push({ path: 'body/note', ...inWords(`At most ${DISCREPANCY_LIMITS.note} characters.`, `Al massimo ${DISCREPANCY_LIMITS.note} caratteri.`) })
+  if (problems.length > 0 || resolved.problems) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The discrepancy is not complete.', problems, problems.length === 1 ? undefined : 'La differenza non è completa.')
   return { kind: resolved.kind, reasonCode: resolved.reasonCode, receiptLineId: line?.id ?? null, quantity: quantity === null || quantity === undefined || quantity.trim() === '' ? null : quantity.trim(), uom: uom ?? null, note: stored }
 }
 
@@ -234,10 +234,10 @@ export async function recordDiscrepancyInCommand(tools: CommandTools, receipt: R
   await lockReceipt(tools, receipt)
   const current = (await tx.goodsReceipt.findUnique({ where: { id: receipt.id }, select: { status: true } }))!
   if (current.status !== 'OPEN' && current.status !== 'POSTED') {
-    throw new InvalidStateError(`Receipt ${receipt.number} is ${current.status.toLowerCase()}: its goods are no longer in stock as received, so no discrepancy is recorded on it.`)
+    throw new InvalidStateError(`Receipt ${receipt.number} is ${current.status.toLowerCase()}: its goods are no longer in stock as received, so no discrepancy is recorded on it.`, `Il ricevimento ${receipt.number} ${current.status === 'REVERSED' ? 'è stato annullato' : current.status === 'CANCELLED' ? 'è annullato' : 'non è ancora registrato'}: la sua merce non è a magazzino come ricevuta, quindi non ci si registra una differenza.`)
   }
   const taken = await tx.receiptDiscrepancy.findMany({ where: { receiptId: receipt.id }, select: { seq: true } })
-  if (taken.length >= DISCREPANCY_LIMITS.perReceipt) throw new InvalidStateError(`Receipt ${receipt.number} holds ${DISCREPANCY_LIMITS.perReceipt} discrepancies already.`)
+  if (taken.length >= DISCREPANCY_LIMITS.perReceipt) throw new InvalidStateError(`Receipt ${receipt.number} holds ${DISCREPANCY_LIMITS.perReceipt} discrepancies already.`, `Il ricevimento ${receipt.number} ha già ${DISCREPANCY_LIMITS.perReceipt} differenze.`)
   const values = await planned(tx, receipt, body, null)
   const id = newId()
   const seq = nextDiscrepancySeq(taken.map((row) => row.seq))
@@ -314,7 +314,7 @@ export async function removeDiscrepancy(caller: CommandCaller, receiptId: string
       const problem = discrepancyEditProblem(current.status, 'remove')
       if (problem) throw new InvalidStateError(problem)
       const photos = await tx.storedFile.count({ where: { recordType: DISCREPANCY_RECORD, recordId: row.id, status: { not: 'DELETED' } } })
-      if (photos > 0) throw new InvalidStateError(`Discrepancy ${current.seq} has ${photos === 1 ? 'a photo' : `${photos} photos`}: delete ${photos === 1 ? 'it' : 'them'} first, or close the discrepancy with why it is not pursued.`)
+      if (photos > 0) throw new InvalidStateError(`Discrepancy ${current.seq} has ${photos === 1 ? 'a photo' : `${photos} photos`}: delete ${photos === 1 ? 'it' : 'them'} first, or close the discrepancy with why it is not pursued.`, `La differenza ${current.seq} ha ${photos === 1 ? 'una foto' : `${photos} foto`}: prima ${photos === 1 ? 'eliminala' : 'eliminale'}, oppure chiudi la differenza e di’ perché non si va avanti.`)
       await tx.receiptDiscrepancy.delete({ where: { id: row.id }, select: { id: true } })
       tools.audit({ action: 'inventory.discrepancyRemoved', recordType: DISCREPANCY_RECORD, recordId: row.id, companyId: receipt.companyId, siteId: receipt.siteId, before: { receiptId: receipt.id, receiptLineId: current.receiptLineId, seq: current.seq, kind: current.kind, reasonCode: current.reasonCode, status: current.status, note: current.note } })
       emitChange(tools, receipt, { id: row.id, seq: current.seq, kind: current.kind, status: 'REMOVED' }, 'REMOVED')
