@@ -8,7 +8,7 @@ import { I18nProvider } from '../../lib/i18n/provider'
 import { PhoneBar } from '../frame/view/PhoneBars'
 import { FLOOR_NAMESPACES } from '../tasks/routes'
 import type { CallForMe } from './api'
-import { agoOf, buttonsOf, minutesSince, placeKey, soundFor, toneOf, waitingOf, type Cards, type SentAnswers } from './model'
+import { agoOf, buttonsOf, comerSaid, minutesSince, placeKey, soundFor, toneOf, waitingOf, type Cards, type SentAnswers } from './model'
 import { CallsStrip } from './view/CallsStrip'
 
 const NOW = Date.now()
@@ -143,6 +143,15 @@ describe('somebody calls me', () => {
       { key: 'since', count: 3 }, { key: 'since', count: 59 }, { key: 'sinceHours', count: 1 }, { key: 'sinceHours', count: 1 }, { key: 'sinceHours', count: 23 }, { key: 'sinceDays', count: 35 },
     ])
     expect(draw([call('a', { sentAt: new Date(NOW - 50_496 * 60_000).toISOString() })])).toContain('35 days ago')
+  })
+  it('who is coming: the same words, in every language of the floor', () => {
+    for (const locale of ['en', 'it', 'ur'] as const) {
+      const words = messagesFor(locale, ['floor-calls'])['floor-calls']!
+      for (const key of ['comingHours_one', 'comingHours_other', 'comingDays_one', 'comingDays_other']) expect(words[`comer.${key}`], `${locale} ${key}`).toMatch(/\{name\}.*\{count\}/)
+    }
+    const t = (key: string, values?: Record<string, unknown>) => `${key} ${JSON.stringify(values)}`
+    expect([5, 60, 1608].map((minutes) => comerSaid(t as never, 'Tilde', { here: null, minutes }))).toEqual(['comer.coming {"name":"Tilde","count":5}', 'comer.comingHours {"name":"Tilde","count":1}', 'comer.comingDays {"name":"Tilde","count":1}'])
+    expect(comerSaid(t as never, 'Tilde', { here: '2030-01-01T00:00:00Z', minutes: 1608 })).toBe('comer.here {"name":"Tilde"}')
   })
 
   it('every person of the floor asks for their calls: a first aider hears a person hurt whatever their role answers', () => {

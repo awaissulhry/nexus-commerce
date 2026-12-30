@@ -7,7 +7,7 @@ import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
 import type { OwnClosed, OwnHurt } from '../api'
 import { heardLineOf } from '../heard'
-import { minutesSince } from '../model'
+import { agoOf, comerSaid, minutesSince } from '../model'
 import { whatNowWords } from '../what-now'
 import { useWhatNow } from './WhatNowLine'
 
@@ -41,13 +41,14 @@ function OwnRow({ call, now, named, number, onOpen }: { readonly call: OwnHurt; 
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const minutes = minutesSince(call.sentAt, now)
+  const ago = agoOf(minutes)
   const waits = call.comers.length === 0
   const heard = { status: call.status, heard: call.heard, seenBy: call.seenBy, hurt: true, comers: call.comers }
   const what = useWhatNow(heard, call.sentAt)
   const line = waits ? heardLineOf(heard) : null
   const comers = call.comers.map((comer) => {
     const name = comer.by?.name ?? t(comer.by?.kind === 'USER' ? 'comer.office' : 'comer.somebody')
-    return comer.here ? t('comer.here', { name }) : t('comer.coming', { name, count: minutesSince(comer.at, Date.now()) })
+    return comerSaid(t, name, { here: comer.here, minutes: minutesSince(comer.at, Date.now()) })
   })
   return (
     <FloorListRow
@@ -55,7 +56,7 @@ function OwnRow({ call, now, named, number, onOpen }: { readonly call: OwnHurt; 
       tone={call.comers.some((comer) => comer.here) ? 'success' : what !== null || line?.tone === 'danger' ? 'danger' : 'info'}
       title={
         <>
-          {fw('alone.called')} {minutes > 0 ? t('since', { count: minutes }) : null}
+          {fw('alone.called')} {minutes > 0 ? t(ago.key, { count: ago.count }) : null}
         </>
       }
       // The floor's words may be two lines in two languages, not a text: they are drawn, never joined into one.

@@ -89,6 +89,10 @@
   "comer": {
     "coming_one": "{name} sta arrivando, da {count} min. Non è ancora lì.",
     "coming_other": "{name} sta arrivando, da {count} min. Non è ancora lì.",
+    "comingHours_one": "{name} sta arrivando, da {count} ora. Non è ancora lì.",
+    "comingHours_other": "{name} sta arrivando, da {count} ore. Non è ancora lì.",
+    "comingDays_one": "{name} sta arrivando, da {count} giorno. Non è ancora lì.",
+    "comingDays_other": "{name} sta arrivando, da {count} giorni. Non è ancora lì.",
     "here": "{name} è lì.",
     "press": "C’è già qualcuno lì con te? Deve premere “Sono qui”.",
     "office": "L’ufficio",
