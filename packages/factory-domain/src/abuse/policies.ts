@@ -1,3 +1,4 @@
+import { saidAlways } from '../core/errors'
 import { POW } from './pow'
 
 /**
@@ -115,4 +116,4 @@ export function waitWords(retryAfterMs: number): string {
 }
 
 /** The answer when a challenge is needed and none (or a wrong one) came. */
-export const CHALLENGE_WORDS = 'There were many requests from your network. The page solves a short check on your device, then sends again.'
+export const CHALLENGE_WORDS = saidAlways('There were many requests from your network. The page solves a short check on your device, then sends again.', 'Dalla vostra rete sono arrivate molte richieste. La pagina fa un breve controllo sul vostro dispositivo, poi invia di nuovo.')

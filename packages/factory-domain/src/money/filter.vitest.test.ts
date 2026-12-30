@@ -97,10 +97,10 @@ describe('unheldMoneyInput', () => {
   it('names the marked fields a request sends without their grain', () => {
     const body = z.strictObject({ name: z.string(), unitCost: money.cost(unitPrice()), lines: z.array(z.object({ unitPrice: money.price(unitPrice()) })) })
     const value = { name: 'x', unitCost: '1', lines: [{ unitPrice: '2' }, {}] }
-    expect(unheldMoneyInput(body, value, held('price'))).toEqual([{ path: 'unitCost', message: 'Needs the cost grain.' }])
+    expect(unheldMoneyInput(body, value, held('price'))).toEqual([{ path: 'unitCost', message: 'Needs the cost grain.', words: { en: 'Needs the cost grain.', it: 'Serve il permesso di vedere questi importi.' } }])
     expect(unheldMoneyInput(body, value, held())).toEqual([
-      { path: 'unitCost', message: 'Needs the cost grain.' },
-      { path: 'lines/0/unitPrice', message: 'Needs the price grain.' },
+      { path: 'unitCost', message: 'Needs the cost grain.', words: { en: 'Needs the cost grain.', it: 'Serve il permesso di vedere questi importi.' } },
+      { path: 'lines/0/unitPrice', message: 'Needs the price grain.', words: { en: 'Needs the price grain.', it: 'Serve il permesso di vedere questi importi.' } },
     ])
     expect(unheldMoneyInput(body, { name: 'x' }, held())).toEqual([])
   })

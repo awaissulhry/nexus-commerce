@@ -150,9 +150,13 @@ function validationIssues(error: unknown): Issue[] {
   const where = (error as { validationContext?: string }).validationContext
   return error.validation.map((issue) => ({
     path: [where, ...issue.instancePath.split('/').filter(Boolean)].filter(Boolean).join('/'),
-    message: issue.message ?? 'Invalid value.',
+    ...inWords(issue.message ?? 'Invalid value.', shapeInItalian(issue.message ?? '')),
   }))
 }
+
+/** What the shape of a request refuses is said by the checker in English, for a programmer: an Italian reader hears which kind of fault it is. */
+const shapeInItalian = (message: string): string =>
+  /received undefined|^Required/.test(message) ? 'Questo dato manca.' : /^Too (big|long)/.test(message) ? 'Questo valore è troppo grande o troppo lungo.' : /^Too (small|short)/.test(message) ? 'Questo valore è troppo piccolo o troppo corto.' : 'Questo valore non va bene.'
 
 /**
  * B-W2a-F8: the database's own refusal of a write dated inside a HARD period lock (…_money_w2a_guards

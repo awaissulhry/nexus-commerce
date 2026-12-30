@@ -4,7 +4,7 @@ import { hashPassword } from '@nexus/factory-domain/auth/password/password'
 import { portalAccessProblem, type PortalAccessProblem } from '@nexus/factory-domain/auth/portal/access'
 import { portalStepUpUntil } from '@nexus/factory-domain/auth/portal/session'
 import { mintPortalToken, portalTokenHash } from '@nexus/factory-domain/auth/portal/token'
-import { saidAlways, DomainError, ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, DomainError, ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { clientAddressOf } from '../../../core/client-address'
 import type { OfficeContext } from '../../../core/context'
@@ -193,15 +193,15 @@ async function proveOwnPassword(p: PortalServices, request: FastifyRequest, pass
   if (!secret?.passwordHash) throw new InvalidStateError(NO_PASSWORD_HERE)
   const { count, resetInMs } = await p.guard.hit('portal.stepup.password', 'session', session.id, OWN_TRIES.windowMs)
   const heldUntil = toUtcIso(new Date(p.auth.clock.now().getTime() + resetInMs))
-  if (count > OWN_TRIES.most) throw passwordError('password/LOCKED', `Too many wrong tries. Try again after ${heldUntil}.`)
+  if (count > OWN_TRIES.most) throw passwordError('password/LOCKED', said(`Too many wrong tries. Try again after ${heldUntil}.`, 'Troppi tentativi sbagliati. Riprovate più tardi.'))
   if (!(await verifyPassword(password, secret.passwordHash)).ok) {
     const ended = await confirmWrong(p, p.auth.contextFor(request, session.tenantId, session.userId), session, count === OWN_TRIES.most ? heldUntil : null)
     await p.guard.failed(request, 'portal.stepup.password')
     if (ended) {
       mailTriesEnded(p, request, session)
-      throw passwordError('password/ENDED', 'Too many wrong passwords: this device is signed out. Sign in again.')
+      throw passwordError('password/ENDED', said('Too many wrong passwords: this device is signed out. Sign in again.', 'Troppe password sbagliate: su questo dispositivo siete usciti. Entrate di nuovo.'))
     }
-    throw passwordError('password', 'That password is wrong.')
+    throw passwordError('password', said('That password is wrong.', 'Questa password è sbagliata.'))
   }
   await p.guard.forget('portal.stepup.password', 'session', session.id)
 }

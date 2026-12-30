@@ -72,7 +72,7 @@ export const VERSION_REFUSAL_WORDS: Readonly<Record<VersionRefusal, string>> = O
   OTHER_REVISION: saidAlways('A copy keeps the revision of the version it copies: for another revision, write the new version from its components.', 'Una copia tiene la versione del modello che aveva: per un’altra, scrivi la nuova dai suoi componenti.'),
   COPIED_FROM: saidAlways('A later version was copied from this draft: it stays.', 'Da questa bozza è stata copiata una versione più nuova: resta.'),
   BASE_SIZE: saidAlways("The base size is a size of the style's range.", 'La taglia base è una taglia del modello.'),
-  NOTHING_CHANGES: 'Nothing changes.',
+  NOTHING_CHANGES: saidAlways('Nothing changes.', 'Non cambia niente.'),
   OTHER_STYLE: saidAlways('Two versions of one style are compared.', 'Si confrontano due versioni dello stesso modello.'),
   SAME_SHEET: saidAlways('Pick two different versions to compare.', 'Scegli due versioni diverse da confrontare.'),
   OTHER_CURRENCY: saidAlways('The two versions are in different currencies: their figures are not compared, only their lines.', 'Le due versioni sono in valute diverse: si confrontano solo le righe, non i numeri.'),

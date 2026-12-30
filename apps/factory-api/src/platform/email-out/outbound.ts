@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { hideNotSent, hideTakenBack, keepShown, showForMail } from './files-shown'
 import { EMAIL_SEND, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { saidAlways, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { outsideAddressWords, RECIPIENT_REFUSALS, recipientRule, type OutsideAddress } from '@nexus/factory-domain/email/recipient-party' // B-TH-004
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -248,7 +248,7 @@ export async function sendingIdentity(tx: CommandTx, companyId: string | null, i
       ...(identityId ? [] : [{ path: NO_SENDER_ISSUE, ...inWords('No mail can go from this company yet: it has no sending address.', 'Da questa società non parte ancora nessuna e-mail: non ha un indirizzo da cui inviare.') }]),
     ], 'Questa società non ha un indirizzo da cui inviare.')
   }
-  if (!identityReady(identity)) throw new SenderNotReadyError('This sending address is not verified in SES yet (domain and DKIM), or it is disabled.')
+  if (!identityReady(identity)) throw new SenderNotReadyError(said('This sending address is not verified in SES yet (domain and DKIM), or it is disabled.', 'L’indirizzo da cui si invia non è ancora verificato (dominio e DKIM), o è spento.'))
   // B-W2b-161: the company's branding names the mail it sends to partners (platform/branding sender.ts).
   return brandedIdentity(tx, identity)
 }

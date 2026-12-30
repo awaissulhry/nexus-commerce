@@ -105,6 +105,10 @@ export async function assertOwnPapers(tx: CommandTx, fileIds: readonly string[],
 export async function assertMaySendAs(tx: CommandTx, context: OfficeContext, companyId: string, partyId: string | null, now: Date): Promise<void> {
   if (can(actorOf(context), EMAIL_SEND, { companyId, partyId })) return
   const who = await whoMaySend(tx, context.tenantId, companyId, partyId, now)
-  const words = `This mail goes in the name of ${nameOf(await tx.company.findUnique({ where: { id: companyId }, select: { legalName: true, tradeName: true } }))}, and your role may not send mail for it. ${who.length > 0 ? `Who may: ${who.join(', ')}.` : 'Ask the Owner.'}`
+  const company = nameOf(await tx.company.findUnique({ where: { id: companyId }, select: { legalName: true, tradeName: true } }))
+  const words = said(
+    `This mail goes in the name of ${company}, and your role may not send mail for it. ${who.length > 0 ? `Who may: ${who.join(', ')}.` : 'Ask the Owner.'}`,
+    `Questa e-mail parte a nome di ${company}, e il tuo ruolo non può inviare per lei. ${who.length > 0 ? `Può farlo: ${who.join(', ')}.` : 'Chiedi al titolare.'}`,
+  )
   throw new DomainError('forbidden', words, [{ path: 'refusal/NOT_THIS_COMPANY', message: words }])
 }
