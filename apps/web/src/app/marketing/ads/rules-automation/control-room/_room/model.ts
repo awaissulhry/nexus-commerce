@@ -163,6 +163,12 @@ export function mixOf(steps: readonly AdsRoomStep[]): Array<{ step: AdsRoomStep;
 // ── the card on top ──────────────────────────────────────────────────────────────────────────────────
 
 export type Shop = 'amazon' | 'ebay'
+/** What a stop means there. On eBay it holds everything, also a person's own change; on Amazon the guards may still put a bid low. */
+const STOPPED: Readonly<Record<Shop | 'both', string>> = {
+  amazon: 'Nothing raises or adds to your ads there. Bids may still go down. Low bids come back after you press Start.',
+  ebay: 'Nothing changes on eBay until you press Start, not even by you. The ads go on.',
+  both: 'Nothing raises or adds to your ads. On Amazon bids may still go down, and low bids come back after you press Start. On eBay nothing changes until then, not even by you.',
+}
 export interface Head { tone: 'on' | 'held' | 'stopped' | 'unread'; title: string; says: string }
 /** What the whole of Nexus does now, in one line. It never says "on" about something that nobody could read. */
 export function headOf(r: Pick<AdsRoom, 'amazon' | 'ebay'> | null, n: { alone: number; ask: number; today: number | null } | null, since: string | null): Head {
@@ -171,7 +177,7 @@ export function headOf(r: Pick<AdsRoom, 'amazon' | 'ebay'> | null, n: { alone: n
   if (!a || !e) return { tone: 'unread', title: a || e ? `Not sure if ${a ? 'eBay' : 'Amazon'} is on` : 'Not sure if Nexus is on', says: 'The state could not be read. Until it can, Nexus acts as if it is on Ask me.' }
   if (a.serverStop) return { tone: 'stopped', title: 'Everything is stopped for all of Nexus', says: 'The emergency switch of the server is on. Nobody can start it from a page.' }
   const both = a.stopped && e.stopped, one = a.stopped ? a : e.stopped ? e : null, counts = n ? `${n.today != null ? `${n.today.toLocaleString('en-GB')} ${n.today === 1 ? 'change' : 'changes'} today. ` : ''}${n.alone} ${n.alone === 1 ? 'helper works' : 'helpers work'} alone, ${n.ask} ${n.ask === 1 ? 'asks' : 'ask'} you first.` : 'How many work now is not known yet.'
-  if (one) return { tone: both ? 'stopped' : 'held', title: both ? 'Everything is stopped' : a.stopped ? 'Amazon is stopped, eBay is on' : 'eBay is stopped, Amazon is on', says: `${stopWords(one, since)} Nothing raises or adds to your ads there. Bids may still go down. Low bids come back after you press Start.` }
+  if (one) return { tone: both ? 'stopped' : 'held', title: both ? 'Everything is stopped' : a.stopped ? 'Amazon is stopped, eBay is on' : 'eBay is stopped, Amazon is on', says: `${stopWords(one, since)} ${STOPPED[both ? 'both' : a.stopped ? 'amazon' : 'ebay']}` }
   const low = (['amazon', 'ebay'] as const).filter((c) => (c === 'amazon' ? a : e).step !== 'AUTO')
   if (a.test) return { tone: 'held', title: 'Nexus is on, in the test account', says: counts }
   if (!low.length) return { tone: 'on', title: 'Nexus is on', says: `${counts} No helper goes further than these three switches.` }
