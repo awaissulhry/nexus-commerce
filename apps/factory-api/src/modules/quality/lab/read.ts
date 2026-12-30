@@ -199,7 +199,7 @@ export async function lotRecord(client: Reader, tenantId: string, lot: LotRow, v
   // Who took the lot in never releases it. When nobody else here may, the page says so instead of waiting for a person who is not there.
   const mine = mayRelease && lot.createdById === viewerId && (lot.qualityStatus === 'QUARANTINE' || lot.qualityStatus === 'BLOCKED')
   const onlyReleaser = mine && !(await othersMayRelease(client, lot, viewerId))
-  // Alone, the Owner may release it themselves once that is switched on; never a part that protects its rider.
+  // Alone, the Owner may release it themselves once that is switched on; never a material for something that may protect its rider.
   const protects = await lotProtects(client, lot.id)
   const alone: AloneSays = mine && !protects ? await aloneSays(client, viewer, { companyId: lot.companyId, permission: QUALITY_LOTS_RELEASE, door: 'LOTS' }) : null
   return {

@@ -1513,8 +1513,8 @@
       "switch_other": "Li rilascia una seconda persona, oppure tu dopo averlo attivato qui sotto.",
       "second_one": "Lo rilascia una seconda persona. Qui nessun altro può ancora farlo.",
       "second_other": "Li rilascia una seconda persona. Qui nessun altro può ancora farlo.",
-      "protects_one": "{codes} protegge chi guida: lo rilascia sempre una seconda persona.",
-      "protects_other": "{codes} proteggono chi guida: li rilascia sempre una seconda persona."
+      "protects_one": "{codes} serve per qualcosa che può proteggere chi guida: lo rilascia sempre una seconda persona.",
+      "protects_other": "{codes} servono per qualcosa che può proteggere chi guida: li rilascia sempre una seconda persona."
     }
   }
 }

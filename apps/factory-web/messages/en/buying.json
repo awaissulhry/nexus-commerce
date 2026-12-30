@@ -1513,8 +1513,8 @@
       "switch_other": "A second person releases them, or you do once you switch that on below.",
       "second_one": "A second person releases it. Nobody else here may do that yet.",
       "second_other": "A second person releases them. Nobody else here may do that yet.",
-      "protects_one": "{codes} protects the rider: a second person always releases it.",
-      "protects_other": "{codes} protect the rider: a second person always releases them."
+      "protects_one": "{codes} is for something that may protect the rider: a second person always releases it.",
+      "protects_other": "{codes} are for something that may protect the rider: a second person always releases them."
     }
   }
 }
