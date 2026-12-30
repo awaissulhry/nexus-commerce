@@ -106,7 +106,9 @@ export function savedLanes(raw: unknown, live: readonly Placement[] = []): Array
   return raw
     .filter((p): p is SavedLane => typeof (p as { placement?: unknown })?.placement === 'string')
     .map((p) => {
-      const theirs = typeof p.left === 'number' && now(p.placement) !== p.left, before = p.before ?? (theirs ? Number(p.percentage) : undefined)
+      // Where Amazon never said yes to the 0 % of a stop, a 0 in Nexus's copy is that 0 %, and no person's.
+      const unsure = (p as { since?: unknown }).since != null && (p as { gone?: unknown }).gone == null && now(p.placement) === 0
+      const theirs = typeof p.left === 'number' && !unsure && now(p.placement) !== p.left, before = p.before ?? (theirs ? Number(p.percentage) : undefined)
       return { placement: p.placement, percentage: theirs ? now(p.placement) : Number(p.percentage), ...(before == null ? {} : { before }) }
     })
     .filter((p) => Number.isFinite(p.percentage))
