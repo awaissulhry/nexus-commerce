@@ -95,6 +95,9 @@ export function suggestedKind(facts: SupplierFacts): { readonly kind: SelfInvoic
   return { kind: null, why: 'Goods and services together: pick the kind with your accountant.' }
 }
 
+/** Goods of a supplier of this country come through customs: not within the EU, and not from San Marino. UNVERIFIED. */
+export const throughCustoms = (country: string): boolean => !['IT', 'SM'].includes(country.toUpperCase()) && !isEuMemberState(country.toUpperCase())
+
 /**
  * Whether a bill asks for a document of our own with the Italian VAT; null: no. `kind` null: goods and services on one bill, a person picks it.
  * `typed`: a person wrote the bill in by hand, and the window writes every line as a service: leather too. Then nobody said it is one, and a person picks.
@@ -106,7 +109,7 @@ export function selfInvoiceNeed(facts: SupplierFacts & { readonly vatTotal: numb
   if (facts.vatTotal > 0) return null
   if (kind) return { kind: kind === 'TD17' && facts.typed ? null : kind }
   const services = facts.lineKinds.some((line) => line === 'SERVICE' || line === 'SUBCONTRACT')
-  return services || isEuMemberState(facts.country.toUpperCase()) ? { kind: null } : null
+  return services || !throughCustoms(facts.country) ? { kind: null } : null
 }
 
 /** The deadline (UNVERIFIED): the 15th of the month after the month the invoice was received (art. 17 c.2; art. 47 DL 331/1993). */

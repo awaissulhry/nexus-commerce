@@ -49,11 +49,11 @@ export function BillNeedView({ model, onMake, onSay, onCustoms }: { readonly mod
         )}
       </p>
     )
-  const kinds: readonly SelfInvoiceKind[] = need.kind ? [need.kind] : need.eu ? ['TD18', 'TD17'] : ['TD17']
+  const kinds: readonly SelfInvoiceKind[] = need.kind ? [need.kind] : need.eu ? ['TD18', 'TD17'] : ['TD17', 'TD19']
   return (
-    <Banner tone={need.state === 'LATE' ? 'danger' : need.state === 'DUE_SOON' ? 'warning' : 'info'} title={t(need.stands === 'NONE' && !need.kind && !need.eu ? 'customs.ask' : need.state === 'LATE' ? 'late' : 'title', { day })}>
+    <Banner tone={need.state === 'LATE' ? 'danger' : need.state === 'DUE_SOON' ? 'warning' : 'info'} title={t(need.stands === 'NONE' && !need.kind && need.viaCustoms ? 'customs.ask' : need.state === 'LATE' ? 'late' : 'title', { day })}>
       <p>{t(`stands.${need.stands}`)}</p>
-      {need.stands === 'NONE' && !need.kind && !need.eu && <p>{t('customs.why')}</p>}
+      {need.stands === 'NONE' && !need.kind && need.viaCustoms && <p>{t('customs.why')}</p>}
       {model.problem && <p role="alert">{said(model.problem)}</p>}
       <span className="fw-fin-inline">
         {need.stands !== 'NONE' && need.invoiceId && may.make ? (
@@ -64,11 +64,11 @@ export function BillNeedView({ model, onMake, onSay, onCustoms }: { readonly mod
         {need.stands === 'NONE' && may.make
           ? kinds.map((kind) => (
               <Button key={kind} size="sm" variant={need.kind ? 'primary' : undefined} disabled={model.busy} onClick={() => onMake?.(kind)}>
-                {need.kind ? t('make', { kind }) : t(`pick.${kind}`)}
+                {need.kind ? t('make', { kind }) : t(kind === 'TD19' && !need.viaCustoms ? 'pick.near' : `pick.${kind}`)}
               </Button>
             ))
           : null}
-        {need.stands === 'NONE' && !need.kind && !need.eu && may.say && (
+        {need.stands === 'NONE' && !need.kind && need.viaCustoms && may.say && (
           <Button size="sm" disabled={model.busy} onClick={() => onCustoms?.(true)}>
             {t('customs.go')}
           </Button>

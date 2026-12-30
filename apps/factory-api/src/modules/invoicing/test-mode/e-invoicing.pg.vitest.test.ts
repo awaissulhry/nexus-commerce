@@ -1,3 +1,4 @@
+import { dayShared, parseGuestPeriod, shareOf } from '@nexus/factory-domain/accounting/guest/periods'
 import { invoicesBetween } from '../../accounting/guest/store'
 import { journalEntriesOf } from '../../accounting/journals/entries'
 import { newsOfIssued } from '../presses/customer-hears'
@@ -589,6 +590,14 @@ describe('a bill from abroad without its Italian document is said where people l
     const day = TODAY()
     const theirs = await system().withClient((db) => invoicesBetween(db, c1(), day, day))
     expect(theirs.filter((row) => row.number === issued.number)).toMatchObject([{ docType: 'TD18' }])
+    // Often the bill came in a month before: the document comes with that month, though its own day is a later one, and in no month it is lost.
+    const move = (to: string) => admin(`UPDATE "SupplierInvoice" SET "receivedOn" = $2::date, "issueDate" = $2::date WHERE id = $1`, [S.bill.id, to])
+    await move('2026-10-10')
+    const october = (await system().withClient((db) => invoicesBetween(db, c1(), '2026-10-01', '2026-10-31'))).filter((row) => row.number === issued.number)
+    const share = shareOf(parseGuestPeriod('2026-10')!, ['2026-10'])
+    expect(october.map((row) => [row.date, row.comesWith, dayShared(row.comesWith, share)])).toEqual([[day, '2026-10-10', true]])
+    expect((await system().withClient((db) => invoicesBetween(db, c1(), day, day))).filter((row) => row.number === issued.number)).toEqual([])
+    await move(day)
     // The month's own page says that VAT too, as a sum of its own: these 440 and the 220 of the German service.
     const page = await as('GET', `/accounting/periods/${month()}?companyId=${c1()}&packages=VAT_REGISTERS`)
     expect(JSON.stringify(page)).toContain('"key":"OWN_VAT","currency":"EUR","amount":66000')

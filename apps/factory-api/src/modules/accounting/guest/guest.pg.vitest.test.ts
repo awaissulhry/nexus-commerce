@@ -664,6 +664,15 @@ describe('a customer or a supplier that was written down as an adviser too', { t
     expect(own.downloads).toEqual([])
   })
 
+  it('the firm of our accountant sent us its own bill and is our supplier too: a colleague comes to the same firm, and a new link goes', async () => {
+    const mine = { companyId: companyA, displayName: 'Made-up Person', locale: 'it', accessUntil: inAYear() }
+    const first = await ok(asOwner('POST', '/accounting/accountants', { ...mine, firmName: 'Studio con Fattura', email: 'one@studio-fattura.example' }), 201)
+    await admin(`UPDATE "Party" SET roles = '{CONSULTANT,SUPPLIER}' WHERE "legalName" = 'Studio con Fattura'`)
+    await ok(asOwner('POST', '/accounting/accountants', { ...mine, firmName: 'Studio con Fattura', email: 'two@studio-fattura.example' }), 201)
+    await ok(asOwner('POST', `/accounting/accountants/${first.invitation.userId}/invitation`, { companyId: companyA }))
+    expect(await admin(`SELECT count(DISTINCT p.id)::int AS firms, count(u.id)::int AS people FROM "Party" p JOIN "User" u ON u."partyId" = p.id WHERE p."legalName" = 'Studio con Fattura'`)).toEqual([{ firms: 1, people: 2 }])
+  })
+
   it('where an accountant came in, nobody is invited as a customer or a supplier, also after their access ended', async () => {
     const invite = (kind: string, roleKey: string, email: string) => asOwner('POST', `/partners/${firmId}/people`, { companyId: companyA, kind, roleKey, email, displayName: 'Made-up Person', locale: 'it' })
     await admin(`UPDATE "Party" SET roles = '{CONSULTANT,SUPPLIER,CUSTOMER}' WHERE id = $1`, [firmId])

@@ -5,7 +5,7 @@ import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
-import { deadlineStateOf, DEADLINE_STATES, SELF_INVOICE_KINDS, selfInvoiceDeadline, selfInvoiceNeed, type SelfInvoiceKind } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
+import { deadlineStateOf, DEADLINE_STATES, SELF_INVOICE_KINDS, selfInvoiceDeadline, selfInvoiceNeed, throughCustoms, type SelfInvoiceKind } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
 import { inItaly } from '@nexus/factory-domain/documents/legal'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
@@ -50,6 +50,8 @@ export interface SelfInvoiceNeed {
   readonly kind: SelfInvoiceKind | null
   /** The supplier is in the EU: its goods have a TD18; goods from elsewhere come through customs. */
   readonly eu: boolean
+  /** Its goods come through customs (not from San Marino). */
+  readonly viaCustoms: boolean
   readonly stands: NeedStands
   readonly invoiceId: string | null
 }
@@ -63,7 +65,7 @@ export async function madeByOf(db: Pick<Reader, 'auditLog'>, companyIds: readonl
 }
 
 /** Of these bills, those whose goods came through customs, as a person said it: the newest word counts. */
-async function throughCustoms(db: Pick<Reader, 'auditLog'>, billIds: readonly string[]): Promise<Set<string>> {
+async function saidCustoms(db: Pick<Reader, 'auditLog'>, billIds: readonly string[]): Promise<Set<string>> {
   const rows = billIds.length === 0 ? [] : await db.auditLog.findMany({ where: { recordType: 'SupplierInvoice', recordId: { in: [...billIds] }, action: CUSTOMS_ACTION }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, after: true } })
   const said = new Map(rows.map((row) => [row.recordId!, (row.after as { customs?: unknown } | null)?.customs === true]))
   return new Set([...said].flatMap(([id, customs]) => (customs ? [id] : [])))
@@ -93,14 +95,14 @@ export async function selfInvoiceNeeds(db: Reader, where: Prisma.SupplierInvoice
   const waits = new Set<string>()
   for (const companyId of italian) if ((await taxOfficeOf(db, companyId)) !== null) waits.add(companyId)
   const elsewhere = await sentElsewhere(db, rows.flatMap((row) => row.selfInvoices.flatMap((self) => (self.invoice?.status === 'ISSUED' ? [self.invoice.id] : []))))
-  // Only for a supplier outside the EU: goods of the EU have no customs, and their bill asks again if the supplier's country was wrong.
-  const customs = await throughCustoms(db, rows.flatMap((row) => (isEuMemberState(row.party.country.toUpperCase()) ? [] : [row.id])))
+  // Only where goods come through customs: within the EU, and from San Marino, they do not, and their bill asks again if the supplier's country was wrong.
+  const customs = await saidCustoms(db, rows.flatMap((row) => (throughCustoms(row.party.country) ? [row.id] : [])))
   return rows
     .filter((row) => italian.has(row.companyId))
     .filter((row) => row.selfInvoices.length > 0 || !customs.has(row.id))
     .flatMap((row): SelfInvoiceNeed[] => {
       const self = row.selfInvoices[0] ?? null
-      const own = { eu: isEuMemberState(row.party.country.toUpperCase()), supplierInvoiceId: row.id, companyId: row.companyId, partyId: row.partyId, number: row.number, receivedOn: day(row.receivedOn), deadline: self ? day(self.deadline) : selfInvoiceDeadline(day(row.receivedOn)), invoiceId: self?.invoice?.id ?? null }
+      const own = { eu: isEuMemberState(row.party.country.toUpperCase()), viaCustoms: throughCustoms(row.party.country), supplierInvoiceId: row.id, companyId: row.companyId, partyId: row.partyId, number: row.number, receivedOn: day(row.receivedOn), deadline: self ? day(self.deadline) : selfInvoiceDeadline(day(row.receivedOn)), invoiceId: self?.invoice?.id ?? null }
       if (self) {
         if (self.status === 'PENDING') return [{ ...own, kind: self.kind as SelfInvoiceKind, stands: self.invoice ? 'DRAFT' : 'NONE' }]
         return self.invoice?.status === 'ISSUED' && waits.has(row.companyId) && !elsewhere.has(self.invoice.id) ? [{ ...own, kind: self.kind as SelfInvoiceKind, stands: 'NOT_SENT' }] : []
@@ -118,6 +120,7 @@ export const billNeedContract = defineContract({
       need: output({
         kind: z.enum(SELF_INVOICE_KINDS).nullable(),
         eu: z.boolean(),
+        viaCustoms: z.boolean(),
         stands: z.enum(NEED_STANDS),
         invoiceId: id().nullable(),
         deadline: businessDate(),
@@ -142,9 +145,9 @@ export async function billNeed(caller: CommandCaller, supplierInvoiceId: string)
     const [need = null] = await selfInvoiceNeeds(db, { id: bill.id })
     const state = need ? deadlineStateOf(need.deadline, await companyDay(db, bill.companyId, serverClock.now()), 'PENDING') : null
     return {
-      need: need && state ? { kind: need.kind, eu: need.eu, stands: need.stands, invoiceId: need.invoiceId, deadline: need.deadline, state: state.state, daysLeft: state.daysLeft } : null,
+      need: need && state ? { kind: need.kind, eu: need.eu, viaCustoms: need.viaCustoms, stands: need.stands, invoiceId: need.invoiceId, deadline: need.deadline, state: state.state, daysLeft: state.daysLeft } : null,
       madeBy: (await madeByOf(db, [bill.companyId])).get(bill.companyId) ?? null,
-      customs: need === null && (await throughCustoms(db, [bill.id])).has(bill.id),
+      customs: need === null && (await saidCustoms(db, [bill.id])).has(bill.id),
       may: { make: can(actor, INVOICES_VIEW, scope) && can(actor, INVOICES_MANAGE, scope) && can(actor, 'money.cost', scope), say: can(actor, INVOICES_MANAGE, { companyId: bill.companyId }) },
     }
   })
@@ -159,10 +162,9 @@ export async function sayCustoms(caller: CommandCaller, supplierInvoiceId: strin
   const scope = bill ? { companyId: bill.companyId, partyId: bill.partyId } : null
   if (!bill || !scope || !can(actorOf(context), PAYABLES_VIEW, scope)) throw new NotFoundError('Supplier invoice not found.', 'Fattura non trovata.')
   if (!can(actorOf(context), INVOICES_MANAGE, scope)) throw new ForbiddenError()
-  const country = bill.party.country.toUpperCase()
-  if (customs && (country === 'IT' || isEuMemberState(country))) throw new InvalidStateError('This supplier is in the EU: its goods come without customs.', 'Il fornitore è nell’UE: la sua merce arriva senza dogana.')
+  if (customs && !throughCustoms(bill.party.country)) throw new InvalidStateError('Goods from this country come without customs.', 'La merce da questo paese arriva senza dogana.')
   const { result } = await command(caller, { name: CUSTOMS_ACTION, idempotencyKey, input: { supplierInvoiceId, customs } }, async (tools) => {
-    tools.audit({ action: CUSTOMS_ACTION, recordType: 'SupplierInvoice', recordId: bill.id, companyId: bill.companyId, before: { customs: (await throughCustoms(tools.tx, [bill.id])).has(bill.id) }, after: { customs } })
+    tools.audit({ action: CUSTOMS_ACTION, recordType: 'SupplierInvoice', recordId: bill.id, companyId: bill.companyId, before: { customs: (await saidCustoms(tools.tx, [bill.id])).has(bill.id) }, after: { customs } })
     tools.emit({ type: 'supplier_invoice.changed', subject: bill.id, companyId: bill.companyId, payload: { supplierInvoiceId: bill.id, partyId: bill.partyId, status: bill.status, matchStatus: bill.matchStatus, fields: ['customs'] } })
     return { supplierInvoiceId: bill.id, customs }
   })

@@ -9,7 +9,9 @@
   "make": "Fai il documento ({kind})…",
   "pick": {
     "TD18": "È per merce (TD18)…",
-    "TD17": "È per un servizio (TD17)…"
+    "TD17": "È per un servizio (TD17)…",
+    "TD19": "Merce che era già in Italia (TD19)…",
+    "near": "È per merce (TD19)…"
   },
   "open": "Apri il documento",
   "accountant": "Le fa il commercialista",
@@ -28,6 +30,6 @@
     "not": "Non è così",
     "done": "Segnato: il documento di questa merce è la bolletta doganale.",
     "back": "Segnato: questa merce non è passata dalla dogana.",
-    "ask": "Un servizio dall’estero, o merce? Per un servizio serve una nostra integrazione all’Agenzia delle Entrate entro il {day}."
+    "ask": "Un servizio dall’estero, o merce? Per un servizio, o per merce che era già in Italia, serve una nostra integrazione all’Agenzia delle Entrate entro il {day}."
   }
 }
