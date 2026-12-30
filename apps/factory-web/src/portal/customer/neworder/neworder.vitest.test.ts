@@ -14,7 +14,7 @@ import { LIMITS, NOTICE_CODES, PROBLEM_CODES, SOURCES, STATUSES } from './api'
 import { ADDRESSES, catalogueRead, draftRecord, lineOf, pastOrder, STYLES } from './design-data'
 // F-CP-150: the draft order page.
 import { LINE_TROUSERS } from './design-data'
-import { closedOf, draftBannerOf, draftDiscardHeld, draftSendHeld, draftStateOf, draftTitleOf, linesInOrder, mayOf, noSendOf, whoMayOrder } from './model'
+import { closedOf, draftBannerOf, draftDiscardHeld, draftSendHeld, draftStateOf, draftTitleOf, linesInOrder, mayOf, noSendOf, ownNewestDraft, whoMayOrder } from './model'
 // F-CP-151: the draft's files.
 import { announceDraftFile, completeDraftFile, removeDraftFile } from './api'
 import { DRAFT_FILES_MAX, draftFileCount, draftMailName, fileHeldKey, fileKindOf, filesAddHeld, uploadsOpenOf, filesClosedWords, holdsNothing } from './model'
@@ -111,6 +111,17 @@ describe('the address and the way in', () => {
     expect(newOrderHref('/p/X', { styles: ['a', 'b'] })).toBe('/p/X/orders/new?styles=a%2Cb')
     expect(stylesOf(`${STYLES[0]!.id},${STYLES[0]!.id},<script>,${STYLES[1]!.id}`)).toEqual([STYLES[0]!.id, STYLES[1]!.id])
     expect(stylesOf(null)).toEqual([])
+  })
+})
+
+describe('a product ordered from its own page', () => {
+  it('goes into the person’s own newest draft, never into a colleague’s; none of their own: a new one', () => {
+    const row = (id: string, who: 'YOU' | 'COLLEAGUE' | 'FACTORY') => ({ id, draft: { title: null, savedBy: { who, name: null } } })
+    expect(ownNewestDraft([row('hers', 'COLLEAGUE'), row('mine', 'YOU'), row('older', 'YOU')])?.id).toBe('mine')
+    expect(ownNewestDraft([row('hers', 'COLLEAGUE'), row('ours', 'FACTORY')])).toBeUndefined()
+    expect(ownNewestDraft([{ draft: null }])).toBeUndefined()
+    // A subject or a message typed first starts a new order.
+    expect(readFileSync(new URL('./NewOrderPage.tsx', import.meta.url), 'utf8')).toContain('arrived && first.subject === undefined && first.note === undefined ? ownNewestDraft(')
   })
 })
 

@@ -74,7 +74,7 @@ import { useOrderingWords } from './words'
 import { DRAFT_NS, useDraftWords } from '../../../lib/order-draft/words'
 // ---- F-CP-150 (customer page plan C5, D9–D11): the draft order page — its conversation docked, who may send, who changed it.
 import { fetchColleagues, fetchDraft, remakeInto } from './api'
-import { draftDiscardHeld, draftSendHeld, draftTitleOf, mayOf, noSendOf, whoMayOrder } from './model'
+import { draftDiscardHeld, draftSendHeld, draftTitleOf, mayOf, noSendOf, ownNewestDraft, whoMayOrder } from './model'
 // ---- end F-CP-150
 // ---- F-CP-151 (B-CP-072; D14): the draft's files — announced, PUT to the store, completed; taken out by their version.
 import { useT } from '../../../lib/i18n/provider'
@@ -468,7 +468,8 @@ function NewOrderContainer() {
   // ── od-w1.2 (R1): the first input makes the draft ──────────────────────────────────────────────────────────────────────
   // Nothing is required and there is no Start button: a subject typed, a message, a file dropped, a row filled or the first Add of
   // "Add from" makes the draft with what was typed (never an empty draft on a click), and the address keeps it (`?draft=`). Arriving
-  // from the catalogue ("Add to order") or an order ("Reorder this line"), the newest draft takes the Add, else a new one.
+  // from the catalogue ("Add to order") or an order ("Reorder this line"), the person's own newest draft takes the Add, else a new one:
+  // never a colleague's; and who types a subject or a message first starts a new order.
   const arrived = stylesParam.length > 0 || reorderParam !== null
   const making = useRef<Promise<DraftRecord> | null>(null)
   const saveHeaderNow = useRef<(field?: HeaderField) => Promise<boolean>>(() => Promise.resolve(true))
@@ -478,7 +479,7 @@ function NewOrderContainer() {
       if (current) return Promise.resolve(current)
       if (making.current) return making.current
       const made = (async () => {
-        const existing = arrived ? (await fetchDrafts(api).catch(() => []))[0] : undefined
+        const existing = arrived && first.subject === undefined && first.note === undefined ? ownNewestDraft(await fetchDrafts(api).catch(() => [])) : undefined
         const next = existing ? await port.read(existing.id) : await createDraft(api, { source: 'PICKER', ...first }, keyFor('create', { first, at: Date.now() }))
         apply(next)
         // owb-po-f4b: a draft OPENED shows what it holds; a draft MADE from the first input keeps what was typed since (`headerOnDraft`).
