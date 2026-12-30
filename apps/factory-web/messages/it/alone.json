@@ -41,7 +41,7 @@
     "SUBSTITUTIONS": "un altro materiale al suo posto",
     "COUNTS": "inventari con differenze",
     "LOST_TIME": "tempo perso",
-    "VERSIONS": "nuove versioni di piani di controllo, istruzioni e minuti",
+    "VERSIONS": "i nuovi minuti di un’operazione",
     "MEASURES": "le misure di un cliente prese da te",
     "PROMISES": "una nuova promessa di consegna",
     "CUSTOMERS_YES": "la risposta di un cliente data a te: al telefono, per e-mail o di persona"
@@ -55,7 +55,7 @@
   },
   "protects": {
     "title": "Qui serve una seconda persona, anche se ci sei solo tu",
-    "line": "Protegge chi la indossa, tra i suoi materiali c’è una protezione, o nessuno ha ancora detto che non protegge. Chi ci ha lavorato non può dire che va bene."
+    "line": "Protegge chi la indossa o va in qualcosa che protegge, tra i suoi materiali c’è una protezione, o nessuno ha ancora detto che non protegge. Chi ci ha lavorato non può dire che va bene."
   },
   "code": {
     "title": "Il tuo codice",

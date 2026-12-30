@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { ALONE_DOORS, type AloneDoor } from '@nexus/factory-domain/approvals/alone'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { START_KINDS } from '@nexus/factory-domain/numbering/start'
@@ -469,7 +470,13 @@ describe('the first basket', () => {
 
   it('says that a person is alone only to that person, and only while nobody else could say either yes in any company', async () => {
     const alone = async (session = 'both') => (await setup(session)).firstBasket.alone
-    const turn = (on: boolean) => replica(`UPDATE "Company" SET "aloneYesAt" = CASE WHEN $2 THEN now() END, "aloneYesById" = CASE WHEN $2 THEN $3::uuid END WHERE id = $1`, [company, on, user])
+    const turn = (on: boolean, list = 2) =>
+      replica(`UPDATE "Company" SET "aloneYesAt" = CASE WHEN $2 THEN now() END, "aloneYesById" = CASE WHEN $2 THEN $3::uuid END, "aloneYesList" = CASE WHEN $2 THEN $4::int END WHERE id = $1`, [company, on, user, list])
+    const opens = async (door: AloneDoor, right: string) => (await admin<{ may: boolean }>(`SELECT "factory_alone_door"($1, $2, $3::int, $4, $5) AS may`, [tenant, company, ALONE_DOORS[door], right, user]))[0]!.may
+    expect(await alone()).toBe(false)
+    // The first list has the last check, and not yet the release of a lot one took in: two people are needed for the first basket.
+    await turn(true, 1)
+    expect({ release: await opens('LOTS', 'quality.lots.release'), check: await opens('LAST_CHECK', 'quality.inspections.record') }).toEqual({ release: false, check: true })
     expect(await alone()).toBe(false)
     await turn(true)
     expect(await alone()).toBe(true)

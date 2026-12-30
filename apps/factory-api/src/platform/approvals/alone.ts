@@ -32,9 +32,13 @@ export async function othersIfJoined(db: Db, who: Parameters<typeof aloneFacts>[
   return row?.others ?? true
 }
 
-/** A yes was said alone, now, where no row of its own says it (the guards mark the others): a second person's Today says it once. */
-export async function markSaidAlone(tx: CommandTx, companyId: string, personId: string): Promise<void> {
-  await tx.$queryRaw`SELECT "factory_alone_said"("tenantId", "id", ${personId}::uuid)::text FROM "Company" WHERE "id" = ${companyId}::uuid`
+/**
+ * A yes was said alone, now: a second person's Today says it once. Every act that opens for who is alone calls it, in its own transaction. A guard
+ * marks it too where the row itself shows one person on both sides; it cannot where it compares a login with a worker, or never sees who changed a
+ * draft. `companyId` null: a thing of the whole group, marked in every company.
+ */
+export async function markSaidAlone(tx: CommandTx, companyId: string | null, personId: string): Promise<void> {
+  await tx.$queryRaw`SELECT "factory_alone_said"("tenantId", "id", ${personId}::uuid)::text FROM "Company" WHERE "id" = ${companyId}::uuid OR (${companyId}::uuid IS NULL AND "status" = 'ACTIVE')`
 }
 
 /** The database's own yes or no (factory_alone_door), as the guards ask it: a tablet, which may not read when a company switched it on, asks the same. */

@@ -17,7 +17,7 @@ import { stockContextOf, type StockContext, assertWholeWarehouse, assertWholeAny
 import type { Reader } from '../issue/store'
 import { leftInBase, lengthUom } from '../rolls/facts'
 import { asSystem, scansOf, separationFor, tenantOf, type ScanRow } from './store'
-import { isAloneFor } from '../../../platform/approvals/alone'
+import { isAloneFor, markSaidAlone } from '../../../platform/approvals/alone'
 
 /**
  * Counting by scanning every unit (B-W2b-299; SCM-228; design floor.count "What to count", "Scan every unit", "Differences";
@@ -313,6 +313,7 @@ export async function scanUnit(caller: CommandCaller, countId: string, body: Sca
       // Alone, nobody else could recount it: they do (platform/approvals/alone, door COUNTS), and the history says so.
       alone = own !== null && (await isAloneFor(tx, { companyId: count.companyId, personId: context.actorId, permission: INVENTORY_COUNTS_SCAN, door: 'COUNTS' }))
       if (own && !alone) throw new CountScanRefusedError(own)
+      if (alone) await markSaidAlone(tx, count.companyId, context.actorId)
     }
     const typed = body.quantity !== undefined ? new Dec(body.quantity) : null
     const holds = typed ?? unit.holds ?? (unit.kind === 'HIDE' ? await hideHolds(tx, line, unit) : null)

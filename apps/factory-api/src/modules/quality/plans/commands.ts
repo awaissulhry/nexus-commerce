@@ -46,8 +46,6 @@ import {
   type PlanDbRow,
   type VersionDbRow,
 } from './store'
-import { isAloneForParty } from '../../../platform/approvals/alone'
-import { QUALITY_PLANS_APPROVE } from '@nexus/factory-domain/quality/plans/permissions'
 
 /**
  * The inspection plans' writes (B-W2b-92; QHS-008, QHS-009, QHS-016): one command() each with an Idempotency-Key, an audit
@@ -429,8 +427,7 @@ export async function approveVersion(caller: CommandCaller, planId: string, vers
     await lockPlanRow(tx, plan.id)
     const current = await lockVersion(tx, plan, versionId, body.version)
     const editors = (await editorsOf(asDb(tx), [current.id])).get(current.id) ?? []
-    const alone = (current.authorId === context.actorId || editors.includes(context.actorId)) && (await isAloneForParty(tx, { companyId: plan.companyId, personId: context.actorId, permission: QUALITY_PLANS_APPROVE, door: 'VERSIONS' }))
-    const refusal = approverRefusal({ number: current.number, status: current.status as VersionStatus, authorId: current.authorId, editorIds: editors, approverId: context.actorId, alone })
+    const refusal = approverRefusal({ number: current.number, status: current.status as VersionStatus, authorId: current.authorId, editorIds: editors, approverId: context.actorId })
     if (refusal) throw new PlanRefusedError(refusal.code, refusal.message, [], refusal.words?.it)
     const checks = (await readChecks(asDb(tx), [current.id])).map(contentOfCheck)
     const sampling = samplingOf(current)
@@ -451,7 +448,7 @@ export async function approveVersion(caller: CommandCaller, planId: string, vers
       data: { status: 'APPROVED', approvedById: context.actorId, approvedAt: now, approvalSha256: signature, version: { increment: 1 }, updatedAt: now },
       select: VERSION_COLUMNS,
     })
-    tools.audit({ recordType: VERSION_RECORD, recordId: after.id, companyId: plan.companyId, before: { number: current.number, status: current.status }, after: { number: after.number, status: after.status, ...(alone ? { alone: true } : {}), approvalSha256: signature, checks: checks.map((check) => check.code), retired: old?.number ?? null } })
+    tools.audit({ recordType: VERSION_RECORD, recordId: after.id, companyId: plan.companyId, before: { number: current.number, status: current.status }, after: { number: after.number, status: after.status, approvalSha256: signature, checks: checks.map((check) => check.code), retired: old?.number ?? null } })
     tools.emit({ type: 'inspection_plan.version_approved', subject: plan.id, companyId: plan.companyId, siteId: null, payload: { planId: plan.id, code: plan.code, stage: plan.stage, versionId: after.id, number: after.number, retiredVersionId: old?.id ?? null } })
     const facts = await versionFacts(asDb(tx), [after], null, recordWallsOf(context))
     return { version: versionView(after, facts), retired: old ? { id: old.id, number: old.number } : null }

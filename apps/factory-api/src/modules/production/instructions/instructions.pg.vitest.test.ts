@@ -222,10 +222,17 @@ describe('the office: instructions per operation, versions approved by a second 
     const draft = record.versions[0]
     expect(record.rights.approveHeld).toMatch(/your own draft/)
     expect(refusalOf(await no('writer', 'POST', `/production/instructions/${packId}/versions/${draft.id}/publish`, { version: draft.version }, 409))).toBe('refusal/OWN_DRAFT')
-    // One person alone (platform/approvals/alone): the page's flag and the database, both ways.
+    // Also not one person alone (platform/approvals/alone): the floor reads it, and it may be used for another product later.
     const world = () => companyOfOne(admin, { tenantId: T, companyId: companyA, personId: writer })
-    expect(await howItOpens(await world(), async () => (await ok('writer', 'GET', `/production/instructions/${packId}`)).rights.approveHeld === null)).toEqual(OPENS_ONLY_ALONE)
-    expect(await howItOpens(await world(), () => tried(admin, /is approved by someone who did not write it/, `UPDATE "WorkInstructionVersion" SET status = 'PUBLISHED', "approvedById" = $2, "publishedAt" = now(), version = version + 1 WHERE id = $1`, [draft.id, writer]))).toEqual(OPENS_ONLY_ALONE)
+    expect(await howItOpens(await world(), async () => (await ok('writer', 'GET', `/production/instructions/${packId}`)).rights.approveHeld === null)).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
+    expect(await howItOpens(await world(), () => tried(admin, /is approved by someone who did not write it/, `UPDATE "WorkInstructionVersion" SET status = 'PUBLISHED', "approvedById" = $2, "publishedAt" = now(), version = version + 1 WHERE id = $1`, [draft.id, writer]))).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
+    const alone = await world()
+    try {
+      await alone.switched(true)
+      expect(refusalOf(await no('writer', 'POST', `/production/instructions/${packId}/versions/${draft.id}/publish`, { version: draft.version }, 409))).toBe('refusal/OWN_DRAFT')
+    } finally {
+      await alone.back()
+    }
     const published = await ok('approver', 'POST', `/production/instructions/${packId}/versions/${draft.id}/publish`, { version: draft.version })
     expect(published.version).toMatchObject({ number: 1, status: 'PUBLISHED', approvedBy: { id: approver, name: 'Made-up Approver' } })
     expect(published.superseded).toBeNull()

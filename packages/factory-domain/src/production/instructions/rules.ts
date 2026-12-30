@@ -245,8 +245,6 @@ export interface PublishFacts {
   /** Everyone who saved a change to the draft (its audit rows; the author may be among them). */
   readonly editorIds: readonly string[]
   readonly approverId: string
-  /** They wrote it, and they are alone for this right (approvals/alone, door VERSIONS): then they approve it too. */
-  readonly alone?: boolean
   readonly instructionNumber: string
   readonly instructionActive: boolean
   readonly changeNote: string | null
@@ -259,9 +257,9 @@ export interface PublishFacts {
 export function publishRefusal(facts: PublishFacts): Refusal | null {
   const v = `Version ${facts.number} of ${facts.instructionNumber}`
   if (facts.status !== 'DRAFT') return { code: 'NOT_DRAFT', ...inWords(facts.status === 'DISCARDED' ? `${v} was discarded: a discarded draft is never published.` : `${v} is ${facts.status.toLowerCase()} already: a published version never changes.`, facts.status === 'DISCARDED' ? `La versione ${facts.number} di ${facts.instructionNumber} è stata scartata: una bozza scartata non si pubblica mai.` : `La versione ${facts.number} di ${facts.instructionNumber} è già ${instructionVersionIs(facts.status)}: una versione pubblicata non cambia mai.`) }
-  if (!facts.alone && facts.authorId === facts.approverId) return { code: 'OWN_DRAFT', ...inWords(`${v} is your own draft: another person approves it (four eyes).`, `La versione ${facts.number} di ${facts.instructionNumber} è la tua bozza: la approva un’altra persona (quattro occhi).`) }
+  if (facts.authorId === facts.approverId) return { code: 'OWN_DRAFT', ...inWords(`${v} is your own draft: another person approves it (four eyes).`, `La versione ${facts.number} di ${facts.instructionNumber} è la tua bozza: la approva un’altra persona (quattro occhi).`) }
   // Nobody approves their own work, the Owner included (Owner W2b-5 Q3): a person who changed the draft is never its approver.
-  if (!facts.alone && facts.editorIds.includes(facts.approverId)) return { code: 'EDITED_DRAFT', ...inWords(`You changed version ${facts.number} of ${facts.instructionNumber}: a person who neither wrote nor changed it approves it (four eyes).`, `Hai cambiato la versione ${facts.number} di ${facts.instructionNumber}: la approva una persona che non l’ha scritta né cambiata (quattro occhi).`) }
+  if (facts.editorIds.includes(facts.approverId)) return { code: 'EDITED_DRAFT', ...inWords(`You changed version ${facts.number} of ${facts.instructionNumber}: a person who neither wrote nor changed it approves it (four eyes).`, `Hai cambiato la versione ${facts.number} di ${facts.instructionNumber}: la approva una persona che non l’ha scritta né cambiata (quattro occhi).`) }
   if (!facts.instructionActive) return { code: 'ARCHIVED', ...inWords(`${facts.instructionNumber} is archived: restore it before publishing a version.`, `${facts.instructionNumber} è archiviata: ripristinala prima di pubblicare una versione.`) }
   if (facts.steps === 0) return { code: 'NO_STEPS', ...inWords(`${v} has no step: write at least one before it goes to the floor.`, `La versione ${facts.number} di ${facts.instructionNumber} non ha passi: scrivine almeno uno prima di mandarla in reparto.`) }
   if (facts.number > 1 && !(facts.changeNote ?? '').trim()) return { code: 'CHANGE_NOTE_MISSING', ...inWords(`${v} needs a change note: say what changed from the version before, for the people who saw it.`, `La versione ${facts.number} di ${facts.instructionNumber} richiede una nota: scrivi che cosa è cambiato dalla versione prima, per chi l’ha vista.`) }

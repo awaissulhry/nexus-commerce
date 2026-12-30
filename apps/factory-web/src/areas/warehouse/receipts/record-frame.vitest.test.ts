@@ -33,7 +33,7 @@ describe('goods a person took in that nobody else may release', () => {
   type Own = Parameters<typeof OwnLots>[0]
   const said = (alone: 'MAY' | 'SWITCH' | null, locale: 'it' | 'en' = 'en') => renderView<Own>(({ model }) => createElement(OwnLots, model), { own: { alone, lots }, prefix: '/c/TST', alone: alone === 'SWITCH' ? 'THE CARD' : undefined }, locale)
   it('is said on their receipt, with the way out and a link to each lot; what protects the rider is always a second person’s', () => {
-    expect(textOf(said('SWITCH'))).toMatch(/2 lots wait for a release: you took them in.*A second person releases it, or you do once you switch that on below.*PAD-0002 protects the rider: a second person always releases it.*THE CARD/s)
+    expect(textOf(said('SWITCH'))).toMatch(/2 lots wait for a release: you took them in.*A second person releases it, or you do once you switch that on below.*PAD-0002 is for something that may protect the rider: a second person always releases it.*THE CARD/s)
     expect(textOf(said('MAY'))).toContain('You are alone here, so you may release it yourself.')
     expect(textOf(said(null))).toContain('Nobody else here may do that yet.')
     expect(textOf(said('MAY', 'it'))).toContain('Qui sei da solo, quindi puoi rilasciarlo tu.')

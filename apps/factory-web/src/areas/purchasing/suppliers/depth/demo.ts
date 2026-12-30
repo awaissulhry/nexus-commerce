@@ -264,6 +264,14 @@ export const WAITING_CALL = account(2, {
   may: { callBack: true, verify: false, refuse: true, retire: false, reveal: false },
   version: 1,
 })
+/** Their own change, nobody else could call back on it, and the only number was changed three days before it. */
+export const WAITING_NEW_NUMBER = account(5, {
+  ...WAITING_CALL,
+  id: uid('4646', 5),
+  source: 'OFFICE',
+  proposedBy: FINANCE,
+  callBackCandidates: { usable: [], held: [{ kind: 'CONTACT', id: uid('5555', 23), label: 'Paola Campione', phone: '+39 000 000 0003', hold: 'NEW_NUMBER', from: '2026-11-15' }] },
+})
 export const WAITING_CHECK = account(3, {
   ...WAITING_CALL,
   id: uid('4646', 3),

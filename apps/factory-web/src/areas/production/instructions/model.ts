@@ -432,8 +432,7 @@ export function editHeld(record: InstructionRecord, shown: VersionView | null, f
 export function approveHeld(record: InstructionRecord, draft: VersionView | null, content: VersionDraft | null, facts: Facts & { readonly unsaved: number }): Phrase | null {
   if (!facts.can.approve) return { key: 'held.noApprove' }
   if (!draft || draft.status !== 'DRAFT') return { key: 'held.noDraft' }
-  // The server says who may; who wrote it may only while nobody else could (lib/alone).
-  if (draft.author.id === facts.me && record.rights.approveHeld) return { key: 'held.ownDraft', params: { number: draft.number } }
+  if (draft.author.id === facts.me) return { key: 'held.ownDraft', params: { number: draft.number } }
   if (record.instruction.status !== 'ACTIVE') return { key: 'held.archived', params: { number: record.instruction.number } }
   if (facts.unsaved > 0) return { key: 'held.unsaved', params: { count: facts.unsaved } }
   const steps = content ? content.steps.length : draft.steps

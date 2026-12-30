@@ -10,7 +10,8 @@ import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
-import { companyOfOne } from '../../../platform/approvals/testing/alone'
+import { aloneNumberDay, aloneNumberSaid } from '@nexus/factory-domain/purchasing/bank/rules'
+import { companyOfOne, tried } from '../../../platform/approvals/testing/alone'
 
 /**
  * Supplier bank details with change control (B-W2b-315; SCM-007) on the local stack: a throwaway PostgreSQL 17 database
@@ -107,8 +108,8 @@ beforeAll(async () => {
   )
   const seedTenant: TestTenant = { id: tenant, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }
   await portalWorld(h, seedTenant)
-  // A made-up supplier of company A with its order desk on file a day before anything is proposed.
-  const before = new Date(h.clock.now().getTime() - 86_400_000)
+  // A made-up supplier of company A with its order desk on file a month before anything is proposed.
+  const before = new Date(h.clock.now().getTime() - 30 * 86_400_000)
   await h.database.withScope({ audience: 'office', tenantId: tenant, actorId }, async (client) => {
     await client.party.create({ data: { id: SUPPLIER, companyId: companyA, code: `B315${SUPPLIER.slice(-4)}`, kind: 'ORGANISATION', legalName: 'Made-up Tannery S.r.l.', roles: ['SUPPLIER'], status: 'ACTIVE' }, select: { id: true } })
     await client.partyContact.create({ data: { id: ORDER_DESK, partyId: SUPPLIER, name: 'Order desk', email: 'orders@made-up-tannery.example', phone: '+39 000 0000315', roles: ['ORDERS'], createdAt: before, updatedAt: before }, select: { id: true } })
@@ -297,7 +298,50 @@ describe('a change in the supplier’s portal, with a second approval the rule a
 })
 
 describe('one person alone (platform/approvals/alone, door BANK_ACCOUNTS)', () => {
-  it('calls back on a number that stood before the change, then checks it with a fresh code, only while they are alone in a company that said yes to a list with it', async () => {
+  it('calls back on their own proposal only on a number that stood there for 7 days before it, also when it is refused and proposed again', async () => {
+    const me = people.fin1!
+    await sql(`UPDATE "ApprovalRule" SET active = false WHERE "tenantId" = $1 AND kind = 'SUPPLIER_BANK_CHANGE'`, [tenant])
+    const world = await companyOfOne(sql, { tenantId: tenant, companyId: companyA, personId: me.id })
+    const [stood] = await sql<{ updatedAt: Date }>('SELECT "updatedAt" FROM "PartyContact" WHERE id = $1', [ORDER_DESK])
+    const changed = (at: Date) => sql('UPDATE "PartyContact" SET "updatedAt" = $2 WHERE id = $1', [ORDER_DESK, at])
+    const newest = async (last4: string) => account(await as(me.browser, 'GET', bankUrl), last4)
+    const ring = async (row: Json) => call(me.browser, 'POST', `${bankUrl}/${row.id}/call-back`, { version: row.version, contactId: ORDER_DESK, phone: '+39 000 0000315' })
+    try {
+      // The window of a new account says that they may do both only while they are alone in a company that said yes to a list with it.
+      const alone = async () => (await as(me.browser, 'GET', bankUrl)).may.alone
+      expect(await alone()).toBe(false)
+      await world.switched(true, 1)
+      expect(await alone()).toBe(false)
+      await world.switched(true)
+      expect(await alone()).toBe(true)
+      const threeDaysAgo = new Date(h.clock.now().getTime() - 3 * 86_400_000)
+      await changed(threeDaysAgo)
+      const day = aloneNumberDay({ createdAt: stood!.updatedAt, updatedAt: threeDaysAgo })
+      for (const iban of ['IT97X0000000000000000315005', 'IT70X0000000000000000315006']) {
+        await step('fin1')
+        await as(me.browser, 'POST', bankUrl, { iban, holder: 'Made-up Tannery S.r.l.' }, 201)
+        const open = await newest(iban.slice(-4))
+        // The page offers no number, and says from which day it works.
+        expect(open).toMatchObject({ may: { callBack: true }, callBackCandidates: { usable: [] } })
+        expect(open.callBackCandidates.held.find((entry: Json) => entry.id === ORDER_DESK)).toMatchObject({ hold: 'NEW_NUMBER', from: day })
+        const refused = await ring(open)
+        expect(refused.status).toBe(409)
+        expect(refused.body.error.issues).toEqual([{ path: 'refusal/NEW_NUMBER', ...aloneNumberSaid(day) }])
+        // The database says the same.
+        const written = (byId: string) =>
+          tried(sql, /goes to a number that stood on the supplier unchanged for 7 days/, `UPDATE "SupplierBankAccount" SET "callBackAt" = greatest(now(), "proposedAt"), "callBackById" = $2, "callBackContactId" = $3, "callBackPhone" = '+39 000 0000315', version = version + 1 WHERE id = $1`, [open.id, byId, ORDER_DESK])
+        // Another person's call to it stays as it was: the number stood there before the proposal.
+        expect([await written(me.id), await written(people.fin2!.id)]).toEqual([false, true])
+        await as(me.browser, 'POST', `${bankUrl}/${open.id}/refuse`, { version: open.version, reason: 'The number is too new.' })
+      }
+      expect(await world.lastSaidBy()).toBeNull()
+    } finally {
+      await changed(stood!.updatedAt)
+      await world.back()
+    }
+  })
+
+  it('calls back on a number that stood before the change, then checks it, each with a fresh code, only while they are alone in a company that said yes to a list with it', async () => {
     const me = people.fin1!
     await sql(`UPDATE "ApprovalRule" SET active = false WHERE "tenantId" = $1 AND kind = 'SUPPLIER_BANK_CHANGE'`, [tenant])
     await step('fin1')
@@ -323,6 +367,11 @@ describe('one person alone (platform/approvals/alone, door BANK_ACCOUNTS)', () =
       expect((await now()).may.callBack).toBe(true)
       // The number that stood before is asked of them too: one that came with the change is refused.
       expect(paths((await ring('+39 000 0000999')).body)).toEqual(['body/phone'])
+      // A fresh code first: the one of the proposal is over.
+      h.clock.advance(6 * 60_000)
+      expect(paths((await ring()).body)).toEqual(['stepUp'])
+      expect((await row(id)).callBackById).toBeNull()
+      await step('fin1')
       expect((await ring()).status).toBe(200)
       expect(await world.lastSaidBy()).toBe(me.id)
       await world.switched(false)
@@ -330,7 +379,7 @@ describe('one person alone (platform/approvals/alone, door BANK_ACCOUNTS)', () =
       await shut(check, 'verify')
       await expect(sql(`UPDATE "SupplierBankAccount" SET status = 'ACTIVE', "verifiedAt" = now(), "verifiedById" = $2, "activatedAt" = now(), version = version + 1 WHERE id = $1`, [id, me.id])).rejects.toThrow(/is checked by a second person/)
       await world.switched(true)
-      h.clock.advance(20 * 60_000)
+      h.clock.advance(6 * 60_000)
       expect(paths((await check()).body)).toEqual(['stepUp'])
       await step('fin1')
       expect((await check()).status).toBe(200)

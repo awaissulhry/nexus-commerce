@@ -29,7 +29,6 @@ import {
 } from '../model'
 import { useChipSearch } from '../use-chip-search'
 import { PlanRecordView, type PlanRecordModel } from './view/PlanRecordView'
-import { AloneBeside } from '../../../../lib/alone/AloneBeside'
 
 /** The version the Versions tab compares the one picked with: the version in force, or (for that one) the one before it. */
 function compareWith(record: PlanRecordData, versionId: string): string | null {
@@ -312,12 +311,9 @@ export function PlanRecord({ planId }: { planId: string }) {
     changedElsewhere,
   }
 
-  // A draft they wrote or changed: another person approves it, or they do while they are alone.
-  const ownDraft = can.approve && record.value?.current.status === 'DRAFT' && (record.value.current.author?.id === session.user.id || record.value.may.approveHeld !== null)
   return (
     <PlanRecordView
       model={model}
-      alone={<AloneBeside right="quality.plans.approve" of={ownDraft ? record.value!.plan.companyId : null} version={record.value?.current.id} onSwitched={() => void load(true)} />}
       actions={{
         onChecks: (checks) => draft && setDraft({ ...draft, checks }),
         onOpenCheck: setOpenCheck,

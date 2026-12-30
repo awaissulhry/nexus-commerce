@@ -20,7 +20,7 @@ import { settleInCommand, theirLocaleOf, theirRecordWords } from './settle'
 import { officeHeldOf } from './page'
 import { localeOf, lockRequest, RECORD, refOf, REQUEST_GONE, revokeLinksInCommand, sourceKeyOf, type PartnerRow } from './store'
 import { PRODUCTION_BRAND_OVERRIDE } from '@nexus/factory-domain/production-brand/permissions'
-import { isAloneFor } from '../approvals/alone'
+import { isAloneFor, markSaidAlone } from '../approvals/alone'
 import { fourEyesOf } from './design-back'
 
 /**
@@ -138,6 +138,7 @@ export async function decideForPartyInCommand(
     },
   })
   if (count !== 1) throw new InvalidStateError('This request changed meanwhile: read it again.', 'Questa richiesta è cambiata nel frattempo: va riletta.')
+  if (alone) await markSaidAlone(tx, current.companyId, input.deciderId)
   const revoked = await revokeLinksInCommand(tools, current, input.deciderId)
   // The customer's task is no longer theirs to do (an office "cancel"; the portal reads the decision on the request). A
   // concession's own answer (onAnswered) never comes here: nobody decides a concession for the customer.

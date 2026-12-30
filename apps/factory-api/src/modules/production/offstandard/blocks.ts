@@ -34,7 +34,7 @@ import { dayColumn, isoDay, rowFactsOf, rowOf } from './views'
 import { blockableWorkOrder } from './work-order'
 import { endBlock, insertBlock } from './writes'
 import { assertEveryParty, everyPartyActor } from '../work-orders/scope' // B-PR-07
-import { isAloneForAll } from '../../../platform/approvals/alone'
+import { isAloneForAll, markSaidAlone } from '../../../platform/approvals/alone'
 
 /**
  * The office's side of off-standard time (B-W2b-29; MES-156, MES-157; design production.labour "Off-standard blocks to
@@ -221,6 +221,7 @@ export async function decideInCommand(tools: CommandTools, block: BlockRow, deci
       : { status: 'REJECTED', rejectedAt: tools.now, rejectedById: decision.actorId, rejectReason: decision.reason!.trim(), updatedAt: tools.now, ...(decision.bump ? { version: { increment: 1 } } : {}) },
     select: BLOCK,
   })
+  if (alone) await markSaidAlone(tools.tx, block.companyId, decision.actorId)
   const code = (await readCode(tools.tx, block.codeId))!
   tools.audit({
     recordType: 'OffStandardEntry',

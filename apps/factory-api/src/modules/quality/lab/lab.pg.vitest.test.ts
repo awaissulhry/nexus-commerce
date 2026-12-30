@@ -17,7 +17,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addRole, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
-import { companyOfOne, howItOpens, OPENS_ONLY_ALONE } from '../../../platform/approvals/testing/alone'
+import { companyOfOne, howItOpens, inNoProduct, OPENS_ONLY_ALONE } from '../../../platform/approvals/testing/alone'
 // ---- B-W2b-F53: this file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar)
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 
@@ -296,13 +296,19 @@ describe('who releases, and what is never released', () => {
     await passed(lotId)
     const [lot] = await admin<{ companyId: string }>('SELECT "companyId" FROM "Lot" WHERE id = $1', [lotId])
     const world = await companyOfOne(admin, { tenantId: A.tenant, companyId: lot!.companyId, personId: receiverId })
+    const free = await inNoProduct(admin, A.leather)
     try {
       await world.switched(true)
+      // While it goes into a garment that protects its rider, or of which nobody said that it does not, a second person releases it.
+      await free.back()
+      expect((await release(lotId, 'receiver')).statusCode).toBe(409)
+      await inNoProduct(admin, A.leather)
       const released = await release(lotId, 'receiver')
       expect(released.statusCode, released.body).toBe(200)
       expect(await world.lastSaidBy()).toBe(receiverId)
       expect(await admin(`SELECT after->>'alone' AS alone FROM "AuditLog" WHERE "recordId" = $1 AND action = 'quality.lots.release'`, [lotId])).toEqual([{ alone: 'true' }])
     } finally {
+      await free.back()
       await world.back()
     }
   })
@@ -312,6 +318,7 @@ describe('who releases, and what is never released', () => {
     await passed(lotId)
     // Received as a worker: at a tablet or on the phone a person stands on the lot as the worker their login is linked to.
     const worker = newId()
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, "updatedAt") VALUES ($1, $2, $3, 'Made-up Receiver', 'ACTIVE', now())`, [receiverId, A.tenant, `receiver-${run}@example.test`])
     await admin(`INSERT INTO "Worker" (id, "tenantId", "companyId", "siteId", "displayName", "userId") SELECT $1, "tenantId", "companyId", "siteId", 'Made-up Receiver', $2 FROM "Lot" WHERE id = $3`, [worker, receiverId, lotId])
     await admin('BEGIN')
     await admin(`SET LOCAL session_replication_role = 'replica'`)
@@ -322,7 +329,7 @@ describe('who releases, and what is never released', () => {
       expect(own.statusCode, own.body).toBe(409)
       expect(own.body).toContain('four eyes')
       expect((await ok('receiver', 'GET', `/quality/lots/${lotId}`)).lot.receivedById).toBe(receiverId)
-      expect((await ok('receiver', 'GET', `/inventory/lots/${lotId}`)).lot.separation).toMatchObject({ state: 'WAITING', viewerReceived: true })
+      expect((await ok('receiver', 'GET', `/inventory/lots/${lotId}/depth`)).separation).toMatchObject({ state: 'WAITING', viewerReceived: true })
       const world = await companyOfOne(admin, { tenantId: A.tenant, companyId: (await admin<{ id: string }>('SELECT "companyId" AS id FROM "Lot" WHERE id = $1', [lotId]))[0]!.id, personId: receiverId })
       try {
         expect((await ok('receiver', 'GET', `/inventory/receipts/${receiptId}`)).receipt.ownLots?.lots.map((lot: Json) => lot.id)).toEqual([lotId])
@@ -333,6 +340,7 @@ describe('who releases, and what is never released', () => {
       expect((await release(lotId)).statusCode).toBe(200)
     } finally {
       await admin('DELETE FROM "Worker" WHERE id = $1', [worker])
+      await admin('DELETE FROM "User" WHERE id = $1', [receiverId])
     }
   })
 
@@ -352,7 +360,9 @@ describe('who releases, and what is never released', () => {
     await admin('UPDATE "Item" SET "isPpeComponent" = true WHERE id = $1', [lot!.itemId])
     expect(await howItOpens(await world(), free)).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
     await admin('UPDATE "Item" SET "isPpeComponent" = false WHERE id = $1', [lot!.itemId])
+    const material = await inNoProduct(admin, lot!.itemId)
     expect(await howItOpens(await world(), free)).toEqual(OPENS_ONLY_ALONE)
+    await material.back()
     await admin('UPDATE "Item" SET "isPpeComponent" = $2 WHERE id = $1', [lot!.itemId, before!.part])
     expect((await release(lotId, 'inspector')).statusCode).toBe(200)
   })

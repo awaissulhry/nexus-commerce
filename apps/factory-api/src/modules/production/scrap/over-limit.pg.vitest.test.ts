@@ -388,6 +388,21 @@ describe('the team leader approves on a real tablet with the PIN (a signing act)
     expect(refusalOf(await no('manager', 'POST', `/production/scrap/over-limit/${scan}/approve`, {}, 409))).toBe('refusal/SCAN_VOIDED')
   })
 
+  it('who took it and is alone decides it by their office account, and a second person who comes is told', async () => {
+    const own = await reportQc(2)
+    const me = (SESSIONS.operatorUser as { actorId: string }).actorId
+    const world = await companyOfOne(admin, { tenantId: T, companyId: companyA, personId: me })
+    try {
+      expect(refusalOf(await no('operatorUser', 'POST', `/production/scrap/over-limit/${own}/approve`, {}, 409))).toBe('refusal/SELF_DECISION')
+      await world.switched(true)
+      expect((await ok('operatorUser', 'POST', `/production/scrap/over-limit/${own}/approve`, {})).approval).toMatchObject({ state: 'APPROVED', decidedOn: 'OFFICE' })
+      expect(await world.lastSaidBy()).toBe(me)
+    } finally {
+      await world.back()
+    }
+    await undo(own)
+  })
+
   it('the fallback (named): a decision kept only in the audit rows, of a scan taken before the ledger, is still read', async () => {
     const older = await reportQc(2)
     const before = await ok('manager', 'POST', `/production/scrap/over-limit/${older}/approve`, { note: 'Decided before the ledger.' })

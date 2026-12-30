@@ -690,8 +690,7 @@ export function approveHeld(record: PlanRecord, me: string, can: PlansCan, offli
   const draft = record.current.status === 'DRAFT' ? record.current : null
   if (!draft) return words('approve.noDraft')
   if (!can.approve || (!record.may.approve && !record.may.approveHeld)) return words('approve.noRight')
-  // The server says who may; who wrote it may only while nobody else could (lib/alone).
-  if (draft.author?.id === me && record.may.approveHeld) return words('approve.author', { number: draft.number })
+  if (draft.author?.id === me) return words('approve.author', { number: draft.number })
   if (record.may.approveHeld) {
     // The API holds it for a reason the facts above do not show: the person saved a change to this draft (an editor).
     return can.approve ? words('approve.editor', { number: draft.number }) : words('approve.noRight')
@@ -713,17 +712,12 @@ export function submitHeld(record: PlanRecord, can: PlansCan, dirty: boolean, of
   return null
 }
 
-/** They wrote the draft and may approve it themselves: nobody else could (lib/alone). */
-export const approvesOwn = (record: PlanRecord, me: string, can: PlansCan): boolean => can.approve && record.current.status === 'DRAFT' && record.current.author?.id === me && record.may.approve && record.may.approveHeld === null
-
 /** What the band's primary does for this person now (at most one): approve, ask for approval, or start a new version. */
 export type BandPrimary = 'approve' | 'submit' | 'newVersion' | null
 
 export function bandPrimary(record: PlanRecord, me: string, can: PlansCan): BandPrimary {
   const draft = record.current.status === 'DRAFT' ? record.current : null
   if (draft) {
-    // Alone, who wrote it asks nobody: they approve it.
-    if (approvesOwn(record, me, can)) return 'approve'
     if (can.approve && draft.author?.id !== me && (draft.submitted || !can.manage)) return 'approve'
     if (can.manage && record.may.manage) return draft.submitted && can.approve && draft.author?.id !== me ? 'approve' : 'submit'
     return can.approve ? 'approve' : null

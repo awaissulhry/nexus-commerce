@@ -202,7 +202,7 @@
     "onlyYou": "Another person must release this lot. You are the only one here who may.",
     "onlyYouBody": "You took it in, and who takes it in never releases it. Add a second person who may release lots.",
     "addSecond": "Add a second person…",
-    "onlyYouProtects": "You took it in, and it protects the rider: a second person always releases it, also when you are alone. Add one who may release lots."
+    "onlyYouProtects": "You took it in, and it is for something that may protect the rider: a second person always releases it, also when you are alone. Add one who may release lots."
   },
   "results": {
     "title": "Chromium VI results",

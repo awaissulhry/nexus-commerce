@@ -34,7 +34,7 @@ import {
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { amendableRows, causesOf, checklistWords, isSigned, maySee, namesOf, readRecord, recordFor, type AmendableRow, type AmendedRecordRow, type Reader } from './records'
-import { aloneSaysUnless, isAloneFor } from '../../../platform/approvals/alone'
+import { aloneSaysUnless, isAloneFor, markSaidAlone } from '../../../platform/approvals/alone'
 
 /**
  * Locked results with amendments (B-W2b-123; QHS-145; design quality.inspections ins-amend "Amend signed result" and the
@@ -408,6 +408,7 @@ async function answer(caller: CommandCaller, requestId: string, kind: 'SIGNED' |
     const again = await answerRefusal(tx, context, record, request)
     if (again) throw again
     const alone = await signsAlone(tx, context, record, request)
+    if (alone) await markSaidAlone(tx, record.companyId, context.actorId)
     const answerId = newId()
     const words = kind === 'REFUSED' ? reason!.trim() : null
     const signature = answerSha256({ requestId, requestSignature: request.signatureSha256, answer: kind, reason: words, signedById: context.actorId, at: toUtcIso(now) })

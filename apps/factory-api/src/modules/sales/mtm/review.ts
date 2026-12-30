@@ -9,6 +9,7 @@ import { reviewNoteProblems, reviewRefusal, type ReviewStatus } from '@nexus/fac
 import { command, idempotencyKeyFrom, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { markSaidAlone } from '../../../platform/approvals/alone'
 import { sendingIdentity, suppressedAmong } from '../../../platform/email-out/outbound'
 import { processEmail } from '../../../platform/email-out/service'
 import { systemCallerOf } from '../../../platform/files/files'
@@ -125,6 +126,7 @@ export async function reviewProfile(request: FastifyRequest, profileId: string, 
       alone,
     )
     if (refusal) throw new ConflictError(refusal)
+    if (alone) await markSaidAlone(tools.tx, current.party.companyId, context.actorId)
     const status = body.decision === 'CONFIRM' ? 'CONFIRMED' : 'NEED_MORE'
     await tools.tx.measurementProfile.update({ where: { id: current.id }, data: { reviewStatus: status, reviewedAt: tools.now, reviewedById: context.actorId, reviewNote: note }, select: { id: true } })
     let outboundId: string | null = null

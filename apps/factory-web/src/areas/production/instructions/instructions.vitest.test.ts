@@ -178,11 +178,7 @@ describe('the record', () => {
     const draft = RECORD.versions[0]!
     const content = draftOf(ANSWER_V3)
     expect(approveHeld(RECORD, draft, content, { ...facts(), unsaved: 0 })).toBeNull()
-    const mine = { ...draft, author: { id: ME, name: 'Alex Demo' } }
-    const said = (approveHeld: string | null) => ({ ...RECORD, rights: { ...RECORD.rights, approveHeld } })
-    expect(approveHeld(said('It is your own draft.'), mine, content, { ...facts(), unsaved: 0 })?.key).toBe('held.ownDraft')
-    // Alone the server lets them; the page follows.
-    expect(approveHeld(said(null), mine, content, { ...facts(), unsaved: 0 })).toBeNull()
+    expect(approveHeld(RECORD, { ...draft, author: { id: ME, name: 'Alex Demo' } }, content, { ...facts(), unsaved: 0 })?.key).toBe('held.ownDraft')
     expect(approveHeld(RECORD, draft, content, { ...facts(), unsaved: 2 })?.key).toBe('held.unsaved')
     expect(approveHeld(RECORD, draft, { ...content, changeNote: ' ' }, { ...facts(), unsaved: 0 })?.key).toBe('held.noNote')
     expect(approveHeld(RECORD, draft, { ...content, steps: [] }, { ...facts(), unsaved: 0 })?.key).toBe('held.noSteps')

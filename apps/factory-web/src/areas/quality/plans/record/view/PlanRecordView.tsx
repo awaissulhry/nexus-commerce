@@ -1,6 +1,5 @@
 'use client'
 
-import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { Banner, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -17,7 +16,6 @@ import type { PlanRecord, ProfilesAnswer, VersionRecord } from '../../api'
 import {
   appliesChanges,
   approveHeld,
-  approvesOwn,
   bandPrimary,
   editHeld,
   printHref,
@@ -90,15 +88,15 @@ const TABS: readonly RecordTab[] = ['checks', 'sampling', 'applies', 'versions']
  * Sampling (one draft, one save: the builder's PUT), Applies to (the plan's own save) and Versions (read-only, compared).
  * Fetches nothing.
  */
-export function PlanRecordView({ model, actions, alone }: { model: PlanRecordModel; actions?: PlanRecordActions; /** Their own draft that nobody else could approve: what they may do about it (lib/alone). */ alone?: ReactNode }) {
+export function PlanRecordView({ model, actions }: { model: PlanRecordModel; actions?: PlanRecordActions }) {
   return (
     <PlansMessages>
-      <Record model={model} actions={actions} alone={alone} />
+      <Record model={model} actions={actions} />
     </PlansMessages>
   )
 }
 
-function Record({ model, actions, alone }: { model: PlanRecordModel; actions?: PlanRecordActions; alone?: ReactNode }) {
+function Record({ model, actions }: { model: PlanRecordModel; actions?: PlanRecordActions }) {
   const t = useT('quality-plans')
   const say = useSay()
   const locale = useLocale()
@@ -136,7 +134,7 @@ function Record({ model, actions, alone }: { model: PlanRecordModel; actions?: P
   const appliesCount = model.applies ? appliesChanges(plan, model.applies) : 0
   const primary = bandPrimary(record, model.me, model.can)
   const held = editHeld(record, model.can, offline)
-  const approveWhy = approveHeld(record, model.me, model.can, offline) ?? (approvesOwn(record, model.me, model.can) && versionCount > 0 ? { key: 'submit.saveFirst' } : null)
+  const approveWhy = approveHeld(record, model.me, model.can, offline)
   const submitWhy = submitHeld(record, model.can, versionCount > 0, offline)
   const draft = current.status === 'DRAFT' ? current : null
   const tabHref = (tab: string) => `${model.prefix}/quality/plans/${encodeURIComponent(plan.id)}${recordQuery({ ...model.address, tab: tab as RecordTab, approve: false, version: tab === 'versions' ? model.address.version : null })}`
@@ -182,7 +180,7 @@ function Record({ model, actions, alone }: { model: PlanRecordModel; actions?: P
   ]
   const primaryButton =
     primary === 'approve' ? (
-      <Button variant="primary" size="sm" heldReason={approveWhy && !['approve.notReady', 'held.offline', 'submit.saveFirst'].includes(approveWhy.key) ? null : say(approveWhy) || null} onClick={() => actions?.onApproveOpen?.()}>
+      <Button variant="primary" size="sm" heldReason={approveWhy && approveWhy.key !== 'approve.notReady' && approveWhy.key !== 'held.offline' ? null : say(approveWhy) || null} onClick={() => actions?.onApproveOpen?.()}>
         {t('record.approve', { number: draft?.number ?? 0 })}
       </Button>
     ) : primary === 'submit' ? (
@@ -235,7 +233,6 @@ function Record({ model, actions, alone }: { model: PlanRecordModel; actions?: P
           tabHref={tabHref}
         />
         <NoticeBanner notice={model.notice} namespace="quality-plans" onDismiss={() => actions?.onDismissNotice?.()} />
-        {alone}
         {model.changedElsewhere && (
           <Banner
             tone="warning"

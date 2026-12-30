@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callBackCandidates, callBackProblems, checkProblems, ibanProblem, maskedIban, normaliseIban, payableAccount, pillOf, planProposal, proposalConflict, type AccountFacts, type OnFile } from './rules'
+import { ALONE_NUMBER_DAYS, aloneNumberDay, aloneNumberSaid, callBackCandidates, callBackProblems, checkProblems, ibanProblem, maskedIban, normaliseIban, payableAccount, pillOf, planProposal, proposalConflict, type AccountFacts, type OnFile } from './rules'
 
 // Made-up test IBANs only: Italian, bank and branch codes of zeros, their check digits right.
 const IBAN_A = 'IT11X0000000000000000315001'
@@ -64,6 +64,27 @@ describe('bank details (SCM-007)', () => {
     expect(checkProblems(calledBack, 'proposer')[0]?.path).toBe('refusal/OWN_CHANGE')
     expect(checkProblems({ ...calledBack, createdById: 'writer' }, 'writer')[0]?.path).toBe('refusal/OWN_CHANGE')
     expect(checkProblems(calledBack, 'second')).toEqual([])
+  })
+
+  it('lets who proposed it and is alone call only a number that stood there for 7 days before the proposal', () => {
+    const at = (iso: string) => new Date(iso)
+    const call = (over: Partial<OnFile>, by: { byId?: string; alone?: boolean } = {}, proposedAt = at('2026-11-10T10:00:00Z')) =>
+      callBackProblems({ account: account({ proposedAt }), byId: 'proposer', candidate: onFile(over), phone: '+39 000 0000315', alone: true, ...by })
+    expect(ALONE_NUMBER_DAYS).toBe(7)
+    // To the minute: 7 days are enough, one minute less is not, whether it was added or changed.
+    expect(call({ updatedAt: at('2026-11-03T10:00:00Z') })).toEqual([])
+    const late = { updatedAt: at('2026-11-03T10:01:00Z') }
+    expect(call(late)).toEqual([{ path: 'refusal/NEW_NUMBER', ...aloneNumberSaid('2026-11-11') }])
+    expect(call({ createdAt: late.updatedAt, updatedAt: late.updatedAt }).map((issue) => issue.path)).toEqual(['refusal/NEW_NUMBER'])
+    expect(call(late)[0]!.words).toEqual({ en: expect.stringContaining('from 11 Nov 2026.'), it: expect.stringContaining('dal 11/11/2026.') })
+    // Refused and proposed again: the days count to the new proposal, from the number's same last change. The day it says is open from its morning.
+    expect(call(late, {}, at('2026-11-10T10:00:30Z')).map((issue) => issue.path)).toEqual(['refusal/NEW_NUMBER'])
+    expect(call(late, {}, at('2026-11-10T23:00:00Z'))).toEqual([])
+    expect([aloneNumberDay(onFile(late)), aloneNumberDay(onFile({ updatedAt: at('2026-11-02T23:00:00Z') }))]).toEqual(['2026-11-11', '2026-11-10'])
+    // A second person calls on any number that stood there before the proposal, as ever.
+    expect(call(late, { byId: 'another', alone: false })).toEqual([])
+    expect(callBackCandidates([onFile(late)], at('2026-11-10T10:00:00Z')).usable).toHaveLength(1)
+    expect(callBackCandidates([onFile(late)], at('2026-11-10T10:00:00Z'), true).held).toMatchObject([{ hold: 'NEW_NUMBER' }])
   })
 
   it('says the pill and pays only the ACTIVE account of the currency', () => {

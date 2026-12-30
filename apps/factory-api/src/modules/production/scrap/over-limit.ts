@@ -30,7 +30,7 @@ import { systemView } from '../scans/access'
 import { reachesWorkOrder, workOrderWhere } from '../work-orders/scope' // B-PR-05
 import { lockBundleScans, scanWorkOrderLock, workerUsers } from '../scans/store'
 import { floorChecksFor, FLOOR_RULES_ACTION, scrapLimitHistory } from '../settings/floor-rules'
-import { aloneAtSite } from '../../../platform/approvals/alone'
+import { aloneAtSite, markSaidAlone } from '../../../platform/approvals/alone'
 
 /**
  * Scrap above a site's limit waits for the team leader's approval (B-W2b-53; MES-128; design floor.supervisor "Waiting
@@ -414,6 +414,7 @@ async function decide(caller: CommandCaller, scan: ApprovalScanRow, input: Decid
     const refusal = judge(input, scan, facts, involved, decider.actorId)
     if (refusal) refused(refusal)
     await writeDecision(tools, scan, facts.row, facts.limit!, { status: input.decision, on: decider.on, by: decider.actorId, reason, note })
+    if (alone) await markSaidAlone(tools.tx, facts.workOrder.companyId, decider.actorId)
     const after = { decision: input.decision, scrapQuantity: scan.scrapQuantity, limit: facts.limit, reason, note, decidedOn: decider.on, ...(alone ? { alone: true } : {}) }
     const words = input.decision === 'REFUSED' ? refusalReasonText(reason!, note) : (note ?? undefined)
     tools.audit({ action: SCRAP_DECISION_ACTION, recordType: 'OperationScan', recordId: scan.id, companyId: facts.workOrder.companyId, siteId: scan.siteId, after, ...(words ? { reason: words } : {}) })
