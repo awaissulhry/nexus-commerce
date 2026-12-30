@@ -6,10 +6,11 @@ import { portalEmailSettingsUrl } from '@nexus/factory-domain/portal/home/links'
 import { readUnsubscribeToken } from '@nexus/factory-domain/portal/notifications/mail'
 import {
   allNonEssentialOff,
+  alwaysMailed,
   changeProblems,
   isTopic,
   isTransactional,
-  LOCKED_REASON,
+  lockedReason,
   rowsOfChange,
   settingsOf,
   topicsFor,
@@ -57,10 +58,10 @@ export async function preferencesOf(client: Client, userId: string): Promise<Map
   return new Map(rows.flatMap((row) => (isTopic(row.topic) ? [[row.topic, row.frequency] as const] : [])))
 }
 
-function view(stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>, guest: boolean) {
+function view(stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>, kind: string | null) {
   return {
-    topics: settingsOf(stored, guest).map((entry) => ({ ...entry, words: topicWords(entry.topic, guest), reason: entry.locked ? LOCKED_REASON : null })),
-    nonEssentialOff: allNonEssentialOff(stored, guest),
+    topics: settingsOf(stored, kind).map((entry) => ({ ...entry, words: topicWords(entry.topic, kind), reason: entry.locked ? lockedReason(kind) : null })),
+    nonEssentialOff: allNonEssentialOff(stored, kind),
   }
 }
 
@@ -72,7 +73,7 @@ function personOf(request: FastifyRequest) {
 
 export async function readSettings(request: FastifyRequest) {
   const session = personOf(request)
-  return view(await request.withClient((client) => preferencesOf(client, session.userId)), session.person.partnerKind === 'GUEST')
+  return view(await request.withClient((client) => preferencesOf(client, session.userId)), session.person.partnerKind)
 }
 
 /** Writes a change of one person's settings inside a command (theirs, or the unsubscribe link's); which topics changed. */
@@ -123,13 +124,13 @@ async function personOfToken(app: FastifyInstance, token: unknown) {
   const partyId = person.partyId
   const party = await auth.inTenant(reference.tenantId, reference.userId, (client) => client.party.findUnique({ where: { id: partyId }, select: { code: true } }))
   // The path the mail's own "Manage e-mails" opens (portal/home/links): the person signs in there and switches on what they want again.
-  return { tenantId: reference.tenantId, userId: person.id, partyId, guest: person.partnerKind === 'GUEST', email: person.email, settingsPath: portalEmailSettingsUrl('', party?.code ?? partyId) }
+  return { tenantId: reference.tenantId, userId: person.id, partyId, kind: person.partnerKind, email: person.email, settingsPath: portalEmailSettingsUrl('', party?.code ?? partyId) }
 }
 
 export async function unsubscribePreview(app: FastifyInstance, token: string) {
   const person = await personOfToken(app, token)
   const stored = await officeAuthOf(app).inTenant(person.tenantId, person.userId, (client) => preferencesOf(client, person.userId))
-  return { email: mask(person.email), topics: topicsFor(person.guest).filter((topic) => !isTransactional(topic)).map((topic) => ({ topic, words: topicWords(topic, person.guest) })), alreadyOff: allNonEssentialOff(stored, person.guest), keeps: person.guest ? null : LOCKED_REASON, settingsPath: person.settingsPath }
+  return { email: mask(person.email), topics: topicsFor(person.kind).filter((topic) => !isTransactional(topic)).map((topic) => ({ topic, words: topicWords(topic, person.kind) })), alreadyOff: allNonEssentialOff(stored, person.kind), stays: [...alwaysMailed(person.kind)], settingsPath: person.settingsPath }
 }
 
 export async function unsubscribe(app: FastifyInstance, request: FastifyRequest, token: string) {
@@ -140,5 +141,5 @@ export async function unsubscribe(app: FastifyInstance, request: FastifyRequest,
   await auth.command(auth.contextFor(request, person.tenantId, person.userId), { name: 'portalEmail.unsubscribe', idempotencyKey: `portal-unsubscribe:${person.userId}:${auth.clock.now().toISOString().slice(0, 16)}`, input: { userId: person.userId } }, (tools) =>
     writeInCommand(tools, { userId: person.userId, partyId: person.partyId }, { nonEssential: 'OFF' }, true),
   )
-  return { email: mask(person.email), unsubscribed: true, keeps: person.guest ? null : LOCKED_REASON, settingsPath: person.settingsPath }
+  return { email: mask(person.email), unsubscribed: true, stays: [...alwaysMailed(person.kind)], settingsPath: person.settingsPath }
 }

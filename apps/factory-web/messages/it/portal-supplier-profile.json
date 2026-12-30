@@ -6,6 +6,7 @@
     "sendAnother": "Inviane un altro",
     "withUs": "Da noi per la verifica",
     "askTitle": "{kind} per {for}",
+    "lotsTitle": "Rapporto di prova Cr VI con ogni lotto, per {for}",
     "failed": "Non siamo riusciti a leggere i vostri documenti. Non si è perso nulla: riprovate.",
     "openFailed": "Non siamo riusciti ad aprire questo documento. Riprovate tra un momento.",
     "downloadFailed": "Alcuni documenti non sono stati scaricati. Riprovate tra un momento.",
@@ -26,7 +27,8 @@
       "NEEDED": "Necessari per il nostro lavoro",
       "RENEW": "Da rinnovare",
       "AGAIN": "Da inviare di nuovo",
-      "ASKED": "Richiesti da noi"
+      "ASKED": "Richiesti da noi",
+      "LOTS": "Con ogni lotto"
     },
     "why": {
       "ruleBlock_one": "Serve prima di procedere con {records}.",
@@ -42,7 +44,8 @@
       "asked": "Ve lo abbiamo chiesto noi.",
       "askedBy": "Ve lo ha chiesto {name}.",
       "refused": "Non abbiamo potuto accettare l’ultimo: vedete il motivo in I vostri documenti.",
-      "refusedReason": "Non abbiamo potuto accettare l’ultimo: «{reason}»"
+      "refusedReason": "Non abbiamo potuto accettare l’ultimo: «{reason}»",
+      "lots": "Serve all’ordine: {articles}. Un lotto aspetta nel nostro magazzino finché non arriva il suo rapporto."
     },
     "asked": {
       "title": "Vi chiediamo",

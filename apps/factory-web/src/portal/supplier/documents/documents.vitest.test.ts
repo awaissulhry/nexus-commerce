@@ -6,7 +6,7 @@ import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { DOCUMENT_STATES, type AskedRow, type DocumentRow, type SupplierDocuments } from './api'
 import { designScreen } from './fixtures'
-import { askGroups, askItems, codesOf, docRows, downloadHeld, dueStateOf, emptyDraft, forWords, kindKey, sendRefusal, uploadBody, uploadHeld, uploadProblems, whyOf } from './model'
+import { askGroups, askItems, toSend, codesOf, docRows, downloadHeld, dueStateOf, emptyDraft, forWords, kindKey, sendRefusal, uploadBody, uploadHeld, uploadProblems, whyOf } from './model'
 
 /**
  * The supplier's Documents (B-W2b-193, SCR-190): what "We ask for" says and holds, the documents' states, the upload's own
@@ -17,7 +17,7 @@ const PARTY = { type: 'Party', id: 'p', label: 'SUP' }
 const PO = { type: 'PurchaseOrder', id: 'po', label: 'PO-1' }
 const ask = (over: Partial<AskedRow> & Pick<AskedRow, 'key' | 'source'>): AskedRow => ({ category: null, record: PARTY, forRecords: [PARTY], dueOn: null, level: null, state: null, taskId: null, askedBy: null, waiting: false, ...over })
 const doc = (over: Partial<DocumentRow> & Pick<DocumentRow, 'fileId' | 'state'>): DocumentRow => ({ uploadFileId: null, category: 'TEST_REPORT', name: 'a.pdf', contentType: 'application/pdf', sizeBytes: 10, record: PO, issuer: null, number: null, issuedOn: null, expiresOn: null, daysLeft: null, articles: [], lots: [], sentAt: null, decidedAt: null, reason: null, canReplace: false, ...over })
-const read = (over: Partial<SupplierDocuments> = {}): SupplierDocuments => ({ today: '2026-11-09', mayUpload: true, categories: [...SUPPLIER_DOCUMENT_CATEGORIES], requested: [], documents: [], counts: { requested: 0, waiting: 0, expiring: 0, refused: 0 }, live: { events: [] }, ...over })
+const read = (over: Partial<SupplierDocuments> = {}): SupplierDocuments => ({ today: '2026-11-09', mayUpload: true, categories: [...SUPPLIER_DOCUMENT_CATEGORIES], withLots: [], requested: [], documents: [], counts: { requested: 0, waiting: 0, expiring: 0, refused: 0 }, live: { events: [] }, ...over })
 const FACTS = { preview: false, offline: false, mayUpload: true }
 
 describe('the API’s codes', () => {
@@ -56,6 +56,10 @@ describe('We ask for', () => {
     expect(uploadHeld({ ...FACTS, offline: true })).toBe('held.offline')
     expect(uploadHeld({ ...FACTS, mayUpload: false })).toBe('held.mayNotUpload')
     expect(askItems(read({ requested: [ask({ key: 'w', source: 'RULE', waiting: true })] }), FACTS)[0]!.held).toBe('held.waiting')
+    // An open order whose goods need a report with each lot stands there too: its upload goes to that order, and it is not one more "to send".
+    const lots = askItems(read({ withLots: [{ record: PO, articles: ['Vacchetta demo', 'Nappa demo'] }] }), FACTS)
+    expect(lots).toEqual([expect.objectContaining({ group: 'LOTS', due: null, held: null, records: [PO], why: { key: 'documents.why.lots', params: { articles: 'Vacchetta demo, Nappa demo' } }, target: expect.objectContaining({ recordType: 'PurchaseOrder', recordId: PO.id, category: 'TEST_REPORT' }) })])
+    expect([toSend(lots), askGroups(lots).map((entry) => entry.group)]).toEqual([0, ['LOTS']])
   })
 
   it('places a due day today, within a week, later or overdue', () => {

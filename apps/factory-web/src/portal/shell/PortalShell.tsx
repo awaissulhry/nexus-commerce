@@ -47,6 +47,7 @@ import {
   accessAdminsOf, // video look CUS-00: My access speaks to an admin
   allNonEssentialOff,
   isGuest,
+  showsChatButton,
   emailChanges,
   emailDraftOf,
   idleEndAfterCall,
@@ -835,8 +836,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
                 preview: me.preview,
                 canSearch: maySearch,
                 pictures, // owb-po5.1: the band's order picture
-                // A guest has one conversation, and it stands on their page: no second button that leads to a list of one.
-                chat: can.has('threads.read') && !guest ? { count: chatCore.topCount, open: chat.open, here: chatHereCount, panelId: chats.panelId } : null, // owb-po5.4, owb-po6.4 · owr-s1-4: the panel's count and id
+                chat: can.has('threads.read') && showsChatButton(guest, me.party.id, chatCore.list.state === 'ready' ? chatCore.list.rows : null) ? { count: chatCore.topCount, open: chat.open, here: chatHereCount, panelId: chats.panelId } : null, // owb-po5.4, owb-po6.4 · owr-s1-4: the panel's count and id
                 moneyEye, // N18
               }}
               onNavigate={(href) => leaveTo(href)}

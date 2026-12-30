@@ -62,6 +62,14 @@ export function isGuest(me: Pick<PortalMe, 'user' | 'party'>): boolean {
   return kinds.length > 0 && kinds.every((kind) => kind === 'GUEST')
 }
 
+/**
+ * Whether the top bar's Chat stands there. An accountant's one conversation is their page's own ("Ask finance", about their firm): a button to a list of
+ * one says nothing new. With any other conversation in the list it is the way to that one.
+ */
+export function showsChatButton(guest: boolean, partyId: string, rows: readonly { readonly key: { readonly recordType: string; readonly recordId: string } }[] | null): boolean {
+  return !guest || (rows ?? []).some((row) => row.key.recordType !== 'Party' || row.key.recordId !== partyId)
+}
+
 /** The person's language: theirs when it is one the portal speaks, else Italian. */
 export const localeOfPerson = (locale: string): Locale => (locale === 'en' ? 'en' : 'it')
 

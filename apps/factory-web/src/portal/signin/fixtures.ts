@@ -41,10 +41,10 @@ const TERMS = {
   languageReady: true,
   body: 'Condizioni d’uso del portale (testo di esempio).\n\n1. Il portale è riservato alle persone invitate da Officina Demo.\n2. Ogni persona usa il proprio accesso e non lo condivide.\n3. I documenti del portale servono al lavoro tra le due aziende.\n4. Officina Demo può sospendere un accesso in qualsiasi momento.\n5. Le e-mail su ordini, consegne e fatture arrivano sempre.\n\nTesto di esempio: le condizioni vere le pubblica l’azienda in Sistema › Privacy.',
 }
-const first = (over: Partial<Extract<SignInScreen, { kind: 'first-visit' }>> = {}): SignInScreen => ({ kind: 'first-visit', displayName: 'Anna Demo', asksSummaries: true, terms: TERMS, ...over })
+const first = (over: Partial<Extract<SignInScreen, { kind: 'first-visit' }>> = {}): SignInScreen => ({ kind: 'first-visit', displayName: 'Anna Demo', asksSummaries: true, stays: 'ALL', terms: TERMS, ...over })
 const welcome = (over: Partial<Extract<SignInScreen, { kind: 'welcome' }>> = {}): SignInScreen => ({ kind: 'welcome', name: 'Anna Demo', organisation: 'Seed Moto', company: 'Officina Demo', email: EMAIL, terms: { noticeId: 'n3', label: TERMS.label, body: TERMS.body, locale: TERMS.locale }, problem: null, password: true, mayKeep: true, ...over })
 const renew = (over: Partial<Extract<SignInScreen, { kind: 'new-password' }>> = {}): SignInScreen => ({ kind: 'new-password', name: 'Anna Demo', organisation: 'Seed Moto', company: 'Officina Demo', email: EMAIL, madeBy: 'Sam Sales', mayKeep: true, problem: null, ...over })
-const mails = (over: Partial<Extract<SignInScreen, { kind: 'unsubscribe' }>> = {}): SignInScreen => ({ kind: 'unsubscribe', read: { email: 'a••••••@brand.example.com', topics: ['Dates changed', 'Claims', 'Messages', 'Reminders'], alreadyOff: false, settingsHref: '/p/SEED-MOTO?dialog=email-settings' }, stopped: false, ...over })
+const mails = (over: Partial<Extract<SignInScreen, { kind: 'unsubscribe' }>> = {}): SignInScreen => ({ kind: 'unsubscribe', read: { email: 'a••••••@brand.example.com', topics: ['Dates changed', 'Claims', 'Messages', 'Reminders'], alreadyOff: false, stays: 'ALL', settingsHref: '/p/SEED-MOTO?dialog=email-settings' }, stopped: false, ...over })
 const NOTICE = {
   state: 'ready' as const,
   label: 'Informativa privacy — versione 2',

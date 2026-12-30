@@ -18,6 +18,7 @@ import { LOCALES, LOCALE_NAMES, isLocale, type Locale } from '../../../lib/i18n/
 import type { Translate } from '../../../lib/i18n/messages'
 import { useLocale, useLocaleSwitch, useT } from '../../../lib/i18n/provider'
 import { emailProblem, firstVisitProblems, initialOf, problemsAfterTick, SUMMARIES, waitParts, type AccessProblem, type CodeProblem, type EndedReason, type Summaries } from '../model'
+import type { MailsThatStay } from '../../shared/mails-that-stay'
 import { NewPasswordStep, type NewPasswordScreen } from './NewPasswordStep'
 import { KeepBox, NewPasswordField } from './PasswordParts'
 import { UnsubscribeStep, type UnsubscribeScreen } from './UnsubscribeStep'
@@ -93,6 +94,8 @@ export type SignInScreen =
       displayName: string
       /** The person chose no summaries yet: the first visit asks. */
       asksSummaries: boolean
+      /** The mails that come as they happen whatever is chosen here. */
+      stays: MailsThatStay
       terms: { state: 'loading' } | { state: 'failed' } | { state: 'ready'; label: string; body: string; locale: string; languageReady: boolean }
     }
   /** The mail link "Stop these e-mails": what it says (nothing changed yet), dead, or not read just now. */
@@ -108,8 +111,8 @@ export interface UnsubscribeRead {
   /** The kinds of mail that stop, in the page's language. */
   topics: readonly string[]
   alreadyOff: boolean
-  /** An accountant: no mail about orders comes to them, only the ones to sign in. */
-  onlySignIn?: boolean
+  /** The mails that still come beside the ones to sign in. */
+  stays: MailsThatStay
   /** The person's own e-mail settings in the portal. */
   settingsHref: string
 }
@@ -878,6 +881,7 @@ function LinkStep({ model, screen, portalName, onAction }: { model: PortalSignIn
   )
 }
 
+const SUMMARIES_HINT = { ALL: 'first.summariesHint', OURS: 'first.summariesHintOurs', NONE: 'first.summariesHintNone' } as const
 const SUMMARY_WORDS: Record<Summaries, { title: string; hint: string }> = {
   INSTANT: { title: 'first.instant', hint: 'first.instantHint' },
   DAILY: { title: 'first.daily', hint: 'first.dailyHint' },
@@ -956,7 +960,7 @@ function FirstVisit({
         {screen.asksSummaries && (
           <fieldset className="fw-psi-fieldset">
             <legend className="fw-psi-label">{t('first.summaries')}</legend>
-            <p className="fw-psi-hint">{t('first.summariesHint')}</p>
+            <p className="fw-psi-hint">{t(SUMMARIES_HINT[screen.stays])}</p>
             <div className="fw-psi-choices">
               {SUMMARIES.map((value) => (
                 <RadioCard

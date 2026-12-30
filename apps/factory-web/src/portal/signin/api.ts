@@ -187,7 +187,7 @@ export async function saveFirstVisit(api: ApiClient, input: { displayName: strin
 }
 
 const spoken = z.object({ it: z.string(), en: z.string() })
-const unsubscribeRead = z.object({ email: z.string(), topics: z.array(z.object({ topic: z.string(), words: spoken })), alreadyOff: z.boolean(), /** Mails about orders, deliveries and invoices still come; null: this person has none. */ keeps: spoken.nullable().optional(), settingsPath: z.string() })
+const unsubscribeRead = z.object({ email: z.string(), topics: z.array(z.object({ topic: z.string(), words: spoken })), alreadyOff: z.boolean(), /** The topics whose mails still come (orders, deliveries, invoices; a supplier: our orders; an accountant: none). */ stays: z.array(z.string()), settingsPath: z.string() })
 export type UnsubscribeAnswer = z.infer<typeof unsubscribeRead>
 
 /** The link of a notification mail: whose mail it stops, WITHOUT stopping it. */

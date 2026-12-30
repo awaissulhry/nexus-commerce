@@ -51,15 +51,15 @@ export interface UploadTarget {
   replaces?: string | null
 }
 
-export const ASK_GROUPS = ['NEEDED', 'RENEW', 'AGAIN', 'ASKED'] as const
+export const ASK_GROUPS = ['NEEDED', 'RENEW', 'AGAIN', 'ASKED', 'LOTS'] as const
 export type AskGroup = (typeof ASK_GROUPS)[number]
-const GROUP_OF: Readonly<Record<AskedRow['source'], AskGroup>> = { RULE: 'NEEDED', EXPIRY: 'RENEW', REFUSED: 'AGAIN', ASKED: 'ASKED' }
+const GROUP_OF: Readonly<Record<AskedRow['source'], Exclude<AskGroup, 'LOTS'>>> = { RULE: 'NEEDED', EXPIRY: 'RENEW', REFUSED: 'AGAIN', ASKED: 'ASKED' }
 
 export interface AskItem {
   id: string
   group: AskGroup
-  /** "Test report for purchase order PO-2026-0007". */
-  title: { kind: string; for: Words }
+  /** "Test report for purchase order PO-2026-0007"; with each lot: "Chromium VI test report with each lot of …". */
+  title: { kind: string; for: Words; words?: string }
   /** Why we ask, in our words. */
   why: Words
   /** The records it is needed for (links on the page), the company left out. */
@@ -124,9 +124,9 @@ export function askTarget(row: AskedRow): UploadTarget {
 }
 
 /** The rows of "We ask for", in the API's order (due first), each with why, when and whether Upload may act. */
-export function askItems(read: Pick<SupplierDocuments, 'requested' | 'documents' | 'today'>, facts: SendFacts): AskItem[] {
+export function askItems(read: Pick<SupplierDocuments, 'requested' | 'documents' | 'today' | 'withLots'>, facts: SendFacts): AskItem[] {
   const held = uploadHeld(facts)
-  return read.requested.map((row) => ({
+  const asked = read.requested.map((row): AskItem => ({
     id: row.key,
     group: GROUP_OF[row.source],
     title: { kind: kindKey(row.category), for: forWords(row.record) },
@@ -137,7 +137,23 @@ export function askItems(read: Pick<SupplierDocuments, 'requested' | 'documents'
     waiting: row.waiting,
     target: askTarget(row),
   }))
+  // What an order needs with each lot, as long as such goods are to come: said here too, or the page would say that we need nothing.
+  const lots = read.withLots.map(({ record, articles }): AskItem => ({
+    id: `lots:${record.id}`,
+    group: 'LOTS',
+    title: { kind: kindKey('TEST_REPORT'), for: forWords(record), words: 'documents.lotsTitle' },
+    why: { key: 'documents.why.lots', params: { articles: articles.join(', ') } },
+    records: [record],
+    due: null,
+    held,
+    waiting: false,
+    target: { category: 'TEST_REPORT', for: forWords(record), recordType: record.type, recordId: record.id },
+  }))
+  return [...asked, ...lots]
 }
+
+/** How many wait to be sent: what comes with each lot is never "to send" by a day. */
+export const toSend = (items: readonly AskItem[]): number => items.filter((item) => item.group !== 'LOTS' && !item.waiting).length
 
 /** The rows by group, groups in the page's order, empty groups left out. */
 export function askGroups(items: readonly AskItem[]): { group: AskGroup; items: AskItem[] }[] {

@@ -80,6 +80,7 @@ function read(over: Partial<SupplierDocuments> = {}): SupplierDocuments {
     mayUpload: true,
     categories: ['SUPPLIER_CERTIFICATE', 'TEST_REPORT', 'DECLARATION'],
     requested: ASKED,
+    withLots: [],
     documents: DOCUMENTS,
     counts: { requested: 5, waiting: 2, expiring: 2, refused: 1 },
     live: { events: ['supplier_document.accepted'] },
@@ -140,6 +141,7 @@ export const designScreen = defineDesignScreen<DocumentsCaseBuilder>({
   cases: [
     { id: 'normal', label: 'We ask for + Your documents', model: pageCase(() => ({})), note: 'We ask for: needed for our work (a test report for PO-2026-0101, overdue; the company certificate that expired, for two orders), a renewal, one to send again with our reason, one asked by Marco; one already with us (Upload held: "we are checking it"). Your documents: refused with the reason + Upload again, held, expired, checking, waiting, accepted with the countdown ("expires in 22 d"); Open in a new tab, ⋯ Download, Replace. No price anywhere.' },
     { id: 'workshop', label: 'A workshop: a job asks for a report', model: pageCase(() => ({ kinds: ['SUBCONTRACTOR'], read: read({ requested: [ask({ key: 'rule:TEST_REPORT:SubcontractOrder:30', source: 'RULE', category: 'TEST_REPORT', record: JOB, forRecords: [JOB], dueOn: addDays(3), level: 'BLOCK', state: 'MISSING' })], documents: DOCUMENTS.slice(5) }) })) },
+    { id: 'with-lots', label: 'Nothing asked by name; an open order needs a report with each lot', model: pageCase(() => ({ read: read({ requested: [], documents: [], withLots: [{ record: { type: 'PurchaseOrder', id: 'po-lots', label: 'PO-2026-0044' }, articles: ['Vacchetta nappa demo'] }] }) })), note: 'Never "We need nothing right now." while a lot still brings its report.' },
     { id: 'empty', label: 'Nothing asked, nothing sent', model: pageCase(() => ({ read: read({ requested: [], documents: [] }) })), note: '"We need nothing right now." and "No documents yet." + Upload a document.' },
     { id: 'all-with-us', label: 'Everything asked is with us', model: pageCase(() => ({ read: read({ requested: ASKED.filter((row) => row.source === 'RULE').map((row) => ({ ...row, waiting: true })) }) })) },
     { id: 'loading', label: 'Loading', model: pageCase(() => ({ model: { state: 'loading', asks: [], rows: [] } })) },

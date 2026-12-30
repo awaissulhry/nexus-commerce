@@ -40,18 +40,38 @@ export const DEFAULT_FREQUENCIES: Readonly<Partial<Record<PartnerEmailTopic, Par
  */
 export const GUEST_DEFAULT_FREQUENCIES: Readonly<Partial<Record<PartnerEmailTopic, PartnerEmailFrequency>>> = Object.freeze({ DOCUMENTS: 'INSTANT' })
 
-/** What an accountant can hear of: a month handed over, our answers, and what we asked them for. They have no orders, goods or claims. */
-const GUEST_TOPICS: readonly PartnerEmailTopic[] = Object.freeze(['DOCUMENTS', 'MESSAGES', 'REMINDERS'])
+/**
+ * What can reach a person who is no customer, by what they come for (User.partnerKind):
+ *
+ *   a supplier, a workshop   our orders to them (their kit and progress too), a claim, a document or a yes we ask for, messages and reminders
+ *   an accountant (a guest)  a month handed over, our answers, and what we asked them for: no orders, goods or claims
+ *
+ * A customer, and a person of no stored kind, has them all.
+ */
+const TOPICS_OF: Readonly<Partial<Record<string, readonly PartnerEmailTopic[]>>> = Object.freeze({
+  SUPPLIER: ['ORDERS', 'CLAIMS', 'DOCUMENTS', 'MESSAGES', 'REMINDERS'],
+  SUBCONTRACTOR: ['ORDERS', 'CLAIMS', 'DOCUMENTS', 'MESSAGES', 'REMINDERS'],
+  GUEST: ['DOCUMENTS', 'MESSAGES', 'REMINDERS'],
+})
+export type MailedKind = string | null | undefined
+const ofKind = <T>(by: Readonly<Partial<Record<string, T>>>, kind: MailedKind): T | undefined => (kind && Object.hasOwn(by, kind) ? by[kind] : undefined)
 /** The topics a person is shown and may set. */
-export const topicsFor = (guest = false): readonly PartnerEmailTopic[] => (guest ? PARTNER_EMAIL_TOPICS.filter((topic) => GUEST_TOPICS.includes(topic)) : PARTNER_EMAIL_TOPICS)
+export const topicsFor = (kind?: MailedKind): readonly PartnerEmailTopic[] => ofKind(TOPICS_OF, kind) ?? PARTNER_EMAIL_TOPICS
+/** Of those, the mails that always come: what "no non-essential e-mail" and the link in a mail leave on. */
+export const alwaysMailed = (kind?: MailedKind): readonly PartnerEmailTopic[] => topicsFor(kind).filter(isTransactional)
 
 /** A non-essential topic's default when the person stored none. `guest`: the accountant's. */
 export const defaultFrequencyOf = (topic: PartnerEmailTopic, guest = false): PartnerEmailFrequency => (guest ? GUEST_DEFAULT_FREQUENCIES[topic] : undefined) ?? DEFAULT_FREQUENCIES[topic] ?? DEFAULT_FREQUENCY
 // ---- end B-TH-045
 
-export const LOCKED_REASON = { it: 'Servono per gestire i vostri ordini.', en: 'Needed to run your orders.' } as const
+type TopicWords = { readonly it: string; readonly en: string }
+const LOCKED_REASON: TopicWords = Object.freeze({ it: 'Servono per gestire i vostri ordini.', en: 'Needed to run your orders.' })
+/** To a supplier and a workshop the orders are ours. */
+const OUR_ORDERS: TopicWords = Object.freeze({ it: 'Servono per gestire i nostri ordini.', en: 'Needed to run our orders.' })
+/** Why a topic is locked on. */
+export const lockedReason = (kind?: MailedKind): TopicWords => (kind === 'SUPPLIER' || kind === 'SUBCONTRACTOR' ? OUR_ORDERS : LOCKED_REASON)
 
-export const TOPIC_WORDS: Readonly<Record<PartnerEmailTopic, { readonly it: string; readonly en: string }>> = Object.freeze({
+export const TOPIC_WORDS: Readonly<Record<PartnerEmailTopic, TopicWords>> = Object.freeze({
   ORDERS: { it: 'Ordini confermati', en: 'Orders confirmed' },
   DATES: { it: 'Date cambiate', en: 'Dates changed' },
   SHIPPED: { it: 'Spedizioni', en: 'Shipped' },
@@ -64,9 +84,13 @@ export const TOPIC_WORDS: Readonly<Record<PartnerEmailTopic, { readonly it: stri
   PRODUCTION: { it: 'Produzione', en: 'Production' },
 })
 
-/** The accountant's documents are the files of a month. */
-const GUEST_WORDS: Readonly<Partial<Record<PartnerEmailTopic, { readonly it: string; readonly en: string }>>> = Object.freeze({ DOCUMENTS: { it: 'File contabili pronti', en: 'Accounting files ready' } })
-export const topicWords = (topic: PartnerEmailTopic, guest = false): { readonly it: string; readonly en: string } => (guest ? GUEST_WORDS[topic] : undefined) ?? TOPIC_WORDS[topic]
+/** A topic by the name its reader knows it by: an accountant's documents are the files of a month, a supplier's are those we ask for. */
+const WORDS_OF: Readonly<Partial<Record<string, Readonly<Partial<Record<PartnerEmailTopic, TopicWords>>>>>> = Object.freeze({
+  SUPPLIER: { ORDERS: { it: "Ordini d'acquisto", en: 'Purchase orders' }, CLAIMS: { it: 'Reclami', en: 'Claims' }, DOCUMENTS: { it: 'Documenti che vi chiediamo', en: 'Documents we ask for' } },
+  SUBCONTRACTOR: { ORDERS: { it: 'Lavorazioni', en: 'Jobs' }, CLAIMS: { it: 'Reclami', en: 'Claims' }, DOCUMENTS: { it: 'Documenti che vi chiediamo', en: 'Documents we ask for' } },
+  GUEST: { DOCUMENTS: { it: 'File contabili pronti', en: 'Accounting files ready' } },
+})
+export const topicWords = (topic: PartnerEmailTopic, kind?: MailedKind): TopicWords => ofKind(WORDS_OF, kind)?.[topic] ?? TOPIC_WORDS[topic]
 
 export const isTopic = (value: unknown): value is PartnerEmailTopic => typeof value === 'string' && (PARTNER_EMAIL_TOPICS as readonly string[]).includes(value)
 export const isFrequency = (value: unknown): value is PartnerEmailFrequency => typeof value === 'string' && (PARTNER_EMAIL_FREQUENCIES as readonly string[]).includes(value)
@@ -78,12 +102,12 @@ export function frequencyOf(topic: PartnerEmailTopic, stored: ReadonlyMap<Partne
 }
 
 /** Every topic of the person with its frequency, whether it is locked, and whether it is the default (no row). */
-export function settingsOf(stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>, guest = false) {
-  return topicsFor(guest).map((topic) => ({ topic, frequency: frequencyOf(topic, stored, guest), locked: isTransactional(topic), stored: !isTransactional(topic) && stored.has(topic) }))
+export function settingsOf(stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>, kind?: MailedKind) {
+  return topicsFor(kind).map((topic) => ({ topic, frequency: frequencyOf(topic, stored, kind === 'GUEST'), locked: isTransactional(topic), stored: !isTransactional(topic) && stored.has(topic) }))
 }
 
 /** All non-essential mail is off (the one switch, or the unsubscribe link). */
-export const allNonEssentialOff = (stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>, guest = false): boolean => topicsFor(guest).every((topic) => isTransactional(topic) || frequencyOf(topic, stored, guest) === 'OFF')
+export const allNonEssentialOff = (stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>, kind?: MailedKind): boolean => topicsFor(kind).every((topic) => isTransactional(topic) || frequencyOf(topic, stored, kind === 'GUEST') === 'OFF')
 
 export interface SettingsChange {
   /** Per topic. A transactional topic may be sent only as INSTANT (it changes nothing). */
