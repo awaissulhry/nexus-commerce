@@ -31,6 +31,8 @@ describe('when queued work was done', () => {
   it('nor when something pressed before it says a later time: the clock went back between the two', () => {
     expect(sent('08:40:00', '10:00:00', RIGHT, [{ seq: 9, occurredAt: at('09:30:00') }])).toBeNull()
     expect(sent('08:40:00', '10:00:00', [...RIGHT, heardAt('09:35:00', 0, { seq: 9, deviceTime: at('09:30:00') })])).toBeNull()
+    // An hour fast at 08:40, right again and heard at 08:50: what was pressed in between says nothing about work after that.
+    expect(sent('09:10:00', '10:00:00', [heardAt('08:40:00', -3600, { seq: 8, deviceTime: at('09:40:00') }), heardAt('08:50:00', 0, { seq: 9, deviceTime: at('08:49:00') })])).toEqual(at('09:10:00'))
     // Pressed after it, or a moment apart: in order.
     expect(sent('08:40:00', '10:00:00', RIGHT, [{ seq: 11, occurredAt: at('09:30:00') }, { seq: 9, occurredAt: at('08:42:00') }])).toEqual(at('08:40:00'))
   })

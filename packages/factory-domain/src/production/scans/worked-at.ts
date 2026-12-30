@@ -54,5 +54,6 @@ export function workedAtOf(time: QueuedTime & { readonly seq: number | null }, h
   const now = clockCheck(time.sentAt!, time.receivedAt).skewSeconds
   if (clocks.some((row) => row.serverTime >= last.serverTime && Math.abs(row.skewSeconds! - now) * 1000 > CLOCK_WARN_MS)) return null
   const saysLater = (seq: number | null, said: Date | null): boolean => time.seq !== null && seq !== null && seq < time.seq && said !== null && said.getTime() - time.occurredAt!.getTime() > CLOCK_WARN_MS
-  return heard.some((row) => saysLater(row.seq, row.deviceTime)) || pressed.some((event) => saysLater(event.seq, event.occurredAt)) ? null : at
+  // What was written before the last good word of its clock says nothing any more, as above.
+  return heard.some((row) => row.serverTime >= last.serverTime && saysLater(row.seq, row.deviceTime)) || pressed.some((event) => saysLater(event.seq, event.occurredAt)) ? null : at
 }
