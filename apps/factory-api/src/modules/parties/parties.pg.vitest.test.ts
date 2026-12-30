@@ -656,7 +656,7 @@ describe('the customers and suppliers import (SCM-289, PLT-176)', () => {
       before: { roles: 'CUSTOMER', pec: null, contactName: null, contactEmail: null },
       after: { roles: 'CUSTOMER; SUPPLIER', pec: 'fatture@pec.example.it', contactName: 'Franco Esempio', contactEmail: 'franco@example.com' },
     })
-    expect(rows[2]!.errors).toEqual([{ column: 'vatNumber', message: expect.stringContaining('check digit') }])
+    expect(rows[2]!.errors).toEqual([{ column: 'vatNumber', message: expect.stringContaining('check digit'), words: { en: "This Partita IVA has a wrong check digit: compare it with the customer's invoices or visura.", it: 'L’ultima cifra di questa partita IVA è sbagliata: confrontala con le fatture del cliente o la visura.' } }])
 
     expect((await call('sales', 'POST', `/imports/${job.id}/apply`, { version: job.version })).statusCode).toBe(200)
     await applyPlan(system(), job.id, { lastAttempt: true })
@@ -689,7 +689,7 @@ describe('the customers and suppliers import (SCM-289, PLT-176)', () => {
     const sheet = csv([HEADER, 'IMP-C1;Uno Importato S.r.l.;fornitore;IT;;;;;;;;;'])
     const everyCompany = await start('companyOne', sheet)
     expect(everyCompany.statusCode).toBe(403)
-    expect(everyCompany.json().error.issues).toEqual([{ path: 'companyId', message: 'A parties import for every company needs the right to keep customers and suppliers over every company; import for one company instead.', words: { en: 'A parties import for every company needs the right to keep customers and suppliers over every company; import for one company instead.', it: 'Per importare clienti e fornitori per tutte le società ti serve il diritto su tutte: importa per una società sola.' } }])
+    expect(everyCompany.json().error.issues).toEqual([{ path: 'companyId', message: 'A parties import for every company needs the right to keep customers and suppliers over every company; import for one company instead.', words: { en: 'A parties import for every company needs the right to keep customers and suppliers over every company; import for one company instead.', it: 'Per importare clienti e fornitori per tutte le società ti serve il permesso su tutte: importa per una società sola.' } }])
     limitedTo.push(italianId)
     try {
       const limited = await start('oneCustomer', sheet, { companyId: companyA1 })
