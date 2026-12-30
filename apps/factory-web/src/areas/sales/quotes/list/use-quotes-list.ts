@@ -261,14 +261,17 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
         if (wanted !== filtersRef.current) return
         setRows((current) => ({ items: more && current.items ? [...current.items, ...page.quotes] : page.quotes, more: page.nextCursor !== null, problem: null }))
         setCursor(page.nextCursor)
-        if (!more) setAsOf(new Date().toISOString())
+        if (!more) {
+          setAsOf(new Date().toISOString())
+          setUpdates(0)
+        }
       } catch (error) {
         if (wanted !== filtersRef.current) return // N33
         // F-CQ-102: more than 2,000 quotes for Most urgent first: its own words (the view offers Newest first).
         setRows((current) => ({ ...current, problem: urgentRefused(error) ? URGENT_TOO_MANY : readProblem(error) }))
       }
     },
-    [api, lockHost],
+    [api, lockHost, setUpdates],
   )
 
   // F-SA-224: the tiles count the chosen customer's quotes as the rows do (F-SA-277: the host's lock wins).

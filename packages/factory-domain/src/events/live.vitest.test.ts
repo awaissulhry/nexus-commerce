@@ -119,6 +119,8 @@ describe('liveMessageFor', () => {
     const floor = liveViewFor({ ...message, siteId: SITE }, viewer({ audience: 'floor', siteId: SITE }), catalogue)
     expect(floor).not.toBeNull()
     expect(floor).not.toHaveProperty('act')
+    // What a job wrote later under the same number is news to the one who pressed as well.
+    expect(liveMessageFor({ ...told, causationId: '0190a000-0000-7000-8000-0000000000e9' }, scanAccepted)).not.toHaveProperty('act')
     // An older worker's message has none.
     const { act: _act, ...older } = message
     expect(liveViewFor(older, viewer({ audience: 'office' }), catalogue)).not.toHaveProperty('act')

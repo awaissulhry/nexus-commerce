@@ -72,12 +72,13 @@ function PriceListsContainer() {
       setRows({ items: answer.lists, problem: null })
       setTiles(answer.tiles)
       setAsOf(new Date().toISOString())
+      setUpdates(0)
       setSelected((current) => current.filter((id) => answer.lists.some((row) => row.id === id)))
     } catch (error) {
       setRows((current) => ({ ...current, problem: readProblem(error) }))
       setTiles(null)
     }
-  }, [api, can.view, companyId])
+  }, [api, can.view, companyId, setUpdates])
 
   useEffect(() => {
     setRows({ items: null, problem: null })
