@@ -132,7 +132,9 @@ describe('owr-a-gh-floor-data-4 — OTHER_KIND: a step of other work than the st
 
   it('the Operation screen sends the reason as kindReason with the Start and the Done of that step (source pins)', () => {
     const screen = src('./scans/Operation.tsx')
-    expect(screen).toContain("...extra, ...(route === 'start' ? kindReasonFor(from) : {}) }")
+    // Only the Start knows the word: no other act of the timer carries it.
+    expect(screen).toContain("await timed(from, 'start', { ...members(), ...kindReasonFor(from) })")
+    expect(screen).toContain('workOrderOperationId: from.operation.id, ...extra }')
     expect(screen).toContain('...kindReasonFor(step) } }')
     expect(screen).toContain('if (otherKindHere(card, operation) && !kindReasonFor(step).kindReason) {')
     expect(screen).toContain("const kind = sent?.route === 'start' ? otherKindStartOf(found, from, t) : null")
