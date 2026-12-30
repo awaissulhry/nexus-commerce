@@ -12,7 +12,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { planBar, planStatusWhere } from './bar'
 import type { PlanRow } from './contract'
 import {
-  heldFrom,
+  mayOf,
   chipLabels,
   chipsOf,
   editorsOf,
@@ -151,7 +151,7 @@ export async function planRecordIn(db: Db, context: OfficeContext, planId: strin
   const row = planRowOf(plan, versions, { labels, names: allNames, usage: facts.usage, submittedDrafts: new Set(facts.submitted && draft ? [draft.id] : []) })
   const rules = await db.inspectionTrigger.count({ where: { planId: plan.id, active: true } })
   const comparison = compareVersions(approved && approved.id !== current.id ? versionContentOf(approved, facts.checks) : null, versionContentOf(current, facts.checks))
-  const held = await heldFrom(db, context, plan, draft, draft ? (editors.get(draft.id) ?? []) : [])
+  const may = await mayOf(db, context, plan, draft, draft ? (editors.get(draft.id) ?? []) : [])
   return {
     plan: row,
     versions: versions.map((version) => ({
@@ -172,7 +172,7 @@ export async function planRecordIn(db: Db, context: OfficeContext, planId: strin
     comparison: { ...comparison, added: [...comparison.added], removed: [...comparison.removed], changed: comparison.changed.map((entry) => ({ code: entry.code, changes: [...entry.changes] })), moved: [...comparison.moved], sampling: [...comparison.sampling] },
     preview: await previewOf(db, plan),
     rules,
-    may: { manage: mayManage(context, plan.companyId), approve: !held, approveHeld: held },
+    may,
   }
 }
 
@@ -218,12 +218,12 @@ export async function readVersionRecord(caller: CommandCaller, planId: string, v
     const facts = await versionFacts(db, against ? [version, against] : [version], version.status === 'DRAFT' ? version.id : null, recordWallsOf(context))
     const comparison = compareVersions(against ? versionContentOf(against, facts.checks) : null, versionContentOf(version, facts.checks))
     const editors = await editorsOf(db, draft ? [draft.id] : [])
-    const held = await heldFrom(db, context, plan, draft, draft ? (editors.get(draft.id) ?? []) : [])
+    const may = await mayOf(db, context, plan, draft, draft ? (editors.get(draft.id) ?? []) : [])
     return {
       version: versionView(version, facts),
       comparison: { ...comparison, added: [...comparison.added], removed: [...comparison.removed], changed: comparison.changed.map((entry) => ({ code: entry.code, changes: [...entry.changes] })), moved: [...comparison.moved], sampling: [...comparison.sampling] },
       records: await recordsOn(db, version.id, recordWallsOf(context)),
-      may: { manage: mayManage(context, plan.companyId), approve: held === null, approveHeld: held },
+      may,
     }
   })
 }

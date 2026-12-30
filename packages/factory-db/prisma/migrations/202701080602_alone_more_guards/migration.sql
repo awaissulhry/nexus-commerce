@@ -1364,7 +1364,42 @@ BEGIN
 END
 $$;
 
--- ---- a new version of an inspection plan (door VERSIONS) ----
+-- ---- what an inspection plan applies to, once one person alone approved its version ----
+CREATE OR REPLACE FUNCTION "factory_inspection_plan_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'quality: inspection plan % is kept (its versions are retired), never deleted', OLD."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW IS NOT DISTINCT FROM OLD THEN
+      RETURN NEW;
+    END IF;
+    IF (NEW."id", NEW."companyId", NEW."code", NEW."stage", NEW."createdAt", NEW."createdById")
+       IS DISTINCT FROM (OLD."id", OLD."companyId", OLD."code", OLD."stage", OLD."createdAt", OLD."createdById") THEN
+      RAISE EXCEPTION 'quality: the company, code, stage and creation of inspection plan % never change', OLD."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    -- alone: the version in force was approved by who wrote it, for products that do not protect their rider: the plan is not turned to others with it.
+    IF NEW."appliesTo" IS DISTINCT FROM OLD."appliesTo" AND "factory_chips_protect"(NEW."tenantId", NEW."appliesTo")
+       AND EXISTS (SELECT 1 FROM "InspectionPlanVersion" v WHERE v."tenantId" = NEW."tenantId" AND v."planId" = NEW."id" AND v."status" = 'APPROVED' AND v."approvedById" = v."authorId") THEN
+      RAISE EXCEPTION 'quality: the version of inspection plan % in force was approved by who wrote it, for products that do not protect their rider; a second person approves one before the plan applies to others', NEW."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+  IF NOT "factory_inspection_code_ok"(NEW."code") OR btrim(NEW."name") = '' THEN
+    RAISE EXCEPTION 'quality: inspection plan % has a code without spaces and a name', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NOT "factory_inspection_chips_ok"(NEW."appliesTo") THEN
+    RAISE EXCEPTION 'quality: inspection plan % says where it applies as a list of { kind, value } chips (style, category, material, supplier, operation, customer)', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+-- ---- a new version of an inspection plan (door VERSIONS), never for what protects its rider ----
 CREATE OR REPLACE FUNCTION "factory_inspection_plan_version_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   moving CONSTANT text[] := ARRAY['tenantId', 'status', 'retiredById', 'retiredAt', 'version', 'updatedAt'];
@@ -1417,9 +1452,10 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
   IF NEW."approvedById" = NEW."authorId"
-     -- alone: approved now by who is alone; or approved so before, and the version goes on.
+     -- alone: approved now by who is alone, for products that do not protect their rider; or approved so before, and the version goes on.
      AND NOT (TG_OP = 'UPDATE' AND OLD."approvedById" IS NOT DISTINCT FROM NEW."approvedById")
-     AND NOT "factory_alone_says_all"(NEW."tenantId", NEW."companyId", 2, 'quality.plans.approve', NEW."approvedById") THEN
+     AND NOT (NOT coalesce("factory_chips_protect"(NEW."tenantId", (SELECT p."appliesTo" FROM "InspectionPlan" p WHERE p."tenantId" = NEW."tenantId" AND p."id" = NEW."planId")), true)
+              AND "factory_alone_says_all"(NEW."tenantId", NEW."companyId", 2, 'quality.plans.approve', NEW."approvedById")) THEN
     RAISE EXCEPTION 'quality: the author of plan version % does not approve it (QHS-016: a second person does)', NEW."id"
       USING ERRCODE = 'check_violation';
   END IF;
@@ -1442,7 +1478,7 @@ BEGIN
 END
 $$;
 
--- ---- the same of a work instruction ----
+-- ---- the same of a work instruction: its product, all of its versions; one of no product is for any garment ----
 CREATE OR REPLACE FUNCTION "factory_work_instruction_version_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   -- Out of DRAFT only the status and its time move; the tenant is the policies'.
@@ -1487,7 +1523,8 @@ BEGIN
   IF NEW."approvedById" = NEW."authorId"
      -- alone: as an inspection plan's.
      AND NOT (TG_OP = 'UPDATE' AND OLD."approvedById" IS NOT DISTINCT FROM NEW."approvedById")
-     AND NOT "factory_alone_says_all"(NEW."tenantId", (SELECT i."companyId" FROM "WorkInstruction" i WHERE i."tenantId" = NEW."tenantId" AND i."id" = NEW."instructionId"), 2, 'production.instructions.approve', NEW."approvedById") THEN
+     AND NOT (NOT "factory_style_protects"(NEW."tenantId", (SELECT i."styleId" FROM "WorkInstruction" i WHERE i."tenantId" = NEW."tenantId" AND i."id" = NEW."instructionId"))
+              AND "factory_alone_says_all"(NEW."tenantId", (SELECT i."companyId" FROM "WorkInstruction" i WHERE i."tenantId" = NEW."tenantId" AND i."id" = NEW."instructionId"), 2, 'production.instructions.approve', NEW."approvedById")) THEN
     RAISE EXCEPTION 'product: instruction version % is approved by someone who did not write it (four eyes)', OLD."id"
       USING ERRCODE = 'check_violation';
   END IF;

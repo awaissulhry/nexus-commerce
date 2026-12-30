@@ -90,7 +90,7 @@ const record = output({
   settings: z.array(setting),
   floorLanguages: z.array(z.string()),
   usedIn: z.array(output({ revisionId: id(), styleId: id(), styleCode: z.string(), styleName: z.string(), revision: z.number().int(), status: z.string() })),
-  rights: output({ canManage: z.boolean(), canApprove: z.boolean(), canSeePeople: z.boolean(), approveHeld: z.string().nullable() }),
+  rights: output({ canManage: z.boolean(), canApprove: z.boolean(), canSeePeople: z.boolean(), approveHeld: z.string().nullable(), /** Their own draft, and nobody else could approve it: MAY, SWITCH, or PROTECTS, a second person all the same (platform/approvals/alone). */ alone: z.enum(['MAY', 'SWITCH', 'PROTECTS']).nullable() }),
 })
 
 export const recordContract = defineContract({ params: instructionParams, response: { 200: record } })

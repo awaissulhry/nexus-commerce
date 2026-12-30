@@ -28,7 +28,7 @@ import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { switchOnPerformance } from '../../people/privacy/testing/performance-gate'
 import { madeUpJpeg } from '../../../testing/pictures'
-import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, tried } from '../../../platform/approvals/testing/alone'
+import { companyOfOne, howItOpens, keptStyle, OPENS_ONLY_ALONE, saidToProtect, tried } from '../../../platform/approvals/testing/alone'
 
 /**
  * Work instructions (B-W2b-214; PRD-117 per operation with versions approved by a second person, PRD-258 the frozen spec on
@@ -222,10 +222,10 @@ describe('the office: instructions per operation, versions approved by a second 
     const draft = record.versions[0]
     expect(record.rights.approveHeld).toMatch(/your own draft/)
     expect(refusalOf(await no('writer', 'POST', `/production/instructions/${packId}/versions/${draft.id}/publish`, { version: draft.version }, 409))).toBe('refusal/OWN_DRAFT')
-    // One person alone (platform/approvals/alone): the page's flag and the database, both ways.
+    // One person alone (platform/approvals/alone): the page's flag and the database, both ways. It names no product, so it is for any garment: never.
     const world = () => companyOfOne(admin, { tenantId: T, companyId: companyA, personId: writer })
-    expect(await howItOpens(await world(), async () => (await ok('writer', 'GET', `/production/instructions/${packId}`)).rights.approveHeld === null)).toEqual(OPENS_ONLY_ALONE)
-    expect(await howItOpens(await world(), () => tried(admin, /is approved by someone who did not write it/, `UPDATE "WorkInstructionVersion" SET status = 'PUBLISHED', "approvedById" = $2, "publishedAt" = now(), version = version + 1 WHERE id = $1`, [draft.id, writer]))).toEqual(OPENS_ONLY_ALONE)
+    expect(await howItOpens(await world(), async () => (await ok('writer', 'GET', `/production/instructions/${packId}`)).rights.approveHeld === null)).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
+    expect(await howItOpens(await world(), () => tried(admin, /is approved by someone who did not write it/, `UPDATE "WorkInstructionVersion" SET status = 'PUBLISHED', "approvedById" = $2, "publishedAt" = now(), version = version + 1 WHERE id = $1`, [draft.id, writer]))).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
     const published = await ok('approver', 'POST', `/production/instructions/${packId}/versions/${draft.id}/publish`, { version: draft.version })
     expect(published.version).toMatchObject({ number: 1, status: 'PUBLISHED', approvedBy: { id: approver, name: 'Made-up Approver' } })
     expect(published.superseded).toBeNull()
@@ -433,5 +433,53 @@ describe('nobody publishes a draft they changed (B-W2b-F24)', () => {
     expect((await ok('approver', 'GET', `/production/instructions/${instructionId}`)).rights.approveHeld).toBeNull()
     const published = await ok('approver', 'POST', `/production/instructions/${instructionId}/versions/${draft.id}/publish`, { version: saved.version.version })
     expect(published.version).toMatchObject({ number: 1, status: 'PUBLISHED', approvedBy: { id: approver, name: 'Made-up Approver' } })
+  })
+})
+
+describe('one person alone (platform/approvals/alone, door VERSIONS)', () => {
+  it('who is alone publishes their own only for a product that does not protect its rider, and a second person who comes is told', async () => {
+    const [free] = await admin<{ id: string }>(`SELECT o.id FROM "Operation" o WHERE o."tenantId" = $1 AND o.status = 'ACTIVE' AND (o."companyId" IS NULL OR o."companyId" = $2) AND NOT EXISTS (SELECT 1 FROM "WorkInstruction" i WHERE i."operationId" = o.id) ORDER BY o.code LIMIT 1`, [T, companyA])
+    const made = await ok('writer', 'POST', '/production/instructions', { companyId: companyA, operationId: free!.id, styleRevisionId: SEED.releasedRevision }, 201)
+    const instructionId = made.instruction.id as string
+    const first = (await ok('writer', 'GET', `/production/instructions/${instructionId}`)).versions[0]
+    const { version: draft } = await ok('writer', 'PUT', `/production/instructions/${instructionId}/versions/${first.id}`, { version: first.version, steps: [step('LOOK')] })
+    const [{ styleId } = { styleId: '' }] = await admin<{ styleId: string }>('SELECT "styleId" FROM "StyleRevision" WHERE id = $1', [SEED.releasedRevision])
+    const kept = await keptStyle(admin, styleId)
+    const page = async (session = 'writer') => (await ok(session, 'GET', `/production/instructions/${instructionId}`)).rights
+    const written = () => tried(admin, /is approved by someone who did not write it/, `UPDATE "WorkInstructionVersion" SET status = 'PUBLISHED', "approvedById" = $2, "publishedAt" = now(), version = version + 1 WHERE id = $1`, [draft.id, writer])
+    try {
+      await saidToProtect(admin, styleId, false)
+      expect(await howItOpens(await companyOfOne(admin, { tenantId: T, companyId: companyA, personId: writer }), written)).toEqual(OPENS_ONLY_ALONE)
+      let world = await companyOfOne(admin, { tenantId: T, companyId: companyA, personId: writer })
+      try {
+        await world.switched(true)
+        expect(await page()).toMatchObject({ approveHeld: null, alone: 'MAY' })
+        for (const said of [true, null]) {
+          await saidToProtect(admin, styleId, said)
+          expect(await page()).toMatchObject({ approveHeld: expect.stringMatching(/your own draft/), alone: 'PROTECTS' })
+          expect(await written()).toBe(false)
+          expect(refusalOf(await no('writer', 'POST', `/production/instructions/${instructionId}/versions/${draft.id}/publish`, { version: draft.version }, 409))).toBe('refusal/OWN_DRAFT')
+        }
+        await saidToProtect(admin, styleId, false)
+      } finally {
+        await world.back()
+      }
+      // Who only changed it: the same rule, and the second person is told of them.
+      const { version: changed } = await ok('editor', 'PUT', `/production/instructions/${instructionId}/versions/${draft.id}`, { version: draft.version, steps: [step('LOOK'), step('SIGN')] })
+      world = await companyOfOne(admin, { tenantId: T, companyId: companyA, personId: editor })
+      try {
+        expect(refusalOf(await no('editor', 'POST', `/production/instructions/${instructionId}/versions/${draft.id}/publish`, { version: changed.version }, 409))).toBe('refusal/EDITED_DRAFT')
+        await world.switched(true)
+        expect(await page('editor')).toMatchObject({ alone: 'MAY' })
+        expect((await ok('editor', 'POST', `/production/instructions/${instructionId}/versions/${draft.id}/publish`, { version: changed.version })).version).toMatchObject({ status: 'PUBLISHED', approvedBy: { id: editor } })
+        expect(await world.lastSaidBy()).toBe(editor)
+      } finally {
+        await world.back()
+      }
+    } finally {
+      await kept.back()
+    }
+    const record = await ok('writer', 'GET', `/production/instructions/${instructionId}`)
+    await ok('writer', 'POST', `/production/instructions/${instructionId}/archive`, { version: record.instruction.version, reason: 'Made for this case.' })
   })
 })

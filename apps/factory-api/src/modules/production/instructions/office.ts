@@ -42,7 +42,7 @@ import {
   type VersionRow,
 } from './store'
 import { groupToday, onItsClock } from '../../../core/today'
-import { isAloneForParty } from '../../../platform/approvals/alone'
+import { aloneSaysUnless, type AloneOrProtects } from '../../../platform/approvals/alone'
 
 /**
  * The work instructions as the office reads them (B-W2b-214; PRD-117; design production.instructions SCR-141):
@@ -287,6 +287,17 @@ function versionView(row: VersionRow, facts: { readonly steps: number; readonly 
   }
 }
 
+/**
+ * They wrote or changed the draft: what the page says of approving it themselves (platform/approvals/alone, door VERSIONS). MAY: they are alone, and
+ * the instruction is for a product that does not protect its rider; PROTECTS: alone, and a second person approves it all the same, for its product
+ * protects, nobody said that it does not, or it is for any garment. Null: not their own, or somebody else approves it.
+ */
+export async function ownPublication(db: Db, context: OfficeContext, instruction: Pick<InstructionRow, 'companyId' | 'styleId'>, draft: Pick<VersionRow, 'authorId'> | null, editors: readonly string[]): Promise<AloneOrProtects> {
+  if (draft === null || !may(context, PRODUCTION_INSTRUCTIONS_APPROVE, instruction.companyId) || (draft.authorId !== context.actorId && !editors.includes(context.actorId))) return null
+  const [row] = await db.$queryRaw<{ protects: boolean }[]>`SELECT "factory_style_protects"(${context.tenantId}::uuid, ${instruction.styleId}::uuid) AS "protects"`
+  return aloneSaysUnless(db, context, { companyId: instruction.companyId, permission: PRODUCTION_INSTRUCTIONS_APPROVE, door: 'VERSIONS' }, row?.protects !== false)
+}
+
 export async function recordIn(db: Db, context: OfficeContext, instructionId: string) {
   const instruction = await readInstruction(db, context, instructionId)
   const versions = await versionsOf(db, [instruction.id])
@@ -303,7 +314,7 @@ export async function recordIn(db: Db, context: OfficeContext, instructionId: st
   const draft = versions.find((row) => row.status === 'DRAFT') ?? null
   const canApprove = may(context, PRODUCTION_INSTRUCTIONS_APPROVE, instruction.companyId)
   const editors = draft ? ((await editorsOf(db, [draft.id])).get(draft.id) ?? []) : []
-  const alone = draft !== null && canApprove && (draft.authorId === context.actorId || editors.includes(context.actorId)) && (await isAloneForParty(db, { companyId: instruction.companyId, personId: context.actorId, permission: PRODUCTION_INSTRUCTIONS_APPROVE, door: 'VERSIONS' }))
+  const alone = await ownPublication(db, context, instruction, draft, editors)
   const draftRefusal = draft
     ? publishRefusal({
         number: draft.number,
@@ -311,7 +322,7 @@ export async function recordIn(db: Db, context: OfficeContext, instructionId: st
         authorId: draft.authorId,
         editorIds: editors,
         approverId: context.actorId,
-        alone,
+        alone: alone === 'MAY',
         instructionNumber: instruction.number,
         instructionActive: instruction.status === 'ACTIVE',
         changeNote: draft.changeNote,
@@ -346,6 +357,7 @@ export async function recordIn(db: Db, context: OfficeContext, instructionId: st
       canSeePeople: may(context, PRODUCTION_INSTRUCTIONS_PEOPLE, instruction.companyId),
       /** Why the caller cannot publish the draft now (their own, not complete …), in words; null: they may. */
       approveHeld: draft && canApprove ? (draftRefusal?.message ?? null) : null,
+      alone,
     },
   }
 }

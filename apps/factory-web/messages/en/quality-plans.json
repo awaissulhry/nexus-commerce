@@ -821,6 +821,7 @@
     "DRAFT_EXISTS": "A draft is being written already.",
     "CODE_TAKEN": "That code is taken in this company.",
     "RULES_USE_PLAN": "An active rule uses this plan: switch the rule off first.",
+    "ALONE_PROTECTS": "One person alone wrote and approved the version in force, for products that do not protect their rider. A second person approves a new version first.",
     "ALREADY_RETIRED": "Already retired.",
     "TOO_MANY": "The company keeps the most it may: remove some first.",
     "NO_APPROVED_VERSION": "The plan has no approved version: approve one, or keep the rule off."

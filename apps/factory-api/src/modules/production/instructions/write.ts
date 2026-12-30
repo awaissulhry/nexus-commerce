@@ -16,7 +16,7 @@ import {
 } from '@nexus/factory-domain/production/instructions/rules'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { allocateNumber } from '../../../platform/numbering/allocate'
-import { recordIn, versionRecord } from './office'
+import { ownPublication, recordIn, versionRecord } from './office'
 import {
   assertMay,
   editorsOf,
@@ -41,7 +41,7 @@ import {
   type StepRow,
   type VersionRow,
 } from './store'
-import { isAloneForParty } from '../../../platform/approvals/alone'
+import { markSaidAlone } from '../../../platform/approvals/alone'
 
 /**
  * The work instructions' writes (B-W2b-214; PRD-117; design production.instructions SCR-141): one command() each, with an
@@ -381,7 +381,7 @@ export async function publishVersion(caller: CommandCaller, instructionId: strin
       const media = await mediaOf(tx, [current.id])
       const notReady = media.length === 0 ? 0 : await tx.storedFile.count({ where: { id: { in: [...new Set(media.map((medium) => medium.fileId))] }, NOT: { status: 'AVAILABLE' } } })
       const editors = (await editorsOf(tx, [current.id])).get(current.id) ?? []
-      const alone = (current.authorId === context.actorId || editors.includes(context.actorId)) && (await isAloneForParty(tx, { companyId: fresh.companyId, personId: context.actorId, permission: PRODUCTION_INSTRUCTIONS_APPROVE, door: 'VERSIONS' }))
+      const alone = (await ownPublication(tx as unknown as Db, context, fresh, current, editors)) === 'MAY'
       const refusal = publishRefusal({
         number: current.number,
         status: statusOf(current),
@@ -396,6 +396,7 @@ export async function publishVersion(caller: CommandCaller, instructionId: strin
         mediaNotReady: notReady,
       })
       if (refusal) refuse(refusal)
+      if (alone) await markSaidAlone(tx, fresh.companyId, context.actorId)
       const old = await tx.workInstructionVersion.findFirst({ where: { instructionId: instruction.id, status: 'PUBLISHED' }, select: VERSION })
       if (old) {
         await tx.workInstructionVersion.update({ where: { id: old.id }, data: { status: 'SUPERSEDED', supersededAt: now, version: { increment: 1 }, updatedAt: now }, select: { id: true } })

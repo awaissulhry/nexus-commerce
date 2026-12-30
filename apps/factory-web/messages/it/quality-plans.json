@@ -821,6 +821,7 @@
     "DRAFT_EXISTS": "Una bozza è già in scrittura.",
     "CODE_TAKEN": "Quel codice è già usato in questa società.",
     "RULES_USE_PLAN": "Una regola attiva usa questo piano: prima spegni la regola.",
+    "ALONE_PROTECTS": "Una sola persona ha scritto e approvato la versione in uso, per prodotti che non proteggono chi li indossa. Prima una seconda persona approva una versione nuova.",
     "ALREADY_RETIRED": "Già ritirata.",
     "TOO_MANY": "La società ne tiene già il massimo: prima togline qualcuno.",
     "NO_APPROVED_VERSION": "Il piano non ha una versione approvata: approvane una, o lascia spenta la regola."
