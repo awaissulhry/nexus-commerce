@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AdsTodayAlert, AdsTodayAlerts, AdsTodayChoice, AdsTodayHealth, AdsTodayRepair } from '@nexus/shared/ads-today'
 import { bundlesOf } from '../campaigns/_manager/send'
 import { jobsOf } from '../campaigns/_manager/changes'
-import { atOnce, healthOf, inAll, limitOf, limitText, LIMITS, moneyOf, ofShops, pageOf, sinceOf, outWords, pullWords, repairWords, textOf, titleOf, TROUBLE, writes } from './alert'
+import { atOnce, healthOf, inAll, limitOf, limitText, LIMITS, moneyOf, ofShops, pageOf, sinceOf, outWords, pullWords, repairWords, textOf, titleOf, TROUBLE, troubleOf, writes } from './alert'
 import { stepsOf } from './repair'
 import { markOf } from './mark'
 import type { Happened, Outcome } from '../campaigns/_manager/send'
@@ -31,6 +31,7 @@ describe('an alert is one sentence', () => {
     expect(textOf(at('a'))).toBe('Nexus paused it at the month limit. That is over for more than a day, but Amazon does not have it on again. Nexus asks on by itself.'); expect(repairWords(at('a'), at('a').choices[0]!).says).toMatch(/Press “Bring back” there/)
     // Nobody knows who switched it off: it waits for a person.
     const asks = (...names: string[]) => ({ ...at(...names), facts: { n: names.length, asks: 1 } })
+    expect([troubleOf(asks('a')), troubleOf(at('a'))]).toEqual(['Waits for you', 'Still paused by Nexus'])
     expect([titleOf(asks('Lamp brand')), titleOf(asks('a', 'b')), textOf(asks('a')), repairWords(asks('a'), asks('a').choices[0]!).says]).toEqual(['“Lamp brand” is off and waits for you', '2 campaigns in Italy are off and wait for you', 'Amazon gave no answer when Nexus switched it at the month limit, so Nexus does not know if a person switched it off. It stays off until you choose: switch it on, or leave it off.', '“Open the page” shows them. Press “Switch it on” or “Leave it off” there.'])
   })
   it('a market at its month limit while Brands and Display go on: what is spent, how many, for how much a day, and that only Amazon can pause them', () => {

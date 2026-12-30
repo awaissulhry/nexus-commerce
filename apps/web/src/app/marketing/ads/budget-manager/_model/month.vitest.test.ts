@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsMonthBrands, AdsMonthPlan, AdsMonthRow } from '@nexus/shared/ads-month'
-import { asksWords, backWords, curveOf, endAt, firstFault, goesOnWords, guardWords, haltOf, haltWords, laneTag, lineOf, monthName, oldLimits, pausedWhy, pausedWords, placeWords, reviewOf, saveBrands, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
+import { asksWords, backWords, curveOf, endAt, firstFault, goesOnWords, guardWords, haltOf, haltWords, laneTag, lineOf, monthName, oldLimits, pausedLine, pausedWhy, pausedWords, placeWords, reviewOf, saveBrands, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
 
 const plan = (x: Partial<AdsMonthPlan> = {}): AdsMonthPlan => ({ id: 'p1', budgetCents: 100_000, pace: false, stop: false, calendar: [], ...x })
 const row = (x: Partial<AdsMonthRow> = {}): AdsMonthRow => ({
@@ -58,6 +58,9 @@ describe('a line with its changes', () => {
     // Nobody knows who switched it off: it waits for a person. The limit does not hold it, and it is said with what to do.
     const waits = (n: number, x = {}) => row({ brands: brands({ paused: { since: 'x', backOn: '2027-01-01', campaigns: Array.from({ length: n }, (_, i) => c(`w${i}`, { asks: true, ...x })) } }) })
     expect([haltOf(waits(1)), asksWords([waits(1)]), asksWords([waits(2), row()]), asksWords([row()]), pausedWords([waits(1)]), pausedWhy([waits(1)])]).toEqual([null, '1 campaign waits for you: switch it on, or leave it off.', '2 campaigns wait for you: switch them on, or leave them off.', '', '1 campaign waits for you: switch it on, or leave it off.', ''])
+    const line_ = (rows: AdsMonthRow[], stopped = false) => pausedLine(rows, '1 January', stopped), comes = row({ brands: brands({ paused: { since: 'x', backOn: '2027-01-01', campaigns: [c('d', { coming: true })] } }) })
+    expect([line_([waits(1)]), line_([waits(2)]), line_([comes]), line_([comes, comes, waits(1)]), line_([row()])]).toEqual(['It stays off until you choose.', 'They stay off until you choose.', 'Nexus asks Amazon to switch it on again.', 'Nexus asks Amazon to switch them on again. 1 campaign waits for you: switch it on, or leave it off.', 'Nexus holds no campaign off now.'])
+    expect([line_([only]), line_([row({ brands: brands({ paused: { since: 'x', backOn: '2027-01-01', campaigns: [c('a')] } }) }), waits(3)], true)]).toEqual([expect.stringMatching(/So Nexus paused them\. They come back by themselves on 1 January, or when you raise the limit\.$/), expect.stringMatching(/So Nexus paused it\. Everything is stopped now: it comes back only after you press Start, on 1 January/)])
     // What is on its way back does not hold the market any more.
     expect(haltOf(row({ brands: brands({ paused: { since: 'x', backOn: '2027-01-01', campaigns: [c('d', { coming: true })] } }) }))).toBeNull()
     const save = saveBrands(at, false); expect([save.send, save.back(null)]).toEqual([{ method: 'POST', path: 'money-pages/month/brands', body: { place: 'amazon-IT', on: false } }, { method: 'POST', path: 'money-pages/month/brands', body: { place: 'amazon-IT', on: true } }])

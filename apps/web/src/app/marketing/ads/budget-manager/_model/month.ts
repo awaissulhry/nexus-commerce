@@ -71,6 +71,14 @@ export function pausedWhy(rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>): str
   const { off, coming } = pausedOf(rows)
   return [off ? `Very low bids do not stop Sponsored Brands, and Display that pays for views: ${off === 1 ? 'that one is' : 'those are'} paused.` : '', coming ? `${many(coming, 'campaign')} ${coming === 1 ? 'is' : 'are'} on the way back.` : ''].filter(Boolean).join(' ')
 }
+/** Under the title of the window that lists them: why they are off, and when they come back. `waits`: everything is stopped, so nothing comes back by itself. */
+export function pausedLine(rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>, first: string, waits: boolean): string {
+  const { off, coming, asks } = pausedOf(rows), one = off === 1
+  if (off) return `Very low bids do not stop Sponsored Brands, and Display that pays for views. So Nexus paused ${one ? 'it' : 'them'}. ${waits ? `Everything is stopped now: ${one ? 'it comes' : 'they come'} back only after you press Start, on ${first} or when you raise the limit. “Bring back” works all the same.`
+    : `${one ? 'It comes back by itself' : 'They come back by themselves'} on ${first}, or when you raise the limit.`}`
+  if (coming) return `Nexus asks Amazon to switch ${coming === 1 ? 'it' : 'them'} on again.${asks ? ` ${asksWords(rows)}` : ''}`
+  return asks ? `${asks === 1 ? 'It stays' : 'They stay'} off until you choose.` : 'Nexus holds no campaign off now.'
+}
 /** When everything that the limit holds comes back. While everything is stopped nothing goes up by itself. */
 export const backWords = (first: string, engine: AdsMonthEngineState, soon = false): string => engine === 'stopped'
   ? `Everything is stopped now, so it comes back only after you press Start, on ${first} or when you raise the budget.` : `All of it comes back on ${first}, or ${soon ? 'in at most 30 minutes after' : 'when'} you raise the budget.`

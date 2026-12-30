@@ -11,13 +11,13 @@ import { many } from '../../_parts/money/format'
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { call } from '../../rules-automation/dayparting/_data/api'
 import { dayLong } from './MonthTab'
-import { asksWords, dayWords, placeWords } from '../_model/month'
+import { asksWords, dayWords, pausedLine, placeWords } from '../_model/month'
 
 type Done = { items?: Array<{ campaignId: string; name: string; ok: boolean; why: string | null }>; error?: string }
 /** `waits`: everything is stopped, so nothing comes back by itself before a person presses Start. */
 export function PausedWindow({ rows, held, waits, onChanged, onClose }: { rows: readonly AdsMonthRow[]; held: string | null; waits: boolean; onChanged: () => void; onClose: () => void }) {
   const [busy, setBusy] = useState<string | null>(null), [said, setSaid] = useState<{ tone: 'success' | 'danger'; title: string; words?: string } | null>(null)
-  const list = rows.flatMap((r) => (r.brands?.paused?.campaigns ?? []).map((c) => ({ ...c, r }))), back = rows.map((r) => r.brands?.paused?.backOn).find(Boolean), first = back ? dayWords(back.slice(0, 7), Number(back.slice(8))) : 'the 1st'
+  const list = rows.flatMap((r) => (r.brands?.paused?.campaigns ?? []).map((c) => ({ ...c, r }))).sort((a, b) => Number(!!b.asks) - Number(!!a.asks)), back = rows.map((r) => r.brands?.paused?.backOn).find(Boolean), first = back ? dayWords(back.slice(0, 7), Number(back.slice(8))) : 'the 1st'
   const send = async (what: 'bring-back' | 'keep-off', ids: string[]) => {
     setBusy(ids.length === 1 ? `${what}|${ids[0]}` : 'all'); setSaid(null)
     const a = await call<Done>('POST', `money-pages/month/${what}`, { campaignIds: ids }), items = a.ok ? (a.body?.items ?? []) : [], bad = items.filter((x) => !x.ok), good = items.length - bad.length
@@ -27,8 +27,8 @@ export function PausedWindow({ rows, held, waits, onChanged, onClose }: { rows: 
     emitAdsChange('ads.budget.changed'); onChanged()
   }
   // One that waits for a person has a choice of its own, and is in no "all".
-  const free = list.filter((c) => !c.coming && !c.asks), byNexus = list.filter((c) => !c.asks), asks = list.filter((c) => c.asks), several = byNexus.length !== 1, why = busy ? 'One moment…' : held ?? undefined
-  return <Modal open onClose={onClose} size="xl" title="Paused at the month limit" subtitle={byNexus.length ? `Very low bids do not stop Sponsored Brands, and Display that pays for views. So Nexus paused ${several ? 'them' : 'it'}. ${waits ? `Everything is stopped now: ${several ? 'they come' : 'it comes'} back only after you press Start, on ${first} or when you raise the limit. “Bring back” works all the same.` : `${several ? 'They come' : 'It comes'} back by ${several ? 'themselves' : 'itself'} on ${first}, or when you raise the limit.`}` : asks.length ? 'They stay off until you choose.' : 'Nexus holds no campaign off now.'}
+  const free = list.filter((c) => !c.coming && !c.asks), asks = list.filter((c) => c.asks), why = busy ? 'One moment…' : held ?? undefined
+  return <Modal open onClose={onClose} size="xl" title="Paused at the month limit" subtitle={pausedLine(rows, first, waits)}
     footer={<>{list.length > 0 && <span className="ads-sub">What you bring back stays on for the rest of the month.</span>}<span className="ads-grow" /><Button onClick={onClose}>Close</Button>{free.length > 1 && <Button variant="primary" heldReason={why} onClick={() => void send('bring-back', free.map((c) => c.id))}>Bring all {free.length} back</Button>}</>}>
     <div className="ads-col ads-gap">
       {said && <Banner tone={said.tone} title={said.title}>{said.words}</Banner>}

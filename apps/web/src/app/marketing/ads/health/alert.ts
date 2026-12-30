@@ -21,10 +21,12 @@ const clock = (m: number | null): string => (m == null ? '' : `${String(Math.flo
 const inCampaigns = (a: AdsTodayAlert) => (a.campaigns.length === 1 ? `the campaign “${a.campaigns[0]!.name}”` : `${a.campaigns.length} campaigns`)
 const KIND_THERE: Readonly<Record<string, [string, string]>> = { budget: ['a budget', 'budgets'], ad_rate: ['a rate', 'rates'], ad_removed: ['an ad', 'ads'] }
 
+/** The name of the trouble beside one alert. A campaign that waits for a choice is not "still paused by Nexus": nobody knows who did it. */
+export const troubleOf = (a: AdsTodayAlert): string => (a.trouble === 'still_paused' && num(a, 'asks') ? 'Waits for you' : TROUBLE[a.trouble])
 export function titleOf(a: AdsTodayAlert): string {
   const p = aboutOf(a), n = num(a, 'n') ?? a.campaigns.length
   // Money hidden from this person: the trouble by its name alone.
-  if (a.choices.length === 0) return `${TROUBLE[a.trouble]}: ${p}`
+  if (a.choices.length === 0) return `${troubleOf(a)}: ${p}`
   switch (a.trouble) {
     case 'no_sale': return `${p}: ${eur(a, 'cost')} spent, no sale`
     case 'too_expensive': { const s = num(a, 'sales'), c = num(a, 'cost'); return `${p} costs too much${s && c ? `: ACoS ${percent((c / s) * 100, 0)}` : ''}${num(a, 'goal') != null ? `, the goal is ${percent(num(a, 'goal'), 0)}` : ''}` }
