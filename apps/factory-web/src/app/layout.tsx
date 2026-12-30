@@ -39,6 +39,7 @@ import { RefusalInSight } from '../lib/refusal-in-sight/RefusalInSight'
 import { HintFollows } from '../lib/hint-follows/HintFollows'
 import { WholeText } from '../lib/whole-text/WholeText'
 import { GoingLine } from '../lib/i18n/GoingLine'
+import { LostPress } from '../lib/lost-press/LostPress'
 import { SecondTap } from '../lib/second-tap/SecondTap'
 import { CallFirst } from '../lib/call-first/CallFirst'
 import { PaperTheme } from '../lib/theme/PaperTheme'
@@ -96,6 +97,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <PaperTheme />
         {/* A second tap is no press on what came under the finger, on every page. */}
         <SecondTap />
+        {/* A press belongs to the button the finger went down on, also when the page moved it meanwhile. */}
+        <LostPress />
         {/* A number to call asks nothing, whatever is not saved on the page. */}
         <CallFirst />
         {/* Another page was asked for and is on its way: it moves at once. */}
