@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Prisma } from '@nexus/factory-db'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { events as emailInEvents } from '@nexus/factory-domain/email-in/events'
@@ -101,9 +101,9 @@ async function addressProblems(db: Reader, companyId: string | null, addresses: 
   const others = await db.salesSettings.findMany({ where: companyId === null ? { companyId: { not: null } } : { OR: [{ companyId: null }, { companyId: { not: companyId } }] }, select: { companyId: true, inquiryAddresses: true } })
   addresses.forEach((value, index) => {
     const address = normalizeAddress(value)
-    if (!domains.has(addressDomain(address))) problems.push({ path: `body/addresses/${index}`, message: 'An address at one of the company’s receiving domains (where its mail arrives).' })
+    if (!domains.has(addressDomain(address))) problems.push({ path: `body/addresses/${index}`, ...inWords('An address at one of the company’s receiving domains (where its mail arrives).', 'Un indirizzo di uno dei domini su cui l’azienda riceve la posta.') })
     // The tenant's own list is shared by the companies without a list of their own: only another company's row clashes.
-    else if (others.some((row) => row.companyId !== null && row.inquiryAddresses.includes(address))) problems.push({ path: `body/addresses/${index}`, message: 'Another company’s inquiries come to this address.' })
+    else if (others.some((row) => row.companyId !== null && row.inquiryAddresses.includes(address))) problems.push({ path: `body/addresses/${index}`, ...inWords('Another company’s inquiries come to this address.', 'A questo indirizzo arrivano le richieste di un’altra azienda.') })
   })
   return problems
 }
@@ -112,20 +112,20 @@ async function addressProblems(db: Reader, companyId: string | null, addresses: 
 export async function saveInquiryAddresses(caller: CommandCaller, body: { readonly companyId?: string | undefined; readonly version?: number | undefined; readonly addresses: readonly string[] }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const companyId = body.companyId ?? null
-  if (!mayWrite(actorOf(context), SALES_SETTINGS_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'The tenant-wide sales settings are changed only by a role over every company.' : undefined)
+  if (!mayWrite(actorOf(context), SALES_SETTINGS_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'The tenant-wide sales settings are changed only by a role over every company.' : undefined, companyId === null ? 'Le impostazioni di vendita di tutte le aziende le cambia solo chi ha il ruolo su tutte.' : undefined)
   const addresses = body.addresses.map(normalizeAddress)
   const id = companyId ?? context.tenantId
   const existing = await caller.withClient(async (db) => {
     if (companyId !== null && !(await db.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
     const problems = await addressProblems(db, companyId, addresses)
-    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The inquiry addresses cannot be saved like this.', problems)
+    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The inquiry addresses cannot be saved like this.', problems, problems.length === 1 ? undefined : 'Gli indirizzi delle richieste non si possono salvare così.')
     return db.salesSettings.findUnique({ where: { id }, select: ADDRESS_COLUMNS })
   })
   if (!existing && companyId !== null) {
-    throw new ValidationError('This company follows the tenant-wide sales settings: change the tenant’s inquiry addresses, or give the company its own sales settings first.', [{ path: 'body/companyId', message: 'No sales settings of its own.' }])
+    throw new ValidationError('This company follows the tenant-wide sales settings: change the tenant’s inquiry addresses, or give the company its own sales settings first.', [{ path: 'body/companyId', ...inWords('No sales settings of its own.', 'Non ha impostazioni di vendita sue.') }], 'Questa azienda segue le impostazioni di vendita di tutte: cambia lì gli indirizzi, o prima dai all’azienda impostazioni sue.')
   }
-  if (existing && body.version === undefined) throw new ConflictError('These sales settings exist: send their version to change them.')
-  if (!existing && body.version !== undefined) throw new ConflictError('These sales settings do not exist yet: save them without a version.')
+  if (existing && body.version === undefined) throw new ConflictError('These sales settings exist: send their version to change them.', 'Queste impostazioni di vendita ci sono già: rileggile, poi cambiale.')
+  if (!existing && body.version !== undefined) throw new ConflictError('These sales settings do not exist yet: save them without a version.', 'Queste impostazioni di vendita non ci sono ancora: salvale come nuove.')
   await command(caller, { name: 'sales.saveInquiryAddresses', idempotencyKey, input: { companyId, addresses }, ...(existing ? { record: { type: 'SalesSettings', id, expectedVersion: body.version } } : {}) }, async (tools) => {
     const { tx, now } = tools
     if (existing) {

@@ -29,8 +29,16 @@ export async function firstPiecePassesOf(db: Pick<CommandTx, 'holdPass'>, workOr
   return rows.map((row) => ({ ...row, kind: 'FIRST_PIECE' as const }))
 }
 
+interface HeldScan {
+  readonly workOrderId: string
+  readonly bundleId: string
+  readonly workOrderOperationId: string
+  /** When queued work was done, by the server's clock (factory-domain scans/worked-at): a first piece asked later does not hold it. */
+  readonly workedAt?: Date | null | undefined
+}
+
 /** Does this bundle's run wait for its first piece at this operation? The refusal in words, or null. */
-export async function firstPieceRefusalAt(db: Reader, scan: { readonly workOrderId: string; readonly bundleId: string; readonly workOrderOperationId: string }, options: { readonly passes?: boolean } = {}): Promise<FirstPieceRefusal | null> {
+export async function firstPieceRefusalAt(db: Reader, scan: HeldScan, options: { readonly passes?: boolean } = {}): Promise<FirstPieceRefusal | null> {
   return (await firstPieceAt(db, scan, options)).refusal
 }
 
@@ -38,7 +46,7 @@ export async function firstPieceRefusalAt(db: Reader, scan: { readonly workOrder
  * The first-piece hold of this bundle's run at this operation: the refusal in words (null: it goes on), and — owr-s5-c15-fold (C19) —
  * the passes that let a waiting run go on (every first piece holding it is passed): what the act declares (baskets/pass-declare).
  */
-export async function firstPieceAt(db: Reader, scan: { readonly workOrderId: string; readonly bundleId: string; readonly workOrderOperationId: string }, options: { readonly passes?: boolean } = {}): Promise<{ readonly refusal: FirstPieceRefusal | null; readonly covering: readonly (PassRow & { readonly givenAt: Date })[] }> {
+export async function firstPieceAt(db: Reader, scan: HeldScan, options: { readonly passes?: boolean } = {}): Promise<{ readonly refusal: FirstPieceRefusal | null; readonly covering: readonly (PassRow & { readonly givenAt: Date })[] }> {
   const rows = await firstPieceRows(db, scan.workOrderId)
   if (rows.length === 0) return { refusal: null, covering: [] }
   // `passes: false` (an act no pass is for: the office's outside report): the run waits, as before the passes.

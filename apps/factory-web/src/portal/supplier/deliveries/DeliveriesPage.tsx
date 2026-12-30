@@ -15,6 +15,7 @@ import { cancelHeld, chipOfAddress, DELIVERIES_BAR, deliveriesAddressOf, listQue
 import { DeliveriesListView } from './view/DeliveriesListView'
 import type { CancelModel } from './view/Dialogs'
 import { useDeliveryWords } from './words'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/p/<party>/deliveries` for a supplier (B-W2b-186; design portal.supplier.asn): reads GET /portal/ship-notices with the state
@@ -50,7 +51,7 @@ function DeliveriesContainer() {
   const [read, setRead] = useState<NoticesRead | null>(null)
   const [state, setState] = useState<'loading' | 'error' | 'ready' | 'forbidden'>('loading')
   const [selected, setSelected] = useState<string[]>([])
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [dialog, setDialog] = useState<Omit<CancelModel, 'heldReason'> | null>(null)
   const reading = useRef<AbortController | null>(null)
   const cancelKey = useRef<string | null>(null)
@@ -79,7 +80,7 @@ function DeliveriesContainer() {
     return () => reading.current?.abort()
   }, [load, allowed])
 
-  usePortalLive({ onChange: (change) => (read?.live.events.includes(change.type) ? setUpdates((count) => count + 1) : undefined), onReconnect: () => setUpdates((count) => count + 1) }, allowed)
+  usePortalLive({ onChange: (change) => (read?.live.events.includes(change.type) ? news(change) : undefined), onReconnect: () => news({}) }, allowed)
 
   const facts = { mayWrite: read?.mayWrite ?? true, preview: frame.me.preview, offline, busy: dialog?.busy ?? false }
   usePortalBand(allowed && state !== 'forbidden' ? listBandOf({ t, locale, asOf: read?.asOf ?? null, prefix: frame.prefix, announceHeld: (() => { const held = writeHeld({ ...facts, busy: false }); return held ? t(held) : null })() }) : { title: t('list.title') })

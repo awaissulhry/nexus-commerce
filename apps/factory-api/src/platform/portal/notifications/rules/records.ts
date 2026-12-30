@@ -423,6 +423,10 @@ async function messageDrafts(context: PartnerRuleContext, event: { readonly thre
   if (thread.recordType === 'Invoice' && (await isPapersOwnMail(context.tx, thread.recordId, event.messageId))) return []
   // The mail an order went out with is the order itself: the request to confirm it tells it.
   if (thread.recordType === 'PurchaseOrder' && (await isOrdersOwnMail(context.tx, thread.recordId, event.messageId))) return []
+  // What our system mailed by itself (a parcel's page and its papers) stands in the chat for everybody to read, and is no new word to anybody: the parcel's
+  // own news tells it.
+  const message = await context.tx.message.findUnique({ where: { id: event.messageId }, select: { channel: true, authorKind: true } })
+  if (message?.channel === 'EMAIL' && message.authorKind === 'SYSTEM') return []
   // A batch of ours (one answer to several records of the customer) is one bell item.
   return chatDrafts(context, thread, { messageKey: 'portal.message.posted', anchor: `message:${event.messageId}`, batchId: event.batchId ?? null, messageId: event.messageId })
 }

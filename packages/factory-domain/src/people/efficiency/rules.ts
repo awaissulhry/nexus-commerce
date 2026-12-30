@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { rowTime, stretchesOf, timedOfRow, type Stretch, type TimingRow } from '../../production/terminal/rules'
 import { Dec, type Decimal } from '../../tax/decimal'
@@ -53,8 +53,8 @@ export const reviewRuleOf = (settings: { readonly standardReviewPercent: number;
 export function reviewRuleProblems(rule: ReviewRule, at = 'body'): Issue[] {
   const problems: Issue[] = []
   const whole = (value: number, min: number, max: number) => Number.isSafeInteger(value) && value >= min && value <= max
-  if (!whole(rule.tolerancePercent, REVIEW_RULE_LIMITS.percentMin, REVIEW_RULE_LIMITS.percentMax)) problems.push({ path: `${at}/tolerancePercent`, message: `A whole percent from ${REVIEW_RULE_LIMITS.percentMin} to ${REVIEW_RULE_LIMITS.percentMax}.` })
-  if (!whole(rule.minBundles, REVIEW_RULE_LIMITS.bundlesMin, REVIEW_RULE_LIMITS.bundlesMax)) problems.push({ path: `${at}/minBundles`, message: `A whole number of bundles from ${REVIEW_RULE_LIMITS.bundlesMin} to ${REVIEW_RULE_LIMITS.bundlesMax}.` })
+  if (!whole(rule.tolerancePercent, REVIEW_RULE_LIMITS.percentMin, REVIEW_RULE_LIMITS.percentMax)) problems.push({ path: `${at}/tolerancePercent`, ...inWords(`A whole percent from ${REVIEW_RULE_LIMITS.percentMin} to ${REVIEW_RULE_LIMITS.percentMax}.`, `Una percentuale intera da ${REVIEW_RULE_LIMITS.percentMin} a ${REVIEW_RULE_LIMITS.percentMax}.`) })
+  if (!whole(rule.minBundles, REVIEW_RULE_LIMITS.bundlesMin, REVIEW_RULE_LIMITS.bundlesMax)) problems.push({ path: `${at}/minBundles`, ...inWords(`A whole number of bundles from ${REVIEW_RULE_LIMITS.bundlesMin} to ${REVIEW_RULE_LIMITS.bundlesMax}.`, `Un numero intero di cesti da ${REVIEW_RULE_LIMITS.bundlesMin} a ${REVIEW_RULE_LIMITS.bundlesMax}.`) })
   return problems
 }
 
@@ -440,18 +440,18 @@ export interface DecisionInput {
 export function decisionProblems(input: DecisionInput, at = 'body'): Issue[] {
   const problems: Issue[] = []
   const reason = input.reason?.trim() ?? ''
-  if (input.decision !== 'SEND' && reason.length < EFFICIENCY_LIMITS.reasonMin) problems.push({ path: `${at}/reason`, message: 'Say why: a decision about a standard is kept with its reason (c.c. art. 2101).' })
-  if (reason.length > EFFICIENCY_LIMITS.reasonMax) problems.push({ path: `${at}/reason`, message: `Keep the reason to ${EFFICIENCY_LIMITS.reasonMax} characters.` })
+  if (input.decision !== 'SEND' && reason.length < EFFICIENCY_LIMITS.reasonMin) problems.push({ path: `${at}/reason`, ...inWords('Say why: a decision about a standard is kept with its reason (c.c. art. 2101).', 'Scrivi perché: una decisione su un tempo standard si conserva con il suo motivo (c.c. art. 2101).') })
+  if (reason.length > EFFICIENCY_LIMITS.reasonMax) problems.push({ path: `${at}/reason`, ...inWords(`Keep the reason to ${EFFICIENCY_LIMITS.reasonMax} characters.`, `Il motivo ha al massimo ${EFFICIENCY_LIMITS.reasonMax} caratteri.`) })
   if (input.decision === 'CHANGE') {
     const proposed = Number(input.proposedMinutes)
-    if (!Number.isFinite(proposed) || proposed <= 0 || proposed > EFFICIENCY_LIMITS.maxStandardMinutes) problems.push({ path: `${at}/proposedMinutes`, message: 'Say what the standard should become, in minutes per piece.' })
-  } else if (input.proposedMinutes !== undefined && input.proposedMinutes !== null) problems.push({ path: `${at}/proposedMinutes`, message: 'A new standard goes only with Change.' })
+    if (!Number.isFinite(proposed) || proposed <= 0 || proposed > EFFICIENCY_LIMITS.maxStandardMinutes) problems.push({ path: `${at}/proposedMinutes`, ...inWords('Say what the standard should become, in minutes per piece.', 'Scrivi quale deve essere il tempo standard, in minuti a pezzo.') })
+  } else if (input.proposedMinutes !== undefined && input.proposedMinutes !== null) problems.push({ path: `${at}/proposedMinutes`, ...inWords('A new standard goes only with Change.', 'Un nuovo tempo standard va solo con Cambia.') })
   return problems
 }
 
-export const TOO_FEW_PEOPLE = Object.freeze({ code: 'TOO_FEW_PEOPLE', message: 'Too few people worked on this operation to review it without identifying them.' })
+export const TOO_FEW_PEOPLE = Object.freeze({ code: 'TOO_FEW_PEOPLE', ...inWords('Too few people worked on this operation to review it without identifying them.', 'A questa operazione hanno lavorato troppo poche persone per rivederla senza riconoscerle.') })
 
-export const REVIEW_MOVED = Object.freeze({ code: 'REVIEW_MOVED', message: 'Someone decided about this operation after you opened it: read it again.' })
+export const REVIEW_MOVED = Object.freeze({ code: 'REVIEW_MOVED', ...inWords('Someone decided about this operation after you opened it: read it again.', 'Qualcuno ha deciso su questa operazione dopo che l’hai aperta: leggila di nuovo.') })
 
 // ---- one person's figures (MES-247, H3) ----------------------------------------------------------------------------------
 

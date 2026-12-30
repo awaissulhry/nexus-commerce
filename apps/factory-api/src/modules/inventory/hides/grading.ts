@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, InvalidStateError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { GRADING_CHANGES, type GradingChange } from '@nexus/factory-domain/inventory/hides/changes'
@@ -129,8 +129,10 @@ export interface CorrectGradingBody extends GradingDraft {
   readonly version: number
 }
 
-const refuse = (problems: Issue[], words: string): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+const refuse = (problems: Issue[], words: string, it: string): never => {
+  // One problem says itself; several are named by what they are about.
+  const all = problems.length === 1 ? saidOf(problems[0]!) : inWords(words, it)
+  throw new ValidationError(all.message, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), all.words?.it)
 }
 
 interface Resolved {
@@ -146,7 +148,7 @@ async function resolve(db: Reader, hide: HideData, body: CorrectGradingBody): Pr
   if (refusal) throw new InvalidStateError(refusal)
   const cutEntries = await cutEntriesOf(db, hide.id)
   const draftProblems = gradingDraftProblems(body, reasonRequired({ state: hide.state, cutEntries }))
-  if (draftProblems.length > 0) refuse(draftProblems, 'The change is not valid.')
+  if (draftProblems.length > 0) refuse(draftProblems, 'The change is not valid.', 'Il cambio non è valido.')
   const { grades, rules, groups } = await articleFacts(db, hide)
   const problems: Issue[] = []
   const before = { grade: hide.grade, shade: hide.shade, thicknessMm: hide.thicknessMm === null ? null : hide.thicknessMm.toFixed(2), defects: hide.defects, gradeId: hide.gradeId, shadeGroupId: hide.shadeGroupId }
@@ -157,7 +159,7 @@ async function resolve(db: Reader, hide: HideData, body: CorrectGradingBody): Pr
       Object.assign(after, { gradeId: null, grade: null })
     } else {
       const grade = isUuid(body.gradeId) ? grades.find((entry) => entry.id === body.gradeId) : undefined
-      const problem = grade ? gradeChoiceProblem(grade, hide.gradeId, gradesForArticle(grades, rules), hide.lot.item.code) : 'Not a grade of the tenant.'
+      const problem = grade ? gradeChoiceProblem(grade, hide.gradeId, gradesForArticle(grades, rules), hide.lot.item.code) : said('Not a grade of the tenant.', 'Questa scelta non è nell’elenco.')
       if (problem) problems.push({ path: 'gradeId', message: problem })
       else Object.assign(after, { gradeId: grade!.id, grade: grade!.code })
     }
@@ -171,7 +173,7 @@ async function resolve(db: Reader, hide: HideData, body: CorrectGradingBody): Pr
       const group = isUuid(body.shadeGroupId) ? (groups.find((entry) => entry.id === body.shadeGroupId) ?? (await db.shadeGroup.findUnique({ where: { id: body.shadeGroupId }, select: SHADE_SELECT })) ?? undefined) : undefined
       const problem = group
         ? shadeChoiceProblem(group, { itemId: hide.itemId, lotId: hide.lotId, itemColourId: hide.lot.itemColourId, shadeGroupId: hide.shadeGroupId, code: hide.code })
-        : 'Not a shade group of the tenant.'
+        : said('Not a shade group of the tenant.', 'Questo gruppo di tonalità non è nell’elenco.')
       if (problem) problems.push({ path: 'shadeGroupId', message: problem })
       else Object.assign(after, { shadeGroupId: group!.id, shade: group!.label })
     }
@@ -185,14 +187,14 @@ async function resolve(db: Reader, hide: HideData, body: CorrectGradingBody): Pr
     after.defects = body.defects?.trim() || null
     if (after.defects !== before.defects) data.defects = after.defects
   }
-  if (problems.length > 0) refuse(problems, 'The change is not valid.')
+  if (problems.length > 0) refuse(problems, 'The change is not valid.', 'Il cambio non è valido.')
   const changed = GRADING_CHANGES.filter((change) => {
     if (change === 'GRADE') return after.gradeId !== before.gradeId || after.grade !== before.grade
     if (change === 'SHADE') return after.shadeGroupId !== before.shadeGroupId || after.shade !== before.shade
     if (change === 'THICKNESS') return after.thicknessMm !== before.thicknessMm
     return after.defects !== before.defects
   })
-  if (changed.length === 0) refuse([{ path: 'gradeId', message: `Nothing changes: hide ${hide.code} says this already.` }], 'Nothing changes.')
+  if (changed.length === 0) refuse([{ path: 'gradeId', ...inWords(`Nothing changes: hide ${hide.code} says this already.`, `Non cambia nulla: la pelle ${hide.code} dice già così.`) }], 'Nothing changes.', 'Non cambia nulla.')
   return { data, before, after, changed }
 }
 

@@ -534,6 +534,7 @@
       "promise": "Date changed on the order page"
     },
     "design": {
+      "paid": "without VAT, the customer pays {price}",
       "pieces": "Pieces",
       "lines": "Lines",
       "charges": "Charges",
@@ -570,6 +571,7 @@
     "question": "Please check the changes to order {number} and accept the new order.",
     "fee": "Change fee (optional)",
     "feeHint": "0 or more, in {currency}.",
+    "feeHintNoVat": "0 or more, in {currency}, without VAT.",
     "priced": "Locked by your company's rule: the customer is asked to accept this change.",
     "blocked": "Locked for good: this change cannot be made any more.",
     "anyway": "Locked for good by a rule at the stage production reached: Save asks why you change it anyway, and the history keeps the reason.",
@@ -1041,7 +1043,7 @@
       "forbidden": "Your role may not do this.",
       "not_found": "It is not there any more.",
       "rate_limited": "Too many requests: wait a moment.",
-      "unavailable": "The factory server is not answering: nothing was changed.",
+      "unavailable": "Nexus Factory did not answer. Check the connection and try again.",
       "step_up": "Your authenticator code is needed.",
       "internal": "Something went wrong on the server: nothing was changed.",
       "second": {

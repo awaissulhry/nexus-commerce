@@ -139,7 +139,7 @@
       "signed_out": "Sessione scaduta: accedi di nuovo.",
       "forbidden": "Non puoi farlo.",
       "not_found": "Ordine non trovato.",
-      "unavailable": "Il server non ha risposto: nulla è stato salvato; riprova.",
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "rate_limited": "Troppi tentativi: attendi un momento.",
       "step_up": "Conferma con un nuovo codice dell’app di autenticazione.",
       "internal": "Qualcosa è andato storto da parte nostra: nulla è stato salvato.",

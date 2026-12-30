@@ -33,6 +33,7 @@ import {
 import type { BulkDialogModel, KeyDialogModel, MappingActions, MappingPageModel, SwitchDialogModel } from './view-model'
 import { MappingView } from './view/MappingView'
 import { readsLists } from '../../../../lib/i18n/program-lists'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 readsLists('finance-accounting-depth')
 
@@ -62,7 +63,7 @@ export function MappingPage() {
   const companyId = session.company?.id ?? null
 
   const [state, setState] = useState<{ answer: MappingAnswer | null; problem: string | null; slow: boolean; readAt: number | null }>({ answer: null, problem: null, slow: false, readAt: null })
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Phrase | null>(null)
   const [dialog, setDialog] = useState<KeyDialogModel | null>(null)
   const [bulk, setBulk] = useState<BulkDialogModel | null>(null)
@@ -107,7 +108,7 @@ export function MappingPage() {
     (change) => {
       if (!mappingTouches(change)) return
       if (Date.now() - lastWrite.current < OWN_WRITE_MS) void load()
-      else setUpdates((count) => count + 1)
+      else news(change)
     },
     () => void load(),
     can.view,

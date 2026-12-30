@@ -1,7 +1,7 @@
 import { languageOfParty, type ReaderLocale } from '../../../platform/portal/product-name'
 import { createHash } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { OPEN_REPAIR_STAGES, REPAIR_KINDS } from '@nexus/factory-domain/sales/repairs/rules'
@@ -101,8 +101,9 @@ export async function linkSubmitRepair(app: FastifyInstance, request: FastifyReq
     if (plan.serial) {
       const open = await db.repairOrder.findFirst({ where: { stage: { in: [...OPEN_REPAIR_STAGES] }, OR: [{ serial: plan.serial }, ...(plan.garmentSerial ? [{ garmentSerial: plan.garmentSerial }] : [])] }, select: { id: true, companyId: true, partyId: true } })
       if (open) {
-        const words = open.partyId === place.partyId ? `Repair ${await repairRefOf(db, open)} is open for this garment already: follow it there.` : 'This garment is with us for a repair already: write to us in the messages.'
-        throw new DomainError('conflict', words, [{ path: 'body/serial', message: words }])
+        const mine = open.partyId === place.partyId ? await repairRefOf(db, open) : null
+      const words = mine ? inWords(`Repair ${mine} is open for this garment already: follow it there.`, `Per questo capo c’è già la riparazione ${mine}: seguitela lì.`) : inWords('This garment is with us for a repair already: write to us in the messages.', 'Questo capo è già da noi per una riparazione: scriveteci nei messaggi.')
+        throw new DomainError('conflict', words.message, [{ path: 'body/serial', ...words }], words.words)
       }
     }
   })

@@ -33,7 +33,7 @@ export interface MatchState {
   readonly lockAsked: boolean
   readonly lockReason: string
   /** The last acceptance, said once (the payment it recorded opens in a new tab). */
-  readonly accepted: { readonly lineId: string; readonly paymentId: string | null; readonly recorded: boolean } | null
+  readonly accepted: { readonly lineId: string; readonly paymentId: string | null; readonly recorded: boolean; readonly credit?: boolean } | null
 }
 
 export const MATCH_IDLE: MatchState = { picked: null, busy: false, problems: null, writeOff: { on: false, reason: 'ROUNDING', note: '' }, allTheSame: false, lockAsked: false, lockReason: '', accepted: null }
@@ -172,7 +172,7 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
               ]}
             />
             {state.accepted && state.accepted.lineId === line.id && (
-              <Banner tone="success" title={t(state.accepted.recorded ? 'panel.acceptedRecorded' : 'panel.accepted')}>
+              <Banner tone="success" title={t(state.accepted.credit ? 'panel.acceptedCredit' : state.accepted.recorded ? 'panel.acceptedRecorded' : 'panel.accepted')}>
                 {state.accepted.paymentId && (
                   <Link className="fw-bank-link" href={paymentHref(model.prefix, state.accepted.paymentId)}>
                     {t('panel.openPayment')}
@@ -296,7 +296,7 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
   )
 }
 
-function ItemsList({ match, model, currency }: { match: BankMatch; model: BankModel; currency: string }) {
+function ItemsList({ match, model, currency, done = false }: { match: BankMatch; model: BankModel; currency: string; done?: boolean }) {
   const t = useT('finance-bank')
   const locale = useLocale()
   if (match.supplierInvoices.length > 0) {
@@ -317,7 +317,7 @@ function ItemsList({ match, model, currency }: { match: BankMatch; model: BankMo
       <ul className="fw-bank-items">
         <li>
           <Link className="fw-bank-link" href={paymentHref(model.prefix, match.paymentId)}>
-            {t('panel.typedPayment', { reference: match.payment?.externalRef ?? '—' })}
+            {t(done ? 'panel.itsPayment' : 'panel.typedPayment', { reference: match.payment?.externalRef ?? '—' })}
           </Link>
         </li>
       </ul>
@@ -391,7 +391,7 @@ function Accepted({ line, match, model, reverseHeld, onReverse }: { line: BankLi
           </Tag>
         ))}
       </span>
-      <ItemsList match={match} model={model} currency={line.currency} />
+      <ItemsList done match={match} model={model} currency={line.currency} />
       {match.acceptedAt && <p className="fw-bank-muted">{t(match.chosenByPerson ? 'panel.chosenAt' : 'panel.acceptedAt', { date: formatDateTime(match.acceptedAt, { locale }) })}</p>}
       <span className="fw-bank-actions">
         {match.paymentId && (

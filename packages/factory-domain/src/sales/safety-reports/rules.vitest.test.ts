@@ -35,10 +35,10 @@ describe('the intake (SAL-414, SAL-415)', () => {
 
   it('keeps the injury words only when someone was hurt and with the consent tick', () => {
     expect(paths(intakeProblems({ whatHappened: 'x', injured: false, injuryWords: 'a bruise' }, TODAY, false))).toEqual(['body/injuryWords'])
-    expect(intakeProblems({ whatHappened: 'x', injured: true, injuryWords: 'a bruise', occurredOn: '2026-06-01', place: 'a road' }, TODAY, false)).toContainEqual({
+    expect(intakeProblems({ whatHappened: 'x', injured: true, injuryWords: 'a bruise', occurredOn: '2026-06-01', place: 'a road' }, TODAY, false)).toContainEqual(expect.objectContaining({
       path: 'body/injuryConsent',
       message: 'Tick the consent first: the injury words are health data (GDPR art. 9), kept only with an explicit consent.',
-    })
+    }))
     expect(intakeProblems({ whatHappened: 'x', injured: true, injuryConsent: true, injuryWords: 'a bruise', occurredOn: '2026-06-01', place: 'a road' }, TODAY, false)).toEqual([])
     expect(paths(intakeProblems({ whatHappened: 'x', injured: true, injuryConsent: true, injuryWords: 'y'.repeat(2001), occurredOn: '2026-06-01', place: 'a road' }, TODAY, false))).toEqual(['body/injuryWords'])
   })

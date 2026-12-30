@@ -86,7 +86,7 @@ export async function deliveryWindow(caller: CommandCaller, query: { readonly pu
         },
       ]
     })
-    if (open.length === 0) throw new InvalidStateError(`Everything of ${order.number} came already.`)
+    if (open.length === 0) throw new InvalidStateError(`Everything of ${order.number} came already.`, `Di ${order.number} è già arrivato tutto.`)
     const notice = await client.shipNotice.findFirst({ where: { purchaseOrderId: order.id, status: 'SENT' }, orderBy: [{ expectedDate: 'asc' }, { id: 'asc' }], select: { id: true, parcels: true, note: true, ddtNumber: true, ddtDate: true } })
     const { contacts } = await contactsOf(client, order.partyId)
     const contact = contacts[0] ?? null

@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SALES_SAFETY_INJURY } from '@nexus/factory-domain/sales/safety-reports/permissions'
@@ -57,7 +57,7 @@ export async function recordInjury(caller: CommandCaller, reportId: string, body
   const { context, row: seen } = await officeReport(caller, reportId, SALES_SAFETY_INJURY, INJURY_WORDS)
   // The intake's own rules for the injury's words.
   const problems = injuryProblems({ injured: body.injured, injuryConsent: body.consent ?? false, injuryWords: body.words ?? null })
-  if (problems.length > 0) refuse(problems.map((issue) => ({ ...issue, path: issue.path === 'body/injuryConsent' ? 'body/consent' : issue.path === 'body/injuryWords' ? 'body/words' : issue.path })), 'Whether someone was hurt cannot be recorded like this.')
+  if (problems.length > 0) refuse(problems.map((issue) => ({ ...issue, path: issue.path === 'body/injuryConsent' ? 'body/consent' : issue.path === 'body/injuryWords' ? 'body/words' : issue.path })), said('Whether someone was hurt cannot be recorded like this.', 'Così non si può registrare se qualcuno si è fatto male.'))
   // The input is only hashed into the receipt; the words never enter an answer, an audit row or an event.
   await command(caller, { name: 'safetyReports.recordInjury', idempotencyKey, input: { reportId, ...body } }, async (tools) => {
     const row = await lockReport(tools, seen.id, body.version, { closedToo: true })
@@ -80,7 +80,7 @@ export async function recordInjury(caller: CommandCaller, reportId: string, body
 export async function eraseInjury(caller: CommandCaller, reportId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string): Promise<{ report: ReportView }> {
   const { context, row: seen } = await officeReport(caller, reportId, SALES_SAFETY_INJURY, INJURY_WORDS)
   const problems = eraseReasonProblems(body.reason)
-  if (problems.length > 0) refuse(problems, 'The erasure needs its reason.')
+  if (problems.length > 0) refuse(problems, 'The erasure needs its reason.', 'La cancellazione vuole il suo motivo.')
   await command(caller, { name: 'safetyReports.eraseInjury', idempotencyKey, input: { reportId, ...body } }, async (tools) => {
     const row = await lockReport(tools, seen.id, body.version, { closedToo: true })
     const injury = await tools.tx.productSafetyInjury.findFirst({ where: { reportId: row.id }, select: { id: true, erasedAt: true } })

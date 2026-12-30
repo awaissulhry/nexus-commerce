@@ -5,7 +5,7 @@
   "explain": "Un cliente esportatore abituale acquista senza IVA fino all'importo dichiarato all'Agenzia delle Entrate per un anno. Registra la sua dichiarazione con il protocollo dell'Agenzia, verificala sul sito dell'Agenzia e conserva la ricevuta; una fattura che la indica fattura le righe senza IVA (N3.5) e ne consuma l'importo.",
   "switchOff": {
     "title": "Le fatture non indicano ancora una dichiarazione",
-    "body": "Il commercialista non ha ancora confermato le dichiarazioni d'intento per questa società: puoi già registrarle e verificarle; una bozza ne indica una quando l'interruttore è attivo in Impostazioni amministrazione › Impostazione fiscale."
+    "body": "Il commercialista non ha ancora confermato le dichiarazioni d'intento per questa società: puoi già registrarle e verificarle; una bozza ne indica una quando l'interruttore è attivo in Impostazioni amministrazione › IVA e senza IVA."
   },
   "filter": {
     "year": "Anno coperto",
@@ -142,7 +142,7 @@
     "REVOKED": "Questa dichiarazione è stata revocata nel frattempo: non cambia più.",
     "CHECKED": "Questa dichiarazione è stata verificata nel frattempo: la verifica si registra una volta.",
     "RECEIPT": "La ricevuta deve essere un file aggiunto su questa dichiarazione e pronto nell'archivio: aggiungila di nuovo.",
-    "SWITCH_OFF": "Le dichiarazioni d'intento aspettano il commercialista: una bozza ne indica una quando l'interruttore è attivo in Impostazioni amministrazione › Impostazione fiscale.",
+    "SWITCH_OFF": "Le dichiarazioni d'intento aspettano il commercialista: una bozza ne indica una quando l'interruttore è attivo in Impostazioni amministrazione › IVA e senza IVA.",
     "DECLARATION": "Questo documento non si basa su una dichiarazione: una nota di credito restituisce quanto usato dalla fattura che storna.",
     "DATABASE": "Il database ha rifiutato la modifica: non è stato salvato nulla. Riprova.",
     "NOT_FOUND": "Questa dichiarazione non c'è più, o non è di questo cliente: l'elenco viene riletto."
@@ -155,7 +155,7 @@
     "label": "Dichiarazione d'intento",
     "none": "Nessuna dichiarazione d'intento indicata: le righe hanno l'IVA del cliente.",
     "letGo": "Lasciala",
-    "switchOff": "Le dichiarazioni aspettano il commercialista: una bozza ne indica una quando l'interruttore è attivo in Impostazioni amministrazione › Impostazione fiscale.",
+    "switchOff": "Le dichiarazioni aspettano il commercialista: una bozza ne indica una quando l'interruttore è attivo in Impostazioni amministrazione › IVA e senza IVA.",
     "other": "Indica un'altra dichiarazione",
     "choose": "Indica una dichiarazione di questo cliente",
     "option": "{protocol} · {year} · {state}",

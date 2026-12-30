@@ -51,7 +51,7 @@ export async function setScanCode(caller: CommandCaller, returnId: string, body:
     const candidates = Array.from({ length: 5 }, () => scanCodeFrom(randomBytes(10)))
     const taken = new Set((await tx.returnAuthorisation.findMany({ where: { scanCode: { in: candidates } }, select: { scanCode: true } })).map((row) => row.scanCode))
     const code = candidates.find((candidate) => !taken.has(candidate))
-    if (!code) throw new DomainError('conflict', `No free scan code for return ${rma.number}: try again.`)
+    if (!code) throw new DomainError('conflict', `No free scan code for return ${rma.number}: try again.`, undefined, { en: `No free scan code for return ${rma.number}: try again.`, it: `Nessun codice libero per il reso ${rma.number}: riprova.` })
     await touchReturn(tools, rma, { scanCode: code })
     tools.audit({ action: 'returnsDepth.setScanCode', recordType: RETURN_RECORD, recordId: rma.id, companyId: rma.companyId, siteId: rma.siteId, before: { scanCode: null }, after: { scanCode: code } })
     tools.emit({ type: 'return.scan_code_set', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, scanCode: code, partyId: rma.partyId /* B-SA-004b */ } })
@@ -74,7 +74,7 @@ const eitherHides = (one: HiddenLinks, other: HiddenLinks): HiddenLinks => ({ se
 /** GET /sales/returns/:returnId/papers */
 export async function rmaPapersPdf(caller: CommandCaller, returnId: string, query: { readonly language?: DocumentLanguage | undefined }): Promise<{ pdf: Buffer; fileName: string }> {
   const { context, rma } = await officeReturn(caller, returnId, SALES_RETURNS_VIEW)
-  if (!rma.scanCode) throw new InvalidStateError(`Return ${rma.number} has no scan code yet: print its papers from the return (it is given one then).`)
+  if (!rma.scanCode) throw new InvalidStateError(`Return ${rma.number} has no scan code yet: print its papers from the return (it is given one then).`, `Il reso ${rma.number} non ha ancora un codice da leggere: stampa i suoi fogli dalla pagina del reso, e lo riceve.`)
   const company = await companyLegalOf(caller, rma.companyId)
   const facts = await caller.withClient(async (client) => ({
     zone: await companyZone(client, rma.companyId), // the paper's day is its company's

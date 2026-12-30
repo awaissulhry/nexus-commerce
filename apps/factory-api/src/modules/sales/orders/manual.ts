@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { asksToChangeStyles, customSizesFor } from '../line-checks/target-overrides' // owr-s4-ov4b (A20), s2-lines-tabs
 import { noteWithSizeAsked, sizeAskedIn } from '@nexus/factory-domain/sales/other-products/custom-size' // s2-lines-tabs
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { fitsDecimal, fromMinorUnits, toMinorUnits, type CurrencyCode, type MinorUnits } from '@nexus/factory-domain/core/money'
@@ -158,7 +158,7 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
   // B-W2b-290 (SAL-028): the customer's terms with this company over its own (payment terms, price list, deposit).
   const party = await withCompanyTerms(db, await quotePartyOf(db, body.partyId, now, company.id), company.id)
   if (!party || (party.row.companyId !== null && party.row.companyId !== company.id)) throw new NotFoundError('Customer not found.')
-  if (!party.isCustomer) return [{ path: 'body/partyId', message: 'Give the party the customer (or brand) role first.' }]
+  if (!party.isCustomer) return [{ path: 'body/partyId', ...inWords('Give the party the customer (or brand) role first.', 'Prima dalle il ruolo di cliente (o di marchio).') }]
   // owr-s2-ov3 (BLOCKS A15–A18): the customer's stops, each the kit's check (passable by who may lift it), said beside the rest.
   const may = context ? orderStopMayOf(context, party.row, company.id) : NOBODY_PASSES
   const stops: CheckResult[] = []
@@ -172,7 +172,7 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
       ? ((await db.partyContact.findFirst({ where: { partyId: party.row.id, status: 'ACTIVE', roles: { has: 'ORDERS' } }, select: { id: true }, orderBy: { createdAt: 'asc' } }))?.id ?? null)
       : body.contactId
   const contact = contactId ? await db.partyContact.findUnique({ where: { id: contactId }, select: { partyId: true, status: true, language: true } }) : null
-  if (contactId && (!contact || contact.partyId !== party.row.id || contact.status !== 'ACTIVE')) issues.push({ path: 'body/contactId', message: 'Not an active contact of this customer.' })
+  if (contactId && (!contact || contact.partyId !== party.row.id || contact.status !== 'ACTIVE')) issues.push({ path: 'body/contactId', ...inWords('Not an active contact of this customer.', 'Non è un contatto attivo di questo cliente.') })
   const address = async (flag: 'isDefaultBillTo' | 'isDefaultShipTo') => (await db.partyAddress.findFirst({ where: { partyId: party.row.id, status: 'ACTIVE', [flag]: true }, select: { id: true } }))?.id ?? null
   const billToAddressId = body.billToAddressId === undefined ? await address('isDefaultBillTo') : body.billToAddressId
   const shipToAddressId = body.shipToAddressId === undefined ? await address('isDefaultShipTo') : body.shipToAddressId
@@ -189,14 +189,14 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
   if (!snapshots.shipTo && !shipLater) issues.push({ path: 'body/shipToAddressId', message: (await checkWords(shipToAddressId)) ?? 'Not an active delivery address of this customer.' })
   const language = body.language ?? ((contact?.language ?? party.row.language) === 'it' ? 'it' : 'en')
 
-  if (body.promiseDate && body.promiseDate < today) issues.push({ path: 'body/promiseDate', message: 'The promise date is today or later.' })
-  if (body.requestedDate && body.requestedDate < today) issues.push({ path: 'body/requestedDate', message: 'The requested date is today or later.' })
-  if (body.customerRef && body.customerRef.trim().length > MAX_TEXT.customerRef) issues.push({ path: 'body/customerRef', message: `At most ${MAX_TEXT.customerRef} characters.` })
+  if (body.promiseDate && body.promiseDate < today) issues.push({ path: 'body/promiseDate', ...inWords('The promise date is today or later.', 'La data promessa è oggi o più avanti.') })
+  if (body.requestedDate && body.requestedDate < today) issues.push({ path: 'body/requestedDate', ...inWords('The requested date is today or later.', 'La data richiesta è oggi o più avanti.') })
+  if (body.customerRef && body.customerRef.trim().length > MAX_TEXT.customerRef) issues.push({ path: 'body/customerRef', ...inWords(`At most ${MAX_TEXT.customerRef} characters.`, `Al massimo ${MAX_TEXT.customerRef} caratteri.`) })
   // B-W2b-290 (SAL-023, SAL-013): the customer on hold for this company; its PO number where its terms require one. owr-s2-ov3 (BLOCKS
   // A16, A17): both the kit's warnings now (ACCOUNT_ON_HOLD for parties.hold: the hold stays; PO_NUMBER_REQUIRED: made without one).
   stops.push(...(await orderTakingChecks(db, { partyId: party.row.id, companyId: company.id }, body.customerRef, may)))
   issues.push(...planStopIssues(stops, body.override))
-  if (body.internalNote && body.internalNote.trim().length > MAX_TEXT.internalNote) issues.push({ path: 'body/internalNote', message: `At most ${MAX_TEXT.internalNote} characters.` })
+  if (body.internalNote && body.internalNote.trim().length > MAX_TEXT.internalNote) issues.push({ path: 'body/internalNote', ...inWords(`At most ${MAX_TEXT.internalNote} characters.`, `Al massimo ${MAX_TEXT.internalNote} caratteri.`) })
 
   // The customer's commercial terms (B-W2a-19), or the terms chosen.
   const terms = picked ? await usableTerms(db, picked.id, company.id) : body.paymentTermsId === null ? null : await usableTerms(db, party.row.paymentTermsId, company.id)
@@ -205,11 +205,11 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
   const depositPct = body.depositPct === undefined ? defaults.depositPct : blankToNull(body.depositPct)
   if (depositPct !== null) {
     const pct = parseDecimal(depositPct)
-    if (pct === null || !fitsDecimal(depositPct, 7, 4) || pct.lte(0) || pct.gt(100)) issues.push({ path: 'body/depositPct', message: 'A deposit above 0 and at most 100 percent of the gross total, or none.' })
+    if (pct === null || !fitsDecimal(depositPct, 7, 4) || pct.lte(0) || pct.gt(100)) issues.push({ path: 'body/depositPct', ...inWords('A deposit above 0 and at most 100 percent of the gross total, or none.', 'Un acconto è più di 0 e al massimo il 100 % del totale con IVA; oppure nessuno.') })
   }
 
-  if (body.lines.length === 0) issues.push({ path: 'body/lines', message: 'An order has at least one line.' })
-  if (body.lines.length > MAX_QUOTE_LINES) issues.push({ path: 'body/lines', message: `An order holds at most ${MAX_QUOTE_LINES} lines.` })
+  if (body.lines.length === 0) issues.push({ path: 'body/lines', ...inWords('An order has at least one line.', 'Un ordine ha almeno una riga.') })
+  if (body.lines.length > MAX_QUOTE_LINES) issues.push({ path: 'body/lines', ...inWords(`An order holds at most ${MAX_QUOTE_LINES} lines.`, `Un ordine ha al massimo ${MAX_QUOTE_LINES} righe.`) })
   const chain = await chainForQuote(db, { companyId: company.id }, { currency: company.currency, priceListVersionId: null }, party, now, [...new Set(body.lines.map((line) => line.styleId))])
   // owr-s4-1 (step 1.3; R16 a, R19 a): the ONE price function — each line's leather (its pick of a MATERIAL group) and the pieces of
   // ALL lines of one product + leather pick the customer's agreed (or offered) price; the chain above stays the fallback.
@@ -337,7 +337,7 @@ export async function previewManualOrder(caller: CommandCaller, body: ManualOrde
     const number = await nextNumberOf(client, body.companyId, await companyDay(client, body.companyId, now))
     const plan = await planManualOrder(client, body, now, picked, context) // owr-s2-ov3: the person's rights pass the customer's stops
     const problems = isIssueList(plan) ? [...plan] : []
-    if (number === null) problems.push({ path: 'body/companyId', message: 'The company has no active SALES_ORDER number series: an administrator adds one under Numbering.' })
+    if (number === null) problems.push({ path: 'body/companyId', ...inWords('The company has no active SALES_ORDER number series: an administrator adds one under Numbering.', 'L’azienda non ha una numerazione attiva per gli ordini: la aggiunge un amministratore in Numerazione.') })
     if (isIssueList(plan)) return { ok: false, number, problems, order: null }
     const schedule = paymentScheduleOf({ gross: plan.priced.grossAmount, instalments: plan.instalments, deposit: plan.depositAmount ? { requestId: 'pending', amount: plan.depositAmount, dueDate: await companyDay(client, body.companyId, now), sharePct: plan.depositPct } : null, promiseDate: plan.promiseDate })
     return {
@@ -380,7 +380,7 @@ export const kitCheckOf = (issue: Issue): CheckResult | null => {
 const invalid = (issues: Issue[]): Error =>
   planRefusal(issues, (all) => {
     const kit = all.map(kitCheckOf)
-    return kit.every((check) => check !== null) ? new OverrideNeededError(kit as CheckResult[]) : new ValidationError(all.length === 1 ? all[0]!.message : 'The order cannot be made like this.', all)
+    return kit.every((check) => check !== null) ? new OverrideNeededError(kit as CheckResult[]) : new ValidationError(all.length === 1 ? all[0]!.message : 'The order cannot be made like this.', all, all.length === 1 ? undefined : 'L’ordine non si può fare così.')
   })
 
 /** The order as a rule for a second person reads it, before it is made. */
@@ -410,7 +410,7 @@ export async function createManualOrder(caller: CommandCaller, body: ManualOrder
 export async function makeManualOrderInCommand(tools: CommandTools, sent: ManualOrderBody, picked: { id: string } | null, creditStep: OrderStep | null = 'ORDER', options: { readonly requesterId?: string | null; readonly units?: readonly (ManualUnit | null)[]; readonly customerSeq?: number | null } = {} /* B-W2b-303: who asks a SALES_ORDER yes (the sheet import's applier); B-W2b-360: `units`; owr-s2-22: `customerSeq` */): Promise<{ orderId: string; number: string }> {
   const { tx, now } = tools
   const today = await companyDay(tx, sent.companyId, now)
-  if (!(await hasOrderSeries(tx, sent.companyId))) throw new ConflictError('The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.')
+  if (!(await hasOrderSeries(tx, sent.companyId))) throw new ConflictError('The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.', 'L’azienda non ha una numerazione attiva per gli ordini: la aggiunge un amministratore in Numerazione, poi l’ordine si può fare.')
   // owr-s4-ov4b (A20; S2's yes): the product fixed first. s2-lines-tabs: or, by a person who may not change it, a custom size on its line only.
   const custom = await customSizesFor(tools, sent.companyId, sent.lines, sent.override)
   const inCustomSizes = (line: NewLineInput, index: number): NewLineInput => {

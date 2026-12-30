@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced'
@@ -220,7 +220,7 @@ export interface LogPageFilter {
 /** One page of the records' audit rows, newest first, after the cursor; and the cursor of the next page. */
 export async function readLogPage(db: Reader, records: LogRecords, query: { readonly cursor?: string | undefined; readonly limit: number }, filter: LogPageFilter = {}): Promise<{ rows: AuditRead[]; nextCursor: string | null }> {
   const after = query.cursor === undefined ? null : decodeLogCursor(query.cursor)
-  if (query.cursor !== undefined && !after) throw new ValidationError('This page of the history is not one we gave: read the history again from the top.', [{ path: 'querystring/cursor', message: 'Not a page of this history.' }])
+  if (query.cursor !== undefined && !after) throw new ValidationError('This page of the history is not one we gave: read the history again from the top.', [{ path: 'querystring/cursor', ...inWords('Not a page of this history.', 'Non è una pagina di questa cronologia.') }], 'Questa pagina della cronologia non è valida: rileggi la cronologia dall’inizio.')
   const which = [...records.ids.entries()].filter(([recordType, list]) => list.length > 0 && (filter.recordTypes?.has(recordType) ?? true)).map(([recordType, list]) => ({ recordType, recordId: { in: [...list] }, ...(filter.lineId !== undefined && recordType === 'PortalOrderRequest' ? { OR: aboutLine(filter.lineId) } : {}), ...(recordType === QUESTION_RECORD ? SAID_OF_QUESTION : {}) }))
   if (which.length === 0) return { rows: [], nextCursor: null }
   // Without the price right: the rows that name a priced file, left out before the page is cut.

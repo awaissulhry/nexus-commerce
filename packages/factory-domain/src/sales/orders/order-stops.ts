@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { CheckResult } from '../../core/overrides'
 import type { Permission } from '../../core/permissions'
 import { PARTIES_HOLD } from '../../parties/holds/permissions'
@@ -63,7 +64,7 @@ export const ORDER_STOP_WORDS = Object.freeze({
   shipToFollows: "The order's delivery address is still to follow: choose one of the customer's addresses.",
   shipToFollowsIt: "L'indirizzo di consegna dell'ordine è ancora da dire: scegli uno degli indirizzi del cliente.",
   /** A17 at the invoice: the order was made without the PO number its customer's terms want. */
-  poToFollow: (number: string): string => `Order ${number}: the customer's order number is still to follow.`,
+  poToFollow: (number: string): string => said(`Order ${number}: the customer's order number is still to follow.`, `Ordine ${number}: il numero d’ordine del cliente deve ancora arrivare.`),
 })
 
 /** A stop as the kit's check: passable only by who holds its right. */

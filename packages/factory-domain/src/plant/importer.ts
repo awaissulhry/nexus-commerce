@@ -1,4 +1,4 @@
-import { inWords } from '../core/errors'
+import { said, inWords } from '../core/errors'
 import { cell } from '../imports/cells'
 import { defineImporter, diffPlan, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../imports/importer'
 import { ASSET_NUMBER, normalAssetNumber, PLANT_LIMITS, type MachineStatus } from './rules'
@@ -89,7 +89,7 @@ export function planMachineRow(values: RowValues, existing: ExistingRecord | nul
   }
   const plan = diffPlan(machinesImporter, values, existing)
   if (plan.action === 'UPDATE' && existing.values[STATUS] === 'RETIRED' && Object.keys(plan.after).some((column) => column !== 'note')) {
-    return refused([{ message: `Machine ${String(existing.values.assetNumber)} is retired: only its note changes.` }])
+    return refused([{ message: said(`Machine ${String(existing.values.assetNumber)} is retired: only its note changes.`, `La macchina ${String(existing.values.assetNumber)} è dismessa: si cambia solo la sua nota.`) }])
   }
   return plan
 }

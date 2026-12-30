@@ -1,5 +1,5 @@
 import type { ApprovalField, Facts, PreviewChange, Words } from '../../approvals/rules'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { fromMinorUnits, type MinorUnits } from '../../core/money'
 import { Dec, HUNDRED, ZERO } from '../../tax/decimal'
 import { sizeShown } from '../../product/sizes/shown'
@@ -58,11 +58,11 @@ const ONE_LINE = /^[^\r\n]+$/
 export function priorityOf(input: { readonly priorityLevel: SalesOrderPriorityLevel; readonly urgentReason?: string | null | undefined }, at = 'body'): { priorityLevel: SalesOrderPriorityLevel; urgentReason: string | null } | Issue[] {
   const reason = input.urgentReason?.trim() ? input.urgentReason.trim() : null
   if (input.priorityLevel !== 'URGENT') {
-    if (reason !== null) return [{ path: `${at}/urgentReason`, message: 'A reason goes with Urgent only: leave it out for this level.' }]
+    if (reason !== null) return [{ path: `${at}/urgentReason`, ...inWords('A reason goes with Urgent only: leave it out for this level.', 'Un motivo va solo con Urgente: per questa priorità lascialo vuoto.') }]
     return { priorityLevel: input.priorityLevel, urgentReason: null }
   }
-  if (reason === null) return [{ path: `${at}/urgentReason`, message: 'Say why the order is urgent.' }]
-  if (!ONE_LINE.test(reason) || reason.length > ORDERS_DEPTH_LIMITS.urgentReason) return [{ path: `${at}/urgentReason`, message: `The reason is one line of at most ${ORDERS_DEPTH_LIMITS.urgentReason} characters.` }]
+  if (reason === null) return [{ path: `${at}/urgentReason`, ...inWords('Say why the order is urgent.', 'Scrivi perché l’ordine è urgente.') }]
+  if (!ONE_LINE.test(reason) || reason.length > ORDERS_DEPTH_LIMITS.urgentReason) return [{ path: `${at}/urgentReason`, ...inWords(`The reason is one line of at most ${ORDERS_DEPTH_LIMITS.urgentReason} characters.`, `Il motivo sta su una riga di al massimo ${ORDERS_DEPTH_LIMITS.urgentReason} caratteri.`) }]
   return { priorityLevel: 'URGENT', urgentReason: reason }
 }
 
@@ -124,47 +124,47 @@ const pieces = (sizes: readonly SplitSize[]): number => sizes.reduce((sum, size)
 /** The split as it will be written, or the problems in words (paths `body/parts/<i>/lines/<j>`). */
 export function planSplit(source: readonly SplitSourceLine[], parts: readonly SplitPartInput[]): SplitPlan | Issue[] {
   const issues: Issue[] = []
-  if (parts.length === 0) return [{ path: 'body/parts', message: 'Name at least one part that becomes an order of its own.' }]
-  if (parts.length > ORDERS_DEPTH_LIMITS.splitParts) return [{ path: 'body/parts', message: `One split makes at most ${ORDERS_DEPTH_LIMITS.splitParts} orders.` }]
+  if (parts.length === 0) return [{ path: 'body/parts', ...inWords('Name at least one part that becomes an order of its own.', 'Indica almeno una parte che diventa un ordine suo.') }]
+  if (parts.length > ORDERS_DEPTH_LIMITS.splitParts) return [{ path: 'body/parts', ...inWords(`One split makes at most ${ORDERS_DEPTH_LIMITS.splitParts} orders.`, `Una divisione fa al massimo ${ORDERS_DEPTH_LIMITS.splitParts} ordini.`) }]
   const byId = new Map(source.map((line) => [line.id, line]))
   const left = new Map(source.map((line) => [line.id, new Map(line.sizes.map((size) => [size.size, size.quantity]))]))
   const planned: PlannedLine[][] = []
   parts.forEach((part, p) => {
     const at = `body/parts/${p}`
     const lines: PlannedLine[] = []
-    if (part.lines.length === 0) issues.push({ path: `${at}/lines`, message: 'A part takes at least one line.' })
+    if (part.lines.length === 0) issues.push({ path: `${at}/lines`, ...inWords('A part takes at least one line.', 'Una parte prende almeno una riga.') })
     const seen = new Set<string>()
     part.lines.forEach((input, l) => {
       const where = `${at}/lines/${l}`
       const line = byId.get(input.lineId)
-      if (!line) return void issues.push({ path: `${where}/lineId`, message: 'Not a line of this order.' })
-      if (seen.has(line.id)) return void issues.push({ path: `${where}/lineId`, message: `Line ${line.seq} is named twice in this part.` })
+      if (!line) return void issues.push({ path: `${where}/lineId`, ...inWords('Not a line of this order.', 'Non è una riga di questo ordine.') })
+      if (seen.has(line.id)) return void issues.push({ path: `${where}/lineId`, ...inWords(`Line ${line.seq} is named twice in this part.`, `La riga ${line.seq} è indicata due volte in questa parte.`) })
       seen.add(line.id)
-      if (line.kind !== 'SIZE_GRID') return void issues.push({ path: `${where}/lineId`, message: `Line ${line.seq} is ${line.kind === 'FEE' ? 'a fee' : 'a made-to-measure unit'}: it stays on this order.` })
-      if (line.closedShort) return void issues.push({ path: `${where}/lineId`, message: `Line ${line.seq} is closed short: it stays on this order.` })
+      if (line.kind !== 'SIZE_GRID') return void issues.push({ path: `${where}/lineId`, ...inWords(`Line ${line.seq} is ${line.kind === 'FEE' ? 'a fee' : 'a made-to-measure unit'}: it stays on this order.`, `La riga ${line.seq} è ${line.kind === 'FEE' ? 'un costo aggiuntivo' : 'un capo su misura'}: resta su questo ordine.`) })
+      if (line.closedShort) return void issues.push({ path: `${where}/lineId`, ...inWords(`Line ${line.seq} is closed short: it stays on this order.`, `La riga ${line.seq} è chiusa con meno pezzi: resta su questo ordine.`) })
       const stock = left.get(line.id)!
       const whole = input.sizes === undefined
       const asked: SplitSize[] = whole ? line.sizes.filter((size) => size.quantity > 0).map((size) => ({ ...size })) : [...input.sizes!]
-      if (!whole && asked.length === 0) return void issues.push({ path: `${where}/sizes`, message: 'Name the sizes that move, or leave the sizes out to move the whole line.' })
+      if (!whole && asked.length === 0) return void issues.push({ path: `${where}/sizes`, ...inWords('Name the sizes that move, or leave the sizes out to move the whole line.', 'Indica le taglie da spostare, o nessuna per spostare tutta la riga.') })
       const sizes: SplitSize[] = []
       const named = new Set<string>()
       for (const [s, size] of asked.entries()) {
         if (named.has(size.size)) {
-          issues.push({ path: `${where}/sizes/${s}/size`, message: `Size ${sizeShown(size.size)} is named twice.` })
+          issues.push({ path: `${where}/sizes/${s}/size`, ...inWords(`Size ${sizeShown(size.size)} is named twice.`, `La taglia ${sizeShown(size.size)} è indicata due volte.`) })
           continue
         }
         named.add(size.size)
         const has = stock.get(size.size)
         if (has === undefined) {
-          issues.push({ path: `${where}/sizes/${s}/size`, message: `Line ${line.seq} has no size ${sizeShown(size.size)}.` })
+          issues.push({ path: `${where}/sizes/${s}/size`, ...inWords(`Line ${line.seq} has no size ${sizeShown(size.size)}.`, `La riga ${line.seq} non ha la taglia ${sizeShown(size.size)}.`) })
           continue
         }
         if (!Number.isSafeInteger(size.quantity) || size.quantity < 1) {
-          issues.push({ path: `${where}/sizes/${s}/quantity`, message: 'A whole number of pieces, 1 or more.' })
+          issues.push({ path: `${where}/sizes/${s}/quantity`, ...inWords('A whole number of pieces, 1 or more.', 'Un numero intero di pezzi, 1 o più.') })
           continue
         }
         if (size.quantity > has) {
-          issues.push({ path: `${where}/sizes/${s}/quantity`, message: `Line ${line.seq} has ${has} of size ${sizeShown(size.size)} left to move, not ${size.quantity}.` })
+          issues.push({ path: `${where}/sizes/${s}/quantity`, ...inWords(`Line ${line.seq} has ${has} of size ${sizeShown(size.size)} left to move, not ${size.quantity}.`, `La riga ${line.seq} ha ancora ${has} pezzi della taglia ${sizeShown(size.size)} da spostare, non ${size.quantity}.`) })
           continue
         }
         stock.set(size.size, has - size.quantity)
@@ -172,7 +172,7 @@ export function planSplit(source: readonly SplitSourceLine[], parts: readonly Sp
       }
       const everything = pieces(sizes) === pieces(line.sizes) && !((line.toFollow ?? 0) > 0) // owr-s2-ov2b: its pieces to follow stay
       if ((line.hasDeliveries || line.hasOptions) && !everything) {
-        issues.push({ path: `${where}/sizes`, message: `Line ${line.seq} has ${line.hasDeliveries ? 'a delivery schedule' : 'options chosen'}: it moves whole or stays.` })
+        issues.push({ path: `${where}/sizes`, ...inWords(`Line ${line.seq} has ${line.hasDeliveries ? 'a delivery schedule' : 'options chosen'}: it moves whole or stays.`, `La riga ${line.seq} ha ${line.hasDeliveries ? 'un piano di consegna' : 'opzioni scelte'}: si sposta tutta o resta.`) })
       }
       if (sizes.length > 0) lines.push({ lineId: line.id, seq: line.seq, whole: everything, sizes })
     })
@@ -186,7 +186,7 @@ export function planSplit(source: readonly SplitSourceLine[], parts: readonly Sp
     if (line.kind === 'SIZE_GRID' && kept.length === 0 && !((line.toFollow ?? 0) > 0)) leaving.push(line.id) // owr-s2-ov2b: + its pieces to follow keep it
     else remaining.set(line.id, line.kind === 'SIZE_GRID' ? kept : line.sizes)
   }
-  if (![...remaining.keys()].some((id) => byId.get(id)!.takenOut !== true)) return [{ path: 'body/parts', message: 'The order keeps at least one line: move less, or change the order itself.' }]
+  if (![...remaining.keys()].some((id) => byId.get(id)!.takenOut !== true)) return [{ path: 'body/parts', ...inWords('The order keeps at least one line: move less, or change the order itself.', 'L’ordine tiene almeno una riga: sposta di meno, o cambia l’ordine.') }]
   return { parts: planned, remaining, leaving }
 }
 

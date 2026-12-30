@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
 import { RECORDED_OUTCOMES_WANTED, ROW_WISHES } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term'
@@ -42,7 +42,7 @@ const outcome = z.enum(GOODS_OUTCOMES)
 const parcel = z.enum(PARCEL_CONDITIONS)
 const freight = z.enum(FREIGHT_PAYERS)
 const text = (max: number) => z.string().max(max * 2)
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 const returnParams = input({ returnId: id() })
 const ref = output({ id: id(), code: z.string(), name: z.string() })
 const party = output({ id: id(), code: z.string(), legalName: z.string() })

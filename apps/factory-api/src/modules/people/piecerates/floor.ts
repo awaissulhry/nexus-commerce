@@ -107,15 +107,15 @@ export async function floorMine(caller: CommandCaller) {
  */
 export async function floorRead(caller: CommandCaller, publicationId: string, body: { readonly clientEventId?: string | undefined; readonly deviceTime?: string | undefined }, idempotencyKey?: string) {
   const context = floorOf(caller)
-  if (!idempotencyKey) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }])
+  if (!idempotencyKey) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }], 'Per scrivere dal reparto serve una Idempotency-Key.')
   const system = systemCallerOf(caller)
   const deviceTime = body.deviceTime ? new Date(body.deviceTime) : undefined
   const { result } = await command(system, { name: 'people.readRates', idempotencyKey, input: { publicationId, ...body, workerId: context.actorId, deviceId: context.deviceId }, ...(deviceTime ? { deviceTime } : {}) }, async (tools) => {
     const publication = await tools.tx.ratePublication.findFirst({ where: { id: publicationId, siteId: context.siteId }, select: { id: true, companyId: true, versionId: true, status: true, workerIds: true } })
     if (!publication || !publication.workerIds.includes(context.actorId)) throw new NotFoundError('Publication not found.')
-    if (publication.status !== 'PUBLISHED') throw new ConflictError('These rates were withdrawn; nothing to confirm.')
+    if (publication.status !== 'PUBLISHED') throw new ConflictError('These rates were withdrawn; nothing to confirm.', 'Queste tariffe sono state ritirate; non c’è niente da confermare.')
     const worker = (await tools.tx.worker.findUnique({ where: { id: context.actorId }, select: { status: true, employeeId: true } }))!
-    if (worker.employeeId === null) throw new ConflictError('Your floor sign-in is not linked to your employee record yet: ask the office (People › Employees); your reading is recorded on you.')
+    if (worker.employeeId === null) throw new ConflictError('Your floor sign-in is not linked to your employee record yet: ask the office (People › Employees); your reading is recorded on you.', 'Il tuo accesso in reparto non è ancora collegato alla tua scheda del personale: chiedi all’ufficio (Personale › Dipendenti); la tua lettura si registra a tuo nome.')
     const earlier = await tools.tx.rateAcknowledgement.findFirst({ where: { publicationId, workerId: context.actorId }, select: { id: true, channel: true, serverTime: true }, orderBy: { serverTime: 'asc' } })
     if (earlier) {
       tools.audit({ action: 'people.readRates', recordType: 'RateAcknowledgement', recordId: earlier.id, companyId: publication.companyId, siteId: context.siteId, after: { unchanged: true, workerId: context.actorId, deviceId: context.deviceId } })

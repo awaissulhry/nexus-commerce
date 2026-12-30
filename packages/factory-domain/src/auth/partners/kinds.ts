@@ -31,6 +31,12 @@ export const kindFits = (kind: PartnerKind, partyRoles: readonly string[]): bool
 /** Every partner kind a party with these roles may have people of, in the order of PARTNER_KINDS. */
 export const partnerKindsOf = (partyRoles: readonly string[]): PartnerKind[] => PARTNER_KINDS.filter((kind) => kindFits(kind, partyRoles))
 
+/**
+ * A party with people of no other kind than an outside adviser's. The accountant asks us about our books on the record of their firm, and everybody with a
+ * portal of that firm reads there: so an accountant's firm is never our customer or our supplier as well.
+ */
+export const adviserAlone = (partyRoles: readonly string[]): boolean => partnerKindsOf(partyRoles).every((kind) => kind === 'GUEST')
+
 /** The template key prefix of a kind's roles (`customer-buyer`). */
 export const KIND_KEY_PREFIX: Readonly<Record<PartnerKind, string>> = Object.freeze({ CUSTOMER: 'customer', SUPPLIER: 'supplier', SUBCONTRACTOR: 'subcontractor', GUEST: 'guest' })
 

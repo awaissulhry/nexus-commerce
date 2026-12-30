@@ -204,7 +204,6 @@
       "kindsStay": "Usato per: {kinds}. L’uso di un indirizzo resta com’è: aggiungetene uno nuovo per un altro uso.",
       "nameHint": "Un nome breve («Magazzino ritiro»).",
       "provinceHint": "Per l’Italia la sigla (PI, FI, MI…).",
-      "countryHint": "Due lettere (IT, DE, FR…).",
       "notesHint": "Orari, la baia di carico…"
     },
     "contacts": {
@@ -327,7 +326,7 @@
       "postalCode": "Scrivete il codice postale: da 1 a 12 lettere, cifre, spazi o trattini.",
       "cap": "Un CAP italiano ha 5 cifre.",
       "sigla": "Scrivete la sigla della provincia (PI, FI, MI…).",
-      "country": "Scrivete le due lettere del Paese (IT, DE, FR…).",
+      "country": "Scegliete il Paese.",
       "phone": "Scrivete un numero di telefono: cifre, con + ( ) . / - e spazi.",
       "name": "Scrivete il nome.",
       "email": "Scrivete un indirizzo e-mail completo.",

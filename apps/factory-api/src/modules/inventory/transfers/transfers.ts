@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { AddLineBody, CancelBody, CreateBody, ListQuery, OptionSite, StockList, TransferList, TransferOptions, TransferView, UpdateBody, UpdateLineBody } from '@nexus/factory-domain/inventory/transfers/contracts'
@@ -268,7 +268,7 @@ export async function transferStock(caller: CommandCaller, transferId: string, q
 async function usablePlace(client: Reader, siteId: string, locationId: string | null | undefined, path: string): Promise<string | null> {
   if (!locationId) return null
   const place = await client.location.findUnique({ where: { id: locationId }, select: { siteId: true, kind: true, status: true } })
-  if (!place || place.siteId !== siteId) throw new ValidationError('The place is not one of the site.', [{ path: `body/${path}`, message: 'Not a place of this site.' }])
+  if (!place || place.siteId !== siteId) throw new ValidationError('The place is not one of the site.', [{ path: `body/${path}`, ...inWords('Not a place of this site.', 'Non è un’ubicazione di questa sede.') }], 'L’ubicazione non è di questa sede.')
   if (place.kind === 'TRANSIT' || place.status !== 'ACTIVE') refuse([problem('PLACE_NOT_USABLE')])
   return locationId
 }
@@ -285,7 +285,7 @@ async function transitPlace(client: Reader, siteId: string, toSiteCode: string, 
   // One per route: the one that names the receiving site, else ask.
   const route = transit.filter((place) => place.code.toUpperCase().includes(toSiteCode.toUpperCase()))
   if (route.length === 1) return route[0]!.id
-  throw new ValidationError('The sending site has several transit places: name the one these goods travel on.', [{ path: 'body/transitLocationId', message: `Name one of ${transit.map((place) => place.code).join(', ')}.` }])
+  throw new ValidationError('The sending site has several transit places: name the one these goods travel on.', [{ path: 'body/transitLocationId', ...inWords(`Name one of ${transit.map((place) => place.code).join(', ')}.`, `Indicane uno tra ${transit.map((place) => place.code).join(', ')}.`) }], 'La sede che manda ha più ubicazioni di transito: indica quella su cui viaggia questa merce.')
 }
 
 /** A number from the sending company's series, or why there is none (409 in words). */
@@ -376,7 +376,7 @@ export async function updateTransfer(caller: CommandCaller, transferId: string, 
   })
   const shipOn = body.shipOn !== undefined ? body.shipOn : dayOf(before.shipOn)
   const expectedOn = body.expectedOn !== undefined ? body.expectedOn : dayOf(before.expectedOn)
-  if (shipOn && expectedOn && expectedOn < shipOn) invalid([{ path: 'expectedOn', message: 'It is expected not before it leaves.' }])
+  if (shipOn && expectedOn && expectedOn < shipOn) invalid([{ path: 'expectedOn', ...inWords('It is expected not before it leaves.', 'È atteso non prima di quando parte.') }])
   await command(caller, { name: 'inventory.transfers.edit', idempotencyKey, input: { transferId, ...body }, record: { type: 'TransferOrder', id: transferId, expectedVersion: body.version } }, async (tools) => {
     const data: Prisma.TransferOrderUncheckedUpdateInput = {}
     if (checked.transitLocationId !== undefined) data.transitLocationId = checked.transitLocationId
@@ -401,24 +401,24 @@ export async function updateTransfer(caller: CommandCaller, transferId: string, 
 /** The stock key a line names, checked against the sending site: the item, its tracking, the lot (its colour) and the hide. */
 async function lineFacts(client: Reader, row: TransferRowData, body: { itemId: string; itemColourId?: string | null | undefined; lotId?: string | null | undefined; hideId?: string | null | undefined }) {
   const item = await client.item.findUnique({ where: { id: body.itemId }, select: { id: true, code: true, tracking: true, baseUom: true, status: true } })
-  if (!item) throw new ValidationError('The material was not found.', [{ path: 'body/itemId', message: 'Not a material of the library.' }])
+  if (!item) throw new ValidationError('The material was not found.', [{ path: 'body/itemId', ...inWords('Not a material of the library.', 'Non è un materiale del nostro elenco.') }], 'Il materiale non è stato trovato.')
   let lot: { id: string; itemColourId: string | null; qualityStatus: string; ownerPartyId: string | null } | null = null
   if (body.lotId) {
     lot = await client.lot.findFirst({ where: { id: body.lotId, siteId: row.fromSiteId, itemId: item.id }, select: { id: true, itemColourId: true, qualityStatus: true, ownerPartyId: true } })
-    if (!lot) throw new ValidationError('The lot is not a lot of this material at the sending site.', [{ path: 'body/lotId', message: 'Not a lot of this material at the sending site.' }])
+    if (!lot) throw new ValidationError('The lot is not a lot of this material at the sending site.', [{ path: 'body/lotId', ...inWords('Not a lot of this material at the sending site.', 'Non è un lotto di questo materiale nella sede che manda.') }], 'Il lotto non è di questo materiale nella sede che manda.')
   }
   let hide: { id: string; lotId: string } | null = null
   if (body.hideId) {
     hide = await client.hide.findFirst({ where: { id: body.hideId, siteId: row.fromSiteId, itemId: item.id }, select: { id: true, lotId: true } })
-    if (!hide) throw new ValidationError('The hide is not a hide of this material at the sending site.', [{ path: 'body/hideId', message: 'Not a hide of this material at the sending site.' }])
+    if (!hide) throw new ValidationError('The hide is not a hide of this material at the sending site.', [{ path: 'body/hideId', ...inWords('Not a hide of this material at the sending site.', 'Non è una pelle di questo materiale nella sede che manda.') }], 'La pelle non è di questo materiale nella sede che manda.')
     if (!lot) lot = await client.lot.findFirst({ where: { id: hide.lotId }, select: { id: true, itemColourId: true, qualityStatus: true, ownerPartyId: true } })
-    if (lot && hide.lotId !== lot.id) throw new ValidationError('The hide is of another lot.', [{ path: 'body/hideId', message: 'The hide is of another lot.' }])
+    if (lot && hide.lotId !== lot.id) throw new ValidationError('The hide is of another lot.', [{ path: 'body/hideId', ...inWords('The hide is of another lot.', 'La pelle è di un altro lotto.') }])
   }
   const colour = lot ? lot.itemColourId : (body.itemColourId ?? null)
-  if (lot && body.itemColourId !== undefined && body.itemColourId !== lot.itemColourId) throw new ValidationError("A lot travels in its own colour.", [{ path: 'body/itemColourId', message: "The lot's colour is another one." }])
+  if (lot && body.itemColourId !== undefined && body.itemColourId !== lot.itemColourId) throw new ValidationError("A lot travels in its own colour.", [{ path: 'body/itemColourId', ...inWords("The lot's colour is another one.", 'Il colore del lotto è un altro.') }], 'Un lotto viaggia nel suo colore.')
   if (!lot && colour) {
     const found = await client.itemColour.findFirst({ where: { id: colour, itemId: item.id }, select: { id: true } })
-    if (!found) throw new ValidationError('The colour is not one of the material.', [{ path: 'body/itemColourId', message: 'Not a colour of this material.' }])
+    if (!found) throw new ValidationError('The colour is not one of the material.', [{ path: 'body/itemColourId', ...inWords('Not a colour of this material.', 'Non è un colore di questo materiale.') }], 'Il colore non è di questo materiale.')
   }
   return { item: { ...item, tracking: item.tracking as ItemTracking }, lot, hide, colour }
 }
@@ -468,7 +468,7 @@ export async function addLine(caller: CommandCaller, transferId: string, body: A
       if (!place && lies) place = lies.locationId
       if (quantity === null && lies && lies.locationId === place) quantity = lies.quantity
     }
-    if (quantity === null) invalid([{ path: 'quantity', message: 'How much: a quantity above 0 in the base unit, at most 4 decimals.' }])
+    if (quantity === null) invalid([{ path: 'quantity', ...inWords('How much: a quantity above 0 in the base unit, at most 4 decimals.', 'Quanto: una quantità maggiore di 0 nell’unità del materiale, al massimo 4 decimali.') }])
     refuse(await lineCheck(client, row, facts, place, quantity!, null))
     const last = await client.transferLine.findFirst({ where: { transferId }, select: { seq: true }, orderBy: { seq: 'desc' } })
     return { row, facts, place: body.fromLocationId === undefined && !facts.hide ? null : place, quantity: quantity!, seq: (last?.seq ?? 0) + 10 }
@@ -518,7 +518,7 @@ export async function updateLine(caller: CommandCaller, transferId: string, line
     const facts = await lineFacts(client, row, { itemId: line.itemId, itemColourId: line.itemColourId, lotId: line.lotId, hideId: line.hideId })
     const place = body.fromLocationId !== undefined ? await usablePlace(client, row.fromSiteId, body.fromLocationId, 'fromLocationId') : line.fromLocationId
     const quantity = body.quantity !== undefined ? typedQuantity(body.quantity) : decOf(line.baseQuantity)
-    if (quantity === null) invalid([{ path: 'quantity', message: 'How much: a quantity above 0 in the base unit, at most 4 decimals.' }])
+    if (quantity === null) invalid([{ path: 'quantity', ...inWords('How much: a quantity above 0 in the base unit, at most 4 decimals.', 'Quanto: una quantità maggiore di 0 nell’unità del materiale, al massimo 4 decimali.') }])
     refuse(await lineCheck(client, row, facts, place ?? row.fromLocationId, quantity!, line.id))
     return { row, line, place, quantity: quantity! }
   })

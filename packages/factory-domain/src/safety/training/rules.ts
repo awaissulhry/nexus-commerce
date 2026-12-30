@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { addDays, addMonths } from '../calendar/rules'
 import { holdingKey, type RequirementDraft, type RoleAsks } from '../rolesheets/rules'
@@ -173,18 +173,18 @@ export function courseProblems(fields: CourseFields, prefix = ''): Issue[] {
   const L = TRAINING_LIMITS
   const at = (field: string) => `${prefix}${field}`
   const problems: Issue[] = []
-  if (fields.name.trim() === '') problems.push({ path: at('name'), message: 'Give the course a name.' })
-  if (fields.name.trim().length > L.name) problems.push({ path: at('name'), message: `At most ${L.name} characters.` })
-  if (!hoursOk(fields.hours.trim())) problems.push({ path: at('hours'), message: `Its hours: above 0 and at most ${L.hours}, with at most two decimals (as your programme says).` })
+  if (fields.name.trim() === '') problems.push({ path: at('name'), ...inWords('Give the course a name.', 'Dai un nome al corso.') })
+  if (fields.name.trim().length > L.name) problems.push({ path: at('name'), ...inWords(`At most ${L.name} characters.`, `Al massimo ${L.name} caratteri.`) })
+  if (!hoursOk(fields.hours.trim())) problems.push({ path: at('hours'), ...inWords(`Its hours: above 0 and at most ${L.hours}, with at most two decimals (as your programme says).`, `Le sue ore: sopra 0 e al massimo ${L.hours}, con al massimo due decimali (come dice il vostro programma).`) })
   if (fields.refresherMonths !== null && (!Number.isInteger(fields.refresherMonths) || fields.refresherMonths < 1 || fields.refresherMonths > L.refresherMonths))
-    problems.push({ path: at('refresherMonths'), message: `A refresher every 1 to ${L.refresherMonths} months, or none.` })
+    problems.push({ path: at('refresherMonths'), ...inWords(`A refresher every 1 to ${L.refresherMonths} months, or none.`, `Un aggiornamento ogni 1-${L.refresherMonths} mesi, o nessuno.`) })
   const refresherHours = clean(fields.refresherHours)
-  if (refresherHours !== null && fields.refresherMonths === null) problems.push({ path: at('refresherHours'), message: 'Refresher hours come with a refresher period.' })
-  if (refresherHours !== null && !hoursOk(refresherHours)) problems.push({ path: at('refresherHours'), message: `Refresher hours: above 0 and at most ${L.hours}, with at most two decimals.` })
-  if (fields.legalBasis.trim() === '') problems.push({ path: at('legalBasis'), message: 'Say the rule the course rests on ("D.Lgs. 81/2008 art. 37").' })
-  if (fields.legalBasis.trim().length > L.legalBasis) problems.push({ path: at('legalBasis'), message: `At most ${L.legalBasis} characters.` })
-  if ((clean(fields.provider)?.length ?? 0) > L.provider) problems.push({ path: at('provider'), message: `At most ${L.provider} characters.` })
-  if (!Number.isInteger(fields.sortOrder) || fields.sortOrder < 0 || fields.sortOrder > L.sortOrder) problems.push({ path: at('sortOrder'), message: `From 0 to ${L.sortOrder}.` })
+  if (refresherHours !== null && fields.refresherMonths === null) problems.push({ path: at('refresherHours'), ...inWords('Refresher hours come with a refresher period.', 'Le ore di aggiornamento vanno con un periodo di aggiornamento.') })
+  if (refresherHours !== null && !hoursOk(refresherHours)) problems.push({ path: at('refresherHours'), ...inWords(`Refresher hours: above 0 and at most ${L.hours}, with at most two decimals.`, `Ore di aggiornamento: sopra 0 e al massimo ${L.hours}, con al massimo due decimali.`) })
+  if (fields.legalBasis.trim() === '') problems.push({ path: at('legalBasis'), ...inWords('Say the rule the course rests on ("D.Lgs. 81/2008 art. 37").', 'Scrivi la regola su cui si basa il corso («D.Lgs. 81/2008 art. 37»).') })
+  if (fields.legalBasis.trim().length > L.legalBasis) problems.push({ path: at('legalBasis'), ...inWords(`At most ${L.legalBasis} characters.`, `Al massimo ${L.legalBasis} caratteri.`) })
+  if ((clean(fields.provider)?.length ?? 0) > L.provider) problems.push({ path: at('provider'), ...inWords(`At most ${L.provider} characters.`, `Al massimo ${L.provider} caratteri.`) })
+  if (!Number.isInteger(fields.sortOrder) || fields.sortOrder < 0 || fields.sortOrder > L.sortOrder) problems.push({ path: at('sortOrder'), ...inWords(`From 0 to ${L.sortOrder}.`, `Da 0 a ${L.sortOrder}.`) })
   return problems
 }
 
@@ -377,14 +377,14 @@ export const cleanRequirements = (requirements: readonly RequirementDraft[]): Re
 export function classRequirementProblems(requirements: readonly RequirementDraft[]): Issue[] {
   const L = TRAINING_LIMITS
   const problems: Issue[] = []
-  if (requirements.length > L.requirements) problems.push({ path: 'requirements', message: `A type of machine asks at most ${L.requirements} courses.` })
+  if (requirements.length > L.requirements) problems.push({ path: 'requirements', ...inWords(`A type of machine asks at most ${L.requirements} courses.`, `Un tipo di macchina chiede al massimo ${L.requirements} corsi.`) })
   const seen = new Set<string>()
   requirements.forEach((requirement, index) => {
-    if (seen.has(requirement.courseId)) problems.push({ path: `requirements/${index}/courseId`, message: 'This type of machine asks this course already: one line per course.' })
+    if (seen.has(requirement.courseId)) problems.push({ path: `requirements/${index}/courseId`, ...inWords('This type of machine asks this course already: one line per course.', 'Questo tipo di macchina chiede già questo corso: una riga per corso.') })
     seen.add(requirement.courseId)
     if (requirement.withinDays !== null && (!Number.isInteger(requirement.withinDays) || requirement.withinDays < 0 || requirement.withinDays > L.withinDays))
-      problems.push({ path: `requirements/${index}/withinDays`, message: `From 0 to ${L.withinDays} days after the authorisation starts, or none: before starting.` })
-    if ((requirement.note?.trim().length ?? 0) > L.note) problems.push({ path: `requirements/${index}/note`, message: `At most ${L.note} characters.` })
+      problems.push({ path: `requirements/${index}/withinDays`, ...inWords(`From 0 to ${L.withinDays} days after the authorisation starts, or none: before starting.`, `Da 0 a ${L.withinDays} giorni dopo l’inizio dell’autorizzazione, o niente: prima di iniziare.`) })
+    if ((requirement.note?.trim().length ?? 0) > L.note) problems.push({ path: `requirements/${index}/note`, ...inWords(`At most ${L.note} characters.`, `Al massimo ${L.note} caratteri.`) })
   })
   return problems
 }

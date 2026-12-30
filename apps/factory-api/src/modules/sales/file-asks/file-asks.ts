@@ -423,7 +423,7 @@ export async function answerAsk(caller: CommandCaller, orderId: string, askId: s
   // files.upload over the record the file lands on (its own scope: a work order's company, site and customer).
   const target = targetRecordOf(ask)
   const found = await caller.withClient((db) => fileRecordScope(db, context.tenantId, target))
-  if (!reachesFileRecord(actor, FILES_UPLOAD, found, order.companyId)) throw new ForbiddenError('You may not add files where this ask lands.')
+  if (!reachesFileRecord(actor, FILES_UPLOAD, found, order.companyId)) throw new ForbiddenError('You may not add files where this ask lands.', 'Non puoi aggiungere file dove arriva questa richiesta.')
   const fileIds = [...new Set(body.fileIds)]
   for (const fileId of fileIds) {
     // A file out of the person's reach (or priced, for someone who sees no prices) is as unknown as a wrong id.
@@ -529,7 +529,7 @@ export async function chaseAsk(caller: CommandCaller, orderId: string, askId: st
       const open = await tx.task.findMany({ where: { id: { in: [...row.taskIds] }, status: 'OPEN', assigneeId: { not: null } }, select: { assigneeId: true } })
       const people = [...new Set(open.map((task) => task.assigneeId!))]
       const { thread } = await ensureThread(tools, { type: 'SalesOrder', id: row.salesOrderId }, context.actorId)
-      if (thread.status !== 'OPEN') throw new ConflictError("This order's conversation is closed: the note asking for an update cannot be posted.")
+      if (thread.status !== 'OPEN') throw new ConflictError("This order's conversation is closed: the note asking for an update cannot be posted.", 'La conversazione di questo ordine è chiusa: la richiesta di un file aggiornato non si può scrivere.')
       const problems = await mentionProblems(tx, tools.context, thread, people, now)
       const refusedIds = new Set(problems.map((problem) => people[Number(problem.path.split('/').pop())]).filter((userId): userId is string => userId !== undefined))
       const author = await tx.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, locale: true } })

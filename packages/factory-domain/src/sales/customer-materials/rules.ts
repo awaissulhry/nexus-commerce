@@ -1,5 +1,5 @@
 import type { Words } from '../../approvals/rules'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { Dec, type Decimal } from '../../tax/decimal'
 
 /**
@@ -160,7 +160,7 @@ export function leftOf(row: { readonly received: string; readonly used: string; 
 
 /** A positive decimal of at most 4 places (a quantity received or returned). */
 export function quantityProblem(value: string, path: string): Issue | null {
-  if (!/^\d{1,14}(\.\d{1,4})?$/.test(value) || dec(value).lte(0)) return { path, message: 'A quantity above 0 with at most 4 decimals.' }
+  if (!/^\d{1,14}(\.\d{1,4})?$/.test(value) || dec(value).lte(0)) return { path, ...inWords('A quantity above 0 with at most 4 decimals.', 'Una quantità sopra 0, con al massimo 4 decimali.') }
   return null
 }
 

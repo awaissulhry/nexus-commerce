@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { isCustomer } from '@nexus/factory-domain/parties/rules'
@@ -77,7 +77,7 @@ interface ColumnsDoor {
 
 function portalDoor(app: FastifyInstance, request: FastifyRequest, write: boolean): ColumnsDoor & { readonly actor: ReturnType<typeof portalReader>['actor'] } {
   const reader = portalReader(app, request)
-  if (write && reader.session.preview) throw new ForbiddenError('A preview of the portal changes nothing.')
+  if (write && reader.session.preview) throw new ForbiddenError('A preview of the portal changes nothing.', 'Un’anteprima del portale non cambia niente.')
   return { door: 'portal', app, request, partyId: reader.session.partyId, tenantId: reader.session.tenantId, companyId: reader.session.company.id, userId: reader.session.userId, locale: partnerLocaleOf(reader.session.person.locale), actor: reader.actor, scoped: (work) => request.withClient(work) }
 }
 
@@ -316,7 +316,7 @@ async function valueInWords<T>(locale: Locale, work: () => Promise<T>): Promise<
   } catch (error) {
     if (!(error instanceof StaleVersionError)) throw error
     const words = locale === 'it' ? 'Questo valore è cambiato da quando l’avete letto: rileggetelo.' : 'This value changed since you read it: read it again.'
-    throw new DomainError('conflict', words, [{ path: 'body/version', message: `The current version is ${error.currentVersion}.` }])
+    throw new DomainError('conflict', words, [{ path: 'body/version', ...inWords(`The current version is ${error.currentVersion}.`, 'È cambiato nel frattempo: rileggilo.') }])
   }
 }
 
@@ -324,7 +324,7 @@ async function valueInWords<T>(locale: Locale, work: () => Promise<T>): Promise<
 
 /** An order the portal person may change the columns of: one of its party's (else 404) and one it reads (salesOrders.view, else 403). */
 function assertPortalOrderReader(door: ReturnType<typeof portalDoor>): void {
-  if (!can(door.actor, PORTAL_SALES_ORDERS_VIEW, { companyId: door.companyId ?? undefined, partyId: door.partyId })) throw new ForbiddenError('Orders are not part of your access: a Buyer or the Admin changes an order’s columns.')
+  if (!can(door.actor, PORTAL_SALES_ORDERS_VIEW, { companyId: door.companyId ?? undefined, partyId: door.partyId })) throw new ForbiddenError('Orders are not part of your access: a Buyer or the Admin changes an order’s columns.', 'Gli ordini non fanno parte del vostro accesso: le colonne di un ordine le cambia chi compra o l’Admin.')
 }
 
 export const portalListColumns = (app: FastifyInstance, request: FastifyRequest) => listColumns(portalDoor(app, request, false))
@@ -333,7 +333,7 @@ export const portalCloseColumn = (app: FastifyInstance, request: FastifyRequest,
 
 export async function portalUseOnRequest(app: FastifyInstance, request: FastifyRequest, requestId: string, body: UseBody & { readonly version: number }, idempotencyKey?: string) {
   const writer = portalWriter(app, request)
-  if (writer.preview) throw new ForbiddenError('A preview of the portal changes nothing.')
+  if (writer.preview) throw new ForbiddenError('A preview of the portal changes nothing.', 'Un’anteprima del portale non cambia niente.')
   return useOnRequest(writer, requestId, body, idempotencyKey)
 }
 

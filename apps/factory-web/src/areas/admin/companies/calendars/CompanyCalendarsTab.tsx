@@ -81,7 +81,7 @@ export function CompanyCalendarsTab({ company, sites, prefix, canManage }: { com
     (change) => {
       if (change.type !== 'calendar.changed' || change.fields.companyId !== company.id) return
       if (Date.now() < ownUntil.current) return
-      setChangedElsewhere(true)
+      if (!change.own) setChangedElsewhere(true)
     },
     () => void read(year),
   )

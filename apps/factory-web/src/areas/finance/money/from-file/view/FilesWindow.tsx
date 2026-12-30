@@ -2,14 +2,14 @@
 
 import { FileUp, Plus, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Input, Pill, Spinner } from '@nexus/ui/primitives'
+import { Button, Input, Pill, SegmentedControl, Spinner } from '@nexus/ui/primitives'
 import { DateField, FileDropzone } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { dayInstant, money } from '../../../_shared/model'
 import type { FileRow } from '../api'
-import { comesIn, countOf, hereAlready, newOnes, notices, openOf, staysOut, whyWords } from '../model'
+import { asksOurs, comesIn, countOf, hereAlready, newOnes, notices, openOf, oursOf, oursWaits, oursWhy, senderOf, staysForOther, staysOut, whyWords, type OursAnswers } from '../model'
 import '../../../_shared/finance.css'
 import '../from-file.css'
 
@@ -20,6 +20,8 @@ export interface FilesState {
   readonly rows: readonly FileRow[]
   /** Taken out by the person, by their key. */
   readonly removed: readonly string[]
+  /** What was answered to "Is it ours?". */
+  readonly ours: OursAnswers
   readonly reading: { readonly done: number; readonly of: number } | null
   /** The day they came to us. */
   readonly day: string
@@ -36,6 +38,7 @@ export interface FilesWindowProps {
   readonly onFiles: (files: File[]) => void
   readonly onMore: () => void
   readonly onOut: (key: string) => void
+  readonly onOurs: (sender: string, answer: 'YES' | 'NO') => void
   readonly onDay: (day: string) => void
   readonly onReason: (reason: string) => void
   readonly onTake: () => void
@@ -43,18 +46,18 @@ export interface FilesWindowProps {
 }
 
 /** Suppliers' invoices from their files: what comes in with one press, what stays out and why. Draws only. */
-export function FilesWindow({ model, today, onFiles, onMore, onOut, onDay, onReason, onTake, onClose }: FilesWindowProps) {
+export function FilesWindow({ model, today, onFiles, onMore, onOut, onOurs, onDay, onReason, onTake, onClose }: FilesWindowProps) {
   const t = useT('finance-money')
   const locale = useLocale()
   const { rows, phase } = model
   const inside = comesIn(rows)
   const out = staysOut(rows)
-  const count = countOf(rows)
-  const suppliers = newOnes(rows)
+  const count = countOf(rows, model.ours)
+  const suppliers = newOnes(rows, model.ours)
   const here = hereAlready(rows)
   const papers = notices(rows)
   const busy = phase === 'reading' || phase === 'taking'
-  const held = phase === 'reading' ? t('file.reading') : model.lock && model.lock.reason.trim().length < 3 ? t('in.lock.need') : null
+  const held = phase === 'reading' ? t('file.reading') : model.lock && model.lock.reason.trim().length < 3 ? t('in.lock.need') : oursWaits(rows, model.ours) ? t('ours.need') : null
   return (
     <WindowShell
       open
@@ -86,7 +89,7 @@ export function FilesWindow({ model, today, onFiles, onMore, onOut, onDay, onRea
                 <li key={row.key} className="fw-iff-row">
                   <span className="fw-iff-who">
                     <b>{row.sender?.name ?? row.name}</b>
-                    {row.state === 'NEW' && <Pill tone="info">{row.known ? t('file.newKnown', { name: row.known.name }) : t('file.new')}</Pill>}
+                    {row.state === 'NEW' && (!row.maybe || oursOf(row, model.ours) === 'NO') && <Pill tone="info">{row.known ? t('file.newKnown', { name: row.known.name }) : t('file.new')}</Pill>}
                   </span>
                   <span className="fw-iff-what">
                     {openOf(row).map((invoice) => (
@@ -99,6 +102,23 @@ export function FilesWindow({ model, today, onFiles, onMore, onOut, onDay, onRea
                   <Button size="sm" variant="quiet" aria-label={t('file.out', { name: row.sender?.name ?? row.name, number: openOf(row).map((invoice) => invoice.number).join(', ') })} disabled={busy} onClick={() => onOut(row.key)}>
                     <X size={14} aria-hidden />
                   </Button>
+                  {row.maybe && asksOurs(rows, row) && (
+                    <div className="fw-iff-ours">
+                      <p>
+                        <b>{t('ours.ask', { name: row.maybe.name })}</b> <span className="fw-fin-hint">{t(oursWhy(row, row.maybe).key, oursWhy(row, row.maybe).params)}</span>
+                      </p>
+                      <SegmentedControl
+                        size="sm"
+                        ariaLabel={t('ours.ask', { name: row.maybe.name })}
+                        disabled={busy}
+                        value={oursOf(row, model.ours) ?? ''}
+                        onChange={(value) => onOurs(senderOf(row), value === 'YES' ? 'YES' : 'NO')}
+                        options={[{ value: 'YES', label: t('ours.yes'), disabled: !row.maybe.may }, { value: 'NO', label: t('ours.no') }]}
+                      />
+                      {!row.maybe.may && <span className="fw-fin-hint">{t('ours.notYou')} {staysForOther(row, model.ours) && t('ours.staysOut')}</span>}
+                      {oursOf(row, model.ours) && <span className="fw-fin-hint">{oursOf(row, model.ours) === 'YES' ? t('ours.then', { number: row.sender?.taxNumber ?? '' }) : t('ours.thenNew')}</span>}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

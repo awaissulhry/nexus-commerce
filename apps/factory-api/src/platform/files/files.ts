@@ -1405,6 +1405,25 @@ async function pricedReachOf(tx: Pick<CommandTx, 'storedFile'>, root: string, ma
 }
 
 /**
+ * "This file shows prices" said of a file that lies here already, inside another command (the same file came again with a mail, and the person ticked it):
+ * what the mark of `setPriced` does, to every version and copy, off every floor, with an audit row for each and one event.
+ */
+export async function pricedInCommand(tools: Pick<CommandTools, 'tx' | 'audit' | 'emit' | 'context'>, fileId: string): Promise<void> {
+  const { tx, audit, emit } = tools
+  const file = await tx.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: { id: true, companyId: true, recordType: true, recordId: true, seriesId: true, priced: true } })
+  if (file.priced) return
+  const changed: string[] = []
+  for (const other of await pricedReachOf(tx, file.seriesId ?? file.id, true)) {
+    const floorless = other.visibility.includes('FLOOR') ? { visibility: other.visibility.filter((audience) => audience !== 'FLOOR'), floorSiteId: null } : null
+    if (other.priced && floorless === null) continue
+    await tx.storedFile.update({ where: { id: other.id }, data: { priced: true, ...(floorless ?? {}), version: { increment: 1 } }, select: { id: true } })
+    audit({ action: 'files.setPriced', recordType: 'StoredFile', recordId: other.id, companyId: other.companyId, before: { priced: markMoney('price', other.priced), ...(floorless ? { visibility: other.visibility, floorSiteId: other.floorSiteId } : {}) }, after: { priced: markMoney('price', true), byFileId: fileId, ...(floorless ?? {}) } })
+    changed.push(other.id)
+  }
+  emit({ type: 'file.priced_changed', subject: fileId, companyId: file.companyId, payload: { fileId, recordType: file.recordType, recordId: file.recordId, priced: true, fileIds: changed.slice(0, PRICED_REACH_MAX), partyId: await fileLivePartyId(tx, tenantOf(tools.context), file) } })
+}
+
+/**
  * POST /files/:fileId/priced {priced, version}: "Mark as priced" — anyone in the office who reaches the file's record (files.read
  * over it, the record's own scope as every change by id) marks it; only someone who sees prices takes the mark off (403 in
  * words: then everyone who reaches the record opens it). A person who does not see prices never learns more of a priced file than

@@ -29,7 +29,7 @@ describe('the values of a revision', () => {
 
   it('asks a value outside its plausible range again until the person confirms it', () => {
     const asked = measuredValuesOf({ chest: '160', waist: '88' }, POINTS)
-    expect(asked.problems).toEqual([{ path: 'body/measurements/chest', message: 'Chest 160 cm is outside 70–150 cm: check it, then confirm it (confirmedOutside).' }])
+    expect(asked.problems).toMatchObject([{ path: 'body/measurements/chest', message: 'Chest 160 cm is outside 70–150 cm: check it, then confirm it (confirmedOutside).' }])
     const kept = measuredValuesOf({ chest: '160', waist: '88' }, POINTS, ['chest'])
     expect(kept.problems).toEqual([])
     expect(kept.outside).toEqual(['chest'])
@@ -72,7 +72,7 @@ describe('the factory review (SAL-292)', () => {
   })
 
   it('needs the words to ask for more', () => {
-    expect(reviewNoteProblems('NEED_MORE', '  ')).toEqual([{ path: 'body/note', message: 'Say what more is needed: the rider or dealer reads it.' }])
+    expect(reviewNoteProblems('NEED_MORE', '  ')).toMatchObject([{ path: 'body/note', message: 'Say what more is needed: the rider or dealer reads it.' }])
     expect(reviewNoteProblems('CONFIRM', null)).toEqual([])
     expect(reviewNoteProblems('CONFIRM', 'x'.repeat(2001))).toHaveLength(1)
   })

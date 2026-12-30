@@ -101,6 +101,8 @@ const accessRoleView = roleView.extend({
   ownerGives: z.boolean(),
 })
 
+/** A company whose portal terms are not published: nobody is invited to its portal yet, and who may change that. */
+const rulesMissing = output({ company: output({ id: id(), name: z.string() }), mayPublish: z.boolean(), ask: output({ id: id(), name: z.string() }).nullable() })
 const loginState = z.enum(LOGIN_STATES)
 /** GET /partners/logins (logins.ts): who can sign in, for every organisation the reader may see; `partyId`: one of them. */
 export const loginsContract = defineContract({
@@ -111,7 +113,7 @@ export const loginsContract = defineContract({
       /** Until when the reader's last code holds; null: the next change asks one. */
       codeUntil: instant().nullable(),
       /** The companies of the reader's organisations whose portal terms are not published: nobody can be invited there yet, and who may change that. */
-      rulesMissing: z.array(output({ company: output({ id: id(), name: z.string() }), mayPublish: z.boolean(), ask: output({ id: id(), name: z.string() }).nullable() })),
+      rulesMissing: z.array(rulesMissing),
       brands: z.array(
         output({
           party: output({ id: id(), code: z.string(), name: z.string(), country: z.string() }),
@@ -171,8 +173,10 @@ export const portalAccessContract = defineContract({
       seats: output({ taken: z.number().int(), max: z.number().int().nullable() }),
       roles: z.array(accessRoleView), // B-CP-011 (follow-up 15)
       people: z.array(personView),
-      /** The portal terms of the party's company are published (GATE-PRIVACY: no invitation before). Null: a party of every company. */
+      /** The portal terms are published (GATE-PRIVACY: no invitation before) of the party's company; of every company: the screen's, else the only one. Null: no such company. */
       termsInForce: z.boolean().nullable(),
+      /** Not published: the company, and who may change that. Null: published, or no such company. */
+      rulesMissing: rulesMissing.nullable(),
       // B-CP-011: (follow-up 15) the reader's own right, said before the click.
       /**
        * The reader gives a role only the Owner gives (`roles[].ownerGives`): true only for a live holder of the Owner role (the

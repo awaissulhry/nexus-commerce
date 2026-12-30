@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { COUNT_ITEM_KINDS, type CountItemKind } from '../counts/rules'
 import { LOCATION_KINDS, type LocationKind } from '../locations/rules'
 
@@ -107,7 +107,23 @@ const KIND_WORDS: Readonly<Record<LocationKind, string>> = Object.freeze({
 })
 
 /** "a finished-goods place" in English (the API's words; the screens have their own). */
+const KIND_WORDS_IT: Readonly<Record<LocationKind, string>> = Object.freeze({
+  WAREHOUSE: 'magazzino',
+  ZONE: 'zona',
+  BIN: 'scaffale',
+  RECEIVING: 'arrivo merci',
+  QUARANTINE: 'ubicazione di quarantena',
+  PRODUCTION: 'ubicazione di linea',
+  SHIPPING: 'ubicazione di spedizione',
+  SUBCONTRACTOR: 'ubicazione di un terzista',
+  FINISHED_GOODS: 'ubicazione dei capi finiti',
+  CUSTOMER: 'ubicazione di un cliente',
+  TRANSIT: 'ubicazione di transito',
+  PICK_FACE: 'ubicazione di prelievo',
+  BULK: 'scaffale di scorta',
+})
 export const kindWords = (kind: LocationKind): string => KIND_WORDS[kind]
+export const kindWordsIt = (kind: LocationKind): string => KIND_WORDS_IT[kind]
 export const holdsWords = (holds: LocationHolds): string => HOLDS_WORDS[holds]
 
 /** Why a move cannot put an item of `itemKind` into `place`, or null. */
@@ -122,8 +138,8 @@ export function holdRefusal(place: { readonly code: string; readonly kind: Locat
  */
 export function placementProblems(kind: LocationKind, parent: { readonly code: string; readonly kind: LocationKind } | null): Issue[] {
   const problems: Issue[] = []
-  if (parent !== null && LOCATION_KIND_PROFILES[kind].atTop) problems.push({ path: 'parentId', message: `A ${KIND_WORDS[kind]} sits at the top of the site's tree: leave the parent empty.` })
-  if (parent !== null && !LOCATION_KIND_PROFILES[parent.kind].container) problems.push({ path: 'parentId', message: `Nothing sits inside ${parent.code} (a ${KIND_WORDS[parent.kind]}).` })
+  if (parent !== null && LOCATION_KIND_PROFILES[kind].atTop) problems.push({ path: 'parentId', ...inWords(`A ${KIND_WORDS[kind]} sits at the top of the site's tree: leave the parent empty.`, `${KIND_WORDS_IT[kind]}: sta in cima allo stabilimento; lascia vuota l’ubicazione superiore.`) })
+  if (parent !== null && !LOCATION_KIND_PROFILES[parent.kind].container) problems.push({ path: 'parentId', ...inWords(`Nothing sits inside ${parent.code} (a ${KIND_WORDS[parent.kind]}).`, `Dentro ${parent.code} (${KIND_WORDS_IT[parent.kind]}) non ci sta nulla.`) })
   return problems
 }
 
@@ -137,10 +153,10 @@ export function retypeProblems(from: LocationKind, to: LocationKind, facts: { re
   const before = LOCATION_KIND_PROFILES[from]
   const after = LOCATION_KIND_PROFILES[to]
   if (before.fixed || after.fixed) {
-    return [{ path: 'kind', message: `A ${KIND_WORDS[before.fixed ? from : to]} stays one (its party or its transfers depend on it): make a new location instead.` }]
+    return [{ path: 'kind', ...inWords(`A ${KIND_WORDS[before.fixed ? from : to]} stays one (its party or its transfers depend on it): make a new location instead.`, `${KIND_WORDS_IT[before.fixed ? from : to]}: resta così (da lì dipendono un’azienda o dei trasferimenti); crea una nuova ubicazione.`) }]
   }
-  if (!after.container && facts.children > 0) return [{ path: 'kind', message: `${facts.children} location(s) sit inside it; a ${KIND_WORDS[to]} holds none. Move them first.` }]
-  if (after.atTop && facts.hasParent) return [{ path: 'kind', message: `A ${KIND_WORDS[to]} sits at the top of the site's tree; move it there first.` }]
+  if (!after.container && facts.children > 0) return [{ path: 'kind', ...inWords(`${facts.children} location(s) sit inside it; a ${KIND_WORDS[to]} holds none. Move them first.`, `Dentro ci sono ${facts.children} ubicazioni, e lì (${KIND_WORDS_IT[to]}) non ce ne stanno. Prima spostale.`) }]
+  if (after.atTop && facts.hasParent) return [{ path: 'kind', ...inWords(`A ${KIND_WORDS[to]} sits at the top of the site's tree; move it there first.`, `${KIND_WORDS_IT[to]}: sta in cima allo stabilimento; prima spostalo lì.`) }]
   return []
 }
 
@@ -157,11 +173,11 @@ export interface PlaceParty {
  * (A SUBCONTRACTOR place's workshop: purchasing/subcontracting workshopLocationProblems.)
  */
 export function customerPlaceProblems(partyId: string | null, party: PlaceParty | null, siteCompanyId: string): Issue[] {
-  if (partyId === null) return [{ path: 'partyId', message: "A customer's place is our stock at one customer or brand: name it." }]
-  if (!party) return [{ path: 'partyId', message: 'Not a customer or brand of this company.' }]
-  if (!party.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) return [{ path: 'partyId', message: 'The party is no customer or brand: give it the CUSTOMER or BRAND role first.' }]
-  if (party.status === 'ARCHIVED') return [{ path: 'partyId', message: 'The customer is archived.' }]
-  if (party.companyId !== null && party.companyId !== siteCompanyId) return [{ path: 'partyId', message: 'The customer belongs to another company.' }]
+  if (partyId === null) return [{ path: 'partyId', ...inWords("A customer's place is our stock at one customer or brand: name it.", 'L’ubicazione di un cliente è la nostra merce presso un cliente o un marchio: indicalo.') }]
+  if (!party) return [{ path: 'partyId', ...inWords('Not a customer or brand of this company.', 'Non è un cliente né un marchio di questa azienda.') }]
+  if (!party.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) return [{ path: 'partyId', ...inWords('The party is no customer or brand: give it the CUSTOMER or BRAND role first.', 'Non è un cliente né un marchio: prima dagli quel ruolo.') }]
+  if (party.status === 'ARCHIVED') return [{ path: 'partyId', ...inWords('The customer is archived.', 'Il cliente è archiviato.') }]
+  if (party.companyId !== null && party.companyId !== siteCompanyId) return [{ path: 'partyId', ...inWords('The customer belongs to another company.', 'Il cliente è di un’altra azienda.') }]
   return []
 }
 

@@ -48,7 +48,7 @@ export const loginRights = (context: OfficeContext): LoginRights => ({
 /** The list opens for who reads any of the three registers. */
 export function assertReader(context: OfficeContext): void {
   const actor = actorOf(context)
-  if (!holds(actor, PEOPLE_VIEW) && !holds(actor, WORKERS_VIEW) && !seesLogins(context)) throw new ForbiddenError('The people of the factory are read by who keeps them.')
+  if (!holds(actor, PEOPLE_VIEW) && !holds(actor, WORKERS_VIEW) && !seesLogins(context)) throw new ForbiddenError('The people of the factory are read by who keeps them.', 'Le persone della fabbrica le legge chi le gestisce.')
 }
 
 export const mayKeepRecords = (context: OfficeContext, place: Placed): boolean => may(context, PEOPLE_EMPLOYEES_MANAGE, place)

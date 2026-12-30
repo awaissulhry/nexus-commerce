@@ -99,7 +99,7 @@ export async function portalAnswerEstimate(app: FastifyInstance, request: Fastif
   const reader = portalReader(app, request)
   if (reader.session.preview) throw new ForbiddenError(PREVIEW_WORDS)
   if (!reader.mayRequest) throw new ForbiddenError(REQUEST_WORDS)
-  if (!reader.seesPrices) throw new ForbiddenError('Your access does not show prices: the estimate is answered by someone who sees them.')
+  if (!reader.seesPrices) throw new ForbiddenError('Your access does not show prices: the estimate is answered by someone who sees them.', 'Il vostro accesso non mostra i prezzi: al preventivo risponde chi li vede.')
   const row = await heldRepair(reader, repairId)
   const estimate = isUuid(body.estimateId) ? await reader.inTenant((db) => db.repairEstimate.findFirst({ where: { id: body.estimateId, repairId: row.id, partyId: reader.place.partyId }, select: { id: true, status: true } })) : null
   if (!estimate || estimate.status === 'DRAFT' || estimate.status === 'WITHDRAWN') throw new NotFoundError('Estimate not found.')

@@ -1,4 +1,3 @@
-import { said } from '../core/errors'
 /**
  * The office's check of a delivery address a customer added in the portal (B-W2b-F13b on the wave-23 schema; design
  * portal.customer.neworder "Add a new address (waits for our approval)", portal.customer.account › Delivery addresses),
@@ -8,6 +7,7 @@ import { said } from '../core/errors'
  * ship-to, a shipment's or a sales order's delivery address (the database refuses the first two; the API words all).
  * A customer's order request or change request may name a WAITING one: accepting it approves the address first.
  */
+import { inWords, said } from '../core/errors'
 
 export const ADDRESS_APPROVALS = ['WAITING', 'APPROVED', 'REFUSED'] as const
 export type AddressApproval = (typeof ADDRESS_APPROVALS)[number]
@@ -33,11 +33,13 @@ const isApproval = (value: string | null | undefined): value is AddressApproval 
 export const usableForOrders = (approval: string | null | undefined): boolean => approval === null || approval === undefined || approval === 'APPROVED'
 
 /** Why an order, a quote or a shipment cannot use this address (office words), or null when it can. */
-export function addressUseProblem(approval: string | null | undefined): string | null {
+export const addressUseProblem = (approval: string | null | undefined): string | null => addressUseSaid(approval)?.message ?? null
+/** The same in both languages. */
+export function addressUseSaid(approval: string | null | undefined): ReturnType<typeof inWords> | null {
   if (!isApproval(approval) || approval === 'APPROVED') return null
   return approval === 'WAITING'
-    ? said('The customer added this delivery address in the portal and it waits for our check: approve it first (Sales › Delivery addresses to check), or choose another.', 'Il cliente ha aggiunto questo indirizzo di consegna nel portale e aspetta il nostro controllo: prima approvalo, o scegline un altro.')
-    : said('This delivery address was refused after our check: it is not used for orders. Choose another.', 'Questo indirizzo di consegna è stato rifiutato dopo il nostro controllo: non si usa per gli ordini. Scegline un altro.')
+    ? inWords('The customer added this delivery address in the portal and it waits for our check: approve it first (Sales › Delivery addresses to check), or choose another.', 'Il cliente ha aggiunto questo indirizzo dal portale e aspetta il nostro controllo: prima approvalo (Vendite › Indirizzi da controllare), o scegline un altro.')
+    : inWords('This delivery address was refused after our check: it is not used for orders. Choose another.', 'Abbiamo controllato e rifiutato questo indirizzo: per gli ordini non si usa. Scegline un altro.')
 }
 
 /** Why a customer's address cannot be the default (portal words), or null when it can. */

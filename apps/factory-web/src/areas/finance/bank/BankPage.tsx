@@ -54,8 +54,8 @@ function Bank() {
   const go = (next: Partial<BankAddress>) => router.replace(bankHref(prefix, { ...address, ...next }), { scroll: false })
 
   /** Lines accepted, and one way back for all of them: a customer's payment is voided, a supplier's invoice is to pay again. */
-  const accepted = (answers: readonly Accepted[], said: readonly Phrase[]) => {
-    if (!mayUndoAccepted(answers, can)) return
+  const accepted = (answers: readonly Accepted[], said: readonly Phrase[]): boolean => {
+    if (!mayUndoAccepted(answers, can)) return false
     doneWithUndo({
       message: said.map((phrase) => t(phrase.key, phrase.params)).join(' '),
       undo: async (key) => {
@@ -65,6 +65,7 @@ function Bank() {
       refusal: () => t('acceptedNow.failed'),
       onAnswer: () => void lines.reload(),
     })
+    return true
   }
   const lines = useLines(api, can, companyId, address, go, (day) => formatDate(dayInstant(day), { locale }), accepted)
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
@@ -95,7 +96,7 @@ function Bank() {
   const live = useLive(
     (change) => {
       if (linesTouched(change)) {
-        lines.bump()
+        lines.bump(change)
         again()
       }
       if (can.receivables && figuresTouched(change)) figuresAgain()

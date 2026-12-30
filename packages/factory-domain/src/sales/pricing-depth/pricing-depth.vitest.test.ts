@@ -62,7 +62,7 @@ describe('dated prices (SAL-167)', () => {
     expect(overlapProblems([entry('a', null, null), entry('b', '2027-02-01', null)], () => 'JKT-02')).toHaveLength(1)
     // Another colourway is another price.
     expect(overlapProblems([entry('a', null, null), { ...entry('b', null, null), colourwayId: 'RED' }], () => 'JKT-02')).toEqual([])
-    expect(daysProblems('2027-02-01', '2027-01-31')).toEqual([{ path: 'validTo', message: 'The last day is on or after the first.' }])
+    expect(daysProblems('2027-02-01', '2027-01-31')).toMatchObject([{ path: 'validTo', message: 'The last day is on or after the first.' }])
   })
 })
 

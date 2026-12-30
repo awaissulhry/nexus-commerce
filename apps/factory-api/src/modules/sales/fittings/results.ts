@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -24,7 +24,7 @@ import { reminderOnFor } from '../quotes/reminder-switches'
 import { companyZone } from '../../../core/zones'
 
 /** owr-s4-f7b: why an alteration's days do not move the promise — the new day is still past (the promise command's own rule). */
-export const stillPastWords = (days: number | null, to: BusinessDate): string => `Moved by ${days} days the promise would still be past (${to}): sales sets a new date.`
+export const stillPastWords = (days: number | null, to: BusinessDate): string => said(`Moved by ${days} days the promise would still be past (${to}): sales sets a new date.`, `Anche spostata di ${days} giorni la data promessa sarebbe passata (${to}): le vendite mettono una data nuova.`)
 
 /**
  * What a fitting found and the alteration loop (B-W2b-360; SAL-297 "Alteration loop after fitting"; design sales.mtm › Fittings
@@ -52,7 +52,7 @@ export const stillPastWords = (days: number | null, to: BusinessDate): string =>
  * database rule (FittingResult_guard) is said in words first.
  */
 
-const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The fitting result cannot be recorded like this.', issues)
+const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The fitting result cannot be recorded like this.', issues, issues.length === 1 ? undefined : 'L’esito della prova non si può registrare così.')
 const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
 async function viewOf(caller: CommandCaller, context: OfficeContext, id: string) {
@@ -71,7 +71,7 @@ export async function recordResult(caller: CommandCaller, body: ResultBody, idem
   const context = officeOf(caller)
   const actor = actorOf(context)
   const now = serverClock.now()
-  if (!body.appointmentId && !body.salesOrderLineId) throw invalid([{ path: 'body/appointmentId', message: 'A result is of a fitting appointment, of a made-to-measure order line, or of both.' }])
+  if (!body.appointmentId && !body.salesOrderLineId) throw invalid([{ path: 'body/appointmentId', ...inWords('A result is of a fitting appointment, of a made-to-measure order line, or of both.', 'Un esito è di una prova, di una riga d’ordine su misura, o di tutte e due.') }])
   const plan = await caller.withClient(async (db) => {
     const issues: Issue[] = []
     const appointment = body.appointmentId ? (isUuid(body.appointmentId) ? await db.appointment.findUnique({ where: { id: body.appointmentId }, select: APPOINTMENT_SELECT }) : null) : null
@@ -84,34 +84,34 @@ export async function recordResult(caller: CommandCaller, body: ResultBody, idem
     if (body.salesOrderLineId && (!line || !can(actor, SALES_MEASUREMENTS_VIEW, { companyId: line.companyId, partyId: line.partyId }))) throw new NotFoundError('Order line not found.')
     const companyId = appointment?.companyId ?? line!.companyId
     const partyId = appointment?.partyId ?? line!.partyId
-    if (!can(actor, SALES_FITTINGS_MANAGE, { companyId, partyId })) throw new ForbiddenError('Your roles do not book or record fittings.')
+    if (!can(actor, SALES_FITTINGS_MANAGE, { companyId, partyId })) throw new ForbiddenError('Your roles do not book or record fittings.', 'Il tuo ruolo non fissa e non registra prove.')
     if (appointment) {
-      if (appointment.kind !== 'FITTING') issues.push({ path: 'body/appointmentId', message: 'A result is of a fitting (not of a showroom visit or a measuring session).' })
-      if (appointment.status === 'MISSED' || appointment.status === 'CANCELLED') issues.push({ path: 'body/appointmentId', message: `The fitting was ${appointment.status.toLowerCase()}: nothing was fitted.` })
-      if (appointment.status === 'BOOKED' && appointment.startsAt.getTime() > now.getTime()) issues.push({ path: 'body/appointmentId', message: 'The fitting has not started yet.' })
-      if (appointment.status === 'BOOKED' && appointment.withUserId === null && appointment.withName === null) issues.push({ path: 'body/appointmentId', message: 'Say who was at the fitting first: close it as done with the fitter (POST …/close).' })
+      if (appointment.kind !== 'FITTING') issues.push({ path: 'body/appointmentId', ...inWords('A result is of a fitting (not of a showroom visit or a measuring session).', 'Un esito è di una prova, non di una visita o di una presa di misure.') })
+      if (appointment.status === 'MISSED' || appointment.status === 'CANCELLED') issues.push({ path: 'body/appointmentId', ...inWords(`The fitting was ${appointment.status.toLowerCase()}: nothing was fitted.`, 'Questa prova non c’è stata: non è stato provato niente.') })
+      if (appointment.status === 'BOOKED' && appointment.startsAt.getTime() > now.getTime()) issues.push({ path: 'body/appointmentId', ...inWords('The fitting has not started yet.', 'La prova non è ancora cominciata.') })
+      if (appointment.status === 'BOOKED' && appointment.withUserId === null && appointment.withName === null) issues.push({ path: 'body/appointmentId', ...inWords('Say who was at the fitting first: close it as done with the fitter (POST …/close).', 'Prima scrivi chi c’era alla prova: chiudila come fatta, con chi l’ha seguita.') })
     }
     if (line) {
-      if (line.kind !== 'MADE_TO_MEASURE') issues.push({ path: 'body/salesOrderLineId', message: `Line ${line.seq} is not a made-to-measure unit.` })
-      if (appointment && (line.companyId !== appointment.companyId || line.partyId !== appointment.partyId)) issues.push({ path: 'body/salesOrderLineId', message: 'The order line is of another company or customer than the fitting.' })
+      if (line.kind !== 'MADE_TO_MEASURE') issues.push({ path: 'body/salesOrderLineId', ...inWords(`Line ${line.seq} is not a made-to-measure unit.`, `La riga ${line.seq} non è un capo su misura.`) })
+      if (appointment && (line.companyId !== appointment.companyId || line.partyId !== appointment.partyId)) issues.push({ path: 'body/salesOrderLineId', ...inWords('The order line is of another company or customer than the fitting.', 'La riga d’ordine è di un’altra azienda o di un altro cliente rispetto alla prova.') })
     }
     const profileId = body.measurementProfileId ?? line?.measurementProfileId ?? appointment?.measurementProfileId ?? null
-    if (line?.measurementProfileId && profileId !== line.measurementProfileId) issues.push({ path: 'body/measurementProfileId', message: 'The version fitted is the one the unit was made to.' })
+    if (line?.measurementProfileId && profileId !== line.measurementProfileId) issues.push({ path: 'body/measurementProfileId', ...inWords('The version fitted is the one the unit was made to.', 'La versione provata è quella con cui è stato fatto il capo.') })
     const profile = profileId ? await profileOf(db, profileId) : null
-    if (!profile || profile.partyId !== partyId) issues.push({ path: 'body/measurementProfileId', message: "Name the rider's measurement profile version the unit was made to." })
+    if (!profile || profile.partyId !== partyId) issues.push({ path: 'body/measurementProfileId', ...inWords("Name the rider's measurement profile version the unit was made to.", 'Indica la versione della scheda misure con cui è stato fatto il capo.') })
     if (issues.length > 0) throw invalid(issues)
     await assertStarted(db, profile!.garmentType)
     const fittedAt = body.fittedAt ? new Date(body.fittedAt) : now
     const changes = pointChangesOf(body.pointChanges, measurementsOf(profile!.measurements), body.verdict as FittingVerdict)
     const notes = blank(body.notes)
     issues.push(...changes.problems, ...verdictProblems({ verdict: body.verdict as FittingVerdict, points: Object.keys(changes.changes).length, notes, alterationDays: body.alterationDays ?? null }))
-    if (fittedAt.getTime() > now.getTime() + CLOCK_SLACK_MS) issues.push({ path: 'body/fittedAt', message: 'The fitting took place: now or earlier.' })
-    if (fittedAt.getTime() < profile!.takenAt.getTime()) issues.push({ path: 'body/fittedAt', message: `The fitting is after the rider was measured (version ${profile!.revision}).` })
-    if (appointment && fittedAt.getTime() < appointment.startsAt.getTime()) issues.push({ path: 'body/fittedAt', message: 'The fitting is not before its appointment started.' })
+    if (fittedAt.getTime() > now.getTime() + CLOCK_SLACK_MS) issues.push({ path: 'body/fittedAt', ...inWords('The fitting took place: now or earlier.', 'La prova c’è stata adesso o prima.') })
+    if (fittedAt.getTime() < profile!.takenAt.getTime()) issues.push({ path: 'body/fittedAt', ...inWords(`The fitting is after the rider was measured (version ${profile!.revision}).`, `La prova viene dopo la presa delle misure (versione ${profile!.revision}).`) })
+    if (appointment && fittedAt.getTime() < appointment.startsAt.getTime()) issues.push({ path: 'body/fittedAt', ...inWords('The fitting is not before its appointment started.', 'La prova non viene prima dell’inizio del suo appuntamento.') })
     if (issues.length > 0) throw invalid(issues)
     if (appointment) {
       const twice = await db.fittingResult.findFirst({ where: { appointmentId: appointment.id, salesOrderLineId: line?.id ?? null }, select: { id: true } })
-      if (twice) throw new ConflictError(line ? 'This fitting has a result for this unit already.' : 'This fitting has a result already: record another unit with its order line.')
+      if (twice) throw new ConflictError(line ? 'This fitting has a result for this unit already.' : 'This fitting has a result already: record another unit with its order line.', line ? 'Questa prova ha già un esito per questo capo.' : 'Questa prova ha già un esito: per un altro capo indica la sua riga d’ordine.')
     }
     return { appointment, line, companyId, partyId, profile: profile!, fittedAt, changes: changes.changes, notes }
   })
@@ -172,7 +172,7 @@ async function writableResult(caller: CommandCaller, id: string): Promise<{ cont
     return row ? { row, profile: (await profileOf(db, row.measurementProfileId))! } : null
   })
   if (!found || !sees(context, found.row)) throw resultNotFound()
-  if (!mayOn(context, SALES_FITTINGS_MANAGE, found.row)) throw new ForbiddenError('Your roles do not book or record fittings.')
+  if (!mayOn(context, SALES_FITTINGS_MANAGE, found.row)) throw new ForbiddenError('Your roles do not book or record fittings.', 'Il tuo ruolo non fissa e non registra prove.')
   await caller.withClient((db) => assertStarted(db, found.profile.garmentType))
   return { context, ...found }
 }
@@ -192,9 +192,9 @@ const ALTERATION_WORDS = Object.freeze({ it: 'Modifica dopo la prova.', en: 'Alt
 /** POST /sales/fittings/results/:id/alteration */
 export async function openAlteration(caller: CommandCaller, id: string, body: AlterationBody, idempotencyKey?: string) {
   const { context, row } = await writableResult(caller, id)
-  if (row.verdict !== 'ALTER') throw new ConflictError(`The fitting found ${row.verdict === 'OK' ? 'that it fits' : 'that the unit is remade'}: there is nothing to alter.`)
-  if (row.alterationRepairId) throw new ConflictError('This fitting opened its alteration already.')
-  if (!mayOn(context, SALES_REPAIRS_MANAGE, row)) throw new ForbiddenError('Opening the alteration needs the right to make repairs over the customer (the alteration is a repair order of kind ALTERATION).')
+  if (row.verdict !== 'ALTER') throw new ConflictError(`The fitting found ${row.verdict === 'OK' ? 'that it fits' : 'that the unit is remade'}: there is nothing to alter.`, row.verdict === 'OK' ? 'Alla prova il capo andava bene: non c’è niente da modificare.' : 'Dopo la prova il capo si rifà: non c’è niente da modificare.')
+  if (row.alterationRepairId) throw new ConflictError('This fitting opened its alteration already.', 'Questa prova ha già aperto la sua modifica.')
+  if (!mayOn(context, SALES_REPAIRS_MANAGE, row)) throw new ForbiddenError('Opening the alteration needs the right to make repairs over the customer (the alteration is a repair order of kind ALTERATION).', 'Per aprire la modifica ti serve il permesso di fare riparazioni per questo cliente.')
   const now = serverClock.now()
   const facts = await caller.withClient(async (db) => {
     const line = row.salesOrderLineId ? await db.salesOrderLine.findUnique({ where: { id: row.salesOrderLineId }, select: { id: true, styleId: true, colourwayId: true, baseSize: true, promiseDate: true, order: { select: { id: true, number: true, companyId: true, partyId: true, status: true, promiseDate: true } } } }) : null
@@ -253,11 +253,11 @@ export async function openAlteration(caller: CommandCaller, id: string, body: Al
 /** POST /sales/fittings/results/:id/revision */
 export async function nameRevision(caller: CommandCaller, id: string, body: RevisionBody, idempotencyKey?: string) {
   const { context, row, profile } = await writableResult(caller, id)
-  if (row.verdict === 'OK') throw new ConflictError('It fits: no new version follows from this fitting.')
-  if (row.newProfileId) throw new ConflictError('This fitting names its new version already.')
+  if (row.verdict === 'OK') throw new ConflictError('It fits: no new version follows from this fitting.', 'Il capo va bene: da questa prova non nasce una versione nuova.')
+  if (row.newProfileId) throw new ConflictError('This fitting names its new version already.', 'Questa prova dice già la sua versione nuova.')
   const newer = await caller.withClient((db) => profileOf(db, body.profileId))
   if (!newer || newer.partyId !== row.partyId || newer.riderName !== profile.riderName || newer.garmentType !== profile.garmentType || newer.revision <= profile.revision) {
-    throw invalid([{ path: 'body/profileId', message: `A later version of ${profile.riderName}'s ${profile.garmentType} measures than the one fitted (${profile.revision}): record it first (POST /sales/mtm/profiles/${profile.id}/revisions).` }])
+    throw invalid([{ path: 'body/profileId', ...inWords(`A later version of ${profile.riderName}'s ${profile.garmentType} measures than the one fitted (${profile.revision}): record it first (POST /sales/mtm/profiles/${profile.id}/revisions).`, `Serve una versione delle misure di ${profile.riderName} (${profile.garmentType}) dopo quella provata (${profile.revision}): prima registrala.`) }])
   }
   await command(caller, { name: 'fittings.nameRevision', idempotencyKey, input: { id, ...body }, record: { type: 'FittingResult', id: row.id, expectedVersion: body.version } }, async (tools) => {
     await tools.tx.fittingResult.update({ where: { id: row.id }, data: { newProfileId: newer.id, updatedAt: tools.now }, select: { id: true } })

@@ -57,6 +57,8 @@ export const priceOrderSchema = z.object({
    * a DRAFT (D7) and at the office door. Optional, `.catch`: an older answer says "Your order" as before.
    */
   yourNumber: z.object({ seq: z.number(), words: z.object({ it: z.string(), en: z.string() }) }).nullable().optional().catch(undefined),
+  /** The office door: a private customer pays this VAT (percent) on top of each of our prices; null or absent: nothing to say. */
+  vatOnTop: z.string().nullable().optional(),
   subject: z.string(),
   life: z.string(),
   /** The request's or the order's own version (a draft's own price is a draft command at it). */

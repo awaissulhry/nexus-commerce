@@ -1,3 +1,4 @@
+import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import type { Checks, Invoice, Related, Sdi } from '../../../_shared/api'
 import { checkOf, dueDateOf, PAYABLE, sdiErrorKey, rejectionOf, type Phrase } from '../../../_shared/model'
 import type { MailState, Press } from '../../desk/api'
@@ -17,7 +18,7 @@ export interface CheckRow {
  * "Before it goes": the two things a person looks for (the customer with their tax number, every piece with a price) and whatever is not
  * right yet. A stop is repaired first; a warning may be passed with a reason.
  */
-export function checkRows(invoice: Pick<Invoice, 'lines'>, checks: Pick<Checks, 'problems'> | null): CheckRow[] {
+export function checkRows(invoice: Pick<Invoice, 'lines' | 'docType'>, checks: Pick<Checks, 'problems'> | null): CheckRow[] {
   if (!checks) return []
   const rows = checks.problems.map((problem, index): CheckRow => {
     const said = checkOf(problem)
@@ -27,7 +28,7 @@ export function checkRows(invoice: Pick<Invoice, 'lines'>, checks: Pick<Checks, 
   const party = rows.some((row) => row.fix === 'party')
   const lines = rows.some((row) => row.fix === 'lines')
   return [
-    ...(party ? [] : [{ key: 'party', state: 'ok' as const, words: { key: 'front.ok.party', from: 'finance-desk' as const }, fix: 'none' as const }]),
+    ...(party ? [] : [{ key: 'party', state: 'ok' as const, words: { key: isSelfInvoiceDocType(invoice.docType) ? 'front.ok.supplier' : 'front.ok.party', from: 'finance-desk' as const }, fix: 'none' as const }]),
     ...(lines || pieces === 0 ? [] : [{ key: 'price', state: 'ok' as const, words: { key: 'front.ok.price', params: { count: pieces }, from: 'finance-desk' as const }, fix: 'none' as const }]),
     ...rows,
   ]

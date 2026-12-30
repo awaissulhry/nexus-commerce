@@ -280,12 +280,21 @@ if [ "${1:-}" = scanner ]; then
   exit 0
 fi
 
+# A person who goes back does not want this build again: auto.sh puts it in no more, and waits for a newer one (auto/failed, one build on a line).
+# When auto.sh itself goes back, it wrote it down before.
+no_more() { # no_more BUILD
+  [ -d "$home/auto" ] || return 0
+  if ! grep -qx "$1" "$home/auto/failed" 2>/dev/null; then echo "$1" >>"$home/auto/failed" || { say "LOOK: $home/auto/failed cannot be written: switch auto.sh off, or it puts $1 in again"; return 0; }; fi
+  if [ "$(head -c 2 "$home/auto/state" 2>/dev/null)" = on ]; then say "$1 does not go in again by itself. The next newer build does"; fi
+}
+
 # --- back ---------------------------------------------------------------------------------------------------------------
 if [ "${1:-}" = back ]; then
   from=${2:?usage: update.sh back FOLDER}
   [ -f "$from/factory.dump" ] && [ -f "$from/settings.before" ] && [ -f "$from/compose.before.yml" ] || die "this folder is not one of an update: $from"
   from=$(cd "$from" && pwd)
   old=$(setting FACTORY_IMAGE_TAG "$from/settings.before")
+  left=$(setting FACTORY_IMAGE_TAG "$settings")
   [ "$(state postgres)" = healthy ] || die "the live database is not healthy now: '$(state postgres)'"
   whole_copy "$from/factory.dump" || die "the copy in $from cannot be read to its end. Nothing was changed"
   need=$(( $(live_gb) + 2 )); free=$(docker_free_gb)
@@ -313,6 +322,7 @@ if [ "${1:-}" = back ]; then
   stopped=''; aside=''
   cp "$from/settings.before" "$settings.new" && mv "$settings.new" "$settings"
   cp "$from/compose.before.yml" "$running_compose.new" && mv "$running_compose.new" "$running_compose"
+  [ "$left" = "$old" ] || no_more "$left"
   say "the data is back; the old build starts"
   start_build "$from" || { why_not; die "the old build did not start"; }
   wait_healthy || { why_not; die "the old build is not healthy yet"; }

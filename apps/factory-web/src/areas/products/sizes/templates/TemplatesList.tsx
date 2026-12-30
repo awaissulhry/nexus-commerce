@@ -14,6 +14,7 @@ import { createTemplate, getTemplate, listTemplates, type TemplateOption } from 
 import { copyPointsOf, emptyNewDraft, FACTS_LIMIT, newTemplateBody, readProblem, recordHref, rowFactsOf, templateCan, templatesCsv, writeProblem, type Notice, type RowFacts } from './model'
 import { TemplatesMessages, useWords } from './parts'
 import { TemplatesListView, type NewTemplateModel, type TemplatesListModel } from './view/TemplatesListView'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/products/sizes?view=templates` (SCR-049-templates; B-W1-17 on B-W2b-283's list and B-W2b-358's template page):
@@ -45,7 +46,7 @@ function Container() {
   const [rows, setRows] = useState<TemplatesListModel['rows']>({ items: null, more: false, problem: null })
   const [facts, setFacts] = useState<Record<string, RowFacts | 'failed'>>({})
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const [newTemplate, setNewTemplate] = useState<NewTemplateModel | null>(null)
   const readSeq = useRef(0)
@@ -89,7 +90,7 @@ function Container() {
 
   useLiveChanges({
     onChange: (change) => {
-      if (change.type.startsWith('measurement_template.')) setUpdates((count) => count + 1)
+      if (change.type.startsWith('measurement_template.')) news(change)
     },
     // gh-s4 (glitch hunt ST-2): a resync (the 30 s fallback poll, a reconnect) means "read everything again" (shell/live/bus.ts), never "one
     // more update": counted, it said "N updates" every 30 s while nothing changed.

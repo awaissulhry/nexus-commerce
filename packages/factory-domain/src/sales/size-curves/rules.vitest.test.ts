@@ -53,7 +53,7 @@ describe('size curves (SAL-269)', () => {
     const noBase = curveFill({ shares: EU, total: 7, offered: ['50', '54'], baseSize: '52' })
     if (Array.isArray(noBase)) throw new Error('refused')
     expect(noBase.remainder?.size).toBe('54')
-    expect(curveFill({ shares: EU, total: 0, offered: ['50'], baseSize: null })).toEqual([{ path: 'body/total', message: expect.stringContaining('whole pieces from 1') }])
+    expect(curveFill({ shares: EU, total: 0, offered: ['50'], baseSize: null })).toMatchObject([{ path: 'body/total', message: expect.stringContaining('whole pieces from 1') }])
     expect((curveFill({ shares: EU, total: 10, offered: ['60'], baseSize: null }) as { message: string }[])[0]!.message).toContain('shares none of the sizes')
   })
 

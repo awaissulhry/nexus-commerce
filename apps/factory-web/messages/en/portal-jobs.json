@@ -373,7 +373,7 @@
   "progress": {
     "title": "Report finished pieces",
     "lead": "Per size: what you finished today. The work order sees it at once.",
-    "offline": "Not sent — no connection. Your report stays on this page; press Send again.",
+    "offline": "No answer came. Your report stays on this page: check the connection and press Send again.",
     "soFar": "{done} of {total} finished",
     "allFinished": "All pieces of this operation are finished.",
     "today": "Finished today",
@@ -421,7 +421,7 @@
     "changed": "The job changed meanwhile: we read it again. Check and send again.",
     "state": "The job no longer takes this: we read it again.",
     "forbidden": "Your access does not allow this: ask your admin.",
-    "offline": "Not sent — no connection. What you typed stays; press Send again.",
+    "offline": "No answer came. What you typed stays: check the connection and press Send again.",
     "uploadsClosed": "Photos cannot be added here yet. Please send them to your contact at the factory.",
     "slowDown": "Too many tries: wait a minute and send again.",
     "gone": "This job is no longer yours to answer.",

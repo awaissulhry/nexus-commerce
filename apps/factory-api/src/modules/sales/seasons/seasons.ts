@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -100,7 +100,7 @@ export async function listSeasons(caller: CommandCaller, query: { readonly compa
 
 async function readable(caller: CommandCaller, context: OfficeContext, seasonId: string) {
   const row = await caller.withClient((db) => seasonOr404(db, seasonId))
-  if (!mayRead(context, row.companyId)) throw new DomainError('not_found', 'Season not found.')
+  if (!mayRead(context, row.companyId)) throw new DomainError('not_found', 'Season not found.', undefined, { en: 'Season not found.', it: 'Stagione non trovata.' })
   return row
 }
 
@@ -125,8 +125,8 @@ export interface SeasonBody {
 const blank = (value: string | null | undefined): string | null => (value === null || value === undefined || value.trim() === '' ? null : value.trim())
 const asDay = (value: BusinessDate): Date => new Date(`${value}T00:00:00.000Z`)
 const isUnique = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002' || (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown } } } } | null)?.meta?.driverAdapterError?.cause?.originalCode === '23505'
-const sameCode = (code: string) => new DomainError('conflict', `The company has a season ${code} already: codes are unique per company.`, [{ path: 'body/code', message: 'One season per code and company.' }])
-const invalid = (issues: { path: string; message: string }[]) => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The season cannot be saved like this.', issues)
+const sameCode = (code: string) => new DomainError('conflict', `The company has a season ${code} already: codes are unique per company.`, [{ path: 'body/code', ...inWords('One season per code and company.', 'Una stagione per codice e azienda.') }], { en: `The company has a season ${code} already: codes are unique per company.`, it: `L’azienda ha già una stagione ${code}: ogni codice è di una sola.` })
+const invalid = (issues: { path: string; message: string }[]) => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The season cannot be saved like this.', issues, issues.length === 1 ? undefined : 'La stagione non si può salvare così.')
 
 /** POST /sales/seasons */
 export async function createSeason(caller: CommandCaller, body: SeasonBody, idempotencyKey?: string) {
@@ -178,7 +178,7 @@ async function onSeason(caller: CommandCaller, seasonId: string, version: number
 /** PATCH /sales/seasons/:seasonId */
 export async function updateSeason(caller: CommandCaller, seasonId: string, body: SeasonPatch, idempotencyKey?: string) {
   const fields = (['name', 'startsOn', 'endsOn', 'orderBookClosesOn', 'note'] as const).filter((field) => body[field] !== undefined)
-  if (fields.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one of name, startsOn, endsOn, orderBookClosesOn, note.' }])
+  if (fields.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send at least one of name, startsOn, endsOn, orderBookClosesOn, note.', 'Cambia almeno una cosa della stagione.') }], 'Non c’è niente da cambiare.')
   return onSeason(caller, seasonId, body.version, 'seasons.update', { seasonId, ...body }, idempotencyKey, async (tools, row) => {
     const before: SeasonFacts = { code: row.code, name: row.name, startsOn: dayOf(row.startsOn), endsOn: dayOf(row.endsOn), orderBookClosesOn: row.orderBookClosesOn ? dayOf(row.orderBookClosesOn) : null, note: row.note }
     const after: SeasonFacts = {
@@ -200,7 +200,7 @@ export async function updateSeason(caller: CommandCaller, seasonId: string, body
 /** POST /sales/seasons/:seasonId/close and …/reopen */
 export async function moveSeason(caller: CommandCaller, seasonId: string, to: SeasonStatus, body: { readonly version: number }, idempotencyKey?: string) {
   return onSeason(caller, seasonId, body.version, to === 'CLOSED' ? 'seasons.close' : 'seasons.reopen', { seasonId, to, ...body }, idempotencyKey, async (tools, row) => {
-    if (row.status === to) throw new InvalidStateError(to === 'CLOSED' ? `Season ${row.code} is closed already.` : `Season ${row.code} is open already.`)
+    if (row.status === to) throw new InvalidStateError(to === 'CLOSED' ? `Season ${row.code} is closed already.` : `Season ${row.code} is open already.`, `La stagione ${row.code} è già ${to === 'CLOSED' ? 'chiusa' : 'aperta'}.`)
     const actor = tools.context.audience === 'office' ? tools.context.actorId : null
     // B-W2b-420: the season's approved cost sheet versions frozen (SEASON_CLOSED), its drafts' requests for a yes sent back.
     if (to === 'CLOSED') await freezeSeasonSheets(tools, row.id)
@@ -234,7 +234,7 @@ export async function setOrderSeason(caller: CommandCaller, orderId: string, bod
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
   const { result } = await command(caller, { name: 'orders.season', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const locked = await lockOrder(tools.tx, order.id, body.version)
-    if (locked.status === 'CLOSED' || locked.status === 'CANCELLED') throw new InvalidStateError(`${order.number} is ${locked.status}: its season stays as it was.`)
+    if (locked.status === 'CLOSED' || locked.status === 'CANCELLED') throw new InvalidStateError(`${order.number} is ${locked.status}: its season stays as it was.`, `In questo stato la stagione di ${order.number} resta com’era.`)
     const season = await assertOpenSeason(tools.tx, body.seasonId, order.companyId)
     const before = (await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { seasonId: true } })).seasonId
     if (before !== (season?.id ?? null)) await tools.tx.salesOrder.update({ where: { id: order.id }, data: { seasonId: season?.id ?? null, updatedAt: tools.now, version: { increment: 1 } }, select: { id: true } })

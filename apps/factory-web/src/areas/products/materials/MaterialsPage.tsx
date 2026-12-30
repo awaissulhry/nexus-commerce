@@ -16,6 +16,7 @@ import { MaterialsListView } from './view/MaterialsListView'
 // B-W2b-427: the check for likely duplicates on create.
 import { useMaterialDuplicates } from '../../admin/import/duplicates/use-check'
 import { pageDayOf } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/products/materials` (SCR-047): reads the materials the person may see (product.materials.view; the API
@@ -46,7 +47,7 @@ function MaterialsContainer() {
   const [cursor, setCursor] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
   const [tiles, setTiles] = useState<MaterialsListViewModel['tiles']>({})
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
   const [newMaterial, setNewMaterial] = useState<NewMaterialModel | null>(null)
@@ -97,7 +98,7 @@ function MaterialsContainer() {
 
   useLiveChanges({
     onChange: (change) => {
-      if (change.type.startsWith('material.')) setUpdates((count) => count + 1)
+      if (change.type.startsWith('material.')) news(change)
     },
     // gh-s4 (glitch hunt ST-2): a resync (the 30 s fallback poll, a reconnect) means "read everything again" (shell/live/bus.ts), never "one
     // more update": counted, it said "N updates" every 30 s while nothing changed.

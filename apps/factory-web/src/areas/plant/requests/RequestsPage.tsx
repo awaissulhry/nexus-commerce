@@ -34,6 +34,7 @@ import { RequestsView } from './view/RequestsView'
 // ---- B-TH-271 (PL6): the request's own thread docked in its detail window (office notes only) ----
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
 import { pageTimeZone, pageDayOf } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/plant/requests` (SCR-148): the queue of the address (`?view=` a saved row, `?tile=` a tile pressed,
@@ -119,7 +120,7 @@ function RequestsContainer() {
   const [cursor, setCursor] = useState<string | null>(null)
   const [tiles, setTiles] = useState<RequestTiles | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const readId = useRef(0)
   const query = useMemo(() => requestsQuery({ view, tile, siteId, f }), [view, tile, siteId, f])
@@ -252,7 +253,7 @@ function RequestsContainer() {
       if (change.type === 'maintenance_request.reported') {
         // An unsafe report raises the banner and the row at once; any other waits behind "N new · Show".
         if (change.fields.unsafe === true) refreshNow()
-        else setUpdates((count) => count + 1)
+        else news(change)
       }
       // An escalation changes the Age tone (design live "request.escalated → Age tone"): the rows quietly again.
       if (change.type === 'maintenance_request.escalated') refreshNow()

@@ -52,13 +52,13 @@ export async function measuresLater(caller: CommandCaller, orderId: string, body
   const context = officeOf(caller)
   const seen = isUuid(orderId) ? await caller.withClient((client) => client.salesOrder.findUnique({ where: { id: orderId }, select: { id: true, companyId: true, partyId: true } })) : null
   if (!seen) throw new NotFoundError('Order not found.')
-  if (!can(actorOf(context), SALES_MTM_REVIEW, { companyId: seen.companyId, partyId: seen.partyId })) throw new ForbiddenError('Letting an order go on before its measures are reviewed needs the right to review measures.')
+  if (!can(actorOf(context), SALES_MTM_REVIEW, { companyId: seen.companyId, partyId: seen.partyId })) throw new ForbiddenError('Letting an order go on before its measures are reviewed needs the right to review measures.', 'Per far andare avanti un ordine prima del controllo delle misure ti serve il permesso di controllarle.')
   const { result } = await command(caller, { name: 'mtm.measuresLater', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const { tx } = tools
     await tx.$queryRaw`SELECT 1 FROM "SalesOrder" WHERE id = ${orderId}::uuid FOR UPDATE`
     const order = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, number: true, status: true, version: true, companyId: true, partyId: true, currency: true, netAmount: true, priorityLevel: true, quoteVersionId: true } })
     if (order.version !== body.version) throw new StaleVersionError('SalesOrder', order.id, order.version, body.version)
-    if (order.status !== 'PENDING_APPROVAL' || !(await waitsForMeasures(tx, order.id))) throw new ConflictError('This order does not wait for the review of its measures.')
+    if (order.status !== 'PENDING_APPROVAL' || !(await waitsForMeasures(tx, order.id))) throw new ConflictError('This order does not wait for the review of its measures.', 'Questo ordine non aspetta il controllo delle sue misure.')
     if (await takenBackNoYesSince(tx, order.id)) throw new ConflictError(TAKEN_BACK_WORDS.en, TAKEN_BACK_WORDS.it)
     const other = await otherWaitOf(tools, order)
     if (other) throw new ConflictError(OTHER_WAIT_WORDS[other])

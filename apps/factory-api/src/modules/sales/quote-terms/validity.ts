@@ -3,7 +3,7 @@ import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/sales/quotes/quotes'
-import { REMINDER_DAYS_BEFORE, reminderMail, validityOf } from '@nexus/factory-domain/sales/quote-terms/rules'
+import { putAwayDue, REMINDER_DAYS_BEFORE, reminderMail, validityOf } from '@nexus/factory-domain/sales/quote-terms/rules'
 import { callerFor, COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSettings } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
@@ -14,6 +14,7 @@ import { whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
 import { acceptLinkTerms, insertAcceptLink, mintAcceptLink } from '../quotes/accept-links'
 import { deliverLinkMail, queueLinkMail } from '../quotes/mail'
 import { activeTenants, asSystem, systemContext } from '../../../platform/outbox/system'
+import { followOffer } from '../quotes/offer-task'
 import { day } from '../quotes/store'
 // B-W2b-F38: the quote reminder goes only for a company whose switch is on (off by default).
 import { reminderOnFor, reminderSwitchBook, ReminderSwitchedOff } from '../quotes/reminder-switches'
@@ -25,9 +26,11 @@ import { groupToday, onTheirDay } from '../../../core/today'
  * scheduler's clustered cron `sales.quoteValidity` (06:15 Europe/Rome; one replica per tick). For every ACTIVE tenant, in its
  * system context:
  *
- *   expiry     each SENT version whose last day (validUntil) has passed becomes EXPIRED with closedAt (W1's machine: SENT →
- *              EXPIRED; the quote follows when it is its current version); quote.expired. Its accept link already says the
- *              offer ended (W1 computes it); a new version (W1's revise) revives the quote
+ *   ended      the morning after its last day (validUntil) the customer's own task "say yes or no" goes (quotes/offer-task). Its accept link, its
+ *              page and the portal say already that it ended (they compute it)
+ *   expiry     some days later (PUT_AWAY_DAYS: a yes of the last day may still be written down) the SENT version becomes EXPIRED with
+ *              closedAt (W1's machine: SENT → EXPIRED; the quote follows when it is its current version); quote.expired. A new version
+ *              (W1's revise) revives the quote
  *   reminder   each SENT current version whose reminder is due (factory-domain quote-terms validityOf: REMINDER_DAYS_BEFORE
  *              days before its last day, sent at least two days before, never reminded) gets ONE mail to the customer on the
  *              quote's thread, from the person who sent it, to the address its link went to (else its contact): the offer's
@@ -78,7 +81,7 @@ async function expireVersion(caller: CommandCaller, settings: CommandSettings, v
       await tx.$queryRaw`SELECT id FROM "QuoteVersion" WHERE id = ${versionId}::uuid FOR UPDATE`
       const version = await tx.quoteVersion.findUniqueOrThrow({ where: { id: versionId }, select: VERSION_FACTS })
       const until = day(version.validUntil)
-      if (version.status !== 'SENT' || until === null || until >= today) return { expired: false }
+      if (version.status !== 'SENT' || until === null || !putAwayDue(until, today)) return { expired: false }
       const quote = await tx.quote.findUniqueOrThrow({ where: { id: version.quoteId }, select: { id: true, companyId: true, number: true, currentRevision: true, status: true, partyId: true /* B-SA-004b */ } })
       await tx.quoteVersion.update({ where: { id: version.id }, data: { status: 'EXPIRED', closedAt: now, version: { increment: 1 } }, select: { id: true } })
       const current = quote.currentRevision === version.revision
@@ -170,7 +173,7 @@ export async function runQuoteValidity(options: ValidityOptions): Promise<Validi
         const ofCompanies = (ids: string[]): Prisma.QuoteVersionWhereInput => ({ quote: { companyId: { in: ids } } })
         return {
           today,
-          ended: await client.quoteVersion.findMany({ where: { status: 'SENT', ...onTheirDay(today, ofCompanies, (day) => ({ validUntil: { lt: new Date(`${day}T00:00:00.000Z`) } })) }, select: { id: true, quoteId: true, quote: { select: { companyId: true } } }, orderBy: [{ validUntil: 'asc' }, { id: 'asc' }] }),
+          ended: await client.quoteVersion.findMany({ where: { status: 'SENT', ...onTheirDay(today, ofCompanies, (day) => ({ validUntil: { lt: new Date(`${day}T00:00:00.000Z`) } })) }, select: { id: true, quoteId: true, validUntil: true, quote: { select: { companyId: true } } }, orderBy: [{ validUntil: 'asc' }, { id: 'asc' }] }),
           ending: await client.quoteVersion.findMany({
             where: { status: 'SENT', reminderSentAt: null, ...onTheirDay(today, ofCompanies, (day) => ({ validUntil: { gte: new Date(`${day}T00:00:00.000Z`), lte: new Date(`${addDays(day, REMINDER_DAYS_BEFORE)}T00:00:00.000Z`) } })) },
             // B-W2b-F38: the quote's company, for its reminder switch.
@@ -183,6 +186,8 @@ export async function runQuoteValidity(options: ValidityOptions): Promise<Validi
       })
       for (const version of due.ended) {
         try {
+          await followOffer(caller, version.quoteId)
+          if (!putAwayDue(day(version.validUntil)!, due.today.of(version.quote.companyId))) continue
           if (await expireVersion(caller, settings, version.id, version.quoteId, due.today.of(version.quote.companyId))) expired++
         } catch (error) {
           failed++

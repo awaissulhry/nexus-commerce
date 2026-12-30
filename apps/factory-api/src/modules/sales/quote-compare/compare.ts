@@ -1,5 +1,5 @@
 import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { fromMinorUnits, minorPlaces, type MinorUnits } from '@nexus/factory-domain/core/money'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { changeNoteOf, compareQuoteVersions, differsOf, differsWords, type CompareSection, type QuoteLineFacts, type QuoteVersionFacts } from '@nexus/factory-domain/sales/quote-compare/rules'
@@ -124,12 +124,12 @@ export async function compareVersions(caller: CommandCaller, quoteId: string, qu
   const quote = await officeQuote(caller, quoteId)
   const to = query.to ?? quote.currentRevision
   const from = query.from ?? to - 1
-  if (from === to) throw new ValidationError('Pick two different versions to compare.', [{ path: 'querystring/from', message: 'The same version twice.' }])
+  if (from === to) throw new ValidationError('Pick two different versions to compare.', [{ path: 'querystring/from', ...inWords('The same version twice.', 'La stessa versione due volte.') }], 'Scegli due versioni diverse da confrontare.')
   return caller.withClient(async (client) => {
     const versions = await client.quoteVersion.findMany({ where: { quoteId: quote.id, revision: { in: [from, to] } }, select: { id: true, revision: true } })
     const before = versions.find((version) => version.revision === from)
     const after = versions.find((version) => version.revision === to)
-    if (!before || !after) throw new NotFoundError(`The quote has no version ${!before ? from : to}${quote.currentRevision === 1 ? ': only version 1 exists' : ` (versions 1 to ${quote.currentRevision})`}.`)
+    if (!before || !after) throw new NotFoundError(`The quote has no version ${!before ? from : to}${quote.currentRevision === 1 ? ': only version 1 exists' : ` (versions 1 to ${quote.currentRevision})`}.`, `L’offerta non ha la versione ${!before ? from : to}${quote.currentRevision === 1 ? ': c’è solo la versione 1' : ` (ci sono le versioni da 1 a ${quote.currentRevision})`}.`)
     const a = await versionFacts(client, before.id)
     const b = await versionFacts(client, after.id)
     const ranges = new Map([...a.ranges, ...b.ranges])

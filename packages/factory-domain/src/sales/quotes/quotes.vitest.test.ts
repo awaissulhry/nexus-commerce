@@ -78,10 +78,10 @@ describe("a line's price and size grid (SAL-268)", () => {
     expect(resolvePrice({}, null, 'body')).toEqual({ unitPrice: '0', listUnitPrice: null })
   })
   it('refuses a discount with a unit price, without a list price, out of range, and negative prices', () => {
-    expect(resolvePrice({ unitPrice: '400', listUnitPrice: '450', discountPct: '5' }, null, 'b')).toEqual([{ path: 'b/discountPct', message: 'Send a unit price or a discount off the list price, not both.' }])
-    expect(resolvePrice({ discountPct: '5' }, null, 'b')).toEqual([{ path: 'b/listUnitPrice', message: 'A discount is taken off the list price: send the list price too.' }])
-    expect(resolvePrice({ listUnitPrice: '450', discountPct: '100' }, null, 'b')).toEqual([{ path: 'b/discountPct', message: 'A discount from 0 to below 100 percent.' }])
-    expect(resolvePrice({ unitPrice: '-1' }, null, 'b')).toEqual([{ path: 'b/unitPrice', message: 'A unit price of 0 or more with at most 6 decimals.' }])
+    expect(resolvePrice({ unitPrice: '400', listUnitPrice: '450', discountPct: '5' }, null, 'b')).toMatchObject([{ path: 'b/discountPct', message: 'Send a unit price or a discount off the list price, not both.' }])
+    expect(resolvePrice({ discountPct: '5' }, null, 'b')).toMatchObject([{ path: 'b/listUnitPrice', message: 'A discount is taken off the list price: send the list price too.' }])
+    expect(resolvePrice({ listUnitPrice: '450', discountPct: '100' }, null, 'b')).toMatchObject([{ path: 'b/discountPct', message: 'A discount from 0 to below 100 percent.' }])
+    expect(resolvePrice({ unitPrice: '-1' }, null, 'b')).toMatchObject([{ path: 'b/unitPrice', message: 'A unit price of 0 or more with at most 6 decimals.' }])
     expect(resolvePrice({ unitPrice: '1.0000001' }, null, 'b')).toHaveLength(1)
   })
   it('keeps the offered sizes of the range, in its order, and drops the empty ones', () => {
@@ -91,11 +91,11 @@ describe("a line's price and size grid (SAL-268)", () => {
       { size: '52', quantity: 4, unitPrice: null },
     ])
     expect(sizeGrid([{ size: '50', quantity: 0 }, { size: '52', quantity: 3, unitPrice: null }], facts, 'b')).toEqual([{ size: '52', quantity: 3, unitPrice: null }])
-    expect(sizeGrid([{ size: '54', quantity: 1 }], facts, 'b')).toEqual([{ path: 'b/0/size', message: 'Size 54 is not offered in this colourway (no active SKU).' }])
-    expect(sizeGrid([{ size: '56', quantity: 1 }], facts, 'b')).toEqual([{ path: 'b/0/size', message: "Not a size of this style's range (50, 52, 54)." }])
-    expect(sizeGrid([{ size: '50', quantity: 1 }, { size: '50', quantity: 2 }], facts, 'b')).toEqual([{ path: 'b/1/size', message: 'Size 50 is in the grid twice.' }])
-    expect(sizeGrid([{ size: '50', quantity: 1.5 }], facts, 'b')).toEqual([{ path: 'b/0/quantity', message: 'Whole pieces from 0 to 99999.' }])
-    expect(sizeGrid([{ size: '50', quantity: 0 }], facts, 'b')).toEqual([{ path: 'b', message: 'A size grid line has at least one piece.' }])
+    expect(sizeGrid([{ size: '54', quantity: 1 }], facts, 'b')).toMatchObject([{ path: 'b/0/size', message: 'Size 54 is not offered in this colourway (no active SKU).' }])
+    expect(sizeGrid([{ size: '56', quantity: 1 }], facts, 'b')).toMatchObject([{ path: 'b/0/size', message: "Not a size of this style's range (50, 52, 54)." }])
+    expect(sizeGrid([{ size: '50', quantity: 1 }, { size: '50', quantity: 2 }], facts, 'b')).toMatchObject([{ path: 'b/1/size', message: 'Size 50 is in the grid twice.' }])
+    expect(sizeGrid([{ size: '50', quantity: 1.5 }], facts, 'b')).toMatchObject([{ path: 'b/0/quantity', message: 'Whole pieces from 0 to 99999.' }])
+    expect(sizeGrid([{ size: '50', quantity: 0 }], facts, 'b')).toMatchObject([{ path: 'b', message: 'A size grid line has at least one piece.' }])
     expect(isIssueList(sizeGrid([{ size: '50', quantity: 0 }], facts, 'b'))).toBe(true)
   })
   it('reads the discount off the cheapest price the line sells at; a line is priced when every piece sells above 0', () => {
@@ -410,7 +410,7 @@ describe('FR-2 — a made-to-measure line\'s grid takes the sizes it names', () 
     expect(grid.range).toEqual(['48', '50', '52', '60'])
     expect(sizeGrid([{ size: '60', quantity: 1 }, { size: '52', quantity: 1 }], grid, 'b')).toEqual([{ size: '52', quantity: 1, unitPrice: null }, { size: '60', quantity: 1, unitPrice: null }])
     // A standard line on the same product still refuses them.
-    expect(sizeGrid([{ size: '60', quantity: 1 }], facts, 'b')).toEqual([{ path: 'b/0/size', message: "Not a size of this style's range (48, 50, 52)." }])
+    expect(sizeGrid([{ size: '60', quantity: 1 }], facts, 'b')).toMatchObject([{ path: 'b/0/size', message: "Not a size of this style's range (48, 50, 52)." }])
   })
 })
 

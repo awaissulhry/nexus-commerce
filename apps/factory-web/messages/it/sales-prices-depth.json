@@ -65,7 +65,7 @@
     "manual": "Modifica manuale",
     "typedStart": "Prezzo scritto",
     "net": "Netto unitario",
-    "netGross": "Prezzo unitario IVA inclusa",
+    "netGross": "Prezzo unitario senza IVA",
     "netOf": "Netto unitario della riga {line}",
     "cost": "Costo unitario",
     "source": "Origine del costo",
@@ -142,7 +142,7 @@
       "not_found": "Non c'è più.",
       "step_up": "Questa modifica chiede un nuovo codice di autenticazione.",
       "rate_limited": "Troppe richieste: riprova tra un momento.",
-      "unavailable": "Il server non risponde: nulla è stato salvato."
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova."
     }
   },
   "step": {

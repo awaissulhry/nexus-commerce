@@ -5,6 +5,7 @@ import { newIdempotencyKey } from '../../../../../lib/api/client'
 import { companyPrefix } from '../../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { useLiveBus } from '../../../../../shell/live/use-live'
+import { useUpdates } from '../../../../../shell/live/use-updates'
 import { useBarTerm } from '../../../kit/use-bar-term' // N33
 import { problemKey } from '../../../shared/model'
 import type { CompanyChoice, ListNotice } from '../shared'
@@ -40,7 +41,7 @@ export function SavedRepliesSection({ companies, companyId, onView, onPart, onCo
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<ListNotice | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const lastWrite = useRef(0)
   const saveKey = useRef<string | null>(null)
 
@@ -67,7 +68,7 @@ export function SavedRepliesSection({ companies, companyId, onView, onPart, onCo
       onChange: (change) => {
         if (change.type !== 'saved_reply.changed') return
         if (Date.now() - lastWrite.current < OWN_ECHO_MS) return
-        setUpdates((count) => count + 1)
+        news(change)
       },
       onReconnect: () => void load(),
     },

@@ -63,6 +63,7 @@ import {
 import type { BookDialogState, DueState, JudgementDialogState, JudgementsState, JudgementWindowState, PageNotice, PlanDialogState, PlanVisitsState, Read, Shown, VisitWindowState, WhoLookedState } from './view-model'
 import { HealthView } from './view/HealthView'
 import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /** Own writes echo back as live events: for this long they do not count as "updates" (the page re-read already). */
 const QUIET_MS = 4000
@@ -96,10 +97,10 @@ export function HealthPage() {
   const [frame, setFrame] = useState<Read<HealthFrame>>({ status: 'loading' })
   const [due, setDue] = useState<Read<DueState> | null>(null)
   const [dueMore, setDueMore] = useState(false)
-  const [dueUpdates, setDueUpdates] = useState(0)
+  const [dueUpdates, setDueUpdates, newsDue] = useUpdates()
   const [judgements, setJudgements] = useState<Read<JudgementsState> | null>(null)
   const [judgementsMore, setJudgementsMore] = useState(false)
-  const [judgementUpdates, setJudgementUpdates] = useState(0)
+  const [judgementUpdates, setJudgementUpdates, newsJudgement] = useUpdates()
   const [shown, setShown] = useState<Shown>({ state: 'hidden' })
   const [plans, setPlans] = useState<Read<readonly HealthPlan[]> | null>(null)
   const [readAt, setReadAt] = useState<string | null>(null)
@@ -205,14 +206,14 @@ export function HealthPage() {
       if (moves.plans) rereadPlans()
       if (moves.visits || moves.judgements) rereadCounts()
       if (Date.now() < quietUntil.current) return
-      if (moves.visits) setDueUpdates((count) => count + 1)
-      if (moves.judgements) setJudgementUpdates((count) => count + 1)
+      if (moves.visits) newsDue(change)
+      if (moves.judgements) newsJudgement(change)
     },
     () => {
       rereadCounts()
       rereadPlans()
-      setDueUpdates((count) => count + 1)
-      setJudgementUpdates((count) => count + 1)
+      newsDue({})
+      newsJudgement({})
     },
     mode !== 'none',
   )

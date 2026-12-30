@@ -132,7 +132,7 @@ export function exportRowsOf(answer: Pick<GuestPeriodAnswer, 'exports'>): Export
       month: batch.month,
       exportedAt: batch.exportedAt,
       amends: batch.amends,
-      amendedBy: batch.amendedBy,
+      amendedBy: entry.amendedBy,
       name: entry.file.name,
       format: entry.format,
       sizeBytes: entry.file.sizeBytes,

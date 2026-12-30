@@ -62,7 +62,7 @@
       "forbidden": "Il tuo ruolo non può modificarlo.",
       "gone": "Questo stabilimento o questa azienda non c'è più.",
       "invalid": "La modifica non è valida: controlla i valori.",
-      "offline": "Nessuna connessione: niente è stato salvato. Riprova quando sei di nuovo in linea."
+      "offline": "Nexus Factory non ha risposto. Controlla la connessione e riprova."
     },
     "tolerance": {
       "title": "Quanto la pelle può differire dal documento",

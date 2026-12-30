@@ -424,7 +424,7 @@ export const MOVES = {
 export type PartyMove = keyof typeof MOVES
 
 const MOVE_REFUSAL: Readonly<Record<PartyMove, string>> = {
-  activate: saidAlways('Only a prospect is activated.', 'Si attiva solo un potenziale cliente.'),
+  activate: saidAlways('Only a prospect is activated.', 'Si approva solo chi è ancora potenziale: rileggi la pagina.'),
   block: saidAlways('Only an active party is blocked.', 'Si blocca solo chi è attivo.'),
   unblock: saidAlways('Only a blocked party is unblocked.', 'Si sblocca solo chi è bloccato.'),
   archive: saidAlways('A blocked party is unblocked before it is archived, so the block is never lost; an archived one is archived already.', 'Chi è bloccato si sblocca prima di archiviarlo, così il blocco non si perde; chi è archiviato lo è già.'),

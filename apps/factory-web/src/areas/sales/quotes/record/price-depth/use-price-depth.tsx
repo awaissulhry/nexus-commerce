@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { ApiClient } from '../../../../../lib/api/client'
 import type { QuoteDetail } from '../../api'
+import { offerPrices, pricingWithoutVat } from '../../without-vat'
 import { parsePrice, readOnlyReason, type Grains, type QuoteAbilities, type QuoteTab } from '../../model'
 import { readProblem } from '../../problems'
 import type { QuoteDepthSlots } from '../lines-depth/slots'
@@ -110,11 +111,14 @@ export function usePriceDepth(input: PriceDepthInput): Pick<QuoteDepthSlots, 'pr
     const open = manual
     if (!current || !open || open.saving || pricing.status !== 'ready') return
     const entry = pricing.value.lines.find((line) => line.lineId === open.draft.lineId)
-    if (!entry || netProblems(open.draft, entry.unitPrice, reasons).length > 0) return
+    if (!entry) return
+    // What is typed is without VAT; the line is written as the offer holds it.
+    const typed = offerPrices(current)
+    if (netProblems(open.draft, pricingWithoutVat(entry, typed).unitPrice, reasons).length > 0) return
     setManual({ ...open, saving: true, problem: null })
     setCells((state) => ({ ...state, [entry.lineId]: 'saving' }))
     try {
-      const answer = await priceLine(api, current, entry.lineId, netBody(entry, parsePrice(open.draft.text)!, open.draft.reasonCode, open.draft.note.trim() || null))
+      const answer = await priceLine(api, current, entry.lineId, netBody(entry, typed.onOrder(parsePrice(open.draft.text)!, entry.unitPrice), open.draft.reasonCode, open.draft.note.trim() || null))
       inputRef.current.onQuote(answer.quote)
       setManual(null)
       setCells(({ [entry.lineId]: _gone, ...rest }) => rest)
@@ -161,7 +165,7 @@ export function usePriceDepth(input: PriceDepthInput): Pick<QuoteDepthSlots, 'pr
   const editable = can.manage && quote.current.status === 'DRAFT'
   const reason = editable ? null : readOnlyReason(quote, can)
   const readOnly: Words | null = reason ? { ns: 'sales', key: reason, params: { revision: quote.currentRevision, next: quote.currentRevision + 1, date: quote.current.validUntil ?? '—' } } : null
-  const ready = pricing.status === 'ready' && pricing.value.versionId === quote.current.id ? pricing.value : null
+  const ready = pricing.status === 'ready' && pricing.value.versionId === quote.current.id ? { ...pricing.value, lines: pricing.value.lines.map((line) => pricingWithoutVat(line, offerPrices(quote))) } : null
   const manualEntry = manual && ready ? ready.lines.find((line) => line.lineId === manual.draft.lineId) : null
 
   const model: PricingByLineModel = {

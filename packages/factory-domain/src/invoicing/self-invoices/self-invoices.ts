@@ -97,13 +97,14 @@ export function suggestedKind(facts: SupplierFacts): { readonly kind: SelfInvoic
 
 /**
  * Whether a bill asks for a document of our own with the Italian VAT; null: no. `kind` null: goods and services on one bill, a person picks it.
+ * `typed`: a person wrote the bill in by hand, and the window writes every line as a service: leather too. Then nobody said it is one, and a person picks.
  * Not one whose supplier charged VAT, and not goods from outside the EU (they come through customs, with the customs' own paper). UNVERIFIED.
  */
-export function selfInvoiceNeed(facts: SupplierFacts & { readonly vatTotal: number }): { readonly kind: SelfInvoiceKind | null } | null {
+export function selfInvoiceNeed(facts: SupplierFacts & { readonly vatTotal: number; readonly typed?: boolean }): { readonly kind: SelfInvoiceKind | null } | null {
   const { kind } = suggestedKind(facts)
   if (facts.country.toUpperCase() === 'IT') return kind ? { kind } : null
   if (facts.vatTotal > 0) return null
-  if (kind) return { kind }
+  if (kind) return { kind: kind === 'TD17' && facts.typed ? null : kind }
   const services = facts.lineKinds.some((line) => line === 'SERVICE' || line === 'SUBCONTRACT')
   return services || isEuMemberState(facts.country.toUpperCase()) ? { kind: null } : null
 }

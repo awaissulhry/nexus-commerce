@@ -367,7 +367,7 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
   const live = useLive(
     (change) => {
       if (!liveTouches(change, workOrderId)) return
-      if (dirty.current.size > 0 || (dialog && dialog.kind !== 'reprint')) setChanged({ at: new Date().toISOString() })
+      if (dirty.current.size > 0 || (dialog && dialog.kind !== 'reprint')) void (change.own || setChanged({ at: new Date().toISOString() }))
       else reread()
     },
     () => void load(),

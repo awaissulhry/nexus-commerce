@@ -1,5 +1,5 @@
 import { THREADS_POST } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { demandOfKey, demandWords, receptionNoteText, REPORT_LIMITS, type NoteLine } from '@nexus/factory-domain/inventory/reception-report/rules'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
@@ -82,8 +82,8 @@ async function threadNames(tools: CommandTools, report: ReceptionReport, thread:
 async function sendInCommand(tools: CommandTools, context: OfficeContext, report: ReceptionReport, reserved: ReadonlyMap<string, string>, note: string | null | undefined): Promise<{ messageId: string; told: boolean }> {
   const order = report.receipt.purchaseOrder!
   const { thread } = await ensureThread(tools, { type: 'PurchaseOrder', id: order.id }, context.actorId)
-  if (!can(actorOf(context), THREADS_POST, { companyId: thread.companyId, siteId: thread.siteId, partyId: thread.partyId })) throw new ForbiddenError("Sending the reception report needs the right to write on the purchase order's thread.")
-  if (thread.status !== 'OPEN') throw new InvalidStateError(`The thread of ${order.number} is closed: reopen it to send the reception report.`)
+  if (!can(actorOf(context), THREADS_POST, { companyId: thread.companyId, siteId: thread.siteId, partyId: thread.partyId })) throw new ForbiddenError("Sending the reception report needs the right to write on the purchase order's thread.", 'Per mandare il rapporto di arrivo serve il permesso di scrivere nella chat dell’ordine d’acquisto.')
+  if (thread.status !== 'OPEN') throw new InvalidStateError(`The thread of ${order.number} is closed: reopen it to send the reception report.`, `La chat di ${order.number} è chiusa: riaprila per mandare il rapporto di arrivo.`)
   const buyer = report.buyer && report.buyer.id !== context.actorId && (await mentionProblems(tools.tx, context, thread, [report.buyer.id], tools.now)).length === 0 ? report.buyer : null
   const locale = (buyer ? (await tools.tx.user.findUnique({ where: { id: buyer.id }, select: { locale: true } }))?.locale : null) ?? (await tools.tx.user.findUnique({ where: { id: context.actorId }, select: { locale: true } }))?.locale ?? 'it'
   const author = await tools.tx.user.findUnique({ where: { id: context.actorId }, select: { displayName: true } })
@@ -100,14 +100,14 @@ async function sendInCommand(tools: CommandTools, context: OfficeContext, report
 /** POST /inventory/receipts/:receiptId/reception-report/reserve */
 export async function reserveFromReport(caller: CommandCaller, receiptId: string, body: ReserveBody, idempotencyKey?: string) {
   const { context, receipt: seen } = await visibleReceipt(caller, receiptId)
-  if (!can(actorOf(context), INVENTORY_RESERVE, { companyId: seen.companyId, siteId: seen.siteId })) throw new ForbiddenError(`Reserving needs ${INVENTORY_RESERVE} at the site.`)
-  if (body.demands.length === 0 || body.demands.length > REPORT_LIMITS.demands) throw new ValidationError(`Choose 1 to ${REPORT_LIMITS.demands} work orders or orders.`, [{ path: 'body/demands', message: `1 to ${REPORT_LIMITS.demands}.` }])
+  if (!can(actorOf(context), INVENTORY_RESERVE, { companyId: seen.companyId, siteId: seen.siteId })) throw new ForbiddenError(`Reserving needs ${INVENTORY_RESERVE} at the site.`, 'Per riservare la merce serve il permesso di farlo in questo stabilimento.')
+  if (body.demands.length === 0 || body.demands.length > REPORT_LIMITS.demands) throw new ValidationError(`Choose 1 to ${REPORT_LIMITS.demands} work orders or orders.`, [{ path: 'body/demands', ...inWords(`1 to ${REPORT_LIMITS.demands}.`, `Da 1 a ${REPORT_LIMITS.demands}.`) }], `Scegli da 1 a ${REPORT_LIMITS.demands} ordini di lavoro o ordini.`)
   const { result } = await command(caller, { name: 'inventory.reserveFromReception', idempotencyKey, input: { receiptId, ...body } }, async (tools) => {
     const receipt = (await tools.tx.goodsReceipt.findUnique({ where: { id: seen.id }, select: RECEIPT_COLUMNS }))!
     // FR-1f: the report as this person reads it (the demands of the customers they reach), proposed as they saw it.
     const reader: ReportReader = { actor: actorOf(context), permission: INVENTORY_STOCK_VIEW }
     const report = await readReport(tools.tx, receipt, reader)
-    if (report.held) throw new InvalidStateError(report.held === 'NOT_POSTED' ? `${receipt.number} is not posted: its goods are not in stock yet.` : `${receipt.number} names no purchase order: it has no reception report.`)
+    if (report.held) throw new InvalidStateError(report.held === 'NOT_POSTED' ? `${receipt.number} is not posted: its goods are not in stock yet.` : `${receipt.number} names no purchase order: it has no reception report.`, report.held === 'NOT_POSTED' ? `${receipt.number} non è registrato: la sua merce non è ancora a magazzino.` : `${receipt.number} non ha un ordine d’acquisto: non ha un rapporto di arrivo.`)
     // The whole report (every customer's demands), read before anything is reserved: what the note to the buyer is written from.
     const whole = body.tellBuyer ? (limitedReader(reader) === null ? report : await readReport(tools.tx, receipt)) : null
     // FR-1f, the wall stop: a demand of a customer the person does not reach — to read, or to reserve for — is refused before
@@ -123,7 +123,7 @@ export async function reserveFromReport(caller: CommandCaller, receiptId: string
       const serve = line?.serves.find((entry) => entry.key === chosen.key)
       const demand = demandOfKey(chosen.key)
       if (walledOff.has(chosen.key) || !line || !serve || !demand) {
-        problems.push({ path: `body/demands/${index}`, message: 'Not a work order or order these goods serve.' })
+        problems.push({ path: `body/demands/${index}`, ...inWords('Not a work order or order these goods serve.', 'Non è un ordine di lavoro né un ordine a cui serve questa merce.') })
         continue
       }
       if (!new Dec(serve.proposed).gt(0)) {
@@ -140,8 +140,8 @@ export async function reserveFromReport(caller: CommandCaller, receiptId: string
       reservationIds.push(...made.reservations.map((row) => row.id))
       reserved.set(`${line.receiptLineId}|${serve.key}`, serve.proposed)
     }
-    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These cannot be reserved from this receipt.', problems)
-    if (reservationIds.length === 0 && !body.tellBuyer) throw new ConflictError('Nothing of these goods is free for the chosen work orders or orders now: read the report again.')
+    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These cannot be reserved from this receipt.', problems, problems.length === 1 ? undefined : 'Questi non si possono riservare da questo ricevimento.')
+    if (reservationIds.length === 0 && !body.tellBuyer) throw new ConflictError('Nothing of these goods is free for the chosen work orders or orders now: read the report again.', 'Ora nulla di questa merce è libero per gli ordini scelti: rileggi il rapporto.')
     // FR-1f: the note is written from the whole report as it stood before this reserve (see noteLinesOf).
     const sent = body.tellBuyer && whole?.receipt.purchaseOrder ? await sendInCommand(tools, context, whole, reserved, body.note) : null
     tools.audit({ action: 'inventory.receptionReported', recordType: 'GoodsReceipt', recordId: receipt.id, companyId: receipt.companyId, siteId: receipt.siteId, after: { reservationIds, reserved: Object.fromEntries(reserved), skipped, messageId: sent?.messageId ?? null, buyerTold: sent?.told ?? false } })
@@ -158,8 +158,8 @@ export async function sendReport(caller: CommandCaller, receiptId: string, body:
     const receipt = (await tools.tx.goodsReceipt.findUnique({ where: { id: seen.id }, select: RECEIPT_COLUMNS }))!
     // FR-1f: the note is written from the whole report and names only what every reader of the thread reaches (noteLinesOf).
     const report = await readReport(tools.tx, receipt)
-    if (report.held) throw new InvalidStateError(report.held === 'NOT_POSTED' ? `${receipt.number} is not posted: its goods are not in stock yet.` : `${receipt.number} names no purchase order: it has no buyer to tell.`)
-    if (!reportCan(context, report).send) throw new ForbiddenError("Sending the reception report needs the right to write on the purchase order's thread.")
+    if (report.held) throw new InvalidStateError(report.held === 'NOT_POSTED' ? `${receipt.number} is not posted: its goods are not in stock yet.` : `${receipt.number} names no purchase order: it has no buyer to tell.`, report.held === 'NOT_POSTED' ? `${receipt.number} non è registrato: la sua merce non è ancora a magazzino.` : `${receipt.number} non ha un ordine d’acquisto: non c’è chi compra da avvisare.`)
+    if (!reportCan(context, report).send) throw new ForbiddenError("Sending the reception report needs the right to write on the purchase order's thread.", 'Per mandare il rapporto di arrivo serve il permesso di scrivere nella chat dell’ordine d’acquisto.')
     const sent = await sendInCommand(tools, context, report, new Map(), body.note)
     tools.audit({ action: 'inventory.receptionReported', recordType: 'GoodsReceipt', recordId: receipt.id, companyId: receipt.companyId, siteId: receipt.siteId, after: { reservationIds: [], messageId: sent.messageId, buyerTold: sent.told } })
     tools.emit({ type: 'inventory.reception_reported', subject: receipt.id, companyId: receipt.companyId, siteId: receipt.siteId, payload: { receiptId: receipt.id, purchaseOrderId: report.receipt.purchaseOrder!.id, reservationIds: [], messageId: sent.messageId } })

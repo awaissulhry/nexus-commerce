@@ -64,7 +64,7 @@ export async function readReport(db: Reader, reportId: string): Promise<ReportRo
 export async function lockReport(tools: Pick<CommandTools, 'tx'>, reportId: string, expectedVersion: number | undefined, options: { readonly closedToo?: boolean } = {}): Promise<ReportRow> {
   const [locked] = await tools.tx.$queryRaw<{ version: number; status: ReportStatus; number: string }[]>`SELECT "version", "status"::text AS "status", "number" FROM "ProductSafetyReport" WHERE "id" = ${reportId}::uuid FOR UPDATE`
   if (!locked) throw new NotFoundError('Safety report not found.')
-  if (!options.closedToo && locked.status === 'CLOSED') throw new InvalidStateError(`Safety report ${locked.number} is ${statusWords(locked.status)}: it changes no more.`)
+  if (!options.closedToo && locked.status === 'CLOSED') throw new InvalidStateError(`Safety report ${locked.number} is ${statusWords(locked.status)}: it changes no more.`, `La segnalazione di sicurezza ${locked.number} è chiusa: non cambia più.`)
   if (expectedVersion !== undefined && locked.version !== expectedVersion) throw new StaleVersionError(SAFETY_REPORT_RECORD, reportId, locked.version, expectedVersion)
   return (await readReport(tools.tx, reportId))!
 }

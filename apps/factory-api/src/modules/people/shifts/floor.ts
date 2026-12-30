@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { eachDay, plusDays } from '@nexus/factory-domain/calendars/dates'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { overtimeActionRefusal, overtimeStageOf, type OvertimeStatus } from '@nexus/factory-domain/people/shifts/rules'
@@ -143,14 +143,14 @@ export async function answerOnFloor(caller: CommandCaller, agreementId: string, 
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.time.overtime-request', ${context.tenantId}::uuid, ${first.requestId}::uuid), 0))`
     const agreement = (await tx.overtimeAgreement.findUnique({ where: { id: agreementId }, select: ASK_SELECT }))!
     const request = await tx.overtimeRequest.findUnique({ where: { id: agreement.requestId }, select: REQUEST_ON_FLOOR })
-    if (!request) refuse('NOT_ASKED', 'This overtime is not asked (or it was cancelled).')
+    if (!request) refuse('NOT_ASKED', said('This overtime is not asked (or it was cancelled).', 'Questo straordinario non è chiesto (o è stato annullato).'))
     const counts = (await agreedOf(tx, [request!.id])).get(request!.id)!
     const refusal = overtimeActionRefusal('ANSWER', { status: request!.status, asked: counts.asked, agreed: counts.agreed })
     if (refusal) refuse('NOT_ANSWER', refusal)
-    if (dayOf(request!.date) < today) refuse('DAY_PASSED', 'The day of this overtime has passed.')
-    if (agreement.version !== body.version) refuse('STALE', 'Your answer changed since this screen was read: read it again.')
-    if (agreement.answeredVia === 'OFFICE') refuse('ANSWERED_IN_OFFICE', 'Your answer was recorded by your team leader: tell them to change it.')
-    if (request!.status === 'AGREED' && agreement.answer === 'AGREED' && body.answer !== 'AGREED' && counts.agreed === 1) refuse('LAST_YES', 'You are the only yes of this overtime: tell your team leader to take it back.')
+    if (dayOf(request!.date) < today) refuse('DAY_PASSED', said('The day of this overtime has passed.', 'Il giorno di questo straordinario è passato.'))
+    if (agreement.version !== body.version) refuse('STALE', said('Your answer changed since this screen was read: read it again.', 'La tua risposta è cambiata da quando hai letto lo schermo: leggi di nuovo.'))
+    if (agreement.answeredVia === 'OFFICE') refuse('ANSWERED_IN_OFFICE', said('Your answer was recorded by your team leader: tell them to change it.', 'La tua risposta l’ha registrata il tuo capo squadra: chiedi di cambiarla.'))
+    if (request!.status === 'AGREED' && agreement.answer === 'AGREED' && body.answer !== 'AGREED' && counts.agreed === 1) refuse('LAST_YES', said('You are the only yes of this overtime: tell your team leader to take it back.', 'Sei l’unico sì di questo straordinario: di’ al tuo capo squadra di annullarlo.'))
     await settleAnswer(tools, request!, agreement, body.answer, { answeredVia: 'FLOOR', answeredById: null, workerId: context.actorId, deviceId: context.deviceId })
     const fresh = (await tx.overtimeAgreement.findUnique({ where: { id: agreementId }, select: ASK_SELECT }))!
     const after = (await agreedOf(tx, [request!.id])).get(request!.id)!

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { addDays, addMonths, daysBetween, DUE_SOON_DAYS } from '../calendar/rules'
 
@@ -143,20 +143,20 @@ export function judgementProblems(input: JudgementInput): Issue[] {
   const problems: Issue[] = []
   const limits = input.taskLimits?.trim() ?? ''
   if (input.outcome === 'FIT_WITH_LIMITS') {
-    if (limits === '') problems.push({ path: 'taskLimits', message: `Fit with limits says the limits for the task. ${TASK_LIMITS_HINT.en}` })
-    else if (limits.length > HEALTH_LIMITS.taskLimits) problems.push({ path: 'taskLimits', message: `The task limits take at most ${HEALTH_LIMITS.taskLimits} characters.` })
+    if (limits === '') problems.push({ path: 'taskLimits', ...inWords(`Fit with limits says the limits for the task. ${TASK_LIMITS_HINT.en}`, `Idoneo con limitazioni indica le limitazioni per la mansione. ${TASK_LIMITS_HINT.it}`) })
+    else if (limits.length > HEALTH_LIMITS.taskLimits) problems.push({ path: 'taskLimits', ...inWords(`The task limits take at most ${HEALTH_LIMITS.taskLimits} characters.`, `Le limitazioni hanno al massimo ${HEALTH_LIMITS.taskLimits} caratteri.`) })
     else {
       const words = clinicalWordsIn(limits)
-      if (words.length > 0) problems.push({ path: 'taskLimits', message: `The task limits name a medical reason (${words.join(', ')}). ${TASK_LIMITS_HINT.en}` })
+      if (words.length > 0) problems.push({ path: 'taskLimits', ...inWords(`The task limits name a medical reason (${words.join(', ')}). ${TASK_LIMITS_HINT.en}`, `Le limitazioni dicono un motivo medico (${words.join(', ')}). ${TASK_LIMITS_HINT.it}`) })
     }
-  } else if (limits !== '') problems.push({ path: 'taskLimits', message: 'Only a judgement fit with limits carries task limits.' })
+  } else if (limits !== '') problems.push({ path: 'taskLimits', ...inWords('Only a judgement fit with limits carries task limits.', 'Solo un giudizio idoneo con limitazioni ha delle limitazioni.') })
   if (input.outcome === 'TEMPORARILY_UNFIT') {
-    if (!input.unfitUntil) problems.push({ path: 'unfitUntil', message: 'Temporarily unfit says until which day.' })
-    else if (input.unfitUntil <= input.judgedOn) problems.push({ path: 'unfitUntil', message: 'Unfit until a day after the judgement’s.' })
-  } else if (input.unfitUntil) problems.push({ path: 'unfitUntil', message: 'Only a judgement temporarily unfit says until when.' })
-  if (input.judgedOn > input.today) problems.push({ path: 'judgedOn', message: 'The judgement’s day is today at the latest.' })
-  if (input.outcome === 'UNFIT' && input.expiresOn) problems.push({ path: 'expiresOn', message: 'A judgement unfit for the task does not expire.' })
-  else if (input.expiresOn && input.expiresOn <= input.judgedOn) problems.push({ path: 'expiresOn', message: 'It expires after the judgement’s day.' })
+    if (!input.unfitUntil) problems.push({ path: 'unfitUntil', ...inWords('Temporarily unfit says until which day.', 'Temporaneamente non idoneo indica fino a quale giorno.') })
+    else if (input.unfitUntil <= input.judgedOn) problems.push({ path: 'unfitUntil', ...inWords('Unfit until a day after the judgement’s.', 'Non idoneo fino a un giorno dopo quello del giudizio.') })
+  } else if (input.unfitUntil) problems.push({ path: 'unfitUntil', ...inWords('Only a judgement temporarily unfit says until when.', 'Solo un giudizio temporaneamente non idoneo dice fino a quando.') })
+  if (input.judgedOn > input.today) problems.push({ path: 'judgedOn', ...inWords('The judgement’s day is today at the latest.', 'Il giorno del giudizio è al più tardi oggi.') })
+  if (input.outcome === 'UNFIT' && input.expiresOn) problems.push({ path: 'expiresOn', ...inWords('A judgement unfit for the task does not expire.', 'Un giudizio di non idoneità alla mansione non scade.') })
+  else if (input.expiresOn && input.expiresOn <= input.judgedOn) problems.push({ path: 'expiresOn', ...inWords('It expires after the judgement’s day.', 'Scade dopo il giorno del giudizio.') })
   return problems
 }
 
@@ -169,11 +169,11 @@ export interface VisitInput {
 export function visitProblems(input: VisitInput, path = ''): Issue[] {
   const at = (field: string) => (path ? `${path}/${field}` : field)
   if (input.type === 'RETURN_AFTER_ABSENCE') {
-    if (input.absenceDays === undefined || input.absenceDays === null) return [{ path: at('absenceDays'), message: 'A return visit says how many days the absence lasted (only its length, never its reason).' }]
-    if (input.absenceDays < HEALTH_LIMITS.absenceDaysMin || input.absenceDays > HEALTH_LIMITS.absenceDaysMax) return [{ path: at('absenceDays'), message: `A return visit is due after more than 60 continuous days of absence for health reasons (${RETURN_VISIT_LAW}): ${HEALTH_LIMITS.absenceDaysMin} to ${HEALTH_LIMITS.absenceDaysMax} days.` }]
+    if (input.absenceDays === undefined || input.absenceDays === null) return [{ path: at('absenceDays'), ...inWords('A return visit says how many days the absence lasted (only its length, never its reason).', 'Una visita di rientro dice quanti giorni è durata l’assenza (solo la durata, mai il motivo).') }]
+    if (input.absenceDays < HEALTH_LIMITS.absenceDaysMin || input.absenceDays > HEALTH_LIMITS.absenceDaysMax) return [{ path: at('absenceDays'), ...inWords(`A return visit is due after more than 60 continuous days of absence for health reasons (${RETURN_VISIT_LAW}): ${HEALTH_LIMITS.absenceDaysMin} to ${HEALTH_LIMITS.absenceDaysMax} days.`, `Una visita di rientro serve dopo più di 60 giorni continuativi di assenza per motivi di salute (${RETURN_VISIT_LAW}): da ${HEALTH_LIMITS.absenceDaysMin} a ${HEALTH_LIMITS.absenceDaysMax} giorni.`) }]
     return []
   }
-  if (input.absenceDays !== undefined && input.absenceDays !== null) return [{ path: at('absenceDays'), message: 'Only a return visit carries the absence’s length.' }]
+  if (input.absenceDays !== undefined && input.absenceDays !== null) return [{ path: at('absenceDays'), ...inWords('Only a return visit carries the absence’s length.', 'Solo una visita di rientro ha la durata dell’assenza.') }]
   return []
 }
 
@@ -445,22 +445,22 @@ export interface HealthRefusal {
 }
 
 export const HEALTH_REFUSAL_WORDS: Readonly<Record<HealthRefusalCode, string>> = Object.freeze({
-  PERSON_LEFT: 'This person has left: no visit is planned for them now (an end-of-employment visit is planned while they are leaving).',
-  NO_ROLE: 'This person has no role sheet: say the role the visit is for.',
-  ROLE_OTHER_SITE: 'The role sheet is of another site than the person’s.',
-  PLAN_NOT_NEEDED: 'The role’s plan says it needs no surveillance visits: plan a visit on request instead, or change the role sheet first.',
-  OPEN_VISIT_EXISTS: 'This person already has a visit of this type planned or booked: book or move that one.',
-  VISIT_CLOSED: 'This visit is done or cancelled: it no longer changes.',
-  VISIT_NOT_BOOKED: 'This visit is not booked.',
-  BOOKED_IN_PAST: 'A visit is booked for today or a later day.',
-  VISIT_OTHER_PERSON: 'That visit is another person’s.',
-  VISIT_CANCELLED: 'A judgement comes from a visit that took place, not a cancelled one.',
-  VISIT_JUDGED: 'That visit already has its judgement: void the wrong one first.',
-  JUDGEMENT_VOIDED: 'This judgement is voided already.',
-  NOT_A_DOCTOR: 'Name the occupational doctor’s appointment of the person’s company (Safety organisation).',
-  PLAN_ARCHIVED: 'This plan is archived (its role sheet was archived).',
-  NOT_EXIT_STEP: 'This step is not the end-of-employment visit.',
-  EXIT_VISIT_NOT_DONE: 'Name the person’s end-of-employment visit once it took place (DONE).',
+  PERSON_LEFT: saidAlways('This person has left: no visit is planned for them now (an end-of-employment visit is planned while they are leaving).', 'Questa persona non lavora più qui: ora non si pianifica una visita (quella di fine rapporto si pianifica mentre sta per andare via).'),
+  NO_ROLE: saidAlways('This person has no role sheet: say the role the visit is for.', 'Questa persona non ha una scheda mansione: indica la mansione per cui è la visita.'),
+  ROLE_OTHER_SITE: saidAlways('The role sheet is of another site than the person’s.', 'La scheda mansione è di un altro stabilimento, non di quello della persona.'),
+  PLAN_NOT_NEEDED: saidAlways('The role’s plan says it needs no surveillance visits: plan a visit on request instead, or change the role sheet first.', 'Il piano della mansione dice che non servono visite di sorveglianza: pianifica una visita su richiesta, o prima cambia la scheda mansione.'),
+  OPEN_VISIT_EXISTS: saidAlways('This person already has a visit of this type planned or booked: book or move that one.', 'Questa persona ha già una visita di questo tipo pianificata o prenotata: prenota o sposta quella.'),
+  VISIT_CLOSED: saidAlways('This visit is done or cancelled: it no longer changes.', 'Questa visita è fatta o annullata: non cambia più.'),
+  VISIT_NOT_BOOKED: saidAlways('This visit is not booked.', 'Questa visita non è prenotata.'),
+  BOOKED_IN_PAST: saidAlways('A visit is booked for today or a later day.', 'Una visita si prenota per oggi o per un giorno dopo.'),
+  VISIT_OTHER_PERSON: saidAlways('That visit is another person’s.', 'Quella visita è di un’altra persona.'),
+  VISIT_CANCELLED: saidAlways('A judgement comes from a visit that took place, not a cancelled one.', 'Un giudizio viene da una visita fatta, non da una annullata.'),
+  VISIT_JUDGED: saidAlways('That visit already has its judgement: void the wrong one first.', 'Quella visita ha già il suo giudizio: prima annulla quello sbagliato.'),
+  JUDGEMENT_VOIDED: saidAlways('This judgement is voided already.', 'Questo giudizio è già annullato.'),
+  NOT_A_DOCTOR: saidAlways('Name the occupational doctor’s appointment of the person’s company (Safety organisation).', 'Indica la nomina del medico competente della società della persona (Organizzazione della sicurezza).'),
+  PLAN_ARCHIVED: saidAlways('This plan is archived (its role sheet was archived).', 'Questo piano è archiviato (la sua scheda mansione è stata archiviata).'),
+  NOT_EXIT_STEP: saidAlways('This step is not the end-of-employment visit.', 'Questo passo non è la visita di fine rapporto.'),
+  EXIT_VISIT_NOT_DONE: saidAlways('Name the person’s end-of-employment visit once it took place (DONE).', 'Indica la visita di fine rapporto della persona quando è stata fatta.'),
 })
 
 export const healthRefusalOf = (code: HealthRefusalCode, field?: string): HealthRefusal => ({ code, message: HEALTH_REFUSAL_WORDS[code], ...(field ? { field } : {}) })

@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { PEOPLE_EFFICIENCY_REVIEW, PEOPLE_EFFICIENCY_VIEW } from '@nexus/factory-domain/people/efficiency/permissions'
 import { reviewRuleOf, reviewRuleProblems, reviewRuleWords, STANDARD_REVIEW, type ReviewRule } from '@nexus/factory-domain/people/efficiency/rules'
 import { command, type CommandCaller } from '../../../core/command'
@@ -26,7 +26,7 @@ export async function reviewRuleFor(db: Client, companyId: string): Promise<Revi
 
 const answerOf = (companyId: string, version: number | null, rule: ReviewRule, canManage: boolean) => ({ companyId, version, ...rule, windowDays: STANDARD_REVIEW.windowDays, canManage, words: [reviewRuleWords(rule)] })
 
-const manageWords = 'The standard review limits are set by a role with the right to decide the standard review over every site of the company.'
+const manageWords = saidAlways('The standard review limits are set by a role with the right to decide the standard review over every site of the company.', 'I limiti generali della revisione dello standard li imposta chi ha il permesso di decidere la revisione in ogni stabilimento della società.')
 
 /** GET /people/efficiency/review/rule. */
 export async function readReviewRule(caller: CommandCaller, query: { readonly companyId: string }) {
@@ -56,7 +56,7 @@ export async function saveReviewRule(caller: CommandCaller, body: SaveRuleBody, 
   const { result } = await command(caller, { name: 'people.changeStandardReviewRule', idempotencyKey: key, input: body }, async (tools) => {
     const row = await tools.tx.peopleSettings.findUnique({ where: { id: body.companyId }, select: { standardReviewPercent: true, standardReviewMinBundles: true, version: true } })
     const version = row?.version ?? null
-    if (version !== body.version) throw new ConflictError(version === null ? 'This company has no People settings yet: send version null.' : `The People settings changed since you read them (version ${version}, not ${String(body.version)}): read them again.`)
+    if (version !== body.version) throw new ConflictError(version === null ? 'This company has no People settings yet: send version null.' : `The People settings changed since you read them (version ${version}, not ${String(body.version)}): read them again.`, version === null ? 'Questa società non ha ancora le impostazioni del personale: manda la versione null.' : `Le impostazioni del personale sono cambiate da quando le hai lette (versione ${version}, non ${String(body.version)}): leggile di nuovo.`)
     const before = reviewRuleOf(row)
     const data = { standardReviewPercent: next.tolerancePercent, standardReviewMinBundles: next.minBundles }
     const newVersion = row

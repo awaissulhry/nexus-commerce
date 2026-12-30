@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { NotFoundError, ValidationError, inWords } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { qualityOf, type QualityState } from '@nexus/factory-domain/inventory/bin-moves/rules'
@@ -240,7 +240,11 @@ export async function pickWalk(caller: CommandCaller, workOrderIds: readonly str
   const context = stockContextOf(caller)
   const ids = [...new Set(workOrderIds)]
   if (ids.length === 0 || ids.length > MAX_WALK_ORDERS || ids.some((value) => !isUuid(value))) {
-    throw new ValidationError(`Name 1 to ${MAX_WALK_ORDERS} work orders by their ids.`, [{ path: 'querystring/workOrderIds', message: `Comma-separated work order ids, 1 to ${MAX_WALK_ORDERS}.` }])
+    throw new ValidationError(
+      `Name 1 to ${MAX_WALK_ORDERS} work orders by their ids.`,
+      [{ path: 'querystring/workOrderIds', ...inWords(`Comma-separated work order ids, 1 to ${MAX_WALK_ORDERS}.`, `Gli ordini di lavoro separati da virgole, da 1 a ${MAX_WALK_ORDERS}.`) }],
+      `Scegli da 1 a ${MAX_WALK_ORDERS} ordini di lavoro.`,
+    )
   }
   return caller.withClient(async (db) => {
     const headers: PickHeader[] = []

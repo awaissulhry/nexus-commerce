@@ -559,7 +559,7 @@ describe('which garment is it, and what may go back into stock', { timeout: SLOW
       const seam = await arrived({ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'WRONG_SIZE', reasonNote: 'Too small. A seam is open too.' }, { grade: 'LIKE_NEW' })
       expect(await lineNow(seam.id)).toMatchObject({ ppe: false, suggestedOutcome: 'REPAIR', restockHeld: null, restockAsksWhy: true, outcomeReason: null })
       const back = { lineId: seam.lineId, disposition: 'REPLACE', goodsOutcome: 'RESTOCK' } as const
-      await expect(decideReturn(officeCaller(), seam.id, { version: seam.version, lines: [back] })).rejects.toMatchObject({ issues: expect.arrayContaining([{ path: 'body/lines/0/outcomeReason', message: 'A fault was named: say why it goes back into stock all the same.' }]) })
+      await expect(decideReturn(officeCaller(), seam.id, { version: seam.version, lines: [back] })).rejects.toMatchObject({ issues: expect.arrayContaining([expect.objectContaining({ path: 'body/lines/0/outcomeReason', message: 'A fault was named: say why it goes back into stock all the same.' })]) })
       const why = 'Only a loose thread: cut off, looked at twice.'
       const preview = await previewDecisions(officeCaller(), seam.id, { lines: [{ ...back, outcomeReason: why }] })
       expect(preview.lines[0]!.problems.filter((problem) => problem.path.endsWith('outcomeReason'))).toEqual([])
@@ -633,7 +633,7 @@ describe('which garment is it, and what may go back into stock', { timeout: SLOW
     try {
       const seam = await arrived({ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'DEFECT', reasonNote: 'A seam is open.' }, { grade: 'NEW' })
       expect(await lineNow(seam.id)).toMatchObject({ ppe: true, safety: true, suggestedOutcome: 'QUARANTINE' })
-      await expect(decideReturn(officeCaller(), seam.id, { version: seam.version, lines: [{ lineId: seam.lineId, disposition: 'REPLACE', goodsOutcome: 'RESTOCK', outcomeReason: 'It looks fine to me.' }] })).rejects.toMatchObject({ issues: expect.arrayContaining([{ path: 'body/lines/0/goodsOutcome', message: expect.stringMatching(/only after a safety check/) }]) })
+      await expect(decideReturn(officeCaller(), seam.id, { version: seam.version, lines: [{ lineId: seam.lineId, disposition: 'REPLACE', goodsOutcome: 'RESTOCK', outcomeReason: 'It looks fine to me.' }] })).rejects.toMatchObject({ issues: expect.arrayContaining([expect.objectContaining({ path: 'body/lines/0/goodsOutcome', message: expect.stringMatching(/only after a safety check/) })]) })
     } finally {
       await force(`UPDATE "Style" SET "ppeCategory" = $2::"PpeCategory" WHERE id = $1`, [style.styleId, style.category])
     }

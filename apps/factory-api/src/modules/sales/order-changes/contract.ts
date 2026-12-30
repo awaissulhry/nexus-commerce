@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output, overrideField, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output, overrideField, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { MAX_REASON } from '@nexus/factory-domain/sales/orders/orders'
 import { MAX_QUOTE_LINES, MAX_SIZE_QUANTITY, MAX_TEXT } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -23,7 +23,7 @@ const version = z.number().int().min(1)
 const field = z.enum(ORDER_FREEZE_FIELDS)
 const stage = z.enum(ORDER_FREEZE_STAGES)
 const action = z.enum(ORDER_FREEZE_ACTIONS)
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 const orderParams = input({ orderId: id() })
 
 // ---- freeze rules ----------------------------------------------------------------------------------------------------------

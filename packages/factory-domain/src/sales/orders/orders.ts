@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { CheckResult } from '../../core/overrides' // owr-s4-f7
 import { businessDate, type BusinessDate } from '../../core/time'
 import { canTransition, defineMachine, isState } from '../../state/machine'
@@ -505,12 +505,12 @@ export function promiseProblems(change: PromiseChange): Issue[] {
   const issues: Issue[] = []
   // B-OO-009: the reason is the picked code and/or the office's note (portal-orders/promise `promiseReasonText`).
   // B-OL-004 (order lines plan D2): neither is fine — the API then stores amendments/reasons AUTOMATIC_REASONS.promise; typed, it fits.
-  if (typeof change.reason === 'string' && change.reason.trim().length > MAX_REASON) issues.push({ path: 'body/reason', message: `At most ${MAX_REASON} characters.` })
-  if (change.lineIds.length === 0 && change.current === change.promiseDate) issues.push({ path: 'body/promiseDate', message: `The order is already promised for ${change.promiseDate}.` })
+  if (typeof change.reason === 'string' && change.reason.trim().length > MAX_REASON) issues.push({ path: 'body/reason', ...inWords(`At most ${MAX_REASON} characters.`, `Al massimo ${MAX_REASON} caratteri.`) })
+  if (change.lineIds.length === 0 && change.current === change.promiseDate) issues.push({ path: 'body/promiseDate', ...inWords(`The order is already promised for ${change.promiseDate}.`, 'L’ordine è già promesso per quel giorno.') })
   const seen = new Set<string>()
   change.lineIds.forEach((lineId, index) => {
-    if (!change.knownLineIds.includes(lineId)) issues.push({ path: `body/lineIds/${index}`, message: 'Not a line of this order.' })
-    else if (seen.has(lineId)) issues.push({ path: `body/lineIds/${index}`, message: 'This line is named twice.' })
+    if (!change.knownLineIds.includes(lineId)) issues.push({ path: `body/lineIds/${index}`, ...inWords('Not a line of this order.', 'Non è una riga di questo ordine.') })
+    else if (seen.has(lineId)) issues.push({ path: `body/lineIds/${index}`, ...inWords('This line is named twice.', 'Questa riga è indicata due volte.') })
     seen.add(lineId)
   })
   return issues
@@ -545,8 +545,8 @@ export function promiseDayChecksAt(now: Date, promiseDate: BusinessDate, /** The
 
 /** Why the order's promise (or its lines' promises) cannot change in this state; null when it can. */
 export function promiseStateProblem(status: SalesOrderStatus, lines: boolean): string | null {
-  if (FINAL_STATUSES.includes(status)) return `The order is ${status}; its dates no longer change.`
-  if (lines && !LINE_CHANGE_STATUSES.includes(status)) return `The order is ${status}: its lines are fixed once anything shipped; change the order's promise instead.`
+  if (FINAL_STATUSES.includes(status)) return said(`The order is ${status}; its dates no longer change.`, 'Le date di questo ordine non cambiano più.')
+  if (lines && !LINE_CHANGE_STATUSES.includes(status)) return said(`The order is ${status}: its lines are fixed once anything shipped; change the order's promise instead.`, 'Le righe di questo ordine sono ferme, perché qualcosa è già partito: cambia la data promessa dell’ordine.')
   return null
 }
 

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -100,16 +100,16 @@ export async function resultOf(db: Reader, id: string): Promise<ResultRow | null
 /** Why nothing is done for a garment type now (its template missing, or its made-to-measure rules off), in words; null: started. */
 export async function garmentRefusal(db: Reader, garmentType: string): Promise<string | null> {
   const template = await db.measurementTemplate.findFirst({ where: { code: garmentType }, select: { code: true, rulesOn: true, status: true } })
-  if (!template) return `${garmentType} has no measurement template: a measurement template names the points to measure (Products › Sizes & measurements).`
-  if (!template.rulesOn) return `Made-to-measure has not started for measurement template ${template.code}: its rules stay off until the Owner starts them (GATE-MTM).`
-  if (template.status !== 'ACTIVE') return `Measurement template ${template.code} is archived: restore it first.`
+  if (!template) return said(`${garmentType} has no measurement template: a measurement template names the points to measure (Products › Sizes & measurements).`, `${garmentType} non ha un modello di misure, cioè l’elenco dei punti da misurare (Prodotti › Taglie e misure).`)
+  if (!template.rulesOn) return said(`Made-to-measure has not started for measurement template ${template.code}: its rules stay off until the Owner starts them (GATE-MTM).`, `Il su misura non è ancora partito per il modello di misure ${template.code}: le regole restano spente finché il titolare non le accende.`)
+  if (template.status !== 'ACTIVE') return said(`Measurement template ${template.code} is archived: restore it first.`, `Il modello di misure ${template.code} è archiviato: prima ripristinalo.`)
   return null
 }
 
 /** Why a unit of the style cannot be made now (B-W2b-358's words: flagged, its template, its rules on), or null. */
 export async function styleRefusal(db: Reader, styleId: string, garmentType?: string | null): Promise<string | null> {
   const style = await db.style.findUnique({ where: { id: styleId }, select: { code: true, mtmAllowed: true, measurementTemplateId: true } })
-  if (!style) return 'The style of the unit is gone.'
+  if (!style) return said('The style of the unit is gone.', 'Il prodotto di questo capo non c’è più.')
   const template = style.measurementTemplateId ? await db.measurementTemplate.findUnique({ where: { id: style.measurementTemplateId }, select: { code: true, rulesOn: true } }) : null
   return notStartedProblem({ style: { code: style.code, mtmAllowed: style.mtmAllowed }, template, garmentType: garmentType ?? null })
 }
@@ -177,11 +177,11 @@ export async function appointmentRecord(db: Reader, context: OfficeContext, row:
   const mails = await db.emailOutbound.findMany({ where: { recordType: APPOINTMENT_RECORD, recordId: row.id }, select: { id: true, templateKey: true, status: true, queuedAt: true, sentAt: true }, orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }] })
   const results = await db.fittingResult.findMany({ where: { appointmentId: row.id }, select: { id: true, verdict: true, fittedAt: true, salesOrderLineId: true }, orderBy: [{ fittedAt: 'asc' }, { id: 'asc' }] })
   const garment = base!.garmentType
-  const off = garment ? await garmentRefusal(db, garment) : 'No garment type is known for this appointment.'
+  const off = garment ? await garmentRefusal(db, garment) : said('No garment type is known for this appointment.', 'Per questo appuntamento non si sa di che capo si tratta.')
   const manage = mayOn(context, SALES_FITTINGS_MANAGE, row)
   const booked = row.status === 'BOOKED'
   const started = row.startsAt.getTime() <= facts.now.getTime()
-  const why = !manage ? 'Your roles do not book or record fittings.' : !booked ? bookedRefusal(row.status as AppointmentStatus, 'moved') : off
+  const why = !manage ? said('Your roles do not book or record fittings.', 'Il tuo ruolo non fissa e non registra prove.') : !booked ? bookedRefusal(row.status as AppointmentStatus, 'moved') : off
   return {
     ...base!,
     closedAt: row.closedAt ? toUtcIso(row.closedAt) : null,

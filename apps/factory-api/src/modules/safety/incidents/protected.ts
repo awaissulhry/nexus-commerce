@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { countdownOf, filingStateOf, INCIDENT_LAW, INCIDENT_LIMITS, INAIL_RULE, INAIL_RULE_WORDS, PROTECTED_LAW, type BodyPart, type BodySide, type FilingStatus, type FilingType, type InjuryNature, type Involvement } from '@nexus/factory-domain/safety/incidents/rules'
@@ -32,7 +32,7 @@ import { userNames } from './store'
  * A view is recorded for an office user only (ProtectedView.viewerId); nothing here is open to the floor or a partner.
  */
 
-const PEOPLE_WORDS = 'The people involved and the INAIL filings are seen by the safety roles and HR, each view recorded.'
+const PEOPLE_WORDS = saidAlways('The people involved and the INAIL filings are seen by the safety roles and HR, each view recorded.', 'Le persone coinvolte e le denunce INAIL le vedono i ruoli della sicurezza e l’ufficio del personale, e ogni lettura è registrata.')
 
 async function incidentFor(caller: CommandCaller, context: OfficeContext, incidentId: string) {
   if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
@@ -203,7 +203,7 @@ async function callFor(caller: CommandCaller, context: OfficeContext, callId: st
   if (!row || row.type.code !== SAFETY_CODE) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
   const place = { companyId: row.station.companyId, siteId: row.siteId }
   assertMay(context, SAFETY_INCIDENTS_VIEW, place, 'Call')
-  assertMayWrite(context, SAFETY_INCIDENTS_PEOPLE, place, 'Who called for a hurt person, and what was said, is seen by the safety roles and HR, each view recorded.')
+  assertMayWrite(context, SAFETY_INCIDENTS_PEOPLE, place, said('Who called for a hurt person, and what was said, is seen by the safety roles and HR, each view recorded.', 'Chi ha chiamato per una persona ferita, e che cosa si è detto, lo vedono i ruoli della sicurezza e l’ufficio del personale, e ogni lettura è registrata.'))
   return { id: row.id, sentAt: row.sentAt, place }
 }
 

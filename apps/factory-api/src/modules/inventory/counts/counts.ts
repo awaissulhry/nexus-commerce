@@ -1,4 +1,4 @@
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -102,13 +102,13 @@ export function countsCommand<Result>(caller: CommandCaller, spec: CommandSpec, 
 export class CountRefusedError extends InvalidStateError {
   override name = 'CountRefusedError'
   override readonly issues: readonly Issue[]
-  constructor(message: string, problems: readonly CountProblem[]) {
-    super(`${message} ${problems.map((problem) => problem.message).join(' ')}`.trim())
-    this.issues = problems.map((problem) => ({ path: `problem/${problem.code}`, message: problem.message }))
+  constructor(message: string, it: string, problems: readonly CountProblem[]) {
+    super(`${message} ${problems.map((problem) => problem.message).join(' ')}`.trim(), `${it} ${problems.map((problem) => problem.words?.it ?? problem.message).join(' ')}`.trim())
+    this.issues = problems.map((problem) => ({ path: `problem/${problem.code}`, ...saidOf(problem) }))
   }
 }
 
-const refuse = (message: string, code: string, detail: string): CountRefusedError => new CountRefusedError(message, [{ code, message: detail }])
+const refuse = (message: string, it: string, code: string, detail: string, detailIt: string): CountRefusedError => new CountRefusedError(message, it, [{ code, ...inWords(detail, detailIt) }])
 
 function must(context: OfficeContext, permission: Permission, row: { readonly companyId: string; readonly siteId: string }, words?: string): void {
   if (!can(actorOf(context), permission, scopeOf(row))) throw new ForbiddenError(words ?? 'This needs a right your role does not hold.')
@@ -188,28 +188,28 @@ export async function createCount(caller: CommandCaller, body: CreateCountBody, 
     const issues: Issue[] = []
     if (body.locationId) {
       const location = await client.location.findUnique({ where: { id: body.locationId }, select: { siteId: true } })
-      if (location?.siteId !== site.id) issues.push({ path: 'body/locationId', message: 'Not a location of this site.' })
+      if (location?.siteId !== site.id) issues.push({ path: 'body/locationId', ...inWords('Not a location of this site.', 'Non è un’ubicazione di questo stabilimento.') })
     }
     let itemId = body.itemId ?? null
     if (body.lotId) {
       const lot = await client.lot.findUnique({ where: { id: body.lotId }, select: { siteId: true, itemId: true } })
-      if (!lot || lot.siteId !== site.id) issues.push({ path: 'body/lotId', message: 'Not a lot of this site.' })
-      else if (itemId && itemId !== lot.itemId) issues.push({ path: 'body/lotId', message: 'The lot is of another item.' })
+      if (!lot || lot.siteId !== site.id) issues.push({ path: 'body/lotId', ...inWords('Not a lot of this site.', 'Non è un lotto di questo stabilimento.') })
+      else if (itemId && itemId !== lot.itemId) issues.push({ path: 'body/lotId', ...inWords('The lot is of another item.', 'Il lotto è di un altro articolo.') })
       else itemId = lot.itemId
     }
     if (body.itemId) {
       const item = await client.item.findUnique({ where: { id: body.itemId }, select: { kind: true } })
-      if (!item) issues.push({ path: 'body/itemId', message: 'Not an item of the tenant.' })
-      else if (body.itemKind && item.kind !== body.itemKind) issues.push({ path: 'body/itemKind', message: `The item is ${item.kind}, not ${body.itemKind}.` })
+      if (!item) issues.push({ path: 'body/itemId', ...inWords('Not an item of the tenant.', 'Non è un nostro articolo.') })
+      else if (body.itemKind && item.kind !== body.itemKind) issues.push({ path: 'body/itemKind', ...inWords(`The item is ${item.kind}, not ${body.itemKind}.`, 'L’articolo è di un altro tipo di quello scelto.') })
     }
     return { itemId, issues }
   })
   // B-W2b-299 (SCM-227): a class count is the class's materials when it starts (no column keeps the class), so it starts at once.
-  if (body.abcClass && !body.start) scope.issues.push({ path: 'body/abcClass', message: 'A count of an ABC class starts at once (send start: true): its materials are taken when it starts.' })
-  if (body.abcClass && (body.itemId || body.lotId)) scope.issues.push({ path: 'body/abcClass', message: 'A class count names no single material or lot.' })
-  if (body.abcClass && body.kind !== 'CYCLE') scope.issues.push({ path: 'body/abcClass', message: 'A class is counted by a cycle count; the year-end inventory counts everything.' })
+  if (body.abcClass && !body.start) scope.issues.push({ path: 'body/abcClass', ...inWords('A count of an ABC class starts at once (send start: true): its materials are taken when it starts.', 'La conta di una classe ABC comincia subito: i suoi materiali si prendono quando comincia.') })
+  if (body.abcClass && (body.itemId || body.lotId)) scope.issues.push({ path: 'body/abcClass', ...inWords('A class count names no single material or lot.', 'La conta di una classe non indica un solo materiale o lotto.') })
+  if (body.abcClass && body.kind !== 'CYCLE') scope.issues.push({ path: 'body/abcClass', ...inWords('A class is counted by a cycle count; the year-end inventory counts everything.', 'Una classe si conta con una conta ciclica; l’inventario di fine anno conta tutto.') })
   const all = [...problems, ...scope.issues]
-  if (all.length > 0) throw new ValidationError(all.length === 1 ? all[0]!.message : 'The count is not valid.', all)
+  if (all.length > 0) throw new ValidationError(all.length === 1 ? all[0]!.message : 'The count is not valid.', all, all.length === 1 ? undefined : 'La conta non è valida.')
   const { result } = await countsCommand(
     caller,
     { name: 'inventory.counts.create', idempotencyKey, input: body },
@@ -267,7 +267,7 @@ export async function editCount(caller: CommandCaller, countId: string, body: Ed
   must(context, INVENTORY_COUNTS_MANAGE, await visibleCount(caller, countId))
   await countsCommand(caller, { name: 'inventory.counts.update', idempotencyKey, input: { countId, ...body } }, async (tools) => {
     const row = await lockCount(tools.tx, countId, body.version)
-    if (row.status !== 'DRAFT' && row.status !== 'COUNTING') throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_EDITABLE', 'Only a DRAFT or COUNTING count changes its team or note.')
+    if (row.status !== 'DRAFT' && row.status !== 'COUNTING') throw refuse(`Count ${row.number} is ${row.status}.`, `La conta ${row.number} non è più al punto giusto per questo: rileggila.`, 'NOT_EDITABLE', 'Only a DRAFT or COUNTING count changes its team or note.', 'Squadra e nota cambiano finché la conta è in preparazione o in corso.')
     const written = await updateCount(tools, row, {
       ...(body.countTeam !== undefined ? { countTeam: body.countTeam || null } : {}),
       ...(body.note !== undefined ? { note: body.note || null } : {}),
@@ -287,7 +287,7 @@ export async function startCount(caller: CommandCaller, countId: string, body: {
     { name: 'inventory.counts.start', idempotencyKey, input: { countId, ...body } },
     async (tools) => {
       const row = await lockCount(tools.tx, countId, body.version)
-      if (row.status !== 'DRAFT') throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_DRAFT', 'Only a DRAFT count is started.')
+      if (row.status !== 'DRAFT') throw refuse(`Count ${row.number} is ${row.status}.`, `La conta ${row.number} non è più al punto giusto per questo: rileggila.`, 'NOT_DRAFT', 'Only a DRAFT count is started.', 'Si comincia solo una conta in preparazione.')
       await startInCommand(tools, row)
       return { countId }
     },
@@ -306,7 +306,7 @@ export async function startInCommand(tools: CommandTools, row: CountRow, onlyIte
   const { tx, now, context } = tools
   if (context.audience !== 'office') throw new ForbiddenError()
   const snapshot = snapshotFor(row.kind, dayOf(row.inventoryDate), now, await companyZone(tx, row.companyId))
-  if (snapshot.at === undefined) throw refuse(`Count ${row.number} cannot start yet.`, 'TOO_EARLY', snapshot.problem)
+  if (snapshot.at === undefined) throw refuse(`Count ${row.number} cannot start yet.`, `La conta ${row.number} non può ancora cominciare.`, 'TOO_EARLY', snapshot.problem, snapshot.problemIt)
   await lockSiteCounts(tx, context.tenantId, row.siteId)
   const locations = await siteLocations(tx, row.siteId)
   const scoped = row.locationId ? subtreeOf(locations, row.locationId) : null
@@ -314,7 +314,13 @@ export async function startInCommand(tools: CommandTools, row: CountRow, onlyIte
   // B-W2b-299: a class count holds only the class's materials. `only`: what one press counts of a material (its one colour).
   const held = balances.filter((balance) => balance.onHand.greaterThan(0) && (onlyItems === null || onlyItems.has(balance.itemId)) && (only === null || only(balance)))
   if (held.length > COUNT_LIMITS.maxLines) {
-    throw refuse(`Count ${row.number} cannot start.`, 'TOO_MANY_LINES', `Its scope holds ${held.length} stock keys; a count holds at most ${COUNT_LIMITS.maxLines}. Count a location, an item or a kind of material at a time.`)
+    throw refuse(
+      `Count ${row.number} cannot start.`,
+      `La conta ${row.number} non può cominciare.`,
+      'TOO_MANY_LINES',
+      `Its scope holds ${held.length} stock keys; a count holds at most ${COUNT_LIMITS.maxLines}. Count a location, an item or a kind of material at a time.`,
+      `Dovrebbe contare ${held.length} righe; una conta ne tiene al massimo ${COUNT_LIMITS.maxLines}. Conta un’ubicazione, un articolo o un tipo di materiale per volta.`,
+    )
   }
   const ids = (pick: (key: LocatedKey) => string | null) => [...new Set(held.map(pick).filter((id): id is string => id !== null))]
   const items = new Map((await tx.item.findMany({ where: { id: { in: ids((key) => key.itemId) } }, select: { id: true, code: true } })).map((item) => [item.id, item.code]))
@@ -331,7 +337,13 @@ export async function startInCommand(tools: CommandTools, row: CountRow, onlyIte
   const taken = await heldByOtherCounts(tx, row.siteId, row.id, lines)
   if (taken.length > 0) {
     const numbers = [...new Set(taken.map((entry) => entry.number))].sort()
-    throw refuse(`Count ${row.number} cannot start.`, 'HELD_BY_OTHER_COUNT', `${taken.length} of its stock keys are being counted by ${numbers.join(', ')}; finish or cancel ${numbers.length === 1 ? 'that count' : 'those counts'} first, or narrow the scope.`)
+    throw refuse(
+      `Count ${row.number} cannot start.`,
+      `La conta ${row.number} non può cominciare.`,
+      'HELD_BY_OTHER_COUNT',
+      `${taken.length} of its stock keys are being counted by ${numbers.join(', ')}; finish or cancel ${numbers.length === 1 ? 'that count' : 'those counts'} first, or narrow the scope.`,
+      `${taken.length} delle sue righe le sta contando ${numbers.join(', ')}: prima finisci o annulla ${numbers.length === 1 ? 'quella conta' : 'quelle conte'}, oppure conta di meno.`,
+    )
   }
   const started = await updateCount(tools, row, { status: 'COUNTING', startedAt: now, snapshotAt: snapshot.at }, { action: 'inventory.counts.start' })
   await blockForCount(tools, started)
@@ -369,12 +381,12 @@ export async function adjustmentCodes(tx: CommandTx): Promise<Set<string>> {
 
 function reasonIssue(code: string | null | undefined, codes: ReadonlySet<string>, path: string): Issue | null {
   if (code === undefined || code === null) return null
-  return codes.has(code) ? null : { path, message: `${code} is not an active reason of the adjustment list.` }
+  return codes.has(code) ? null : { path, ...inWords(`${code} is not an active reason of the adjustment list.`, `${code} non è un motivo attivo dell’elenco delle rettifiche.`) }
 }
 
 async function countingCount(tx: CommandTx, countId: string): Promise<CountRow> {
   const row = await shareCount(tx, countId)
-  if (row.status !== 'COUNTING') throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_COUNTING', 'Lines are typed while the count is COUNTING; its lines are history once it is submitted.')
+  if (row.status !== 'COUNTING') throw refuse(`Count ${row.number} is ${row.status}.`, `La conta ${row.number} non è più al punto giusto per questo: rileggila.`, 'NOT_COUNTING', 'Lines are typed while the count is COUNTING; its lines are history once it is submitted.', 'Le righe si scrivono mentre si conta; quando la conta è consegnata non cambiano più.')
   return row
 }
 
@@ -390,7 +402,7 @@ export async function recordLines(caller: CommandCaller, countId: string, body: 
   must(context, INVENTORY_COUNTS_MANAGE, await visibleCount(caller, countId))
   const seen = new Set<string>()
   body.lines.forEach((line, index) => {
-    if (seen.has(line.lineId)) throw new ValidationError('A line is typed once per request.', [{ path: `body/lines/${index}/lineId`, message: 'This line is in the request twice.' }])
+    if (seen.has(line.lineId)) throw new ValidationError('A line is typed once per request.', [{ path: `body/lines/${index}/lineId`, ...inWords('This line is in the request twice.', 'Questa riga c’è due volte.') }], 'Una riga si scrive una volta sola.')
     seen.add(line.lineId)
   })
   const { result } = await countsCommand(caller, { name: 'inventory.counts.record', idempotencyKey, input: { countId, ...body } }, async (tools) => {
@@ -404,12 +416,12 @@ export async function recordLines(caller: CommandCaller, countId: string, body: 
     body.lines.forEach((input, index) => {
       const at = `body/lines/${index}`
       const row = rows.get(input.lineId)
-      if (!row) return void issues.push({ path: `${at}/lineId`, message: 'Not a line of this count.' })
+      if (!row) return void issues.push({ path: `${at}/lineId`, ...inWords('Not a line of this count.', 'Non è una riga di questa conta.') })
       const changes: { -readonly [K in keyof LineChanges]: LineChanges[K] } = {}
       const asked = row.recountRequestedAt !== null
       const area = row.hideId ? (areas.get(row.hideId) ?? null) : null
       if (input.counted !== undefined) {
-        if (asked) issues.push({ path: `${at}/counted`, message: `Line ${row.seq} waits for its recount: type the recount instead.` })
+        if (asked) issues.push({ path: `${at}/counted`, ...inWords(`Line ${row.seq} waits for its recount: type the recount instead.`, `La riga ${row.seq} aspetta di essere ricontata: scrivi la nuova conta.`) })
         else if (input.counted === null) Object.assign(changes, { countedQuantity: null, countedAt: null, countedById: null })
         else {
           const problem = quantityProblem(input.counted, `${at}/counted`, area)
@@ -418,8 +430,8 @@ export async function recordLines(caller: CommandCaller, countId: string, body: 
         }
       }
       if (input.recount !== undefined) {
-        if (!asked) issues.push({ path: `${at}/recount`, message: `Line ${row.seq} has no recount asked for.` })
-        else if (row.countedQuantity === null) issues.push({ path: `${at}/recount`, message: `Line ${row.seq} is recounted after its first count.` })
+        if (!asked) issues.push({ path: `${at}/recount`, ...inWords(`Line ${row.seq} has no recount asked for.`, `Per la riga ${row.seq} nessuno ha chiesto di ricontare.`) })
+        else if (row.countedQuantity === null) issues.push({ path: `${at}/recount`, ...inWords(`Line ${row.seq} is recounted after its first count.`, `La riga ${row.seq} si riconta dopo la sua prima conta.`) })
         else {
           const problem = quantityProblem(input.recount, `${at}/recount`, area)
           if (problem) issues.push(problem)
@@ -434,7 +446,7 @@ export async function recordLines(caller: CommandCaller, countId: string, body: 
       if (input.reasonNote !== undefined) changes.reasonNote = input.reasonNote || null
       if (Object.keys(changes).length > 0) planned.push({ row, changes, version: input.version })
     })
-    if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'These lines are not valid.', issues)
+    if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'These lines are not valid.', issues, issues.length === 1 ? undefined : 'Queste righe non sono valide.')
     const written: string[] = []
     for (const entry of planned) written.push((await updateLine(tools, entry.row, entry.changes, entry.version)).id)
     const totals = await lineTotals(tx, countId)
@@ -460,7 +472,7 @@ export async function addLine(caller: CommandCaller, countId: string, body: AddL
   const quantity = quantityProblem(body.counted, 'body/counted')
   if (quantity) throw new ValidationError(quantity.message, [quantity])
   if (!new Dec(body.counted).greaterThan(0)) {
-    throw new ValidationError('A line found while counting holds something.', [{ path: 'body/counted', message: 'Expected a quantity above 0 (what was not found has no line to add).' }])
+    throw new ValidationError('A line found while counting holds something.', [{ path: 'body/counted', ...inWords('Expected a quantity above 0 (what was not found has no line to add).', 'Scrivi una quantità maggiore di 0 (ciò che non c’è non ha una riga da aggiungere).') }], 'Una riga trovata mentre si conta ha qualcosa dentro.')
   }
   const { result } = await countsCommand(caller, { name: 'inventory.counts.addLine', idempotencyKey, input: { countId, ...body } }, async (tools) => {
     const { tx, now } = tools
@@ -469,14 +481,14 @@ export async function addLine(caller: CommandCaller, countId: string, body: AddL
     const issues: Issue[] = []
     const locations = await siteLocations(tx, count.siteId)
     const location = locations.get(body.locationId)
-    if (!location) issues.push({ path: 'body/locationId', message: 'Not a location of this site.' })
-    else if (location.status === 'ARCHIVED') issues.push({ path: 'body/locationId', message: `Location ${location.code} is archived; it takes no stock.` })
-    else if (count.locationId && !subtreeOf(locations, count.locationId).has(body.locationId)) issues.push({ path: 'body/locationId', message: 'The location is outside the count\'s scope.' })
+    if (!location) issues.push({ path: 'body/locationId', ...inWords('Not a location of this site.', 'Non è un’ubicazione di questo stabilimento.') })
+    else if (location.status === 'ARCHIVED') issues.push({ path: 'body/locationId', ...inWords(`Location ${location.code} is archived; it takes no stock.`, `L’ubicazione ${location.code} è archiviata: non prende merce.`) })
+    else if (count.locationId && !subtreeOf(locations, count.locationId).has(body.locationId)) issues.push({ path: 'body/locationId', ...inWords('The location is outside the count\'s scope.', 'L’ubicazione è fuori da questa conta.') })
     const item = await tx.item.findUnique({ where: { id: body.itemId }, select: { id: true, code: true, kind: true, tracking: true } })
-    if (!item) issues.push({ path: 'body/itemId', message: 'Not an item of the tenant.' })
+    if (!item) issues.push({ path: 'body/itemId', ...inWords('Not an item of the tenant.', 'Non è un nostro articolo.') })
     else {
-      if (count.itemId && count.itemId !== item.id) issues.push({ path: 'body/itemId', message: 'The item is outside the count\'s scope.' })
-      if (count.itemKind && count.itemKind !== item.kind) issues.push({ path: 'body/itemId', message: `The count is of ${count.itemKind}; this item is ${item.kind}.` })
+      if (count.itemId && count.itemId !== item.id) issues.push({ path: 'body/itemId', ...inWords('The item is outside the count\'s scope.', 'L’articolo è fuori da questa conta.') })
+      if (count.itemKind && count.itemKind !== item.kind) issues.push({ path: 'body/itemId', ...inWords(`The count is of ${count.itemKind}; this item is ${item.kind}.`, `La conta è di un altro tipo di materiale di ${item.code}.`) })
     }
     let lotId = body.lotId ?? null
     let colourId = body.itemColourId ?? null
@@ -484,25 +496,25 @@ export async function addLine(caller: CommandCaller, countId: string, body: AddL
     if (item) {
       if (item.tracking === 'HIDE') {
         const hide = body.hideId ? await tx.hide.findUnique({ where: { id: body.hideId }, select: { siteId: true, lotId: true, itemId: true, code: true, state: true, baseArea: true } }) : null
-        if (!body.hideId) issues.push({ path: 'body/hideId', message: `${item.code} is counted hide by hide: name the hide.` })
-        else if (!hide || hide.siteId !== count.siteId || hide.itemId !== item.id) issues.push({ path: 'body/hideId', message: 'Not a hide of this item at this site.' })
-        else if (hide.state === 'CONSUMED' || hide.state === 'SCRAPPED') issues.push({ path: 'body/hideId', message: `Hide ${hide.code} is ${hide.state}: it left the stock for good; reverse its last move in Movements first.` })
-        else if (lotId && lotId !== hide.lotId) issues.push({ path: 'body/lotId', message: 'The hide is of another lot.' })
+        if (!body.hideId) issues.push({ path: 'body/hideId', ...inWords(`${item.code} is counted hide by hide: name the hide.`, `${item.code} si conta pelle per pelle: indica la pelle.`) })
+        else if (!hide || hide.siteId !== count.siteId || hide.itemId !== item.id) issues.push({ path: 'body/hideId', ...inWords('Not a hide of this item at this site.', 'Non è una pelle di questo articolo in questo stabilimento.') })
+        else if (hide.state === 'CONSUMED' || hide.state === 'SCRAPPED') issues.push({ path: 'body/hideId', ...inWords(`Hide ${hide.code} is ${hide.state}: it left the stock for good; reverse its last move in Movements first.`, `La pelle ${hide.code} è uscita dal magazzino per sempre: prima annulla il suo ultimo movimento in Movimenti.`) })
+        else if (lotId && lotId !== hide.lotId) issues.push({ path: 'body/lotId', ...inWords('The hide is of another lot.', 'La pelle è di un altro lotto.') })
         else {
           lotId = hide.lotId
           area = hide.baseArea.toString()
         }
-      } else if (body.hideId) issues.push({ path: 'body/hideId', message: `${item.code} is not counted by hide.` })
+      } else if (body.hideId) issues.push({ path: 'body/hideId', ...inWords(`${item.code} is not counted by hide.`, `${item.code} non si conta a pelli.`) })
       // A customer's own goods are always a lot of theirs, also of a thing we keep without lots.
       const lot = lotId ? await tx.lot.findUnique({ where: { id: lotId }, select: { siteId: true, itemId: true, itemColourId: true, ownerPartyId: true } }) : null
       if (item.tracking === 'LOT' || item.tracking === 'HIDE' || (lot !== null && lot.ownerPartyId !== null)) {
-        if (!lotId) issues.push({ path: 'body/lotId', message: `${item.code} is tracked by lot: name the lot.` })
-        else if (!lot || lot.siteId !== count.siteId || lot.itemId !== item.id) issues.push({ path: 'body/lotId', message: 'Not a lot of this item at this site.' })
-        else if (colourId && colourId !== lot.itemColourId) issues.push({ path: 'body/itemColourId', message: 'The lot is of another colour.' })
+        if (!lotId) issues.push({ path: 'body/lotId', ...inWords(`${item.code} is tracked by lot: name the lot.`, `${item.code} si tiene a lotti: indica il lotto.`) })
+        else if (!lot || lot.siteId !== count.siteId || lot.itemId !== item.id) issues.push({ path: 'body/lotId', ...inWords('Not a lot of this item at this site.', 'Non è un lotto di questo articolo in questo stabilimento.') })
+        else if (colourId && colourId !== lot.itemColourId) issues.push({ path: 'body/itemColourId', ...inWords('The lot is of another colour.', 'Il lotto è di un altro colore.') })
         else colourId = lot.itemColourId
-        if (count.lotId && lotId !== count.lotId) issues.push({ path: 'body/lotId', message: 'The lot is outside the count\'s scope.' })
-      } else if (lotId) issues.push({ path: 'body/lotId', message: `${item.code} is not tracked by lot.` })
-      if (colourId && !(await tx.itemColour.findFirst({ where: { id: colourId, itemId: item.id }, select: { id: true } }))) issues.push({ path: 'body/itemColourId', message: 'Not a colour of this item.' })
+        if (count.lotId && lotId !== count.lotId) issues.push({ path: 'body/lotId', ...inWords('The lot is outside the count\'s scope.', 'Il lotto è fuori da questa conta.') })
+      } else if (lotId) issues.push({ path: 'body/lotId', ...inWords(`${item.code} is not tracked by lot.`, `${item.code} non si tiene a lotti.`) })
+      if (colourId && !(await tx.itemColour.findFirst({ where: { id: colourId, itemId: item.id }, select: { id: true } }))) issues.push({ path: 'body/itemColourId', ...inWords('Not a colour of this item.', 'Non è un colore di questo articolo.') })
     }
     if (area !== null) {
       const problem = quantityProblem(body.counted, 'body/counted', area)
@@ -511,12 +523,12 @@ export async function addLine(caller: CommandCaller, countId: string, body: AddL
     const codes = await adjustmentCodes(tx)
     const reason = reasonIssue(body.reasonCode, codes, 'body/reasonCode')
     if (reason) issues.push(reason)
-    if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'The line is not valid.', issues)
+    if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'The line is not valid.', issues, issues.length === 1 ? undefined : 'La riga non è valida.')
     const key: LocatedKey = { siteId: count.siteId, locationId: body.locationId, itemId: body.itemId, itemColourId: colourId, lotId, hideId: body.hideId ?? null }
     const same = (await readLines(tx, countId, { locationId: body.locationId, itemId: body.itemId })).find((line) => locatedKeyOf(line) === locatedKeyOf(key))
-    if (same) throw refuse('The stock is on the count already.', 'ALREADY_COUNTED', `Line ${same.seq} counts it: type its count there.`)
+    if (same) throw refuse('The stock is on the count already.', 'È già in questa conta.', 'ALREADY_COUNTED', `Line ${same.seq} counts it: type its count there.`, `La conta la riga ${same.seq}: scrivi lì quanto ce n’è.`)
     const taken = await heldByOtherCounts(tx, count.siteId, countId, [key])
-    if (taken.length > 0) throw refuse('The stock is in another open count.', 'HELD_BY_OTHER_COUNT', `${taken[0]!.number} counts it; finish or cancel that count first.`)
+    if (taken.length > 0) throw refuse('The stock is in another open count.', 'È in un’altra conta aperta.', 'HELD_BY_OTHER_COUNT', `${taken[0]!.number} counts it; finish or cancel that count first.`, `Lo conta ${taken[0]!.number}: prima finisci o annulla quella conta.`)
     const last = await tx.stockCountLine.findFirst({ where: { countId }, orderBy: { seq: 'desc' }, select: { seq: true } })
     const line = await insertLine(tools, {
       id: newId(),
@@ -556,7 +568,7 @@ export async function removeLine(caller: CommandCaller, countId: string, lineId:
     const count = await countingCount(tools.tx, countId)
     const line = await tools.tx.stockCountLine.findFirst({ where: { id: lineId, countId }, select: LINE_COLUMNS })
     if (!line) throw new NotFoundError('Line not found.')
-    if (line.origin !== 'ADDED') throw refuse(`Line ${line.seq} is part of the snapshot.`, 'SNAPSHOT_LINE', 'Only a line found while counting is removed; type 0 for what the snapshot expected but was not found.')
+    if (line.origin !== 'ADDED') throw refuse(`Line ${line.seq} is part of the snapshot.`, `La riga ${line.seq} era attesa.`, 'SNAPSHOT_LINE', 'Only a line found while counting is removed; type 0 for what the snapshot expected but was not found.', 'Si toglie solo una riga trovata mentre si conta; per ciò che era atteso e non c’è scrivi 0.')
     if (line.version !== body.version) throw new StaleVersionError('StockCountLine', lineId, line.version, body.version)
     await deleteLine(tools, line, body.version)
     recorded(tools, count, 'REMOVED', [lineId], await lineTotals(tools.tx, countId))
@@ -588,10 +600,10 @@ async function recountInCommand(tools: CommandTools, count: CountRow, lineIds: r
   const issues: Issue[] = []
   lineIds.forEach((id, index) => {
     const row = rows.get(id)
-    if (!row) issues.push({ path: `${path}/${index}`, message: 'Not a line of this count.' })
-    else if (row.countedQuantity === null) issues.push({ path: `${path}/${index}`, message: `Line ${row.seq} is not counted yet; count it first.` })
+    if (!row) issues.push({ path: `${path}/${index}`, ...inWords('Not a line of this count.', 'Non è una riga di questa conta.') })
+    else if (row.countedQuantity === null) issues.push({ path: `${path}/${index}`, ...inWords(`Line ${row.seq} is not counted yet; count it first.`, `La riga ${row.seq} non è ancora contata: prima contala.`) })
   })
-  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'These lines cannot be recounted.', issues)
+  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'These lines cannot be recounted.', issues, issues.length === 1 ? undefined : 'Queste righe non si possono ricontare.')
   const written: string[] = []
   for (const id of lineIds) {
     const row = rows.get(id)!
@@ -669,10 +681,10 @@ export async function submitCount(caller: CommandCaller, countId: string, body: 
 /** The submit inside the caller's command, on a locked count (also "Count…" of the page Stock: one press starts, writes and submits). `asked`: a rule asks somebody's yes in Approvals. */
 /** `second`: a second person says yes whatever it is worth (the way back of a count that needed one). */
 export async function submitInCommand(tools: CommandTools, row: CountRow, actorId: string, options: { readonly second?: boolean } = {}): Promise<{ readonly row: CountRow; readonly asked: boolean }> {
-  if (row.status !== 'COUNTING') throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_COUNTING', 'Only a COUNTING count is submitted.')
+  if (row.status !== 'COUNTING') throw refuse(`Count ${row.number} is ${row.status}.`, `La conta ${row.number} non è più al punto giusto per questo: rileggila.`, 'NOT_COUNTING', 'Only a COUNTING count is submitted.', 'Si consegna solo una conta in corso.')
   const lines = await readLines(tools.tx, row.id)
   const problems = submitProblems(lines.map((line) => ({ ...factsOf(line), seq: line.seq, reasonCode: line.reasonCode })))
-  if (problems.length > 0) throw new CountRefusedError(`Count ${row.number} is not ready to submit.`, problems)
+  if (problems.length > 0) throw new CountRefusedError(`Count ${row.number} is not ready to submit.`, `La conta ${row.number} non è ancora pronta da consegnare.`, problems)
   const { value, required: worth } = await valueOf(tools.tx, row, lines)
   const required = worth || options.second === true || (await asksSecond(tools.tx, lines)) || (await addsUp(tools, row, lines, actorId))
   const written = await updateCount(tools, row, { status: 'SUBMITTED', submittedAt: tools.now, submittedById: actorId, differenceAmount: value.amount, approvalRequired: required })
@@ -693,15 +705,15 @@ export async function approveCount(
   const context = wholeAnywhereContextOf(caller, INVENTORY_COUNTS_APPROVE)
   const seen = await visibleCount(caller, countId)
   must(context, INVENTORY_COUNTS_APPROVE, seen)
-  if (body.write) must(context, INVENTORY_ADJUST, seen, "Posting a count's differences needs the right to adjust stock.")
+  if (body.write) must(context, INVENTORY_ADJUST, seen, said("Posting a count's differences needs the right to adjust stock.", 'Per registrare le differenze di una conta serve il permesso di correggere le giacenze.'))
   const { result } = await countsCommand(caller, { name: 'inventory.counts.approve', idempotencyKey, input: { countId, ...body } }, async (tools) => {
     const row = await lockCount(tools.tx, countId, body.version)
-    if (row.status !== 'SUBMITTED') throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_SUBMITTED', 'Only a SUBMITTED count is approved.')
+    if (row.status !== 'SUBMITTED') throw refuse(`Count ${row.number} is ${row.status}.`, `La conta ${row.number} non è più al punto giusto per questo: rileggila.`, 'NOT_SUBMITTED', 'Only a SUBMITTED count is approved.', 'Si approva solo una conta consegnata.')
     const lines = await readLines(tools.tx, countId)
     // B-W2b-299 (SCM-229, SCM-293): a yes asked in Approvals is given there; the counter rule follows the warehouse rules' switch.
     await refuseWhileInApprovals(tools, row)
     const own = await ownVarianceInCommand(tools, row, lines, context.actorId)
-    if (own.length > 0) throw new CountRefusedError(`You cannot approve count ${row.number}.`, own)
+    if (own.length > 0) throw new CountRefusedError(`You cannot approve count ${row.number}.`, `Non puoi approvare la conta ${row.number}.`, own)
     const written = await updateCount(tools, row, { status: 'APPROVED', approvedAt: tools.now, approvedById: context.actorId, approvalNote: body.note ?? null })
     changed(tools, written, 'APPROVED', row.status, lines.length)
     return { countId, moves: body.write ? (await applyInCommand(tools, written, context.actorId, body.periodLockOverride, 'inventory.counts.apply')).moves : [] }
@@ -716,7 +728,7 @@ export async function sendBack(caller: CommandCaller, countId: string, body: { r
   const recount = [...new Set(body.recountLineIds ?? [])]
   await countsCommand(caller, { name: 'inventory.counts.sendBack', idempotencyKey, input: { countId, ...body } }, async (tools) => {
     const row = await lockCount(tools.tx, countId, body.version)
-    if (row.status !== 'SUBMITTED') throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_SUBMITTED', 'Only a SUBMITTED count is sent back.')
+    if (row.status !== 'SUBMITTED') throw refuse(`Count ${row.number} is ${row.status}.`, `La conta ${row.number} non è più al punto giusto per questo: rileggila.`, 'NOT_SUBMITTED', 'Only a SUBMITTED count is sent back.', 'Si rimanda solo una conta consegnata.')
     const written = await updateCount(
       tools,
       row,
@@ -742,7 +754,7 @@ export async function cancelCount(caller: CommandCaller, countId: string, body: 
   await countsCommand(caller, { name: 'inventory.counts.cancel', idempotencyKey, input: { countId, ...body } }, async (tools) => {
     const row = await lockCount(tools.tx, countId, body.version)
     if (!['DRAFT', 'COUNTING', 'SUBMITTED', 'APPROVED'].includes(row.status)) {
-      throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_CANCELLABLE', row.status === 'CANCELLED' ? 'It is cancelled already.' : 'Its differences are posted; take the whole count back under Stock › History instead.')
+      throw refuse(`Count ${row.number} is ${row.status}.`, `La conta ${row.number} non è più al punto giusto per questo: rileggila.`, 'NOT_CANCELLABLE', row.status === 'CANCELLED' ? 'It is cancelled already.' : 'Its differences are posted; take the whole count back under Stock › History instead.', row.status === 'CANCELLED' ? 'È già annullata.' : 'Le sue differenze sono registrate: riprendi indietro tutta la conta in Magazzino › Storia.')
     }
     const written = await updateCount(tools, row, { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: body.reason }, { reason: body.reason })
     if (row.status === 'COUNTING') await releaseForCount(tools, written)
@@ -772,7 +784,7 @@ export interface AppliedMove {
  */
 export async function applyCount(caller: CommandCaller, countId: string, body: { readonly version: number; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ count: CountRecordView; moves: AppliedMove[] }> {
   const context = wholeAnywhereContextOf(caller, INVENTORY_ADJUST)
-  must(context, INVENTORY_ADJUST, await visibleCount(caller, countId), "Posting a count's differences needs the right to adjust stock.")
+  must(context, INVENTORY_ADJUST, await visibleCount(caller, countId), said("Posting a count's differences needs the right to adjust stock.", 'Per registrare le differenze di una conta serve il permesso di correggere le giacenze.'))
   const { result } = await countsCommand(
     caller,
     { name: 'inventory.counts.apply', idempotencyKey, input: { countId, ...body } },
@@ -795,9 +807,9 @@ export async function applyInCommand(tools: CommandTools, count: CountRow, actor
     row = await updateCount(tools, row, { status: 'APPROVED', approvedAt: tools.now, approvedById: actorId }, { action: 'inventory.counts.approve', reason: 'Under the approval limit: approved with the apply.' })
     approvedWithApply = true
   } else if (row.status === 'SUBMITTED') {
-    throw refuse(`Count ${row.number} waits for its approval.`, 'NOT_APPROVED', 'Its differences are over the approval limit: a person who did not count them approves them first.')
+    throw refuse(`Count ${row.number} waits for its approval.`, `La conta ${row.number} aspetta di essere approvata.`, 'NOT_APPROVED', 'Its differences are over the approval limit: a person who did not count them approves them first.', 'Le sue differenze superano il limite: prima le approva una persona che non le ha contate.')
   } else if (row.status !== 'APPROVED') {
-    throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_APPROVED', 'A count is applied once it is approved.')
+    throw refuse(`Count ${row.number} is ${row.status}.`, `La conta ${row.number} non è più al punto giusto per questo: rileggila.`, 'NOT_APPROVED', 'A count is applied once it is approved.', 'Una conta si applica quando è approvata.')
   }
   const lines = await readLines(tools.tx, row.id)
   const differing = lines.filter((line) => differs(factsOf(line)))
@@ -867,20 +879,20 @@ export async function signOffCount(caller: CommandCaller, countId: string, body:
   const context = wholeAnywhereContextOf(caller, INVENTORY_COUNTS_SIGNOFF)
   const row = await visibleCount(caller, countId)
   must(context, INVENTORY_COUNTS_SIGNOFF, row)
-  if (!seesCost(context)) throw new ForbiddenError('The valued list is a cost document: signing it off needs the cost grain.')
+  if (!seesCost(context)) throw new ForbiddenError('The valued list is a cost document: signing it off needs the cost grain.', 'L’elenco con i valori è un documento di costi: per firmarlo serve vedere i costi.')
   const spec = { name: 'inventory.counts.signOff' as const, idempotencyKey, input: { countId, ...body } }
   if (row.status === 'SIGNED_OFF' && idempotencyKey) {
     // A repeated request answers from its receipt; anything else is refused in the command.
     await countsCommand(caller, spec, async () => {
-      throw new CountRefusedError(`Inventory ${row.number} cannot be signed off.`, signOffProblems(row, body.phrase))
+      throw new CountRefusedError(`Inventory ${row.number} cannot be signed off.`, `L’inventario ${row.number} non si può firmare.`, signOffProblems(row, body.phrase))
     })
     return countRecord(caller, countId)
   }
-  if (await caller.withClient((client) => takenBackOf(client, row))) throw refuse(`Inventory ${row.number} cannot be signed off.`, 'TAKEN_BACK', 'It was taken back: its differences are in the stock no more.')
+  if (await caller.withClient((client) => takenBackOf(client, row))) throw refuse(`Inventory ${row.number} cannot be signed off.`, `L’inventario ${row.number} non si può firmare.`, 'TAKEN_BACK', 'It was taken back: its differences are in the stock no more.', 'È stato ripreso indietro: le sue differenze non sono più a magazzino.')
   if (row.version !== body.version) throw new StaleVersionError('StockCount', countId, row.version, body.version)
   const problems = signOffProblems(row, body.phrase)
   if (problems.length === 1 && problems[0]!.code === 'PHRASE') throw new ValidationError(problems[0]!.message, [{ path: 'body/phrase', message: problems[0]!.message }])
-  if (problems.length > 0) throw new CountRefusedError(`Inventory ${row.number} cannot be signed off.`, problems)
+  if (problems.length > 0) throw new CountRefusedError(`Inventory ${row.number} cannot be signed off.`, `L’inventario ${row.number} non si può firmare.`, problems)
   const at = clock.now()
   const me = (await caller.withClient((client) => peopleNames(client, [context.actorId]))).get(context.actorId) ?? ''
   const files = await valuedListFiles(caller, row, { language: body.language ?? 'it', preview: false, signedOff: { at, by: me }, at })
@@ -899,7 +911,7 @@ export async function signOffCount(caller: CommandCaller, countId: string, body:
   await countsCommand(caller, spec, async (tools) => {
     const locked = await lockCount(tools.tx, countId, body.version)
     const again = signOffProblems(locked, body.phrase)
-    if (again.length > 0) throw new CountRefusedError(`Inventory ${locked.number} cannot be signed off.`, again)
+    if (again.length > 0) throw new CountRefusedError(`Inventory ${locked.number} cannot be signed off.`, `L’inventario ${locked.number} non si può firmare.`, again)
     const details = { document: 'VALUED_LIST', number: locked.number, rows: files.list.rows.length }
     const pdfFile = await recordGeneratedFile(tools, pdf, { action: 'inventory.counts.valuedList', details: { ...details, format: 'pdf' } })
     const sheetFile = await recordGeneratedFile(tools, sheet, { action: 'inventory.counts.valuedList', details: { ...details, format: 'xlsx' } })
@@ -920,10 +932,10 @@ export async function signOffCount(caller: CommandCaller, countId: string, body:
 export async function previewValuedList(caller: CommandCaller, countId: string, format: 'pdf' | 'xlsx', language: DocumentLanguage | undefined): Promise<{ body: Buffer; fileName: string; contentType: string }> {
   const context = wholeAnywhereContextOf(caller, INVENTORY_COUNTS_VIEW)
   const row = await visibleCount(caller, countId)
-  if (!seesCost(context)) throw new ForbiddenError('The valued list shows costs: it needs the cost grain.')
-  if (row.kind !== 'YEAR_END') throw refuse(`Count ${row.number} is a cycle count.`, 'NOT_YEAR_END', 'Only a year-end inventory has a valued list.')
-  if (row.status === 'SIGNED_OFF') throw refuse(`Inventory ${row.number} is signed off.`, 'SIGNED_OFF', 'Its valued list is frozen: download its files from the count.')
-  if (!['SUBMITTED', 'APPROVED', 'APPLIED'].includes(row.status)) throw refuse(`Inventory ${row.number} is ${row.status}.`, 'NOT_SUBMITTED', 'The valued list is made once every line is counted and the count is submitted.')
+  if (!seesCost(context)) throw new ForbiddenError('The valued list shows costs: it needs the cost grain.', 'L’elenco con i valori mostra i costi: serve vedere i costi.')
+  if (row.kind !== 'YEAR_END') throw refuse(`Count ${row.number} is a cycle count.`, `${row.number} è una conta ciclica.`, 'NOT_YEAR_END', 'Only a year-end inventory has a valued list.', 'Solo un inventario di fine anno ha un elenco con i valori.')
+  if (row.status === 'SIGNED_OFF') throw refuse(`Inventory ${row.number} is signed off.`, `L’inventario ${row.number} è firmato.`, 'SIGNED_OFF', 'Its valued list is frozen: download its files from the count.', 'Il suo elenco con i valori non cambia più: scarica i file dalla conta.')
+  if (!['SUBMITTED', 'APPROVED', 'APPLIED'].includes(row.status)) throw refuse(`Inventory ${row.number} is ${row.status}.`, row.status === 'CANCELLED' ? `L’inventario ${row.number} è annullato.` : `L’inventario ${row.number} non è ancora consegnato.`, 'NOT_SUBMITTED', 'The valued list is made once every line is counted and the count is submitted.', 'L’elenco con i valori si fa quando ogni riga è contata e la conta è consegnata.')
   const at = clock.now()
   const files = await valuedListFiles(caller, row, { language: language ?? 'it', preview: true, signedOff: null, at })
   return format === 'pdf'
@@ -934,8 +946,8 @@ export async function previewValuedList(caller: CommandCaller, countId: string, 
 /** The count sheets (PDF, stored nowhere): from COUNTING on, with or without the expected quantities. */
 export async function countSheets(caller: CommandCaller, countId: string, withExpected: boolean, language: DocumentLanguage | undefined) {
   const row = await visibleCount(caller, countId)
-  if (row.status === 'DRAFT') throw refuse(`Count ${row.number} is a DRAFT.`, 'NOT_STARTED', 'Its sheets are printed once it is started (the expected quantities frozen).')
-  if (row.status === 'CANCELLED') throw refuse(`Count ${row.number} is cancelled.`, 'CANCELLED', 'A cancelled count has no sheets to print.')
+  if (row.status === 'DRAFT') throw refuse(`Count ${row.number} is a DRAFT.`, `La conta ${row.number} è in preparazione.`, 'NOT_STARTED', 'Its sheets are printed once it is started (the expected quantities frozen).', 'I suoi fogli si stampano quando è cominciata.')
+  if (row.status === 'CANCELLED') throw refuse(`Count ${row.number} is cancelled.`, `La conta ${row.number} è annullata.`, 'CANCELLED', 'A cancelled count has no sheets to print.', 'Una conta annullata non ha fogli da stampare.')
   return countSheetsPdf(caller, row, { withExpected, language: language ?? 'it', at: clock.now() })
 }
 

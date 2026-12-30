@@ -25,6 +25,7 @@ import { RibaBatch } from '../riba/RibaBatch'
 import { ribaUnpaidTile, ribaUnpaidUnder, useRibaUnpaid } from '../riba/unpaid/use-riba-unpaid'
 import { notPlacedTile } from '../write-off/model'
 import { useNotPlaced } from '../write-off/use-not-placed'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/finance/payments` (SCR-082): reads the payments (50 a page with "Show more"; N33: the filter bar `?f=`, the
@@ -63,7 +64,7 @@ function PaymentsContainer() {
   const [list, setList] = useState<PaymentsListModel['list']>({ items: null, more: false, problem: null })
   const [cursor, setCursor] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<PaymentsListModel['notice']>(null)
   const [busy, setBusy] = useState(false)
   const [back, setBack] = useState<{ row: PaymentRow; lock: boolean; problem: string | null } | null>(null)
@@ -158,8 +159,8 @@ function PaymentsContainer() {
     (change) => {
       if (refundsTouched(change)) rereadRefunds()
       // B-W2b-425 (design page.live "finance.bank.matched → New payments"): a bank line accepted records a payment.
-      if (change.type === 'bank_match.accepted') setUpdates((count) => count + 1)
-      if (paymentsTouched(change) && change.type.startsWith('payment.')) setUpdates((count) => count + 1)
+      if (change.type === 'bank_match.accepted') news(change)
+      if (paymentsTouched(change) && change.type.startsWith('payment.')) news(change)
     },
     () => void load(),
   )

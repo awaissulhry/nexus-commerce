@@ -109,7 +109,7 @@ export async function remind(caller: CommandCaller, body: RemindBody, idempotenc
   })
   const { result } = await command(caller, { name: REMINDED_ACTION, idempotencyKey, input: body }, async (tools) => {
     const who = await whoHas(tools.tx, context.tenantId, body, tools.now)
-    if (who.length === 0) throw new InvalidStateError(body.what === 'PRICE' ? 'The price of this order is there.' : 'No designer has this order.')
+    if (who.length === 0) throw new InvalidStateError(body.what === 'PRICE' ? 'The price of this order is there.' : 'No designer has this order.', body.what === 'PRICE' ? 'Il prezzo di questo ordine c’è già.' : 'Nessun designer segue questo ordine.')
     const names = who.map((person) => person.name)
     const last = await tools.tx.auditLog.findFirst({ where: { action: REMINDED_ACTION, recordType, recordId: record.id, at: { gt: new Date(tools.now.getTime() - REMINDER_HOURS * 3_600_000) }, after: { path: ['what'], equals: body.what } }, orderBy: { at: 'desc' }, select: { at: true } })
     tools.audit({ action: last ? 'orders.remindedAlready' : REMINDED_ACTION, recordType, recordId: record.id, companyId: record.companyId, after: { what: body.what } })

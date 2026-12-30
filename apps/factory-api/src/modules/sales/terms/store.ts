@@ -57,7 +57,7 @@ export async function readTermsFor(caller: CommandCaller, termsId: string): Prom
 
 /** The caller may change terms of this company (every company: a grant over every company), else 403. */
 export function assertMayChangeTerms(context: OfficeContext, permission: Permission, companyId: string | null): void {
-  if (!mayWrite(actorOf(context), permission, companyId)) throw new ForbiddenError(companyId === null ? 'Payment terms of every company are changed only by a role over every company.' : undefined)
+  if (!mayWrite(actorOf(context), permission, companyId)) throw new ForbiddenError(companyId === null ? 'Payment terms of every company are changed only by a role over every company.' : undefined, companyId === null ? 'Le condizioni di pagamento di tutte le aziende le cambia solo chi ha il ruolo su tutte.' : undefined)
 }
 
 /** The terms as their rules read them. */

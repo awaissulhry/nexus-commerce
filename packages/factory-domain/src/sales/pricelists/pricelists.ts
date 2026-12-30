@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode, minorPlaces, UNIT_PRICE, type CurrencyCode } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { decimalText, roundTo } from '../../product/units/units'
@@ -54,11 +54,11 @@ export function listFieldProblems(input: PriceListFieldsInput): Issue[] {
   const issues: Issue[] = []
   if (input.code !== undefined) {
     const code = input.code.trim().toUpperCase()
-    if (code === '' || code.length > PRICE_LIST_LIMITS.code || !CODE.test(code)) issues.push({ path: 'code', message: `A code of 1 to ${PRICE_LIST_LIMITS.code} letters, digits, dots, dashes or underscores.` })
+    if (code === '' || code.length > PRICE_LIST_LIMITS.code || !CODE.test(code)) issues.push({ path: 'code', ...inWords(`A code of 1 to ${PRICE_LIST_LIMITS.code} letters, digits, dots, dashes or underscores.`, `Un codice da 1 a ${PRICE_LIST_LIMITS.code} lettere, cifre, punti o trattini.`) })
   }
-  if (input.name !== undefined && (input.name.trim() === '' || input.name.trim().length > PRICE_LIST_LIMITS.name)) issues.push({ path: 'name', message: `A name of 1 to ${PRICE_LIST_LIMITS.name} characters.` })
-  if (input.currency !== undefined && !isCurrencyCode(input.currency)) issues.push({ path: 'currency', message: 'An ISO 4217 currency (EUR, CHF…).' })
-  if (input.note !== undefined && input.note !== null && input.note.trim().length > PRICE_LIST_LIMITS.note) issues.push({ path: 'note', message: `A note of at most ${PRICE_LIST_LIMITS.note} characters.` })
+  if (input.name !== undefined && (input.name.trim() === '' || input.name.trim().length > PRICE_LIST_LIMITS.name)) issues.push({ path: 'name', ...inWords(`A name of 1 to ${PRICE_LIST_LIMITS.name} characters.`, `Un nome da 1 a ${PRICE_LIST_LIMITS.name} caratteri.`) })
+  if (input.currency !== undefined && !isCurrencyCode(input.currency)) issues.push({ path: 'currency', ...inWords('An ISO 4217 currency (EUR, CHF…).', 'Una valuta (EUR, CHF…).') })
+  if (input.note !== undefined && input.note !== null && input.note.trim().length > PRICE_LIST_LIMITS.note) issues.push({ path: 'note', ...inWords(`A note of at most ${PRICE_LIST_LIMITS.note} characters.`, `Una nota di al massimo ${PRICE_LIST_LIMITS.note} caratteri.`) })
   return issues
 }
 
@@ -103,9 +103,9 @@ export function listTiles(versions: readonly VersionFacts[], day: BusinessDate, 
 /** A draft's planned validity (or an active one's end), checked. */
 export function validityProblems(validFrom: BusinessDate | null, validTo: BusinessDate | null): Issue[] {
   const issues: Issue[] = []
-  if (validFrom !== null && !isBusinessDate(validFrom)) issues.push({ path: 'validFrom', message: 'A calendar day written YYYY-MM-DD.' })
-  if (validTo !== null && !isBusinessDate(validTo)) issues.push({ path: 'validTo', message: 'A calendar day written YYYY-MM-DD.' })
-  if (issues.length === 0 && validFrom !== null && validTo !== null && validTo < validFrom) issues.push({ path: 'validTo', message: 'The last day is on or after the first.' })
+  if (validFrom !== null && !isBusinessDate(validFrom)) issues.push({ path: 'validFrom', ...inWords('A calendar day written YYYY-MM-DD.', 'Un giorno del calendario.') })
+  if (validTo !== null && !isBusinessDate(validTo)) issues.push({ path: 'validTo', ...inWords('A calendar day written YYYY-MM-DD.', 'Un giorno del calendario.') })
+  if (issues.length === 0 && validFrom !== null && validTo !== null && validTo < validFrom) issues.push({ path: 'validTo', ...inWords('The last day is on or after the first.', 'L’ultimo giorno viene dopo il primo, o è lo stesso.') })
   return issues
 }
 
@@ -121,17 +121,17 @@ export interface ActivationPlan {
  */
 export function activationPlan(versions: readonly VersionFacts[], draftId: string, validFrom: BusinessDate, validTo: BusinessDate | null, today: BusinessDate): { ok: true; plan: ActivationPlan } | { ok: false; issues: Issue[] } {
   const draft = versions.find((version) => version.id === draftId)
-  if (!draft || draft.status !== 'DRAFT') return { ok: false, issues: [{ path: 'version', message: 'Only a draft version is activated; an active one keeps its prices.' }] }
+  if (!draft || draft.status !== 'DRAFT') return { ok: false, issues: [{ path: 'version', ...inWords('Only a draft version is activated; an active one keeps its prices.', 'Si attiva solo una bozza; una versione attiva tiene i suoi prezzi.') }] }
   const issues = validityProblems(validFrom, validTo)
   if (issues.length > 0) return { ok: false, issues }
-  if (validFrom < today) return { ok: false, issues: [{ path: 'validFrom', message: `A version is activated from today (${today}) or a later day, never back in time: quotes already priced keep their version.` }] }
+  if (validFrom < today) return { ok: false, issues: [{ path: 'validFrom', ...inWords(`A version is activated from today (${today}) or a later day, never back in time: quotes already priced keep their version.`, `Una versione si attiva da oggi (${today}) o da un giorno dopo, mai all’indietro: le offerte già fatte tengono la loro.`) }] }
   let end: ActivationPlan['end'] = null
   for (const version of versions) {
     if (version.status !== 'ACTIVE' || version.validFrom === null) continue
     const overlaps = version.validFrom <= (validTo ?? '9999-12-31') && (version.validTo ?? '9999-12-31') >= validFrom
     if (!overlaps) continue
     if (version.validFrom >= validFrom) {
-      return { ok: false, issues: [{ path: 'validFrom', message: `Version ${version.revision} is active from ${version.validFrom}: start this one later, or end it before ${version.validFrom} and start this one after it.` }] }
+      return { ok: false, issues: [{ path: 'validFrom', ...inWords(`Version ${version.revision} is active from ${version.validFrom}: start this one later, or end it before ${version.validFrom} and start this one after it.`, `La versione ${version.revision} è attiva dal ${version.validFrom}: fai cominciare questa più tardi, o chiudi quella prima.`) }] }
     }
     end = { id: version.id, revision: version.revision, validTo: addDays(validFrom, -1) }
   }
@@ -140,16 +140,16 @@ export function activationPlan(versions: readonly VersionFacts[], draftId: strin
 
 /** An ACTIVE version's new last day: on or after its first and today's day before (prices already quoted stay). */
 export function endProblems(version: VersionFacts, validTo: BusinessDate | null, today: BusinessDate, versions: readonly VersionFacts[]): Issue[] {
-  if (version.status !== 'ACTIVE') return [{ path: 'validTo', message: 'Only an active version is ended; a draft has its planned days.' }]
+  if (version.status !== 'ACTIVE') return [{ path: 'validTo', ...inWords('Only an active version is ended; a draft has its planned days.', 'Si chiude solo una versione attiva; una bozza ha i suoi giorni previsti.') }]
   if (validTo === null) {
     const later = versions.find((other) => other.id !== version.id && other.status === 'ACTIVE' && other.validFrom !== null && other.validFrom > version.validFrom!)
-    return later ? [{ path: 'validTo', message: `Version ${later.revision} starts on ${later.validFrom}: this one stays ended before it.` }] : []
+    return later ? [{ path: 'validTo', ...inWords(`Version ${later.revision} starts on ${later.validFrom}: this one stays ended before it.`, `La versione ${later.revision} comincia il ${later.validFrom}: questa resta chiusa prima.`) }] : []
   }
   const issues = validityProblems(version.validFrom, validTo)
   if (issues.length > 0) return issues
-  if (validTo < addDays(today, -1)) return [{ path: 'validTo', message: `An active version ends yesterday (${addDays(today, -1)}) at the earliest: what was in force stays as it was.` }]
+  if (validTo < addDays(today, -1)) return [{ path: 'validTo', ...inWords(`An active version ends yesterday (${addDays(today, -1)}) at the earliest: what was in force stays as it was.`, `Una versione attiva finisce ieri (${addDays(today, -1)}) o dopo: quello che valeva resta com’era.`) }]
   const clash = versions.find((other) => other.id !== version.id && other.status === 'ACTIVE' && other.validFrom !== null && other.validFrom > version.validFrom! && other.validFrom <= validTo)
-  return clash ? [{ path: 'validTo', message: `Version ${clash.revision} starts on ${clash.validFrom}: end this one before it.` }] : []
+  return clash ? [{ path: 'validTo', ...inWords(`Version ${clash.revision} starts on ${clash.validFrom}: end this one before it.`, `La versione ${clash.revision} comincia il ${clash.validFrom}: chiudi questa prima.`) }] : []
 }
 
 // ---- prices -----------------------------------------------------------------------------------------------------------
@@ -169,15 +169,15 @@ export interface EntryInput {
 /** A change of a draft's prices, checked: a price above 0 with at most 6 places, one row per style and colourway. */
 export function entryProblems(entries: readonly EntryInput[]): Issue[] {
   const issues: Issue[] = []
-  if (entries.length === 0 || entries.length > PRICE_LIST_LIMITS.entries) issues.push({ path: 'entries', message: `1 to ${PRICE_LIST_LIMITS.entries} prices at a time.` })
+  if (entries.length === 0 || entries.length > PRICE_LIST_LIMITS.entries) issues.push({ path: 'entries', ...inWords(`1 to ${PRICE_LIST_LIMITS.entries} prices at a time.`, `Da 1 a ${PRICE_LIST_LIMITS.entries} prezzi alla volta.`) })
   const seen = new Set<string>()
   for (const [index, entry] of entries.entries()) {
     const key = entryKey(entry.styleId, entry.colourwayId)
-    if (seen.has(key)) issues.push({ path: `entries/${index}`, message: 'The same style and colourway twice: one price each.' })
+    if (seen.has(key)) issues.push({ path: `entries/${index}`, ...inWords('The same style and colourway twice: one price each.', 'Lo stesso prodotto e colore due volte: serve un prezzo solo.') })
     seen.add(key)
     if (entry.unitPrice === null) continue
     const value = parseDecimal(entry.unitPrice)
-    if (value === null || !fitsDecimal(entry.unitPrice, UNIT_PRICE.precision, UNIT_PRICE.scale) || value.lte(0)) issues.push({ path: `entries/${index}/unitPrice`, message: 'A net unit price above 0, with at most 6 decimals.' })
+    if (value === null || !fitsDecimal(entry.unitPrice, UNIT_PRICE.precision, UNIT_PRICE.scale) || value.lte(0)) issues.push({ path: `entries/${index}/unitPrice`, ...inWords('A net unit price above 0, with at most 6 decimals.', 'Un prezzo netto sopra 0, con al massimo 6 decimali.') })
   }
   return issues
 }
@@ -194,7 +194,7 @@ export function raiseByPct(price: string, pct: string, currency: CurrencyCode): 
 /** A price raise's percent, checked: above -100, at most 4 places. */
 export function raiseProblems(pct: string): Issue[] {
   const value = parseDecimal(pct)
-  return value === null || !fitsDecimal(pct, 9, 4) || value.lte(-100) ? [{ path: 'pct', message: 'A percent above -100 with at most 4 decimals (5 raises by 5%, -3 lowers by 3%).' }] : []
+  return value === null || !fitsDecimal(pct, 9, 4) || value.lte(-100) ? [{ path: 'pct', ...inWords('A percent above -100 with at most 4 decimals (5 raises by 5%, -3 lowers by 3%).', 'Una percentuale sopra -100, con al massimo 4 decimali (5 alza del 5 %, -3 abbassa del 3 %).') }] : []
 }
 
 /** The margin of a net price at a unit cost, percent of the price (4 places), or null without a cost or a price. */
@@ -288,7 +288,8 @@ export type AssignmentPlan =
   | { readonly kind: 'REFUSED'; readonly path: 'validFrom'; readonly message: string }
 
 /** A list is not given for a day to come, wherever it is written. */
-export const noLaterDay = (today: BusinessDate): string => `A list is given from today (${today}) or an earlier day, not a later one.`
+export const noLaterDaySaid = (today: BusinessDate): ReturnType<typeof inWords> => inWords(`A list is given from today (${today}) or an earlier day, not a later one.`, 'Un listino vale da oggi o da un giorno prima, non da un giorno dopo.')
+export const noLaterDay = (today: BusinessDate): string => noLaterDaySaid(today).message
 
 /**
  * Giving a customer a list from a day (or taking its list away): the customer's rows never overlap and only an end moves
@@ -312,7 +313,7 @@ export function assignmentPlan(rows: readonly AssignmentRow[], listId: string | 
     return {
       kind: 'REFUSED',
       path: 'validFrom',
-      message: `${words.party} has had ${words.listCode(open.priceListId)} since ${open.validFrom}: a customer's list changes at most once a day (its history keeps one list per day). Give the new list from ${addDays(open.validFrom, 1)}.`,
+      ...inWords(`${words.party} has had ${words.listCode(open.priceListId)} since ${open.validFrom}: a customer's list changes at most once a day (its history keeps one list per day). Give the new list from ${addDays(open.validFrom, 1)}.`, `${words.party} ha ${words.listCode(open.priceListId)} dal ${open.validFrom}: il listino di un cliente cambia al massimo una volta al giorno. Dai il nuovo dal ${addDays(open.validFrom, 1)}.`),
     }
   }
   const lastEnd = open === null && latest !== null ? latest.validTo : null
@@ -320,7 +321,7 @@ export function assignmentPlan(rows: readonly AssignmentRow[], listId: string | 
     return {
       kind: 'REFUSED',
       path: 'validFrom',
-      message: `${words.party} had ${words.listCode(latest!.priceListId)} until ${lastEnd}: a customer's list changes at most once a day. Give the new list from ${addDays(lastEnd, 1)}.`,
+      ...inWords(`${words.party} had ${words.listCode(latest!.priceListId)} until ${lastEnd}: a customer's list changes at most once a day. Give the new list from ${addDays(lastEnd, 1)}.`, `${words.party} aveva ${words.listCode(latest!.priceListId)} fino al ${lastEnd}: il listino di un cliente cambia al massimo una volta al giorno. Dai il nuovo dal ${addDays(lastEnd, 1)}.`),
     }
   }
   return { kind: 'CHANGE', end: open ? { id: open.id, validTo: addDays(from, -1) } : null, start: { priceListId: listId, validFrom: from } }

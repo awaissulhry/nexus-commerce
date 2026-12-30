@@ -1,4 +1,4 @@
-import { said, type Issue } from '../../core/errors'
+import { said, type Issue, inWords } from '../../core/errors'
 import type { CurrencyCode, MinorUnits } from '../../core/money'
 import { isFinal, type ReturnStatus, type Words } from './rules'
 
@@ -114,8 +114,8 @@ export function amountCheckOf(input: AmountCheckInput): AmountCheck {
 /** The shape of an amount as typed (and its words), each at body/<field>. */
 export function proposalProblems(amount: unknown, note?: string | null | undefined): Issue[] {
   const problems: Issue[] = []
-  if (typeof amount !== 'number' || !Number.isInteger(amount) || amount < 0 || amount > AMOUNT_LIMITS.amount) problems.push({ path: 'body/amount', message: `An amount of 0 or more, in cents, at most ${AMOUNT_LIMITS.amount}.` })
-  if (note !== null && note !== undefined && (note.trim() === '' || note.trim().length > AMOUNT_LIMITS.note)) problems.push({ path: 'body/note', message: `Words of 1 to ${AMOUNT_LIMITS.note} characters, or none.` })
+  if (typeof amount !== 'number' || !Number.isInteger(amount) || amount < 0 || amount > AMOUNT_LIMITS.amount) problems.push({ path: 'body/amount', ...inWords(`An amount of 0 or more, in cents, at most ${AMOUNT_LIMITS.amount}.`, 'Un importo di 0 o più, non troppo grande.') })
+  if (note !== null && note !== undefined && (note.trim() === '' || note.trim().length > AMOUNT_LIMITS.note)) problems.push({ path: 'body/note', ...inWords(`Words of 1 to ${AMOUNT_LIMITS.note} characters, or none.`, `Parole da 1 a ${AMOUNT_LIMITS.note} caratteri, o nessuna.`) })
   return problems
 }
 

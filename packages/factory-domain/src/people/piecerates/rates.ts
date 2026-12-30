@@ -1,6 +1,6 @@
 import { Decimal } from 'decimal.js'
 import { plusDays } from '../../calendars/dates'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue, said } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 
 /**
@@ -115,39 +115,39 @@ export function ratesOf(inputs: readonly RateInput[]): { readonly rates: Rate[];
   const problems: Issue[] = []
   const rates: Rate[] = []
   const seen = new Map<string, number>()
-  if (inputs.length > RATES_MAX) problems.push({ path: 'rates', message: `A version holds at most ${RATES_MAX} rates.` })
+  if (inputs.length > RATES_MAX) problems.push({ path: 'rates', ...inWords(`A version holds at most ${RATES_MAX} rates.`, `Una versione ha al massimo ${RATES_MAX} tariffe.`) })
   inputs.forEach((input, index) => {
     const at = (field: string) => `rates/${index}/${field}`
     const sizeBand = sizeBandOf(input.sizeBand)
-    if (!SIZE_BAND_PATTERN.test(sizeBand)) problems.push({ path: at('sizeBand'), message: 'A size band is 1 to 24 letters, digits, spaces, dots, slashes or hyphens ("ALL" for every size).' })
+    if (!SIZE_BAND_PATTERN.test(sizeBand)) problems.push({ path: at('sizeBand'), ...inWords('A size band is 1 to 24 letters, digits, spaces, dots, slashes or hyphens ("ALL" for every size).', 'Una fascia di taglie ha da 1 a 24 lettere, cifre, spazi, punti, barre o trattini («ALL» per tutte le taglie).') })
     const key = `${input.operationId}|${sizeBand}`
     const earlier = seen.get(key)
-    if (earlier !== undefined) problems.push({ path: at('operationId'), message: `This operation and size band are rate ${earlier + 1} already; one rate each.` })
+    if (earlier !== undefined) problems.push({ path: at('operationId'), ...inWords(`This operation and size band are rate ${earlier + 1} already; one rate each.`, `Questa operazione con questa fascia di taglie è già la tariffa ${earlier + 1}; una tariffa per ciascuna.`) })
     else seen.set(key, index)
     const note = textOrNull(input.note)
-    if (note !== null && note.length > TEXT_MAX) problems.push({ path: at('note'), message: `A note is at most ${TEXT_MAX} characters.` })
+    if (note !== null && note.length > TEXT_MAX) problems.push({ path: at('note'), ...inWords(`A note is at most ${TEXT_MAX} characters.`, `Una nota ha al massimo ${TEXT_MAX} caratteri.`) })
     const minutesGiven = filled(input.standardMinutes)
     const minutes = minutesGiven ? decimalOf(input.standardMinutes, STANDARD_MINUTES.scale, STANDARD_MINUTES.max) : null
-    if (minutesGiven && minutes === null) problems.push({ path: at('standardMinutes'), message: 'Standard minutes are a number of 0 or more with at most 3 decimals.' })
+    if (minutesGiven && minutes === null) problems.push({ path: at('standardMinutes'), ...inWords('Standard minutes are a number of 0 or more with at most 3 decimals.', 'I minuti standard sono un numero da 0 in su con al massimo 3 decimali.') })
     if (input.basis === 'SMV_RATE') {
       const perMinute = filled(input.ratePerMinute) ? decimalOf(input.ratePerMinute, RATE.scale, RATE.max) : null
       if (minutes === null || !minutes.greaterThan(0)) {
-        if (!minutesGiven || minutes !== null) problems.push({ path: at('standardMinutes'), message: 'SMV × rate per minute needs the standard minutes, above 0.' })
+        if (!minutesGiven || minutes !== null) problems.push({ path: at('standardMinutes'), ...inWords('SMV × rate per minute needs the standard minutes, above 0.', 'Per tempo standard × tariffa al minuto servono i minuti standard, sopra 0.') })
       }
-      if (perMinute === null) problems.push({ path: at('ratePerMinute'), message: 'SMV × rate per minute needs the rate per minute: 0 or more, at most 6 decimals.' })
+      if (perMinute === null) problems.push({ path: at('ratePerMinute'), ...inWords('SMV × rate per minute needs the rate per minute: 0 or more, at most 6 decimals.', 'Per tempo standard × tariffa al minuto serve la tariffa al minuto: da 0 in su, al massimo 6 decimali.') })
       if (minutes !== null && minutes.greaterThan(0) && perMinute !== null) {
         const ratePerPiece = ratePerPieceOf(minutes.toFixed(), perMinute.toFixed())
         if (filled(input.ratePerPiece)) {
           const typed = decimalOf(input.ratePerPiece, RATE.scale, RATE.max)
-          if (typed === null || !typed.equals(ratePerPiece)) problems.push({ path: at('ratePerPiece'), message: `SMV × rate per minute makes ${ratePerPiece} a piece; leave the rate per piece out or send that.` })
+          if (typed === null || !typed.equals(ratePerPiece)) problems.push({ path: at('ratePerPiece'), ...inWords(`SMV × rate per minute makes ${ratePerPiece} a piece; leave the rate per piece out or send that.`, `Tempo standard × tariffa al minuto fa ${ratePerPiece} a pezzo; lascia vuota la tariffa a pezzo o manda quella.`) })
         }
         rates.push({ operationId: input.operationId, sizeBand, basis: 'SMV_RATE', standardMinutes: decimalText(minutes), ratePerMinute: decimalText(perMinute), ratePerPiece, note })
       }
       return
     }
-    if (filled(input.ratePerMinute)) problems.push({ path: at('ratePerMinute'), message: 'A fixed rate per piece has no rate per minute.' })
+    if (filled(input.ratePerMinute)) problems.push({ path: at('ratePerMinute'), ...inWords('A fixed rate per piece has no rate per minute.', 'Una tariffa fissa a pezzo non ha una tariffa al minuto.') })
     const perPiece = filled(input.ratePerPiece) ? decimalOf(input.ratePerPiece, RATE.scale, RATE.max) : null
-    if (perPiece === null) problems.push({ path: at('ratePerPiece'), message: 'A fixed rate needs the rate per piece: 0 or more, at most 6 decimals.' })
+    if (perPiece === null) problems.push({ path: at('ratePerPiece'), ...inWords('A fixed rate needs the rate per piece: 0 or more, at most 6 decimals.', 'Per una tariffa fissa serve la tariffa a pezzo: da 0 in su, al massimo 6 decimali.') })
     else rates.push({ operationId: input.operationId, sizeBand, basis: 'FIXED', standardMinutes: minutes === null ? null : decimalText(minutes), ratePerMinute: null, ratePerPiece: decimalText(perPiece), note })
   })
   return { rates: problems.length > 0 ? [] : rates, problems }
@@ -165,22 +165,22 @@ export interface VersionTerms {
 /** What a version's days and kind break (a DRAFT may start in the past; putting it in force asks for a day to come). */
 export function termsProblems(terms: VersionTerms): Issue[] {
   const problems: Issue[] = []
-  if (!(CHANGE_REASONS as readonly string[]).includes(terms.changeReason)) problems.push({ path: 'changeReason', message: 'Say why the rates change: new, method changed, equipment changed or correction.' })
+  if (!(CHANGE_REASONS as readonly string[]).includes(terms.changeReason)) problems.push({ path: 'changeReason', ...inWords('Say why the rates change: new, method changed, equipment changed or correction.', 'Scrivi perché cambiano le tariffe: nuove, metodo cambiato, attrezzatura cambiata o correzione.') })
   const note = textOrNull(terms.changeNote)
-  if (note !== null && note.length > TEXT_MAX) problems.push({ path: 'changeNote', message: `A note is at most ${TEXT_MAX} characters.` })
-  if (terms.changeReason === 'CORRECTION' && note === null) problems.push({ path: 'changeNote', message: 'A correction says what was wrong.' })
+  if (note !== null && note.length > TEXT_MAX) problems.push({ path: 'changeNote', ...inWords(`A note is at most ${TEXT_MAX} characters.`, `Una nota ha al massimo ${TEXT_MAX} caratteri.`) })
+  if (terms.changeReason === 'CORRECTION' && note === null) problems.push({ path: 'changeNote', ...inWords('A correction says what was wrong.', 'Una correzione dice che cosa era sbagliato.') })
   if (!isBusinessDate(terms.effectiveFrom)) {
-    problems.push({ path: 'effectiveFrom', message: 'The first day is a calendar day written YYYY-MM-DD.' })
+    problems.push({ path: 'effectiveFrom', ...inWords('The first day is a calendar day written YYYY-MM-DD.', 'Il primo giorno si scrive AAAA-MM-GG.') })
     return problems
   }
   const provisional = terms.provisional === true
   const trial = terms.trialEndsOn ?? null
-  if (provisional && trial === null) problems.push({ path: 'trialEndsOn', message: 'A provisional rate names the last day of its trial.' })
-  if (!provisional && trial !== null) problems.push({ path: 'trialEndsOn', message: 'Only a provisional rate has a trial; tick "provisional" or leave the trial out.' })
+  if (provisional && trial === null) problems.push({ path: 'trialEndsOn', ...inWords('A provisional rate names the last day of its trial.', 'Una tariffa provvisoria indica l’ultimo giorno di prova.') })
+  if (!provisional && trial !== null) problems.push({ path: 'trialEndsOn', ...inWords('Only a provisional rate has a trial; tick "provisional" or leave the trial out.', 'Solo una tariffa provvisoria ha una prova; spunta «provvisoria» o togli la prova.') })
   if (provisional && trial !== null) {
-    if (!isBusinessDate(trial)) problems.push({ path: 'trialEndsOn', message: 'The last day of the trial is a calendar day written YYYY-MM-DD.' })
-    else if (trial <= terms.effectiveFrom) problems.push({ path: 'trialEndsOn', message: 'The trial ends after the first day of the rates.' })
-    else if (trial > plusDays(terms.effectiveFrom, TRIAL_MAX_DAYS)) problems.push({ path: 'trialEndsOn', message: `A trial lasts at most ${TRIAL_MAX_DAYS} days.` })
+    if (!isBusinessDate(trial)) problems.push({ path: 'trialEndsOn', ...inWords('The last day of the trial is a calendar day written YYYY-MM-DD.', 'L’ultimo giorno di prova si scrive AAAA-MM-GG.') })
+    else if (trial <= terms.effectiveFrom) problems.push({ path: 'trialEndsOn', ...inWords('The trial ends after the first day of the rates.', 'La prova finisce dopo il primo giorno delle tariffe.') })
+    else if (trial > plusDays(terms.effectiveFrom, TRIAL_MAX_DAYS)) problems.push({ path: 'trialEndsOn', ...inWords(`A trial lasts at most ${TRIAL_MAX_DAYS} days.`, `Una prova dura al massimo ${TRIAL_MAX_DAYS} giorni.`) })
   }
   return problems
 }
@@ -239,12 +239,12 @@ const refusal = (code: VersionRefusalCode, message: string): VersionRefusal => (
 
 /** Rates and days change only while a version is a DRAFT. */
 export function editRefusal(version: Pick<VersionRow, 'status' | 'versionNo'>): VersionRefusal | null {
-  return version.status === 'DRAFT' ? null : refusal('NOT_DRAFT', `Version ${version.versionNo} is ${version.status.toLowerCase()}: its rates never change. A new rate is a new version with a reason.`)
+  return version.status === 'DRAFT' ? null : refusal('NOT_DRAFT', said(`Version ${version.versionNo} is ${version.status.toLowerCase()}: its rates never change. A new rate is a new version with a reason.`, `La versione ${version.versionNo} non è più una bozza: le sue tariffe non cambiano mai. Una nuova tariffa è una nuova versione con un motivo.`))
 }
 
 /** A version is published to workers while it may still pay: not superseded or cancelled. */
 export function publishRefusal(version: Pick<VersionRow, 'status' | 'versionNo'>): VersionRefusal | null {
-  return version.status === 'SUPERSEDED' || version.status === 'CANCELLED' ? refusal('ENDED', `Version ${version.versionNo} is ${version.status.toLowerCase()}; it is published no more.`) : null
+  return version.status === 'SUPERSEDED' || version.status === 'CANCELLED' ? refusal('ENDED', said(`Version ${version.versionNo} is ${version.status.toLowerCase()}; it is published no more.`, `La versione ${version.versionNo} non si pubblica più.`)) : null
 }
 
 /** What putting a DRAFT in force needs and what it does to the versions in force before it. */
@@ -274,21 +274,21 @@ export function inForcePlan(input: {
   const refused = (value: VersionRefusal) => ({ plan: null, refusal: value })
   const notDraft = editRefusal(version)
   if (notDraft) return refused(notDraft)
-  if (version.effectiveFrom < today) return refused(refusal('STARTS_IN_PAST', `Version ${version.versionNo} starts on ${version.effectiveFrom}, in the past: rates are told before they apply. Give it a first day from today on.`))
-  if (input.rateCount === 0) return refused(refusal('NO_RATES', `Version ${version.versionNo} has no rate yet.`))
-  if (!input.tableActive) return refused(refusal('TABLE_ARCHIVED', 'Its table is archived: an archived table puts no rate in force.'))
+  if (version.effectiveFrom < today) return refused(refusal('STARTS_IN_PAST', said(`Version ${version.versionNo} starts on ${version.effectiveFrom}, in the past: rates are told before they apply. Give it a first day from today on.`, `La versione ${version.versionNo} comincia il ${version.effectiveFrom}, nel passato: le tariffe si comunicano prima che valgano. Dalle un primo giorno da oggi in poi.`)))
+  if (input.rateCount === 0) return refused(refusal('NO_RATES', said(`Version ${version.versionNo} has no rate yet.`, `La versione ${version.versionNo} non ha ancora nessuna tariffa.`)))
+  if (!input.tableActive) return refused(refusal('TABLE_ARCHIVED', said('Its table is archived: an archived table puts no rate in force.', 'La sua tabella è archiviata: una tabella archiviata non mette in vigore nessuna tariffa.')))
   if (!input.publishedOn.some((day) => day <= version.effectiveFrom)) {
-    return refused(refusal('NOT_PUBLISHED', `Publish version ${version.versionNo} to its workers first: rates are told before they apply, on or before ${version.effectiveFrom} (c.c. art. 2101).`))
+    return refused(refusal('NOT_PUBLISHED', said(`Publish version ${version.versionNo} to its workers first: rates are told before they apply, on or before ${version.effectiveFrom} (c.c. art. 2101).`, `Prima pubblica la versione ${version.versionNo} ai suoi lavoratori: le tariffe si comunicano prima che valgano, entro il ${version.effectiveFrom} (c.c. art. 2101).`)))
   }
   const supersedes: { id: string; versionNo: number; effectiveTo: BusinessDate }[] = []
   for (const other of input.others) {
     if (other.id === version.id || !IN_FORCE_STATUSES.includes(other.status)) continue
     if (other.effectiveTo !== null && other.effectiveTo < version.effectiveFrom) continue
     if (other.effectiveFrom >= version.effectiveFrom) {
-      return refused(refusal('STARTS_BEFORE_LATEST', `Version ${other.versionNo} is in force from ${other.effectiveFrom}; a new version starts after it (versions follow each other).`))
+      return refused(refusal('STARTS_BEFORE_LATEST', said(`Version ${other.versionNo} is in force from ${other.effectiveFrom}; a new version starts after it (versions follow each other).`, `La versione ${other.versionNo} è in vigore dal ${other.effectiveFrom}; una nuova versione comincia dopo (le versioni si seguono).`)))
     }
     if (other.effectiveTo !== null) {
-      return refused(refusal('OVERLAPS', `Version ${other.versionNo} pays until ${other.effectiveTo}; start this one after that day.`))
+      return refused(refusal('OVERLAPS', said(`Version ${other.versionNo} pays until ${other.effectiveTo}; start this one after that day.`, `La versione ${other.versionNo} paga fino al ${other.effectiveTo}; fai cominciare questa dopo quel giorno.`)))
     }
     supersedes.push({ id: other.id, versionNo: other.versionNo, effectiveTo: plusDays(version.effectiveFrom, -1) })
   }
@@ -297,16 +297,16 @@ export function inForcePlan(input: {
 
 /** Confirming a provisional rate (MES-262): from the last day of its trial on (before, the trial runs; replace it instead). */
 export function confirmRefusal(version: Pick<VersionRow, 'status' | 'versionNo' | 'trialEndsOn'>, today: BusinessDate): VersionRefusal | null {
-  if (version.status !== 'PROVISIONAL') return refusal('NOT_PROVISIONAL', `Version ${version.versionNo} is ${version.status.toLowerCase()}, not provisional: there is nothing to confirm.`)
+  if (version.status !== 'PROVISIONAL') return refusal('NOT_PROVISIONAL', said(`Version ${version.versionNo} is ${version.status.toLowerCase()}, not provisional: there is nothing to confirm.`, `La versione ${version.versionNo} non è provvisoria: non c’è niente da confermare.`))
   if (version.trialEndsOn !== null && today < version.trialEndsOn) {
-    return refusal('TRIAL_RUNNING', `The trial of version ${version.versionNo} runs until ${version.trialEndsOn}; it is confirmed from that day. To change the rates before, make a new version.`)
+    return refusal('TRIAL_RUNNING', said(`The trial of version ${version.versionNo} runs until ${version.trialEndsOn}; it is confirmed from that day. To change the rates before, make a new version.`, `La prova della versione ${version.versionNo} dura fino al ${version.trialEndsOn}; si conferma da quel giorno. Per cambiare prima le tariffe fai una nuova versione.`))
   }
   return null
 }
 
 /** A DRAFT is cancelled (with why); anything else stands. */
 export function cancelRefusal(version: Pick<VersionRow, 'status' | 'versionNo'>): VersionRefusal | null {
-  return version.status === 'DRAFT' ? null : refusal('NOT_DRAFT', `Version ${version.versionNo} is ${version.status.toLowerCase()}; only a draft is cancelled.`)
+  return version.status === 'DRAFT' ? null : refusal('NOT_DRAFT', said(`Version ${version.versionNo} is ${version.status.toLowerCase()}; only a draft is cancelled.`, `La versione ${version.versionNo} non è una bozza; si annulla solo una bozza.`))
 }
 
 /** "Read by n of m": the distinct workers of the version's PUBLISHED publications, and how many acknowledged it. */
@@ -337,7 +337,7 @@ export function trialTiles(versions: readonly Pick<VersionRow, 'status' | 'trial
 /** A reason a person typed: 3 to 500 characters. */
 export function reasonProblems(reason: string | null | undefined, path = 'reason'): Issue[] {
   const text = textOrNull(reason)
-  if (text === null || text.length < REASON_MIN) return [{ path, message: 'Say why, in a few words.' }]
-  if (text.length > TEXT_MAX) return [{ path, message: `At most ${TEXT_MAX} characters.` }]
+  if (text === null || text.length < REASON_MIN) return [{ path, ...inWords('Say why, in a few words.', 'Scrivi perché, in poche parole.') }]
+  if (text.length > TEXT_MAX) return [{ path, ...inWords(`At most ${TEXT_MAX} characters.`, `Al massimo ${TEXT_MAX} caratteri.`) }]
   return []
 }

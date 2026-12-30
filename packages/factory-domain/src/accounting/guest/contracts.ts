@@ -52,7 +52,7 @@ export const guestExportView = output({
   amends: z.string().nullable(),
   /** The re-export that followed it, or null: final. */
   amendedBy: z.string().nullable(),
-  files: z.array(output({ package: z.enum(ACCOUNTING_PACKAGES), format: z.string(), rowCount: z.number().int(), file: guestFileView })),
+  files: z.array(output({ package: z.enum(ACCOUNTING_PACKAGES), format: z.string(), rowCount: z.number().int(), /** The later batch that holds this journal again, or null: final. */ amendedBy: z.string().nullable(), file: guestFileView })),
 })
 export type GuestExportView = z.infer<typeof guestExportView>
 
@@ -169,6 +169,8 @@ export const accountantsAnswer = output({
   }),
   /** The company's portal terms are not published: nobody can be invited yet; who may publish them, or whom to ask. Null: they are there. */
   rulesMissing: output({ mayPublish: z.boolean(), ask: output({ id: id(), name: z.string() }).nullable() }).nullable(),
+  /** An invitation can go by mail; else its link is shown once, to give by hand. */
+  mailReady: z.boolean(),
   asOf: instant(),
 })
 export type AccountantsAnswer = z.infer<typeof accountantsAnswer>
@@ -179,8 +181,6 @@ export const inviteAccountantBody = input({
   partyId: id().optional(),
   /** Else its name: made with the access, as an adviser; one of this name that is here already (a supplier, say) becomes an adviser too. One of the two. */
   firmName: z.string().trim().min(2).max(160).optional(),
-  /** The person was told that this name is a customer here, and says yes: it becomes the adviser too. */
-  customerToo: z.boolean().optional(),
   email: z.string().trim().min(3).max(254),
   displayName: z.string().trim().min(1).max(120),
   locale: z.enum(['it', 'en']).default('it'),
@@ -192,6 +192,7 @@ export type InviteAccountantBody = z.infer<typeof inviteAccountantBody>
 export const accountantParams = input({ userId: id() })
 export const changeAccountantBody = input({ companyId: id(), version: z.number().int().min(1), accessUntil: instant() })
 export type ChangeAccountantBody = z.infer<typeof changeAccountantBody>
+export const againAccountantBody = input({ companyId: id() })
 export const endAccountantBody = input({ companyId: id(), version: z.number().int().min(1), reason: z.string().trim().min(1).max(500).optional() })
 export type EndAccountantBody = z.infer<typeof endAccountantBody>
 

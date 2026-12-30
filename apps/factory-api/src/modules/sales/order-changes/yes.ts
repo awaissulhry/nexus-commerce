@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import type { Prisma } from '@nexus/factory-db'
 import type { Facts } from '@nexus/factory-domain/approvals/rules'
 import { amendmentDiff, type OrderSnapshot } from '@nexus/factory-domain/sales/amendments/amendments'
@@ -115,7 +116,7 @@ export async function readChangeSubject(db: Reader, orderId: string): Promise<Ap
   const pieces = diff.lines.reduce((sum, line) => sum + line.piecesAfter - line.piecesBefore, 0)
   const lines = diff.lines.length === 1 ? '1 line' : `${diff.lines.length} lines`
   const priced = change.priceDeltaLines !== null || change.feeAmount !== null
-  const held = order.status === 'CLOSED' || order.status === 'CANCELLED' ? `${order.number} is ${order.status.toLowerCase()}: its changes need no yes any more.` : null
+  const held = order.status === 'CLOSED' || order.status === 'CANCELLED' ? said(`${order.number} is ${order.status.toLowerCase()}: its changes need no yes any more.`, `Le modifiche di ${order.number} non hanno più bisogno di un sì.`) : null
   return {
     companyId: order.companyId,
     siteId: null,

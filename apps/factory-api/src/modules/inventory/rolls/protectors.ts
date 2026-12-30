@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { INVENTORY_PROTECTORS_RECORD } from '@nexus/factory-domain/inventory/rolls/permissions'
@@ -194,8 +194,10 @@ export interface RecordBody {
   readonly placement?: string | null | undefined
 }
 
-const invalid = (problems: readonly Issue[], words: string): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+const invalid = (problems: readonly Issue[], words: string, it: string): never => {
+  // One problem says itself; several are named by what they are about.
+  const said = problems.length === 1 ? saidOf(problems[0]!) : inWords(words, it)
+  throw new ValidationError(said.message, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), said.words?.it)
 }
 
 /** The work order's protector lock: two records of one batch take turns (the duplicate check reads under it). */
@@ -206,9 +208,9 @@ async function lockProtectors(tx: CommandTx, tenantId: string, workOrderId: stri
 /** POST /inventory/protector-lots. */
 export async function recordProtector(caller: CommandCaller, body: RecordBody, idempotencyKey?: string) {
   const shape: Issue[] = [...recordProblems(body)]
-  if ((body.lotId === undefined) === (body.lotCode === undefined)) shape.push({ path: 'lotId', message: 'Name the lot once: its id or its scanned code.' })
-  if (body.garmentSerialId !== undefined && body.serial !== undefined) shape.push({ path: 'serial', message: 'Name the garment once: its id or its scanned serial.' })
-  if (shape.length > 0) invalid(shape, 'The record is not valid.')
+  if ((body.lotId === undefined) === (body.lotCode === undefined)) shape.push({ path: 'lotId', ...inWords('Name the lot once: its id or its scanned code.', 'Indica il lotto una volta sola: dall’elenco o dal codice letto.') })
+  if (body.garmentSerialId !== undefined && body.serial !== undefined) shape.push({ path: 'serial', ...inWords('Name the garment once: its id or its scanned serial.', 'Indica il capo una volta sola: dall’elenco o dal numero di serie letto.') })
+  if (shape.length > 0) invalid(shape, 'The record is not valid.', 'La registrazione non è valida.')
   const { workOrder, context } = await workOrderFor(caller, body.workOrderId, INVENTORY_PROTECTORS_RECORD)
 
   const { result } = await command(caller, { name: 'inventory.recordProtectorLot', idempotencyKey, input: body }, async (tools) => {
@@ -218,9 +220,9 @@ export async function recordProtector(caller: CommandCaller, body: RecordBody, i
     const serial = body.garmentSerialId || body.serial
       ? await tx.garmentSerial.findFirst({ where: body.garmentSerialId ? { id: isUuid(body.garmentSerialId) ? body.garmentSerialId : newId() } : { serial: body.serial!.trim().toUpperCase() }, select: { id: true, serial: true, workOrderId: true, status: true } })
       : null
-    if ((body.garmentSerialId || body.serial) && !serial) invalid([{ path: body.serial ? 'serial' : 'garmentSerialId', message: 'No garment has this serial.' }], 'No garment has this serial.')
+    if ((body.garmentSerialId || body.serial) && !serial) invalid([{ path: body.serial ? 'serial' : 'garmentSerialId', ...inWords('No garment has this serial.', 'Nessun capo ha questo numero di serie.') }], 'No garment has this serial.', 'Nessun capo ha questo numero di serie.')
     const lot = await tx.lot.findFirst({ where: body.lotId ? { id: isUuid(body.lotId) ? body.lotId : newId() } : { code: body.lotCode!.trim() }, select: LOT_SELECT })
-    if (!lot) invalid([{ path: body.lotId ? 'lotId' : 'lotCode', message: 'No lot has this code.' }], 'No lot has this code.')
+    if (!lot) invalid([{ path: body.lotId ? 'lotId' : 'lotCode', ...inWords('No lot has this code.', 'Nessun lotto ha questo codice.') }], 'No lot has this code.', 'Nessun lotto ha questo codice.')
     const placement = (body.placement ?? '').trim() || null
     const duplicate = (await tx.garmentProtectorLot.count({ where: { workOrderId: current.id, garmentSerialId: serial?.id ?? null, lotId: lot!.id, placement, voidedAt: null } })) > 0
     const refusal = recordRefusal({ workOrder: current, workOrderId: current.id, serial, lot: lot!, item: lot!.item, duplicate })
@@ -261,17 +263,17 @@ export async function recordProtector(caller: CommandCaller, body: RecordBody, i
 export async function withdrawProtector(caller: CommandCaller, rowId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const problems = withdrawProblems(body)
-  if (problems.length > 0) invalid(problems, 'Say why.')
+  if (problems.length > 0) invalid(problems, 'Say why.', 'Di’ perché.')
   const row = isUuid(rowId) ? await caller.withClient((client) => client.garmentProtectorLot.findUnique({ where: { id: rowId }, select: { ...ROW_SELECT, workOrder: { select: { companyId: true, partyId: true } } } })) : null
   // B-PR-10: the record's work order's customer too: another customer's protector record is not found.
   const scope = row ? { companyId: row.workOrder.companyId, siteId: row.siteId, partyId: row.workOrder.partyId } : null
   if (!row || !scope || !(mayPick(context, WORKORDERS_VIEW, scope) || mayPick(context, INVENTORY_PROTECTORS_RECORD, scope))) throw new NotFoundError('Protector record not found.')
-  if (!mayAt(context, INVENTORY_PROTECTORS_RECORD, scope)) throw new ForbiddenError("This needs the right to record protectors at the work order's site.")
+  if (!mayAt(context, INVENTORY_PROTECTORS_RECORD, scope)) throw new ForbiddenError("This needs the right to record protectors at the work order's site.", 'Per questo serve il permesso di registrare le protezioni nello stabilimento dell’ordine di lavoro.')
   const reason = body.reason.trim()
   const { result } = await command(caller, { name: 'inventory.withdrawProtectorLot', idempotencyKey, input: { rowId, ...body }, record: { type: 'GarmentProtectorLot', id: row.id, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const current = await tx.garmentProtectorLot.findUniqueOrThrow({ where: { id: row.id }, select: ROW_SELECT })
-    if (current.voidedAt) throw new ProtectorRefusedError({ code: 'WITHDRAWN_ALREADY', message: `This record of lot ${current.lot.code} was withdrawn already.` })
+    if (current.voidedAt) throw new ProtectorRefusedError({ code: 'WITHDRAWN_ALREADY', ...inWords(`This record of lot ${current.lot.code} was withdrawn already.`, `Questa registrazione del lotto ${current.lot.code} è già stata ritirata.`) })
     await tx.garmentProtectorLot.update({ where: { id: current.id }, data: { voidedAt: now, voidedById: context.actorId, voidReason: reason, updatedAt: now }, select: { id: true } })
     tools.audit({
       action: 'inventory.withdrawProtectorLot',

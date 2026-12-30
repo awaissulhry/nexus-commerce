@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ForbiddenError, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -60,8 +60,8 @@ type Client = FactoryClient | CommandTx
 
 const L = TRAINING_LIMITS
 const LAW = { training: TRAINING_LAW, agreement: AGREEMENT_LAW, machines: MACHINE_TRAINING_LAW }
-const MANAGE_WORDS = 'The course catalogue is kept by a role that keeps it.'
-const GROUP_WORDS = 'A course of the whole group is kept by a role over every company: add it to one company instead.'
+const MANAGE_WORDS = saidAlways('The course catalogue is kept by a role that keeps it.', 'Il catalogo dei corsi lo tiene chi lo gestisce.')
+const GROUP_WORDS = saidAlways('A course of the whole group is kept by a role over every company: add it to one company instead.', 'Un corso di tutto il gruppo lo tiene chi ha il ruolo per ogni società: aggiungilo invece a una società.')
 
 /** The caller holds the permission at the screen's company (or anywhere, when the screen names none). */
 const holdsHere = (context: OfficeContext, permission: typeof SAFETY_TRAINING_MANAGE): boolean => (context.companyId ? can(actorOf(context), permission, { companyId: context.companyId }) : holds(actorOf(context), permission))
@@ -225,7 +225,7 @@ function newFields(body: NewCourse, prefix: string): CourseFields {
     legalBasis: body.legalBasis ?? COURSE_TYPE_LAW[body.type],
     sortOrder: body.sortOrder ?? 0,
   }
-  const problems = [...(COURSE_CODE.test(courseCode(body.code)) ? [] : [{ path: `${prefix}code`, message: 'A code is letters, digits and . _ / - (no spaces).' }]), ...courseProblems(fields, prefix)]
+  const problems = [...(COURSE_CODE.test(courseCode(body.code)) ? [] : [{ path: `${prefix}code`, ...inWords('A code is letters, digits and . _ / - (no spaces).', 'Un codice ha lettere, cifre e . _ / - (senza spazi).') }]), ...courseProblems(fields, prefix)]
   if (problems.length > 0) throw problemsError(problems, 'The course is not complete.')
   return cleanCourse(fields)
 }
@@ -235,7 +235,7 @@ async function createCourse(tools: CommandTools, companyId: string | null, body:
   const { tx, now } = tools
   const code = courseCode(body.code)
   const taken = await tx.safetyCourse.findFirst({ where: { code: { equals: code, mode: 'insensitive' } }, select: { id: true } })
-  if (taken) refuse('CODE_TAKEN', `A course with code ${code} is in the catalogue already (codes are unique in the group).`, field)
+  if (taken) refuse('CODE_TAKEN', said(`A course with code ${code} is in the catalogue already (codes are unique in the group).`, `Nel catalogo c’è già un corso con il codice ${code} (i codici sono unici nel gruppo).`), field)
   const id = newId()
   await tx.safetyCourse.create({
     data: {
@@ -331,7 +331,7 @@ export async function addStandardCourses(caller: CommandCaller, body: { readonly
   const seen = new Map<string, number>()
   body.courses.forEach((course, index) => {
     const code = courseCode(course.code)
-    if (seen.has(code)) throw bodyIssue(`courses/${index}/code`, `Code ${code} is on the list twice.`)
+    if (seen.has(code)) throw bodyIssue(`courses/${index}/code`, said(`Code ${code} is on the list twice.`, `Il codice ${code} è due volte nell’elenco.`))
     seen.set(code, index)
   })
   const fields = body.courses.map((course, index) => newFields(course, `courses/${index}/`))
@@ -410,14 +410,14 @@ async function previewOf(client: Client, context: OfficeContext, row: CourseRow,
 async function writableCourse(caller: CommandCaller, courseId: string): Promise<{ context: OfficeContext; row: CourseRow }> {
   const context = officeOf(caller)
   const row = await caller.withClient((client) => readableCourse(client, context, courseId))
-  if (!mayWriteCourse(context, row.companyId)) throw new ForbiddenError(row.companyId ? MANAGE_WORDS : 'A course of the whole group is changed by a role over every company.')
+  if (!mayWriteCourse(context, row.companyId)) throw new ForbiddenError(row.companyId ? MANAGE_WORDS : 'A course of the whole group is changed by a role over every company.', row.companyId ? undefined : 'Un corso di tutto il gruppo lo cambia chi ha il ruolo per ogni società.')
   return { context, row }
 }
 
 /** POST /safety/training/courses/:courseId/preview. */
 export async function previewCourse(caller: CommandCaller, courseId: string, body: DraftBody, now: Date = new Date()) {
   const { context, row } = await writableCourse(caller, courseId)
-  if (row.status !== 'ACTIVE') refuse('ARCHIVED', 'This course is archived: restore it to change it.')
+  if (row.status !== 'ACTIVE') refuse('ARCHIVED', said('This course is archived: restore it to change it.', 'Questo corso è archiviato: ripristinalo per cambiarlo.'))
   const draft = checkedDraft(row, body)
   return caller.withClient(async (client) => ({ course: courseView(context, row, undefined), ...(await previewOf(client, context, row, draft)), today: await placeDay(client, {}, now) }))
 }
@@ -432,14 +432,14 @@ export interface SaveBody extends DraftBody {
 export async function saveCourse(caller: CommandCaller, courseId: string, body: SaveBody, idempotencyKey?: string) {
   const { context, row: read } = await writableCourse(caller, courseId)
   assertVersion('course', read.version, body.version)
-  if (read.status !== 'ACTIVE') refuse('ARCHIVED', 'This course is archived: restore it to change it.')
+  if (read.status !== 'ACTIVE') refuse('ARCHIVED', said('This course is archived: restore it to change it.', 'Questo corso è archiviato: ripristinalo per cambiarlo.'))
   checkedDraft(read, body)
   const { result } = await command(caller, { name: 'safety.changeCourse', idempotencyKey, input: { courseId, ...body } }, async (tools) => {
     const { tx, now } = tools
     await tx.$queryRaw`SELECT "id" FROM "SafetyCourse" WHERE "id" = ${courseId}::uuid FOR UPDATE`
     const row = (await readCourse(tx, courseId))!
     assertVersion('course', row.version, body.version)
-    if (row.status !== 'ACTIVE') refuse('ARCHIVED', 'This course is archived: restore it to change it.')
+    if (row.status !== 'ACTIVE') refuse('ARCHIVED', said('This course is archived: restore it to change it.', 'Questo corso è archiviato: ripristinalo per cambiarlo.'))
     const draft = checkedDraft(row, body)
     const preview = await previewOf(tx, context, row, draft)
     if (preview.changes.length === 0) {
@@ -447,7 +447,7 @@ export async function saveCourse(caller: CommandCaller, courseId: string, body: 
       return { course: courseView(context, row, undefined), ...preview, changed: false }
     }
     if (body.impactFingerprint && body.impactFingerprint !== preview.fingerprint)
-      refuse('IMPACT_CHANGED', 'What this changes is not what you read any more (someone changed the course or recorded a training meanwhile): read it again.')
+      refuse('IMPACT_CHANGED', said('What this changes is not what you read any more (someone changed the course or recorded a training meanwhile): read it again.', 'Quello che cambia non è più come l’hai letto (intanto qualcuno ha cambiato il corso o registrato una formazione): leggi di nuovo.'))
     const fields = new Set(preview.changes.map((change) => change.field))
     await tx.safetyCourse.update({
       where: { id: row.id },
@@ -487,15 +487,15 @@ export async function setCourseStatus(caller: CommandCaller, courseId: string, t
     await tx.$queryRaw`SELECT "id" FROM "SafetyCourse" WHERE "id" = ${courseId}::uuid FOR UPDATE`
     const row = (await readCourse(tx, courseId))!
     assertVersion('course', row.version, body.version)
-    if (to === 'ARCHIVED' && row.status !== 'ACTIVE') refuse('ARCHIVED', 'This course is archived already.')
-    if (to === 'ACTIVE' && row.status !== 'ARCHIVED') refuse('NOT_ARCHIVED', 'This course is not archived.')
+    if (to === 'ARCHIVED' && row.status !== 'ACTIVE') refuse('ARCHIVED', said('This course is archived already.', 'Questo corso è già archiviato.'))
+    if (to === 'ACTIVE' && row.status !== 'ARCHIVED') refuse('NOT_ARCHIVED', said('This course is not archived.', 'Questo corso non è archiviato.'))
     if (to === 'ARCHIVED') {
       // Every role sheet and machine type of the group counts (the requirement rows are tenant-wide), not only those the caller reads.
       const roles = await tx.trainingRequirement.count({ where: { courseId: row.id, source: 'ROLE_SHEET', roleSheet: { status: 'ACTIVE' } } })
       const classes = await tx.trainingRequirement.count({ where: { courseId: row.id, source: 'MACHINE_CLASS', machineClass: { active: true } } })
       if (roles + classes > 0) {
         const parts = [...(roles > 0 ? [roles === 1 ? 'one role sheet' : `${roles} role sheets`] : []), ...(classes > 0 ? [classes === 1 ? 'one type of machine' : `${classes} types of machine`] : [])]
-        refuse('COURSE_REQUIRED', `${parts.join(' and ')} ${roles + classes === 1 ? 'asks' : 'ask'} this course: take it off them first (the role sheet, or the machine type's courses).`)
+        refuse('COURSE_REQUIRED', said(`${parts.join(' and ')} ${roles + classes === 1 ? 'asks' : 'ask'} this course: take it off them first (the role sheet, or the machine type's courses).`, `Questo corso è ancora chiesto (schede mansione: ${roles}; tipi di macchina: ${classes}): prima toglilo da lì.`))
       }
     }
     await tx.safetyCourse.update({ where: { id: row.id }, data: { status: to, version: { increment: 1 }, updatedAt: now }, select: { id: true } })

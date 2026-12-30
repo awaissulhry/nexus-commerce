@@ -116,7 +116,7 @@ function ProductContainer({ styleId }: { styleId: string }) {
   const changeAsks = useChangeAsks({ api, styleId, enabled: allowed && state === 'ready' && !works })
   const facts = { mayOrder, preview: frame.me.preview, offline }
   // A design the factory works on goes on a draft, which who fills drafts may make.
-  const orderHeldKey = orderHeld(works ? { ...facts, mayOrder: frame.me.permissions.includes('portal.orderDrafts.edit') } : facts)
+  const orderHeldKey = orderHeld(works || !mayOrder ? { ...facts, mayOrder: frame.me.permissions.includes('portal.orderDrafts.edit') } : facts)
   // owr-s4-18 (A12; design prod.js:86, :180): "Download the sheet" downloads the customer's sheet PDF at once — the office's way (StyleRecord
   // downloadSheet): the API's file, saved as "<Name>-product-sheet.pdf" (the name the API gives it), "Downloaded: <name>"; a failure says
   // "The sheet could not be made." No printable page, no new tab.
@@ -181,7 +181,7 @@ function ProductContainer({ styleId }: { styleId: string }) {
         asks: changeAsksCardOf(changeAsks.read, changeAsks.sending, changeAsks.failed),
         tabs: tabIds.map((id) => ({ id, href: productHref(frame.prefix, styleId, id) })),
         rounds,
-        order: detail ? { key: detail.style.last && !works ? 'list.orderAgain' : 'list.orderIt', held: orderHeldKey ? words.t(orderHeldKey) : busy ? tp('again.busy') : null } : null,
+        order: detail ? { key: detail.style.last && !works && mayOrder ? 'list.orderAgain' : 'list.orderIt', held: orderHeldKey ? words.t(orderHeldKey) : busy ? tp('again.busy') : null } : null,
         agreedHref: agreedPricesHref(frame.prefix, { seesPrices: detail?.seesPrices ?? false, readsOrders }),
         techPacks: techPackCard,
       }}

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Prisma } from '@nexus/factory-db'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { AREA_TOLERANCE_PERCENT } from '@nexus/factory-domain/inventory/hides/measure'
@@ -10,7 +10,7 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { systemContext } from '../../../platform/outbox/system'
-import { inWords } from '../../production/settings/cutting-rules'
+import { inWords as inOurWords } from '../../production/settings/cutting-rules'
 
 /**
  * The leather area tolerance where a purchase order line names none (B-W2b-219; SCM-249, QHS-025; the follow-up of B-W2b-80,
@@ -160,7 +160,7 @@ const PERCENT_TEXT = /^\d{1,3}(\.\d{1,2})?$/
 export function percentProblem(percent: string | null): string | null {
   if (percent === null) return null
   const text = percent.trim()
-  if (!PERCENT_TEXT.test(text) || new Dec(text).gt(100)) return 'The tolerance is a percent from 0 to 100, with up to two decimals.'
+  if (!PERCENT_TEXT.test(text) || new Dec(text).gt(100)) return said('The tolerance is a percent from 0 to 100, with up to two decimals.', 'La tolleranza è una percentuale da 0 a 100, con al massimo due decimali.')
   return null
 }
 
@@ -173,11 +173,11 @@ async function rowToChange(tools: CommandTools, context: OfficeContext, companyI
   const existing = await tx.purchasingSettings.findUnique({ where: { id: rowId }, select: COLUMNS })
   if (existing) {
     if (version === undefined || version !== existing.version) {
-      throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${existing.version}. Reload them and change the tolerance again.`, [{ path: 'body/version', message: `The current version is ${existing.version}.` }])
+      throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${existing.version}. Reload them and change the tolerance again.`, [{ path: 'body/version', ...inWords(`The current version is ${existing.version}.`, `Ora è la versione ${existing.version}.`) }], { en: `These settings changed since they were read; they are now at version ${existing.version}. Reload them and change the tolerance again.`, it: 'Queste impostazioni sono cambiate nel frattempo: rileggile e cambia di nuovo la tolleranza.' })
     }
     return existing
   }
-  if (version !== undefined) throw new DomainError('conflict', 'These settings do not exist yet: send no version to make them.', [{ path: 'body/version', message: 'Leave it out for new settings.' }])
+  if (version !== undefined) throw new DomainError('conflict', 'These settings do not exist yet: send no version to make them.', [{ path: 'body/version', ...inWords('Leave it out for new settings.', 'Lasciala vuota per impostazioni nuove.') }], { en: 'These settings do not exist yet: send no version to make them.', it: 'Queste impostazioni non ci sono ancora: rileggi la pagina e salvale come nuove.' })
   // A company's first row keeps the switch it followed (the reminders' rule: the tenant's value, else off).
   const tenant = companyId !== null ? await tx.purchasingSettings.findUnique({ where: { id: context.tenantId }, select: { confirmationRemindersEnabled: true } }) : null
   return tx.purchasingSettings.create({
@@ -191,7 +191,7 @@ export async function putLeatherTolerance(caller: CommandCaller, body: { readonl
   const context = officeOf(caller)
   if (body.companyId !== null && !can(actorOf(context), PURCHASING_VIEW, { companyId: body.companyId })) throw new NotFoundError('Company not found.')
   if (!mayAt(context, PURCHASING_MANAGE, body.companyId)) {
-    throw new ForbiddenError(body.companyId === null ? 'The tolerance of every company is changed only by a role over every company.' : 'Changing the leather area tolerance is for a person allowed to manage purchasing.')
+    throw new ForbiddenError(body.companyId === null ? 'The tolerance of every company is changed only by a role over every company.' : 'Changing the leather area tolerance is for a person allowed to manage purchasing.', body.companyId === null ? 'La tolleranza di tutte le aziende la cambia solo un ruolo su tutte le aziende.' : 'La tolleranza dell’area della pelle la cambia chi può gestire gli acquisti.')
   }
   const problem = percentProblem(body.percent)
   if (problem) throw new ValidationError(problem, [{ path: 'body/percent', message: problem }])
@@ -203,7 +203,7 @@ export async function putLeatherTolerance(caller: CommandCaller, body: { readonl
     return { ...(await getLeatherTolerance(caller, { companyId: body.companyId ?? undefined })), changed: false }
   }
   let changed = false
-  await inWords(() =>
+  await inOurWords(() =>
     command(caller, { name: 'purchasing.leatherTolerance', idempotencyKey, input: body }, async (tools) => {
       const row = await rowToChange(tools, context, body.companyId, body.version)
       const before = row.leatherAreaTolerancePct === null ? null : two(row.leatherAreaTolerancePct)

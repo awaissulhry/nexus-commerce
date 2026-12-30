@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { PLANT_MACHINES_MANAGE, PLANT_REPORT, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
@@ -118,29 +118,29 @@ export async function machineRecord(caller: CommandCaller, machineId: string) {
 async function checkRefs(tx: CommandTx, siteId: string, refs: { readonly classId?: string | undefined; readonly stationId?: string | null | undefined; readonly workCentreId?: string | null | undefined; readonly supplierId?: string | null | undefined }, classChanged: boolean): Promise<void> {
   if (refs.classId !== undefined) {
     const machineClass = await tx.machineClass.findUnique({ where: { id: refs.classId }, select: { active: true } })
-    if (!machineClass) throw bodyIssue('classId', 'Not a machine class of the group.')
-    if (!machineClass.active && classChanged) throw bodyIssue('classId', 'This class is retired: pick an active one.')
+    if (!machineClass) throw bodyIssue('classId', said('Not a machine class of the group.', 'Non è un tipo di macchina del gruppo.'))
+    if (!machineClass.active && classChanged) throw bodyIssue('classId', said('This class is retired: pick an active one.', 'Questo tipo di macchina è dismesso: scegline uno attivo.'))
   }
   if (refs.stationId) {
     const station = await tx.station.findUnique({ where: { id: refs.stationId }, select: { siteId: true, status: true } })
-    if (!station || station.siteId !== siteId) throw bodyIssue('stationId', 'Not a station of the machine\'s site.')
-    if (station.status !== 'ACTIVE') throw bodyIssue('stationId', 'This station is archived.')
+    if (!station || station.siteId !== siteId) throw bodyIssue('stationId', said('Not a station of the machine\'s site.', 'Non è una postazione dello stabilimento della macchina.'))
+    if (station.status !== 'ACTIVE') throw bodyIssue('stationId', said('This station is archived.', 'Questa postazione è archiviata.'))
   }
   if (refs.workCentreId) {
     const centre = await tx.workCentre.findUnique({ where: { id: refs.workCentreId }, select: { siteId: true, status: true } })
-    if (!centre || centre.siteId !== siteId) throw bodyIssue('workCentreId', 'Not a work centre of the machine\'s site.')
-    if (centre.status !== 'ACTIVE') throw bodyIssue('workCentreId', 'This work centre is archived.')
+    if (!centre || centre.siteId !== siteId) throw bodyIssue('workCentreId', said('Not a work centre of the machine\'s site.', 'Non è un centro di lavoro dello stabilimento della macchina.'))
+    if (centre.status !== 'ACTIVE') throw bodyIssue('workCentreId', said('This work centre is archived.', 'Questo centro di lavoro è archiviato.'))
   }
   if (refs.supplierId) {
     const party = await tx.party.findUnique({ where: { id: refs.supplierId }, select: { roles: true } })
-    if (!party) throw bodyIssue('supplierId', 'Not a party of the group.')
-    if (!party.roles.includes('SUPPLIER')) throw bodyIssue('supplierId', 'This party is not a supplier.')
+    if (!party) throw bodyIssue('supplierId', said('Not a party of the group.', 'Non è una ditta del gruppo.'))
+    if (!party.roles.includes('SUPPLIER')) throw bodyIssue('supplierId', said('This party is not a supplier.', 'Questa ditta non è un fornitore.'))
   }
 }
 
 /** The cost may be sent only with the cost grain (the grain filter refuses it before; this says it for a null). */
 function assertCostGrain(caller: CommandCaller, sent: boolean): void {
-  if (sent && !holds(actorOf(officeOf(caller)), 'money.cost')) throw new ForbiddenError('The purchase cost is changed only with the cost grain.')
+  if (sent && !holds(actorOf(officeOf(caller)), 'money.cost')) throw new ForbiddenError('The purchase cost is changed only with the cost grain.', 'Il costo d’acquisto lo cambia solo chi può vedere i costi.')
 }
 
 export interface CreateBody {
@@ -167,15 +167,15 @@ export async function createMachine(caller: CommandCaller, body: CreateBody, ide
   if (problems.length > 0) throw problemsError(problems, 'The machine is not valid.')
   assertCostGrain(caller, body.purchaseCost !== undefined)
   const site = await caller.withClient((client) => client.site.findUnique({ where: { id: body.siteId }, select: { id: true, companyId: true, status: true } }))
-  if (!site) throw bodyIssue('siteId', 'Not a site of the group.')
-  assertMayWrite(context, PLANT_MACHINES_MANAGE, { companyId: site.companyId, siteId: site.id }, 'Machines of this site are registered by a role that keeps them.')
-  if (site.status !== 'ACTIVE') throw bodyIssue('siteId', 'This site is archived.')
+  if (!site) throw bodyIssue('siteId', said('Not a site of the group.', 'Non è uno stabilimento del gruppo.'))
+  assertMayWrite(context, PLANT_MACHINES_MANAGE, { companyId: site.companyId, siteId: site.id }, said('Machines of this site are registered by a role that keeps them.', 'Le macchine di questo stabilimento le registra chi le gestisce.'))
+  if (site.status !== 'ACTIVE') throw bodyIssue('siteId', said('This site is archived.', 'Questo stabilimento è archiviato.'))
   const assetNumber = normalAssetNumber(body.assetNumber)
   const id = newId()
   const { result, replayed } = await command(caller, { name: 'plant.createMachine', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     await checkRefs(tx, site.id, body, true)
-    if (await tx.machine.findFirst({ where: { assetNumber }, select: { id: true } })) throw new ConflictError(`Asset number ${assetNumber} is taken: every tag carries its own.`)
+    if (await tx.machine.findFirst({ where: { assetNumber }, select: { id: true } })) throw new ConflictError(`Asset number ${assetNumber} is taken: every tag carries its own.`, `Il numero di matricola ${assetNumber} è già usato: ogni etichetta ha il suo.`)
     const data: Prisma.MachineUncheckedCreateInput = {
       id,
       companyId: site.companyId,
@@ -221,12 +221,12 @@ export async function updateMachine(caller: CommandCaller, machineId: string, bo
   const known = isUuid(machineId) ? await caller.withClient((client) => readMachine(client, context, machineId)) : null
   if (!known) throw new NotFoundError('Machine not found.')
   assertMay(context, PLANT_VIEW, known, 'Machine')
-  assertMayWrite(context, PLANT_MACHINES_MANAGE, known, 'Machines of this site are changed by a role that keeps them.')
+  assertMayWrite(context, PLANT_MACHINES_MANAGE, known, said('Machines of this site are changed by a role that keeps them.', 'Le macchine di questo stabilimento le cambia chi le gestisce.'))
   const { result } = await command(caller, { name: 'plant.updateMachine', idempotencyKey, input: { machineId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const machine = (await lockMachine(tx, context, machineId))!
     assertVersion('machine', machine.version, body.version)
-    if (machine.status === 'RETIRED') throw new ConflictError(`Machine ${machine.assetNumber} is retired: only its note changes.`)
+    if (machine.status === 'RETIRED') throw new ConflictError(`Machine ${machine.assetNumber} is retired: only its note changes.`, `La macchina ${machine.assetNumber} è dismessa: si cambia solo la sua nota.`)
     await checkRefs(tx, machine.siteId, body, body.classId !== undefined && body.classId !== machine.classId)
     const data: Prisma.MachineUncheckedUpdateInput = { version: { increment: 1 }, updatedAt: now }
     const fields: string[] = []
@@ -259,7 +259,7 @@ export async function retireMachine(caller: CommandCaller, machineId: string, bo
   const known = isUuid(machineId) ? await caller.withClient((client) => readMachine(client, context, machineId)) : null
   if (!known) throw new NotFoundError('Machine not found.')
   assertMay(context, PLANT_VIEW, known, 'Machine')
-  assertMayWrite(context, PLANT_MACHINES_MANAGE, known, 'Machines of this site are retired by a role that keeps them.')
+  assertMayWrite(context, PLANT_MACHINES_MANAGE, known, said('Machines of this site are retired by a role that keeps them.', 'Le macchine di questo stabilimento le dismette chi le gestisce.'))
   const { result, replayed } = await command(caller, { name: 'plant.retireMachine', idempotencyKey, input: { machineId, ...body } }, async (tools) => {
     const { tx } = tools
     const machine = (await lockMachine(tx, context, machineId))!
@@ -287,13 +287,13 @@ export async function backInUse(caller: CommandCaller, machineId: string, body: 
   const known = isUuid(machineId) ? await caller.withClient((client) => readMachine(client, context, machineId)) : null
   if (!known) throw new NotFoundError('Machine not found.')
   assertMay(context, PLANT_VIEW, known, 'Machine')
-  assertMayWrite(context, PLANT_MACHINES_MANAGE, known, 'Machines of this site come back in use by a role that keeps them.')
+  assertMayWrite(context, PLANT_MACHINES_MANAGE, known, said('Machines of this site come back in use by a role that keeps them.', 'Le macchine di questo stabilimento le rimette in uso chi le gestisce.'))
   const { result, replayed } = await command(caller, { name: 'plant.machineBackInUse', idempotencyKey, input: { machineId, ...body } }, async (tools) => {
     const { tx } = tools
     const machine = (await lockMachine(tx, context, machineId))!
     assertVersion('machine', machine.version, body.version)
-    if (machine.status !== 'RETIRED') throw new ConflictError(`Machine ${machine.assetNumber} is in use already.`)
-    if ((await locksOf(tx, [machine.id])).has(machine.id)) refused(lockedWords(machine.assetNumber, 'it comes back in use only after that'))
+    if (machine.status !== 'RETIRED') throw new ConflictError(`Machine ${machine.assetNumber} is in use already.`, `La macchina ${machine.assetNumber} è già in uso.`)
+    if ((await locksOf(tx, [machine.id])).has(machine.id)) refused(lockedWords(machine.assetNumber, 'it comes back in use only after that', 'torna in uso solo dopo'))
     const endedPlans = await tx.machineCheckPlan.count({ where: { machineId, status: 'ENDED', endedAt: { gte: machine.statusSince } } })
     await moveMachine(tools, machine, 'RUNNING', { reason: null, cause: 'RETIRE', recordType: 'Machine', recordId: machine.id, by: byOf(context) })
     const [view] = await machineViews(tx, [(await readMachine(tx, context, machine.id))!], context)

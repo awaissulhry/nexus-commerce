@@ -1,4 +1,4 @@
-import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { cancelRefusal, closeRefusal, hasWhere, INCIDENT_LIMITS, refusalOf, severityOfKind, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
@@ -27,7 +27,7 @@ import { UNNAMED_HURT } from './store'
  * guard's own refusal would be a 500).
  */
 
-const MANAGE_WORDS = 'Incidents are kept by the safety roles.'
+const MANAGE_WORDS = saidAlways('Incidents are kept by the safety roles.', 'Gli eventi li tengono i ruoli della sicurezza.')
 
 const LOCK_SELECT = { id: true, number: true, companyId: true, siteId: true, kind: true, status: true, version: true, seenAt: true, seenById: true, occurredAt: true, reportedAt: true, areaId: true, stationId: true, machineId: true, place: true, severity: true, what: true, immediateAction: true, maintenanceRequestId: true } as const
 

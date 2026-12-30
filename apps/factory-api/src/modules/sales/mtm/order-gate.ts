@@ -1,4 +1,4 @@
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError } from '@nexus/factory-domain/core/errors'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors' // owr-s4-ov6c
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -49,13 +49,13 @@ export async function mtmOrderPlan(db: Reader, lines: readonly MtmLine[], anyway
   const off = units.filter((line) => styles.find((style) => style.id === line.styleId)?.mtmAllowed !== true)
   if (off.length > 0) {
     const words = off.map((line) => `line ${line.seq} (${styles.find((style) => style.id === line.styleId)?.code ?? 'a style'})`)
-    const message = `A made-to-measure unit's style is no longer made to measure: ${words.join(', ')}. A person flags the style again (PRD-017), or the unit leaves the quote.`
+    const message = said(`A made-to-measure unit's style is no longer made to measure: ${words.join(', ')}. A person flags the style again (PRD-017), or the unit leaves the quote.`, `Il prodotto di un capo su misura non è più su misura: ${words.join(', ')}. Qualcuno lo segna di nuovo su misura, o il capo esce dall’offerta.`)
     // owr-s4-ov6c (design/finish-audit-2026-12-03 BLOCKS A32 at the order gate; lead d3): the office's make-order passes it with a reason
     // for product.mtm.switch — the styles are flagged again first (their own audit rows; the database's SalesOrderLine_mtm_style asks
     // the flag). A customer's acceptance (no `anyway`) and a stop not named refuse as before.
     if (!anyway) throw new DomainError('conflict', message, off.map((line) => ({ path: `line-rule/MTM_NOT_STARTED/${line.seq}`, message })))
     const { tools } = anyway
-    if (anyway.override?.codes.includes('MTM_NOT_STARTED') && (tools.context.audience !== 'office' || !can(actorOf(tools.context), PRODUCT_MTM_SWITCH, {}))) throw new ForbiddenError('Starting made-to-measure for this style needs the right to switch made-to-measure on.')
+    if (anyway.override?.codes.includes('MTM_NOT_STARTED') && (tools.context.audience !== 'office' || !can(actorOf(tools.context), PRODUCT_MTM_SWITCH, {}))) throw new ForbiddenError('Starting made-to-measure for this style needs the right to switch made-to-measure on.', 'Per iniziare il su misura con questo prodotto ti serve il permesso di attivare il su misura.')
     // Not named with a reason: the kit's 409 (the office's window asks why); named: passed, the styles flagged again.
     await passChecks(tools, [{ code: 'MTM_NOT_STARTED', words: message, said: offSaid(off.map((line) => ({ seq: line.seq, code: styles.find((style) => style.id === line.styleId)?.code ?? null }))), overridable: true }], anyway.override)
     for (const styleId of new Set(off.map((line) => line.styleId))) {

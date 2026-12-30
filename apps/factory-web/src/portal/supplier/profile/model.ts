@@ -1,6 +1,7 @@
 import { checkAddress, type AddressInput } from '@nexus/factory-domain/parties/addresses'
 import { checkContact, type ContactInput } from '@nexus/factory-domain/parties/contacts'
 import { websiteProblem } from '@nexus/factory-domain/parties/rules'
+import { countryName } from '../../../lib/countries'
 import { addressLine, MAX_PROFILE_CHANGES, SUPPLIER_ADDRESS_KINDS, SUPPLIER_CONTACT_ROLES } from '@nexus/factory-domain/purchasing/portal-profile/profile'
 import type { AddressChangeBody, ChangeRequest, ChangesBody, ContactChangeBody, PlannedChange, ProfileAddress, ProfileContact, SupplierProfile } from './api'
 
@@ -283,10 +284,11 @@ export interface ContactLine {
   removeHeld: string | null
 }
 
-const draftLine = (draft: AddressDraft) => addressLine({ line1: draft.line1.trim(), line2: orNull(draft.line2), postalCode: draft.postalCode.trim(), city: draft.city.trim(), province: orNull(draft.province), country: draft.country.trim().toUpperCase() })
+/** The country by its name in the reader's language: a supplier abroad does not read "(DE)". */
+const draftLine = (draft: AddressDraft, locale: string) => addressLine({ line1: draft.line1.trim(), line2: orNull(draft.line2), postalCode: draft.postalCode.trim(), city: draft.city.trim(), province: orNull(draft.province), country: countryName(draft.country.trim().toUpperCase(), locale) })
 
 /** The addresses with the typed changes on them: saved ones first (as the API orders them), new ones after. */
-export function addressLines(profile: Pick<SupplierProfile, 'addresses'>, edits: ProfileEdits, held: string | null): AddressLine[] {
+export function addressLines(profile: Pick<SupplierProfile, 'addresses'>, edits: ProfileEdits, held: string | null, locale: string): AddressLine[] {
   const saved = profile.addresses.map((row): AddressLine => {
     const edit = edits.addresses.find((entry) => entry.op !== 'ADD' && entry.id === row.id)
     const draft = edit && edit.op === 'CHANGE' ? edit.draft : addressDraftOf(row)
@@ -296,7 +298,7 @@ export function addressLines(profile: Pick<SupplierProfile, 'addresses'>, edits:
       id: row.id,
       saved: row,
       name: orNull(draft.name),
-      line: draftLine(draft),
+      line: draftLine(draft, locale),
       kinds: row.kinds,
       contact: [orNull(draft.contactName), orNull(draft.phone)].filter(Boolean).join(' · ') || null,
       state,
@@ -306,7 +308,7 @@ export function addressLines(profile: Pick<SupplierProfile, 'addresses'>, edits:
     }
   })
   const added = edits.addresses.flatMap((edit): AddressLine[] =>
-    edit.op === 'ADD' ? [{ id: edit.key, saved: null, name: orNull(edit.draft.name), line: draftLine(edit.draft), kinds: edit.draft.kinds, contact: [orNull(edit.draft.contactName), orNull(edit.draft.phone)].filter(Boolean).join(' · ') || null, state: 'NEW', draft: edit.draft, editHeld: held, removeHeld: held }] : [],
+    edit.op === 'ADD' ? [{ id: edit.key, saved: null, name: orNull(edit.draft.name), line: draftLine(edit.draft, locale), kinds: edit.draft.kinds, contact: [orNull(edit.draft.contactName), orNull(edit.draft.phone)].filter(Boolean).join(' · ') || null, state: 'NEW', draft: edit.draft, editHeld: held, removeHeld: held }] : [],
   )
   return [...saved, ...added]
 }
@@ -327,8 +329,10 @@ export function contactLines(profile: Pick<SupplierProfile, 'contacts'>, edits: 
 
 // ── what waits for our check, and our answers ────────────────────────────────────────────────────────────────────────────
 const text = (value: unknown): string => (value === null || value === undefined || value === '' ? '—' : Array.isArray(value) ? value.join(', ') : String(value))
-const fieldsLine = (values: Record<string, unknown> | null): string =>
-  values ? addressLine({ line1: text(values.line1), line2: (values.line2 as string | null) ?? null, postalCode: text(values.postalCode), city: text(values.city), province: (values.province as string | null) ?? null, country: text(values.country) }) : '—'
+/** A value as the reader reads it: a country by its name. */
+const fieldText = (field: string, value: unknown, locale: string): string => (field === 'country' && typeof value === 'string' && value !== '' ? countryName(value, locale) : text(value))
+const fieldsLine = (values: Record<string, unknown> | null, locale: string): string =>
+  values ? addressLine({ line1: text(values.line1), line2: (values.line2 as string | null) ?? null, postalCode: text(values.postalCode), city: text(values.city), province: (values.province as string | null) ?? null, country: fieldText('country', values.country, locale) }) : '—'
 
 /** One change of a request in our words: what, and old → new for each field that changes (field names are keys). */
 export interface ChangeLine {
@@ -336,13 +340,13 @@ export interface ChangeLine {
   fields: { field: string; before: string; after: string }[]
 }
 
-export function changeLines(changes: readonly PlannedChange[]): ChangeLine[] {
+export function changeLines(changes: readonly PlannedChange[], locale: string): ChangeLine[] {
   return changes.map((change) => {
     if (change.target === 'COMPANY') return { words: { key: 'profile.change.website' }, fields: [{ field: 'website', before: text(change.before?.website), after: text(change.after?.website) }] }
     const values = change.after ?? change.before
-    const label = change.target === 'ADDRESS' ? (typeof values?.name === 'string' && values.name ? values.name : fieldsLine(values)) : text(values?.name)
+    const label = change.target === 'ADDRESS' ? (typeof values?.name === 'string' && values.name ? values.name : fieldsLine(values, locale)) : text(values?.name)
     const words = { key: `profile.change.${change.target}.${change.op}`, params: { what: label } }
-    const fields = change.op === 'CHANGE' ? change.changed.map((field) => ({ field, before: text(change.before?.[field]), after: text(change.after?.[field]) })) : []
+    const fields = change.op === 'CHANGE' ? change.changed.map((field) => ({ field, before: fieldText(field, change.before?.[field], locale), after: fieldText(field, change.after?.[field], locale) })) : []
     return { words, fields }
   })
 }

@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { CircleX, ExternalLink, MessageSquarePlus, Radio } from 'lucide-react'
-import { Banner, Card, Disclosure, EmptyState, Field } from '@nexus/ui/components'
+import { Card, Disclosure, EmptyState, Field } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, CheckboxCard, Input, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../../lib/i18n/ds-parts'
@@ -15,7 +15,7 @@ import { previewHeld, settingsBody, settingsDraftOf, settingsProblems, type Sett
 import type { PortalAccessActions, PortalAccessModel, RequestRow } from '../model'
 import { LimitsCard } from './LimitsCard' // F-PR-07
 import { MtmDraftsSwitch } from './MtmDraftsSwitch' // F-CP-155
-import { heldWords, NoticeLine, PortalAccessMessages, PortalStepUp, usePortalT } from './parts'
+import { heldWords, NoticeLine, PortalAccessMessages, PortalStepUp, RulesLine, usePortalT } from './parts'
 import { PeopleCard } from './PeopleCard'
 import { PortalDialogs } from './PortalDialogs'
 import { PortalDesignCards } from './PortalDesignCards' // owr-s2-10b step 2 (O9)
@@ -87,7 +87,7 @@ function PortalAccessTab({ model, actions, parts, face }: { model: PortalAccessM
       <PortalDialogs model={model} actions={actions}>
         <div className="fw-pa fw-pt">
           <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />
-          {model.access.termsInForce === false && <Banner tone="warning" title={t('terms.missing')} />}
+          <RulesLine model={model} actions={actions} />
           <PortalDesignCards model={model} actions={actions} />
           <Disclosure summary={t('design.more')} className="fw-pa-more">
             <div className="fw-pa">
@@ -112,7 +112,7 @@ function PortalAccessTab({ model, actions, parts, face }: { model: PortalAccessM
       <div className="fw-pa">
         <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />
         {(has('settings') || has('people')) && <LiveLine model={model} />}
-        {has('settings') && model.access.termsInForce === false && <Banner tone="warning" title={t('terms.missing')} />}
+        {(has('settings') || has('people')) && <RulesLine model={model} actions={actions} />}
         {(has('settings') || has('preview')) && (
           <div className="fw-pa-grid">
             {has('settings') && <SettingsCard model={model} actions={actions} />}

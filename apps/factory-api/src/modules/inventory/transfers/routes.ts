@@ -83,7 +83,7 @@ export default defineRoutes('inventory.transfers', manifest, async (app) => {
   app.get('/inventory/transfer-orders/:transferId/ddt/pdf', { schema: ddtDownloadContract }, async (request) => {
     const context = wholeAnywhereContextOf(request, INVENTORY_STOCK_VIEW) // FR-1f: visibleTransfer and mustManage ask at its ends
     const row = await request.withClient((client) => visibleTransfer(client, context, request.params.transferId))
-    if (!row.ddtFileId) throw new NotFoundError(row.ddtNumber ? 'The DDT is issued; its PDF is not stored yet: print it again.' : 'This transfer has no DDT yet: it gets one when it is shipped.')
+    if (!row.ddtFileId) throw new NotFoundError(row.ddtNumber ? 'The DDT is issued; its PDF is not stored yet: print it again.' : 'This transfer has no DDT yet: it gets one when it is shipped.', row.ddtNumber ? 'Il DDT è emesso, ma il suo PDF non è ancora salvato: stampalo di nuovo.' : 'Questo trasferimento non ha ancora un DDT: lo riceve quando parte.')
     const callers = { caller: request, system: systemCallerOf(request) }
     return { file: await getFile(request, row.ddtFileId), download: await downloadFile(processFiles(), callers, row.ddtFileId) }
   })

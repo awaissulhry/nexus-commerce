@@ -6,6 +6,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useLiveBus } from '../../../shell/live/use-live'
+import { useUpdates } from '../../../shell/live/use-updates'
 // B-TH-230: the New messages column — one read of the page's rows.
 import { readUnreadWith } from '../../../lib/last-message-cell/api'
 import { useUnread } from '../../../lib/last-message-cell/use-unread'
@@ -262,7 +263,7 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
   const [more, setMore] = useState<{ busy: boolean; problem: string | null }>({ busy: false, problem: null })
   const [problem, setProblem] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const [confirmed, setConfirmed] = useState<CatalogueConfirmed | null>(null) // owb-of4
   // owb-of4 (lead fix): THE Confirm window's run — one door is a run of one; bulk Confirm walks the plan's orders one window at a time.
@@ -370,7 +371,7 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
         // B-TH-233: every kind of row changes live — a request, a catalogue order, a change request (the rows wait behind "N updates");
         // Customer replies: a message moves a conversation in or out of the view. F-CQ-103: never a draft's change; on a customer's tab
         // only that customer's (Q2-B9).
-        if (incomingLiveCounts(change, liveParty, repliesView)) setUpdates((count) => count + 1)
+        if (incomingLiveCounts(change, liveParty, repliesView)) news(change)
       },
       onReconnect: () => void load(),
     },

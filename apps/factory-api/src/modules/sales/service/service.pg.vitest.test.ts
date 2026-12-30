@@ -119,7 +119,7 @@ describe('a warranty case for a consumer: the legal guarantee against the factor
     // REFUSED: a batch the serial is not of (FR-1: the words never name the garment's own batch: they reach the portal and the
     // public safety page too).
     const wrong = await done(await post(browsers.desk, '/sales/service/cases/preview', { companyId: companyA, serial: 'SEED-SN-0002', batchNumber: 'SEED-BT-0001' }))
-    expect(wrong.problems).toContainEqual({ path: 'body/batchNumber', message: 'This serial is not of batch SEED-BT-0001.' })
+    expect(wrong.problems).toContainEqual(expect.objectContaining({ path: 'body/batchNumber', message: 'This serial is not of batch SEED-BT-0001.' }))
   })
 
   it('opens it NEW with its number, the legal guarantee counted from delivery, the customer not told by default; refusals in words', async () => {

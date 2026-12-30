@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { PURPOSE_RULES } from '../../links/purposes'
 import type { TaxIdentityFields, PartyTaxMode } from '../../parties/tax'
@@ -98,27 +98,27 @@ const check = (code: SendCheck['code'], severity: SendCheck['severity'], path: s
 /** Every check of the send, blocking ones first; `ready` when none blocks. */
 export function sendChecks(facts: SendCheckFacts): { readonly ready: boolean; readonly checks: SendCheck[] } {
   const checks: SendCheck[] = sendBlockers(facts.issues, facts.status, facts.approvalNeeded).map((issue) => ({ ...issue, severity: 'BLOCKS' as const }))
-  if (facts.readsNoPrices) checks.push(check('READS_NO_PRICES', 'BLOCKS', 'contactId', `The login of ${facts.readsNoPrices} shows no prices, and the quote shows prices. Choose another person.`))
+  if (facts.readsNoPrices) checks.push(check('READS_NO_PRICES', 'BLOCKS', 'contactId', said(`The login of ${facts.readsNoPrices} shows no prices, and the quote shows prices. Choose another person.`, `L’accesso di ${facts.readsNoPrices} non mostra i prezzi, e l’offerta li mostra. Scegli un’altra persona.`)))
   if (facts.companyLegal.length > 0) {
     checks.push(check('COMPANY_LEGAL', 'BLOCKS', 'company', `The company's letterhead data is incomplete, so the quote cannot be printed: ${facts.companyLegal.map((issue) => issue.message).join(' ')}`))
   }
-  if (facts.billTo !== null && !addressComplete(facts.billTo)) checks.push(check('BILL_TO_INCOMPLETE', 'BLOCKS', 'billToAddressId', 'The invoice address needs its street, postal code, city and country.'))
-  if (facts.shipTo !== null && !addressComplete(facts.shipTo)) checks.push(check('SHIP_TO_INCOMPLETE', 'BLOCKS', 'shipToAddressId', 'The delivery address needs its street, postal code, city and country.'))
+  if (facts.billTo !== null && !addressComplete(facts.billTo)) checks.push(check('BILL_TO_INCOMPLETE', 'BLOCKS', 'billToAddressId', said('The invoice address needs its street, postal code, city and country.', 'All’indirizzo di fatturazione servono via, CAP, città e paese.')))
+  if (facts.shipTo !== null && !addressComplete(facts.shipTo)) checks.push(check('SHIP_TO_INCOMPLETE', 'BLOCKS', 'shipToAddressId', said('The delivery address needs its street, postal code, city and country.', 'All’indirizzo di consegna servono via, CAP, città e paese.')))
   if (facts.identity?.taxMode === 'IT_B2B' && !filled(facts.identity.sdiRecipientCode) && !filled(facts.identity.pec)) {
-    checks.push(check('SDI_IDENTITY', 'BLOCKS', 'party/taxIdentity', 'An Italian business is invoiced through SDI: add its SDI code or PEC to the customer first.'))
+    checks.push(check('SDI_IDENTITY', 'BLOCKS', 'party/taxIdentity', said('An Italian business is invoiced through SDI: add its SDI code or PEC to the customer first.', 'Un’azienda italiana si fattura con SDI: prima aggiungi al cliente il codice SDI o la PEC.')))
   }
   if (facts.vatChanged) {
-    checks.push(check('VAT_CHANGED', 'BLOCKS', 'party/vies', "The customer's VAT treatment changed since the quote was priced (tax details were added or changed, or a VIES check ran or lapsed): recompute the quote first (reopen it if it was approved)."))
+    checks.push(check('VAT_CHANGED', 'BLOCKS', 'party/vies', said("The customer's VAT treatment changed since the quote was priced (tax details were added or changed, or a VIES check ran or lapsed): recompute the quote first (reopen it if it was approved).", 'L’IVA del cliente è cambiata da quando l’offerta ha i prezzi: prima ricalcola l’offerta (riaprila, se era approvata).')))
   }
   if (facts.standingFirmOffer) {
     const { revision, validUntil } = facts.standingFirmOffer
-    checks.push(check('FIRM_OFFER_STANDS', 'BLOCKS', 'firmOffer', `Version ${revision} is a firm offer until ${validUntil} (c.c. art. 1329): it cannot be replaced before then.`))
+    checks.push(check('FIRM_OFFER_STANDS', 'BLOCKS', 'firmOffer', said(`Version ${revision} is a firm offer until ${validUntil} (c.c. art. 1329): it cannot be replaced before then.`, `La versione ${revision} è un’offerta ferma fino al ${validUntil} (art. 1329 c.c.): prima non si può sostituire.`)))
   }
   if (filled(facts.termsText) && !filled(facts.termsVersion)) {
-    checks.push(check('TERMS_VERSION', 'BLOCKS', 'termsVersion', 'Give your terms a version (for example 2026-1): the acceptance records which terms were accepted.'))
+    checks.push(check('TERMS_VERSION', 'BLOCKS', 'termsVersion', said('Give your terms a version (for example 2026-1): the acceptance records which terms were accepted.', 'Dai una versione alle tue condizioni (per esempio 2026-1): chi accetta, accetta quelle.')))
   }
-  if (facts.strangeAccount?.terms) checks.push(check('TERMS_ACCOUNT', 'BLOCKS', 'termsText/account', `The terms of this quote name another bank account (${facts.strangeAccount.terms}): a quote names only the company's own.`))
-  if (facts.strangeAccount?.lines) checks.push(check('LINES_ACCOUNT', 'BLOCKS', 'lines/account', `The words of a line name another bank account (${facts.strangeAccount.lines}): a quote names only the company's own.`))
+  if (facts.strangeAccount?.terms) checks.push(check('TERMS_ACCOUNT', 'BLOCKS', 'termsText/account', said(`The terms of this quote name another bank account (${facts.strangeAccount.terms}): a quote names only the company's own.`, `Le condizioni di questa offerta indicano un altro conto bancario (${facts.strangeAccount.terms}): un’offerta indica solo quello dell’azienda.`)))
+  if (facts.strangeAccount?.lines) checks.push(check('LINES_ACCOUNT', 'BLOCKS', 'lines/account', said(`The words of a line name another bank account (${facts.strangeAccount.lines}): a quote names only the company's own.`, `Le parole di una riga indicano un altro conto bancario (${facts.strangeAccount.lines}): un’offerta indica solo quello dell’azienda.`)))
   checks.push(...facts.issues.filter((issue) => issue.severity === 'WARNING').map((issue) => ({ ...issue, severity: 'WARNING' as const })))
   if (facts.depositAsked && !facts.bankDetailsKnown) {
     checks.push(check('NO_BANK_DETAILS', 'WARNING', 'company/bank', "The company has no bank details yet: the deposit page and mail say they follow separately."))
@@ -235,6 +235,6 @@ export const revisedValidUntil = (today: BusinessDate, validityDays: number): Bu
 /** A version may be revised (a new DRAFT made from it) when it was sent and not accepted or withdrawn. */
 export function reviseProblem(status: QuoteVersionStatus): string | null {
   if (status === 'SENT' || status === 'DECLINED' || status === 'EXPIRED') return null
-  if (status === 'DRAFT' || status === 'PENDING_APPROVAL' || status === 'APPROVED') return `The quote is ${STATUS_WORDS[status]}: change it as it is; a new version is made from a sent one.`
-  return `The quote is ${STATUS_WORDS[status]}: it gets no new version.`
+  if (status === 'DRAFT' || status === 'PENDING_APPROVAL' || status === 'APPROVED') return said(`The quote is ${STATUS_WORDS[status]}: change it as it is; a new version is made from a sent one.`, 'Questa offerta si cambia così com’è: una versione nuova nasce da un’offerta già inviata.')
+  return said(`The quote is ${STATUS_WORDS[status]}: it gets no new version.`, 'Di questa offerta non si fa una versione nuova.')
 }

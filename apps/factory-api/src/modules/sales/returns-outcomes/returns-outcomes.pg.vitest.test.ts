@@ -229,7 +229,7 @@ describe('a size exchange: the return and a replacement line in the right size (
     expect((await decide({ exchangeSize: '52' }, 400)).error.message).toBe('Another size than the one that came back (52).')
     expect((await decide({ exchangeSize: '58' }, 400)).error.message).toBe("Size 58 is not one of the style's sizes (50, 52, 54).")
     // A size on another disposition is refused too.
-    expect((await call('sales', 'POST', `/sales/returns/${rma.id}/decisions/preview`, { lines: [{ lineId, disposition: 'REPLACE', goodsOutcome: 'QUARANTINE', exchangeSize: '54' }] })).body.problems).toEqual([{ path: 'body/lines/0/exchangeSize', message: 'Only a size exchange names another size.' }])
+    expect((await call('sales', 'POST', `/sales/returns/${rma.id}/decisions/preview`, { lines: [{ lineId, disposition: 'REPLACE', goodsOutcome: 'QUARANTINE', exchangeSize: '54' }] })).body.problems).toEqual([expect.objectContaining({ path: 'body/lines/0/exchangeSize', message: 'Only a size exchange names another size.' })])
     const decided = await decide({ exchangeSize: '54' }, 200)
     expect(decided.return.lines[0]).toMatchObject({ disposition: 'SIZE_EXCHANGE', followUp: 'REPLACEMENT_ORDER' })
     expect(await lineRow(lineId)).toMatchObject({ disposition: 'SIZE_EXCHANGE', exchangeSize: '54', goodsOutcome: 'QUARANTINE', creditAmount: 0 })

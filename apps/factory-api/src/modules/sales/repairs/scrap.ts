@@ -1,4 +1,4 @@
-import { InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SALES_REPAIRS_MANAGE } from '@nexus/factory-domain/sales/repairs/permissions'
 import { REPAIR_LIMITS, SCRAP_WARNING, safetyFailures, scrapProblems, scrapReasonOf, type RepairStage, type SafetyChecklist, type SafetyResult } from '@nexus/factory-domain/sales/repairs/rules'
@@ -42,7 +42,7 @@ function failuresOf(stored: unknown): string[] {
 export async function scrapRepair(caller: CommandCaller, repairId: string, body: ScrapBody, idempotencyKey?: string): Promise<{ repair: RepairView; warnings: Issue[] }> {
   const { repair: seen } = await officeRepair(caller, repairId, SALES_REPAIRS_MANAGE)
   const reason = blank(body.reason)
-  if (!reason || reason.length > REPAIR_LIMITS.reason) refuse([{ path: 'body/reason', message: `Say why the garment is scrapped (at most ${REPAIR_LIMITS.reason} characters).` }], 'A reason is needed.')
+  if (!reason || reason.length > REPAIR_LIMITS.reason) refuse([{ path: 'body/reason', ...inWords(`Say why the garment is scrapped (at most ${REPAIR_LIMITS.reason} characters).`, `Scrivi perché il capo si scarta (al massimo ${REPAIR_LIMITS.reason} caratteri).`) }], 'A reason is needed.', 'Serve un motivo.')
   const { result } = await command(caller, { name: 'repairs.scrap', idempotencyKey, input: { repairId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const repair = await lockRepair(tools, seen.id, body.version)

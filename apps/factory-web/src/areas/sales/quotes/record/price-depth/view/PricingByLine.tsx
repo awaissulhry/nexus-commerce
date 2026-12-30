@@ -198,6 +198,7 @@ function Pricing({ model, actions }: { model: PricingByLineModel; actions?: Pric
     const cols: ColDef<Row>[] = [
       { colId: 'line', headerName: t('col.line'), minWidth: 190, flex: 1.6, pinned: 'left', cellRenderer: LineCell, valueGetter: (params) => params.data?.pricing.seq ?? 0 },
       { colId: 'qty', headerName: t('col.qty'), minWidth: 80, flex: 0.5, type: 'rightAligned', valueGetter: (params) => params.data?.pricing.quantity ?? 0 },
+      ...(grains.margin ? [{ colId: 'margin', headerName: t('col.margin'), minWidth: 170, flex: 1, type: 'rightAligned', cellRenderer: MarginCell, valueGetter: (params) => params.data?.pricing.marginPct ?? '' } as ColDef<Row>] : []),
       { colId: 'list', headerName: t('col.list'), minWidth: 120, flex: 0.9, type: 'rightAligned', valueGetter: (params) => unitPrice(params.data?.pricing.listUnitPrice, currency, locale) },
       { colId: 'options', headerName: t('col.options'), minWidth: 110, flex: 0.8, type: 'rightAligned', valueGetter: (params) => (params.data ? (optionsOf(params.data.pricing.steps) ? signedPrice(optionsOf(params.data.pricing.steps), currency, locale) : '—') : '') },
       { colId: 'break', headerName: t('col.break'), minWidth: 130, flex: 0.9, type: 'rightAligned', cellRenderer: BreakCell, valueGetter: (params) => breakOf(params.data?.pricing.steps)?.delta ?? '' },
@@ -224,7 +225,6 @@ function Pricing({ model, actions }: { model: PricingByLineModel; actions?: Pric
           ]
         : []),
       ...(grains.cost && grains.margin ? [{ colId: 'marginAmount', headerName: t('col.marginAmount'), minWidth: 120, flex: 0.9, type: 'rightAligned', valueGetter: (params) => (params.data?.line ? money(params.data.line.marginAmount, currency, locale) : '—') } as ColDef<Row>] : []),
-      ...(grains.margin ? [{ colId: 'margin', headerName: t('col.margin'), minWidth: 170, flex: 1, type: 'rightAligned', cellRenderer: MarginCell, valueGetter: (params) => params.data?.pricing.marginPct ?? '' } as ColDef<Row>] : []),
     ]
     return cols
     // Words, grains, the basis and the language rebuild the cells; the edit state is read through `live`.

@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { isOpenCall, OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
@@ -268,7 +268,7 @@ async function placeOfCall(caller: CommandCaller, callId: string): Promise<Place
   if (!row || row.type.code !== SAFETY_CODE) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
   const place = { companyId: row.station.companyId, siteId: row.siteId }
   assertMay(officeOf(caller), SAFETY_INCIDENTS_VIEW, place, 'Call')
-  assertMayWrite(officeOf(caller), SAFETY_INCIDENTS_MANAGE, place, 'The safety people say why there is no report.')
+  assertMayWrite(officeOf(caller), SAFETY_INCIDENTS_MANAGE, place, said('The safety people say why there is no report.', 'Perché non c’è un rapporto lo dicono le persone della sicurezza.'))
   return place
 }
 
@@ -363,7 +363,7 @@ export async function hurtCallClosed(caller: CommandCaller, payload: { readonly 
     // It asks for no report (its caller took it back, or it is about the same person as another call): the bells it got while nobody closed it go away.
     if (found.rings && !isOpenCall(call.status)) {
       await command(caller, { name: 'safety.reportWaits', idempotencyKey: `hurt-call-quiet:${call.id}`, input: { callId: call.id }, ...(cause.causationId ? { causationId: cause.causationId } : {}) }, async (tools) => {
-        await cancelTimersOfRecord(tools, { type: TIMER_RECORD, id: call.id }, 'The call asks for no report.')
+        await cancelTimersOfRecord(tools, { type: TIMER_RECORD, id: call.id }, said('The call asks for no report.', 'Questa chiamata non chiede nessun rapporto.'))
         return { callId: call.id }
       })
     }

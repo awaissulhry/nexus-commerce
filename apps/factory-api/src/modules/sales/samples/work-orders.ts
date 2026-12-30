@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { ORDER_STATUSES_FOR_WORK_ORDERS, openSizes } from '@nexus/factory-domain/production/work-orders/cells'
@@ -72,9 +72,9 @@ export async function workOrderOptions(caller: CommandCaller, roundId: string) {
     if (stage) blockers.push(stage.message)
     const obsolete = revisionRefusal(revision)
     if (obsolete) blockers.push(`${obsolete.message} Change the round's version first (while it is requested).`)
-    if (!can(actorOf(context), WORKORDERS_MANAGE, { companyId: round.companyId })) blockers.push('Making a sample work order also needs the right to make work orders (the production office).')
-    if (!(await hasSeries(db, round.companyId, 'WORK_ORDER'))) blockers.push('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).')
-    if (revision.status === 'DRAFT') warnings.push(`Version ${revision.revision} is a draft: the sample work order is made now, and released once the version is released.`)
+    if (!can(actorOf(context), WORKORDERS_MANAGE, { companyId: round.companyId })) blockers.push(said('Making a sample work order also needs the right to make work orders (the production office).', 'Per fare un ordine di lavoro dei campioni serve anche il permesso di fare ordini di lavoro (ufficio produzione).'))
+    if (!(await hasSeries(db, round.companyId, 'WORK_ORDER'))) blockers.push(said('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).', 'L’azienda non ha una numerazione attiva per gli ordini di lavoro: un amministratore la aggiunge in Numerazione.'))
+    if (revision.status === 'DRAFT') warnings.push(said(`Version ${revision.revision} is a draft: the sample work order is made now, and released once the version is released.`, `La versione ${revision.revision} è una bozza: l’ordine di lavoro dei campioni si fa adesso, e si rilascia quando è rilasciata la versione.`))
 
     const ids = (
       await db.salesOrderLine.findMany({
@@ -94,8 +94,8 @@ export async function workOrderOptions(caller: CommandCaller, roundId: string) {
     if (lines.length === 0 && noLine !== null) {
       blockers.push(
         round.partyId
-          ? "The round's customer has no confirmed order line of this style to make the samples on: a work order cell names the order that charges the samples (add a line for them to an order)."
-          : 'No confirmed order line of this style to make the samples on: a work order cell names a sales order line.',
+          ? said("The round's customer has no confirmed order line of this style to make the samples on: a work order cell names the order that charges the samples (add a line for them to an order).", 'Il cliente di questo giro non ha una riga d’ordine confermata di questo prodotto su cui fare i campioni: aggiungi una riga per loro a un ordine.')
+          : said('No confirmed order line of this style to make the samples on: a work order cell names a sales order line.', 'Non c’è una riga d’ordine confermata di questo prodotto su cui fare i campioni.'),
       )
     }
     const cells = cellsOf(round.cells)
@@ -139,7 +139,7 @@ export async function makeWorkOrder(caller: CommandCaller, roundId: string, body
   const { context, round } = await officeRound(caller, roundId, SALES_SAMPLES_MANAGE)
   refuse(workOrderRefusal({ number: round.number, stage: round.stage as SampleStage }))
   if (!can(actorOf(context), WORKORDERS_MANAGE, { companyId: round.companyId })) {
-    throw new ForbiddenError('Making a sample work order also needs the right to make work orders (the production office).')
+    throw new ForbiddenError('Making a sample work order also needs the right to make work orders (the production office).', 'Per fare il lavoro di un campione ti serve anche il permesso di fare lavori di produzione.')
   }
   const label = `Sample round ${round.number} · ${roundLabel(round.kind as SampleKind, round.roundNo)}`
   const note = body.note === undefined || body.note === null || body.note.trim() === '' ? label : body.note
@@ -165,13 +165,13 @@ export async function makeWorkOrder(caller: CommandCaller, roundId: string, body
     },
   })
   if (!body.lines) return makeWithoutLine(caller, round, body, idempotencyKey, { note, due, sample })
-  if (body.colourwayId !== undefined) throw new ValidationError('A colourway is named only for a work order without an order line.', [{ path: 'body/colourwayId', message: "Leave it out: each order line makes its own colourway." }])
+  if (body.colourwayId !== undefined) throw new ValidationError('A colourway is named only for a work order without an order line.', [{ path: 'body/colourwayId', ...inWords("Leave it out: each order line makes its own colourway.", 'Lascialo vuoto: ogni riga d’ordine fa il suo colore.') }], 'Il colore si indica solo per un lavoro senza riga d’ordine.')
   // B-W2b-365: on order lines each cell takes the options chosen on its line.
-  if (body.optionValueIds !== undefined) throw new ValidationError('Options are named only for a work order without an order line.', [{ path: 'body/optionValueIds', message: 'Leave them out: each cell takes the options chosen on its order line.' }])
+  if (body.optionValueIds !== undefined) throw new ValidationError('Options are named only for a work order without an order line.', [{ path: 'body/optionValueIds', ...inWords('Leave them out: each cell takes the options chosen on its order line.', 'Lasciale vuote: ogni cella prende le opzioni della sua riga d’ordine.') }], 'Le opzioni si indicano solo per un lavoro senza riga d’ordine.')
   const lineIds = body.lines.map((line) => line.salesOrderLineId)
   const named = new Set<string>()
   body.lines.forEach((line, index) => {
-    if (named.has(line.salesOrderLineId)) throw new ValidationError('An order line is named twice.', [{ path: `body/lines/${index}/salesOrderLineId`, message: 'Name each order line once.' }])
+    if (named.has(line.salesOrderLineId)) throw new ValidationError('An order line is named twice.', [{ path: `body/lines/${index}/salesOrderLineId`, ...inWords('Name each order line once.', 'Indica ogni riga d’ordine una volta sola.') }], 'Una riga d’ordine è indicata due volte.')
     named.add(line.salesOrderLineId)
   })
   const { revision, lines } = await caller.withClient(async (db) => ({
@@ -199,7 +199,7 @@ export async function makeWorkOrder(caller: CommandCaller, roundId: string, body
     )
     const autoPaths = new Set(auto.map(({ index }) => `body/lines/${index}`))
     const problems = plan.problems.filter((problem) => problem.path === 'body/lines' || autoPaths.has(problem.path))
-    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : "The round's cells do not fit these order lines.", problems)
+    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : "The round's cells do not fit these order lines.", problems, problems.length === 1 ? undefined : 'Le celle del campione non corrispondono a queste righe d’ordine.')
     planned = new Map(plan.lines.map((line) => [line.salesOrderLineId, line.sizes]))
   }
   const input = {
@@ -234,7 +234,7 @@ async function makeWithoutLine(
   }))
   refuse(revisionRefusal(revision))
   const plan = cellsWithoutLine(cellsOf(round.cells), { code: style.code, sizes: style.sizes, colourwayIds: colourways.map((row) => row.id) }, body.colourwayId ?? null, 'body')
-  if (plan.problems.length > 0) throw new ValidationError(plan.problems.length === 1 ? plan.problems[0]!.message : "The round's cells cannot be made like this.", plan.problems)
+  if (plan.problems.length > 0) throw new ValidationError(plan.problems.length === 1 ? plan.problems[0]!.message : "The round's cells cannot be made like this.", plan.problems, plan.problems.length === 1 ? undefined : 'Le celle del campione non si possono fare così.')
   const input = {
     ...(body.siteId ? { siteId: body.siteId } : {}),
     ...made.due,

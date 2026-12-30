@@ -14,6 +14,7 @@ import { languageOptions } from './view/dialogs'
 import { DeclarationsView } from './view/DeclarationsView'
 import { pageDayOf } from '../../../lib/i18n/clock'
 import { WithMessages } from '../../../record-panels/i18n'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 const PREVIEW_PAUSE = 350
 
@@ -61,7 +62,7 @@ function DeclarationsPageContainer() {
   const [coverage, setCoverage] = useState<Read<Coverage>>(loadingRead)
   const [list, setList] = useState<Read<ListAnswer>>(loadingRead)
   const [readAt, setReadAt] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<PageNotice | null>(null)
   const [selected, setSelected] = useState<string[]>([])
   const [selectedCoverage, setSelectedCoverage] = useState<string[]>([])
@@ -141,7 +142,7 @@ function DeclarationsPageContainer() {
   const live = useLive(
     (change) => {
       if (!can.view || !isDeclarationsChange(change)) return
-      setUpdates((count) => count + 1)
+      news(change)
       if (coverageTimer.current) return
       coverageTimer.current = setTimeout(() => {
         coverageTimer.current = null

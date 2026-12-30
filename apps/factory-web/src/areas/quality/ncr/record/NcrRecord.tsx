@@ -221,7 +221,7 @@ export function NcrRecord({ ncrId }: { ncrId: string }) {
     (change) => {
       if (!change.type.startsWith('ncr.') && !change.type.startsWith('quality.hold')) return
       if (change.fields.ncrId !== ncrId) return
-      if (dialogRef.current) setStale(formatTime(new Date(), { locale }))
+      if (dialogRef.current) void (change.own || setStale(formatTime(new Date(), { locale })))
       else {
         void load()
         if (tabRef.current === 'cost') void loadCost()

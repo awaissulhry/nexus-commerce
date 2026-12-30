@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
-import { useT } from '../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalBand, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
 import { loading, usePortalPeople, type Load, type Receipt } from '../../shared/account/usePortalPeople'
@@ -75,6 +75,7 @@ function ProfileContainer() {
   const frame = usePortalFrame()
   const { api, me } = frame
   const t = useT(NS)
+  const locale = useLocale()
   const offline = useOffline()
   const [receipt, setReceipt] = useState<Receipt | null>(null)
   const people = usePortalPeople({ onReceipt: setReceipt, sees: t, unsavedId: 'profile-emails' })
@@ -111,7 +112,7 @@ function ProfileContainer() {
   const [contactSelected, setContactSelected] = useState<string[]>([])
   const [send, setSend] = useState<{ sending: boolean; failed: string | null }>({ sending: false, failed: null })
   const sendKey = useRef<string | null>(null)
-  const addresses = useMemo(() => (value ? addressLines(value, edits, held) : []), [value, edits, held])
+  const addresses = useMemo(() => (value ? addressLines(value, edits, held, locale) : []), [value, edits, held, locale])
   const contacts = useMemo(() => (value ? contactLines(value, edits, held) : []), [value, edits, held])
   const count = editCount(edits)
   const sendWaits = sendHeld(edits, contacts, facts, send.sending)
@@ -150,7 +151,8 @@ function ProfileContainer() {
 
   const editAddress = (row: AddressLine | null) => {
     if (held || (row && row.editHeld)) return
-    const draft = row ? row.draft : EMPTY_ADDRESS
+    // A new address is most often in the supplier's own country.
+    const draft = row ? row.draft : { ...EMPTY_ADDRESS, country: value?.company.country ?? EMPTY_ADDRESS.country }
     setDialog({ kind: 'address', id: row?.id ?? null, draft, adding: row === null || row.saved === null, problems: addressProblems(draft, row === null || row.saved === null), showProblems: false })
   }
   const keepAddress = () => {
@@ -189,7 +191,7 @@ function ProfileContainer() {
   const openWithdraw = (request: ChangeRequest) => {
     if (held) return
     withdrawing.current = request
-    setDialog({ kind: 'withdraw', requestId: request.requestId, lines: changeLines(request.changes).map((line) => t(line.words.key, line.words.params)), busy: false, failed: null })
+    setDialog({ kind: 'withdraw', requestId: request.requestId, lines: changeLines(request.changes, locale).map((line) => t(line.words.key, line.words.params)), busy: false, failed: null })
   }
   const withdraw = async () => {
     const current = dialogRef.current

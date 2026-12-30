@@ -10,6 +10,7 @@ import { outboxWriter } from '../platform/outbox/writer'
 import { writeAuditLedgers } from '../platform/audit/security-events/ledgers'
 import { SYSTEM_ACTOR_ID, withContextClient, type RequestContext } from './context'
 import { ApiError, isBusyDatabaseError } from './errors'
+import { handledEvent } from './handled-event'
 import { mayAct, tellsAgain, writtenBy } from './only-tell'
 import { serverClock, type Clock } from './time'
 
@@ -106,7 +107,7 @@ export interface CommandSpec<State extends string = string, Facts = undefined> {
   readonly record?: CommandRecord<State, Facts>
   /** The device's clock for a floor event (A1 §3.8), kept beside the server time. */
   readonly deviceTime?: Date
-  /** The event this command handles (a job), the events' causationId. */
+  /** The event this command handles, the events' causationId. A job of the outbox need not say it: handled-event.ts knows. */
   readonly causationId?: string
 }
 
@@ -649,7 +650,7 @@ export async function runCommand<Result, State extends string = string, Facts = 
               partyId: writer.partyId,
               subject: event.subject,
               correlationId: writer.requestId,
-              causationId: spec.causationId ?? null,
+              causationId: spec.causationId ?? handledEvent() ?? null,
               source: spec.name,
               occurredAt: now,
               payload: event.payload,

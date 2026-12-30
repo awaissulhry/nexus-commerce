@@ -17,6 +17,7 @@ import { claimWords } from '../../../payables/claims/words'
 import type { PayablesCan } from '../../../payables/model'
 import { TakeBackWindow } from '../../came-in/view/TakeBackWindow'
 import type { KeptRow, NewSupplierRow, NewSuppliers, PaidRow, ToPay, ToPayRow } from '../api'
+import { oursWhy } from '../../from-file/model'
 import { actOf, bankAsks, isLate, keptAsks, nothingThisWeek, partsOf, payable, refusedKey, STATE_TONE } from '../model'
 import '../../../_shared/finance.css'
 import '../to-pay.css'
@@ -50,7 +51,8 @@ export interface ToPayModel {
 }
 export interface ToPayActions {
   onPick?: (id: string | null) => void
-  onAddSupplier?: (row: NewSupplierRow) => void
+  /** `ours`: the supplier of ours it is, or null: somebody else; left out: nobody was asked. */
+  onAddSupplier?: (row: NewSupplierRow, ours?: string | null) => void
   /** Asks the tax office's service now for the invoices suppliers sent us. */
   onFetch?: () => void
   /** The computer's own window for files, at once. */
@@ -212,12 +214,17 @@ function Newcomers({ of, model, actions }: { readonly of: NewSuppliers; readonly
             <span className="fw-mtp-tick" />
             <span className="fw-mtp-who">
               <span className="fw-mtp-newname">
-                <b>{row.sender?.name ?? t('new.noName')}</b> <Pill tone="warning">{t('new.who')}</Pill>
+                <b>{row.sender?.name ?? t('new.noName')}</b> <Pill tone="warning">{t(row.maybe ? 'ours.maybe' : 'new.who')}</Pill>
               </span>
               <span className="fw-fin-hint fw-mtp-for">
                 {[...row.invoices.map((invoice) => t(invoice.kind === 'CREDIT_NOTE' ? 'new.credit' : 'new.invoice', { number: invoice.number, day: day(invoice.day) })), row.sender?.taxNumber, t('new.came', { day: day(row.receivedOn) })].filter(Boolean).join(' · ')}
               </span>
               {row.known && <span className="fw-fin-hint">{t('new.known', { name: row.known.name })}</span>}
+              {row.maybe && (
+                <span className="fw-fin-hint">
+                  <b>{t('ours.ask', { name: row.maybe.name })}</b> {t(oursWhy(row, row.maybe).key, oursWhy(row, row.maybe).params)} {row.maybe.may ? t('ours.thenForGood', { number: row.sender?.taxNumber ?? '' }) : t('ours.notYou')}
+                </span>
+              )}
               {row.sender && !of.may && <span className="fw-fin-hint">{of.who.length > 0 ? t('new.ask', { names: new Intl.ListFormat(locale, { type: 'disjunction' }).format(of.who.slice(0, 3)) }) : t('new.askNobody')}</span>}
             </span>
             {row.invoices.some((invoice) => invoice.amount !== undefined) && <b className="fw-mtp-amount">{row.invoices.map((invoice) => (invoice.amount === undefined ? '—' : money(invoice.amount, invoice.currency, locale))).join(' + ')}</b>}
@@ -228,9 +235,16 @@ function Newcomers({ of, model, actions }: { readonly of: NewSuppliers; readonly
                 </Link>
               ) : (
                 of.may && (
-                  <Button size="sm" heldReason={model.busy ? t('pay.busy') : null} aria-busy={model.busy === `new:${row.itemId}` || undefined} onClick={() => actions?.onAddSupplier?.(row)}>
-                    <UserPlus size={14} aria-hidden /> {t(row.known ? 'new.addKnown' : 'new.add')}
-                  </Button>
+                  <>
+                    {row.maybe?.may && (
+                      <Button size="sm" variant={row.maybe.sure ? 'primary' : undefined} heldReason={model.busy ? t('pay.busy') : null} aria-busy={model.busy === `new:${row.itemId}` || undefined} onClick={() => actions?.onAddSupplier?.(row, row.maybe!.id)}>
+                        {t('ours.yes')}
+                      </Button>
+                    )}
+                    <Button size="sm" variant={row.maybe && !row.maybe.may ? 'quiet' : undefined} heldReason={model.busy ? t('pay.busy') : null} aria-busy={(!row.maybe && model.busy === `new:${row.itemId}`) || undefined} onClick={() => (row.maybe ? actions?.onAddSupplier?.(row, null) : actions?.onAddSupplier?.(row))}>
+                      {row.maybe ? t('ours.no') : <><UserPlus size={14} aria-hidden /> {t(row.known ? 'new.addKnown' : 'new.add')}</>}
+                    </Button>
+                  </>
                 )
               )}
             </span>

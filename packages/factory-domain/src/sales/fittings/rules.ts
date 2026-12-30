@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 
 /**
  * Fittings, alterations and remakes of made-to-measure units (B-W2b-360; SAL-054 "Fitting and showroom appointments", SAL-297
@@ -78,29 +78,29 @@ export interface AppointmentDraft {
  */
 export function appointmentProblems(draft: AppointmentDraft, now: Date, timesChanged = true): Issue[] {
   const problems: Issue[] = []
-  if (timesChanged && draft.startsAt.getTime() < now.getTime() - CLOCK_SLACK_MS) problems.push({ path: 'body/startsAt', message: 'An appointment is booked ahead: it starts now or later (a fitting that took place without one is recorded on the order line).' })
-  if (draft.endsAt.getTime() <= draft.startsAt.getTime()) problems.push({ path: 'body/endsAt', message: 'It ends after it starts.' })
-  else if (draft.endsAt.getTime() - draft.startsAt.getTime() > FITTING_LIMITS.hours * HOUR_MS) problems.push({ path: 'body/endsAt', message: `It ends at most ${FITTING_LIMITS.hours} hours after it starts.` })
-  if (draft.place.trim() === '' || draft.place.length > FITTING_LIMITS.place || !oneLine(draft.place)) problems.push({ path: 'body/place', message: `Where: 1 to ${FITTING_LIMITS.place} characters of one line ("Showroom", "Mugello paddock", the dealer's shop).` })
-  if (draft.riderName !== null && (draft.riderName.trim() === '' || draft.riderName.length > FITTING_LIMITS.name || !oneLine(draft.riderName))) problems.push({ path: 'body/riderName', message: `The rider's name: 1 to ${FITTING_LIMITS.name} characters of one line.` })
-  if (draft.withName !== null && (draft.withName.trim() === '' || draft.withName.length > FITTING_LIMITS.name || !oneLine(draft.withName))) problems.push({ path: 'body/withName', message: `Who it is with: 1 to ${FITTING_LIMITS.name} characters of one line.` })
-  if (draft.notes !== null && (draft.notes.trim() === '' || draft.notes.length > FITTING_LIMITS.notes)) problems.push({ path: 'body/notes', message: `Notes: 1 to ${FITTING_LIMITS.notes} characters.` })
-  if (draft.kind === 'FITTING' && !draft.hasProfile) problems.push({ path: 'body/measurementProfileId', message: "A fitting is of a rider's measurement profile version: name it." })
+  if (timesChanged && draft.startsAt.getTime() < now.getTime() - CLOCK_SLACK_MS) problems.push({ path: 'body/startsAt', ...inWords('An appointment is booked ahead: it starts now or later (a fitting that took place without one is recorded on the order line).', 'Un appuntamento si fissa prima: comincia adesso o più tardi. Una prova già fatta si registra sulla riga dell’ordine.') })
+  if (draft.endsAt.getTime() <= draft.startsAt.getTime()) problems.push({ path: 'body/endsAt', ...inWords('It ends after it starts.', 'Finisce dopo che è cominciato.') })
+  else if (draft.endsAt.getTime() - draft.startsAt.getTime() > FITTING_LIMITS.hours * HOUR_MS) problems.push({ path: 'body/endsAt', ...inWords(`It ends at most ${FITTING_LIMITS.hours} hours after it starts.`, `Finisce al massimo ${FITTING_LIMITS.hours} ore dopo l’inizio.`) })
+  if (draft.place.trim() === '' || draft.place.length > FITTING_LIMITS.place || !oneLine(draft.place)) problems.push({ path: 'body/place', ...inWords(`Where: 1 to ${FITTING_LIMITS.place} characters of one line ("Showroom", "Mugello paddock", the dealer's shop).`, `Dove: da 1 a ${FITTING_LIMITS.place} caratteri su una riga (“Showroom”, “Paddock del Mugello”, il negozio).`) })
+  if (draft.riderName !== null && (draft.riderName.trim() === '' || draft.riderName.length > FITTING_LIMITS.name || !oneLine(draft.riderName))) problems.push({ path: 'body/riderName', ...inWords(`The rider's name: 1 to ${FITTING_LIMITS.name} characters of one line.`, `Il nome della persona: da 1 a ${FITTING_LIMITS.name} caratteri su una riga.`) })
+  if (draft.withName !== null && (draft.withName.trim() === '' || draft.withName.length > FITTING_LIMITS.name || !oneLine(draft.withName))) problems.push({ path: 'body/withName', ...inWords(`Who it is with: 1 to ${FITTING_LIMITS.name} characters of one line.`, `Con chi è: da 1 a ${FITTING_LIMITS.name} caratteri su una riga.`) })
+  if (draft.notes !== null && (draft.notes.trim() === '' || draft.notes.length > FITTING_LIMITS.notes)) problems.push({ path: 'body/notes', ...inWords(`Notes: 1 to ${FITTING_LIMITS.notes} characters.`, `Note: da 1 a ${FITTING_LIMITS.notes} caratteri.`) })
+  if (draft.kind === 'FITTING' && !draft.hasProfile) problems.push({ path: 'body/measurementProfileId', ...inWords("A fitting is of a rider's measurement profile version: name it.", 'Una prova è di una versione della scheda misure: indicala.') })
   return problems
 }
 
 /** Why a booked appointment cannot be moved, re-invited or cancelled (null: it can). */
 export function bookedRefusal(status: AppointmentStatus, action: 'moved' | 'invited' | 'cancelled'): string | null {
   if (status === 'BOOKED') return null
-  return `This appointment is ${status.toLowerCase()}: it is no longer ${action} (only its notes change; book a new one).`
+  return said(`This appointment is ${status.toLowerCase()}: it is no longer ${action} (only its notes change; book a new one).`, 'Questo appuntamento è già chiuso: cambiano solo le sue note. Fissane uno nuovo.')
 }
 
 /** Why a booked appointment cannot be closed DONE or MISSED at `closedAt` (null: it can). DONE needs who was there. */
 export function closeRefusal(appointment: { readonly status: AppointmentStatus; readonly kind: AppointmentKind; readonly startsAt: Date }, outcome: CloseOutcome, closedAt: Date, now: Date, who: { readonly withUserId: string | null; readonly withName: string | null }): string | null {
-  if (appointment.status !== 'BOOKED') return `This appointment is ${appointment.status.toLowerCase()} already: it closes once.`
-  if (closedAt.getTime() > now.getTime() + CLOCK_SLACK_MS) return 'It is closed now or earlier, not in the future.'
-  if (closedAt.getTime() < appointment.startsAt.getTime()) return `${kindWord(appointment.kind)} has not started yet: it is ${outcome === 'DONE' ? 'done' : 'missed'} once it has started (cancel it instead).`
-  if (outcome === 'DONE' && who.withUserId === null && who.withName === null) return 'Say who was there: an office person of ours or a name (a dealer’s fitter).'
+  if (appointment.status !== 'BOOKED') return said(`This appointment is ${appointment.status.toLowerCase()} already: it closes once.`, 'Questo appuntamento è già chiuso: si chiude una volta sola.')
+  if (closedAt.getTime() > now.getTime() + CLOCK_SLACK_MS) return said('It is closed now or earlier, not in the future.', 'Si chiude adesso o prima, non nel futuro.')
+  if (closedAt.getTime() < appointment.startsAt.getTime()) return said(`${kindWord(appointment.kind)} has not started yet: it is ${outcome === 'DONE' ? 'done' : 'missed'} once it has started (cancel it instead).`, 'Non è ancora cominciato: si chiude dopo l’inizio (oppure annullalo).')
+  if (outcome === 'DONE' && who.withUserId === null && who.withName === null) return said('Say who was there: an office person of ours or a name (a dealer’s fitter).', 'Di’ chi c’era: una persona del nostro ufficio, o un nome (chi prende le misure da un rivenditore).')
   return null
 }
 
@@ -224,27 +224,27 @@ export function pointChangesOf(asked: Readonly<Record<string, PointChangeInput>>
   const changes: Record<string, PointChange> = {}
   const problems: Issue[] = []
   const entries = Object.entries(asked)
-  if (entries.length > FITTING_LIMITS.points) problems.push({ path: 'body/pointChanges', message: `A fitting asks changes to at most ${FITTING_LIMITS.points} points.` })
+  if (entries.length > FITTING_LIMITS.points) problems.push({ path: 'body/pointChanges', ...inWords(`A fitting asks changes to at most ${FITTING_LIMITS.points} points.`, `Una prova chiede modifiche al massimo in ${FITTING_LIMITS.points} punti.`) })
   for (const [code, entry] of entries.slice(0, FITTING_LIMITS.points)) {
     const at = `body/pointChanges/${code}`
     if (!POINT_CODE.test(code)) {
-      problems.push({ path: at, message: `"${code.slice(0, 60)}" is not a point code.` })
+      problems.push({ path: at, ...inWords(`"${code.slice(0, 60)}" is not a point code.`, `“${code.slice(0, 60)}” non è il codice di un punto.`) })
       continue
     }
     const measure = measured[code]
     if (!measure) {
-      problems.push({ path: at, message: `Point ${code} is not one of the measures of the version fitted.` })
+      problems.push({ path: at, ...inWords(`Point ${code} is not one of the measures of the version fitted.`, `Il punto ${code} non è tra le misure della versione provata.`) })
       continue
     }
     const change = entry.change.trim()
-    if (!CHANGE.test(change) || Number(change) === 0) problems.push({ path: `${at}/change`, message: `The change of ${code} is a signed number, not zero, of up to 4 digits and 2 decimals ("+2.0", "-1.5").` })
-    else if (tooMuchChange(change, measure.value, verdict)) problems.push({ path: `${at}/change`, message: `${change} at ${code} is too much for a measure of ${measure.value}: write what to change ("+2.0"), not the new measure.` })
+    if (!CHANGE.test(change) || Number(change) === 0) problems.push({ path: `${at}/change`, ...inWords(`The change of ${code} is a signed number, not zero, of up to 4 digits and 2 decimals ("+2.0", "-1.5").`, `La modifica di ${code} è un numero con il segno, diverso da zero, con al massimo 4 cifre e 2 decimali (“+2,0”, “-1,5”).`) })
+    else if (tooMuchChange(change, measure.value, verdict)) problems.push({ path: `${at}/change`, ...inWords(`${change} at ${code} is too much for a measure of ${measure.value}: write what to change ("+2.0"), not the new measure.`, `${change} nel punto ${code} è troppo per una misura di ${measure.value}: scrivi di quanto cambiare (“+2,0”), non la misura nuova.`) })
     const measuredUnit = measure.unit.toLowerCase()
     const unit = (entry.unit ?? measuredUnit).toLowerCase()
-    if (!(POINT_UNITS as readonly string[]).includes(unit)) problems.push({ path: `${at}/unit`, message: `The change of ${code} is in cm or mm.` })
-    else if (measuredUnit !== '' && unit !== measuredUnit) problems.push({ path: `${at}/unit`, message: `The change of ${code} is in the unit it was measured in (${measuredUnit}).` })
+    if (!(POINT_UNITS as readonly string[]).includes(unit)) problems.push({ path: `${at}/unit`, ...inWords(`The change of ${code} is in cm or mm.`, `La modifica di ${code} è in cm o in mm.`) })
+    else if (measuredUnit !== '' && unit !== measuredUnit) problems.push({ path: `${at}/unit`, ...inWords(`The change of ${code} is in the unit it was measured in (${measuredUnit}).`, `La modifica di ${code} è nell’unità in cui è stato misurato (${measuredUnit}).`) })
     const note = entry.note?.trim() ?? ''
-    if (entry.note !== undefined && entry.note !== null && (note === '' || note.length > FITTING_LIMITS.pointNote || !oneLine(note))) problems.push({ path: `${at}/note`, message: `The note of ${code}: 1 to ${FITTING_LIMITS.pointNote} characters of one line.` })
+    if (entry.note !== undefined && entry.note !== null && (note === '' || note.length > FITTING_LIMITS.pointNote || !oneLine(note))) problems.push({ path: `${at}/note`, ...inWords(`The note of ${code}: 1 to ${FITTING_LIMITS.pointNote} characters of one line.`, `La nota di ${code}: da 1 a ${FITTING_LIMITS.pointNote} caratteri su una riga.`) })
     changes[code] = { change: change.startsWith('+') || change.startsWith('-') ? change : `+${change}`, unit: unit as PointUnit, ...(note !== '' ? { note } : {}) }
   }
   return { changes, problems }
@@ -253,13 +253,13 @@ export function pointChangesOf(asked: Readonly<Record<string, PointChangeInput>>
 /** The verdict's own rules (see the file's head), each at its body field. */
 export function verdictProblems(input: { readonly verdict: FittingVerdict; readonly points: number; readonly notes: string | null; readonly alterationDays: number | null }): Issue[] {
   const problems: Issue[] = []
-  if (input.notes !== null && (input.notes.trim() === '' || input.notes.length > FITTING_LIMITS.notes)) problems.push({ path: 'body/notes', message: `The words: 1 to ${FITTING_LIMITS.notes} characters.` })
-  if (input.verdict === 'OK' && input.points > 0) problems.push({ path: 'body/pointChanges', message: 'It fits: no point changes.' })
-  if (input.verdict === 'ALTER' && input.points === 0 && input.notes === null) problems.push({ path: 'body/pointChanges', message: 'An alteration names the points to change, or says what to change in the words.' })
-  if (input.verdict === 'REMAKE' && input.notes === null) problems.push({ path: 'body/notes', message: 'A remake says why the unit cannot be altered.' })
+  if (input.notes !== null && (input.notes.trim() === '' || input.notes.length > FITTING_LIMITS.notes)) problems.push({ path: 'body/notes', ...inWords(`The words: 1 to ${FITTING_LIMITS.notes} characters.`, `Le parole: da 1 a ${FITTING_LIMITS.notes} caratteri.`) })
+  if (input.verdict === 'OK' && input.points > 0) problems.push({ path: 'body/pointChanges', ...inWords('It fits: no point changes.', 'Il capo va bene: nessun punto cambia.') })
+  if (input.verdict === 'ALTER' && input.points === 0 && input.notes === null) problems.push({ path: 'body/pointChanges', ...inWords('An alteration names the points to change, or says what to change in the words.', 'Una modifica dice i punti da cambiare, o lo scrive a parole.') })
+  if (input.verdict === 'REMAKE' && input.notes === null) problems.push({ path: 'body/notes', ...inWords('A remake says why the unit cannot be altered.', 'Un rifacimento dice perché il capo non si può modificare.') })
   if (input.alterationDays !== null) {
-    if (input.verdict !== 'ALTER') problems.push({ path: 'body/alterationDays', message: 'Days only for an alteration.' })
-    else if (!Number.isInteger(input.alterationDays) || input.alterationDays < 1 || input.alterationDays > FITTING_LIMITS.alterationDays) problems.push({ path: 'body/alterationDays', message: `The days the alteration adds: 1 to ${FITTING_LIMITS.alterationDays}.` })
+    if (input.verdict !== 'ALTER') problems.push({ path: 'body/alterationDays', ...inWords('Days only for an alteration.', 'I giorni solo per una modifica.') })
+    else if (!Number.isInteger(input.alterationDays) || input.alterationDays < 1 || input.alterationDays > FITTING_LIMITS.alterationDays) problems.push({ path: 'body/alterationDays', ...inWords(`The days the alteration adds: 1 to ${FITTING_LIMITS.alterationDays}.`, `I giorni in più per la modifica: da 1 a ${FITTING_LIMITS.alterationDays}.`) })
   }
   return problems
 }
@@ -274,16 +274,16 @@ export function alterationWords(changes: Readonly<Record<string, PointChange>>, 
 /** What comes next after a fitting result, in words (null: nothing). */
 export function nextStepOf(result: { readonly verdict: FittingVerdict; readonly alterationRepairId: string | null; readonly newProfileId: string | null; readonly salesOrderLineId: string | null }): string | null {
   if (result.verdict === 'OK') return null
-  if (result.verdict === 'ALTER') return result.alterationRepairId ? null : 'Open the alteration (the garment goes to the alteration workshop with the changes asked).'
-  if (!result.newProfileId) return 'Measure the rider again (a new version of the measures), then make the remake from the return of the unit.'
-  return 'Make the remake from the return of the unit, on the new version once the factory confirmed it.'
+  if (result.verdict === 'ALTER') return result.alterationRepairId ? null : said('Open the alteration (the garment goes to the alteration workshop with the changes asked).', 'Apri la modifica (il capo va in sartoria con i cambiamenti chiesti).')
+  if (!result.newProfileId) return said('Measure the rider again (a new version of the measures), then make the remake from the return of the unit.', 'Misura di nuovo la persona (una versione nuova delle misure), poi fai il rifacimento dal reso del capo.')
+  return said('Make the remake from the return of the unit, on the new version once the factory confirmed it.', 'Fai il rifacimento dal reso del capo, sulla versione nuova dopo che la fabbrica l’ha confermata.')
 }
 
 // ---- a remake --------------------------------------------------------------------------------------------------------------
 
 /** Why a remade unit's goods cannot go `outcome` (null: they can). */
 export function remakeOutcomeProblem(outcome: string): string | null {
-  return (REMAKE_OUTCOMES as readonly string[]).includes(outcome) ? null : 'A remade unit was made to a body: it is scrapped or held in quarantine, never put back into stock.'
+  return (REMAKE_OUTCOMES as readonly string[]).includes(outcome) ? null : said('A remade unit was made to a body: it is scrapped or held in quarantine, never put back into stock.', 'Un capo da rifare era fatto su un corpo: si scarta o si tiene in quarantena, non torna mai a magazzino.')
 }
 
 /**
@@ -292,7 +292,7 @@ export function remakeOutcomeProblem(outcome: string): string | null {
  */
 export function remakeProfileProblem(madeTo: { readonly id: string; readonly revision: number; readonly partyId: string; readonly riderName: string; readonly garmentType: string }, named: { readonly id: string; readonly revision: number; readonly partyId: string; readonly riderName: string; readonly garmentType: string }, newestRevision: number): string | null {
   if (named.id === madeTo.id) return null
-  if (named.partyId !== madeTo.partyId || named.riderName !== madeTo.riderName || named.garmentType !== madeTo.garmentType) return `A remake is made to ${madeTo.riderName}'s ${madeTo.garmentType} measures: the version it was made to (${madeTo.revision}) or the newest.`
-  if (named.revision !== newestRevision) return `Version ${named.revision} is not the newest (version ${newestRevision} is): remake to the version it was made to (${madeTo.revision}) or to the newest.`
+  if (named.partyId !== madeTo.partyId || named.riderName !== madeTo.riderName || named.garmentType !== madeTo.garmentType) return said(`A remake is made to ${madeTo.riderName}'s ${madeTo.garmentType} measures: the version it was made to (${madeTo.revision}) or the newest.`, `Un rifacimento si fa sulle misure ${madeTo.garmentType} di ${madeTo.riderName}: la versione con cui era fatto (${madeTo.revision}) o la più nuova.`)
+  if (named.revision !== newestRevision) return said(`Version ${named.revision} is not the newest (version ${newestRevision} is): remake to the version it was made to (${madeTo.revision}) or to the newest.`, `La versione ${named.revision} non è la più nuova (è la ${newestRevision}): rifai sulla versione con cui era fatto (${madeTo.revision}) o sulla più nuova.`)
   return null
 }

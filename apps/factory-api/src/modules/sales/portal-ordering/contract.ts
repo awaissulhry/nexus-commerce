@@ -1,6 +1,6 @@
 import { inWords } from '@nexus/factory-domain/core/errors'
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { NUMBER_FORMATS } from '@nexus/factory-domain/imports/cells'
 import { CSV_ENCODINGS } from '@nexus/factory-domain/imports/job'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
@@ -711,7 +711,7 @@ export const rowsBody = input({
 /** A row's verdict: saved (`ok: true` and its line), or refused (`ok: false`, why: code, words, issues; the other rows were saved). */
 export const rowVerdict = z.discriminatedUnion('ok', [
   output({ key: z.string(), ok: z.literal(true), lineId: id() }),
-  output({ key: z.string(), ok: z.literal(false), lineId: id().nullable(), code: z.enum(GRID_ROW_CODES), words, issues: z.array(output({ path: z.string(), message: z.string() })) }),
+  output({ key: z.string(), ok: z.literal(false), lineId: id().nullable(), code: z.enum(GRID_ROW_CODES), words, issues: z.array(output({ path: z.string(), message: z.string(), words: bothWords().optional() })) }),
 ])
 export const rowsAnswer = output({ request: requestBody, addresses: z.array(address), addressesHidden, seesPrices: notMoney(z.boolean()), rows: z.array(rowVerdict) })
 export const rowsContract = defineContract({ params: requestParams, body: rowsBody, response: { 200: rowsAnswer } })

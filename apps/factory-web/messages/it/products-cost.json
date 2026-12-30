@@ -68,7 +68,14 @@
     "toRoute": "Percorso",
     "moreOnMaterials_one": "e {count} riga in più nella scheda Materiali",
     "moreOnMaterials_other": "e {count} righe in più nella scheda Materiali",
-    "toOverview": "Panoramica e varianti"
+    "toOverview": "Panoramica e varianti",
+    "gap": {
+      "title": "Al costo manca ancora",
+      "go": "Scrivilo",
+      "NO_MINUTES": "I minuti di {of}: il loro lavoro conta 0.",
+      "LABOUR_RATE": "Il costo di un minuto in {of}. Si scrive in “{door}”.",
+      "MATERIAL_PRICE": "Il prezzo di {of}."
+    }
   },
   "price": {
     "title": "Prezzo contro costo",
@@ -218,7 +225,7 @@
     "conflict": "Qualcuno l'ha cambiato nel frattempo: è stato riletto, controlla e riprova.",
     "invalid": "Qualcosa di scritto non è accettato: controlla i campi.",
     "signedOut": "Sei uscito: accedi di nuovo.",
-    "offline": "Il server della fabbrica non risponde: non è cambiato nulla.",
+    "offline": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
     "unavailable": "Qualcosa è andato storto sul server: non è cambiato nulla.",
     "noColourway": "Niente da calcolare: questo prodotto non ha ancora una variante. Aggiungila in Panoramica e varianti.",
     "rateLimited": "Troppe richieste: attendi un momento, poi riprova."

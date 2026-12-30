@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma, StockMoveReason } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { locationDelta, siteDelta } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -81,7 +81,7 @@ export async function whyIsItThisNumber(caller: CommandCaller, query: WhyQuery, 
   const today = businessDate(now, zone)
   const to = query.to ?? today
   const from = query.from ?? null
-  if (from !== null && from > to) throw new ValidationError('The period starts after it ends.', [{ path: 'querystring/from', message: 'The first day is on or before the last day.' }])
+  if (from !== null && from > to) throw new ValidationError('The period starts after it ends.', [{ path: 'querystring/from', ...inWords('The first day is on or before the last day.', 'Il primo giorno è l’ultimo giorno o prima.') }], 'Il periodo comincia dopo la sua fine.')
   const locationId = query.locationId ?? null
   const scope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.StockMoveWhereInput
   const key: Prisma.StockMoveWhereInput = { AND: [scope, ...keyWhere(query)] }

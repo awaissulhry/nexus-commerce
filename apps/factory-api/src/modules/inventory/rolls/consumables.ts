@@ -159,9 +159,9 @@ export async function setPack(caller: CommandCaller, itemId: string, body: PackB
   const context = contextOf(caller)
   const seen = await readMaterial(caller, itemId)
   assertMayWrite(context, PRODUCT_MATERIALS_MANAGE, seen.companyId)
-  if (seen.status !== 'ACTIVE') throw new InvalidStateError(`Material ${seen.code} is ${seen.status}: reactivate it first.`)
+  if (seen.status !== 'ACTIVE') throw new InvalidStateError(`Material ${seen.code} is ${seen.status}: reactivate it first.`, `Il materiale ${seen.code} non è attivo: prima riattivalo.`)
   const problems = packProblems(body, seen.baseUom as Uom)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The pack is not valid.', problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The pack is not valid.', problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? undefined : 'Il pacco non è valido.')
   const packSize = body.packSize === null ? null : new Dec(body.packSize.trim()).toFixed(4)
 
   const { result } = await command(caller, { name: 'inventory.setConsumablePack', idempotencyKey, input: { itemId, ...body }, record: { type: 'Item', id: itemId, expectedVersion: body.version } }, async (tools) => {

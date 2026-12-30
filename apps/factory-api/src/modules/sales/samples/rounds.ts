@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov7a
 import { passChecks } from '../../../platform/overrides/overrides'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -220,22 +220,22 @@ export async function assertColours(db: Reader, cells: readonly SampleCell[], st
   const party = await db.party.findUnique({ where: { id: partyId }, select: { id: true, teamPartyId: true } })
   const problems = cells.flatMap((cell, index) => {
     const colour = made.find((row) => row.id === cell.colourwayId)
-    return colour && party && privateStyleRefusal({ code: styleCode, brandPartyId: colour.brandPartyId }, party) ? [{ path: `${path}/${index}/colourwayId`, message: `${styleCode}: this colour was made for another customer. Pick another colour.` }] : []
+    return colour && party && privateStyleRefusal({ code: styleCode, brandPartyId: colour.brandPartyId }, party) ? [{ path: `${path}/${index}/colourwayId`, ...inWords(`${styleCode}: this colour was made for another customer. Pick another colour.`, `${styleCode}: questo colore è di un altro cliente. Scegli un altro colore.`) }] : []
   })
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
 }
 
 function assertCells(cells: readonly SampleCell[], style: { code: string; sizes: readonly string[] }, colourwayIds: readonly string[], path: string): void {
   const problems = cellsProblems(cells, { code: style.code, sizes: style.sizes, colourwayIds }, path)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These cells cannot be the round.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These cells cannot be the round.', problems, problems.length === 1 ? undefined : 'Con queste celle non si può fare il campione.')
 }
 
 /** The brand or customer a round is for: a CUSTOMER or BRAND party of the company (or tenant-wide), not archived. */
 async function assertCustomer(db: Reader, partyId: string, companyId: string): Promise<void> {
   const party = await db.party.findUnique({ where: { id: partyId }, select: { companyId: true, roles: true, status: true } })
-  if (!party || (party.companyId !== null && party.companyId !== companyId)) badBody('partyId', 'No such customer or brand for this company.')
-  if (!party.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) badBody('partyId', 'This party is not a customer or a brand.')
-  if (party.status === 'ARCHIVED') badBody('partyId', 'This customer is archived.')
+  if (!party || (party.companyId !== null && party.companyId !== companyId)) badBody('partyId', 'No such customer or brand for this company.', 'Questo cliente o marchio non c’è per questa azienda.')
+  if (!party.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) badBody('partyId', 'This party is not a customer or a brand.', 'Non è un cliente né un marchio.')
+  if (party.status === 'ARCHIVED') badBody('partyId', 'This customer is archived.', 'Questo cliente è archiviato.')
 }
 
 /** The revision of the style a round is made from: of the style, not obsolete. */
@@ -243,7 +243,7 @@ async function revisionFor(db: Reader, style: { id: string; code: string }, revi
   const revision = revisionId
     ? await db.styleRevision.findUnique({ where: { id: revisionId }, select: { id: true, styleId: true, revision: true, status: true } })
     : await db.styleRevision.findFirst({ where: { styleId: style.id, status: { not: 'OBSOLETE' } }, select: { id: true, styleId: true, revision: true, status: true }, orderBy: { revision: 'desc' } })
-  if (revisionId && (!revision || revision.styleId !== style.id)) badBody('revisionId', `No such version of style ${style.code}.`)
+  if (revisionId && (!revision || revision.styleId !== style.id)) badBody('revisionId', `No such version of style ${style.code}.`, `Questa versione del prodotto ${style.code} non c’è.`)
   if (!revision) refuse(noRevisionRefusal(style.code))
   refuse(revisionRefusal(revision!))
   return revision!
@@ -252,7 +252,7 @@ async function revisionFor(db: Reader, style: { id: string; code: string }, revi
 /** Both or neither: a charge has its amount and its currency. */
 function assertCharge(amount: number | null | undefined, currency: string | null | undefined): void {
   if ((amount === undefined) !== (currency === undefined) || (amount === null) !== (currency === null)) {
-    badBody('chargeCurrency', 'A charge has its amount and its currency (ISO 4217), both or neither.')
+    badBody('chargeCurrency', 'A charge has its amount and its currency (ISO 4217), both or neither.', 'Un costo ha importo e valuta: tutti e due, o nessuno.')
   }
 }
 
@@ -284,14 +284,14 @@ export async function roundChecks(caller: CommandCaller, body: CreateRoundBody):
     if (style.brandPartyId !== null && !can(actorOf(context), SALES_SAMPLES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.')
     // The company it is numbered in: the style's; a tenant-wide style's: the one named, else the screen's.
     const companyId = style.companyId ?? body.companyId ?? context.companyId ?? null
-    if (companyId === null) badBody('companyId', `Style ${style.code} is every company's: say which company the round is for.`)
-    if (style.companyId !== null && body.companyId !== undefined && body.companyId !== style.companyId) badBody('companyId', "The round is for the style's own company.")
-    if (style.companyId === null && !(await db.company.findUnique({ where: { id: companyId! }, select: { id: true } }))) badBody('companyId', 'No such company.')
+    if (companyId === null) badBody('companyId', `Style ${style.code} is every company's: say which company the round is for.`, `Il prodotto ${style.code} è di tutte le aziende: di’ per quale azienda è il giro di campioni.`)
+    if (style.companyId !== null && body.companyId !== undefined && body.companyId !== style.companyId) badBody('companyId', "The round is for the style's own company.", 'Il giro di campioni è dell’azienda del prodotto.')
+    if (style.companyId === null && !(await db.company.findUnique({ where: { id: companyId! }, select: { id: true } }))) badBody('companyId', 'No such company.', 'Azienda non trovata.')
     refuse(styleRefusal(style))
     const revision = await revisionFor(db, style, body.revisionId)
     if (body.partyId) {
       await assertCustomer(db, body.partyId, companyId!)
-      if (!may(context, SALES_SAMPLES_VIEW, { companyId: companyId!, partyId: body.partyId })) badBody('partyId', 'No such customer or brand for this company.')
+      if (!may(context, SALES_SAMPLES_VIEW, { companyId: companyId!, partyId: body.partyId })) badBody('partyId', 'No such customer or brand for this company.', 'Questo cliente o marchio non c’è per questa azienda.')
       // B-TH-034 (WALL-G15): never another customer's private-label style.
       if (style.brandPartyId !== null && style.brandPartyId !== body.partyId) {
         const party = await db.party.findUnique({ where: { id: body.partyId }, select: { id: true, teamPartyId: true } })
@@ -306,7 +306,7 @@ export async function roundChecks(caller: CommandCaller, body: CreateRoundBody):
     return { style, revision, companyId: companyId! }
   })
   if (!may(context, SALES_SAMPLES_MANAGE, { companyId: checked.companyId, partyId: body.partyId ?? null })) {
-    throw new ForbiddenError('Your role does not ask for sample rounds for this company or customer.')
+    throw new ForbiddenError('Your role does not ask for sample rounds for this company or customer.', 'Il tuo ruolo non chiede campioni per questa azienda o per questo cliente.')
   }
   return checked
 }
@@ -382,7 +382,7 @@ export async function updateRound(caller: CommandCaller, roundId: string, body: 
   const { round: seen } = await officeRound(caller, roundId, SALES_SAMPLES_MANAGE)
   const { version, ...changes } = body
   const fields = (Object.keys(changes) as (keyof Changes)[]).filter((key) => changes[key] !== undefined)
-  if (fields.length === 0) badBody('version', 'Say what changes.')
+  if (fields.length === 0) badBody('version', 'Say what changes.', 'Di’ che cosa cambia.')
   const amount = changes.chargeAmountMinor as number | null | undefined
   if (amount !== undefined || changes.chargeCurrency !== undefined) assertCharge(amount, changes.chargeCurrency)
   await caller.withClient(async (db) => {

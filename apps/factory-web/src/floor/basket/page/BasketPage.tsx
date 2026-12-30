@@ -13,7 +13,7 @@ import { useFloor, useFloorRouter } from '../../FloorApp'
 import { modeOf } from '../../model'
 import { basketOpenFor } from '../../scan/basket-open'
 import { readScan } from '../../scan/scan-model'
-import { CutFromHere } from '../cut-from/CutFrom'
+import { CutFrom, CutStop, useCutFrom } from '../cut-from/CutFrom'
 import { recordDeptOf } from '../../me/record'
 import { gateOf, gotItHere, markGotIt } from '../../tasks/mywork/order-change-seen'
 import { useOrderChangeGate } from '../../tasks/mywork/use-order-change-gate'
@@ -368,6 +368,8 @@ export function BasketPage({ code }: { readonly code: string }) {
   useEffect(() => {
     if (readyCode !== null && takeStart(readyCode)) startNow.current?.()
   }, [readyCode])
+  // Before the first cut: what it is cut from, where that lies, and what of it must not be cut.
+  const cutFrom = useCutFrom(api, view !== null && !elsewhereOf(view) && stepBarOf(view, locale).now?.dept?.no === 2 ? view.basket.id : null, load.state === 'ready' ? load.at : 0)
   if (!me) return null
 
   const leader = me.permissions.includes('floor.lead')
@@ -1127,12 +1129,11 @@ export function BasketPage({ code }: { readonly code: string }) {
         designWords: designWordsOf(view?.changedDesign?.words ?? note?.text ?? null),
         designPending: pendingNote !== null,
         elsewhere: view ? elsewhereOf(view) : false,
-        dock: { dock, again: view?.work.state === 'PAUSED' && view.work.mine, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, inspects: me.permissions.includes('quality.inspections.view'), busy: busy || sign?.busy === true, problem: problem ?? (recordsNothing(me) ? tb('refused.DEVICE_NO_STATION') : null), said: qcSaid, operation, pass: view ? passOpenerOf(view, online) : null, override: held !== null },
+        dock: { dock, again: view?.work.state === 'PAUSED' && view.work.mine, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, beware: <CutStop materials={cutFrom} locale={locale} />, inspects: me.permissions.includes('quality.inspections.view'), busy: busy || sign?.busy === true, problem: problem ?? (recordsNothing(me) ? tb('refused.DEVICE_NO_STATION') : null), said: qcSaid, operation, pass: view ? passOpenerOf(view, online) : null, override: held !== null },
         qc: view && quality && (dock.kind === 'working' || (dock.kind === 'start' && view.quality?.atQuality === true && passesHere(view.check))) && view.quality ? { steps: tiles, progress: quality, tiles: steps.some((step) => step.ticked !== undefined), packing: view.quality.atQuality === false && steps.some((step) => (step.points ?? []).length > 0), asksPin: view.check?.rights?.statementNeeded === true || view.check?.standing != null, onItsPage: checkedOnItsPage(view.check) ? { opens: me.permissions.includes('quality.inspections.view') } : null, back: back && dock.kind === 'working' && dock.notGood !== true ? { dept: deptOf(back.department, locale), name: back.name } : null, busy, noPhoto: noPhotoStepsOf(steps, view.can, online) } : null,
         // Released: its labels were printed with that press, and somebody looks at them once they are sewn in.
         labels: view && ready && load.read.check?.standing?.release ? <LabelsOwedFloor api={api} on={{ bundleId: view.basket.id }} language={locale} version={load.at} /> : null,
-        // Before the first cut: what it is cut from, and where that lies.
-        cutFrom: view && ready && !elsewhereOf(view) && stepBarOf(view, locale).now?.dept?.no === 2 ? <CutFromHere api={api} bundleId={view.basket.id} locale={locale} version={load.at} /> : null,
+        cutFrom: <CutFrom materials={cutFrom} locale={locale} />,
         fibresAct: view && me.permissions.includes('print.labels') ? <WithoutFibresFloor api={api} workOrderId={view.basket.workOrderId} language={locale} onSaid={() => (setFibresSaid(view.basket.id), void read(false, true))} /> : null,
         fibresSaid: view !== null && fibresSaid === view.basket.id && !view.check?.standing?.release,
         stepsOpen,

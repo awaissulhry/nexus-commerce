@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { daysFrom } from '@nexus/factory-domain/calendars/dates'
@@ -43,7 +43,7 @@ export async function ownEmployeeId(db: Client, context: OfficeContext): Promise
   return (await db.employee.findFirst({ where: { userId: context.actorId }, select: { id: true } }))?.id ?? null
 }
 
-export const OWN_DAY_WORDS = 'Nobody decides about their own attendance: another person approves or fixes it (D.Lgs. 152/1997 art. 1-bis).'
+export const OWN_DAY_WORDS = saidAlways('Nobody decides about their own attendance: another person approves or fixes it (D.Lgs. 152/1997 art. 1-bis).', 'Nessuno decide sulle proprie presenze: le approva o le sistema un’altra persona (D.Lgs. 152/1997 art. 1-bis).')
 
 /** Refuses a decision about the caller's own day. */
 export async function refuseOwnDay(db: Client, context: OfficeContext, employeeId: string): Promise<void> {
@@ -55,8 +55,8 @@ export function rangeOf(query: { readonly from?: string | undefined; readonly to
   const today = businessDate(now, timeZone)
   const from = query.from ?? `${today.slice(0, 7)}-01`
   const to = query.to ?? today
-  if (to < from) throw new ValidationError('The range ends before it starts.', [{ path: 'querystring/to', message: 'On or after the start.' }])
-  if (daysFrom(from, to) + 1 > ATTENDANCE_RULES.rangeDays) throw new ValidationError(`A range covers at most ${ATTENDANCE_RULES.rangeDays} days.`, [{ path: 'querystring/to', message: `At most ${ATTENDANCE_RULES.rangeDays} days after the start.` }])
+  if (to < from) throw new ValidationError('The range ends before it starts.', [{ path: 'querystring/to', ...inWords('On or after the start.', 'Il giorno dell’inizio o dopo.') }], 'Il periodo finisce prima di cominciare.')
+  if (daysFrom(from, to) + 1 > ATTENDANCE_RULES.rangeDays) throw new ValidationError(`A range covers at most ${ATTENDANCE_RULES.rangeDays} days.`, [{ path: 'querystring/to', ...inWords(`At most ${ATTENDANCE_RULES.rangeDays} days after the start.`, `Al massimo ${ATTENDANCE_RULES.rangeDays} giorni dopo l’inizio.`) }], `Un periodo copre al massimo ${ATTENDANCE_RULES.rangeDays} giorni.`)
   return { from, to, today }
 }
 

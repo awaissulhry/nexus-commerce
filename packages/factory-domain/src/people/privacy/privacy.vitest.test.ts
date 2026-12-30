@@ -52,7 +52,7 @@ describe('purpose tags (PLT-209, PLT-207)', () => {
     expect(purposeUseProblems(['PRODUCTION'], 'PRODUCTION')).toEqual([])
     expect(purposeUseProblems(['PAY', 'PERFORMANCE', 'PRODUCTION'], 'PERFORMANCE')).toEqual([])
     const refused = purposeUseProblems(['PRODUCTION'], 'PERFORMANCE')
-    expect(refused).toEqual([{ path: 'purpose', message: expect.stringMatching(/kept for production, not for performance: .*decided by a person \(GDPR art\. 5\(1\)\(b\)\)/) }])
+    expect(refused).toMatchObject([{ path: 'purpose', message: expect.stringMatching(/kept for production, not for performance: .*decided by a person \(GDPR art\. 5\(1\)\(b\)\)/) }])
     expect(purposeUseProblems(['MARKETING'], 'PAY')[0]?.message).toBe('Unknown purpose tag: MARKETING.')
   })
 

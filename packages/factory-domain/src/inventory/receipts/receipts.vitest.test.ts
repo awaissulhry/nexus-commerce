@@ -187,8 +187,8 @@ describe('what a receipt line sends', () => {
       'lots/0/hides/1/areaUom',
       'lots/0/hides/2/area',
     ])
-    expect(lineShapeProblems({}, 'HIDE', 'LEA')).toEqual([{ path: 'lots', message: 'LEA is tracked by HIDE: name at least one lot (a dye batch, a roll batch).' }])
-    expect(lineShapeProblems({ lots: [{ hides: [{ area: '50', thicknessMm: '120' }, { area: '50', thicknessMm: '1.234' }] }] }, 'HIDE', 'LEA')).toEqual([
+    expect(lineShapeProblems({}, 'HIDE', 'LEA')).toMatchObject([{ path: 'lots', message: 'LEA is tracked by HIDE: name at least one lot (a dye batch, a roll batch).' }])
+    expect(lineShapeProblems({ lots: [{ hides: [{ area: '50', thicknessMm: '120' }, { area: '50', thicknessMm: '1.234' }] }] }, 'HIDE', 'LEA')).toMatchObject([
       { path: 'lots/0/hides/0/thicknessMm', message: 'At most 99.99 mm.' },
       { path: 'lots/0/hides/1/thicknessMm', message: 'At most 2 decimals.' },
     ])

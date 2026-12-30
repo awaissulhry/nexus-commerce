@@ -1,3 +1,4 @@
+import { invoicesBetween } from '../../accounting/guest/store'
 import { journalEntriesOf } from '../../accounting/journals/entries'
 import { newsOfIssued } from '../presses/customer-hears'
 import { periodOfMonth } from '@nexus/factory-domain/accounting/periods'
@@ -528,6 +529,17 @@ describe('a bill from abroad without its Italian document is said where people l
     }
     S.bill = await bill('L-2026-001')
     expect(await need(S.bill.id)).toMatchObject({ need: { kind: 'TD18', stands: 'NONE', invoiceId: null }, madeBy: null, may: { make: true, say: true } })
+    // What came from the USA was typed in: nobody said that it is a service, so the bill asks. Goods through customs: one press, and the way back.
+    const [far] = await admin<{ id: string }>(`SELECT i.id FROM "SupplierInvoice" i JOIN "Party" p ON p.id = i."partyId" WHERE p.country = 'US' AND i.source = 'MANUAL' LIMIT 1`)
+    const customs = (id: string, came: boolean, status = 200) => as('POST', `/invoicing/self-invoices/needs/${id}/customs`, { customs: came }, status)
+    expect(await need(far!.id)).toMatchObject({ need: { kind: null, eu: false }, customs: false })
+    await customs(far!.id, true)
+    expect(await need(far!.id)).toMatchObject({ need: null, customs: true })
+    expect(await check()).toMatchObject({ passed: false, count: 2 })
+    await customs(far!.id, false)
+    expect((await need(far!.id)).need).toMatchObject({ kind: null })
+    // Within the EU nothing goes through customs.
+    await customs(S.bill.id, true, 409)
     // Beside it: the services from the USA have none, and those from Germany have theirs, with a number, and it is not at the tax office.
     expect(await check()).toMatchObject({ passed: false, count: 3 })
     expect((await check()).fixes.map((fix: Json) => fix.number)).toContain('L-2026-001')
@@ -573,6 +585,13 @@ describe('a bill from abroad without its Italian document is said where people l
     const sheets = await system().withClient(async (db) => {
       return vatRegisterSheets(await readPeriodFacts(db, company, periodOfMonth(month() as never), ['VAT_REGISTERS']), 'en')
     })
+    // The accountant finds the document beside the bill, in the bill's month.
+    const day = TODAY()
+    const theirs = await system().withClient((db) => invoicesBetween(db, c1(), day, day))
+    expect(theirs.filter((row) => row.number === issued.number)).toMatchObject([{ docType: 'TD18' }])
+    // The month's own page says that VAT too, as a sum of its own: these 440 and the 220 of the German service.
+    const page = await as('GET', `/accounting/periods/${month()}?companyId=${c1()}&packages=VAT_REGISTERS`)
+    expect(JSON.stringify(page)).toContain('"key":"OWN_VAT","currency":"EUR","amount":66000')
     // The purchases journal alone, without the registers, books the VAT owed and taken back too.
     const entries = await system().withClient(async (db) => journalEntriesOf(await readPeriodFacts(db, company, periodOfMonth(month() as never), ['PURCHASES_JOURNAL'], { entries: true }), ['PURCHASES_JOURNAL']))
     expect(entries.filter((entry) => entry.recordId === issued.id).map((entry) => entry.lines.map((line) => [line.side, line.amount]))).toEqual([[['DEBIT', 44000], ['CREDIT', 44000]]])

@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -54,11 +54,11 @@ async function materialFor(caller: CommandCaller, materialId: string): Promise<{
 const mayManage = (context: OfficeContext, material: MaterialFacts) => mayWrite(actorOf(context), PRODUCT_MATERIALS_MANAGE, material.companyId)
 
 function assertManage(context: OfficeContext, material: MaterialFacts): void {
-  if (!mayManage(context, material)) throw new ForbiddenError(material.companyId === null ? 'A material for every company is changed only by a role over every company.' : "This needs the right to keep materials over the material's company.")
+  if (!mayManage(context, material)) throw new ForbiddenError(material.companyId === null ? 'A material for every company is changed only by a role over every company.' : "This needs the right to keep materials over the material's company.", material.companyId === null ? 'Un materiale di tutte le aziende lo cambia solo un ruolo su tutte le aziende.' : 'Per questo serve il permesso di gestire i materiali per l’azienda del materiale.')
 }
 
 function assertHides(material: MaterialFacts): void {
-  if (material.tracking !== 'HIDE') throw new InvalidStateError(`${material.code} is not tracked hide by hide: grades and usable shares are of a leather counted by the hide.`)
+  if (material.tracking !== 'HIDE') throw new InvalidStateError(`${material.code} is not tracked hide by hide: grades and usable shares are of a leather counted by the hide.`, `${material.code} non si tiene pelle per pelle: scelte e parti usabili sono di una pelle che si conta a pelli.`)
 }
 
 const ruleRefOf = (row: RuleRow) => ({ id: row.id, usableShare: row.usableShare.toFixed(2), panels: [...row.panels], version: row.version, updatedAt: toUtcIso(row.updatedAt) })
@@ -128,8 +128,10 @@ export async function readGradeRules(caller: CommandCaller, materialId: string) 
   }))
 }
 
-const refuse = (problems: Issue[], words: string): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+const refuse = (problems: Issue[], words: string, it: string): never => {
+  // One problem says itself; several are named by what they are about.
+  const said = problems.length === 1 ? saidOf(problems[0]!) : inWords(words, it)
+  throw new ValidationError(said.message, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), said.words?.it)
 }
 
 const LOCK_RULES = (tx: CommandTx, itemId: string) =>
@@ -153,16 +155,16 @@ export async function createGradeRule(caller: CommandCaller, materialId: string,
   assertManage(context, material)
   assertHides(material)
   const problems = gradeRuleDraftProblems(body, true)
-  if (problems.length > 0) refuse(problems, 'The grade rule is not valid.')
+  if (problems.length > 0) refuse(problems, 'The grade rule is not valid.', 'La regola della scelta non è valida.')
   const id = newId()
   const { result } = await command(caller, { name: 'inventory.createGradeRule', idempotencyKey, input: { materialId, ...body } }, async (tools) => {
     const { tx, now } = tools
     await LOCK_RULES(tx, material.id)
     const grade = await tx.leatherGrade.findUnique({ where: { id: body.gradeId }, select: { id: true, code: true, active: true } })
-    if (!grade) refuse([{ path: 'gradeId', message: 'Not a grade of the tenant.' }], 'Not a grade of the tenant.')
-    if (!grade!.active) refuse([{ path: 'gradeId', message: `Grade ${grade!.code} is retired: no article takes it any more.` }], 'The grade is retired.')
+    if (!grade) refuse([{ path: 'gradeId', ...inWords('Not a grade of the tenant.', 'Questa scelta non è nell’elenco.') }], 'Not a grade of the tenant.', 'Questa scelta non è nell’elenco.')
+    if (!grade!.active) refuse([{ path: 'gradeId', ...inWords(`Grade ${grade!.code} is retired: no article takes it any more.`, `La scelta ${grade!.code} è ritirata: nessun articolo la prende più.`) }], 'The grade is retired.', 'La scelta è ritirata.')
     const taken = await tx.itemGradeRule.findFirst({ where: { itemId: material.id, gradeId: grade!.id, active: true }, select: { id: true } })
-    if (taken) throw new ConflictError(`${material.code} has a rule for grade ${grade!.code} already: change that one.`)
+    if (taken) throw new ConflictError(`${material.code} has a rule for grade ${grade!.code} already: change that one.`, `${material.code} ha già una regola per la scelta ${grade!.code}: cambia quella.`)
     const row = await tx.itemGradeRule.create({
       data: { id, itemId: material.id, gradeId: grade!.id, usableShare: usableShareText(body.usableShare), panels: panelsOf(body.panels ?? []), createdAt: now, updatedAt: now, createdById: context.actorId },
       select: RULE_SELECT,
@@ -189,8 +191,8 @@ export async function editGradeRule(caller: CommandCaller, materialId: string, r
   const before = isUuid(ruleId) ? await caller.withClient((client) => client.itemGradeRule.findUnique({ where: { id: ruleId }, select: RULE_SELECT })) : null
   if (!before || before.itemId !== material.id) throw new NotFoundError('Grade rule not found.')
   const problems = gradeRuleDraftProblems(body, false)
-  if (body.usableShare === undefined && body.panels === undefined && body.active === undefined) problems.push({ path: 'usableShare', message: 'Change the usable share, the panels, or retire the rule.' })
-  if (problems.length > 0) refuse(problems, 'The change is not valid.')
+  if (body.usableShare === undefined && body.panels === undefined && body.active === undefined) problems.push({ path: 'usableShare', ...inWords('Change the usable share, the panels, or retire the rule.', 'Cambia la parte usabile o i pannelli, oppure ritira la regola.') })
+  if (problems.length > 0) refuse(problems, 'The change is not valid.', 'Il cambio non è valido.')
   const { result } = await command(
     caller,
     { name: 'inventory.editGradeRule', idempotencyKey, input: { materialId, ruleId, ...body }, record: { type: 'ItemGradeRule', id: before.id, expectedVersion: body.version } },
@@ -200,12 +202,12 @@ export async function editGradeRule(caller: CommandCaller, materialId: string, r
       const current = (await tx.itemGradeRule.findUnique({ where: { id: before.id }, select: RULE_SELECT }))!
       const grade = (await tx.leatherGrade.findUnique({ where: { id: current.gradeId }, select: { code: true, active: true } }))!
       if (body.active === true && !current.active) {
-        if (!grade.active) throw new ConflictError(`Grade ${grade.code} is retired: its rule stays retired.`)
+        if (!grade.active) throw new ConflictError(`Grade ${grade.code} is retired: its rule stays retired.`, `La scelta ${grade.code} è ritirata: la sua regola resta ritirata.`)
         const other = await tx.itemGradeRule.findFirst({ where: { itemId: material.id, gradeId: current.gradeId, active: true, id: { not: current.id } }, select: { id: true } })
-        if (other) throw new ConflictError(`${material.code} has another active rule for grade ${grade.code}: change that one.`)
+        if (other) throw new ConflictError(`${material.code} has another active rule for grade ${grade.code}: change that one.`, `${material.code} ha un’altra regola attiva per la scelta ${grade.code}: cambia quella.`)
       }
       if (!current.active && body.active !== true && (body.usableShare !== undefined || body.panels !== undefined)) {
-        throw new ConflictError('A retired rule is history: make it active again first, or add a new rule.')
+        throw new ConflictError('A retired rule is history: make it active again first, or add a new rule.', 'Una regola ritirata è storia: prima riattivala, oppure aggiungine una nuova.')
       }
       const row = await tx.itemGradeRule.update({
         where: { id: current.id },

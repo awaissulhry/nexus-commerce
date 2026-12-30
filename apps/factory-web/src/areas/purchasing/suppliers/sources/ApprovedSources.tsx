@@ -40,6 +40,7 @@ import {
 import { SupplierImport } from '../list/SupplierImport'
 import { ApprovedSourcesView } from './view/ApprovedSourcesView'
 import { pageDayOf } from '../../../../lib/i18n/clock'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 const SAVED_SHOWN_MS = 2500
 
@@ -75,7 +76,7 @@ function Container({ party }: { party: Party }) {
   const [dialog, setDialog] = useState<SourcesDialog | null>(null)
   const [notice, setNotice] = useState<ApprovedSourcesModel['notice']>(null)
   const [bulk, setBulk] = useState<BulkOutcome | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const readId = useRef(0)
   const own = useRef(new Set<string>())
   const addKey = useRef<string | null>(null)
@@ -118,7 +119,7 @@ function Container({ party }: { party: Party }) {
         if (!change.type.startsWith('supplier_item.') || change.fields.partyId !== party.id) return
         const subject = typeof change.fields.supplierItemId === 'string' ? change.fields.supplierItemId : null
         if (subject && own.current.has(subject)) return
-        setUpdates((count) => count + 1)
+        news(change)
       },
       onReconnect: () => void load(),
     },

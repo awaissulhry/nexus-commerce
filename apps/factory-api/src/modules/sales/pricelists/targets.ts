@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
@@ -29,7 +29,7 @@ export async function stylesFor(tx: CommandTx, actor: Actor, list: Pick<ListRow,
   for (const [index, styleId] of styleIds.entries()) {
     if (styleId === null) continue
     const style = styles.get(styleId)
-    if (!style || (style.companyId !== null && style.companyId !== list.companyId)) issues.push({ path: `${at(index)}/styleId`, message: list.companyId === null ? 'A list of every company prices styles of every company.' : "Not a style of the list's company." })
+    if (!style || (style.companyId !== null && style.companyId !== list.companyId)) issues.push({ path: `${at(index)}/styleId`, ...inWords(list.companyId === null ? 'A list of every company prices styles of every company.' : "Not a style of the list's company.", list.companyId === null ? 'Un listino di tutte le aziende ha i prezzi dei prodotti di tutte.' : 'Non è un prodotto dell’azienda del listino.') })
   }
   return { issues, styles }
 }
@@ -43,11 +43,11 @@ export async function targetIssues(tx: CommandTx, actor: Actor, list: Pick<ListR
   for (const [index, row] of rows.entries()) {
     const style = styles.get(row.styleId)
     if (!style || refused.has(`${at(index)}/styleId`)) continue
-    if (row.unitPrice !== null && style.status === 'ARCHIVED') issues.push({ path: `${at(index)}/styleId`, message: `${style.code} is archived: it is not priced.` })
+    if (row.unitPrice !== null && style.status === 'ARCHIVED') issues.push({ path: `${at(index)}/styleId`, ...inWords(`${style.code} is archived: it is not priced.`, `${style.code} è archiviato: non prende un prezzo.`) })
     if (row.colourwayId === null) continue
     const colourway = colourways.get(row.colourwayId)
-    if (!colourway || colourway.styleId !== style.id) issues.push({ path: `${at(index)}/colourwayId`, message: `Not a colourway of ${style.code}.` })
-    else if (row.unitPrice !== null && colourway.status !== 'ACTIVE') issues.push({ path: `${at(index)}/colourwayId`, message: `Not an active colourway of ${style.code}.` })
+    if (!colourway || colourway.styleId !== style.id) issues.push({ path: `${at(index)}/colourwayId`, ...inWords(`Not a colourway of ${style.code}.`, `Non è un colore di ${style.code}.`) })
+    else if (row.unitPrice !== null && colourway.status !== 'ACTIVE') issues.push({ path: `${at(index)}/colourwayId`, ...inWords(`Not an active colourway of ${style.code}.`, `Non è un colore attivo di ${style.code}.`) })
   }
   return issues
 }

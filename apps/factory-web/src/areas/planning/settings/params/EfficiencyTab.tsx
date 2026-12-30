@@ -50,10 +50,10 @@ export function EfficiencyTab({ host }: { host: TabHost }) {
       if (change.fields.siteId !== site.id) return
       if (change.type === 'planning.capacity_changed') {
         if (echoes.isOurs(`${String(change.fields.laneKind)}:${String(change.fields.laneId)}`)) return
-        setChangedElsewhere(true)
+        if (!change.own) setChangedElsewhere(true)
       } else if (change.type === 'planning.settings_changed') {
         // The site's default efficiency moves every lane without its own percent.
-        setChangedElsewhere(true)
+        if (!change.own) setChangedElsewhere(true)
       }
     },
     () => void read(),

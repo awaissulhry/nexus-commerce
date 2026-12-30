@@ -52,6 +52,7 @@ export class UsedStore {
   private state: UsedState | null = null
   private turn = 0
   private key: string | null = null
+  private goes: ReturnType<typeof setTimeout> | undefined
   private readonly listeners = new Set<() => void>()
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -90,7 +91,11 @@ export class UsedStore {
   /** The Done was taken back: the basket is not cut, so nothing is asked of it (what was answered stands, with its own way back). */
   readonly unasked = (): void => (this.state && this.state.step !== 'said' && !this.state.busy ? this.close() : undefined)
   /** Said, and read: it goes with the next Done, or when its way back is over. */
-  private readonly leaves = (turn: number): void => void setTimeout(() => (turn === this.turn && this.state && isOver(this.state) ? this.close() : undefined), SAID_MS)
+  private readonly leaves = (turn: number): void => {
+    // The minutes of an answer that was put back are over with it.
+    clearTimeout(this.goes)
+    this.goes = setTimeout(() => (turn === this.turn && this.state && isOver(this.state) ? this.close() : undefined), SAID_MS)
+  }
   /** Another person on the device, or nobody. */
   readonly forget = (personId: string | null): void => (this.state && this.state.personId !== personId ? this.close() : undefined)
 

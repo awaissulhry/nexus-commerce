@@ -20,3 +20,20 @@ export function ownNumberProblems(company: { readonly country?: string | null; r
   if (code !== '' && !isValidCodiceFiscale(code)) problems.push({ path: 'fiscalCode', ...inWords('This codice fiscale is not right: a company has 11 digits, a person 16 characters, and the last one fits the others. Compare it with your visura.', 'Questo codice fiscale non è giusto: una società ha 11 cifre, una persona 16 caratteri, e l’ultimo va con gli altri. Confrontalo con la visura.') })
   return problems
 }
+
+/** A CAP has five digits, the province of an Italian address two letters (MI). */
+export const isCap = (typed: string | null | undefined): boolean => /^\d{5}$/.test((typed ?? '').trim())
+export const isProvince = (typed: string | null | undefined): boolean => /^[A-Za-z]{2}$/.test((typed ?? '').trim())
+
+/**
+ * What the electronic invoice asks of our own address beside its street and town (invoicing/fatturapa/validate): said before the first invoice, not by the
+ * file that is refused. Only in Italy. An address that is not there at all, or has no CAP, is missing: that is said elsewhere.
+ */
+export function ownPlaceProblems(company: { readonly country?: string | null; readonly address?: PostalAddress | null }): Issue[] {
+  const { address } = company
+  if (!address || (address.postalCode ?? '').trim() === '' || isAbroadCompany({ country: company.country ?? null, address })) return []
+  return [
+    ...(isCap(address.postalCode) ? [] : [{ path: 'postalCode/WRONG', ...inWords('The postal code (CAP) of the registered office is 5 digits: the electronic invoice is refused with another one.', 'Il CAP della sede legale ha 5 cifre: con un altro la fattura elettronica viene rifiutata.') }]),
+    ...(isProvince(address.province) ? [] : [{ path: 'province', ...inWords('The registered office needs its province, 2 letters (MI, RM…): the electronic invoice is refused without it.', 'Alla sede legale serve la provincia, 2 lettere (MI, RM…): senza, la fattura elettronica viene rifiutata.') }]),
+  ]
+}

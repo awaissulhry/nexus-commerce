@@ -1,6 +1,6 @@
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { signsOnFloor } from '@nexus/factory-domain/auth/floor/first-pin'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ForbiddenError, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
 import { addDays } from '@nexus/factory-domain/people/employees/rules'
@@ -34,11 +34,11 @@ import { badgeInCommand, mintBadges, papersOf, pinsFor, pinsToTell } from './bad
 const DAYS_AHEAD = 366
 
 const REFUSED: Readonly<Record<ComeBackRefusal, readonly [string, string?]>> = {
-  NOT_LEFT: ['This person works here: nothing to open.'],
-  MISTAKE: ['This record was added by mistake: add the person again.'],
-  TOO_EARLY: ['The first day comes after the last day they worked here.', 'firstDay'],
-  TOO_FAR: ['The first day is at most a year ahead.', 'firstDay'],
-  AGENCY_END: ["An agency worker's contract ends: give its last day.", 'contractEnd'],
+  NOT_LEFT: [saidAlways('This person works here: nothing to open.', 'Questa persona lavora qui: non c’è niente da riaprire.')],
+  MISTAKE: [saidAlways('This record was added by mistake: add the person again.', 'Questa scheda è stata aggiunta per errore: aggiungi di nuovo la persona.')],
+  TOO_EARLY: [saidAlways('The first day comes after the last day they worked here.', 'Il primo giorno viene dopo l’ultimo giorno in cui ha lavorato qui.'), 'firstDay'],
+  TOO_FAR: [saidAlways('The first day is at most a year ahead.', 'Il primo giorno è al massimo tra un anno.'), 'firstDay'],
+  AGENCY_END: [saidAlways("An agency worker's contract ends: give its last day.", 'Il contratto di un somministrato ha una fine: scrivi il suo ultimo giorno.'), 'contractEnd'],
 }
 
 export async function comeBack(
@@ -53,8 +53,8 @@ export async function comeBack(
   const known = isUuid(employeeId) ? await caller.withClient((client) => readEmployee(client, employeeId)) : null
   if (!known) throw new NotFoundError('Employee not found.')
   assertMay(context, PEOPLE_VIEW, known, 'Employee')
-  if (!mayKeepRecords(context, known)) throw new ForbiddenError('The staff records of this site are kept by a role that keeps them.')
-  if (body.teamId && !mayMoveTeams(context, known)) throw new ForbiddenError('The teams of this site are kept by a role that keeps them.')
+  if (!mayKeepRecords(context, known)) throw new ForbiddenError('The staff records of this site are kept by a role that keeps them.', 'Le schede del personale di questo stabilimento le tiene chi le gestisce.')
+  if (body.teamId && !mayMoveTeams(context, known)) throw new ForbiddenError('The teams of this site are kept by a role that keeps them.', 'Le squadre di questo stabilimento le tiene chi le gestisce.')
   const before = await caller.withClient((client) => client.worker.findFirst({ where: { employeeId, siteId: known.siteId }, select: { id: true, userId: true, employeeCode: true, roles: { where: { endedAt: null, role: { audience: 'FLOOR' } }, select: { role: { select: { permissions: true } } } } } }))
   // Somebody who comes later gets the sign-in and the badge on the day: a badge printed now would be too old then, and whoever finds it could
   // choose the PIN of a person who is not here yet.
@@ -78,7 +78,7 @@ export async function comeBack(
     await tx.employee.update({ where: { id: employeeId }, data: { status: 'ACTIVE', startDate: dateOf(body.firstDay), endDate: agency ? dateOf(contractEnd!) : null, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     if (body.teamId) {
       const team = await tx.team.findUnique({ where: { id: body.teamId }, select: { siteId: true, status: true } })
-      if (!team || team.status !== 'ACTIVE' || team.siteId !== record.siteId) refuse('TEAM_NOT_OPEN', 'This team is closed, or works at another site: choose another one.', 'teamId')
+      if (!team || team.status !== 'ACTIVE' || team.siteId !== record.siteId) refuse('TEAM_NOT_OPEN', said('This team is closed, or works at another site: choose another one.', 'Questa squadra è chiusa, o lavora in un altro stabilimento: scegline un’altra.'), 'teamId')
       await tx.teamMember.create({ data: { id: newId(), siteId: record.siteId, teamId: body.teamId, employeeId, isLead: false, since: dateOf(body.firstDay), createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
       await teamChanged(tools, body.teamId, [employeeId])
     }
@@ -103,21 +103,21 @@ export async function takeBackComeBack(caller: CommandCaller, employeeId: string
   const known = isUuid(employeeId) ? await caller.withClient((client) => readEmployee(client, employeeId)) : null
   if (!known) throw new NotFoundError('Employee not found.')
   assertMay(context, PEOPLE_VIEW, known, 'Employee')
-  if (!mayKeepRecords(context, known)) throw new ForbiddenError('The staff records of this site are kept by a role that keeps them.')
+  if (!mayKeepRecords(context, known)) throw new ForbiddenError('The staff records of this site are kept by a role that keeps them.', 'Le schede del personale di questo stabilimento le tiene chi le gestisce.')
   const { result } = await command(caller, { name: 'people.takeBackComeBack', idempotencyKey, input: { employeeId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const record = (await lockEmployee(tx, employeeId))!
     const stay = await tx.employeePastStay.findUnique({ where: { id: body.stayId } })
     if (!stay || stay.employeeId !== employeeId) throw new NotFoundError('Nothing to take back.')
     const latest = await tx.employeePastStay.findFirst({ where: { employeeId, takenBackAt: null }, orderBy: [{ createdAt: 'desc' }], select: { id: true } })
-    if (stay.takenBackAt !== null || latest?.id !== stay.id || record.status !== 'ACTIVE') refuse('NOTHING', 'This coming back does not stand any more: nothing to take back.')
+    if (stay.takenBackAt !== null || latest?.id !== stay.id || record.status !== 'ACTIVE') refuse('NOTHING', said('This coming back does not stand any more: nothing to take back.', 'Questo ritorno non vale più: non c’è niente da annullare.'))
     const workers = await tx.worker.findMany({ where: { employeeId, status: 'ACTIVE' }, select: { id: true, companyId: true, siteId: true } })
     const since = { gte: stay.createdAt }
     const signedIn = await tx.floorSession.count({ where: { workerId: { in: workers.map((worker) => worker.id) }, startedAt: since } })
-    if (signedIn > 0) refuse('SIGNED_IN', 'They signed in since: use "Leaves…" with their last day.')
-    if ((await tx.leaverCase.count({ where: { employeeId, status: 'OPEN' } })) > 0) refuse('LEAVING', 'They have a new last day already: use "Leaves…".')
+    if (signedIn > 0) refuse('SIGNED_IN', said('They signed in since: use "Leaves…" with their last day.', 'Da allora ha fatto un accesso: usa «Va via…» con il suo ultimo giorno.'))
+    if ((await tx.leaverCase.count({ where: { employeeId, status: 'OPEN' } })) > 0) refuse('LEAVING', said('They have a new last day already: use "Leaves…".', 'Ha già un nuovo ultimo giorno: usa «Va via…».'))
     const days = { employeeId, date: { gte: stay.returnedOn } }
-    if ((await tx.attendanceDay.count({ where: days })) + (await tx.rosterEntry.count({ where: days })) > 0) refuse('IN_USE', 'Hours or shifts of the new time stand on the record: use "Leaves…".')
+    if ((await tx.attendanceDay.count({ where: days })) + (await tx.rosterEntry.count({ where: days })) > 0) refuse('IN_USE', said('Hours or shifts of the new time stand on the record: use "Leaves…".', 'Sulla scheda ci sono già ore o turni del nuovo periodo: usa «Va via…».'))
     for (const worker of workers) {
       const ended = await endSessions(tx, { workerId: worker.id }, 'WORKER_DEACTIVATED', now)
       const stopped = await tx.badge.updateMany({ where: { workerId: worker.id, status: 'ACTIVE' }, data: { status: 'REVOKED', revokedAt: now, revokedById: context.actorId, version: { increment: 1 } } })

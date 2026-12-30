@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -125,7 +125,7 @@ function linkedWhere(linked: string | undefined): Prisma.ServiceCaseWhereInput {
   if (!linked) return {}
   const [recordType, recordId] = linked.split(':')
   if (!recordType || !(LINK_RECORD_TYPES as readonly string[]).includes(recordType) || !recordId || !isUuid(recordId)) {
-    throw new ValidationError('Not a linked record.', [{ path: 'querystring/linked', message: `<RecordType>:<id>, a type of ${LINK_RECORD_TYPES.join(', ')}.` }])
+    throw new ValidationError('Not a linked record.', [{ path: 'querystring/linked', ...inWords(`<RecordType>:<id>, a type of ${LINK_RECORD_TYPES.join(', ')}.`, 'Indica che cosa è collegato, dall’elenco.') }], 'Non è un collegamento di questo caso.')
   }
   return { links: { some: { recordType, recordId } } }
 }
@@ -164,9 +164,9 @@ function whereOf(caller: CommandCaller, query: ListQuery, bar: Prisma.ServiceCas
   const context = officeOf(caller)
   const statuses = query.status ? query.status.split(',').map((entry) => entry.trim()).filter(Boolean) : []
   const bad = statuses.find((status) => !(CASE_STATUSES as readonly string[]).includes(status))
-  if (bad) throw new ValidationError('Not a case status.', [{ path: 'querystring/status', message: `One or more of ${CASE_STATUSES.join(', ')}.` }])
-  if (query.kind && !(CASE_KINDS as readonly string[]).includes(query.kind)) throw new ValidationError('Not a kind of case.', [{ path: 'querystring/kind', message: CASE_KINDS.join(', ') }])
-  if (query.owner && query.owner !== 'me' && !isUuid(query.owner)) throw new ValidationError('Not an owner.', [{ path: 'querystring/owner', message: "A person's id, or me." }])
+  if (bad) throw new ValidationError('Not a case status.', [{ path: 'querystring/status', ...inWords(`One or more of ${CASE_STATUSES.join(', ')}.`, 'Uno o più stati di un caso.') }], 'Non è uno stato di un caso.')
+  if (query.kind && !(CASE_KINDS as readonly string[]).includes(query.kind)) throw new ValidationError('Not a kind of case.', [{ path: 'querystring/kind', message: CASE_KINDS.join(', ') }], 'Non è un tipo di caso.')
+  if (query.owner && query.owner !== 'me' && !isUuid(query.owner)) throw new ValidationError('Not an owner.', [{ path: 'querystring/owner', ...inWords("A person's id, or me.", 'Una persona, o tu.') }], 'Non è una persona che può averlo in carico.')
   return {
     AND: [
       scopeOfCaller(caller),
@@ -187,7 +187,7 @@ function afterCursor(cursor: string | undefined): Prisma.ServiceCaseWhereInput {
   if (!cursor) return {}
   const [at, id] = cursor.split('|')
   const when = at ? new Date(at) : null
-  if (!when || Number.isNaN(when.getTime()) || !id || !isUuid(id)) throw new ValidationError('Not a cursor of this list.', [{ path: 'querystring/cursor', message: 'The nextCursor of the page before.' }])
+  if (!when || Number.isNaN(when.getTime()) || !id || !isUuid(id)) throw new ValidationError('Not a cursor of this list.', [{ path: 'querystring/cursor', ...inWords('The nextCursor of the page before.', 'La pagina dopo l’ultima letta.') }], 'Questa pagina non è di questo elenco: rileggilo dall’inizio.')
   return { OR: [{ createdAt: { lt: when } }, { createdAt: when, id: { lt: id } }] }
 }
 
@@ -195,7 +195,7 @@ function afterCursor(cursor: string | undefined): Prisma.ServiceCaseWhereInput {
 export async function listCases(caller: CommandCaller, query: ListQuery) {
   const now = serverClock.now()
   const limit = Math.min(query.limit ?? CASE_LIMITS.page, CASE_LIMITS.list)
-  if (query.cover && !(COVER_STATES as readonly string[]).includes(query.cover)) throw new ValidationError('Not a cover.', [{ path: 'querystring/cover', message: COVER_STATES.join(', ') }])
+  if (query.cover && !(COVER_STATES as readonly string[]).includes(query.cover)) throw new ValidationError('Not a cover.', [{ path: 'querystring/cover', message: COVER_STATES.join(', ') }], 'Non è una copertura.')
   const asks = asksOf(actorOf(officeOf(caller)), SERVICE_FILTERS, query.f) // N33
   const covers = [...(query.cover ? [[query.cover]] : []), ...(asks.has('cover') ? [choiceOf(asks, 'cover') ?? []] : [])]
   const sight: OfficeSight = { actor: actorOf(officeOf(caller)), permission: SALES_SERVICE_VIEW } // FR-1

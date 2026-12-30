@@ -52,7 +52,7 @@ export function OffStandardEditor({ companyId }: { companyId: string | null }) {
   useLive(
     (change) => {
       if (change.type !== 'production.off_standard_code_changed' || Date.now() < ownUntil.current) return
-      setChangedElsewhere(true)
+      if (!change.own) setChangedElsewhere(true)
     },
     () => void read(),
   )

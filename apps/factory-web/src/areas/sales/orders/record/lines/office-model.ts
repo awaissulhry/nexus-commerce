@@ -11,6 +11,7 @@ import type { OrderGridPrices } from '../../../../../lib/lines-grid/order/OrderL
 import { noteStandsInDescription, productTypeOf, typedDescriptionOf, type KnownProduct } from '../../../../../lib/lines-grid/order/schema'
 import { isNewKey, isTypedOut, saysTheSame, typedCellsOf, type SameOfHost, type Typed, type TypedCells, type TypedLine } from '../../../../../lib/lines-grid/order/typed'
 import { lineTotalOf, priceCheckOf, type PriceCheck } from '../../../../../lib/lines-grid/prices'
+import { typedPrices, type TypedPrices } from '@nexus/factory-domain/sales/order-price/typed'
 import { gridRowWords } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import { askRowWords } from '@nexus/factory-domain/sales/line-asks/rules'
 import { piecesKept } from '@nexus/factory-domain/sales/orders/orders' // next round B11
@@ -93,11 +94,18 @@ const sizeIn = (input: CellInput | undefined): string | null => (input?.kind ===
 const numberIn = (input: CellInput | undefined): number | null => (input?.kind === 'number' && input.value !== null && Number.isFinite(input.value) ? input.value : null)
 const samePrice = (one: number | null, two: string | null | undefined): boolean => (two === null || two === undefined ? one === null : one !== null && one === Number(two))
 
+/** The prices of this order as they are read and typed here: without VAT, also where a private customer's order holds them with theirs. */
+export const typedOn = (order: { readonly lines: readonly Pick<OrderLine, 'vatRatePct'>[]; readonly priceBasis?: Order['priceBasis'] }): TypedPrices =>
+  typedPrices({ withVat: order.priceBasis === 'GROSS', rate: order.lines.find((line) => line.vatRatePct != null)?.vatRatePct ?? null })
+/** A line's price as the page says it; none: undefined or null, as it came. */
+const shownOf = (order: PricedLines, price: string | null | undefined): string | null | undefined => (price == null ? price : typedOn(order).shown(price))
+type PricedLines = Pick<Order, 'lines'> & { readonly priceBasis?: Order['priceBasis'] }
+
 /** "Typed back to what it says", of the office: the line's own value (never what the customer asks), its price and its texts. */
 export const officeSameOf =
-  (order: Pick<Order, 'lines'>): SameOfHost =>
+  (order: PricedLines): SameOfHost =>
   (row, cell, input) => {
-    if (cell === 'price:factory') return input.kind === 'number' && input.keep === true ? false : samePrice(numberIn(input), lineOf(order, row)?.unitPrice)
+    if (cell === 'price:factory') return input.kind === 'number' && input.keep === true ? false : samePrice(numberIn(input), shownOf(order, lineOf(order, row)?.unitPrice))
     if (isLineText(cell)) return (wordsIn(input) ?? '') === lineTextOf(lineOf(order, row), cell)
     return saysTheSame({ ...row, asked: {} }, cell, input)
   }
@@ -259,9 +267,10 @@ export function cellFactsOf(row: OrderGridLine, cell: string, input: { readonly 
  * The factory's price of each line and the customer's own. MONEY WALL: null without the price right — then the grid has no price column, and
  * nothing says that one is missing. `brand`: the customer's prices of the price check (null: not read yet, or not read at all).
  */
-export function officePricesOf(order: Pick<Order, 'lines' | 'currency'>, brand: readonly { readonly lineId: string; readonly row: Pick<BrandPriceRow, 'unitPrice'> | null }[] | null, may: { readonly sees: boolean; readonly types: boolean }): OrderGridPrices | null {
+export function officePricesOf(order: PricedLines & Pick<Order, 'currency'>, brand: readonly { readonly lineId: string; readonly row: Pick<BrandPriceRow, 'unitPrice'> | null }[] | null, may: { readonly sees: boolean; readonly types: boolean }): OrderGridPrices | null {
   if (!may.sees) return null
   const own = new Map((brand ?? []).map((line) => [line.lineId, line.row?.unitPrice ?? null]))
+  const typed = typedOn(order)
   return {
     currency: order.currency,
     typesBrand: false,
@@ -272,7 +281,7 @@ export function officePricesOf(order: Pick<Order, 'lines' | 'currency'>, brand: 
         const price = line.priceToFollow ? null : (line.unitPrice ?? null)
         // A size with a price of its own ("4XL: € 600.00"): its row says that one.
         const apart = line.priceToFollow ? [] : line.sizes.filter((size) => size.size !== null && size.unitPrice != null && Number(size.unitPrice) !== Number(price))
-        return [[line.id, { brand, factory: price }], ...apart.map((size) => [sizeKey(line.id, size.size!), { brand, factory: size.unitPrice! }])]
+        return [[line.id, { brand, factory: price === null ? null : typed.shown(price) }], ...apart.map((size) => [sizeKey(line.id, size.size!), { brand, factory: typed.shown(size.unitPrice!) }])]
       }),
     ),
   }
@@ -371,11 +380,12 @@ const sizeList = (sizes: Readonly<Record<string, number>>) => Object.entries(siz
  * Everything typed, as ONE body. A new row that still misses something is left out (`missingOfNew` holds the Review until it is complete).
  * Prices go only with the price right: without it nobody types one, and none is sent.
  */
-export function saveBodyOf(order: Pick<Order, 'lines'>, rows: readonly OrderGridLine[], cells: TypedCells, styleOf: OfficeRules['styleOf'], seesPrices: boolean, leathersOf: (styleId: string) => readonly ProductLeather[]): SaveBody {
+export function saveBodyOf(order: PricedLines, rows: readonly OrderGridLine[], cells: TypedCells, styleOf: OfficeRules['styleOf'], seesPrices: boolean, leathersOf: (styleId: string) => readonly ProductLeather[]): SaveBody {
   const lines: AmendLineInput[] = []
   const lineDetails: LineDetailsInput[] = []
   const of: string[] = []
   const added: string[] = []
+  const onOrder = typedOn(order)
   for (const line of goodsLines(order)) {
     // What is of the line stands typed on every row of it; its sizes and pieces are read row by row.
     const typed: RowCells = Object.assign({}, ...rows.filter((row) => row.lineId === line.id).map((row) => cells.get(row.id) ?? {}))
@@ -388,7 +398,7 @@ export function saveBodyOf(order: Pick<Order, 'lines'>, rows: readonly OrderGrid
     lines.push({
       id: line.id,
       ...(sizes ? { sizes: sizeList(sizes) } : {}),
-      ...(price !== null && !samePrice(price, line.unitPrice) ? { unitPrice: String(price) } : {}),
+      ...(price !== null && !samePrice(price, shownOf(order, line.unitPrice)) ? { unitPrice: onOrder.onOrder(String(price)) } : {}),
       ...(typed.colour?.kind === 'pick' ? { colourwayId: typed.colour.value } : {}),
       ...(typed['text:order'] ? { description: wordsIn(typed['text:order']) } : inDescription ? { description: wordsIn(typed.note) } : {}),
       ...(typed['text:floor'] ? { note: wordsIn(typed['text:floor']) } : {}),
@@ -409,7 +419,7 @@ export function saveBodyOf(order: Pick<Order, 'lines'>, rows: readonly OrderGrid
       styleId: typed.product.value,
       colourwayId: colourOfNew(typed, style)!,
       sizes: [{ size: sizeOfNew(typed, style)!, quantity: numberIn(typed.pieces)! }],
-      ...(price !== null ? { unitPrice: String(price) } : {}),
+      ...(price !== null ? { unitPrice: onOrder.onOrder(String(price)) } : {}),
       ...(leather ? { options: [{ valueId: leather.id }] } : {}),
       ...(typed['text:order'] ? { description: wordsIn(typed['text:order']) } : {}),
       ...(typed['text:floor'] ? { note: wordsIn(typed['text:floor']) } : {}),
@@ -460,9 +470,9 @@ export interface Rebased {
 type Say = (row: OrderGridLine, cell: string) => string
 /** What a cell of an order line says now, in words: the grid's own, the line's price, its texts. */
 export const sayOf =
-  (order: Pick<Order, 'lines'>, t: (key: string) => string): Say =>
+  (order: PricedLines, t: (key: string) => string): Say =>
   (row, cell) =>
-    cell === 'price:factory' ? (lineOf(order, row)?.unitPrice ?? '') : isLineText(cell) ? lineTextOf(lineOf(order, row), cell) : ownWordsOf(row, cell as OrderCell, t)
+    cell === 'price:factory' ? (shownOf(order, lineOf(order, row)?.unitPrice) ?? '') : isLineText(cell) ? lineTextOf(lineOf(order, row), cell) : ownWordsOf(row, cell as OrderCell, t)
 
 const SPOKEN = ['colour', 'size', 'pieces', 'material', 'note', 'deliver', 'price:factory', ...LINE_TEXTS] as const
 
@@ -470,7 +480,7 @@ const SPOKEN = ['colour', 'size', 'pieces', 'material', 'note', 'deliver', 'pric
  * `typed` was typed on `base`; `fresh` is the order after another person's save. Everything not typed comes from `fresh`; a cell both changed
  * to different values is a clash; one they changed to exactly my value is no change of mine any more (the grid drops it).
  */
-export function rebaseTyped(typed: Typed, base: { readonly order: Pick<Order, 'lines'>; readonly rows: readonly OrderGridLine[] }, fresh: { readonly order: Pick<Order, 'lines'>; readonly rows: readonly OrderGridLine[] }): Rebased {
+export function rebaseTyped(typed: Typed, base: { readonly order: PricedLines; readonly rows: readonly OrderGridLine[] }, fresh: { readonly order: PricedLines; readonly rows: readonly OrderGridLine[] }): Rebased {
   // Compared, never shown: a word's key stands for the word.
   const before = sayOf(base.order, (key) => key)
   const now = sayOf(fresh.order, (key) => key)

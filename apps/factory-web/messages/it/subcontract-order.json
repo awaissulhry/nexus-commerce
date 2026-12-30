@@ -46,7 +46,7 @@
       "title": "Non per il tuo ruolo",
       "body": "Gli ordini ai terzisti richiedono il permesso di vedere gli ordini d'acquisto: chiedilo a un amministratore."
     },
-    "changed": "Modificato alle {time} da qualcun altro · la finestra aperta resta",
+    "changed": "L’ordine è cambiato alle {time} · la finestra aperta resta",
     "reload": "Ricarica",
     "cancelled": "Annullato il {date}",
     "readOnly": "Puoi leggere questo ordine: modificarlo, inviare il kit o ricevere il rientro richiedono un altro ruolo."

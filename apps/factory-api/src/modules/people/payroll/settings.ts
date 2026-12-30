@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, ConflictError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { PEOPLE_PAYROLL_MANAGE, PEOPLE_PAYROLL_VIEW } from '@nexus/factory-domain/people/payroll/permissions'
 import { CONSULTANT_PROBLEM_WORDS, consultantProblemOf, payrollCodeOf, payrollCodeProblems, PRINTER_PROBLEM_WORDS, printerProblemOf, type PayrollSettingsRefusal } from '@nexus/factory-domain/people/payroll/settings'
 import { command, type CommandCaller } from '../../../core/command'
@@ -96,7 +96,7 @@ interface SaveBody {
   readonly statementPrinterId: string | null
 }
 
-const manageWords = 'The payroll settings are kept by a role with the right to keep payroll over every site of the company.'
+const manageWords = saidAlways('The payroll settings are kept by a role with the right to keep payroll over every site of the company.', 'Le impostazioni delle paghe le tiene chi ha il permesso di gestire le paghe in ogni stabilimento della società.')
 
 /** PUT /people/payroll/settings: the three, with the version read (null: the company has no People settings yet). */
 export async function savePayrollSettings(caller: CommandCaller, body: SaveBody, key?: string) {
@@ -112,7 +112,7 @@ export async function savePayrollSettings(caller: CommandCaller, body: SaveBody,
     const { tx } = tools
     const row = await tx.peopleSettings.findUnique({ where: { id: body.companyId }, select: { payrollConsultantPartyId: true, statementPrinterId: true, version: true } })
     const version = row?.version ?? null
-    if (version !== body.version) throw new ConflictError(version === null ? 'This company has no People settings yet: send version null.' : `The People settings changed since you read them (version ${version}, not ${String(body.version)}): read them again.`)
+    if (version !== body.version) throw new ConflictError(version === null ? 'This company has no People settings yet: send version null.' : `The People settings changed since you read them (version ${version}, not ${String(body.version)}): read them again.`, version === null ? 'Questa società non ha ancora le impostazioni del personale: manda la versione null.' : `Le impostazioni del personale sono cambiate da quando le hai lette (versione ${version}, non ${String(body.version)}): leggile di nuovo.`)
     const company = (await tx.company.findUnique({ where: { id: body.companyId }, select: { payrollCode: true } }))!
     const before = { consultantPartyId: row?.payrollConsultantPartyId ?? null, payrollCode: company.payrollCode, statementPrinterId: row?.statementPrinterId ?? null }
     const changed = [
@@ -125,11 +125,11 @@ export async function savePayrollSettings(caller: CommandCaller, body: SaveBody,
     if (changed.includes('CONSULTANT') && body.consultantPartyId) {
       const party = (await tx.party.findUnique({ where: { id: body.consultantPartyId }, select: PARTY })) as PartyRow | null
       const problem = consultantProblemOf(party, body.companyId)
-      if (problem) refuseSetting('NOT_CONSULTANT', problem === 'GONE' ? 'That party is not found.' : 'The labour consultant is an active party with the Consultant role, of this company or of every company.', 'consultantPartyId')
+      if (problem) refuseSetting('NOT_CONSULTANT', problem === 'GONE' ? said('That party is not found.', 'Quella ditta non c’è.') : said('The labour consultant is an active party with the Consultant role, of this company or of every company.', 'Il consulente del lavoro è una ditta attiva con il ruolo Consulente, di questa società o di tutte.'), 'consultantPartyId')
     }
     if (changed.includes('STATEMENT_PRINTER') && body.statementPrinterId) {
       const printer = await tx.printer.findFirst({ where: { id: body.statementPrinterId, companyId: body.companyId }, select: { kind: true, status: true } })
-      if (printerProblemOf(printer)) refuseSetting('PRINTER_NOT_USABLE', 'Statements print on an active A4 printer of this company.', 'statementPrinterId')
+      if (printerProblemOf(printer)) refuseSetting('PRINTER_NOT_USABLE', said('Statements print on an active A4 printer of this company.', 'I prospetti si stampano su una stampante A4 attiva di questa società.'), 'statementPrinterId')
     }
     const data = { payrollConsultantPartyId: body.consultantPartyId, statementPrinterId: body.statementPrinterId }
     const newVersion = row

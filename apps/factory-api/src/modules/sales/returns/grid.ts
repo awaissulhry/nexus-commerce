@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -318,8 +318,8 @@ export async function returnsGrid(caller: CommandCaller, query: GridQuery) {
 export async function returnPictures(caller: CommandCaller, returnIds: readonly string[]) {
   const context = officeOf(caller)
   const actor = actorOf(context)
-  if (new Set(returnIds).size !== returnIds.length) throw new ValidationError('Each id once: the same return was asked twice.', [{ path: 'body/returnIds', message: 'Each id once.' }])
-  if (returnIds.length > PICTURES_MAX) throw new ValidationError(`Ask for 1 to ${PICTURES_MAX} returns at once.`, [{ path: 'body/returnIds', message: `1 to ${PICTURES_MAX} ids.` }])
+  if (new Set(returnIds).size !== returnIds.length) throw new ValidationError('Each id once: the same return was asked twice.', [{ path: 'body/returnIds', ...inWords('Each id once.', 'Ogni reso una volta sola.') }], 'Ogni reso una volta sola: lo stesso è chiesto due volte.')
+  if (returnIds.length > PICTURES_MAX) throw new ValidationError(`Ask for 1 to ${PICTURES_MAX} returns at once.`, [{ path: 'body/returnIds', ...inWords(`1 to ${PICTURES_MAX} ids.`, `Da 1 a ${PICTURES_MAX} resi.`) }], `Chiedi da 1 a ${PICTURES_MAX} resi alla volta.`)
   const read = await caller.withClient(async (client) => {
     const rmas = await client.returnAuthorisation.findMany({ where: { AND: [returnWall(actor), { id: { in: [...returnIds] } }] }, select: { id: true, companyId: true, partyId: true } })
     const reachable = rmas.filter((rma) => can(actor, FILES_READ, { companyId: rma.companyId }))
@@ -353,7 +353,7 @@ export async function returnPictures(caller: CommandCaller, returnIds: readonly 
 export async function orderLinePhotos(caller: CommandCaller, returnId: string, lineId: string, body: { readonly ids: readonly string[] }, idempotencyKey?: string) {
   const { rma } = await officeReturn(caller, returnId, SALES_RETURNS_INSPECT)
   if (!isUuid(lineId)) throw new NotFoundError('Return line not found.')
-  if (isFinal(rma.status as ReturnStatus)) throw new InvalidStateError(`Return ${rma.number} is ${rma.status.toLowerCase()}: its photos stay as they are.`)
+  if (isFinal(rma.status as ReturnStatus)) throw new InvalidStateError(`Return ${rma.number} is ${rma.status.toLowerCase()}: its photos stay as they are.`, `Il reso ${rma.number} è chiuso: le sue foto restano come sono.`)
   const { result } = await command(caller, { name: 'returns.orderPhotos', idempotencyKey, input: { returnId, lineId, ...body } }, async (tools) => {
     const line = await tools.tx.returnLine.findFirst({ where: { id: lineId, returnId: rma.id }, select: { id: true } })
     if (!line) throw new NotFoundError('Return line not found.')

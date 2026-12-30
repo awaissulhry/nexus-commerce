@@ -583,7 +583,7 @@ export const evidenceContract = defineContract({
       revision: output({ id: id(), revision: z.number().int(), status: z.string(), releasedAt: instant().nullable() }).nullable(),
       labelTemplate: output({ id: id(), code: z.string(), revision: z.number().int(), status: z.string(), languages: z.array(z.string()) }).nullable(),
       documents: z.array(output({ id: id(), kind: z.string(), language: z.string(), revision: z.number().int(), status: z.string(), number: z.string().nullable(), issuedAt: z.string().nullable(), file: output({ id: id(), sha256: z.string() }).nullable() })),
-      certificates: output({ today: z.array(output({ workOrderSizeId: id(), cell: z.string(), words: z.string() })), date: businessDate() }),
+      certificates: output({ today: z.array(output({ workOrderSizeId: id(), cell: z.string(), words: z.string(), wordsIt: z.string().optional() })), date: businessDate() }),
       lots: z.array(
         output({
           id: id(),

@@ -653,7 +653,7 @@
       "forbidden": "Non puoi farlo (manca un permesso o un livello).",
       "not_found": "Questa esportazione o blocco non esiste più: la pagina viene riletta.",
       "rate_limited": "Troppi tentativi: attendi un momento.",
-      "unavailable": "Il sistema della fabbrica non ha risposto: nulla è stato fatto, riprova.",
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "step_up": "Serve un codice nuovo dell'app di autenticazione.",
       "invalid": "Qualcosa di inserito non è valido.",
       "internal": "Si è verificato un errore da parte nostra: nulla è stato fatto.",

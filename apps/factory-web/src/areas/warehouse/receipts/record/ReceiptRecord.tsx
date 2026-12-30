@@ -174,7 +174,7 @@ function RecordContainer({ receiptId }: { receiptId: string }) {
   const live = useLive(
     (change) => {
       if (change.fields.receiptId !== receiptId) return
-      if (dialogRef.current || dailyRef.current) setChanged({ at: new Date().toISOString() })
+      if (dialogRef.current || dailyRef.current) void (change.own || setChanged({ at: new Date().toISOString() }))
       else reread()
     },
     () => void load(),

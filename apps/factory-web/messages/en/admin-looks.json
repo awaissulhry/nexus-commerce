@@ -213,7 +213,7 @@
   "kept": {
     "at": "Saved {time}",
     "going": "Saving…",
-    "failed": "Not saved: no answer",
+    "failed": "No answer: perhaps not saved",
     "stale": "Not saved: changed in another window",
     "refused": "Not saved: the paper can not be like this",
     "words": "The words on the lines are not saved",

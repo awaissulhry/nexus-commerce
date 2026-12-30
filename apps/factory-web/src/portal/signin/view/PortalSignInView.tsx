@@ -108,6 +108,8 @@ export interface UnsubscribeRead {
   /** The kinds of mail that stop, in the page's language. */
   topics: readonly string[]
   alreadyOff: boolean
+  /** An accountant: no mail about orders comes to them, only the ones to sign in. */
+  onlySignIn?: boolean
   /** The person's own e-mail settings in the portal. */
   settingsHref: string
 }

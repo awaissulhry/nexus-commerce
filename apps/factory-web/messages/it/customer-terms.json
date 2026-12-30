@@ -48,7 +48,7 @@
       "terms": "Quei termini di pagamento non si possono usare: archiviati, o di un'altra azienda.",
       "currency": "La valuta non va con il suo listino: cambiali insieme.",
       "fields": "Alcuni campi sono stati rifiutati: controllali.",
-      "unavailable": "Il server non ha risposto: niente è cambiato, riprova.",
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "internal": "Qualcosa è andato storto sul server: niente è cambiato."
     }
   },

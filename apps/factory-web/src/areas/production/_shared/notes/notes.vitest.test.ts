@@ -274,7 +274,7 @@ describe('F-PR-22 — THE note dialog on screen', () => {
 
   it('offline, a refused Send and the check failing are said in words; the text stays', () => {
     expect(body(noteModel({ offline: true }))).toContain('You are offline: the note waits here until the network is back.')
-    expect(body(noteModel({ problem: 'problem.offline' }))).toContain('Your text is kept: try again.')
+    expect(body(noteModel({ problem: 'problem.offline' }))).toContain('Your text is kept: check the connection and try again.')
     expect(body({ ...noteModel(), check: { status: 'failed', key: 'x' } })).toContain('Could not check who can read them.')
     expect(render(createElement(NoteDialogBody, { model: noteModel({ problem: 'problem.offline' }) }))).toContain('Hides for lot 44 arrive Thursday.')
   })

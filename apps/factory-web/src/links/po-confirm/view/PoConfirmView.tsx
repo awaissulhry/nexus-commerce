@@ -15,6 +15,7 @@ import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import { LinkFrameView } from '../../../shell/links/view/LinkFrameView'
 import type { LinkOrder, LinkOrderLine } from '../api'
+import { countryName } from '../../../lib/countries'
 import { answeredKey, answerPreview, declineHeld, expectedSpan, nameAsked, quantityShown, sendHeld, type AnswerPreview, type LineDraft, type PoConfirmViewModel } from '../model'
 import { wordFor } from '@nexus/factory-domain/product/units/words'
 import '../po-confirm.css'
@@ -135,7 +136,8 @@ function OrderCard({ page, model }: { page: LinkOrder; model: PoConfirmViewModel
               <span className="fw-poc-address">
                 <strong>{deliver.name}</strong>
                 <span>{[deliver.line1, deliver.line2].filter(Boolean).join(', ')}</span>
-                <span>{[deliver.postalCode, deliver.city, deliver.province, deliver.country].filter(Boolean).join(' ')}</span>
+                <span>{[deliver.postalCode, deliver.city, deliver.province].filter(Boolean).join(' ')}</span>
+                <span>{countryName(deliver.country, locale)}</span>
               </span>
             ),
           },

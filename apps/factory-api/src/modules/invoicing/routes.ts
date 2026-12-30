@@ -94,7 +94,7 @@ import { eInvoicingSettings, putDepthRules, putTestMode } from './test-mode/sett
 import { companyCopiesContract, invoiceCopiesContract, makeCopiesContract } from './archive-copy/contract'
 import { companyCopies, invoiceCopies, makeCopies } from './archive-copy/copies'
 import { cancelSelfInvoiceContract, createSelfInvoiceContract, getSelfInvoiceContract, listSelfInvoicesContract, selfInvoiceCandidatesContract } from './self-invoices/contract'
-import { billNeed, billNeedContract, madeByContract, sayMadeBy } from './self-invoices/needs'
+import { billNeed, sayCustoms, billNeedContract, customsContract, madeByContract, sayMadeBy } from './self-invoices/needs'
 import { cancelSelfInvoice, createSelfInvoice, getSelfInvoice, listSelfInvoices, selfInvoiceCandidates } from './self-invoices/self-invoices'
 import { createDebitNoteContract, debitNotesContract, vatTimeLimitContract } from './debit-notes/contract'
 import { createDebitNote, debitNotesOf, vatTimeLimit } from './debit-notes/debit-notes'
@@ -278,6 +278,7 @@ export default defineRoutes('invoicing', manifest, async (app) => {
   app.get('/invoicing/self-invoices', { schema: listSelfInvoicesContract }, async (request) => listSelfInvoices(request, request.query))
   app.get('/invoicing/self-invoices/candidates', { schema: selfInvoiceCandidatesContract }, async (request) => selfInvoiceCandidates(request, request.query))
   app.get('/invoicing/self-invoices/needs/:supplierInvoiceId', { schema: billNeedContract }, async (request) => billNeed(request, request.params.supplierInvoiceId))
+  app.post('/invoicing/self-invoices/needs/:supplierInvoiceId/customs', { schema: customsContract }, async (request) => sayCustoms(request, request.params.supplierInvoiceId, request.body.customs, idempotencyKeyFrom(request)))
   app.post('/invoicing/self-invoices/made-by', { schema: madeByContract }, async (request) => sayMadeBy(request, request.body, idempotencyKeyFrom(request)))
   app.get('/invoicing/self-invoices/:selfInvoiceId', { schema: getSelfInvoiceContract }, async (request) => getSelfInvoice(request, request.params.selfInvoiceId))
   app.post('/invoicing/self-invoices', { schema: createSelfInvoiceContract }, async (request, reply) => reply.code(201).send(await createSelfInvoice(request, request.body, idempotencyKeyFrom(request))))

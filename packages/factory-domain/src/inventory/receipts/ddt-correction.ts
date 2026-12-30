@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { RECEIPT_LIMITS } from './rules'
 
@@ -45,12 +45,12 @@ export function ddtCorrectionProblems(facts: DdtCorrectionFacts, input: DdtCorre
   const problems: Issue[] = []
   const number = blank(input.supplierDdtNumber)
   const reason = blank(input.reason)
-  if (reason === null || reason.length < 3) problems.push({ path: 'body/reason', message: 'Say why the DDT number or date is corrected (a few words).' })
-  else if (reason.length > DDT_CORRECTION_LIMITS.reason) problems.push({ path: 'body/reason', message: `At most ${DDT_CORRECTION_LIMITS.reason} characters.` })
-  if (number !== null && number.length > DDT_CORRECTION_LIMITS.number) problems.push({ path: 'body/supplierDdtNumber', message: `At most ${DDT_CORRECTION_LIMITS.number} characters.` })
-  if (input.supplierDdtDate !== null && input.supplierDdtDate > today) problems.push({ path: 'body/supplierDdtDate', message: 'A DDT is never dated after today.' })
-  if (input.supplierDdtDate !== null && number === null) problems.push({ path: 'body/supplierDdtNumber', message: 'A DDT date goes with its number.' })
-  if (number === facts.supplierDdtNumber && input.supplierDdtDate === facts.supplierDdtDate) problems.push({ path: 'body/supplierDdtNumber', message: `Receipt ${facts.number} names this DDT already: change the number or the date.` })
+  if (reason === null || reason.length < 3) problems.push({ path: 'body/reason', ...inWords('Say why the DDT number or date is corrected (a few words).', 'Di’ perché correggi il numero o la data del DDT (poche parole).') })
+  else if (reason.length > DDT_CORRECTION_LIMITS.reason) problems.push({ path: 'body/reason', ...inWords(`At most ${DDT_CORRECTION_LIMITS.reason} characters.`, `Al massimo ${DDT_CORRECTION_LIMITS.reason} caratteri.`) })
+  if (number !== null && number.length > DDT_CORRECTION_LIMITS.number) problems.push({ path: 'body/supplierDdtNumber', ...inWords(`At most ${DDT_CORRECTION_LIMITS.number} characters.`, `Al massimo ${DDT_CORRECTION_LIMITS.number} caratteri.`) })
+  if (input.supplierDdtDate !== null && input.supplierDdtDate > today) problems.push({ path: 'body/supplierDdtDate', ...inWords('A DDT is never dated after today.', 'Un DDT non ha mai una data dopo oggi.') })
+  if (input.supplierDdtDate !== null && number === null) problems.push({ path: 'body/supplierDdtNumber', ...inWords('A DDT date goes with its number.', 'La data del DDT va insieme al suo numero.') })
+  if (number === facts.supplierDdtNumber && input.supplierDdtDate === facts.supplierDdtDate) problems.push({ path: 'body/supplierDdtNumber', ...inWords(`Receipt ${facts.number} names this DDT already: change the number or the date.`, `Il ricevimento ${facts.number} ha già questo DDT: cambia il numero o la data.`) })
   return problems
 }
 

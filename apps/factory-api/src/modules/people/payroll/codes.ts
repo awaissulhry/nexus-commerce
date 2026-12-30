@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { CODE_MEANINGS, codeOrder, fixedCodes, mappingKey, PAYROLL_CODE_KINDS, type PayrollCodeKind } from '@nexus/factory-domain/people/payroll/codes'
@@ -68,11 +68,11 @@ export async function putCode(caller: CommandCaller, body: PutCodeBody, key?: st
   const context = officeOf(caller)
   const known = await caller.withClient(async (db) => {
     const place = await companyFor(db, context, body.companyId, [PEOPLE_PAYROLL_VIEW])
-    if (!mayDo(context, place, PEOPLE_PAYROLL_MANAGE)) throw new ForbiddenError('The code mapping needs the right to keep payroll over every site of the company.')
+    if (!mayDo(context, place, PEOPLE_PAYROLL_MANAGE)) throw new ForbiddenError('The code mapping needs the right to keep payroll over every site of the company.', 'Per la mappatura codici serve il permesso di gestire le paghe in ogni stabilimento della società.')
     return (await codeRows(db, place.company.id)).find((row) => row.kind === body.kind && row.ourCode === body.ourCode)
   })
   const code = known ?? refusePayroll('NOT_OUR_CODE', `${body.ourCode} is not one of our ${body.kind.toLowerCase()} codes.`, 'ourCode')
-  if (code.id !== null && body.version === undefined) throw new ValidationError('A code already mapped is changed with the version read.', [{ path: 'body/version', message: 'Send the version read.' }])
+  if (code.id !== null && body.version === undefined) throw new ValidationError('A code already mapped is changed with the version read.', [{ path: 'body/version', ...inWords('Send the version read.', 'Manda la versione letta.') }], 'Un codice già mappato si cambia con la versione letta.')
   const meaning = body.meaning ?? code.meaning
   const { result } = await command(caller, { name: 'people.mapPayrollCode', idempotencyKey: key, input: body }, async (tools) => {
     const { tx, now } = tools
@@ -82,7 +82,7 @@ export async function putCode(caller: CommandCaller, body: PutCodeBody, key?: st
       await tx.payrollCodeMapping.create({ data: { id: newId(), companyId: body.companyId, kind: body.kind, ourCode: body.ourCode, meaning, providerCode: body.providerCode, createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
     } else {
       const { count } = await tx.payrollCodeMapping.updateMany({ where: { id: code.id, version: body.version! }, data: { providerCode: body.providerCode, meaning, updatedAt: now, version: { increment: 1 } } })
-      if (count !== 1) throw new ConflictError('This code changed since you read it: read it again.')
+      if (count !== 1) throw new ConflictError('This code changed since you read it: read it again.', 'Questo codice è cambiato da quando l’hai letto: leggilo di nuovo.')
     }
     const row = await tx.payrollCodeMapping.findFirstOrThrow({ where: { companyId: body.companyId, kind: body.kind, ourCode: body.ourCode }, select: SELECT })
     tools.audit({ recordType: 'PayrollCodeMapping', recordId: row.id, companyId: body.companyId, before, after: { kind: body.kind, ourCode: body.ourCode, providerCode: body.providerCode, meaning } })

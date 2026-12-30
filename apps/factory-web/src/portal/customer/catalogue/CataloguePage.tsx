@@ -197,6 +197,7 @@ function CatalogueContainer() {
         prefix: frame.prefix,
         addHeld: held,
         draftHeld: designHeld,
+        copies: mayOrder,
         busy,
         startWith: startWith.current,
         offlineSince,

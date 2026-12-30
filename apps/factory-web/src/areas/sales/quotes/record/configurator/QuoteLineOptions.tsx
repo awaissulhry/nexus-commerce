@@ -1,8 +1,10 @@
 'use client'
 
+import { useMemo } from 'react'
 import type { ApiClient } from '../../../../../lib/api/client'
 import type { QuoteDetail, QuoteLine } from '../../api'
 import type { Grains } from '../../model'
+import { offerPrices } from '../../without-vat'
 import { useLineConfigurator } from './use-configurator'
 import { ConfiguratorView } from './view/ConfiguratorView'
 
@@ -20,6 +22,7 @@ export interface QuoteLineOptionsProps {
  * the API checks for the draft and the main picture of its colourway. A save answers the quote: the record follows it.
  */
 export function QuoteLineOptions({ api, quote, line, grains, onQuote }: QuoteLineOptionsProps) {
-  const { model, actions } = useLineConfigurator({ api, target: { kind: 'QUOTE', quoteId: quote.id, lineId: line.id }, grains, onQuote, refreshKey: String(quote.version) })
+  const prices = useMemo(() => offerPrices(quote), [quote])
+  const { model, actions } = useLineConfigurator({ api, target: { kind: 'QUOTE', quoteId: quote.id, lineId: line.id }, grains, onQuote, refreshKey: String(quote.version), prices })
   return <ConfiguratorView model={model} actions={actions} />
 }

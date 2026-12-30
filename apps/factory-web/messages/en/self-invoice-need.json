@@ -20,5 +20,14 @@
     "accountant": "Noted for all bills from abroad: the accountant makes their document.",
     "us": "Noted: you make these documents yourselves.",
     "undone": "It is as before."
+  },
+  "customs": {
+    "why": "Goods that came through customs need no document of ours: the customs bill has their VAT.",
+    "go": "The goods came through customs",
+    "said": "The goods of this bill came through customs: the customs bill is their document.",
+    "not": "They did not",
+    "done": "Noted: the customs bill is the document of these goods.",
+    "back": "Noted: these goods did not come through customs.",
+    "ask": "A service from abroad, or goods? A service needs an Italian document of ours at the tax office by {day}."
   }
 }

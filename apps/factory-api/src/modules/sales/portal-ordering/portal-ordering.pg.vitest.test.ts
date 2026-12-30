@@ -594,7 +594,7 @@ describe('delivery addresses (SAL-079) and our check of them (B-W2b-F13b, wave 2
     expect(early.body.error.message).toMatch(/waits for our check/)
     // REFUSED: an order typed by the office with it (the words, before the database's refusal).
     const preview = await previewManualOrder(office(), { companyId: companyA, partyId: P1, shipToAddressId: made.address.id, lines: [{ styleId: jkt02, colourwayId: blk02, sizes: [{ size: '50', quantity: 1 }] }] })
-    expect(preview.problems).toEqual(expect.arrayContaining([{ path: 'body/shipToAddressId', message: expect.stringMatching(/waits for our check: approve it first/) }]))
+    expect(preview.problems).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'body/shipToAddressId', message: expect.stringMatching(/waits for our check: approve it first/) })]))
     // Home › Approvals: whoever takes the customer's orders sees it; the office's list too.
     const { caller, viewer } = officeViewer()
     const approvals = await SOURCES.DELIVERY_ADDRESS({ caller, viewer })

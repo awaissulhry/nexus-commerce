@@ -1,3 +1,4 @@
+import { SELF_INVOICE_DOC_TYPES } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import type { FactoryClient } from '@nexus/factory-db'
 import { parseStoredChecks, type StoredCheck } from '@nexus/factory-domain/accounting/checks'
 import type { AccountingPackage } from '@nexus/factory-domain/accounting/packages'
@@ -110,13 +111,19 @@ export interface InvoiceRow {
 
 /**
  * The sales invoices issued in these days (numbered, not a draft; a rejected one too: its state says so) and the supplier
- * invoices received in them (not voided), each with its XML and PDF file rows. Oldest first, sales before purchases.
+ * invoices received in them (not voided; with our own document about such a bill, whenever it was issued), each with its XML and PDF file rows. Oldest first, sales before purchases.
  */
 export async function invoicesBetween(client: Reader, companyId: string, start: string, end: string): Promise<InvoiceRow[]> {
   const between = { gte: dayValue(start), lte: dayValue(end) }
   const [sales, purchases] = await Promise.all([
     client.invoice.findMany({
-      where: { companyId, status: { not: 'DRAFT' }, number: { not: null }, issueDate: between },
+      where: {
+        companyId,
+        status: { not: 'DRAFT' },
+        number: { not: null },
+        // Our own document about a supplier's bill (TD16 to TD19) comes with the month of that bill: there its VAT stands in the registers.
+        OR: [{ docType: { notIn: [...SELF_INVOICE_DOC_TYPES] }, issueDate: between }, { selfInvoices: { some: { supplierInvoice: { receivedOn: between } } } }],
+      },
       orderBy: [{ issueDate: 'asc' }, { number: 'asc' }],
       take: 5000,
       select: { id: true, docType: true, number: true, issueDate: true, status: true, buyer: { select: { legalName: true, tradeName: true } }, xmlFile: { select: FILE_SELECT }, pdfFile: { select: FILE_SELECT } },

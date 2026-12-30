@@ -347,7 +347,7 @@
       "not_found": "Non trovato: forse è stato tolto. Viene riletto.",
       "signed_out": "La sessione è scaduta: accedi di nuovo, poi salva.",
       "rate_limited": "Troppi tentativi insieme. Attendi un momento e salva di nuovo.",
-      "unavailable": "Il server della fabbrica non ha risposto: non è stato salvato nulla. Riprova.",
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "internal": "Qualcosa è andato storto: non è stato salvato nulla. Riprova."
     }
   },

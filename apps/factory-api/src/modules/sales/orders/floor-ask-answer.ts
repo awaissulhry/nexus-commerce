@@ -1,5 +1,5 @@
 import { FILES_MANAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { FLOOR_ASK_CODES } from '@nexus/factory-domain/production/baskets/signals'
@@ -52,9 +52,9 @@ export async function answerFloorAsk(caller: CommandCaller, orderId: string, cal
       )
     : null
   if (!ask?.bundle) throw new NotFoundError('Ask not found.')
-  if (!can(actor, PRODUCTION_CALLS_ANSWER, { companyId: ask.station.companyId, siteId: ask.siteId, partyId: order.partyId })) throw new ForbiddenError('Who answers the floor’s questions answers this one.')
+  if (!can(actor, PRODUCTION_CALLS_ANSWER, { companyId: ask.station.companyId, siteId: ask.siteId, partyId: order.partyId })) throw new ForbiddenError('Who answers the floor’s questions answers this one.', 'A questa domanda risponde chi risponde al reparto.')
   const fileIds = [...new Set(body.fileIds ?? [])]
-  if (fileIds.length > ANSWER_PICTURES_MAX) throw new ValidationError(`At most ${ANSWER_PICTURES_MAX} pictures go with an answer.`, [{ path: 'body/fileIds', message: `At most ${ANSWER_PICTURES_MAX} pictures.` }])
+  if (fileIds.length > ANSWER_PICTURES_MAX) throw new ValidationError(`At most ${ANSWER_PICTURES_MAX} pictures go with an answer.`, [{ path: 'body/fileIds', ...inWords(`At most ${ANSWER_PICTURES_MAX} pictures.`, `Al massimo ${ANSWER_PICTURES_MAX} foto.`) }], `Con una risposta vanno al massimo ${ANSWER_PICTURES_MAX} foto.`)
   const answer = body.answer.trim()
   const held = floorPriceHeld(answer) // the floor never reads a price
   if (held) throw held
@@ -69,7 +69,7 @@ export async function answerFloorAsk(caller: CommandCaller, orderId: string, cal
       }
       for (const [index, fileId] of fileIds.entries()) {
         const file = files.find((row) => row.id === fileId)
-        if (!file || file.companyId !== ask.station.companyId) throw new ValidationError('The answer is not valid.', [{ path: `body/fileIds/${index}`, message: 'File not found.' }])
+        if (!file || file.companyId !== ask.station.companyId) throw new ValidationError('The answer is not valid.', [{ path: `body/fileIds/${index}`, ...inWords('File not found.', 'File non trovato.') }], 'La risposta non è valida.')
         if (!mayReachFloor(file)) refuse(index, 'NOT_FOR_THE_FLOOR')
         if (!PICTURE_TYPES.has(file.contentType)) refuse(index, 'NOT_A_PICTURE')
         if (file.createdById !== context.actorId && !can(actor, FILES_MANAGE, { companyId: file.companyId, partyId: order.partyId })) refuse(index, 'NOT_YOURS')

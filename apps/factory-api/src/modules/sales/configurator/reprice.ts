@@ -78,7 +78,7 @@ function rebuilt(ctx: PriceContext, version: VersionRow, line: LineRecord, steps
     toNet: toNetOf(ctx.listed.rate, ctx.listed.basis),
     currency: version.currency,
   }
-  const fail = (issues: readonly Issue[]) => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The price cannot be built.', issues as Issue[])
+  const fail = (issues: readonly Issue[]) => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The price cannot be built.', issues as Issue[], issues.length === 1 ? undefined : 'Il prezzo non si può calcolare.')
   let built = buildWaterfall(input)
   if (Array.isArray(built)) throw fail(built)
   if (manual) {

@@ -53,7 +53,7 @@ export function HorizonTab({ host }: { host: TabHost }) {
     (change) => {
       if (change.type !== 'planning.settings_changed' || change.fields.siteId !== site.id) return
       if (echoes.isOurs(site.id)) return
-      setChangedElsewhere(true)
+      if (!change.own) setChangedElsewhere(true)
     },
     () => void fetchSettings(),
   )

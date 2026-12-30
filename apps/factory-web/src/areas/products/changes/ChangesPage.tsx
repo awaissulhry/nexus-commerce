@@ -6,6 +6,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useLiveBus } from '../../../shell/live/use-live'
+import { useUpdates } from '../../../shell/live/use-updates'
 import {
   createOrder,
   createRequest,
@@ -88,7 +89,7 @@ function Container() {
   const [released, setReleased] = useState<ReleasedList | null>(null)
   const [releasedProblem, setReleasedProblem] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const [dismissed, setDismissed] = useState<readonly string[]>([])
   const readId = useRef(0)
@@ -149,7 +150,7 @@ function Container() {
     {
       onChange: (change) => {
         if (!LIVE_TYPES.some((type) => change.type.startsWith(type))) return
-        setUpdates((count) => count + 1)
+        news(change)
       },
       onReconnect: () => {
         void load()

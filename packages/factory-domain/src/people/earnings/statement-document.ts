@@ -120,7 +120,7 @@ export function workerStatementDocument(input: WorkerStatementInput): ComposedDo
   const { language, summary, status } = input
   const words = WORDS[language]
   const problems = legalProblems(input.company)
-  if (problems.length > 0) throw new ValidationError('The document cannot be printed as it stands.', problems)
+  if (problems.length > 0) throw new ValidationError('The document cannot be printed as it stands.', problems, 'Così com’è il documento non si può stampare.')
   const money = (amount: MinorUnits) => formatMoney(amount, summary.currency, language)
   const minutes = (value: string | number) => formatDecimal(String(value), language, 0, 3)
   const columns = [

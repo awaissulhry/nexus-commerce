@@ -509,7 +509,7 @@
     "forbidden": "Your access lets you follow cases, not send them: ask your admin.",
     "forbiddenOffice": "You need the right to record product-safety reports and to open service cases: an admin grants it.",
     "invalid": "The report refused it as it is: check the fields.",
-    "network": "No connection: nothing was sent. Try again when you are back online.",
+    "network": "Nexus Factory did not answer. Check the connection and try again.",
     "notFound": "This report no longer exists.",
     "off": "Reports cannot be sent here yet: the maker has not published its privacy notice for them.",
     "offPortal": "Safety reports cannot be sent from the portal yet: our privacy notice for them is not published.",

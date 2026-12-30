@@ -87,7 +87,7 @@ describe('the safety check of a protective garment (design repair.safety)', () =
 
   it('a replaced protector names its lot and level (SAL-400); seams are always checked', () => {
     expect(safetyChecklistProblems(passed)).toEqual([])
-    expect(safetyChecklistProblems({ ...passed, seams: 'NOT_APPLICABLE' })).toEqual([{ path: 'body/checklist/seams', message: 'Every garment has seams: PASS or FAIL.' }])
+    expect(safetyChecklistProblems({ ...passed, seams: 'NOT_APPLICABLE' })).toMatchObject([{ path: 'body/checklist/seams', message: 'Every garment has seams: PASS or FAIL.' }])
     expect(safetyChecklistProblems({ ...passed, protectors: { result: 'PASS', replaced: true, lot: null, level: '3' } }).map((issue) => issue.path)).toEqual(['body/checklist/protectors/lot', 'body/checklist/protectors/level'])
     expect(safetyChecklistProblems({ ...passed, protectors: { result: 'PASS', replaced: true, lot: 'LOT-7', level: '2' } })).toEqual([])
     expect(safetyChecklistProblems({ ...passed, protectors: { result: 'PASS', replaced: false, lot: 'LOT-7', level: null } }).map((issue) => issue.path)).toEqual(['body/checklist/protectors/replaced'])

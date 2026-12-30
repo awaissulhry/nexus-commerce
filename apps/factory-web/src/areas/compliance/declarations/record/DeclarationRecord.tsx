@@ -158,7 +158,7 @@ export function DeclarationRecord({ documentId }: { documentId: string }) {
       const subject = String(change.fields.documentId ?? change.fields.translationOfId ?? '')
       const style = String(change.fields.styleId ?? '')
       if (!ids.has(subject) && style !== current.record.row.styleId) return
-      if (current.draft) setChangedAt(new Date().toISOString())
+      if (current.draft) void (change.own || setChangedAt(new Date().toISOString()))
       else void load()
     },
     () => void load(),

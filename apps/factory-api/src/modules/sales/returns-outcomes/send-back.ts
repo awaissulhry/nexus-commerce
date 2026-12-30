@@ -1,4 +1,4 @@
-import { ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -52,17 +52,17 @@ export interface SendBackAnswer {
   readonly ddt: { readonly id: string; readonly number: string; readonly file: FileView | null; readonly pdfProblem: string | null } | null
 }
 
-const refuse = (problems: readonly Issue[], words: string): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems)
+const refuse = (problems: readonly Issue[], words: string, it: string): never => {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems, problems.length === 1 ? undefined : it)
 }
 
 export async function sendBack(files: FilesRuntime, caller: CommandCaller, returnId: string, body: SendBackBody, idempotencyKey?: string, onPdfError?: (error: unknown) => void): Promise<SendBackAnswer> {
   const { context, rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_DECIDE)
   if (body.ddt && !can(actorOf(context), SHIPPING_DDT_ISSUE, { companyId: seen.companyId, siteId: seen.siteId })) {
-    throw new ForbiddenError('Issuing the return DDT needs the permission to issue DDTs: ask the warehouse, or send the goods back with a DDT issued under Shipping.')
+    throw new ForbiddenError('Issuing the return DDT needs the permission to issue DDTs: ask the warehouse, or send the goods back with a DDT issued under Shipping.', 'Per emettere il DDT del reso ti serve il permesso di emettere DDT: chiedi al magazzino, o rimanda la merce con un DDT fatto in Spedizioni.')
   }
   const note = (body.note ?? '').trim() || null
-  if (note && note.length > 1000) refuse([{ path: 'body/note', message: 'At most 1000 characters.' }], 'The note is too long.')
+  if (note && note.length > 1000) refuse([{ path: 'body/note', ...inWords('At most 1000 characters.', 'Al massimo 1000 caratteri.') }], 'The note is too long.', 'La nota è troppo lunga.')
   const company = body.ddt ? await companyLegalOf(caller, seen.companyId) : null
   const { result } = await command(caller, { name: 'returnsOutcomes.sendBack', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const { tx, now } = tools
@@ -76,12 +76,12 @@ export async function sendBack(files: FilesRuntime, caller: CommandCaller, retur
     const problems: Issue[] = []
     let named: string[]
     if (body.lineIds !== undefined) {
-      if (body.lineIds.length === 0) problems.push({ path: 'body/lineIds', message: 'Name at least one line, or leave the lines out for every one that may go back.' })
+      if (body.lineIds.length === 0) problems.push({ path: 'body/lineIds', ...inWords('Name at least one line, or leave the lines out for every one that may go back.', 'Indica almeno una riga, o nessuna per tutte quelle che possono tornare.') })
       named = []
       for (const [index, lineId] of body.lineIds.entries()) {
         const line = back.get(lineId)
-        if (!line) problems.push({ path: `body/lineIds/${index}`, message: 'Not a line of this return.' })
-        else if (named.includes(lineId)) problems.push({ path: `body/lineIds/${index}`, message: `Line ${line.seq} is named twice.` })
+        if (!line) problems.push({ path: `body/lineIds/${index}`, ...inWords('Not a line of this return.', 'Non è una riga di questo reso.') })
+        else if (named.includes(lineId)) problems.push({ path: `body/lineIds/${index}`, ...inWords(`Line ${line.seq} is named twice.`, `La riga ${line.seq} è indicata due volte.`) })
         else {
           const held = sendBackHeld(line)
           if (held) problems.push({ path: `body/lineIds/${index}`, message: held })
@@ -90,9 +90,9 @@ export async function sendBack(files: FilesRuntime, caller: CommandCaller, retur
       }
     } else {
       named = [...back.values()].filter((line) => sendBackHeld(line) === null).map((line) => line.id)
-      if (named.length === 0) problems.push({ path: 'body/lineIds', message: 'No line of this return may go back unchanged now.' })
+      if (named.length === 0) problems.push({ path: 'body/lineIds', ...inWords('No line of this return may go back unchanged now.', 'Adesso nessuna riga di questo reso può tornare com’è.') })
     }
-    if (problems.length > 0) refuse(problems, 'Some lines cannot go back like this.')
+    if (problems.length > 0) refuse(problems, 'Some lines cannot go back like this.', 'Alcune righe non possono tornare così.')
 
     const actorId = context.actorId
     const decided: string[] = []

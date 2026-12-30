@@ -70,7 +70,8 @@
     "partyTax": "Write their tax details…",
     "bank": "Type the bank account",
     "companyPage": "Open our company",
-    "look": "Give it your look"
+    "look": "Give it your look",
+    "tax": "Open Tax and no tax"
   },
   "front": {
     "again": "Send it again…",
@@ -134,7 +135,8 @@
     "ok": {
       "party": "Customer and tax number",
       "price_one": "{count} piece, with a price",
-      "price_other": "All {count} pieces have a price"
+      "price_other": "All {count} pieces have a price",
+      "supplier": "Supplier and their tax number"
     },
     "open": "Open",
     "order": "Order",
@@ -160,7 +162,8 @@
     "final": "10 seconds Undo. After that it has its number for good, and only a credit note repairs it.",
     "finalCredit": "10 seconds Undo. After that it has its number for good.",
     "only": "Make the invoice",
-    "send": "Invoice and send"
+    "send": "Invoice and send",
+    "finalOwn": "10 seconds Undo. After that it has its number for good. If something is wrong, your accountant says how to repair it."
   },
   "goods": {
     "left": "left {day}",

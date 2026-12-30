@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -51,8 +51,8 @@ export const refuse = (refusal: SampleRefusal | null): void => {
   if (refusal) throw new SampleRefusedError(refusal)
 }
 
-export function badBody(path: string, message: string): never {
-  throw new ValidationError(message, [{ path: `body/${path}`, message }])
+export function badBody(path: string, message: string, it: string): never {
+  throw new ValidationError(message, [{ path: `body/${path}`, ...inWords(message, it) }], it)
 }
 
 /**
@@ -129,7 +129,7 @@ export async function officeRound(caller: CommandCaller, roundId: string, permis
     return { round: row, partyId: row ? await roundParty(db, row) : null }
   })
   if (!round || !may(context, SALES_SAMPLES_VIEW, { companyId: round.companyId, partyId })) throw new NotFoundError('Sample round not found.')
-  if (!may(context, permission, { companyId: round.companyId, partyId })) throw new ForbiddenError('Your role does not keep sample rounds for this company or customer.')
+  if (!may(context, permission, { companyId: round.companyId, partyId })) throw new ForbiddenError('Your role does not keep sample rounds for this company or customer.', 'Il tuo ruolo non segue i campioni di questa azienda o di questo cliente.')
   return { context, round }
 }
 

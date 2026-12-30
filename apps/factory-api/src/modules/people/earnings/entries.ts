@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -74,7 +74,7 @@ export const ledgerWall = (actor: Actor): Prisma.EarningsEntryWhereInput => scop
 /** The ledger's door: the office, with the pay grain. */
 export function ledgerDoor(caller: CommandCaller): OfficeContext {
   const context = officeOf(caller)
-  if (!seesPay(context)) throw new ForbiddenError('The ledger needs the pay grain.')
+  if (!seesPay(context)) throw new ForbiddenError('The ledger needs the pay grain.', 'Per il registro serve il permesso paghe.')
   return context
 }
 /** A scan's line: its station's, else the tablet's. */
@@ -95,7 +95,7 @@ export async function ledger(caller: CommandCaller, query: LedgerQuery) {
   refusePersonKeys({ filters: query.employeeId !== undefined ? ['employeeId'] : [], groupBy: query.groupBy ? [query.groupBy] : [] })
   return caller.withClient(async (db) => {
     const cursor = query.cursor ? /^([0-9a-f-]{36})$/.exec(query.cursor) : null
-    if (query.cursor && !cursor) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', message: 'Use nextCursor as given.' }])
+    if (query.cursor && !cursor) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', ...inWords('Use nextCursor as given.', 'Usa nextCursor così com’è.') }], 'Il segnalibro non è uno di quelli dati da questo elenco.')
     const where: Prisma.EarningsEntryWhereInput = {
       AND: [
         ledgerWall(actorOf(context)),

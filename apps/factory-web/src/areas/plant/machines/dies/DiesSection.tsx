@@ -15,6 +15,7 @@ import type { DieCellState, DieNotice, DieRowsState, DiesDialog, DiesModel } fro
 import { DiesView } from './view/DiesView'
 import { readsLists } from '../../../../lib/i18n/program-lists'
 import { pageDayOf } from '../../../../lib/i18n/clock'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 readsLists('plant-dies')
 
@@ -44,7 +45,7 @@ export function DiesSection({ prefix, sites }: { prefix: string; sites: PlantSit
   const [cursor, setCursor] = useState<string | null>(null)
   const [slow, setSlow] = useState(false)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<DieNotice | null>(null)
   const readId = useRef(0)
   const query = useMemo(() => diesQuery({ q, rows: shown, siteId, f }), [q, shown, siteId, f])
@@ -91,7 +92,7 @@ export function DiesSection({ prefix, sites }: { prefix: string; sites: PlantSit
   const count = useCoalesced(() => setUpdates((value) => value + 1), 300)
   const live = useLive(
     (change) => {
-      if (change.type === 'clicking_die.changed') count()
+      if (change.type === 'clicking_die.changed') void (change.ownSince === undefined ? count() : news(change))
     },
     () => void load(),
     can.view,

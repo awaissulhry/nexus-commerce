@@ -365,6 +365,13 @@ describe('the checks before issue, in plain words', () => {
     ...overrides,
   })
   it('passes a sound invoice', () => expect(issueProblems(facts())).toEqual([]))
+  it('says one mistake of our own company once: by its name, not also as what the file refuses', () => {
+    const ours = [{ path: 'company/province', message: 'made up' }]
+    const file = [{ path: 'seller.address.province', code: 'PROVINCE_INVALID', message: 'made up' }, { path: 'seller.name', code: 'REQUIRED', message: 'made up' }] as never
+    expect(issueProblems(facts({ dataIssues: ours, fatturaPa: file })).map((problem) => problem.path)).toEqual(['company/province', 'seller.name'])
+    // Said by nobody else, the file's own line stays.
+    expect(issueProblems(facts({ fatturaPa: file })).map((problem) => problem.path)).toEqual(['seller.address.province', 'seller.name'])
+  })
   it('refuses a blocked customer, a zero-rated EU sale without VIES proof, broken totals', () => {
     expect(issueProblems(facts({ party: { status: 'BLOCKED', legalName: 'Beispiel GmbH' } })).map((problem) => problem.code)).toEqual(['PARTY_BLOCKED'])
     expect(issueProblems(facts({ vies: { state: 'EXPIRED', message: 'The last valid check is older than 30 days.' } }))[0]).toMatchObject({ code: 'NO_VIES_PROOF', path: 'party/vies' })

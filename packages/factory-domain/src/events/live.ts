@@ -2,6 +2,7 @@ import { isUuid } from '../core/ids'
 import { can, grantsFor, reachesEveryParty, type Actor, type Permission, type ScopeSet } from '../core/permissions'
 import type { EventCatalogue } from './catalogue'
 import { isMoneyField, type EventDefinition } from './define'
+import { actMark } from './act-mark'
 import type { EventEnvelope, LiveMessage, LiveView } from './envelope'
 
 /**
@@ -64,6 +65,8 @@ export function liveMessageFor(envelope: EventEnvelope, definition: EventDefinit
     occurredAt: envelope.occurredAt,
     fields: liveFields(definition, envelope.payload),
     partyIds: livePartiesOf(envelope.payload),
+    // What a job wrote later, under the number of the request that began it, is news to the one who pressed as well.
+    ...(envelope.causationId === null ? { act: actMark(envelope.correlationId) } : {}),
   }
 }
 
@@ -112,6 +115,7 @@ export function liveViewFor(message: LiveMessage, viewer: Actor, catalogue: Even
   } else {
     return null
   }
-  const { tenantId: _tenant, partyIds: _parties, fields, ...rest } = message
-  return { ...rest, fields: liveFields(definition, fields) }
+  const { tenantId: _tenant, partyIds: _parties, act, fields, ...rest } = message
+  // The floor's screens do not ask whose act it was, so they are not told that two hints come from one.
+  return { ...rest, ...(act === undefined || viewer.audience === 'floor' ? {} : { act }), fields: liveFields(definition, fields) }
 }

@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -191,7 +191,7 @@ export const PARTY_IDS_TERM_MAX = 50
 export function partyIdsTermOf(text: string): string[] {
   const ids = [...new Set(text.split(',').map((value) => value.trim()).filter((value) => value !== ''))]
   if (ids.length === 0 || ids.length > PARTY_IDS_TERM_MAX || ids.some((value) => !isUuid(value))) {
-    throw new ValidationError(`Name 1 to ${PARTY_IDS_TERM_MAX} customers by id, comma separated.`, [{ path: 'query/partyIds', message: `1 to ${PARTY_IDS_TERM_MAX} customer ids, comma separated.` }])
+    throw new ValidationError(`Name 1 to ${PARTY_IDS_TERM_MAX} customers by id, comma separated.`, [{ path: 'query/partyIds', ...inWords(`1 to ${PARTY_IDS_TERM_MAX} customer ids, comma separated.`, `Da 1 a ${PARTY_IDS_TERM_MAX} clienti.`) }], `Indica da 1 a ${PARTY_IDS_TERM_MAX} clienti.`)
   }
   return ids
 }

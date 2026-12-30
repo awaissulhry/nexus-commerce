@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -166,7 +166,7 @@ async function customerOf(db: Reader, context: OfficeContext, at: Resolved, part
 /** GET /sales/credit/records/:recordType/:recordId (sales.credit.view). */
 export async function recordCredit(caller: CommandCaller, recordType: string, recordId: string) {
   const context = officeOf(caller)
-  if (!(RECORD_TYPES as readonly string[]).includes(recordType)) throw new ValidationError('Credit is read for a quote, an order, a work order, a shipment or a portal order request.', [{ path: 'params/recordType', message: `One of ${RECORD_TYPES.join(', ')}.` }])
+  if (!(RECORD_TYPES as readonly string[]).includes(recordType)) throw new ValidationError('Credit is read for a quote, an order, a work order, a shipment or a portal order request.', [{ path: 'params/recordType', ...inWords(`One of ${RECORD_TYPES.join(', ')}.`, 'Uno dei tipi dell’elenco.') }], 'Il credito si legge per un’offerta, un ordine, un lavoro, una spedizione o una richiesta d’ordine.')
   if (!isUuid(recordId)) throw new NotFoundError('Record not found.')
   const now = serverClock.now()
   return caller.withClient(async (db) => {

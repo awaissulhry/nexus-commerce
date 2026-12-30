@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { ACCIDENT_REPORT_KIND } from '@nexus/factory-domain/floor-sync/kinds'
 import { SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_REPORT, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
@@ -39,7 +39,7 @@ export const REFUSED_SHOWN = 50
 const SELECT = { id: true, companyId: true, siteId: true, deviceId: true, clientEventId: true, workerId: true, stationId: true, payload: true, message: true, deviceTime: true, serverTime: true, status: true } as const satisfies Prisma.FloorRefusedActionSelect
 type Row = Prisma.FloorRefusedActionGetPayload<{ select: typeof SELECT }>
 
-const PEOPLE_WORDS = 'A report that did not arrive is read by the safety roles and HR, each view recorded.'
+const PEOPLE_WORDS = saidAlways('A report that did not arrive is read by the safety roles and HR, each view recorded.', 'Una segnalazione che non è arrivata la leggono i ruoli della sicurezza e l’ufficio del personale, e ogni lettura è registrata.')
 const GONE = { en: 'The place named in the report is not there any more', it: 'Il luogo indicato nella segnalazione non esiste più' } as const
 
 // ---- what the device sent ------------------------------------------------------------------------------------------------------
@@ -373,7 +373,7 @@ export async function openRefusedReport(caller: CommandCaller, refusedId: string
 /** POST …/refused/:refusedId/report: the incident, with everything the device sent that still holds. */
 export async function reportFromRefused(caller: CommandCaller, refusedId: string, idempotencyKey?: string) {
   const place = await refusedFor(caller, refusedId)
-  assertMayWrite(officeOf(caller), SAFETY_INCIDENTS_REPORT, place, 'Incidents are reported from the office by a role that reports them.')
+  assertMayWrite(officeOf(caller), SAFETY_INCIDENTS_REPORT, place, said('Incidents are reported from the office by a role that reports them.', 'Dall’ufficio un evento lo segnala chi ha quel ruolo.'))
   const { result, replayed } = await command(caller, { name: REPORT_FROM_REFUSED, idempotencyKey, input: { refusedId } }, async (tools) => {
     const row = await lockWaiting(tools.tx, refusedId)
     const sent = sentOf(row)

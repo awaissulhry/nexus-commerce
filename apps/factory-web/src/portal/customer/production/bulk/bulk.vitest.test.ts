@@ -278,7 +278,7 @@ describe('after Send: one result per row, Undo', () => {
     expect(refused.outcome?.results.b3?.words).toBe('We set this order to Regular: it stays Regular for now.')
     expect(refused.outcome?.results.b5?.words).toBe('This could not be asked for this order.')
     expect(refused.outcome?.undo).toBeNull()
-    expect(refusedOutcomeOf(review, new ApiError('unavailable', 503, 'unavailable', 'down', null, []), en)).toEqual({ outcome: null, problem: 'Not sent: we could not be reached. Send again: nothing is done twice.' })
+    expect(refusedOutcomeOf(review, new ApiError('unavailable', 503, 'unavailable', 'down', null, []), en)).toEqual({ outcome: null, problem: 'No answer came. Send again: nothing is done twice.' })
   })
 
   it('a new order refused because the list changed says so on each row (never who)', () => {

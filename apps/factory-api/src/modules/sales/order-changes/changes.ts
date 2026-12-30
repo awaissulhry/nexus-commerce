@@ -106,7 +106,7 @@ export async function previewPricedChange(caller: CommandCaller, orderId: string
     const problems: Issue[] = [...pricedInputProblems(priced, order.currency)]
     if (body.lineDetails?.length) problems.push(...(await planLineDetails(client, order, body.lineDetails, body.lines)).issues) // s2-lines-tabs
     const waiting = await pendingChangeYes(client, order.id)
-    if (waiting) problems.push({ path: 'body', message: `${order.number}'s last change waits for its yes (request of ${await companyDay(client, order.companyId, waiting.requestedAt)}): ask the approver, or take the request back, before another change.` })
+    if (waiting) problems.push({ path: 'body', ...inWords(`${order.number}'s last change waits for its yes (request of ${await companyDay(client, order.companyId, waiting.requestedAt)}): ask the approver, or take the request back, before another change.`, `L’ultima modifica di ${order.number} aspetta il suo sì: prima di un’altra chiedi a chi approva, o ritira la richiesta.`) })
     const frozen = await frozenChangesOf(client, order, plan.diff)
     problems.push(...frozenProblems(frozen.changes, true))
     const parts = pricedPartsOf(plan.diff.lines, new Map(Object.entries(priced.labels ?? {})))

@@ -52,6 +52,7 @@ import {
 } from './model'
 import { PartiesListView, type ListDepth } from './view/PartiesListView'
 import { termOfAddress } from '../../../list-frame/filters/model' // N33
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * B-W2b-334: a side's own list parts (Suppliers: the "Documents expiring in 30 days" tile and its view, Request documents
@@ -147,7 +148,7 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
   const [loadingMore, setLoadingMore] = useState(false)
   const [tiles, setTiles] = useState<Partial<Record<TileId, number | null>>>({})
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [selected, setSelected] = useState<readonly string[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [dialog, setDialog] = useState<ListDialog | null>(params?.get('new') === '1' && can.manage ? { kind: 'new' } : null)
@@ -212,7 +213,7 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
 
   const live = useLive(
     (change) => {
-      if (partyEvent(change)) setUpdates((count) => count + 1)
+      if (partyEvent(change)) news(change)
     },
     () => {
       void load()

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -73,7 +73,7 @@ import {
  * the database refuses it from an office session anyway).
  */
 
-const RECORD_WORDS = 'Training sessions are kept by a role that keeps the training records.'
+const RECORD_WORDS = saidAlways('Training sessions are kept by a role that keeps the training records.', 'Le sessioni di formazione le tiene chi gestisce le registrazioni della formazione.')
 const LAW = { training: RECORDS_LAW, language: LANGUAGE_LAW }
 
 export interface ListQuery {
@@ -326,7 +326,7 @@ async function signedCounts(tx: CommandTx, sessionId: string): Promise<{ signed:
 export async function recordPaperAttendance(caller: CommandCaller, sessionId: string, body: { readonly employeeIds: readonly string[] }, idempotencyKey?: string) {
   const { context } = await writableSession(caller, sessionId)
   const people = [...new Set(body.employeeIds)]
-  if (people.length !== body.employeeIds.length) throw bodyIssue('employeeIds', 'A person is on the list twice.')
+  if (people.length !== body.employeeIds.length) throw bodyIssue('employeeIds', said('A person is on the list twice.', 'Una persona è due volte nell’elenco.'))
   const { result } = await command(caller, { name: 'safety.recordPaperAttendance', idempotencyKey, input: { sessionId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await lockSession(tx, context.tenantId, sessionId)
@@ -362,7 +362,7 @@ export async function countersignable(tx: CommandTx, sessionId: string, wanted: 
   const seen = new Set<string>()
   const rows = []
   for (const [index, entry] of wanted.entries()) {
-    if (seen.has(entry.attendanceId)) throw bodyIssue(`${prefix}/${index}/attendanceId`, 'An attendance is on the list twice.')
+    if (seen.has(entry.attendanceId)) throw bodyIssue(`${prefix}/${index}/attendanceId`, said('An attendance is on the list twice.', 'Una presenza è due volte nell’elenco.'))
     seen.add(entry.attendanceId)
     const row = isUuid(entry.attendanceId) ? await tx.trainingAttendance.findUnique({ where: { id: entry.attendanceId }, select: { id: true, sessionId: true, employeeId: true, countersignedAt: true, voidedAt: true } }) : null
     if (!row || row.sessionId !== sessionId) refuse('NOT_OF_SESSION', RECORDS_REFUSALS.NOT_OF_SESSION, `${prefix}/${index}/attendanceId`)

@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { OPEN_JOB_STATUSES } from '@nexus/factory-domain/plant/rules'
@@ -148,7 +148,7 @@ export async function leavingPreview(caller: CommandCaller, employeeId: string, 
   })
 }
 
-const MANAGE_WORDS = 'Leaver steps of this site are kept by a role that keeps them.'
+const MANAGE_WORDS = saidAlways('Leaver steps of this site are kept by a role that keeps them.', 'I passi di uscita di questo stabilimento li tiene chi li gestisce.')
 
 /** POST /people/employees/:employeeId/leaving: the case OPEN with its steps; a last day already past settles at once. */
 // owr-s3-4 (R6 B7): "Take the person out" (People › Factory structure, the person's window) starts THESE leaver steps — the HR steps
@@ -193,7 +193,7 @@ const ACTION_NAME: Readonly<Record<StepAction, 'people.leaverStepDone' | 'people
 /** POST /people/leavers/:caseId/steps/:stepId/done | skip | reopen. */
 export async function moveStep(caller: CommandCaller, caseId: string, stepId: string, action: StepAction, body: { readonly version: number; readonly reason?: string | undefined; readonly recordType?: string | undefined; readonly recordId?: string | undefined }, idempotencyKey?: string) {
   await writableLeaver(caller, caseId)
-  if ((body.recordType === undefined) !== (body.recordId === undefined)) throw bodyIssue(body.recordType === undefined ? 'recordType' : 'recordId', 'Where the step was done names a record type and its id, or neither.')
+  if ((body.recordType === undefined) !== (body.recordId === undefined)) throw bodyIssue(body.recordType === undefined ? 'recordType' : 'recordId', said('Where the step was done names a record type and its id, or neither.', 'Dove si è fatto il passo indica un tipo di documento e il suo codice, o niente.'))
   const { result } = await command(caller, { name: ACTION_NAME[action], idempotencyKey, input: { caseId, stepId, ...body } }, async (tools) => {
     const { tx, now } = tools
     await tx.$queryRaw`SELECT "id" FROM "LeaverCase" WHERE "id" = ${caseId}::uuid FOR UPDATE`

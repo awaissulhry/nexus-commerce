@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { ConflictError, InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { PARTNERS_APPROVALS_ASK } from '@nexus/factory-domain/approvals-out/permissions'
@@ -35,7 +35,7 @@ import { revisedQuestion } from './ask-revised' // owr-s3-asks
  * (officeOrder: out of reach is not found). Same party only: the buyer is a contact of the order's own customer.
  */
 
-export const NEEDS_ASK_RIGHT = "Asking the customer to accept needs the right to send requests to customers (partners.approvals.ask)."
+export const NEEDS_ASK_RIGHT = saidAlways("Asking the customer to accept needs the right to send requests to customers (partners.approvals.ask).", 'Per chiedere al cliente di accettare serve il permesso di mandare richieste ai clienti.')
 
 /** POST /sales/orders/:orderId/ask-acceptance (see the file's head). */
 export async function askAcceptance(request: FastifyRequest, orderId: string, body: { readonly version: number; readonly question?: string | undefined }, idempotencyKey?: string) {
@@ -45,7 +45,7 @@ export async function askAcceptance(request: FastifyRequest, orderId: string, bo
   if (!can(actorOf(officeContextOf(request)), PARTNERS_APPROVALS_ASK, { companyId: order.companyId, partyId: order.partyId })) throw new ForbiddenError(NEEDS_ASK_RIGHT)
   const facts = await request.withClient((db) => acceptanceFactsOf(db, officeContextOf(request).tenantId, order, officeAuthOf(request.server).clock.now()))
   if (facts.held || !facts.amendment) throw new InvalidStateError(facts.held ?? ACCEPTANCE_HELD.nothingSaved)
-  if (order.version !== body.version) throw new ConflictError(`The order changed since you read it (now version ${order.version}). Read it again.`)
+  if (order.version !== body.version) throw new ConflictError(`The order changed since you read it (now version ${order.version}). Read it again.`, 'L’ordine è cambiato nel frattempo: rileggilo.')
   const amendment = facts.amendment
   // 1. The order waits for the customer (the tick's own mark), unless it waits already (a ticked change never asked) — written first in
   // the ask's own command (gh-s1-rest, S1-B2: one outcome).
@@ -54,7 +54,7 @@ export async function askAcceptance(request: FastifyRequest, orderId: string, bo
       ? undefined
       : async (tools) => {
           const done = await tools.tx.salesOrder.updateMany({ where: { id: order.id, version: body.version, reapprovalNeededAt: null }, data: { reapprovalNeededAt: tools.now, version: { increment: 1 }, updatedAt: tools.now } })
-          if (done.count === 0) throw new ConflictError('The order changed since you read it. Read it again.')
+          if (done.count === 0) throw new ConflictError('The order changed since you read it. Read it again.', 'L’ordine è cambiato nel frattempo: rileggilo.')
           tools.audit({ action: 'orders.askAcceptance', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { reapprovalNeededAt: null }, after: { reapprovalNeededAt: toUtcIso(tools.now), amendmentId: amendment.id, revision: amendment.revision } })
         }
   // A second person of the factory answers about the price first: the order waits for the customer from now on, who is asked after that yes.

@@ -42,6 +42,7 @@ import {
 } from '../model'
 import { ClaimsListView } from './view/ClaimsListView'
 import { pageTimeZone, pageDayOf } from '../../../../lib/i18n/clock'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 
 /**
@@ -85,7 +86,7 @@ function Container() {
   const [counts, setCounts] = useState<ClaimCounts | null>(null)
   const [countsProblem, setCountsProblem] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<ClaimsListModel['notice']>(null)
   const [receiptLabel, setReceiptLabel] = useState<string | null>(null)
   const [ret, setRet] = useState<ReturnDialogModel | null>(null)
@@ -165,7 +166,7 @@ function Container() {
   const live = useLive(
     (change) => {
       if (!change.type.startsWith('supplier_claim.')) return
-      setUpdates((count) => count + 1)
+      news(change)
       refresh()
     },
     () => void load(),

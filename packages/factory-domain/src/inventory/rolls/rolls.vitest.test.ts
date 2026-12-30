@@ -63,7 +63,7 @@ describe('a roll and what is left of it (SCM-260)', () => {
     const fromEnd = issueDecision(roll({ state: 'END', lengthLeft: '8' }), '3')
     expect(fromEnd.ok && fromEnd.after.state).toBe('END')
     const beyond = issueDecision(roll({ lengthLeft: '10', state: 'PARTIAL' }), '12')
-    expect(!beyond.ok && beyond.refusal).toEqual({ code: 'LENGTH_BEYOND_LEFT', message: 'Roll RL-AB-0001-X has 10 m left: take at most that.' })
+    expect(!beyond.ok && beyond.refusal).toMatchObject({ code: 'LENGTH_BEYOND_LEFT', message: 'Roll RL-AB-0001-X has 10 m left: take at most that.' })
     const gone = issueDecision(roll({ state: 'CONSUMED', lengthLeft: '0', locationId: null }))
     expect(!gone.ok && gone.refusal.code).toBe('ROLL_NOT_IN_STOCK')
   })
@@ -134,7 +134,7 @@ describe('the lot against its rolls (SCM-260)', () => {
   it('never tags more than a place holds without a roll', () => {
     const place = { locationId: 'store', onHand: new Dec('120'), tagged: new Dec('60') }
     expect(tagRefusal('LT-1', 'A1', place, [new Dec('30'), new Dec('30')], 'M')).toBeNull()
-    expect(tagRefusal('LT-1', 'A1', place, [new Dec('30'), new Dec('31')], 'M')).toEqual({ code: 'TAGGED_BEYOND_STOCK', message: 'The 2 rolls say 61 m, but lot LT-1 has 60 m at A1 that no roll claims yet.' })
+    expect(tagRefusal('LT-1', 'A1', place, [new Dec('30'), new Dec('31')], 'M')).toMatchObject({ code: 'TAGGED_BEYOND_STOCK', message: 'The 2 rolls say 61 m, but lot LT-1 has 60 m at A1 that no roll claims yet.' })
     expect(tagRefusal('LT-1', 'A9', undefined, [new Dec('1')], 'M')?.code).toBe('NOTHING_TO_TAG')
   })
 })

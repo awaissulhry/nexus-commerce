@@ -162,7 +162,7 @@ function Container({ caseId }: { caseId: string }) {
       const mine = change.type.startsWith('service_case.') && change.fields.caseId === caseId
       const linkedRecord = !!now && (change.type.startsWith('repair.') || change.type.startsWith('return.')) && Object.values(change.fields).some((value) => typeof value === 'string' && now.links.some((link) => link.recordId === value))
       if (!mine && !linkedRecord) return
-      if (holding.current) setStale(formatTime(new Date(), { locale }))
+      if (holding.current) void (change.own || setStale(formatTime(new Date(), { locale })))
       else void load()
     },
     () => void load(),

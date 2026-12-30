@@ -14,6 +14,7 @@ import { evaluateMaterials, listProfiles, type ProfileList, type ProfileRow } fr
 import { materialHref, profilesAddressOf, profilesAddressText, profilesCan, profilesCsv, toAsk, type ProfilesAddress } from './model'
 import { ProfilesView } from './view/ProfilesView'
 import { pageDayOf } from '../../../../lib/i18n/clock'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 const EVENTS = ['compliance_substances.profile_evaluated', 'compliance_material_tests.', 'compliance_substances.rule_changed']
 
@@ -37,7 +38,7 @@ export function ProfilesPanel({ frame }: { frame: PageFrame }) {
 
   const [list, setList] = useState<Read<ProfileList>>(reading())
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [selected, setSelected] = useState<string[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
@@ -85,7 +86,7 @@ export function ProfilesPanel({ frame }: { frame: PageFrame }) {
   readRef.current = read
   const live = useLive(
     (change) => {
-      if (can.view && liveMatches(change, EVENTS)) setUpdates((count) => count + 1)
+      if (can.view && liveMatches(change, EVENTS)) news(change)
     },
     () => void readRef.current(),
   )

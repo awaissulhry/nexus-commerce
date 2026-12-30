@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import type { Reader } from './store'
 
 /**
@@ -19,6 +19,6 @@ export async function sampleSerialProblems(db: Reader, typed: readonly { readonl
   if (samples.length === 0) return []
   const sample = new Set(samples.map((row) => row.serial.toUpperCase()))
   return asked.flatMap((entry) =>
-    sample.has(entry.serial.toUpperCase()) ? [{ path: entry.path, message: `Serial ${entry.serial} is a sample made for no order: it was never sold, so it does not come back on a return.` }] : [],
+    sample.has(entry.serial.toUpperCase()) ? [{ path: entry.path, ...inWords(`Serial ${entry.serial} is a sample made for no order: it was never sold, so it does not come back on a return.`, `${entry.serial} è un campione fatto senza ordine: non è mai stato venduto, quindi non torna con un reso.`) }] : [],
   )
 }
