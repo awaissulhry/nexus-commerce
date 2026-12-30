@@ -351,7 +351,8 @@ function customsRefusal(error: unknown): MappedError | null {
   if (!customs && !brokerLink) return null
   const words = text.replace(/^(?:customs|links): /, '')
   const message = `${words.charAt(0).toUpperCase()}${words.slice(1)}.`
-  return { status: STATUS_OF.conflict, code: 'conflict', message, issues: [{ path: 'refusal/CUSTOMS', message }], unexpected: false }
+  const both = { message, words: { en: message, it: DATABASE_RULE_IT } }
+  return { status: STATUS_OF.conflict, code: 'conflict', ...both, issues: [{ path: 'refusal/CUSTOMS', ...both }], unexpected: false }
 }
 
 // B-W2b-435 ------------------------------------------------------------------------------------------------------------------
@@ -381,6 +382,7 @@ function digestRefusal(error: unknown): MappedError | null {
  * message ('new row for relation … violates check constraint …'), any other SQLSTATE and an unknown error stay a logged 500.
  */
 export const DATABASE_RULE_ISSUE = 'refusal/DATABASE_RULE'
+const DATABASE_RULE_IT = 'Una regola dei dati non lo permette: ricarica la pagina, controlla e riprova.'
 export const DATABASE_RULE_NEUTRAL = saidAlways('This cannot be saved as it is.', 'Così non si può salvare.')
 const RULE_FORM = /^([a-z][a-z0-9 -]{0,59}): (\S[\s\S]*)$/
 const RULE_CODES: ReadonlySet<string> = new Set(['23514', '23001'])
@@ -409,8 +411,10 @@ function databaseRuleRefusal(error: unknown, audience: string | undefined): Mapp
   if (typeof cause?.originalCode !== 'string' || !RULE_CODES.has(cause.originalCode) || typeof cause.originalMessage !== 'string') return null
   const words = databaseRuleWords(cause.originalMessage)
   if (!words) return null
-  const message = audience !== undefined && CUSTOMER_AUDIENCES.has(audience) ? DATABASE_RULE_NEUTRAL : words
-  return { status: STATUS_OF.conflict, code: 'conflict', message, issues: [{ path: DATABASE_RULE_ISSUE, message }], unexpected: false, guard: cause.originalMessage }
+  if (audience !== undefined && CUSTOMER_AUDIENCES.has(audience)) return { status: STATUS_OF.conflict, code: 'conflict', message: DATABASE_RULE_NEUTRAL, issues: [{ path: DATABASE_RULE_ISSUE, message: DATABASE_RULE_NEUTRAL }], unexpected: false, guard: cause.originalMessage }
+  // The database speaks English only: an Italian reader hears that a rule says no, and what to do.
+  const both = { message: words, words: { en: words, it: DATABASE_RULE_IT } }
+  return { status: STATUS_OF.conflict, code: 'conflict', ...both, issues: [{ path: DATABASE_RULE_ISSUE, ...both }], unexpected: false, guard: cause.originalMessage }
 }
 // ---- end TH-0A Open 3
 
